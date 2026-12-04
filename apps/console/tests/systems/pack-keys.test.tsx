@@ -9,39 +9,43 @@ const { PackPage } = await import("../../src/systems/pack/views/index.tsx");
 
 afterEach(unmountView);
 
-const SECRET = "sk-ant-SECRET-VALUE-123";
+const SECRET = "sk-ant-api03-SECRETVALUE0123456789abcdefghijklmnopqrstuvwxyz";
 const Ev = () => (globalThis.window as unknown as { Event: typeof Event }).Event;
 const click = (el: Element) => act(async () => { el.dispatchEvent(new (Ev())("click", { bubbles: true })); await tick(); });
 const btn = (host: Element, re: RegExp) => [...host.querySelectorAll("button")].find((b) => re.test(b.textContent ?? "") || re.test(b.getAttribute("aria-label") ?? "")) as HTMLButtonElement;
-/** The key field is uncontrolled (read once on save), so typing is setting its value. */
-/** The sealing probe answers a moment after mount; the Set buttons stay disabled until it has. */
-/** Save key is a submit button: a browser turns its click into the form's submit event, which is what is sent here. */
-const submit = (host: Element) => act(async () => { host.querySelector("form")!.dispatchEvent(new (Ev())("submit", { bubbles: true, cancelable: true })); await tick(); });
 /** Polls (in act, so React flushes) until `get` returns something, so a slow machine waits longer instead of racing fixed delays. */
-async function waitFor<T>(get: () => T | null | undefined | false, what: string, ms = 2000): Promise<T> {
+async function waitFor<T>(get: () => T | null | undefined | false, what: string | (() => string), ms = 2000): Promise<T> {
 	const end = Date.now() + ms;
 	for (;;) {
 		const v = get();
 		if (v) return v;
-		if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+		if (Date.now() > end) throw new Error(`timed out waiting for ${typeof what === "function" ? what() : what}`);
 		await act(async () => { await tick(10); });
 	}
 }
-/** The Set button is disabled until the keys have loaded and the sealing probe has answered. */
-const enabledSet = (host: Element) => waitFor(() => { const b = btn(host, /set anthropic/i); return b && !b.disabled ? b : null; }, "an enabled Set anthropic button");
+const row = (host: Element) => host.querySelector("[data-testid=keys-row-chat-anthropic-acme]");
+/** The phone row is a button only when the machine can take keys; it opens the editor with only that machine picked. */
+const openEditor = async (host: Element) => {
+	await click(await waitFor(() => (row(host)?.tagName === "BUTTON" ? row(host) : null), "the acme row as a button"));
+	return waitFor(() => host.querySelector("input[type=password]") as HTMLInputElement | null, "the key field");
+};
+const sendBtn = (host: Element) => btn(host, /send sealed to/i);
 const waitText = (host: Element, re: RegExp) => waitFor(() => re.test(text(host)), `text ${re}`);
-const waitGone = (host: Element, sel: string) => waitFor(() => host.querySelector(sel) === null, `${sel} to go`);
-const waitDisabled = (host: Element) => waitFor(() => btn(host, /set anthropic/i)?.disabled, "a disabled Set anthropic button");
-const type = (el: HTMLInputElement, value: string) => { el.value = value; };
+/** The key box is controlled: set it through the native setter so React sees the input event. */
+const type = (el: HTMLInputElement, value: string) => act(() => {
+	const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el) as object, "value")?.set;
+	if (set) set.call(el, value); else el.value = value;
+	el.dispatchEvent(new window.Event("input", { bubbles: true }));
+});
 
-async function fakeApi(over: { changed?: boolean; noKey?: boolean; commandOk?: boolean } = {}) {
+async function fakeApi(over: { changed?: boolean; noKey?: boolean; commandOk?: boolean; set?: boolean } = {}) {
 	const pair = await generateMachineKeyPair();
 	const calls = { ack: [] as { path: { id: string }; body: { fingerprint: string } }[], command: [] as { path: { id: string }; body: { kind: string; args?: { slot: string }; sealed?: string; id?: string } }[] };
 	const api = {
 		machines: {
 			list: async () => ({ revision: 1, etag: "e.1", machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker"] }] }),
 			keys: async () => ({
-				keys: [{ name: "anthropic", set: false }],
+				keys: [{ name: "anthropic", set: over.set === true }],
 				...(over.noKey ? {} : { machineKey: { publicKey: pair.publicKey, fingerprint: await keyFingerprint(pair.publicKey), changed: over.changed === true } }),
 			}),
 			command: async (a: (typeof calls.command)[number]) => { calls.command.push(a); return { id: a.body.id ?? "c", ok: over.commandOk !== false, ...(over.commandOk === false ? { code: "timeout" } : {}) }; },
@@ -52,17 +56,16 @@ async function fakeApi(over: { changed?: boolean; noKey?: boolean; commandOk?: b
 	return { api, calls, pair };
 }
 
-describe("Pack keys: setting a key", () => {
+describe("Pack keys: the grid and the sealed editor", () => {
 	it("seals the key to the machine's public key, sends only the sealed text with the command id the seal binds to, and clears the field", async () => {
 		const f = await fakeApi();
 		const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });
-		await click(await enabledSet(m.host));
-		const input = await waitFor(() => m.host.querySelector("input[type=password]") as HTMLInputElement | null, "the password field to open");
-		type(input, SECRET);
-		await submit(m.host);
+		const input = await openEditor(m.host);
+		await type(input, SECRET);
+		await waitFor(() => !sendBtn(m.host).disabled, () => text(m.host).slice(-400));
+		await click(sendBtn(m.host));
 		await waitFor(() => f.calls.command.length === 1, `the command to be sent: ${text(m.host)}`);
-		await waitGone(m.host, "input[type=password]");
-		assert.equal(f.calls.command.length, 1, text(m.host));
+		await waitText(m.host, /Saved\./);
 		const { path, body } = f.calls.command[0]!;
 		assert.equal(path.id, "acme");
 		assert.equal(body.kind, "key.set");
@@ -71,62 +74,50 @@ describe("Pack keys: setting a key", () => {
 		assert.ok(!JSON.stringify(f.calls.command).includes(SECRET), "the key value is not in the request");
 		const opened = await unseal(f.pair.privateKeyPkcs8, body.sealed ?? "", { hostId: "acme", cmdId: body.id ?? "", slot: "anthropic" });
 		assert.equal(opened.key, SECRET);
-		assert.equal(m.host.querySelector("input[type=password]"), null, "the field is gone after saving");
+		assert.equal((m.host.querySelector("input[type=password]") as HTMLInputElement).value, "", "the field is cleared after saving");
 		assert.ok(!text(m.host).includes(SECRET));
 	});
 
-	it("will not set a key while the machine has no public key, or its new key is not acknowledged yet", async () => {
-		const none = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: (await fakeApi({ noKey: true })).api });
-		await waitText(none.host, /has not sent its public key yet/);
-		assert.equal(btn(none.host, /set anthropic/i).disabled, true);
+	it("shows a cell per machine and says why a machine without a public key cannot take a key", async () => {
+		const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: (await fakeApi({ noKey: true })).api });
+		await waitText(m.host, /can't take keys \(update its workerd\)/);
+		assert.equal(row(m.host)?.tagName, "DIV", "a machine that cannot take keys is a plain row");
 		unmountView();
-		const changed = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: (await fakeApi({ changed: true })).api });
-		await waitText(changed.host, /new key that is not acknowledged/);
-		assert.equal(btn(changed.host, /set anthropic/i).disabled, true);
+		const ok = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: (await fakeApi()).api });
+		await waitFor(() => ok.host.querySelector("[data-testid=keys-cell-chat-anthropic-acme]")?.textContent === "Needs a key", "the Needs a key cell");
 	});
 
-	it("treats the sealing probe as blocking until it has answered", async () => {
-		const f = await fakeApi();
-		const subtle = globalThis.crypto.subtle;
-		const real = subtle.generateKey;
-		(subtle as { generateKey: unknown }).generateKey = () => new Promise(() => undefined);
-		try {
-			const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });
-			await waitText(m.host, /Checking that this browser can seal keys/);
-			assert.equal(btn(m.host, /set anthropic/i).disabled, true);
-		} finally {
-			(subtle as { generateKey: unknown }).generateKey = real;
-		}
-	});
-
-	it("shows a changed key's fingerprint and acknowledges it after a confirm, then reloads", async () => {
+	it("never seals to a machine whose new key is not acknowledged, and acknowledges it after a confirm-free click, then reloads", async () => {
 		const f = await fakeApi({ changed: true });
 		const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });
 		await waitText(m.host, new RegExp(await keyFingerprint(f.pair.publicKey)));
-		await click(await waitFor(() => btn(m.host, /^acknowledge key$/i), "the Acknowledge key button"));
-		assert.equal(f.calls.ack.length, 0, "one click only asks");
-		await click(await waitFor(() => btn(m.host, /confirm acknowledge key/i), "the confirm button"));
+		assert.equal(row(m.host)?.tagName, "DIV");
+		await click(await waitFor(() => btn(m.host, /it's expected/i), "the It's expected button"));
 		await waitFor(() => f.calls.ack.length === 1, "the acknowledgement");
 		assert.deepEqual(f.calls.ack, [{ path: { id: "acme" }, body: { fingerprint: await keyFingerprint(f.pair.publicKey) } }]);
 	});
 
-	it("re-opens the row empty with a plain notice when the send fails, never keeping the value", async () => {
+	it("words a timed-out send as unknown, keeps the value for a retry and offers Remove only for a Pack key", async () => {
 		const f = await fakeApi({ commandOk: false });
 		const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });
-		await click(await enabledSet(m.host));
-		type(await waitFor(() => m.host.querySelector("input[type=password]") as HTMLInputElement | null, "the password field to open"), SECRET);
-		await submit(m.host);
-		await waitText(m.host, /The key was not saved; enter it again/);
-		const again = await waitFor(() => m.host.querySelector("input[type=password]") as HTMLInputElement | null, "the field to open again");
-		assert.equal(again.value, "");
-		assert.ok(!text(m.host).includes(SECRET));
+		await type(await openEditor(m.host), SECRET);
+		await waitFor(() => !sendBtn(m.host).disabled, "the Send button to enable");
+		await click(sendBtn(m.host));
+		await waitText(m.host, /No answer in time\. The key may or may not have been saved\./);
+		assert.ok(btn(m.host, /^retry$/i), "a timeout offers Retry");
+		assert.equal(btn(m.host, /remove from acme/i), undefined);
+		unmountView();
+		const set = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: (await fakeApi({ set: true })).api });
+		await openEditor(set.host);
+		await waitFor(() => btn(set.host, /remove from acme/i), "Remove from acme");
 	});
 
 	it("is off while the hub is down", async () => {
 		const connection = createConnectionStore();
 		const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: (await fakeApi()).api, connection });
-		await enabledSet(m.host);
+		await type(await openEditor(m.host), SECRET);
+		await waitFor(() => !sendBtn(m.host).disabled, "the Send button to enable");
 		connection.report("fail");
-		await waitDisabled(m.host);
+		await waitFor(() => sendBtn(m.host).disabled, "the Send button to disable");
 	});
 });

@@ -4,6 +4,7 @@ import {
 	UNRESOLVED_HREF,
 	entryBreadcrumb,
 	entryFacts,
+	entryHref,
 	groupBacklinks,
 	headingSlug,
 	kbRefs,
@@ -21,8 +22,11 @@ describe("Knowledge model: wikilinks", () => {
 		const src = "see [[a]] [[a|The A]] [[a#My Head]] and [[gone]] `[[a]]`\n```\n[[a]]\n```";
 		assert.equal(
 			rewriteWikilinks(src, links),
-			`see [a](#/kb/entry?id=a) [The A](#/kb/entry?id=a) [a › My Head](#/kb/entry?id=a) and [gone](${UNRESOLVED_HREF}) \`[[a]]\`\n\`\`\`\n[[a]]\n\`\`\``,
+			`see [a](#/kb/entry?id=a) [The A](#/kb/entry?id=a) [a › My Head](#/kb/entry?id=a&h=my-head) and [gone](${UNRESOLVED_HREF}) \`[[a]]\`\n\`\`\`\n[[a]]\n\`\`\``,
 		);
+	});
+	it("entryHref carries a heading slug as h, and none when the slug is empty", () => {
+		assert.deepEqual([entryHref("a"), entryHref("a", "my-head"), entryHref("a", "")], ["#/kb/entry?id=a", "#/kb/entry?id=a&h=my-head", "#/kb/entry?id=a"]);
 	});
 	it("slugs headings like GitHub: punctuation dropped, underscores kept, punctuation-only is empty", () => {
 		assert.deepEqual([headingSlug("Hello, World 2"), headingSlug("snake_case Head"), headingSlug("?!")], ["hello-world-2", "snake_case-head", ""]);

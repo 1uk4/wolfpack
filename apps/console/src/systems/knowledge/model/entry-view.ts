@@ -6,9 +6,9 @@
 import { entryHref } from "./kb";
 import type { KbEntryDetail } from "./kb";
 
-/** href of an unresolved wikilink; the reader renders it as a muted span, not a link. */
-// (The old reader appended `#<heading slug>` to a resolved wikilink. A hash address cannot carry a second fragment, so the console drops it; heading ids come with F17b's markdown.)
-export const UNRESOLVED_HREF = "#kb-unresolved";
+// Defined with the shared KB markdown renderer, which stamps the same slugs and reads the same unresolved href.
+import { UNRESOLVED_HREF, headingSlug } from "../../../shared/ui/kb-markdown";
+export { UNRESOLVED_HREF, headingSlug };
 
 export interface ParsedWikilink {
 	target: string;
@@ -38,13 +38,6 @@ export function parseWikilink(inner: string): ParsedWikilink | null {
  * The KB markdown component stamps the same slug onto rendered headings as
  * their id, so [[x#Heading]] and #section links land.
  */
-export function headingSlug(heading: string): string {
-	return heading
-		.trim()
-		.toLowerCase()
-		.replace(/[^\p{L}\p{N}\s_-]/gu, "")
-		.replace(/\s+/g, "-");
-}
 
 /** Escape markdown-significant characters in link label text. */
 const escapeLabel = (s: string) => s.replace(/([\\[\]*_`<!])/g, "\\$1");
@@ -108,7 +101,7 @@ export function rewriteWikilinks(body: string, wikilinks: readonly { target: str
 			if (!w) return whole;
 			const label = escapeLabel(w.alias ?? (w.heading ? `${w.target} › ${w.heading}` : w.target));
 			if (!exists.get(w.target)) return `[${label}](${UNRESOLVED_HREF})`;
-			return `[${label}](${encodeParens(entryHref(w.target))})`;
+			return `[${label}](${encodeParens(entryHref(w.target, w.heading ? headingSlug(w.heading) : undefined))})`;
 		});
 	const out: string[] = [];
 	let fence: { ch: string; len: number } | null = null;

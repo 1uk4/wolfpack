@@ -9,21 +9,25 @@ import { Button, Chip, List, Row } from "../../../shared/ui/page";
 import { WorkIdChip } from "../../../shared/ui/work-id-chip";
 import { useSystems } from "../../../shared/shell/systems-context";
 import { kbRefs } from "../../../shared/ui/kb-refs";
-import { explainWorkError, useApprovals, useHoldWork, useMoveTargets, useUnholdWork, useUpdateWork, useWorkItem, useWorkWolves, type WorkDetail } from "../api";
-import { workLinks } from "../links";
+import { explainWorkError, useApprovals, useDecideRequest, useHoldWork, useMoveTargets, useUnholdWork, useUpdateWork, useWorkItem, useWorkWolves, type WorkDetail } from "../api";
+import { goTo } from "../../../shared/shell/route-seam";
+import { readerHash, workLinks } from "../links";
+import { buildTaskGraph, hasTaskGraph } from "../model/task-graph";
 import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
 import { GraduationPanel } from "./graduation";
+import { ProgressBar, TaskGraph } from "./task-graph";
 import { Notice } from "./notice";
+import { FeatureThreadButtons, NodeProgress } from "./feature-threads";
 
 const SELECT = "min-h-11 min-w-0 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
 
 /** One item: `#/work?id=<full id>`. */
-export function WorkDetailView({ id }: { id: string }): ReactNode {
+export function WorkDetailView({ id, embedded = false }: { id: string; embedded?: boolean }): ReactNode {
 	const q = useWorkItem(id);
 	const reload = q.refresh;
 	return (
 		<section className="flex flex-col pb-6">
-			<div className="px-4 pt-3"><a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-neutral-500 hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a></div>
+			{embedded ? null : <div className="px-4 pt-3"><a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a></div>}
 			<QueryView load={loadOf(q)} loadingText="Loading item…" onRetry={reload}>
 				{(d) => <Detail id={id} d={d} reload={reload} />}
 			</QueryView>
@@ -54,17 +58,19 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 					{retired ? <Chip>{x.graduated !== undefined ? "graduated" : "archived"}</Chip> : null}
 					{it.partOf ? <span className="inline-flex items-center gap-1">Part of <WorkIdChip id={it.partOf} href={workLinks.item(it.partOf)} load={facts} /></span> : null}
 				</div>
-				{x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-500">{x.successCriteria}</p> : null}
+				{x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{x.successCriteria}</p> : null}
 			</header>
 			<PendingApproval id={id} />
 			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} retired={retired} />
+			{it.kind === "feature" && !x.container && !retired ? <FeatureThreadButtons featureId={id} /> : null}
+			<TasksSection d={d} />
 			<Section title="Working document">
-				{d.body ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{d.body}</pre> : <p className="text-sm text-neutral-500">No working document yet.</p>}
+				{d.body ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{d.body}</pre> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
 			</Section>
 			<Section title="Record">
-				{record ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{record}</pre> : <p className="text-sm text-neutral-500">The Record is empty.</p>}
+				{record ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{record}</pre> : <p className="text-sm text-muted-foreground">The Record is empty.</p>}
 				{d.recordError ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">The Record could not be read: {d.recordError}</p> : null}
-				{d.record?.log?.length ? <ul aria-label="Log" className="mt-2 text-xs text-neutral-500">{d.record.log.map((l) => <li key={l}>{l}</li>)}</ul> : null}
+				{d.record?.log?.length ? <ul aria-label="Log" className="mt-2 text-xs text-muted-foreground">{d.record.log.map((l) => <li key={l}>{l}</li>)}</ul> : null}
 			</Section>
 			{refs.length > 0 ? (
 				<Section title="Knowledge">
@@ -87,16 +93,26 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 	);
 }
 
-/** A request wolves filed for this item and the owner has not decided: the item waits for it. Deciding is on the Approvals tab. */
+/** A request wolves filed for this item and the owner has not decided: the amber block, with Approve and Reject (WK-12.10). */
 function PendingApproval({ id }: { id: string }): ReactNode {
 	const load = loadOf(useApprovals());
+	const writes = useWritesEnabled();
+	const { busy, notice, run } = useNoticed(useDecideRequest(), explainWorkError);
 	const mine = load.status === "ready" ? load.data.filter((r) => r.workId === id) : [];
 	if (mine.length === 0) return null;
 	return (
 		<section aria-label="Pending approval" className="mx-4 mt-4 flex flex-col gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
 			<h2 className="font-medium">Pending approval</h2>
-			{mine.map((r) => <p key={r.id}>{r.kind} requested by {r.requestedBy.wolf}{r.target ? ` (to ${r.target})` : ""}.</p>)}
-			<a href={workLinks.approvals()} className="inline-flex min-h-11 items-center underline">Decide in Approvals</a>
+			<Notice notice={notice} />
+			{mine.map((r) => (
+				<div key={r.id} data-testid="pending-approval" className="flex flex-col gap-2">
+					<p>{r.kind} requested by {r.requestedBy.wolf}{r.target ? ` (to ${r.target})` : ""}.</p>
+					<div className="flex flex-wrap gap-2">
+						<Button disabled={!writes || busy} onClick={() => void run({ rid: r.id, decision: "approve" }, "Approved.")}>Approve</Button>
+						<Button danger disabled={!writes || busy} onClick={() => void run({ rid: r.id, decision: "reject" }, "Rejected.")}>Reject</Button>
+					</div>
+				</div>
+			))}
 		</section>
 	);
 }
@@ -136,7 +152,7 @@ function Actions({ id, d, retired }: { id: string; d: WorkDetail; retired: boole
 		<section aria-label="Actions" className="flex flex-col gap-3 px-4 pt-4">
 			<h2 className="text-sm font-medium">Actions</h2>
 			<Notice notice={notice} />
-			{!writes ? <p className="text-xs text-neutral-500">Offline: changes are off until the hub answers.</p> : noEtag && !retired ? <p className="text-xs text-neutral-500">Reload to edit.</p> : null}
+			{!writes ? <p className="text-xs text-muted-foreground">Offline: changes are off until the hub answers.</p> : noEtag && !retired ? <p className="text-xs text-muted-foreground">Reload to edit.</p> : null}
 			<div className="flex flex-wrap items-center gap-2">
 				<select aria-label="Stage" className={SELECT} value={stage} onChange={(e) => setStage(e.target.value)} disabled={off}>
 					{(STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES]).map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
@@ -163,5 +179,21 @@ function Actions({ id, d, retired }: { id: string; d: WorkDetail; retired: boole
 				</div>
 			) : null}
 		</section>
+	);
+}
+
+/** A feature's tasks as a graph with its progress (WK-08). A task or issue has none; the Inbox is counted, not drawn. A node opens that task in the reader. */
+function TasksSection({ d }: { d: WorkDetail }): ReactNode {
+	const [selected, setSelected] = useState<string | null>(null);
+	const it = d.item;
+	const x = itemFields(it);
+	const model = hasTaskGraph(it.kind) && d.children.length > 0 ? buildTaskGraph({ id: it.id, title: it.title, stage: it.stage, archived: x.archived, container: x.container, children: d.children.map((c) => ({ id: c.id, title: c.title, kind: c.kind, stage: c.stage, archived: c.archived === true, dependsOn: itemFields(c).dependsOn })) }) : null;
+	if (!model || model.kind !== "graph") return null;
+	return (
+		<Section title="Tasks">
+			<ProgressBar model={model} />
+			<TaskGraph model={model} selectedId={selected} onSelect={(id) => setSelected((cur) => (cur === id ? null : id))} />
+			{selected ? <NodeProgress id={selected} model={model} d={d} onClose={() => setSelected(null)} /> : null}
+		</Section>
 	);
 }

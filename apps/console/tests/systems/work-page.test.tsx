@@ -65,69 +65,6 @@ async function pick(host: Element, label: string, value: string): Promise<void> 
 }
 const click = async (host: Element, re: RegExp) => { await act(async () => { button(host, re)!.click(); await tick(); }); };
 
-describe("Work list on a fake SDK client", () => {
-	it("groups items as initiative > feature > task with the Inbox last, and links each row to its item", async () => {
-		const m = await mountView(<WorkPage />, { hash: "#/work", api: fakeApi().api });
-		const t = text(m.host);
-		assert.ok(t.indexOf("Launch") < t.indexOf("Ship the console"));
-		assert.ok(t.indexOf("Ship the console") < t.indexOf("Write tests"));
-		assert.ok(t.indexOf("Write tests") < t.indexOf("Stray idea"));
-		assert.match(t, /1\/1 shipped|0\/1 shipped/);
-		const hrefs = [...m.host.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-		assert.ok(hrefs.includes(`#/work?id=${ID}`));
-	});
-
-	it("only unparented tasks and the children of an old Inbox container sit under Inbox; a top-level feature or idea has no Inbox heading", async () => {
-		const f = fakeApi();
-		f.state.items = [
-			row({ id: "work-alpha-Lone001", title: "Lone feature", kind: "feature", stage: "in_build", created: "2026-12-02" }),
-			row({ id: "work-alpha-Idea001", title: "Free idea", kind: "idea", stage: "idea", created: "2026-12-01" }),
-			row({ id: "work-alpha-Loose01", title: "Loose task", kind: "task", stage: "in_build" }),
-			row({ id: "work-alpha-Box0001", title: "Old inbox", kind: "feature", stage: "plan", container: true }),
-			row({ id: "work-alpha-Moved01", title: "Moved task", kind: "task", stage: "in_build", partOf: "work-alpha-Box0001" }),
-		];
-		const m = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
-		const top = [...m.host.querySelector('ul[aria-label="Work"]')!.children].map((li) => {
-			const head = li.firstElementChild!;
-			const inside = [...li.querySelectorAll("ul > li")].map((c) => c.querySelector("span")?.textContent);
-			return head.tagName === "DIV" ? { heading: head.textContent, inside } : { row: head.querySelector("span")?.textContent };
-		});
-		assert.deepEqual(top, [{ row: "Lone feature" }, { row: "Free idea" }, { heading: "Inbox", inside: ["Loose task", "Moved task"] }]);
-	});
-
-	it("filters by stage and open-only, and the phone keeps them behind a Filters button", async () => {
-		const m = await mountView(<WorkPage />, { hash: "#/work", api: fakeApi().api });
-		const filters = button(m.host, /filters/i)!;
-		assert.equal(filters.getAttribute("aria-expanded"), "false");
-		assert.match(document.getElementById(filters.getAttribute("aria-controls")!)!.className, /\bhidden\b/);
-		await pick(m.host, "Stage", "idea");
-		assert.match(text(m.host), /Stray idea/);
-		assert.doesNotMatch(text(m.host), /Write tests/);
-		assert.match(button(m.host, /filters/i)!.textContent ?? "", /\(1\)/);
-	});
-
-	it("an item with a request waiting for the owner is marked in the list and on its page", async () => {
-		const f = fakeApi();
-		const list = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
-		assert.match(text(list.host), /awaiting approval/);
-		unmountView();
-		const page = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		assert.match(text(page.host), /Pending approval/);
-		assert.match(text(page.host), /archive requested by wolf1/);
-		unmountView();
-		f.state.requests = [];
-		const clear = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		assert.doesNotMatch(text(clear.host), /Pending approval/);
-	});
-
-	it("an empty workspace says so", async () => {
-		const f = fakeApi();
-		f.state.items = [];
-		const m = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
-		assert.match(text(m.host), /No work in this workspace yet/);
-	});
-});
-
 describe("Work detail on a fake SDK client", () => {
 	it("shows the header chips, the working document, the Record, the children and the criteria", async () => {
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api });
@@ -265,6 +202,21 @@ describe("Work detail on a fake SDK client", () => {
 		assert.equal(button(m.host, /confirm graduation/i)!.disabled, false);
 	});
 
+	it("a tidied Record can be compared with the Record as written, which is only offered when the tidy changed it", async () => {
+		const f = fakeApi();
+		f.state.stage = "shipped";
+		f.state.previewExtra = { record: { before: "- a\n- a\n- b", after: "- a\n- b", status: "tidied" } };
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await click(m.host, /preview graduation/i);
+		assert.equal(m.host.querySelector('[aria-label="Record before the tidy"] pre')!.textContent, "- a\n- a\n- b");
+		unmountView();
+		f.state.graduation = { state: "none" };
+		f.state.previewExtra = { record: { before: "- a", after: "- a", status: "unchanged" } };
+		const same = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await click(same.host, /preview graduation/i);
+		assert.equal(same.host.querySelector('[aria-label="Record before the tidy"]'), null);
+	});
+
 	it("a preview from an older hub, with no token counts, shows the cost in dollars only", async () => {
 		const f = fakeApi();
 		f.state.stage = "shipped";
@@ -357,6 +309,68 @@ describe("Work list loading", () => {
 	});
 });
 
+describe("Work reader panel", () => {
+	it("?item=<id> opens the item in a panel over the table, which stays mounted; Close drops only that param", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?workspace=alpha&item=${ID}`, api: f.api });
+		const panel = m.host.ownerDocument.querySelector('[data-testid="work-reader"]')!;
+		assert.match(panel.textContent ?? "", /Ship the console/);
+		assert.ok(m.host.querySelector('[data-testid="work-view"]'), "the table is still there under the panel");
+		await act(async () => { (panel.querySelector('[data-testid="work-reader-close"]') as HTMLElement).click(); await tick(); });
+		assert.equal((await import("../helpers/mount-view.tsx")).location.hash, "#/work?workspace=alpha");
+	});
+
+	it("the floating chat bar centres left of the open reader, and back on the whole area once it closes", async () => {
+		const { usePaneAreaRect } = await import("../../src/shared/chat-bar/pane-area.ts");
+		const proto = (globalThis as { document: { createElement: (t: string) => object } }).document.createElement("div") as { constructor: { prototype: Record<string, unknown> } };
+		const P = Object.getPrototypeOf(proto) as Record<string, unknown>;
+		const was = P.getBoundingClientRect;
+		P.getBoundingClientRect = function (this: { getAttribute: (n: string) => string | null }) {
+			const t = this.getAttribute("data-testid");
+			return t === "pane-host" ? { left: 0, width: 1000, top: 0, height: 600 } : t === "work-reader" ? { left: 600, width: 400, top: 0, height: 600 } : { left: 0, width: 0, top: 0, height: 0 };
+		};
+		const host = document.createElement("div");
+		host.setAttribute("data-testid", "pane-host");
+		document.body.appendChild(host);
+		const { WorkReader } = await import("../../src/systems/work/views/reader.tsx");
+		const { useState } = await import("react");
+		function Probe() {
+			const [on, setOn] = useState(true);
+			return <><i data-testid="area">{usePaneAreaRect().width}</i><button type="button" data-testid="drop" onClick={() => setOn(false)}>drop</button>{on ? <WorkReader id={ID} /> : null}</>;
+		}
+		try {
+			const f = fakeApi();
+			const m = await mountView(<Probe />, { hash: "#/work", api: f.api });
+			await tick(60);
+			assert.equal(m.host.querySelector('[data-testid="area"]')!.textContent, "600");
+			await act(async () => { (m.host.querySelector('[data-testid="drop"]') as HTMLElement).click(); await tick(60); });
+			assert.equal(m.host.querySelector('[data-testid="area"]')!.textContent, "1000");
+		} finally {
+			P.getBoundingClientRect = was;
+			host.remove();
+		}
+	});
+
+	it("a leaf row opens the reader on the same page instead of leaving it", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: "#/work?workspace=alpha", api: f.api });
+		await act(async () => { (m.host.querySelector('[data-testid="work-toggle-no-initiative"]') as HTMLElement).click(); await tick(); });
+		await act(async () => { (m.host.querySelector('[data-testid="work-row-work-alpha-Loose01"]') as HTMLElement).click(); await tick(); });
+		assert.equal((await import("../helpers/mount-view.tsx")).location.hash, "#/work?workspace=alpha&item=work-alpha-Loose01");
+	});
+});
+
+describe("Work item page task graph", () => {
+	it("a feature shows its progress over its tasks; a task has no graph", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.equal(m.host.querySelector('[data-testid="task-graph-progress"]')!.textContent, "0/1 shipped");
+		unmountView();
+		const t = await mountView(<WorkPage />, { hash: "#/work?id=work-alpha-Task001", api: f.api });
+		assert.equal(t.host.querySelector('[data-testid="task-graph-progress"]'), null);
+	});
+});
+
 describe("Work approvals on a fake SDK client", () => {
 	it("approve sends the request id and the list refreshes", async () => {
 		const f = fakeApi();
@@ -366,6 +380,21 @@ describe("Work approvals on a fake SDK client", () => {
 		await click(m.host, /^approve$/i);
 		assert.deepEqual(f.calls.approve, ["r1"]);
 		assert.match(text(m.host), /Nothing is waiting for approval/);
+	});
+
+	it("on the item page, Approve sends the request id and the block clears; a refusal shows in the block", async () => {
+		const f = fakeApi();
+		f.state.approveError = new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.ok(m.host.querySelector('[data-testid="pending-approval"]'));
+		await click(m.host, /^approve$/i);
+		assert.match(text(m.host), /Only the owner can do that/);
+		assert.ok(m.host.querySelector('[data-testid="pending-approval"]'), "a refused approval leaves the request waiting");
+		f.state.approveError = null;
+		f.state.requests = [];
+		await click(m.host, /^approve$/i);
+		assert.deepEqual(f.calls.approve, ["r1", "r1"]);
+		assert.equal(m.host.querySelector('[data-testid="pending-approval"]'), null);
 	});
 
 	it("reject asks twice, then sends the reject", async () => {

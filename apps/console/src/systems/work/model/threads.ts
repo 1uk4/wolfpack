@@ -1,0 +1,87 @@
+// What Work needs to know about threads (work-wolfpack-PPGoE9B): is a feature's thread running (WK-11.20), which per-wolf thread buttons a feature
+// offers (WK-13.2) and the data of a graph node's progress panel (WK-08.9). Pure; the threads come from the shared thread list hook.
+import { hashRoute } from "../../../shared/manifest";
+import type { TaskStatus } from "./task-graph";
+
+/** The fields of a thread row Work reads (the wire summary has more). */
+export interface ThreadFact {
+	id: string;
+	wolf: string;
+	kind?: string;
+	status?: string;
+	closed?: boolean;
+	closedReason?: string;
+	boundItem?: string;
+	boundWorkItem?: string;
+	parentThreadId?: string;
+	state?: string;
+}
+
+const boundTo = (t: ThreadFact): string | undefined => t.boundItem ?? t.boundWorkItem;
+
+/** A feature thread counts as running when it is open, bound to the item, and busy, or has a child thread queued, running or waiting. */
+export function featureThreadRunning(threads: readonly ThreadFact[], itemId: string): boolean {
+	const mine = threads.filter((t) => t.kind === "feature" && !t.closed && boundTo(t) === itemId);
+	return mine.some((t) => t.status === "busy" || threads.some((c) => c.parentThreadId === t.id && ["queued", "running", "waiting"].includes(c.state ?? "")));
+}
+
+export interface FeatureThreadButton {
+	wolf: string;
+	/** none: create one; open: go to it; closed: reopen it (the owner closed it). */
+	state: "none" | "open" | "closed";
+	threadId?: string;
+}
+
+/** One button per wolf: create (none), go to (open) or reopen (closed by the owner). A thread closed by graduation cannot be reopened, so it counts as open. Wolves with a live thread come first. */
+export function featureThreadButtons(featureId: string, wolves: readonly string[], threads: readonly ThreadFact[]): FeatureThreadButton[] {
+	const rows = wolves.map((wolf): FeatureThreadButton => {
+		const hit = threads.find((t) => t.wolf === wolf && t.kind === "feature" && boundTo(t) === featureId);
+		if (!hit) return { wolf, state: "none" };
+		return { wolf, state: hit.closed === true && hit.closedReason === "Closed by you" ? "closed" : "open", threadId: hit.id };
+	});
+	return rows.map((b, i) => ({ b, i })).sort((x, y) => Number(y.b.state === "open") - Number(x.b.state === "open") || x.i - y.i).map((x) => x.b);
+}
+
+export function threadButtonLabel(b: FeatureThreadButton, several: boolean): string {
+	const verb = b.state === "open" ? "Go to thread" : b.state === "closed" ? "Reopen thread" : "Open thread";
+	return several ? `${verb} on ${b.wolf}` : verb;
+}
+
+export type StageTone = "plan" | "build" | "shipped" | "archived";
+export const TONE_LABEL: Record<StageTone, string> = { plan: "Plan", build: "In build", shipped: "Shipped", archived: "Archived" };
+const toneOf = (s: TaskStatus): StageTone => (s === "building" ? "build" : s === "shipped" ? "shipped" : s === "archived" ? "archived" : "plan");
+
+export interface ProgressPanel {
+	id: string;
+	title: string;
+	kind: string;
+	tone: StageTone;
+	stage: string;
+	wolf: string | null;
+	thread: { id: string; href: string; live: "working" | "idle" | "needs-you" } | null;
+	/** Latest ledger lines that are not commits, newest first (max 3). */
+	notes: string[];
+	/** Ledger lines naming a commit, newest first (max 3). */
+	commits: string[];
+	/** The first GitHub pull request URL in the Record or ledger. */
+	pr: string | null;
+}
+
+const COMMIT = /\bcommit(?:ted)?\b[^\n]*\b[0-9a-f]{7,40}\b/i;
+const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/;
+
+/** The panel of one node: its record lines, the open thread bound to it (needs-you beats busy beats idle) and its assignee. */
+export function progressPanel(item: { id: string; title: string; kind: string; stage: string; record?: string; log?: readonly string[] }, status: TaskStatus, threads: readonly ThreadFact[], assignee?: string): ProgressPanel {
+	const liveOf = (s?: string) => (s === "needs-you" ? "needs-you" : s === "busy" ? "working" : "idle") as "working" | "idle" | "needs-you";
+	const rank = { "needs-you": 0, working: 1, idle: 2 } as const;
+	const best = threads.filter((t) => !t.closed && boundTo(t) === item.id).map((t) => ({ t, live: liveOf(t.status) })).sort((a, b) => rank[a.live] - rank[b.live])[0];
+	const newest = [...(item.log ?? [])].reverse();
+	return {
+		id: item.id, title: item.title, kind: item.kind, tone: toneOf(status), stage: item.stage,
+		wolf: assignee ?? best?.t.wolf ?? null,
+		thread: best ? { id: best.t.id, href: hashRoute("/threads", { id: best.t.id }), live: best.live } : null,
+		notes: newest.filter((l) => !COMMIT.test(l)).slice(0, 3),
+		commits: newest.filter((l) => COMMIT.test(l)).slice(0, 3),
+		pr: PR_URL.exec(`${item.record ?? ""}\n${newest.join("\n")}`)?.[0] ?? null,
+	};
+}

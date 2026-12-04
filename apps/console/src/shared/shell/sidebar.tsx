@@ -4,6 +4,7 @@
 // Den, search that the arrow keys walk, per-thread actions, and a footer with the update notice, notify toggle and Settings. It is a flex
 // sibling of the pane host, so opening it narrows the panes; collapsed it is zero wide and a floating button opens it again. A click
 // navigates the FOCUSED pane through the pane controller. Data comes only from ./frame-data.
+import { PackHealthBadge } from "../../systems/pack/views/health-badge";
 import { ChevronDown, ChevronLeft, ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
@@ -506,6 +507,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 						<a href={`#${settings.path}`} onClick={(e) => go(settings.path, e)} aria-current={settings.path === focusedPath ? "page" : undefined} className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground">
 							<Settings className="size-3" aria-hidden="true" />
 							{settings.label}
+							<PackHealthBadge />
 						</a>
 					</Hint>
 				) : null}

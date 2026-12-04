@@ -3,6 +3,7 @@
 // the view is rebuilt on shared/ui/page. Read-only: Knowledge has no write at all.
 import { ArrowLeft, ChevronRight, Network } from "lucide-react";
 import { useEffect, useMemo, type ReactNode } from "react";
+import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-header";
 import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { goTo } from "../../../shared/shell/route-seam";
@@ -24,8 +25,9 @@ function goBack(): void {
 	else goTo("#/kb");
 }
 
-export function EntryView({ id }: { id: string }): ReactNode {
+export function EntryView({ id, heading }: { id: string; heading?: string | null }): ReactNode {
 	const q = useKbEntry(id);
+	const load = loadOf(q);
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent): void => {
 			if (shouldGoBackOnEscape(e, document, false)) {
@@ -37,27 +39,33 @@ export function EntryView({ id }: { id: string }): ReactNode {
 		return () => window.removeEventListener("keydown", onKey);
 	}, []);
 	const local = useReadingLocalCopy();
+	// In a pane the title and "Open in graph" live in the pane header (as the old top bar had them); outside one the view draws them itself.
+	const inPane = useHasPaneHeader();
+	const openInGraph = <a href={graphHref(id)} className="inline-flex min-h-11 items-center gap-1 text-sm underline underline-offset-2"><Network aria-hidden="true" className="size-4" />Open in graph</a>;
+	usePaneHeader(inPane ? { title: load.status === "ready" && load.data.kind === "ready" ? load.data.entry.title : id, actions: openInGraph } : {});
 	return (
 		<section className="flex flex-col pb-6" data-testid="entry-page" data-entry={id}>
-			<div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
-				<a href="#/kb" className="inline-flex min-h-11 items-center gap-1 text-sm text-neutral-500 hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />Knowledge</a>
-				<a href={graphHref(id)} className="inline-flex min-h-11 items-center gap-1 text-sm underline underline-offset-2"><Network aria-hidden="true" className="size-4" />Open in graph</a>
-			</div>
+			{inPane ? null : (
+				<div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+					<a href="#/kb" className="inline-flex min-h-11 items-center gap-1 text-sm text-neutral-500 hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />Knowledge</a>
+					{openInGraph}
+				</div>
+			)}
 			{local ? <LocalCopyBanner /> : null}
-			<QueryView load={loadOf(q)} loadingText="Loading entry…" onRetry={q.refresh}>
-				{(r) => <Result id={id} r={r} local={local} />}
+			<QueryView load={load} loadingText="Loading entry…" onRetry={q.refresh}>
+				{(r) => <Result id={id} r={r} local={local} showTitle={!inPane} heading={heading ?? null} />}
 			</QueryView>
 		</section>
 	);
 }
 
-function Result({ id, r, local }: { id: string; r: EntryResult; local: boolean }): ReactNode {
+function Result({ id, r, local, showTitle, heading }: { id: string; r: EntryResult; local: boolean; showTitle: boolean; heading: string | null }): ReactNode {
 	if (r.kind === "unavailable") return <StateBlock kind="error" text="The knowledge base is unavailable: no wolf can read it right now." />;
 	if (r.kind === "not_found") return <StateBlock kind="empty" text={local ? `Not in the local copy: ${id}` : `No entry ${id} in the knowledge base.`} />;
-	return <Body entry={r.entry} />;
+	return <Body entry={r.entry} showTitle={showTitle} heading={heading} />;
 }
 
-function Body({ entry }: { entry: KbEntryDetail }): ReactNode {
+function Body({ entry, showTitle, heading }: { entry: KbEntryDetail; showTitle: boolean; heading: string | null }): ReactNode {
 	// A thin entry from the hub may lack these fields: default them before any model call.
 	const raw = entry.body ?? "";
 	const wikilinks = useMemo(() => entry.wikilinks ?? [], [entry.wikilinks]);
@@ -67,6 +75,10 @@ function Body({ entry }: { entry: KbEntryDetail }): ReactNode {
 	const related = entryRelated(frontmatter);
 	const backlinks = groupBacklinks(entry.backlinks ?? []);
 	const body = useMemo(() => rewriteWikilinks(raw, wikilinks), [raw, wikilinks]);
+	// `&h=<slug>` (a wikilink to [[x#Heading]]): once the body is on screen, scroll to the heading with that id.
+	useEffect(() => {
+		if (heading) document.getElementById(heading)?.scrollIntoView?.();
+	}, [heading, body]);
 	// `/kb/entry/<id>` and `/kb/work/<id>` written in a body are old console paths: they go to the new addresses.
 	const onLink = (href: string): void => {
 		const m = /^\/kb\/(entry|work)\/([^/?#]+)$/.exec(href);
@@ -85,7 +97,7 @@ function Body({ entry }: { entry: KbEntryDetail }): ReactNode {
 					</span>
 				))}
 			</nav>
-			<h1 className="mt-1 text-lg font-medium">{entry.title}</h1>
+			{showTitle ? <h1 className="mt-1 text-lg font-medium">{entry.title}</h1> : null}
 			{facts.length > 0 ? (
 				<dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
 					{facts.map((f) => (

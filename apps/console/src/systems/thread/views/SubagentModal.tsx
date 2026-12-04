@@ -1,19 +1,12 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { X } from "lucide-react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
 import { useThreadSession } from "../model/session";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { stateLabel } from "../model/children";
-import { cn } from "../../../shared/ui/cn";
-import { backdropDismiss, pushEscLayer } from "../../../shared/ui/dismiss";
-import { hitArea } from "../../../shared/ui/hit-area";
-import { Sheet } from "../../../shared/ui/sheet";
-import { useIsWide } from "../../../shared/ui/use-media";
-import { zClass } from "../../../shared/ui/z-layers";
+import { OverlayHeader, OverlayShell } from "./OverlayShell";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
 import { Transcript, type ToolRenderItem } from "./Transcript";
@@ -44,39 +37,18 @@ function ChildTranscript({ api, id }: { api: ThreadApi; id: string }): ReactNode
 	);
 }
 
-/** A centred dialog for wide screens (the shared sheet is a bottom sheet on a phone and a side panel, not a dialog). */
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }): ReactNode {
-	const titleId = useId();
-	const panel = useRef<HTMLDivElement | null>(null);
-	const latest = useRef(onClose);
-	latest.current = onClose;
-	const scrim = useRef<ReturnType<typeof backdropDismiss> | null>(null);
-	scrim.current ??= backdropDismiss(() => latest.current());
-	useEffect(() => {
-		const opener = document.activeElement as HTMLElement | null;
-		panel.current?.focus();
-		const pop = pushEscLayer(() => latest.current());
-		return () => { pop(); opener?.focus?.(); };
-	}, []);
-	return createPortal(
-		<div data-sheet-scrim="" {...scrim.current} className={cn("fixed inset-0 flex items-center justify-center bg-black/40 p-4", zClass.modal)}>
-			<div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="flex max-h-[calc(var(--dvh)*0.85)] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-border bg-popover text-foreground outline-none">
-				<div className="flex shrink-0 items-center justify-between gap-2 p-4 pb-3">
-					<h2 id={titleId} className="text-base font-medium">{title}</h2>
-					<button type="button" aria-label="Close" onClick={onClose} className={cn("inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-accent", hitArea)}><X aria-hidden="true" className="size-5" /></button>
-				</div>
-				<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
-			</div>
-		</div>,
-		document.body,
-	);
-}
-
-/** One child's transcript, read only. A sheet on a phone, a dialog from md up. Esc and the scrim close it. */
+/** One child's transcript, read only, in the overlay shell: a full page with the title and a close button; Esc closes it. */
 export function SubagentModal({ api, child, onClose }: { api: ThreadApi; child: SubagentSummary; onClose: () => void }): ReactNode {
-	const wide = useIsWide();
+	const titleId = useId();
 	const title = `${child.title ?? child.agent ?? "Sub-agent"} · ${stateLabel(child)}`;
-	const body = <ChildTranscript api={api} id={child.id} />;
-	if (wide) return <Dialog title={title} onClose={onClose}>{body}</Dialog>;
-	return <Sheet open onClose={onClose} title={title}>{body}</Sheet>;
+	return (
+		<OverlayShell labelledBy={titleId} testId="subagent-modal" closeTestId="subagent-modal-close" onClose={onClose} header={(close) => (
+			<OverlayHeader className="flex shrink-0 items-center gap-2 pb-3">
+				<h2 id={titleId} className="min-w-0 truncate text-base font-medium">{title}</h2>
+				{close}
+			</OverlayHeader>
+		)}>
+			<div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto"><ChildTranscript api={api} id={child.id} /></div>
+		</OverlayShell>
+	);
 }

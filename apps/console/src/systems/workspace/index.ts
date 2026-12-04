@@ -1,17 +1,14 @@
-import { Layers } from "lucide-react";
-import { defineSystem, hashRoute } from "../../shared/manifest";
-import { WIDE } from "../../shared/panes/width";
+import { defineSystem } from "../../shared/manifest";
 
+/** The Workspace system has no page of its own: Pack → Domains is the workspace UI. The module stays so the manifest list is unchanged. */
 export default defineSystem({
 	id: "workspace",
 	label: "Workspace",
 	required: false,
-	routes: [{ id: "workspace", path: "/workspace", title: "Workspace", pane: WIDE }],
-	links: {
-		index: () => hashRoute("/workspace"),
-	},
-	nav: [{ label: "Workspace", icon: Layers, route: "workspace" }],
-	palette: [{ id: "open-workspace", label: "Open Workspace", route: "workspace" }],
+	routes: [],
+	links: {},
+	nav: [],
+	palette: [],
 	topics: [],
 	consumes: [],
 });

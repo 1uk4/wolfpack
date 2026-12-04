@@ -1,74 +1,93 @@
-// The hub pref `console.settings`: one object shared by the sections of this page. A write reads the stored object, changes one key and
-// writes it back, so a key this page does not know (or another section owns) is never dropped.
-import { darkPalette } from "./appearance";
+// The `console.settings` pref: the saved object, how its appearance part is read, and the CSS variables that part sets.
+import { darkPalette, parseHex, parseSize, parseWeight } from "./appearance";
 import type { ThemePreference } from "./theme-seam";
 
 export interface Appearance {
-	mode?: ThemePreference;
-	background?: string | null;
-	fontFamily?: string | null;
-	proseFontSize?: number | null;
-	sessionNameSerif?: boolean;
-	headingWeight?: number | null;
-	boldColor?: string | null;
-	italicColor?: string | null;
+	mode: ThemePreference;
+	background: string | null;
+	fontFamily: string | null;
+	proseFontSize: number | null;
+	sessionNameSerif: boolean;
+	headingWeight: number | null;
+	boldColor: string | null;
+	italicColor: string | null;
 }
-export type ConsoleSettings = Record<string, unknown> & { appearance?: Appearance };
+
+export type ConsoleSettings = Record<string, unknown>;
 
 export const MODES: readonly ThemePreference[] = ["system", "light", "dark"];
 
-/** The stored value as an object; anything else counts as nothing stored. */
-export function asSettings(v: unknown): ConsoleSettings {
-	return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as ConsoleSettings) : {};
+const FALLBACK_STACK = "var(--font-inter), ui-sans-serif, system-ui, sans-serif";
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** The stored appearance, with a wrong type per field dropped to its default. */
+/** Anything that is not an object counts as an empty settings object. */
+export function asSettings(v: unknown): ConsoleSettings {
+	return isRecord(v) ? (v as ConsoleSettings) : {};
+}
+
+function colourOf(v: unknown): string | null {
+	if (typeof v !== "string") return null;
+	const p = parseHex(v);
+	return p.ok ? p.value : null;
+}
+
+function numberOf(v: unknown, parse: (s: string) => { ok: boolean; value?: number | null }): number | null {
+	if (typeof v !== "number" || !Number.isFinite(v)) return null;
+	const p = parse(String(v));
+	return p.ok ? (p.value ?? null) : null;
+}
+
 export function readAppearance(s: ConsoleSettings): Appearance {
-	const a = s.appearance !== null && typeof s.appearance === "object" ? (s.appearance as Record<string, unknown>) : {};
-	const str = (k: string) => (typeof a[k] === "string" && (a[k] as string).trim() !== "" ? (a[k] as string) : null);
-	const num = (k: string) => (typeof a[k] === "number" && Number.isFinite(a[k]) ? (a[k] as number) : null);
+	const raw = isRecord(s.appearance) ? s.appearance : {};
+	const mode = MODES.find((m) => m === raw.mode) ?? "system";
 	return {
-		mode: MODES.includes(a.mode as ThemePreference) ? (a.mode as ThemePreference) : "system",
-		background: str("background"),
-		fontFamily: str("fontFamily"),
-		proseFontSize: num("proseFontSize"),
-		sessionNameSerif: a.sessionNameSerif === false ? false : true,
-		headingWeight: num("headingWeight"),
-		boldColor: str("boldColor"),
-		italicColor: str("italicColor"),
+		mode,
+		background: colourOf(raw.background),
+		fontFamily: typeof raw.fontFamily === "string" && raw.fontFamily.trim() !== "" ? raw.fontFamily : null,
+		proseFontSize: numberOf(raw.proseFontSize, parseSize),
+		sessionNameSerif: typeof raw.sessionNameSerif === "boolean" ? raw.sessionNameSerif : true,
+		headingWeight: numberOf(raw.headingWeight, parseWeight),
+		boldColor: colourOf(raw.boldColor),
+		italicColor: colourOf(raw.italicColor),
 	};
 }
 
-/** The CSS variables an appearance sets. A custom background applies in dark mode only (`dark`). Variables not returned are cleared. */
+/** The CSS variables an appearance record sets. The background palette applies only in the dark theme. */
 export function appearanceVars(a: Appearance, dark: boolean): Record<string, string> {
-	const v: Record<string, string> = {};
-	if (dark && a.background) Object.assign(v, darkPalette(a.background));
-	// The family goes into a quoted CSS font-family value: strip quotes and backslashes so a stored name cannot close the string and inject other declarations.
-	if (a.fontFamily) v["--font-prose"] = `"${a.fontFamily.replace(/["\\]/g, "")}", ui-sans-serif, system-ui, sans-serif`;
-	if (a.proseFontSize) v["--wp-prose-size"] = `${a.proseFontSize}px`;
-	if (a.sessionNameSerif === false) v["--font-title"] = "var(--font-prose)";
-	if (a.headingWeight) v["--wp-heading-weight"] = String(a.headingWeight);
-	if (a.boldColor) v["--wp-ink-strong"] = a.boldColor;
-	if (a.italicColor) v["--wp-ink-italic"] = a.italicColor;
-	return v;
+	const out: Record<string, string> = {};
+	if (dark && a.background) Object.assign(out, darkPalette(a.background));
+	if (a.fontFamily) out["--font-prose"] = `"${a.fontFamily.replace(/["\\]/g, "")}", ${FALLBACK_STACK}`;
+	if (a.proseFontSize) out["--wp-prose-size"] = `${a.proseFontSize}px`;
+	if (!a.sessionNameSerif) out["--font-title"] = "var(--font-prose)";
+	if (a.headingWeight) out["--wp-heading-weight"] = String(a.headingWeight);
+	if (a.boldColor) out["--wp-ink-strong"] = a.boldColor;
+	if (a.italicColor) out["--wp-ink-italic"] = a.italicColor;
+	return out;
 }
 
-type StyleLike = { setProperty(k: string, v: string): void; removeProperty(k: string): unknown };
+export interface StyleLike {
+	setProperty(name: string, value: string): void;
+	removeProperty(name: string): unknown;
+}
 
-/** Sets `next` on the style and removes every variable in `previous` that `next` leaves out. Returns the names now set. */
+/** Sets `next`, removes what `previous` set and `next` no longer has, and returns the names now applied. */
 export function applyVars(style: StyleLike, previous: ReadonlySet<string>, next: Record<string, string>): Set<string> {
-	for (const k of previous) if (!(k in next)) style.removeProperty(k);
-	for (const [k, v] of Object.entries(next)) style.setProperty(k, v);
+	for (const name of previous) if (!(name in next)) style.removeProperty(name);
+	for (const [name, value] of Object.entries(next)) style.setProperty(name, value);
 	return new Set(Object.keys(next));
 }
 
 type Listener = (s: ConsoleSettings) => void;
 const listeners = new Set<Listener>();
-/** The applier hears about a saved change at once, without waiting for a reload. */
+
 export function onSettingsSaved(l: Listener): () => void {
 	listeners.add(l);
-	return () => { listeners.delete(l); };
+	return () => void listeners.delete(l);
 }
+
 export function emitSettingsSaved(s: ConsoleSettings): void {
-	for (const l of listeners) l(s);
+	for (const l of [...listeners]) l(s);
 }

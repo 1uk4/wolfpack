@@ -1,48 +1,59 @@
-// Appearance value rules (pure). A parse returns the value to store (null = unset) or an error to show; an error writes nothing.
+// Value rules for the appearance settings: parse what the owner typed, and derive the dark palette from one background colour.
+
 export type Parsed<T> = { ok: true; value: T | null } | { ok: false; error: string };
-
-const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/;
-
-/** `#rgb` or `#rrggbb`; the short form is expanded and the result lower-cased. Empty means unset. */
-export function parseHex(input: string): Parsed<string> {
-	const s = input.trim().toLowerCase();
-	if (s === "") return { ok: true, value: null };
-	const m = HEX.exec(s);
-	if (!m) return { ok: false, error: "must be a #hex colour" };
-	const h = m[1]!;
-	return { ok: true, value: h.length === 3 ? `#${[...h].map((c) => c + c).join("")}` : s };
-}
-
-function parseClamped(input: string, min: number, max: number): Parsed<number> {
-	const s = input.trim();
-	if (s === "") return { ok: true, value: null };
-	const n = Number(s);
-	if (!Number.isFinite(n)) return { ok: false, error: "must be a number" };
-	return { ok: true, value: Math.min(max, Math.max(min, Math.round(n))) };
-}
 
 export const DEFAULT_SIZE = 16;
 export const DEFAULT_WEIGHT = 600;
-/** Reading font size: an integer 12-24. */
-export const parseSize = (input: string): Parsed<number> => parseClamped(input, 12, 24);
-/** Heading weight: an integer 100-900. */
-export const parseWeight = (input: string): Parsed<number> => parseClamped(input, 100, 900);
 
-const channels = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const toHex = (c: number[], add: number): string => `#${c.map((v) => Math.min(255, v + add).toString(16).padStart(2, "0")).join("")}`;
+const SIZE_RANGE = [12, 24] as const;
+const WEIGHT_RANGE = [100, 900] as const;
 
-/** The dark palette derived from a background (`#rrggbb`): each channel plus a fixed step, capped at 255. */
+/** `#rgb` or `#rrggbb` (any case) becomes `#rrggbb` in lower case. Empty means unset. */
+export function parseHex(input: string): Parsed<string> {
+	const text = input.trim();
+	if (text === "") return { ok: true, value: null };
+	const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
+	const hex = m?.[1];
+	if (!hex) return { ok: false, error: "must be a #hex colour" };
+	const digits = hex.length === 3 ? [...hex].map((c) => c + c).join("") : hex;
+	return { ok: true, value: `#${digits.toLowerCase()}` };
+}
+
+function parseBounded(input: string, [lo, hi]: readonly [number, number]): Parsed<number> {
+	const text = input.trim();
+	if (text === "") return { ok: true, value: null };
+	const n = Number(text);
+	if (!Number.isFinite(n)) return { ok: false, error: "must be a number" };
+	return { ok: true, value: Math.min(hi, Math.max(lo, Math.round(n))) };
+}
+
+export function parseSize(input: string): Parsed<number> {
+	return parseBounded(input, SIZE_RANGE);
+}
+
+export function parseWeight(input: string): Parsed<number> {
+	return parseBounded(input, WEIGHT_RANGE);
+}
+
+/** Lifts every channel of `bg` by `by`, capped at 255. */
+function lift(bg: string, by: number): string {
+	const channels = [1, 3, 5].map((i) => Math.min(255, parseInt(bg.slice(i, i + 2), 16) + by));
+	return `#${channels.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The theme variables that follow the background colour in the dark theme. */
 export function darkPalette(bg: string): Record<string, string> {
-	const c = channels(bg);
+	const raised = lift(bg, 8);
+	const border = lift(bg, 47);
 	return {
 		"--background": bg,
 		"--primary-foreground": bg,
-		"--card": toHex(c, 8),
-		"--popover": toHex(c, 8),
-		"--secondary": toHex(c, 8),
-		"--muted": toHex(c, 8),
-		"--accent": toHex(c, 22),
-		"--border": toHex(c, 47),
-		"--input": toHex(c, 47),
+		"--card": raised,
+		"--popover": raised,
+		"--secondary": raised,
+		"--muted": raised,
+		"--accent": lift(bg, 22),
+		"--border": border,
+		"--input": border,
 	};
 }

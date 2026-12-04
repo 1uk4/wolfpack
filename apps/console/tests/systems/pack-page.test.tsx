@@ -1,4 +1,4 @@
-import { button, createConnectionStore, mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
+import { button, location, createConnectionStore, mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -13,6 +13,9 @@ async function seedStorage(hash: string, storage: ReturnType<typeof memoryKeyVal
 	unmountView();
 }
 
+// The test window has no history: a stand-in that records replaces (the update arrival must replace, not push).
+const replaces: string[] = [];
+Object.assign(window, { history: { length: 1, replaceState: (_s: unknown, _t: string, url: string) => { replaces.push(url); location.hash = url; } } });
 const { PackPage } = await import("../../src/systems/pack/views/index.tsx");
 
 afterEach(unmountView);
@@ -21,8 +24,8 @@ const health = { status: "degraded", at: 1, hub: { status: "ok", version: "0.2.0
 
 /** A fake `/v1` client that counts calls. `rows` is what `machines.list` answers; a test changes it to simulate the pack changing. */
 function fakeApi() {
-	const calls = { machinesList: 0, wolvesList: 0, tokens: 0, retire: [] as unknown[][], command: [] as unknown[] };
-	const state = { machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker"] }] };
+	const calls = { machinesList: 0, wolvesList: 0, tokens: 0, retire: [] as unknown[][], command: [] as unknown[], ws: [] as unknown[] };
+	const state = { behind: true, machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker"] }] };
 	const api = {
 		machines: {
 			list: async () => { calls.machinesList++; return { revision: 3, etag: "e.3", machines: state.machines }; },
@@ -36,6 +39,12 @@ function fakeApi() {
 		},
 		presence: { get: async () => ({ machines: [{ id: "acme", machine: "acme", link: "online", at: 1, ageS: 4, versions: { workerd: "0.1.5" }, entries: [] }], wolves: [], consoles: [], hub: {} }) },
 		pack: { health: async () => health },
+		workspaces: {
+			list: async () => ({ items: [{ id: "wolfpack", name: "wolfpack", label: "Wolfpack", revision: 1 }], next: null }),
+			create: async (a: unknown) => { calls.ws.push(a); return {}; },
+			delete: async () => { throw new V1ClientError("conflict", "wolf alpha still subscribes to wolfpack", undefined, undefined, 409); },
+		},
+		updates: { get: async () => ({ channel: "stable", checkedAt: "x", outdated: state.behind, components: [{ name: "workerd", machine: "acme", channel: "stable", current: "0.1.5", available: state.behind ? "0.1.6" : null, notesUrl: null, state: null, online: true, commands: ["update.run"] }] }) },
 		identity: {
 			listTokens: async () => { calls.tokens++; return { items: [{ id: "t1", label: "Phone", kind: "browser", self: true, lastUsedAt: null }, { id: "t2", label: "Old laptop", kind: "browser", self: false, lastUsedAt: null }], next: null }; },
 			revokeToken: async () => { throw new V1ClientError("forbidden", "owner only", undefined, undefined, 403); },
@@ -49,12 +58,13 @@ describe("Pack page on a fake SDK client", () => {
 	it("lists machines with their link and the workerd version from presence", async () => {
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi().api });
 		assert.match(text(m.host), /acme/);
-		assert.match(text(m.host), /online/);
+		assert.match(text(m.host), /online/i);
 		assert.match(text(m.host), /v0\.1\.5/);
 	});
 
 	it("restart sends the hub's command body (kind), and says so in plain words when the machine did not get it", async () => {
 		const f = fakeApi();
+		f.api.pack.health = async () => ({ ...health, machines: [{ id: "acme", machine: "acme", status: "down", reason: "offline", ageS: 4 }] });
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
 		await act(async () => { button(m.host, /^restart workerd$/i)!.click(); await tick(); });
 		await act(async () => { button(m.host, /^confirm restart workerd$/i)!.click(); await tick(); });
@@ -79,12 +89,11 @@ describe("Pack page on a fake SDK client", () => {
 		assert.match(text(m.host), /machine · slow/);
 	});
 
-	it("keys: shows the machine picker inline and lists key names without values; an unknown machine falls back to the first", async () => {
-		const k = await mountView(<PackPage />, { hash: "#/pack?section=keys&machine=nope", api: fakeApi().api });
-		assert.equal(k.host.querySelector("select")?.value, "acme");
-		assert.equal(button(k.host, /filters/i), undefined);
-		assert.match(text(k.host), /anthropic/);
-		assert.match(text(k.host), /not set/);
+	it("keys: lists providers by machine as a grid without key values", async () => {
+		const k = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: fakeApi().api });
+		assert.equal(k.host.querySelector("select"), null);
+		assert.match(text(k.host), /Anthropic/);
+		assert.match(text(k.host), /can.t take keys \(update its workerd\)/);
 	});
 
 	it("devices: mints a pairing code, shows the #/pair?code= link, and does not fetch the pack", async () => {
@@ -93,6 +102,7 @@ describe("Pack page on a fake SDK client", () => {
 		await act(async () => { button(d.host, /pair a new device/i)!.click(); await tick(); });
 		assert.match(text(d.host), /https:\/\/hub\.example\/#\/pair\?code=ab12/);
 		assert.equal(f.calls.machinesList + f.calls.wolvesList, 0);
+		assert.equal(d.host.querySelector("[data-testid=device-qr]")?.getAttribute("aria-label"), "Pairing QR code");
 	});
 
 	it("shows the hub's refusal when a non-owner revokes a device (a real V1ClientError, code forbidden)", async () => {
@@ -133,7 +143,9 @@ describe("Pack page on a fake SDK client", () => {
 	it("disables writes on Machines and on Devices while the hub is down", async () => {
 		const connection = createConnectionStore();
 		connection.report("fail");
-		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi().api, connection });
+		const down = fakeApi();
+		down.api.pack.health = async () => ({ ...health, machines: [{ id: "acme", machine: "acme", status: "down", reason: "offline", ageS: 4 }] });
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: down.api, connection });
 		assert.equal(button(m.host, /restart workerd/i)!.disabled, true);
 		unmountView();
 		const d = await mountView(<PackPage />, { hash: "#/pack?section=devices", api: fakeApi().api, connection });
@@ -159,8 +171,50 @@ describe("Pack page on a fake SDK client", () => {
 		f.state.machines = [{ name: "acme", link: "offline", channel: "stable", roles: ["worker"] }];
 		await act(async () => { m.hub.emit("pack.machines", "machine.link-changed"); await tick(350); });
 		assert.equal(f.calls.machinesList, 2);
-		assert.match(text(m.host), /offline/);
+		assert.match(text(m.host), /offline/i);
 		await act(async () => { m.hub.resync(); await tick(); });
 		assert.equal(f.calls.machinesList, 3);
+	});
+});
+
+describe("Pack Domains are the hub's workspaces (work-wolfpack-6HekjhV)", () => {
+	it("lists them, adds one through workspaces.create, and shows the hub's conflict message on delete", async () => {
+		const f = fakeApi();
+		const m = await mountView(<PackPage />, { hash: "#/pack?section=domains", api: f.api });
+		await act(async () => { await tick(); await tick(); });
+		assert.match(text(m.host), /Wolfpack/);
+		const input = m.host.querySelector('input[aria-label="Domain name"]') as HTMLInputElement;
+		input.value = "fresh";
+		await act(async () => { m.host.querySelector("form")!.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("submit", { bubbles: true, cancelable: true })); await tick(); });
+		assert.deepEqual(f.calls.ws, [{ body: { name: "fresh" } }]);
+		await act(async () => { button(m.host, /^delete wolfpack$/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /^confirm delete wolfpack$/i)!.click(); await tick(); });
+		assert.match(text(m.host), /still subscribes/);
+	});
+});
+
+describe("Pack arrival from the update notice (work-wolfpack-6HekjhV)", () => {
+	it("starts update.run once per named component on an online machine, and clears the parameter", async () => {
+		const f = fakeApi();
+		await mountView(<PackPage />, { hash: "#/pack?section=machines&update=acme:console,hubd", api: f.api });
+		await act(async () => { await tick(); await tick(); });
+		assert.deepEqual(f.calls.command, [{ path: { id: "acme" }, body: { kind: "update.run", args: { component: "console" } } }, { path: { id: "acme" }, body: { kind: "update.run", args: { component: "hubd" } } }]);
+		assert.doesNotMatch(location.hash, /update=/);
+	});
+	it("starts nothing on a machine with nothing behind, and replaces the history entry", async () => {
+		const f = fakeApi();
+		f.state.behind = false;
+		replaces.length = 0;
+		await mountView(<PackPage />, { hash: "#/pack?section=machines&update=acme:workerd", api: f.api });
+		await act(async () => { await tick(); await tick(); });
+		assert.deepEqual(f.calls.command, []);
+		assert.deepEqual(replaces, ["#/pack?section=machines&machine=acme"]);
+		assert.doesNotMatch(location.hash, /update=/);
+	});
+	it("does nothing for a machine that is not in the pack", async () => {
+		const f = fakeApi();
+		await mountView(<PackPage />, { hash: "#/pack?section=machines&update=ghost:console", api: f.api });
+		await act(async () => { await tick(); await tick(); });
+		assert.deepEqual(f.calls.command, []);
 	});
 });

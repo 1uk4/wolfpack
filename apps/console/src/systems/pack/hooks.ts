@@ -1,11 +1,14 @@
 "use client";
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
+import { useEffect, useRef } from "react";
+import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
+import type { UpdatesView } from "../../shared/sdk";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
-import { mutations, queries, type MachineKeyList } from "./service";
+import { keyMutations, keyQueries, machineMutations, mutations, queries, wolfMutations, wolfQueries, type MachineKeyList, type PromptRow, type WolfEntry, type WorkspaceRow } from "./service";
 
-export type { MachineKeyList };
+export type { MachineKeyList, PromptRow, WolfEntry, WorkspaceRow };
 
 function useApi() {
 	return useRuntime().client.api;
@@ -29,8 +32,35 @@ export function useMachineKeys(machine: string | null): QueryShape<MachineKeyLis
 	return useServiceQuery(machine ? queries.machineKeys(api, machine) : null);
 }
 
+export function useWorkspaces(): QueryShape<WorkspaceRow[]> {
+	return useServiceQuery(queries.workspaces(useApi()));
+}
+export function useCreateWorkspace() {
+	return useServiceMutation(mutations.createWorkspace(useApi()));
+}
+export function useUpdateWorkspace() {
+	return useServiceMutation(mutations.updateWorkspace(useApi()));
+}
+export function useDeleteWorkspace() {
+	return useServiceMutation(mutations.deleteWorkspace(useApi()));
+}
+
 export function useRestartMachine() {
 	return useServiceMutation(mutations.restartMachine(useApi()));
+}
+/** The update poll while an update runs (2 s) and otherwise (15 s). */
+export const UPDATE_POLL_MS = 15000;
+export const UPDATE_POLL_RUNNING_MS = 2000;
+
+/** The hub's updates view (what each machine runs and the newer release). `refresh` asks the hub again, which re-reads the release manifest. */
+export function useUpdatesView(): QueryShape<UpdatesView> {
+	return useServiceQuery(queries.updates(useApi()));
+}
+export function useRetryUpdate() {
+	return useServiceMutation(mutations.retryUpdate(useApi()));
+}
+export function useRunUpdate() {
+	return useServiceMutation(mutations.runUpdate(useApi()));
 }
 export function useRestartWolf() {
 	return useServiceMutation(mutations.restartWolf(useApi()));
@@ -49,4 +79,70 @@ export function useSendKey() {
 }
 export function useAcknowledgeKey() {
 	return useServiceMutation(mutations.acknowledgeKey(useApi()));
+}
+
+// --- Keys section
+
+export function useKeyMachines(): QueryShape<KeyMachine[]> {
+	return useServiceQuery(keyQueries.keyMachines(useRuntime().client.api));
+}
+export function useSendKeyCommand() {
+	return useServiceMutation(keyMutations.sendKeyCommand(useRuntime().client.api));
+}
+export function useAckKeyChange() {
+	return useServiceMutation(keyMutations.ackKeyChange(useRuntime().client.api));
+}
+
+// --- Machine cards
+
+/** The poll the old health bar used as its fallback: every 8 s, doubling after each failed read up to 60 s, back to 8 s after a good one. */
+export const HEALTH_POLL_MS = 8000;
+export const HEALTH_POLL_MAX_MS = 60000;
+
+export function useHealthRefresh(q: Pick<QueryShape<unknown>, "refresh" | "error">, baseMs: number = HEALTH_POLL_MS): void {
+	const state = useRef({ refresh: q.refresh, failed: 0 });
+	state.current.refresh = q.refresh;
+	state.current.failed = q.error ? Math.max(state.current.failed, 1) : 0;
+	useEffect(() => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let stopped = false;
+		const next = () => {
+			const wait = Math.min(HEALTH_POLL_MAX_MS, baseMs * 2 ** Math.min(state.current.failed, 6));
+			timer = setTimeout(async () => {
+				if (stopped) return;
+				try { await state.current.refresh(); } catch { /* the query keeps the error */ }
+				if (state.current.failed > 0) state.current.failed++;
+				if (!stopped) next();
+			}, wait);
+		};
+		next();
+		return () => { stopped = true; if (timer) clearTimeout(timer); };
+	}, [baseMs]);
+}
+
+export function useSetChannel() {
+	return useServiceMutation(machineMutations.setChannel(useRuntime().client.api));
+}
+
+// --- Wolf page
+
+
+
+export function useWolf(name: string): QueryShape<WolfEntry> {
+	return useServiceQuery(wolfQueries.wolf(useApi(), name));
+}
+export function useWolfPrompts(name: string): QueryShape<PromptRow[]> {
+	return useServiceQuery(wolfQueries.prompts(useApi(), name));
+}
+export function usePutPrompt() {
+	return useServiceMutation(wolfMutations.putPrompt(useApi()));
+}
+export function useResetPrompt() {
+	return useServiceMutation(wolfMutations.resetPrompt(useApi()));
+}
+export function useUpdateWolf() {
+	return useServiceMutation(wolfMutations.updateWolf(useApi()));
+}
+export function useRetireWolfTo() {
+	return useServiceMutation(wolfMutations.retireWolf(useApi()));
 }

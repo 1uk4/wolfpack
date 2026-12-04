@@ -1,10 +1,14 @@
 "use client";
 // Settings > Prompts: a wolf's prompts. Editable ones get a text box (saved with the prompt's etag as If-Match) and a reset to the built-in text; the rest are read-only.
-import { useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, unwrap } from "../../../shared/query/hooks";
+import { hashRoute } from "../../../shared/manifest";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, StateBlock } from "../../../shared/ui/page";
-import { useResetPrompt, useSavePrompt, useWolfNames, useWolfPrompts } from "../hooks";
+import { useHubSettings, useResetPrompt, useSavePrompt, useWolfNames, useWolfPrompts } from "../hooks";
+import { buildGraphs, parsePromptsUrl, PROMPT_TABS, type FlowRow, type GraphKey, type PromptGraph } from "../model/prompt-graphs";
+import { PromptGraphCanvas } from "./prompt-graph";
 import { OfflineNote, SectionTitle, SelectBox, SettingsRow, useRowSaves } from "./controls";
 
 interface PromptRow { id: string; group: string; label: string; editable: boolean; text: string; source: string; etag: string }
@@ -40,10 +44,43 @@ function WolfPrompts({ name, writes }: { name: string; writes: boolean }): React
 	const load = loadOf(q);
 	if (load.status === "error") return <StateBlock kind="error" text={load.message} onRetry={() => void q.refresh()} />;
 	if (load.status !== "ready") return <StateBlock kind="loading" text="Loading prompts…" />;
-	const prompts = load.data.prompts as PromptRow[];
+	return <PromptGraphs name={name} prompts={load.data.prompts as PromptRow[]} writes={writes} saves={saves} save={save} reset={reset} />;
+}
+
+/** The graph tabs, the canvas for the picked one, and under it the prompts of the picked node (editable ones get an editor). */
+function PromptGraphs({ name, prompts, writes, saves, save, reset }: { name: string; prompts: PromptRow[]; writes: boolean; saves: ReturnType<typeof useRowSaves>; save: ReturnType<typeof useSavePrompt>; reset: ReturnType<typeof useResetPrompt> }): ReactNode {
+	const hub = useHubSettings();
+	const hubLoad = loadOf(hub);
+	const hubPrompts = hubLoad.status === "ready" ? ((hubLoad.data.settings as { prompts?: FlowRow[] } | null)?.prompts ?? null) : null;
+	const graphs = useMemo(() => buildGraphs(prompts as FlowRow[], hubPrompts), [prompts, hubPrompts]);
+	const query = useHashQuery();
+	const url = parsePromptsUrl(query.toString());
+	const tab = url.graph;
+	const node = url.node ?? null;
+	/** Graph and node live in the address (?graph=	const [tab, setTab] = useState<GraphKey>("system");node=), next to ?section=; the default graph adds nothing. */
+	const go = (graph: GraphKey, n: string | null): void => {
+		const q: Record<string, string> = {};
+		query.forEach((v, k) => { if (k !== "graph" && k !== "node") q[k] = v; });
+		if (graph !== "system") q.graph = graph;
+		if (n) q.node = n;
+		goTo(hashRoute("/settings", q));
+	};
+	const graph: PromptGraph = graphs.find((g) => g.key === tab) ?? graphs[0]!;
+	const picked = graph.nodes.find((n) => n.id === node) ?? graph.nodes.find((n) => n.ids.length > 0) ?? null;
+	const byId = new Map<string, PromptRow>([...prompts.map((p) => [p.id, p] as const), ...(hubPrompts ?? []).map((h) => [`hub:${h.id}`, { ...h, source: "default", etag: "" } as PromptRow] as const)]);
+	const shown = (picked?.ids ?? []).map((id) => byId.get(id)).filter((p): p is PromptRow => p !== undefined);
+	const chips = (
+		<div className="flex min-w-0 gap-1 overflow-x-auto" role="tablist" aria-label="Prompt graphs">
+			{PROMPT_TABS.map((t) => (
+				<button key={t.key} type="button" role="tab" aria-selected={t.key === graph.key} onClick={() => go(t.key, null)} className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm hover:bg-neutral-500/10 aria-selected:bg-neutral-500/15 aria-selected:font-medium">{t.title}</button>
+			))}
+		</div>
+	);
 	return (
 		<>
-			{prompts.map((p) => (
+			<div className="h-96 px-4"><PromptGraphCanvas graph={graph} selected={picked?.id ?? null} onSelect={(id) => go(graph.key, id)} toolbar={chips} /></div>
+			{picked?.note ? <p className="px-4 pt-2 text-xs text-neutral-500">{picked.note}</p> : null}
+			{shown.map((p) => (
 				<SettingsRow key={p.id} label={p.label} hint={`${p.group}${p.source === "override" ? " · edited" : ""}`} pending={saves.pending(p.id)} error={saves.error(p.id)}>
 					{p.editable ? <PromptEditor p={p} writes={writes} onSave={(text) => saves.run(p.id, () => unwrap(save.run({ name, id: p.id, text, etag: p.etag })))} onReset={() => saves.run(p.id, () => unwrap(reset.run({ name, id: p.id, etag: p.etag })))} /> : <span className="max-w-xs truncate text-xs text-neutral-500">{p.text}</span>}
 				</SettingsRow>

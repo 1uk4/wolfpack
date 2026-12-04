@@ -57,7 +57,7 @@ describe("settings keyboard", () => {
 		];
 		const m = await mountView(<KeyboardSection actions={actions} storage={storage} mac={false} touchOnly={false} />, { hash: "#/settings", api: {} });
 		assert.match(text(m.host), /Ctrl\+K/);
-		assert.match(text(m.host), /Fixed, part of this screen/);
+		assert.match(text(m.host), /Fixed — part of this screen/);
 		await click(btn(m.host, /Rebind Find/));
 		assert.match(text(m.host), /Press keys…/);
 		const press = (init: Record<string, unknown>) => act(async () => { const e = new (Ev())("keydown", { bubbles: true, cancelable: true }); Object.assign(e, init); window.dispatchEvent(e); await tick(); });

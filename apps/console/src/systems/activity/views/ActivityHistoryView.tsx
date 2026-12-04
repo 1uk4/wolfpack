@@ -9,6 +9,7 @@ import { ChevronDown, Search } from "lucide-react";
 import type { HistoryRow } from "../model/history-state";
 import { dayEndMs, graphNodeIdForTarget } from "../model/history-query";
 import { relativeTime } from "../../../shared/activity-feed/feed";
+import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 
 export type HistoryFilters = Record<string, string>;
@@ -69,6 +70,8 @@ function Row({ row, graphHref }: { row: HistoryRow; graphHref: (nodeId: string) 
 
 export function ActivityHistoryView({ status, rows, nextCursor, message, filters, onApply, onMore, onRetry, loadingMore, moreError, graphHref }: ActivityHistoryViewProps) {
 	const [open, setOpen] = useState(Object.keys(filters).length > 0);
+	// In a pane the title lives in the pane header; outside one the view draws it.
+	const inPane = useHasPaneHeader();
 	function submit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		const form = e.currentTarget;
@@ -88,7 +91,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, message, filters
 	return (
 		<div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-4" data-testid="activity-history">
 			<div className="flex items-center justify-between gap-2 max-md:pl-12">
-				<h1 className="text-base font-semibold">Activity</h1>
+				{inPane ? <span /> : <h1 className="text-base font-semibold">Activity</h1>}
 				<button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-sm">
 					Filters
 					<ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />

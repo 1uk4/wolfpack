@@ -39,6 +39,8 @@ import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
 import { Transcript, type ToolRenderItem } from "./Transcript";
+import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
+import { Aside, DockStack, HeaderExtras, Overlay, Strips, type ThreadPageCtx } from "./extension-points";
 
 const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
@@ -233,6 +235,15 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		await refreshContext();
 	}, "Could not start the compaction.");
 
+	// TH-01.10: tell the bar's switcher a paged ask waits here before the list row says needs-you; withdrawn when it clears or the page closes.
+	const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true);
+	const pendingWolf = snapshot.thread?.wolf;
+	useEffect(() => {
+		if (!pendingWolf || !pagedPending) return;
+		setPagePendingAsk(pendingWolf, id, true);
+		return () => setPagePendingAsk(pendingWolf, id, false);
+	}, [pendingWolf, id, pagedPending]);
+	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null };
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
@@ -261,6 +272,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 									<Search className="size-5" aria-hidden="true" />
 								</button>
 							)}
+							<HeaderExtras ctx={ctx} />
 							{menu}
 						</>
 					),
@@ -319,10 +331,14 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			{!stripInHeader && pinStrip}
+			<Strips ctx={ctx} />
+			<div className="flex min-h-0 flex-1">
+				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 			{body}
 			<div data-testid="thread-dock" className="shrink-0">
 				{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} busy={turnRunning} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
+				<DockStack ctx={ctx} />
 				<div className="mx-auto w-full max-w-3xl">
 					{loaded && closed && (
 						<ClosedNotice reason={closeInfo?.closedReason} running={snapshot.status === "streaming" || snapshot.status === "submitted"} disabled={write.busy} onReopen={() => void setClosed(false)} onStop={() => void session.abort()} />
@@ -333,6 +349,10 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 				</div>
 				<div ref={dockRef} data-testid="thread-dock-slot" />
 			</div>
+				</div>
+				<Aside ctx={ctx} />
+			</div>
+			<Overlay ctx={ctx} />
 		</section>
 	);
 }

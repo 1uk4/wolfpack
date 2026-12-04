@@ -110,6 +110,8 @@ export interface GraphSlotHost {
 export interface SlotProps {
 	"graph.overlay": { host: GraphSlotHost };
 	"graph.toolbar": { host: GraphSlotHost };
+	/** The thread's right-hand Status aside (Memory). The Thread page renders `useSlotViews(prefs, "thread.aside")` beside the transcript and never imports the contributor. */
+	"thread.aside": { wolf: string; threadId: string; embedded?: boolean };
 }
 export type SlotName = keyof SlotProps;
 export type SlotViews = { [S in SlotName]?: ComponentType<SlotProps[S]> };

@@ -7,8 +7,8 @@ import type { Answer, Api } from "../../../shared/sdk";
 
 export type KbEntryDetail = Answer<Api["kb"]["getEntry"]>;
 
-/** The address of one entry: `#/kb/entry?id=<id>`. */
-export const entryHref = (id: string): string => hashRoute("/kb/entry", { id });
+/** The address of one entry: `#/kb/entry?id=<id>`; `h=<slug>` makes the page scroll to that heading. */
+export const entryHref = (id: string, headingSlug?: string): string => hashRoute("/kb/entry", headingSlug ? { id, h: headingSlug } : { id });
 
 /** A work id behind a markdown link: the bare full id, or a link whose href is that id (the body renderer links ids that way). */
 export function workIdFromHref(href: string | undefined): string | null {

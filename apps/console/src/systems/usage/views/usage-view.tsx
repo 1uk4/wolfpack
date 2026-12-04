@@ -2,6 +2,7 @@
 import { USAGE_GROUP_BYS, USAGE_STEPS } from "@wolfpack/protocol";
 import { Loader2, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-header";
 import { FilterSheet } from "../../../shared/ui/filter-sheet";
 import type { UsageBy, UsageFilters } from "../api";
 import { useUsageOptions, useUsageStats } from "../hooks";
@@ -12,8 +13,8 @@ type PickKey = "wolf" | "machine" | "workspace";
 /** The filter fields plus the grouping, edited together in the filter sheet. */
 type UsageForm = UsageFilters & { by: UsageBy };
 const DEBOUNCE_MS = 400;
-const field = "min-h-11 rounded border border-neutral-300 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-900";
-const label = "flex flex-col gap-1 text-xs text-neutral-500";
+const field = "min-h-11 rounded-md border border-border bg-background px-2 text-sm text-foreground";
+const label = "flex flex-col gap-1 text-xs text-muted-foreground";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const NO_OPTIONS: UsagePickOptions = { wolf: [], machine: [], workspace: [] };
 
@@ -45,6 +46,13 @@ export function UsageView() {
 		set(k, v);
 		setFilters((f) => ({ ...f, [k]: v }));
 	};
+	const hasHeader = useHasPaneHeader();
+	const refresh = (
+		<button type="button" aria-label="Refresh" disabled={loading} onClick={() => void load()} className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50">
+			{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+		</button>
+	);
+	usePaneHeader({ actions: refresh });
 	const view = stats ? summarize(stats) : null;
 	const chips = activeChips(filters);
 	const picker = (form: UsageForm, patch: (part: Partial<UsageForm>) => void, k: PickKey, example: string) => {
@@ -67,19 +75,12 @@ export function UsageView() {
 	};
 	return (
 		<section className="flex flex-col gap-4 p-4">
-			<header className="flex items-center justify-between gap-2">
-				<h1 className="text-lg font-medium">Usage</h1>
-				<div className="flex items-center">
-					<button type="button" aria-label="Refresh" disabled={loading} onClick={() => void load()} className="flex min-h-11 min-w-11 items-center justify-center rounded disabled:opacity-50">
-						{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-					</button>
-				</div>
-			</header>
+			{hasHeader ? null : <header className="flex items-center justify-between gap-2"><h1 className="text-lg font-medium">Usage</h1>{refresh}</header>}
 			{chips.length > 0 && (
 				<ul className="flex flex-wrap gap-2" aria-label="Active filters">
 					{chips.map((c) => (
 						<li key={c.key}>
-							<button type="button" aria-label={`Remove filter ${c.text}`} onClick={() => setNow(c.key, "")} className="flex min-h-11 items-center gap-2 rounded-full border border-neutral-300 px-3 text-sm dark:border-neutral-700">
+							<button type="button" aria-label={`Remove filter ${c.text}`} onClick={() => setNow(c.key, "")} className="flex min-h-11 items-center gap-2 rounded-full border border-border px-3 text-sm hover:bg-accent">
 								{c.text}
 								<X className="size-4" />
 							</button>
@@ -129,15 +130,15 @@ export function UsageView() {
 					</>
 				)}
 			</FilterSheet>
-			{error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-			{loading && <p className="text-sm text-neutral-500">Loading…</p>}
+			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+			{loading && <p className="text-sm text-muted-foreground">Loading…</p>}
 			{days && <DayChart stats={days} />}
-			{view && view.lines.length === 0 && !loading && <p className="text-sm text-neutral-500">No usage for these filters.</p>}
+			{view && view.lines.length === 0 && !loading && <p className="text-sm text-muted-foreground">No usage for these filters.</p>}
 			{view && view.lines.length > 0 && (
 				<div className="overflow-x-auto">
-					<table className="w-full text-sm">
+					<table className="w-full rounded-md text-sm">
 						<thead>
-							<tr className="text-left text-neutral-500">
+							<tr className="text-left text-muted-foreground">
 								<th className="py-2 pr-3 font-normal">{cap(by)}</th>
 								<th className="py-2 pr-3 text-right font-normal">Calls</th>
 								<th className="py-2 pr-3 text-right font-normal">Tokens</th>
@@ -147,7 +148,7 @@ export function UsageView() {
 						</thead>
 						<tbody>
 							{view.lines.map((l) => (
-								<tr key={l.key} className="border-t border-neutral-200 dark:border-neutral-800">
+								<tr key={l.key} className="border-t border-border">
 									<td className="py-2 pr-3">{l.key}</td>
 									<td className="py-2 pr-3 text-right tabular-nums">{l.calls}</td>
 									<td className="py-2 pr-3 text-right tabular-nums">{formatCount(l.tokens)}</td>
@@ -157,7 +158,7 @@ export function UsageView() {
 							))}
 						</tbody>
 						<tfoot>
-							<tr className="border-t border-neutral-400 font-medium dark:border-neutral-600">
+							<tr className="border-t border-foreground/30 font-medium">
 								<td className="py-2 pr-3">Total</td>
 								<td className="py-2 pr-3 text-right tabular-nums">{view.total.calls}</td>
 								<td className="py-2 pr-3 text-right tabular-nums">{formatCount(view.total.tokens)}</td>

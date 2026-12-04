@@ -25,7 +25,7 @@ export const queries = {
 	}),
 };
 
-export type MachineCommand = { kind: "update.run"; args: { component: string } } | { kind: "workerd.restart" };
+export type MachineCommand = { kind: "update.run"; args: { component: string; clearFailed?: boolean } } | { kind: "workerd.restart" };
 
 export const mutations = {
 	/** Sends a command to a machine. A machine that did not run it throws in plain words (`ranCommand`). The status is read again afterwards. */

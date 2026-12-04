@@ -6,6 +6,8 @@ import { BrailleSpinner } from "../../../shared/ui/braille-spinner";
 import { Shimmer } from "../../../shared/ui/shimmer";
 import { summarizeGroup, toolLabel, type ToolEntry } from "../model/tool-rows";
 import type { ViewPart } from "../model/view-types";
+import { parseHandoffResult } from "../model/handoff";
+import { HandoffCard } from "./cards/HandoffCard";
 
 /** What a result-card renderer receives: the settled tool part. */
 export interface ArtifactPartProps {
@@ -44,6 +46,8 @@ export function ToolRow({
 	artifact?: { Renderer: ComponentType<ArtifactPartProps>; part: ArtifactPartProps["part"] };
 }) {
 	const [full, setFull] = useState(false);
+	const handoff = parseHandoffResult(entry);
+	if (handoff) return <HandoffCard handoff={handoff} />;
 	const failed = entry.status === "error";
 	const label = toolLabel(entry.name, entry.status) ?? entry.name;
 	const result = entry.result ?? "";

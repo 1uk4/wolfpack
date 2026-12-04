@@ -9,6 +9,12 @@ import { parseHTML } from "linkedom";
 const dom = parseHTML("<html><body></body></html>");
 export const location = { hash: "#/", origin: "https://hub.example" };
 Object.assign(globalThis, { window: Object.assign(dom.window, { location }), document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
+// linkedom has no layout: React Flow (the task graph) only needs the observers to exist.
+class NoopObserver { observe(): void {} unobserve(): void {} disconnect(): void {} }
+const g = globalThis as Record<string, unknown>;
+if (!g.ResizeObserver) g.ResizeObserver = NoopObserver;
+if (!g.requestAnimationFrame) g.requestAnimationFrame = (fn: () => void) => setTimeout(fn, 0);
+if (!g.cancelAnimationFrame) g.cancelAnimationFrame = (h: ReturnType<typeof setTimeout>) => clearTimeout(h);
 
 const { RuntimeProvider } = await import("../../src/shared/app/app.tsx");
 const { createConnectionStore } = await import("../../src/shared/app/connection.ts");

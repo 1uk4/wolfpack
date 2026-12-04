@@ -38,6 +38,19 @@ describe("appearance value rules", () => {
 	});
 });
 
+describe("stored appearance read (sanitizer)", () => {
+	it("clamps out-of-range numbers, nulls invalid colours and keeps the font stack with the inter fallback", async () => {
+		const { readAppearance, appearanceVars } = await import("../../src/systems/settings/model/console-settings.ts");
+		const a = readAppearance({ appearance: { proseFontSize: 99, headingWeight: 5, boldColor: "red", italicColor: "#ABC", background: "#12", fontFamily: "Georgia" } });
+		assert.equal(a.proseFontSize, 24);
+		assert.equal(a.headingWeight, 100);
+		assert.equal(a.boldColor, null);
+		assert.equal(a.italicColor, "#aabbcc");
+		assert.equal(a.background, null);
+		assert.equal(appearanceVars(a, true)["--font-prose"], '"Georgia", var(--font-inter), ui-sans-serif, system-ui, sans-serif');
+	});
+});
+
 describe("fuzzy ranking", () => {
 	it("ranks the best match first, then alphabetical, and drops non-matches", () => {
 		const items = ["Georgia", "Menlo", "Gill Sans", "Courier New"];

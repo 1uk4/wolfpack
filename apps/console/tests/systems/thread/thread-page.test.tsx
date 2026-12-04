@@ -14,6 +14,7 @@ Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
 const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
+const { hasPagePendingAsk } = await import("../../../src/core/thread/page-pending.ts");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
@@ -53,6 +54,15 @@ async function show(api: Api, wait = true): Promise<HTMLElement> {
 }
 
 describe("ThreadPage", () => {
+	it("publishes a pending paged ask to the bar while the page is open and withdraws it on leaving (TH-01.10)", async () => {
+		const paged = { callId: "c1", threadId: "howler/f1", raisedAt: "2026-12-03T09:00:00.000Z", card: { tool: "ask", paged: true, steps: [{ fields: ["q"] }], fields: [{ id: "q", kind: "free-text", label: "Why?" }] } };
+		await show(apiWith(async () => ({ ...detail, pendingCards: [paged] }) as never));
+		assert.equal(hasPagePendingAsk("howler", "howler/f1"), true);
+		act(() => root!.unmount());
+		root = null;
+		assert.equal(hasPagePendingAsk("howler", "howler/f1"), false);
+	});
+
 	it("shows a skeleton while loading, then the title and messages", async () => {
 		let release!: (d: unknown) => void;
 		const host = await show(apiWith(() => new Promise((r) => (release = r)) as never), false);

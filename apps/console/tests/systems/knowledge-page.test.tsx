@@ -67,7 +67,7 @@ describe("Knowledge entry page on a fake SDK client", () => {
 		assert.ok(!hrefs.includes("./x.md"));
 		assert.deepEqual([...h.querySelectorAll("[data-via]")].map((e) => e.getAttribute("data-via")), ["wikilink", "related"]);
 		assert.match(text(h), /supersedes/);
-		assert.equal(h.querySelectorAll("button").length, 0);
+		assert.deepEqual([...h.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")), ["Copy code"]);
 	});
 
 	it("says what is wrong: not found, unavailable, or an error with Retry", async () => {
@@ -105,7 +105,7 @@ describe("Knowledge entry hardening", () => {
 		const m = await mountView(<EntryPage />, { hash: "#/kb/entry?id=e", api: fakeApi({ entry: { ...ENTRY, frontmatter: {}, backlinks: [], body, wikilinks: [] } }).api });
 		const hrefs = [...m.host.querySelectorAll("article a")].map((a) => a.getAttribute("href"));
 		assert.deepEqual(hrefs, ["mailto:a@b.co", "http://example.com/p"]);
-		assert.match(text(m.host), /x\) y z m h/);
+		assert.match(text(m.host), /x \[blocked\] y \[blocked\] z \[blocked\] m h/);
 	});
 
 	it("renders an entry that has no frontmatter, wikilinks or backlinks", async () => {
@@ -133,5 +133,28 @@ describe("Knowledge entry hardening", () => {
 		assert.match(m.host.querySelector("article pre")!.textContent ?? "", /^See \[\[kb-alpha-Other001\|alias\]\]\./);
 		await act(async () => { button(m.host, /Show formatted/)!.click(); await tick(); });
 		assert.ok(button(m.host, /Show raw/));
+	});
+});
+
+describe("Knowledge heading jumps", () => {
+	const entry = { ...ENTRY, frontmatter: {}, backlinks: [], wikilinks: [], body: "Jump [there](#where-it-goes).\n\n## Where It Goes\n\nText." };
+	function trackScroll(): string[] {
+		const seen: string[] = [];
+		const proto = (globalThis.window as unknown as { Element: { prototype: Record<string, unknown> } }).Element.prototype;
+		proto.scrollIntoView = function (this: { id: string }) { seen.push(this.id); };
+		return seen;
+	}
+	it("scrolls to the heading named by h= once the body has rendered", async () => {
+		const seen = trackScroll();
+		await mountView(<EntryPage />, { hash: "#/kb/entry?id=e&h=where-it-goes", api: fakeApi({ entry }).api });
+		assert.deepEqual(seen, ["where-it-goes"]);
+	});
+	it("an in-page #fragment link scrolls inside the pane and leaves the hash route alone", async () => {
+		const seen = trackScroll();
+		const m = await mountView(<EntryPage />, { hash: "#/kb/entry?id=e", api: fakeApi({ entry }).api });
+		const link = [...m.host.querySelectorAll("article a")].find((a) => a.getAttribute("href") === "#where-it-goes") as HTMLElement;
+		await act(async () => { link.click(); await tick(); });
+		assert.deepEqual(seen, ["where-it-goes"]);
+		assert.equal(location.hash, "#/kb/entry?id=e");
 	});
 });

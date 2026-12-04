@@ -38,6 +38,7 @@ const OLD: [string, string, string][] = [
 	["/prompts", "", "/#/pack?section=wolves"],
 	["/pair", "", "/#/pair"],
 	["/pack", "", "/#/pack?section=machines"],
+	["/workspace", "", "/#/pack?section=domains"],
 	["/pack/keys", "", "/#/pack?section=keys"],
 	["/pack/nope", "", "/#/pack?section=machines"],
 	["/pack/updates", "", "/#/pack/updates"],
@@ -52,7 +53,7 @@ const OLD: [string, string, string][] = [
 	["/kb/entry/kb-alpha-1", "", "/#/kb/entry?id=kb-alpha-1"],
 	["/wolf/howler", "", "/#/threads?wolf=howler"],
 	["/wolf/howler/thread/home", "", "/#/threads?wolf=howler&id=home"],
-	["/wolf/howler/memory/topic/t1", "", "/#/memory?wolf=howler&topic=t1"],
+	["/wolf/howler/memory/topic/t1", "", "/#/memory/topic?wolf=howler&id=t1"],
 	["/nowhere/at/all", "?a=1", "/#/nowhere/at/all?a=1"],
 ];
 

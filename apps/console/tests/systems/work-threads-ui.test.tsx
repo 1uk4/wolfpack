@@ -1,0 +1,59 @@
+import { mountView, tick, unmountView } from "../helpers/mount-view.tsx";
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { act } from "react";
+
+const { WorkPage } = await import("../../src/systems/work/views/index.tsx");
+
+afterEach(unmountView);
+
+const row = (o: { id: string; title: string; kind: string; stage: string } & Record<string, unknown>) => ({ dependsOn: [] as string[], domain: "alpha", ...o });
+const INIT = "work-alpha-Init001";
+const FEAT = "work-alpha-Feat001";
+const items = () => [
+	row({ id: INIT, title: "Launch", kind: "initiative", stage: "plan" }),
+	row({ id: FEAT, title: "Ship the console", kind: "feature", stage: "shipped", partOf: INIT }),
+	row({ id: "work-alpha-Task001", title: "Write tests", kind: "task", stage: "shipped", partOf: FEAT }),
+];
+
+function api(threads: unknown[]) {
+	const created: unknown[] = [];
+	const a = {
+		workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
+		wolves: { list: async () => ({ items: [{ name: "wolf1", status: "online" }, { name: "wolf2", status: "online" }], next: null }) },
+		threads: { list: async () => ({ items: threads, next: null }), create: async (x: unknown) => { created.push(x); return { id: "t-new" }; } },
+		work: {
+			list: async () => ({ items: items(), next: null }),
+			listRequests: async () => ({ requests: [] }),
+			get: async () => ({ item: items()[1], body: "", etag: "1.1" }),
+			getRecord: async () => { throw Object.assign(new Error("none"), { code: "not_found" }); },
+			graduationStatus: async () => ({ state: "none" }),
+		},
+	};
+	return { a, created };
+}
+const q = (host: Element, id: string) => host.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+
+describe("Work and threads", () => {
+	it("a feature's thread button creates the thread on that wolf", async () => {
+		const { a, created } = api([]);
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${FEAT}`, api: a });
+		await act(async () => { q(m.host, "feature-thread-wolf2")!.click(); await tick(); });
+		assert.deepEqual(created, [{ body: { kind: "feature", workItemId: FEAT, wolf: "wolf2" } }]);
+	});
+
+	it("Graduate is disabled while a thread on the feature is busy, and enabled when idle", async () => {
+		const run = async (status: string) => {
+			const { a } = api([{ id: "t1", wolf: "wolf1", kind: "feature", title: "f", boundWorkItem: FEAT, status }]);
+			const m = await mountView(<WorkPage />, { hash: "#/work", api: a });
+			await act(async () => { q(m.host, `work-toggle-${INIT}`)!.click(); await tick(); });
+			const b = q(m.host, `work-graduate-${FEAT}`) as HTMLButtonElement;
+			const out = b.hasAttribute("disabled");
+			unmountView();
+			return out;
+		};
+		assert.equal(await run("busy"), true);
+		assert.equal(await run("idle"), false);
+	});
+});

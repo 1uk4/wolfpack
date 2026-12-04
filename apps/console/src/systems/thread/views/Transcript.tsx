@@ -13,6 +13,11 @@ import { messageAnchorId } from "../model/anchors";
 import { FIND_ROOT_ATTR } from "../model/find-dom";
 import { SentAttachments } from "./AttachmentChips";
 import { ViewCard } from "./ViewCard";
+import { ObjectCard } from "./cards/ObjectRegistry";
+import { SubagentMessage } from "./cards/SubagentMessage";
+import { ThreadMessage } from "./cards/ThreadMessage";
+import { parseSubagentMessage, type ChildThread } from "../model/subagent-message";
+import { parseThreadMessage } from "../model/thread-message";
 import { CompactionDivider } from "./CompactionDivider";
 import { useEarlierScroll } from "./EarlierScroll";
 
@@ -32,6 +37,9 @@ export interface TranscriptProps {
 	revealed?: ReadonlySet<string> | undefined;
 	/** The message an opened link points at: shown with a brief highlight. */
 	flashId?: string | null | undefined;
+	/** The parent's children: a sub-agent delivery names its child from these, and its title opens it through `onOpenChild`. */
+	subagents?: readonly ChildThread[] | undefined;
+	onOpenChild?: ((id: string) => void) | undefined;
 	/** Below the messages: notes, errors, cards. */
 	children?: ReactNode;
 }
@@ -50,8 +58,15 @@ const sentAttachments = (m: ViewMessage): Attachment[] | null => {
 	return Array.isArray(data) && data.length > 0 ? (data as Attachment[]) : null;
 };
 
-function MessageBody({ message, renderTool, revealed }: { message: ViewMessage; renderTool: TranscriptProps["renderTool"]; revealed?: ReadonlySet<string> | undefined }): ReactNode {
+function MessageBody({ message, renderTool, revealed, subagents, onOpenChild }: { message: ViewMessage; renderTool: TranscriptProps["renderTool"]; revealed?: ReadonlySet<string> | undefined; subagents?: readonly ChildThread[] | undefined; onOpenChild?: ((id: string) => void) | undefined }): ReactNode {
 	return renderItems(message.parts, message.id.startsWith("live-")).map((item) => {
+		if (item.kind === "text" && message.role === "user") {
+			const text = item.part.text ?? "";
+			const sub = parseSubagentMessage(text);
+			if (sub) return <SubagentMessage key={`t${item.index}`} origin={sub} children={subagents} onOpenChild={onOpenChild} />;
+			const thread = parseThreadMessage(text);
+			if (thread) return <ThreadMessage key={`t${item.index}`} origin={thread} />;
+		}
 		if (item.kind === "text") return <MessageResponse key={`t${item.index}`}>{item.part.text ?? ""}</MessageResponse>;
 		if (item.kind === "reasoning") {
 			return (
@@ -64,12 +79,16 @@ function MessageBody({ message, renderTool, revealed }: { message: ViewMessage; 
 		}
 		if (item.kind === "tool" || item.kind === "group") return renderTool(message, item);
 		if (item.kind === "object" && item.part.objectType === "view") return <ViewCard key={`o${item.index}`} data={item.part.data} />;
-		return null; // TODO R5: other objects.
+		if (item.kind === "object") {
+			const p = item.part;
+			return <ObjectCard key={`o${item.index}`} objectId={String(p.objectId ?? p.id ?? item.index)} objectType={String(p.objectType ?? "")} rev={typeof p.rev === "number" ? p.rev : 1} data={p.data} />;
+		}
+		return null;
 	});
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, children }: TranscriptProps): ReactNode {
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, children }: TranscriptProps): ReactNode {
 	return (
 		<Conversation className="min-h-0 flex-1">
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
@@ -96,7 +115,7 @@ export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, lo
 					return (
 						<Message key={m.id} from={m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className="scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent">
 							<MessageContent>
-								<MessageBody message={m} renderTool={renderTool} revealed={revealed} />
+								<MessageBody message={m} renderTool={renderTool} revealed={revealed} subagents={subagents} onOpenChild={onOpenChild} />
 								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}
 							</MessageContent>
 						</Message>

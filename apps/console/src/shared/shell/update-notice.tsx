@@ -7,6 +7,10 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { UpdateRow } from "../app/updates-model";
 import { hashRoute } from "../manifest";
+import { failedLine, stageLabel } from "@wolfpack/protocol/update-state";
+import { useMachineCommand } from "../../systems/updates/hooks";
+import { useAppBridge } from "./app-bridge";
+import { useAppUpdateState } from "./app-update-state";
 import { useFrameUpdates } from "./frame-data";
 import { goTo } from "./route-seam";
 import { ReleaseNotesDialog } from "./release-notes-dialog";
@@ -42,8 +46,8 @@ export function noticeCards(rows: readonly UpdateRow[], dismissed: ReadonlySet<s
 }
 
 const line = (c: Card): string => {
-	if (c.failed) return `Update failed on ${c.label}`;
-	if (c.installing) return `${c.label}: updating…`;
+	if (c.failed) return `${c.label}: ${failedLine({})}`;
+	if (c.installing) return `${c.label}: ${stageLabel({ state: "installing", progress: null })}`;
 	const behind = c.rows.filter((r) => r.available !== null);
 	if (behind.length > 1) return `${c.label}: ${behind.length} updates available`;
 	const r = behind[0]!;
@@ -62,8 +66,39 @@ function readDismissed(): Set<string> {
 const pill = "inline-flex min-h-11 items-center whitespace-nowrap rounded-sm border border-teal-500/40 bg-teal-500/15 px-2 py-0.5 font-medium text-teal-300 hover:bg-teal-500/25 disabled:pointer-events-none disabled:opacity-50";
 
 /** Nothing while loading, on an error or when nothing is behind. */
+function AppRow(): ReactNode {
+	const bridge = useAppBridge();
+	const app = useAppUpdateState();
+	if (!bridge || !app) return null;
+	const label = stageLabel(app);
+	// Idle, checking and updated stay quiet; a quiet background failure is hidden here (the Pack machine card still shows it).
+	if (!label || app.state === "checking" || (app.state === "failed" && app.error?.quiet)) return null;
+	const text = app.state === "failed" ? failedLine(app) : label;
+	return (
+		<div data-testid="app-update-row" className="rounded-md border border-teal-500/30 bg-teal-500/5 px-2.5 py-2 text-xs">
+			<div className="flex items-start gap-1.5 text-foreground">
+				<ArrowUpCircle aria-hidden="true" className={`mt-0.5 size-3 shrink-0 ${app.state === "failed" ? "text-red-400" : "text-teal-400"}`} />
+				<span>{bridge.remote ? `This app: ${text}` : text}</span>
+			</div>
+			{app.state === "ready" ? <div className="mt-1.5 pl-[18px]"><button type="button" onClick={() => bridge.installUpdate?.()} className={pill}>Update now</button></div> : null}
+			{app.state === "failed" && bridge.checkForUpdates ? <div className="mt-1.5 pl-[18px]"><button type="button" onClick={() => void bridge.checkForUpdates?.()} className={pill}>Retry</button></div> : null}
+		</div>
+	);
+}
+
 export function UpdateNotice(): ReactNode {
+	return (
+		<>
+			<HubCards />
+			<AppRow />
+		</>
+	);
+}
+
+function HubCards(): ReactNode {
 	const { load } = useFrameUpdates();
+	const command = useMachineCommand();
+	const [retryError, setRetryError] = useState<string | null>(null);
 	const [dismissed, setDismissed] = useState<ReadonlySet<string>>(readDismissed);
 	const [notes, setNotes] = useState<{ component: string; version: string; title: string } | null>(null);
 	if (load.status !== "ready") return null;
@@ -79,6 +114,12 @@ export function UpdateNotice(): ReactNode {
 		}
 	};
 	// As the old notice did: open Pack > Machines with ?update=<machine>:<components> (the machine card reads it on arrival).
+	const retry = (c: Card) => {
+		setRetryError(null);
+		for (const r of c.rows.filter((x) => x.state === "failed")) {
+			void command.run({ machine: c.machine!, body: { kind: "update.run", args: { component: r.name, clearFailed: true } } }).then((o) => { if (!o.ok) setRetryError(`Update failed: ${o.error.message}`); });
+		}
+	};
 	const update = (c: Card) => {
 		if (c.machine === null) return;
 		goTo(hashRoute("/pack", { section: "machines", update: `${c.machine}:${c.rows.filter((x) => x.available !== null || x.state === "failed").map((x) => x.name).join(",")}` }));
@@ -99,9 +140,11 @@ export function UpdateNotice(): ReactNode {
 						</div>
 						{c.rows.filter((r) => r.available !== null).length > 1 && !c.failed ? <div className="mt-0.5 pl-[18px] text-muted-foreground">{c.rows.filter((r) => r.available !== null).map((r) => `${r.name} ${r.available}`).join(", ")}</div> : null}
 						<div className="mt-1.5 flex flex-wrap items-center gap-3 pl-[18px]">
-							{can ? <button type="button" data-testid="update-now" onClick={() => update(c)} className={pill}>Update now</button> : null}
+							{can && c.failed ? <button type="button" data-testid="update-retry" disabled={command.busy} onClick={() => retry(c)} className={pill}>Retry</button> : null}
+							{can && !c.failed ? <button type="button" data-testid="update-now" onClick={() => update(c)} className={pill}>Update now</button> : null}
 							{first ? <button type="button" onClick={() => setNotes({ component: first.name, version: first.available!, title: `What's new: ${line(c)}` })} className="min-h-11 text-muted-foreground underline hover:text-foreground">What's new</button> : null}
 						</div>
+						{c.failed && retryError ? <p role="alert" className="mt-1 pl-[18px] text-red-400">{retryError}</p> : null}
 					</div>
 				);
 			})}

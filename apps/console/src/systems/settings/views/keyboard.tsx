@@ -1,88 +1,135 @@
 "use client";
-// Settings > Keyboard: device-local shortcut overrides in localStorage `wolfpack:keymap` (overrides only, over the defaults). No hub call, so it
-// works offline. Only the actions the new shell really has are listed; today that is the fixed Escape. Hidden on touch-only devices.
-import { RotateCcw } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { Button } from "../../../shared/ui/page";
+// Settings > Keyboard: the shortcuts grouped by where they work, with a per-action rebind kept on this device.
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { cn } from "../../../shared/ui/cn";
 import { effectiveBindings, eventBinding, formatBinding, type Keymap } from "../model/keymap";
-import { SectionTitle } from "./controls";
+import { SectionTitle, SettingsRow } from "./controls";
 
-export interface KeyAction { id: string; label: string; scope: "Global" | "Chat" | "Graph" | "Chat bar"; binding: string; /** Part of a screen: listed, never rebound. */ displayOnly?: boolean }
-export const KEYMAP_STORAGE_KEY = "wolfpack:keymap";
-export const KEY_ACTIONS: readonly KeyAction[] = [
-	{ id: "close-layer", label: "Close the open dialog or sheet", scope: "Global", binding: "Escape", displayOnly: true },
-];
-const BTN = "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md border border-neutral-500/30 px-3 text-sm hover:bg-neutral-500/10";
-const SCOPES = ["Global", "Chat", "Graph", "Chat bar"] as const;
+export type KeyScope = "Global" | "Chat" | "Graph" | "Chat bar";
 
-type StorageLike = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
-
-function readOverrides(s: StorageLike | null): Keymap {
-	try {
-		const v = JSON.parse(s?.getItem(KEYMAP_STORAGE_KEY) ?? "{}") as unknown;
-		return v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, b]) => typeof b === "string")) as Keymap : {};
-	} catch { return {}; }
+export interface KeyAction {
+	id: string;
+	label: string;
+	binding: string;
+	scope: KeyScope;
+	displayOnly?: boolean;
 }
 
-const isMac = (): boolean => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "");
-const isTouchOnly = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches;
-const deviceStorage = (): StorageLike | null => { try { return window.localStorage; } catch { return null; } };
+export const KEYMAP_STORAGE_KEY = "wolfpack:keymap";
 
-export function KeyboardSection({ actions = KEY_ACTIONS, storage, mac, touchOnly }: { actions?: readonly KeyAction[]; storage?: StorageLike | null; mac?: boolean; touchOnly?: boolean }): ReactNode {
-	const store = storage === undefined ? deviceStorage() : storage;
+export const KEY_ACTIONS: readonly KeyAction[] = [
+	{ id: "close", label: "Close the open dialog or sheet", binding: "Escape", scope: "Global", displayOnly: true },
+];
+
+const SCOPES: readonly KeyScope[] = ["Global", "Chat", "Graph", "Chat bar"];
+
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
+
+function deviceStore(): Store {
+	try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; }
+}
+
+function readOverrides(store: Store): Keymap {
+	try {
+		const parsed: unknown = JSON.parse(store?.getItem(KEYMAP_STORAGE_KEY) ?? "null");
+		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+		return Object.fromEntries(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === "string"));
+	} catch {
+		return {};
+	}
+}
+
+function writeOverrides(store: Store, o: Keymap): void {
+	try {
+		if (Object.keys(o).length === 0) store?.removeItem(KEYMAP_STORAGE_KEY);
+		else store?.setItem(KEYMAP_STORAGE_KEY, JSON.stringify(o));
+	} catch { /* storage full or blocked: the change lasts for this visit only */ }
+}
+
+function detectMac(): boolean {
+	return typeof navigator !== "undefined" && /mac/i.test(navigator.platform ?? "");
+}
+
+function detectTouchOnly(): boolean {
+	if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+	return window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(pointer: fine)").matches;
+}
+
+const BTN = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border px-3 text-sm text-foreground hover:bg-accent disabled:opacity-50";
+
+interface Props {
+	actions?: readonly KeyAction[];
+	storage?: Store;
+	mac?: boolean;
+	touchOnly?: boolean;
+}
+
+export function KeyboardSection({ actions = KEY_ACTIONS, storage, mac, touchOnly }: Props): ReactNode {
+	const store = storage === undefined ? deviceStore() : storage;
+	const isMac = mac ?? detectMac();
 	const [overrides, setOverrides] = useState<Keymap>(() => readOverrides(store));
 	const [listening, setListening] = useState<string | null>(null);
-	const save = (next: Keymap) => {
-		setOverrides(next);
-		if (Object.keys(next).length === 0) store?.removeItem(KEYMAP_STORAGE_KEY);
-		else store?.setItem(KEYMAP_STORAGE_KEY, JSON.stringify(next));
-	};
+
+	const update = useCallback((next: Keymap) => { setOverrides(next); writeOverrides(store, next); }, [store]);
+
 	useEffect(() => {
-		if (!listening) return;
-		// Capture phase: the press is ours alone, no other handler sees it.
+		if (listening === null) return;
+		const id = listening;
 		const onKey = (e: KeyboardEvent) => {
 			e.preventDefault();
-			e.stopPropagation();
 			e.stopImmediatePropagation();
 			if (e.key === "Escape") { setListening(null); return; }
-			const b = eventBinding(e);
-			if (b === null) return;
-			save({ ...overrides, [listening]: b });
+			const binding = eventBinding(e);
+			if (binding === null) return;
+			update({ ...overrides, [id]: binding });
 			setListening(null);
 		};
-		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
-	});
-	if (touchOnly ?? isTouchOnly()) return <p className="p-4 text-sm text-neutral-500">Keyboard shortcuts are for devices with a keyboard.</p>;
-	const effective = effectiveBindings(Object.fromEntries(actions.map((a) => [a.id, a.binding])), overrides);
-	const useMac = mac ?? isMac();
+		const opts = { capture: true };
+		window.addEventListener("keydown", onKey, opts);
+		return () => { window.removeEventListener("keydown", onKey, opts); };
+	}, [listening, overrides, update]);
+
+	if (touchOnly ?? detectTouchOnly()) return <p className="px-(--gutter,1rem) text-sm text-muted-foreground">Keyboard shortcuts are for devices with a keyboard.</p>;
+
+	const bound = effectiveBindings(Object.fromEntries(actions.map((a) => [a.id, a.binding])), overrides);
+
 	return (
 		<div className="pb-6">
 			<SectionTitle>Keyboard</SectionTitle>
 			{SCOPES.map((scope) => {
-				const rows = actions.filter((a) => a.scope === scope);
-				if (rows.length === 0) return null;
+				const inScope = actions.filter((a) => a.scope === scope);
+				if (inScope.length === 0) return null;
 				return (
-					<div key={scope} role="group" aria-label={scope} className="px-4 pt-3">
-						<div className="pb-1 text-xs uppercase tracking-wide text-neutral-500">{scope}</div>
-						{rows.map((a) => (
-							<div key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-500/15 py-2">
-								<span className="min-w-[10rem] flex-1 text-sm">{a.label}</span>
-								{listening === a.id ? <span className="text-sm">Press keys…</span> : <kbd className="rounded border border-neutral-500/30 px-2 py-0.5 text-xs">{formatBinding(effective[a.id]!, useMac)}</kbd>}
-								{a.displayOnly ? <span className="text-xs text-neutral-500">Fixed, part of this screen</span> : (
-									<>
-										<button type="button" aria-label={listening === a.id ? `Cancel rebinding ${a.label}` : `Rebind ${a.label}`} onClick={() => setListening(listening === a.id ? null : a.id)} className={BTN}>{listening === a.id ? "Cancel" : "Rebind"}</button>
-										{a.id in overrides ? <button type="button" aria-label={`Reset ${a.label}`} onClick={() => { const { [a.id]: _gone, ...rest } = overrides; save(rest); }} className={BTN}><RotateCcw className="size-4" aria-hidden="true" />Reset</button> : null}
-									</>
-								)}
-							</div>
-						))}
+					<div key={scope} role="group" aria-label={scope}>
+						<div className="px-(--gutter,1rem) pt-3 text-xs uppercase tracking-wide text-muted-foreground">{scope}</div>
+						{inScope.map((a) => {
+							const hearing = listening === a.id;
+							return (
+								<SettingsRow key={a.id} label={a.label}>
+									{a.displayOnly ? (
+										<span className="text-xs text-muted-foreground">Fixed — part of this screen</span>
+									) : (
+										<>
+											<kbd className={cn("rounded border border-border px-2 py-0.5 text-xs", hearing ? "text-muted-foreground" : "text-foreground")}>
+												{hearing ? "Press keys…" : formatBinding(bound[a.id] ?? a.binding, isMac)}
+											</kbd>
+											<button type="button" className={BTN} aria-label={hearing ? `Cancel rebinding ${a.label}` : `Rebind ${a.label}`} onClick={() => setListening(hearing ? null : a.id)}>
+												{hearing ? "Cancel" : "Rebind"}
+											</button>
+											{overrides[a.id] !== undefined ? (
+												<button type="button" className={BTN} aria-label={`Reset ${a.label}`} onClick={() => { const { [a.id]: _gone, ...rest } = overrides; update(rest); }}>Reset</button>
+											) : null}
+										</>
+									)}
+								</SettingsRow>
+							);
+						})}
 					</div>
 				);
 			})}
-			<div className="flex flex-wrap items-center gap-3 px-4 pt-3">
-				<Button disabled={Object.keys(overrides).length === 0} onClick={() => save({})}>Reset all to defaults</Button>
-				<span className="text-xs text-neutral-500">Stored on this device ({KEYMAP_STORAGE_KEY}). Overrides only.</span>
+			<div className="flex flex-wrap items-center gap-3 border-t border-border px-(--gutter,1rem) py-3">
+				<button type="button" className={BTN} disabled={Object.keys(overrides).length === 0} onClick={() => update({})}>Reset all to defaults</button>
+				<span className="text-xs text-muted-foreground">Stored on this device (wolfpack:keymap) — overrides only.</span>
 			</div>
 		</div>
 	);

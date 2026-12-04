@@ -7,6 +7,8 @@ export const SECTIONS = [
 	{ id: "wolves", label: "Wolves" },
 	{ id: "devices", label: "Devices" },
 	{ id: "keys", label: "Keys" },
+	{ id: "domains", label: "Domains" },
+	{ id: "this-device", label: "This device" },
 	{ id: "health", label: "Health" },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
@@ -41,6 +43,14 @@ export function linkTone(link: string): Tone {
 }
 export function healthTone(status: string): Tone {
 	return status === "ok" ? "ok" : status === "degraded" ? "warn" : status === "down" ? "bad" : "idle";
+}
+
+/** The one-line state of the pack for the pane header: "All good", "2 need attention", or who is offline when offline machines are the only problem. */
+export function healthSummary(h: HealthView): string {
+	const bad = [...(h.hub.status === "ok" ? [] : [{ name: "Hub", offline: h.hub.status === "down" }]), ...h.machines.filter((m) => m.status !== "ok").map((m) => ({ name: m.machine ?? m.id, offline: m.reason === "offline" })), ...h.wolves.filter((w) => w.status !== "ok").map((w) => ({ name: w.name, offline: false }))];
+	if (bad.length === 0) return "All good";
+	if (bad.every((b) => b.offline)) return bad.length === 1 ? `${bad[0]!.name} offline` : bad.length === 2 ? `${bad[0]!.name} and ${bad[1]!.name} offline` : `${bad.length} machines offline`;
+	return bad.length === 1 ? "1 needs attention" : `${bad.length} need attention`;
 }
 
 /** The link a new browser opens to pair with a minted code. */

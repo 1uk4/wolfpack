@@ -17,6 +17,7 @@ import { readRuntimeConfig } from "./config";
 import { BootBoundary, BootError } from "./boot-error";
 import { ConnectionBanner } from "./connection-banner";
 import { UpdateBanner } from "./update-banner";
+import { DesktopUpdateBanner } from "../shell/desktop-update-banner";
 import { AppWorkChips } from "./work-chips";
 import { PairView } from "./pair-view";
 import { readPairLink, routeGate, type PairLink } from "./pair-flow";
@@ -70,7 +71,7 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
 					<AppWorkChips systems={systems}>
 						{auth.paired ? <ConsolePresence /> : null}
 						{auth.paired ? <AppearanceApplier /> : null}
-						<Shell systems={systems} bell={auth.paired ? (variant) => <NeedsYouBell variant={variant} /> : undefined} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView link={link} runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+						<Shell systems={systems} bell={auth.paired ? (variant) => <NeedsYouBell variant={variant} /> : undefined} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <><UpdateBanner /><DesktopUpdateBanner /></> : null}</>} pair={<PairView link={link} runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
 					</AppWorkChips>
 				</SystemsProvider>
 				</SystemsContext.Provider>

@@ -209,7 +209,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 		if (phone) onClose?.();
 	};
 
-	const wolves = presence.status === "ready" ? presence.data : [];
+	const wolves = useMemo(() => (presence.status === "ready" ? presence.data : []), [presence]);
 	const wolfByName = useMemo(() => new Map(wolves.map((w) => [w.name, w] as const)), [wolves]);
 	const fetched = threads.status === "ready" ? threads.data : null;
 	const all = useMemo(() => (fetched === null ? null : (turns.base === fetched ? turns.list : []).reduce((l, d) => withTurnState(l, d.id, d.running), fetched)), [fetched, turns]);
@@ -341,7 +341,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 				<aside aria-label="Sessions" aria-hidden="true" data-testid="sidebar" data-open="false" className="hidden w-0 shrink-0 overflow-hidden md:block" />
 				<span className="wp-no-drag wp-closed-toggle fixed left-2 top-2 z-30 hidden md:block">
 					<Hint label="Open sidebar" side="right">
-						<button type="button" aria-label="Open sidebar" aria-expanded={false} onClick={openSidebar} className="flex size-9 items-center justify-center rounded-md border border-border bg-background/90 text-muted-foreground hover:bg-accent">
+						<button type="button" aria-label="Open sidebar" aria-expanded={false} onClick={openSidebar} className="hit-area flex size-9 items-center justify-center rounded-md border border-border bg-background/90 text-muted-foreground hover:bg-accent">
 							<PanelLeftOpen className="size-4" aria-hidden="true" />
 						</button>
 					</Hint>
@@ -363,7 +363,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 			) : (
 			<div className="wp-drag wp-lights-gutter flex items-center justify-between gap-2 px-4 py-3">
 				<Hint label="Home" side="right">
-					<a href="#/" onClick={(e) => go("/", e)} aria-label="Home" className="wp-no-drag flex size-9 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent">
+					<a href="#/" onClick={(e) => go("/", e)} aria-label="Home" className="wp-no-drag hit-area flex size-9 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent">
 						<WolfpackMark className="size-6 shrink-0" />
 					</a>
 				</Hint>

@@ -194,6 +194,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 					{waiting} attachment{waiting === 1 ? "" : "s"} waiting in the thread
 				</p>
 			)}
+			{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
 			<form
 				data-chat-composer=""
 				data-field={phone ? voiceField : undefined}

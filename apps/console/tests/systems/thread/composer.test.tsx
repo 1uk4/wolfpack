@@ -98,6 +98,17 @@ describe("Composer", () => {
 		assert.equal(t.field().value, "first try\nand then");
 	});
 
+	it("a failed steer puts its text back ahead of what was typed since", async () => {
+		const t = setup("streaming");
+		await t.mount();
+		await t.type("steer me");
+		await t.press();
+		assert.equal(t.field().value, "");
+		await t.type("typed after");
+		await act(async () => { t.restoreRef.current!("steer me"); await tick(); });
+		assert.equal(t.field().value, "steer me\ntyped after");
+	});
+
 	it("restores the saved draft on mount and flushes the typed text on unmount", async () => {
 		const t = setup();
 		await t.mount();

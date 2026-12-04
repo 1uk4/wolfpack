@@ -318,6 +318,7 @@ export class ThreadSession {
 			else {
 				this.dropEcho(echo);
 				this.localError = f.text;
+				this.opts.onSendFailed?.(t, attachments);
 			}
 		}
 		this.change();

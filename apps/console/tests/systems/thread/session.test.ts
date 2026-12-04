@@ -143,6 +143,18 @@ describe("ThreadSession steer and abort", () => {
 		assert.deepEqual(texts(s), []);
 	});
 
+	it("hands the text of a failed steer back through onSendFailed, but not a queued 'will send' note", async () => {
+		const f = fake();
+		const failed: string[] = [];
+		const s = session(f, { onSendFailed: (t: string) => failed.push(t) });
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([], { busy: true }) }));
+		f.submit = async () => { throw new Error("nope"); };
+		await s.steer("  late  ");
+		f.submit = async () => { throw Object.assign(new Error("Your message will send when the turn finishes."), { status: 409 }); };
+		await s.steer("queued");
+		assert.deepEqual(failed, ["late"]);
+	});
+
 	it("shows a 409 'will send when the turn finishes' reply as a note, not an error, and keeps the echo", async () => {
 		const f = fake();
 		f.submit = async () => { throw Object.assign(new Error("Your message will send when the turn finishes."), { status: 409 }); };

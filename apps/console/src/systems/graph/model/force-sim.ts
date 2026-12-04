@@ -21,215 +21,212 @@ type Members = ReadonlyArray<{ members: ReadonlyArray<string> }>;
 export interface DepthAnchor {
 	mode: DepthAnchorMode;
 	strength: number;
-	/** Distance between consecutive hierarchy levels (world units). */
+	/** World-unit gap separating one hierarchy level from the next. */
 	spacing: number;
-	/** Hierarchy depth per node id (nodes absent from the map are not anchored). */
+	/** Depth of each node by id; a node missing here is left unanchored. */
 	depths: ReadonlyMap<string, number>;
-	/** The row baseline / ring centre; defaults to the origin. */
+	/** Baseline of the rows, or the middle of the rings. Origin when omitted. */
 	center?: { x: number; y: number };
-	/** Radius of depth 0 in radial mode. */
+	/** Ring radius used for depth 0 when mode is radial. */
 	baseRadius?: number;
 }
 
 export interface SimOptions {
 	linkDistance?: number;
-	/** Per-link rest lengths, keyed `from|to` (the edge's own direction). Links absent from the map use linkDistance. */
+	/** Rest length per link, looked up as `from|to` in the edge's own direction; anything unlisted falls back to linkDistance. */
 	linkLengths?: ReadonlyMap<string, number>;
 	linkStrength?: number;
 	chargeStrength?: number;
 	alphaDecay?: number;
 	velocityDecay?: number;
 	gravity?: { x: number; y: number; strength: number };
-	/** Soft repeller at home: pushes KB and work nodes away within this radius (see home-repel.ts). Absent = off. */
+	/** Gentle push-out around home for KB and work nodes inside the radius (home-repel.ts). Leave undefined to disable. */
 	homeRepel?: { x: number; y: number; radius: number };
-	/** Weak extra springs along dependency edges (callers pass only edges inside a Factory, so the KB layout is untouched). */
+	/** Faint additional springs on dependency edges. Callers supply only edges within a Factory so KB placement stays as is. */
 	depSprings?: { edges: ReadonlyArray<LayoutEdge>; strength?: number; distance?: number };
-	/** Pull toward the own cluster's centroid. Strength 0 or no clusters = off. */
+	/** Attraction to the centroid of a node's own cluster; zero strength or an empty list turns it off. */
 	clusterPull?: { clusters: Members; strength: number };
-	/** Visual groups of domains: a gentler second centroid pull. Absent or strength 0 = off. */
+	/** Domain groupings drawn together by a softer second centroid attraction; undefined or zero strength disables it. */
 	groupPull?: { groups: Members; strength: number };
-	/** Hierarchy-depth anchoring. Off by default. */
+	/** Keeps nodes at their hierarchy level; disabled unless given. */
 	depthAnchor?: DepthAnchor;
 }
 
-/** Index of the (last) set a node id belongs to, -1 when none. */
-function membership(nodes: ReadonlyArray<LayoutNode>, sets: Members): Int32Array {
-	const byId = new Map<string, number>();
-	sets.forEach((s, i) => {
-		for (const id of s.members) byId.set(id, i);
-	});
-	return Int32Array.from(nodes, (n) => byId.get(n.id) ?? -1);
+/** Which set each node belongs to (the last matching one wins); -1 when it is in none. */
+function setIndexOf(nodes: ReadonlyArray<LayoutNode>, sets: Members): Int32Array {
+	const lookup = new Map<string, number>();
+	for (let s = 0; s < sets.length; s++) for (const id of sets[s]!.members) lookup.set(id, s);
+	const out = new Int32Array(nodes.length);
+	for (let i = 0; i < nodes.length; i++) out[i] = lookup.get(nodes[i]!.id) ?? -1;
+	return out;
 }
 
-/** A force that moves each member toward its set's centroid; `apply` decides which axes a node may use. */
+/** Add to a node's velocity. */
+function kick(n: LayoutNode, ax: number, ay: number): void {
+	n.vx = (n.vx ?? 0) + ax;
+	n.vy = (n.vy ?? 0) + ay;
+}
+
+/** Pulls every node of a set (with two or more members) toward the set's mean position; `steer` picks the axes each node may use. */
 function centroidForce(
 	nodes: ReadonlyArray<LayoutNode>,
 	sets: Members,
 	strength: number,
-	apply: (node: LayoutNode, i: number, dx: number, dy: number, k: number) => void,
+	steer: (node: LayoutNode, i: number, dx: number, dy: number, gain: number) => void,
 ): (alpha: number) => void {
-	const owner = membership(nodes, sets);
-	const sumX = new Float64Array(sets.length);
-	const sumY = new Float64Array(sets.length);
-	const count = new Float64Array(sets.length);
+	const setOf = setIndexOf(nodes, sets);
+	const total = sets.length;
 	return (alpha) => {
-		sumX.fill(0);
-		sumY.fill(0);
-		count.fill(0);
-		for (let i = 0; i < nodes.length; i++) {
-			const s = owner[i]!;
-			if (s < 0) continue;
-			sumX[s] = sumX[s]! + (nodes[i]!.x ?? 0);
-			sumY[s] = sumY[s]! + (nodes[i]!.y ?? 0);
-			count[s] = count[s]! + 1;
-		}
-		const k = strength * alpha;
-		for (let i = 0; i < nodes.length; i++) {
-			const s = owner[i]!;
-			if (s < 0 || count[s]! < 2) continue;
-			const n = nodes[i]!;
-			apply(n, i, sumX[s]! / count[s]! - (n.x ?? 0), sumY[s]! / count[s]! - (n.y ?? 0), k);
-		}
+		const mx = new Array<number>(total).fill(0);
+		const my = new Array<number>(total).fill(0);
+		const size = new Array<number>(total).fill(0);
+		nodes.forEach((n, i) => {
+			const s = setOf[i]!;
+			if (s < 0) return;
+			mx[s] = mx[s]! + (n.x ?? 0);
+			my[s] = my[s]! + (n.y ?? 0);
+			size[s] = size[s]! + 1;
+		});
+		const gain = alpha * strength;
+		nodes.forEach((n, i) => {
+			const s = setOf[i]!;
+			if (s < 0 || size[s]! <= 1) return;
+			steer(n, i, mx[s]! / size[s]! - (n.x ?? 0), my[s]! / size[s]! - (n.y ?? 0), gain);
+		});
 	};
 }
 
 /**
- * The shared force simulation: hierarchy links, many-body repulsion, gravity, optional cluster and group pulls, dependency springs,
- * depth anchoring and the home repeller. Returns a stopped d3 simulation that mutates `nodes` in place and is deterministic.
+ * Builds the layout's force simulation: hierarchy links, charge, gravity, optional cluster and group attraction, dependency springs,
+ * depth anchoring and the home repeller. The d3 simulation comes back stopped, updates `nodes` in place and is deterministic.
  */
 export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<LayoutEdge>, options: SimOptions = {}): LayoutSimulation {
-	const linkDistance = options.linkDistance ?? LINK_DISTANCE;
-	const known = new Set(nodes.map((n) => n.id));
-	const live = edges.filter((e) => known.has(e.from) && known.has(e.to));
-	const degree = new Map<string, number>();
-	for (const e of live) {
-		degree.set(e.from, (degree.get(e.from) ?? 0) + 1);
-		degree.set(e.to, (degree.get(e.to) ?? 0) + 1);
-	}
-	const lengths = options.linkLengths && options.linkLengths.size > 0 ? options.linkLengths : undefined;
-	const links: SimLink[] = live.map((e) => ({ source: e.from, target: e.to }));
-	const idOf = (end: string | number | LayoutNode): string => (typeof end === "object" ? end.id : String(end));
+	const baseLength = options.linkDistance ?? LINK_DISTANCE;
+	const ids = new Set(nodes.map((n) => n.id));
+	const usable = edges.filter((e) => ids.has(e.from) && ids.has(e.to));
+	const degrees = new Map<string, number>();
+	const bump = (id: string) => degrees.set(id, (degrees.get(id) ?? 0) + 1);
+	usable.forEach((e) => {
+		bump(e.from);
+		bump(e.to);
+	});
+	const perLink = options.linkLengths?.size ? options.linkLengths : undefined;
+	const endId = (end: string | number | LayoutNode): string => (typeof end === "object" ? end.id : `${end}`);
+	const linkData: SimLink[] = usable.map((e) => ({ source: e.from, target: e.to }));
+	const baseStrength = options.linkStrength ?? LINK_STRENGTH;
 
-	const sim = forceSimulation<LayoutNode>(nodes).alphaDecay(options.alphaDecay ?? ALPHA_DECAY).velocityDecay(options.velocityDecay ?? VELOCITY_DECAY).stop();
-	const strength = options.linkStrength ?? LINK_STRENGTH;
-	sim.force(
-		"link",
-		forceLink<LayoutNode, SimLink>(links)
-			.id((n) => n.id)
-			.distance((l) => lengths?.get(`${idOf(l.source)}|${idOf(l.target)}`) ?? linkDistance)
-			.strength((l) => strength / Math.max(1, Math.min(degree.get(idOf(l.source)) ?? 1, degree.get(idOf(l.target)) ?? 1))),
-	);
+	const sim = forceSimulation<LayoutNode>(nodes)
+		.alphaDecay(options.alphaDecay ?? ALPHA_DECAY)
+		.velocityDecay(options.velocityDecay ?? VELOCITY_DECAY)
+		.stop();
+	const linkForce = forceLink<LayoutNode, SimLink>(linkData).id((n) => n.id);
+	linkForce.distance((l) => perLink?.get(endId(l.source) + "|" + endId(l.target)) ?? baseLength);
+	linkForce.strength((l) => {
+		const lowest = Math.min(degrees.get(endId(l.source)) ?? 1, degrees.get(endId(l.target)) ?? 1);
+		return baseStrength / (lowest < 1 ? 1 : lowest);
+	});
+	sim.force("link", linkForce);
 	sim.force("charge", forceManyBody<LayoutNode>().strength(options.chargeStrength ?? CHARGE_STRENGTH));
 
-	// Depth anchoring decides which nodes the plain pulls may move on which axis.
-	const da = options.depthAnchor;
-	const mode: DepthAnchorMode = da?.depths ? da.mode : "off";
-	const covered = Uint8Array.from(nodes, (n) => (mode !== "off" && da!.depths.has(n.id) ? 1 : 0));
-	const cx = da?.center?.x ?? 0;
-	const cy = da?.center?.y ?? 0;
+	// Depth anchoring decides which axes the ordinary pulls may touch for each node.
+	const anchor = options.depthAnchor;
+	const mode: DepthAnchorMode = anchor?.depths ? anchor.mode : "off";
+	const leveled = nodes.map((n) => mode !== "off" && anchor!.depths.has(n.id));
+	const origin = { x: anchor?.center?.x ?? 0, y: anchor?.center?.y ?? 0 };
 
-	const g = options.gravity;
-	if (g) sim.force("gravity", (alpha: number) => {
-		const k = g.strength * alpha;
-		for (let i = 0; i < nodes.length; i++) {
-			if (covered[i] && mode === "radial") continue;
-			const n = nodes[i]!;
-			n.vx = (n.vx ?? 0) + (g.x - (n.x ?? 0)) * k;
-			if (!(covered[i] && mode === "vertical")) n.vy = (n.vy ?? 0) + (g.y - (n.y ?? 0)) * k;
-		}
-	});
+	const grav = options.gravity;
+	if (grav) {
+		sim.force("gravity", (alpha: number) => {
+			const gain = alpha * grav.strength;
+			nodes.forEach((n, i) => {
+				if (leveled[i] && mode === "radial") return;
+				const ax = (grav.x - (n.x ?? 0)) * gain;
+				const ay = leveled[i] && mode === "vertical" ? 0 : (grav.y - (n.y ?? 0)) * gain;
+				kick(n, ax, ay);
+			});
+		});
+	}
 
-	const cp = options.clusterPull;
-	if (cp && cp.strength > 0 && cp.clusters.length > 0) {
+	const cluster = options.clusterPull;
+	if (cluster && cluster.strength > 0 && cluster.clusters.length > 0) {
 		sim.force(
 			"clusterPull",
-			centroidForce(nodes, cp.clusters, cp.strength, (n, i, dx, dy, k) => {
-				if (!covered[i]) {
-					n.vx = (n.vx ?? 0) + dx * k;
-					n.vy = (n.vy ?? 0) + dy * k;
-				} else if (mode === "vertical") {
-					n.vx = (n.vx ?? 0) + dx * k;
-				} else {
-					// Radial: the rings own the radius, so only the tangential part of the pull applies.
-					const rx = (n.x ?? 0) - cx;
-					const ry = (n.y ?? 0) - cy;
-					const r = Math.hypot(rx, ry);
-					if (r === 0) return;
-					const along = (dx * -ry + dy * rx) / r;
-					n.vx = (n.vx ?? 0) + (-ry / r) * along * k;
-					n.vy = (n.vy ?? 0) + (rx / r) * along * k;
-				}
+			centroidForce(nodes, cluster.clusters, cluster.strength, (n, i, dx, dy, gain) => {
+				if (!leveled[i]) return kick(n, dx * gain, dy * gain);
+				if (mode === "vertical") return kick(n, dx * gain, 0);
+				// Radial rings fix the radius, so keep just the sideways component of the pull.
+				const ox = (n.x ?? 0) - origin.x;
+				const oy = (n.y ?? 0) - origin.y;
+				const dist = Math.hypot(ox, oy);
+				if (dist === 0) return;
+				const tx = -oy / dist;
+				const ty = ox / dist;
+				const side = (dx * tx + dy * ty) * gain;
+				kick(n, tx * side, ty * side);
 			}),
 		);
 	}
 
-	const ds = options.depSprings;
-	if (ds && ds.edges.length > 0) {
-		const stiffness = ds.strength ?? DEP_SPRING_STRENGTH;
-		const rest = ds.distance ?? linkDistance;
-		const index = new Map(nodes.map((n, i) => [n.id, i]));
-		const pairs: Array<[number, number]> = [];
-		for (const e of ds.edges) {
-			const a = index.get(e.from);
-			const b = index.get(e.to);
-			if (a !== undefined && b !== undefined && a !== b) pairs.push([a, b]);
+	const springs = options.depSprings;
+	if (springs && springs.edges.length > 0) {
+		const stiff = springs.strength ?? DEP_SPRING_STRENGTH;
+		const rest = springs.distance ?? baseLength;
+		const slot = new Map<string, number>();
+		nodes.forEach((n, i) => slot.set(n.id, i));
+		const ends: number[][] = [];
+		for (const e of springs.edges) {
+			const from = slot.get(e.from);
+			const to = slot.get(e.to);
+			if (from === undefined || to === undefined || from === to) continue;
+			ends.push([from, to]);
 		}
 		sim.force("depSprings", (alpha: number) => {
-			for (const [ai, bi] of pairs) {
-				const a = nodes[ai]!;
-				const b = nodes[bi]!;
-				const dx = (b.x ?? 0) - (a.x ?? 0);
-				const dy = (b.y ?? 0) - (a.y ?? 0);
-				const d = Math.hypot(dx, dy) || 1e-6;
-				const f = ((d - rest) / d) * stiffness * alpha;
-				a.vx = (a.vx ?? 0) + dx * f;
-				a.vy = (a.vy ?? 0) + dy * f;
-				b.vx = (b.vx ?? 0) - dx * f;
-				b.vy = (b.vy ?? 0) - dy * f;
-			}
+			ends.forEach(([fi, ti]) => {
+				const src = nodes[fi!]!;
+				const dst = nodes[ti!]!;
+				const vx = (dst.x ?? 0) - (src.x ?? 0);
+				const vy = (dst.y ?? 0) - (src.y ?? 0);
+				const len = Math.hypot(vx, vy) || 1e-6;
+				const scale = (1 - rest / len) * stiff * alpha;
+				kick(src, vx * scale, vy * scale);
+				kick(dst, -vx * scale, -vy * scale);
+			});
 		});
 	}
 
-	const gp = options.groupPull;
-	if (gp && gp.strength > 0 && gp.groups.length > 0) {
+	const groups = options.groupPull;
+	if (groups && groups.strength > 0 && groups.groups.length > 0) {
 		sim.force(
 			"groupPull",
-			centroidForce(nodes, gp.groups, gp.strength, (n, i, dx, dy, k) => {
-				if (covered[i] && mode !== "vertical") return;
-				n.vx = (n.vx ?? 0) + dx * k;
-				if (!covered[i]) n.vy = (n.vy ?? 0) + dy * k;
+			centroidForce(nodes, groups.groups, groups.strength, (n, i, dx, dy, gain) => {
+				if (!leveled[i]) return kick(n, dx * gain, dy * gain);
+				if (mode === "vertical") kick(n, dx * gain, 0);
 			}),
 		);
 	}
 
-	if (da && mode !== "off" && da.strength > 0) {
-		const baseRadius = da.baseRadius ?? DEFAULT_DEPTH_BASE_RADIUS;
+	if (anchor && mode !== "off" && anchor.strength > 0) {
+		const ringBase = anchor.baseRadius ?? DEFAULT_DEPTH_BASE_RADIUS;
 		sim.force("depthAnchor", (alpha: number) => {
-			const k = da.strength * alpha;
-			for (let i = 0; i < nodes.length; i++) {
-				if (!covered[i]) continue;
-				const n = nodes[i]!;
-				const depth = da.depths.get(n.id) ?? 0;
-				if (mode === "vertical") {
-					n.vy = (n.vy ?? 0) + (cy + depth * da.spacing - (n.y ?? 0)) * k;
-				} else {
-					const rx = (n.x ?? 0) - cx;
-					const ry = (n.y ?? 0) - cy;
-					const r = Math.hypot(rx, ry);
-					const ux = r === 0 ? 1 : rx / r;
-					const uy = r === 0 ? 0 : ry / r;
-					const pull = (baseRadius + depth * da.spacing - r) * k;
-					n.vx = (n.vx ?? 0) + ux * pull;
-					n.vy = (n.vy ?? 0) + uy * pull;
-				}
-			}
+			const gain = anchor.strength * alpha;
+			nodes.forEach((n, i) => {
+				if (!leveled[i]) return;
+				const level = anchor.depths.get(n.id) ?? 0;
+				const target = level * anchor.spacing;
+				if (mode === "vertical") return kick(n, 0, (origin.y + target - (n.y ?? 0)) * gain);
+				const ox = (n.x ?? 0) - origin.x;
+				const oy = (n.y ?? 0) - origin.y;
+				const dist = Math.hypot(ox, oy);
+				// A node sitting exactly on the centre has no direction, so it is pushed along +x.
+				const [dirX, dirY] = dist === 0 ? [1, 0] : [ox / dist, oy / dist];
+				const push = (ringBase + target - dist) * gain;
+				kick(n, dirX! * push, dirY! * push);
+			});
 		});
 	}
 
-	// Registered LAST so it sees the velocity every other force has added this tick.
-	if (options.homeRepel) {
-		const h = options.homeRepel;
-		sim.force("homeRepel", homeRepelForce(nodes, h.x, h.y, h.radius));
-	}
+	// Added last so it acts on the velocities every other force produced in this tick.
+	const home = options.homeRepel;
+	if (home) sim.force("homeRepel", homeRepelForce(nodes, home.x, home.y, home.radius));
 	return sim;
 }

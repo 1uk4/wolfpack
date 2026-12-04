@@ -38,7 +38,7 @@ export interface CanvasCluster {
 	label: string | null;
 	members: string[];
 	color: string;
-};
+}
 
 /** One visual group: all its member node ids (layout pull) and the members per domain (the bubble). */
 export type CanvasGroup = {
@@ -55,7 +55,7 @@ export interface CanvasColors {
 	edge: string;
 	label: string;
 	hoverText: string;
-};
+}
 
 export type CanvasData = {
 	nodes: CanvasNode[];

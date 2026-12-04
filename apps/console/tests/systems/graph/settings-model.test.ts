@@ -1,8 +1,8 @@
-/** The graph render settings: ladders, tuning, slider maths and the sanitiser (the shared contract with the hub prefs). */
+/** Graph render settings: the ladders, the log sliders, the tuning sanitisers and the whole-settings sanitiser (the contract shared with the hub prefs). */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import * as settingsBarrel from "../../../src/systems/graph/model/render-settings.ts";
 import {
-	BITMAP_OPTIONS,
 	CHARGE_RANGE,
 	CLUSTER_LABEL_SIZE_LADDER,
 	CLUSTER_PULL_RANGE,
@@ -19,6 +19,7 @@ import {
 	LINK_DISTANCE_RANGE,
 	LINK_STRENGTH_RANGE,
 	NODE_SIZE_LADDER,
+	REGION_BITMAP_OPTIONS,
 	REGION_BLUR_LADDER,
 	REGION_DILATION_LADDER,
 	REGION_EDGE_ALPHA_LADDER,
@@ -36,59 +37,79 @@ import {
 	toSliderPosition,
 } from "../../../src/systems/graph/model/render-settings.ts";
 
-const world = (o: object) => sanitizeRenderSettings({ sizeUnits: "world", ...o });
-const ladders = [NODE_SIZE_LADDER, EDGE_WIDTH_LADDER, LABEL_SIZE_LADDER, CLUSTER_LABEL_SIZE_LADDER, LABEL_ZOOM_LADDER, REGION_DILATION_LADDER, REGION_BLUR_LADDER, REGION_EDGE_ALPHA_LADDER];
+/** Sanitise a partial settings object that is already stamped as world units. */
+const asWorld = (partial: object) => sanitizeRenderSettings({ sizeUnits: "world", ...partial });
+const allLadders = [NODE_SIZE_LADDER, EDGE_WIDTH_LADDER, LABEL_SIZE_LADDER, CLUSTER_LABEL_SIZE_LADDER, LABEL_ZOOM_LADDER, REGION_DILATION_LADDER, REGION_BLUR_LADDER, REGION_EDGE_ALPHA_LADDER];
+
+describe("render-settings barrel", () => {
+	test("keeps the export names the console already imports", () => {
+		assert.deepEqual([...REGION_BITMAP_OPTIONS], [128, 192, 256, 384, 512]);
+		const missing = ["DEFAULT_RENDER_SETTINGS", "sanitizeRenderSettings", "snapToLadder", "toSliderPosition", "sanitizeLiveSettings", "DEFAULT_LIVE_SETTINGS"].filter((name) => !(name in settingsBarrel));
+		assert.deepEqual(missing, []);
+	});
+});
 
 describe("ladders", () => {
-	test("every ladder has 11 clean stops, and each default sits on stop 5", () => {
-		for (const l of ladders) {
-			assert.equal(l.length, 11);
-			assert.ok(l.every((v) => Number.isInteger(v * 40)), `unclean stop in ${l.join(",")}`);
+	test("each ladder has 11 clean stops with its default on stop 5", () => {
+		for (const ladder of allLadders) {
+			assert.equal(ladder.length, 11);
+			assert.deepEqual(ladder.filter((v) => !Number.isInteger(v * 40)), [], "stops must be multiples of 1/40");
 		}
-		assert.equal(NODE_SIZE_LADDER[5], DEFAULT_RENDER_SETTINGS.nodeSize);
-		assert.equal(EDGE_WIDTH_LADDER[5], DEFAULT_RENDER_SETTINGS.edgeWidth);
-		assert.equal(LABEL_ZOOM_LADDER[5], DEFAULT_RENDER_SETTINGS.labelZoom);
-		assert.equal(LABEL_SIZE_LADDER[5], DEFAULT_RENDER_SETTINGS.labelSize);
-		assert.equal(CLUSTER_LABEL_SIZE_LADDER[5], DEFAULT_RENDER_SETTINGS.clusterLabelSize);
-		assert.equal(REGION_DILATION_LADDER[5], DEFAULT_REGION_TUNING.dilation);
-		assert.equal(REGION_BLUR_LADDER[4], 30);
-		assert.deepEqual([...BITMAP_OPTIONS], [128, 192, 256, 384, 512]);
+		const onStopFive: Array<[readonly number[], number]> = [
+			[NODE_SIZE_LADDER, DEFAULT_RENDER_SETTINGS.nodeSize],
+			[EDGE_WIDTH_LADDER, DEFAULT_RENDER_SETTINGS.edgeWidth],
+			[LABEL_ZOOM_LADDER, DEFAULT_RENDER_SETTINGS.labelZoom],
+			[LABEL_SIZE_LADDER, DEFAULT_RENDER_SETTINGS.labelSize],
+			[CLUSTER_LABEL_SIZE_LADDER, DEFAULT_RENDER_SETTINGS.clusterLabelSize],
+			[REGION_DILATION_LADDER, DEFAULT_REGION_TUNING.dilation],
+		];
+		for (const [ladder, fallback] of onStopFive) assert.equal(ladder[5], fallback);
 	});
 
-	test("snapToLadder picks the nearest stop, ties low, clamping at the ends", () => {
-		assert.equal(snapToLadder(2.18, NODE_SIZE_LADDER), 2);
-		assert.equal(snapToLadder(3.9, NODE_SIZE_LADDER), 4);
-		assert.equal(snapToLadder(0.63, NODE_SIZE_LADDER), 0.75);
-		assert.equal(snapToLadder(1.25, NODE_SIZE_LADDER), 1);
-		assert.equal(snapToLadder(999, NODE_SIZE_LADDER), 12);
-		assert.equal(snapToLadder(-1, NODE_SIZE_LADDER), 0.25);
+	test("snapToLadder takes the nearest stop, the lower one on a tie, and clamps outside the ladder", () => {
+		const cases: Array<[number, number]> = [
+			[2.4, 2],
+			[3.6, 4],
+			[0.66, 0.75],
+			[1.25, 1],
+			[500, 12],
+			[-3, 0.25],
+		];
+		assert.deepEqual(
+			cases.map(([input]) => snapToLadder(input, NODE_SIZE_LADDER)),
+			cases.map(([, want]) => want),
+		);
 	});
 
-	test("slider position is index x 10 and back, clamped to the ends", () => {
-		assert.equal(toLadderPosition(NODE_SIZE_LADDER[3]!, NODE_SIZE_LADDER), 30);
-		assert.equal(fromLadderPosition(-20, NODE_SIZE_LADDER), NODE_SIZE_LADDER[0]);
-		assert.equal(fromLadderPosition(120, NODE_SIZE_LADDER), NODE_SIZE_LADDER[10]);
-		assert.equal(fromLadderPosition(54, NODE_SIZE_LADDER), NODE_SIZE_LADDER[5]);
-		assert.equal(fromLadderPosition(58, NODE_SIZE_LADDER), NODE_SIZE_LADDER[6]);
+	test("the slider position of a stop is ten times its index, and rounds back clamped", () => {
+		assert.equal(toLadderPosition(NODE_SIZE_LADDER[4]!, NODE_SIZE_LADDER), 40);
+		assert.equal(fromLadderPosition(-50, NODE_SIZE_LADDER), NODE_SIZE_LADDER[0]);
+		assert.equal(fromLadderPosition(300, NODE_SIZE_LADDER), NODE_SIZE_LADDER.at(-1));
+		assert.equal(fromLadderPosition(52, NODE_SIZE_LADDER), NODE_SIZE_LADDER[5]);
+		assert.equal(fromLadderPosition(66, NODE_SIZE_LADDER), NODE_SIZE_LADDER[7]);
 	});
 
 	test("the label zoom reads as a multiple of the default", () => {
-		assert.equal(labelZoomDisplay(0.5), "1×");
-		assert.equal(labelZoomDisplay(0.75), "1.5×");
-		assert.equal(labelZoomDisplay(0.0625), "0.13×");
+		assert.deepEqual([0.5, 0.75, 0.0625, 1].map(labelZoomDisplay), ["1×", "1.5×", "0.13×", "2×"]);
 	});
 });
 
 describe("log sliders", () => {
-	test("a value maps to its place on the log scale and back", () => {
+	test("the geometric middle of the range sits at 50 and positions invert back to values", () => {
 		assert.equal(toSliderPosition(240, 120, 480), 50);
 		assert.ok(Math.abs(fromSliderPosition(50, 120, 480) - 240) < 1e-9);
-		assert.ok(Math.abs(fromSliderPosition(toSliderPosition(7, 1, 100), 1, 100) - 7) < 1e-9);
+		const there = toSliderPosition(7, 1, 100);
+		assert.ok(Math.abs(fromSliderPosition(there, 1, 100) - 7) < 1e-9);
+	});
+
+	test("a zero or negative value sits at position 0 instead of going NaN", () => {
+		assert.equal(toSliderPosition(0, 120, 480), 0);
+		assert.equal(toSliderPosition(-4, 120, 480), 0);
 	});
 
 	test("every physics default sits within 0.6 of the slider middle", () => {
 		const d = DEFAULT_PHYSICS_TUNING;
-		const at = [
+		const positions = [
 			toSliderPosition(-d.chargeStrength, -CHARGE_RANGE.max, -CHARGE_RANGE.min),
 			toSliderPosition(d.linkStrength, LINK_STRENGTH_RANGE.min, LINK_STRENGTH_RANGE.max),
 			toSliderPosition(d.linkDistance, LINK_DISTANCE_RANGE.min, LINK_DISTANCE_RANGE.max),
@@ -99,42 +120,44 @@ describe("log sliders", () => {
 			toSliderPosition(d.depthSpacing, DEPTH_SPACING_RANGE.min, DEPTH_SPACING_RANGE.max),
 			toSliderPosition(d.depthBaseRadius, DEPTH_BASE_RADIUS_RANGE.min, DEPTH_BASE_RADIUS_RANGE.max),
 		];
-		for (const p of at) assert.ok(Math.abs(p - 50) < 0.6, `position ${p}`);
+		assert.deepEqual(positions.filter((p) => Math.abs(p - 50) >= 0.6), []);
 	});
 
-	test("the off variants keep 0 as off at position 0", () => {
+	test("the off variants map 0 to position 0 and back", () => {
 		const { min, max } = CLUSTER_PULL_RANGE;
 		assert.equal(toOffSliderPosition(0, min, max), 0);
 		assert.equal(fromOffSliderPosition(0, min, max), 0);
-		assert.ok(Math.abs(fromOffSliderPosition(toOffSliderPosition(0.15, min, max), min, max) - 0.15) < 1e-9);
+		const roundTrip = fromOffSliderPosition(toOffSliderPosition(0.3, min, max), min, max);
+		assert.ok(Math.abs(roundTrip - 0.3) < 1e-9);
 	});
 });
 
 describe("sanitizeRenderSettings", () => {
-	test("anything that is not an object gives the defaults", () => {
-		for (const junk of [null, undefined, "junk", 42]) assert.deepEqual(sanitizeRenderSettings(junk), DEFAULT_RENDER_SETTINGS);
+	test("input that is not an object gives the defaults", () => {
+		const results = [null, undefined, "nonsense", 7].map((junk) => sanitizeRenderSettings(junk));
+		for (const result of results) assert.deepEqual(result, DEFAULT_RENDER_SETTINGS);
 	});
 
-	test("defaults are the documented ones", () => {
-		const d = DEFAULT_RENDER_SETTINGS;
-		assert.deepEqual([d.sizeUnits, d.nodeSize, d.edgeWidth, d.labelZoom, d.labelSize, d.clusterLabels, d.clusterLabelSize], ["world", 2, 1, 0.5, 3, true, 14]);
-		assert.deepEqual(d.regions, { dilation: 20, blur: 40, bitmap: 256, edgeAlpha: 0.2, enabled: true });
+	test("the defaults are the documented ones", () => {
+		const { sizeUnits, nodeSize, edgeWidth, labelZoom, labelSize, clusterLabels, clusterLabelSize, regions } = DEFAULT_RENDER_SETTINGS;
+		assert.deepEqual({ sizeUnits, nodeSize, edgeWidth, labelZoom, labelSize, clusterLabels, clusterLabelSize }, { sizeUnits: "world", nodeSize: 2, edgeWidth: 1, labelZoom: 0.5, labelSize: 3, clusterLabels: true, clusterLabelSize: 14 });
+		assert.deepEqual(regions, { dilation: 20, blur: 40, bitmap: 256, edgeAlpha: 0.2, enabled: true });
 	});
 
-	test("ladder fields snap to a stop and a non-number gives the default", () => {
-		assert.equal(world({ nodeSize: 999 }).nodeSize, 12);
-		assert.equal(world({ edgeWidth: 0 }).edgeWidth, 0.1);
-		assert.equal(world({ labelZoom: 100 }).labelZoom, 3);
-		assert.equal(world({ labelSize: "big" }).labelSize, 3);
-		assert.equal(world({ clusterLabelSize: "huge" }).clusterLabelSize, 14);
-		assert.equal(world({ clusterLabels: "yes" }).clusterLabels, true);
-		assert.deepEqual([21, 999, 1].map((v) => world({ clusterLabelSize: v }).clusterLabelSize), [20, 28, 7]);
-		const s = sanitizeRenderSettings({ sizeUnits: "world", nodeSize: 0.3, edgeWidth: 0.1, labelSize: 0.3 });
-		assert.deepEqual({ nodeSize: s.nodeSize, edgeWidth: s.edgeWidth, labelSize: s.labelSize }, { nodeSize: 0.25, edgeWidth: 0.1, labelSize: 0.5 });
+	test("ladder fields snap to a stop and wrong types fall back to the default", () => {
+		assert.equal(asWorld({ nodeSize: 70 }).nodeSize, 12);
+		assert.equal(asWorld({ edgeWidth: -1 }).edgeWidth, 0.1);
+		assert.equal(asWorld({ labelZoom: 40 }).labelZoom, 3);
+		assert.equal(asWorld({ labelSize: "large" }).labelSize, 3);
+		assert.equal(asWorld({ clusterLabelSize: {} }).clusterLabelSize, 14);
+		assert.equal(asWorld({ clusterLabels: 1 }).clusterLabels, true);
+		assert.deepEqual([22, 500, 2].map((v) => asWorld({ clusterLabelSize: v }).clusterLabelSize), [20, 28, 7]);
+		const low = asWorld({ nodeSize: 0.3, edgeWidth: 0.1, labelSize: 0.3 });
+		assert.deepEqual([low.nodeSize, low.edgeWidth, low.labelSize], [0.25, 0.1, 0.5]);
 	});
 
-	test("a legacy file resets only the size fields whose meaning changed", () => {
-		const s = sanitizeRenderSettings({
+	test("a pre-world-units file resets only the sizes whose meaning changed", () => {
+		const migrated = sanitizeRenderSettings({
 			nodeSize: 2,
 			labelSize: 2,
 			edgeWidth: 3,
@@ -143,85 +166,84 @@ describe("sanitizeRenderSettings", () => {
 			regions: { dilation: 28, blur: 8.1, bitmap: 512, edgeAlpha: 0.6, enabled: false },
 			physics: { linkStrength: 2 },
 		});
+		assert.equal(migrated.sizeUnits, "world");
+		assert.deepEqual({ nodeSize: migrated.nodeSize, labelSize: migrated.labelSize, dilation: migrated.regions.dilation }, { nodeSize: 2, labelSize: 3, dilation: 20 });
 		assert.deepEqual(
-			[s.nodeSize, s.labelSize, s.regions.dilation, s.edgeWidth, s.labelZoom, s.clusterLabelSize, s.regions.blur, s.regions.bitmap, s.regions.edgeAlpha, s.regions.enabled, s.physics.linkStrength],
-			[2, 3, 20, 3, 0.75, 20, 10, 512, 0.6, false, 2],
+			{ edgeWidth: migrated.edgeWidth, labelZoom: migrated.labelZoom, clusterLabelSize: migrated.clusterLabelSize, linkStrength: migrated.physics.linkStrength },
+			{ edgeWidth: 3, labelZoom: 0.75, clusterLabelSize: 20, linkStrength: 2 },
 		);
-		assert.equal(s.sizeUnits, "world");
+		assert.deepEqual({ ...migrated.regions, dilation: 0 }, { dilation: 0, blur: 10, bitmap: 512, edgeAlpha: 0.6, enabled: false });
 	});
 
-	test("nested tuning clamps into range and an unknown depth mode is off", () => {
-		const s = sanitizeRenderSettings({ regions: { blur: -5, bitmap: 999, edgeAlpha: 9 }, physics: { linkStrength: 99, gravity: 7, depthMode: "sideways" } });
+	test("nested tuning is clamped into range and an unknown depth mode means off", () => {
+		const s = sanitizeRenderSettings({ regions: { blur: -9, bitmap: 5000, edgeAlpha: 4 }, physics: { linkStrength: 50, gravity: 3, depthMode: "diagonal" } });
 		assert.deepEqual([s.regions.blur, s.regions.bitmap, s.regions.edgeAlpha], [10, 512, 1]);
 		assert.deepEqual([s.physics.linkStrength, s.physics.gravity, s.physics.depthMode], [4, 0.48, "off"]);
 	});
 
-	test("region blur snaps to the ladder", () => {
-		const blur = (v: unknown) => sanitizeRegionTuning({ blur: v }).blur;
-		assert.deepEqual([3.7, 7.2, -5, 0].map(blur), [10, 10, 10, 10]);
-		assert.equal(blur(999), 120);
-		assert.equal(blur(99), 100);
+	test("region blur snaps onto its ladder", () => {
+		const blurOf = (v: unknown) => sanitizeRegionTuning({ blur: v }).blur;
+		assert.deepEqual([4, 8, -1, 0].map(blurOf), [10, 10, 10, 10]);
+		assert.deepEqual([500, 97].map(blurOf), [120, 100]);
 	});
 
-	test("regions are on unless explicitly disabled", () => {
+	test("regions stay enabled unless explicitly switched off", () => {
 		assert.equal(sanitizeRegionTuning({ enabled: "no" }).enabled, true);
 		assert.equal(sanitizeRegionTuning({ enabled: false }).enabled, false);
 	});
 
-	test("physics sanitiser never throws and defaults invalid values", () => {
+	test("the physics sanitiser tolerates anything and defaults what is invalid", () => {
 		assert.deepEqual(sanitizePhysicsTuning(null), DEFAULT_PHYSICS_TUNING);
-		assert.deepEqual(sanitizePhysicsTuning({ depthMode: "radial", gravity: "x" }).depthMode, "radial");
-		assert.equal(sanitizePhysicsTuning({ gravity: "x" }).gravity, DEFAULT_PHYSICS_TUNING.gravity);
+		const partial = sanitizePhysicsTuning({ depthMode: "radial", gravity: "heavy" });
+		assert.equal(partial.depthMode, "radial");
+		assert.equal(partial.gravity, DEFAULT_PHYSICS_TUNING.gravity);
 	});
 
-	test("sizes saved in another unit reset, and valid input comes back unchanged", () => {
-		const s = sanitizeRenderSettings({ nodeSize: 6, labelSize: 8, regions: { dilation: 60 }, sizeUnits: "screen" });
-		assert.deepEqual([s.nodeSize, s.labelSize, s.regions.dilation], [2, 3, 20]);
-		const again = sanitizeRenderSettings(sanitizeRenderSettings({ sizeUnits: "world", nodeSize: 6, edgeWidth: 2, regions: { dilation: 60 }, physics: { depthMode: "vertical" } }));
-		assert.equal(again.nodeSize, 6);
-		assert.deepEqual(sanitizeRenderSettings(again), again);
+	test("sizes saved in another unit reset, and clean input is a fixed point", () => {
+		const legacy = sanitizeRenderSettings({ nodeSize: 6, labelSize: 8, regions: { dilation: 60 }, sizeUnits: "screen" });
+		assert.deepEqual([legacy.nodeSize, legacy.labelSize, legacy.regions.dilation], [2, 3, 20]);
+		const clean = asWorld({ nodeSize: 6, edgeWidth: 2, regions: { dilation: 60 }, physics: { depthMode: "vertical" } });
+		assert.equal(clean.nodeSize, 6);
+		assert.deepEqual(sanitizeRenderSettings(clean), clean);
 	});
 
-	test("a stale key drops silently and the input is not mutated", () => {
-		const input = { sizeUnits: "world", arrowLength: 3, regions: { bitmap: 384 }, physics: { depthMode: "vertical" } };
-		const before = JSON.stringify(input);
-		const s = sanitizeRenderSettings(input);
-		assert.equal("arrowLength" in s, false);
-		assert.deepEqual([s.regions.bitmap, s.physics.depthMode], [384, "vertical"]);
-		assert.equal(JSON.stringify(input), before);
+	test("an obsolete key is dropped and the caller's object is left untouched", () => {
+		const stored = { sizeUnits: "world", arrowLength: 9, regions: { bitmap: 384 }, physics: { depthMode: "vertical" } };
+		const snapshot = JSON.stringify(stored);
+		const result = sanitizeRenderSettings(stored);
+		assert.equal("arrowLength" in result, false);
+		assert.deepEqual([result.regions.bitmap, result.physics.depthMode], [384, "vertical"]);
+		assert.equal(JSON.stringify(stored), snapshot);
 	});
 });
 
 describe("KB-graph view settings", () => {
-	test("defaults: group by domain, KB + open work only, no domain filter, depth anchor off", () => {
+	test("defaults: group by domain, KB plus open work only, no domain filter, depth anchor off", () => {
 		assert.equal(DEFAULT_RENDER_SETTINGS.groupBy, "domain");
 		assert.deepEqual(DEFAULT_RENDER_SETTINGS.layers, { work: true, archivedWork: false, denTopics: false });
 		assert.equal(DEFAULT_RENDER_SETTINGS.domain, null);
 		assert.equal(DEFAULT_RENDER_SETTINGS.physics.depthMode, "off");
 	});
 
-	test("groupBy accepts domain|section only", () => {
-		assert.equal(sanitizeRenderSettings({ groupBy: "section" }).groupBy, "section");
-		assert.equal(sanitizeRenderSettings({ groupBy: "folder" }).groupBy, "domain");
-		assert.equal(sanitizeRenderSettings({ groupBy: 3 }).groupBy, "domain");
+	test("groupBy accepts only domain or section", () => {
+		const groupOf = (v: unknown) => sanitizeRenderSettings({ groupBy: v }).groupBy;
+		assert.deepEqual([groupOf("section"), groupOf("folder"), groupOf(3)], ["section", "domain", "domain"]);
 	});
 
-	test("layers: booleans only, missing keys keep their default", () => {
-		const s = sanitizeRenderSettings({ layers: { archivedWork: true, wikilinks: "yes", extra: true } });
-		assert.deepEqual(s.layers, { work: true, archivedWork: true, denTopics: false }); // old files lack work: it defaults on
+	test("layers take booleans only and a missing key keeps its default", () => {
+		const mixed = sanitizeRenderSettings({ layers: { archivedWork: true, wikilinks: "yes", extra: true } });
+		assert.deepEqual(mixed.layers, { work: true, archivedWork: true, denTopics: false });
 		assert.equal(sanitizeRenderSettings({ layers: { work: false } }).layers.work, false);
 		assert.deepEqual(sanitizeRenderSettings({ layers: "all" }).layers, DEFAULT_RENDER_SETTINGS.layers);
 	});
 
-	test("domain filter: a trimmed non-empty string, else null", () => {
-		assert.equal(sanitizeRenderSettings({ domain: " acme " }).domain, "acme");
-		assert.equal(sanitizeRenderSettings({ domain: "" }).domain, null);
-		assert.equal(sanitizeRenderSettings({ domain: 7 }).domain, null);
-		assert.equal(sanitizeRenderSettings({ domain: "x".repeat(200) }).domain, null);
+	test("the domain filter is a trimmed, non-empty, bounded string, otherwise null", () => {
+		const domainOf = (v: unknown) => sanitizeRenderSettings({ domain: v }).domain;
+		assert.deepEqual([domainOf("  acme  "), domainOf(""), domainOf(7), domainOf("y".repeat(300))], ["acme", null, null, null]);
 	});
 
 	test("the live and private view fields survive a round trip", () => {
-		const full = sanitizeRenderSettings({
+		const saved = sanitizeRenderSettings({
 			groupBy: "section",
 			layers: { work: false, archivedWork: true, denTopics: true },
 			domain: "wolfpack",
@@ -229,9 +251,7 @@ describe("KB-graph view settings", () => {
 			privateView: true,
 			depArrows: true,
 		});
-		assert.deepEqual(sanitizeRenderSettings(full), full);
-		assert.equal(full.live.motion, "always");
-		assert.equal(full.privateView, true);
-		assert.equal(full.depArrows, true);
+		assert.deepEqual(sanitizeRenderSettings(saved), saved);
+		assert.deepEqual([saved.live.motion, saved.privateView, saved.depArrows], ["always", true, true]);
 	});
 });

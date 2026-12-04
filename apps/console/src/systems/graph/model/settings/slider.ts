@@ -1,5 +1,6 @@
 /** Log-scaled slider: `min` sits at position 0, `max` at 100, the geometric middle at 50. */
 export function toSliderPosition(value: number, min: number, max: number): number {
+	if (!(value > 0)) return 0;
 	const p = (100 * Math.log(value / min)) / Math.log(max / min);
 	return Math.min(Math.max(p, 0), 100);
 }

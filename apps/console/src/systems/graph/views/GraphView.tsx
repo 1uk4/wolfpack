@@ -8,7 +8,7 @@ import { nodeHref } from "../model/links";
 import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
 import type { KbGraph } from "../model/kb-types";
-import type { Position } from "../model/position";
+import type { Position } from "../model/geometry";
 import type { PositionsPref } from "../api/prefs";
 
 const NODE_COLOR_TOKEN = "--primary";

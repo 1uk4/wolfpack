@@ -12,7 +12,7 @@
  */
 
 // Must stay the first import: copies the pre-rename localStorage keys before any read.
-import type { Position } from "./position.ts";
+import type { Position } from "./geometry.ts";
 import { incrementalLayout } from "./layout.ts";
 
 /** Max |x| or |y| accepted — NaN/Infinity are rejected, absurd values clamp. */

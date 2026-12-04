@@ -23,7 +23,7 @@ import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
 import {
   AbortRequestSchema, AnswerCardRequestSchema, AttachmentSchema, CloseThreadResponseSchema, CompactAckSchema, CompactBodySchema,
-  ConsolidateResponseSchema, CreateThreadBodyVariantsSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
+  ConsolidateResponseSchema, ConsolidateStartedResponseSchema, CreateThreadBodyVariantsSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
@@ -281,8 +281,10 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/wolves/:name/memory/settings", { response: MemorySettingsViewSchema, extra: machineErrs, note: "Answers an `ETag` header: send it as `If-Match` on PATCH." }),
   r("PATCH", "/v1/wolves/:name/memory/settings", { body: MemorySettingsPatchSchema, response: MemorySettingsUpdateSchema, extra: [...machineErrs, "precondition_failed"], note: "Values only; `send`, `dailyPass` and `budget` are rejected as unknown fields (budget is written through the pack). Applies on wolf restart (answer: appliesOn). Header `If-Match` is required (the `ETag` of GET .../memory/settings, the wolf.yaml hash): missing is 400 `invalid_request`, stale is 409 `conflict` on wolfd today (412 `precondition_failed` after F18), as PATCH /v1/wolves/:name." }),
   r("GET", "/v1/wolves/:name/memory/plan", { query: ListQ, response: MemoryPlanSchema, extra: machineErrs, note: "Read-only preview of the next consolidation; no model call. `limit` and `cursor` page consolidate.topics." }),
-  r("POST", "/v1/wolves/:name/memory/consolidate", { response: ConsolidateResponseSchema, extra: [...machineErrs, "busy"] }),
+  r("POST", "/v1/wolves/:name/memory/consolidate", { response: z.union([ConsolidateResponseSchema.strict(), ConsolidateStartedResponseSchema.strict()]), extra: [...machineErrs, "busy"], note: "200 with the counts, or 202 `{jobId}` when wolfd runs the consolidation in the background (its outcome is `lastConsolidate` in the memory status)." }),
   r("POST", "/v1/wolves/:name/memory/promote", { body: PromoteBodySchema, response: PromoteResponseSchema, extra: [...machineErrs, "busy"] }),
+  r("GET", "/v1/wolves/:name/memory/topics/:id", { query: z.object({ scope: z.enum(["den", "session"]).optional() }), response: MemoryTopicSchema, extra: machineErrs, note: "One topic with its body. `scope` picks the store (default: den, then session). F17-7." }),
+  r("PUT", "/v1/wolves/:name/memory/topics/:id/keep-local", { body: KeepLocalBodySchema, response: KeepLocalResponseSchema, extra: machineErrs, note: "Owner and device tokens. A keep-local session topic is never auto-promoted. F17-7." }),
 
   // Usage
   r("GET", "/v1/usage", { query: UsageQuerySchema, response: UsagePageSchema, note: "Daily summary rows (10-usage §7). Owner and device tokens." }),

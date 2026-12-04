@@ -79,6 +79,13 @@ describe("Work detail on a fake SDK client", () => {
 		assert.ok([...m.host.querySelectorAll("a")].some((a) => a.getAttribute("href") === "#/work?id=work-alpha-Init001"));
 	});
 
+	it("renders the working document as markdown, not raw text (WK-06.14)", async () => {
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api });
+		const h = [...m.host.querySelectorAll("h1,h2,h3,h4")].find((e) => e.textContent === "Plan");
+		assert.equal(h?.tagName, "H2");
+		assert.doesNotMatch(text(m.host), /## Plan/);
+	});
+
 	it("lists the knowledge entries the Record mentions, each linking to its entry page, and shows no Knowledge section when none is mentioned", async () => {
 		const f = fakeApi();
 		const withKnowledge = (hidden: string[] = []) => <SystemsProvider systems={[work, knowledge] as never} hidden={hidden as never}><WorkPage /></SystemsProvider>;

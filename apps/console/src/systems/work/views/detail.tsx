@@ -9,6 +9,7 @@ import { Button, Chip, List, Row } from "../../../shared/ui/page";
 import { WorkIdChip } from "../../../shared/ui/work-id-chip";
 import { useSystems } from "../../../shared/shell/systems-context";
 import { kbRefs } from "../../../shared/ui/kb-refs";
+import { KbMarkdown } from "../../../shared/ui/kb-markdown";
 import { explainWorkError, useApprovals, useDecideRequest, useHoldWork, useMoveTargets, useUnholdWork, useUpdateWork, useWorkItem, useWorkWolves, type WorkDetail } from "../api";
 import { goTo } from "../../../shared/shell/route-seam";
 import { readerHash, workLinks } from "../links";
@@ -65,7 +66,7 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 			{it.kind === "feature" && !x.container && !retired ? <FeatureThreadButtons featureId={id} /> : null}
 			<TasksSection d={d} />
 			<Section title="Working document">
-				{d.body ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{d.body}</pre> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
+				{d.body ? <KbMarkdown text={d.body} /> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
 			</Section>
 			<Section title="Record">
 				{record ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{record}</pre> : <p className="text-sm text-muted-foreground">The Record is empty.</p>}

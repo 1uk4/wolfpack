@@ -130,6 +130,12 @@ describe("default topic types", () => {
 			}
 			assert.notEqual((err as { code?: string } | undefined)?.code, "invalid_local");
 			hub.close();
+			// The runtime's own hub, with only a pack.activity consumer, puts activity=1 on the request URL.
+			urls.length = 0;
+			const off = rt.hub.subscribe("pack.activity", () => {});
+			await new Promise((r) => setTimeout(r, 50));
+			off();
+			assert.ok(urls.some((u) => new URL(u, "http://hub").searchParams.get("activity") === "1"), `urls: ${JSON.stringify(urls)}`);
 			rt.dispose();
 		} finally {
 			globalThis.fetch = realFetch;

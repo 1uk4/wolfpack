@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GraphCanvasRenderer, type CanvasColors } from "./canvas/graph-canvas";
 import { GraphChrome } from "./GraphChrome";
-import { tokenHex, watchTheme } from "./token-hex";
+import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
 import { filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
 import { nodeHref } from "../model/links";
@@ -33,7 +33,8 @@ const CAMERA_SAVE_MS = 250;
 function readTheme(): { colors: CanvasColors; background: string } {
 	return {
 		colors: { node: tokenHex("--primary"), edge: tokenHex("--muted-foreground"), label: tokenHex("--foreground"), hoverText: tokenHex("--ring") },
-		background: tokenHex("--wp-canvas-bg"),
+		// --wp-canvas-bg is set only by a mounted thread: elsewhere the page background is the canvas.
+		background: firstTokenHex(["--wp-canvas-bg", "--background"]),
 	};
 }
 

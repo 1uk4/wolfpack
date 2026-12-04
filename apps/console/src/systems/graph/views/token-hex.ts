@@ -16,11 +16,19 @@ export function toHex(pixel: ArrayLike<number> | undefined, fallback: string = G
 	return `#${[0, 1, 2].map((i) => Math.round(pixel[i]!).toString(16).padStart(2, "0")).join("")}`;
 }
 
+const readCssVar = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name);
+
+/** The first of these tokens the page defines (an unset variable reads as "" or whitespace), else the first one's fallback. */
+export function firstTokenHex(names: readonly string[], read: (name: string) => string = readCssVar): string {
+	const set = names.find((n) => { try { return read(n).trim() !== ""; } catch { return false; } });
+	return tokenHex(set ?? names[0]!, read);
+}
+
 /** A theme CSS variable (e.g. "--primary") as "#rrggbb": the browser paints it onto a 1x1 canvas, so any colour syntax resolves. */
-export function tokenHex(name: string): string {
+export function tokenHex(name: string, read: (name: string) => string = readCssVar): string {
 	const fallback = TOKEN_FALLBACK[name] ?? GREY;
 	try {
-		const css = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+		const css = read(name).trim();
 		const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true } as CanvasRenderingContext2DSettings);
 		if (!css || !ctx) return fallback;
 		ctx.canvas.width = ctx.canvas.height = 1;

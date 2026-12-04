@@ -690,4 +690,21 @@ describe("hub v1 writes relayed to a machine", () => {
     await get("/v1/wolves/alpha/memory/topics?limit=2");
     expect(m.reqs().map((q) => q.path)).toEqual(["/v1/wolves/alpha/memory", "/v1/wolves/alpha/memory/session-topics?limit=2"]);
   });
+
+  it("the memory tree reads reach the wolf's machine at their own paths, answer the wolf's shape, and refuse a worker token", async () => {
+    const tree = { features: [{ id: "work-wolfpack-F1", title: "F", stage: "building", own: { pending: 1, archived: 0 }, tasks: [{ id: "work-wolfpack-T1", title: "T", pending: 2, archived: 1 }] }], other: [], den: { pending: 3, archived: 4 } };
+    const node = { id: "work-wolfpack-T1", pending: [{ id: "o1", content: "c" }], archived: [{ id: "o2", content: "d", at: "2026-12-01T00:00:00.000Z", outcome: "promoted", target: "topic" }], truncated: false };
+    const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, r.path.startsWith("/v1/wolves/alpha/memory/tree/") ? node : tree));
+    const t = await get("/v1/wolves/alpha/memory/tree");
+    const n = await get(`/v1/wolves/alpha/memory/tree/${encodeURIComponent("work-wolfpack-T1")}?limit=5`);
+    expect(t.status).toBe(200);
+    expect(n.status).toBe(200);
+    expect(findV1Route("GET", "/v1/wolves/:name/memory/tree")!.response!.safeParse(await t.json()).success).toBe(true);
+    expect(findV1Route("GET", "/v1/wolves/:name/memory/tree/:workId")!.response!.safeParse(await n.json()).success).toBe(true);
+    expect(m.reqs().map((q) => q.path)).toEqual(["/v1/wolves/alpha/memory/tree", "/v1/wolves/alpha/memory/tree/work-wolfpack-T1?limit=5"]);
+    const before = m.reqs().length;
+    const denied = await get("/v1/wolves/alpha/memory/tree", { Authorization: `Bearer ${mint("worker", "box")}` });
+    expect(denied.status).toBe(403);
+    expect(m.reqs()).toHaveLength(before);
+  });
 });

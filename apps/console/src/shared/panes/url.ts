@@ -1,4 +1,4 @@
-import { clampRatio, MAX_PANES, singlePane, type Layout } from "./layout";
+import { clampRatio, freshPane, MAX_PANES, singlePane, type Layout } from "./layout";
 
 /**
  * Hash codec for a Layout (work-wolfpack-Ppv7QWl).
@@ -52,7 +52,7 @@ export function parseLayout(hash: string): Layout | null {
 	const n = routes.length;
 	return {
 		v: 1,
-		panes: routes.map((route) => ({ route, history: [] })),
+		panes: routes.map((route) => freshPane(route)),
 		ratio: params.has("r") ? clampRatio(Number(params.get("r"))) : 0.5,
 		full: n === 1 ? 0 : index(params.get("f"), n),
 		focus: index(params.get("o"), n) ?? 0,

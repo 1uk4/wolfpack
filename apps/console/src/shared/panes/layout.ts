@@ -7,6 +7,8 @@ export const RATIO_MAX = 0.85;
 export const HISTORY_LIMIT = 50;
 
 export interface PaneState {
+	/** Stable in-memory identity (not in the URL): the host keys the pane by it, so a swap moves the view instead of remounting it. */
+	id: string;
 	/** A hash route such as "/work?id=x". */
 	route: string;
 	/** Routes this pane showed before, oldest first. Not in the URL. */
@@ -25,6 +27,18 @@ export interface Layout {
 	focus: number;
 }
 
+let paneSeq = 0;
+/** A fresh pane id. */
+export function newPaneId(): string {
+	paneSeq += 1;
+	return `p${paneSeq}`;
+}
+
+/** A pane showing `route` with no history and a new id. */
+export function freshPane(route: string): PaneState {
+	return { id: newPaneId(), route, history: [] };
+}
+
 export function clampRatio(r: number): number {
 	if (!Number.isFinite(r)) return 0.5;
 	return Math.min(RATIO_MAX, Math.max(RATIO_MIN, r));
@@ -32,7 +46,7 @@ export function clampRatio(r: number): number {
 
 /** One pane, full screen, showing `route`. */
 export function singlePane(route: string): Layout {
-	return { v: 1, panes: [{ route, history: [] }], ratio: 0.5, full: 0, focus: 0 };
+	return { v: 1, panes: [freshPane(route)], ratio: 0.5, full: 0, focus: 0 };
 }
 
 function inRange(l: Layout, i: number): boolean {
@@ -41,7 +55,7 @@ function inRange(l: Layout, i: number): boolean {
 
 function pushed(p: PaneState, route: string): PaneState {
 	if (p.route === route) return p;
-	return { route, history: [...p.history, p.route].slice(-HISTORY_LIMIT) };
+	return { id: p.id, route, history: [...p.history, p.route].slice(-HISTORY_LIMIT) };
 }
 
 /** Shows `route` in pane `i`, keeping the old route for back. */
@@ -55,7 +69,7 @@ export function openInOther(l: Layout, from: number, route: string): Layout {
 	if (!inRange(l, from)) return l;
 	if (l.panes.length < MAX_PANES) {
 		const target = from + 1;
-		const panes = [...l.panes.slice(0, target), { route, history: [] }, ...l.panes.slice(target)];
+		const panes = [...l.panes.slice(0, target), freshPane(route), ...l.panes.slice(target)];
 		return { ...l, panes, focus: target, full: l.full === null ? null : target };
 	}
 	const target = (from + 1) % l.panes.length;
@@ -70,7 +84,7 @@ export function backInPane(l: Layout, i: number): Layout {
 	if (!p) return l;
 	const route = p.history[p.history.length - 1];
 	if (route === undefined) return l;
-	return { ...l, panes: l.panes.map((q, k) => (k === i ? { route, history: p.history.slice(0, -1) } : q)) };
+	return { ...l, panes: l.panes.map((q, k) => (k === i ? { id: p.id, route, history: p.history.slice(0, -1) } : q)) };
 }
 
 /** Closes pane `i`. The last pane cannot be closed. */

@@ -39,8 +39,8 @@ function WorkView() {
 	);
 }
 const systems = [
-	{ id: "thread", routes: [{ id: "threads", path: "/threads", title: "Threads", view: ThreadView }] },
-	{ id: "work", routes: [{ id: "work", path: "/work", title: "Work", view: WorkView }] },
+	{ id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: ThreadView }] },
+	{ id: "work", nav: [], routes: [{ id: "work", path: "/work", title: "Work", view: WorkView }] },
 ] as unknown as Systems;
 
 let root: Root | null = null;
@@ -117,6 +117,7 @@ describe("pane host", () => {
 		await mount("#/~p=%2Fthreads%3Fid%3Da~%2Fwork%3Fid%3D7&r=0.5&o=0");
 		assert.match(text(), /thread:a/);
 		assert.doesNotMatch(text(), /work:7/);
+		await click(button("Pane menu"));
 		await click(button("Switch pane"));
 		assert.match(text(), /work:7/);
 		assert.doesNotMatch(text(), /thread:a/);

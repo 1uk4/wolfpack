@@ -70,7 +70,7 @@ function openBeside(l: Layout, from: number, route: string): Layout {
 const MARK = { wolfpackLayout: true };
 
 function keepHistory(cur: Layout, next: Layout): Layout {
-	return { ...next, panes: next.panes.map((p, k) => (cur.panes[k]?.route === p.route ? { ...p, history: cur.panes[k]!.history } : p)) };
+	return { ...next, panes: next.panes.map((p, k) => (cur.panes[k]?.route === p.route ? { ...p, id: cur.panes[k]!.id, history: cur.panes[k]!.history } : p)) };
 }
 
 function hashStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {

@@ -1,7 +1,7 @@
 /** Seam: src/shared/panes (layout reducer, URL codec, persistence precedence). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { backInPane, closePane, focusPane, MAX_PANES, openInOther, setFull, setRatio, singlePane, swapPanes } from "../src/shared/panes/layout.ts";
+import { backInPane, closePane, focusPane, MAX_PANES, openInOther, setFull, setRatio, singlePane, swapPanes, type Layout } from "../src/shared/panes/layout.ts";
 import { initialLayout, saveLayout } from "../src/shared/panes/store.ts";
 import { formatLayout, parseLayout } from "../src/shared/panes/url.ts";
 
@@ -13,7 +13,7 @@ function mem(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
 describe("pane URL", () => {
 	it("keeps a single pane as the plain legacy hash and decodes legacy hashes to one full pane", () => {
 		const l = parseLayout("#/work?id=x");
-		assert.deepEqual(l, singlePane("/work?id=x"));
+		assert.deepEqual(noIds(l!), noIds(singlePane("/work?id=x")));
 		assert.equal(formatLayout(l!), "#/work?id=x");
 		assert.equal(parseLayout("#/"), null);
 	});
@@ -21,7 +21,7 @@ describe("pane URL", () => {
 		const l = { ...openInOther(singlePane("/work?id=a~b&c=d"), 0, "/kb?q=1&x=2"), ratio: 0.62, full: 1, focus: 0 };
 		const hash = formatLayout(l);
 		assert.equal(hash, "#/~p=%2Fwork%3Fid%3Da%7Eb%26c%3Dd~%2Fkb%3Fq%3D1%26x%3D2&r=0.62&f=1&o=0");
-		assert.deepEqual(parseLayout(hash), l);
+		assert.deepEqual(noIds(parseLayout(hash)!), noIds(l));
 	});
 	it("drops panes beyond the cap, clamps a wild ratio; a broken multi hash is null", () => {
 		const l = parseLayout("#/~p=%2Fa~%2Fb~%2Fc&r=9&o=7");
@@ -61,13 +61,16 @@ describe("pane reducer", () => {
 	});
 });
 
+/** Pane ids are fresh per layout built; compare everything else. */
+const noIds = (l: Layout) => ({ ...l, panes: l.panes.map(({ route, history }) => ({ route, history })) });
+
 describe("initial layout", () => {
 	it("prefers the hash, then the stored layout, then the default route alone", () => {
 		const store = mem();
-		assert.deepEqual(initialLayout("", store, "/thread"), singlePane("/thread"));
+		assert.deepEqual(noIds(initialLayout("", store, "/thread")), noIds(singlePane("/thread")));
 		const saved = { ...openInOther(singlePane("/a"), 0, "/b"), ratio: 0.4, full: null, focus: 1 };
 		saveLayout(store, saved);
-		assert.deepEqual(initialLayout("#/", store, "/thread"), saved);
-		assert.deepEqual(initialLayout("#/work", store, "/thread"), singlePane("/work"));
+		assert.deepEqual(noIds(initialLayout("#/", store, "/thread")), noIds(saved));
+		assert.deepEqual(noIds(initialLayout("#/work", store, "/thread")), noIds(singlePane("/work")));
 	});
 });

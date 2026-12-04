@@ -1,4 +1,4 @@
-import { clampRatio, MAX_PANES, singlePane, type Layout } from "./layout";
+import { clampRatio, freshPane, MAX_PANES, singlePane, type Layout } from "./layout";
 import { parseLayout } from "./url";
 
 /**
@@ -29,7 +29,7 @@ export function loadLayout(store: Store): Layout | null {
 		const idx = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 0 && x < n ? x : null);
 		return {
 			v: 1,
-			panes: routes.map((route) => ({ route, history: [] })),
+			panes: routes.map((route) => freshPane(route)),
 			ratio: clampRatio(typeof d.ratio === "number" ? d.ratio : 0.5),
 			full: n === 1 ? 0 : idx(d.full),
 			focus: idx(d.focus) ?? 0,

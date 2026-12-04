@@ -1,11 +1,11 @@
 "use client";
-import { ArrowLeft, ArrowLeftRight, Maximize2, Minimize2, X } from "lucide-react";
-import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import type { RouteDef, SystemManifest } from "../manifest";
 import { EmptyPage } from "../ui/empty-page";
 import { useIsWide } from "../ui/use-media";
 import { clampRatio } from "./layout";
 import { PaneScope, useLayout, usePane, type PaneController } from "./pane-context";
+import { PaneHeader, PaneHeaderProvider } from "./pane-header";
 import { resolvePaneRoute } from "./resolve";
 
 /** The sizing a route asks for in a pane (px bounds), or none. */
@@ -26,42 +26,6 @@ export function ratioWithin(ratio: number, width: number, first: { min: number; 
 	const hi = Math.min(first.max, width - second.min) / width;
 	if (lo > hi) return base;
 	return clampRatio(Math.min(hi, Math.max(lo, base)));
-}
-
-const iconBtn = "grid min-h-11 min-w-11 place-items-center rounded-md hover:bg-neutral-500/10 disabled:opacity-40";
-
-/** The temporary pane chrome: back, full screen, swap, close, and on a phone the switch to the other pane. Replaced by the real PaneHeader. */
-function PaneChrome({ title, count, phone, onSwitch }: { title: string; count: number; phone: boolean; onSwitch: () => void }): ReactNode {
-	const pane = usePane();
-	if (count < 2 && !pane.canBack) return null;
-	return (
-		<div role="toolbar" aria-label={`${title} pane`} className="sticky top-0 z-10 flex items-center gap-1 border-b border-neutral-500/20 bg-white px-1 dark:bg-neutral-900">
-			<button type="button" aria-label="Back" disabled={!pane.canBack} onClick={pane.back} className={iconBtn}>
-				<ArrowLeft className="size-4" />
-			</button>
-			<span className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</span>
-			{count > 1 && phone ? (
-				<button type="button" aria-label="Switch pane" onClick={onSwitch} className={iconBtn}>
-					<ArrowLeftRight className="size-4" />
-				</button>
-			) : null}
-			{count > 1 && !phone ? (
-				<>
-					<button type="button" aria-label="Swap panes" onClick={pane.swap} className={iconBtn}>
-						<ArrowLeftRight className="size-4" />
-					</button>
-					<button type="button" aria-label={pane.isFull ? "Show both panes" : "Full screen"} onClick={() => pane.full(!pane.isFull)} className={iconBtn}>
-						{pane.isFull ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-					</button>
-				</>
-			) : null}
-			{count > 1 ? (
-				<button type="button" aria-label="Close pane" onClick={pane.close} className={iconBtn}>
-					<X className="size-4" />
-				</button>
-			) : null}
-		</div>
-	);
 }
 
 function PaneBody({ systems, pair }: { systems: readonly SystemManifest[]; pair?: ReactNode }): ReactNode {
@@ -138,7 +102,6 @@ function Divider({ ratio, onRatio, bounds }: { ratio: number; onRatio: (r: numbe
 export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]; pair?: ReactNode }): ReactNode {
 	const { layout, ctl } = useLayout();
 	const wide = useIsWide();
-	const count = layout.panes.length;
 	const shown = !wide ? [layout.focus] : layout.full !== null ? [layout.full] : layout.panes.map((_, i) => i);
 	const split = shown.length === 2;
 	const first = layout.panes[0]?.route ?? "/";
@@ -153,7 +116,7 @@ export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]
 					? { flex: `0 0 auto`, width: `${(i === 0 ? layout.ratio : 1 - layout.ratio) * 100}%`, minWidth: lim.min || undefined, maxWidth: Number.isFinite(lim.max) ? lim.max : undefined }
 					: undefined;
 				return (
-					<div key={i} className="contents">
+					<Fragment key={p.id}>
 						{k > 0 ? <Divider ratio={layout.ratio} onRatio={ctl.setRatio} bounds={(r, w) => ratioWithin(r, w, limits(first, systems), limits(second, systems))} /> : null}
 						<section
 							aria-label={titleOf(p.route, systems)}
@@ -166,11 +129,13 @@ export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]
 							onClick={(e) => onLinkClick(e, i, ctl)}
 						>
 							<PaneScope index={i}>
-								<PaneChrome title={titleOf(p.route, systems)} count={count} phone={!wide} onSwitch={() => ctl.focus((i + 1) % count)} />
-								<PaneBody systems={systems} pair={pair} />
+								<PaneHeaderProvider>
+									<PaneHeader systems={systems} />
+									<PaneBody systems={systems} pair={pair} />
+								</PaneHeaderProvider>
 							</PaneScope>
 						</section>
-					</div>
+					</Fragment>
 				);
 			})}
 		</div>

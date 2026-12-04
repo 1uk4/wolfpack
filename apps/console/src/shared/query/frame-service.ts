@@ -15,14 +15,36 @@ export interface FrameWolf {
 	color?: string;
 }
 
+const THREAD_PAGE = 200;
+/** Pages followed per list (4000 threads). */
+const MAX_THREAD_PAGES = 20;
+
 export const keys = {
 	threads: (): QueryKey => ["frame", "threads"],
+	/** One wolf's threads (every wolf's when `wolf` is empty). Under the `threads` prefix, so the thread-event rule below refreshes it too. */
+	wolfThreads: (wolf?: string): QueryKey => ["frame", "threads", "wolf", wolf ?? "*"],
 	presence: (): QueryKey => ["frame", "presence"],
 };
 
 export const queries = {
 	/** Every thread. */
 	threads: (api: Api): QueryDef<AnyThreadSummary[]> => ({ queryKey: keys.threads(), queryFn: () => createSdkThreadApi(api).listThreads(), meta: { persist: true } }),
+	/** One wolf's threads (all wolves when omitted), following the cursor up to MAX_THREAD_PAGES pages; each row carries its `status` (idle, busy, needs-you). */
+	wolfThreads: (api: Api, wolf?: string): QueryDef<AnyThreadSummary[]> => ({
+		queryKey: keys.wolfThreads(wolf),
+		queryFn: async ({ signal }) => {
+			const items: AnyThreadSummary[] = [];
+			let cursor: string | undefined;
+			for (let n = 0; n < MAX_THREAD_PAGES; n++) {
+				signal.throwIfAborted();
+				const page = await api.threads.list({ query: { ...(wolf ? { wolf } : {}), limit: THREAD_PAGE, ...(cursor ? { cursor } : {}) } }, { signal });
+				items.push(...page.items);
+				if (!page.next) break;
+				cursor = page.next;
+			}
+			return items;
+		},
+	}),
 	/** The wolves and whether each is online. */
 	presence: (api: Api): QueryDef<FrameWolf[]> => ({
 		queryKey: keys.presence(),

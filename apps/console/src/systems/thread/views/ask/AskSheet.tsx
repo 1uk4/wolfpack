@@ -57,7 +57,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	const [note, setNote] = useState(kept?.note ?? "");
 	const [error, setError] = useState<string | null>(null);
 	const [armed, setArmed] = useState(false);
-	const [held, setHeld] = useState(false);
+	const [held, setHeld] = useState<string | null>(null);
 	const sending = useRef(false);
 	// TH-11.18: the latest state is handed to the host when this card is left.
 	const latest = useRef<KeptAsk>({ draft: picked, page, note });
@@ -106,7 +106,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 		holdReply();
 		try {
 			const r = await submit.run({ answers: draftAnswers(card, draft), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
-			if (r.ok) { setNote(""); setError(null); setHeld((r.data as { disposition?: string } | null)?.disposition === "queued"); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
+			if (r.ok) { setNote(""); setError(null); { const d = (r.data as { disposition?: string } | null)?.disposition; setHeld(d === "queued" ? "Held until the other cards are answered. You can still change it." : d === "steered" ? "Sent into the running turn." : null); } } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
 		} finally { sending.current = false; }
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
@@ -135,7 +135,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			<textarea aria-label={replyTo ? "Your answer" : "Add a note to your answers…"} placeholder={replyTo ? "Type your answer…" : "Add a note to your answers…"} value={replyTo ? reply : note} onChange={(e) => (replyTo ? setReply(e.target.value) : setNote(e.target.value))} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
 			{dictationEnv && !replyTo && <div className="flex items-center gap-2"><MicButton phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
 			{missing.length > 0 && <p role="status" className="text-xs text-muted-foreground">{missingHint(missing, armed)}</p>}
-			{held && <p role="status" className="text-xs text-muted-foreground">Held until the other cards are answered. You can still change it.</p>}
+			{held && <p role="status" className="text-xs text-muted-foreground">{held}</p>}
 			<button type="button" disabled title="Needs the bindCardText op with attachments" aria-label="Attach an image (needs the bindCardText image op)" className="min-h-11 self-start rounded-md border border-input px-3 text-xs opacity-50 md:min-h-9">Attach image</button>
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 			<div className="flex gap-2">

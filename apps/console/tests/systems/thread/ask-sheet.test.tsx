@@ -165,6 +165,19 @@ describe("AskSheet", () => {
 		assert.equal(host.querySelector("input[type=text]")!.getAttribute("aria-label"), "Name?");
 	});
 
+	it("a submit that was steered into the running turn says so, and a queued one says it is held", async () => {
+		const brief = { tool: "brief", paged: true, fields: [], brief: { headline: "FYI" } };
+		const steered = await show({ card: brief, submit: async () => ({ disposition: "steered" }) });
+		await press(steered.host, /^OK$/);
+		assert.match(steered.host.querySelector("[role=status]")?.textContent ?? "", /Sent into the running turn\./);
+		await act(async () => root!.unmount());
+		root = null;
+		qc?.clear();
+		const queued = await show({ card: brief, submit: async () => ({ disposition: "queued" }) });
+		await press(queued.host, /^OK$/);
+		assert.match(queued.host.querySelector("[role=status]")?.textContent ?? "", /Held until the other cards are answered/);
+	});
+
 	it("a zero-question brief shows the headline and an OK that acknowledges it (TH-14.102)", async () => {
 		const { host, calls } = await show({ card: { tool: "brief", paged: true, fields: [], brief: { headline: "Heads up: deploy done" } } });
 		assert.match(host.textContent ?? "", /Heads up: deploy done/);

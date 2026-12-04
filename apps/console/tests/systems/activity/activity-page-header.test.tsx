@@ -33,7 +33,7 @@ afterEach(async () => {
 describe("activity page header", () => {
 	it("shows the loaded row count in the pane header status", async () => {
 		setWide(true);
-		const rows = [1, 2, 3].map((n) => ({ id: `r${n}`, ts: Date.now() - n * 1000, verb: "wrote", actor: { kind: "wolf", wolf: "hal" }, target: { kind: "entry", id: `e${n}` } }));
+		const rows = [1, 2, 3].map((n) => ({ id: `r${n}`, ts: Date.now() - n * 1000, verb: "wrote", actor: { kind: "wolf", wolf: "alpha" }, target: { kind: "entry", id: `e${n}` } }));
 		const rt = { client: { api: { activity: { history: async () => ({ items: rows, next: null }) } } } };
 		root = createRoot(document.body.appendChild(document.createElement("div")));
 		await act(async () => root!.render(

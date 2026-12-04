@@ -27,6 +27,12 @@ describe("graph chrome row", () => {
 		assert.ok(out.includes('aria-label="Search nodes"') && out.includes('aria-label="Graph settings"'));
 	});
 
+	it("shows what the graph.toolbar slot contributes (the Activity toggle) after Private view and before the gear (GR-09.1)", () => {
+		const out = html({ toolbar: <button aria-label="Activity" /> });
+		const at = (l: string) => out.indexOf(`aria-label="${l}"`);
+		assert.ok(at("Private view") < at("Activity") && at("Activity") < at("Graph settings"));
+	});
+
 	it("has a Private view button that reports whether private view is on", () => {
 		assert.match(html({}), /aria-label="Private view"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*aria-label="Private view"/);
 		const on = html({ settings: { ...DEFAULT_RENDER_SETTINGS, privateView: true } });

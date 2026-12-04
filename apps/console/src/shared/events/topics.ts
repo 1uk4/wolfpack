@@ -1,5 +1,8 @@
 import type { SystemId, SystemManifest } from "../manifest";
 
+/** Topics the shell itself needs (the needs-you bell): allowed whichever systems are switched off. */
+export const SHELL_TOPICS: readonly string[] = ["needs-you"];
+
 /**
  * The topics to subscribe on this device (13-console.md §2): the topics of every enabled system, plus every topic an enabled system
  * consumes (Graph reads pack.activity) even when the system that owns it is off. A required system is always enabled.

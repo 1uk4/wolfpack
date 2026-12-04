@@ -6,6 +6,8 @@ import { PREF_KEYS } from "../prefs/keys";
 import { SystemsProvider } from "../shell/systems-context";
 import { EmptyPage } from "../ui/empty-page";
 import { Shell } from "../shell/shell";
+import { NeedsYouBell } from "../shell/needs-you-bell";
+import { ConsolePresence } from "./console-presence";
 import { useHashPath } from "../shell/route-seam";
 import { readRuntimeConfig } from "./config";
 import { BootBoundary, BootError } from "./boot-error";
@@ -60,7 +62,7 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 			<EventHubProvider hub={runtime.hub}>
 				<SystemsProvider systems={systems} hidden={hidden}>
 					<AppWorkChips systems={systems}>
-						<Shell systems={systems} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+						<Shell systems={systems} topBar={auth.paired ? <><NeedsYouBell /><ConsolePresence /></> : undefined} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
 					</AppWorkChips>
 				</SystemsProvider>
 			</EventHubProvider>

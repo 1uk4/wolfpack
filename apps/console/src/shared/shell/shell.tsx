@@ -37,7 +37,7 @@ function Page({ systems, pair }: { systems: readonly SystemManifest[]; pair?: Re
 }
 
 /** The shell: desktop sidebar and phone bottom bar, both built from the manifests. Pages are empty until F17. */
-export function Shell({ systems, banner, pair }: { systems: readonly SystemManifest[]; /** The connection banner: pinned at the top of the content area. */ banner?: ReactNode; /** The pair page body. */ pair?: ReactNode }): ReactNode {
+export function Shell({ systems, banner, pair, topBar }: { systems: readonly SystemManifest[]; /** The connection banner: pinned at the top of the content area. */ banner?: ReactNode; /** The pair page body. */ pair?: ReactNode; /** Shell-level controls at the top right (the needs-you bell). Not shown on the pair page. */ topBar?: ReactNode }): ReactNode {
 	const resolved = useRoute(systems);
 	const path = resolved.kind === "route" ? resolved.route.path : "";
 	useEffect(() => {
@@ -85,6 +85,7 @@ export function Shell({ systems, banner, pair }: { systems: readonly SystemManif
 				))}
 			</nav>
 			<main className="relative min-w-0 flex-1 md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
+				{topBar && resolved.kind !== "pair" ? <div className="sticky top-0 z-20 flex justify-end px-2" style={{ paddingTop: "var(--safe-top)" }}>{topBar}</div> : null}
 				{banner}
 				<Page systems={systems} pair={pair} />
 			</main>

@@ -42,6 +42,8 @@ export const DEFAULT_TOPIC_TYPES: TopicTypes = {
 	"pack.machines": ["machine.*", "presence.changed", "pack.revision"],
 	"updates.status": ["update.*", "presence.changed"],
 	"work.items": ["work.*", "request.*"],
+	// Shell level (the needs-you bell): not a system's topic, so the runtime always allows it (shared/app/runtime.ts).
+	"needs-you": ["needs-you.changed", "request.*"],
 	"kb.changed": ["kb.*"],
 	"memory.observations": [],
 };

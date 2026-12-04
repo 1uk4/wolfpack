@@ -30,6 +30,13 @@ const q = (host: Element, id: string) => host.querySelector(`[data-testid="${id}
 const press = async (el: HTMLElement) => { await act(async () => { el.click(); await tick(); }); };
 
 describe("Work table", () => {
+	it("writes the Assignee header in title case like Name, Status and Created", async () => {
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: api(items()) });
+		const h = q(m.host, "work-header-assignee")!;
+		assert.equal(h.textContent, "Assignee");
+		assert.match(h.className, /\bnormal-case\b/);
+	});
+
 	it("starts collapsed to the initiative groups and the Inbox, and a row's chevron opens its children", async () => {
 		const m = await mountView(<WorkPage />, { hash: "#/work", api: api(items()) });
 		assert.ok(q(m.host, `work-row-${INIT}`));

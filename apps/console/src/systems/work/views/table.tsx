@@ -27,7 +27,7 @@ const COLS = {
 	assignee: "w-24 shrink-0 md:w-32",
 	status: "w-24 shrink-0 md:w-56",
 	created: "w-24 shrink-0 max-md:hidden",
-	open: "flex w-11 shrink-0 justify-end md:w-16",
+	open: "flex w-11 shrink-0 justify-end md:w-20",
 };
 const INDENT_PX = [8, 20, 32] as const;
 
@@ -215,7 +215,7 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
 					{options.map((o) => <option key={o.id} value={o.id}>{o.label || o.id}</option>)}
 				</select>
 				<label className="flex min-h-11 shrink-0 items-center gap-2 text-xs text-muted-foreground">
-					<input type="checkbox" data-testid="work-show-graduated" checked={showGraduated} onChange={(e) => setShowGraduated(e.target.checked)} className="size-5 accent-primary" />
+					<input type="checkbox" data-testid="work-show-graduated" checked={showGraduated} onChange={(e) => setShowGraduated(e.target.checked)} className="size-3.5 accent-primary" />
 					Graduated
 				</label>
 				<div className="relative min-w-0 flex-1 md:flex-none">
@@ -227,7 +227,7 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
 				<div role="row" className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 px-3 py-1.5 text-[11px] uppercase tracking-widest text-muted-foreground backdrop-blur">
 					{HEADERS.map((h) => (
 						<Fragment key={h.col}>
-							{h.col === "stage" ? <span role="columnheader" data-testid="work-header-assignee" className={COLS.assignee}>Assignee</span> : null}
+							{h.col === "stage" ? <span role="columnheader" data-testid="work-header-assignee" className={`${COLS.assignee} normal-case`}>Assignee</span> : null}
 							<div role="columnheader" aria-sort={sort.col === h.col ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className={`flex ${h.cls}`}>
 								<button type="button" data-testid={`work-sort-${h.col}`} onClick={() => setSort((cur) => nextWorkSort(cur, h.col))} className="flex min-h-11 items-center gap-1 text-left transition-colors hover:text-foreground">
 									{h.label} {chevron(h.col)}

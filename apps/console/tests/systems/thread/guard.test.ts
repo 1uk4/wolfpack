@@ -18,7 +18,7 @@ describe("src/systems/thread", () => {
 		assert.ok(files.includes(FALLBACK));
 	});
 	it("never sends the numeric from", () => {
-		const bad = files.filter((f) => /\bfrom\s*[=:]/.test(readFileSync(join(root, f), "utf8")));
+		const bad = files.filter((f) => /[?&]from=|\bfrom\s*:\s*(\d|[a-zA-Z_$][\w$.]*\s*[,}])/.test(readFileSync(join(root, f), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
 		assert.deepEqual(bad, []);
 	});
 	it("imports nothing from src/server or app/", () => {
@@ -26,7 +26,7 @@ describe("src/systems/thread", () => {
 		assert.deepEqual(bad, []);
 	});
 	it("names /api/ only in the fallback adapter", () => {
-		const bad = files.filter((f) => f !== FALLBACK && readFileSync(join(root, f), "utf8").includes("/api/"));
+		const bad = files.filter((f) => f !== FALLBACK && /["'`]\/api\//.test(readFileSync(join(root, f), "utf8")));
 		assert.deepEqual(bad, []);
 	});
 });

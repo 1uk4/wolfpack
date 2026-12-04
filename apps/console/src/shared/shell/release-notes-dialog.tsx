@@ -28,7 +28,7 @@ export function ReleaseNotesDialog({ component, version, title, onClose }: { com
 				<div data-testid="release-notes" className="text-sm">
 					{load.status === "idle" || load.status === "loading" ? <LoadingState label="Loading release notes…" /> : null}
 					{load.status === "error" ? <p className="text-muted-foreground">Release notes aren't available here.</p> : null}
-					{notes?.status === "ok" && notes.body ? <MessageResponse className="[--wp-prose-size:14px]">{notes.body}</MessageResponse> : null}
+					{notes?.status === "ok" && notes.body ? <MessageResponse className="[--wp-prose-size:14px] [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_h4]:text-sm">{notes.body}</MessageResponse> : null}
 					{notes && !(notes.status === "ok" && notes.body) ? <p className="text-muted-foreground">Release notes aren't available here.</p> : null}
 					{notes?.url ? (
 						<p className="mt-3 text-xs">

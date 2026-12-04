@@ -4,7 +4,8 @@ import { LoadView } from "../../../shared/app/load-view";
 import { goTo } from "../../../shared/shell/route-seam";
 import { hashRoute } from "../../../shared/manifest";
 import { Chip, Filters, StateBlock } from "../../../shared/ui/page";
-import { useApprovals, useWorkList, useWorkspaces } from "../api";
+import { loadOf, type Load } from "../../../shared/data/hooks";
+import { useApprovals, useWorkList, useWorkspaces, type WorkList } from "../api";
 import { NO_FILTERS, activeFilters, assigneesOf, buildTree, isDeliverableKind, isRetired, stageLabel, stageTone, KINDS, STAGES, type TreeRow, type WorkFilters, type WorkRow } from "../model";
 
 const SELECT = "min-h-11 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
@@ -13,7 +14,7 @@ const SELECT = "min-h-11 rounded-md border border-neutral-500/30 bg-transparent 
 export function WorkListView({ workspace }: { workspace: string | null }): ReactNode {
 	const spaces = useWorkspaces();
 	return (
-		<LoadView load={spaces.load} loadingText="Loading workspaces…" onRetry={spaces.reload}>
+		<LoadView load={loadOf(spaces)} loadingText="Loading workspaces…" onRetry={spaces.refresh}>
 			{(options) => {
 				const current = options.find((o) => o.id === workspace)?.id ?? options[0]?.id ?? null;
 				if (current === null) return <StateBlock kind="empty" text="No workspaces yet." />;
@@ -26,9 +27,10 @@ export function WorkListView({ workspace }: { workspace: string | null }): React
 function Board({ workspace, options }: { workspace: string; options: { id: string; label: string }[] }): ReactNode {
 	const [f, setF] = useState<WorkFilters>(NO_FILTERS);
 	const set = (patch: Partial<WorkFilters>): void => setF((x) => ({ ...x, ...patch }));
-	const { load, reload } = useWorkList(workspace, f.showRetired);
+	const list = useWorkList(workspace, f.showRetired);
+	const load = loadOf(list);
 	/** Items with a request waiting for the owner (an unreadable list shows none: the Approvals tab has the truth). */
-	const approvals = useApprovals().load;
+	const approvals = loadOf(useApprovals());
 	const awaiting = new Set(approvals.status === "ready" ? approvals.data.map((r) => r.workId) : []);
 	return (
 		<>
@@ -60,14 +62,14 @@ function Board({ workspace, options }: { workspace: string; options: { id: strin
 					Show graduated
 				</label>
 			</Filters>
-			<LoadView load={load} loadingText="Loading work…" onRetry={reload}>
+			<LoadView load={load} loadingText="Loading work…" onRetry={list.refresh}>
 				{(d) => <Tree items={d.items} truncated={d.truncated} filters={f} workspace={workspace} awaiting={awaiting} />}
 			</LoadView>
 		</>
 	);
 }
 
-function AssigneeSelect({ load, value, onChange }: { load: ReturnType<typeof useWorkList>["load"]; value: string; onChange: (v: string) => void }): ReactNode {
+function AssigneeSelect({ load, value, onChange }: { load: Load<WorkList>; value: string; onChange: (v: string) => void }): ReactNode {
 	const names = load.status === "ready" ? assigneesOf(load.data.items) : value ? [value] : [];
 	return (
 		<select aria-label="Assignee" className={SELECT} value={value} onChange={(e) => onChange(e.target.value)}>

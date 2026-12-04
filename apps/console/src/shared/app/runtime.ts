@@ -2,6 +2,7 @@
 // following the hidden-systems pref, and the device snapshots. Views get it through useRuntime (app.tsx).
 import { createBrowserClient, type BrowserClient } from "@wolfpack/client/browser";
 import { consoleClientId } from "./client-id";
+import { renewPairingId } from "../data/identity";
 import { createEventHub, enabledTopics, SHELL_TOPICS, type EventHub } from "../events";
 import type { SystemId, SystemManifest } from "../manifest";
 import { detectMode, type DetectedMode } from "../modes";
@@ -94,7 +95,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 	return {
 		client, mode, hub, connection, snapshots,
 		drafts: createDrafts(snapshots),
-		auth: { get: () => auth, subscribe: (fn) => { authSubs.add(fn); return () => { authSubs.delete(fn); }; }, paired: () => { setAuth({ paired: true, repair: false }); hub.resume(); } },
+		auth: { get: () => auth, subscribe: (fn) => { authSubs.add(fn); return () => { authSubs.delete(fn); }; }, paired: () => { renewPairingId(); setAuth({ paired: true, repair: false }); hub.resume(); } },
 		refresh,
 		dispose() {
 			stopProbe();

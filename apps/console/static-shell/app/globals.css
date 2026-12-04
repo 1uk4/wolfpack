@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "../../src/shared/theme/tokens.css";
 @source "../../src";
+/* Tailwind does not scan node_modules; streamdown's code-block and table chrome is styled by utilities inside its bundle. */
+@source "../../node_modules/streamdown/dist/*.js";
+
 /* Dark when html[data-theme] says dark, or when the device is dark and data-theme is not "light" (the Settings override wins over the device). */
 @custom-variant dark {
 	&:where([data-theme="dark"], [data-theme="dark"] *) {
@@ -13,46 +16,579 @@
 	}
 }
 
-/* Device-driven theme. Safe-area insets and the dynamic viewport height are named once here; views use the names. */
+/* Colour variables live in shared/theme/tokens.css only. This sheet holds fonts, the type ladder, utilities and motion. */
+
+/* Phone shell primitives: the one place that spells env(safe-area-inset-*) or a dvh unit. Views use the names:
+   --safe-top/-right/-bottom/-left, --viewport-h (the dynamic viewport height; --dvh is its short alias), the keyboard-aware
+   --wp-vvh / --wp-vvt / --wp-safe-bottom set at runtime, and the utilities below. */
 :root {
-	color-scheme: light dark;
-	--page-bg: #ffffff;
-	--page-fg: #111111;
 	--safe-top: env(safe-area-inset-top);
 	--safe-right: env(safe-area-inset-right);
 	--safe-bottom: env(safe-area-inset-bottom);
 	--safe-left: env(safe-area-inset-left);
 	--viewport-h: 100dvh;
+	--dvh: var(--viewport-h);
+	--radius: 10px;
 }
-/* Same rule as the dark variant: html[data-theme] (Settings > Appearance > Mode) wins over the device. */
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme="light"]) {
-		--page-bg: #0f141a;
-		--page-fg: #eeeeee;
-	}
+@utility pt-safe {
+	padding-top: var(--safe-top);
 }
-:root[data-theme="dark"] {
-	color-scheme: dark;
-	--page-bg: #0f141a;
-	--page-fg: #eeeeee;
+@utility pb-safe {
+	padding-bottom: var(--safe-bottom);
 }
-:root[data-theme="light"] {
-	color-scheme: light;
-}
-
 /* Exactly the visible viewport tall (the sidebar uses it to stay in view while the page scrolls). */
 @utility h-viewport {
 	height: var(--viewport-h);
 }
+@utility h-app {
+	height: var(--viewport-h);
+}
+@utility min-h-app {
+	min-height: var(--viewport-h);
+}
+@utility max-h-app {
+	max-height: var(--viewport-h);
+}
+@utility h-vp-* {
+	height: calc(var(--viewport-h) * --value(integer) / 100);
+}
+@utility max-h-vp-* {
+	max-height: calc(var(--viewport-h) * --value(integer) / 100);
+}
 
+/* Fonts (attached as variables in layout.tsx): chrome and prose use Inter, code uses Geist Mono. The Tailwind sans/mono
+   defaults are aliased so utilities like font-mono never fall back to a system stack. The type ladder gives each size its own line-height. */
+@theme inline {
+	--font-ui: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	--font-prose: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	--font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+	--font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+	--text-xs: 11px;
+	--text-xs--line-height: 1.4;
+	--text-sm: 12.5px;
+	--text-sm--line-height: 1.4;
+	--text-base: 14px;
+	--text-base--line-height: 1.45;
+	--text-lg: 16px;
+	--text-lg--line-height: 1.45;
+	--text-xl: 20px;
+	--text-xl--line-height: 1.4;
+	--text-2xl: 25px;
+	--text-2xl--line-height: 1.3;
+	--text-3xl: 32px;
+	--text-3xl--line-height: 1.25;
+	/* Streamdown's code and mermaid chrome uses bg-sidebar and border-sidebar: map them to the card surface. */
+	--color-sidebar: var(--card);
+}
+/* Not inline on purpose: the utility reads var(--font-title) at runtime, so Settings can swap the title font. */
+@theme {
+	--font-title: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+	* {
+		border-color: var(--color-border);
+	}
+}
+
+/* No browser focus outline anywhere; surfaces carry their own hover, active and selected looks. */
+*:focus,
+*:focus-visible {
+	outline: none;
+}
+
+/* html's background paints the whole canvas, including the strip below the layout viewport in the iOS home-screen app.
+   A mounted thread sets --wp-canvas-bg to its tint so that strip matches. The body rule is in tokens.css. */
+html {
+	background-color: var(--wp-canvas-bg, var(--color-background));
+}
 html,
 body {
 	min-height: 100%;
 	height: 100%;
 }
 body {
-	/* Settings > Appearance sets --background (dark only), --font-prose and --wp-prose-size on <html>; unset they fall back to the theme. */
-	background-color: var(--background, var(--page-bg));
-	font-family: var(--font-prose, inherit);
-	color: var(--page-fg);
+	font-family: var(--font-ui);
+}
+/* iOS Safari ignores user-scalable=no; this stops double-tap zoom while keeping pan. */
+html,
+body {
+	touch-action: manipulation;
+}
+/* Padding under scrolling pages so the floating chat bar (which sets --chat-bar-reserve) never covers the end. */
+main {
+	padding-bottom: var(--chat-bar-reserve, 0px);
+}
+
+/* Prose: the markdown container takes the reading size, leading and emphasis inks from the tokens. */
+.wp-prose {
+	font-family: var(--font-prose);
+	font-size: var(--wp-prose-size);
+	line-height: var(--wp-prose-leading);
+}
+.wp-prose :where(strong, b) {
+	color: var(--wp-ink-strong);
+	font-weight: 700;
+}
+.wp-prose :where(em, i) {
+	color: var(--wp-ink-italic);
+}
+/* Lists indent from the prose edge (zero specificity so utilities can still override). */
+.wp-prose :where(ul, ol) {
+	padding-left: 1.5rem;
+}
+.wp-prose :where(h1, h2, h3, h4, h5, h6) {
+	font-weight: var(--wp-heading-weight, 600);
+}
+/* Text inputs share the prose size but use tight leading so the caret does not tower over the glyphs. */
+.wp-input {
+	font-family: var(--font-prose);
+	font-size: var(--wp-prose-size);
+	line-height: 1.25;
+}
+.font-title {
+	font-weight: 600;
+}
+
+/* Thin native scrollbars with a border-coloured thumb. */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--color-border) transparent;
+}
+::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+::-webkit-scrollbar-thumb {
+	background: var(--color-border);
+	border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+	background: var(--color-muted-foreground);
+}
+
+/* Markdown blocks. These are unlayered, so they beat streamdown's own utilities. */
+[data-streamdown="mermaid"] svg {
+	max-width: 100% !important;
+	height: auto !important;
+}
+/* The mermaid focus overlay sizes its wrapper to the chart, so the svg fills it. */
+[data-wp-overlay-chart] svg {
+	max-width: none !important;
+	width: 100% !important;
+	height: auto !important;
+}
+.katex-display {
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+/* Code blocks: no header bar, a rounded tint darker than the page with a hairline border. */
+[data-streamdown="code-block"] {
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--background) 86%, black);
+	border-radius: 0.75rem;
+	padding: 0.375rem;
+}
+[data-streamdown="code-block-header"] {
+	display: none;
+}
+[data-streamdown="code-block-body"] {
+	border: 0;
+	background: transparent;
+	padding: 0.75rem 1rem;
+}
+/* Tables: outlined, sized to their content, at the prose size, with hairline row and column rules. */
+[data-streamdown="table"] {
+	border: 1px solid var(--border);
+	width: max-content;
+	font-size: var(--wp-prose-size);
+}
+[data-streamdown="table"] :where(th, td) {
+	font-size: inherit;
+}
+[data-streamdown="table"] :where(th, td):not(:first-child) {
+	border-left: 1px solid var(--border);
+}
+[data-streamdown="table-header"] {
+	background: transparent;
+	border-bottom: 1px solid var(--border);
+}
+[data-streamdown="table-body"] [data-streamdown="table-row"] {
+	border-bottom: 1px solid var(--border);
+}
+
+/* Motion. Every animation is switched off under reduced motion. */
+@keyframes dock-variant-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+.dock-variant {
+	animation: dock-variant-in 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Braille spinner: ten frames, each visible for a tenth of an 800ms cycle (frame k is delayed k x 80ms inline). Frame 0 shows when static. */
+@keyframes braille-frame {
+	0%,
+	10% {
+		opacity: 1;
+	}
+	10.001%,
+	100% {
+		opacity: 0;
+	}
+}
+.braille-frame {
+	animation: braille-frame 800ms linear infinite;
+	opacity: 0;
+}
+.braille-frame[data-frame="0"] {
+	opacity: 1;
+}
+
+@keyframes settings-pop {
+	from {
+		opacity: 0;
+		scale: 0.98;
+	}
+	to {
+		opacity: 1;
+		scale: 1;
+	}
+}
+@keyframes chrome-fade-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+.graph-chrome-fade-in {
+	animation: chrome-fade-in 200ms ease-out;
+}
+
+/* Transcript cards fade in and rise 4px once on mount. */
+@keyframes wp-card-enter {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+.wp-card-enter {
+	animation: wp-card-enter 120ms ease-out;
+}
+
+/* Questionnaire: the progress bar eases to its width; on a phone the next question slides in from the right. */
+.wp-ask-progress {
+	transition: width 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+@keyframes wp-ask-slide {
+	from {
+		opacity: 0;
+		transform: translateX(28px);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
+	}
+}
+@media (max-width: 767px) {
+	.wp-ask-slide {
+		animation: wp-ask-slide 220ms cubic-bezier(0.32, 0.72, 0, 1);
+	}
+}
+
+/* "Send anyway?" button: the label cross-fades and the button widens when armed, narrows when disarmed. */
+@keyframes wp-swap-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes wp-send-widen {
+	from {
+		max-width: 5rem;
+	}
+	to {
+		max-width: 12rem;
+	}
+}
+@keyframes wp-send-narrow {
+	from {
+		max-width: 12rem;
+	}
+	to {
+		max-width: 5rem;
+	}
+}
+.wp-swap-in {
+	animation: wp-swap-in 180ms ease-out;
+}
+.wp-send-label {
+	overflow: hidden;
+	animation: wp-send-narrow 180ms ease-out;
+}
+.wp-send-label.wp-send-armed {
+	animation: wp-send-widen 180ms ease-out;
+}
+
+/* Text shimmer: a highlight sweeps across muted text. */
+@keyframes wp-shimmer-sweep {
+	from {
+		background-position: 100% center, 0 0;
+	}
+	to {
+		background-position: 0% center, 0 0;
+	}
+}
+.wp-shimmer {
+	background-image:
+		linear-gradient(90deg, #0000 calc(50% - var(--spread)), var(--color-background), #0000 calc(50% + var(--spread))),
+		linear-gradient(var(--color-muted-foreground), var(--color-muted-foreground));
+	background-size: 250% 100%, auto;
+	background-repeat: no-repeat;
+	background-clip: text;
+	animation: wp-shimmer-sweep var(--shimmer-duration, 2s) linear infinite;
+}
+
+/* KB activity log: a fresh or changed row flashes the primary tint and fades out. */
+@keyframes kb-row-flash {
+	from {
+		background-color: color-mix(in oklab, var(--primary) 30%, transparent);
+	}
+	to {
+		background-color: transparent;
+	}
+}
+.kb-row-flash {
+	animation: kb-row-flash 1400ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.braille-frame,
+	.graph-chrome-fade-in,
+	.wp-card-enter,
+	.wp-ask-slide,
+	.wp-swap-in,
+	.wp-send-label,
+	.wp-send-label.wp-send-armed,
+	.wp-shimmer,
+	.kb-row-flash {
+		animation: none;
+	}
+	.wp-ask-progress,
+	.wp-send-label {
+		transition: none;
+	}
+}
+
+/* Tap targets: an invisible 44px hit area on a small control; the visible size is unchanged.
+   hit-area is a 44px square (needs free space on every side); hit-area-row is as wide as the control and 44px tall (for neighbours).
+   Set --hit-h on the control inside an overflow container so the pseudo-element cannot grow the scroll area.
+   In the components layer so utilities such as absolute, fixed or md:static still win; static controls drop the pseudo-element. */
+@layer components {
+	.hit-area,
+	.hit-area-row {
+		position: relative;
+	}
+	.hit-area::before,
+	.hit-area-row::before {
+		content: "";
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		min-width: 100%;
+		min-height: 100%;
+		height: min(44px, var(--hit-h, 44px));
+	}
+	.hit-area::before {
+		width: min(44px, var(--hit-h, 44px));
+	}
+	.hit-area-row::before {
+		width: 100%;
+	}
+	.hit-area.static::before,
+	.hit-area-row.static::before {
+		content: none;
+	}
+}
+
+/* A source message the transcript scrolled to: a brief theme-coloured highlight. */
+.wp-source-passage {
+	scroll-margin-top: 1rem;
+}
+.wp-source-highlight {
+	background-color: var(--accent);
+	outline: 1px solid var(--border);
+	border-radius: 0.25rem;
+}
+
+/* Electron: the title bar is hidden, so the app's top bands are the drag surface. All of this keys off html.wp-electron,
+   which the shell sets after mount, and is inert in a plain browser.
+   .wp-drag: window-drag region. .wp-no-drag: carve-out for clickable non-native elements inside it.
+   .wp-lights-gutter / .wp-closed-toggle: room for the macOS traffic lights. */
+.wp-electron .wp-drag {
+	-webkit-app-region: drag;
+}
+.wp-electron .wp-no-drag {
+	-webkit-app-region: no-drag;
+}
+/* Native interactive elements inside a drag band stay clickable without opting out. */
+.wp-electron .wp-drag :is(button, input, textarea, select, a, summary, [contenteditable]) {
+	-webkit-app-region: no-drag;
+}
+/* The native lights never scale with the page zoom, so their gutters divide by --wp-zoom (pushed from the main process; 1 until then). */
+.wp-electron {
+	--wp-zoom: 1;
+}
+.wp-electron[data-wp-platform="darwin"] .wp-lights-gutter {
+	padding-left: calc(92px / var(--wp-zoom));
+}
+.wp-electron[data-wp-platform="darwin"] .wp-closed-toggle {
+	margin-left: calc(92px / var(--wp-zoom));
+}
+/* Windows and Linux window-controls overlay: reserve the native buttons' actual width on the right (zero when absent or fullscreen). */
+.wp-electron:is([data-wp-platform="win32"], [data-wp-platform="linux"]) {
+	--wp-wco-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+}
+.wp-electron .wp-wco-gutter {
+	padding-right: calc(0.75rem + var(--wp-wco-right, 0px));
+}
+.wp-electron .wp-wco-floating {
+	right: calc(0.5rem + var(--wp-wco-right, 0px));
+	max-width: max(0px, calc(100% - 5.5rem - var(--wp-wco-right, 0px)));
+}
+
+/* Phone layout (below 768px, Tailwind md). Desktop is untouched. One column, 44px tap targets, no sideways scroll,
+   the thread sized to the visible viewport (--wp-vvh) so the composer clears the keyboard, safe-area insets for the notch and home bar. */
+@media (max-width: 767px) {
+	/* The document never scrolls: the shell is a fixed column and <main> is the one scroll container. */
+	html,
+	body {
+		height: 100%;
+		overflow: hidden;
+		overscroll-behavior: none;
+		max-width: 100vw;
+	}
+	main {
+		overflow-x: clip;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		min-height: 0;
+	}
+	[data-testid="thread-chat"] [role="log"] > div {
+		overscroll-behavior: contain;
+	}
+	/* Pages sized to the full viewport fill main instead. */
+	main > [class~="h-app"],
+	main > [class~="min-h-app"] {
+		height: 100%;
+		min-height: 0;
+	}
+	main > [class~="min-h-app"] {
+		height: auto;
+		min-height: 100%;
+	}
+	/* The shell is pinned to the screen edges rather than sized by dvh, which comes out short in the iOS home-screen app.
+	   With the keyboard open, --wp-vvh gives an explicit height and --wp-vvt follows the panned visual viewport. */
+	[data-wp-shell] {
+		position: fixed;
+		top: var(--wp-vvt, 0px);
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: var(--wp-vvh, auto);
+	}
+	[data-testid="thread-chat"] {
+		height: 100%;
+		padding-bottom: var(--wp-safe-bottom, var(--safe-bottom));
+	}
+	/* A docked chat carries the inset in its own card. */
+	[data-testid="thread-chat"]:has([data-testid="chat-bar"][data-layout="dock"]) {
+		padding-bottom: 0;
+	}
+	[data-testid="composer"] > button,
+	[data-testid="composer"] textarea {
+		min-width: 44px;
+		min-height: 44px;
+	}
+	/* The per-thread controls stay compact; the switch keeps a 44px tap row through its label. */
+	[data-testid="composer-controls"] button {
+		min-width: 0;
+		min-height: 0;
+	}
+	[data-testid="composer-controls"] [data-testid="tier-trigger"] {
+		min-height: 32px;
+	}
+	[data-testid="composer-controls"] label {
+		min-height: 44px;
+	}
+	[data-testid="composer"] {
+		align-items: center;
+		padding-left: max(0.375rem, var(--safe-left));
+		padding-right: max(0.375rem, var(--safe-right));
+	}
+	/* Send stays at the right end of the button row. */
+	[data-testid="composer"] > button[type="submit"] {
+		margin-left: auto;
+	}
+	[data-testid="composer"] [data-testid="composer-controls"] {
+		flex: 1 1 0;
+		min-width: 0;
+		justify-content: flex-end;
+	}
+	[data-testid="thread-header-row2"] {
+		overflow: hidden;
+		min-width: 0;
+	}
+	[data-testid="pending-card"] button,
+	[data-testid="card-option"],
+	[data-testid="card-confirm-group"] button,
+	[data-testid="session-row"],
+	[data-testid="new-session"],
+	[data-testid="nav-graph"],
+	[data-testid="nav-pipeline"],
+	[data-testid="nav-work"],
+	[data-testid="sidebar"] a,
+	[data-testid="sidebar"] > div > div > button {
+		min-height: 44px;
+	}
+	[data-testid="pending-card"] button {
+		min-width: 44px;
+	}
+	/* Long words and code never widen the page. */
+	.wp-prose,
+	[data-testid="thread-chat"] pre {
+		overflow-wrap: anywhere;
+		max-width: 100%;
+	}
+	[data-testid="thread-chat"] pre {
+		overflow-x: auto;
+	}
+	[data-testid="thread-chat"] table {
+		display: block;
+		max-width: 100%;
+		overflow-x: auto;
+	}
+	/* iOS Safari zooms the page on focus when an input is below 16px. */
+	textarea,
+	input:not([type="checkbox"]):not([type="radio"]) {
+		font-size: 16px;
+	}
 }

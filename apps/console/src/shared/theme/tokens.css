@@ -1,5 +1,6 @@
-/* Theme tokens. Light is the default; dark follows the device unless html[data-theme] says otherwise.
-   Settings sets data-theme through applyThemePreference (theme.ts). Not imported anywhere yet: globals.css pulls it in later. */
+/* Theme tokens: the one place each colour variable is defined. static-shell/app/globals.css imports this sheet.
+   Light is the base; dark follows the device unless html[data-theme] says otherwise. The shell layout sets data-theme="dark"
+   so the console is dark by default; Settings changes it through applyThemePreference (theme.ts). */
 :root {
 	--background: #f6f8fa;
 	--foreground: #0f1720;
@@ -17,6 +18,13 @@
 	--destructive: oklch(0.577 0.245 27.325);
 	--thread-accent: var(--primary);
 	--thread-accent-foreground: var(--primary-foreground);
+	/* Emphasis inks follow the text colour; Settings > Appearance can set them on <html>. */
+	--wp-ink-strong: var(--foreground);
+	--wp-ink-italic: var(--foreground);
+	/* Prose reading size and leading, and the markdown heading weight. Settings > Appearance overrides them on <html>. */
+	--wp-prose-size: 16px;
+	--wp-prose-leading: 1.5;
+	--wp-heading-weight: 600;
 }
 
 @media (prefers-color-scheme: dark) {

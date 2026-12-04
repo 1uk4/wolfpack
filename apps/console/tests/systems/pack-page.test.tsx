@@ -13,6 +13,9 @@ async function seedStorage(hash: string, storage: ReturnType<typeof memoryKeyVal
 	unmountView();
 }
 
+// The test window has no history: a stand-in that records replaces (the update arrival must replace, not push).
+const replaces: string[] = [];
+Object.assign(window, { history: { length: 1, replaceState: (_s: unknown, _t: string, url: string) => { replaces.push(url); location.hash = url; } } });
 const { PackPage } = await import("../../src/systems/pack/views/index.tsx");
 
 afterEach(unmountView);
@@ -22,7 +25,7 @@ const health = { status: "degraded", at: 1, hub: { status: "ok", version: "0.2.0
 /** A fake `/v1` client that counts calls. `rows` is what `machines.list` answers; a test changes it to simulate the pack changing. */
 function fakeApi() {
 	const calls = { machinesList: 0, wolvesList: 0, tokens: 0, retire: [] as unknown[][], command: [] as unknown[] };
-	const state = { machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker"] }] };
+	const state = { behind: true, machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker"] }] };
 	const api = {
 		machines: {
 			list: async () => { calls.machinesList++; return { revision: 3, etag: "e.3", machines: state.machines }; },
@@ -36,6 +39,7 @@ function fakeApi() {
 		},
 		presence: { get: async () => ({ machines: [{ id: "acme", machine: "acme", link: "online", at: 1, ageS: 4, versions: { workerd: "0.1.5" }, entries: [] }], wolves: [], consoles: [], hub: {} }) },
 		pack: { health: async () => health },
+		updates: { get: async () => ({ channel: "stable", checkedAt: "x", outdated: state.behind, components: [{ name: "workerd", machine: "acme", channel: "stable", current: "0.1.5", available: state.behind ? "0.1.6" : null, notesUrl: null, state: null, online: true, commands: ["update.run"] }] }) },
 		identity: {
 			listTokens: async () => { calls.tokens++; return { items: [{ id: "t1", label: "Phone", kind: "browser", self: true, lastUsedAt: null }, { id: "t2", label: "Old laptop", kind: "browser", self: false, lastUsedAt: null }], next: null }; },
 			revokeToken: async () => { throw new V1ClientError("forbidden", "owner only", undefined, undefined, 403); },
@@ -171,6 +175,16 @@ describe("Pack arrival from the update notice (work-wolfpack-6HekjhV)", () => {
 		await mountView(<PackPage />, { hash: "#/pack?section=machines&update=acme:console,hubd", api: f.api });
 		await act(async () => { await tick(); await tick(); });
 		assert.deepEqual(f.calls.command, [{ path: { id: "acme" }, body: { kind: "update.run", args: { component: "console" } } }, { path: { id: "acme" }, body: { kind: "update.run", args: { component: "hubd" } } }]);
+		assert.doesNotMatch(location.hash, /update=/);
+	});
+	it("starts nothing on a machine with nothing behind, and replaces the history entry", async () => {
+		const f = fakeApi();
+		f.state.behind = false;
+		replaces.length = 0;
+		await mountView(<PackPage />, { hash: "#/pack?section=machines&update=acme:workerd", api: f.api });
+		await act(async () => { await tick(); await tick(); });
+		assert.deepEqual(f.calls.command, []);
+		assert.deepEqual(replaces, ["#/pack?section=machines&machine=acme"]);
 		assert.doesNotMatch(location.hash, /update=/);
 	});
 	it("does nothing for a machine that is not in the pack", async () => {

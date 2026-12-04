@@ -6,7 +6,8 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../../../shared/ui/page";
-import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
+import { useHashQuery } from "../../../shared/shell/route-seam";
+import { useFrameUpdates } from "../../../shared/shell/frame-data";
 import { hashRoute } from "../../../shared/manifest";
 import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useDevices, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
 import { healthTone, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
@@ -35,24 +36,33 @@ function MachineList({ machines }: { machines: MachineRow[] }): ReactNode {
 	const update = useNoticed(useRunUpdate());
 	const arrival = useHashQuery().get("update");
 	const handled = useRef<string | null>(null);
+	const updates = useFrameUpdates().load;
 	// Arrival from the sidebar notice: ?update=<machine>:<component>,<component>. Starts each update once on an online machine of this pack, then clears the parameter.
 	useEffect(() => {
-		if (!arrival || handled.current === arrival || !writes) return;
+		if (!arrival || handled.current === arrival || !writes || (updates.status === "loading" || updates.status === "idle")) return;
 		handled.current = arrival;
 		const [machine = "", list = ""] = arrival.split(":");
 		const target = machines.find((m) => m.id === machine);
-		if (target && target.link === "online") for (const component of list.split(",").filter(Boolean)) void update.run({ machine, component }, `Update of ${component} started on ${machine}.`);
-		goTo(hashRoute("/pack", { section: "machines" }));
-	}, [arrival, machines, writes, update]);
+		// Only when the machine really has something behind (as the old check did); a stale link starts nothing.
+		const behind = updates.status === "ready" && updates.data.components.some((c) => c.machine === machine && c.available !== null);
+		if (target && target.link === "online" && behind) for (const component of list.split(",").filter(Boolean)) void update.run({ machine, component }, `Update of ${component} started on ${machine}.`);
+		// Replace the entry (no extra back step), then bring the machine's row into view.
+		window.history.replaceState(null, "", hashRoute("/pack", { section: "machines", machine }));
+		window.dispatchEvent(new window.Event("hashchange"));
+	}, [arrival, machines, writes, update, updates]);
+	const focus = useHashQuery().get("machine");
+	useEffect(() => {
+		if (focus) document.getElementById(`machine-${focus}`)?.scrollIntoView?.({ block: "center" });
+	}, [focus, machines]);
 	if (machines.length === 0) return <StateBlock kind="empty" text="No machines in this pack yet." />;
 	return (
 		<>
 			<Notice notice={update.notice ?? notice} />
 			<List label="Machines">
 				{machines.map((m) => (
-					<Row key={m.id} title={m.id} status={<Chip tone={linkTone(m.link)}>{m.link}</Chip>} detail={[m.channel, m.roles.join(", "), m.workerd ? `v${m.workerd}` : ""].filter(Boolean).join(" · ")}>
+					<div key={m.id} id={`machine-${m.id}`} className={focus === m.id ? "rounded-md ring-2 ring-primary" : undefined}><Row title={m.id} status={<Chip tone={linkTone(m.link)}>{m.link}</Chip>} detail={[m.channel, m.roles.join(", "), m.workerd ? `v${m.workerd}` : ""].filter(Boolean).join(" · ")}>
 						<ConfirmButton label="Restart workerd" disabled={!writes || busy || m.link !== "online"} onConfirm={() => run({ machine: m.id }, `Restart sent to ${m.id}.`)} />
-					</Row>
+					</Row></div>
 				))}
 			</List>
 		</>

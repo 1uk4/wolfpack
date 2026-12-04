@@ -22,6 +22,8 @@ import { FEATURE_GRADUATED } from "../../systems/thread/model/thread-closed";
 import { useBarThread } from "../panes/bar-thread";
 import { useFramePresence, useFrameThreads, type FrameWolf } from "../shell/frame-data";
 
+const CLOSED_PLAIN = "This thread is closed";
+
 export interface AttachedThreadApi {
 	attached: AttachedRef | null;
 	/** The stored thread has been read (post-mount). */
@@ -39,7 +41,7 @@ export interface AttachedThreadApi {
 	attachedThread: BarThread | undefined;
 	/** A turn is running on the attached thread. */
 	working: boolean;
-	/** Why the attached thread closed while its turn still runs (the bar shows the notice + Stop, then docks when the turn settles). */
+	/** Why the attached thread is closed (undefined while open): the bar is read-only and shows this, with Stop while a turn still runs and Reopen when the owner closed it. */
 	closedReason: string | undefined;
 	/** The bar just sent: show "working" until the wolf reports the turn's status. */
 	markSent: () => void;
@@ -145,14 +147,13 @@ export function AttachedThreadState({ wolves, threads, loaded, reload, closedRea
 
 	const row = candidate ? threads[wolfOf(candidate)]?.find((t) => t.id === candidate) : undefined;
 	const list = candidate ? threads[wolfOf(candidate)] : undefined;
-	const gone = !!candidate && loaded && !!list && (!row || !!row.closed);
-	const closedBusy = gone && !!row?.closed && row.status === "busy";
-	// A thread that is gone or archived (on a wolf whose list is known) docks; a closed one with a turn still running keeps the bar until it settles.
-	const attachedId = !candidate || droppedLive?.id === candidate || (gone && !closedBusy) ? null : candidate;
+	// A thread that is gone (deleted, on a wolf whose list is known) detaches. A closed or archived one stays attached, read-only: the bar shows why and Reopen.
+	const gone = !!candidate && loaded && !!list && !row;
+	const attachedId = !candidate || droppedLive?.id === candidate || gone ? null : candidate;
 	const wolf = attachedId ? wolfOf(attachedId) : "";
 	const attached = useMemo<AttachedRef | null>(() => (attachedId && wolf ? { wolf, threadId: attachedId, slug: threadSlug(wolf, attachedId) } : null), [attachedId, wolf]);
 	const attachedThread = attachedId ? row : undefined;
-	const closedReason = closedBusy && attachedId ? (closedReasons?.[attachedId] ?? FEATURE_GRADUATED) : undefined;
+	const closedReason = row?.closed && attachedId ? (closedReasons?.[attachedId] ?? (row.status === "busy" ? FEATURE_GRADUATED : CLOSED_PLAIN)) : undefined;
 
 	const attach = useCallback<AttachedThreadApi["attach"]>((ref) => {
 		setSent(false);

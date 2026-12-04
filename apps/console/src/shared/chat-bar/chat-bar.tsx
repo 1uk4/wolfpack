@@ -69,14 +69,14 @@ const loadComposer = () => import("./chat-bar-composer");
 const BarComposer = lazy(loadComposer);
 
 /** The bar's stand-in for its composer once the attached thread has closed but a turn still runs: the same notice and Stop the thread page shows. The bar docks when the turn settles. */
-function BarClosedNotice({ reason, onStop }: { reason: string; onStop: () => void }) {
+const CLOSED_BY_OWNER = "Closed by you";
+function BarClosedNotice({ reason, running, onStop, onReopen }: { reason: string; running: boolean; onStop: () => void; onReopen: () => void }) {
+	const btn = "mt-2 mr-2 inline-flex min-h-11 items-center rounded-md border px-3 text-sm hover:bg-accent";
 	return (
 		<div data-testid="chat-bar-closed" className="px-3 py-2 text-sm">
-			<div className="font-medium">{FEATURE_GRADUATED}</div>
-			<div className="text-muted-foreground">{reason}</div>
-			<button type="button" data-testid="chat-bar-closed-stop" onClick={onStop} className="mt-2 rounded-md border px-3 py-1 text-sm">
-				Stop the running turn
-			</button>
+			<div className="font-medium">{reason}</div>
+			{running && <button type="button" data-testid="chat-bar-closed-stop" onClick={onStop} className={btn}>Stop the running turn</button>}
+			{reason === CLOSED_BY_OWNER && <button type="button" data-testid="chat-bar-closed-reopen" onClick={onReopen} className={btn}>Reopen</button>}
 		</div>
 	);
 }
@@ -679,7 +679,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 
 	const composer = (extra: { phone?: boolean }) =>
 		api.closedReason !== undefined ? (
-			<BarClosedNotice reason={api.closedReason} onStop={() => void session.abort()} />
+			<BarClosedNotice reason={api.closedReason} running={working} onStop={() => void session.abort()} onReopen={() => void Promise.resolve(threadApi.update?.(target.threadId, { closed: false })).then(api.refresh, () => undefined)} />
 		) : (
 			<Suspense fallback={null}>
 				<BarComposer {...extra} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} sendError={snapshot.error?.message ?? null} registerRestore={registerRestore} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />

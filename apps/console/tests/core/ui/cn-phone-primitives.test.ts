@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { cn } from "../../../lib/utils";
+import { cn } from "../../../src/shared/ui/cn.ts";
 
 describe("cn with the phone shell primitives", () => {
 	it("lets a later height or padding class override h-app / pt-safe like any other utility", () => {

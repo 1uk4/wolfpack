@@ -4,7 +4,7 @@
  * /activity (work-wolfpack-vIPcNeB, ported): the hub's activity history, newest first. The filters are the page's hash query (so a graph node can
  * link here with `?target=<node id>`); "Load more" follows the hub's cursor. Reads through the SDK (`api.activity.history`).
  */
-import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useRuntime } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { parseHash } from "../../../shared/shell/hash-router";
@@ -40,8 +40,12 @@ export function ActivityPage() {
 	const [state, dispatch] = useReducer(reduceHistory, initialHistory);
 	const [attempt, setAttempt] = useState(0);
 
+	// Bumped whenever the filters or the attempt change: a Load more answer that belongs to an older request is dropped.
+	const request = useRef(0);
+
 	useEffect(() => {
 		let live = true;
+		request.current += 1;
 		dispatch({ type: "load" });
 		loadHistory(client, historyQueryFromParams(new URLSearchParams(filters)))
 			.then((r) => {
@@ -57,10 +61,16 @@ export function ActivityPage() {
 
 	const onMore = useCallback(
 		(cursor: string) => {
+			const mine = request.current;
+			const stale = () => mine !== request.current;
 			dispatch({ type: "more" });
 			loadHistory(client, { ...historyQueryFromParams(new URLSearchParams(filters)), cursor })
-				.then((r) => dispatch(r.kind === "page" ? { type: "appended", rows: r.rows, nextCursor: r.nextCursor } : { type: "failed", message: "Could not load more." }))
-				.catch((e: unknown) => dispatch({ type: "failed", message: messageOf(e, "Could not load more.") }));
+				.then((r) => {
+					if (stale()) return;
+					if (r.kind === "page") dispatch({ type: "appended", rows: r.rows, nextCursor: r.nextCursor });
+					else dispatch({ type: "more-end", endOfList: r.kind === "empty" }); // 403/404: the end of the list; 401: the shell shows the sign-in path
+				})
+				.catch((e: unknown) => { if (!stale()) dispatch({ type: "more-failed", message: messageOf(e, "Could not load more.") }); });
 		},
 		[client, filters],
 	);
@@ -72,6 +82,7 @@ export function ActivityPage() {
 			nextCursor={state.nextCursor}
 			message={state.message}
 			loadingMore={state.loadingMore}
+			moreError={state.moreError}
 			filters={filters}
 			graphHref={graphFocus}
 			onMore={onMore}

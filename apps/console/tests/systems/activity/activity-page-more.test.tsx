@@ -1,0 +1,78 @@
+/** The Activity page's Load more: a stale answer never lands under new filters, a failed more keeps the rows and retries the same cursor, 403/404 end the list. */
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+import { parseHTML } from "linkedom";
+
+const dom = parseHTML("<html><body></body></html>");
+const win = dom.window as unknown as Record<string, unknown>;
+win.location = { hash: "" };
+Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+
+const { ActivityPage } = await import("../../../src/systems/activity/views/ActivityPage.tsx");
+const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
+
+let root: Root | null = null;
+afterEach(async () => {
+	if (root) await act(async () => root!.unmount());
+	root = null;
+	document.body.innerHTML = "";
+	(win.location as { hash: string }).hash = "";
+});
+
+const row = (id: string) => ({ id, source: "activity", ts: Date.now() - 5000, verb: "shipped", actor: { kind: "wolf", wolf: "howler" } });
+type Q = Record<string, string>;
+const httpError = (status: number) => Object.assign(new Error(`http ${status}`), { status });
+const tick = () => new Promise((r) => setTimeout(r, 10));
+
+async function mount(history: (a: { query: Q }) => Promise<unknown>) {
+	const rt = { client: { api: { activity: { history } } } };
+	root = createRoot(document.body.appendChild(document.createElement("div")));
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt as never}><ActivityPage /></RuntimeContext.Provider>));
+	await act(async () => { await tick(); });
+}
+const count = () => document.querySelectorAll("[data-testid=activity-row]").length;
+const click = async (sel: string) => { await act(async () => { (document.querySelector(sel) as HTMLElement).click(); await tick(); }); };
+
+describe("activity page load more", () => {
+	it("a Load more answer that arrives after the filters changed is dropped", async () => {
+		let release: (v: unknown) => void = () => {};
+		const history = async ({ query }: { query: Q }) => {
+			if (query.cursor) return new Promise((r) => { release = r; });
+			return query.verb === "kb-read" ? { rows: [row("new1")] } : { rows: [row("a1")], nextCursor: "c2" };
+		};
+		await mount(history);
+		await click("[data-testid=activity-more]");
+		(win.location as { hash: string }).hash = "#/activity?verb=kb-read";
+		await act(async () => { (dom.window as unknown as EventTarget).dispatchEvent(new dom.window.Event("hashchange")); await tick(); });
+		await act(async () => { release({ rows: [row("old2")] }); await tick(); });
+		assert.equal(count(), 1);
+	});
+
+	it("a failed Load more keeps the rows, offers its own retry on the same cursor, and 404 ends the list quietly", async () => {
+		const cursors: (string | undefined)[] = [];
+		let fail: number | null = 500;
+		const history = async ({ query }: { query: Q }) => {
+			cursors.push(query.cursor);
+			if (!query.cursor) return { rows: [row("a1")], nextCursor: "c2" };
+			if (fail === 500) throw httpError(500);
+			if (fail === 404) throw httpError(404);
+			return { rows: [row("a2")] };
+		};
+		await mount(history);
+		await click("[data-testid=activity-more]");
+		assert.equal(count(), 1);
+		assert.match(document.body.textContent ?? "", /Could not load more/);
+		await click("[data-testid=activity-more-retry]");
+		assert.deepEqual(cursors, [undefined, "c2", "c2"]);
+		fail = 404;
+		await click("[data-testid=activity-more-retry]");
+		assert.equal(count(), 1);
+		assert.equal(document.querySelector("[data-testid=activity-more-retry]"), null);
+		assert.equal(document.querySelector("[data-testid=activity-more]"), null);
+		assert.equal(document.querySelector("[role=alert]"), null);
+	});
+});

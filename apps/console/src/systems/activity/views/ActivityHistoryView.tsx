@@ -24,6 +24,8 @@ export interface ActivityHistoryViewProps {
 	onMore: (cursor: string) => void;
 	onRetry: () => void;
 	loadingMore?: boolean;
+	/** The last Load more failed: shown under the rows with its own Retry on the same cursor. */
+	moreError?: string;
 	/** The graph's `links.focus`, passed in by the page (a system may not import another). */
 	graphHref: (nodeId: string) => string;
 }
@@ -66,7 +68,7 @@ function Row({ row, graphHref }: { row: HistoryRow; graphHref: (nodeId: string) 
 	);
 }
 
-export function ActivityHistoryView({ status, rows, nextCursor, message, filters, onApply, onMore, onRetry, loadingMore, graphHref }: ActivityHistoryViewProps) {
+export function ActivityHistoryView({ status, rows, nextCursor, message, filters, onApply, onMore, onRetry, loadingMore, moreError, graphHref }: ActivityHistoryViewProps) {
 	const [open, setOpen] = useState(Object.keys(filters).length > 0);
 	function submit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
@@ -135,7 +137,15 @@ export function ActivityHistoryView({ status, rows, nextCursor, message, filters
 					))}
 				</ul>
 			)}
-			{rows.length > 0 && nextCursor && (
+			{rows.length > 0 && nextCursor && moreError && !loadingMore && (
+				<div className="flex flex-wrap items-center gap-2 text-sm" data-testid="activity-more-error">
+					<span className="text-destructive">Could not load more</span>
+					<button type="button" data-testid="activity-more-retry" onClick={() => onMore(nextCursor)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border px-3 hover:bg-accent">
+						Retry
+					</button>
+				</div>
+			)}
+			{rows.length > 0 && nextCursor && !moreError && (
 				<button type="button" data-testid="activity-more" disabled={loadingMore} onClick={() => onMore(nextCursor)} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-3 text-sm font-medium disabled:opacity-40">
 					{loadingMore ? "Loading…" : "Load more"}
 				</button>

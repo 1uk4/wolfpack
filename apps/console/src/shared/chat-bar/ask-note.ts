@@ -14,6 +14,7 @@ export function openAskNote(threadId: string, callId: string, note: string): voi
 }
 /** The sheet is closed (put away, answered, unmounted): the bar's composer is a normal one again. */
 export function closeAskNote(threadId: string, callId: string): void {
+	inline.delete(keyOf(threadId, callId));
 	if (notes.delete(keyOf(threadId, callId))) emit();
 }
 export function setAskNote(threadId: string, callId: string, note: string): void {
@@ -26,6 +27,27 @@ export const getAskNote = (threadId: string, callId: string): string | undefined
 export function subscribeAskNote(fn: () => void): () => void {
 	subs.add(fn);
 	return () => void subs.delete(fn);
+}
+/** Where a file dropped on the thread page belongs while an ask is open (TH-01.29). */
+export function askDropState(threadId: string): { inlineAnswer: boolean; note: boolean } {
+	const own = (k: string) => k.startsWith(`${threadId}\u0000`);
+	return { inlineAnswer: [...inline].some(own), note: [...notes.keys()].some(own) };
+}
+const inline = new Set<string>();
+/** The sheet's inline answer composer is open (a reply bound to one question) for this card. */
+export function setAskInline(threadId: string, callId: string, open: boolean): void {
+	if (open) inline.add(keyOf(threadId, callId));
+	else inline.delete(keyOf(threadId, callId));
+}
+const refusals = new Map<string, number>();
+/** A drop landed on the sheet (inline answer or note): the sheet can't take images yet and says so. */
+export function refuseAskDrop(threadId: string): void {
+	refusals.set(threadId, (refusals.get(threadId) ?? 0) + 1);
+	emit();
+}
+/** How many drops the sheet of this thread has refused (changes on each one). */
+export function useAskDropRefusals(threadId: string): number {
+	return useSyncExternalStore(subscribeAskNote, () => refusals.get(threadId) ?? 0, () => 0);
 }
 /** The first of these cards whose sheet is open (note mode), else null. The snapshot is a string, so it stays stable between renders. */
 export function useOpenAskCard(cards: readonly { threadId: string; callId: string }[]): { threadId: string; callId: string } | null {

@@ -11,7 +11,7 @@ import { appendTranscript, type DictationEnv } from "../../model/dictation";
 import { MicButton } from "../MicButton";
 import { useDictation } from "../useDictation";
 import { FieldInput } from "../AskCardSimple";
-import { closeAskNote, openAskNote, setAskNote, useAskNote } from "../../../../shared/chat-bar/ask-note";
+import { closeAskNote, openAskNote, setAskInline, setAskNote, useAskDropRefusals, useAskNote } from "../../../../shared/chat-bar/ask-note";
 
 const NOTE_DEBOUNCE_MS = 400;
 const errorText = (e: unknown, fallback: string): string => {
@@ -73,6 +73,9 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	// TH-14.49/.91: the bar's composer is this note while the sheet is open (shared store, keyed by thread and call id); an edit in either place shows in the other.
 	const shared = useAskNote(threadId, callId);
 	useEffect(() => { openAskNote(threadId, callId, noteRef.current); return () => closeAskNote(threadId, callId); }, [threadId, callId]);
+	// TH-01.29: the page routes a file drop to the inline answer or the note when they are open; the sheet can't bind images yet, so it shows the attach button's label.
+	useEffect(() => { setAskInline(threadId, callId, replyTo !== null); }, [replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
+	const refusals = useAskDropRefusals(threadId);
 	useEffect(() => { setAskNote(threadId, callId, note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { if (shared !== undefined && shared !== noteRef.current) { noteRef.current = shared; setNote(shared); } }, [shared]);
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
@@ -146,6 +149,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			{missing.length > 0 && <p role="status" className="text-xs text-muted-foreground">{missingHint(missing, armed)}</p>}
 			{held && <p role="status" className="text-xs text-muted-foreground">{held}</p>}
 			<button type="button" disabled title="Needs the bindCardText op with attachments" aria-label="Attach an image (needs the bindCardText image op)" className="min-h-11 self-start rounded-md border border-input px-3 text-xs opacity-50 md:min-h-9">Attach image</button>
+			{refusals > 0 && <p role="status" data-testid="ask-drop-refused" className="text-xs text-muted-foreground">Attach an image (needs the bindCardText image op)</p>}
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 			<div className="flex gap-2">
 				{cur > 0 && <button type="button" disabled={busy} onClick={() => void move(cur - 1)} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Back</button>}

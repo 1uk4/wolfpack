@@ -50,6 +50,7 @@ import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-head
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
 import { getDockedBarSink } from "../../../shared/chat-bar/bar-drop";
+import { askDropState, refuseAskDrop } from "../../../shared/chat-bar/ask-note";
 import { dropTarget, replaceHint } from "../model/composer-rules";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadStatus } from "./ThreadStatus";
@@ -150,9 +151,11 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const filesRef = useRef<((files: File[]) => void) | null>(null);
 	const { session, snapshot, retry } = useSharedThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
 	const dragging = usePageDrop((files) => {
-		// TH-01.29: the docked bar takes the drop before this page's composer (inline answer and note sinks belong to the cards slice).
+		// TH-01.29: inline answer, else the docked bar, else the questionnaire note, else the composer. The sheet can't bind images yet: it says so.
 		const bar = getDockedBarSink();
-		if (dropTarget({ inlineAnswer: false, bar: bar !== null, note: false }) === "bar") bar?.(files);
+		const t = dropTarget({ ...askDropState(id), bar: bar !== null });
+		if (t === "bar") bar?.(files);
+		else if (t === "inline" || t === "note") refuseAskDrop(id);
 		else filesRef.current?.(files);
 	});
 	const readAttachment = useMemo(() => (api.readAttachment ? (attId: string) => api.readAttachment!(id, attId) : undefined), [api, id]);

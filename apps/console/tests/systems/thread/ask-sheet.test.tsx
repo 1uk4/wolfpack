@@ -213,6 +213,20 @@ describe("AskSheet", () => {
 		assert.equal(getAskNote("t", "c1"), undefined);
 	});
 
+	it("a file dropped on the page while the sheet is the target is refused with the disabled attach label, and the page can tell where the drop belongs (TH-01.29)", async () => {
+		const { askDropState, refuseAskDrop } = await import("../../../src/shared/chat-bar/ask-note.ts");
+		const { host } = await show();
+		assert.deepEqual(askDropState("t"), { inlineAnswer: false, note: true });
+		await act(async () => void (host.querySelector("button[aria-label='Reply to Name?']") as HTMLElement).click());
+		assert.deepEqual(askDropState("t"), { inlineAnswer: true, note: true });
+		assert.equal(host.querySelector("[data-testid=ask-drop-refused]"), null);
+		await act(async () => refuseAskDrop("t"));
+		assert.match(host.querySelector("[data-testid=ask-drop-refused]")?.textContent ?? "", /Attach an image \(needs the bindCardText image op\)/);
+		await act(async () => root!.unmount());
+		root = null;
+		assert.deepEqual(askDropState("t"), { inlineAnswer: false, note: false });
+	});
+
 	it("a zero-question brief shows the headline and an OK that acknowledges it (TH-14.102)", async () => {
 		const { host, calls } = await show({ card: { tool: "brief", paged: true, fields: [], brief: { headline: "Heads up: deploy done" } } });
 		assert.match(host.textContent ?? "", /Heads up: deploy done/);

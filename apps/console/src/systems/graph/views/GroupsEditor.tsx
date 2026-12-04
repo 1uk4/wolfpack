@@ -36,6 +36,7 @@ export function GroupsEditor({ groups, changeGroups, domains }: { groups: GraphG
 								<input aria-label={`Group name, ${g.name}`} defaultValue={g.name} maxLength={40} className={`${FIELD} min-w-0 flex-1`}
 									onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== g.name && changeGroups((c) => renameGroup(c, g.id, e.target.value))}
 									onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+								{/* A colour input needs a #rrggbb value; an uncoloured group (null = automatic) shows neutral grey (#6b7280) until the owner picks one. */}
 								<input type="color" aria-label={`Colour of ${g.name}`} value={g.color ?? "#6b7280"} className="size-11 shrink-0 cursor-pointer rounded-md border border-border bg-background p-0.5 md:size-7"
 									onChange={(e) => changeGroups((c) => updateGroup(c, g.id, { color: e.target.value }))} />
 								<select aria-label={`Icon of ${g.name}`} className={FIELD} value={g.icon ?? ""} onChange={(e) => changeGroups((c) => updateGroup(c, g.id, { icon: e.target.value || null }))}>

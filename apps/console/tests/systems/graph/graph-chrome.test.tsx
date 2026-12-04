@@ -22,7 +22,7 @@ describe("graph chrome row", () => {
 		assert.ok(!out.includes('aria-label="Search nodes"'));
 	});
 
-	it("a populated graph shows search and the gear, ", () => {
+	it("a populated graph shows search and the gear", () => {
 		const out = html({});
 		assert.ok(out.includes('aria-label="Search nodes"') && out.includes('aria-label="Graph settings"'));
 	});

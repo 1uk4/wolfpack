@@ -3,17 +3,20 @@
  * and the pure rendering of a row. Keyboard flow is a thin handler over `shown` (cursor over the capped, ordered rows),
  * so the order and cap pinned here are what ↑↓/Enter walk.
  */
-import React from "react";
+import { mountView, unmountView } from "../../helpers/mount-view.tsx";
+import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GraphSearch, buildSearchResults } from "../../../src/systems/graph/views/GraphSearch.tsx";
 import type { KbGraphNode } from "../../../src/systems/graph/model/kb-types.ts";
 
 const n = (o: Partial<KbGraphNode> & Pick<KbGraphNode, "id" | "kind" | "label">): KbGraphNode => ({ depth: 2, domain: "wolfpack", ...o }) as KbGraphNode;
+
+afterEach(unmountView);
 
 describe("buildSearchResults", () => {
 	const onGraph = [
@@ -59,10 +62,26 @@ describe("GraphSearch", () => {
 		assert.ok(!html.includes("listbox"));
 	});
 
-	it("on a phone the open sheet drops the keyboard hint", () => {
-		// the hint is only rendered inside the open list, which needs focus state; pin the desktop-only copy via the closed icon having none
-		const html = renderToStaticMarkup(createElement(GraphSearch, { query: "x", onQuery() {}, nodes: [], onPick() {}, inputRef: { current: null }, narrow: true }));
-		assert.ok(!html.includes("to move"));
+	const entry = [n({ id: "ent:e1", kind: "entry", label: "Graph" })];
+	const open = (query: string, narrow: boolean) => mountView(
+		createElement(GraphSearch, { query, onQuery() {}, nodes: entry, onPick() {}, inputRef: { current: null }, narrow }),
+		{ hash: "#/graph", api: {} },
+	);
+
+	it("on a phone the open sheet drops the keyboard hint", async () => {
+		await open("graph", true);
+		await act(async () => { window.dispatchEvent(new window.Event("wolfpack:kbd-find")); });
+		const list = document.body.querySelector('[data-testid="graph-search-results"]');
+		assert.match(list?.textContent ?? "", /1 result/);
+		assert.doesNotMatch(list?.textContent ?? "", /to move/);
+	});
+
+	it("says No matches when nothing fits the query, and keeps the keyboard hint to esc on the desktop", async () => {
+		const m = await open("zzz", false);
+		await act(async () => { m.host.querySelector("input")!.dispatchEvent(new window.Event("focusin", { bubbles: true })); });
+		const list = m.host.querySelector('[data-testid="graph-search-results"]');
+		assert.match(list?.textContent ?? "", /No matches for .zzz./);
+		assert.match(list?.textContent ?? "", /esc to clear/);
 	});
 
 	it("on a phone shows only an icon button until tapped", () => {

@@ -11,7 +11,6 @@ import type { Attachment, ModelRow, ThreadColor } from "@wolfpack/protocol";
 import { toggleAllReasoning } from "../../../shared/ui/reasoning";
 import { ErrorState } from "../../../shared/ui/states";
 import { goTo } from "../../../shared/shell/route-seam";
-import { useIsWide } from "../../../shared/ui/use-media";
 import { CardDock } from "./CardDock";
 import type { DictationEnv } from "../model/dictation";
 import { Composer } from "./Composer";
@@ -325,9 +324,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const paneIndex = usePaneIndex();
 	const paneId = layoutNow && paneIndex !== null ? (layoutNow.layout.panes[paneIndex]?.id ?? null) : null;
 	const dockRef = useCallback((el: HTMLElement | null) => { if (paneId) setDockSlot(paneId, el); }, [paneId]);
-	const wide = useIsWide();
 	const pinStrip = loaded ? <PinnedStrip threadId={id} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel), taskPanel: <FeatureProgressPanel model={taskModel} /> } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} /> : null;
-	const stripInHeader = inPane && wide;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	usePaneHeader(
 		inPane
@@ -345,7 +342,6 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 							{menu}
 						</>
 					),
-					...(stripInHeader && pinStrip ? { secondRow: pinStrip } : {}),
 				}
 			: {},
 	);
@@ -375,7 +371,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	} else {
 		body = (
 			<Transcript
-				topPad={stripInHeader ? 0 : pinnedH}
+				topPad={pinnedH}
 				messages={snapshot.messages}
 				hasMore={snapshot.hasMore}
 				loadingEarlier={snapshot.loadingEarlier}
@@ -408,7 +404,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 				<div data-testid="thread-column" hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
 			{/* Phone: the strip is a flow element above the transcript, capped at 40%. From md up it overlays the transcript's top, which is padded by its measured height. */}
 			<div className="relative flex min-h-0 flex-1 flex-col">
-				{!stripInHeader && pinStrip && <div ref={pinnedRef} data-testid="pinned-column" className="pointer-events-none z-10 flex min-h-0 flex-col overflow-y-auto max-md:max-h-[40%] md:absolute md:inset-x-0 md:top-0 md:max-h-full">{pinStrip}</div>}
+				{pinStrip && <div ref={pinnedRef} data-testid="pinned-column" className="pointer-events-none z-10 flex min-h-0 flex-col overflow-y-auto max-md:max-h-[40%] md:absolute md:inset-x-0 md:top-0 md:max-h-full">{pinStrip}</div>}
 				{body}
 			</div>
 			<div data-testid="thread-dock" className="shrink-0">

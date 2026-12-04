@@ -259,10 +259,17 @@ describe("wolfpack test runner: console tests", () => {
     expect(await runTests(o)).toBe(0);
     expect(await runTests(o)).toBe(0);
     expect(calls()).toHaveLength(1);
+    // (test-change: the key follows the test's imports, so the edited source must be one the test imports)
     mkdirSync(join(repo, "apps", "console", "src"), { recursive: true });
+    writeConsoleFile("a.test.ts", 'import "../src/x.js";\n');
     writeFileSync(join(repo, "apps", "console", "src", "x.ts"), "export const x = 1;\n");
     expect(await runTests(o)).toBe(0);
     expect(calls()).toHaveLength(2);
+    expect(await runTests(o)).toBe(0);
+    expect(calls()).toHaveLength(2);
+    writeFileSync(join(repo, "apps", "console", "src", "x.ts"), "export const x = 2;\n");
+    expect(await runTests(o)).toBe(0);
+    expect(calls()).toHaveLength(3);
   });
 
   it("fails a console file that never finishes within the per-file limit and names it", async () => {

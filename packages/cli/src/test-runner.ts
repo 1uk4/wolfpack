@@ -19,7 +19,7 @@ function configDefinesProjects(root: string): boolean {
   }
   return false;
 }
-import { openCache, cacheKey } from "./test-cache.js";
+import { openCache, cacheKeyInfo } from "./test-cache.js";
 import { formatWait, openQueue, QueueCancelled, QUEUE_TIMEOUT_MS, type Ticket } from "./test-queue.js";
 
 export const EXIT_QUEUE_TIMEOUT = 75;
@@ -230,9 +230,15 @@ export async function runTests(o: RunOptions): Promise<number> {
 
   // 1. The cache: a pass for the same files, command and environment needs no slot and no child.
   const cache = o.noCache ? undefined : openCache({ ...(o.cacheDir ? { dir: o.cacheDir } : {}), now });
+  let said = false;
   const keyNow = () => {
     try {
-      return cacheKey({ root: o.root, args: o.args, vitestVersion: resolved.version, env });
+      const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env });
+      if (info.conservative && !said) {
+        said = true;
+        log(`wolfpack test: cache key covers the whole git state, not just these tests (${info.conservative})`);
+      }
+      return info.key;
     } catch {
       return undefined; // not a git checkout: no cache
     }

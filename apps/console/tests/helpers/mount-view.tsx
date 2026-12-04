@@ -49,6 +49,8 @@ export interface MountOptions {
 	connection?: ReturnType<typeof createConnectionStore>;
 	snapshots?: ReturnType<typeof createSnapshotStore>;
 	hub?: FakeHub;
+	/** The SDK client's `prefs` (read/write), for views that save hub prefs. */
+	prefs?: unknown;
 }
 
 export async function mountView(view: ReactNode, o: MountOptions) {
@@ -56,7 +58,7 @@ export async function mountView(view: ReactNode, o: MountOptions) {
 	const snapshots = o.snapshots ?? createSnapshotStore(memoryBackend());
 	const connection = o.connection ?? createConnectionStore();
 	const hub = o.hub ?? fakeHub();
-	const runtime = { client: { api: o.api }, snapshots, connection, mode: { mode: "hub", baseUrl: "" } } as never;
+	const runtime = { client: { api: o.api, prefs: o.prefs }, snapshots, connection, mode: { mode: "hub", baseUrl: "" } } as never;
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);

@@ -41,6 +41,8 @@ body {
 	height: 100%;
 }
 body {
-	background-color: var(--page-bg);
+	/* Settings > Appearance sets --background (dark only), --font-prose and --wp-prose-size on <html>; unset they fall back to the theme. */
+	background-color: var(--background, var(--page-bg));
+	font-family: var(--font-prose, inherit);
 	color: var(--page-fg);
 }

@@ -20,7 +20,7 @@ function subscribe(onChange: () => void): () => void {
 export function ThreadsRoute({ api, hash, composer }: { api: ThreadApi; hash: string; composer?: ComposerDeps }): ReactNode {
 	const { query } = parseHash(hash);
 	const id = query.get("id");
-	if (id) return <ThreadPage api={api} id={id} {...(composer ? { composer } : {})} />;
+	if (id) return <ThreadPage api={api} id={id} hash={hash} {...(composer ? { composer } : {})} />;
 	return <ThreadList api={api} {...(query.get("wolf") ? { wolf: query.get("wolf")! } : {})} />;
 }
 

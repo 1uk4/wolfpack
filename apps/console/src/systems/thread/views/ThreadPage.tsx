@@ -15,6 +15,9 @@ import { CardView } from "./CardRegistry";
 import type { DictationEnv } from "../model/dictation";
 import { Composer } from "./Composer";
 import { ComposerControls } from "./ComposerControls";
+import { FindBar } from "./FindBar";
+import { useAnchor } from "./useAnchor";
+import { useThreadFind } from "./useThreadFind";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
@@ -126,7 +129,7 @@ function CardDock({ cards, onAnswer, onSkip }: { cards: readonly PendingCard[]; 
 	);
 }
 
-export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps }): ReactNode {
+export function ThreadPage({ api, id, wolfColor, composer, hash = "" }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps; hash?: string }): ReactNode {
 	const restoreRef = useRef<((text: string, attachments?: readonly Attachment[]) => void) | null>(null);
 	const filesRef = useRef<((files: File[]) => void) | null>(null);
 	const { session, snapshot, retry } = useThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
@@ -147,6 +150,9 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 	// One map of expand state keyed by row key, so a row keeps its state when new rows arrive or it joins a group.
 	const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
 	const setRowOpen = (key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open }));
+
+	const find = useThreadFind(snapshot.messages, (key) => setRowOpen(key, true));
+	const anchor = useAnchor(session, snapshot.thread !== null, hash);
 
 	const accent = useMemo(() => threadAccent(id, wolfColor), [id, wolfColor]);
 	const vars = useMemo(() => threadCssVars(accent), [accent]);
@@ -196,7 +202,10 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 				loadEarlier={() => session.loadEarlier()}
 				renderTool={renderTool}
 				readAttachment={readAttachment}
+				revealed={find.revealed}
+				flashId={anchor.flashId}
 			>
+				{anchor.notice && <p role="status" className="text-sm text-muted-foreground">{anchor.notice}</p>}
 				{snapshot.note && <p role="status" className="text-sm text-muted-foreground">{snapshot.note}</p>}
 				{snapshot.error && <p role="alert" className="text-sm text-destructive">{snapshot.error.message}</p>}
 			</Transcript>
@@ -205,7 +214,8 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 
 	return (
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
-			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} />
+			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} />
+			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			{body}
 			<div data-testid="thread-dock" className="shrink-0">
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />

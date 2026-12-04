@@ -9,6 +9,8 @@ import { Reasoning, ReasoningContent, ReasoningTrigger } from "../../../shared/u
 import { renderItems, type RenderItem } from "../model/tool-rows";
 import type { Attachment } from "@wolfpack/protocol";
 import { ATTACHMENTS_PART, THREAD_COMPACTION_PART, type ViewMessage } from "../model/view-types";
+import { messageAnchorId } from "../model/anchors";
+import { FIND_ROOT_ATTR } from "../model/find-dom";
 import { SentAttachments } from "./AttachmentChips";
 import { CompactionDivider } from "./CompactionDivider";
 import { useEarlierScroll } from "./EarlierScroll";
@@ -25,6 +27,10 @@ export interface TranscriptProps {
 	renderTool(message: ViewMessage, item: ToolRenderItem): ReactNode;
 	/** Reads the bytes of a sent image this page did not upload (after a reload); absent: such images show as file chips. */
 	readAttachment?: ((id: string) => Promise<Blob>) | undefined;
+	/** Keys (`<messageId>:r<partIndex>`) of reasoning blocks find opened. */
+	revealed?: ReadonlySet<string> | undefined;
+	/** The message an opened link points at: shown with a brief highlight. */
+	flashId?: string | null | undefined;
 	/** Below the messages: notes, errors, cards. */
 	children?: ReactNode;
 }
@@ -43,12 +49,13 @@ const sentAttachments = (m: ViewMessage): Attachment[] | null => {
 	return Array.isArray(data) && data.length > 0 ? (data as Attachment[]) : null;
 };
 
-function MessageBody({ message, renderTool }: { message: ViewMessage; renderTool: TranscriptProps["renderTool"] }): ReactNode {
+function MessageBody({ message, renderTool, revealed }: { message: ViewMessage; renderTool: TranscriptProps["renderTool"]; revealed?: ReadonlySet<string> | undefined }): ReactNode {
 	return renderItems(message.parts, message.id.startsWith("live-")).map((item) => {
 		if (item.kind === "text") return <MessageResponse key={`t${item.index}`}>{item.part.text ?? ""}</MessageResponse>;
 		if (item.kind === "reasoning") {
 			return (
-				<Reasoning key={`r${item.index}`} isStreaming={item.part.streaming === true}>
+				// Find opens a block by remounting it open: the block keeps its own open state otherwise.
+				<Reasoning key={`r${item.index}${revealed?.has(`${message.id}:r${item.index}`) ? "-found" : ""}`} isStreaming={item.part.streaming === true} defaultOpen={revealed?.has(`${message.id}:r${item.index}`) === true}>
 					<ReasoningTrigger />
 					<ReasoningContent>{item.part.text ?? ""}</ReasoningContent>
 				</Reasoning>
@@ -60,7 +67,7 @@ function MessageBody({ message, renderTool }: { message: ViewMessage; renderTool
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, children }: TranscriptProps): ReactNode {
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, children }: TranscriptProps): ReactNode {
 	return (
 		<Conversation className="min-h-0 flex-1">
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
@@ -85,9 +92,9 @@ export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, lo
 						return <CompactionDivider key={m.id} summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
 					}
 					return (
-						<Message key={m.id} from={m.role}>
+						<Message key={m.id} from={m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className="scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent">
 							<MessageContent>
-								<MessageBody message={m} renderTool={renderTool} />
+								<MessageBody message={m} renderTool={renderTool} revealed={revealed} />
 								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}
 							</MessageContent>
 						</Message>

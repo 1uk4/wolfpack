@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
 import type { ReactNode } from "react";
 import { AppWindow, CheckSquare, GitBranch, ListChecks, Pin as PinIcon, X } from "lucide-react";
 import { checklistProgress } from "@wolfpack/protocol/objects";
 import type { Pin } from "../model/pins";
+import { setExpanded, unpin, useExpanded, useThreadPins, type StoredPin } from "../model/pin-store";
+import { useIsWide } from "../../../shared/ui/use-media";
 import { cn } from "../../../shared/ui/cn";
 import { hitArea } from "../../../shared/ui/hit-area";
 
@@ -41,39 +42,64 @@ function Detail({ pin }: { pin: Pin }): ReactNode {
 	}
 }
 
+const INLINE = new Set(["checklist", "decision", "graph", "task"]);
+const key = (p: { kind: string; id: string }) => `${p.kind}:${p.id}`;
+
 /**
- * The pinned chips above the transcript: one per pinned object, plus the bound-task chip. A normal flow element, capped at 40% of the height.
- * A chip expands to its detail (one at a time). Each chip has a Hide button only when `onDismiss` is given: with none, the strip is read only.
+ * Every stored pin of the thread as a chip (kind icon, title, x). Checklist, decision, graph and the bound-task chip expand inline
+ * (a bottom sheet on a phone), one at a time, the expansion kept in the store. A work or kb chip opens the item. The task chip expands
+ * its feature panel when the task model is ready (`taskPanel`), else opens the bound item. Ported from components/thread/pinned-strip.tsx.
  */
-export function PinnedStrip({ pins, taskId, onDismiss }: { pins: readonly Pin[]; taskId?: string | undefined; onDismiss?: ((id: string) => void) | undefined }): ReactNode {
-	const [expanded, setExpanded] = useState<string | null>(null);
-	if (pins.length === 0 && !taskId) return null;
-	const details = new Map<string, ReactNode>();
-	const chip = (id: string, icon: ReactNode, label: string, detail: ReactNode) => {
-		if (detail) details.set(id, detail);
-		return (
-			<li key={id} data-testid="pin-chip" className="flex max-w-[70%] shrink-0 items-center rounded-md border border-border bg-card text-sm">
-				<button type="button" aria-expanded={detail ? expanded === id : undefined} onClick={() => setExpanded(expanded === id ? null : id)} className="flex min-h-11 min-w-0 items-center gap-1.5 pl-2.5 pr-1 text-left">
-					{icon}
-					<span className="min-w-0 max-w-40 truncate">{label}</span>
-				</button>
-				{onDismiss ? (
-					<button type="button" aria-label={`Hide ${label}`} onClick={() => { if (expanded === id) setExpanded(null); onDismiss(id); }} className={cn("mr-1.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent before:-inset-2.5", hitArea)}>
-						<X aria-hidden="true" className="size-3.5" />
-					</button>
-				) : <span className="w-1.5" />}
-			</li>
-		);
+export function PinnedStrip({ threadId, objects, taskLabel, taskPanel, onOpenWork, onOpenView, onDismissTask }: { threadId: string; objects: readonly Pin[]; taskLabel?: string | undefined; taskPanel?: ReactNode; onOpenWork?: ((id: string) => void) | undefined; onOpenView?: ((kind: string, id: string) => void) | undefined; onDismissTask?: (() => void) | undefined }): ReactNode {
+	const pins = useThreadPins(threadId);
+	const expanded = useExpanded(threadId);
+	const wide = useIsWide();
+	if (pins.length === 0) return null;
+	const objectOf = (p: StoredPin) => objects.find((o) => o.type === p.kind && o.objectId === p.id);
+	const labelOf = (p: StoredPin): { icon: ReactNode; label: string } => {
+		if (p.kind === "task") return { icon: <PinIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />, label: taskLabel ?? p.title ?? p.id };
+		const o = objectOf(p);
+		if (o) return summary(o);
+		const icon = <AppWindow aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
+		return { icon, label: p.title ?? p.id };
 	};
-	const items = [
-		...(taskId ? [chip(TASK_PIN_ID, <PinIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />, taskId, null)] : []),
-		...pins.map((p) => { const s = summary(p); return chip(p.objectId, s.icon, s.label, <Detail pin={p} />); }),
-	];
-	const open = expanded ? details.get(expanded) : null;
+	const open = pins.find((p) => key(p) === expanded && INLINE.has(p.kind));
+	const openObject = open && open.kind !== "task" ? objectOf(open) : undefined;
+	const body = openObject ? <Detail pin={openObject} /> : open?.kind === "task" ? taskPanel : null;
+	const click = (p: StoredPin) => {
+		if (p.kind === "task" && !taskPanel) { if (p.title) onOpenWork?.(p.title); return; }
+		if (INLINE.has(p.kind)) return setExpanded(threadId, key(p) === expanded ? null : p);
+		onOpenView?.(p.kind, p.id);
+	};
+	const dismiss = (p: StoredPin) => { if (p.kind === "task") onDismissTask?.(); else unpin(threadId, p); };
 	return (
 		<div className="mx-auto w-full max-w-3xl px-3 py-1">
-			<ul data-testid="pinned-strip" aria-label="Pinned" className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{items}</ul>
-			{open && <div className="mt-1 max-h-[calc(var(--dvh)*0.3)] overflow-y-auto rounded-md border border-border bg-card px-3 py-2">{open}</div>}
+			<ul data-testid="pinned-strip" aria-label="Pinned" className={cn("pointer-events-auto flex items-center gap-1.5", wide ? "flex-wrap" : "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}>
+				{pins.map((p) => {
+					const { icon, label } = labelOf(p);
+					return (
+						<li key={key(p)} data-testid="pin-chip" data-expanded={key(p) === expanded} className="flex max-w-[70%] shrink-0 items-center rounded-md border border-border bg-card text-sm">
+							<button type="button" aria-expanded={INLINE.has(p.kind) ? key(p) === expanded : undefined} onClick={() => click(p)} className="flex min-h-11 min-w-0 items-center gap-1.5 pl-2.5 pr-1 text-left">
+								{icon}
+								<span className="min-w-0 max-w-40 truncate">{label}</span>
+							</button>
+							<button type="button" aria-label={`Hide ${label}`} onClick={() => dismiss(p)} className={cn("mr-1.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent before:-inset-2.5", hitArea)}>
+								<X aria-hidden="true" className="size-3.5" />
+							</button>
+						</li>
+					);
+				})}
+			</ul>
+			{open && body && wide && <div data-testid="pinned-expanded" role="region" aria-label={open.title ?? open.kind} className="pointer-events-auto mt-1 max-h-[calc(var(--dvh)*0.3)] overflow-y-auto rounded-md border border-border bg-card px-3 py-2">{body}</div>}
+			{open && body && !wide && (
+				<div data-testid="pinned-sheet" role="dialog" aria-label={open.title ?? open.kind} className="pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex max-h-vp-80 flex-col rounded-t-xl border-t border-border bg-card text-card-foreground">
+					<div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2 text-sm font-medium">
+						<span className="truncate">{open.title ?? open.kind}</span>
+						<button type="button" aria-label="Close" onClick={() => setExpanded(threadId, null)} className="inline-flex size-11 items-center justify-center rounded-md hover:bg-accent"><X className="size-4" aria-hidden="true" /></button>
+					</div>
+					<div className="min-h-0 overflow-y-auto overscroll-contain p-3">{body}</div>
+				</div>
+			)}
 		</div>
 	);
 }

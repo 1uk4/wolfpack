@@ -35,6 +35,28 @@ export interface WatchRun {
 
 const RELOAD_TRIES = 3;
 
+/** The first page: 25 messages. */
+export const FIRST_PAGE = 25;
+/** Reaching back for a compaction stops here, so a never-compacted thread does not load whole. */
+const FIRST_PAGE_CAP = 200;
+
+/**
+ * The newest page of a thread: the larger of 25 messages and everything since the newest compaction (TH-10.4).
+ * Older pages are read through `before` until a compaction marker is in hand, the start is reached or the cap is hit; `hasMore` is the last read's.
+ */
+export async function getNewestPage(api: ThreadApi, id: string): Promise<ThreadDetail> {
+	const detail = await api.getThread(id, { limit: FIRST_PAGE });
+	let messages = detail.messages;
+	let hasMore = (detail as { hasMore?: boolean }).hasMore === true;
+	while (hasMore && messages.length < FIRST_PAGE_CAP && messages[0] && !messages.some((m) => (m as { compaction?: unknown }).compaction)) {
+		const older = await api.getThread(id, { limit: FIRST_PAGE, before: messages[0].id });
+		if (older.messages.length === 0) { hasMore = false; break; }
+		messages = [...older.messages, ...messages];
+		hasMore = (older as { hasMore?: boolean }).hasMore === true;
+	}
+	return messages === detail.messages ? detail : ({ ...detail, messages, hasMore } as ThreadDetail);
+}
+
 /**
  * Follows a thread until `signal` aborts. Nothing reaches a callback once the signal is aborted.
  * SDK source: opens without a cursor and the first snapshot builds the view (the detail's numeric id shares no numbering with stream ids).
@@ -44,7 +66,7 @@ const RELOAD_TRIES = 3;
 export async function runThreadWatch(run: WatchRun): Promise<void> {
 	const { signal } = run;
 	const load = async (): Promise<void> => {
-		const detail = await run.api.getThread(run.id, { limit: 200 });
+		const detail = await getNewestPage(run.api, run.id);
 		if (!signal.aborted) run.onDetail(detail);
 	};
 	let snapshotSeen = false;
@@ -55,7 +77,7 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
 		if (fellBack || snapshotSeen || signal.aborted) return;
 		fellBack = true;
 		try {
-			const detail = await run.api.getThread(run.id, { limit: 200 });
+			const detail = await getNewestPage(run.api, run.id);
 			if (!signal.aborted && !snapshotSeen) { run.onDetail(detail); if (report) run.onState?.("live"); } // the stream is silent but the hub answered: not "Reconnecting"
 		} catch (e) {
 			if (report && !signal.aborted && !snapshotSeen) run.onError?.(e); // else the stream's own failure is what gets reported

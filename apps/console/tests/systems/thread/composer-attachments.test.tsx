@@ -48,19 +48,29 @@ function setup(status: "ready" | "streaming" = "ready") {
 	const restoreRef = { current: null as ((t: string, a?: readonly Att[]) => void) | null };
 	const filesRef = { current: null as ((f: File[]) => void) | null };
 	const upload = async (f: File): Promise<Att> => ({ id: `id-${f.name}`, name: f.name, mimeType: f.type, size: f.size });
+	const counts: number[] = [];
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	const mount = async () => {
 		root ??= createRoot(host);
-		await act(async () => { root!.render(<Composer session={session} upload={upload} filesRef={filesRef} status={status} draftKey="howler/f1" drafts={drafts} restoreRef={restoreRef} />); await tick(); });
+		await act(async () => { root!.render(<Composer session={session} upload={upload} filesRef={filesRef} status={status} draftKey="howler/f1" drafts={drafts} restoreRef={restoreRef} onAttachmentCount={(n) => counts.push(n)} />); await tick(); });
 	};
 	const attach = async (...files: File[]) => { await act(async () => { filesRef.current!(files); await tick(); }); };
 	const press = async () => { await act(async () => { (host.querySelector("[data-testid='composer-main']") as HTMLButtonElement).click(); await tick(); }); };
 	const chips = () => Array.from(host.querySelectorAll("[data-testid='attachment-chip']")) as HTMLElement[];
-	return { calls, host, mount, attach, press, chips, restoreRef };
+	return { calls, host, mount, attach, press, chips, restoreRef, counts };
 }
 
 describe("Composer attachments", () => {
+	it("publishes the pending count, error chips excluded, and 0 once they are gone", async () => {
+		const t = setup();
+		await t.mount();
+		await t.attach(png("a.png"), png("e.png", 0));
+		assert.equal(t.counts.at(-1), 1);
+		await act(async () => { (t.host.querySelector("[aria-label='Remove a.png']") as HTMLButtonElement).click(); await tick(); });
+		assert.equal(t.counts.at(-1), 0);
+	});
+
 	it("a send carries only the ready attachments, with no text needed", async () => {
 		const t = setup();
 		await t.mount();

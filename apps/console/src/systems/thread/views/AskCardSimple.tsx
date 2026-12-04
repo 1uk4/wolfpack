@@ -28,7 +28,7 @@ function Choice({ on, disabled, onClick, label, description }: { on: boolean; di
 	);
 }
 
-function FieldInput({ field, draft, setDraft, disabled }: { field: CardField; draft: CardDraft; setDraft(next: CardDraft): void; disabled: boolean }): ReactNode {
+export function FieldInput({ field, draft, setDraft, disabled }: { field: CardField; draft: CardDraft; setDraft(next: CardDraft): void; disabled: boolean }): ReactNode {
 	const set = (a: CardDraft[string]) => setDraft({ ...draft, [field.id]: a });
 	const answer = draft[field.id];
 	const text = typeof answer?.value === "string" ? answer.value : "";

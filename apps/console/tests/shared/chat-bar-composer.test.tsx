@@ -50,7 +50,7 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(opts: { phone?: boolean; dictation?: Dictation; draft?: string } = {}) {
+async function mount(opts: { phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
 	const store = new Map<string, unknown>();
 	const drafts = createDrafts({ read: async () => (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
 	const session = { send: async (i: { text: string }) => void sent.push(i.text), steer: async () => {}, abort: async () => {} };
@@ -61,7 +61,7 @@ async function mount(opts: { phone?: boolean; dictation?: Dictation; draft?: str
 		<SystemsProvider systems={systems} hidden={[]}>
 			<PaneProvider systems={systems}>
 				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
-					<ChatBarComposer phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
+					<ChatBarComposer {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
 				</AttachedThreadState>
 			</PaneProvider>
 		</SystemsProvider>,
@@ -92,6 +92,18 @@ describe("ChatBarComposer", () => {
 		assert.deepEqual(sent, []);
 		await autosend({ wolf: "howler", threadId: "howler/a" });
 		assert.deepEqual(sent, ["hello there"]);
+	});
+
+	it("in note mode the field writes the ask's note, never the draft, and Enter sends nothing (TH-14.25, .49, .112)", async () => {
+		const notes: string[] = [];
+		const { drafts } = await mount({ noteMode: { note: "first", onNote: (v) => void notes.push(v) } });
+		assert.equal(field().value, "first");
+		assert.equal(field().getAttribute("placeholder"), "Add a note to your answers…");
+		await type("first thought");
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "Enter" })));
+		assert.deepEqual(notes, ["first thought"]);
+		assert.deepEqual(sent, []);
+		assert.equal(await drafts.load("howler:howler/a"), "");
 	});
 
 	it("is voice-first on the phone: a tap-to-type button and the mic as the send button until there is text", async () => {

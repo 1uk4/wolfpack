@@ -38,6 +38,8 @@ import { Hint } from "../ui/hint";
 import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
+import { BarAsk } from "./bar-ask";
+import { setAskNote, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { CompactMeter, publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
@@ -554,6 +556,12 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const wasSheet = useRef(false);
 	const openedForCard = useRef(false);
 	const pendingCount = cards.pending.length;
+	/** A paged ask waits on the attached thread: its sheet carries the note box, so the bar's own composer steps aside (TH-14.91). */
+	const hasPaged = BAR_EXTRAS.cards && rawCards.pending.some((p) => p.card.paged);
+	// While a sheet is open (expanded) the bar's composer is its note box (TH-14.91); put away, it is the normal composer again and the reopen strip stands in.
+	const openAsk = useOpenAskCard(BAR_EXTRAS.cards ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId })) : []);
+	const askNote = useAskNote(openAsk?.threadId ?? "", openAsk?.callId ?? "");
+	const noteMode = openAsk && askNote !== undefined ? { note: askNote, onNote: (v: string) => setAskNote(openAsk.threadId, openAsk.callId, v) } : undefined;
 	useEffect(() => {
 		// Answering the last card closes a sheet that was opened for it; a sheet opened to type stays.
 		if (sheet && openedForCard.current && pendingCount === 0) {
@@ -671,7 +679,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			<BarClosedNotice reason={api.closedReason} onStop={() => void session.abort()} />
 		) : (
 			<Suspense fallback={null}>
-				<BarComposer {...extra} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} />
+				<BarComposer {...extra} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
 			</Suspense>
 		);
 
@@ -818,6 +826,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			{/* Card surface slot: the thread's pending question cards and the last-reply peek mount here, above the input. */}
 			<div data-slot="chat-bar-card-surface" data-testid="chat-bar-card-surface" className="mb-2 flex min-h-0 shrink-0 flex-col empty:hidden">
 				{hasSurface && <BarCardSurface key={`${target.wolf}:${target.threadId}`} target={target} cards={cards} session={session} />}
+				{hasPaged && <BarAsk wolf={target.wolf} threadId={target.threadId} />}
 			</div>
 			<div className={cn("relative rounded-2xl border bg-card", dropping && "ring-2 ring-(color:--thread-accent)", "focus-within:ring-1 focus-within:ring-(color:--thread-accent)")} style={{ ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), borderColor: wolfTint ? "var(--wolf-accent)" : color }}>
 				{deskTree}

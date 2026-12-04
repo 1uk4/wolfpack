@@ -4,7 +4,7 @@
 // folds frames into a view and resumes from a cursor, not a cached read), so those views read through the port, not through the query cache.
 import type { QueryKey } from "@tanstack/react-query";
 import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
-import type { SubagentSummary, ThreadCost, ThreadGit } from "@wolfpack/protocol";
+import type { ModelRow, SubagentSummary, ThreadCost, ThreadGit } from "@wolfpack/protocol";
 import type { EventRule, ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
@@ -30,6 +30,8 @@ export const keys = {
 	cost: (id: string): QueryKey => ["thread", id, "cost"],
 	/** One bound work item's record (feature progress). */
 	workRecord: (workId: string): QueryKey => ["thread", "work-record", workId],
+	/** The hub's model catalog (the composer's tier hint). */
+	models: (): QueryKey => ["thread", "models"],
 };
 
 /** The cost read once more this long after a turn ends: the usage ledger lands a moment after the turn. */
@@ -68,7 +70,24 @@ export const workRecordQuery = (api: Api, workId: string): QueryDef<WorkRecordRe
 	queryFn: ({ signal }) => orGone(() => api.work.getRecord({ path: { id: workId } }, { signal })) as Promise<WorkRecordResponse | null>,
 });
 
+/** The feature thread bound to a feature work item (its id and wolf), or null when none is listed. Read from the thread list, not from Work. */
+export const featureThreadQuery = (api: Api, featureId: string): QueryDef<{ id: string; wolf: string } | null> => ({
+	queryKey: ["thread", "feature-thread", featureId],
+	staleTime: 15_000,
+	queryFn: async ({ signal }) => {
+		const page = await api.threads.list({ query: { limit: 200 } }, { signal });
+		const hit = page.items.find((t) => t.kind === "feature" && t.boundWorkItem === featureId);
+		return hit ? { id: hit.id, wolf: hit.wolf } : null;
+	},
+});
+
 export const queries = {
+	/** The hub's model catalog (GET /v1/models): built-in, so it changes only with a hub update. */
+	models: (api: Api): QueryDef<ModelRow[]> => ({
+		queryKey: keys.models(),
+		staleTime: 300_000,
+		queryFn: async ({ signal }) => (await api.models.list(undefined, { signal })).models,
+	}),
 	/** One thread's children, read through the thread port's reader. */
 	children: (read: (id: string) => Promise<SubagentSummary[]>, threadId: string): QueryDef<SubagentSummary[]> => ({
 		queryKey: keys.children(threadId),
@@ -107,6 +126,12 @@ export const mutations = {
 	bindText: (api: Api, id: string, cardId: string): MutationDef<BindCardTextInput, unknown> => ({
 		mutationFn: (v) => api.threads.bindCardText({ path: { id, callId: cardId, qid: v.qid }, body: v.body }),
 		invalidate: () => [keys.card(id, cardId)],
+		invalidateOnError: () => [keys.card(id, cardId)],
+	}),
+	/** Skips a card of another thread (the v1 skip op takes the card's own thread id). */
+	skip: (api: Api, id: string, cardId: string): MutationDef<void, unknown> => ({
+		mutationFn: () => api.threads.skipCard({ path: { id, callId: cardId } }),
+		invalidate: () => [keys.card(id, cardId), keys.detail(id)],
 		invalidateOnError: () => [keys.card(id, cardId)],
 	}),
 	submit: (api: Api, id: string, cardId: string): MutationDef<BodyOf<"submitCard">, unknown> => ({

@@ -33,6 +33,8 @@ export interface LiveAttachment {
 	configure(settings: unknown, privateView: boolean): void;
 	/** A fresh roster after the graph is refetched. */
 	roster(wolves: readonly PackWolf[], threads: readonly PackThread[]): void;
+	/** The map node the camera flies to for a thread (its feature, else its bound task, else the wolf's domain); null when none is on the map. */
+	threadNode(ref: { wolf: string; threadId: string }, has: (nodeId: string) => boolean): string | null;
 	/** Detach, stop its clock and drop the pack.activity subscription, so the hub stops asking for activity frames. */
 	stop(): void;
 }
@@ -77,6 +79,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			overlay.setPrivate(privateView);
 		},
 		roster,
+		threadNode: (ref, has) => overlay.threadFocusId(ref, has),
 		stop() {
 			source?.stop();
 			unsubscribe();

@@ -23,12 +23,19 @@ afterEach(() => {
 	root = null;
 });
 
-async function draw(text: string): Promise<HTMLElement> {
+const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
+const WF = "work-wolfpack-AbCdEfG1";
+const workApi = {
+	work: { getRecord: async () => ({ id: WF, title: "Lamp rewiring", kind: "feature", stage: "doing", plan: "", record: "" }) },
+	threads: { list: async () => ({ items: [{ id: "howler/f9", wolf: "howler", kind: "feature", title: "t", boundWorkItem: WF }] }) },
+};
+
+async function draw(text: string, api?: Record<string, unknown>): Promise<HTMLElement> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
 	const messages = [{ id: "m1", role: "user" as const, parts: [{ type: "text", id: "m1-t0", text }] }] as never;
-	await act(async () => { root!.render(<Transcript messages={messages} hasMore={false} loadingEarlier={false} earlierCount={0} loadEarlier={async () => 0} renderTool={() => null} />); await tick(); });
+	await act(async () => { root!.render(<ThreadProviders api={api}><Transcript messages={messages} hasMore={false} loadingEarlier={false} earlierCount={0} loadEarlier={async () => 0} renderTool={() => null} /></ThreadProviders>); await tick(); await tick(); await tick(); await tick(); });
 	return host;
 }
 const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid='${id}']`);
@@ -48,6 +55,13 @@ describe("delivery cards", () => {
 		const host = await draw("Report from work-wolfpack-AbCdEfG1: # Done\nAll shipped.\n\n[thread-message from=work-wolfpack-AbCdEfG1 to=home]");
 		assert.equal(q(host, "thread-message")?.getAttribute("data-direction"), "to-home");
 		assert.equal(q(host, "thread-message-summary")?.textContent, "Done");
+	});
+
+	it("a feature report names its feature and links to the feature thread", async () => {
+		const host = await draw(`Report from ${WF}: # Done\nAll shipped.\n\n[thread-message from=${WF} to=home]`, workApi);
+		for (let i = 0; i < 40 && !q(host, "thread-message-open"); i++) await act(async () => { await tick(); });
+		assert.match(q(host, "thread-message-title")?.textContent ?? host.innerHTML, /Feature thread Lamp rewiring/);
+		assert.equal(q(host, "thread-message-open")?.getAttribute("href"), "#/threads?id=howler%2Ff9");
 	});
 
 	it("leaves an owner's own text alone", async () => {

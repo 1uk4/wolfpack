@@ -1,4 +1,4 @@
-/** Seam: ThreadPage inside a pane fills the standard header: status (wolf, model, working/idle), the pinned strip as the second row on desktop, and in the body on a phone. */
+/** Seam: ThreadPage inside a pane fills the standard header: status (wolf, model, working/idle), the pinned strip in the body (overlay on desktop, flow on a phone). */
 import { dom, setWide } from "./helpers/dom.ts";
 import React, { act } from "react";
 import assert from "node:assert/strict";
@@ -63,11 +63,12 @@ async function mount(): Promise<void> {
 const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
 
 describe("thread in a pane header", () => {
-	it("desktop: status shows wolf, model and idle; the pinned strip is the second row; the title is the thread's", async () => {
+	it("desktop: status shows wolf, model and idle; the pinned strip overlays the body, not the header; the title is the thread's", async () => {
 		await mount();
 		assert.equal(host.querySelector("h1")?.textContent, "Fix the lamp");
 		assert.match(slot("status")?.textContent ?? "", /howler.*main.*idle/);
-		assert.ok(slot("second-row")?.querySelector('[data-testid="pinned-strip"]'));
+		assert.equal(slot("second-row"), null);
+		assert.ok(host.querySelector('[data-testid="thread-page"] [data-testid="pinned-column"] [data-testid="pinned-strip"]'));
 		assert.equal(host.querySelectorAll('[data-testid="pinned-strip"]').length, 1);
 	});
 

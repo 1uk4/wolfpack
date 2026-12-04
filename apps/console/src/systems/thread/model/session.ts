@@ -3,9 +3,10 @@
 // The class is plain state with no React, so it is testable against a fake ThreadApi. `useThreadSession` is the thin hook over it.
 import type { Attachment, CardAnswers, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { runThreadWatch, type ThreadApi, type WatchState } from "../api";
+import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
+import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { sessionEntry } from "./session-registry";
 import type { ViewMessage } from "./view-types";
 
@@ -26,6 +27,8 @@ export interface SessionSnapshot {
 	/** How many earlier (paged-in) messages precede the newest page. */
 	earlierCount: number;
 	cards: ThreadView["cards"];
+	/** Asks that have closed (answered, skipped, replaced), by call id: what the transcript draws as records (TH-01.25, TH-12.8). */
+	settled: Record<string, CardCall>;
 	/** A card answer was steered into the running turn: set until turn-end, or until its card is superseded. */
 	sendPending: boolean;
 	connection: WatchState;
@@ -76,6 +79,16 @@ function failureOf(e: unknown): Failure {
 
 const hasMoreOf = (d: { hasMore?: boolean }): boolean | undefined => (typeof d.hasMore === "boolean" ? d.hasMore : undefined);
 
+/** The closed cards of the loaded messages. A call whose card is still pending is not settled. */
+function settledOf(messages: ThreadMessage[], pending: ThreadView["cards"]): Record<string, CardCall> {
+	const out: Record<string, CardCall> = {};
+	const waiting = new Set(pending.map((p) => p.callId));
+	for (const [id, call] of Object.entries(cardsOfThread({ messages, pendingCards: pending }).calls)) {
+		if (!waiting.has(id) && closedOf(call) !== undefined) out[id] = call;
+	}
+	return out;
+}
+
 export class ThreadSession {
 	private readonly api: ThreadApi;
 	private readonly id: string;
@@ -98,6 +111,8 @@ export class ThreadSession {
 	private cardsInFlight = new Set<string>();
 	/** The view unmounted: late replies must not notify. */
 	private disposed = false;
+	/** The server error text the owner dismissed; hidden until the server says something else. */
+	private dismissedServer: string | null = null;
 	/** Per-consumer refusal callbacks of a shared session, keyed by the consumer's token. */
 	private refusals = new Map<object, (text: string, attachments?: Attachment[]) => void>();
 	private listeners = new Set<() => void>();
@@ -137,7 +152,7 @@ export class ThreadSession {
 		const echoMessages: ThreadMessage[] = this.echoes
 			.filter((e) => !gone.has(e.id))
 			.map((e) => ({ id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
-		const serverError = this.view.error;
+		const serverError = this.view.error === this.dismissedServer ? null : this.view.error;
 		this.cache = {
 			thread: this.view.thread,
 			messages: projectMessages({ messages: [...real, ...echoMessages], live: this.view.live }),
@@ -148,6 +163,7 @@ export class ThreadSession {
 			loadingEarlier: this.loadingEarlierValue,
 			earlierCount: this.older.length,
 			cards: this.view.cards,
+			settled: settledOf(real, this.view.cards),
 			sendPending: this.sendPending,
 			connection: this.connection,
 			loadError: this.loadError,
@@ -265,7 +281,7 @@ export class ThreadSession {
 	private async settle(): Promise<void> {
 		this.opts.onTurnSettled?.();
 		try {
-			const d = await this.api.getThread(this.id, { limit: 200 });
+			const d = await getNewestPage(this.api, this.id);
 			if (this.disposed) return;
 			const loaded = [...this.older, ...this.view.messages];
 			this.swapBase(loaded, d.messages, hasMoreOf(d));
@@ -281,7 +297,7 @@ export class ThreadSession {
 
 	private async refetch(): Promise<void> {
 		try {
-			const d = await this.api.getThread(this.id, { limit: 200 });
+			const d = await getNewestPage(this.api, this.id);
 			if (!this.disposed) this.applyDetail(d);
 		} catch {
 			/* the next snapshot corrects it */
@@ -430,6 +446,13 @@ export class ThreadSession {
 				this.refused(t, attachments, origin);
 			}
 		}
+		this.change();
+	};
+
+	/** The error banner's dismiss button: hides the failed-send or server error; the status is untouched. */
+	dismissError = (): void => {
+		this.localError = null;
+		this.dismissedServer = this.view.error;
 		this.change();
 	};
 

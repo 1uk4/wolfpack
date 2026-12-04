@@ -66,6 +66,35 @@ function read(threadId: string): FrameBadge[] {
 	return out;
 }
 
+/** The thread's visible badges, read now (not a hook). */
+export const readFrameBadges = read;
+
+export interface FrameRecord { objectId: string; path: string; title?: string | undefined; rev?: number | undefined }
+/** Records a frame the wolf showed with show_view (TH-20.6): upserted by objectId, a lower rev never replaces a higher one, newest 50 kept. */
+export function recordFrame(threadId: string, f: FrameRecord): void {
+	if (!safePath(f.path)) return;
+	let stored: FrameRecord[] = [];
+	try {
+		const raw: unknown = JSON.parse(window.localStorage.getItem(framesKey(threadId)) ?? "[]");
+		if (Array.isArray(raw)) stored = (raw as Array<Record<string, unknown> | null>).filter((x): x is Record<string, unknown> => !!x && typeof x.objectId === "string" && typeof x.path === "string" && safePath(x.path)) as unknown as FrameRecord[];
+	} catch {
+		stored = [];
+	}
+	const prev = stored.find((x) => x.objectId === f.objectId);
+	if (prev && (prev.rev ?? 0) > (f.rev ?? 0)) return;
+	const next: FrameRecord = { objectId: f.objectId, path: f.path, ...(f.title ? { title: f.title } : {}), ...(f.rev !== undefined ? { rev: f.rev } : {}) };
+	if (prev && JSON.stringify(prev) === JSON.stringify(next)) return;
+	const all = prev ? stored.map((x) => (x.objectId === f.objectId ? next : x)) : [...stored, next];
+	const kept = all.slice(-50);
+	try {
+		for (const x of all.slice(0, all.length - kept.length)) window.localStorage.removeItem(dismissedKey(threadId, x.objectId));
+		window.localStorage.setItem(framesKey(threadId), JSON.stringify(kept));
+	} catch {
+		/* best effort */
+	}
+	frameBadgesChanged();
+}
+
 /** The thread's visible frame badges, in the order the frames first appeared. Empty on the server and the first client render. */
 export function useFrameBadges(_wolf: string, threadId: string): FrameBadge[] {
 	const v = useSyncExternalStore(subscribe, () => version, () => 0);

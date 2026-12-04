@@ -3,9 +3,14 @@
 // point with the same small context. Points: headerExtras (header action row), strips (between header and transcript),
 // dockStack (above the composer, below the cards), aside (right column), overlay (full-page layer, owns Esc via the overlay shell).
 import type { ComponentType, ReactNode } from "react";
+import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
 import { FeatureProgress } from "./FeatureProgress";
+import { FromHome, TaskPinToggle, TurnTimer } from "./HeaderItems";
 import { PanelHost } from "./PanelHost";
+import { DiagramOverlayMount } from "./cards/mermaid-overlay";
+import { ThreadGitRow } from "./ThreadGitRow";
+import { AskDock } from "./ask/AskMounts";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
 
 /** What a mounted component gets: the page's thread and its live session. */
@@ -15,14 +20,20 @@ export interface ThreadPageCtx {
 	session: ThreadSession;
 	snapshot: SessionSnapshot;
 	loaded: boolean;
+	/** The thread's sub-agent children, read once by the page. */
+	children: readonly SubagentSummary[];
+	/** The bound work item and whether its pin is hidden (the task-pin toggle in the header). */
+	boundTask?: string | undefined;
+	taskHidden?: boolean;
+	setTaskHidden?: (hidden: boolean) => void;
 }
 export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
-export const headerExtras: ThreadMount[] = [];
-export const strips: ThreadMount[] = [FeatureProgress];
-export const dockStack: ThreadMount[] = [];
+export const headerExtras: ThreadMount[] = [FromHome, TurnTimer, TaskPinToggle];
+export const strips: ThreadMount[] = [FeatureProgress, ThreadGitRow];
+export const dockStack: ThreadMount[] = [AskDock];
 export const aside: ThreadMount[] = [PanelHost];
-export const overlay: ThreadMount[] = [];
+export const overlay: ThreadMount[] = [DiagramOverlayMount];
 
 function Mounts({ list, ctx }: { list: readonly ThreadMount[]; ctx: ThreadPageCtx }): ReactNode {
 	return <>{list.map((M, i) => <M key={i} ctx={ctx} />)}</>;

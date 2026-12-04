@@ -25,10 +25,21 @@ function goBack(): void {
 	else goTo("#/kb");
 }
 
-export function EntryView({ id, heading }: { id: string; heading?: string | null }): ReactNode {
+/** A related or backlink entry link: embedded in the viewer, a plain left click pushes the entry onto the viewer stack; a modified click or another button keeps the href. */
+function pushOnClick(onOpen: ((d: { kind: string; id: string }) => void) | undefined, id: string) {
+	return (e: React.MouseEvent<HTMLAnchorElement>): void => {
+		if (!onOpen || e.button !== 0 || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		onOpen({ kind: "kb", id });
+	};
+}
+
+/** `embedded`: inside the Thread viewer panel: no pane header, no Esc-back, and links push through `onOpen`. */
+export function EntryView({ id, heading, embedded = false, onOpen }: { id: string; heading?: string | null; embedded?: boolean; onOpen?: (d: { kind: string; id: string }) => void }): ReactNode {
 	const q = useKbEntry(id);
 	const load = loadOf(q);
 	useEffect(() => {
+		if (embedded) return;
 		const onKey = (e: KeyboardEvent): void => {
 			if (shouldGoBackOnEscape(e, document, false)) {
 				e.preventDefault();
@@ -37,15 +48,15 @@ export function EntryView({ id, heading }: { id: string; heading?: string | null
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, []);
+	}, [embedded]);
 	const local = useReadingLocalCopy();
 	// In a pane the title and "Open in graph" live in the pane header (as the old top bar had them); outside one the view draws them itself.
-	const inPane = useHasPaneHeader();
+	const inPane = useHasPaneHeader() && !embedded;
 	const openInGraph = <a href={graphHref(id)} className="inline-flex min-h-11 items-center gap-1 text-sm underline underline-offset-2"><Network aria-hidden="true" className="size-4" />Open in graph</a>;
 	usePaneHeader(inPane ? { title: load.status === "ready" && load.data.kind === "ready" ? load.data.entry.title : id, actions: openInGraph } : {});
 	return (
 		<section className="flex flex-col pb-6" data-testid="entry-page" data-entry={id}>
-			{inPane ? null : (
+			{inPane || embedded ? null : (
 				<div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
 					<a href="#/kb" className="inline-flex min-h-11 items-center gap-1 text-sm text-neutral-500 hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />Knowledge</a>
 					{openInGraph}
@@ -53,19 +64,19 @@ export function EntryView({ id, heading }: { id: string; heading?: string | null
 			)}
 			{local ? <LocalCopyBanner /> : null}
 			<QueryView load={load} loadingText="Loading entry…" onRetry={q.refresh}>
-				{(r) => <Result id={id} r={r} local={local} showTitle={!inPane} heading={heading ?? null} />}
+				{(r) => <Result id={id} r={r} local={local} showTitle={!inPane} heading={heading ?? null} onOpen={embedded ? onOpen : undefined} />}
 			</QueryView>
 		</section>
 	);
 }
 
-function Result({ id, r, local, showTitle, heading }: { id: string; r: EntryResult; local: boolean; showTitle: boolean; heading: string | null }): ReactNode {
+function Result({ id, r, local, showTitle, heading, onOpen }: { id: string; r: EntryResult; local: boolean; showTitle: boolean; heading: string | null; onOpen: ((d: { kind: string; id: string }) => void) | undefined }): ReactNode {
 	if (r.kind === "unavailable") return <StateBlock kind="error" text="The knowledge base is unavailable: no wolf can read it right now." />;
 	if (r.kind === "not_found") return <StateBlock kind="empty" text={local ? `Not in the local copy: ${id}` : `No entry ${id} in the knowledge base.`} />;
-	return <Body entry={r.entry} showTitle={showTitle} heading={heading} />;
+	return <Body entry={r.entry} showTitle={showTitle} heading={heading} onOpen={onOpen} />;
 }
 
-function Body({ entry, showTitle, heading }: { entry: KbEntryDetail; showTitle: boolean; heading: string | null }): ReactNode {
+function Body({ entry, showTitle, heading, onOpen }: { entry: KbEntryDetail; showTitle: boolean; heading: string | null; onOpen: ((d: { kind: string; id: string }) => void) | undefined }): ReactNode {
 	// A thin entry from the hub may lack these fields: default them before any model call.
 	const raw = entry.body ?? "";
 	const wikilinks = useMemo(() => entry.wikilinks ?? [], [entry.wikilinks]);
@@ -84,6 +95,7 @@ function Body({ entry, showTitle, heading }: { entry: KbEntryDetail; showTitle: 
 		const m = /^\/kb\/(entry|work)\/([^/?#]+)$/.exec(href);
 		if (m?.[2]) {
 			const target = decodeURIComponent(m[2]);
+			if (onOpen) return onOpen({ kind: m[1] === "entry" ? "kb" : "work", id: target });
 			goTo(m[1] === "entry" ? entryHref(target) : `#/work?id=${encodeURIComponent(target)}`);
 		} else goTo(`#${href}`);
 	};
@@ -115,7 +127,7 @@ function Body({ entry, showTitle, heading }: { entry: KbEntryDetail; showTitle: 
 					<ul className="text-sm">
 						{related.map((r) => (
 							<li key={`${r.target}:${r.relation}`}>
-								<a href={entryHref(r.target)} className={LINK}>{r.target}</a>
+								<a href={entryHref(r.target)} onClick={pushOnClick(onOpen, r.target)} className={LINK}>{r.target}</a>
 								<span className="ml-2 font-mono text-xs text-neutral-500">{r.relation}</span>
 							</li>
 						))}
@@ -131,7 +143,7 @@ function Body({ entry, showTitle, heading }: { entry: KbEntryDetail; showTitle: 
 							<ul className="text-sm">
 								{g.items.map((b) => (
 									<li key={`${b.id}:${b.relation ?? ""}`}>
-										<a href={entryHref(b.id)} className={LINK}>{b.title}</a>
+										<a href={entryHref(b.id)} onClick={pushOnClick(onOpen, b.id)} className={LINK}>{b.title}</a>
 										{b.relation ? <span className="ml-2 font-mono text-xs text-neutral-500">{b.relation}</span> : null}
 									</li>
 								))}

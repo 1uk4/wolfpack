@@ -59,6 +59,21 @@ function setup(token: { state: "ok"; token: string } | { state: "not_configured"
 }
 
 describe("Composer dictation", () => {
+	it("when a run ends the cursor is in the field, after the words", async () => {
+		const t = setup({ state: "ok", token: "t" });
+		await t.mount();
+		const field = t.q("composer-field") as HTMLTextAreaElement;
+		const calls: string[] = [];
+		field.focus = () => void calls.push("focus");
+		field.setSelectionRange = (a: number) => void calls.push(`caret:${a}`);
+		await t.click("mic-button");
+		const s = t.sockets[0]!;
+		await act(async () => { s.onopen?.(); s.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: true, channel: { alternatives: [{ transcript: "hi there" }] } }) }); await tick(); });
+		await t.click("composer-main");
+		await act(async () => { s.onclose?.({ code: 1000 }); await tick(); });
+		assert.deepEqual(calls, ["focus", "caret:0", "focus", "caret:8"]);
+	});
+
 	it("with no speech-to-text key the mic says where to add one", async () => {
 		const t = setup({ state: "not_configured" });
 		await t.mount();

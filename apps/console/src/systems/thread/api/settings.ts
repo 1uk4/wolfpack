@@ -1,7 +1,6 @@
 // The composer's settings write over the SDK: PATCH /v1/threads/:id with tier and/or autoShip.
-// There is no model-catalog or settings-read op in this branch's SDK (`models.list()` is F17a's), so the picker offers the
-// three tiers and reads the current values from the thread's own `settings`.
-// TODO(F17a): when api.models.list() lands, show the model each tier resolves to.
+// The picker offers the three tiers and reads the current values from the thread's own `settings`; the model hint comes from
+// the catalog (`models.list()`, see service.ts `queries.models`).
 import type { V1Api } from "@wolfpack/client";
 import type { ThreadSettingsPatch } from "@wolfpack/protocol";
 

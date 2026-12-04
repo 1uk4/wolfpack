@@ -27,7 +27,7 @@ afterEach(() => {
 	document.body.innerHTML = "";
 });
 
-function setup(status: "ready" | "streaming" = "ready", send: (i: { text: string }) => Promise<void> = async () => {}) {
+function setup(status: "ready" | "streaming" = "ready", send: (i: { text: string }) => Promise<void> = async () => {}, graduating = false) {
 	const calls = { send: [] as string[], steer: [] as string[], abort: 0 };
 	const session = {
 		send: async (i: { text: string }) => { calls.send.push(i.text); await send(i); },
@@ -41,7 +41,7 @@ function setup(status: "ready" | "streaming" = "ready", send: (i: { text: string
 	document.body.appendChild(host);
 	const mount = async (st = status, key = "howler/f1") => {
 		root ??= createRoot(host);
-		await act(async () => { root!.render(<Composer session={session} status={st} draftKey={key} drafts={drafts} restoreRef={restoreRef} />); await tick(); });
+		await act(async () => { root!.render(<Composer session={session} status={st} draftKey={key} drafts={drafts} restoreRef={restoreRef} graduating={graduating} />); await tick(); });
 	};
 	const field = () => host.querySelector("[data-testid='composer-field']") as HTMLTextAreaElement;
 	const main = () => host.querySelector("[data-testid='composer-main']") as HTMLButtonElement;
@@ -66,6 +66,15 @@ function setup(status: "ready" | "streaming" = "ready", send: (i: { text: string
 }
 
 describe("Composer", () => {
+	it("while the bound feature is graduating, send is disabled and nothing goes out (TH-01.33)", async () => {
+		const t = setup("ready", async () => {}, true);
+		await t.mount();
+		await t.type("too late");
+		assert.equal(t.main().disabled, true);
+		await t.press();
+		assert.deepEqual(t.calls.send, []);
+	});
+
 	it("a double press sends the text once", async () => {
 		const t = setup("ready", () => new Promise((r) => setTimeout(r, 40)));
 		await t.mount();

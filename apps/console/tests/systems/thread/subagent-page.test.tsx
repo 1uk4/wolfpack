@@ -66,6 +66,15 @@ describe("sub-agent strip", () => {
 		assert.equal(host.querySelector("[data-testid='subagent-strip']"), null);
 	});
 
+	it("a delivery's title opens its child, even a settled one the strip no longer lists", async () => {
+		const delivery = { id: "m2", role: "user", text: 'Sub-agent "Wire check" completed after 7s\n\nWiring is fine.\n\n[delivery d1]', at };
+		const api = { ...apiWith([kid("howler/sub-1", "Wire check", "done", { finishedAt: at })]), getThread: (async (id: string) => (id === "howler/sub-1" ? childDetail : { ...parent, messages: [...parent.messages, delivery] })) as Api["getThread"] };
+		const host = await show(api);
+		for (let i = 0; i < 40 && !host.querySelector("[data-testid='subagent-message-title']"); i++) await act(async () => { await tick(); });
+		await act(async () => { (host.querySelector("[data-testid='subagent-message-title']") as HTMLElement).click(); await tick(); await tick(); });
+		assert.match(document.querySelector("[role='dialog']")?.textContent ?? "", /check the wiring/);
+	});
+
 	it("opens the child's transcript read-only in a dialog and closes it again", async () => {
 		const host = await show(apiWith([kid("howler/sub-1", "Wire check", "running")]));
 		for (let i = 0; i < 40 && !host.querySelector("[data-testid='subagent-row']"); i++) await act(async () => { await tick(); });

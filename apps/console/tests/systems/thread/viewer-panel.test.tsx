@@ -1,0 +1,98 @@
+/** Seam: systems/thread ViewerPanel (TH-22.1, 22.4, 22.10, TH-20.39): header controls, readers by kind, unknown kind, frame gap, pin toggle. */
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+import { parseHTML } from "linkedom";
+
+const dom = parseHTML("<html><body></body></html>");
+const mem = new Map<string, string>();
+const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, localStorage });
+(dom.window as unknown as Record<string, unknown>).localStorage = localStorage;
+(dom.window as unknown as Record<string, unknown>).matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+
+const { ViewerPanel } = await import("../../../src/systems/thread/views/ViewerPanel.tsx");
+const vs = await import("../../../src/systems/thread/model/viewer-store.ts");
+const pins = await import("../../../src/systems/thread/model/pin-store.ts");
+
+const Work = ({ id, onTitle, onOpen }: { id: string; onTitle(t: string): void; onOpen(d: { kind: string; id: string }): void }) => {
+	React.useEffect(() => onTitle(`Work ${id}`), [id, onTitle]);
+	return <button type="button" data-testid="child" onClick={() => onOpen({ kind: "work", id: "child" })}>reader {id}</button>;
+};
+const readers = { work: Work } as never;
+
+let root: Root | null = null;
+beforeEach(() => { mem.clear(); vs.resetViewerCache(); pins.resetPinStore(); });
+afterEach(() => { if (root) act(() => root!.unmount()); root = null; document.body.innerHTML = ""; });
+async function show(): Promise<HTMLElement> {
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} />); });
+	return host;
+}
+const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid='${id}']`) as HTMLElement | null;
+const click = (el: Element | null) => act(async () => { (el as HTMLElement).click(); });
+
+describe("ViewerPanel", () => {
+	it("a show_view card opens its object in the viewer through the panel host (TH-08.4)", async () => {
+		const { ViewCard } = await import("../../../src/systems/thread/views/ViewCard.tsx");
+		const { registerPanelProvider } = await import("../../../src/systems/thread/model/panel-host.ts");
+		const opened: unknown[] = [];
+		const off = registerPanelProvider({ available: (id) => id === "viewer", open: (id, props) => void opened.push([id, props]) });
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		await act(async () => { root!.render(<ViewCard data={{ kind: "kb", id: "kb-x", title: "The note" }} />); });
+		assert.match(host.textContent ?? "", /Opened The note/);
+		await click(q(host, "view-card"));
+		off();
+		assert.deepEqual(opened, [["viewer", { kind: "kb", id: "kb-x", title: "The note" }]]);
+	});
+
+	it("draws nothing while closed", async () => {
+		const host = await show();
+		assert.equal(q(host, "viewer-panel"), null);
+	});
+
+	it("shows the reader of the top view with the title it reports, pushes a child with Back, and closes", async () => {
+		vs.openView("w", "w/t", { kind: "work", id: "a" });
+		const host = await show();
+		assert.equal(q(host, "viewer-title")?.textContent, "Work a");
+		assert.equal(q(host, "viewer-back"), null);
+		await click(q(host, "child"));
+		assert.equal(q(host, "viewer-title")?.textContent, "Work child");
+		await click(q(host, "viewer-back"));
+		assert.equal(q(host, "viewer-title")?.textContent, "Work a");
+		await click(q(host, "viewer-close"));
+		assert.equal(q(host, "viewer-panel"), null);
+	});
+
+	it("Esc closes the panel", async () => {
+		vs.openView("w", "w/t", { kind: "work", id: "a" });
+		const host = await show();
+		await act(async () => { window.dispatchEvent(Object.assign(new dom.window.Event("keydown", { cancelable: true }), { key: "Escape" }) as never); });
+		assert.equal(q(host, "viewer-panel"), null);
+	});
+
+	it("says No viewer for kind X for an unknown kind, and shows frames as unavailable naming the missing read", async () => {
+		vs.openView("w", "w/t", { kind: "zzz", id: "a" });
+		const host = await show();
+		assert.match(host.textContent ?? "", /No viewer for kind zzz/);
+		await act(async () => { vs.openView("w", "w/t", { kind: "frame", id: "x.html" }); });
+		assert.match(host.textContent ?? "", /frames\.read/);
+	});
+
+	it("the pin button pins the shown view with its title and unpins it again", async () => {
+		vs.openView("w", "w/t", { kind: "work", id: "a" });
+		const host = await show();
+		await click(q(host, "viewer-pin"));
+		assert.deepEqual(pins.getPinnedViews("w/t"), [{ kind: "work", id: "a", title: "Work a" }]);
+		assert.equal(q(host, "viewer-pin")?.getAttribute("aria-pressed"), "true");
+		await click(q(host, "viewer-pin"));
+		assert.deepEqual(pins.getPinnedViews("w/t"), []);
+	});
+});

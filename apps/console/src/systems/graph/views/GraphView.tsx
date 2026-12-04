@@ -2,10 +2,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GraphCanvasRenderer, type CanvasColors } from "./canvas/graph-canvas";
 import { GraphChrome } from "./GraphChrome";
+import { GraphPane } from "./GraphPane";
+import type { RouteNavModel } from "./GraphRouteNav";
+import { rawWorkId, reconcileCursor, routeForNode, toRouteSelection } from "../model/dep-route-adapter";
+import type { RouteCursor } from "../model/work-route";
+import type { SearchRow } from "./GraphSearch";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
-import { filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
+import { describeNode, filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
-import { nodeHref } from "../model/links";
 import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
 import type { KbGraph } from "../model/kb-types";
@@ -17,6 +21,7 @@ export interface GraphViewProps {
 	settings: GraphRenderSettings;
 	changeSettings: (update: (cur: GraphRenderSettings) => GraphRenderSettings) => void;
 	groups: GraphGroups;
+	changeGroups?: (update: (cur: GraphGroups) => GraphGroups) => void;
 	/** Saved positions and camera. The renderer waits for them (null = still loading); unreadable prefs arrive as an empty value. */
 	stored: PositionsPref | null;
 	commitPositions: (positions: PositionMap) => void;
@@ -52,11 +57,36 @@ export function GraphView(props: GraphViewProps) {
 	const [renderer, setRenderer] = useState<GraphCanvasRenderer | null>(null);
 	const [theme, setTheme] = useState(() => (typeof document === "undefined" ? null : readTheme()));
 	const [query, setQuery] = useState("");
+	const [selected, setSelected] = useState<string | null>(null);
 
 	const graph = useMemo(() => filterWorkLayer(rawGraph, settings.layers), [rawGraph, settings.layers]);
 	const canvas = useMemo(() => toCanvasData(graph, { groupBy: settings.groupBy, groups }), [graph, settings.groupBy, groups]);
 	const matches = useMemo(() => visibleNodeIds(graph.nodes, query), [graph, query]);
 	const isEmpty = graph.nodes.length === 0;
+	const hidden = useMemo(() => {
+		const on = new Set(graph.nodes.map((n) => n.id));
+		return rawGraph.nodes.filter((n) => !on.has(n.id));
+	}, [rawGraph, graph]);
+	// A selected work item's route and the cursor on it. A refetch recomputes the route but the cursor stays on its node; a new selection starts fresh.
+	const selectedRoute = useMemo(() => (selected ? routeForNode(rawGraph, selected) : null), [rawGraph, selected]);
+	const [cursorState, setCursorState] = useState<{ id: string; cursor: RouteCursor } | null>(null);
+	const cursor: RouteCursor | null = selectedRoute ? reconcileCursor(selectedRoute, cursorState?.id === selected ? cursorState.cursor : null) : null;
+	// The cursor is derived on every render (reconciled against the current route), so a refetch never shows a stale one; state holds only the owner's last move.
+	const routeSelection = useMemo(() => (selectedRoute ? toRouteSelection(selectedRoute, cursor, rawGraph.nodes.find((n) => n.id === selected)?.domain) : null), [rawGraph, selectedRoute, selected, cursor]);
+	const cursorNodeId = cursor?.node ? `work:${cursor.node}` : null;
+	// The pane's card: built from the whole graph, so a node the Board switch hides still has one. It follows the route cursor's node.
+	const card = useMemo(() => (selected ? (describeNode(rawGraph, cursorNodeId ?? selected) ?? describeNode(rawGraph, selected)) : null), [rawGraph, selected, cursorNodeId]);
+	const routeNav = useMemo<RouteNavModel | null>(() => {
+		if (!selectedRoute || !cursor || !selected) return null;
+		const byRaw = new Map(rawGraph.nodes.map((n) => [rawWorkId(n.id) ?? "", n] as const));
+		return { route: selectedRoute, cursor, label: (id) => byRaw.get(id)?.label ?? id, stage: (id) => byRaw.get(id)?.stage ?? "", onCursor: (next) => setCursorState({ id: selected, cursor: next }) };
+	}, [rawGraph, selectedRoute, cursor, selected]);
+	// A hit on the map: the camera flies there; either way its card opens.
+	const pick = (row: SearchRow) => {
+		if (row.onGraph) rendererRef.current?.focusOn([row.id], 3, true);
+		setSelected(row.id);
+	};
+	const focusIds = (ids: string[]) => { rendererRef.current?.focusOn(ids, 3, true); };
 	const ready = stored !== null;
 
 	useEffect(() => {
@@ -80,10 +110,7 @@ export function GraphView(props: GraphViewProps) {
 			el,
 			{
 				onSelect: (id) => {
-					const node = live.current.graph.nodes.find((n) => n.id === id);
-					// TODO(F17a work-id-chip): a work node should show F17a's ui/work-id-chip hover card; for now a click opens its page.
-					const href = node ? nodeHref(node) : null;
-					if (href) live.current.onOpen(href);
+					setSelected(id);
 				},
 				onCameraMove: (c) => {
 					last = c;
@@ -134,12 +161,17 @@ export function GraphView(props: GraphViewProps) {
 		renderer?.setPhysicsTuning(settings.physics);
 	}, [renderer, settings]);
 
+	useEffect(() => { renderer?.setSelectedNode(selected); }, [renderer, selected]);
+	useEffect(() => { renderer?.setRoute(routeSelection); }, [renderer, routeSelection, canvas]);
+	useEffect(() => { if (cursorNodeId) rendererRef.current?.panIntoView(cursorNodeId); }, [cursorNodeId]);
+
 	useEffect(() => {
 		renderer?.setHighlight(query.trim() ? matches : null);
 	}, [renderer, matches, query]);
 
 	return (
-		<div className="relative h-full w-full overflow-hidden bg-background">
+		<div className="relative flex h-full w-full overflow-hidden bg-background">
+			<div className="relative h-full min-w-0 flex-1">
 			{isEmpty ? (
 				<div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
 					<p className="text-lg font-medium text-foreground">Nothing to show</p>
@@ -151,13 +183,20 @@ export function GraphView(props: GraphViewProps) {
 			<GraphChrome
 				settings={settings}
 				changeSettings={changeSettings}
+				domains={graph.domains}
+				groups={groups}
+				changeGroups={props.changeGroups}
 				isEmpty={isEmpty}
 				query={query}
 				onQuery={setQuery}
-				noMatch={query.trim() !== "" && matches.size === 0}
+				nodes={graph.nodes}
+				extraNodes={hidden}
+				onPick={pick}
 				onHome={() => rendererRef.current?.fit()}
 				toolbar={props.toolbar}
 			/>
+			</div>
+			{card && selected && <GraphPane key={selected} card={card} routeNav={routeNav} privateView={settings.privateView} onClose={() => setSelected(null)} onFocus={focusIds} onSelectNode={(id) => { rendererRef.current?.focusOn([id], 3, true); setSelected(id); }} onOpen={(href) => live.current.onOpen(href)} />}
 		</div>
 	);
 }

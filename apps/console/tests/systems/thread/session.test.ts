@@ -187,6 +187,17 @@ describe("ThreadSession steer and abort", () => {
 		assert.deepEqual(texts(s), ["user:later"]);
 	});
 
+	it("dismissing the error banner clears it without changing the status (TH-01.3)", async () => {
+		const f = fake();
+		f.submit = async () => { throw Object.assign(new Error("busy"), { status: 409, code: "busy" }); };
+		const s = session(f);
+		s.applyDetail(detail([]));
+		await s.send({ text: "x" });
+		assert.equal(s.getSnapshot().error?.message, "A turn is already running — try again in a moment.");
+		s.dismissError();
+		assert.equal(s.getSnapshot().error, null);
+		assert.equal(s.getSnapshot().status, "ready");
+	});
 	it("keeps the status when an abort fails, silently", async () => {
 		const f = fake();
 		f.abort = async () => { throw new Error("gone"); };
@@ -388,5 +399,16 @@ describe("ThreadSession turn-state event", () => {
 		} finally {
 			g.window = prev;
 		}
+	});
+});
+
+describe("ThreadSession settled asks", () => {
+	it("exposes a settled ask call with its card, answer and closed state, but not a pending one (TH-01.25)", () => {
+		const card = { tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] };
+		const m = { id: "m2", role: "assistant", text: "", at, tools: [{ callId: "c1", name: "ask", card, answer: { a: { value: "Ada" } }, closed: "answered" }, { callId: "c2", name: "ask", card }] };
+		const s = session(fake());
+		s.applyDetail(detail([m as never], { pendingCards: [{ callId: "c2", threadId: "howler/f1", raisedAt: at, card }] }));
+		assert.deepEqual(Object.keys(s.getSnapshot().settled), ["c1"]);
+		assert.equal(s.getSnapshot().settled["c1"]!.closed, "answered");
 	});
 });

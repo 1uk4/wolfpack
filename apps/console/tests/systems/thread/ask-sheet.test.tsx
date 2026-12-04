@@ -1,0 +1,254 @@
+/** Seam: src/systems/thread/views/ask/AskSheet over a fake client.api.threads: Next / Submit / Send anyway through the real hooks (TH-11.10, .14, .15). */
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import type { Root } from "react-dom/client";
+import { parseHTML } from "linkedom";
+
+const dom = parseHTML("<html><body></body></html>");
+Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
+(dom.document as unknown as Record<string, unknown>).oninput = null;
+for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node", "HTMLInputElement", "HTMLTextAreaElement"] as const) (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
+
+const { createRoot } = await import("react-dom/client");
+const { V1ClientError } = await import("@wolfpack/client");
+const { AskSheet } = await import("../../../src/systems/thread/views/ask/AskSheet.tsx");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
+const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
+
+let root: Root | null = null;
+let qc: ReturnType<typeof createQueryClient> | null = null;
+afterEach(async () => {
+	if (root) await act(async () => root!.unmount());
+	qc?.clear();
+	root = null;
+	document.body.innerHTML = "";
+});
+
+const card = {
+	tool: "ask",
+	paged: true,
+	fields: [
+		{ id: "a", kind: "free-text", label: "Name?" },
+		{ id: "b", kind: "free-text", label: "Why?" },
+	],
+	steps: [{ fields: ["a"] }, { fields: ["b"] }],
+};
+const pending = { callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card } as never;
+
+interface Calls { save: unknown[]; submit: unknown[]; bind: unknown[]; skip: unknown[] }
+async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void; dictationEnv?: unknown; skipForeign?: boolean; onCollapse?: (note: string) => void } = {}): Promise<{ host: HTMLElement; calls: Calls; rerender(pageIndex: number): Promise<void> }> {
+	const calls: Calls = { save: [], submit: [], bind: [], skip: [] };
+	const shown = opts.card ? ({ callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card: opts.card } as never) : pending;
+	const threads = {
+		saveCardPage: async (a: unknown) => { calls.save.push(a); return opts.save ? opts.save() : {}; },
+		submitCard: async (a: unknown) => { calls.submit.push(a); return opts.submit ? opts.submit() : {}; },
+		putCardNote: async () => ({}),
+		skipCard: async (a: unknown) => { calls.skip.push(a); return {}; },
+		bindCardText: async (a: unknown) => { calls.bind.push(a); return {}; },
+		getCard: async () => pending,
+	};
+	const rt = { client: { api: { threads }, prefs: { read: async () => ({ value: [] }) } } } as never;
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	await act(async () => root!.render(
+		<RuntimeContext.Provider value={rt}><QueryClientProvider client={(qc = createQueryClient())}><AskSheet threadId="t" pending={shown} {...(opts.onSkip ? { onSkip: opts.onSkip } : {})} {...(opts.kept ? { kept: opts.kept as never } : {})} {...(opts.onCollapse ? { onCollapse: opts.onCollapse } : {})} {...(opts.skipForeign ? { skipForeign: true } : {})} {...(opts.dictationEnv ? { dictationEnv: opts.dictationEnv as never } : {})} {...(opts.onKeep ? { onKeep: opts.onKeep as never } : {})} /></QueryClientProvider></RuntimeContext.Provider>,
+	));
+	const rerender = (pageIndex: number) => act(async () => root!.render(
+		<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc!}><AskSheet threadId="t" pending={{ ...(shown as object), pageIndex } as never} /></QueryClientProvider></RuntimeContext.Provider>,
+	));
+	return { host, calls, rerender };
+}
+const type = (el: Element, text: string) => act(() => {
+	const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el) as object, "value")?.set;
+	set?.call(el, text);
+	el.dispatchEvent(new window.Event("input", { bubbles: true }));
+});
+const button = (host: HTMLElement, name: RegExp) => [...host.querySelectorAll("button")].find((b) => name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""))!;
+const press = (host: HTMLElement, name: RegExp) => act(async () => { button(host, name).click(); });
+
+describe("AskSheet", () => {
+	it("Submit on the last page posts once even when pressed twice, with the page's answers", async () => {
+		let release: () => void = () => {};
+		const { host, calls } = await show({ submit: () => new Promise((r) => { release = () => r({}); }) });
+		await type(host.querySelector("input[type=text]")!, "Ada");
+		await press(host, /^Next$/);
+		await type(host.querySelector("input[type=text]")!, "because");
+		await act(async () => { button(host, /^Submit$/).click(); button(host, /^Submit$/).click(); });
+		assert.equal(calls.submit.length, 1);
+		await act(async () => release());
+	});
+
+	it("shows 'This question set is gone.' and stays on the page when saving the page is a 404", async () => {
+		const { host } = await show({ save: async () => { throw new V1ClientError("not_found", "gone", undefined, undefined, 404); } });
+		await type(host.querySelector("input[type=text]")!, "Ada");
+		await press(host, /^Next$/);
+		assert.match(host.querySelector("[role=alert]")?.textContent ?? "", /This question set is gone\./);
+		assert.ok(host.querySelector("input[type=text]"));
+	});
+
+	it("with a question unanswered and a note typed, the first press arms 'Send anyway?' and the second sends the note once", async () => {
+		const { host, calls } = await show();
+		await press(host, /^Next$/); // page 1 saved with Q1 blank is allowed only with a note; type one first
+		await type(host.querySelector("textarea")!, "just a note");
+		await press(host, /^Next$/);
+		await press(host, /^Submit$|Send anyway/);
+		assert.equal(calls.submit.length, 0);
+		assert.match(button(host, /Send anyway/)?.getAttribute("aria-label") ?? "", /isn't answered|aren't answered/);
+		await press(host, /Send anyway/);
+		assert.equal(calls.submit.length, 1);
+		assert.equal((calls.submit[0] as { body: { note: { text: string } } }).body.note.text, "just a note");
+	});
+
+	it("Replying to a question shows a chip, and the text typed there counts as that answer at once (TH-11.6, TH-11.19)", async () => {
+		const { host, calls } = await show();
+		await press(host, /^Reply to Name\?$/);
+		assert.match(host.textContent ?? "", /Replying to: Name\?/);
+		await type(host.querySelector("textarea")!, "Ada");
+		await press(host, /^Next$/);
+		assert.deepEqual((calls.save[0] as { body: { answers: unknown } }).body.answers, { a: { value: "Ada" } });
+	});
+
+	it("leaving a card hands its answers, page and note to the host, and reopening with them restores all three (TH-11.18)", async () => {
+		let kept: unknown;
+		let first = await show({ onKeep: (k) => { kept = k; } });
+		await type(first.host.querySelector("input[type=text]")!, "Ada");
+		await press(first.host, /^Next$/);
+		await type(first.host.querySelector("textarea")!, "my note");
+		await act(async () => root!.unmount());
+		root = null;
+		qc?.clear();
+		assert.equal((kept as { note: string; page: number }).note, "my note");
+		assert.equal((kept as { page: number }).page, 1);
+		const again = await show({ kept });
+		assert.equal(again.host.querySelector("input[type=text]")!.getAttribute("aria-label"), "Why?");
+		await type(again.host.querySelector("input[type=text]")!, "because");
+		await press(again.host, /^Submit$/);
+		const body = (again.calls.submit[0] as { body: { answers: unknown; note: { text: string } } }).body;
+		assert.deepEqual(body.answers, { a: { value: "Ada" }, b: { value: "because" } });
+		assert.equal(body.note.text, "my note");
+	});
+
+	it("dictated words join the note after what is already typed (TH-11.20)", async () => {
+		const sockets: { onopen: (() => void) | null; onmessage: ((e: { data: string }) => void) | null; onclose: ((e: { code: number }) => void) | null }[] = [];
+		const tok = { state: "ok", token: "t" };
+		const dictationEnv = {
+			mint: async () => tok, mintFresh: async () => tok, refresh: () => {},
+			getUserMedia: async () => ({ getTracks: () => [{ stop: () => {} }] }),
+			audioContext: () => ({ state: "suspended", resume: async () => {}, suspend: async () => {}, createMediaStreamSource: () => ({ connect: () => {}, disconnect: () => {} }) }),
+			workletNode: async () => ({ port: { onmessage: null }, connect: () => {}, disconnect: () => {} }),
+			openSocket: () => { const k = { onopen: null, onmessage: null, onclose: null, send: () => {}, close() { k.onclose?.({ code: 1000 }); } } as (typeof sockets)[number] & { send(): void; close(): void }; sockets.push(k); return k; },
+		};
+		const tick = () => new Promise((res) => setTimeout(res, 15));
+		const { host, calls } = await show({ dictationEnv, card: { tool: "brief", paged: true, fields: [], brief: { headline: "FYI" } } });
+		await type(host.querySelector("textarea")!, "hello");
+		await act(async () => { (host.querySelector("[data-testid=mic-button]") as HTMLElement).click(); await tick(); });
+		const sk = sockets[0]!;
+		await act(async () => { sk.onopen?.(); sk.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: true, channel: { alternatives: [{ transcript: "there" }] } }) }); await tick(); });
+		await act(async () => { (host.querySelector("[data-testid=mic-button]") as HTMLElement).click(); await tick(); });
+		await act(async () => { sk.onclose?.({ code: 1000 }); await tick(); });
+		await press(host, /^OK$/);
+		assert.equal((calls.submit[0] as { body: { note: { text: string } } }).body.note.text, "hello there");
+	});
+
+	it("the server moving the page cursor is followed, and the same value leaves the local page alone (TH-11.21)", async () => {
+		const { host, rerender } = await show();
+		await type(host.querySelector("input[type=text]")!, "Ada");
+		await press(host, /^Next$/);
+		await rerender(0);
+		assert.equal(host.querySelector("input[type=text]")!.getAttribute("aria-label"), "Why?");
+		await rerender(1);
+		await rerender(0);
+		assert.equal(host.querySelector("input[type=text]")!.getAttribute("aria-label"), "Name?");
+	});
+
+	it("a submit that was steered into the running turn says so, and a queued one says it is held", async () => {
+		const brief = { tool: "brief", paged: true, fields: [], brief: { headline: "FYI" } };
+		const steered = await show({ card: brief, submit: async () => ({ disposition: "steered" }) });
+		await press(steered.host, /^OK$/);
+		assert.match(steered.host.querySelector("[role=status]")?.textContent ?? "", /Sent into the running turn\./);
+		await act(async () => root!.unmount());
+		root = null;
+		qc?.clear();
+		const queued = await show({ card: brief, submit: async () => ({ disposition: "queued" }) });
+		await press(queued.host, /^OK$/);
+		assert.match(queued.host.querySelector("[role=status]")?.textContent ?? "", /Held until the other cards are answered/);
+	});
+
+	it("a card from another thread is skipped through that thread's own skip op", async () => {
+		const { host, calls } = await show({ skipForeign: true });
+		await press(host, /^Skip$/);
+		assert.deepEqual((calls.skip[0] as { path: { id: string; callId: string } }).path, { id: "t", callId: "c1" });
+	});
+
+	it("putting the questions away hands the note over, and reopening starts with an empty note (TH-11.17)", async () => {
+		const brief = { tool: "brief", paged: true, fields: [], brief: { headline: "FYI" } };
+		let handed = "";
+		const first = await show({ card: brief, onCollapse: (n) => { handed = n; } });
+		await type(first.host.querySelector("textarea")!, "later");
+		await press(first.host, /^Put the questions away$/);
+		assert.equal(handed, "later");
+		await act(async () => root!.unmount());
+		root = null;
+		qc?.clear();
+		const again = await show({ card: brief });
+		await press(again.host, /^OK$/);
+		assert.equal((again.calls.submit[0] as { body: { note?: unknown } }).body.note, undefined);
+	});
+
+	it("the note is shared with the bar: typing shows in the shared note, an edit there shows in the field, and closing the sheet ends it (TH-14.49, .91)", async () => {
+		const { getAskNote, setAskNote } = await import("../../../src/shared/chat-bar/ask-note.ts");
+		const { host } = await show();
+		assert.equal(getAskNote("t", "c1"), "");
+		await type(host.querySelector("textarea")!, "from sheet");
+		assert.equal(getAskNote("t", "c1"), "from sheet");
+		await act(async () => setAskNote("t", "c1", "from bar"));
+		assert.equal((host.querySelector("textarea") as HTMLTextAreaElement).value, "from bar");
+		await act(async () => root!.unmount());
+		root = null;
+		assert.equal(getAskNote("t", "c1"), undefined);
+	});
+
+	it("a file dropped on the page while the sheet is the target is refused with the disabled attach label, and the page can tell where the drop belongs (TH-01.29)", async () => {
+		const { askDropState, refuseAskDrop } = await import("../../../src/shared/chat-bar/ask-note.ts");
+		const { host } = await show();
+		assert.deepEqual(askDropState("t"), { inlineAnswer: false, note: true });
+		await act(async () => void (host.querySelector("button[aria-label='Reply to Name?']") as HTMLElement).click());
+		assert.deepEqual(askDropState("t"), { inlineAnswer: true, note: true });
+		assert.equal(host.querySelector("[data-testid=ask-drop-refused]"), null);
+		await act(async () => refuseAskDrop("t"));
+		assert.match(host.querySelector("[data-testid=ask-drop-refused]")?.textContent ?? "", /Attach an image \(needs the bindCardText image op\)/);
+		await act(async () => root!.unmount());
+		root = null;
+		assert.deepEqual(askDropState("t"), { inlineAnswer: false, note: false });
+	});
+
+	it("a zero-question brief shows the headline and an OK that acknowledges it (TH-14.102)", async () => {
+		const { host, calls } = await show({ card: { tool: "brief", paged: true, fields: [], brief: { headline: "Heads up: deploy done" } } });
+		assert.match(host.textContent ?? "", /Heads up: deploy done/);
+		await press(host, /^OK$/);
+		assert.equal(calls.submit.length, 1);
+	});
+
+	it("a single-confirm tool card is required: no Skip, a typed note never arms Send anyway, Submit posts the confirm (TH-14.104)", async () => {
+		const { host, calls } = await show({ onSkip: () => {}, card: { tool: "task_done", paged: true, fields: [{ id: "ship", kind: "confirm", label: "Ship X?" }] } });
+		assert.equal(button(host, /^Skip$/), undefined);
+		await type(host.querySelector("textarea")!, "not yet");
+		assert.equal((button(host, /^Submit$/) as HTMLButtonElement).disabled, true);
+		await press(host, /^Yes$/);
+		await press(host, /^Submit$/);
+		assert.equal(calls.submit.length, 1);
+		assert.deepEqual((calls.submit[0] as { body: { answers: unknown } }).body.answers, { ship: { value: true } });
+	});
+
+	it("a crawl_release single chooser without tradeoffs renders and submits the picked run (TH-14.105)", async () => {
+		const { host, calls } = await show({ card: { tool: "crawl_release", paged: true, fields: [{ id: "run", kind: "single", label: "Which run?", allowOther: false, options: [{ value: "r1", label: "Run one" }, { value: "r2", label: "Run two" }] }] } });
+		await press(host, /^Run two$/);
+		await press(host, /^Submit$/);
+		assert.deepEqual((calls.submit[0] as { body: { answers: unknown } }).body.answers, { run: { value: "r2" } });
+	});
+});

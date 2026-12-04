@@ -1,7 +1,7 @@
 "use client";
 // Thread's hooks: what /threads calls to get its adapter and the composer's ports.
 import { useQueryClient } from "@tanstack/react-query";
-import type { ThreadCost, ThreadGit } from "@wolfpack/protocol";
+import type { ModelRow, ThreadCost, ThreadGit } from "@wolfpack/protocol";
 import { useEffect, useMemo, useRef } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
@@ -9,7 +9,7 @@ import type { WorkRecordResponse } from "@wolfpack/client";
 import type { ThreadApi } from "./api";
 import { createBrowserEnv } from "./model/dictation";
 import { createWarmMinter } from "./model/warm-minter";
-import { COST_SETTLE_MS, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
+import { COST_SETTLE_MS, featureThreadQuery, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
 import type { ComposerDeps } from "./views/ThreadPage";
 
 /** The adapter for the thread source the hub pref names; null until the pref is read. */
@@ -40,6 +40,11 @@ export function useCardNote(threadId: string, cardId: string): MutationShape<Bod
 /** Submits the card once; also refreshes the thread detail: `run({answers?, note?, stepsKey?})`. */
 export function useSubmitCard(threadId: string, cardId: string): MutationShape<Body<"submit">, unknown> {
 	return useServiceMutation(mutations.submit(useRuntime().client.api, threadId, cardId));
+}
+
+/** Skips the card through its own thread (a card raised by another thread): `run()`. */
+export function useSkipCard(threadId: string, cardId: string): MutationShape<void, unknown> {
+	return useServiceMutation(mutations.skip(useRuntime().client.api, threadId, cardId));
 }
 
 /** Holds typed text or images as one question's free-text answer: `run({qid, body})`. */
@@ -79,12 +84,25 @@ export function useThreadTurnEnd(threadId: string, working: boolean): void {
 	}, [threadId]);
 }
 
+/** The hub's model catalog rows; undefined until read (or when the hub cannot answer: the picker then shows bare tiers). */
+export function useModelCatalog(): ModelRow[] | undefined {
+	return useServiceQuery(queries.models(useRuntime().client.api)).data;
+}
+
+/** Just the draft store (no dictation), for views that hand text to a thread's draft. */
+export function useDraftPort(): ComposerDeps["draftPort"] {
+	const rt = useRuntime();
+	return useMemo(() => draftPortFor(rt.client.prefs), [rt]);
+}
+
 /** The composer's ports: the draft store, the settings write and the dictation environment. */
 export function useComposerDeps(): ComposerDeps {
 	const rt = useRuntime();
+	const models = useModelCatalog();
 	return useMemo<ComposerDeps>(() => {
 		const write = settingsWriterFor(rt.client.api);
 		return {
+			...(models ? { models } : {}),
 			draftPort: draftPortFor(rt.client.prefs),
 			updateSettings: (id, patch) => write(id, patch),
 			dictationEnv: createBrowserEnv((() => {
@@ -93,7 +111,15 @@ export function useComposerDeps(): ComposerDeps {
 				return { mint: warm.mint, mintFresh: () => createWarmMinter(mintToken).mint(), refresh: warm.refresh };
 			})()),
 		};
-	}, [rt]);
+	}, [rt, models]);
+}
+
+/** A feature's title and its thread, for a thread-to-thread message card. Both undefined until read or when unknown. */
+export function useFeatureThread(featureId: string | null): { title: string | undefined; thread: { id: string; wolf: string } | null | undefined } {
+	const api = useRuntime().client.api;
+	const record = useServiceQuery(featureId ? workRecordQuery(api, featureId) : null);
+	const thread = useServiceQuery(featureId ? featureThreadQuery(api, featureId) : null);
+	return { title: record.data?.title, thread: thread.data };
 }
 
 /** The bound item's record and its feature's (a task's feature is its parent). Re-read when `refreshKey` changes (a turn ended) and when a read goes stale (15 s); the hub has no work-changed event. */
@@ -111,3 +137,5 @@ export function useFeatureRecords(boundId: string | undefined, refreshKey: unkno
 	}, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 	return { bound: bound.data, feature: bound.data?.kind === "feature" ? bound.data : feature.data, loading: bound.isLoading || feature.isLoading };
 }
+/** One settings controller per thread, shared by the page and the bar (TH-15.3). */
+export { sharedThreadSettings } from "./model/thread-settings";

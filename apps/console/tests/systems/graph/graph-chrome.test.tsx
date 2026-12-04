@@ -12,21 +12,31 @@ import { GraphChrome } from "../../../src/systems/graph/views/GraphChrome.tsx";
 import { firstTokenHex, toHex, tokenHex } from "../../../src/systems/graph/views/token-hex.ts";
 import { DEFAULT_RENDER_SETTINGS } from "../../../src/systems/graph/model/render-settings.ts";
 
-const props = { settings: DEFAULT_RENDER_SETTINGS, changeSettings: () => {}, query: "", onQuery: () => {}, onHome: () => {}, noMatch: false };
+const props = { settings: DEFAULT_RENDER_SETTINGS, changeSettings: () => {}, query: "", onQuery: () => {}, onHome: () => {}, nodes: [], onPick: () => {} };
 const html = (over: Partial<Parameters<typeof GraphChrome>[0]>) => renderToStaticMarkup(<GraphChrome {...props} isEmpty={false} {...over} />);
 
 describe("graph chrome row", () => {
 	it("an empty graph shows the gear and no search", () => {
 		const out = html({ isEmpty: true });
 		assert.ok(out.includes('aria-label="Graph settings"'));
-		assert.ok(!out.includes('type="search"'));
+		assert.ok(!out.includes('aria-label="Search nodes"'));
 	});
 
-	it("a populated graph shows search and the gear, and the no-match line only when nothing matches", () => {
+	it("a populated graph shows search and the gear", () => {
 		const out = html({});
-		assert.ok(out.includes('type="search"') && out.includes('aria-label="Graph settings"'));
-		assert.ok(!out.includes("No matching nodes."));
-		assert.ok(html({ query: "zzz", noMatch: true }).includes("No matching nodes."));
+		assert.ok(out.includes('aria-label="Search nodes"') && out.includes('aria-label="Graph settings"'));
+	});
+
+	it("shows what the graph.toolbar slot contributes (the Activity toggle) after Private view and before the gear (GR-09.1)", () => {
+		const out = html({ toolbar: <button aria-label="Activity" /> });
+		const at = (l: string) => out.indexOf(`aria-label="${l}"`);
+		assert.ok(at("Private view") < at("Activity") && at("Activity") < at("Graph settings"));
+	});
+
+	it("has a Private view button that reports whether private view is on", () => {
+		assert.match(html({}), /aria-label="Private view"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*aria-label="Private view"/);
+		const on = html({ settings: { ...DEFAULT_RENDER_SETTINGS, privateView: true } });
+		assert.match(on, /aria-label="Private view"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*aria-label="Private view"/);
 	});
 
 	it("uses theme token classes, never literal colours", () => {

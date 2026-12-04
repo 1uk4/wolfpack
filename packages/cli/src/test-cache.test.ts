@@ -208,16 +208,18 @@ describe("test cache store", () => {
     const c = open();
     expect(c.lookup("k1")).toBeUndefined();
     expect(c.store("k1", { status: "pass", files: ["packages/cli/src/x.test.ts"], args: ["run"] })).toBe(true);
-    expect(c.lookup("k1")).toEqual({ at: T0 });
+    expect(c.lookup("k1")).toEqual({ at: T0, status: "pass" });
     expect(readdirSync(store)).toEqual(["k1.json"]); // written whole (temp file + rename): no leftovers
     expect(c.lookup("k2")).toBeUndefined();
   });
 
-  it("refuses to store a failure", () => {
+  it("remembers a failure with its summary, and a later pass under the same key replaces it", () => {
+    // test-change: failures are now remembered (same-failure replay); they used to be refused
     const c = open();
-    expect(c.store("k1", { status: "fail", files: ["x.test.ts"], args: ["run"] })).toBe(false);
-    expect(c.lookup("k1")).toBeUndefined();
-    expect(readdirSync(store)).toEqual([]);
+    expect(c.store("k1", { status: "fail", files: ["x.test.ts"], args: ["run"], summary: "x.test.ts > adds: expected 1 to be 2" })).toBe(true);
+    expect(c.lookup("k1")).toEqual({ at: T0, status: "fail", summary: "x.test.ts > adds: expected 1 to be 2" });
+    c.store("k1", { status: "pass", files: ["x.test.ts"], args: ["run"] });
+    expect(c.lookup("k1")).toEqual({ at: T0, status: "pass" });
   });
 
   it("never stores a run that includes a test that reads the home config", () => {

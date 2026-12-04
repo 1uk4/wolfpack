@@ -1,0 +1,74 @@
+"use client";
+// A bottom sheet on a phone and a right-hand panel from md up. Esc and scrim go through dismiss.ts; focus moves in on open and back on close.
+import { X } from "lucide-react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { cn } from "./cn";
+import { backdropDismiss, pushEscLayer } from "./dismiss";
+import { hitArea } from "./hit-area";
+import { useIsWide } from "./use-media";
+import { zClass } from "./z-layers";
+
+export interface SheetProps {
+	open: boolean;
+	onClose: () => void;
+	title: string;
+	children: ReactNode;
+	footer?: ReactNode;
+}
+
+export function Sheet({ open, onClose, title, children, footer }: SheetProps): ReactNode {
+	const wide = useIsWide();
+	const titleId = useId();
+	const panel = useRef<HTMLDivElement | null>(null);
+	const latest = useRef(onClose);
+	latest.current = onClose;
+	const scrim = useRef<ReturnType<typeof backdropDismiss> | null>(null);
+	scrim.current ??= backdropDismiss(() => latest.current());
+
+	useEffect(() => {
+		if (!open) return;
+		const opener = document.activeElement as HTMLElement | null;
+		panel.current?.focus();
+		const pop = pushEscLayer(() => latest.current());
+		return () => {
+			pop();
+			opener?.focus?.();
+		};
+	}, [open]);
+
+	if (!open || typeof document === "undefined") return null;
+	const layout = wide ? "side" : "bottom";
+	return createPortal(
+		<div
+			data-sheet-scrim=""
+			aria-hidden={undefined}
+			{...scrim.current}
+			className={cn("fixed inset-0 bg-black/40", zClass.sheet, wide ? "flex justify-end" : "flex items-end")}
+		>
+			<div
+				ref={panel}
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby={titleId}
+				tabIndex={-1}
+				data-layout={layout}
+				style={wide ? undefined : { paddingBottom: "max(1rem, var(--safe-bottom))" }}
+				className={cn(
+					"flex flex-col overflow-hidden border-border bg-popover text-foreground outline-none",
+					wide ? "h-full w-96 max-w-full border-l" : "max-h-[calc(var(--dvh)*0.85)] w-full rounded-t-lg border-t",
+				)}
+			>
+				<div className="flex shrink-0 items-center justify-between gap-2 p-4 pb-3">
+					<h2 id={titleId} className="text-base font-medium">{title}</h2>
+					<button type="button" aria-label="Close" onClick={onClose} className={cn("inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-accent", hitArea)}>
+						<X aria-hidden="true" className="size-5" />
+					</button>
+				</div>
+				<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">{children}</div>
+				{footer ? <div className="flex w-full shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-popover px-4 py-3">{footer}</div> : null}
+			</div>
+		</div>,
+		document.body,
+	);
+}

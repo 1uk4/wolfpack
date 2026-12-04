@@ -28,6 +28,15 @@ export interface Runtime {
 
 const hubDown = (status: number) => status === 502 || status === 503 || status === 504;
 
+/** The hub itself answered a relayed request: it says a machine is offline or slow (503/504 with `details.presence` or a machine_* code). The hub is up. */
+async function hubRelayedMachineError(res: Response): Promise<boolean> {
+	if (res.status !== 503 && res.status !== 504) return false;
+	try {
+		const b = (await res.clone().json()) as { code?: unknown; details?: { presence?: unknown } } | null;
+		return typeof b?.details?.presence === "string" || b?.code === "machine_offline" || b?.code === "machine_timeout";
+	} catch { return false; }
+}
+
 export async function createRuntime(systems: readonly SystemManifest[], config: RuntimeConfig): Promise<Runtime> {
 	const mode = await detectMode(modeSettings(config));
 	const connection = createConnectionStore(config.unreachableAfterMs !== undefined ? { unreachableAfterMs: config.unreachableAfterMs } : {});
@@ -36,7 +45,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 	const reporting: typeof fetch = async (input, init) => {
 		try {
 			const res = await fetch(input, init);
-			connection.report(hubDown(res.status) ? "fail" : "ok");
+			connection.report(hubDown(res.status) && !(await hubRelayedMachineError(res)) ? "fail" : "ok");
 			return res;
 		} catch (e) {
 			if (!(e instanceof DOMException && e.name === "AbortError")) connection.report("fail");

@@ -1,0 +1,66 @@
+// The composer's per-thread controls: model tier and Auto-ship. A change shows at once and is written through `update`;
+// if the wolf refuses, only the field that change touched goes back, and only if nothing newer has set it since.
+import type { ThreadSettingsPatch } from "@wolfpack/protocol";
+
+export interface SettingsValues {
+	tier: "main" | "smart" | "fast";
+	autoShip: boolean;
+}
+export interface SettingsState extends SettingsValues {
+	error: string | null;
+}
+type Field = keyof SettingsValues;
+
+export interface ThreadSettings {
+	get(): SettingsState;
+	subscribe(fn: () => void): () => void;
+	/** Applies `patch` now, then writes it. Resolves when the write settled (it never rejects). */
+	change(patch: Partial<SettingsValues>): Promise<void>;
+	/** The server's settings arrived (the thread snapshot): fields with a write in flight keep their shown value. */
+	adopt(server: SettingsValues): void;
+}
+
+export function createThreadSettings(initial: SettingsValues, update: (patch: ThreadSettingsPatch) => Promise<unknown>): ThreadSettings {
+	let state: SettingsState = { ...initial, error: null };
+	const listeners = new Set<() => void>();
+	/** How many writes are in flight per field, and which write set it last. */
+	const inflight: Record<Field, number> = { tier: 0, autoShip: 0 };
+	const lastWrite: Record<Field, number> = { tier: 0, autoShip: 0 };
+	let seq = 0;
+	const set = (next: SettingsState) => {
+		state = next;
+		for (const fn of [...listeners]) fn();
+	};
+	return {
+		get: () => state,
+		subscribe(fn) {
+			listeners.add(fn);
+			return () => void listeners.delete(fn);
+		},
+		async change(patch) {
+			const id = ++seq;
+			const fields = Object.keys(patch) as Field[];
+			const before: Partial<SettingsValues> = {};
+			for (const f of fields) {
+				(before as Record<Field, unknown>)[f] = state[f];
+				inflight[f]++;
+				lastWrite[f] = id;
+			}
+			set({ ...state, ...patch, error: null });
+			try {
+				await update(patch);
+			} catch (e) {
+				const back: Partial<SettingsValues> = {};
+				for (const f of fields) if (lastWrite[f] === id) (back as Record<Field, unknown>)[f] = before[f];
+				set({ ...state, ...back, error: e instanceof Error && e.message ? e.message : "Could not save the setting" });
+			} finally {
+				for (const f of fields) inflight[f]--;
+			}
+		},
+		adopt(server) {
+			const next = { ...state };
+			for (const f of ["tier", "autoShip"] as Field[]) if (inflight[f] === 0) (next as Record<Field, unknown>)[f] = server[f];
+			set(next);
+		},
+	};
+}

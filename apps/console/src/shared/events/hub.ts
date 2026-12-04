@@ -40,7 +40,9 @@ export const NOT_YET_EMITTED: ReadonlySet<string> = new Set([
 export const DEFAULT_TOPIC_TYPES: TopicTypes = {
 	"pack.activity": [],
 	"pack.machines": ["machine.*", "presence.changed", "pack.revision"],
+	"graph.changed": ["graph.changed"],
 	"updates.status": ["update.*", "presence.changed"],
+	"thread.events": ["thread.*"],
 	"work.items": ["work.*", "request.*"],
 	// Shell level (the needs-you bell): not a system's topic, so the runtime always allows it (shared/app/runtime.ts).
 	// The hub emits needs-you.changed alongside every request.created/decided, so request.* is not asked for here.

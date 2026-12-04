@@ -19,6 +19,8 @@ export interface LegacyCall {
   path: string;
   query?: Record<string, unknown>;
   body?: unknown;
+  /** A raw (non-JSON) request body with its own headers (an attachment upload); sent as is, instead of `body`. */
+  raw?: { body: BodyInit; headers: Record<string, string> };
   /** Adapt the legacy JSON answer to the v1 response shape (before the generic list fix and validation). */
   response?: (data: unknown, args: LegacyArgs) => unknown;
   /** Statuses besides 2xx whose body is the answer, not an error (a machine command: 409 not sent, 504 no answer). */
@@ -192,17 +194,14 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/work/requests/:rid/approve": "direct",
   "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),
   // threads
-  "GET /v1/threads": (a) => {
-    const wolf = a.query?.wolf;
-    if (typeof wolf !== "string") return unavailable("F13", "listing every wolf's threads needs the hub to relay to all machines (F15)");
-    return { call: { method: "GET", path: "/v1/threads", query: { wolf }, response: (d) => page(pick(d, "threads")) } };
-  },
+  // Native since F15: no `wolf` lists every wolf's threads (the hub relays to each online machine). The answer is `{threads, unavailable?}`; the wolves it could not ask are not part of the v1 page.
+  "GET /v1/threads": (a) => ({ call: { method: "GET", path: "/v1/threads", ...(typeof a.query?.wolf === "string" ? { query: { wolf: a.query.wolf } } : {}), response: (d) => page(pick(d, "threads")) } }),
   "POST /v1/threads": (a) => {
     const { wolf, ...rest } = rec(a.body);
     return { call: { method: "POST", path: "/v1/threads", query: { wolf: String(wolf) }, body: rest } };
   },
-  // The legacy detail carries the transcript: ask for one message and keep the summary.
-  "GET /v1/threads/:id": (a) => ({ call: { method: "GET", path: fill("/v1/threads/:id", a.path), query: { limit: 1 }, response: summary } }),
+  // The detail is the thread with its transcript (ThreadDetailSchema); `limit` is the hub's own query.
+  "GET /v1/threads/:id": same("GET", "/v1/threads/:id", { query: true }),
   // Native since F13 task 4 (ADR 0036): settings, close and reopen in one PATCH; the answer is the thread summary.
   "PATCH /v1/threads/:id": same("PATCH", "/v1/threads/:id", { response: summary }),
   "DELETE /v1/threads/:id": "direct",
@@ -218,6 +217,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/threads/:id/cards/:callId/skip": same("POST", "/v1/threads/:id/cards/:callId/skip", { body: false, response: ok }),
   "GET /v1/threads/:id/stream": "direct",
   "GET /v1/threads/:id/children": same("GET", "/v1/threads/:id/children", { response: (d) => page(pick(d, "threads")) }),
+  "GET /v1/threads/:id/context": "direct",
   // attachments (legacy uploads raw bytes per thread; no hub-level route)
   "POST /v1/attachments": unavailable("F15"),
   "GET /v1/attachments/:id": unavailable("F15"),
@@ -230,6 +230,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/models": "direct",
   "GET /v1/needs-you": "direct",
   "PUT /v1/presence/consoles/:id": "direct",
+  // graph (F17b): the hub serves it natively
+  "GET /v1/graph": "direct",
   // kb
   "GET /v1/kb/entries/:id": "direct",
   "GET /v1/kb/graph": same("GET", "/v1/kb/graph", { query: true }),
@@ -312,6 +314,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PATCH /v1/settings": unavailable("F12", "F5 built no settings write: pack-wide settings are pack.yaml (PATCH /v1/pack); hub settings stay read-only until the F12 settings view"),
   "GET /v1/prefs/:key": "direct",
   "PUT /v1/prefs/:key": "direct",
+  "POST /v1/stt/token": "direct",
   "GET /v1/updates": "direct",
   "GET /v1/updates/notes": "direct",
 };
@@ -342,7 +345,7 @@ export function normaliseError(status: number, data: unknown, requestId: string 
   const legacyCode = typeof o.code === "string" ? o.code : "";
   const renamed = V1_COMPAT.find((c) => c.old === legacyCode)?.now;
   const byStatus: Record<number, string> = { 400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 409: "conflict", 412: "precondition_failed", 426: "version_mismatch", 429: "rate_limited", 503: "machine_offline", 504: "machine_timeout" };
-  const known = ["invalid_request", "forbidden", "gate_required", "not_found", "assignee_busy", "conflict", "busy", "thread_closed", "not_ready", "rate_limited", "machine_offline", "machine_timeout", "version_mismatch"];
+  const known = ["invalid_request", "forbidden", "gate_required", "not_found", "assignee_busy", "conflict", "busy", "thread_closed", "not_ready", "rate_limited", "machine_offline", "machine_timeout", "version_mismatch", "not_configured"];
   const code = renamed ?? (known.includes(legacyCode) ? legacyCode : byStatus[status] ?? "server_error");
   const message = typeof o.message === "string" ? o.message : `HTTP ${status}`;
   return { code, message, ...(o.details && typeof o.details === "object" ? { details: o.details as Record<string, unknown> } : {}), ...(requestId ? { requestId } : {}), ...(Object.keys(headers).length ? { headers } : {}) };

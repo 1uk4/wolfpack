@@ -11,8 +11,8 @@ import type {
   ListPromptsResponseSchema, MachineKeyAckBodySchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PageOf, PairRequestSchema,
   PairResponseSchema, SinglePatchWorkOpSchema, RecordAppendBodySchema, RecordAppendResponseSchema, BatchPatchResponseSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
   RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
-  ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
-  ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
+  AnyThreadSummarySchema, ThreadContextSchema, ThreadDetailSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
+  PackGraph, ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
   MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
@@ -108,9 +108,9 @@ export const ops = {
     rejectRequest: op<{ path: { rid: string }; body: RejectRequestBody }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/requests/:rid/reject"),
   },
   threads: {
-    list: op<{ query?: PQ & { wolf?: string } } | void, Page<I<typeof ThreadSummarySchema>>>("GET", "/v1/threads"),
+    list: op<{ query?: PQ & { wolf?: string } } | void, Page<I<typeof AnyThreadSummarySchema>>>("GET", "/v1/threads"),
     create: op<{ body: I<typeof CreateThreadBodyVariantsSchema> & { wolf: string } }, I<typeof ThreadSummarySchema>>("POST", "/v1/threads"),
-    get: op<{ path: Id }, I<typeof ThreadSummarySchema>>("GET", "/v1/threads/:id"),
+    get: op<{ path: Id; query?: { limit?: number; before?: string } }, I<typeof ThreadDetailSchema>>("GET", "/v1/threads/:id"),
     update: op<{ path: Id; body: I<typeof ThreadSettingsPatchSchema> & { closed?: boolean } }, I<typeof ThreadSummarySchema>>("PATCH", "/v1/threads/:id"),
     delete: op<{ path: Id }, I<typeof RemoveThreadResponseSchema>>("DELETE", "/v1/threads/:id"),
     getFocus: op<{ path: Id }, Focus>("GET", "/v1/threads/:id/focus"),
@@ -123,6 +123,7 @@ export const ops = {
     skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/skip"),
     stream: sse<{ path: Id }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
     children: op<{ path: Id; query?: PQ }, Page<I<typeof ThreadSummarySchema>>>("GET", "/v1/threads/:id/children"),
+    context: op<{ path: Id }, I<typeof ThreadContextSchema>>("GET", "/v1/threads/:id/context"),
   },
   pack: {
     get: op<void, PackDoc>("GET", "/v1/pack"),
@@ -142,6 +143,9 @@ export const ops = {
   presence: {
     get: op<void, I<typeof PresenceResponseSchema>>("GET", "/v1/presence"),
     setConsole: op<{ path: Id; body?: ConsolePresenceBody }, Ok>("PUT", "/v1/presence/consoles/:id"),
+  },
+  graph: {
+    get: op<{ query?: { workspace?: string } } | void, PackGraph>("GET", "/v1/graph"),
   },
   kb: {
     getEntry: op<{ path: Id }, I<typeof KbEntryDetailSchema>>("GET", "/v1/kb/entries/:id"),
@@ -192,6 +196,9 @@ export const ops = {
   prefs: {
     get: op<{ path: { key: string } }, I<typeof PrefResponseSchema>>("GET", "/v1/prefs/:key"),
     put: op<{ path: { key: string }; body: I<typeof PrefBodySchema> }, I<typeof PrefResponseSchema>>("PUT", "/v1/prefs/:key"),
+  },
+  stt: {
+    token: op<void, { token: string }>("POST", "/v1/stt/token"),
   },
   updates: {
     get: op<void, I<typeof UpdatesViewSchema>>("GET", "/v1/updates"),

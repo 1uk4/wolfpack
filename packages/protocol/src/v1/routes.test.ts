@@ -29,10 +29,12 @@ const EXPECTED = [
   "GET /v1/threads", "POST /v1/threads", "GET /v1/threads/:id", "PATCH /v1/threads/:id", "DELETE /v1/threads/:id",
   "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "DELETE /v1/threads/:id/focus", "POST /v1/threads/:id/compact",
   "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer",
-  "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children",
+  "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context",
   "POST /v1/attachments", "GET /v1/attachments/:id",
   // Presence
   "GET /v1/presence", "PUT /v1/presence/consoles/:id", "GET /v1/pack/health", "GET /v1/models", "GET /v1/needs-you",
+  // Graph
+  "GET /v1/graph",
   // KB
   "GET /v1/kb/entries/:id", "GET /v1/kb/graph", "GET /v1/kb/commits", "POST /v1/kb/match", "POST /v1/kb/search", "GET /v1/kb/activity",
   "GET /v1/kb/domains", "GET /v1/kb/domains/:d", "POST /v1/kb/admin/rebuild",
@@ -45,7 +47,7 @@ const EXPECTED = [
   "GET /v1/usage", "GET /v1/usage/stats", "POST /v1/usage", "GET /v1/events",
   "GET /v1/settings", "PATCH /v1/settings", "GET /v1/prefs/:key", "PUT /v1/prefs/:key", "GET /v1/updates", "GET /v1/updates/notes",
   // Identity
-  "POST /v1/pair", "GET /v1/tokens", "DELETE /v1/tokens/:id", "POST /v1/tokens/pairing-codes",
+  "POST /v1/pair", "POST /v1/stt/token", "GET /v1/tokens", "DELETE /v1/tokens/:id", "POST /v1/tokens/pairing-codes",
 ];
 
 /** True when no unknown key can pass: every object reachable at the top (through unions and intersections) is strict. */

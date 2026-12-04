@@ -89,11 +89,11 @@ export function createMockV1Client(): MockV1Client {
         threads.push(t);
         return t as never;
       },
-      list: async (args) => paged(threads.filter((t) => t.wolf === args?.query?.wolf) as never[], args?.query),
+      list: async (args) => paged(threads.filter((t) => !args?.query?.wolf || t.wolf === args.query.wolf) as never[], args?.query),
       get: async ({ path }) => {
         const t = threads.find((x) => x.id === path.id);
         if (!t) throw fail("not_found", "no such thread");
-        return t as never;
+        return { ...t, messages: [], busy: false, lastEventId: 0 } as never;
       },
     },
     events: {

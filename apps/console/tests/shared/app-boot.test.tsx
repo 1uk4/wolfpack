@@ -45,6 +45,24 @@ describe("static shell boot", () => {
 		}
 	});
 
+	it("does not call the hub down when it relays a wolf's host being offline (503 with the machine's presence), but does for a bare 503", async () => {
+		const realFetch = globalThis.fetch;
+		let res: () => Response = () => new Response("{}", { status: 404 });
+		globalThis.fetch = (async () => res()) as typeof fetch;
+		try {
+			const rt = await createRuntime([], { desktopBundle: false });
+			res = () => new Response(JSON.stringify({ code: "engine_error", message: "wolf scout is offline: host box-1 is offline", retryable: true, details: { presence: "offline", host: "box-1" } }), { status: 503, headers: { "content-type": "application/json" } });
+			await rt.client.api.health.get().catch(() => undefined);
+			assert.equal(rt.connection.get().status, "connected");
+			res = () => new Response("Service Unavailable", { status: 503 });
+			await rt.client.api.health.get().catch(() => undefined);
+			assert.equal(rt.connection.get().status, "reconnecting");
+			rt.dispose();
+		} finally {
+			globalThis.fetch = realFetch;
+		}
+	});
+
 	it("shows the error and a Retry button when the runtime cannot start, and boots on retry", async () => {
 		let calls = 0;
 		const create = (async () => {

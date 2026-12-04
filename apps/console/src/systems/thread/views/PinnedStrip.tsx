@@ -48,26 +48,32 @@ function Detail({ pin }: { pin: Pin }): ReactNode {
 export function PinnedStrip({ pins, taskId, onDismiss }: { pins: readonly Pin[]; taskId?: string | undefined; onDismiss?: ((id: string) => void) | undefined }): ReactNode {
 	const [expanded, setExpanded] = useState<string | null>(null);
 	if (pins.length === 0 && !taskId) return null;
-	const chip = (id: string, icon: ReactNode, label: string, detail: ReactNode) => (
-		<li key={id} data-testid="pin-chip" className="rounded-md border border-border bg-card text-sm">
-			<div className="flex items-center">
-				<button type="button" aria-expanded={detail ? expanded === id : undefined} onClick={() => setExpanded(expanded === id ? null : id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left">
+	const details = new Map<string, ReactNode>();
+	const chip = (id: string, icon: ReactNode, label: string, detail: ReactNode) => {
+		if (detail) details.set(id, detail);
+		return (
+			<li key={id} data-testid="pin-chip" className="flex max-w-[70%] shrink-0 items-center rounded-md border border-border bg-card text-sm">
+				<button type="button" aria-expanded={detail ? expanded === id : undefined} onClick={() => setExpanded(expanded === id ? null : id)} className="flex min-h-11 min-w-0 items-center gap-1.5 pl-2.5 pr-1 text-left">
 					{icon}
-					<span className="min-w-0 flex-1 truncate">{label}</span>
+					<span className="min-w-0 max-w-40 truncate">{label}</span>
 				</button>
-				{onDismiss && (
-					<button type="button" aria-label={`Hide ${label}`} onClick={() => { if (expanded === id) setExpanded(null); onDismiss(id); }} className={cn("inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-accent", hitArea)}>
-						<X aria-hidden="true" className="size-4" />
+				{onDismiss ? (
+					<button type="button" aria-label={`Hide ${label}`} onClick={() => { if (expanded === id) setExpanded(null); onDismiss(id); }} className={cn("mr-1.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent before:-inset-2.5", hitArea)}>
+						<X aria-hidden="true" className="size-3.5" />
 					</button>
-				)}
-			</div>
-			{detail && expanded === id && <div className="border-t border-border px-3 py-2">{detail}</div>}
-		</li>
-	);
+				) : <span className="w-1.5" />}
+			</li>
+		);
+	};
+	const items = [
+		...(taskId ? [chip(TASK_PIN_ID, <PinIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />, taskId, null)] : []),
+		...pins.map((p) => { const s = summary(p); return chip(p.objectId, s.icon, s.label, <Detail pin={p} />); }),
+	];
+	const open = expanded ? details.get(expanded) : null;
 	return (
-		<ul data-testid="pinned-strip" aria-label="Pinned" className="mx-auto flex max-h-[calc(var(--dvh)*0.4)] w-full max-w-3xl flex-col gap-1 overflow-y-auto px-3 py-2">
-			{taskId && chip(TASK_PIN_ID, <PinIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />, taskId, null)}
-			{pins.map((p) => { const s = summary(p); return chip(p.objectId, s.icon, s.label, <Detail pin={p} />); })}
-		</ul>
+		<div className="mx-auto w-full max-w-3xl px-3 py-1">
+			<ul data-testid="pinned-strip" aria-label="Pinned" className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{items}</ul>
+			{open && <div className="mt-1 max-h-[calc(var(--dvh)*0.3)] overflow-y-auto rounded-md border border-border bg-card px-3 py-2">{open}</div>}
+		</div>
 	);
 }

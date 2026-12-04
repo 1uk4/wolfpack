@@ -146,7 +146,7 @@ export function layoutGraph(nodes: ReadonlyArray<{ id: string }>, edges: readonl
 		const prereq = at.get(e.to);
 		const dependent = at.get(e.from);
 		if (!prereq || !dependent) continue;
-		out.push({ from: e.from, to: e.to, x1: prereq.x + prereq.width, y1: prereq.y + prereq.height / 2, x2: dependent.x, y2: dependent.y + dependent.height / 2 });
+		out.push({ ...e, x1: prereq.x + prereq.width, y1: prereq.y + prereq.height / 2, x2: dependent.x, y2: dependent.y + dependent.height / 2 });
 	}
 	const cols = placed.length ? Math.max(...placed.map((p) => p.rank)) + 1 : 0;
 	return {

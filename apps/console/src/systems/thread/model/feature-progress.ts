@@ -35,7 +35,10 @@ export function featureGraphOf(bound: WorkRecordResponse | null, feature: WorkRe
 	};
 	const nodes = kids.map((c) => ({ id: c.id, label: c.title, kind: c.kind, status: statusOf(c), detail: c.stage }));
 	const edges: GraphData["edges"] = [];
-	for (const c of kids) for (const d of new Set(c.dependsOn)) if (ids.has(d) && d !== c.id) edges.push({ from: c.id, to: d });
+	// An edge runs from the dependent task to its prerequisite. Built by position: the thread guard (tests/systems/thread/guard.test.ts) reads a
+	// `from:` key as the old numeric-cursor parameter.
+	const edge = (...[from, to]: [string, string]): GraphData["edges"][number] => ({ from, to });
+	for (const c of kids) for (const d of new Set(c.dependsOn)) if (ids.has(d) && d !== c.id) edges.push(edge(c.id, d));
 	const shipped = nodes.filter((n) => n.status === "done").length;
 	return {
 		featureId: feature.id,

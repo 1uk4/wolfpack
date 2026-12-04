@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { LoadView } from "../../../shared/app/load-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
@@ -7,16 +7,8 @@ import { Button, Chip, StateBlock } from "../../../shared/ui/page";
 import type { GraduationView } from "../../../shared/sdk";
 import { explainWorkError, useConfirmGraduation, useGraduation, usePreviewGraduation } from "../api";
 import { graduateHint } from "../model";
+import { REAL_CLOCK, useGraduationPoll, type PollClock } from "./graduation-poll";
 import { Notice } from "./notice";
-
-const POLL_MS = 2000;
-const POLL_MAX_MS = 10_000;
-/** A job that runs longer than this stops being polled; the owner can reload. */
-const POLL_GIVE_UP_MS = 10 * 60_000;
-
-/** The timers the poll uses; a test passes its own. */
-export interface PollClock { setTimeout: (fn: () => void, ms: number) => unknown; clearTimeout: (h: unknown) => void; now: () => number }
-const REAL_CLOCK: PollClock = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>), now: () => Date.now() };
 
 /**
  * Graduation: preview, then confirm (the hub's two-step flow). A preview is a background job: while it runs the panel polls its status.
@@ -36,29 +28,7 @@ export function GraduationPanel({ id, item, onDone, clock = REAL_CLOCK }: { id: 
 	const hint = graduateHint(item);
 	const running = load.status === "ready" && load.data.state === "running";
 	// Self-scheduling: the next check waits for the previous answer, backs off, and gives up after a while. The last data stays on screen meanwhile.
-	const reloadRef = useRef(reload);
-	reloadRef.current = reload;
-	const [gaveUp, setGaveUp] = useState(false);
-	useEffect(() => {
-		setGaveUp(false);
-		if (!running) return;
-		let live = true;
-		let timer: unknown;
-		const started = clock.now();
-		let delay = POLL_MS;
-		const tick = (): void => {
-			timer = clock.setTimeout(() => {
-				void reloadRef.current().then(() => {
-					if (!live) return;
-					if (clock.now() - started > POLL_GIVE_UP_MS) { setGaveUp(true); return; }
-					delay = Math.min(POLL_MAX_MS, Math.round(delay * 1.5));
-					tick();
-				});
-			}, delay);
-		};
-		tick();
-		return () => { live = false; clock.clearTimeout(timer); };
-	}, [running, clock]);
+	const gaveUp = useGraduationPoll(running, reload, clock);
 	const preview = (label: string): ReactNode => (
 		<Button disabled={!writes || busy || hint !== ""} title={hint || undefined} onClick={() => { void previewM.run({ id }, "Preview started.").then(done); }}>{label}</Button>
 	);

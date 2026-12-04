@@ -71,5 +71,6 @@ export function useConfirmGraduation(): MutationShape<{ id: string; token: strin
 export function explainWorkError(e: V1ClientError): string {
 	if (e.code === "precondition_failed") return "Changed elsewhere; reloaded.";
 	if (e.code === "conflict") return e.message;
+	if (e.code === "preview_stale") return "The preview changed, review it again.";
 	return refusalText(e);
 }

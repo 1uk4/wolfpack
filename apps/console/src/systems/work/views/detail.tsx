@@ -23,7 +23,7 @@ export function WorkDetailView({ id }: { id: string }): ReactNode {
 	const reload = q.refresh;
 	return (
 		<section className="flex flex-col pb-6">
-			<div className="px-4 pt-3"><a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-neutral-500 hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a></div>
+			<div className="px-4 pt-3"><a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a></div>
 			<LoadView load={loadOf(q)} loadingText="Loading item…" onRetry={reload}>
 				{(d) => <Detail id={id} d={d} reload={reload} />}
 			</LoadView>
@@ -54,17 +54,17 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 					{retired ? <Chip>{x.graduated !== undefined ? "graduated" : "archived"}</Chip> : null}
 					{it.partOf ? <span className="inline-flex items-center gap-1">Part of <WorkIdChip id={it.partOf} href={workLinks.item(it.partOf)} load={facts} /></span> : null}
 				</div>
-				{x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-500">{x.successCriteria}</p> : null}
+				{x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{x.successCriteria}</p> : null}
 			</header>
 			<PendingApproval id={id} />
 			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} retired={retired} />
 			<Section title="Working document">
-				{d.body ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{d.body}</pre> : <p className="text-sm text-neutral-500">No working document yet.</p>}
+				{d.body ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{d.body}</pre> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
 			</Section>
 			<Section title="Record">
-				{record ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{record}</pre> : <p className="text-sm text-neutral-500">The Record is empty.</p>}
+				{record ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{record}</pre> : <p className="text-sm text-muted-foreground">The Record is empty.</p>}
 				{d.recordError ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">The Record could not be read: {d.recordError}</p> : null}
-				{d.record?.log?.length ? <ul aria-label="Log" className="mt-2 text-xs text-neutral-500">{d.record.log.map((l) => <li key={l}>{l}</li>)}</ul> : null}
+				{d.record?.log?.length ? <ul aria-label="Log" className="mt-2 text-xs text-muted-foreground">{d.record.log.map((l) => <li key={l}>{l}</li>)}</ul> : null}
 			</Section>
 			{refs.length > 0 ? (
 				<Section title="Knowledge">
@@ -146,7 +146,7 @@ function Actions({ id, d, retired }: { id: string; d: WorkDetail; retired: boole
 		<section aria-label="Actions" className="flex flex-col gap-3 px-4 pt-4">
 			<h2 className="text-sm font-medium">Actions</h2>
 			<Notice notice={notice} />
-			{!writes ? <p className="text-xs text-neutral-500">Offline: changes are off until the hub answers.</p> : noEtag && !retired ? <p className="text-xs text-neutral-500">Reload to edit.</p> : null}
+			{!writes ? <p className="text-xs text-muted-foreground">Offline: changes are off until the hub answers.</p> : noEtag && !retired ? <p className="text-xs text-muted-foreground">Reload to edit.</p> : null}
 			<div className="flex flex-wrap items-center gap-2">
 				<select aria-label="Stage" className={SELECT} value={stage} onChange={(e) => setStage(e.target.value)} disabled={off}>
 					{(STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES]).map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}

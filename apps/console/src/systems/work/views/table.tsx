@@ -12,6 +12,7 @@ import { LANE_COLOR, NOTE_H, WORK_ROW_H, groupConnectors, laneKey, lanePath, lan
 import { DEFAULT_WORK_SORT, buildWorkTable, nextWorkSort, type Chip, type TableRow, type WorkSort, type WorkSortCol } from "../model/work-table";
 import { useApprovals, useWorkList } from "../api";
 import { workLinks } from "../links";
+import { GraduateButton } from "./graduate-button";
 
 const CHIP_CLASS: Record<Chip["state"], string> = {
 	ready: "border-emerald-400/80 ring-2 ring-emerald-400/70",
@@ -103,6 +104,10 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 							<Clock aria-hidden="true" className="size-3 md:hidden" />
 							<span className="hidden md:inline">awaiting approval</span>
 						</a>
+					) : row.id && row.graduate.show && row.graduate.ready ? (
+						<span role="presentation" className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+							<GraduateButton id={row.id} testid={`work-graduate-${row.key}`} />
+						</span>
 					) : null}
 					<AssigneeCell row={row} />
 					<span className={`${COLS.status} flex min-w-0 flex-col md:flex-row md:items-center md:gap-2`}>

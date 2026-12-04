@@ -53,3 +53,50 @@ describe("Work table", () => {
 		assert.match(text(m.host), /No work in this workspace\./);
 	});
 });
+
+describe("Graduate button on a table row", () => {
+	const DONE = "work-alpha-Done001";
+	const rows = () => [row({ id: INIT, title: "Launch", kind: "initiative", stage: "plan" }), row({ id: DONE, title: "Finished feature", kind: "feature", stage: "shipped", partOf: INIT }), row({ id: "work-alpha-DoneT01", title: "Its task", kind: "task", stage: "shipped", partOf: DONE }), row({ id: FEAT, title: "Still building", kind: "feature", stage: "in_build", partOf: INIT }), row({ id: "work-alpha-OpenT01", title: "Open task", kind: "task", stage: "in_build", partOf: FEAT })];
+	function graduating() {
+		const calls = { preview: 0, confirm: [] as unknown[] };
+		const state = { graduation: { state: "none" } as Record<string, unknown>, confirmError: null as Error | null };
+		const preview = { itemId: DONE, kind: "feature", title: "Finished feature", domain: "alpha", contributions: [], summary: "One KB entry will be written.", foldedObservations: 0, warnings: [], archive: [], token: "tok-1", createdAt: "2026-12-03T10:00:00.000Z", readiness: { ready: true } };
+		const a = api(rows());
+		Object.assign(a.work, {
+			graduationStatus: async () => state.graduation,
+			previewGraduation: async () => { calls.preview++; state.graduation = { state: "preview_ready", preview }; return { jobId: "j1" }; },
+			confirmGraduation: async (x: unknown) => { calls.confirm.push(x); if (state.confirmError) throw state.confirmError; state.graduation = { state: "graduated", jobId: "j1", result: { graduated: true, entries: [], archived: [DONE], lateFolded: 0, unbound: 0, closedThreads: [] } }; return state.graduation; },
+		});
+		return { a, calls, state };
+	}
+
+	it("shows only on a ready row, starts the preview, then Review opens a popover whose Confirm sends the preview's token", async () => {
+		const g = graduating();
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: g.a });
+		await press(q(m.host, `work-toggle-${INIT}`)!);
+		assert.equal(q(m.host, `work-graduate-${FEAT}`), null, "a feature still in build has no button");
+		assert.equal(q(m.host, `work-graduate-${DONE}`)!.textContent, "Graduate");
+		await press(q(m.host, `work-graduate-${DONE}`)!);
+		assert.equal(g.calls.preview, 1);
+		assert.equal(q(m.host, `work-graduate-${DONE}`)!.textContent, "Review");
+		await press(q(m.host, `work-graduate-${DONE}`)!);
+		const pop = m.host.querySelector('[role="dialog"]')!;
+		assert.match(pop.textContent ?? "", /One KB entry will be written\./);
+		await press(pop.querySelector("button[data-confirm]") as HTMLElement);
+		assert.deepEqual(g.calls.confirm, [{ path: { id: DONE }, body: { token: "tok-1" } }]);
+		assert.equal(m.host.querySelector('[role="dialog"]'), null, "the popover closes once graduated");
+	});
+
+	it("a stale preview says the preview changed and keeps the popover open", async () => {
+		const g = graduating();
+		const { V1ClientError } = await import("@wolfpack/client");
+		g.state.confirmError = new V1ClientError("preview_stale", "stale", undefined, undefined, 409);
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: g.a });
+		await press(q(m.host, `work-toggle-${INIT}`)!);
+		await press(q(m.host, `work-graduate-${DONE}`)!);
+		await press(q(m.host, `work-graduate-${DONE}`)!);
+		await press(m.host.querySelector('[role="dialog"] button[data-confirm]') as HTMLElement);
+		assert.match(text(m.host), /The preview changed, review it again/);
+		assert.ok(m.host.querySelector('[role="dialog"]'));
+	});
+});

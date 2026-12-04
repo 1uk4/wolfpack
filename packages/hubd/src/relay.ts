@@ -1001,7 +1001,8 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
       while (next < todo.length) {
         const at = next++;
         const w = todo[at]!;
-        const r = await call(w.host, w.name, `/v1/threads${query ? `?${query}` : ""}`);
+        // workerd's proxy routes /v1/threads by ?wolf= (proxy.ts wolfForRoute) and answers 404 "unknown wolf" without it.
+        const r = await call(w.host, w.name, `/v1/threads?${query ? `${query}&` : ""}wolf=${encodeURIComponent(w.name)}`);
         if (!r.ok) {
           unavailable.push(r.code === "offline" ? { wolf: w.name, presence: "offline" } : { wolf: w.name, presence: "online", error: r.message.slice(0, 200) });
           continue;

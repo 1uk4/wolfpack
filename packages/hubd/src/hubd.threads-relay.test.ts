@@ -358,6 +358,21 @@ describe("hub thread relay", () => {
     expect(body.threads.map((t) => t.id)).toEqual(["alpha/home"]);
     expect(body.unavailable).toEqual([{ wolf: "ranger", presence: "offline" }]);
   });
+
+  it("an unfiltered list asks each wolf by ?wolf= as workerd requires, and returns both wolves' threads", async () => {
+    // workerd routes /v1/threads by ?wolf= and answers 404 "unknown wolf" without it.
+    const workerd = (m: Machine, r: Req) => {
+      const wolf = new URL(r.path, "http://x").searchParams.getAll("wolf");
+      if (wolf.length !== 1) return json(m, r, 404, { error: "unknown wolf" });
+      json(m, r, 200, { threads: [{ id: `${wolf[0]}/home`, wolf: wolf[0], kind: "home", title: "Home" }] });
+    };
+    await machine("box", ["alpha", "beta"], workerd);
+    const r = await get("/v1/threads?limit=5");
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as { threads: { id: string }[]; unavailable?: unknown };
+    expect(body.threads.map((t) => t.id).sort()).toEqual(["alpha/home", "beta/home"]);
+    expect(body.unavailable).toBeUndefined();
+  });
 });
 
 describe("hub attachment streaming", () => {

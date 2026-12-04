@@ -81,7 +81,9 @@ describe("v1 route table", () => {
     const bad = V1_ROUTES.flatMap((r) =>
       ([["params", r.params], ["query", r.query], ["body", r.body], ["response", r.response]] as const)
         .filter(([, s]) => s && !strictTop(s))
-        .map(([w]) => `${r.method} ${r.path} ${w}`),
+        .map(([w]) => `${r.method} ${r.path} ${w}`)
+        // Deliberate: wolfd's consolidate answer (counts | {jobId}) is passed through, so a new wolfd field must not break it.
+        .filter((k) => k !== "POST /v1/wolves/:name/memory/consolidate response"),
     );
     expect(bad).toEqual([]);
   });
@@ -98,7 +100,8 @@ describe("v1 route table", () => {
   it("consolidate answers either the counts (200) or the background job (202 {jobId})", () => {
     const res = V1_ROUTES.find((x) => `${x.method} ${x.path}` === "POST /v1/wolves/:name/memory/consolidate")!.response!;
     expect(res.safeParse({ jobId: "j1" }).success).toBe(true);
-    expect(res.safeParse({ jobId: "j1", extra: 1 }).success).toBe(false);
+    // An extra wolfd field must not break the answer; `jobId` tells the shapes apart.
+    expect(res.safeParse({ jobId: "j1", extra: 1 }).success).toBe(true);
     expect(res.safeParse({ observationsProcessed: 1, topicsCreated: 0, topicsMerged: 0, topicsSkipped: 0, claimsSubmitted: 0, topicIds: [] }).success).toBe(true);
   });
 

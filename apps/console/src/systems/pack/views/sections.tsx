@@ -183,6 +183,7 @@ function KeyList({ machines, machine, pick }: { machines: MachineRow[]; machine:
 
 /** Why a key cannot be sent to this machine right now, in plain words; null when it can. */
 function keyBlock(machineKey: MachineKeyList["machineKey"], sealable: boolean | null): string | null {
+	if (sealable === null) return "Checking that this browser can seal keys…";
 	if (sealable === false) return "This browser cannot seal keys, so it cannot send one. Use a current Chrome, Safari or Firefox.";
 	if (!machineKey) return "This machine has not sent its public key yet, so a key cannot be sent safely. Update or restart its workerd.";
 	if (machineKey.changed) return "This machine presented a new key that is not acknowledged. Check it is really your machine, then acknowledge it before sending a key.";
@@ -198,30 +199,47 @@ function KeyRows({ machine, data, reload }: { machine: string; data: MachineKeyL
 	const [sealable, setSealable] = useState<boolean | null>(null);
 	useEffect(() => { void supportsX25519().then(setSealable, () => setSealable(false)); }, []);
 	const block = keyBlock(data.machineKey, sealable);
+	const [failedSlot, setFailedSlot] = useState<string | null>(null);
 	const send = (name: string, publicKey: string) => {
 		const secret = field.current?.value ?? "";
 		if (field.current) field.current.value = "";
 		if (!secret) return;
 		setSlot(null);
+		setFailedSlot(null);
 		run(`Key sent to ${machine}.`, async () => {
-			const id = `c-${crypto.randomUUID()}`;
-			const sealed = await seal(publicKey, { hostId: machine, cmdId: id, slot: name, key: secret, issuedAt: Date.now() });
-			return ranCommand(api.machines.command({ path: { id: machine }, body: { kind: "key.set", args: { slot: name }, sealed, id } }));
+			try {
+				const id = `c-${crypto.randomUUID()}`;
+				const sealed = await seal(publicKey, { hostId: machine, cmdId: id, slot: name, key: secret, issuedAt: Date.now() });
+				return await ranCommand(api.machines.command({ path: { id: machine }, body: { kind: "key.set", args: { slot: name }, sealed, id } }));
+			} catch (e) {
+				setSlot(name); // the value is gone (the field was cleared above): the owner enters it again
+				setFailedSlot(name);
+				throw e;
+			}
 		});
 	};
+	const ack = (fingerprint: string) => run(`Key of ${machine} acknowledged.`, () => api.machines.ackKey({ path: { id: machine }, body: { fingerprint } }));
 	return (
 		<>
 			<Notice notice={notice} />
 			{block ? <p className="px-4 pt-2 text-sm text-neutral-600 dark:text-neutral-400">{block}</p> : null}
+			{data.machineKey?.changed ? (
+				<div className="flex flex-wrap items-center gap-2 px-4 pt-2 text-sm">
+					<span>New key fingerprint: <code className="break-all">{data.machineKey.fingerprint}</code></span>
+					{/* The hub accepts the acknowledgement from an owner device only; anyone else gets its refusal in the notice above. */}
+					<ConfirmButton label="Acknowledge key" disabled={!writes || busy} onConfirm={() => ack(data.machineKey!.fingerprint)} />
+				</div>
+			) : null}
 			<List label="Keys">
 				{data.keys.map((k) => (
 					<Row key={k.name} title={<span className="flex items-center gap-1"><KeyRound aria-hidden="true" className="size-4" />{k.name}</span>} status={<Chip tone={k.set ? "ok" : "idle"}>{k.set ? "set" : "not set"}</Chip>}>
 						{/* TODO(F17b form): replace this inline field with the shared form pieces */}
 						{slot === k.name && data.machineKey ? (
-							<form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(k.name, data.machineKey!.publicKey); }}>
+							<form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(k.name, data.machineKey!.publicKey); }}>
+								{failedSlot === k.name ? <Notice notice={{ ok: false, text: "The key was not saved; enter it again." }} /> : null}
 								<input type="password" autoComplete="off" aria-label={`${k.name} key`} className="min-h-11 rounded-md border border-neutral-500/30 bg-transparent px-2" ref={field} />
-								<Button disabled={!writes || busy} onClick={() => send(k.name, data.machineKey!.publicKey)}>Save key</Button>
-								<Button onClick={() => { if (field.current) field.current.value = ""; setSlot(null); }}>Cancel</Button>
+								<Button type="submit" disabled={!writes || busy}>Save key</Button>
+								<Button onClick={() => { if (field.current) field.current.value = ""; setSlot(null); setFailedSlot(null); }}>Cancel</Button>
 							</form>
 						) : (
 							<Button label={`Set ${k.name}`} disabled={!writes || busy || block !== null} onClick={() => setSlot(k.name)}>{k.set ? "Replace" : "Set"}</Button>

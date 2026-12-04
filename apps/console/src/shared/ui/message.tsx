@@ -10,7 +10,7 @@ import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
 import { cn } from "./cn";
-import { mdComponents, mdComponentsInline } from "./markdown/blocks";
+import { markdownComponents, inlineMarkdownComponents } from "./markdown/blocks";
 import { escapeRawHtml } from "./markdown/escape-html";
 import { transformMathDelimiters } from "./markdown/math";
 import { linkifyWorkIds } from "./markdown/work-id-link";
@@ -47,7 +47,7 @@ export function MessageContent({ className, ...props }: HTMLAttributes<HTMLDivEl
 // Soft line breaks come from our own remark step (code, lists and tables keep theirs). The cast covers a types-only
 // skew: @streamdown/code ships shiki@3 types while streamdown expects shiki@4.
 const mathPlugin = createMathPlugin({ singleDollarTextMath: true });
-export const streamdownPlugins = {
+export const markdownPlugins = {
 	code,
 	math: mathPlugin,
 	cjk: { ...cjk, remarkPluginsAfter: [...cjk.remarkPluginsAfter, remarkSoftBreaks] },
@@ -55,25 +55,27 @@ export const streamdownPlugins = {
 
 const prepare = (md: string) => linkifyWorkIds(transformMathDelimiters(escapeRawHtml(md)));
 
-export const MessageResponse = memo(
-	({ className, children, ...props }: ComponentProps<typeof Streamdown>) => {
-		const text = typeof children === "string" ? prepare(children) : children;
-		return (
-			<Streamdown
-				className={cn("wp-prose size-full min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}
-				plugins={streamdownPlugins}
-				components={mdComponents}
-				controls={{ code: false, table: false, mermaid: false }}
-				linkSafety={{ enabled: false }}
-				{...props}
-			>
-				{text}
-			</Streamdown>
-		);
-	},
-	(prev, next) => prev.children === next.children && next.isAnimating === prev.isAnimating,
-);
-MessageResponse.displayName = "MessageResponse";
+const sameResponse = (prev: ComponentProps<typeof Streamdown>, next: ComponentProps<typeof Streamdown>) =>
+	prev.children === next.children && next.isAnimating === prev.isAnimating;
+
+function ResponseBody({ className, children, ...rest }: ComponentProps<typeof Streamdown>) {
+	const source = typeof children === "string" ? prepare(children) : children;
+	return (
+		<Streamdown
+			className={cn("wp-prose size-full min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}
+			components={markdownComponents}
+			plugins={markdownPlugins}
+			controls={{ code: false, table: false, mermaid: false }}
+			linkSafety={{ enabled: false }}
+			{...rest}
+		>
+			{source}
+		</Streamdown>
+	);
+}
+
+/** Markdown for a message: memoised on the text and the animating flag. */
+export const MessageResponse = memo(ResponseBody, sameResponse);
 
 // Markdown for text that sits INSIDE a <button> (card options), where HTML allows only phrasing content. Block renders
 // without Streamdown's <div>/<p> wrapper, and the inert component set turns block and interactive elements into spans.
@@ -88,7 +90,7 @@ export const InlineMarkdown = memo(({ children, className }: { children: string;
 			isIncomplete={false}
 			shouldParseIncompleteMarkdown={false}
 			shouldNormalizeHtmlIndentation={false}
-			components={mdComponentsInline}
+			components={inlineMarkdownComponents}
 			remarkPlugins={INLINE_REMARK}
 			rehypePlugins={INLINE_REHYPE}
 		/>

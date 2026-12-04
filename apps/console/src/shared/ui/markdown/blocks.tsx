@@ -16,6 +16,8 @@ import { cn } from "../cn";
 import { WorkIdChip } from "../work-id-chip";
 import { isFullWorkId, workIdFromHref } from "./work-id-link";
 
+const isFence = (props: object): boolean => "data-block" in props;
+
 type Tagged = { node?: { tagName?: string } };
 
 /** The element's markdown tag: the hast tag Streamdown passes as `node`, else the raw element type. */
@@ -24,10 +26,10 @@ function markdownTag(el: ReactElement): string | undefined {
 }
 
 /** Plain text of a React subtree (a code fence's source). */
-export function codeSource(children: ReactNode): string {
+export function fenceText(children: ReactNode): string {
 	if (typeof children === "string" || typeof children === "number") return String(children);
-	if (Array.isArray(children)) return children.map(codeSource).join("");
-	if (isValidElement(children)) return codeSource((children.props as { children?: ReactNode }).children);
+	if (Array.isArray(children)) return children.map(fenceText).join("");
+	if (isValidElement(children)) return fenceText((children.props as { children?: ReactNode }).children);
 	return "";
 }
 
@@ -36,8 +38,9 @@ export function codeSource(children: ReactNode): string {
 /** Clipboard write; falls back to a hidden textarea and execCommand where the async API is missing or refused. */
 export async function copyText(text: string): Promise<boolean> {
 	try {
-		if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-			await navigator.clipboard.writeText(text);
+		const board = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+		if (board?.writeText) {
+			await board.writeText(text);
 			return true;
 		}
 	} catch {
@@ -92,16 +95,16 @@ export function CopyCorner({ label, getText, className }: { label: string; getTe
 const DefaultCode = defaultComponents.code as (props: ComponentProps<"code"> & ExtraProps) => ReactNode;
 
 /** Inline code keeps the house look (a full work id becomes a chip); a fence gets the hover copy corner. */
-export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
+export function CodeSpan(props: ComponentProps<"code"> & ExtraProps) {
 	const { children, className } = props;
-	if (!("data-block" in props)) {
+	if (!isFence(props)) {
 		if (typeof children === "string" && isFullWorkId(children.trim())) return <WorkIdChip id={children.trim()} />;
 		return <code className={cn("rounded bg-muted px-1.5 py-0.5 font-mono text-[0.9em]", className)}>{children}</code>;
 	}
 	return (
 		<div className="group/md relative my-4 min-w-0">
 			<DefaultCode {...props} />
-			<CopyCorner label="Copy code" getText={() => codeSource(children).replace(/\n$/, "")} />
+			<CopyCorner label="Copy code" getText={() => fenceText(children).replace(/\n$/, "")} />
 		</div>
 	);
 }
@@ -122,20 +125,20 @@ function MarkdownTable(props: ComponentProps<"table"> & ExtraProps) {
 /** KaTeX display math gets a copy-TeX corner (the source rides in KaTeX's own annotation). Other spans pass through. */
 function MarkdownSpan(props: ComponentProps<"span"> & ExtraProps) {
 	const { children, node: _node, className, ...rest } = props;
-	const ref = useRef<HTMLSpanElement>(null);
+	const holder = useRef<HTMLSpanElement>(null);
 	if (!className?.split(" ").includes("katex-display")) {
 		return (
-			<span className={className} {...rest}>
+			<span {...rest} className={className}>
 				{children}
 			</span>
 		);
 	}
 	return (
-		<span ref={ref} className="group/md relative my-2 block max-w-full overflow-x-auto pr-8">
-			<span className={className} {...rest}>
+		<span ref={holder} className="group/md relative my-2 block max-w-full overflow-x-auto pr-8">
+			<span {...rest} className={className}>
 				{children}
 			</span>
-			<CopyCorner label="Copy TeX" getText={() => ref.current?.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? ""} />
+			<CopyCorner label="Copy TeX" getText={() => holder.current?.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? ""} />
 		</span>
 	);
 }
@@ -169,7 +172,9 @@ function stripAlertMarker(children: ReactNode): { kind: AlertKind; body: ReactNo
 	if (!isValidElement(first) || markdownTag(first) !== "p") return null;
 	const inner = Children.toArray((first.props as { children?: ReactNode }).children);
 	const lead = inner[0];
-	if (typeof lead !== "string") return null;
+	if (typeof lead !== "string") {
+		return null;
+	}
 	const parsed = parseAlertMarker(lead);
 	if (!parsed) return null;
 	const rest = [parsed.rest, ...inner.slice(1)];
@@ -182,7 +187,7 @@ function stripAlertMarker(children: ReactNode): { kind: AlertKind; body: ReactNo
 	return { kind: parsed.kind, body };
 }
 
-function MarkdownBlockquote(props: ComponentProps<"blockquote"> & ExtraProps) {
+function QuoteBlock(props: ComponentProps<"blockquote"> & ExtraProps) {
 	const { children, node: _node, className, ...rest } = props;
 	const alert = stripAlertMarker(children);
 	if (alert) {
@@ -222,7 +227,7 @@ function hasBlockChild(children: ReactNode): boolean {
 		if (!isValidElement(c)) return false;
 		const tag = markdownTag(c);
 		if (tag && NON_PHRASING.has(tag)) return true;
-		return c.type === MarkdownCode && "data-block" in (c.props as object);
+		return c.type === CodeSpan && "data-block" in (c.props as object);
 	});
 }
 
@@ -283,13 +288,13 @@ function MarkdownImage(props: ComponentProps<"img"> & ExtraProps) {
 	return <img alt={alt ?? ""} loading="lazy" className={cn("my-2 h-auto max-w-full rounded-md", className)} {...rest} />;
 }
 
-export const mdComponents = {
+export const markdownComponents = {
 	p: MarkdownParagraph,
 	a: MarkdownLink,
-	code: MarkdownCode,
+	code: CodeSpan,
 	table: MarkdownTable,
 	span: MarkdownSpan,
-	blockquote: MarkdownBlockquote,
+	blockquote: QuoteBlock,
 	img: MarkdownImage,
 };
 
@@ -310,7 +315,7 @@ function MarkdownInertLink(props: ComponentProps<"a"> & ExtraProps) {
 
 function InertCode(props: ComponentProps<"code"> & ExtraProps) {
 	const { children, className } = props;
-	if (!("data-block" in props)) {
+	if (!isFence(props)) {
 		if (typeof children === "string" && isFullWorkId(children.trim())) return <WorkIdChip id={children.trim()} inert />;
 		return <code className={cn("rounded bg-muted px-1.5 py-0.5 font-mono text-[0.9em]", className)}>{children}</code>;
 	}
@@ -336,8 +341,8 @@ export function InertImage(props: ComponentProps<"img"> & ExtraProps) {
 	return <span data-streamdown="inert-image">{props.alt ?? ""}</span>;
 }
 
-const mdComponentsInert = {
-	...mdComponents,
+const inertComponents = {
+	...markdownComponents,
 	a: MarkdownInertLink,
 	code: InertCode,
 	table: InertTable,
@@ -361,7 +366,7 @@ function inlineTag(name: string) {
 
 const BLOCK_TAGS = ["p", "ul", "ol", "li", "blockquote", "pre", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "thead", "tbody", "tr", "th", "td", "div"] as const;
 
-export const mdComponentsInline = {
-	...mdComponentsInert,
+export const inlineMarkdownComponents = {
+	...inertComponents,
 	...Object.fromEntries(BLOCK_TAGS.map((t) => [t, inlineTag(t)])),
 };

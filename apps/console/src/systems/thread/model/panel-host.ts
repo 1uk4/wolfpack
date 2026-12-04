@@ -1,0 +1,33 @@
+/** Pure model of the thread's right-panel host (TH-01.11): the choice is remembered per thread. Ported from the old src/core/ui/panel-host. */
+
+export const RIGHT_PANEL_KEY = "wolfpack.right-panel.v1";
+export const PANEL_OPEN_KEY = "wolfpack.memory-panel.open.v1";
+const MAX_SELECTIONS = 50;
+
+/** Stored shape: { [threadId]: panelId }. Anything malformed reads as empty. */
+export function parseSelections(raw: string | null | undefined): Record<string, string> {
+	if (!raw) return {};
+	try {
+		const v: unknown = JSON.parse(raw);
+		if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
+		const out: Record<string, string> = {};
+		for (const [k, id] of Object.entries(v)) if (typeof id === "string" && id !== "") out[k] = id;
+		return out;
+	} catch {
+		return {};
+	}
+}
+
+/** The panel to show: the stored choice if it is still there, else the first one. */
+export function resolveSelected(stored: string | undefined, availableIds: readonly string[]): string | null {
+	if (stored && availableIds.includes(stored)) return stored;
+	return availableIds[0] ?? null;
+}
+
+/** Record `id` as the thread's panel; the touched thread moves to the end and only the `cap` most recent threads survive. */
+export function withSelection(stored: Record<string, string>, threadId: string, id: string, cap = MAX_SELECTIONS): Record<string, string> {
+	const { [threadId]: _drop, ...rest } = stored;
+	const next = { ...rest, [threadId]: id };
+	const keys = Object.keys(next);
+	return keys.length <= cap ? next : Object.fromEntries(keys.slice(keys.length - cap).map((k) => [k, next[k]!]));
+}

@@ -4,6 +4,7 @@
 // dockStack (above the composer, below the cards), aside (right column), overlay (full-page layer, owns Esc via the overlay shell).
 import type { ComponentType, ReactNode } from "react";
 import type { ThreadApi } from "../api";
+import { PanelHost } from "./PanelHost";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
 
 /** What a mounted component gets: the page's thread and its live session. */
@@ -19,7 +20,7 @@ export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 export const headerExtras: ThreadMount[] = [];
 export const strips: ThreadMount[] = [];
 export const dockStack: ThreadMount[] = [];
-export const aside: ThreadMount[] = [];
+export const aside: ThreadMount[] = [PanelHost];
 export const overlay: ThreadMount[] = [];
 
 function Mounts({ list, ctx }: { list: readonly ThreadMount[]; ctx: ThreadPageCtx }): ReactNode {

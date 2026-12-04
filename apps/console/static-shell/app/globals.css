@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../../src/shared/theme/tokens.css";
 @source "../../src";
 
 /* Light and dark follow the device; the shell has no theme switch yet. */

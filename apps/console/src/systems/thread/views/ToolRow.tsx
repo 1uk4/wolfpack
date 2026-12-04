@@ -15,9 +15,8 @@ export interface ArtifactPartProps {
 /**
  * One tool call as a compact row: name, one-line argument summary, status.
  * Collapsed by default; expands to the result (truncated, "show more").
- * Same recipe as ToolCallCard / LiveToolCard (a quiet <details> one-liner),
- * but data-driven by a ToolEntry so a live turn and a reloaded history
- * render identically.
+ * A quiet <details> one-liner, data-driven by a ToolEntry so a live turn and a
+ * reloaded history render identically.
  */
 const PREVIEW_LINES = 12;
 const PREVIEW_CHARS = 1200;
@@ -57,7 +56,7 @@ export function ToolRow({
 			onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
 			className="group my-1 w-full min-w-0 max-w-2xl select-none"
 		>
-			<summary className="flex cursor-pointer list-none items-center gap-2 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
+			<summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{entry.status === "running" && <BrailleSpinner label={`${entry.name} — running`} />}
 				{entry.status === "running" ? (
 					<Shimmer duration={1} className="text-xs font-medium uppercase tracking-wide">
@@ -95,7 +94,7 @@ export function ToolRow({
 							{full ? result : shown || "(empty)"}
 						</pre>
 						{truncated && !full && (
-							<button type="button" onClick={() => setFull(true)} className="mt-1 text-[11px] underline">
+							<button type="button" onClick={() => setFull(true)} className="mt-1 inline-flex min-h-11 items-center px-1 text-[11px] underline">
 								show more
 							</button>
 						)}
@@ -131,7 +130,7 @@ export function ToolGroup({
 			onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
 			className="group my-1 w-full min-w-0 max-w-2xl select-none"
 		>
-			<summary className="flex cursor-pointer list-none items-center gap-2 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
+			<summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{status === "running" && <BrailleSpinner label="tools — running" />}
 				<span data-testid="tool-group-counts" className={`shrink-0 font-medium uppercase tracking-wide ${failed ? "text-red-500" : ""}`}>
 					{counts.map((c) => (c.count > 1 ? `${c.name} ×${c.count}` : c.name)).join(" · ")}

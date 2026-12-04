@@ -1,17 +1,10 @@
 /**
  * Tool rows: the thread view's compact line per tool call. PURE — the view
  * parts (live or reloaded from history, same projection) → render entries.
- *
- * Why this exists: the thread view only rendered `tool-*` parts for tools in
- * the artifact registry (read/ls/find/grep) and printed a Separator per
- * assistant step plus a Reasoning row per thinking part, so a bash/task_*
- * round (empty thinking + an unregistered tool call) was a bare divider.
  */
 
 import { OBJECT_TOOL_TYPES } from "@wolfpack/protocol/objects";
 import type { ViewPart } from "./view-types";
-
-type LhViewPart = ViewPart;
 
 /** Names of the tools that show objects: their tool row is hidden, the card is the UX. */
 const OBJECT_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(OBJECT_TOOL_TYPES));
@@ -78,7 +71,7 @@ function isToolPart(part: { type: string }): boolean {
 }
 
 /** A tool view part → its row entry. */
-export function toolEntryOf(part: LhViewPart): ToolEntry {
+export function toolEntryOf(part: ViewPart): ToolEntry {
 	const name = part.type.slice("tool-".length);
 	const command = name === "bash" ? str((part.input as { command?: unknown } | undefined)?.command) : undefined;
 	const base = { callId: part.toolCallId ?? "", name, summary: summarizeArgs(name, part.input), ...(command ? { command } : {}) };
@@ -96,16 +89,16 @@ export function toolEntryOf(part: LhViewPart): ToolEntry {
 }
 
 /** Empty or whitespace-only thinking (a signature-only block) renders nothing. */
-function isEmptyThinking(part: LhViewPart): boolean {
+function isEmptyThinking(part: ViewPart): boolean {
 	return part.type === "reasoning" && (part.text ?? "").trim() === "";
 }
 
 export type RenderItem =
-	| { kind: "text"; part: LhViewPart; index: number }
-	| { kind: "reasoning"; part: LhViewPart; index: number }
-	| { kind: "tool"; entry: ToolEntry; part: LhViewPart; index: number; key: string }
+	| { kind: "text"; part: ViewPart; index: number }
+	| { kind: "reasoning"; part: ViewPart; index: number }
+	| { kind: "tool"; entry: ToolEntry; part: ViewPart; index: number; key: string }
 	| { kind: "group"; entries: ToolEntry[]; items: ToolItem[]; index: number; key: string }
-	| { kind: "object"; part: LhViewPart; index: number }
+	| { kind: "object"; part: ViewPart; index: number }
 	| { kind: "separator"; index: number };
 
 export type ToolItem = Extract<RenderItem, { kind: "tool" }>;
@@ -138,7 +131,7 @@ export function summarizeGroup(entries: readonly ToolEntry[]): { counts: Array<{
  *   never get dividers.
  * - Non-tool unknown parts render nothing.
  */
-export function renderItems(parts: readonly LhViewPart[], streaming: boolean): RenderItem[] {
+export function renderItems(parts: readonly ViewPart[], streaming: boolean): RenderItem[] {
 	const items: RenderItem[] = [];
 	let lastKind: RenderItem["kind"] | null = null;
 	let pendingStep = false;

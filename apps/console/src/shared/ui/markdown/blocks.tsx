@@ -4,6 +4,7 @@ import {
 	createContext,
 	isValidElement,
 	useContext,
+	useEffect,
 	useRef,
 	useState,
 	type ComponentProps,
@@ -69,6 +70,8 @@ export async function copyText(text: string): Promise<boolean> {
  */
 export function CopyCorner({ label, getText, className }: { label: string; getText: () => string; className?: string }) {
 	const [done, setDone] = useState(false);
+	const reset = useRef<ReturnType<typeof setTimeout>>(undefined);
+	useEffect(() => () => clearTimeout(reset.current), []);
 	return (
 		<button
 			type="button"
@@ -77,7 +80,7 @@ export function CopyCorner({ label, getText, className }: { label: string; getTe
 			onClick={async () => {
 				if (await copyText(getText())) {
 					setDone(true);
-					setTimeout(() => setDone(false), 1500);
+					reset.current = setTimeout(() => setDone(false), 1500);
 				}
 			}}
 			className={cn(

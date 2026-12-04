@@ -1,13 +1,14 @@
 /** Seam: src/systems/thread/model projectMessages (pure): a ThreadView (SDK thread model) against literal view messages. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { ThreadMessage } from "@wolfpack/protocol";
 import { emptyThreadView, reduceThread, type ThreadView } from "../../../src/systems/thread/model/index.ts";
 import { ATTACHMENTS_PART, THREAD_COMPACTION_PART } from "../../../src/systems/thread/model/view-types.ts";
 import { projectMessages } from "../../../src/systems/thread/model/project.ts";
 
 const at = "2026-12-03T10:00:00.000Z";
 const view = (over: Partial<ThreadView>): ThreadView => ({ ...emptyThreadView, ...over });
-const assistant = (over: Record<string, unknown>) => ({ id: "a1", role: "assistant", text: "", at, ...over }) as never;
+const assistant = (over: Partial<ThreadMessage>): ThreadMessage => ({ id: "a1", role: "assistant", text: "", at, ...over });
 
 describe("projectMessages: tool state", () => {
 	const states: Array<[string, Record<string, unknown>, boolean, string, string?]> = [
@@ -20,7 +21,7 @@ describe("projectMessages: tool state", () => {
 		it(`${name} is ${state}`, () => {
 			const call = { callId: "c1", name: "bash", args: { command: "ls" }, ...tool };
 			const v = live
-				? view({ live: { turnId: "t1", text: "", thinking: "", tools: [call] } as never })
+				? view({ live: { turnId: "t1", text: "", thinking: "", tools: [call] } })
 				: view({ messages: [assistant({ tools: [call] })] });
 			const parts = projectMessages(v).at(-1)!.parts.filter((p) => p.type === "tool-bash");
 			assert.equal(parts.length, 1);
@@ -64,14 +65,14 @@ describe("projectMessages: assistant text", () => {
 describe("projectMessages: user messages", () => {
 	it("strips the attached-image lines and adds an attachments part", () => {
 		const attachments = [{ id: "att1", name: "p.png", mimeType: "image/png", size: 3 }];
-		const m = { id: "u1", role: "user", text: "look at this\n[Attached image: /tmp/p.png]", at, attachments } as never;
+		const m: ThreadMessage = { id: "u1", role: "user", text: "look at this\n[Attached image: /tmp/p.png]", at, attachments };
 		const parts = projectMessages(view({ messages: [m] }))[0]!.parts;
 		assert.deepEqual(parts.map((p) => [p.type, p.text]), [["text", "look at this"], [ATTACHMENTS_PART, undefined]]);
 		assert.deepEqual(parts[1]!.data, attachments);
 	});
 
 	it("keeps the text of a user message without attachments verbatim", () => {
-		const m = { id: "u1", role: "user", text: "[Attached image: x] literal", at } as never;
+		const m: ThreadMessage = { id: "u1", role: "user", text: "[Attached image: x] literal", at };
 		assert.equal(projectMessages(view({ messages: [m] }))[0]!.parts[0]!.text, "[Attached image: x] literal");
 	});
 

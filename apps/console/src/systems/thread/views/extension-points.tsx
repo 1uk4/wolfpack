@@ -8,6 +8,7 @@ import { FeatureProgress } from "./FeatureProgress";
 import { FromHome, TaskPinToggle, TurnTimer } from "./HeaderItems";
 import { PanelHost } from "./PanelHost";
 import { ThreadGitRow } from "./ThreadGitRow";
+import { AskDock } from "./ask/AskMounts";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
 
 /** What a mounted component gets: the page's thread and its live session. */
@@ -26,7 +27,7 @@ export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
 export const headerExtras: ThreadMount[] = [FromHome, TurnTimer, TaskPinToggle];
 export const strips: ThreadMount[] = [FeatureProgress, ThreadGitRow];
-export const dockStack: ThreadMount[] = [];
+export const dockStack: ThreadMount[] = [AskDock];
 export const aside: ThreadMount[] = [PanelHost];
 export const overlay: ThreadMount[] = [];
 

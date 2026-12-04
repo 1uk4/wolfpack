@@ -8,7 +8,8 @@ import type { ThreadSession } from "../model/session";
 import { CardBanner } from "./CardBanner";
 import { CardView } from "./CardRegistry";
 
-export function CardDock({ cards, onAnswer, onSkip }: { cards: readonly PendingCard[]; onAnswer(callId: string, answers: Parameters<ThreadSession["answerCard"]>[1]): Promise<void>; onSkip(callId: string): Promise<void> }): ReactNode {
+export function CardDock({ cards: all, onAnswer, onSkip }: { cards: readonly PendingCard[]; onAnswer(callId: string, answers: Parameters<ThreadSession["answerCard"]>[1]): Promise<void>; onSkip(callId: string): Promise<void> }): ReactNode {
+	const cards = all.filter((c) => !c.card.paged); // paged asks have their own sheet (ask/AskSheet)
 	const wide = useIsWide();
 	const [toggled, setToggled] = useState<boolean | null>(null);
 	const [acting, setActing] = useState<ReadonlySet<string>>(new Set());

@@ -6,6 +6,7 @@
  * Everything here is async or plain array work over a handful of rows: hubd runs on one CPU under a watchdog.
  */
 import type { ApprovalRequest, NeedsYou, NeedsYouItem } from "@wolfpack/protocol";
+import { HubError } from "./errors.js";
 
 /** One wolf's raw answers: its pending cards and its thread list. Parsed loosely: a bad row is skipped, never thrown. */
 export interface WolfAnswer { cards: unknown[]; threads: unknown[] }
@@ -28,6 +29,8 @@ export interface NeedsYouCaller {
 }
 
 export const NEEDS_YOU_CACHE_MS = 60_000;
+/** One fan-out answers every read inside this window (and every read that arrives while it runs). */
+export const NEEDS_YOU_SHARE_MS = 1_500;
 const DEFAULT_LIMIT = 50;
 const MAX_PARENT_HOPS = 64;
 
@@ -48,7 +51,7 @@ function cardHeadline(card: Row | undefined): string {
 /** `work-<domain>-<id>`: the domain is the second segment. */
 const domainOf = (workId: string): string => workId.split("-")[1] ?? "";
 
-export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pendingRequests: () => ApprovalRequest[]; now?: () => number }) {
+export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pendingRequests: () => ApprovalRequest[]; /** Titles of work items by full id (ids it does not know are left out). Called once per read, sync and cheap. */ titleOf?: (ids: string[]) => Map<string, string>; now?: () => number }) {
   const now = deps.now ?? Date.now;
   const cache = new Map<string, Cached>();
 
@@ -94,12 +97,12 @@ export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pend
     return out;
   }
 
-  function requestItem(r: ApprovalRequest): NeedsYouItem {
+  function requestItem(r: ApprovalRequest, title?: string): NeedsYouItem {
     if (r.kind === "conflict") {
       const c = r.conflict?.card;
-      return { key: `conflict:${r.id}`, kind: "conflict", raisedAt: r.requestedAt, headline: `Conflict: ${r.workId}`, requestId: r.id, workId: r.workId, approvalKind: r.kind, ...(c ? { outboxId: c.outboxId, resolutions: [...c.resolutions] } : {}) };
+      return { key: `conflict:${r.id}`, kind: "conflict", raisedAt: r.requestedAt, headline: `Conflict: ${title ?? r.workId}`, ...(title ? { title } : {}), requestId: r.id, workId: r.workId, approvalKind: r.kind, ...(c ? { outboxId: c.outboxId, resolutions: [...c.resolutions] } : {}) };
     }
-    return { key: `approval:${r.id}`, kind: "approval", raisedAt: r.requestedAt, headline: `${r.kind} approval: ${r.workId}`, requestId: r.id, workId: r.workId, approvalKind: r.kind, title: r.workId };
+    return { key: `approval:${r.id}`, kind: "approval", raisedAt: r.requestedAt, headline: `${r.kind} approval: ${title ?? r.workId}`, requestId: r.id, workId: r.workId, approvalKind: r.kind, ...(title ? { title } : {}) };
   }
 
   const order = (a: NeedsYouItem, b: NeedsYouItem): number => ms(a.raisedAt) - ms(b.raisedAt) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
@@ -112,13 +115,28 @@ export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pend
     return (i) => ms(i.raisedAt) > at || (ms(i.raisedAt) === at && i.key > key);
   }
 
-  return {
-    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string }): Promise<NeedsYou> {
-      const got = await deps.readWolves();
+  /** One in-flight fan-out for everyone, and its answer for NEEDS_YOU_SHARE_MS. Callers are told apart only after it, by filtering. */
+  let inflight: Promise<WolfRead> | undefined;
+  let shared: { at: number; got: WolfRead } | undefined;
+  function sharedRead(): Promise<WolfRead> {
+    if (shared && now() - shared.at < NEEDS_YOU_SHARE_MS) return Promise.resolve(shared.got);
+    inflight ??= deps.readWolves().then((got) => {
       const t = now();
       const known = new Set(got.wolves);
       for (const name of [...cache.keys()]) if (!known.has(name)) cache.delete(name);
       for (const [name, answer] of got.answers) cache.set(name, { at: t, answer });
+      shared = { at: t, got };
+      return got;
+    }).finally(() => { inflight = undefined; });
+    return inflight;
+  }
+
+  return {
+    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string }): Promise<NeedsYou> {
+      const after = q.cursor ? afterCursor(q.cursor) : undefined;
+      if (q.cursor && !after) throw new HubError("invalid_request", "cursor is not one this hub issued");
+      const got = await sharedRead();
+      const t = now();
       const stale = [...new Set(got.unavailable)].sort();
       const items: NeedsYouItem[] = [];
       const visibleWolf = (n: string): boolean => caller.all || caller.wolf?.(n) === true;
@@ -127,14 +145,11 @@ export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pend
         if (!got.answers.has(name) && t - c.at > NEEDS_YOU_CACHE_MS) continue; // a stale answer older than the limit is not served
         items.push(...cardItems(name, c.answer));
       }
-      for (const r of deps.pendingRequests()) {
-        if (r.status !== "pending") continue;
-        if (!caller.all && caller.domain?.(domainOf(r.workId)) !== true) continue;
-        items.push(requestItem(r));
-      }
+      const visible = deps.pendingRequests().filter((r) => r.status === "pending" && (caller.all || caller.domain?.(domainOf(r.workId)) === true));
+      const titles = visible.length ? deps.titleOf?.([...new Set(visible.map((r) => r.workId))]) : undefined;
+      for (const r of visible) items.push(requestItem(r, titles?.get(r.workId)));
       items.sort(order);
       const counts = { total: items.length, card: items.filter((i) => i.kind === "card").length, approval: items.filter((i) => i.kind === "approval").length, conflict: items.filter((i) => i.kind === "conflict").length };
-      const after = q.cursor ? afterCursor(q.cursor) : undefined;
       const rest = after ? items.filter(after) : items;
       const limit = q.limit ?? DEFAULT_LIMIT;
       const page = rest.slice(0, limit);

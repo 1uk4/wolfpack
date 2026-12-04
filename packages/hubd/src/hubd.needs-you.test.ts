@@ -88,13 +88,28 @@ describe("GET /v1/needs-you", () => {
     expect(second.next).toBeNull();
   });
 
+  it("shows a wolf token only its own wolf's cards", async () => {
+    await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? cardBody("alpha", "c1") : { threads: [] }));
+    await machine("h-beta", "beta", (p) => (p.endsWith("/cards") ? cardBody("beta", "c9") : { threads: [] }));
+    const alpha = await registerWolfOnHost(hub, OP, "alpha", "h-alpha");
+    const body = NeedsYouSchema.parse(await (await get("/v1/needs-you", alpha)).json());
+    expect(body.items.map((i) => i.wolf)).toEqual(["alpha"]);
+    expect(body.counts.total).toBe(1);
+  });
+
+  it("answers a cursor it did not issue with 400 invalid_request", async () => {
+    const res = await get("/v1/needs-you?cursor=bogus");
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { code: string }).code).toBe("invalid_request");
+  });
+
   it("needs a token", async () => {
     expect((await get("/v1/needs-you", {})).status).toBe(401);
   });
 });
 
 describe("needs-you.changed", () => {
-  it("is emitted, payload-less, when an activity needs-you or answered record is stored", async () => {
+  it("is emitted once, payload-less, for a burst of needs-you and answered records (at most one per 500 ms window)", async () => {
     const ctl = new AbortController();
     const res = await fetch(`${hub.url}/v1/events?types=needs-you.changed`, { headers: OP, signal: ctl.signal });
     const reader = res.body!.getReader();
@@ -102,11 +117,11 @@ describe("needs-you.changed", () => {
     void (async () => { try { for (;;) { const r = await reader.read(); if (r.done) return; text += new TextDecoder().decode(r.value); } } catch { /* aborted */ } })();
     const w1 = await registerWolfOnHost(hub, OP, "w1", "h1");
     const ev = (id: string, verb: string) => ({ v: 1, id, pack: "", ts: 1_700_000_000_000, ttlMs: 60_000, actor: { kind: "wolf", wolf: "w1" }, verb });
-    await fetch(`${hub.url}/v1/activity`, { method: "POST", headers: { ...w1, "Content-Type": "application/json" }, body: JSON.stringify({ v: 1, events: [ev("e1", "needs-you"), ev("e2", "answered"), ev("e3", "shipped")] }) });
-    await sleep(200);
+    await fetch(`${hub.url}/v1/activity`, { method: "POST", headers: { ...w1, "Content-Type": "application/json" }, body: JSON.stringify({ v: 1, events: [...Array.from({ length: 10 }, (_, i) => ev(`n${i}`, i % 2 ? "answered" : "needs-you")), ev("e3", "shipped")] }) });
+    await sleep(900);
     ctl.abort();
     const frames = [...text.matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]!)).filter((f) => f.type === "needs-you.changed");
-    expect(frames).toHaveLength(2);
+    expect(frames).toHaveLength(1);
     expect(frames[0].data).toEqual({});
   });
 });

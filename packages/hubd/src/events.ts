@@ -144,7 +144,10 @@ export interface EventBusOptions {
   actorNow?: () => EventActor | undefined;
   /** Window for `graph.changed` coalescing, per kind (default 1000 ms). */
   graphCoalesceMs?: number;
+  /** Window for `needs-you.changed` coalescing (default 500 ms, trailing). */
+  needsYouCoalesceMs?: number;
 }
+const DEFAULT_NEEDS_YOU_COALESCE_MS = 500;
 
 /** Ledger events that change item fields without a typed event of their own: announced as one `work.updated`. */
 const FIELD_EVENTS: ReadonlySet<string> = new Set(["work.criteria", "work.area", "work.retitled", "work.linked", "work.unlinked", "work.summarized", "work.scheduled", "work.standing", "work.moved", "work.noted"]);
@@ -185,7 +188,7 @@ export function createEventBus(opts: EventBusOptions = {}) {
     return ev;
   };
   /** Validate `data` against the v1 schema for `type`, then mint. A bad payload is logged and dropped: an emit never throws into a write path. */
-  const emitV1 = (type: V1EventType, data: unknown, actor: EventActor, workspace?: string): V1BusEvent | undefined => {
+  const mintV1 = (type: V1EventType, data: unknown, actor: EventActor, workspace?: string): V1BusEvent | undefined => {
     try {
       const at = new Date().toISOString();
       const probe = V1_EVENT_SCHEMAS[type].safeParse({ id: "0:0", type, at, ...(workspace ? { workspace } : {}), actor, data });
@@ -202,6 +205,19 @@ export function createEventBus(opts: EventBusOptions = {}) {
       console.error(`hubd: could not emit ${type}:`, e);
       return undefined;
     }
+  };
+  /**
+   * `needs-you.changed` is a hint to refetch, so a burst (an agent raising cards, a wolf flapping online and offline, a request and its sibling
+   * activity record) is sent as ONE event, trailing, at most once per window. Every other type is minted at once.
+   */
+  let needsYouTimer: NodeJS.Timeout | undefined;
+  const needsYouMs = Math.max(0, opts.needsYouCoalesceMs ?? DEFAULT_NEEDS_YOU_COALESCE_MS);
+  const emitV1 = (type: V1EventType, data: unknown, actor: EventActor, workspace?: string): V1BusEvent | undefined => {
+    if (type !== "needs-you.changed") return mintV1(type, data, actor, workspace);
+    if (closed || needsYouTimer) return undefined;
+    needsYouTimer = setTimeout(() => { needsYouTimer = undefined; if (!closed) mintV1("needs-you.changed", {}, SYSTEM_ACTOR); }, needsYouMs);
+    needsYouTimer.unref();
+    return undefined;
   };
   /** Item -> last known stage, to give `work.stage-changed` its `from` (the ledger line only carries `to`). */
   const stages = new Map<string, string>(opts.initialStages ?? []);
@@ -434,6 +450,8 @@ export function createEventBus(opts: EventBusOptions = {}) {
       closed = true;
       if (graphTimer) clearTimeout(graphTimer);
       graphTimer = undefined;
+      if (needsYouTimer) clearTimeout(needsYouTimer);
+      needsYouTimer = undefined;
       pendingGraph.clear();
       for (const s of [...subs]) s.res.end();
       subs.clear();

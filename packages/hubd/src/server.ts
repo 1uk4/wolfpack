@@ -896,6 +896,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         return { answers, unavailable: r.unavailable, wolves: r.wolves };
       },
       pendingRequests: () => approvals.list({ status: "pending" }),
+      titleOf: (ids) => {
+        const out = new Map<string, string>();
+        try { const all = loadWorkState(roots); for (const id of ids) { const t = (all.get(id as never) as { title?: unknown } | undefined)?.title; if (typeof t === "string" && t) out.set(id, t); } } catch { /* a missing title is shown as the id */ }
+        return out;
+      },
       now: opts.now,
     });
     /** F7-8: ask the assignee's machine to push its pooled observations for `itemId`, then report what the hub holds. A machine that cannot answer is a warning, never an error. */

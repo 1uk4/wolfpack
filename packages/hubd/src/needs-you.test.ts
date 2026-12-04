@@ -8,12 +8,13 @@ const card = (threadId: string, callId: string, raisedAt: string, title?: string
 const thread = (id: string, title: string, parentThreadId?: string) => ({ id, wolf: "x", kind: "home", title, ...(parentThreadId ? { parentThreadId } : {}) });
 const request = (id: string, status: string, kind: string, workId: string, requestedAt: string) => ({ id, workId, kind, status, requestedAt, requestedBy: { wolf: "a" }, preview: null, target: null });
 
-function setup(o: { answers?: Record<string, WolfAnswer>; unavailable?: string[]; requests?: unknown[]; now?: () => number } = {}) {
+function setup(o: { answers?: Record<string, WolfAnswer>; unavailable?: string[]; requests?: unknown[]; now?: () => number; titles?: Record<string, string>; slow?: boolean } = {}) {
   let t = 1_000_000;
   const state = { answers: o.answers ?? {}, unavailable: o.unavailable ?? [], requests: o.requests ?? [] };
   const reads = { n: 0 };
   const ny = createNeedsYou({
-    readWolves: async () => { reads.n++; return { answers: new Map(Object.entries(state.answers)), unavailable: state.unavailable, wolves: [...new Set([...Object.keys(state.answers), ...state.unavailable])] }; },
+    titleOf: (ids) => new Map(ids.filter((id) => o.titles?.[id]).map((id) => [id, o.titles![id]!])),
+    readWolves: async () => { reads.n++; if (o.slow) await new Promise((r) => setTimeout(r, 20)); return { answers: new Map(Object.entries(state.answers)), unavailable: state.unavailable, wolves: [...new Set([...Object.keys(state.answers), ...state.unavailable])] }; },
     pendingRequests: () => state.requests as never,
     now: o.now ?? (() => t),
   });
@@ -61,13 +62,40 @@ describe("needs-you aggregate", () => {
   });
 
   it("forgets the cache of a wolf that left the registry", async () => {
-    const { ny, state } = setup({ answers: { luna: { cards: [card("t1", "c1", "2026-12-01T10:00:00Z")], threads: [] } } });
+    const { ny, state, tick } = setup({ answers: { luna: { cards: [card("t1", "c1", "2026-12-01T10:00:00Z")], threads: [] } } });
     await ny.read(owner, {});
+    tick(2_000);
     state.answers = {};
     state.unavailable = [];
     expect((await ny.read(owner, {})).items).toEqual([]);
     state.unavailable = ["luna"];
+    tick(2_000);
     expect((await ny.read(owner, {})).items).toEqual([]);
+  });
+
+  it("shares one fan-out between concurrent reads and for 1.5 s after, then reads again", async () => {
+    const { ny, reads, tick } = setup({ slow: true, answers: { luna: { cards: [], threads: [] } } });
+    await Promise.all([ny.read(owner, {}), ny.read({ all: false, wolf: () => true, domain: () => true }, {}), ny.read(owner, {})]);
+    expect(reads.n).toBe(1);
+    tick(1_000);
+    await ny.read(owner, {});
+    expect(reads.n).toBe(1);
+    tick(600);
+    await ny.read(owner, {});
+    expect(reads.n).toBe(2);
+  });
+
+  it("rejects a cursor it did not issue with invalid_request", async () => {
+    const { ny } = setup();
+    await expect(ny.read(owner, { cursor: "not-a-cursor" })).rejects.toMatchObject({ code: "invalid_request" });
+  });
+
+  it("carries the work item's real title on an approval row and in its headline", async () => {
+    const { ny } = setup({ titles: { "work-wolfpack-AAA": "Retire the old relay" }, requests: [request("r1", "pending", "archive", "work-wolfpack-AAA", "2026-12-01T09:00:00Z"), request("r2", "pending", "graduate", "work-wolfpack-ZZZ", "2026-12-01T09:01:00Z")] });
+    const out = await ny.read(owner, {});
+    expect(out.items[0]).toMatchObject({ title: "Retire the old relay", headline: "archive approval: Retire the old relay" });
+    expect(out.items[1]!.title).toBeUndefined();
+    expect(out.items[1]!.headline).toBe("graduate approval: work-wolfpack-ZZZ");
   });
 
   it("shows a non-owner only the wolves and workspaces it can read, and counts only those", async () => {

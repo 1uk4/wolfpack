@@ -7,6 +7,9 @@ import { Field } from "../../../../shared/ui/form";
 import { useBindCardText, useCardNote, useSaveCardPage, useSubmitCard } from "../../hooks";
 import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
+import { appendTranscript, type DictationEnv } from "../../model/dictation";
+import { MicButton } from "../MicButton";
+import { useDictation } from "../useDictation";
 import { FieldInput } from "../AskCardSimple";
 
 const NOTE_DEBOUNCE_MS = 400;
@@ -21,6 +24,8 @@ const errorText = (e: unknown, fallback: string): string => {
 export interface KeptAsk { draft: CardDraft; page: number; note: string }
 
 export interface AskSheetProps {
+	/** The dictation environment; with it the note gets a mic (TH-11.20). */
+	dictationEnv?: DictationEnv;
 	/** State kept from an earlier visit; fields the server answered meanwhile win over it. */
 	kept?: KeptAsk;
 	/** Called on leaving the card (unmount) with the latest state. */
@@ -34,7 +39,7 @@ export interface AskSheetProps {
 	queue?: { index: number; total: number; who: string; onPrev(): void; onNext(): void };
 }
 
-export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, onKeep }: AskSheetProps): ReactNode {
+export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, onKeep, dictationEnv }: AskSheetProps): ReactNode {
 	const { card, callId } = pending;
 	const save = useSaveCardPage(threadId, callId);
 	const noteSave = useCardNote(threadId, callId);
@@ -55,6 +60,10 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	const latest = useRef<KeptAsk>({ draft: picked, page, note });
 	latest.current = { draft: picked, page, note };
 	useEffect(() => () => onKeep?.(latest.current), []); // eslint-disable-line react-hooks/exhaustive-deps
+	// Dictated words join the latest note (read through a ref so a flush right after a keystroke loses nothing).
+	const noteRef = useRef(note);
+	noteRef.current = note;
+	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
 	const steps = visibleSteps(card, draft);
 	const cur = Math.min(page, Math.max(0, steps.length - 1));
 	const missing = missingNames(card, draft, cur);
@@ -121,6 +130,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			))}
 			{replyTo && <p className="flex items-center gap-1 text-xs">Replying to: {card.fields.find((f) => f.id === replyTo)?.label}<button type="button" aria-label="Remove reply target" onClick={() => { setReplyTo(null); setReply(""); }} className="min-h-11 min-w-11 md:min-h-9 md:min-w-9">×</button></p>}
 			<textarea aria-label={replyTo ? "Your answer" : "Add a note to your answers…"} placeholder={replyTo ? "Type your answer…" : "Add a note to your answers…"} value={replyTo ? reply : note} onChange={(e) => (replyTo ? setReply(e.target.value) : setNote(e.target.value))} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
+			{dictationEnv && !replyTo && <div className="flex items-center gap-2"><MicButton phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
 			{missing.length > 0 && <p role="status" className="text-xs text-muted-foreground">{missingHint(missing, armed)}</p>}
 			{held && <p role="status" className="text-xs text-muted-foreground">Held until the other cards are answered. You can still change it.</p>}
 			<button type="button" disabled title="Needs the bindCardText op with attachments" aria-label="Attach an image (needs the bindCardText image op)" className="min-h-11 self-start rounded-md border border-input px-3 text-xs opacity-50 md:min-h-9">Attach image</button>

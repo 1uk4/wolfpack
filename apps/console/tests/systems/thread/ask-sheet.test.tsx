@@ -40,7 +40,7 @@ const card = {
 const pending = { callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card } as never;
 
 interface Calls { save: unknown[]; submit: unknown[]; bind: unknown[] }
-async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void } = {}): Promise<{ host: HTMLElement; calls: Calls }> {
+async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void; dictationEnv?: unknown } = {}): Promise<{ host: HTMLElement; calls: Calls }> {
 	const calls: Calls = { save: [], submit: [], bind: [] };
 	const shown = opts.card ? ({ callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card: opts.card } as never) : pending;
 	const threads = {
@@ -55,7 +55,7 @@ async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promis
 	document.body.appendChild(host);
 	root = createRoot(host);
 	await act(async () => root!.render(
-		<RuntimeContext.Provider value={rt}><QueryClientProvider client={(qc = createQueryClient())}><AskSheet threadId="t" pending={shown} {...(opts.onSkip ? { onSkip: opts.onSkip } : {})} {...(opts.kept ? { kept: opts.kept as never } : {})} {...(opts.onKeep ? { onKeep: opts.onKeep as never } : {})} /></QueryClientProvider></RuntimeContext.Provider>,
+		<RuntimeContext.Provider value={rt}><QueryClientProvider client={(qc = createQueryClient())}><AskSheet threadId="t" pending={shown} {...(opts.onSkip ? { onSkip: opts.onSkip } : {})} {...(opts.kept ? { kept: opts.kept as never } : {})} {...(opts.dictationEnv ? { dictationEnv: opts.dictationEnv as never } : {})} {...(opts.onKeep ? { onKeep: opts.onKeep as never } : {})} /></QueryClientProvider></RuntimeContext.Provider>,
 	));
 	return { host, calls };
 }
@@ -127,6 +127,28 @@ describe("AskSheet", () => {
 		const body = (again.calls.submit[0] as { body: { answers: unknown; note: { text: string } } }).body;
 		assert.deepEqual(body.answers, { a: { value: "Ada" }, b: { value: "because" } });
 		assert.equal(body.note.text, "my note");
+	});
+
+	it("dictated words join the note after what is already typed (TH-11.20)", async () => {
+		const sockets: { onopen: (() => void) | null; onmessage: ((e: { data: string }) => void) | null; onclose: ((e: { code: number }) => void) | null }[] = [];
+		const tok = { state: "ok", token: "t" };
+		const dictationEnv = {
+			mint: async () => tok, mintFresh: async () => tok, refresh: () => {},
+			getUserMedia: async () => ({ getTracks: () => [{ stop: () => {} }] }),
+			audioContext: () => ({ state: "suspended", resume: async () => {}, suspend: async () => {}, createMediaStreamSource: () => ({ connect: () => {}, disconnect: () => {} }) }),
+			workletNode: async () => ({ port: { onmessage: null }, connect: () => {}, disconnect: () => {} }),
+			openSocket: () => { const k = { onopen: null, onmessage: null, onclose: null, send: () => {}, close() { k.onclose?.({ code: 1000 }); } } as (typeof sockets)[number] & { send(): void; close(): void }; sockets.push(k); return k; },
+		};
+		const tick = () => new Promise((res) => setTimeout(res, 15));
+		const { host, calls } = await show({ dictationEnv, card: { tool: "brief", paged: true, fields: [], brief: { headline: "FYI" } } });
+		await type(host.querySelector("textarea")!, "hello");
+		await act(async () => { (host.querySelector("[data-testid=mic-button]") as HTMLElement).click(); await tick(); });
+		const sk = sockets[0]!;
+		await act(async () => { sk.onopen?.(); sk.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: true, channel: { alternatives: [{ transcript: "there" }] } }) }); await tick(); });
+		await act(async () => { (host.querySelector("[data-testid=mic-button]") as HTMLElement).click(); await tick(); });
+		await act(async () => { sk.onclose?.({ code: 1000 }); await tick(); });
+		await press(host, /^OK$/);
+		assert.equal((calls.submit[0] as { body: { note: { text: string } } }).body.note.text, "hello there");
 	});
 
 	it("a zero-question brief shows the headline and an OK that acknowledges it (TH-14.102)", async () => {

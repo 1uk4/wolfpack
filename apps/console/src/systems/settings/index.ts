@@ -8,6 +8,7 @@ import { HubSection } from "./views/hub";
 import { PaneWidthsSection } from "./views/pane-widths";
 import { ModelsSection } from "./views/models";
 import { PromptsSection } from "./views/prompts";
+import { PromptViewerReader } from "./views/prompt-viewer";
 import { WolvesSection } from "./views/wolves";
 
 export default defineSystem({
@@ -24,6 +25,7 @@ export default defineSystem({
 	palette: [{ id: "open-settings", label: "Open Settings", route: "settings" }],
 	topics: [],
 	consumes: [],
+	slots: { "viewer.reader": PromptViewerReader },
 	settings: [
 		{ id: "appearance", title: "Appearance", order: 0, view: AppearanceSection },
 		{ id: "keyboard", title: "Keyboard", order: 10, view: KeyboardSection },

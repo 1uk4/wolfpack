@@ -8,4 +8,4 @@ export function KbViewerReader({ id, onTitle, onOpen }: SlotProps["viewer.reader
 	useEffect(() => onTitle(id), [id, onTitle]);
 	return <EntryView id={id} embedded onOpen={onOpen} />;
 }
-KbViewerReader.readerKind = "kb";
+KbViewerReader.readerKinds = ["kb"] as const;

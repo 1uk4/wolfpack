@@ -3,6 +3,7 @@
 // later the viewer), one at a time, behind a "Side panels" switcher. The choice is remembered per thread; a choice that is gone falls back to the first.
 import { ChevronsLeft, ChevronsRight, Eye } from "lucide-react";
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { readerKindsOf } from "../model/viewer-readers";
 import { registerCover } from "../../../shared/chat-bar/pane-area";
 import { RuntimeContext } from "../../../shared/app/app";
 import { useSlotViews } from "../../../shared/slots";
@@ -41,7 +42,7 @@ const PanelHostInner: ThreadMount = ({ ctx }) => {
 	const readerViews = useSlotViews(rt.client.prefs, "viewer.reader");
 	const readers = useMemo(() => {
 		const m: Record<string, ComponentType<ReaderProps>> = {};
-		for (const R of readerViews) { const k = (R as { readerKind?: string }).readerKind; if (k) m[k] = R as ComponentType<ReaderProps>; }
+		for (const R of readerViews) for (const k of readerKindsOf(R)) m[k] = R as ComponentType<ReaderProps>;
 		return m;
 	}, [readerViews]);
 	const threadId = ctx.id;

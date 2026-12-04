@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
 import { useSharedThreadSession, type ThreadSession } from "../model/session";
@@ -31,6 +31,8 @@ import { useThreadContext } from "./useThreadContext";
 import { useWrite } from "./useWrite";
 import { Search } from "lucide-react";
 import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-header";
+import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
+import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadStatus } from "./ThreadStatus";
 import { ThreadSkeleton } from "./ThreadSkeleton";
@@ -238,6 +240,11 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	// In a pane the standard header carries the thread: status (wolf, model, working/idle, git), actions (find, menu) and the pinned strip as its second row.
 	// A phone header hides the second row, so there the strip stays in the page body, above the transcript, where the old phone layout had it.
 	const inPane = useHasPaneHeader();
+	// The empty box the floating chat bar docks into (it becomes this page's composer while this pane is focused and shows its thread).
+	const layoutNow = useLayoutOptional();
+	const paneIndex = usePaneIndex();
+	const paneId = layoutNow && paneIndex !== null ? (layoutNow.layout.panes[paneIndex]?.id ?? null) : null;
+	const dockRef = useCallback((el: HTMLElement | null) => { if (paneId) setDockSlot(paneId, el); }, [paneId]);
 	const wide = useIsWide();
 	const pinStrip = loaded ? <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} onDismiss={dismissPin} /> : null;
 	const stripInHeader = inPane && wide;
@@ -324,6 +331,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
 					)}
 				</div>
+				<div ref={dockRef} data-testid="thread-dock-slot" />
 			</div>
 		</section>
 	);

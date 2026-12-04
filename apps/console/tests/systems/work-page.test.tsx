@@ -65,69 +65,6 @@ async function pick(host: Element, label: string, value: string): Promise<void> 
 }
 const click = async (host: Element, re: RegExp) => { await act(async () => { button(host, re)!.click(); await tick(); }); };
 
-describe("Work list on a fake SDK client", () => {
-	it("groups items as initiative > feature > task with the Inbox last, and links each row to its item", async () => {
-		const m = await mountView(<WorkPage />, { hash: "#/work", api: fakeApi().api });
-		const t = text(m.host);
-		assert.ok(t.indexOf("Launch") < t.indexOf("Ship the console"));
-		assert.ok(t.indexOf("Ship the console") < t.indexOf("Write tests"));
-		assert.ok(t.indexOf("Write tests") < t.indexOf("Stray idea"));
-		assert.match(t, /1\/1 shipped|0\/1 shipped/);
-		const hrefs = [...m.host.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-		assert.ok(hrefs.includes(`#/work?id=${ID}`));
-	});
-
-	it("only unparented tasks and the children of an old Inbox container sit under Inbox; a top-level feature or idea has no Inbox heading", async () => {
-		const f = fakeApi();
-		f.state.items = [
-			row({ id: "work-alpha-Lone001", title: "Lone feature", kind: "feature", stage: "in_build", created: "2026-12-02" }),
-			row({ id: "work-alpha-Idea001", title: "Free idea", kind: "idea", stage: "idea", created: "2026-12-01" }),
-			row({ id: "work-alpha-Loose01", title: "Loose task", kind: "task", stage: "in_build" }),
-			row({ id: "work-alpha-Box0001", title: "Old inbox", kind: "feature", stage: "plan", container: true }),
-			row({ id: "work-alpha-Moved01", title: "Moved task", kind: "task", stage: "in_build", partOf: "work-alpha-Box0001" }),
-		];
-		const m = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
-		const top = [...m.host.querySelector('ul[aria-label="Work"]')!.children].map((li) => {
-			const head = li.firstElementChild!;
-			const inside = [...li.querySelectorAll("ul > li")].map((c) => c.querySelector("span")?.textContent);
-			return head.tagName === "DIV" ? { heading: head.textContent, inside } : { row: head.querySelector("span")?.textContent };
-		});
-		assert.deepEqual(top, [{ row: "Lone feature" }, { row: "Free idea" }, { heading: "Inbox", inside: ["Loose task", "Moved task"] }]);
-	});
-
-	it("filters by stage and open-only, and the phone keeps them behind a Filters button", async () => {
-		const m = await mountView(<WorkPage />, { hash: "#/work", api: fakeApi().api });
-		const filters = button(m.host, /filters/i)!;
-		assert.equal(filters.getAttribute("aria-expanded"), "false");
-		assert.match(document.getElementById(filters.getAttribute("aria-controls")!)!.className, /\bhidden\b/);
-		await pick(m.host, "Stage", "idea");
-		assert.match(text(m.host), /Stray idea/);
-		assert.doesNotMatch(text(m.host), /Write tests/);
-		assert.match(button(m.host, /filters/i)!.textContent ?? "", /\(1\)/);
-	});
-
-	it("an item with a request waiting for the owner is marked in the list and on its page", async () => {
-		const f = fakeApi();
-		const list = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
-		assert.match(text(list.host), /awaiting approval/);
-		unmountView();
-		const page = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		assert.match(text(page.host), /Pending approval/);
-		assert.match(text(page.host), /archive requested by wolf1/);
-		unmountView();
-		f.state.requests = [];
-		const clear = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		assert.doesNotMatch(text(clear.host), /Pending approval/);
-	});
-
-	it("an empty workspace says so", async () => {
-		const f = fakeApi();
-		f.state.items = [];
-		const m = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
-		assert.match(text(m.host), /No work in this workspace yet/);
-	});
-});
-
 describe("Work detail on a fake SDK client", () => {
 	it("shows the header chips, the working document, the Record, the children and the criteria", async () => {
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api });

@@ -13,6 +13,8 @@ export default defineSystem({
 	routes: [{ id: "graph", path: "/graph", title: "Graph", view: GraphPage }],
 	links: {
 		index: () => hashRoute("/graph"),
+		/** The map opened on one node (`ent:`, `work:`, ... as the Activity history names it). */
+		focus: (nodeId: string) => hashRoute("/graph", { focus: nodeId }),
 	},
 	nav: [{ label: "Graph", icon: Share2, route: "graph", phone: "bar" }],
 	palette: [{ id: "open-graph", label: "Open Graph", route: "graph" }],

@@ -5,6 +5,7 @@ import { PAIR_PATH } from "../shell/hash-router";
 import { backInPane, closePane, focusPane, navigateInPane, openInOther, setFull, setRatio, singlePane, swapPanes, type Layout } from "./layout";
 import { resolvePaneRoute } from "./resolve";
 import { initialLayout, saveLayout } from "./store";
+import { loadOverrides, ratioForOpen } from "./width";
 import { formatLayout, MULTI_PREFIX, parseLayout } from "./url";
 
 /**
@@ -62,9 +63,16 @@ export function linkFromFocused(route: string): boolean {
 }
 
 /** openInOther, and a pane that is new shows beside its opener: a single pane starts full screen, and a link must not hide the page it came from. */
-function openBeside(l: Layout, from: number, route: string): Layout {
+function openBeside(l: Layout, from: number, route: string, ratioOf?: (route: string) => number): Layout {
 	const next = openInOther(l, from, route);
-	return l.panes.length < next.panes.length ? setFull(next, null) : next;
+	if (l.panes.length >= next.panes.length) return next;
+	// A new second pane: its split comes from the new view's default width (Settings override, then manifest, then 50%).
+	return setRatio(setFull(next, null), ratioOf ? ratioOf(route) : next.ratio);
+}
+
+/** The width the panes share: the host element when mounted, else the window. */
+function paneArea(): number {
+	return document.querySelector<HTMLElement>('[data-testid="pane-host"]')?.clientWidth || window.innerWidth;
 }
 
 const MARK = { wolfpackLayout: true };
@@ -140,13 +148,14 @@ export function PaneProvider({ systems, children }: { systems: readonly SystemMa
 
 	const ctl = useMemo<PaneController>(() => {
 		const cur = () => ref.current;
+		const ratioOf = (route: string) => ratioForOpen(route, systemsRef.current, loadOverrides(), paneArea());
 		return {
 			navigate: (i, route) => commit(navigateInPane(cur(), i, route), "push"),
-			openInOther: (i, route) => commit(openBeside(cur(), i, route), "push"),
+			openInOther: (i, route) => commit(openBeside(cur(), i, route, ratioOf), "push"),
 			link(i, route) {
 				const from = cur().panes[i]?.route;
 				if (from === undefined) return;
-				if (linkMode(from, route, systemsRef.current) === "other") commit(openBeside(cur(), i, route), "push");
+				if (linkMode(from, route, systemsRef.current) === "other") commit(openBeside(cur(), i, route, ratioOf), "push");
 				else commit(navigateInPane(cur(), i, route), "push");
 			},
 			back: (i) => commit(backInPane(cur(), i), "replace"),

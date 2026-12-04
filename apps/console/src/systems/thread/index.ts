@@ -1,12 +1,13 @@
 import { MessagesSquare } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
+import { WIDE } from "../../shared/panes/width";
 import { ThreadsPage } from "./views";
 
 export default defineSystem({
 	id: "thread",
 	label: "Threads",
 	required: true,
-	routes: [{ id: "threads", path: "/threads", title: "Threads", view: ThreadsPage }],
+	routes: [{ id: "threads", path: "/threads", title: "Threads", view: ThreadsPage, pane: WIDE }],
 	links: {
 		index: () => hashRoute("/threads"),
 		item: (id: string) => hashRoute("/threads", { id }),

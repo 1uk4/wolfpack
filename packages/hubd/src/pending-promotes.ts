@@ -32,6 +32,8 @@ export interface PendingPromotes {
   /** Try to deliver every marker of `host`. Cheap when it has none; one attempt at a time per host, and not more often than `retryMs` after a failed one. */
   deliver(host: string): Promise<void>;
   list(): PendingPromote[];
+  /** Resolves when every record and delivery already started has finished, and the file writes behind them. Shutdown awaits it so no write lands after the data dir is gone. */
+  drain(): Promise<void>;
 }
 
 export interface PendingPromotesDeps {
@@ -49,6 +51,8 @@ export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
   let items: PendingPromote[] = [];
   let chain: Promise<unknown> = Promise.resolve();
   const busy = new Set<string>();
+  const inflight = new Set<Promise<unknown>>();
+  const track = <T,>(p: Promise<T>): Promise<T> => { inflight.add(p); void p.finally(() => inflight.delete(p)).catch(() => undefined); return p; };
   const lastFail = new Map<string, number>();
   const persist = (): Promise<void> => {
     const snapshot = JSON.stringify({ v: 1, items });
@@ -96,18 +100,24 @@ export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
         items = [];
       }
     },
-    async record(m) {
-      try {
-        if (!items.some((i) => i.itemId === m.itemId && i.host === m.host)) {
-          items.push({ ...m, graduatedAt: d.now().toISOString() });
-          await persist();
-        }
-        await deliver(m.host);
-      } catch (e) {
-        d.log?.(`hubd: could not record pending promote for ${m.itemId}: ${(e as Error).message}`);
-      }
-    },
-    deliver: (host) => deliver(host).catch((e) => d.log?.(`hubd: pending promote delivery to ${host}: ${(e as Error).message}`)),
+    record: (m) => track(recordOne(m)),
+    deliver: (host) => track(deliver(host).catch((e) => d.log?.(`hubd: pending promote delivery to ${host}: ${(e as Error).message}`))),
     list: () => items.map((i) => ({ ...i })),
+    async drain() {
+      while (inflight.size > 0) await Promise.allSettled([...inflight]);
+      await chain;
+    },
   };
+
+  async function recordOne(m: Omit<PendingPromote, "graduatedAt">): Promise<void> {
+    try {
+      if (!items.some((i) => i.itemId === m.itemId && i.host === m.host)) {
+        items.push({ ...m, graduatedAt: d.now().toISOString() });
+        await persist();
+      }
+      await deliver(m.host);
+    } catch (e) {
+      d.log?.(`hubd: could not record pending promote for ${m.itemId}: ${(e as Error).message}`);
+    }
+  }
 }

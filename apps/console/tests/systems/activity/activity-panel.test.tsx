@@ -127,7 +127,7 @@ describe("activity panel", () => {
 		const realSet = globalThis.setTimeout;
 		(globalThis as { setTimeout: unknown }).setTimeout = (fn: () => void, ms?: number, ...rest: unknown[]) => {
 			if (ms === 3000) { timers.push(fn); return 0 as never; }
-			return (realSet as (...a: unknown[]) => never)(fn, ms, ...rest);
+			return (realSet as unknown as (...a: unknown[]) => never)(fn, ms, ...rest);
 		};
 		const press = (type: string) => {
 			const e = new (window as never as { Event: typeof Event }).Event("pointerdown", { bubbles: true });

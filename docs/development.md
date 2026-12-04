@@ -14,7 +14,9 @@ Run from the repo root (turbo):
 | `pnpm dev` | Console dev server on http://localhost:3000 (mock-backed). No Electron. |
 | `pnpm --filter @wolfpack/desktop dev` | Console on :3210, then Electron. Run in your own terminal. |
 | `pnpm verify` | `turbo run build typecheck lint test`, cached, all workspaces. Run before committing. |
-| `pnpm build` | `tsc --build` (legacy root build). A bare root `tsc --build` leaves `packages/hubd/dist/cli.js` without its exec bit: run `pnpm --filter @wolfpack/hubd build` to restore it, or use `node dist/cli.js`. |
+| `pnpm typecheck` | `turbo run typecheck`: parallel, cached, shared across worktrees. The local equivalent of the CI typecheck. |
+| `pnpm build:packages` | `turbo run build` over the packages: parallel, cached, shared across worktrees. |
+| `pnpm build` | `tsc --build`, the plain root build used by the runtime update and releases (not cached by turbo). A bare root `tsc --build` leaves `packages/hubd/dist/cli.js` without its exec bit: run `pnpm --filter @wolfpack/hubd build` to restore it, or use `node dist/cli.js`. |
 | `pnpm exec vitest run` | Root vitest run for the packages. |
 | `wolfpack test related <files>` | How agents run tests: queued per host, capped, cached. See [testing](testing.md#the-test-runner-wolfpack-test). |
 

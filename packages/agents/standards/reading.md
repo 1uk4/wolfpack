@@ -8,7 +8,7 @@ In the templates `$R` is the repo or worktree root, `$F` a file, `$DB` a SQLite 
 
 ## 1. Rules
 
-1. Start from the paths in your brief. Unsure where you are: `git rev-parse --show-toplevel`. Never `find /`, never loop over every repo, never guess roots like `~/code`.
+1. Start from the paths in your brief. Unsure where you are: `git rev-parse --show-toplevel`. Never `find /`, never loop over every repo, never guess roots like `~/code`. Scope every grep and find to the worktree, or to `packages/` and `apps/` in it. Never run them from the wolf's home folder: it holds every worktree and the search takes minutes.
 2. Know the size before reading: `wc -l $F`, then slice (`sed -n 40,120p $F`, or the read tool with offset/limit). Read one range wide enough, once. Don't re-slice the same file four or five times. Never `cat` a large file.
 3. Bound every output: `| head`, `| cut -c1-200`, `2>/dev/null`. Aim under about 5k characters per call.
 4. To count, group, filter or pick fields (JSON, JSONL, SQLite, logs), write one short Python script instead of chaining grep/sed/cut/wc. Always `python3 -I`.

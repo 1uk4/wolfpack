@@ -1,13 +1,16 @@
 import { Share2 } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
-import { GraphPage } from "./views";
+import { GraphPage, GraphSettingsSection } from "./views";
+
+/** The graph's Settings page section, in F17a's `{ id, title, order?, view }` shape. */
+// TODO(F17a settings slot): this manifest has no `settings` field yet; add `settings: [graphSettingsSection]` to defineSystem below when it lands.
+export const graphSettingsSection = { id: "render", title: "Graph", order: 100, view: GraphSettingsSection };
 
 export default defineSystem({
 	id: "graph",
 	label: "Graph",
 	required: false,
 	routes: [{ id: "graph", path: "/graph", title: "Graph", view: GraphPage }],
-	// TODO(F17a settings slot): register as settings: [{ id: "render", title: "Graph", view }] once the manifest has the slot. The view is a standalone component (render settings: dependency arrows, physics, live tuning; step 3 builds it).
 	links: {
 		index: () => hashRoute("/graph"),
 	},

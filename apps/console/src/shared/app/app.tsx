@@ -51,7 +51,7 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
 	useEffect(() => {
 		const to = routeGate({ paired: auth.paired, path, offlineRepair: auth.offlineRepair === true, linkPending: !link.settled });
 		if (to !== null) window.location.hash = `#${to}`;
-	}, [auth.paired, auth.offlineRepair, path]);
+	}, [auth.paired, auth.offlineRepair, path, link]); // `link` is one stable object whose `settled` PairView flips; the effect reads it fresh on each run
 	useEffect(() => { void runtime.refresh(); }, [runtime, auth.paired]);
 	// The systems switched off on this device, for views that list per-system things (the Settings sections). Re-read when the route moves.
 	const [hidden, setHidden] = useState<SystemId[]>([]);

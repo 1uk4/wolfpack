@@ -55,7 +55,7 @@ async function listAll(api: Api, query: NonNullable<ListQuery>, signal?: AbortSi
 	for (let n = 0; n < MAX_PAGES; n++) {
 		// An aborted run (the last view left, or the query was cancelled) is not a short list: throw the reason so nothing partial is cached.
 		signal?.throwIfAborted();
-		// TODO(PR1 work-wolfpack-SjKS2J2): server-side paging. This loop already speaks the final `{items, next}` cursor page; until PR1 merges the hub may answer the whole set in one page (next null), which this handles too.
+		// The hub pages GET /v1/work: `{items, next}`, `next` null on the last page.
 		const page = await api.work.list({ query: { ...query, fields: "summary", limit: PAGE, ...(cursor ? { cursor } : {}) } }, signal ? { signal } : undefined);
 		items.push(...page.items);
 		if (!page.next) return { items, truncated: false };
@@ -177,8 +177,7 @@ const itemIdOf = (ev: { [k: string]: unknown }): string | undefined => {
 /**
  * Hub topic to what changes. A `work.*` or `request.*` event can change the lists, the requests and the item it names (or every open item when it
  * names none, and on a resync). Not the workspaces, the wolves or the move choices: those change with other events. The 800 ms debounce is what the
- * old loader used for this topic.
- * TODO(PR1 work-wolfpack-SjKS2J2): server-side event filtering. With it the console asks only for the ids it shows.
+ * old loader used for this topic. The hub filters events by subscription, so no ids are named here.
  */
 export const events: ServiceEvents = {
 	debounceMs: 800,

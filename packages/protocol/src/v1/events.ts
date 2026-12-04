@@ -89,6 +89,8 @@ const DATA = {
   "activity.recorded": z.object({ recordId: Id, verb: Id, workspace: Id.optional() }).strict(),
   // graph (F11, 11-graph). Structure changed for these node kinds: refetch GET /v1/graph. Live fields travel on pack.activity and presence.
   "graph.changed": z.object({ kinds: z.array(PackGraphNodeKindSchema).min(1), revision: z.number().int().nonnegative().optional() }).strict(),
+  // needs-you (decision 0072): something that waits for the owner changed. Payload-less on purpose: refetch GET /v1/needs-you.
+  "needs-you.changed": z.object({}).strict(),
   // stream
   "stream.resync": z.object({ reason: z.string().optional() }).strict(),
 } as const;

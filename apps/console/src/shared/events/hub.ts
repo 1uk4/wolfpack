@@ -46,6 +46,9 @@ export const DEFAULT_TOPIC_TYPES: TopicTypes = {
 	"updates.status": ["update.*", "presence.changed"],
 	"thread.events": ["thread.*"],
 	"work.items": ["work.*", "request.*"],
+	// Shell level (the needs-you bell): not a system's topic, so the runtime always allows it (shared/app/runtime.ts).
+	// The hub emits needs-you.changed alongside every request.created/decided, so request.* is not asked for here.
+	"needs-you": ["needs-you.changed"],
 	"kb.changed": ["kb.*"],
 	"memory.observations": [],
 };

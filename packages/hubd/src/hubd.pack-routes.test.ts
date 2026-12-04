@@ -69,6 +69,32 @@ describe("pack routes", () => {
     expect((await call("GET", "/v1/pack", undefined, { "If-None-Match": tag })).status).toBe(304);
   });
 
+  it("PATCH /v1/wolves/:name refuses a model that is not in the catalog for its provider, and a non-Anthropic memory model; clears and valid picks go through", async () => {
+    const { call, etag } = await start();
+    const tag = await etag();
+    const patch = (body: unknown, t = tag) => call("PATCH", "/v1/wolves/alpha", body, { "If-Match": t });
+    const wrongTier = await patch({ tiers: { fast: { provider: "anthropic", model: "gpt-9" } } });
+    expect(wrongTier.status).toBe(400);
+    expect((await json(wrongTier)).message).toContain("gpt-9");
+    expect((await patch({ runtime: { memory: { model: "gpt-9" } } })).status).toBe(400);
+    expect(await etag()).toBe(tag);
+    const ok = await patch({ tiers: { main: { provider: "anthropic", model: "claude-haiku-5-5" } }, runtime: { memory: { model: "claude-sonnet-5-5" } } });
+    expect(ok.status).toBe(200);
+    const cleared = await patch({ tiers: { main: { model: null } }, runtime: { memory: { model: null } } }, ok.headers.get("etag")!);
+    expect(cleared.status).toBe(200);
+  });
+
+  it("model check: a provider the catalog does not list passes, and a claude-stateless tier with a model-only patch is checked as Anthropic", async () => {
+    const { call, etag } = await start();
+    const patch = async (body: unknown) => call("PATCH", "/v1/wolves/alpha", body, { "If-Match": await etag() });
+    expect((await patch({ tiers: { fast: { provider: "my-local-llm", model: "anything-goes" } } })).status).toBe(200);
+    expect((await patch({ tiers: { main: { provider: "claude-stateless", model: "claude-haiku-5-5" } } })).status).toBe(200);
+    const bad = await patch({ tiers: { main: { model: "gpt-9" } } });
+    expect(bad.status).toBe(400);
+    expect((await json(bad)).message).toContain("gpt-9");
+    expect((await patch({ tiers: { main: { model: "claude-sonnet-5-5" } } })).status).toBe(200);
+  });
+
   it("GET /v1/wolves answers pack-backed items and the legacy wolves array for the same active wolves", async () => {
     const { call } = await start();
     const body = await json(await call("GET", "/v1/wolves"));

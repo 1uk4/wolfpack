@@ -17,7 +17,7 @@ function deps(over: { status?: () => Promise<unknown>; command?: (a: unknown) =>
     ...base,
     machines: {
       ...base.machines,
-      command: over.command ?? (async (a: unknown) => { calls.push(a); return { commandId: "c1" }; }),
+      command: over.command ?? (async (a: unknown) => { calls.push(a); return { id: "c1", ok: true }; }),
     },
     pack: {
       get: async () => ({ revision: 3, etag: '"e1"', pack: { machines: { acme: { roles: ["hub"], channel: "stable" } } } }),
@@ -36,17 +36,21 @@ describe("update apply", () => {
   it("sends update.apply to the machine and exits 0; --version is refused until pinned versions exist", async () => {
     const { d } = deps();
     expect(await exitOf(updateApply(d, io, "alpha"))).toBe(0);
-    expect(calls.at(-1)).toEqual({ path: { id: "alpha" }, body: { command: "update.apply" } });
+    expect(calls.at(-1)).toEqual({ path: { id: "alpha" }, body: { kind: "update.apply" } });
     const before = calls.length;
     expect(await exitOf(updateApply(d, io, "alpha", "1.2.3"))).toBe(2);
     expect(calls.length).toBe(before);
   });
-  it("says the command was queued (with its id), not that the update is applying", async () => {
+  it("says the update was started (with the command id), not that it is applying, and fails when the machine did not run it", async () => {
     const { d, out } = deps();
     await updateApply(d, io, "alpha");
-    expect(out.join("")).toContain("queued");
+    expect(out.join("")).toContain("started");
     expect(out.join("")).toContain("c1");
     expect(out.join("")).not.toContain("applying");
+  });
+  it("exits 8 when the hub says the machine is offline (not sent), instead of reporting success", async () => {
+    const { d } = deps({ command: async () => ({ id: "c2", ok: false, code: "not_sent_offline", message: "alpha is offline" }) });
+    expect(await exitOf(updateApply(d, io, "alpha"))).toBe(8);
   });
 });
 

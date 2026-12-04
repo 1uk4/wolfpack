@@ -7,6 +7,8 @@ import { V1ClientError } from "@wolfpack/client";
 
 const { WorkPage } = await import("../../src/systems/work/views/index.tsx");
 const work = (await import("../../src/systems/work/index.ts")).default;
+const knowledge = (await import("../../src/systems/knowledge/index.ts")).default;
+const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
 
 afterEach(unmountView);
 
@@ -138,6 +140,21 @@ describe("Work detail on a fake SDK client", () => {
 		assert.match(t, /It ships\./);
 		assert.match(t, /Write tests/);
 		assert.ok([...m.host.querySelectorAll("a")].some((a) => a.getAttribute("href") === "#/work?id=work-alpha-Init001"));
+	});
+
+	it("lists the knowledge entries the Record mentions, each linking to its entry page, and shows no Knowledge section when none is mentioned", async () => {
+		const f = fakeApi();
+		const withKnowledge = (hidden: string[] = []) => <SystemsProvider systems={[work, knowledge] as never} hidden={hidden as never}><WorkPage /></SystemsProvider>;
+		const plain = await mountView(withKnowledge(), { hash: `#/work?id=${ID}`, api: f.api });
+		assert.equal(plain.host.querySelector('section[aria-label="Knowledge"]'), null);
+		unmountView();
+		f.api.work.getRecord = async () => ({ id: ID, title: "Ship the console", kind: "feature", stage: "in_build", plan: "", record: "- see kb-alpha-Entry01 and kb-alpha-Entry01 again", log: [] });
+		const m = await mountView(withKnowledge(), { hash: `#/work?id=${ID}`, api: f.api });
+		const links = [...m.host.querySelectorAll('section[aria-label="Knowledge"] a')].map((a) => a.getAttribute("href"));
+		assert.deepEqual(links, ["#/kb/entry?id=kb-alpha-Entry01"]);
+		unmountView();
+		const off = await mountView(withKnowledge(["knowledge"]), { hash: `#/work?id=${ID}`, api: f.api });
+		assert.equal(off.host.querySelector('section[aria-label="Knowledge"]'), null);
 	});
 
 	it("a stage change sends one patch with the stage", async () => {

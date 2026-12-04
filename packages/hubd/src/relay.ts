@@ -141,6 +141,11 @@ export interface Relay {
   handleThread(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean }): Promise<void>;
   /** Cross-wolf GET /v1/threads: asks every wolf on an online host concurrently, merges, and reports the others from presence. */
   listThreads(res: ServerResponse, search: URLSearchParams): Promise<void>;
+  /**
+   * The same bounded fan-out for the hub's own reads (needs-you): GET each of `paths(wolf)` from every wolf on an online host. A wolf answers when all
+   * its paths answer 200 with JSON; otherwise it is `unavailable`. `wolves` lists every non-retired wolf in the registry.
+   */
+  readWolves(paths: (wolf: string) => string[], opts?: { deadlineMs?: number }): Promise<{ answers: Map<string, unknown[]>; unavailable: string[]; wolves: string[] }>;
   onFrame(hostId: string, epoch: number, f: LinkFrame): void;
   onDown(hostId: string, epoch: number, dead?: boolean): void;
   inflight(): number;
@@ -927,7 +932,13 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     if (!c || c.hostId !== hostId || c.epoch !== epoch) return;
     if (f.t === "res") {
       c.status = f.status;
+      // The head arrived: the same limit now bounds the body, so a wolf that stalls mid-answer cannot hold a read (or a fan-out slot) open.
       clearTimeout(c.timer);
+      c.timer = setTimeout(() => {
+        if (o.link.epoch(hostId) === epoch) o.link.sendToHost(hostId, { t: "cancel", id: f.id });
+        c.settle({ ok: false, code: "machine_timeout", message: "answer stalled mid-body" });
+      }, headTimeoutMs);
+      c.timer.unref();
       return;
     }
     if (f.t === "chunk") {
@@ -1011,5 +1022,43 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     res.end(body);
   }
 
-  return { handle, handleThread, listThreads, onFrame, onDown, inflight: () => pending.size + collectors.size + upById.size };
+  async function readWolves(paths: (wolf: string) => string[], opts: { deadlineMs?: number } = {}): Promise<{ answers: Map<string, unknown[]>; unavailable: string[]; wolves: string[] }> {
+    const wolves = (o.registry.list("wolves") as Array<{ name: string; host?: string; status?: string }>).filter((w) => w.status !== "retired");
+    const unavailable: string[] = [];
+    const answers = new Map<string, unknown[]>();
+    const todo: Array<{ name: string; host: string }> = [];
+    for (const w of wolves) {
+      if (!w.host || o.link.presence(w.host) !== "online") unavailable.push(w.name);
+      else todo.push({ name: w.name, host: w.host });
+    }
+    let next = 0;
+    let over = false;
+    const worker = async () => {
+      while (next < todo.length && !over) {
+        const w = todo[next++]!;
+        // A wolf's reads run in parallel (cards and threads): one wolf costs one round trip, not two.
+        const rs = await Promise.all(paths(w.name).map((path) => call(w.host, w.name, path)));
+        try {
+          const bodies = rs.map((r) => {
+            if (!r.ok || r.status !== 200) throw new Error("no answer");
+            return JSON.parse(r.body.toString("utf8")) as unknown;
+          });
+          if (!over) answers.set(w.name, bodies);
+        } catch {
+          if (!over) unavailable.push(w.name);
+        }
+      }
+    };
+    // Route-level deadline: whatever has not answered by then is unavailable (the caller serves it from its last good answer). Reads still in
+    // flight finish or time out on their own timers and are dropped.
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<void>((resolve) => { timer = setTimeout(resolve, opts.deadlineMs ?? 5_000); timer.unref(); });
+    await Promise.race([Promise.all(Array.from({ length: Math.min(FANOUT_CONCURRENCY, todo.length) }, worker)), deadline]);
+    clearTimeout(timer);
+    over = true;
+    for (const w of todo) if (!answers.has(w.name) && !unavailable.includes(w.name)) unavailable.push(w.name);
+    return { answers, unavailable, wolves: wolves.map((w) => w.name) };
+  }
+
+  return { handle, handleThread, listThreads, readWolves, onFrame, onDown, inflight: () => pending.size + collectors.size + upById.size };
 }

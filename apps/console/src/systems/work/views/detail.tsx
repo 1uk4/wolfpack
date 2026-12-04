@@ -8,6 +8,8 @@ import { useLoad } from "../../../shared/app/use-load";
 import { useWorkFacts } from "../../../shared/app/work-facts";
 import { Button, Chip, List, Row } from "../../../shared/ui/page";
 import { WorkIdChip } from "../../../shared/ui/work-id-chip";
+import { useSystems } from "../../../shared/shell/systems-context";
+import { kbRefs } from "../../../shared/ui/kb-refs";
 import { useApprovals, useMoveTargets, useWorkApi, useWorkDetail, type WorkDetail } from "../api";
 import { workLinks } from "../links";
 import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
@@ -35,6 +37,11 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 	const it = d.item;
 	const retired = isRetired({ archived: x.archived || undefined, graduated: x.graduated });
 	const record = d.record?.record.trim() ?? "";
+	/** The knowledge entries (`kb-<domain>-<id>`) the working document and the Record mention. */
+	const { systems, hidden } = useSystems();
+	/** Knowledge's `links.entry`, from the manifests the shell passes in; none when the system is absent or switched off on this device. */
+	const entryLink = hidden.includes("knowledge") ? undefined : systems.find((s) => s.id === "knowledge")?.links["entry"];
+	const refs = entryLink ? kbRefs(`${d.body ?? ""}\n${record}`) : [];
 	return (
 		<>
 			<header className="px-4 pt-2">
@@ -59,6 +66,11 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 				{d.recordError ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">The Record could not be read: {d.recordError}</p> : null}
 				{d.record?.log?.length ? <ul aria-label="Log" className="mt-2 text-xs text-neutral-500">{d.record.log.map((l) => <li key={l}>{l}</li>)}</ul> : null}
 			</Section>
+			{refs.length > 0 ? (
+				<Section title="Knowledge">
+					<List label="Knowledge entries">{refs.map((ref) => <Row key={ref} title={<a href={entryLink?.(ref)} className="inline-flex min-h-11 items-center underline">{ref}</a>} />)}</List>
+				</Section>
+			) : null}
 			{d.children.length > 0 ? (
 				<Section title={`Inside (${d.children.length})`}>
 					<List label="Children">{d.children.map((c) => <ItemRow key={c.id} row={c} />)}</List>

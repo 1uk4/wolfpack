@@ -13,12 +13,12 @@ import type {
   RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   AnyThreadSummarySchema, ThreadContextSchema, ThreadDetailSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
   PackGraph, ConsolidateResponseSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
-  MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
+  MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   ActivityHistoryPageSchema, ActivityHistoryQuery, PresenceSnapshotSchema,
-  AbortResponseSchema, ApprovalListResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
+  CommandResponseSchema, AbortResponseSchema, ApprovalListResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
 import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
 
@@ -51,7 +51,7 @@ export const ops = {
     get: op<{ path: Id }, NameRef>("GET", "/v1/machines/:id"),
     update: op<{ path: Id; body: MachineUpdateBody }, PackEntry<"machine">>("PATCH", "/v1/machines/:id"),
     delete: op<{ path: Id }, Ok>("DELETE", "/v1/machines/:id"),
-    command: op<{ path: Id; body: MachineCommandBody }, { commandId: string }>("POST", "/v1/machines/:id/commands"),
+    command: op<{ path: Id; body: MachineCommandBody }, I<typeof CommandResponseSchema>>("POST", "/v1/machines/:id/commands"),
     keys: op<{ path: Id }, MachineKeys>("GET", "/v1/machines/:id/keys"),
     ackKey: op<{ path: Id; body: I<typeof MachineKeyAckBodySchema> }, Ok>("POST", "/v1/machines/:id/key/ack"),
   },
@@ -136,6 +136,10 @@ export const ops = {
   models: {
     /** The hub's model catalog: provider, id, label and more per model. */
     list: op<void, I<typeof ModelCatalogSchema>>("GET", "/v1/models"),
+  },
+  needsYou: {
+    /** What waits for the owner: pending cards, approvals and conflict cards, oldest first. `stale` lists wolves the hub could not read. */
+    list: op<{ query?: { limit?: number; cursor?: string } }, I<typeof NeedsYouSchema>>("GET", "/v1/needs-you"),
   },
   presence: {
     get: op<void, I<typeof PresenceResponseSchema>>("GET", "/v1/presence"),

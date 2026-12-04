@@ -3,7 +3,7 @@ import { parseHTML } from "linkedom";
 import { describe, it } from "node:test";
 import { EventsQuerySchema, V1_EVENT_GROUPS, V1_EVENT_TYPES } from "@wolfpack/protocol";
 import { createEventHub, DEFAULT_TOPIC_TYPES, NOT_YET_EMITTED, type OpenArgs } from "../../src/shared/events/hub.ts";
-import { enabledTopics } from "../../src/shared/events/topics.ts";
+import { enabledTopics, SHELL_TOPICS } from "../../src/shared/events/topics.ts";
 
 /** A stand-in for the SDK stream: every open() is one connection the test feeds, ends or fails by hand. */
 function fakeStream() {
@@ -267,6 +267,18 @@ describe("event hub", () => {
 		assert.deepEqual(hub.activeTopics(), ["work.items"]);
 		hub.setAllowedTopics(new Set(["work.items", "pack.machines"]));
 		assert.deepEqual(hub.activeTopics(), ["pack.machines", "work.items"]);
+		hub.close();
+	});
+
+	it("keeps the shell's needs-you subscription, asking only for needs-you.changed, with Work and Threads switched off", async () => {
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open });
+		const systems = [{ id: "work", required: false, topics: ["work.items"], consumes: [] }, { id: "thread", required: false, topics: ["work.items"], consumes: [] }] as never;
+		hub.setAllowedTopics(new Set([...enabledTopics(systems, ["work", "thread"]), ...SHELL_TOPICS]));
+		hub.subscribe("work.items", () => {});
+		hub.subscribe("needs-you", () => {});
+		assert.deepEqual(hub.activeTopics(), ["needs-you"]);
+		assert.equal(s.opens[0]!.types, "needs-you.changed");
 		hub.close();
 	});
 

@@ -1,13 +1,17 @@
 import { BookOpen } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
+import { EntryPage, KnowledgePage } from "./views";
+
+// What other systems may use of Knowledge (the barrel): the pure model. Work's detail page lists the entries a item mentions with `kbRefs` and `links.entry`.
+export * from "./model";
 
 export default defineSystem({
 	id: "knowledge",
 	label: "Knowledge",
 	required: false,
 	routes: [
-		{ id: "knowledge", path: "/kb", title: "Knowledge" },
-		{ id: "entry", path: "/kb/entry", title: "Entry" },
+		{ id: "knowledge", path: "/kb", title: "Knowledge", view: KnowledgePage },
+		{ id: "entry", path: "/kb/entry", title: "Entry", view: EntryPage },
 	],
 	links: {
 		index: () => hashRoute("/kb"),

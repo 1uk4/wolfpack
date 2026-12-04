@@ -2,7 +2,7 @@
 // following the hidden-systems pref, and the device snapshots. Views get it through useRuntime (app.tsx).
 import { createBrowserClient, type BrowserClient } from "@wolfpack/client/browser";
 import { consoleClientId } from "./client-id";
-import { createEventHub, enabledTopics, type EventHub } from "../events";
+import { createEventHub, enabledTopics, SHELL_TOPICS, type EventHub } from "../events";
 import type { SystemId, SystemManifest } from "../manifest";
 import { detectMode, type DetectedMode } from "../modes";
 import { PREF_KEYS } from "../prefs/keys";
@@ -70,7 +70,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 		if (!client.isPaired()) return;
 		try {
 			const r = await client.prefs.read<SystemId[]>(PREF_KEYS.hiddenSystems);
-			hub.setAllowedTopics(enabledTopics(systems, Array.isArray(r.value) ? r.value : []));
+			hub.setAllowedTopics(new Set([...enabledTopics(systems, Array.isArray(r.value) ? r.value : []), ...SHELL_TOPICS]));
 		} catch { /* unreachable with no copy, or 401 (the repair listener handles it): keep the topics as they are */ }
 	}
 

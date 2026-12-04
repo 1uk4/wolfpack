@@ -58,7 +58,7 @@ export function createPresenceEvents(presence: Presence, bus: Pick<EventBus, "em
       seenWolves.add(w.name);
       const online = w.state === "online";
       const prev = wolves.get(w.name);
-      if ((prev?.online ?? false) !== online) bus.emitV1("wolf.state-changed", { wolf: w.name, machineId: w.machine, state: online ? "online" : "offline" }, SYSTEM);
+      if ((prev?.online ?? false) !== online) { bus.emitV1("wolf.state-changed", { wolf: w.name, machineId: w.machine, state: online ? "online" : "offline" }, SYSTEM); bus.emitV1("needs-you.changed", {}, SYSTEM); }
       wolves.set(w.name, { machine: w.machine, online });
       const f = w.threads.find((t) => t.focus)?.focus;
       presenceChanged("wolf", w.name, online, f ? { workspace: f.workspace, itemId: f.itemId ?? null } : null);
@@ -66,7 +66,7 @@ export function createPresenceEvents(presence: Presence, bus: Pick<EventBus, "em
     for (const [name, prev] of wolves) {
       if (seenWolves.has(name)) continue;
       wolves.delete(name);
-      if (prev.online) bus.emitV1("wolf.state-changed", { wolf: name, machineId: prev.machine, state: "offline" }, SYSTEM);
+      if (prev.online) { bus.emitV1("wolf.state-changed", { wolf: name, machineId: prev.machine, state: "offline" }, SYSTEM); bus.emitV1("needs-you.changed", {}, SYSTEM); }
       presenceChanged("wolf", name, false, null, false);
     }
     const seenConsoles = new Set<string>();

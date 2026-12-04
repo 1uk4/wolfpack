@@ -34,6 +34,7 @@ const DATA: Record<string, unknown> = {
   "usage.summary": { day: "2026-12-01", machine: "m", wolf: "wolf-a", rows: 12 },
   "activity.recorded": { recordId: "r1", verb: "curate-done", workspace: "acme" },
   "graph.changed": { kinds: ["machine", "workspace"], revision: 4 },
+  "needs-you.changed": {},
   "stream.resync": {},
 };
 const ev = (type: string) => ({ id: "1", type, at: "2026-12-01T10:00:00Z", actor: { kind: "owner", id: "o" }, data: DATA[type] });

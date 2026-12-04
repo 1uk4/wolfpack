@@ -7,11 +7,6 @@ import { useHashQuery } from "../../../shared/shell/route-seam";
 import { PageHeader, StateBlock } from "../../../shared/ui/page";
 import { settingsSections } from "../model";
 
-/** A section the later Settings round fills in. */
-export function SectionPlaceholder({ title }: { title: string }): ReactNode {
-	return <StateBlock kind="empty" text={`${title} settings are coming soon.`} />;
-}
-
 /**
  * The Settings page: `#/settings?section=<systemId>.<id>`. The section list sits beside the content on desktop. On a phone the list comes first
  * and a tap opens the section, with a back link. With no `section` the desktop shows the first section.

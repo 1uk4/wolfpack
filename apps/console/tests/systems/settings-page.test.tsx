@@ -28,7 +28,7 @@ describe("settings page sections", () => {
 	it("lists the sections of enabled systems only and leaves out a hidden system's", async () => {
 		const m = await mount("#/settings", ["usage"]);
 		const nav = text(m.host.querySelector("nav")!);
-		assert.match(nav, /General/);
+		assert.match(nav, /Appearance/);
 		assert.match(nav, /Models/);
 		assert.match(nav, /Memory options/);
 		assert.doesNotMatch(nav, /Usage options/);

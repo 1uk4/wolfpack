@@ -19,7 +19,7 @@ function fakeApi() {
 		machines: {
 			list: async () => { calls.machinesList++; return { revision: 3, etag: "e.3", machines: state.machines }; },
 			keys: async (a: { path: { id: string } }) => ({ keys: a.path.id === "acme" ? [{ name: "anthropic", set: true }, { name: "openai", set: false }] : [{ name: "deepgram", set: true }] }),
-			command: async (a: unknown) => { calls.command.push(a); return { commandId: "c1" }; },
+			command: async (a: unknown) => { calls.command.push(a); return { id: "c1", ok: true }; },
 		},
 		wolves: {
 			list: async () => { calls.wolvesList++; return { items: [{ id: "alpha", name: "alpha", machine: "acme", state: "online", status: "online" }, { id: "old", name: "old", machine: "acme", state: "offline", status: "retired" }], next: null }; },
@@ -43,6 +43,20 @@ describe("Pack page on a fake SDK client", () => {
 		assert.match(text(m.host), /acme/);
 		assert.match(text(m.host), /online/);
 		assert.match(text(m.host), /v0\.1\.5/);
+	});
+
+	it("restart sends the hub's command body (kind), and says so in plain words when the machine did not get it", async () => {
+		const f = fakeApi();
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		await act(async () => { button(m.host, /^restart workerd$/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /^confirm restart workerd$/i)!.click(); await tick(); });
+		assert.deepEqual(f.calls.command, [{ path: { id: "acme" }, body: { kind: "workerd.restart" } }]);
+		assert.match(text(m.host), /Restart sent to acme/);
+		f.api.machines.command = async () => ({ id: "c2", ok: false, code: "not_sent_offline", message: "acme is offline" });
+		await act(async () => { button(m.host, /^restart workerd$/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /^confirm restart workerd$/i)!.click(); await tick(); });
+		assert.match(text(m.host), /That machine is offline, so it did not get the command\./);
+		assert.doesNotMatch(text(m.host), /Restart sent to acme\.\s*$/);
 	});
 
 	it("lists wolves without the retired ones", async () => {

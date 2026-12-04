@@ -24,11 +24,20 @@
 	--safe-left: env(safe-area-inset-left);
 	--viewport-h: 100dvh;
 }
+/* Same rule as the dark variant: html[data-theme] (Settings > Appearance > Mode) wins over the device. */
 @media (prefers-color-scheme: dark) {
-	:root {
+	:root:not([data-theme="light"]) {
 		--page-bg: #0f141a;
 		--page-fg: #eeeeee;
 	}
+}
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--page-bg: #0f141a;
+	--page-fg: #eeeeee;
+}
+:root[data-theme="light"] {
+	color-scheme: light;
 }
 
 /* Exactly the visible viewport tall (the sidebar uses it to stay in view while the page scrolls). */
@@ -42,6 +51,8 @@ body {
 	height: 100%;
 }
 body {
-	background-color: var(--page-bg);
+	/* Settings > Appearance sets --background (dark only), --font-prose and --wp-prose-size on <html>; unset they fall back to the theme. */
+	background-color: var(--background, var(--page-bg));
+	font-family: var(--font-prose, inherit);
 	color: var(--page-fg);
 }

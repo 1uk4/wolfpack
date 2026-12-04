@@ -199,9 +199,9 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(err).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
   });
 
-  it("machines.keys: picks the machine's key from the legacy record; an unknown machine is not_found", async () => {
+  it("machines.keys: picks the machine's key (public key, fingerprint, changed flag) from the legacy record; an unknown machine is not_found", async () => {
     const keys = { keys: { m1: { pubkey: "pk", fingerprint: "fp", changed: false } } };
-    expect(await make(stub(200, keys)).machines.keys({ path: { id: "m1" } })).toEqual({ keys: [{ name: "pubkey", set: true }] });
+    expect(await make(stub(200, keys)).machines.keys({ path: { id: "m1" } })).toEqual({ keys: [{ name: "pubkey", set: true }], machineKey: { publicKey: "pk", fingerprint: "fp", changed: false } });
     await expect(make(stub(200, keys)).machines.keys({ path: { id: "zz" } })).rejects.toMatchObject({ code: "not_found" });
   });
 
@@ -475,6 +475,16 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(await make(stub(200, { value: null })).prefs.get({ path: { key: "k" } })).toEqual({ value: null });
   });
 
+  it("machines.command sends the hub's body and answers a not-sent (409) or a timeout (504) as a result, not an error", async () => {
+    const body = { kind: "key.set" as const, args: { slot: "anthropic" }, sealed: "v1.AAAA", id: "c-1" };
+    const ran = stub(200, { id: "c-1", ok: true });
+    expect(await make(ran).machines.command({ path: { id: "box" }, body })).toEqual({ id: "c-1", ok: true });
+    expect(ran.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/machines/box/commands", body: JSON.stringify(body) });
+    expect(await make(stub(409, { id: "c-2", ok: false, code: "not_sent_offline", message: "offline" })).machines.command({ path: { id: "box" }, body: { kind: "wolves.restart" } })).toMatchObject({ ok: false, code: "not_sent_offline" });
+    expect(await make(stub(504, { id: "c-3", ok: false, code: "timeout" })).machines.command({ path: { id: "box" }, body: { kind: "wolves.restart" } })).toMatchObject({ code: "timeout" });
+    await expect(make(stub(403, { error: { code: "forbidden", message: "no", requestId: "r" } })).machines.command({ path: { id: "box" }, body: { kind: "wolves.restart" } })).rejects.toMatchObject({ code: "forbidden" });
+  });
+
   it("models.list reads GET /v1/models and answers the catalog; a row outside the schema is refused", async () => {
     const catalog = { models: [{ provider: "anthropic", id: "m1", label: "M One", contextWindow: 1000, default: true }], source: "builtin" };
     const ok = stub(200, catalog);
@@ -489,7 +499,7 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const owners: [() => Promise<unknown>, string][] = [
       // F5 built the pack routes, not these: machine add/remove are pack patches, commands ride the F12 channel, settings live in pack.yaml.
       [() => c.machines.create({ body: { name: "alpha" } }), "F12"], [() => c.machines.delete({ path: { id: "alpha" } }), "F12"],
-      [() => c.machines.command({ path: { id: "alpha" }, body: { command: "logs.fetch" } }), "F12"], [() => c.settings.update({ body: {} as never }), "F12"],
+      [() => c.settings.update({ body: {} as never }), "F12"],
     ];
     for (const [call, owner] of owners) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });
     expect(s.sent).toHaveLength(0);

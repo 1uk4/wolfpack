@@ -32,7 +32,7 @@ const EXPECTED = [
   "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context",
   "POST /v1/attachments", "GET /v1/attachments/:id",
   // Presence
-  "GET /v1/presence", "PUT /v1/presence/consoles/:id", "GET /v1/pack/health", "GET /v1/models",
+  "GET /v1/presence", "PUT /v1/presence/consoles/:id", "GET /v1/pack/health", "GET /v1/models", "GET /v1/needs-you",
   // Graph
   "GET /v1/graph",
   // KB

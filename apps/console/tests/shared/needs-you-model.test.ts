@@ -1,0 +1,53 @@
+// The needs-you bell's pure rules (F17-5): the badge text, where an item links when systems are off, and which items raise an OS notification.
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { badgeText, itemHref, notifyFresh } from "../../src/shared/shell/needs-you-model.ts";
+import { workLinks } from "../../src/systems/work/links.ts";
+
+const card = (wolf: string, threadId: string, callId: string, extra: Record<string, unknown> = {}) => ({ key: `card:${wolf}:${threadId}:${callId}`, kind: "card" as const, raisedAt: "2026-12-01T10:00:00Z", headline: "Q", wolf, threadId, callId, ...extra });
+const approval = { key: "approval:r1", kind: "approval" as const, raisedAt: "2026-12-01T10:00:00Z", headline: "graduate approval: work-wolfpack-AAA", requestId: "r1", workId: "work-wolfpack-AAA" };
+const threadSystem = { id: "thread", required: true, links: { item: (id: string) => `#/threads?id=${id}` } };
+const workSystem = { id: "work", required: false, links: workLinks };
+
+describe("badgeText", () => {
+	it("is empty at 0, the number up to 9 and 9+ above", () => {
+		assert.deepEqual([0, 1, 9, 10, 250].map(badgeText), ["", "1", "9", "9+", "9+"]);
+	});
+});
+
+describe("itemHref", () => {
+	it("links a card to its host thread (the parent for a sub-agent's card) and an approval to the Work approvals tab", () => {
+		const systems = [threadSystem, workSystem] as never;
+		assert.equal(itemHref(card("luna", "sub", "c1", { hostThreadId: "home" }), systems, []), "#/threads?id=home");
+		assert.equal(itemHref(card("luna", "t1", "c1"), systems, []), "#/threads?id=t1");
+		assert.equal(itemHref(approval, systems, []), "#/work?tab=approvals");
+	});
+
+	it("still works with Work hidden and Threads missing: no link for an approval, the plain thread address for a card", () => {
+		assert.equal(itemHref(approval, [threadSystem, workSystem] as never, ["work"]), null);
+		assert.equal(itemHref(approval, [] as never, []), null);
+		assert.equal(itemHref(card("luna", "t 1", "c1"), [] as never, []), "#/threads?id=t%201");
+	});
+});
+
+describe("notifyFresh", () => {
+	it("raises nothing on the first snapshot but remembers what it saw", () => {
+		const r = notifyFresh(null, { items: [card("luna", "t1", "c1")], stale: [] });
+		assert.deepEqual(r.fresh, []);
+		assert.deepEqual([...r.seen], ["card:luna:t1:c1"]);
+	});
+
+	it("raises a new card once, ignores approvals, and keeps the keys of a wolf that did not answer", () => {
+		const first = notifyFresh(new Set(["card:luna:t1:c1", "card:rex:t9:c9"]), { items: [card("luna", "t1", "c1"), card("luna", "t2", "c2"), approval], stale: ["rex"] });
+		assert.deepEqual(first.fresh.map((i) => i.key), ["card:luna:t2:c2"]);
+		assert.deepEqual([...first.seen].sort(), ["approval:r1", "card:luna:t1:c1", "card:luna:t2:c2", "card:rex:t9:c9"]);
+		const again = notifyFresh(first.seen, { items: [card("luna", "t1", "c1"), card("luna", "t2", "c2")], stale: ["rex"] });
+		assert.deepEqual(again.fresh, []);
+	});
+
+	it("forgets a key that left the list, so a card raised again is announced again", () => {
+		const gone = notifyFresh(new Set(["card:luna:t1:c1"]), { items: [], stale: [] });
+		assert.deepEqual([...gone.seen], []);
+		assert.equal(notifyFresh(gone.seen, { items: [card("luna", "t1", "c1")], stale: [] }).fresh.length, 1);
+	});
+});

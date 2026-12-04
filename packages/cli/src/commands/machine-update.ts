@@ -3,6 +3,7 @@
  * The hub reaches the machine through the machine command channel; an offline machine is exit 8, an unserved route
  * is `unavailable` until F5/F12 land.
  */
+import type { CommandKind } from "@wolfpack/protocol";
 import { CliError } from "../cli/errors.js";
 import { emit } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
@@ -79,21 +80,23 @@ export async function machineStatus(d: SdkDeps, io: Io, machine: string): Promis
   emit(io, d.write, { data, human: data.wolves.length ? table(["WOLF", "STATE"], data.wolves.map((w) => [w.name, w.state])) : `${machine}: no wolves` });
 }
 
-async function machineCommand(d: SdkDeps, io: Io, machine: string, command: string, args: Record<string, unknown> | undefined, done: string): Promise<void> {
-  const data = await d.client.machines.command({ path: { id: machine }, body: { command, ...(args ? { args } : {}) } });
-  emit(io, d.write, { data, human: c.green(`✓ ${done} (command ${data.commandId}); it runs when the machine picks it up`) });
+async function machineCommand(d: SdkDeps, io: Io, machine: string, kind: CommandKind, args: Record<string, unknown> | undefined, done: string): Promise<void> {
+  const data = await d.client.machines.command({ path: { id: machine }, body: { kind, ...(args ? { args } : {}) } });
+  // The hub waits for the machine: a not-sent (offline, unsupported), a timeout or a refusal comes back as ok:false, never as a queued command.
+  if (!data.ok) throw new CliError(data.code === "not_sent_offline" ? "machine_offline" : "failed", `${machine}: ${data.message ?? data.code ?? "the machine did not run the command"}`);
+  emit(io, d.write, { data, human: c.green(`✓ ${done} (command ${data.id})`) });
 }
 
 export const machineRotate = (d: SdkDeps, io: Io, machine: string) =>
-  machineCommand(d, io, machine, "rotate", undefined, `key rotation queued on ${machine}; confirm with: wolfpack machine key-ack ${machine} <fingerprint>`);
+  machineCommand(d, io, machine, "rotate", undefined, `key rotation started on ${machine}; confirm with: wolfpack machine key-ack ${machine} <fingerprint>`);
 
 export async function updateApply(d: SdkDeps, io: Io, machine: string, version?: string): Promise<void> {
   if (version) throw new UsageError("--version is not supported yet: update apply installs the channel latest");
-  return machineCommand(d, io, machine, "update.apply", undefined, `update queued for ${machine}`);
+  return machineCommand(d, io, machine, "update.apply", undefined, `update started on ${machine}`);
 }
 
 export const updateRollback = (d: SdkDeps, io: Io, machine: string) =>
-  machineCommand(d, io, machine, "update.rollback", undefined, `rollback queued for ${machine}`);
+  machineCommand(d, io, machine, "update.rollback", undefined, `rollback started on ${machine}`);
 
 export async function updateStatus(d: SdkDeps, io: Io): Promise<void> {
   const data = await d.client.updates.get();

@@ -30,7 +30,7 @@ function fakeApi(v = view()) {
 			get: async () => state.v,
 			notes: async (a: unknown) => { calls.notes.push(a); return state.notes; },
 		},
-		machines: { command: async (a: unknown) => { calls.command.push(a); return { commandId: "c1" }; } },
+		machines: { command: async (a: unknown) => { calls.command.push(a); return { id: "c1", ok: true }; } },
 	};
 	return { api, calls, state };
 }
@@ -78,7 +78,7 @@ describe("Updates page on a fake SDK client", () => {
 		const f = fakeApi();
 		const m = await mountView(<UpdatesPage />, { hash: "#/pack/updates", api: f.api });
 		await act(async () => { button(m.host, /^update now$/i)!.click(); await tick(); });
-		assert.deepEqual(f.calls.command, [{ path: { id: "acme" }, body: { command: "update.run", args: { component: "workerd" } } }]);
+		assert.deepEqual(f.calls.command, [{ path: { id: "acme" }, body: { kind: "update.run", args: { component: "workerd" } } }]);
 		assert.match(text(m.host), /Update started on acme/);
 	});
 
@@ -105,6 +105,18 @@ describe("Updates page on a fake SDK client", () => {
 		await act(async () => { button(u.host, /release notes/i)!.click(); await tick(); });
 		assert.match(text(u.host), /could not be loaded/);
 		assert.match(u.host.innerHTML, /releases\/tag\/workerd\/v0\.1\.6/);
+	});
+
+	it("Update now shows a timeout and a machine-side failure in plain words, not as started", async () => {
+		const f = fakeApi();
+		f.api.machines.command = async () => ({ id: "c1", ok: false, code: "timeout" });
+		const m = await mountView(<UpdatesPage />, { hash: "#/pack/updates", api: f.api });
+		await act(async () => { button(m.host, /^update now$/i)!.click(); await tick(); });
+		assert.match(text(m.host), /The machine did not answer in time\. It may still be working; check again in a minute\./);
+		assert.doesNotMatch(text(m.host), /Update started/);
+		f.api.machines.command = async () => ({ id: "c2", ok: false, code: "update_failed", message: "checksum mismatch" });
+		await act(async () => { button(m.host, /^update now$/i)!.click(); await tick(); });
+		assert.match(text(m.host), /checksum mismatch/);
 	});
 
 	it("shows the hub's refusal when a non-owner starts an update", async () => {

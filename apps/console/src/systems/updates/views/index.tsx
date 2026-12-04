@@ -1,6 +1,7 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
+import { ranCommand } from "../../../shared/app/command-result";
 import { LoadView } from "../../../shared/app/load-view";
 import { useAction } from "../../../shared/app/use-action";
 import { Button, Chip, ConfirmButton, List, PageHeader, Row, StateBlock } from "../../../shared/ui/page";
@@ -47,11 +48,11 @@ function UpdateRows({ rows, reload }: { rows: UpdateRow[]; reload: () => void })
 							<Row title={rowTitle(r)} detail={detail} status={status}>
 								{r.available ? <Button onClick={() => setOpen(open === key ? null : key)}>{open === key ? "Hide release notes" : "Release notes"}</Button> : null}
 								{r.available && r.machine !== null ? (
-									<Button disabled={!writes || busy || !canUpdateNow(r)} title={canUpdateNow(r) ? undefined : "This machine cannot start an update from here."} onClick={() => run(`Update started on ${r.machine}.`, () => api.machines.command({ path: { id: r.machine as string }, body: { command: "update.run", args: { component: r.name } } }))}>Update now</Button>
+									<Button disabled={!writes || busy || !canUpdateNow(r)} title={canUpdateNow(r) ? undefined : "This machine cannot start an update from here."} onClick={() => run(`Update started on ${r.machine}.`, () => ranCommand(api.machines.command({ path: { id: r.machine as string }, body: { kind: "update.run", args: { component: r.name } } })))}>Update now</Button>
 								) : null}
 								{r.available && r.machine === null ? <span className="text-xs text-neutral-500">The hub is updated on its own host.</span> : null}
 								{r.machine !== null && r.online && r.commands.includes("workerd.restart") ? (
-									<ConfirmButton label="Restart workerd" disabled={!writes || busy} onConfirm={() => run(`Restart sent to ${r.machine}.`, () => api.machines.command({ path: { id: r.machine as string }, body: { command: "workerd.restart" } }))} />
+									<ConfirmButton label="Restart workerd" disabled={!writes || busy} onConfirm={() => run(`Restart sent to ${r.machine}.`, () => ranCommand(api.machines.command({ path: { id: r.machine as string }, body: { kind: "workerd.restart" } })))} />
 								) : null}
 							</Row>
 							{open === key && r.available ? <Notes row={r} /> : null}

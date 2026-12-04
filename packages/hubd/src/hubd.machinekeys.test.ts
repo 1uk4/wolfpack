@@ -2,7 +2,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, keyFingerprint, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
@@ -24,6 +24,7 @@ beforeEach(async () => {
   store = createTokenStore(dir);
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const w of open.splice(0)) w.terminate();
   await hub.close();
   rmSync(dir, { recursive: true, force: true });
@@ -83,7 +84,9 @@ describe("machine keys", () => {
     expect((await keys(c.token)).keys.box!.changed).toBe(false);
   });
 
-  it("never stores a sealed key: nothing under the data dir contains it", async () => {
+  it("relays a sealed key intact, and it appears in no stored file, no log line and no answer", async () => {
+    const logged: string[] = [];
+    for (const k of ["log", "info", "warn", "error", "debug"] as const) vi.spyOn(console, k).mockImplementation((...a: unknown[]) => { logged.push(a.map(String).join(" ")); });
     const c = mint("console");
     const m = await machine("box", { pubkey: PK1, commands: ["key.set"] });
     const pending = fetch(`${hub.url}/v1/machines/box/commands`, { method: "POST", headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "key.set", args: { slot: "anthropic" }, sealed: "SEALED-NEEDLE-123" }) });
@@ -92,9 +95,13 @@ describe("machine keys", () => {
       if (Date.now() > end) throw new Error("no cmd");
       await sleep(15);
     }
-    const id = (m.frames.find((f) => f.t === "cmd") as { id: string }).id;
+    const cmd = m.frames.find((f) => f.t === "cmd") as { id: string; sealed?: string };
+    expect(cmd.sealed).toBe("SEALED-NEEDLE-123");
+    const id = cmd.id;
     m.ws.send(JSON.stringify({ t: "cmd.result", id, ok: true }));
-    await pending;
+    const answer = await pending;
+    expect(await answer.text()).not.toContain("SEALED-NEEDLE-123");
+    expect(logged.join("\n")).not.toContain("SEALED-NEEDLE-123");
     const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
     for (const f of walk(dir)) expect(readFileSync(f).includes("SEALED-NEEDLE-123"), f).toBe(false);
   });

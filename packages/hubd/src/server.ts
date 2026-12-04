@@ -123,8 +123,10 @@ import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, Con
 import { createPresence, type Presence } from "./presence.js";
 import { gradePackHealth } from "./pack-health.js";
 import { modelCatalog } from "./model-catalog.js";
+import { createNeedsYou } from "./needs-you.js";
 import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
+import { NeedsYouQuerySchema } from "@wolfpack/protocol";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher, UpdateNotesQuerySchema } from "@wolfpack/protocol";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createStt, type SttOptions } from "./stt.js";
@@ -526,6 +528,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   /** A persisted activity record was newly appended: announce it (content-light) on /v1/events. */
   const recorded = (r: { id: string; verb: string; domain?: string }): void => {
     bus.emitV1("activity.recorded", { recordId: r.id, verb: r.verb, ...(r.domain ? { workspace: r.domain } : {}) }, { kind: "system", id: "hub" }, r.domain);
+    // A card was raised or settled (wolfd's activity tap posts these verbs): the needs-you list changed (decision 0072).
+    if (r.verb === "needs-you" || r.verb === "answered") bus.emitV1("needs-you.changed", {}, { kind: "system", id: "hub" });
   };
   const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore, onRecorded: recorded });
   const bus = createEventBus({
@@ -887,6 +891,22 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       } catch (e) { console.error(`hubd: could not note the promote for ${itemId}: ${(e as Error).message}`); }
     };
     relay = createRelay({ link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
+    // Decision 0072: needs-you is built on read (fan-out over the relay collector, approvals store), with a 60 s last-good cache per wolf.
+    const needsYou = createNeedsYou({
+      readWolves: async () => {
+        const r = await relay.readWolves((w) => [`/v1/wolves/${encodeURIComponent(w)}/cards`, "/v1/threads"]);
+        const answers = new Map<string, { cards: unknown[]; threads: unknown[] }>();
+        for (const [name, b] of r.answers) answers.set(name, { cards: (b[0] as { cards?: unknown[] } | null)?.cards ?? [], threads: (b[1] as { threads?: unknown[] } | null)?.threads ?? [] });
+        return { answers, unavailable: r.unavailable, wolves: r.wolves };
+      },
+      pendingRequests: () => approvals.list({ status: "pending" }),
+      titleOf: (ids) => {
+        const out = new Map<string, string>();
+        try { const all = loadWorkState(roots); for (const id of ids) { const t = (all.get(id as never) as { title?: unknown } | undefined)?.title; if (typeof t === "string" && t) out.set(id, t); } } catch { /* a missing title is shown as the id */ }
+        return out;
+      },
+      now: opts.now,
+    });
     /** F7-8: ask the assignee's machine to push its pooled observations for `itemId`, then report what the hub holds. A machine that cannot answer is a warning, never an error. */
     async function flushObservations(itemId: string): Promise<FlushWorkObservationsResponse> {
       const item = loadWorkState(roots).get(itemId as never) as { assignee?: string } | undefined;
@@ -1697,6 +1717,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubModels":
           return send(res, 200, modelCatalog());
+        case "hubNeedsYou": {
+          // The owner (an owner or device token) sees everything; a wolf or machine token only its own wolves' cards and the workspaces it can read.
+          const q = parseBody(NeedsYouQuerySchema, Object.fromEntries(url.searchParams));
+          const kind = identity?.scope.kind;
+          const all = !identity || kind === "owner" || kind === "device";
+          const readable = identity ? readableDomains(identity) : undefined;
+          const caller = all ? { all: true } : { all: false, wolf: (n: string) => (identity!.scope.kind === "wolf" ? identity!.scope.wolf === n : (registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === n && w.host === identity!.hostId)), domain: (d: string) => readable?.has(d) === true };
+          return send(res, 200, await needsYou.read(caller, q));
+        }
         case "hubPackHealth": {
           // Cheap and async-free: grades the in-memory presence snapshot; no probe, no disk (hubd runs on one CPU under a watchdog).
           return send(res, 200, gradePackHealth(presenceStore.snapshot(health!.self()), opts.now ? opts.now() : Date.now()));
@@ -2173,7 +2202,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
         revisions.stop(); // before the KB writer closes
         // The curator drains first (bounded): a tick in flight commits through the KB writer, which must still be open.
-        const drained = (curator?.close() ?? Promise.resolve()).then(() => Promise.all([writer.close(), kbWriter!.close()])).then(() => undefined);
+        const drained = (curator?.close() ?? Promise.resolve()).then(() => Promise.all([writer.close(), kbWriter!.close(), pendingPromotes?.drain()])).then(() => undefined); // drain: announceGraduated fires a record nobody awaits
         stopWatcher();
         tokensFlush();
         bus.closeAll();

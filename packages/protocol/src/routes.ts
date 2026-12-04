@@ -77,6 +77,7 @@ import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
 import { WolfGraduationPromoteBodySchema, WolfGraduationPromoteResponseSchema, WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "./work-observations.js";
 import { MachineKeyAckBodySchema } from "./inventory.js";
 import { ModelCatalogSchema } from "./models.js";
+import { NeedsYouSchema } from "./needs-you.js";
 import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "./presence.js";
 import { UpdateNotesSchema, UpdatesViewSchema } from "./hub-updates.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
@@ -722,6 +723,8 @@ export const ROUTES = {
   /** A console's heartbeat `{machine, version?, channel?, uptimeS?, lagMs?}` (body <= 4 KB). The row is bound to the token that wrote it (403 for another token, 409 busy when the store is full). Replaces POST /v1/inventory/report. */
   hubPutConsolePresence: { scope: "hub", method: "PUT", path: "/v1/presence/consoles/:id", body: ConsolePresenceBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200], error: err },
   /** Model catalog (work-wolfpack-H1bKCYW): the models a wolf or the composer can pick, from the hub's built-in list. Any paired scope may read it. */
+  /** Needs-you (decision 0072): pending cards, owner approvals and conflict cards in one list, fanned out on read. Owner sees all; others only what they can read. */
+  hubNeedsYou: { scope: "hub", method: "GET", path: "/v1/needs-you", response: { kind: "json", schema: NeedsYouSchema }, status: [200], error: err },
   hubModels: { scope: "hub", method: "GET", path: "/v1/models", response: { kind: "json", schema: ModelCatalogSchema }, status: [200], error: err },
   /** Command channel (work-wolfpack-8jLJ4on): run one command on a connected machine and wait for its result. Console/browser tokens only. 200 = the machine answered (ok true/false), 409 = not sent (not_sent_offline / not_sent_unsupported), 504 = timeout (outcome unknown; never retry automatically). Nothing is stored; the body (key bytes) is never logged. */
   hubMachineCommand: { scope: "hub", method: "POST", path: "/v1/machines/:id/commands", body: CommandRequestSchema, response: { kind: "json", schema: CommandResponseSchema }, status: [200, 409, 504], error: err },

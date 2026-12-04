@@ -132,7 +132,7 @@ export class V1Core {
     }
     const close = () => { args.signal?.removeEventListener("abort", onAbort); ctl.abort(); };
     if (hook) hook.close = close;
-    if (!res.ok) {
+    if (!res.ok && !call.accept?.includes(res.status)) {
       if (stream) close();
       let data: unknown;
       try { data = await res.json(); } catch { data = undefined; }

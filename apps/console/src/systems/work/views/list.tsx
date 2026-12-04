@@ -24,7 +24,7 @@ function remembered(): string | null {
 export function WorkListView({ workspace }: { workspace: string | null }): ReactNode {
 	const spaces = useWorkspaces();
 	const [count, setCount] = useState<number | null>(null);
-	usePaneHeader({ status: count === null ? undefined : <span className="text-xs text-neutral-500">{count} {count === 1 ? "item" : "items"}</span> });
+	usePaneHeader({ status: count === null ? undefined : <span className="text-xs text-muted-foreground">{count} {count === 1 ? "item" : "items"}</span> });
 	return (
 		<LoadView load={loadOf(spaces)} loadingText="Loading workspaces…" onRetry={spaces.refresh}>
 			{(options) => {

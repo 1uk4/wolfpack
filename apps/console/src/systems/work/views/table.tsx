@@ -16,9 +16,9 @@ import { workLinks } from "../links";
 const CHIP_CLASS: Record<Chip["state"], string> = {
 	ready: "border-emerald-400/80 ring-2 ring-emerald-400/70",
 	blocked: "border-dashed border-amber-400/80 ring-1 ring-amber-400/50",
-	shipped: "border-neutral-500/40 text-neutral-500",
+	shipped: "border-border/50 text-muted-foreground/60",
 	building: "border-sky-500/60",
-	plain: "border-neutral-500/40",
+	plain: "border-border/70",
 };
 
 const COLS = {
@@ -45,14 +45,14 @@ function RowTitle({ row }: { row: TableRow }): ReactNode {
 	const chip = row.self!;
 	return (
 		<span className="block min-w-0 truncate text-[13px] leading-tight">
-			<span data-testid={`work-chip-${row.id}`} data-chip-state={chip.state} className={`rounded border bg-neutral-500/10 px-1.5 py-0.5 ${CHIP_CLASS[chip.state]}`}>{chip.title}</span>
+			<span data-testid={`work-chip-${row.id}`} data-chip-state={chip.state} className={`rounded border bg-muted/30 px-1.5 py-0.5 ${CHIP_CLASS[chip.state]}`}>{chip.title}</span>
 		</span>
 	);
 }
 
 function AssigneeCell({ row }: { row: TableRow }): ReactNode {
 	return (
-		<span data-testid={`work-assignee-${row.key}`} className={`${COLS.assignee} flex min-w-0 items-center gap-1 text-[11px] text-neutral-500`}>
+		<span data-testid={`work-assignee-${row.key}`} className={`${COLS.assignee} flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground`}>
 			{row.assignee ? (
 				<>
 					<span className="inline-flex size-3 shrink-0"><WolfpackMark className="size-full" /></span>
@@ -87,32 +87,32 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 				tabIndex={hasKids || row.id ? 0 : undefined}
 				aria-expanded={hasKids ? open : undefined}
 				style={{ height: rowHeight(row), paddingLeft: INDENT_PX[row.depth]! + (row.depth > 0 ? ctx.gutter : 0) }}
-				className={`flex flex-col pr-2 md:pr-3 ${row.graduated ? "opacity-50" : ""} ${row.id ? "cursor-pointer hover:bg-neutral-500/10" : ""}`}
+				className={`flex flex-col pr-2 md:pr-3 ${row.graduated ? "opacity-50" : ""} ${row.id ? "cursor-pointer hover:bg-accent/40" : ""}`}
 			>
 				<div style={{ height: WORK_ROW_H }} className="flex shrink-0 items-center gap-1">
 					{hasKids ? (
-						<button type="button" data-testid={`work-toggle-${row.key}`} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${row.title}`} onClick={(e) => { e.stopPropagation(); ctx.onToggle(row.key); }} className="hit-area-row flex size-6 shrink-0 items-center justify-center text-neutral-500 hover:text-neutral-200">
+						<button type="button" data-testid={`work-toggle-${row.key}`} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${row.title}`} onClick={(e) => { e.stopPropagation(); ctx.onToggle(row.key); }} className="hit-area-row flex size-6 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground">
 							{open ? <ChevronDown aria-hidden="true" className="size-3.5" /> : <ChevronRight aria-hidden="true" className="size-3.5" />}
 						</button>
 					) : <span className="size-6 shrink-0" />}
 					<span className="min-w-0 flex-1">
-						{row.kind === "initiative" ? <span className={`block truncate text-sm font-medium ${row.id ? "" : "text-neutral-500"}`}>{row.title}</span> : <RowTitle row={row} />}
+						{row.kind === "initiative" ? <span className={`block truncate text-sm font-medium ${row.id ? "" : "text-muted-foreground"}`}>{row.title}</span> : <RowTitle row={row} />}
 					</span>
 					{row.id && ctx.pending.has(row.id) ? (
-						<a data-testid="work-awaiting-approval" href={workLinks.approvals()} onClick={(e) => e.stopPropagation()} title="A graduate/archive/reassign request is pending; approve it in Approvals" aria-label="Awaiting approval" className="flex size-11 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-neutral-500/30 px-1 text-[11px] text-neutral-500 hover:text-neutral-200 md:h-8 md:w-auto md:px-1.5">
+						<a data-testid="work-awaiting-approval" href={workLinks.item(row.id)} onClick={(e) => e.stopPropagation()} title="A graduate/archive/reassign request is pending; approve it on the item page or in Needs-you" aria-label="Awaiting approval" className="flex size-11 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-border/70 px-1 text-[11px] text-muted-foreground hover:text-foreground md:h-8 md:w-auto md:px-1.5">
 							<Clock aria-hidden="true" className="size-3 md:hidden" />
 							<span className="hidden md:inline">awaiting approval</span>
 						</a>
 					) : null}
 					<AssigneeCell row={row} />
 					<span className={`${COLS.status} flex min-w-0 flex-col md:flex-row md:items-center md:gap-2`}>
-						<span data-testid={`work-stage-${row.key}`} title={row.graduate.show && !row.graduate.ready ? `${row.stageLabel} (not ready to graduate: ${row.graduate.reason})` : row.stageLabel} className="truncate text-xs text-neutral-500">{row.stageLabel}</span>
-						{row.progress ? <span data-testid={`work-progress-${row.key}`} className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-neutral-500">{row.progress.label}</span> : null}
+						<span data-testid={`work-stage-${row.key}`} title={row.graduate.show && !row.graduate.ready ? `${row.stageLabel} (not ready to graduate: ${row.graduate.reason})` : row.stageLabel} className="truncate text-xs text-muted-foreground">{row.stageLabel}</span>
+						{row.progress ? <span data-testid={`work-progress-${row.key}`} className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">{row.progress.label}</span> : null}
 					</span>
-					<span className={`${COLS.created} text-right text-xs tabular-nums text-neutral-500`}>{row.created}</span>
+					<span className={`${COLS.created} text-right text-xs tabular-nums text-muted-foreground`}>{row.created}</span>
 					<span className={COLS.open}>
 						{row.id ? (
-							<a data-testid={`work-open-${row.key}`} aria-label={`Open ${row.title}`} title="Open" href={workLinks.item(row.id)} onClick={(e) => e.stopPropagation()} className="flex size-11 shrink-0 items-center justify-center gap-1 rounded-md border border-neutral-500/30 text-[11px] text-neutral-500 hover:text-neutral-200 md:h-8 md:w-auto md:min-w-0 md:px-1.5">
+							<a data-testid={`work-open-${row.key}`} aria-label={`Open ${row.title}`} title="Open" href={workLinks.item(row.id)} onClick={(e) => e.stopPropagation()} className="flex size-11 shrink-0 items-center justify-center gap-1 rounded-md border border-border/70 text-[11px] text-muted-foreground hover:text-foreground md:h-8 md:w-auto md:min-w-0 md:px-1.5">
 								<PanelRightOpen aria-hidden="true" className="size-3.5" />
 								<span className="max-md:hidden">Open</span>
 							</a>
@@ -121,7 +121,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 				</div>
 				{row.notes.length > 0 ? (
 					<div className="min-w-0 pl-[1.125rem]">
-						<div data-testid={`work-links-${row.key}`} style={{ height: NOTE_H }} className="flex min-w-0 items-center gap-x-2 overflow-hidden text-[11px] text-neutral-500">
+						<div data-testid={`work-links-${row.key}`} style={{ height: NOTE_H }} className="flex min-w-0 items-center gap-x-2 overflow-hidden text-[11px] text-muted-foreground">
 							{row.notes.map((n) => <span key={n.id} data-testid={`work-note-${row.id}-${n.id}`} title={`Depends on ${n.title}`} className="min-w-0 max-w-48 shrink truncate">↖ {n.title}</span>)}
 						</div>
 					</div>
@@ -140,7 +140,7 @@ function GroupView({ group, ctx }: { group: TableRow; ctx: RowCtx }): ReactNode 
 	// Muted lanes first, lit ones last, so a lit lane is never painted over by a shared trunk.
 	const order = gc.edges.map((_, i) => i).sort((a, b) => ["done", "plain", "lit"].indexOf(states[a]!) - ["done", "plain", "lit"].indexOf(states[b]!));
 	return (
-		<div data-testid={`work-group-${group.key}`} className="relative border-b border-neutral-500/20">
+		<div data-testid={`work-group-${group.key}`} className="relative border-b border-border/60">
 			{gc.width > 0 ? (
 				<svg data-testid={`work-lanes-${group.key}`} data-lanes={gc.lanes} width={gc.width} height={tops[tops.length - 1]! + rowHeight(gc.rows[gc.rows.length - 1]!)} aria-hidden="true" className="pointer-events-none absolute left-0 top-0">
 					{order.map((i) => {
@@ -168,7 +168,7 @@ const HEADERS: { col: WorkSortCol; label: string; cls: string }[] = [
 	{ col: "created", label: "Created", cls: `${COLS.created} justify-end` },
 ];
 
-const SELECT = "h-11 rounded-lg border border-neutral-500/30 bg-transparent px-2 text-xs md:h-8";
+const SELECT = "h-11 rounded-lg border border-border/70 bg-transparent px-2 text-xs md:h-8";
 
 export interface WorkTableProps {
 	workspace: string;
@@ -197,26 +197,26 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
 	const chevron = (col: WorkSortCol): ReactNode => (sort.col !== col ? null : sort.dir === 1 ? <ChevronUp aria-hidden="true" className="size-3" /> : <ChevronDown aria-hidden="true" className="size-3" />);
 	return (
 		<div data-testid="work-view" className="flex min-h-0 flex-1 flex-col">
-			<div className="flex flex-wrap items-center gap-2 border-b border-neutral-500/20 px-3 py-2">
+			<div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2">
 				<select data-testid="work-domain" aria-label="Workspace" value={workspace} onChange={(e) => onWorkspace(e.target.value)} className={`${SELECT} shrink-0`}>
 					{options.map((o) => <option key={o.id} value={o.id}>{o.label || o.id}</option>)}
 				</select>
-				<label className="flex min-h-11 shrink-0 items-center gap-2 text-xs text-neutral-500">
-					<input type="checkbox" data-testid="work-show-graduated" checked={showGraduated} onChange={(e) => setShowGraduated(e.target.checked)} className="size-5 accent-sky-500" />
+				<label className="flex min-h-11 shrink-0 items-center gap-2 text-xs text-muted-foreground">
+					<input type="checkbox" data-testid="work-show-graduated" checked={showGraduated} onChange={(e) => setShowGraduated(e.target.checked)} className="size-5 accent-primary" />
 					Graduated
 				</label>
 				<div className="relative min-w-0 flex-1 md:flex-none">
-					<Search aria-hidden="true" className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-500" />
+					<Search aria-hidden="true" className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
 					<input data-testid="work-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search work…" aria-label="Search work" spellCheck={false} className={`${SELECT} w-full min-w-0 pl-8 md:w-56`} />
 				</div>
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto">
-				<div role="row" className="sticky top-0 z-10 flex items-center gap-1 border-b border-neutral-500/20 bg-neutral-950/80 px-3 py-1.5 text-[11px] uppercase tracking-widest text-neutral-500 backdrop-blur">
+				<div role="row" className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 px-3 py-1.5 text-[11px] uppercase tracking-widest text-muted-foreground backdrop-blur">
 					{HEADERS.map((h) => (
 						<Fragment key={h.col}>
 							{h.col === "stage" ? <span role="columnheader" data-testid="work-header-assignee" className={COLS.assignee}>Assignee</span> : null}
 							<div role="columnheader" aria-sort={sort.col === h.col ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className={`flex ${h.cls}`}>
-								<button type="button" data-testid={`work-sort-${h.col}`} onClick={() => setSort((cur) => nextWorkSort(cur, h.col))} className="flex min-h-11 items-center gap-1 text-left transition-colors hover:text-neutral-200">
+								<button type="button" data-testid={`work-sort-${h.col}`} onClick={() => setSort((cur) => nextWorkSort(cur, h.col))} className="flex min-h-11 items-center gap-1 text-left transition-colors hover:text-foreground">
 									{h.label} {chevron(h.col)}
 								</button>
 							</div>
@@ -226,7 +226,7 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
 				</div>
 				<LoadView load={load} loadingText="Loading work…" onRetry={list.refresh}>
 					{() => (table && table.groups.length === 0
-						? <p data-testid="work-empty" className="px-4 pt-3 text-sm text-neutral-500">{query.trim() ? "No matching work." : "No work in this workspace."}</p>
+						? <p data-testid="work-empty" className="px-4 pt-3 text-sm text-muted-foreground">{query.trim() ? "No matching work." : "No work in this workspace."}</p>
 						: <>{table?.groups.map((g) => <GroupView key={g.key} group={g} ctx={{ expanded, onToggle: toggle, gutter: 0, pending }} />)}</>)}
 				</LoadView>
 			</div>

@@ -1,31 +1,22 @@
 "use client";
 import type { ReactNode } from "react";
 import { useHashQuery } from "../../../shared/shell/route-seam";
-import { PageHeader, Tabs } from "../../../shared/ui/page";
-import { workLinks } from "../links";
 import { tabOf } from "../model";
 import { ApprovalsView } from "./approvals";
 import { WorkDetailView } from "./detail";
 import { WorkListView } from "./list";
 
 /**
- * The Work page. `#/work` is the list (`&workspace=<id>`), `#/work?tab=approvals` the pending requests, `#/work?id=<full id>` one item.
- * Each part loads its own data and refetches on the `work.items` topic.
+ * The Work page. `#/work` is the table (`&workspace=<id>`), `#/work?id=<full id>` one item. The table has no title or tabs of its own: the pane
+ * header names the page. `#/work?tab=approvals` (the Needs-you target) lists every pending request; on an item the request shows as a block.
  */
 export function WorkPage(): ReactNode {
 	const query = useHashQuery();
 	const id = query.get("id");
 	if (id) return <WorkDetailView id={id} />;
-	const tab = tabOf(query);
 	return (
 		<section className="flex min-h-0 flex-1 flex-col">
-			<PageHeader title="Work" />
-			<Tabs
-				label="Work sections"
-				items={[{ id: "list", label: "Items", href: workLinks.index() }, { id: "approvals", label: "Approvals", href: workLinks.approvals() }]}
-				current={tab}
-			/>
-			{tab === "approvals" ? <ApprovalsView /> : <WorkListView workspace={query.get("workspace")} />}
+			{tabOf(query) === "approvals" ? <ApprovalsView /> : <WorkListView workspace={query.get("workspace")} />}
 		</section>
 	);
 }

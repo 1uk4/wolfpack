@@ -209,6 +209,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/threads/:id/cards/:callId/skip": same("POST", "/v1/threads/:id/cards/:callId/skip", { body: false, response: ok }),
   "GET /v1/threads/:id/stream": "direct",
   "GET /v1/threads/:id/children": same("GET", "/v1/threads/:id/children", { response: (d) => page(pick(d, "threads")) }),
+  "GET /v1/threads/:id/context": "direct",
   // attachments (legacy uploads raw bytes per thread; no hub-level route)
   "POST /v1/attachments": unavailable("F15"),
   "GET /v1/attachments/:id": unavailable("F15"),

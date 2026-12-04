@@ -29,7 +29,7 @@ const EXPECTED = [
   "GET /v1/threads", "POST /v1/threads", "GET /v1/threads/:id", "PATCH /v1/threads/:id", "DELETE /v1/threads/:id",
   "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "DELETE /v1/threads/:id/focus", "POST /v1/threads/:id/compact",
   "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer",
-  "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children",
+  "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context",
   "POST /v1/attachments", "GET /v1/attachments/:id",
   // Presence
   "GET /v1/presence", "PUT /v1/presence/consoles/:id",

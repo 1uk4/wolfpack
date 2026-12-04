@@ -211,6 +211,17 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(s.sent[0]!.url).toBe("http://hub/v1/threads/t1");
   });
 
+  it("threads.get pages earlier messages with before, and threads.context reads the context stats", async () => {
+    const detail = { id: "t1", wolf: "ranger", kind: "home", title: "Home", messages: [], busy: false, lastEventId: 0, hasMore: false };
+    const s = stub(200, detail);
+    await make(s).threads.get({ path: { id: "t1" }, query: { limit: 20, before: "m9" } });
+    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/t1?limit=20&before=m9");
+    const ctx = { tokens: 1200, window: 200000, compactions: { count: 1 }, compacting: false };
+    const c = stub(200, ctx);
+    expect(await make(c).threads.context({ path: { id: "t1" } })).toEqual(ctx);
+    expect(c.sent[0]!.url).toBe("http://hub/v1/threads/t1/context");
+  });
+
   it("threads.update: settings and closed go in one PATCH, the answer is the summary", async () => {
     const sum = { id: "t1", wolf: "ranger", kind: "home", title: "Home", closed: true };
     const s = stub(200, { ...sum, settings: { tier: "smart", autoShip: false } });

@@ -2,12 +2,20 @@
 // one that has them somewhere inside. Written from the owner's described behaviour, not from the old source.
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 
-/** Points one word earns in one field: whole field, start of field, start of a word, anywhere inside, or nothing. */
+/** Points one word earns in one field: whole field, start of field, start of a word, anywhere inside, scattered letters in order (below all of those), or nothing. */
 function wordScore(field: string, word: string): number {
 	if (field === word) return 4;
 	if (field.startsWith(word)) return 3;
 	if (field.split(/[\s\-_/·]+/).some((w) => w.startsWith(word))) return 2;
-	return field.includes(word) ? 1 : 0;
+	if (field.includes(word)) return 1;
+	return isSubsequence(word, field) ? 0.5 : 0;
+}
+
+/** True when the letters of `word` appear in `field` in order, with anything between them ("frl" in "fix the relay"). */
+function isSubsequence(word: string, field: string): boolean {
+	let at = 0;
+	for (const ch of field) if (ch === word[at] && ++at === word.length) return true;
+	return false;
 }
 
 /**

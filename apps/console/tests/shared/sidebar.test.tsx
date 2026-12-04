@@ -154,8 +154,20 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
 		const m = await mountView(view, { hash: "#/work", api, prefs });
 		await type(m.host.querySelector("[data-testid=session-search]"), "re");
 		const titles = rowTitles(m.host);
-		assert.equal(titles.length, 2);
+		// "Luna home" joins last: "re" is scattered in "orchestrator", which a home thread also answers to.
+		assert.equal(titles.length, 3);
 		assert.match(titles[0]!, /Rex home/);
+		assert.match(titles[1]!, /Fix the relay/);
+		assert.match(titles[2]!, /Luna home/);
+	});
+
+	it("a search finds scattered letters and ranks them below a substring match", async () => {
+		rows.push({ id: "t8", wolf: "luna", kind: "feature", title: "Marlin work", status: "idle" });
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		await type(m.host.querySelector("[data-testid=session-search]"), "rl");
+		const titles = rowTitles(m.host);
+		assert.equal(titles.length, 2);
+		assert.match(titles[0]!, /Marlin work/);
 		assert.match(titles[1]!, /Fix the relay/);
 	});
 

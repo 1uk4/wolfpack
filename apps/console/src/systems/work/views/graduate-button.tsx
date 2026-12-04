@@ -25,6 +25,12 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
 	const [error, setError] = useState<string | null>(null);
 	const box = useRef<HTMLSpanElement>(null);
 	useGraduationPoll(data?.state === "running", q.refresh);
+	// The popover opens by itself when a preview this click started turns ready (the owner still confirms).
+	const wanted = useRef(false);
+	const phase = data?.state ?? "none";
+	useEffect(() => {
+		if (phase === "preview_ready" && wanted.current) { wanted.current = false; setOpen(true); }
+	}, [phase]);
 	// Escape and a press outside close the popover.
 	useEffect(() => {
 		if (!open) return;
@@ -40,7 +46,8 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
 	const click = (): void => {
 		if (state === "preview_ready") { setOpen((o) => !o); return; }
 		setError(null);
-		void previewM.run({ id }, "Preview started.");
+		wanted.current = true;
+		void previewM.run({ id }, "Preview started.").then((ok) => { if (!ok) wanted.current = false; });
 	};
 	const confirm = (token: string): void => {
 		setError(null);

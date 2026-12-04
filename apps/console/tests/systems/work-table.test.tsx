@@ -70,7 +70,7 @@ describe("Graduate button on a table row", () => {
 		return { a, calls, state };
 	}
 
-	it("shows only on a ready row, starts the preview, then Review opens a popover whose Confirm sends the preview's token", async () => {
+	it("shows only on a ready row, starts the preview, opens the popover when it is ready, and Confirm sends the preview's token", async () => {
 		const g = graduating();
 		const m = await mountView(<WorkPage />, { hash: "#/work", api: g.a });
 		await press(q(m.host, `work-toggle-${INIT}`)!);
@@ -79,7 +79,8 @@ describe("Graduate button on a table row", () => {
 		await press(q(m.host, `work-graduate-${DONE}`)!);
 		assert.equal(g.calls.preview, 1);
 		assert.equal(q(m.host, `work-graduate-${DONE}`)!.textContent, "Review");
-		await press(q(m.host, `work-graduate-${DONE}`)!);
+		// The popover opens by itself when the preview this click started turns ready; the owner still confirms.
+		assert.equal(g.calls.confirm.length, 0);
 		const pop = m.host.querySelector('[role="dialog"]')!;
 		assert.match(pop.textContent ?? "", /One KB entry will be written\./);
 		await press(pop.querySelector("button[data-confirm]") as HTMLElement);
@@ -93,7 +94,6 @@ describe("Graduate button on a table row", () => {
 		g.state.confirmError = new V1ClientError("preview_stale", "stale", undefined, undefined, 409);
 		const m = await mountView(<WorkPage />, { hash: "#/work", api: g.a });
 		await press(q(m.host, `work-toggle-${INIT}`)!);
-		await press(q(m.host, `work-graduate-${DONE}`)!);
 		await press(q(m.host, `work-graduate-${DONE}`)!);
 		await press(m.host.querySelector('[role="dialog"] button[data-confirm]') as HTMLElement);
 		assert.match(text(m.host), /The preview changed, review it again/);

@@ -3,6 +3,7 @@
 // Desktop: a right-hand panel; phone: full screen. Esc closes through the shared Esc stack, so a popover above it (the Graduate popover) takes the key first.
 import { ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { registerCover } from "../../../shared/chat-bar/pane-area";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { pushEscLayer } from "../../../shared/ui/dismiss";
 import { hitArea } from "../../../shared/ui/hit-area";
@@ -22,7 +23,9 @@ export function WorkReader({ id }: { id: string }): ReactNode {
 		const opener = document.activeElement as HTMLElement | null;
 		panel.current?.focus();
 		const pop = pushEscLayer(() => close.current());
-		return () => { pop(); if (opener?.isConnected) opener.focus?.(); };
+		// A side panel, not a modal: the floating chat bar stays and centres on the column left of it.
+		registerCover(panel.current);
+		return () => { registerCover(null); pop(); if (opener?.isConnected) opener.focus?.(); };
 	}, []);
 	return (
 		<div

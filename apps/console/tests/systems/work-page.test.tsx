@@ -323,6 +323,37 @@ describe("Work reader panel", () => {
 		assert.equal((await import("../helpers/mount-view.tsx")).location.hash, "#/work?workspace=alpha");
 	});
 
+	it("the floating chat bar centres left of the open reader, and back on the whole area once it closes", async () => {
+		const { usePaneAreaRect } = await import("../../src/shared/chat-bar/pane-area.ts");
+		const proto = (globalThis as { document: { createElement: (t: string) => object } }).document.createElement("div") as { constructor: { prototype: Record<string, unknown> } };
+		const P = Object.getPrototypeOf(proto) as Record<string, unknown>;
+		const was = P.getBoundingClientRect;
+		P.getBoundingClientRect = function (this: { getAttribute: (n: string) => string | null }) {
+			const t = this.getAttribute("data-testid");
+			return t === "pane-host" ? { left: 0, width: 1000, top: 0, height: 600 } : t === "work-reader" ? { left: 600, width: 400, top: 0, height: 600 } : { left: 0, width: 0, top: 0, height: 0 };
+		};
+		const host = document.createElement("div");
+		host.setAttribute("data-testid", "pane-host");
+		document.body.appendChild(host);
+		const { WorkReader } = await import("../../src/systems/work/views/reader.tsx");
+		const { useState } = await import("react");
+		function Probe() {
+			const [on, setOn] = useState(true);
+			return <><i data-testid="area">{usePaneAreaRect().width}</i><button type="button" data-testid="drop" onClick={() => setOn(false)}>drop</button>{on ? <WorkReader id={ID} /> : null}</>;
+		}
+		try {
+			const f = fakeApi();
+			const m = await mountView(<Probe />, { hash: "#/work", api: f.api });
+			await tick(60);
+			assert.equal(m.host.querySelector('[data-testid="area"]')!.textContent, "600");
+			await act(async () => { (m.host.querySelector('[data-testid="drop"]') as HTMLElement).click(); await tick(60); });
+			assert.equal(m.host.querySelector('[data-testid="area"]')!.textContent, "1000");
+		} finally {
+			P.getBoundingClientRect = was;
+			host.remove();
+		}
+	});
+
 	it("a leaf row opens the reader on the same page instead of leaving it", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: "#/work?workspace=alpha", api: f.api });

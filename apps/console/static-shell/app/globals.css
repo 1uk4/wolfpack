@@ -1,6 +1,16 @@
 @import "tailwindcss";
 @source "../../src";
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Dark when html[data-theme] says dark, or when the device is dark and data-theme is not "light" (the Settings override wins over the device). */
+@custom-variant dark {
+	&:where([data-theme="dark"], [data-theme="dark"] *) {
+		@slot;
+	}
+	@media (prefers-color-scheme: dark) {
+		&:where(:not([data-theme="light"], [data-theme="light"] *)) {
+			@slot;
+		}
+	}
+}
 
 /* Device-driven theme. Safe-area insets and the dynamic viewport height are named once here; views use the names. */
 :root {

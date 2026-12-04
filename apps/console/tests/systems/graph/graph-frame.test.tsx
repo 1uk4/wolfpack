@@ -18,6 +18,7 @@ describe("graph frame", () => {
 		assert.ok(phone.includes("var(--banner-h"), `section class: ${cls}`);
 		const desktop = cls.split(/\s+/).find((t) => t.startsWith("md:h-[calc(")) ?? "";
 		assert.ok(desktop.includes("var(--banner-h"), `section class: ${cls}`);
+		assert.ok(cls.includes("var(--viewport-h)") && !cls.includes("--dvh"), `section class: ${cls}`);
 		assert.ok(!cls.split(/\s+/).includes("md:h-app"), `section class: ${cls}`);
 		assert.ok(/--banner-h:0px/.test(html), "banner height defaults to 0 before measuring");
 	});

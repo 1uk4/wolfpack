@@ -3,7 +3,6 @@ import { defineSystem, hashRoute } from "../../shared/manifest";
 import { GraphPage, GraphSettingsSection } from "./views";
 
 /** The graph's Settings page section, in F17a's `{ id, title, order?, view }` shape. */
-// TODO(F17a settings slot): this manifest has no `settings` field yet; add `settings: [graphSettingsSection]` to defineSystem below when it lands.
 export const graphSettingsSection = { id: "render", title: "Graph", order: 100, view: GraphSettingsSection };
 
 export default defineSystem({
@@ -20,4 +19,5 @@ export default defineSystem({
 	palette: [{ id: "open-graph", label: "Open Graph", route: "graph" }],
 	topics: ["graph.changed"],
 	consumes: [{"system":"pack","topic":"pack.activity"}],
+	settings: [graphSettingsSection],
 });

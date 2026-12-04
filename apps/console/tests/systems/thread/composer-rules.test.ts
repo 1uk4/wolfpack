@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/model/composer-rules: what Enter does, and how a refused send's text comes back. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { dropTarget, enterAction, keyAction, mergeRestore, replaceHint, sendBlocked } from "../../../src/systems/thread/model/composer-rules.ts";
+import { composerStepsAside, dropTarget, enterAction, keyAction, mergeRestore, replaceHint, sendBlocked } from "../../../src/systems/thread/model/composer-rules.ts";
 
 describe("enterAction", () => {
 	it("follows the busy / canSend table", () => {
@@ -47,6 +47,15 @@ describe("dropTarget (TH-01.29)", () => {
 		assert.equal(dropTarget({ inlineAnswer: false, bar: true, note: true }), "bar");
 		assert.equal(dropTarget({ inlineAnswer: false, bar: false, note: true }), "note");
 		assert.equal(dropTarget({ inlineAnswer: false, bar: false, note: false }), "composer");
+	});
+});
+
+describe("composerStepsAside (TH-01.37)", () => {
+	it("steps aside only while another thread's bar is on screen over this page", () => {
+		assert.equal(composerStepsAside({ attachedThreadId: "howler/f2", threadId: "howler/f1", barHidden: false }), true);
+		assert.equal(composerStepsAside({ attachedThreadId: "howler/f1", threadId: "howler/f1", barHidden: false }), false);
+		assert.equal(composerStepsAside({ attachedThreadId: null, threadId: "howler/f1", barHidden: false }), false);
+		assert.equal(composerStepsAside({ attachedThreadId: "howler/f2", threadId: "howler/f1", barHidden: true }), false);
 	});
 });
 

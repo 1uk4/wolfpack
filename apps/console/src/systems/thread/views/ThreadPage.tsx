@@ -50,8 +50,9 @@ import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-head
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
 import { getDockedBarSink } from "../../../shared/chat-bar/bar-drop";
-import { askDropState, refuseAskDrop } from "../../../shared/chat-bar/ask-note";
-import { dropTarget, replaceHint } from "../model/composer-rules";
+import { askDropState, refuseAskDrop, useAskSheetOpen } from "../../../shared/chat-bar/ask-note";
+import { composerStepsAside, dropTarget, replaceHint } from "../model/composer-rules";
+import { useBarHidden } from "../../../shared/chat-bar/bar-visibility";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadStatus } from "./ThreadStatus";
 import { ThreadSkeleton } from "./ThreadSkeleton";
@@ -150,6 +151,8 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const restoreRef = useRef<((text: string, attachments?: readonly Attachment[]) => void) | null>(null);
 	const filesRef = useRef<((files: File[]) => void) | null>(null);
 	const { session, snapshot, retry } = useSharedThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
+	// TH-01.31: no fade above the dock while an ask sheet covers it.
+	const askCovers = useAskSheetOpen(id);
 	const dragging = usePageDrop((files) => {
 		// TH-01.29: inline answer, else the docked bar, else the questionnaire note, else the composer. The sheet can't bind images yet: it says so.
 		const bar = getDockedBarSink();
@@ -306,7 +309,10 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 
 	const hint = replaceHint(snapshot.cards.map((c) => ({ card: c.card })));
 	// TH-01.35: the bar cannot send the page composer's pending images; it shows "attachments waiting" from this count.
-	const setPageAttachments = useAttachedThread()?.setPageAttachments;
+	const attachedApi = useAttachedThread();
+	const setPageAttachments = attachedApi?.setPageAttachments;
+	// TH-01.37: another thread's bar floating over this page: the page's composer (and its hint) step aside.
+	const stepsAside = composerStepsAside({ attachedThreadId: attachedApi?.attached?.threadId ?? null, threadId: id, barHidden: useBarHidden() });
 	const publishAttachments = useCallback((n: number) => setPageAttachments?.(id, n), [setPageAttachments, id]);
 	useEffect(() => () => setPageAttachments?.(id, 0), [setPageAttachments, id]);
 	// TH-01.10: tell the bar's switcher a paged ask waits here before the list row says needs-you; withdrawn when it clears or the page closes.
@@ -424,7 +430,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 				{pinStrip && <div ref={pinnedRef} data-testid="pinned-column" className="pointer-events-none z-10 flex min-h-0 flex-col overflow-y-auto max-md:max-h-[40%] md:absolute md:inset-x-0 md:top-0 md:max-h-full">{pinStrip}</div>}
 				{body}
 			</div>
-			<div data-testid="thread-dock" className="relative shrink-0 before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent">
+			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>
 				{openChild && <SubagentModal api={api} child={openChild} onClose={() => setOpenChildId(null)} />}
 			{loaded && <SubagentStrip api={api} kids={kids} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
@@ -433,8 +439,8 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 					{loaded && closed && (
 						<ClosedNotice reason={closeInfo?.closedReason} running={snapshot.status === "streaming" || snapshot.status === "submitted"} disabled={write.busy} onReopen={() => void setClosed(false)} onStop={() => void session.abort()} />
 					)}
-					{loaded && !closed && hint && <p data-testid="replace-hint" className="px-3 pb-1 text-xs text-muted-foreground">{hint}</p>}
-					{loaded && !closed && drafts && settings && (
+					{loaded && !closed && !stepsAside && hint && <p data-testid="replace-hint" className="px-3 pb-1 text-xs text-muted-foreground">{hint}</p>}
+					{loaded && !closed && !stepsAside && drafts && settings && (
 						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} onAttachmentCount={publishAttachments} controls={<ComposerControls settings={settings} {...(composer?.models ? { models: composer.models } : {})} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
 					)}
 				</div>

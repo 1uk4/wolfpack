@@ -33,6 +33,10 @@ export function askDropState(threadId: string): { inlineAnswer: boolean; note: b
 	const own = (k: string) => k.startsWith(`${threadId}\u0000`);
 	return { inlineAnswer: [...inline].some(own), note: [...notes.keys()].some(own) };
 }
+/** An ask sheet of this thread is open (expanded): it covers the dock. */
+export function useAskSheetOpen(threadId: string): boolean {
+	return useSyncExternalStore(subscribeAskNote, () => askDropState(threadId).note, () => false);
+}
 const inline = new Set<string>();
 /** The sheet's inline answer composer is open (a reply bound to one question) for this card. */
 export function setAskInline(threadId: string, callId: string, open: boolean): void {

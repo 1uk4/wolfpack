@@ -1,8 +1,9 @@
 import { Settings } from "lucide-react";
-import { createElement } from "react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
-import { SectionPlaceholder, SettingsPage } from "./views";
+import { SettingsPage } from "./views";
 import { AppearanceSection } from "./views/appearance";
+import { KeyboardSection } from "./views/keyboard";
+import { ModelsSection } from "./views/models";
 
 export default defineSystem({
 	id: "settings",
@@ -20,6 +21,7 @@ export default defineSystem({
 	consumes: [],
 	settings: [
 		{ id: "appearance", title: "Appearance", order: 0, view: AppearanceSection },
-		{ id: "models", title: "Models", order: 10, view: () => createElement(SectionPlaceholder, { title: "Models" }) },
+		{ id: "keyboard", title: "Keyboard", order: 10, view: KeyboardSection },
+		{ id: "models", title: "Models", order: 20, view: ModelsSection },
 	],
 });

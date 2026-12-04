@@ -1,4 +1,7 @@
 import { fenceTracker } from "./fences";
+import { isFullWorkId, shortWorkId } from "../work-id";
+
+export { isFullWorkId, shortWorkId, workIdDomain } from "../work-id";
 
 /**
  * Full work item ids in message markdown. Owner standard: agents always write `work-<domain>-<id>` (id = 7
@@ -18,7 +21,6 @@ import { fenceTracker } from "./fences";
  * slug is anchored on the final 7-char segment. The console does not know the domain list, so shape is the whole rule.
  */
 const ID_SOURCE = "work-[a-z0-9][a-z0-9-]{0,38}-[0-9A-Za-z]{7}";
-const EXACT = new RegExp(`^${ID_SOURCE}$`);
 const IN_TEXT = new RegExp(`(?<![\\w/.:@#-])${ID_SOURCE}(?![\\w-])(?!\\.[A-Za-z])`, "g");
 const FIRST_IN_TEXT = new RegExp(`(?<![\\w/.:@#-])${ID_SOURCE}(?![\\w-])`);
 
@@ -34,11 +36,6 @@ const WORK_LINK_PREFIX = "https://work-item.invalid/";
 /** The 7-char id part is random base62: an all-lowercase-letters one is a word, not an id. */
 const looksRandom = (id: string): boolean => !/^[a-z]{7}$/.test(id.slice(id.length - 7));
 
-export const isFullWorkId = (s: string): boolean => EXACT.test(s) && looksRandom(s);
-/** `work-wolfpack-cEg92qS` → `cEg92qS`. */
-export const shortWorkId = (id: string): string => id.slice(id.length - 7);
-/** `work-wolfpack-cEg92qS` → `wolfpack`. */
-export const workIdDomain = (id: string): string => id.slice("work-".length, id.length - 8);
 /** The full id behind a rewritten link href, or null (also for a malformed escape). */
 export function workIdFromHref(href: string | undefined): string | null {
 	if (!href?.startsWith(WORK_LINK_PREFIX)) return null;

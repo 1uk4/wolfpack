@@ -1,0 +1,92 @@
+// update.run on a Mac (decision 0071). A Mac has no systemd: its updater is the launchd agent `com.wolfpack.auto-update`.
+// Starting it is `launchctl kickstart gui/<uid>/com.wolfpack.auto-update` (no -k: a run already going is left alone). A kickstart cannot pass
+// `--now`, so the request is first written to the updater's `run-now` file (the updater consumes it and runs as a manual update). Progress and
+// the result come from the updater's status file, which workerd already reports. Argv only, never a shell; nothing from a request reaches it.
+import { execFile } from "node:child_process";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
+
+const LABEL = "com.wolfpack.auto-update";
+/** The updater drops a request older than this, so a newer click replaces it. */
+const FRESH_MS = 2 * 60_000;
+/** An `updating` unit older than this belongs to a run that died (same bound as the console's update state). */
+const UPDATING_STALE_MS = 30 * 60_000;
+
+export type MacExec = (argv: string[]) => Promise<{ code: number; stdout: string }>;
+export type MacUpdateResult = { ok: true } | { ok: false; code: "update_failed" | "update_busy"; message: string };
+export interface MacUpdate {
+  start(): Promise<MacUpdateResult>;
+}
+
+/** `launchctl` with this argv, no shell. A failure to run it at all is a non-zero code. */
+export const execLaunchctl: MacExec = (argv) =>
+  new Promise((resolve) => {
+    execFile("launchctl", argv, { timeout: 8_000, windowsHide: true }, (err, stdout) => resolve({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0, stdout: String(stdout ?? "") }));
+  });
+
+export interface MacUpdateOptions {
+  platform?: NodeJS.Platform;
+  uid?: number;
+  exec?: MacExec;
+  runNowFile?: string;
+  /** The updater status file (default: next to the run-now file's directory, status.json). */
+  statusFile?: string;
+  now?: () => number;
+}
+
+/** The updater's state dir: WOLFPACK_HOME or ~/.wolfpack, then auto-update/ (the rule the updater script uses). */
+const stateDir = (): string => path.join(process.env.WOLFPACK_HOME?.trim() || path.join(homedir(), ".wolfpack"), "auto-update");
+
+/** True when a unit of the updater's status file is `updating` and began recently (a run that died long ago does not block). Never throws. */
+async function updaterRunning(file: string, at: number): Promise<boolean> {
+  try {
+    const s = JSON.parse(await readFile(file, "utf8")) as { units?: Record<string, { state?: string; startedAt?: string }> };
+    return Object.values(s.units ?? {}).some((u) => u?.state === "updating" && at - Date.parse(u.startedAt ?? "") < UPDATING_STALE_MS);
+  } catch {
+    return false;
+  }
+}
+
+/** Undefined off a Mac or without a user id: the machine then does not advertise the Mac path. */
+export function createMacUpdate(o: MacUpdateOptions = {}): MacUpdate | undefined {
+  if ((o.platform ?? process.platform) !== "darwin") return undefined;
+  const uid = "uid" in o ? o.uid : process.getuid?.();
+  if (uid === undefined) return undefined;
+  const exec = o.exec ?? execLaunchctl;
+  const now = o.now ?? Date.now;
+  const target = `gui/${uid}/${LABEL}`;
+  const file = o.runNowFile ?? path.join(stateDir(), "run-now");
+  const status = o.statusFile ?? path.join(path.dirname(file), "status.json");
+  return {
+    async start() {
+      if (await updaterRunning(status, now())) return { ok: false, code: "update_busy", message: "An update is already running." };
+      const printed = await exec(["print", target]);
+      if (printed.code !== 0) {
+        // No desktop session (nobody signed in, or workerd runs outside the user's login): launchd has no gui/<uid> domain to look in.
+        const noSession = /could not find domain|no such process|domain does not support/i.test(printed.stdout);
+        return { ok: false, code: "update_failed", message: noSession ? "The Mac updater cannot be reached: no one is signed in to a desktop session on this machine." : "The Mac updater is not turned on on this machine." };
+      }
+      try {
+        await mkdir(path.dirname(file), { recursive: true });
+        let at = NaN;
+        try {
+          at = Number((await readFile(file, "utf8")).trim());
+          if (!Number.isFinite(at)) at = (await stat(file)).mtimeMs;
+        } catch { /* no request yet */ }
+        if (!(now() - at <= FRESH_MS)) {
+          const tmp = `${file}.${process.pid}.tmp`;
+          await writeFile(tmp, `${now()}\n`, { mode: 0o600 });
+          await rename(tmp, file);
+        }
+      } catch {
+        return { ok: false, code: "update_failed", message: "Could not ask the Mac updater to run." };
+      }
+      if ((await exec(["kickstart", target])).code !== 0) {
+        await rm(file, { force: true });
+        return { ok: false, code: "update_failed", message: "The Mac updater did not start." };
+      }
+      return { ok: true };
+    },
+  };
+}

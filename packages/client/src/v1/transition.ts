@@ -222,6 +222,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PUT /v1/pack": "direct",
   "PATCH /v1/pack": "direct",
   "GET /v1/presence": "direct",
+  "GET /v1/pack/health": "direct",
+  "GET /v1/models": "direct",
   "PUT /v1/presence/consoles/:id": "direct",
   // graph (F17b): the hub serves it natively
   "GET /v1/graph": "direct",
@@ -308,7 +310,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/prefs/:key": "direct",
   "PUT /v1/prefs/:key": "direct",
   "POST /v1/stt/token": "direct",
-  "GET /v1/updates": unavailable("F12", "no hub route reports update state; the route note says F12 picks the wire view"),
+  "GET /v1/updates": "direct",
+  "GET /v1/updates/notes": "direct",
 };
 
 /** Resolve a route to what to send. A route with no LEGACY entry is a bug in this table, not "unavailable". */

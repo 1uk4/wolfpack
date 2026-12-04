@@ -63,3 +63,14 @@ export const PresenceResponseSchema = z.object({
   hub: z.object({ machine: z.string(), entry: InventoryEntrySchema }),
 });
 export type PresenceResponse = z.infer<typeof PresenceResponseSchema>;
+
+const HealthStatus = z.enum(["ok", "degraded", "down"]);
+/** GET /v1/pack/health: every link graded from the presence store. No probes: cheap, in memory. */
+export const PackHealthSchema = z.object({
+  status: HealthStatus,
+  at: z.number().int().nonnegative(),
+  hub: z.object({ status: HealthStatus, version: z.string().optional(), uptimeS: z.number().int().nonnegative().optional(), lagMs: z.number().nonnegative().optional() }),
+  machines: z.array(z.object({ id: z.string(), machine: z.string().nullable(), status: HealthStatus, reason: z.enum(["offline", "slow"]).optional(), ageS: z.number().int().nonnegative() })),
+  wolves: z.array(z.object({ name: z.string(), machine: z.string(), status: HealthStatus, reason: z.enum(["offline", "machine_offline"]).optional() })),
+});
+export type PackHealth = z.infer<typeof PackHealthSchema>;

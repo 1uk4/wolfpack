@@ -5,6 +5,7 @@
  */
 import { execFile } from "node:child_process";
 import { open } from "node:fs/promises";
+import type { MacUpdate } from "./mac-update.js";
 import {
   COMMAND_LOGS_MAX_BYTES,
   UPDATE_COMPONENTS,
@@ -101,6 +102,8 @@ export interface CommandRunnerOptions {
   restartSelf?: { stop: () => Promise<void>; exit: (code: number) => void; fallbackMs?: number };
   /** Enables update.run: runs `systemctl` with this argv (no shell). Present only on a systemd host that has the wolfpack-auto-update units. */
   update?: { systemctl: (argv: string[]) => Promise<{ code: number; stdout: string }>; /** Per-read limit for the busy check (default 2000 ms; the hub gives a command 8 s to ack). */ showTimeoutMs?: number };
+  /** Enables update.run on a Mac (decision 0071): starts the launchd updater agent. Only one of `update` and `macUpdate` is set per machine. */
+  macUpdate?: MacUpdate;
   /** Enables observations.flush (F7-8): ask the named wolf's wolfd to push its pooled observations for `workId` to the hub. Rejects when the wolf cannot. */
   observations?: { flush(wolf: string, workId: string): Promise<{ pushed: number; pending: number }> };
   /** Enables graduation.busy (F7-9): ask the named wolf's wolfd whether the live thread on `workId` is running. Rejects when the wolf cannot answer. */
@@ -242,6 +245,19 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
   }
 
   let updateStarting = false;
+  /** The Mac path of update.run: one start at a time; the component is not a choice there (the agent updates what is installed). */
+  async function runMacUpdate(id: string, mac: MacUpdate): Promise<LinkCmdResult> {
+    if (updateStarting) return fail(id, "update_busy", "an update is already starting");
+    updateStarting = true;
+    try {
+      const r = await mac.start();
+      log(`update.run (mac): ${r.ok ? "started" : "FAILED"}`);
+      return r.ok ? ok(id, { unit: "com.wolfpack.auto-update" }) : fail(id, r.code, r.message);
+    } finally {
+      updateStarting = false;
+    }
+  }
+
   /** Starts the same units as the console's own Update now / Retry (deploy/auto-update/; polkit allows exactly these starts). Fixed names only: nothing from the request is a shell string. */
   async function runUpdate(id: string, args: { component?: unknown; clearFailed?: boolean }, upd: NonNullable<CommandRunnerOptions["update"]>): Promise<LinkCmdResult> {
     const { systemctl } = upd;
@@ -273,7 +289,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
   }
 
   return {
-    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run", "update.apply"] as const) : []), ...(o.observations ? (["observations.flush"] as const) : []), ...(o.graduation ? (["graduation.busy"] as const) : []), ...(o.graduation?.promote ? (["graduation.promote"] as const) : [])],
+    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run", "update.apply"] as const) : o.macUpdate ? (["update.run"] as const) : []), ...(o.observations ? (["observations.flush"] as const) : []), ...(o.graduation ? (["graduation.busy"] as const) : []), ...(o.graduation?.promote ? (["graduation.promote"] as const) : [])],
     afterSend(cmd, result) {
       if (cmd.kind === "workerd.restart" && result.ok && o.restartSelf) {
         const { stop, exit, fallbackMs = 10_000 } = o.restartSelf;
@@ -338,6 +354,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
             return fail(cmd.id, "internal", "the wolf could not take the promote");
           }
         }
+        if (cmd.kind === "update.run" && o.macUpdate && !o.update) return await runMacUpdate(cmd.id, o.macUpdate);
         if ((cmd.kind === "update.run" || cmd.kind === "update.apply") && o.update) return await runUpdate(cmd.id, cmd.args as { component?: unknown; clearFailed?: boolean }, o.update);
         if (cmd.kind === "rotate" || cmd.kind === "update.rollback") return fail(cmd.id, "unsupported", `${cmd.kind} is not implemented on this machine`);
         return fail(cmd.id, "internal", "command not supported on this machine");

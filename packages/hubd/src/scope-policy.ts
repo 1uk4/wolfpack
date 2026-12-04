@@ -24,6 +24,10 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubGetMachine: READERS,
   hubGetWolf: READERS,
   hubPresence: READERS, // pack-wide for every paired scope, by design
+  hubUpdates: READERS, // versions and the newer release; no work ids
+  hubUpdateNotes: READERS, // public release notes, fetched by the hub and cached
+  hubModels: READERS, // the static model list; no secrets
+  hubPackHealth: READERS, // the same presence store graded; names and states only, no work ids
   hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding
   hubListWorkspaces: READERS,
   hubGetWorkspace: READERS,
@@ -126,7 +130,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubGraduateWorkNow: "allow", hubGraduateDirect: "allow",
   hubKbSearch: "allow", hubKbMatch: "allow", hubKbCommitList: "allow", hubKbChanges: "allow", hubKbGraph: "allow", hubGraph: "allow", hubKbEntry: "allow",
   hubKbManifest: "allow", hubKbManifestDiff: "allow",
-  hubGetPack: "allow", hubListMachines: "allow", hubGetMachine: "allow", hubGetWolf: "allow", hubPresence: "allow",
+  hubGetPack: "allow", hubListMachines: "allow", hubGetMachine: "allow", hubGetWolf: "allow", hubPresence: "allow", hubPackHealth: "allow", hubModels: "allow", hubUpdates: "allow", hubUpdateNotes: "allow",
   hubListWorkspaces: "allow", hubGetWorkspace: "allow",
   hubEvents: "allow", hubActivityIngest: "allow", hubActivityHistory: "allow", hubUsagePost: "allow",
   hubUsage: "allow", hubUsageStats: "allow", hubKbHistory: "allow", hubKbActivity: "allow", hubActivityStats: "allow", // pure reads the CLI exposes (usage, usage stats, kb activity)

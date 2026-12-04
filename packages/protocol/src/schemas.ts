@@ -1793,7 +1793,13 @@ export const GraduationPreviewSchema = z.object({
     reason: z.string().optional(),
   }).optional(),
   /** What the preview's model calls (tidy and distill) cost, against the per-graduation cap: shown before the owner confirms. */
-  cost: z.object({ tidyUsd: z.number(), totalUsd: z.number(), capUsd: z.number() }).optional(),
+  cost: z.object({
+    tidyUsd: z.number(),
+    totalUsd: z.number(),
+    capUsd: z.number(),
+    /** Input plus output tokens the tidy and the whole preview used (cache tokens not counted). Absent on older previews. */
+    tokens: z.object({ tidy: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).optional(),
+  }).optional(),
 });
 export type GraduationPreview = z.infer<typeof GraduationPreviewSchema>;
 

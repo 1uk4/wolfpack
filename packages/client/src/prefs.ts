@@ -67,7 +67,8 @@ export function defaultPrefsCache(): PrefsCache {
   return memoryPrefsCache();
 }
 
-function unreachable(e: unknown): boolean {
+/** True when the hub did not answer (no answer, timeout, 502/503/504): a saved copy may stand in. Any other error is the hub speaking and must be shown. */
+export function isHubUnreachable(e: unknown): boolean {
   if (e instanceof V1ClientError) return e.code === "timeout" || e.status === 502 || e.status === 503 || e.status === 504;
   // fetch itself failed (a TypeError in browsers) or was aborted / timed out; any other error is a bug to surface, not an offline hub
   // (by name too: the V1 client lets fetch's own rejection through untouched, and a TypeError from another realm is not instanceof ours)
@@ -88,7 +89,7 @@ export function createPrefs(api: V1Api, cache: PrefsCache = defaultPrefsCache(),
         await cache.set(key, { value: res.value, asOf });
         return { value: res.value as T | null, cached: false, asOf };
       } catch (e) {
-        if (!unreachable(e)) throw e;
+        if (!isHubUnreachable(e)) throw e;
         const hit = await cache.get(key);
         if (!hit) throw e;
         return { value: hit.value as T | null, cached: true, asOf: hit.asOf };
@@ -103,7 +104,7 @@ export function createPrefs(api: V1Api, cache: PrefsCache = defaultPrefsCache(),
         await api.prefs.put({ path: { key }, body: { value } });
       } catch (e) {
         if (tooLarge(e)) throw new PrefTooLargeError(key, bytes);
-        if (unreachable(e)) throw new PrefsOfflineError(key);
+        if (isHubUnreachable(e)) throw new PrefsOfflineError(key);
         throw e;
       }
       await cache.set(key, { value, asOf: now().toISOString() });

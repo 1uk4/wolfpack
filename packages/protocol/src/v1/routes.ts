@@ -36,8 +36,10 @@ import { HubSettingsSchema } from "../hub-settings.js";
 import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "../kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
-import { ConsolePresenceBodySchema, PresenceResponseSchema } from "../presence.js";
+import { ModelCatalogSchema } from "../models.js";
+import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "../presence.js";
 import { PackGraphSchema } from "../graph.js";
+import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
 import { RestartResponseSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
@@ -235,6 +237,8 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Presence
   r("GET", "/v1/presence", { response: PresenceResponseSchema, minimal: true, note: "F5-5: machines, wolves (with thread focus), consoles and hub from the one TTL store. The activity snapshot stays at GET /v1/activity/presence until F18." }),
+  r("GET", "/v1/pack/health", { response: PackHealthSchema, minimal: true, note: "F17a-2: the hub, machines and wolves graded ok/degraded/down from the presence store (no probes)." }),
+  r("GET", "/v1/models", { response: ModelCatalogSchema, minimal: true, note: "F17-8: the hub's model catalog (built-in list). Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited." }),
   r("PUT", "/v1/presence/consoles/:id", { body: ConsolePresenceBodySchema, response: Ok, minimal: true, extra: ["busy"], note: "F5-5: not in 06 section 3, added by decision 0017. Token-bound row; busy when the store is full." }),
 
   // Graph (F17b, decision 0093): the pack structure snapshot the hub already serves; refetch it on the graph.changed event.
@@ -287,7 +291,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/stt/token", { response: obj({ token: z.string().min(1) }), minimal: true, extra: ["not_configured"], note: "Decision 0092: a short-lived speech-to-text token; 409 not_configured when the hub has no key." }),
 
   // Updates
-  r("GET", "/v1/updates", { response: obj({ channel: Id, components: z.array(obj({ name: Id, current: Id, available: Id.nullable() })) }), minimal: true, note: "UpdateState lives in update-state.ts; F12 picks the wire view." }),
+  r("GET", "/v1/updates", { response: UpdatesViewSchema, minimal: true, note: "Decision 0071: the hub and each machine with what they run and the newer release, from presence and the release manifest." }),
+  r("GET", "/v1/updates/notes", { query: UpdateNotesQuerySchema, response: UpdateNotesSchema, minimal: true, note: "Decision 0071: release notes fetched by the hub (cached, time-limited); an unreachable GitHub answers status unavailable, not an error." }),
 
   // Identity
   r("POST", "/v1/pair", { body: PairRequestSchema, response: PairResponseSchema, extra: ["unauthenticated"] }),

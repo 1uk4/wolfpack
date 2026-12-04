@@ -75,7 +75,7 @@ export function Shell({ systems, banner, pair }: { systems: readonly SystemManif
 			<nav
 				aria-label="Sections"
 				style={{ paddingTop: "max(0.5rem, var(--safe-top))", paddingBottom: "max(0.5rem, var(--safe-bottom))", paddingLeft: "max(0.5rem, var(--safe-left))", paddingRight: "0.5rem" }}
-				className="hidden w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-neutral-500/20 md:sticky md:top-0 md:flex md:h-app md:self-start"
+				className="hidden w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-neutral-500/20 md:sticky md:top-0 md:flex md:h-viewport md:self-start"
 			>
 				{items.map((i) => (
 					<a key={i.href} href={i.href} aria-current={current(i)} className={link}>

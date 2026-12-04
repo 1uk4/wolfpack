@@ -475,11 +475,18 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(await make(stub(200, { value: null })).prefs.get({ path: { key: "k" } })).toEqual({ value: null });
   });
 
+  it("models.list reads GET /v1/models and answers the catalog; a row outside the schema is refused", async () => {
+    const catalog = { models: [{ provider: "anthropic", id: "m1", label: "M One", contextWindow: 1000, default: true }], source: "builtin" };
+    const ok = stub(200, catalog);
+    expect(await make(ok).models.list()).toEqual(catalog);
+    expect(ok.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/models" });
+    await expect(make(stub(200, { models: [{ provider: "anthropic", id: "m1" }], source: "builtin" })).models.list()).rejects.toThrow();
+  });
+
   it("routes the hub does not serve yet throw unavailable naming their owner feature, without sending", async () => {
     const s = stub(200, {});
     const c = make(s);
     const owners: [() => Promise<unknown>, string][] = [
-      [() => c.updates.get(), "F12"],
       // F5 built the pack routes, not these: machine add/remove are pack patches, commands ride the F12 channel, settings live in pack.yaml.
       [() => c.machines.create({ body: { name: "alpha" } }), "F12"], [() => c.machines.delete({ path: { id: "alpha" } }), "F12"],
       [() => c.machines.command({ path: { id: "alpha" }, body: { command: "logs.fetch" } }), "F12"], [() => c.settings.update({ body: {} as never }), "F12"],

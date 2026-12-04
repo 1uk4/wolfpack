@@ -1,0 +1,408 @@
+import { button, createConnectionStore, mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { act } from "react";
+import { V1ClientError } from "@wolfpack/client";
+
+const { WorkPage } = await import("../../src/systems/work/views/index.tsx");
+const work = (await import("../../src/systems/work/index.ts")).default;
+
+afterEach(unmountView);
+
+const ID = "work-alpha-Feat001";
+const row = (o: { id: string; title: string; kind: string; stage: string } & Record<string, unknown>) => ({ dependsOn: [] as string[], domain: "alpha", ...o });
+const ITEMS = () => [
+	row({ id: "work-alpha-Init001", title: "Launch", kind: "initiative", stage: "plan" }),
+	row({ id: ID, title: "Ship the console", kind: "feature", stage: "in_build", partOf: "work-alpha-Init001", assignee: "wolf1", created: "2026-12-01" }),
+	row({ id: "work-alpha-Task001", title: "Write tests", kind: "task", stage: "in_build", partOf: ID, assignee: "wolf1" }),
+	row({ id: "work-alpha-Loose01", title: "Stray idea", kind: "idea", stage: "idea" }),
+];
+const pending = (id: string, extra: Record<string, unknown> = {}) => ({ id, workId: ID, kind: "archive", requestedBy: { wolf: "wolf1" }, requestedAt: "2026-12-02T10:00:00.000Z", preview: null, target: null, status: "pending", ...extra });
+
+/** A fake `/v1` client. Tests change `state` to simulate the hub changing, and read `calls` for what the console sent. */
+function fakeApi() {
+	const calls = { update: [] as unknown[], opts: [] as unknown[], holds: [] as unknown[], getCount: 0, approve: [] as string[], reject: [] as unknown[], preview: [] as unknown[], confirm: [] as unknown[], listed: 0, starts: [] as unknown[] };
+	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", noEtag: false, approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, previewExtra: {} as Record<string, unknown>, paged: false, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
+	const api = {
+		workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
+		wolves: { list: async () => ({ items: [{ id: "wolf1", name: "wolf1", status: "online" }, { id: "wolf2", name: "wolf2", status: "online" }], next: null }) },
+		work: {
+			list: async (a?: { query?: { partOf?: string; ids?: string } }) => {
+				calls.listed++;
+				const q = (a?.query ?? {}) as { partOf?: string; ids?: string; cursor?: string };
+				state.listCalls.push(q);
+				if (state.gate) await state.gate;
+				if (state.paged && !q.partOf && !q.ids) {
+					const at = Number(q.cursor ?? 0);
+					return { items: [state.items[at]], next: at + 1 < state.items.length ? String(at + 1) : null };
+				}
+				const items = q.partOf ? state.items.filter((i) => (i as { partOf?: string }).partOf === q.partOf) : q.ids ? state.items.filter((i) => q.ids!.split(",").includes(i.id)) : state.items;
+				return { items, next: null };
+			},
+			get: async () => { calls.getCount++; return { item: { ...state.items[1], stage: state.stage, successCriteria: "It ships." }, body: "## Plan\nDo the thing.", etag: state.noEtag ? undefined : `1.${calls.getCount}` }; },
+			getRecord: async () => state.recordError ? Promise.reject(state.recordError) : ({ id: ID, title: "Ship the console", kind: "feature", stage: state.stage, plan: "", record: "- decided on hashes", log: [] }),
+			update: async (a: unknown, o?: unknown) => { calls.update.push(a); calls.opts.push(o); if (state.updateError) throw state.updateError; return { item: state.items[1] }; },
+			hold: async (_a: unknown, o?: unknown) => { calls.starts.push(o); return { item: state.items[1] }; },
+			unhold: async (_a: unknown, o?: unknown) => { calls.holds.push(o); return { item: state.items[1] }; },
+			listRequests: async () => ({ requests: state.requests }),
+			approveRequest: async (a: { path: { rid: string } }) => { calls.approve.push(a.path.rid); if (state.approveError) throw state.approveError; return { request: pending(a.path.rid, { status: "approved" }) }; },
+			rejectRequest: async (a: unknown) => { calls.reject.push(a); return { request: pending("r1", { status: "rejected" }) }; },
+			graduationStatus: async () => state.graduation,
+			previewGraduation: async (a: unknown) => { calls.preview.push(a); state.graduation = { state: "preview_ready", preview: { itemId: ID, kind: "feature", title: "Ship the console", domain: "alpha", contributions: [{ id: "c1", title: "Console on the SDK", summary: "What changed", body: "", initiative: false }], foldedObservations: 0, warnings: [], archive: [{ id: ID, title: "Ship the console" }], token: "tok-1", createdAt: "2026-12-03T10:00:00.000Z", readiness: { ready: true }, ...state.previewExtra } }; return { jobId: "j1" }; },
+			confirmGraduation: async (a: unknown) => { calls.confirm.push(a); state.graduation = { state: "graduated", jobId: "j1", result: { graduated: true, entries: ["c1"], archived: [ID], lateFolded: 0, unbound: 0, closedThreads: [] } }; return state.graduation; },
+		},
+	};
+	return { api, calls, state };
+}
+
+/** Sets a select's value the way a user picks it. */
+async function pick(host: Element, label: string, value: string): Promise<void> {
+	const el = host.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
+	await act(async () => { for (const o of [...el.querySelectorAll("option")]) { if (o.getAttribute("value") === value) o.setAttribute("selected", ""); else o.removeAttribute("selected"); } el.dispatchEvent(new (globalThis.window as unknown as { Event: typeof Event }).Event("change", { bubbles: true })); await tick(); });
+}
+const click = async (host: Element, re: RegExp) => { await act(async () => { button(host, re)!.click(); await tick(); }); };
+
+describe("Work list on a fake SDK client", () => {
+	it("groups items as initiative > feature > task with the Inbox last, and links each row to its item", async () => {
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: fakeApi().api });
+		const t = text(m.host);
+		assert.ok(t.indexOf("Launch") < t.indexOf("Ship the console"));
+		assert.ok(t.indexOf("Ship the console") < t.indexOf("Write tests"));
+		assert.ok(t.indexOf("Write tests") < t.indexOf("Stray idea"));
+		assert.match(t, /1\/1 shipped|0\/1 shipped/);
+		const hrefs = [...m.host.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+		assert.ok(hrefs.includes(`#/work?id=${ID}`));
+	});
+
+	it("only unparented tasks and the children of an old Inbox container sit under Inbox; a top-level feature or idea has no Inbox heading", async () => {
+		const f = fakeApi();
+		f.state.items = [
+			row({ id: "work-alpha-Lone001", title: "Lone feature", kind: "feature", stage: "in_build", created: "2026-12-02" }),
+			row({ id: "work-alpha-Idea001", title: "Free idea", kind: "idea", stage: "idea", created: "2026-12-01" }),
+			row({ id: "work-alpha-Loose01", title: "Loose task", kind: "task", stage: "in_build" }),
+			row({ id: "work-alpha-Box0001", title: "Old inbox", kind: "feature", stage: "plan", container: true }),
+			row({ id: "work-alpha-Moved01", title: "Moved task", kind: "task", stage: "in_build", partOf: "work-alpha-Box0001" }),
+		];
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
+		const top = [...m.host.querySelector('ul[aria-label="Work"]')!.children].map((li) => {
+			const head = li.firstElementChild!;
+			const inside = [...li.querySelectorAll("ul > li")].map((c) => c.querySelector("span")?.textContent);
+			return head.tagName === "DIV" ? { heading: head.textContent, inside } : { row: head.querySelector("span")?.textContent };
+		});
+		assert.deepEqual(top, [{ row: "Lone feature" }, { row: "Free idea" }, { heading: "Inbox", inside: ["Loose task", "Moved task"] }]);
+	});
+
+	it("filters by stage and open-only, and the phone keeps them behind a Filters button", async () => {
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: fakeApi().api });
+		const filters = button(m.host, /filters/i)!;
+		assert.equal(filters.getAttribute("aria-expanded"), "false");
+		assert.match(document.getElementById(filters.getAttribute("aria-controls")!)!.className, /\bhidden\b/);
+		await pick(m.host, "Stage", "idea");
+		assert.match(text(m.host), /Stray idea/);
+		assert.doesNotMatch(text(m.host), /Write tests/);
+		assert.match(button(m.host, /filters/i)!.textContent ?? "", /\(1\)/);
+	});
+
+	it("an item with a request waiting for the owner is marked in the list and on its page", async () => {
+		const f = fakeApi();
+		const list = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
+		assert.match(text(list.host), /awaiting approval/);
+		unmountView();
+		const page = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.match(text(page.host), /Pending approval/);
+		assert.match(text(page.host), /archive requested by wolf1/);
+		unmountView();
+		f.state.requests = [];
+		const clear = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.doesNotMatch(text(clear.host), /Pending approval/);
+	});
+
+	it("an empty workspace says so", async () => {
+		const f = fakeApi();
+		f.state.items = [];
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
+		assert.match(text(m.host), /No work in this workspace yet/);
+	});
+});
+
+describe("Work detail on a fake SDK client", () => {
+	it("shows the header chips, the working document, the Record, the children and the criteria", async () => {
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api });
+		const t = text(m.host);
+		assert.match(t, /Ship the console/);
+		assert.match(t, /in build/);
+		assert.match(t, /wolf1/);
+		assert.match(t, /Do the thing/);
+		assert.match(t, /decided on hashes/);
+		assert.match(t, /It ships\./);
+		assert.match(t, /Write tests/);
+		assert.ok([...m.host.querySelectorAll("a")].some((a) => a.getAttribute("href") === "#/work?id=work-alpha-Init001"));
+	});
+
+	it("a stage change sends one patch with the stage", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await pick(m.host, "Stage", "shipped");
+		await click(m.host, /change stage/i);
+		assert.deepEqual(f.calls.update, [{ path: { id: ID }, body: { stage: "shipped" } }]);
+		assert.match(text(m.host), /Moved to shipped/);
+	});
+
+	it("a stage change sends the loaded etag as If-Match, and a stale one says so and reloads", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await pick(m.host, "Stage", "shipped");
+		f.state.updateError = new V1ClientError("precondition_failed", "stale", undefined, undefined, 412);
+		await click(m.host, /change stage/i);
+		assert.deepEqual(f.calls.opts, [{ ifMatch: "1.1" }]);
+		assert.match(text(m.host), /Changed elsewhere; reloaded\./);
+		assert.equal(f.calls.getCount, 2);
+		await click(m.host, /^release$/i);
+		assert.deepEqual(f.calls.holds, [{ ifMatch: "1.2" }]);
+	});
+
+	it("reassign, move and start each send the loaded etag as If-Match", async () => {
+		const f = fakeApi();
+		f.state.items = [...ITEMS().slice(0, 2), row({ id: "work-alpha-Init002", title: "Second initiative", kind: "initiative", stage: "plan" })];
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await pick(m.host, "Assignee", "wolf2");
+		await click(m.host, /^reassign$/i);
+		await pick(m.host, "Move to", "work-alpha-Init002");
+		await click(m.host, /^move$/i);
+		await click(m.host, /start \(hold\)/i);
+		assert.equal(f.calls.opts.length, 2);
+		for (const o of [...f.calls.opts, ...f.calls.starts]) assert.match((o as { ifMatch: string }).ifMatch, /^1\.\d+$/);
+		assert.equal(f.calls.starts.length, 1);
+	});
+
+	it("a page without an etag turns every write off and says to reload", async () => {
+		const f = fakeApi();
+		f.state.noEtag = true;
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.match(text(m.host), /Reload to edit/);
+		assert.equal(button(m.host, /^release$/i)!.disabled, true);
+		assert.equal(button(m.host, /^reassign$/i)!.disabled, true);
+		assert.equal(button(m.host, /start \(hold\)/i)!.disabled, true);
+	});
+
+	it("a conflict on a write shows the hub's message, not the stale-page text", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await pick(m.host, "Stage", "shipped");
+		f.state.updateError = new V1ClientError("conflict", "item is on hold by wolf2", undefined, undefined, 409);
+		await click(m.host, /change stage/i);
+		assert.match(text(m.host), /item is on hold by wolf2/);
+		assert.doesNotMatch(text(m.host), /Changed elsewhere/);
+	});
+
+	it("a Record that cannot be read shows the error inline, while no Record yet is just empty", async () => {
+		const f = fakeApi();
+		f.state.recordError = new V1ClientError("server_error", "disk full", undefined, undefined, 500);
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.match(text(m.host), /The Record could not be read: disk full/);
+		unmountView();
+		f.state.recordError = new V1ClientError("not_found", "none", undefined, undefined, 404);
+		const again = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.match(text(again.host), /The Record is empty/);
+		assert.doesNotMatch(text(again.host), /could not be read/);
+	});
+
+	it("move targets follow the pages, so a target on a later page is offered", async () => {
+		const f = fakeApi();
+		f.state.items = [...ITEMS().slice(0, 2), row({ id: "work-alpha-Init002", title: "Second initiative", kind: "initiative", stage: "plan" })];
+		f.state.paged = true;
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.match(m.host.querySelector('select[aria-label="Move to"]')?.textContent ?? "", /Second initiative/);
+	});
+
+	it("a stage change made elsewhere shows after a work.* event, with no reload", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.match(text(m.host), /in build/);
+		f.state.stage = "shipped";
+		await act(async () => { m.hub.emit("work.items", "work.stage-changed"); await tick(350); });
+		assert.match(text(m.host), /shipped/);
+	});
+
+	it("graduation: preview first, then confirm sends the preview's token", async () => {
+		const f = fakeApi();
+		f.state.stage = "shipped";
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.equal(button(m.host, /confirm graduation/i), undefined);
+		await click(m.host, /preview graduation/i);
+		assert.match(text(m.host), /Console on the SDK/);
+		await click(m.host, /confirm graduation/i);
+		assert.deepEqual(f.calls.confirm, [{ path: { id: ID }, body: { token: "tok-1" } }]);
+		assert.match(text(m.host), /Graduated: 1 KB entry/);
+	});
+
+	it("the preview shows the tidied Record that graduation will carry and what the tidy cost, before Confirm", async () => {
+		const f = fakeApi();
+		f.state.stage = "shipped";
+		f.state.previewExtra = { record: { before: "- a\n- a\n- b", after: "- a\n- b", status: "tidied" }, cost: { tidyUsd: 0.01, totalUsd: 0.03, capUsd: 1, tokens: { tidy: 120, total: 370 } } };
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await click(m.host, /preview graduation/i);
+		assert.equal(m.host.querySelector('[aria-label="Tidied Record"]')!.textContent, "Record to carry (tidied)Tidy removed 1 line.- a\n- b");
+		assert.equal(m.host.querySelector('[aria-label="Preview cost"]')!.textContent, "Tidy cost $0.01 (already spent; 120 tokens). Model cost so far $0.03 of cap $1.00 (370 tokens in all).");
+		assert.equal(button(m.host, /confirm graduation/i)!.disabled, false);
+	});
+
+	it("a preview from an older hub, with no token counts, shows the cost in dollars only", async () => {
+		const f = fakeApi();
+		f.state.stage = "shipped";
+		f.state.previewExtra = { cost: { tidyUsd: 0.01, totalUsd: 0.03, capUsd: 1 } };
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await click(m.host, /preview graduation/i);
+		assert.equal(m.host.querySelector('[aria-label="Preview cost"]')!.textContent, "Tidy cost $0.01 (already spent). Model cost so far $0.03 of cap $1.00.");
+	});
+
+	it("a Record the tidy skipped says why and carries the original", async () => {
+		const f = fakeApi();
+		f.state.stage = "shipped";
+		f.state.previewExtra = { record: { before: "- a", after: "- a", status: "skipped", reason: "over the cap" } };
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await click(m.host, /preview graduation/i);
+		assert.match(text(m.host), /Tidy skipped: over the cap/);
+		assert.match(text(m.host), /Record to carry \(as written\)/);
+	});
+
+	it("a running graduation is checked again with growing gaps, one call at a time, stops at the cap, and not after unmount", async () => {
+		const { GraduationPanel } = await import("../../src/systems/work/views/graduation.tsx");
+		const f = fakeApi();
+		f.state.graduation = { state: "running", kind: "preview", jobId: "j1" };
+		let inFlight = 0;
+		let overlap = false;
+		let checks = 0;
+		const was = f.api.work.graduationStatus;
+		f.api.work.graduationStatus = async () => { checks++; inFlight++; if (inFlight > 1) overlap = true; await tick(5); inFlight--; return was(); };
+		// A clock the test drives: `pending` is what is scheduled, `fire` runs the next one.
+		const pending: { fn: () => void; ms: number }[] = [];
+		const delays: number[] = [];
+		let now = 1_000_000;
+		const clock = { setTimeout: (fn: () => void, ms: number) => { const t = { fn, ms }; pending.push(t); delays.push(ms); return t; }, clearTimeout: (h: unknown) => { const i = pending.indexOf(h as never); if (i >= 0) pending.splice(i, 1); }, now: () => now };
+		const fire = async () => { await act(async () => { pending.shift()!.fn(); await tick(30); }); };
+		const item = { kind: "feature", stage: "shipped" };
+		const m = await mountView(<GraduationPanel id={ID} item={item} onDone={() => {}} clock={clock} />, { hash: "#/", api: f.api });
+		await act(async () => { await tick(30); });
+		assert.match(text(m.host), /Building the preview/);
+		const loaded = checks;
+		for (let i = 0; i < 5; i++) await fire();
+		assert.deepEqual(delays, [2000, 3000, 4500, 6750, 10000, 10000]);
+		assert.equal(checks, loaded + 5);
+		assert.equal(overlap, false);
+		now += 11 * 60_000;
+		await fire();
+		assert.equal(pending.length, 0);
+		assert.match(text(m.host), /Still running; reload to check/);
+		unmountView();
+		const again = await mountView(<GraduationPanel id={ID} item={item} onDone={() => {}} clock={clock} />, { hash: "#/", api: f.api });
+		await act(async () => { await tick(30); });
+		assert.equal(pending.length, 1);
+		unmountView();
+		assert.equal(pending.length, 0);
+		void again;
+	});
+
+	it("a finished preview shows when the check after a running one answers", async () => {
+		const { GraduationPanel } = await import("../../src/systems/work/views/graduation.tsx");
+		const f = fakeApi();
+		f.state.graduation = { state: "running", kind: "preview", jobId: "j1" };
+		const pending: (() => void)[] = [];
+		const clock = { setTimeout: (fn: () => void) => { pending.push(fn); return fn; }, clearTimeout: () => {}, now: () => 0 };
+		const m = await mountView(<GraduationPanel id={ID} item={{ kind: "feature", stage: "shipped" }} onDone={() => {}} clock={clock} />, { hash: "#/", api: f.api });
+		await act(async () => { await tick(30); });
+		f.state.graduation = { state: "error", kind: "preview", jobId: "j1", message: "model down" };
+		await act(async () => { pending.shift()!(); await tick(30); });
+		assert.match(text(m.host), /The last preview failed: model down/);
+	});
+
+	it("disables every write while the hub is down", async () => {
+		const connection = createConnectionStore();
+		connection.report("fail");
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api, connection });
+		assert.equal(button(m.host, /^release$/i)!.disabled, true);
+		assert.equal(button(m.host, /^reassign$/i)!.disabled, true);
+		assert.equal(button(m.host, /preview graduation/i)!.disabled, true);
+	});
+});
+
+describe("Work list loading", () => {
+	it("stops paging when the page is left", async () => {
+		const f = fakeApi();
+		f.state.paged = true;
+		let release = (): void => undefined;
+		f.state.gate = new Promise<void>((r) => { release = r; });
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
+		await tick(30);
+		const before = f.state.listCalls.length;
+		unmountView();
+		release();
+		await tick(60);
+		assert.equal(f.state.listCalls.length, before);
+	});
+});
+
+describe("Work approvals on a fake SDK client", () => {
+	it("approve sends the request id and the list refreshes", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		assert.match(text(m.host), /Archive/);
+		f.state.requests = [];
+		await click(m.host, /^approve$/i);
+		assert.deepEqual(f.calls.approve, ["r1"]);
+		assert.match(text(m.host), /Nothing is waiting for approval/);
+	});
+
+	it("reject asks twice, then sends the reject", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		await click(m.host, /^reject$/i);
+		assert.equal(f.calls.reject.length, 0);
+		await click(m.host, /confirm reject/i);
+		assert.deepEqual(f.calls.reject, [{ path: { rid: "r1" }, body: {} }]);
+	});
+
+	it("a non-owner sees the hub's refusal in plain words", async () => {
+		const f = fakeApi();
+		f.state.approveError = new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		await click(m.host, /^approve$/i);
+		assert.match(text(m.host), /Only the owner can do that/);
+	});
+
+	it("a 409 reads as already settled and the list refreshes", async () => {
+		const f = fakeApi();
+		f.state.approveError = new V1ClientError("conflict", "already decided", undefined, undefined, 409);
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		f.state.requests = [];
+		await click(m.host, /^approve$/i);
+		assert.match(text(m.host), /Nothing is waiting for approval/);
+		assert.match(text(m.host), /Already settled/);
+	});
+
+	it("a 409 on a request that is still pending shows the hub's conflict text, not already settled", async () => {
+		const f = fakeApi();
+		f.state.approveError = new V1ClientError("conflict", "the target moved", undefined, undefined, 409);
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		await click(m.host, /^approve$/i);
+		assert.match(text(m.host), /the target moved/);
+		assert.doesNotMatch(text(m.host), /Already settled/);
+	});
+
+	it("a request event adds a new request without a reload", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		f.state.requests = [pending("r1"), pending("r2", { kind: "graduate" })];
+		await act(async () => { m.hub.emit("work.items", "request.created"); await tick(350); });
+		assert.match(text(m.host), /Graduate into the KB/);
+	});
+});
+
+describe("Work links", () => {
+	it("item(id) builds the hash address other systems link to", () => {
+		assert.equal(work.links.item(ID), `#/work?id=${ID}`);
+		assert.equal(work.links.list("alpha"), "#/work?workspace=alpha");
+		assert.equal(work.links.approvals(), "#/work?tab=approvals");
+	});
+});

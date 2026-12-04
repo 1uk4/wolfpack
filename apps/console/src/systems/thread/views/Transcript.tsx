@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "../../../shared/ui/conversation";
@@ -21,8 +21,6 @@ export interface TranscriptProps {
 	earlierCount: number;
 	loadEarlier(): Promise<number>;
 	renderTool(message: ViewMessage, item: ToolRenderItem): ReactNode;
-	/** Space for the dock under the last message. */
-	paddingBottom: number;
 	/** Below the messages: notes, errors, cards. */
 	children?: ReactNode;
 }
@@ -53,11 +51,11 @@ function MessageBody({ message, renderTool }: { message: ViewMessage; renderTool
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, paddingBottom, children }: TranscriptProps): ReactNode {
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, children }: TranscriptProps): ReactNode {
 	return (
 		<Conversation className="min-h-0 flex-1">
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
-			<ConversationContent className="mx-auto w-full max-w-3xl" style={{ paddingBottom: paddingBottom + 16 } as CSSProperties}>
+			<ConversationContent className="mx-auto w-full max-w-3xl pb-4">
 				{(hasMore || loadingEarlier) && (
 					<button
 						type="button"

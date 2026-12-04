@@ -25,20 +25,6 @@ const isNotFound = (e: unknown): boolean => {
 	return x?.status === 404 || x?.code === "not_found";
 };
 
-/** Padding for the transcript: the measured height of whatever sits in the dock slot, so the last message clears it. */
-function useDockHeight(): [(el: HTMLElement | null) => void, number] {
-	const [height, setHeight] = useState(0);
-	const [el, setEl] = useState<HTMLElement | null>(null);
-	useLayoutEffect(() => {
-		if (!el || typeof ResizeObserver === "undefined") return;
-		const ro = new ResizeObserver(() => setHeight(el.offsetHeight));
-		ro.observe(el);
-		setHeight(el.offsetHeight);
-		return () => ro.disconnect();
-	}, [el]);
-	return [setEl, height];
-}
-
 /**
  * A thread page: header, transcript, and a dock slot. Reads through the thread data layer (detail, then the live stream).
  * Later rounds fill the slots: R2 transcript paging and session writes, R3 pinned strip, R4 composer in the dock,
@@ -105,8 +91,6 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 		return () => { root.style.removeProperty("--wp-canvas-bg"); };
 	}, [vars]);
 
-	const [dockRef, dockHeight] = useDockHeight();
-
 	const style = { "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
@@ -142,7 +126,6 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 				earlierCount={snapshot.earlierCount}
 				loadEarlier={() => session.loadEarlier()}
 				renderTool={renderTool}
-				paddingBottom={dockHeight}
 			>
 				{snapshot.note && <p role="status" className="text-sm text-muted-foreground">{snapshot.note}</p>}
 				{snapshot.error && <p role="alert" className="text-sm text-destructive">{snapshot.error.message}</p>}
@@ -154,7 +137,7 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 		<section data-testid="thread-page" style={style} className="flex h-[calc(var(--dvh)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-(--dvh)">
 			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} />
 			{body}
-			<div ref={dockRef} data-testid="thread-dock" className="shrink-0">
+			<div data-testid="thread-dock" className="shrink-0">
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<div className="mx-auto w-full max-w-3xl">
 					{loaded && drafts && settings && (

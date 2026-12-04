@@ -243,7 +243,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		setPagePendingAsk(pendingWolf, id, true);
 		return () => setPagePendingAsk(pendingWolf, id, false);
 	}, [pendingWolf, id, pagedPending]);
-	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null };
+	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null, boundTask, taskHidden, setTaskHidden };
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;

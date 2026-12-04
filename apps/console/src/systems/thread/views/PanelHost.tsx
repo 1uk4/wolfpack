@@ -2,10 +2,10 @@
 // TH-01.11: the right column of the thread page. It hosts every view the enabled systems put in the "thread.aside" slot (Memory's Status panel,
 // later the viewer), one at a time, behind a "Side panels" switcher. The choice is remembered per thread; a choice that is gone falls back to the first.
 import { ChevronsLeft, ChevronsRight } from "lucide-react";
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { RuntimeContext } from "../../../shared/app/app";
 import { useSlotViews } from "../../../shared/slots";
-import { PANEL_OPEN_KEY, RIGHT_PANEL_KEY, parseSelections, resolveSelected, withSelection } from "../model/panel-host";
+import { RIGHT_PANEL_KEY, isPanelOpen, parseSelections, resolveSelected, setPanelOpen, subscribePanelOpen, withSelection } from "../model/panel-host";
 import type { ThreadMount } from "./extension-points";
 
 const read = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -25,9 +25,9 @@ const PanelHostInner: ThreadMount = ({ ctx }) => {
 	const views = useSlotViews(rt.client.prefs, "thread.aside");
 	const threadId = ctx.id;
 	const wolf = ctx.snapshot.thread?.wolf ?? "";
-	const [open, setOpen] = useState(true);
+	const open = useSyncExternalStore(subscribePanelOpen, isPanelOpen, () => true);
 	const [chosen, setChosen] = useState<Record<string, string>>({});
-	useEffect(() => { setOpen(read(PANEL_OPEN_KEY) !== "0"); setChosen(parseSelections(read(RIGHT_PANEL_KEY))); }, []);
+	useEffect(() => { setChosen(parseSelections(read(RIGHT_PANEL_KEY))); }, []);
 	if (views.length === 0 || !ctx.loaded) return null;
 	const ids = views.map((_, i) => `p${i}-${labelOf(views[i], i, views.length)}`);
 	const selected = resolveSelected(chosen[threadId], ids);
@@ -36,7 +36,7 @@ const PanelHostInner: ThreadMount = ({ ctx }) => {
 		write(RIGHT_PANEL_KEY, JSON.stringify(next));
 		setChosen(next);
 	};
-	const toggle = () => { write(PANEL_OPEN_KEY, open ? "0" : "1"); setOpen(!open); };
+	const toggle = () => setPanelOpen(!open);
 	if (!open) {
 		return (
 			<aside data-testid="panel-host" data-open="false" className="flex w-9 shrink-0 flex-col items-center border-l border-border py-2">

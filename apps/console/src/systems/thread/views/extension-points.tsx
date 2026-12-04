@@ -5,7 +5,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type { ThreadApi } from "../api";
 import { FeatureProgress } from "./FeatureProgress";
-import { FromHome, TurnTimer } from "./HeaderItems";
+import { FromHome, TaskPinToggle, TurnTimer } from "./HeaderItems";
 import { PanelHost } from "./PanelHost";
 import { ThreadGitRow } from "./ThreadGitRow";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
@@ -17,10 +17,14 @@ export interface ThreadPageCtx {
 	session: ThreadSession;
 	snapshot: SessionSnapshot;
 	loaded: boolean;
+	/** The bound work item and whether its pin is hidden (the task-pin toggle in the header). */
+	boundTask?: string | undefined;
+	taskHidden?: boolean;
+	setTaskHidden?: (hidden: boolean) => void;
 }
 export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
-export const headerExtras: ThreadMount[] = [FromHome, TurnTimer];
+export const headerExtras: ThreadMount[] = [FromHome, TurnTimer, TaskPinToggle];
 export const strips: ThreadMount[] = [FeatureProgress, ThreadGitRow];
 export const dockStack: ThreadMount[] = [];
 export const aside: ThreadMount[] = [PanelHost];

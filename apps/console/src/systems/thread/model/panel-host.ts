@@ -4,6 +4,18 @@ export const RIGHT_PANEL_KEY = "wolfpack.right-panel.v1";
 export const PANEL_OPEN_KEY = "wolfpack.memory-panel.open.v1";
 const MAX_SELECTIONS = 50;
 
+// The open flag of the right column, shared by the host and the context chip (TH-02.30). Remembered in localStorage.
+let openFlag: boolean | null = null;
+const listeners = new Set<() => void>();
+const readStored = (): boolean => { try { return localStorage.getItem(PANEL_OPEN_KEY) !== "0"; } catch { return true; } };
+export function isPanelOpen(): boolean { return (openFlag ??= readStored()); }
+export function setPanelOpen(open: boolean): void {
+	openFlag = open;
+	try { localStorage.setItem(PANEL_OPEN_KEY, open ? "1" : "0"); } catch { /* private mode */ }
+	listeners.forEach((l) => l());
+}
+export function subscribePanelOpen(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }
+
 /** Stored shape: { [threadId]: panelId }. Anything malformed reads as empty. */
 export function parseSelections(raw: string | null | undefined): Record<string, string> {
 	if (!raw) return {};

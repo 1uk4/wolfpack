@@ -2,7 +2,7 @@ import { parseActivityEvent, type PresenceSnapshot } from "@wolfpack/protocol";
 import { effectiveWolfColor } from "../model/wolf-color";
 import { createPresenceSource } from "../../../shared/activity-feed/presence-source";
 import type { EventHub } from "../../../shared/events";
-import type { PackThread, PackWolf } from "../api/adapter";
+import type { PackThread, PackWolf } from "../api";
 import type { PositionMap } from "../model/graph-persistence";
 import { LiveOverlay, liveSettingsOf, type Pt } from "./canvas/live-overlay";
 

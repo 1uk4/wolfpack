@@ -3,9 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { GraphSlotHost } from "../../../shared/manifest";
 import { useSlotViews } from "../../../shared/slots";
 import { useRuntime } from "../../../shared/app/app";
-import { createGraphSource } from "../api/source";
-import { loadGraph } from "../api/load";
-import { createGraphPrefs, type PositionsPref } from "../api/prefs";
+import { createGraphSource, loadGraph, createGraphPrefs, type PositionsPref } from "../api";
 import { EMPTY_GROUPS, type GraphGroups } from "../model/groups";
 import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";

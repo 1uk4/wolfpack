@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import { useRuntime } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { parseHash } from "../../../shared/shell/hash-router";
-import { loadHistory } from "../api/history";
+import { loadHistory } from "../api";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
 import { initialHistory, reduceHistory } from "../model/history-state";
 import { ActivityHistoryView, type HistoryFilters } from "./ActivityHistoryView";

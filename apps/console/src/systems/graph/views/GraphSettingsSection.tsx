@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { useRuntime } from "../../../shared/app/app";
-import { createGraphPrefs } from "../api/prefs";
+import { createGraphPrefs } from "../api";
 import { GraphSettingsPanel } from "./GraphSettingsPanel";
 import { useRenderSettings } from "./use-render-settings";
 

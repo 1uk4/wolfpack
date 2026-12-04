@@ -4,7 +4,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { ActivityIcon } from "lucide-react";
 import type { SlotProps } from "../../../shared/manifest";
-import { panelStore } from "../api/panel-store";
+import { panelStore } from "../api";
 
 export function ActivityToggle({ host }: SlotProps["graph.toolbar"]) {
 	const store = panelStore();

@@ -10,7 +10,7 @@ import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
 import type { KbGraph } from "../model/kb-types";
 import type { Position } from "../model/geometry";
-import type { PositionsPref } from "../api/prefs";
+import type { PositionsPref } from "../api";
 
 export interface GraphViewProps {
 	graph: KbGraph;

@@ -17,9 +17,7 @@ import type { GraphSlotHost } from "../../../shared/manifest";
 import { activityPanelBox, replayTargetIds } from "../../../shared/activity-feed/activity-panel";
 import { relativeTime, wolfColor, type FeedLine } from "../../../shared/activity-feed/feed";
 import { curatorCounts, curatorText, formatPool, memoryRows, pendingNotice, poolBars, tabItems, tabsFor, type ActivityTab, type MemoryRow } from "../../../shared/activity-feed/memory-tab";
-import { useLiveActivity } from "../api/use-live-feed";
-import { useMemoryReads } from "../api/use-memory-reads";
-import { panelStore, tabOf } from "../api/panel-store";
+import { useLiveActivity, useMemoryReads, panelStore, tabOf } from "../api";
 import { curatorPending } from "../model/curator-pending";
 
 const TAB_LABEL: Record<ActivityTab, string> = { all: "All", kb: "KB", memory: "Memory" };

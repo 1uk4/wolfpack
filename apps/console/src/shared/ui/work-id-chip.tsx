@@ -3,7 +3,7 @@
 // Ported from the old console's work-id-chip (wolfpack-written): the hover and open rules are kept; the data fetch and the router are not.
 // The chip knows neither the SDK nor the Work system: the caller passes `href` (the Work manifest's `links.item(id)`) and `load` (a lookup, see
 // `useWorkFacts` in shared/app). A full id that is not a work id (a branch name) renders as plain text.
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isFullWorkId, shortWorkId, workIdDomain } from "./work-id";
 
 export interface WorkFacts {
@@ -27,9 +27,13 @@ type Lookup = { state: "loading" } | { state: "ok"; facts: WorkFacts } | { state
 interface ChipSource { href: (id: string) => string; load: LoadWorkFacts }
 const ChipContext = createContext<ChipSource | null>(null);
 
-/** Supplies the link and the lookup to every chip below that has no props of its own. The app shell mounts it once (Work's `links.item`, `useWorkFacts`). */
+/**
+ * Supplies the link and the lookup to every chip below that has no props of its own. The app shell mounts it once (Work's `links.item`, `useWorkFacts`).
+ * A chip inside a link or a button must pass `inert`: a live chip is itself a link, and a link in a link or a button is invalid.
+ */
 export function WorkChipProvider({ href, load, children }: ChipSource & { children: ReactNode }): ReactNode {
-	return <ChipContext.Provider value={{ href, load }}>{children}</ChipContext.Provider>;
+	const value = useMemo(() => ({ href, load }), [href, load]);
+	return <ChipContext.Provider value={value}>{children}</ChipContext.Provider>;
 }
 
 export interface WorkIdChipProps {
@@ -46,9 +50,9 @@ export interface WorkIdChipProps {
 /** A work id as a chip. With no link or lookup (no props, no provider) or `inert` it is the plain short id. */
 export function WorkIdChip({ id, href, load, inert, className }: WorkIdChipProps): ReactNode {
 	const ctx = useContext(ChipContext);
+	if (!isFullWorkId(id)) return <span>{id}</span>;
 	const link = href ?? ctx?.href(id);
 	const lookup = load ?? ctx?.load;
-	if (!isFullWorkId(id)) return <span>{id}</span>;
 	if (inert || link === undefined || lookup === undefined) return <span data-work-id={id} className={`${CHIP} ${className ?? ""}`.trim()}>{shortWorkId(id)}</span>;
 	return <LiveChip id={id} href={link} load={lookup} className={className} />;
 }
@@ -107,14 +111,18 @@ function LiveChip({ id, href, load, className }: { id: string; href: string; loa
 		return () => document.removeEventListener("pointerdown", onDown);
 	}, [open, hide]);
 
-	// On a phone the card can run past the right edge: when it does, it opens leftwards (right-0) instead.
-	const card = useRef<HTMLDivElement>(null);
-	const [flip, setFlip] = useState(false);
+	// On a phone the card can run past either edge: it is moved sideways (px) until it sits 8px inside the screen.
+	const card = useRef<HTMLSpanElement>(null);
+	const [shift, setShift] = useState(0);
 	useEffect(() => {
-		if (!open) { setFlip(false); return; }
+		if (!open) { setShift(0); return; }
 		const r = card.current?.getBoundingClientRect();
-		if (r && !flip && r.right > window.innerWidth - 8) setFlip(true);
-	}, [open, lookup, flip]);
+		if (!r) return;
+		let dx = 0;
+		if (r.right > window.innerWidth - 8) dx = window.innerWidth - 8 - r.right;
+		if (r.left + dx < 8) dx = 8 - r.left;
+		if (dx !== 0) setShift((s) => s + dx);
+	}, [open, lookup]);
 
 	return (
 		<span ref={wrap} className="relative inline-block" onMouseEnter={() => later(true, HOVER_OPEN_MS)} onMouseLeave={() => later(false, HOVER_CLOSE_MS)} onBlur={(e) => { if (how.current !== "click" && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
@@ -132,29 +140,29 @@ function LiveChip({ id, href, load, className }: { id: string; href: string; loa
 				{shortWorkId(id)}
 			</a>
 			{open ? (
-				<div ref={card} role="dialog" aria-label={`Work item ${id}`} className={`absolute ${flip ? "right-0" : "left-0"} top-full z-40 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-lg border border-neutral-500/30 bg-white p-3 text-sm text-neutral-900 shadow-lg dark:bg-neutral-900 dark:text-neutral-100`}>
+				<span ref={card} role="dialog" aria-label={`Work item ${id}`} style={shift ? { transform: `translateX(${shift}px)` } : undefined} className={`absolute left-0 top-full z-40 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-lg border border-neutral-500/30 bg-white p-3 text-sm text-neutral-900 shadow-lg dark:bg-neutral-900 dark:text-neutral-100`}>
 					<Card id={id} lookup={lookup} href={href} />
-				</div>
+				</span>
 			) : null}
 		</span>
 	);
 }
 
 function Card({ id, lookup, href }: { id: string; lookup: Lookup; href: string }): ReactNode {
-	if (lookup.state === "loading") return <p className="text-neutral-500">Loading…</p>;
-	if (lookup.state === "unknown") return <p className="text-neutral-500">Unknown item <code className="font-mono">{id}</code></p>;
-	if (lookup.state === "failed") return <p className="text-neutral-500">Could not look this up: {lookup.message}</p>;
+	if (lookup.state === "loading") return <span className="text-neutral-500">Loading…</span>;
+	if (lookup.state === "unknown") return <span className="text-neutral-500">Unknown item <code className="font-mono">{id}</code></span>;
+	if (lookup.state === "failed") return <span className="text-neutral-500">Could not look this up: {lookup.message}</span>;
 	const f = lookup.facts;
 	const fact = (label: string, value: string | undefined): ReactNode => value ? <span data-fact={label}><span className="text-neutral-500">{label} </span>{value}</span> : null;
 	return (
 		<>
-			<p className="font-medium leading-snug">{f.title}</p>
-			<p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+			<span className="block font-medium leading-snug">{f.title}</span>
+			<span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
 				{fact("kind", f.kind)}
 				{fact("stage", f.stage.replace(/_/g, " "))}
 				{fact("workspace", f.workspace ?? workIdDomain(id))}
 				{fact("assignee", f.assignee)}
-			</p>
+			</span>
 			<a href={href} className="inline-flex min-h-11 items-center justify-center rounded-md border border-neutral-500/30 px-3 text-sm hover:bg-neutral-500/10">Open</a>
 		</>
 	);

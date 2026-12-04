@@ -66,6 +66,18 @@ describe("work-id chip", () => {
 		assert.match(inert.host.querySelector("[data-work-id]")!.className, /\bmy-mark\b/);
 	});
 
+	it("a non-id is plain text without asking the provider for a link, and an open card holds only inline elements so it is valid inside a paragraph", async () => {
+		let asked = 0;
+		const href = (id: string) => { asked++; return `#/work?id=${id}`; };
+		const load = async () => ({ title: "Ship the console", kind: "feature", stage: "in_build", assignee: "wolf1" });
+		const m = await mountView(<WorkChipProvider href={href} load={load}><p><WorkIdChip id="work-section" /><WorkIdChip id={ID} /></p></WorkChipProvider>, { hash: "#/", api: {} });
+		assert.equal(asked, 1);
+		await act(async () => { (m.host.querySelector("a") as HTMLElement).click(); await tick(); });
+		assert.match(text(m.host), /Ship the console/);
+		assert.equal(m.host.querySelector('[role="dialog"]')!.tagName, "SPAN");
+		assert.equal(m.host.querySelector('[role="dialog"]')!.querySelectorAll("div, p").length, 0);
+	});
+
 	it("says so when the lookup fails, and renders a non-id as plain text", async () => {
 		const m = await mountView(<WorkIdChip id={ID} href={href} load={async () => { throw new Error("hub down"); }} />, { hash: "#/", api: {} });
 		await act(async () => { (m.host.querySelector("a") as HTMLElement).click(); await tick(); });

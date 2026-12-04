@@ -11,12 +11,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { GraphFrame } from "../../../src/systems/graph/views/GraphFrame.tsx";
 
 describe("graph frame", () => {
-	it("subtracts the banner height from the phone height, and takes the full viewport beside the desktop sidebar", () => {
+	it("subtracts the banner height from the phone height, and takes the viewport minus the banner beside the desktop sidebar", () => {
 		const html = renderToStaticMarkup(<GraphFrame>x</GraphFrame>);
 		const cls = /<section[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "";
 		const phone = cls.split(/\s+/).find((t) => t.startsWith("h-[calc(")) ?? "";
 		assert.ok(phone.includes("var(--banner-h"), `section class: ${cls}`);
-		assert.ok(cls.split(/\s+/).includes("md:h-app"), `section class: ${cls}`);
+		const desktop = cls.split(/\s+/).find((t) => t.startsWith("md:h-[calc(")) ?? "";
+		assert.ok(desktop.includes("var(--banner-h"), `section class: ${cls}`);
+		assert.ok(cls.includes("var(--viewport-h)") && !cls.includes("--dvh"), `section class: ${cls}`);
+		assert.ok(!cls.split(/\s+/).includes("md:h-app"), `section class: ${cls}`);
 		assert.ok(/--banner-h:0px/.test(html), "banner height defaults to 0 before measuring");
 	});
 });

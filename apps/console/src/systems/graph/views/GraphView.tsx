@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GraphCanvasRenderer, type CanvasColors } from "./canvas/graph-canvas";
 import { GraphChrome } from "./GraphChrome";
-import { tokenHex, watchTheme } from "./token-hex";
+import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
 import { filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
 import { nodeHref } from "../model/links";
@@ -10,7 +10,7 @@ import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
 import type { KbGraph } from "../model/kb-types";
 import type { Position } from "../model/geometry";
-import type { PositionsPref } from "../api/prefs";
+import type { PositionsPref } from "../api";
 
 export interface GraphViewProps {
 	graph: KbGraph;
@@ -25,6 +25,8 @@ export interface GraphViewProps {
 	onRenderer?: (renderer: GraphCanvasRenderer | null) => void;
 	/** A hash route for the clicked node. */
 	onOpen: (href: string) => void;
+	/** Buttons other systems contribute to the toolbar row (the graph.toolbar slot). */
+	toolbar?: ReactNode;
 }
 
 const CAMERA_SAVE_MS = 250;
@@ -33,7 +35,8 @@ const CAMERA_SAVE_MS = 250;
 function readTheme(): { colors: CanvasColors; background: string } {
 	return {
 		colors: { node: tokenHex("--primary"), edge: tokenHex("--muted-foreground"), label: tokenHex("--foreground"), hoverText: tokenHex("--ring") },
-		background: tokenHex("--wp-canvas-bg"),
+		// --wp-canvas-bg is set only by a mounted thread: elsewhere the page background is the canvas.
+		background: firstTokenHex(["--wp-canvas-bg", "--background"]),
 	};
 }
 
@@ -153,6 +156,7 @@ export function GraphView(props: GraphViewProps) {
 				onQuery={setQuery}
 				noMatch={query.trim() !== "" && matches.size === 0}
 				onHome={() => rendererRef.current?.fit()}
+				toolbar={props.toolbar}
 			/>
 		</div>
 	);

@@ -99,6 +99,8 @@ const only = (a: LegacyArgs, ...keys: string[]): Record<string, unknown> | undef
 export const eventFilter = (ev: unknown, a: LegacyArgs): unknown => {
   const e = rec(ev);
   if (e.type === "resync") return ev;
+  // The live pack map frame is outside the typed filter: it arrives only when the caller asked for it (activity=1).
+  if (e.type === "pack.activity") return a.query?.activity === "1" ? ev : undefined;
   const q = EventsQuerySchema.safeParse(a.query ?? {});
   if (!q.success) return ev;
   const workspace = typeof e.workspace === "string" ? e.workspace : typeof e.domain === "string" ? e.domain : undefined;
@@ -232,6 +234,9 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PUT /v1/presence/consoles/:id": "direct",
   // graph (F17b): the hub serves it natively
   "GET /v1/graph": "direct",
+  // activity (work-wolfpack-Oc7PlBj): the hub serves both natively
+  "GET /v1/activity/presence": "direct",
+  "GET /v1/activity/history": same("GET", "/v1/activity/history", { query: true }),
   // kb
   "GET /v1/kb/entries/:id": "direct",
   "GET /v1/kb/graph": same("GET", "/v1/kb/graph", { query: true }),
@@ -308,7 +313,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/usage/stats": same("GET", "/v1/usage/stats", { query: true }),
   "POST /v1/usage": "direct",
   // events: today's hub ignores `types` and `workspace` (F4 adds them), so the shim filters each frame itself. Frames are the hub's legacy HubEvents.
-  "GET /v1/events": { call: { method: "GET", path: "/v1/events", frame: eventFilter } },
+  "GET /v1/events": (a) => ({ call: { method: "GET", path: "/v1/events", ...(a.query?.activity === "1" ? { query: { activity: "1" } } : {}), frame: eventFilter } }),
   // settings, prefs, updates
   "GET /v1/settings": "direct",
   "PATCH /v1/settings": unavailable("F12", "F5 built no settings write: pack-wide settings are pack.yaml (PATCH /v1/pack); hub settings stay read-only until the F12 settings view"),

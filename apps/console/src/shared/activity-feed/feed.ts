@@ -5,7 +5,7 @@
  */
 import type { ActivityEvent, PresenceSnapshot } from "@wolfpack/protocol";
 import { threadKey } from "./thread-key.ts";
-import { featureOfThread } from "./live-state.ts";
+import { featureOfThread } from "./feature-of-thread.ts";
 
 export interface FeedEvent {
 	id: string;

@@ -93,6 +93,13 @@ Decision 0064; code in hubd (`scope-policy.ts` `isStaticPublicPath` and the stat
 - Headers on every static response: `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`. `.html`, `/sw.js`, `/sw-rules.js` and `/manifest.webmanifest` are `no-cache`; other files `public, max-age=300`.
 - Path handling uses only `node:path`, so it is meant to work on Linux.
 
+### Old API routes replaced by the SDK (deleted in F18)
+
+| Old route | SDK | Where |
+|---|---|---|
+| `/api/activity/stream` | `pack.activity` on the event hub (`GET /v1/events?activity=1`) | `systems/activity/api/use-live-feed.ts`, the graph live overlay |
+| `/api/activity/presence` | `api.activity.presence()` | `shared/activity-feed/presence-source.ts` |
+| `/api/activity/history` | `api.activity.history()` | `systems/activity/api/history.ts` |
 ## Migration (F17)
 
 One row per system. "Old" paths are under `apps/console/` (`app/` pages, `app/api` routes, `src/server` files). "New path" names the `/v1` routes and the SDK `api` methods (`packages/client/src/v1/ops.ts`) the view will use; "none yet: new hub route" marks a gap that needs a hub route before the view can leave `/api`.
@@ -119,6 +126,7 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 - [0061](decisions/0061-static-console-second-build-target.md): the static console is a second Next project; eleven manifests, five required; the cross-system lint rule.
 - [0062](decisions/0062-direct-path-signed-token.md): the hub-signed token replaces the 24-hour bearer window on the direct path.
 - [0064](decisions/0064-hub-static-console-hosting.md): the hub serves the export at `/`.
+- [0101](decisions/0101-activity-owns-its-panel-history-and-feed-and-the-graph-hosts-it-through-a-slot.md): Activity owns its panel, history and live feed; the graph hosts the panel through the `graph.overlay` / `graph.toolbar` slots; one ref-counted `pack.activity` stream.
 - [0070](decisions/0070-what-the-new-console-takes-from-the-old-one.md): the old console's file split and the provenance rule for what the new console takes from it.
 - [0071](decisions/0071-updates-through-the-hub-no-console-server-route.md): updates reach the console through the hub, not a console-server route.
 - [0072](decisions/0072-needs-you-aggregate-and-model-catalog-on-the-hub.md): the needs-you aggregate on the hub (fan-out on read) and the built-in model catalog.

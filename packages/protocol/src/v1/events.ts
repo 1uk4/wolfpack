@@ -145,6 +145,8 @@ export const EventsQuerySchema = z
       )
       .optional(),
     workspace: Id.optional(),
+    /** `1` asks the hub to also send `pack.activity` frames (console and browser tokens only; hubd reads it straight off the URL). */
+    activity: z.literal("1").optional(),
   })
   .strict();
 export type EventsQuery = z.infer<typeof EventsQuerySchema>;

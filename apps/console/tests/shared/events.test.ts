@@ -55,11 +55,51 @@ describe("default topic types", () => {
 		for (const t of NOT_YET_EMITTED) assert.deepEqual(DEFAULT_TOPIC_TYPES[t], []);
 		const s = fakeStream();
 		const hub = createEventHub({ open: s.open });
-		hub.subscribe("pack.activity", () => {});
 		hub.subscribe("memory.observations", () => {});
 		assert.equal(s.opens.length, 0);
 		hub.subscribe("kb.changed", () => {});
 		assert.equal(s.opens.at(-1)!.types, "kb.*");
+		hub.close();
+	});
+
+	it("asks for activity frames while a pack.activity subscriber is there, with the one cheap type so the hub does not stream everything, and stops when it leaves", async () => {
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open });
+		const frames: unknown[] = [];
+		const off = hub.subscribe("pack.activity", (e) => frames.push(e.event));
+		assert.equal(s.opens.length, 1);
+		assert.equal(s.opens[0]!.types, "pack.revision"); // never empty: absent types means every event type to the hub
+		assert.equal(s.opens[0]!.activity, true);
+		s.feeds[0]!.push(undefined, { type: "pack.activity", at: "t", event: { verb: "thread-active" } });
+		s.feeds[0]!.push("b:1", { type: "graph.changed" });
+		await new Promise((r) => setTimeout(r, 5));
+		assert.deepEqual(frames, [{ verb: "thread-active" }]);
+		const g = hub.subscribe("graph.changed", () => {});
+		assert.equal(s.opens.at(-1)!.types, "graph.changed");
+		assert.equal(s.opens.at(-1)!.activity, true);
+		off();
+		assert.equal(s.opens.at(-1)!.activity, false);
+		g();
+		hub.close();
+	});
+
+	it("switching activity frames on or off reopens from the last id and tells nobody to re-read when the event types stay the same", async () => {
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open });
+		let resyncs = 0;
+		hub.onResync(() => resyncs++);
+		hub.subscribe("kb.changed", () => {});
+		s.feeds[0]!.push("b:7", { type: "kb.entry" });
+		await tick();
+		const off = hub.subscribe("pack.activity", () => {});
+		assert.equal(s.opens.length, 2);
+		assert.equal(s.opens[1]!.activity, true);
+		assert.equal(s.opens[1]!.lastEventId, "b:7");
+		off();
+		assert.equal(s.opens.length, 3);
+		assert.equal(s.opens[2]!.activity, false);
+		assert.equal(s.opens[2]!.lastEventId, "b:7");
+		assert.equal(resyncs, 0);
 		hub.close();
 	});
 
@@ -110,6 +150,12 @@ describe("default topic types", () => {
 			}
 			assert.notEqual((err as { code?: string } | undefined)?.code, "invalid_local");
 			hub.close();
+			// The runtime's own hub, with only a pack.activity consumer, puts activity=1 on the request URL.
+			urls.length = 0;
+			const off = rt.hub.subscribe("pack.activity", () => {});
+			await new Promise((r) => setTimeout(r, 50));
+			off();
+			assert.ok(urls.some((u) => new URL(u, "http://hub").searchParams.get("activity") === "1"), `urls: ${JSON.stringify(urls)}`);
 			rt.dispose();
 		} finally {
 			globalThis.fetch = realFetch;

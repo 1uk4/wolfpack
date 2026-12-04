@@ -262,6 +262,18 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(JSON.parse(p.sent[0]!.body!)).toEqual({ machine: "alpha", version: "0.1.2" });
   });
 
+  it("activity.presence and activity.history call the native activity routes, history forwards its filter keys and cursor (work-wolfpack-Oc7PlBj)", async () => {
+    const snap = { v: 1, pack: "p", at: 1000, wolves: [], threads: [], subagents: [], owner: [] };
+    const s = stub(200, snap);
+    expect(await make(s).activity.presence()).toEqual(snap);
+    expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/activity/presence" });
+    const h = stub(200, { rows: [], nextCursor: "c2" });
+    expect(await make(h).activity.history({ query: { verb: "shipped", workspace: "wolfpack", since: 5, cursor: "c1", limit: 20 } })).toEqual({ rows: [], nextCursor: "c2" });
+    const url = new URL(h.sent[0]!.url);
+    expect(url.pathname).toBe("/v1/activity/history");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ verb: "shipped", workspace: "wolfpack", since: "5", cursor: "c1", limit: "20" });
+  });
+
   it("memory routes map to the legacy wolf paths; topics and observations forward limit and cursor", async () => {
     const status = { state: "off", reason: "x", pool: null, sessionTopics: [], denTopics: [], lastPromote: null };
     const s = stub(200, status);
@@ -554,6 +566,32 @@ describe("events stream", () => {
     for await (const _ of mkStream(s).events.stream(undefined, { signal: ctl.signal, lastEventId: "b:0", onEventId: (id) => ids.push(id) })) if (++n === 2) ctl.abort();
     expect(ids).toEqual(["b:1", "b:7", "b:8"]);
     expect(s.sent[0]!.headers["Last-Event-ID"]).toBe("b:0");
+  });
+
+  const pa = `data: ${JSON.stringify({ type: "pack.activity", at: "t", event: { v: 1, verb: "thread-active" } })}\n\n`;
+
+  it("asks the hub for activity frames with activity=1 and passes pack.activity frames through a types filter", async () => {
+    const s = sseFetch({ chunks: [wc(1), pa] });
+    const ctl = new AbortController();
+    const got: { type: string }[] = [];
+    for await (const e of mkStream(s).events.stream({ query: { types: "work.*", activity: "1" } }, { signal: ctl.signal })) {
+      got.push(e as unknown as { type: string });
+      if (got.length === 2) ctl.abort();
+    }
+    expect(new URL(s.sent[0]!.url).searchParams.get("activity")).toBe("1");
+    expect(got.map((e) => e.type)).toEqual(["work.changed", "pack.activity"]);
+  });
+
+  it("drops pack.activity frames and sends no activity query when it was not asked for", async () => {
+    const s = sseFetch({ chunks: [pa, wc(2)] });
+    const ctl = new AbortController();
+    const got: { type: string }[] = [];
+    for await (const e of mkStream(s).events.stream({ query: { types: "work.*" } }, { signal: ctl.signal })) {
+      got.push(e as unknown as { type: string });
+      ctl.abort();
+    }
+    expect(new URL(s.sent[0]!.url).searchParams.has("activity")).toBe(false);
+    expect(got.map((e) => e.type)).toEqual(["work.changed"]);
   });
 
   it("a stream error that is not transient (401) is thrown, not retried", async () => {

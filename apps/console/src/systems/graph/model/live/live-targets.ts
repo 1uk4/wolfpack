@@ -5,7 +5,7 @@
  * Fallback: the target's domain node, so a pulse still lands somewhere sensible when the exact node is not in the (filtered) graph.
  */
 import type { LiveState } from "./live-state.ts";
-import { threadKey } from "./thread-key.ts";
+import { threadKey } from "../../../../shared/activity-feed/thread-key.ts";
 
 export function targetNodeId(target: { kind: string; id: string; domain?: string }, has: (nodeId: string) => boolean): string | null {
 	const cands: string[] = [];

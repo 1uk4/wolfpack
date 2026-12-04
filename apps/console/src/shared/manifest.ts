@@ -61,6 +61,38 @@ export interface SettingsSection {
 
 export type RouteHelpers = Record<string, (...args: string[]) => string>;
 
+/** What a ring on the map can name (the graph overlay resolves the target against the live graph). */
+export interface GraphHighlight {
+	nodeId?: string;
+	target?: { kind: string; id: string; domain?: string };
+	wolf?: string;
+}
+
+/** The small host API the graph hands to a view a system contributes to one of its slots. A system never imports graph code: this is the whole contract. */
+export interface GraphSlotHost {
+	/** The live overlay settings of this device (Activity: the Live and Memory switches, the private view). */
+	settings: { live: { enabled: boolean; memory: boolean }; privateView: boolean };
+	/** Ring a node, a target or a wolf on the map; null clears it. */
+	highlight(h: GraphHighlight | null): void;
+	/** Fly the camera to nodes (ids as drawn). False when none of them is on the map. */
+	flyTo(ids: readonly string[], animate?: boolean): boolean;
+	/** Which of these node ids are on the map now. */
+	nodesOnMap(ids: readonly string[]): Set<string>;
+	/** The wolf names of the pack graph. */
+	wolves: readonly string[];
+}
+
+/**
+ * Slots a system can contribute a view to (decision 0101). Graph renders every enabled system view of its slots and never imports the contributor.
+ * "graph.overlay": a layer over the map; "graph.toolbar": a button in the map toolbar row.
+ */
+export interface SlotProps {
+	"graph.overlay": { host: GraphSlotHost };
+	"graph.toolbar": { host: GraphSlotHost };
+}
+export type SlotName = keyof SlotProps;
+export type SlotViews = { [S in SlotName]?: ComponentType<SlotProps[S]> };
+
 /**
  * What a system registers with the shell. Switching a system off hides its nav and palette entries and stops its
  * `topics`, except a topic that an enabled system lists in `consumes`. Its routes still resolve.
@@ -79,15 +111,17 @@ export interface SystemManifest<L extends RouteHelpers = RouteHelpers> {
 	topics: readonly string[];
 	/** Topics of other systems this system reads. */
 	consumes: readonly TopicDependency[];
+	/** Views this system contributes to other systems slots (shown while this system is on). */
+	slots: SlotViews;
 	/** Sections this system adds to the Settings page. Hidden with the system. */
 	settings?: readonly SettingsSection[];
 }
 
 export function defineSystem<L extends RouteHelpers>(
-	manifest: Omit<SystemManifest<L>, "palette" | "topics" | "consumes"> &
-		Partial<Pick<SystemManifest<L>, "palette" | "topics" | "consumes">>,
+	manifest: Omit<SystemManifest<L>, "palette" | "topics" | "consumes" | "slots"> &
+		Partial<Pick<SystemManifest<L>, "palette" | "topics" | "consumes" | "slots">>,
 ): SystemManifest<L> {
-	return { palette: [], topics: [], consumes: [], ...manifest };
+	return { palette: [], topics: [], consumes: [], slots: {}, ...manifest };
 }
 
 /** A hash-route address: hashRoute("/work", { id: "alpha" }) is "#/work?id=alpha". Dynamic pages use query routes. */

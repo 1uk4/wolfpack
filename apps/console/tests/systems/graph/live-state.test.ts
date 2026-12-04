@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ActivityEvent, PresenceSnapshot } from "@wolfpack/protocol";
-import { threadKey } from "../../../src/systems/graph/model/live/thread-key.ts";
+import { threadKey } from "../../../src/shared/activity-feed/thread-key.ts";
 import { emptyLiveState, featureTethers, handoffEdges, homeDomainOf, reduceLive, subagentAlpha, threadAlpha, visibleThreads, type LiveState } from "../../../src/systems/graph/model/live/live-state.ts";
 
 let n = 0;

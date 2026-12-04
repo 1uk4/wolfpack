@@ -1,0 +1,123 @@
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+import { parseHTML } from "linkedom";
+
+const dom = parseHTML("<html><body></body></html>");
+const ctx = new Proxy({}, { get: (_t, p) => (p === "getImageData" ? () => ({ data: [10, 20, 30, 255] }) : () => undefined), set: () => true });
+const makeElement = dom.document.createElement.bind(dom.document);
+dom.document.createElement = ((tag: string) => {
+	const el = makeElement(tag) as unknown as Record<string, unknown>;
+	if (tag.toLowerCase() === "canvas") {
+		el.getContext = () => ctx;
+		Object.defineProperty(el, "clientWidth", { get: () => 800 });
+		Object.defineProperty(el, "clientHeight", { get: () => 600 });
+		el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 });
+	}
+	return el;
+}) as typeof dom.document.createElement;
+await import("d3-force");
+Object.assign(globalThis, {
+	window: Object.assign(dom.window, { devicePixelRatio: 1, location: { hash: "" } }),
+	document: dom.document,
+	Element: dom.window.Element,
+	HTMLElement: dom.window.HTMLElement,
+	IS_REACT_ACT_ENVIRONMENT: true,
+	requestAnimationFrame: () => 0,
+	cancelAnimationFrame: () => {},
+	Path2D: class {},
+	SVGElement: class {},
+	ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+	getComputedStyle: () => ({ getPropertyValue: () => "#336699", fontFamily: "sans-serif" }),
+});
+
+const { GraphPage } = await import("../../../src/systems/graph/views/GraphPage.tsx");
+const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
+const { EventHubProvider } = await import("../../../src/shared/events/index.ts");
+const { createEventHub } = await import("../../../src/shared/events/hub.ts");
+const { SystemsContext } = await import("../../../src/shared/slots.tsx");
+const { default: activity } = await import("../../../src/systems/activity/index.ts");
+
+const kb = { nodes: [{ id: "dom:a", kind: "domain", label: "a", depth: 0 }, { id: "dom:b", kind: "domain", label: "b", depth: 0 }], edges: [], layers: { archivedWork: false, denTopics: false }, domain: null, domains: [], generated: "2026-01-01T00:00:00Z" };
+
+/**
+ * The graph page and the systems that contribute to its slots (decision 0101): Activity's toolbar button shows while Activity is on; with Activity
+ * switched off the graph still draws and its own live overlay still subscribes to pack.activity.
+ */
+let root: Root | null = null;
+afterEach(async () => {
+	if (root) await act(async () => root!.unmount());
+	root = null;
+	document.body.innerHTML = "";
+});
+
+async function mountGraph(hidden: string[]) {
+	const opens: Array<{ activity: boolean }> = [];
+	const hub = createEventHub({
+		open: (a) => {
+			opens.push({ activity: a.activity });
+			return { async *[Symbol.asyncIterator]() { await new Promise<void>((r) => a.signal.addEventListener("abort", () => r(), { once: true })); } };
+		},
+	});
+	const prefs = new Map<string, unknown>([["console.hidden-systems", hidden]]);
+	const rt = {
+		hub,
+		client: {
+			api: { kb: { graph: async () => kb }, graph: { get: async () => ({ nodes: [], edges: [] }) }, activity: { presence: async () => ({ v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [] }) } },
+			prefs: { read: async (k: string) => ({ value: prefs.get(k) ?? null }), write: async (k: string, v: unknown) => { prefs.set(k, v); } },
+		},
+	};
+	root = createRoot(document.body.appendChild(document.createElement("div")));
+	await act(async () => root!.render(
+		<RuntimeContext.Provider value={rt as never}>
+			<EventHubProvider hub={hub}><SystemsContext.Provider value={[activity]}><GraphPage /></SystemsContext.Provider></EventHubProvider>
+		</RuntimeContext.Provider>,
+	));
+	await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+	return { opens, hub };
+}
+
+describe("graph page focus link", () => {
+	it("#/graph?focus=<id> centres on the node and rings it once the data has loaded", async () => {
+		const { GraphCanvasRenderer } = await import("../../../src/systems/graph/views/canvas/graph-canvas.ts");
+		const proto = GraphCanvasRenderer.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+		const seen: Array<[string, unknown]> = [];
+		const real = { focusOn: proto.focusOn!, setOverlayHighlight: proto.setOverlayHighlight! };
+		// Observe the renderer's two calls and let them through.
+		proto.focusOn = function (this: unknown, ids: unknown, ...rest: unknown[]) { seen.push(["focusOn", ids]); return real.focusOn.call(this, ids, ...rest); };
+		proto.setOverlayHighlight = function (this: unknown, h: unknown) { seen.push(["ring", h]); return real.setOverlayHighlight.call(this, h); };
+		(window as unknown as { location: { hash: string } }).location.hash = "#/graph?focus=dom:b";
+		try {
+			const { hub } = await mountGraph([]);
+			await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+			assert.deepEqual(seen.filter(([k]) => k === "focusOn"), [["focusOn", ["dom:b"]]]);
+			assert.deepEqual(seen.filter(([k, v]) => k === "ring" && v !== null), [["ring", { nodeId: "dom:b" }]]);
+			hub.close();
+		} finally {
+			proto.focusOn = real.focusOn;
+			proto.setOverlayHighlight = real.setOverlayHighlight;
+			(window as unknown as { location: { hash: string } }).location.hash = "";
+		}
+	});
+});
+
+describe("graph page slots", () => {
+	it("shows the Activity toolbar button while Activity is on", async () => {
+		const { hub } = await mountGraph([]);
+		assert.ok(document.querySelector("canvas"), "the map is drawn");
+		assert.ok(document.querySelector('button[aria-label="Activity"]'), "the Activity button is in the toolbar");
+		hub.close();
+	});
+
+	it("with Activity switched off the graph still renders and its live overlay still receives events", async () => {
+		const { opens, hub } = await mountGraph(["activity"]);
+		assert.ok(document.querySelector("canvas"), "the map is drawn");
+		assert.equal(document.querySelector('button[aria-label="Activity"]'), null);
+		assert.equal(opens.at(-1)?.activity, true, "the overlay still asks for activity frames");
+		assert.equal(hub.activeTopics().includes("pack.activity"), true);
+		hub.close();
+	});
+});

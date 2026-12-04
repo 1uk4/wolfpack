@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Home, Search, Settings } from "lucide-react";
 import type { GraphRenderSettings } from "../model/render-settings";
 import { GraphSettingsPanel } from "./GraphSettingsPanel";
@@ -13,12 +13,14 @@ export interface GraphChromeProps {
 	/** True when a non-empty query matches no node. */
 	noMatch: boolean;
 	onHome: () => void;
+	/** Buttons other systems contribute (the graph.toolbar slot), shown before the settings gear. */
+	toolbar?: ReactNode;
 }
 
 const BTN = "flex size-11 items-center justify-center rounded-xl border border-border bg-card/85 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground";
 
 /** The row on top of the map. An empty graph has nothing to search, so it keeps only the gear (the settings are how an empty view gets un-emptied). */
-export function GraphChrome({ settings, changeSettings, isEmpty, query, onQuery, noMatch, onHome }: GraphChromeProps) {
+export function GraphChrome({ settings, changeSettings, isEmpty, query, onQuery, noMatch, onHome, toolbar }: GraphChromeProps) {
 	const [open, setOpen] = useState(false);
 	return (
 		<div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-col items-end gap-2">
@@ -44,6 +46,7 @@ export function GraphChrome({ settings, changeSettings, isEmpty, query, onQuery,
 						<Home className="size-4" />
 					</button>
 				)}
+				{toolbar}
 				<button type="button" aria-label="Graph settings" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={BTN}>
 					<Settings className="size-4" />
 				</button>

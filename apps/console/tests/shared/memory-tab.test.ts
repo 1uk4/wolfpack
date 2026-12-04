@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ActivityEvent } from "@wolfpack/protocol";
-import { curatorCounts, curatorText, formatPool, memoryRows, pendingNotice, poolBars, poolSeed, resolveTab, tabItems, tabsFor } from "../../../src/systems/graph/model/live/memory-tab.ts";
-import { type FeedLine } from "../../../src/systems/graph/model/live/feed.ts";
+import { curatorCounts, curatorText, formatPool, memoryRows, pendingNotice, poolBars, poolSeed, resolveTab, tabItems, tabsFor } from "../../src/shared/activity-feed/memory-tab.ts";
+import { type FeedLine } from "../../src/shared/activity-feed/feed.ts";
 
 let n = 0;
 const ev = (verb: string, o: Partial<ActivityEvent> = {}): ActivityEvent => ({ v: 1, id: `m${++n}`, pack: "p", ts: 0, ttlMs: 1000, actor: { kind: "wolf", wolf: "ranger" }, verb, ...o }) as ActivityEvent;

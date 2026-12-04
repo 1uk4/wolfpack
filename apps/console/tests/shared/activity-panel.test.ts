@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { activityPanelBox, activityRedirects, loadSeenUpTo, replayTargetIds, saveSeenUpTo, unseenCount } from "../../../src/systems/graph/model/live/activity-panel.ts";
+import { activityPanelBox, activityRedirects, loadSeenUpTo, replayTargetIds, saveSeenUpTo, unseenCount } from "../../src/shared/activity-feed/activity-panel.ts";
 
 const mem = () => {
 	const m = new Map<string, string>();

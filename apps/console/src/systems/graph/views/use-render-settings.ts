@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GraphPrefs } from "../api/prefs";
+import type { GraphPrefs } from "../api";
 import { DEFAULT_RENDER_SETTINGS, type GraphRenderSettings } from "../model/render-settings";
 
 type Update = (cur: GraphRenderSettings) => GraphRenderSettings;

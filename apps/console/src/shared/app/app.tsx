@@ -5,6 +5,7 @@ import type { SystemId, SystemManifest } from "../manifest";
 import { PREF_KEYS } from "../prefs/keys";
 import { SystemsProvider } from "../shell/systems-context";
 import { EmptyPage } from "../ui/empty-page";
+import { SystemsContext } from "../slots";
 import { Shell } from "../shell/shell";
 import { NeedsYouBell } from "../shell/needs-you-bell";
 import { ConsolePresence } from "./console-presence";
@@ -20,7 +21,7 @@ import { routeGate } from "./pair-flow";
 import { registerServiceWorker } from "./register-sw";
 import { createRuntime, type Runtime } from "./runtime";
 
-const RuntimeContext = createContext<Runtime | null>(null);
+export const RuntimeContext = createContext<Runtime | null>(null);
 
 /** Gives views a runtime. The app uses it; a test mounts a view with a fake runtime through it. */
 export function RuntimeProvider({ runtime, children }: { runtime: Runtime; children: ReactNode }): ReactNode {
@@ -61,6 +62,7 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 	return (
 		<RuntimeProvider runtime={runtime}>
 			<EventHubProvider hub={runtime.hub}>
+				<SystemsContext.Provider value={systems}>
 				<SystemsProvider systems={systems} hidden={hidden}>
 					<AppWorkChips systems={systems}>
 						{auth.paired ? <ConsolePresence /> : null}
@@ -68,6 +70,7 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 						<Shell systems={systems} bell={auth.paired ? (variant) => <NeedsYouBell variant={variant} /> : undefined} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
 					</AppWorkChips>
 				</SystemsProvider>
+				</SystemsContext.Provider>
 			</EventHubProvider>
 		</RuntimeProvider>
 	);

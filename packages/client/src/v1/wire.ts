@@ -41,4 +41,4 @@ export type UsageStats = { by: string; groups: ({ key: string } & Omit<UsageRow,
 export type UsageFilterQuery = { since?: string; until?: string; wolf?: string; machine?: string; workspace?: string; item?: string; step?: string };
 export type UsageRecordBody = { machine: string; day: string; rows: Omit<UsageRow, "day" | "machine">[] };
 /** `GET /v1/events` query as the caller writes it: `types` is a comma list of exact types or `group.*` wildcards. */
-export type EventsQueryIn = { types?: string; workspace?: string };
+export type EventsQueryIn = { types?: string; workspace?: string; activity?: "1" };

@@ -35,6 +35,8 @@ const EXPECTED = [
   "GET /v1/presence", "PUT /v1/presence/consoles/:id", "GET /v1/pack/health", "GET /v1/models", "GET /v1/needs-you",
   // Graph
   "GET /v1/graph",
+  // Activity
+  "GET /v1/activity/presence", "GET /v1/activity/history",
   // KB
   "GET /v1/kb/entries/:id", "GET /v1/kb/graph", "GET /v1/kb/commits", "POST /v1/kb/match", "POST /v1/kb/search", "GET /v1/kb/activity",
   "GET /v1/kb/domains", "GET /v1/kb/domains/:d", "POST /v1/kb/admin/rebuild",

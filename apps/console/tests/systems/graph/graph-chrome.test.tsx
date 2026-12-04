@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GraphChrome } from "../../../src/systems/graph/views/GraphChrome.tsx";
-import { toHex } from "../../../src/systems/graph/views/token-hex.ts";
+import { firstTokenHex, toHex, tokenHex } from "../../../src/systems/graph/views/token-hex.ts";
 import { DEFAULT_RENDER_SETTINGS } from "../../../src/systems/graph/model/render-settings.ts";
 
 const props = { settings: DEFAULT_RENDER_SETTINGS, changeSettings: () => {}, query: "", onQuery: () => {}, onHome: () => {}, noMatch: false };
@@ -39,5 +39,23 @@ describe("toHex", () => {
 		assert.equal(toHex([255, 128, 0, 255]), "#ff8000");
 		assert.equal(toHex([0, 0, 0, 0]), "#888888");
 		assert.equal(toHex(undefined), "#888888");
+		assert.equal(toHex(undefined, "#f6f8fa"), "#f6f8fa");
+	});
+
+	it("an unset variable (empty or whitespace) answers its own fallback, and the canvas background falls through to --background", () => {
+		for (const unset of ["", " ", "  \n"]) {
+			assert.equal(tokenHex("--primary", () => unset), "#0f766e");
+			assert.equal(tokenHex("--wp-canvas-bg", () => unset), "#f6f8fa");
+		}
+		// --wp-canvas-bg unset but --background defined: that colour is used (the document is absent here, so a defined value cannot paint and also falls back).
+		const read = (n: string) => (n === "--background" ? "#0f141a" : " ");
+		assert.equal(firstTokenHex(["--wp-canvas-bg", "--background"], (n) => (n === "--wp-canvas-bg" ? "" : "")), "#f6f8fa");
+		assert.equal(firstTokenHex(["--wp-canvas-bg", "--background"], read), "#f6f8fa");
+	});
+
+	it("gives each theme token its own light-palette fallback, so the background and the edges differ before the token sheet is there", () => {
+		// No document here: nothing can be read, so every token answers its fallback.
+		const got = Object.fromEntries(["--wp-canvas-bg", "--background", "--foreground", "--primary", "--muted-foreground", "--ring"].map((t) => [t, tokenHex(t)]));
+		assert.deepEqual(got, { "--wp-canvas-bg": "#f6f8fa", "--background": "#f6f8fa", "--foreground": "#0f1720", "--primary": "#0f766e", "--muted-foreground": "#596573", "--ring": "#596573" });
 	});
 });

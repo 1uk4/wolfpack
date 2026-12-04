@@ -9,7 +9,7 @@ import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../
 import { useHashQuery } from "../../../shared/shell/route-seam";
 import { useFrameUpdates } from "../../../shared/shell/frame-data";
 import { hashRoute } from "../../../shared/manifest";
-import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useDevices, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
+import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useCreateWorkspace, useDeleteWorkspace, useUpdateWorkspace, useWorkspaces, useDevices, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
 import { healthTone, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
 
 export function Notice({ notice }: { notice: { ok: boolean; text: string } | null }): ReactNode {
@@ -126,16 +126,52 @@ function WolfList({ wolves, etag }: { wolves: WolfRowView[]; etag: string }): Re
 	);
 }
 
-/** Domains: the client reads the hub's domains but has no add, edit or delete, so the controls are held back (gap: domain write ops). */
+/** Domains are the hub's workspaces: list, add, edit the label and delete (the hub answers 409 while a wolf subscribes, and its message is shown as it is). */
 export function DomainsSection(): ReactNode {
+	const q = useWorkspaces();
+	const writes = useWritesEnabled();
+	const create = useNoticed(useCreateWorkspace());
+	const update = useNoticed(useUpdateWorkspace());
+	const del = useNoticed(useDeleteWorkspace(), (e) => e.message);
+	const name = useRef<HTMLInputElement | null>(null);
+	const [editing, setEditing] = useState<string | null>(null);
+	const label = useRef<HTMLInputElement | null>(null);
+	const field = "min-h-11 rounded-md border border-border bg-transparent px-2";
 	return (
-		<div className="flex flex-col gap-2 px-4 pt-3 text-sm">
-			<p>Adding, editing and deleting domains is not available yet: the hub client has no domain write operation.</p>
-			<div>
-				<Button disabled>Add domain</Button>
-			</div>
-			<p className="text-xs text-muted-foreground">Which wolves read a domain is set in each wolf's settings. Deleting a domain keeps its knowledge files.</p>
-		</div>
+		<QueryView load={loadOf(q)} loadingText="Loading domains…" onRetry={q.refresh}>
+			{(rows) => (
+				<>
+					<Notice notice={del.notice ?? update.notice ?? create.notice} />
+					<form
+						className="flex flex-wrap items-center gap-2 px-4 pt-3 text-sm"
+						onSubmit={(e) => {
+							e.preventDefault();
+							const v = name.current?.value.trim() ?? "";
+							if (v) void create.run({ name: v }, `Domain ${v} added.`, () => { if (name.current) name.current.value = ""; });
+						}}
+					>
+						<input aria-label="Domain name" placeholder="New domain name" className={field} ref={name} />
+						<Button type="submit" disabled={!writes || create.busy}>Add domain</Button>
+					</form>
+					<List label="Domains">
+						{rows.map((w) => (
+							<Row key={w.id} title={w.label ?? w.name} detail={w.label ? w.name : w.description}>
+								{editing === w.id ? (
+									<>
+										<input aria-label={`${w.name} label`} defaultValue={w.label ?? ""} className={field} ref={label} />
+										<Button disabled={!writes || update.busy} onClick={() => void update.run({ id: w.id, label: label.current?.value.trim() ?? "" }, `Domain ${w.name} saved.`, () => setEditing(null))}>Save</Button>
+									</>
+								) : (
+									<Button disabled={!writes} onClick={() => setEditing(w.id)}>Edit</Button>
+								)}
+								<ConfirmButton label={`Delete ${w.name}`} disabled={!writes || del.busy} onConfirm={() => void del.run({ id: w.id }, `Domain ${w.name} deleted.`)} />
+							</Row>
+						))}
+					</List>
+					<p className="px-4 pt-2 text-xs text-muted-foreground">Which wolves read a domain is set in each wolf's settings. Deleting a domain keeps its knowledge files.</p>
+				</>
+			)}
+		</QueryView>
 	);
 }
 

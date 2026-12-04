@@ -3,9 +3,9 @@
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
-import { mutations, queries, type MachineKeyList } from "./service";
+import { mutations, queries, type MachineKeyList, type WorkspaceRow } from "./service";
 
-export type { MachineKeyList };
+export type { MachineKeyList, WorkspaceRow };
 
 function useApi() {
 	return useRuntime().client.api;
@@ -27,6 +27,19 @@ export function useDevices(): QueryShape<DeviceRow[]> {
 export function useMachineKeys(machine: string | null): QueryShape<MachineKeyList> {
 	const api = useApi();
 	return useServiceQuery(machine ? queries.machineKeys(api, machine) : null);
+}
+
+export function useWorkspaces(): QueryShape<WorkspaceRow[]> {
+	return useServiceQuery(queries.workspaces(useApi()));
+}
+export function useCreateWorkspace() {
+	return useServiceMutation(mutations.createWorkspace(useApi()));
+}
+export function useUpdateWorkspace() {
+	return useServiceMutation(mutations.updateWorkspace(useApi()));
+}
+export function useDeleteWorkspace() {
+	return useServiceMutation(mutations.deleteWorkspace(useApi()));
 }
 
 export function useRestartMachine() {

@@ -24,7 +24,7 @@ const health = { status: "degraded", at: 1, hub: { status: "ok", version: "0.2.0
 
 /** A fake `/v1` client that counts calls. `rows` is what `machines.list` answers; a test changes it to simulate the pack changing. */
 function fakeApi() {
-	const calls = { machinesList: 0, wolvesList: 0, tokens: 0, retire: [] as unknown[][], command: [] as unknown[] };
+	const calls = { machinesList: 0, wolvesList: 0, tokens: 0, retire: [] as unknown[][], command: [] as unknown[], ws: [] as unknown[] };
 	const state = { behind: true, machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker"] }] };
 	const api = {
 		machines: {
@@ -39,6 +39,11 @@ function fakeApi() {
 		},
 		presence: { get: async () => ({ machines: [{ id: "acme", machine: "acme", link: "online", at: 1, ageS: 4, versions: { workerd: "0.1.5" }, entries: [] }], wolves: [], consoles: [], hub: {} }) },
 		pack: { health: async () => health },
+		workspaces: {
+			list: async () => ({ items: [{ id: "wolfpack", name: "wolfpack", label: "Wolfpack", revision: 1 }], next: null }),
+			create: async (a: unknown) => { calls.ws.push(a); return {}; },
+			delete: async () => { throw new V1ClientError("conflict", "wolf alpha still subscribes to wolfpack", undefined, undefined, 409); },
+		},
 		updates: { get: async () => ({ channel: "stable", checkedAt: "x", outdated: state.behind, components: [{ name: "workerd", machine: "acme", channel: "stable", current: "0.1.5", available: state.behind ? "0.1.6" : null, notesUrl: null, state: null, online: true, commands: ["update.run"] }] }) },
 		identity: {
 			listTokens: async () => { calls.tokens++; return { items: [{ id: "t1", label: "Phone", kind: "browser", self: true, lastUsedAt: null }, { id: "t2", label: "Old laptop", kind: "browser", self: false, lastUsedAt: null }], next: null }; },
@@ -166,6 +171,22 @@ describe("Pack page on a fake SDK client", () => {
 		assert.match(text(m.host), /offline/);
 		await act(async () => { m.hub.resync(); await tick(); });
 		assert.equal(f.calls.machinesList, 3);
+	});
+});
+
+describe("Pack Domains are the hub's workspaces (work-wolfpack-6HekjhV)", () => {
+	it("lists them, adds one through workspaces.create, and shows the hub's conflict message on delete", async () => {
+		const f = fakeApi();
+		const m = await mountView(<PackPage />, { hash: "#/pack?section=domains", api: f.api });
+		await act(async () => { await tick(); await tick(); });
+		assert.match(text(m.host), /Wolfpack/);
+		const input = m.host.querySelector('input[aria-label="Domain name"]') as HTMLInputElement;
+		input.value = "fresh";
+		await act(async () => { m.host.querySelector("form")!.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("submit", { bubbles: true, cancelable: true })); await tick(); });
+		assert.deepEqual(f.calls.ws, [{ body: { name: "fresh" } }]);
+		await act(async () => { button(m.host, /^delete wolfpack$/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /^confirm delete wolfpack$/i)!.click(); await tick(); });
+		assert.match(text(m.host), /still subscribes/);
 	});
 });
 

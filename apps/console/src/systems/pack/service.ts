@@ -19,10 +19,18 @@ export const keys = {
 	wolves: (): QueryKey => ["pack", "wolves"],
 	health: (): QueryKey => ["pack", "health"],
 	devices: (): QueryKey => ["pack", "devices"],
+	workspaces: (): QueryKey => ["pack", "workspaces"],
 	machineKeys: (machine: string): QueryKey => ["pack", "keys", machine],
 };
 
+export interface WorkspaceRow { id: string; name: string; label?: string; description?: string }
+
 export const queries = {
+	/** The hub's workspaces (the old domains). */
+	workspaces: (api: Api): QueryDef<WorkspaceRow[]> => ({
+		queryKey: keys.workspaces(),
+		queryFn: async ({ signal }) => (await api.workspaces.list(undefined, { signal })).items.map((w) => ({ id: w.id, name: w.name, ...(w.label ? { label: w.label } : {}), ...(w.description ? { description: w.description } : {}) })),
+	}),
 	/** Machines with their live link, and presence for the workerd version (presence is secondary: a hub without it still lists machines). */
 	machines: (api: Api): QueryDef<MachinesData> => ({
 		queryKey: keys.machines(),
@@ -61,6 +69,19 @@ export const queries = {
 };
 
 export const mutations = {
+	createWorkspace: (api: Api): MutationDef<{ name: string; label?: string; description?: string }, unknown> => ({
+		mutationFn: (v) => api.workspaces.create({ body: v }),
+		invalidate: () => [keys.workspaces()],
+	}),
+	updateWorkspace: (api: Api): MutationDef<{ id: string; label?: string; description?: string }, unknown> => ({
+		mutationFn: (v) => api.workspaces.update({ path: { id: v.id }, body: { settings: { ...(v.label !== undefined ? { label: v.label } : {}), ...(v.description !== undefined ? { description: v.description } : {}) } } }),
+		invalidate: () => [keys.workspaces()],
+	}),
+	/** 409 while a wolf subscribes: the hub's message reaches the owner as it is. */
+	deleteWorkspace: (api: Api): MutationDef<{ id: string }, unknown> => ({
+		mutationFn: (v) => api.workspaces.delete({ path: { id: v.id } }),
+		invalidate: () => [keys.workspaces()],
+	}),
 	/** Restart workerd on a machine. A machine that did not run the command throws in plain words (`ranCommand`). */
 	restartMachine: (api: Api): MutationDef<{ machine: string }, unknown> => ({
 		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "workerd.restart" } })),

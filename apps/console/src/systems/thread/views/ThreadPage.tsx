@@ -312,7 +312,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		setPagePendingAsk(pendingWolf, id, true);
 		return () => setPagePendingAsk(pendingWolf, id, false);
 	}, [pendingWolf, id, pagedPending]);
-	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null, boundTask, taskHidden, setTaskHidden };
+	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null, children: kids, boundTask, taskHidden, setTaskHidden };
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
@@ -413,7 +413,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			</div>
 			<div data-testid="thread-dock" className="shrink-0">
 				{openChild && <SubagentModal api={api} child={openChild} onClose={() => setOpenChildId(null)} />}
-			{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} busy={turnRunning} />}
+			{loaded && <SubagentStrip api={api} kids={kids} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<DockStack ctx={ctx} />
 				<div className="mx-auto w-full max-w-3xl">

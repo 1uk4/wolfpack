@@ -3,6 +3,7 @@
 // point with the same small context. Points: headerExtras (header action row), strips (between header and transcript),
 // dockStack (above the composer, below the cards), aside (right column), overlay (full-page layer, owns Esc via the overlay shell).
 import type { ComponentType, ReactNode } from "react";
+import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
 import { FeatureProgress } from "./FeatureProgress";
 import { FromHome, TaskPinToggle, TurnTimer } from "./HeaderItems";
@@ -19,6 +20,8 @@ export interface ThreadPageCtx {
 	session: ThreadSession;
 	snapshot: SessionSnapshot;
 	loaded: boolean;
+	/** The thread's sub-agent children, read once by the page. */
+	children: readonly SubagentSummary[];
 	/** The bound work item and whether its pin is hidden (the task-pin toggle in the header). */
 	boundTask?: string | undefined;
 	taskHidden?: boolean;

@@ -1,11 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Bot } from "lucide-react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
 import { activeChildren, childTimes, stateLabel } from "../model/children";
-import { useSubagentChildren } from "../model/use-subagent-children";
 import { cn } from "../../../shared/ui/cn";
 import { SubagentModal } from "./SubagentModal";
 
@@ -24,12 +23,9 @@ function useNow(on: boolean): number {
 /**
  * The active sub-agents of a thread, one row each (a sideways-scrolling row of chips from two) with its state and elapsed time. A settled child leaves the strip at once.
  * Tapping a row opens its transcript. Absent when the source cannot list children or none is active.
- * `turnKey` changes at turn end and reads the list again.
+ * The children come from the page (ctx.children): one read for the strip, the header and the modal.
  */
-export function SubagentStrip({ api, threadId, turnKey, busy }: { api: ThreadApi; threadId: string; turnKey?: unknown; busy?: boolean }): ReactNode {
-	// Stable per api: a new function each render would restart the poll on every render.
-	const read = useMemo(() => (api.listChildren ? (id: string) => api.listChildren!(id) : undefined), [api]);
-	const { children } = useSubagentChildren(read, threadId, turnKey, busy);
+export function SubagentStrip({ api, kids: children }: { api: ThreadApi; kids: readonly SubagentSummary[] }): ReactNode {
 	const [openId, setOpenId] = useState<string | null>(null);
 	const active = activeChildren(children);
 	const now = useNow(active.length > 0);

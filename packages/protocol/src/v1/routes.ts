@@ -23,7 +23,7 @@ import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
 import {
   AbortRequestSchema, AnswerCardRequestSchema, BindCardTextBodySchema, CardNoteBodySchema, PendingCardSchema, SaveCardPageBodySchema, SubmitCardBodySchema, CloseThreadResponseSchema, CompactAckSchema, CompactBodySchema,
-  ConsolidateResponseSchema, ConsolidateStartedResponseSchema, CreateThreadBodyVariantsSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
+  MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateResponseSchema, ConsolidateStartedResponseSchema, CreateThreadBodyVariantsSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
@@ -286,6 +286,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/wolves/:name/memory/promote", { body: PromoteBodySchema, response: PromoteResponseSchema, extra: [...machineErrs, "busy"] }),
   r("GET", "/v1/wolves/:name/memory/topics/:id", { query: z.object({ scope: z.enum(["den", "session"]).optional() }), response: MemoryTopicSchema, extra: machineErrs, note: "One topic with its body. `scope` picks the store (default: den, then session). F17-7." }),
   r("PUT", "/v1/wolves/:name/memory/topics/:id/keep-local", { body: KeepLocalBodySchema, response: KeepLocalResponseSchema, extra: machineErrs, note: "Owner and device tokens. A keep-local session topic is never auto-promoted. F17-7." }),
+  r("GET", "/v1/wolves/:name/memory/tree", { response: MemoryTreeSchema, extra: machineErrs, note: "Observation counts per feature and task (pending in the pool, archived in the last 7 days); `den` holds the untagged ones. 409 `memory_unavailable` when memory is off. Relayed to the wolf host." }),
+  r("GET", "/v1/wolves/:name/memory/tree/:workId", { query: obj({ limit: z.coerce.number().int().min(1).optional() }), response: MemoryNodeObservationsSchema, extra: machineErrs, note: "The observations behind one tree node (`:workId` a feature id, a task id or `den`). `limit` caps the archived list (default 100)." }),
 
   // Usage
   r("GET", "/v1/usage", { query: UsageQuerySchema, response: UsagePageSchema, note: "Daily summary rows (10-usage §7). Owner and device tokens." }),

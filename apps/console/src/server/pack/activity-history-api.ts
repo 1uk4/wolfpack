@@ -1,5 +1,5 @@
 /**
- * THE ACTIVITY PAGE'S HISTORY FEED (work-wolfpack-vIPcNeB). GET /api/activity/history is the hub's GET /v1/activity/history with the
+ * THE ACTIVITY PAGE'S HISTORY FEED (work-wolfpack-vIPcNeB). GET /api/activity/history is the hub's GET /v1/activity/history (answer {items, next}, mapped back to {rows, nextCursor}) with the
  * caller's own bearer (never the console's env token). The page's query is mapped by core/activity/history-query.ts (`?target=<graph node id>`
  * becomes targetKind/targetId); unknown params are dropped. The hub does the filtering, scoping and paging.
  * No hub configured: 503. No bearer or a hub 401: 401 with the hub-auth header (the browser signs itself out). Hub 403/404 pass through
@@ -48,7 +48,15 @@ export function createActivityHistoryApi(d: ActivityHistoryDeps = {}) {
 				void r.body?.cancel().catch(() => {});
 				return err(502, "hub error");
 			}
-			return new Response(r.body, { status: 200, headers: { ...NO_STORE, "Content-Type": "application/json" } });
+			// The hub answers the v1 page {items, next}; the console's activity page still reads {rows, nextCursor} until B3 moves it onto the page.
+			let page: { items?: unknown; next?: unknown; rows?: unknown };
+			try {
+				page = await r.json();
+			} catch {
+				return err(502, "hub error");
+			}
+			const body = Array.isArray(page.items) ? { rows: page.items, ...(typeof page.next === "string" ? { nextCursor: page.next } : {}) } : page; // an older hub already answers {rows, nextCursor}
+			return new Response(JSON.stringify(body), { status: 200, headers: { ...NO_STORE, "Content-Type": "application/json" } });
 		},
 	};
 }

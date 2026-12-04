@@ -17,7 +17,7 @@ export type HistoryLoad =
 export async function loadHistory(client: Pick<BrowserClient, "api">, query: Record<string, string>): Promise<HistoryLoad> {
 	try {
 		const page = await client.api.activity.history({ query: query as unknown as ActivityHistoryQuery });
-		return { kind: "page", rows: page.rows, nextCursor: page.nextCursor };
+		return { kind: "page", rows: page.items, nextCursor: page.next ?? undefined };
 	} catch (e) {
 		const c = classifyFailure(e);
 		if (c === "error") throw e;

@@ -46,7 +46,8 @@ export const ActivityHistoryRowSchema = z.object({
   workspace: z.string().optional(),
   data: ActivityDetailSchema.optional(),
 });
-export const ActivityHistoryPageSchema = z.object({ rows: z.array(ActivityHistoryRowSchema), nextCursor: z.string().optional() });
+/** `{items, next}` (decision 0106): `next` is the cursor for the following page, null on the last page; pass it back as `cursor`. */
+export const ActivityHistoryPageSchema = z.object({ items: z.array(ActivityHistoryRowSchema), next: z.string().nullable() });
 export type ActivityHistoryRowWire = z.infer<typeof ActivityHistoryRowSchema>;
 export type ActivityHistoryPage = z.infer<typeof ActivityHistoryPageSchema>;
 

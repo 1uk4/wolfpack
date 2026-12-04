@@ -42,13 +42,13 @@ describe("activity page load more", () => {
 		let release: (v: unknown) => void = () => {};
 		const history = async ({ query }: { query: Q }) => {
 			if (query.cursor) return new Promise((r) => { release = r; });
-			return query.verb === "kb-read" ? { rows: [row("new1")] } : { rows: [row("a1")], nextCursor: "c2" };
+			return query.verb === "kb-read" ? { items: [row("new1")], next: null } : { items: [row("a1")], next: "c2" };
 		};
 		await mount(history);
 		await click("[data-testid=activity-more]");
 		(win.location as { hash: string }).hash = "#/activity?verb=kb-read";
 		await act(async () => { (dom.window as unknown as EventTarget).dispatchEvent(new dom.window.Event("hashchange")); await tick(); });
-		await act(async () => { release({ rows: [row("old2")] }); await tick(); });
+		await act(async () => { release({ items: [row("old2")], next: null }); await tick(); });
 		assert.equal(count(), 1);
 	});
 
@@ -57,10 +57,10 @@ describe("activity page load more", () => {
 		let fail: number | null = 500;
 		const history = async ({ query }: { query: Q }) => {
 			cursors.push(query.cursor);
-			if (!query.cursor) return { rows: [row("a1")], nextCursor: "c2" };
+			if (!query.cursor) return { items: [row("a1")], next: "c2" };
 			if (fail === 500) throw httpError(500);
 			if (fail === 404) throw httpError(404);
-			return { rows: [row("a2")] };
+			return { items: [row("a2")], next: null };
 		};
 		await mount(history);
 		await click("[data-testid=activity-more]");

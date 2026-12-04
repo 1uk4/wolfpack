@@ -9,7 +9,7 @@ const clientOf = (history: (a: unknown) => Promise<unknown>) => ({ api: { activi
 describe("loadHistory", () => {
 	it("passes the query to activity.history and returns the page", async () => {
 		const seen: unknown[] = [];
-		const out = await loadHistory(clientOf(async (a) => (seen.push(a), { rows: [{ id: "a" }], nextCursor: "c2" })), { verb: "shipped", cursor: "c1" });
+		const out = await loadHistory(clientOf(async (a) => (seen.push(a), { items: [{ id: "a" }], next: "c2" })), { verb: "shipped", cursor: "c1" });
 		assert.deepEqual(seen, [{ query: { verb: "shipped", cursor: "c1" } }]);
 		assert.deepEqual(out, { kind: "page", rows: [{ id: "a" }], nextCursor: "c2" });
 	});

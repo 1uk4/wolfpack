@@ -269,6 +269,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // F17-7: wolfd serves both at the v1 path (the legacy route has the same path), and the hub relays them as is.
   "GET /v1/wolves/:name/memory/topics/:id": same("GET", "/v1/wolves/:name/memory/topics/:id", { query: true }),
   "PUT /v1/wolves/:name/memory/topics/:id/keep-local": "direct",
+  "GET /v1/wolves/:name/memory/tree": "direct",
+  "GET /v1/wolves/:name/memory/tree/:workId": "direct",
   // usage (F10)
   // hubd already serves the strict /v1/usage routes: the query (since, until, filters, by, limit, cursor) goes through as is.
   "GET /v1/usage": same("GET", "/v1/usage", { query: true }),

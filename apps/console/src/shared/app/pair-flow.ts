@@ -22,8 +22,8 @@ const CODE_SHAPE = /^[A-Za-z0-9_-]{16}$/;
 
 export type AutoPairResult = { status: "skipped" } | { status: "paired" } | { status: "failed"; error: string };
 
-/** Pair once with a prefilled code from the link. Malformed codes are skipped (the person submits by hand); failures never retry. On success the single-use code leaves the URL. */
-export async function autoPair(code: string, deps: { pair: (code: string) => Promise<void>; replaceUrl: () => void }): Promise<AutoPairResult> {
+/** Pair once with a prefilled code from the link. Malformed codes are skipped (the person submits by hand); failures never retry and never touch a stored token. On success the token must read back as stored (`isPaired`) before the single-use code leaves the URL; a browser that could not save it reports a failure, not a pairing that vanishes on reload. */
+export async function autoPair(code: string, deps: { pair: (code: string) => Promise<void>; isPaired: () => boolean; replaceUrl: () => void }): Promise<AutoPairResult> {
 	const c = code.trim();
 	if (!CODE_SHAPE.test(c)) return { status: "skipped" };
 	try {
@@ -31,6 +31,7 @@ export async function autoPair(code: string, deps: { pair: (code: string) => Pro
 	} catch (e) {
 		return { status: "failed", error: pairErrorMessage(e) };
 	}
+	if (!deps.isPaired()) return { status: "failed", error: unsavedMessage() };
 	deps.replaceUrl();
 	return { status: "paired" };
 }
@@ -40,6 +41,10 @@ export function pairErrorMessage(e: unknown): string {
 	if (status === 401) return "That code was not accepted. It may have been used already or expired; ask for a new one.";
 	if (typeof status === "number") return `The hub refused the request (${status}). Try again in a moment.`;
 	return "Could not reach the hub. Check your connection and try again.";
+}
+
+export function unsavedMessage(): string {
+	return "Paired, but this browser could not save the sign-in (storage is blocked or full). Free some space or leave private mode, then pair again with a new code.";
 }
 
 export function offlineRepairMessage(): string {

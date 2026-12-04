@@ -36,7 +36,7 @@ describe("autoPair", () => {
 	it("pairs once with a valid code and drops the code from the URL", async () => {
 		const calls: string[] = [];
 		let replaced = 0;
-		const r = await autoPair(code, { pair: async (c) => void calls.push(c), replaceUrl: () => void replaced++ });
+		const r = await autoPair(code, { pair: async (c) => void calls.push(c), isPaired: () => true, replaceUrl: () => void replaced++ });
 		assert.deepEqual(calls, [code]);
 		assert.equal(replaced, 1);
 		assert.deepEqual(r, { status: "paired" });
@@ -49,7 +49,7 @@ describe("autoPair", () => {
 			attempts++;
 			throw Object.assign(new Error("used"), { status: 401 });
 		};
-		const r = await autoPair(code, { pair, replaceUrl: () => void replaced++ });
+		const r = await autoPair(code, { pair, isPaired: () => true, replaceUrl: () => void replaced++ });
 		assert.equal(attempts, 1);
 		assert.equal(replaced, 0);
 		assert.equal(r.status, "failed");
@@ -58,7 +58,7 @@ describe("autoPair", () => {
 
 	it("does not auto-submit a malformed code", async () => {
 		let attempts = 0;
-		const r = await autoPair("too-short", { pair: async () => void attempts++, replaceUrl: () => {} });
+		const r = await autoPair("too-short", { pair: async () => void attempts++, isPaired: () => true, replaceUrl: () => {} });
 		assert.equal(attempts, 0);
 		assert.deepEqual(r, { status: "skipped" });
 	});

@@ -1,7 +1,7 @@
 "use client";
 import { KeyRound } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { autoPair, offlineRepairMessage, pairErrorMessage, pairPrefill, repairMessage } from "./pair-flow";
+import { autoPair, offlineRepairMessage, pairErrorMessage, pairPrefill, repairMessage, unsavedMessage } from "./pair-flow";
 import type { Runtime } from "./runtime";
 
 const field = "min-h-11 w-full rounded-md border border-neutral-500/40 bg-transparent px-3 text-base";
@@ -23,6 +23,7 @@ export function PairView({ runtime, repair, offlineRepair = false }: { runtime: 
 		setBusy(true);
 		void autoPair(code, {
 			pair: async (c) => void (await runtime.client.pair(c, label.trim() || "This browser")),
+			isPaired: () => runtime.client.isPaired(),
 			replaceUrl: () => window.history.replaceState(null, "", `${window.location.pathname}#/pair`),
 		}).then((r) => {
 			if (r.status === "paired") {
@@ -41,6 +42,7 @@ export function PairView({ runtime, repair, offlineRepair = false }: { runtime: 
 		setError(null);
 		try {
 			await runtime.client.pair(code.trim(), label.trim() || "This browser");
+			if (!runtime.client.isPaired()) { setError(unsavedMessage()); return; }
 			runtime.auth.paired();
 			window.location.hash = "#/";
 			void runtime.refresh();

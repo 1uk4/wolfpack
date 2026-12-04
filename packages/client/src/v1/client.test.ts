@@ -294,6 +294,9 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const s = stub(200, topic);
     await make(s).memory.getTopic({ path: { name: "ranger", id: "t1" }, query: { scope: "session" } });
     expect(`${s.sent[0]!.method} ${s.sent[0]!.url}`).toBe("GET http://hub/v1/wolves/ranger/memory/topics/t1?scope=session");
+    const slash = stub(200, topic);
+    await make(slash).memory.getTopic({ path: { name: "ranger", id: "a/b" }, query: { scope: "session" } });
+    expect(slash.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/topics/a%2Fb?scope=session");
     const k = stub(200, { id: "t1", keepLocal: true });
     await make(k).memory.keepLocal({ path: { name: "ranger", id: "t1" }, body: { keepLocal: true } });
     expect(`${k.sent[0]!.method} ${k.sent[0]!.url}`).toBe("PUT http://hub/v1/wolves/ranger/memory/topics/t1/keep-local");

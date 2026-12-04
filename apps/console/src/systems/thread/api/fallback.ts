@@ -19,6 +19,7 @@ async function readJson<T>(res: Response): Promise<T> {
 export function createApiThreadApi(fetchFn: typeof fetch = (...a) => fetch(...a), reopenDelayMs = 1000, sleep: (ms: number, signal?: AbortSignal) => Promise<void> = realSleep): ThreadApi {
 	return {
 		snapshotFirst: false,
+		diagramUrl: (threadId, diagramId) => `/api/threads/${encodeURIComponent(threadId)}/diagrams/${encodeURIComponent(diagramId)}`,
 		async listThreads(wolf) {
 			if (!wolf) throw new Error("the /api source lists one wolf's threads: pass ?wolf=<name>");
 			const body = await readJson<{ threads?: AnyThreadSummary[] } | AnyThreadSummary[]>(await fetchFn(`/api/threads?wolf=${enc(wolf)}`));

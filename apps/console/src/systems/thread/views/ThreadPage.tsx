@@ -363,7 +363,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			const key = `${m.id}:${t.key}`;
 			// A closed ask is a record of what was said, not a tool row (TH-01.25, TH-12.8).
 			const settled = t.part.toolCallId ? snapshot.settled[t.part.toolCallId] : undefined;
-			if (settled) return <SettledAsk key={key} threadId={id} call={settled} />;
+			if (settled) return <SettledAsk key={key} call={settled} {...(api.diagramUrl ? { diagramUrl: (d: string) => api.diagramUrl!(id, d) } : {})} />;
 			return <ToolRow key={key} entry={toolEntryOf(t.part)} open={runOpen(openRows, key)} onOpenChange={(o) => setRowOpen(key, o)} artifact={richArtifact(t.part)} />;
 		};
 		if (item.kind === "tool") return tool(item);

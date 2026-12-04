@@ -1,5 +1,5 @@
 export { ConnectionBadge } from "./ConnectionBadge";
-export { CardStack } from "./CardStack";
+export { CardView } from "./CardRegistry";
 export { ThreadList } from "./ThreadList";
 export { ThreadPage } from "./ThreadPage";
 export { ThreadHeader } from "./ThreadHeader";

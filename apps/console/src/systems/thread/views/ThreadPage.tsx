@@ -2,12 +2,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
-import { useThreadSession } from "../model/session";
+import { useThreadSession, type ThreadSession } from "../model/session";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
 import { createThreadSettings, type SettingsValues } from "../model/thread-settings";
-import { CardStack } from "./CardStack";
+import type { PendingCard } from "@wolfpack/protocol";
+import { useIsWide } from "../../../shared/ui/use-media";
+import { CardBanner } from "./CardBanner";
+import { CardView } from "./CardRegistry";
 import { Composer } from "./Composer";
 import { ComposerControls } from "./ComposerControls";
 import { ThreadHeader } from "./ThreadHeader";
@@ -44,6 +47,33 @@ function useDockHeight(): [(el: HTMLElement | null) => void, number] {
 export interface ComposerDeps {
 	draftPort: DraftPort;
 	updateSettings: (id: string, patch: Partial<SettingsValues>) => Promise<unknown>;
+}
+
+/** The cards waiting above the composer. Wide: the stack is open; phone (or collapsed): the "N cards waiting" banner. */
+function CardDock({ cards, onAnswer, onSkip }: { cards: readonly PendingCard[]; onAnswer(callId: string, answers: Parameters<ThreadSession["answerCard"]>[1]): Promise<void>; onSkip(callId: string): Promise<void> }): ReactNode {
+	const wide = useIsWide();
+	const [toggled, setToggled] = useState<boolean | null>(null);
+	const [acting, setActing] = useState<ReadonlySet<string>>(new Set());
+	const open = toggled ?? wide;
+	const run = (callId: string, act: () => Promise<void>) => {
+		setActing((a) => new Set(a).add(callId));
+		void act().finally(() => setActing((a) => { const n = new Set(a); n.delete(callId); return n; }));
+	};
+	if (cards.length === 0) return null;
+	return (
+		<div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pb-2">
+			<CardBanner count={cards.length} open={open} onToggle={() => setToggled(!open)} />
+			{open && (
+				<ul aria-label="Waiting for you" className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
+					{cards.map((c) => (
+						<li key={c.callId}>
+							<CardView pending={c} busy={acting.has(c.callId)} onAnswer={(a) => run(c.callId, () => onAnswer(c.callId, a))} onSkip={() => run(c.callId, () => onSkip(c.callId))} />
+						</li>
+					))}
+				</ul>
+			)}
+		</div>
+	);
 }
 
 export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps }): ReactNode {
@@ -116,7 +146,6 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 			>
 				{snapshot.note && <p role="status" className="text-sm text-muted-foreground">{snapshot.note}</p>}
 				{snapshot.error && <p role="alert" className="text-sm text-destructive">{snapshot.error.message}</p>}
-				<CardStack cards={snapshot.cards /* TODO R5: answerable cards */} />
 			</Transcript>
 		);
 	}
@@ -126,6 +155,7 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} />
 			{body}
 			<div ref={dockRef} data-testid="thread-dock" className="shrink-0">
+				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<div className="mx-auto w-full max-w-3xl">
 					{loaded && drafts && settings && (
 						<Composer session={session} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} />

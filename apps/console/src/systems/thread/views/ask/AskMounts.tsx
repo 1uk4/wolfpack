@@ -1,6 +1,9 @@
 "use client";
 // Where the paged ask sheet is mounted: above the composer on the Thread page (dockStack) and in the floating bar (slot "chatbar.ask").
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useIsWide } from "../../../../shared/ui/use-media";
+import { OverlayHeader, OverlayShell } from "../OverlayShell";
 import type { PendingCard } from "@wolfpack/protocol";
 import { useThreadApi } from "../../hooks";
 import { useSharedThreadSession } from "../../model/session";
@@ -14,16 +17,33 @@ function Sheet({ threadId, cards, onSkip }: { threadId: string; cards: readonly 
 	const paged = cards.filter((c) => c.card.paged);
 	// The cursor is the call id, so a refetch or a settle elsewhere never jumps to another card.
 	const [cursor, setCursor] = useState<string | null>(null);
+	// Cards the owner put away (TH-11.5, .17): a reopen strip stands in; a new card opens expanded.
+	const [away, setAway] = useState<ReadonlySet<string>>(new Set());
+	const wide = useIsWide();
 	if (paged.length === 0) return null;
 	const at = Math.max(0, paged.findIndex((c) => c.callId === cursor));
 	const p = paged[at]!;
 	const go = (d: number) => setCursor(paged[(at + d + paged.length) % paged.length]!.callId);
 	const own = !p.threadId || p.threadId === threadId;
-	return (
-		<div className="mx-auto w-full max-w-3xl px-3 pb-2">
-			<AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} {...(own ? { onSkip: () => onSkip(p.callId) } : {})} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />
-		</div>
-	);
+	const putAway = () => setAway((a) => new Set(a).add(p.callId));
+	const sheet = <AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} onCollapse={putAway} {...(own ? { onSkip: () => onSkip(p.callId) } : {})} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
+	if (away.has(p.callId)) {
+		return (
+			<div className="mx-auto w-full max-w-3xl px-3 pb-2">
+				<button type="button" data-testid="ask-reopen" onClick={() => setAway((a) => { const n = new Set(a); n.delete(p.callId); return n; })} className="min-h-11 w-full rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 text-left text-sm">Questions waiting. Tap to answer.</button>
+			</div>
+		);
+	}
+	if (!wide) {
+		return createPortal(
+			<OverlayShell label="Questions waiting" testId="ask-sheet-modal" closeTestId="ask-sheet-modal-close" onClose={putAway}
+				header={(close) => <OverlayHeader className="flex items-center gap-2 pb-3"><h2 className="min-w-0 flex-1 truncate text-sm font-medium">Questions waiting</h2>{close}</OverlayHeader>}>
+				<div className="min-h-0 flex-1 overflow-y-auto">{sheet}</div>
+			</OverlayShell>,
+			document.body,
+		);
+	}
+	return <div className="mx-auto w-full max-w-3xl px-3 pb-2">{sheet}</div>;
 }
 
 /** The Thread page mount: one line in `dockStack`. */

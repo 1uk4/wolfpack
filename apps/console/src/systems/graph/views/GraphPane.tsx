@@ -15,6 +15,7 @@ import { redactCard } from "../model/privacy";
 import { graduateState } from "../model/graduate";
 import { CardFacts, KIND_LABEL, LinkList } from "./GraphCard";
 import { GraduateButton } from "./GraduateButton";
+import { RouteNav, type RouteNavModel } from "./GraphRouteNav";
 
 const SECTION = "mt-4 border-t border-border pt-3";
 const HEADING = "mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground";
@@ -122,11 +123,13 @@ export interface GraphPaneProps {
 	onSelectNode: (id: string) => void;
 	/** A hash route (the node's page). */
 	onOpen: (href: string) => void;
+	/** The selected work item's route stepper (the card above shows the cursor's node). */
+	routeNav?: RouteNavModel | null;
 	/** The pane opened or changed width: the canvas beside it just resized. */
 	onLayout?: () => void;
 }
 
-export function GraphPane({ card: realCard, privateView = false, onClose, onFocus, onSelectNode, onOpen, onLayout }: GraphPaneProps) {
+export function GraphPane({ card: realCard, privateView = false, routeNav, onClose, onFocus, onSelectNode, onOpen, onLayout }: GraphPaneProps) {
 	const [width, setWidth] = usePaneWidth();
 	const card = useMemo(() => redactCard(realCard, privateView), [realCard, privateView]);
 	const onLayoutRef = useRef(onLayout);
@@ -187,6 +190,7 @@ export function GraphPane({ card: realCard, privateView = false, onClose, onFocu
 						{card.focusIds && <button type="button" onClick={() => onFocus(card.focusIds!)} className={BTN}>Focus</button>}
 					</div>
 				)}
+				{routeNav && !privateView && <RouteNav nav={routeNav} />}
 				{card.parent && <LinkList title="Part of" links={[card.parent]} onSelectNode={onSelectNode} />}
 				<LinkList title="Depends on" links={card.dependencies} onSelectNode={onSelectNode} />
 				{privateView && <p className={`${SECTION} text-xs text-muted-foreground`} data-testid="pane-private">Hidden in private view.</p>}

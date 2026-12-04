@@ -13,8 +13,6 @@ import { ErrorState } from "../../../shared/ui/states";
 import { goTo } from "../../../shared/shell/route-seam";
 import { CardDock } from "./CardDock";
 import type { DictationEnv } from "../model/dictation";
-import { Composer } from "./Composer";
-import { ComposerControls } from "./ComposerControls";
 import { FindBar } from "./FindBar";
 import { useAnchor } from "./useAnchor";
 import { useThreadFind } from "./useThreadFind";
@@ -38,7 +36,7 @@ import { hostAllows, threadHost } from "../model/viewer-host";
 import { viewerLinkTarget } from "../model/viewer-links";
 import { useViz } from "./useViz";
 import { hashRoute } from "../../../shared/manifest";
-import { ClosedNotice, OWNER_CLOSED } from "./ClosedNotice";
+import { OWNER_CLOSED } from "../model/thread-closed";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
 import { RemoveThreadDialog } from "./RemoveThreadDialog";
 import { ContextChip } from "./ContextChip";
@@ -51,8 +49,7 @@ import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-cont
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
 import { getDockedBarSink } from "../../../shared/chat-bar/bar-drop";
 import { askDropState, refuseAskDrop, useAskSheetOpen } from "../../../shared/chat-bar/ask-note";
-import { composerStepsAside, dropTarget, replaceHint } from "../model/composer-rules";
-import { useBarHidden } from "../../../shared/chat-bar/bar-visibility";
+import { dropTarget } from "../model/composer-rules";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadStatus } from "./ThreadStatus";
 import { ThreadSkeleton } from "./ThreadSkeleton";
@@ -61,7 +58,6 @@ import { richArtifact } from "./tool-views";
 import { Transcript, type ToolRenderItem } from "./Transcript";
 import { SettledAsk } from "./ask/SettledAsk";
 import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
-import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
 import { DiagramProvider } from "./cards/diagram-context";
 import { Aside, DockStack, HeaderExtras, Overlay, Strips, type ThreadPageCtx } from "./extension-points";
 
@@ -148,32 +144,18 @@ export interface ComposerDeps {
 }
 
 export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved = leaveToList }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }): ReactNode {
-	const restoreRef = useRef<((text: string, attachments?: readonly Attachment[]) => void) | null>(null);
-	const filesRef = useRef<((files: File[]) => void) | null>(null);
-	const { session, snapshot, retry } = useSharedThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
+	const { session, snapshot, retry } = useSharedThreadSession(api, id);
 	// TH-01.31: no fade above the dock while an ask sheet covers it.
 	const askCovers = useAskSheetOpen(id);
 	const dragging = usePageDrop((files) => {
-		// TH-01.29: inline answer, else the docked bar, else the questionnaire note, else the composer. The sheet can't bind images yet: it says so.
+		// TH-01.29: inline answer, else the docked bar, else the questionnaire note. The sheet can't bind images yet: it says so. With the bar floating elsewhere there is nowhere to drop.
 		const bar = getDockedBarSink();
 		const t = dropTarget({ ...askDropState(id), bar: bar !== null });
 		if (t === "bar") bar?.(files);
 		else if (t === "inline" || t === "note") refuseAskDrop(id);
-		else filesRef.current?.(files);
 	});
 	const readAttachment = useMemo(() => (api.readAttachment ? (attId: string) => api.readAttachment!(id, attId) : undefined), [api, id]);
-	const upload = useMemo(() => (api.uploadAttachment ? (f: File) => api.uploadAttachment!(id, f) : undefined), [api, id]);
-	const drafts = useMemo(() => (composer ? createDrafts(composer.draftPort) : null), [composer]);
 	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
-	const settings = useMemo(
-		() => (composer ? sharedThreadSettings(id, serverSettings ?? { tier: "main", autoShip: false }, (patch) => composer.updateSettings(id, patch)) : null),
-		// One controller per thread: later server values come in through `adopt`.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[composer, id],
-	);
-	useEffect(() => {
-		if (settings && serverSettings) settings.adopt(serverSettings);
-	}, [settings, serverSettings?.tier, serverSettings?.autoShip]); // eslint-disable-line react-hooks/exhaustive-deps
 	// One map of expand state keyed by row key, so a row keeps its state when new rows arrive or it joins a group.
 	const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
 	const setRowOpen = (key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open }));
@@ -307,14 +289,6 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		await refreshContext();
 	}, "Could not start the compaction.");
 
-	const hint = replaceHint(snapshot.cards.map((c) => ({ card: c.card })));
-	// TH-01.35: the bar cannot send the page composer's pending images; it shows "attachments waiting" from this count.
-	const attachedApi = useAttachedThread();
-	const setPageAttachments = attachedApi?.setPageAttachments;
-	// TH-01.37: another thread's bar floating over this page: the page's composer (and its hint) step aside.
-	const stepsAside = composerStepsAside({ attachedThreadId: attachedApi?.attached?.threadId ?? null, threadId: id, barHidden: useBarHidden() });
-	const publishAttachments = useCallback((n: number) => setPageAttachments?.(id, n), [setPageAttachments, id]);
-	useEffect(() => () => setPageAttachments?.(id, 0), [setPageAttachments, id]);
 	// TH-01.10: tell the bar's switcher a paged ask waits here before the list row says needs-you; withdrawn when it clears or the page closes.
 	const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true);
 	const pendingWolf = snapshot.thread?.wolf;
@@ -435,15 +409,6 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			{loaded && <SubagentStrip api={api} kids={kids} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<DockStack ctx={ctx} />
-				<div className="mx-auto w-full max-w-3xl">
-					{loaded && closed && (
-						<ClosedNotice reason={closeInfo?.closedReason} running={snapshot.status === "streaming" || snapshot.status === "submitted"} disabled={write.busy} onReopen={() => void setClosed(false)} onStop={() => void session.abort()} />
-					)}
-					{loaded && !closed && !stepsAside && hint && <p data-testid="replace-hint" className="px-3 pb-1 text-xs text-muted-foreground">{hint}</p>}
-					{loaded && !closed && !stepsAside && drafts && settings && (
-						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} onAttachmentCount={publishAttachments} controls={<ComposerControls settings={settings} {...(composer?.models ? { models: composer.models } : {})} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
-					)}
-				</div>
 				<div ref={dockRef} data-testid="thread-dock-slot" />
 			</div>
 				</div>

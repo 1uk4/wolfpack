@@ -6,7 +6,12 @@ import type { Api } from "../../shared/sdk";
 
 type Of<K extends keyof Api["memory"]> = Api["memory"][K] extends (...a: never[]) => Promise<infer R> ? R : never;
 export type Status = Of<"status">;
-export type Tree = Of<"tree">;
+export type MemoryTree = Of<"tree">;
+export type MemoryNodeObservations = Of<"nodeObservations">;
+/** The tree answer when no node is chosen, the node's observations when one is. */
+export type MemoryTreeView = MemoryTree | MemoryNodeObservations;
+/** The archived-list cap asked for a node (the hub's own default is 100). */
+export const NODE_LIMIT = 100;
 export type Topics = Of<"topics">;
 export type Topic = Of<"getTopic">;
 export type NodeObservations = Of<"nodeObservations">;
@@ -33,13 +38,25 @@ export const keys = {
 	machineKeys: (): QueryKey => ["memory", "machine-keys"],
 };
 
+/** The whole tree of `wolf`; with `workId` (a feature id, a task id or `den`), the observations behind that node. */
+function treeQuery(api: Api, wolf: string): QueryDef<MemoryTree>;
+function treeQuery(api: Api, wolf: string, workId: string): QueryDef<MemoryNodeObservations>;
+function treeQuery(api: Api, wolf: string, workId?: string): QueryDef<MemoryTreeView> {
+	return {
+		queryKey: workId === undefined ? keys.tree(wolf) : keys.node(wolf, workId),
+		queryFn: ({ signal }) => workId === undefined
+			? api.memory.tree({ path: { name: wolf } }, { signal })
+			: api.memory.nodeObservations({ path: { name: wolf, workId }, query: { limit: NODE_LIMIT } }, { signal }),
+	};
+}
+
 export const queries = {
 	wolves: (api: Api): QueryDef<string[]> => ({
 		queryKey: keys.wolves(),
 		queryFn: async ({ signal }) => (await api.wolves.list(undefined, { signal })).items.filter((w) => w.status !== "retired").map((w) => w.name),
 	}),
 	status: (api: Api, wolf: string): QueryDef<Status> => ({ queryKey: keys.status(wolf), queryFn: ({ signal }) => api.memory.status({ path: { name: wolf } }, { signal }) }),
-	tree: (api: Api, wolf: string, workId?: string): QueryDef<Tree> => ({ queryKey: workId === undefined ? keys.tree(wolf) : keys.node(wolf, workId), queryFn: ({ signal }) => workId === undefined ? api.memory.tree({ path: { name: wolf } }, { signal }) : api.memory.nodeObservations({ path: { name: wolf, workId }, query: { limit: 100 } }, { signal }) as unknown as Promise<Tree> }),
+	tree: treeQuery,
 	topics: (api: Api, wolf: string): QueryDef<Topics> => ({ queryKey: keys.topics(wolf), queryFn: ({ signal }) => api.memory.topics({ path: { name: wolf } }, { signal }) }),
 	topic: (api: Api, wolf: string, id: string): QueryDef<Topic> => ({ queryKey: keys.topic(wolf, id), queryFn: ({ signal }) => api.memory.getTopic({ path: { name: wolf, id }, query: { scope: "session" } }, { signal }) }),
 	observations: (api: Api, wolf: string): QueryDef<Observations> => ({ queryKey: keys.observations(wolf), queryFn: ({ signal }) => api.memory.observations({ path: { name: wolf }, query: { limit: 500 } }, { signal }) }),

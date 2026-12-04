@@ -128,7 +128,7 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 	const { session, snapshot, retry } = useThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
 	const dragging = usePageDrop((files) => filesRef.current?.(files));
 	const readAttachment = useMemo(() => (api.readAttachment ? (attId: string) => api.readAttachment!(id, attId) : undefined), [api, id]);
-	const upload = useMemo(() => (api.uploadAttachment ? (f: File) => api.uploadAttachment!(f) : undefined), [api]);
+	const upload = useMemo(() => (api.uploadAttachment ? (f: File) => api.uploadAttachment!(id, f) : undefined), [api, id]);
 	const drafts = useMemo(() => (composer ? createDrafts(composer.draftPort) : null), [composer]);
 	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
 	const settings = useMemo(

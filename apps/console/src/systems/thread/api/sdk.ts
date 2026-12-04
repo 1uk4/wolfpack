@@ -15,13 +15,6 @@ export interface SdkOptions {
 	sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
-/** Base64 of some bytes, in slices so a large image does not overflow the argument list. */
-function toBase64(bytes: Uint8Array): string {
-	let bin = "";
-	for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-	return btoa(bin);
-}
-
 export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}): ThreadApi {
 	const base = options.reopenDelayMs ?? 1000;
 	const sleep = options.sleep ?? realSleep;
@@ -34,7 +27,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 		answerCard: async (id, callId, answers) => ((await client.threads.answerCard({ path: { id, callId }, body: { answers } })) ?? {}) as CardAck,
 		skipCard: async (id, callId) => ((await client.threads.skipCard({ path: { id, callId } })) ?? {}) as CardAck,
 		getThreadFocus: (id) => client.threads.getFocus({ path: { id } }),
-		...(client.attachments ? { uploadAttachment: async (file: File) => client.attachments!.upload({ body: { name: file.name, mime: file.type, dataBase64: toBase64(new Uint8Array(await file.arrayBuffer())) } }) } : {}),
+		...(client.attachments && typeof client.attachments.uploadToThread === "function" ? { uploadAttachment: (threadId: string, file: File) => client.attachments!.uploadToThread({ path: { id: threadId }, body: file, name: file.name, mime: file.type }) } : {}),
 		...(client.attachments && typeof client.attachments.bytes === "function" ? { readAttachment: (threadId: string, id: string) => client.attachments!.bytes({ path: { id: threadId, attachmentId: id } }) } : {}),
 		/**
 		 * Events of one thread. The SDK stream already reconnects with backoff on a drop and throws once it gives up: that failure is

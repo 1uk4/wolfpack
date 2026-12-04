@@ -288,3 +288,20 @@ describe("thread source switch", () => {
 		assert.equal(threadSourceFrom("api"), "api");
 	});
 });
+
+describe("uploadAttachment on the SDK", () => {
+	it("sends the file as raw bytes to its thread through attachments.uploadToThread", async () => {
+		const sent: Array<Record<string, unknown>> = [];
+		const stored = { id: "a1", name: "pic.png", mimeType: "image/png", size: 3 };
+		const client = {
+			...fakeV1([]),
+			attachments: { uploadToThread: async (args: Record<string, unknown>) => { sent.push(args); return stored; } },
+		};
+		const api = createSdkThreadApi(client as never);
+		const file = new File([new Uint8Array([1, 2, 3])], "pic.png", { type: "image/png" });
+		assert.deepEqual(await api.uploadAttachment!("t1", file), stored);
+		assert.equal(sent[0]!.body, file);
+		assert.deepEqual({ path: sent[0]!.path, name: sent[0]!.name, mime: sent[0]!.mime }, { path: { id: "t1" }, name: "pic.png", mime: "image/png" });
+		assert.equal("dataBase64" in ((sent[0]!.body as object) ?? {}), false);
+	});
+});

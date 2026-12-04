@@ -40,9 +40,10 @@ const memoryStorage = () => { const m = new Map<string, string>(); return { get:
 describe("consoleId", () => {
 	it("is the same on every call for one browser and matches the hub's id rule", () => {
 		const storage = memoryStorage();
-		const a = consoleId(storage, () => 0.123456789);
+		const a = consoleId(storage, () => "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d");
 		assert.match(a, /^[A-Za-z0-9._-]{1,64}$/);
-		assert.equal(consoleId(storage, () => 0.987654321), a);
+		assert.equal(consoleId(storage, () => "ffffffff-ffff-4fff-8fff-ffffffffffff"), a);
+		assert.equal(a, "console-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d");
 	});
 });
 

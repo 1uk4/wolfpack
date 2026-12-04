@@ -21,11 +21,24 @@ export const HEARTBEAT_MS = 30_000;
 export const DEBOUNCE_MS = 250;
 const STORAGE_KEY = "wolfpack.console-id";
 
+/** crypto.randomUUID(); where it is missing (an insecure origin, an old browser) a UUID-shaped id from getRandomValues, else Math.random. */
+function randomUuid(): string {
+	const c = (globalThis as { crypto?: Crypto }).crypto;
+	if (c && typeof c.randomUUID === "function") return c.randomUUID();
+	const b = new Uint8Array(16);
+	if (c && typeof c.getRandomValues === "function") c.getRandomValues(b);
+	else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+	b[6] = (b[6]! & 0x0f) | 0x40;
+	b[8] = (b[8]! & 0x3f) | 0x80;
+	const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+	return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 /** A stable id for this browser: made once and kept in storage. The hub's rule is 1-64 of letters, digits, dot, underscore, dash. */
-export function consoleId(storage: PresenceStorage, random: () => number = Math.random): string {
+export function consoleId(storage: PresenceStorage, uuid: () => string = randomUuid): string {
 	const saved = storage.get(STORAGE_KEY);
 	if (saved && /^[A-Za-z0-9._-]{1,64}$/.test(saved)) return saved;
-	const id = `console-${Math.floor(random() * 36 ** 8).toString(36).padStart(8, "0")}${Math.floor(random() * 36 ** 8).toString(36).padStart(8, "0")}`;
+	const id = `console-${uuid()}`;
 	storage.set(STORAGE_KEY, id);
 	return id;
 }

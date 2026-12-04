@@ -164,6 +164,23 @@ describe("runThreadWatch", () => {
 		assert.deepEqual(states, ["connecting", "reconnecting"]);
 	});
 
+	it("on the SDK path reports a detail that fails to parse when no snapshot came, instead of leaving the page loading", async () => {
+		const ctl = new AbortController();
+		const errors: unknown[] = [];
+		const run = runThreadWatch({
+			api: api({
+				snapshotFirst: true,
+				getThread: async () => { throw new Error("pendingCards.0.raisedAt: required"); },
+				async *watchThread() { await new Promise<void>((r) => ctl.signal.addEventListener("abort", () => r())); },
+			}),
+			id: "t1", snapshotWaitMs: 5, onDetail: () => {}, onEvent: () => {}, onError: (e) => errors.push(e), signal: ctl.signal,
+		});
+		await new Promise((r) => setTimeout(r, 40));
+		ctl.abort();
+		await run;
+		assert.equal((errors[0] as Error | undefined)?.message, "pendingCards.0.raisedAt: required");
+	});
+
 	it("a detail that answers after the snapshot is dropped", async () => {
 		const ctl = new AbortController();
 		const events: string[] = [];

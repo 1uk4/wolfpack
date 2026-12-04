@@ -62,9 +62,12 @@ describe("ThreadPage", () => {
 		assert.match(host.textContent ?? "", /please fix it/);
 	});
 
-	it("shows the error text when the thread cannot be read", async () => {
+	it("shows a plain error with Retry when the thread cannot be read", async () => {
 		const host = await show(apiWith(async () => { throw new Error("hub unreachable"); }));
-		assert.match(host.querySelector("[role='alert']")?.textContent ?? "", /hub unreachable/);
+		const alert = host.querySelector("[role='alert']")?.textContent ?? "";
+		assert.match(alert, /Could not load this thread/);
+		assert.match(alert, /Retry/);
+		assert.doesNotMatch(alert, /hub unreachable/);
 	});
 
 	it("says the thread was not found on a 404", async () => {

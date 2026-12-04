@@ -8,6 +8,7 @@ import { threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
 import { createThreadSettings, type SettingsValues } from "../model/thread-settings";
 import type { PendingCard } from "@wolfpack/protocol";
+import { ErrorState } from "../../../shared/ui/states";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { CardBanner } from "./CardBanner";
 import { CardView } from "./CardRegistry";
@@ -78,7 +79,7 @@ function CardDock({ cards, onAnswer, onSkip }: { cards: readonly PendingCard[]; 
 
 export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps }): ReactNode {
 	const restoreRef = useRef<((text: string) => void) | null>(null);
-	const { session, snapshot } = useThreadSession(api, id, (text) => restoreRef.current?.(text));
+	const { session, snapshot, retry } = useThreadSession(api, id, (text) => restoreRef.current?.(text));
 	const drafts = useMemo(() => (composer ? createDrafts(composer.draftPort) : null), [composer]);
 	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
 	const settings = useMemo(
@@ -109,7 +110,6 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 	const style = { "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
-	const message = loadError instanceof Error ? loadError.message : loadError ? "Could not read this thread" : null;
 
 	// The page draws the tool rows: it owns their expand state (R3).
 	const renderTool = (m: { id: string }, item: ToolRenderItem): ReactNode => {
@@ -130,7 +130,7 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 	if (!loaded && loadError) {
 		body = isNotFound(loadError)
 			? <p className="p-6 text-sm text-muted-foreground">Thread not found. It may have been removed.</p>
-			: <p role="alert" className="p-6 text-sm text-destructive">{message}</p>;
+			: <ErrorState message="Could not load this thread." onRetry={retry} />;
 	} else if (!loaded) {
 		body = <ThreadSkeleton />;
 	} else {

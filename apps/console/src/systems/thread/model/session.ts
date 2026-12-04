@@ -2,7 +2,7 @@
 // It grows from `reduceThread` (events fold into a ThreadView) and `runThreadWatch` (which feeds it); it replaces neither.
 // The class is plain state with no React, so it is testable against a fake ThreadApi. `useThreadSession` is the thin hook over it.
 import type { Attachment, CardAnswers, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
@@ -328,6 +328,14 @@ export class ThreadSession {
 		this.change();
 	};
 
+	/** A retry of the load starts: the error state gives way to the loading one. */
+	restart = (): void => {
+		this.loadError = null;
+		this.connection = "connecting";
+		if (this.status === "error") this.status = "ready";
+		this.change();
+	};
+
 	clearError = (): void => {
 		this.localError = null;
 		this.note = null;
@@ -431,7 +439,9 @@ export class ThreadSession {
 }
 
 /** The session of thread `id`, kept live while the page is mounted. */
-export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: SessionOptions["onSendFailed"]): { session: ThreadSession; snapshot: SessionSnapshot } {
+export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: SessionOptions["onSendFailed"]): { session: ThreadSession; snapshot: SessionSnapshot; retry: () => void } {
+	const [attempt, setAttempt] = useState(0);
+	const retry = useCallback(() => setAttempt((n) => n + 1), []);
 	// Held in a ref: a new callback each render must not make a new session.
 	const failed = useRef(onSendFailed);
 	failed.current = onSendFailed;
@@ -439,6 +449,7 @@ export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: Sess
 	useEffect(() => {
 		// Effects run twice in strict mode: undo the dispose of the first cleanup.
 		session.setDisposed(false);
+		if (attempt > 0) session.restart();
 		const ctl = new AbortController();
 		void runThreadWatch({
 			api,
@@ -453,7 +464,7 @@ export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: Sess
 			session.setDisposed(true);
 			ctl.abort();
 		};
-	}, [session, api, id]);
+	}, [session, api, id, attempt]);
 	const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
-	return { session, snapshot };
+	return { session, snapshot, retry };
 }

@@ -49,15 +49,18 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
 	let snapshotSeen = false;
 	let fellBack = false;
 	// The stream is silent or failed: show the detail once. Dropped when a snapshot got there first or the run ended.
-	const fallBack = async (): Promise<void> => {
+	// `report`: the stream is still silent, so a detail that fails (a bad status, a body that fails the schema) is the load failure and is reported.
+	const fallBack = async (report: boolean): Promise<void> => {
 		if (fellBack || snapshotSeen || signal.aborted) return;
 		fellBack = true;
 		try {
 			const detail = await run.api.getThread(run.id, { limit: 200 });
 			if (!signal.aborted && !snapshotSeen) run.onDetail(detail);
-		} catch { /* the stream's own failure is what gets reported */ }
+		} catch (e) {
+			if (report && !signal.aborted && !snapshotSeen) run.onError?.(e); // else the stream's own failure is what gets reported
+		}
 	};
-	const timer = run.api.snapshotFirst ? setTimeout(() => { if (!signal.aborted && !snapshotSeen) { run.onState?.("reconnecting"); void fallBack(); } }, run.snapshotWaitMs ?? 3000) : undefined;
+	const timer = run.api.snapshotFirst ? setTimeout(() => { if (!signal.aborted && !snapshotSeen) { run.onState?.("reconnecting"); void fallBack(true); } }, run.snapshotWaitMs ?? 3000) : undefined;
 	try {
 		run.onState?.("connecting");
 		if (!run.api.snapshotFirst) await load();
@@ -75,7 +78,7 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
 		}
 	} catch (e) {
 		if (!signal.aborted) {
-			if (run.api.snapshotFirst) await fallBack();
+			if (run.api.snapshotFirst) await fallBack(false);
 			if (!signal.aborted) { run.onState?.("offline"); run.onError?.(e); }
 		}
 	} finally {

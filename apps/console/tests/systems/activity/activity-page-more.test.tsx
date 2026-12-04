@@ -13,6 +13,8 @@ win.location = { hash: "" };
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
 const { ActivityPage } = await import("../../../src/systems/activity/views/ActivityPage.tsx");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
 const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
 
 let root: Root | null = null;
@@ -31,7 +33,7 @@ const tick = () => new Promise((r) => setTimeout(r, 10));
 async function mount(history: (a: { query: Q }) => Promise<unknown>) {
 	const rt = { client: { api: { activity: { history } } } };
 	root = createRoot(document.body.appendChild(document.createElement("div")));
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt as never}><ActivityPage /></RuntimeContext.Provider>));
+	await act(async () => root!.render(<QueryClientProvider client={createQueryClient({ queries: { retry: false, gcTime: 0 } })}><RuntimeContext.Provider value={rt as never}><ActivityPage /></RuntimeContext.Provider></QueryClientProvider>));
 	await act(async () => { await tick(); });
 }
 const count = () => document.querySelectorAll("[data-testid=activity-row]").length;
@@ -42,13 +44,13 @@ describe("activity page load more", () => {
 		let release: (v: unknown) => void = () => {};
 		const history = async ({ query }: { query: Q }) => {
 			if (query.cursor) return new Promise((r) => { release = r; });
-			return query.verb === "kb-read" ? { rows: [row("new1")] } : { rows: [row("a1")], nextCursor: "c2" };
+			return query.verb === "kb-read" ? { items: [row("new1")], next: null } : { items: [row("a1")], next: "c2" };
 		};
 		await mount(history);
 		await click("[data-testid=activity-more]");
 		(win.location as { hash: string }).hash = "#/activity?verb=kb-read";
 		await act(async () => { (dom.window as unknown as EventTarget).dispatchEvent(new dom.window.Event("hashchange")); await tick(); });
-		await act(async () => { release({ rows: [row("old2")] }); await tick(); });
+		await act(async () => { release({ items: [row("old2")], next: null }); await tick(); });
 		assert.equal(count(), 1);
 	});
 
@@ -57,10 +59,10 @@ describe("activity page load more", () => {
 		let fail: number | null = 500;
 		const history = async ({ query }: { query: Q }) => {
 			cursors.push(query.cursor);
-			if (!query.cursor) return { rows: [row("a1")], nextCursor: "c2" };
+			if (!query.cursor) return { items: [row("a1")], next: "c2" };
 			if (fail === 500) throw httpError(500);
 			if (fail === 404) throw httpError(404);
-			return { rows: [row("a2")] };
+			return { items: [row("a2")], next: null };
 		};
 		await mount(history);
 		await click("[data-testid=activity-more]");

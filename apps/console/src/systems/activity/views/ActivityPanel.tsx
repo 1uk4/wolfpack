@@ -18,6 +18,7 @@ import { activityPanelBox, replayTargetIds } from "../../../shared/activity-feed
 import { relativeTime, wolfColor, type FeedLine } from "../../../shared/activity-feed/feed";
 import { curatorCounts, curatorText, formatPool, memoryRows, pendingNotice, poolBars, tabItems, tabsFor, type ActivityTab, type MemoryRow } from "../../../shared/activity-feed/memory-tab";
 import { useLiveActivity, useMemoryReads, panelStore, tabOf } from "../api";
+import { useMemoryLoaders, usePresenceLoader } from "../hooks";
 import { curatorPending } from "../model/curator-pending";
 
 const TAB_LABEL: Record<ActivityTab, string> = { all: "All", kb: "KB", memory: "Memory" };
@@ -46,18 +47,19 @@ export function activityParam(hash: string): string | null {
 }
 
 export function ActivityPanel({ host }: { host: GraphSlotHost }) {
-	const { client } = useRuntime();
+	const loadPresence = usePresenceLoader();
+	const memoryLoaders = useMemoryLoaders();
 	const store = panelStore();
 	const panel = useSyncExternalStore(store.subscribe, store.get, store.get);
 	const phone = usePhone();
 	const priv = host.settings.privateView;
 	const memoryOn = host.settings.live.memory;
-	const { lines, memory, pool } = useLiveActivity(client, { privateView: priv });
+	const { lines, memory, pool } = useLiveActivity(loadPresence, { privateView: priv });
 	const tab = tabOf(panel, memoryOn);
 	const rows = useMemo(() => memoryRows(memory), [memory]);
 	const bars = useMemo(() => poolBars(memory, pool), [memory, pool]);
 	const wolfNames = useMemo(() => [...new Set([...host.wolves, ...Object.keys(bars)])].sort(), [host.wolves, bars]);
-	const reads = useMemoryReads(client, wolfNames, memoryOn && tab === "memory" && panel.open);
+	const reads = useMemoryReads(memoryLoaders, wolfNames, memoryOn && tab === "memory" && panel.open);
 	const [now, setNow] = useState(() => Date.now());
 	const [active, setActive] = useState<string | null>(null);
 	const listRef = useRef<HTMLDivElement | null>(null);

@@ -19,7 +19,7 @@ export type MachineView = { name: string; roles: string[]; channel: "stable" | "
 export type WolfItem = { id: string; name: string; machine?: string; state: string; status?: string; color?: string };
 /** The hub's command body (protocol `CommandRequestSchema`): `kind` names the command; `sealed` is the opaque sealed key payload (key.set only); `id` is a client-chosen `c-...` id that the seal binds to. */
 export type MachineCommandBody = { kind: CommandKind; args?: Record<string, unknown>; sealed?: string; id?: string };
-export type MachineKeys = { keys: { name: string; set: boolean }[] };
+export type MachineKeys = { keys: { name: string; set: boolean }[]; machineKey?: { publicKey: string; fingerprint: string; changed: boolean } };
 export type WolfCreateBody = { name: string; machine: string; [field: string]: unknown };
 export type RecordLine = { kind: "decision" | "change" | "finding" | "problem"; text: string };
 export type AppendRecordBody = { lines: RecordLine[] };

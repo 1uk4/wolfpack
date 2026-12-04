@@ -194,9 +194,9 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(err).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
   });
 
-  it("machines.keys: picks the machine's key from the legacy record; an unknown machine is not_found", async () => {
+  it("machines.keys: picks the machine's key (public key, fingerprint, changed flag) from the legacy record; an unknown machine is not_found", async () => {
     const keys = { keys: { m1: { pubkey: "pk", fingerprint: "fp", changed: false } } };
-    expect(await make(stub(200, keys)).machines.keys({ path: { id: "m1" } })).toEqual({ keys: [{ name: "pubkey", set: true }] });
+    expect(await make(stub(200, keys)).machines.keys({ path: { id: "m1" } })).toEqual({ keys: [{ name: "pubkey", set: true }], machineKey: { publicKey: "pk", fingerprint: "fp", changed: false } });
     await expect(make(stub(200, keys)).machines.keys({ path: { id: "zz" } })).rejects.toMatchObject({ code: "not_found" });
   });
 

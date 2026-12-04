@@ -119,12 +119,13 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "DELETE /v1/machines/:id": unavailable("F12", "F5 built no machine delete: a machine is removed by patching the pack"),
   // The hub answers 409 (not_sent_*) and 504 (timeout) with a CommandResponse body: a result the caller shows, not an error.
   "POST /v1/machines/:id/commands": (a) => ({ call: { method: "POST", path: fill("/v1/machines/:id/commands", a.path), ...(a.body !== undefined ? { body: a.body } : {}), accept: [409, 504] } }),
-  // LOSSY: the legacy route lists the machines' hello public keys, not named key slots; a machine with a key answers one `pubkey` entry.
+  // LOSSY: the legacy route lists the machines' hello public keys, not named key slots; a machine with a key answers one `pubkey` entry plus `machineKey` (the key to seal to, its fingerprint and the unacknowledged-change flag).
   "GET /v1/machines/:id/keys": same("GET", "/v1/machines/keys", {
     response: (d, a) => {
       const id = a.path?.id ?? "";
       if (!Object.hasOwn(rec(rec(d).keys), id)) throw new V1ClientError("not_found", `no key for machine ${id}`, undefined, undefined, 404);
-      return { keys: [{ name: "pubkey", set: true }] };
+      const k = rec(rec(rec(d).keys)[id]);
+      return { keys: [{ name: "pubkey", set: true }], machineKey: { publicKey: k.pubkey, fingerprint: k.fingerprint, changed: k.changed === true } };
     },
   }),
   "POST /v1/machines/:id/key/ack": "direct",

@@ -78,7 +78,7 @@ export function Toggle({ label, on, disabled, onChange }: { label: string; on: b
 
 export function SelectBox({ label, value, options, disabled, onChange }: { label: string; value: string; options: readonly { value: string; label: string }[]; disabled?: boolean; onChange: (v: string) => void }): ReactNode {
 	return (
-		<select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.currentTarget.value)} className={`${FIELD} bg-transparent`}>
+		<select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.currentTarget.value)} className="h-7 rounded-md border border-input bg-transparent px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 max-md:h-11">
 			{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
 		</select>
 	);

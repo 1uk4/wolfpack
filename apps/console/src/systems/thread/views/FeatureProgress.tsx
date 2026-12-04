@@ -57,7 +57,8 @@ export const FeatureProgress: ThreadMount = ({ ctx }) => {
 	const boundId = thread?.boundItem ?? thread?.boundWorkItem;
 	const { bound, feature } = useFeatureRecords(boundId, ctx.snapshot.status);
 	const [open, setOpen] = useState(() => readOpen(ctx.id));
-	const model = bound ? featureGraphOf(bound, feature ?? null) : null;
+	// TH-01.17: the feature panel belongs to the task chip, so hiding the chip hides it too.
+	const model = bound && !ctx.taskHidden ? featureGraphOf(bound, feature ?? null) : null;
 	if (!model) return null;
 	const toggle = () => { writeOpen(ctx.id, !open); setOpen(!open); };
 	const Chevron = open ? ChevronDown : ChevronRight;

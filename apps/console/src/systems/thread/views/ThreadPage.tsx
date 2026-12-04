@@ -22,11 +22,14 @@ import { useThreadFind } from "./useThreadFind";
 import { SubagentStrip } from "./SubagentStrip";
 import { SubagentModal } from "./SubagentModal";
 import { useSubagentChildren } from "../model/use-subagent-children";
-import { PinnedStrip, TASK_PIN_ID } from "./PinnedStrip";
-import { derivePins } from "../model/pins";
+import { PinnedStrip } from "./PinnedStrip";
+import { FeatureProgressPanel } from "./FeatureProgress";
+import { objectBlocks } from "../model/pins";
+import { pin, pinView, syncObjectPins, unpin, unpinView } from "../model/pin-store";
 import { applyAgentTaskPin, hideTask, isTaskHidden, lastAgentTaskPin, showTask } from "../model/pin-persist";
 import { useFeatureRecords } from "../hooks";
 import { featureGraphOf, featureStrip } from "../model/feature-progress";
+import { viewRoute } from "./ViewCard";
 import { hashRoute } from "../../../shared/manifest";
 import { ClosedNotice, OWNER_CLOSED } from "./ClosedNotice";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
@@ -175,9 +178,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		return () => { root.style.removeProperty("--wp-canvas-bg"); };
 	}, [vars]);
 
-	// Pins the owner closed, by objectId and the pinRev closed (a later explicit pin brings the object back). The SDK has no pin call: closing is local.
-	const [dismissed, setDismissed] = useState<ReadonlyMap<string, number>>(new Map());
-	const pins = useMemo(() => derivePins(snapshot.messages, dismissed), [snapshot.messages, dismissed]);
+	const blocks = useMemo(() => objectBlocks(snapshot.messages), [snapshot.messages]);
 	const boundTask = (snapshot.thread as { boundItem?: string; boundWorkItem?: string } | null)?.boundItem ?? (snapshot.thread as { boundWorkItem?: string } | null)?.boundWorkItem;
 	// The hidden-task mark is stored per thread and item (wp.task-pin.hidden.v1), so it survives a reload; the agent's pin({objectId: "task"}) calls share it.
 	const [hiddenTick, setHiddenTick] = useState(0);
@@ -190,11 +191,28 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const taskRecords = useFeatureRecords(boundTask, snapshot.status);
 	const taskModel = taskRecords.bound ? featureGraphOf(taskRecords.bound, taskRecords.feature ?? null) : null;
 	const openTask = (taskId: string) => { window.location.hash = hashRoute("/work", { id: taskId }); };
-	const dismissPin = (objectId: string) => {
-		if (objectId === TASK_PIN_ID) return setTaskHidden(true);
-		const rev = snapshot.messages.flatMap((m) => m.parts).reduce((n, p) => (p.objectId === objectId && typeof p.pinRev === "number" ? Math.max(n, p.pinRev) : n), 0);
-		setDismissed((d) => new Map(d).set(objectId, rev));
-	};
+	// The transcript's checklist / decision / graph objects feed the pin store (newest of each type auto-pins; the agent's pinned:false removes; an owner dismissal holds).
+	useEffect(() => {
+		syncObjectPins(id, blocks.filter((o) => o.type !== "view").map((o) => ({ type: o.type, id: o.objectId, rev: o.rev, pinRev: o.pinRev, ...(o.pinned !== undefined ? { pinned: o.pinned } : {}), ...(o.data && typeof (o.data as { title?: unknown }).title === "string" ? { title: (o.data as { title: string }).title } : {}) })));
+	}, [id, blocks]);
+	// The agent's pin on show_view objects (work, kb, frame): pinned false removes the chip, true adds it. Only while streaming, so a reload never overrides the owner's own pin state; each objectId:rev once.
+	const viewsApplied = useRef(new Set<string>());
+	useEffect(() => {
+		if (snapshot.status !== "streaming" && snapshot.status !== "submitted") return;
+		for (const o of blocks) {
+			if (o.type !== "view" || o.pinned === undefined) continue;
+			const k = `${o.objectId}:${o.rev}`;
+			if (viewsApplied.current.has(k)) continue;
+			viewsApplied.current.add(k);
+			if (o.pinned) pinView(id, { kind: o.data.kind, id: o.data.id, ...(o.data.title ? { title: o.data.title } : {}) });
+			else unpinView(id, { kind: o.data.kind, id: o.data.id });
+		}
+	}, [id, blocks, snapshot.status]);
+	// The bound item pins the task chip; the owner's x hides it for that item without unbinding.
+	useEffect(() => {
+		if (boundTask && !taskHidden) pin(id, { kind: "task", id: "task", title: boundTask, pinnedBy: "agent" });
+		else unpin(id, { kind: "task", id: "task" });
+	}, [id, boundTask, taskHidden]);
 
 	const [rootRef, top] = useTopOffset();
 	// The pinned column's measured height pads the transcript top on desktop (TH-01.32).
@@ -275,7 +293,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const paneId = layoutNow && paneIndex !== null ? (layoutNow.layout.panes[paneIndex]?.id ?? null) : null;
 	const dockRef = useCallback((el: HTMLElement | null) => { if (paneId) setDockSlot(paneId, el); }, [paneId]);
 	const wide = useIsWide();
-	const pinStrip = loaded ? <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} taskLabel={taskModel ? featureStrip(taskModel) : undefined} onTaskOpen={openTask} onDismiss={dismissPin} /> : null;
+	const pinStrip = loaded ? <PinnedStrip threadId={id} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel), taskPanel: <FeatureProgressPanel model={taskModel} /> } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} /> : null;
 	const stripInHeader = inPane && wide;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	usePaneHeader(

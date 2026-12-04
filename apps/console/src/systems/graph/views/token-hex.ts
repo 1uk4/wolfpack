@@ -1,6 +1,6 @@
 const GREY = "#888888";
 
-// TODO(F17b tokens): drop these light-palette fallbacks once tokens.css is merged and every token resolves.
+// Light-palette fallbacks, the values of shared/theme/tokens.css. The static shell loads that sheet, so a token resolves there; these answer only where nothing can be read (no document or canvas: prerender, tests).
 const TOKEN_FALLBACK: Record<string, string> = {
 	"--wp-canvas-bg": "#f6f8fa",
 	"--background": "#f6f8fa",

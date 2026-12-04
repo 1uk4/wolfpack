@@ -9,8 +9,7 @@ import { ChevronDown, Search } from "lucide-react";
 import type { HistoryRow } from "../model/history-state";
 import { dayEndMs, graphNodeIdForTarget } from "../model/history-query";
 import { relativeTime } from "../../../shared/activity-feed/feed";
-// TODO(F17b shared states): swap for "../../../shared/ui/states" when F17b lands.
-import { EmptyState, ErrorState, LoadingState } from "./states";
+import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 
 export type HistoryFilters = Record<string, string>;
 export interface ActivityHistoryViewProps {

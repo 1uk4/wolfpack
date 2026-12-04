@@ -43,7 +43,8 @@ export function useDevices(): { load: Load<DeviceRow[]>; reload: () => void } {
 }
 
 /** The key names a machine has and whether each is set (never the values). Idle with no machine. */
-export function useMachineKeys(machine: string | null): Load<{ name: string; set: boolean }[]> {
+export type MachineKeyList = { keys: { name: string; set: boolean }[]; machineKey?: { publicKey: string; fingerprint: string; changed: boolean } };
+export function useMachineKeys(machine: string | null): { load: Load<MachineKeyList>; reload: () => void } {
 	const api = usePackApi();
-	return useLoad(machine ? `pack.keys.${machine}` : null, async () => (await api.machines.keys({ path: { id: machine ?? "" } })).keys, { snapshot: false }).load;
+	return useLoad(machine ? `pack.keys.${machine}` : null, async () => { const r = await api.machines.keys({ path: { id: machine ?? "" } }); return { keys: r.keys, ...(r.machineKey ? { machineKey: r.machineKey } : {}) }; }, { snapshot: false });
 }

@@ -64,10 +64,11 @@ export function Chip({ tone = "idle", children }: { tone?: Tone; children: React
 	return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${TONES[tone]}`}>{children}</span>;
 }
 
-export function Button({ children, onClick, disabled, danger, title }: { children: ReactNode; onClick?: () => void; disabled?: boolean; danger?: boolean; title?: string }): ReactNode {
+export function Button({ children, onClick, disabled, danger, title, type = "button", label }: { children: ReactNode; onClick?: () => void; disabled?: boolean; danger?: boolean; title?: string; type?: "button" | "submit"; label?: string }): ReactNode {
 	return (
 		<button
-			type="button"
+			type={type}
+			aria-label={label}
 			onClick={onClick}
 			disabled={disabled}
 			title={title}

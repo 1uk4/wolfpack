@@ -40,6 +40,11 @@ describe("fitTransform", () => {
 		assert.ok(Math.abs(t.x - 250) < 1e-9 && Math.abs(t.y - 150) < 1e-9);
 	});
 
+	test("a smaller margin frames tighter", () => {
+		const t = fitTransform({ minX: -50, maxX: 50, minY: -25, maxY: 25 }, 500, 300, 40);
+		assert.ok(Math.abs(t.k - 4.6) < 1e-9);
+	});
+
 	test("a single point does not divide by zero", () => {
 		const t = fitTransform({ minX: 3, maxX: 3, minY: 3, maxY: 3 }, 500, 300);
 		assert.ok(Number.isFinite(t.k) && Number.isFinite(t.x) && Number.isFinite(t.y));

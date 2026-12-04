@@ -53,7 +53,7 @@ const pump = async () => {
 };
 
 async function setup() {
-	const { GraphCanvasRenderer } = await import("../../../components/graph/graph-canvas.ts");
+	const { GraphCanvasRenderer } = await import("../../../src/systems/graph/views/canvas/graph-canvas.ts");
 	const r: any = new GraphCanvasRenderer(canvas, { onSelect() {}, onStageClick() {}, onCommit() {}, onCameraMove() {} } as any, { k: 1, x: 400, y: 300 });
 	const nodes = [["a", 0, 0], ["b", 50, 80], ["c", -60, 120]].map(([id, x, y]) => ({ id: id as string, x: x as number, y: y as number, label: id as string }));
 	r.setSettings({ nodeSize: 6, labelSize: 10, labelZoom: 0.5, edgeWidth: 1 });

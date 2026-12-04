@@ -39,14 +39,15 @@ const card = {
 };
 const pending = { callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card } as never;
 
-interface Calls { save: unknown[]; submit: unknown[] }
+interface Calls { save: unknown[]; submit: unknown[]; bind: unknown[] }
 async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void } = {}): Promise<{ host: HTMLElement; calls: Calls }> {
-	const calls: Calls = { save: [], submit: [] };
+	const calls: Calls = { save: [], submit: [], bind: [] };
 	const shown = opts.card ? ({ callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card: opts.card } as never) : pending;
 	const threads = {
 		saveCardPage: async (a: unknown) => { calls.save.push(a); return opts.save ? opts.save() : {}; },
 		submitCard: async (a: unknown) => { calls.submit.push(a); return opts.submit ? opts.submit() : {}; },
 		putCardNote: async () => ({}),
+		bindCardText: async (a: unknown) => { calls.bind.push(a); return {}; },
 		getCard: async () => pending,
 	};
 	const rt = { client: { api: { threads }, prefs: { read: async () => ({ value: [] }) } } } as never;
@@ -97,6 +98,15 @@ describe("AskSheet", () => {
 		await press(host, /Send anyway/);
 		assert.equal(calls.submit.length, 1);
 		assert.equal((calls.submit[0] as { body: { note: { text: string } } }).body.note.text, "just a note");
+	});
+
+	it("Replying to a question shows a chip, and the text typed there counts as that answer at once (TH-11.6, TH-11.19)", async () => {
+		const { host, calls } = await show();
+		await press(host, /^Reply to Name\?$/);
+		assert.match(host.textContent ?? "", /Replying to: Name\?/);
+		await type(host.querySelector("textarea")!, "Ada");
+		await press(host, /^Next$/);
+		assert.deepEqual((calls.save[0] as { body: { answers: unknown } }).body.answers, { a: { value: "Ada" } });
 	});
 
 	it("a zero-question brief shows the headline and an OK that acknowledges it (TH-14.102)", async () => {

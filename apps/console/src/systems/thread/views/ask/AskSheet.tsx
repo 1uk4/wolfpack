@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PendingCard } from "@wolfpack/protocol";
 import { Field } from "../../../../shared/ui/form";
-import { useCardNote, useSaveCardPage, useSubmitCard } from "../../hooks";
+import { useBindCardText, useCardNote, useSaveCardPage, useSubmitCard } from "../../hooks";
 import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
 import { FieldInput } from "../AskCardSimple";
@@ -32,7 +32,12 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSh
 	const save = useSaveCardPage(threadId, callId);
 	const noteSave = useCardNote(threadId, callId);
 	const submit = useSubmitCard(threadId, callId);
-	const [draft, setDraft] = useState<CardDraft>(() => initialDraft(card, pending.pageAnswers ?? pending.draft));
+	const bind = useBindCardText(threadId, callId);
+	const [picked, setDraft] = useState<CardDraft>(() => initialDraft(card, pending.pageAnswers ?? pending.draft));
+	// TH-11.6 / .19: text in the inline answer composer is held for one question and counts as its answer at once.
+	const [replyTo, setReplyTo] = useState<string | null>(null);
+	const [reply, setReply] = useState("");
+	const draft: CardDraft = replyTo && reply.trim() !== "" ? { ...picked, [replyTo]: { value: reply } } : picked;
 	const [page, setPage] = useState(pending.pageIndex ?? 0);
 	const [note, setNote] = useState("");
 	const [error, setError] = useState<string | null>(null);
@@ -61,10 +66,13 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSh
 
 	const move = async (to: number) => {
 		const from = cur;
+		holdReply();
+		if (picked !== draft) { setDraft(draft); setReply(""); setReplyTo(null); }
 		setPage(to);
 		const r = await save.run({ page: from, body: { answers: draftAnswers({ ...card, fields: steps[from]?.fields ?? [] }, draft), goto: to, stepsKey: key } });
 		if (!r.ok) { setPage(from); setError(errorText(r.error, `Could not save the page (${(r.error as { status?: number }).status ?? "error"}).`)); } else setError(null);
 	};
+	const holdReply = () => { if (replyTo && reply.trim() !== "") void bind.run({ qid: replyTo, body: { text: reply.trim(), stepsKey: key } }); };
 	const send = async () => {
 		if (sending.current) return; // one Send posts once
 		if (missing.length > 0) {
@@ -72,6 +80,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSh
 			if (!armed) { setArmed(true); return; }
 		}
 		sending.current = true;
+		holdReply();
 		try {
 			const r = await submit.run({ answers: draftAnswers(card, draft), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
 			if (r.ok) { setNote(""); setError(null); setHeld((r.data as { disposition?: string } | null)?.disposition === "queued"); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
@@ -95,10 +104,12 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSh
 			{brief && <p className="font-medium">{brief.headline}</p>}
 			{(steps[cur]?.fields ?? []).map((f) => (
 				<Field key={f.id} label={f.label} {...(f.description ? { hint: f.description } : {})}>
-					<FieldInput field={f} draft={draft} setDraft={setDraft} disabled={busy} />
+					<FieldInput field={f} draft={picked} setDraft={setDraft} disabled={busy} />
+					<button type="button" aria-label={`Reply to ${f.label}`} onClick={() => { setReplyTo(f.id); setReply(""); }} className="min-h-11 self-start px-1 text-xs underline md:min-h-9">Reply here</button>
 				</Field>
 			))}
-			<textarea aria-label="Add a note to your answers…" placeholder="Add a note to your answers…" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
+			{replyTo && <p className="flex items-center gap-1 text-xs">Replying to: {card.fields.find((f) => f.id === replyTo)?.label}<button type="button" aria-label="Remove reply target" onClick={() => { setReplyTo(null); setReply(""); }} className="min-h-11 min-w-11 md:min-h-9 md:min-w-9">×</button></p>}
+			<textarea aria-label={replyTo ? "Your answer" : "Add a note to your answers…"} placeholder={replyTo ? "Type your answer…" : "Add a note to your answers…"} value={replyTo ? reply : note} onChange={(e) => (replyTo ? setReply(e.target.value) : setNote(e.target.value))} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
 			{missing.length > 0 && <p role="status" className="text-xs text-muted-foreground">{missingHint(missing, armed)}</p>}
 			{held && <p role="status" className="text-xs text-muted-foreground">Held until the other cards are answered. You can still change it.</p>}
 			<button type="button" disabled title="Needs the bindCardText op with attachments" aria-label="Attach an image (needs the bindCardText image op)" className="min-h-11 self-start rounded-md border border-input px-3 text-xs opacity-50 md:min-h-9">Attach image</button>

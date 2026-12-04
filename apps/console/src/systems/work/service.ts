@@ -141,6 +141,10 @@ async function patchOnce(api: Api, id: string, body: UpdateVars["body"], cached?
 }
 
 export const mutations = {
+	/** Open a feature's thread on a wolf (idempotent: the same feature returns the same thread), or reopen one the owner closed. Resolves with the thread id. */
+	openThread: (api: Api): MutationDef<{ wolf: string; workItemId: string; reopen?: string }, string> => ({
+		mutationFn: async (v) => v.reopen ? (await api.threads.update({ path: { id: v.reopen }, body: { closed: false } })).id : (await api.threads.create({ body: { kind: "feature", workItemId: v.workItemId, wolf: v.wolf } })).id,
+	}),
 	/** Give an item to a wolf (a `{assignee}` patch). */
 	assign: (api: Api, cached?: CachedEtag): MutationDef<{ id: string; wolf: string }, WriteResult> => ({
 		mutationFn: (v) => patchOnce(api, v.id, { assignee: v.wolf }, cached),

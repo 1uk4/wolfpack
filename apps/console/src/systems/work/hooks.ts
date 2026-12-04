@@ -6,6 +6,8 @@ import { useRuntime } from "../../shared/app/app";
 import { refusalText } from "../../shared/app/refusal";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { ApprovalRow, GraduationView } from "../../shared/sdk";
+import { useWolfThreads } from "../../shared/query/frame-hooks";
+import type { ThreadFact } from "./model/threads";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys, mutations, queries, type WriteResult, type UpdateVars, type WorkDetail, type WorkList, type WorkspaceOption } from "./service";
 
@@ -65,6 +67,15 @@ export function useAssignWork(): MutationShape<{ id: string; wolf: string }, Wri
 /** Move an item under `to`, or to the top level with `null`. */
 export function useMoveWork(): MutationShape<{ id: string; to: string | null }, WriteResult> {
 	return useServiceMutation(mutations.move(useApi(), useCachedEtag()));
+}
+/** Every wolf's threads (the shared, paged thread list), as the rows Work reads. */
+export function useFeatureThreads(): QueryShape<ThreadFact[]> {
+	const q = useWolfThreads();
+	return q as unknown as QueryShape<ThreadFact[]>;
+}
+/** Create (or reopen) a feature's thread; `run` resolves with the thread id. */
+export function useOpenFeatureThread(): MutationShape<{ wolf: string; workItemId: string; reopen?: string }, string> {
+	return useServiceMutation(mutations.openThread(useApi()));
 }
 export function useHoldWork(): MutationShape<{ id: string; etag: string }, unknown> {
 	return useServiceMutation(mutations.hold(useApi()));

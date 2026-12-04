@@ -17,6 +17,7 @@ import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type
 import { GraduationPanel } from "./graduation";
 import { ProgressBar, TaskGraph } from "./task-graph";
 import { Notice } from "./notice";
+import { FeatureThreadButtons, NodeProgress } from "./feature-threads";
 
 const SELECT = "min-h-11 min-w-0 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
 
@@ -61,6 +62,7 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 			</header>
 			<PendingApproval id={id} />
 			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} retired={retired} />
+			{it.kind === "feature" && !x.container && !retired ? <FeatureThreadButtons featureId={id} /> : null}
 			<TasksSection d={d} />
 			<Section title="Working document">
 				{d.body ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{d.body}</pre> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
@@ -182,6 +184,7 @@ function Actions({ id, d, retired }: { id: string; d: WorkDetail; retired: boole
 
 /** A feature's tasks as a graph with its progress (WK-08). A task or issue has none; the Inbox is counted, not drawn. A node opens that task in the reader. */
 function TasksSection({ d }: { d: WorkDetail }): ReactNode {
+	const [selected, setSelected] = useState<string | null>(null);
 	const it = d.item;
 	const x = itemFields(it);
 	const model = hasTaskGraph(it.kind) && d.children.length > 0 ? buildTaskGraph({ id: it.id, title: it.title, stage: it.stage, archived: x.archived, container: x.container, children: d.children.map((c) => ({ id: c.id, title: c.title, kind: c.kind, stage: c.stage, archived: c.archived === true, dependsOn: itemFields(c).dependsOn })) }) : null;
@@ -189,7 +192,8 @@ function TasksSection({ d }: { d: WorkDetail }): ReactNode {
 	return (
 		<Section title="Tasks">
 			<ProgressBar model={model} />
-			<TaskGraph model={model} selectedId={null} onSelect={(id) => goTo(readerHash(new URLSearchParams(window.location.hash.split("?")[1] ?? ""), id))} />
+			<TaskGraph model={model} selectedId={selected} onSelect={(id) => setSelected((cur) => (cur === id ? null : id))} />
+			{selected ? <NodeProgress id={selected} model={model} d={d} onClose={() => setSelected(null)} /> : null}
 		</Section>
 	);
 }

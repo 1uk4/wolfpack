@@ -2,13 +2,15 @@
 // The Graduate button on a ready Work row (WK-11.1 to 11.4, 11.23 to 11.27), on the hub's graduation job: the status read replaces the old wolf-job
 // store. Click starts the preview; while it runs the button says "Preparing…"; a ready preview is "Review" and opens a popover with the summary,
 // "More details" and Confirm. The hub refuses a confirm whose preview moved on (preview_stale), which reads "The preview changed, review it again."
-// GAPS (F17f): no thread-running guard (needs per-wolf thread lists), no assignee-wolf check (the hub job has no wolf), no 6 h token or
+// The button is disabled while a thread bound to the feature is running (WK-11.20).
+// GAPS (F17f): no assignee-wolf check (the hub job has no wolf), no 6 h token or
 // approve-as-owner fallback (the hub confirm answers for itself).
 import { Hourglass } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
-import { explainWorkError, useConfirmGraduation, useGraduation, usePreviewGraduation } from "../api";
+import { explainWorkError, useConfirmGraduation, useFeatureThreads, useGraduation, usePreviewGraduation } from "../api";
+import { featureThreadRunning } from "../model/threads";
 import { workLinks } from "../links";
 import { useGraduationPoll } from "./graduation-poll";
 
@@ -21,6 +23,9 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
 	const data = g && g.status === "ready" ? g.data : null;
 	const previewM = useNoticed(usePreviewGraduation(), explainWorkError);
 	const confirmM = useNoticed(useConfirmGraduation(), explainWorkError);
+	// WK-11.20: a feature whose thread is still running is not graduated under it.
+	const threads = useFeatureThreads();
+	const running = featureThreadRunning(threads.data ?? [], id);
 	const [open, setOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const box = useRef<HTMLSpanElement>(null);
@@ -59,7 +64,7 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
 	const preview = data?.state === "preview_ready" ? data.preview : null;
 	return (
 		<span ref={box} className="relative inline-flex shrink-0">
-			<button type="button" data-testid={testid} data-phase={state} aria-haspopup="dialog" aria-expanded={open} disabled={!writes || state === "running" || busy || state === "graduated"} onClick={click} className={PILL}>
+			<button type="button" data-testid={testid} data-phase={state} aria-haspopup="dialog" aria-expanded={open} disabled={!writes || state === "running" || busy || state === "graduated" || running} title={running ? "A thread on this feature is still running" : undefined} onClick={click} className={PILL}>
 				{state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : null}
 				{label}
 			</button>

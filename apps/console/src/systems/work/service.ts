@@ -32,10 +32,14 @@ export interface WorkDetail {
 export const keys = {
 	all: ["work"] as const,
 	workspaces: (): QueryKey => ["work", "workspaces"],
+	/** Every list of every workspace. */
+	allLists: (): QueryKey => ["work", "list"],
 	/** Lists of one workspace: `lists(ws)` is the prefix of every filter's list. */
 	lists: (workspace: string): QueryKey => ["work", "list", workspace],
 	list: (workspace: string, filter: WorkListFilter): QueryKey => ["work", "list", workspace, { retired: filter.retired }],
 	moves: (workspace: string): QueryKey => ["work", "moves", workspace],
+	allMoves: (): QueryKey => ["work", "moves"],
+	allItems: (): QueryKey => ["work", "item"],
 	item: (id: string): QueryKey => ["work", "item", id],
 	requests: (): QueryKey => ["work", "requests"],
 	graduation: (id: string): QueryKey => ["work", "graduation", id],
@@ -44,14 +48,15 @@ export const keys = {
 
 type ListQuery = NonNullable<Parameters<Api["work"]["list"]>[0]>["query"];
 
-/** Every row of a query (summary rows), following the cursor.  aborted (the last view left) ends the loop. */
+/** Every row of a query (summary rows), following the cursor. An aborted `signal` ends the loop with the abort reason. */
 async function listAll(api: Api, query: NonNullable<ListQuery>, signal?: AbortSignal): Promise<WorkList> {
 	const items: WorkRow[] = [];
 	let cursor: string | undefined;
 	for (let n = 0; n < MAX_PAGES; n++) {
-		if (signal?.aborted) return { items, truncated: false };
+		// An aborted run (the last view left, or the query was cancelled) is not a short list: throw the reason so nothing partial is cached.
+		signal?.throwIfAborted();
 		// TODO(PR1 work-wolfpack-SjKS2J2): server-side paging. This loop already speaks the final `{items, next}` cursor page; until PR1 merges the hub may answer the whole set in one page (next null), which this handles too.
-		const page = await api.work.list({ query: { ...query, fields: "summary", limit: PAGE, ...(cursor ? { cursor } : {}) } });
+		const page = await api.work.list({ query: { ...query, fields: "summary", limit: PAGE, ...(cursor ? { cursor } : {}) } }, signal ? { signal } : undefined);
 		items.push(...page.items);
 		if (!page.next) return { items, truncated: false };
 		cursor = page.next;
@@ -67,24 +72,26 @@ export const queries = {
 	}),
 	/**
 	 * Every item of a workspace (summary rows). `retired` also loads graduated and archived ones. The stage and assignee filters stay in the browser on
-	 * purpose: the tree keeps a parent whose child matches, and a server filter would drop it. Kept on the device for offline reading.
+	 * purpose: the tree keeps a parent whose child matches, and a server filter would drop it. The live list is kept on the device for offline reading.
 	 */
 	list: (api: Api, workspace: string, filter: WorkListFilter): QueryDef<WorkList> => ({
 		queryKey: keys.list(workspace, filter),
 		queryFn: ({ signal }) => listAll(api, { workspace, archived: filter.retired ? "1" : "0" }, signal),
-		meta: { persist: true },
+		// Only the live list is kept on the device. The list with graduated and archived items is larger and read rarely.
+		meta: { persist: !filter.retired },
 	}),
 	/** One item with its working document, Record, children and dependencies. Not kept on the device: the document and the Record can be long and private. */
 	item: (api: Api, id: string): QueryDef<WorkDetail> => ({
 		queryKey: keys.item(id),
-		queryFn: async () => {
-			const got = await api.work.get({ path: { id } });
+		queryFn: async ({ signal }) => {
+			const o = { signal };
+			const got = await api.work.get({ path: { id } }, o);
 			const { dependsOn } = itemFields(got.item);
 			const [record, kids, deps] = await Promise.all([
-				api.work.getRecord({ path: { id } }).then((r) => ({ record: r, error: null as string | null }), (e: unknown) =>
+				api.work.getRecord({ path: { id } }, o).then((r) => ({ record: r, error: null as string | null }), (e: unknown) =>
 					(e as { code?: string } | null)?.code === "not_found" ? { record: null, error: null } : { record: null, error: e instanceof Error ? e.message : "The Record could not be read." }),
-				listAll(api, { partOf: id, archived: "1" }).catch(() => ({ items: [] as WorkRow[], truncated: false })),
-				dependsOn.length > 0 ? api.work.list({ query: { ids: dependsOn.join(","), fields: "summary", archived: "1" } }).then((p) => p.items).catch(() => [] as WorkRow[]) : Promise.resolve([] as WorkRow[]),
+				listAll(api, { partOf: id, archived: "1" }, signal).catch((e: unknown) => { if (signal.aborted) throw e; return { items: [] as WorkRow[], truncated: false }; }),
+				dependsOn.length > 0 ? api.work.list({ query: { ids: dependsOn.join(","), fields: "summary", archived: "1" } }, o).then((p) => p.items).catch((e: unknown) => { if (signal.aborted) throw e; return [] as WorkRow[]; }) : Promise.resolve([] as WorkRow[]),
 			]);
 			return { item: got.item, body: got.body ?? null, etag: got.etag ?? null, record: record.record, recordError: record.error, children: kids.items, childrenTruncated: kids.truncated, deps };
 		},
@@ -105,32 +112,37 @@ export const queries = {
 };
 
 /** A write that lost to a newer one, or that the hub refused as a conflict: the screen is out of date. */
-const STALE = new Set(["precondition_failed", "conflict"]);
-const staleKeys = (id: string) => (_v: unknown, e: { code: string }): readonly QueryKey[] => (STALE.has(e.code) ? [keys.item(id)] : []);
+const STALE: readonly string[] = ["precondition_failed", "conflict"];
+const staleKeys = (id: string, e: { code: string }): readonly QueryKey[] => (STALE.includes(e.code) ? [keys.item(id)] : []);
+
+/** What a write to one item changes: the item, and every list (a row or a tree position moved). */
+const itemAndLists = (id: string): readonly QueryKey[] => [keys.item(id), keys.allLists()];
 
 export interface UpdateVars { id: string; /** The etag the page loaded; the hub answers 412 when it moved on. */ etag: string; body: Parameters<Api["work"]["update"]>[0]["body"] }
 
 export const mutations = {
 	update: (api: Api): MutationDef<UpdateVars, unknown> => ({
 		mutationFn: (v) => api.work.update({ path: { id: v.id }, body: v.body }, { ifMatch: v.etag }),
-		invalidate: () => [keys.all],
-		invalidateOnError: (v, e) => staleKeys(v.id)(v, e),
+		// A move changes the "Move to" choices too.
+		invalidate: (v) => [...itemAndLists(v.id), ...("moveTo" in v.body ? [keys.allMoves()] : [])],
+		invalidateOnError: (v, e) => staleKeys(v.id, e),
 	}),
 	/** Start (hold) an item. */
 	hold: (api: Api): MutationDef<{ id: string; etag: string }, unknown> => ({
 		mutationFn: (v) => api.work.hold({ path: { id: v.id } }, { ifMatch: v.etag }),
-		invalidate: () => [keys.all],
-		invalidateOnError: (v, e) => staleKeys(v.id)(v, e),
+		invalidate: (v) => itemAndLists(v.id),
+		invalidateOnError: (v, e) => staleKeys(v.id, e),
 	}),
 	unhold: (api: Api): MutationDef<{ id: string; etag: string }, unknown> => ({
 		mutationFn: (v) => api.work.unhold({ path: { id: v.id } }, { ifMatch: v.etag }),
-		invalidate: () => [keys.all],
-		invalidateOnError: (v, e) => staleKeys(v.id)(v, e),
+		invalidate: (v) => itemAndLists(v.id),
+		invalidateOnError: (v, e) => staleKeys(v.id, e),
 	}),
 	/** Approve or reject a pending request. A 409 reads "Already settled" only when the request is no longer pending; any other conflict keeps the hub's text. */
 	decide: (api: Api): MutationDef<{ rid: string; decision: "approve" | "reject" }, unknown> => ({
 		mutationFn: (v) => settle(api, v.rid, () => (v.decision === "approve" ? api.work.approveRequest({ path: { rid: v.rid } }) : api.work.rejectRequest({ path: { rid: v.rid }, body: {} }))),
-		invalidate: () => [keys.all],
+		// The request itself, and what an approval may have done to any item (archive, reassign, graduate).
+		invalidate: () => [keys.requests(), keys.allItems(), keys.allLists()],
 		invalidateOnError: () => [keys.requests()],
 	}),
 	previewGraduation: (api: Api): MutationDef<{ id: string }, unknown> => ({
@@ -139,7 +151,7 @@ export const mutations = {
 	}),
 	confirmGraduation: (api: Api): MutationDef<{ id: string; token: string }, unknown> => ({
 		mutationFn: (v) => api.work.confirmGraduation({ path: { id: v.id }, body: { token: v.token } }),
-		invalidate: () => [keys.all],
+		invalidate: (v) => [keys.graduation(v.id), ...itemAndLists(v.id), keys.requests()],
 	}),
 };
 
@@ -155,11 +167,28 @@ async function settle(api: Api, rid: string, fn: () => Promise<unknown>): Promis
 	}
 }
 
+/** The ids an event names: `itemId` in its data (v1 envelope) or at the top level. */
+const itemIdOf = (ev: { [k: string]: unknown }): string | undefined => {
+	const data = ev["data"] as { itemId?: unknown } | undefined;
+	const id = data?.itemId ?? ev["itemId"];
+	return typeof id === "string" && id !== "" ? id : undefined;
+};
+
 /**
- * Hub topic to what changes. Any `work.*` or `request.*` event refreshes what Work has on screen; a resync does the same.
- * TODO(PR1 work-wolfpack-SjKS2J2): server-side event filtering. With it the console asks only for the ids it shows, and this rule can name `keys.item(ev.id)` instead of everything.
+ * Hub topic to what changes. A `work.*` or `request.*` event can change the lists, the requests and the item it names (or every open item when it
+ * names none, and on a resync). Not the workspaces, the wolves or the move choices: those change with other events. The 800 ms debounce is what the
+ * old loader used for this topic.
+ * TODO(PR1 work-wolfpack-SjKS2J2): server-side event filtering. With it the console asks only for the ids it shows.
  */
 export const events: ServiceEvents = {
-	"work.items": { keys: () => [keys.all] },
+	debounceMs: 800,
+	topics: {
+		"work.items": {
+			keys: (ev) => {
+				const id = itemIdOf(ev);
+				return [keys.allLists(), keys.requests(), ...(id ? [keys.item(id), keys.graduation(id)] : [keys.allItems()])];
+			},
+		},
+	},
 };
 export const workEvents = events;

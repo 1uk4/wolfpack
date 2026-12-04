@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GraphCanvasRenderer, type CanvasColors } from "./canvas/graph-canvas";
 import { GraphChrome } from "./GraphChrome";
+import { GraphPane } from "./GraphPane";
 import type { SearchRow } from "./GraphSearch";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
-import { filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
+import { describeNode, filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
-import { nodeHref } from "../model/links";
 import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
 import type { KbGraph } from "../model/kb-types";
@@ -53,6 +53,7 @@ export function GraphView(props: GraphViewProps) {
 	const [renderer, setRenderer] = useState<GraphCanvasRenderer | null>(null);
 	const [theme, setTheme] = useState(() => (typeof document === "undefined" ? null : readTheme()));
 	const [query, setQuery] = useState("");
+	const [selected, setSelected] = useState<string | null>(null);
 
 	const graph = useMemo(() => filterWorkLayer(rawGraph, settings.layers), [rawGraph, settings.layers]);
 	const canvas = useMemo(() => toCanvasData(graph, { groupBy: settings.groupBy, groups }), [graph, settings.groupBy, groups]);
@@ -62,13 +63,14 @@ export function GraphView(props: GraphViewProps) {
 		const on = new Set(graph.nodes.map((n) => n.id));
 		return rawGraph.nodes.filter((n) => !on.has(n.id));
 	}, [rawGraph, graph]);
-	// A hit on the map: the camera flies there; one off it opens in its page.
+	// The pane's card: built from the whole graph, so a node the Board switch hides still has one.
+	const card = useMemo(() => (selected ? describeNode(rawGraph, selected) : null), [rawGraph, selected]);
+	// A hit on the map: the camera flies there; either way its card opens.
 	const pick = (row: SearchRow) => {
-		if (row.onGraph && rendererRef.current?.focusOn([row.id], 3, true)) return;
-		const node = rawGraph.nodes.find((n) => n.id === row.id);
-		const href = node ? nodeHref(node) : null;
-		if (href) live.current.onOpen(href);
+		if (row.onGraph) rendererRef.current?.focusOn([row.id], 3, true);
+		setSelected(row.id);
 	};
+	const focusIds = (ids: string[]) => { rendererRef.current?.focusOn(ids, 3, true); };
 	const ready = stored !== null;
 
 	useEffect(() => {
@@ -92,10 +94,7 @@ export function GraphView(props: GraphViewProps) {
 			el,
 			{
 				onSelect: (id) => {
-					const node = live.current.graph.nodes.find((n) => n.id === id);
-					// TODO(F17a work-id-chip): a work node should show F17a's ui/work-id-chip hover card; for now a click opens its page.
-					const href = node ? nodeHref(node) : null;
-					if (href) live.current.onOpen(href);
+					setSelected(id);
 				},
 				onCameraMove: (c) => {
 					last = c;
@@ -146,12 +145,15 @@ export function GraphView(props: GraphViewProps) {
 		renderer?.setPhysicsTuning(settings.physics);
 	}, [renderer, settings]);
 
+	useEffect(() => { renderer?.setSelectedNode(card ? card.id : null); }, [renderer, card]);
+
 	useEffect(() => {
 		renderer?.setHighlight(query.trim() ? matches : null);
 	}, [renderer, matches, query]);
 
 	return (
-		<div className="relative h-full w-full overflow-hidden bg-background">
+		<div className="relative flex h-full w-full overflow-hidden bg-background">
+			<div className="relative h-full min-w-0 flex-1">
 			{isEmpty ? (
 				<div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
 					<p className="text-lg font-medium text-foreground">Nothing to show</p>
@@ -172,6 +174,8 @@ export function GraphView(props: GraphViewProps) {
 				onHome={() => rendererRef.current?.fit()}
 				toolbar={props.toolbar}
 			/>
+			</div>
+			{card && <GraphPane key={card.id} card={card} privateView={settings.privateView} onClose={() => setSelected(null)} onFocus={focusIds} onSelectNode={(id) => { rendererRef.current?.focusOn([id], 3, true); setSelected(id); }} onOpen={(href) => live.current.onOpen(href)} />}
 		</div>
 	);
 }

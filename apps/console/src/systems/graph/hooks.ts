@@ -3,9 +3,21 @@
 import { useCallback } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceQuery, type QueryShape } from "../../shared/query/hooks";
-import { queries, readPresence, type GraphData, type PresenceSnapshot } from "./service";
+import { queries, readPresence, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
 
-export type { GraphData, PresenceSnapshot };
+export type { GraphData, KbEntryView, PresenceSnapshot, WorkRecordView };
+
+/** The work item behind the pane's node (null: nothing to read). */
+export function useWorkRecord(id: string | null): QueryShape<WorkRecordView> {
+	const api = useRuntime().client.api;
+	return useServiceQuery(id === null ? null : queries.record(api, id));
+}
+
+/** The KB entry behind the pane's node (null: nothing to read). */
+export function useKbEntry(id: string | null): QueryShape<KbEntryView> {
+	const api = useRuntime().client.api;
+	return useServiceQuery(id === null ? null : queries.entry(api, id));
+}
 
 /** The map, kept fresh by `graph.changed`. */
 export function useGraph(): QueryShape<GraphData> {

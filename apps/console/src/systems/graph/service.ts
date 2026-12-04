@@ -5,18 +5,26 @@
 import type { QueryKey } from "@tanstack/react-query";
 import type { QueryDef } from "../../shared/query/hooks";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
-import type { Answer, Api } from "../../shared/sdk";
+import type { Answer, Api, WorkRecordView } from "../../shared/sdk";
 import { adaptGraph, type GraphData } from "./api/adapter";
 
 export type { GraphData };
+export type KbEntryView = Answer<Api["kb"]["getEntry"]>;
+export type { WorkRecordView };
 export type PresenceSnapshot = Answer<Api["activity"]["presence"]>;
 
 export const keys = {
 	all: ["graph"] as const,
 	map: (): QueryKey => ["graph", "map"],
+	record: (id: string): QueryKey => ["graph", "record", id],
+	entry: (id: string): QueryKey => ["graph", "entry", id],
 };
 
 export const queries = {
+	/** The work item the side pane shows (its plan, Record, log and children), by full id. */
+	record: (api: Api, id: string): QueryDef<WorkRecordView> => ({ queryKey: keys.record(id), queryFn: ({ signal }) => api.work.getRecord({ path: { id } }, { signal }) }),
+	/** The KB entry the side pane shows. */
+	entry: (api: Api, id: string): QueryDef<KbEntryView> => ({ queryKey: keys.entry(id), queryFn: ({ signal }) => api.kb.getEntry({ path: { id } }, { signal }) }),
 	/** One read of the map: the KB graph (what is drawn) and the pack graph (who is there). The KB graph is required; a failed pack read leaves the map without wolves instead of failing it. */
 	map: (api: Api): QueryDef<GraphData> => ({
 		queryKey: keys.map(),

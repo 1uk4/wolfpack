@@ -14,8 +14,16 @@ import type { PositionsPref } from "../api/prefs";
 const NODE_COLOR_TOKEN = "--primary";
 
 /** Canvas wants hex, the app's tokens are CSS colours: resolve through a 1px canvas. */
+const hexCache = new Map<string, string>();
 function tokenHex(cssVar: string): string {
 	const value = getComputedStyle(document.documentElement).getPropertyValue(cssVar).trim();
+	const hit = hexCache.get(cssVar);
+	if (hit !== undefined && hit.startsWith(value + "|")) return hit.slice(value.length + 1); // cached per resolved value: a theme change reads a new value
+	const hex = resolveHex(value);
+	hexCache.set(cssVar, `${value}|${hex}`);
+	return hex;
+}
+function resolveHex(value: string): string {
 	if (!value) return "#888888";
 	const canvas = document.createElement("canvas");
 	canvas.width = 1;
@@ -56,9 +64,11 @@ export function GraphView({ graph: rawGraph, settings, changeSettings, groups, s
 	const isEmpty = graph.nodes.length === 0;
 	const ready = stored !== null;
 	const knownRef = useRef<Map<string, Position>>(new Map());
+	const cameraRef = useRef<Camera | null>(null);
 	const [seeded, setSeeded] = useState(false);
 	useEffect(() => {
 		if (!stored || seeded) return;
+		cameraRef.current = stored.camera; // `stored` is usually still null on the first render: the camera is taken when it arrives, before the renderer is built
 		for (const [id, p] of Object.entries(stored.positions)) knownRef.current.set(id, p);
 		setSeeded(true);
 	}, [stored, seeded]);
@@ -66,7 +76,6 @@ export function GraphView({ graph: rawGraph, settings, changeSettings, groups, s
 	// Callbacks are read through refs so the renderer, built once, never holds a stale closure.
 	const cb = useRef({ commitPositions, commitCamera, onOpen, onRenderer });
 	cb.current = { commitPositions, commitCamera, onOpen, onRenderer };
-	const cameraRef = useRef<Camera | null>(stored?.camera ?? null);
 
 	useEffect(() => {
 		if (isEmpty || !seeded) return;

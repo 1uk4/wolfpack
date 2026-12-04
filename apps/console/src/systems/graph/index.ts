@@ -7,6 +7,7 @@ export default defineSystem({
 	label: "Graph",
 	required: false,
 	routes: [{ id: "graph", path: "/graph", title: "Graph", view: GraphPage }],
+	// TODO(F17a settings slot): register as settings: [{ id: "render", title: "Graph", view }] once the manifest has the slot. The view is a standalone component (render settings: dependency arrows, physics, live tuning; step 3 builds it).
 	links: {
 		index: () => hashRoute("/graph"),
 	},

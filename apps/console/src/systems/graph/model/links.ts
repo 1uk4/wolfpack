@@ -7,6 +7,7 @@ import type { KbGraphNode } from "./kb-types";
  * The paths are the work and knowledge systems' own routes (their `links` helpers); a graph system may not import those systems, so the
  * two paths are pinned against their manifests in tests/systems/graph/links.test.ts.
  */
+// TODO(F17a links): use the work and knowledge systems' links helpers once they can be imported from here; until then the hash routes are built by hand.
 export function nodeHref(node: Pick<KbGraphNode, "id" | "domain">): string | null {
 	const full = workFullId(node);
 	if (full) return hashRoute("/work", { id: full });

@@ -57,6 +57,31 @@ describe("graph prefs", () => {
 		assert.deepEqual(f.data.get("console.graph-positions"), { positions: { "ent:old": { x: 1, y: 2 }, "ent:new": { x: 10, y: -6 } }, camera: { k: 2, x: 3, y: 4 } });
 	});
 
+	it("a slow load racing a commit shares its read, so the late answer cannot overwrite what the commit wrote", async () => {
+		const key = "console.graph-positions";
+		const data = new Map<string, unknown>([[key, { positions: { "ent:old": { x: 1, y: 2 } }, camera: null }]]);
+		let reads = 0;
+		let release: () => void = () => {};
+		const slow = new Promise<void>((r) => { release = r; });
+		const prefs: PrefsLike = {
+			async read<T>(k: string) {
+				const snapshot = data.get(k);
+				if (reads++ === 0) await slow; // only the first read is slow, and it answers with what the hub held when it started
+				return { value: (snapshot ?? null) as T | null };
+			},
+			async write(k, v) { data.set(k, v); },
+		};
+		const g = createGraphPrefs(prefs);
+		const loading = g.loadPositions();
+		const first = g.commitPositions({ "ent:a": { x: 0, y: 0 } });
+		await new Promise((r) => setTimeout(r, 10)); // a second read, if one were started, answers now
+		release();
+		await loading;
+		assert.equal(await first, true);
+		assert.equal(await g.commitPositions({ "ent:b": { x: 5, y: 5 } }), true);
+		assert.deepEqual(Object.keys((data.get(key) as { positions: object }).positions).sort(), ["ent:a", "ent:b", "ent:old"]);
+	});
+
 	it("a failed read writes nothing, so an empty map never replaces the stored one; the next commit reads again and merges", async () => {
 		const f = fakePrefs({ "console.graph-positions": { positions: { "ent:old": { x: 1, y: 2 } }, camera: null } });
 		f.failNextReads(1);

@@ -26,5 +26,4 @@ describe("thread reports join the live overlay", () => {
 			assert.equal(t.bound, undefined);
 		}
 	});
-
 });

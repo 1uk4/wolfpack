@@ -29,6 +29,8 @@ export interface GraphData {
 	threads: PackThread[];
 }
 
+// A full work id is work-<domain>-<id>. The domain part matches [a-z0-9]+, so a hyphenated domain (work-my-domain-abc) would split wrongly:
+// the domains in use today have no hyphen. TODO: take the domain list from the KB graph when one does.
 const FULL_WORK = /^work-[a-z0-9]+-(.+)$/i;
 
 /** The id of the map node a pack-graph node id stands for, or null when the map has no such node. `has` answers for the KB graph's node ids. */

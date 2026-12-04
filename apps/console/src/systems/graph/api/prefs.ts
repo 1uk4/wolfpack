@@ -1,4 +1,6 @@
 // The graph's three prefs keys, read and written through client.prefs (decision 0093). Replaces the old /api stores.
+// Groups are replaced whole on purpose: sanitizeGroups is the schema (ids, names, colours, one group per domain), and a merge by key could
+// bring back a group another tab just deleted. Render settings and positions merge (unknown keys and other ids survive).
 // Rules: a write merges onto the stored value and never replaces it; a write waits until the key has been read once; a key that could
 // not be read is never written (an empty map must not overwrite what the hub still holds).
 import { PREF_KEYS } from "../../../shared/prefs/keys";
@@ -26,10 +28,15 @@ export function createPrefCell(prefs: PrefsLike, key: string): PrefCell {
 	let loaded = false;
 	let stored: unknown = null;
 	let queue: Promise<unknown> = Promise.resolve();
-	const ensure = async (): Promise<void> => {
-		if (loaded) return;
-		stored = (await prefs.read(key)).value;
-		loaded = true;
+	// One read in flight at a time, shared by every caller; a rejected read is dropped so the next call tries again.
+	let reading: Promise<void> | null = null;
+	const ensure = (): Promise<void> => {
+		if (loaded) return Promise.resolve();
+		reading ??= prefs.read(key).then(
+			(r) => { stored = r.value; loaded = true; reading = null; },
+			(e: unknown) => { reading = null; throw e; },
+		);
+		return reading;
 	};
 	return {
 		async load() { await ensure(); return stored; },

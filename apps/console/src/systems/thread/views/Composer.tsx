@@ -1,31 +1,38 @@
 "use client";
 // The thread composer: an auto-growing field, Send when idle, Steer and Stop while a turn runs, a per-thread draft.
 // R5 scope. Attachments (R6) and dictation (R7) have named slots in the row; cards (R4) answer elsewhere.
-import { ArrowUpIcon, Loader2Icon, SquareIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowUpIcon, Loader2Icon, PaperclipIcon, SquareIcon } from "lucide-react";
+import type { Attachment } from "@wolfpack/protocol";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { MutableRefObject, ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { mergeRestore, keyAction } from "../model/composer-rules";
+import { createAttachments, PICKER_ACCEPT } from "../model/attachments";
 import type { Drafts } from "../model/drafts";
 import type { SessionStatus, ThreadSession } from "../model/session";
+import { AttachmentChips } from "./AttachmentChips";
 
 export { enterAction } from "../model/composer-rules";
 
 export interface ComposerProps {
 	session: Pick<ThreadSession, "send" | "steer" | "abort">;
+	/** Uploads one image to the wolf. Absent: attaching is off. */
+	upload?: (file: File) => Promise<Attachment>;
+	/** The composer fills this with its file intake: the page hands it the files dropped on the thread. */
+	filesRef?: MutableRefObject<((files: File[]) => void) | null>;
 	status: SessionStatus;
 	/** The thread id: one draft per thread. */
 	draftKey: string;
 	drafts: Drafts;
 	/** The composer fills this with its restore: the page hands it to the session's `onSendFailed`. */
-	restoreRef: MutableRefObject<((text: string) => void) | null>;
+	restoreRef: MutableRefObject<((text: string, attachments?: readonly Attachment[]) => void) | null>;
 	/** Per-thread controls (model tier, Auto-ship) beside the send button. */
 	controls?: ReactNode;
 }
 
 const isTouch = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
-export function Composer({ session, status, draftKey, drafts, restoreRef, controls }: ComposerProps): ReactNode {
+export function Composer({ session, upload, filesRef, status, draftKey, drafts, restoreRef, controls }: ComposerProps): ReactNode {
 	const [value, setValue] = useState("");
 	const valueRef = useRef("");
 	const fieldRef = useRef<HTMLTextAreaElement | null>(null);
@@ -34,7 +41,14 @@ export function Composer({ session, status, draftKey, drafts, restoreRef, contro
 	const [sendingUi, setSendingUi] = useState(false);
 	const busy = status === "streaming" || status === "submitted";
 	const text = value.trim();
-	const canSend = text !== "";
+	const chips = useMemo(() => createAttachments((f) => (upload ? upload(f) : Promise.reject(new Error("Attaching is not available.")))), [upload]);
+	// Another thread: the pending images belong to the one they were added in.
+	useEffect(() => () => chips.clear(), [chips, draftKey]);
+	const items = useSyncExternalStore(chips.subscribe, chips.items, chips.items);
+	const picker = useRef<HTMLInputElement | null>(null);
+	// Something to send: text or images. A chip still uploading or failed holds the send (see `held`).
+	const canSend = text !== "" || items.length > 0;
+	const held = canSend && chips.take() === null;
 
 	const put = useCallback((next: string) => {
 		valueRef.current = next;
@@ -61,9 +75,18 @@ export function Composer({ session, status, draftKey, drafts, restoreRef, contro
 
 	// A refused send: its text returns first, then whatever was typed since.
 	useEffect(() => {
-		restoreRef.current = (failed) => put(mergeRestore(failed, valueRef.current));
+		restoreRef.current = (failed, attachments) => {
+			put(mergeRestore(failed, valueRef.current));
+			if (attachments?.length) chips.restore(attachments);
+		};
 		return () => { restoreRef.current = null; };
-	}, [restoreRef, put]);
+	}, [restoreRef, put, chips]);
+
+	useEffect(() => {
+		if (!filesRef || !upload) return;
+		filesRef.current = (files) => chips.add(files);
+		return () => { filesRef.current = null; };
+	}, [filesRef, upload, chips]);
 
 	// Autofocus on open, except on touch devices (it would raise the keyboard).
 	useEffect(() => {
@@ -74,13 +97,15 @@ export function Composer({ session, status, draftKey, drafts, restoreRef, contro
 		if (action === "stop") return void (await session.abort());
 		if (action !== "send" || sending.current) return;
 		const out = valueRef.current.trim();
-		if (out === "") return;
+		const refs = chips.take();
+		if (refs === null || (out === "" && refs.length === 0)) return;
 		sending.current = true;
 		setSendingUi(true);
 		put("");
+		chips.clear();
 		try {
-			if (busy) await session.steer(out);
-			else await session.send({ text: out });
+			if (busy) await session.steer(out, refs.length ? refs : undefined);
+			else await session.send({ text: out, ...(refs.length ? { attachments: refs } : {}) });
 		} finally {
 			sending.current = false;
 			setSendingUi(false);
@@ -94,7 +119,7 @@ export function Composer({ session, status, draftKey, drafts, restoreRef, contro
 			className="flex flex-col gap-1.5 border-t bg-background p-2"
 			onSubmit={(e) => e.preventDefault()}
 		>
-			{/* TODO R6: attachment chips */}
+			<AttachmentChips items={items} onRemove={chips.remove} />
 			<textarea
 				ref={fieldRef}
 				data-testid="composer-field"
@@ -108,6 +133,13 @@ export function Composer({ session, status, draftKey, drafts, restoreRef, contro
 					const t = e.currentTarget;
 					t.setSelectionRange(t.value.length, t.value.length);
 				}}
+				onPaste={(e) => {
+					if (!upload) return;
+					const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+					if (files.length === 0) return;
+					e.preventDefault();
+					chips.add(files);
+				}}
 				onKeyDown={(e) => {
 					const a = keyAction({ key: e.key, shift: e.shiftKey, mod: e.metaKey || e.ctrlKey, busy, canSend, touch: isTouch(), composing: e.nativeEvent.isComposing === true });
 					if (a === "newline") return;
@@ -117,7 +149,27 @@ export function Composer({ session, status, draftKey, drafts, restoreRef, contro
 			/>
 			<div className="flex items-center gap-1.5">
 				{controls}
-				{/* TODO R6: attach button. TODO R7: mic button. */}
+				{upload && (
+					<>
+						<input
+							ref={picker}
+							type="file"
+							multiple
+							accept={PICKER_ACCEPT}
+							data-testid="attachment-picker"
+							className="hidden"
+							tabIndex={-1}
+							onChange={(e) => {
+								chips.add(Array.from(e.target.files ?? []));
+								e.target.value = "";
+							}}
+						/>
+						<button type="button" aria-label="Attach images" data-testid="attach-button" onClick={() => picker.current?.click()} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:size-10">
+							<PaperclipIcon className="size-5" />
+						</button>
+					</>
+				)}
+				{/* TODO R7: mic button. */}
 				<span className="flex-1" />
 				{busy && canSend && <span className="text-xs text-muted-foreground">Steer</span>}
 				<button
@@ -127,7 +179,7 @@ export function Composer({ session, status, draftKey, drafts, restoreRef, contro
 					data-mode={busy && !canSend ? "stop" : busy ? "steer" : "send"}
 					aria-label={busy && !canSend ? "Stop" : busy ? "Steer" : "Send"}
 					aria-busy={sendingUi || undefined}
-					disabled={sendingUi || (!busy && !canSend)}
+					disabled={sendingUi || held || (!busy && !canSend)}
 					className={cn(
 						"flex size-11 shrink-0 items-center justify-center rounded-md transition-colors md:size-10",
 						busy && !canSend ? "bg-secondary text-foreground hover:bg-accent" : "bg-(color:--thread-accent) text-(color:--thread-accent-foreground) hover:opacity-90 disabled:opacity-40",

@@ -7,7 +7,7 @@ import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
 import { createThreadSettings, type SettingsValues } from "../model/thread-settings";
-import type { PendingCard } from "@wolfpack/protocol";
+import type { Attachment, PendingCard } from "@wolfpack/protocol";
 import { ErrorState } from "../../../shared/ui/states";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { CardBanner } from "./CardBanner";
@@ -19,6 +19,42 @@ import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
 import { Transcript, type ToolRenderItem } from "./Transcript";
+
+const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
+/**
+ * Image files dropped anywhere on the page go to the composer. While the page is open, a file drag is always taken (dragover
+ * cancelled), so a miss never makes the browser navigate to the file. Returns whether a file is being dragged over the page.
+ */
+function usePageDrop(onFiles: (files: File[]) => void): boolean {
+	const [over, setOver] = useState(false);
+	const sink = useRef(onFiles);
+	sink.current = onFiles;
+	useEffect(() => {
+		let depth = 0;
+		const enter = (e: DragEvent) => { if (hasFiles(e) && depth++ === 0) setOver(true); };
+		const leave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setOver(false); } };
+		const overFn = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
+		const drop = (e: DragEvent) => {
+			if (!hasFiles(e)) return;
+			e.preventDefault();
+			depth = 0;
+			setOver(false);
+			sink.current(Array.from(e.dataTransfer?.files ?? []));
+		};
+		document.addEventListener("dragenter", enter);
+		document.addEventListener("dragleave", leave);
+		document.addEventListener("dragover", overFn);
+		document.addEventListener("drop", drop);
+		return () => {
+			document.removeEventListener("dragenter", enter);
+			document.removeEventListener("dragleave", leave);
+			document.removeEventListener("dragover", overFn);
+			document.removeEventListener("drop", drop);
+		};
+	}, []);
+	return over;
+}
 
 const isNotFound = (e: unknown): boolean => {
 	const x = e as { status?: unknown; code?: unknown } | null;
@@ -84,8 +120,11 @@ function CardDock({ cards, onAnswer, onSkip }: { cards: readonly PendingCard[]; 
 }
 
 export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps }): ReactNode {
-	const restoreRef = useRef<((text: string) => void) | null>(null);
-	const { session, snapshot, retry } = useThreadSession(api, id, (text) => restoreRef.current?.(text));
+	const restoreRef = useRef<((text: string, attachments?: readonly Attachment[]) => void) | null>(null);
+	const filesRef = useRef<((files: File[]) => void) | null>(null);
+	const { session, snapshot, retry } = useThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
+	const dragging = usePageDrop((files) => filesRef.current?.(files));
+	const upload = useMemo(() => (api.uploadAttachment ? (f: File) => api.uploadAttachment!(f) : undefined), [api]);
 	const drafts = useMemo(() => (composer ? createDrafts(composer.draftPort) : null), [composer]);
 	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
 	const settings = useMemo(
@@ -156,14 +195,14 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 	}
 
 	return (
-		<section ref={rootRef} data-testid="thread-page" style={style} className="flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))]">
+		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
 			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} />
 			{body}
 			<div data-testid="thread-dock" className="shrink-0">
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<div className="mx-auto w-full max-w-3xl">
 					{loaded && drafts && settings && (
-						<Composer session={session} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} />
+						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} />
 					)}
 				</div>
 			</div>

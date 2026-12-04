@@ -7,7 +7,9 @@ import { Conversation, ConversationContent, ConversationEmptyState, Conversation
 import { Message, MessageContent, MessageResponse } from "../../../shared/ui/message";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "../../../shared/ui/reasoning";
 import { renderItems, type RenderItem } from "../model/tool-rows";
-import { THREAD_COMPACTION_PART, type ViewMessage } from "../model/view-types";
+import type { Attachment } from "@wolfpack/protocol";
+import { ATTACHMENTS_PART, THREAD_COMPACTION_PART, type ViewMessage } from "../model/view-types";
+import { SentAttachments } from "./AttachmentChips";
 import { CompactionDivider } from "./CompactionDivider";
 import { useEarlierScroll } from "./EarlierScroll";
 
@@ -33,6 +35,11 @@ function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick
 	useEarlierScroll(el, { hasMore, loading: loadingEarlier, earlierCount, load: loadEarlier });
 	return null;
 }
+
+const sentAttachments = (m: ViewMessage): Attachment[] | null => {
+	const data = m.parts.find((p) => p.type === ATTACHMENTS_PART)?.data;
+	return Array.isArray(data) && data.length > 0 ? (data as Attachment[]) : null;
+};
 
 function MessageBody({ message, renderTool }: { message: ViewMessage; renderTool: TranscriptProps["renderTool"] }): ReactNode {
 	return renderItems(message.parts, message.id.startsWith("live-")).map((item) => {
@@ -79,6 +86,7 @@ export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, lo
 						<Message key={m.id} from={m.role}>
 							<MessageContent>
 								<MessageBody message={m} renderTool={renderTool} />
+								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} />}
 							</MessageContent>
 						</Message>
 					);

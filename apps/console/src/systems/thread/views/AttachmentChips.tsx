@@ -1,0 +1,65 @@
+"use client";
+import { ImageIcon, Loader2Icon, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { cn } from "../../../shared/ui/cn";
+import type { Attachment } from "@wolfpack/protocol";
+import { localBlob, type Chip } from "../model/attachments";
+import { useBlobUrl } from "./useBlobUrl";
+
+function Thumb({ blob, name }: { blob: Blob | undefined; name: string }): ReactNode {
+	const url = useBlobUrl(blob);
+	if (!url) return <ImageIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />;
+	// eslint-disable-next-line @next/next/no-img-element -- a local blob: URL, nothing to optimise
+	return <img src={url} alt={name} className="size-9 shrink-0 rounded object-cover" />;
+}
+
+/** The pending images above the composer row: thumbnail, state, and a 44px remove button. */
+export function AttachmentChips({ items, onRemove }: { items: readonly Chip[]; onRemove: (key: string) => void }): ReactNode {
+	if (items.length === 0) return null;
+	return (
+		<div data-testid="attachment-chips" className="flex flex-wrap gap-1.5">
+			{items.map((c) => (
+				<span
+					key={c.key}
+					data-testid="attachment-chip"
+					data-status={c.status}
+					className={cn(
+						"flex items-center gap-1.5 rounded-md border bg-secondary pl-1.5 text-xs",
+						c.status === "error" ? "max-w-96 border-destructive/50 text-destructive" : "max-w-56",
+						c.status === "uploading" && "opacity-60",
+					)}
+				>
+					{c.status === "uploading" ? <Loader2Icon className="size-5 shrink-0 animate-spin" aria-hidden /> : <Thumb blob={c.blob} name={c.name} />}
+					<span className={c.status === "error" ? "break-words py-1" : "truncate"}>{c.status === "error" ? `${c.name}: ${c.error ?? "Upload failed."}` : c.name}</span>
+					<button type="button" aria-label={`Remove ${c.name}`} onClick={() => onRemove(c.key)} className="flex size-11 shrink-0 items-center justify-center hover:text-foreground">
+						<XIcon className="size-4" />
+					</button>
+				</span>
+			))}
+		</div>
+	);
+}
+
+/** The thumbnails of a sent message. Bytes come from this page's own uploads; older ones show the file name. */
+export function SentAttachments({ items }: { items: readonly Attachment[] }): ReactNode {
+	return (
+		<div data-testid="message-attachments" className="flex flex-wrap gap-1.5">
+			{items.map((a) => <SentThumb key={a.id} attachment={a} />)}
+		</div>
+	);
+}
+
+function SentThumb({ attachment }: { attachment: Attachment }): ReactNode {
+	const blob = localBlob(attachment.id);
+	const url = useBlobUrl(blob);
+	if (!url) {
+		return (
+			<span data-testid="message-attachment" data-kind="chip" className="flex items-center gap-1.5 rounded-md border bg-secondary px-2 py-1 text-xs">
+				<ImageIcon className="size-4 shrink-0" aria-hidden />
+				<span className="max-w-48 truncate">{attachment.name}</span>
+			</span>
+		);
+	}
+	// eslint-disable-next-line @next/next/no-img-element -- a local blob: URL
+	return <img data-testid="message-attachment" data-kind="thumb" src={url} alt={attachment.name} className="max-h-40 max-w-48 rounded-md border object-cover" />;
+}

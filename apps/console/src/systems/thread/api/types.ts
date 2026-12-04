@@ -1,4 +1,4 @@
-import type { AnyThreadSummary, AttachmentRef, CardAnswers, SubmitAck, ThreadDetail, ThreadEvent, WhenBusy } from "@wolfpack/protocol";
+import type { AnyThreadSummary, Attachment, AttachmentRef, CardAnswers, SubmitAck, ThreadDetail, ThreadEvent, WhenBusy } from "@wolfpack/protocol";
 
 /** What a watch yields besides ThreadEvents: the server lost the cursor, so the reader refetches the thread. */
 export interface ResyncSignal {
@@ -42,6 +42,8 @@ export interface ThreadApi {
 	skipCard(id: string, callId: string): Promise<CardAck>;
 	watchThread(id: string, opts?: WatchOptions): AsyncIterable<ThreadEvent | ResyncSignal>;
 	getThreadFocus(id: string): Promise<ThreadFocus>;
+	/** Uploads one image to the wolf; the ref goes into `submit`. Absent on a source that cannot upload. */
+	uploadAttachment?(file: File): Promise<Attachment>;
 }
 
 export type ThreadSource = "sdk" | "api";

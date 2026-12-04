@@ -60,6 +60,24 @@ export function GraduationPanel({ id, item, onDone }: { id: string; item: { kind
 	);
 }
 
+const lines = (s: string): number => s.split("\n").filter((l) => l.trim() !== "").length;
+
+/** The Record graduation will carry (after the duplicate-removal tidy), so the owner sees it before Confirm. Nothing is written until then. */
+function TidiedRecord({ record }: { record: { before: string; after: string; status: "tidied" | "unchanged" | "skipped" | "already"; reason?: string } | undefined }): ReactNode {
+	if (!record) return null;
+	const tidied = record.status === "tidied";
+	const removed = lines(record.before) - lines(record.after);
+	return (
+		<section aria-label="Tidied Record" className="flex flex-col gap-1">
+			<h3 className="text-xs font-medium">{`Record to carry (${tidied ? "tidied" : "as written"})`}</h3>
+			{tidied && removed > 0 ? <p className="text-xs text-neutral-500">Tidy removed {removed} {removed === 1 ? "line" : "lines"}.</p> : null}
+			{record.status === "skipped" ? <p className="text-xs text-amber-700 dark:text-amber-400">Tidy skipped{record.reason ? `: ${record.reason}` : ""}.</p> : null}
+			{/* TODO(F17b markdown): render with the shared markdown renderer. */}
+			<pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md border border-neutral-500/20 p-2 font-sans text-xs">{record.after}</pre>
+		</section>
+	);
+}
+
 function State({ g, hint, preview, confirm, disabled }: { g: GraduationView; hint: string; preview: (label: string) => ReactNode; confirm: (token: string) => void; disabled: boolean }): ReactNode {
 	if (g.state === "none") {
 		return <div className="flex flex-col items-start gap-2">{hint ? <p className="text-sm text-neutral-500">{hint}</p> : <p className="text-sm text-neutral-500">Preview what graduating this item puts in the KB.</p>}{preview("Preview graduation")}</div>;
@@ -89,8 +107,9 @@ function State({ g, hint, preview, confirm, disabled }: { g: GraduationView; hin
 					</li>
 				))}
 			</ul>
+			<TidiedRecord record={p.record} />
 			{p.archive.length > 0 ? <p className="text-xs text-neutral-500">Archives {p.archive.length} {p.archive.length === 1 ? "item" : "items"}.</p> : null}
-			{p.cost ? <p className="text-xs text-neutral-500">Model cost ${p.cost.totalUsd.toFixed(2)} of ${p.cost.capUsd.toFixed(2)}.</p> : null}
+			{p.cost ? <p className="text-xs text-neutral-500">Tidy cost ${p.cost.tidyUsd.toFixed(2)}; model cost so far ${p.cost.totalUsd.toFixed(2)} of ${p.cost.capUsd.toFixed(2)}.</p> : null}
 			{p.warnings.map((w) => <p key={w} className="text-xs text-amber-700 dark:text-amber-400">{w}</p>)}
 			{p.blocked ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">Cannot be sent: {p.blocked}</p> : null}
 			<div className="flex flex-wrap gap-2">

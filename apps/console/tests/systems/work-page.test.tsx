@@ -23,7 +23,7 @@ const pending = (id: string, extra: Record<string, unknown> = {}) => ({ id, work
 /** A fake `/v1` client. Tests change `state` to simulate the hub changing, and read `calls` for what the console sent. */
 function fakeApi() {
 	const calls = { update: [] as unknown[], opts: [] as unknown[], holds: [] as unknown[], getCount: 0, approve: [] as string[], reject: [] as unknown[], preview: [] as unknown[], confirm: [] as unknown[], listed: 0 };
-	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, paged: false, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
+	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, previewExtra: {} as Record<string, unknown>, paged: false, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
 	const api = {
 		workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
 		wolves: { list: async () => ({ items: [{ id: "wolf1", name: "wolf1", status: "online" }, { id: "wolf2", name: "wolf2", status: "online" }], next: null }) },
@@ -49,7 +49,7 @@ function fakeApi() {
 			approveRequest: async (a: { path: { rid: string } }) => { calls.approve.push(a.path.rid); if (state.approveError) throw state.approveError; return { request: pending(a.path.rid, { status: "approved" }) }; },
 			rejectRequest: async (a: unknown) => { calls.reject.push(a); return { request: pending("r1", { status: "rejected" }) }; },
 			graduationStatus: async () => state.graduation,
-			previewGraduation: async (a: unknown) => { calls.preview.push(a); state.graduation = { state: "preview_ready", preview: { itemId: ID, kind: "feature", title: "Ship the console", domain: "alpha", contributions: [{ id: "c1", title: "Console on the SDK", summary: "What changed", body: "", initiative: false }], foldedObservations: 0, warnings: [], archive: [{ id: ID, title: "Ship the console" }], token: "tok-1", createdAt: "2026-12-03T10:00:00.000Z", readiness: { ready: true } } }; return { jobId: "j1" }; },
+			previewGraduation: async (a: unknown) => { calls.preview.push(a); state.graduation = { state: "preview_ready", preview: { itemId: ID, kind: "feature", title: "Ship the console", domain: "alpha", contributions: [{ id: "c1", title: "Console on the SDK", summary: "What changed", body: "", initiative: false }], foldedObservations: 0, warnings: [], archive: [{ id: ID, title: "Ship the console" }], token: "tok-1", createdAt: "2026-12-03T10:00:00.000Z", readiness: { ready: true }, ...state.previewExtra } }; return { jobId: "j1" }; },
 			confirmGraduation: async (a: unknown) => { calls.confirm.push(a); state.graduation = { state: "graduated", jobId: "j1", result: { graduated: true, entries: ["c1"], archived: [ID], lateFolded: 0, unbound: 0, closedThreads: [] } }; return state.graduation; },
 		},
 	};
@@ -169,6 +169,31 @@ describe("Work detail on a fake SDK client", () => {
 		await click(m.host, /confirm graduation/i);
 		assert.deepEqual(f.calls.confirm, [{ path: { id: ID }, body: { token: "tok-1" } }]);
 		assert.match(text(m.host), /Graduated: 1 KB entry/);
+	});
+
+	it("the preview shows the tidied Record that graduation will carry and what the tidy cost, before Confirm", async () => {
+		const f = fakeApi();
+		f.state.stage = "shipped";
+		f.state.previewExtra = { record: { before: "- a\n- a\n- b", after: "- a\n- b", status: "tidied" }, cost: { tidyUsd: 0.01, totalUsd: 0.03, capUsd: 1 } };
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await click(m.host, /preview graduation/i);
+		const t = text(m.host);
+		assert.match(t, /Record to carry \(tidied\)/);
+		assert.match(t, /Tidy removed 1 line/);
+		assert.match(m.host.querySelector('[aria-label="Tidied Record"]')!.textContent ?? "", /- a- b|- a\n- b/);
+		assert.match(t, /Tidy cost \$0\.01/);
+		assert.match(t, /\$0\.03 of \$1\.00/);
+		assert.ok(button(m.host, /confirm graduation/i));
+	});
+
+	it("a Record the tidy skipped says why and carries the original", async () => {
+		const f = fakeApi();
+		f.state.stage = "shipped";
+		f.state.previewExtra = { record: { before: "- a", after: "- a", status: "skipped", reason: "over the cap" } };
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await click(m.host, /preview graduation/i);
+		assert.match(text(m.host), /Tidy skipped: over the cap/);
+		assert.match(text(m.host), /Record to carry \(as written\)/);
 	});
 
 	it("a running graduation is checked again, one call at a time, until it finishes", async () => {

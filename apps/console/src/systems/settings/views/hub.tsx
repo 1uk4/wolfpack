@@ -1,9 +1,9 @@
 "use client";
 // Settings > Hub: the hub's version, minimum client and which secrets are set (never a value). Read-only: the hub has no settings write yet.
 import type { ReactNode } from "react";
-import { useRuntime } from "../../../shared/app/app";
-import { useLoad } from "../../../shared/app/use-load";
+import { loadOf } from "../../../shared/query/hooks";
 import { StateBlock } from "../../../shared/ui/page";
+import { useHubSettings } from "../hooks";
 import { SectionTitle, SettingsRow } from "./controls";
 
 /** Flattens the hub's config into `path -> set / not set` for secrets (`{ set }` leaves) and the plain value for the rest. */
@@ -20,14 +20,9 @@ function configRows(config: Record<string, unknown>, prefix = ""): { path: strin
 }
 
 export function HubSection(): ReactNode {
-	const rt = useRuntime();
-	const { load, reload } = useLoad("settings.hub", async () => {
-		try { return { settings: await rt.client.api.settings.get() }; } catch (e) {
-			if ((e as { code?: string } | null)?.code === "forbidden") return { settings: null };
-			throw e;
-		}
-	});
-	if (load.status === "error") return <StateBlock kind="error" text={load.message} onRetry={() => void reload()} />;
+	const q = useHubSettings();
+	const load = loadOf(q);
+	if (load.status === "error") return <StateBlock kind="error" text={load.message} onRetry={() => void q.refresh()} />;
 	if (load.status !== "ready") return <StateBlock kind="loading" text="Loading hub settings…" />;
 	const s = load.data.settings;
 	if (!s) return <StateBlock kind="empty" text="Only the owner can see hub settings." />;

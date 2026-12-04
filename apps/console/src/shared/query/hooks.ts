@@ -122,3 +122,10 @@ export function useNoticed<V, R>(m: MutationShape<V, R>, explain: (e: V1ClientEr
 	}, [inner, explain]);
 	return { busy: m.busy, notice, run };
 }
+
+/** For a row that tracks its own save state (`useRowSaves`): the data of a run, or the failure thrown so the row shows it. */
+export async function unwrap<R>(result: Promise<RunResult<R>>): Promise<R> {
+	const r = await result;
+	if (!r.ok) throw r.error;
+	return r.data;
+}

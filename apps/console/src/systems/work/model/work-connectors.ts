@@ -9,8 +9,6 @@
  */
 
 import { DEP_COLORS, ROUTE_DONE_COLOR } from "./dep-palette";
-/** The selected route, when a split view lights lanes (the table passes none today). */
-interface WorkRouteView { selected: string; steps: Record<string, number> }
 import { isCompleteStage } from "./index";
 import type { TableRow } from "./work-table";
 
@@ -131,19 +129,17 @@ export function groupConnectors(group: TableRow, isOpen: (row: TableRow) => bool
 
 export const laneKey = (e: Pick<ConnectorEdge, "from" | "to">): string => `${e.from}>${e.to}`;
 
-export type LaneState = "lit" | "done" | "plain";
+export type LaneState = "done" | "plain";
 
 /**
- * How one lane draws: muted when its dependent is done, lit when it touches the selected row or both of its ends are
- * on the selected route (split view), otherwise the faint dependency colour.
+ * How one lane draws: muted when its dependent is done, otherwise the faint dependency colour.
  */
-export function laneState(e: Pick<ConnectorEdge, "from" | "to" | "done">, view: WorkRouteView | null): LaneState {
+export function laneState(e: Pick<ConnectorEdge, "from" | "to" | "done">): LaneState {
 	if (e.done) return "done";
-	if (view && (e.from === view.selected || e.to === view.selected || (e.from in view.steps && e.to in view.steps))) return "lit";
 	return "plain";
 }
 
-export const LANE_COLOR: Record<LaneState, string> = { lit: DEP_COLORS.route, done: ROUTE_DONE_COLOR, plain: DEP_COLORS.faintDep };
+export const LANE_COLOR: Record<LaneState, string> = { done: ROUTE_DONE_COLOR, plain: DEP_COLORS.faintDep };
 
 /** SVG geometry of one edge: the trunk segment, the elbow into the arrow, the arrowhead. */
 export function lanePath(e: ConnectorEdge, lanes: number, tops?: readonly number[]): { d: string; head: string } {

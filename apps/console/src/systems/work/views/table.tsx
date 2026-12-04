@@ -136,9 +136,9 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 function GroupView({ group, ctx }: { group: TableRow; ctx: RowCtx }): ReactNode {
 	const gc = groupConnectors(group, (r) => isOpenRow(r, ctx));
 	const tops = rowTops(gc.rows);
-	const states = gc.edges.map((e) => laneState(e, null));
-	// Muted lanes first, lit ones last, so a lit lane is never painted over by a shared trunk.
-	const order = gc.edges.map((_, i) => i).sort((a, b) => ["done", "plain", "lit"].indexOf(states[a]!) - ["done", "plain", "lit"].indexOf(states[b]!));
+	const states = gc.edges.map((e) => laneState(e));
+	// Muted lanes first, so a faint lane is never painted under a shared trunk.
+	const order = gc.edges.map((_, i) => i).sort((a, b) => ["done", "plain"].indexOf(states[a]!) - ["done", "plain"].indexOf(states[b]!));
 	return (
 		<div data-testid={`work-group-${group.key}`} className="relative border-b border-border/60">
 			{gc.width > 0 ? (

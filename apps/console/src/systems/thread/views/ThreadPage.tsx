@@ -8,6 +8,7 @@ import { threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
 import { createThreadSettings, type SettingsValues } from "../model/thread-settings";
 import type { Attachment, PendingCard, ThreadColor } from "@wolfpack/protocol";
+import { toggleAllReasoning } from "../../../shared/ui/reasoning";
 import { ErrorState } from "../../../shared/ui/states";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { CardBanner } from "./CardBanner";
@@ -189,6 +190,18 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	};
 
 	const [rootRef, top] = useTopOffset();
+
+	// ⌘T / Ctrl+T opens or closes every reasoning block, while this page is mounted.
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
+				e.preventDefault();
+				toggleAllReasoning();
+			}
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, []);
 
 	// Close and reopen. The stream has no closed event: the detail is read again after each write.
 	const write = useWrite();

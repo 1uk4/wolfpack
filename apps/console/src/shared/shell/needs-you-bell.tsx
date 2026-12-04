@@ -152,12 +152,12 @@ export function NeedsYouBell({ variant = "bar" }: { variant?: "bar" | "side" }):
 	const count = data?.counts.total ?? 0;
 	const cls = variant === "bar"
 		? "relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0 text-xs hover:bg-neutral-500/10"
-		: "relative flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-sm hover:bg-neutral-500/10";
+		: "relative flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"; // the sidebar's nav-row look (old console: text-xs uppercase tracking-wider)
 	return (
 		<>
 			<button ref={bellRef} type="button" aria-label={count > 0 ? `Needs you, ${count} waiting` : "Needs you"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cls}>
 				<span className="relative">
-					<Bell className={variant === "bar" ? "size-5" : "size-4"} aria-hidden="true" />
+					<Bell className={variant === "bar" ? "size-5" : "size-3"} aria-hidden="true" />
 					{count > 0 ? <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-medium leading-4 text-white">{badgeText(count)}</span> : null}
 				</span>
 				<span>Needs you</span>

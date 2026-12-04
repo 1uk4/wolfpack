@@ -10,6 +10,7 @@ import { useHashQuery } from "../../../shared/shell/route-seam";
 import { useFrameUpdates } from "../../../shared/shell/frame-data";
 import { hashRoute } from "../../../shared/manifest";
 import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useCreateWorkspace, useDeleteWorkspace, useUpdateWorkspace, useWorkspaces, useDevices, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
+import { MachineCards } from "./machines";
 import { healthTone, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
 
 export function Notice({ notice }: { notice: { ok: boolean; text: string } | null }): ReactNode {
@@ -32,11 +33,11 @@ export function MachinesSection(): ReactNode {
 
 function MachineList({ machines }: { machines: MachineRow[] }): ReactNode {
 	const writes = useWritesEnabled();
-	const { busy, notice, run } = useNoticed(useRestartMachine());
 	const update = useNoticed(useRunUpdate());
 	const arrival = useHashQuery().get("update");
 	const handled = useRef<string | null>(null);
 	const updates = useFrameUpdates().load;
+	const health = useHealth().data;
 	// Arrival from the sidebar notice: ?update=<machine>:<component>,<component>. Starts each update once on an online machine of this pack, then clears the parameter.
 	useEffect(() => {
 		if (!arrival || handled.current === arrival || !writes || (updates.status === "loading" || updates.status === "idle")) return;
@@ -57,14 +58,8 @@ function MachineList({ machines }: { machines: MachineRow[] }): ReactNode {
 	if (machines.length === 0) return <StateBlock kind="empty" text="No machines in this pack yet." />;
 	return (
 		<>
-			<Notice notice={update.notice ?? notice} />
-			<List label="Machines">
-				{machines.map((m) => (
-					<div key={m.id} id={`machine-${m.id}`} className={focus === m.id ? "rounded-md ring-2 ring-primary" : undefined}><Row title={m.id} status={<Chip tone={linkTone(m.link)}>{m.link}</Chip>} detail={[m.channel, m.roles.join(", "), m.workerd ? `v${m.workerd}` : ""].filter(Boolean).join(" · ")}>
-						<ConfirmButton label="Restart workerd" disabled={!writes || busy || m.link !== "online"} onConfirm={() => run({ machine: m.id }, `Restart sent to ${m.id}.`)} />
-					</Row></div>
-				))}
-			</List>
+			<Notice notice={update.notice} />
+			<MachineCards machines={machines} health={health} updates={updates.status === "ready" ? updates.data.components : []} focus={focus} update={update} />
 		</>
 	);
 }
@@ -336,22 +331,4 @@ function KeyRows({ machine, data }: { machine: string; data: MachineKeyList }): 
 	);
 }
 
-export function HealthSection(): ReactNode {
-	const q = useHealth();
-	return (
-		<QueryView load={loadOf(q)} loadingText="Loading health…" onRetry={q.refresh}>
-			{(health) => (
-				<List label="Health">
-					<Row title="Pack" status={<Chip tone={healthTone(health.status)}>{health.status}</Chip>} />
-					<Row title="Hub" detail={health.hub.version ? `v${health.hub.version}` : undefined} status={<Chip tone={healthTone(health.hub.status)}>{health.hub.status}</Chip>} />
-					{health.machines.map((m) => (
-						<Row key={`m-${m.id}`} title={m.id} detail={m.reason ? `machine · ${m.reason}` : "machine"} status={<Chip tone={healthTone(m.status)}>{m.status}</Chip>} />
-					))}
-					{health.wolves.map((w) => (
-						<Row key={`w-${w.name}`} title={w.name} detail={w.reason ? `wolf · ${w.reason.replace("_", " ")}` : "wolf"} status={<Chip tone={healthTone(w.status)}>{w.status}</Chip>} />
-					))}
-				</List>
-			)}
-		</QueryView>
-	);
-}
+export { HealthSection } from "./machines";

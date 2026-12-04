@@ -58,12 +58,13 @@ describe("Pack page on a fake SDK client", () => {
 	it("lists machines with their link and the workerd version from presence", async () => {
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi().api });
 		assert.match(text(m.host), /acme/);
-		assert.match(text(m.host), /online/);
+		assert.match(text(m.host), /online/i);
 		assert.match(text(m.host), /v0\.1\.5/);
 	});
 
 	it("restart sends the hub's command body (kind), and says so in plain words when the machine did not get it", async () => {
 		const f = fakeApi();
+		f.api.pack.health = async () => ({ ...health, machines: [{ id: "acme", machine: "acme", status: "down", reason: "offline", ageS: 4 }] });
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
 		await act(async () => { button(m.host, /^restart workerd$/i)!.click(); await tick(); });
 		await act(async () => { button(m.host, /^confirm restart workerd$/i)!.click(); await tick(); });
@@ -142,7 +143,9 @@ describe("Pack page on a fake SDK client", () => {
 	it("disables writes on Machines and on Devices while the hub is down", async () => {
 		const connection = createConnectionStore();
 		connection.report("fail");
-		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi().api, connection });
+		const down = fakeApi();
+		down.api.pack.health = async () => ({ ...health, machines: [{ id: "acme", machine: "acme", status: "down", reason: "offline", ageS: 4 }] });
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: down.api, connection });
 		assert.equal(button(m.host, /restart workerd/i)!.disabled, true);
 		unmountView();
 		const d = await mountView(<PackPage />, { hash: "#/pack?section=devices", api: fakeApi().api, connection });
@@ -168,7 +171,7 @@ describe("Pack page on a fake SDK client", () => {
 		f.state.machines = [{ name: "acme", link: "offline", channel: "stable", roles: ["worker"] }];
 		await act(async () => { m.hub.emit("pack.machines", "machine.link-changed"); await tick(350); });
 		assert.equal(f.calls.machinesList, 2);
-		assert.match(text(m.host), /offline/);
+		assert.match(text(m.host), /offline/i);
 		await act(async () => { m.hub.resync(); await tick(); });
 		assert.equal(f.calls.machinesList, 3);
 	});

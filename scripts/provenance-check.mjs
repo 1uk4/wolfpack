@@ -190,16 +190,34 @@ function defaultFiles(repo) {
 	return files;
 }
 
-function overlap(repo, base, roots, classes) {
-	const owner = new Map(); // line -> first (a)/(b) file that has it
-	for (const f of [...classes.a, ...classes.b]) {
-		let t;
-		try {
-			t = git(repo, ["show", `${base}:${f}`]);
-		} catch {
-			continue;
+/** Significant lines of an old file at `base`, each tagged by whether blame (-w -M -C -C) gives it to the copy commit. Cached per file by the caller. */
+function oldFileLines(repo, base, file, copy) {
+	let raw;
+	try {
+		raw = git(repo, ["blame", "-w", "-M", "-C", "-C", "--line-porcelain", base, "--", file]);
+	} catch {
+		return [];
+	}
+	const out = [];
+	let sha = "";
+	for (const l of raw.split("\n")) {
+		if (/^[0-9a-f]{40} /.test(l)) sha = l.slice(0, 40);
+		else if (l.startsWith("\t")) {
+			const t = l.slice(1).trim();
+			if (sig(t)) out.push({ text: t, up: sha.startsWith(copy) });
 		}
-		for (const l of sigLines(t)) if (!owner.has(l)) owner.set(l, f);
+	}
+	return out;
+}
+
+function overlap(repo, base, roots, classes, copy = COPY_COMMIT) {
+	const owner = new Map(); // line -> first (a)/(b) file that has it
+	const upOwner = new Map(); // line -> first (a)/(b) file where that line is blamed to the copy commit
+	for (const f of [...classes.a, ...classes.b]) {
+		for (const { text, up } of oldFileLines(repo, base, f, copy)) {
+			if (!owner.has(text)) owner.set(text, f);
+			if (up && !upOwner.has(text)) upOwner.set(text, f);
+		}
 	}
 	const flagged = [];
 	const files = roots.length ? roots.flatMap((r) => walk(join(repo, r))) : defaultFiles(repo);
@@ -208,14 +226,16 @@ function overlap(repo, base, roots, classes) {
 			const distinct = new Set(sigLines(readFileSync(f, "utf8")));
 			const from = {};
 			let n = 0;
+			let nUp = 0;
 			for (const l of distinct) {
-				const o = owner.get(l);
+				if (owner.has(l)) n++;
+				const o = upOwner.get(l);
 				if (o) {
-					n++;
+					nUp++;
 					from[o] = (from[o] ?? 0) + 1;
 				}
 			}
-			if (n >= MIN_SHARED) flagged.push({ file: relative(repo, f), shared: n, significant: distinct.size, from });
+			if (nUp >= MIN_SHARED) flagged.push({ file: relative(repo, f), shared: n, sharedUpstream: nUp, significant: distinct.size, from });
 		}
 	}
 	return flagged;
@@ -271,13 +291,13 @@ function main() {
 		return;
 	}
 	if (cmd === "overlap") {
-		const flagged = overlap(opts.repo, opts.base, rest, loadClasses());
+		const flagged = overlap(opts.repo, opts.base, rest, loadClasses(), opts.copy);
 		if (opts.json) print(flagged);
-		else if (!flagged.length) console.log(`overlap: clean (no file shares >= ${MIN_SHARED} significant lines with an (a)/(b) file at ${opts.base})`);
+		else if (!flagged.length) console.log(`overlap: clean (no file shares >= ${MIN_SHARED} upstream-blamed significant lines with an (a)/(b) file at ${opts.base})`);
 		else
 			for (const f of flagged) {
 				const src = Object.entries(f.from).sort((x, y) => y[1] - x[1]).slice(0, 2).map(([k, v]) => `${k}:${v}`).join(", ");
-				console.log(`${f.shared}/${f.significant}\t${f.file}\t<= ${src}`);
+				console.log(`up ${f.sharedUpstream} / shared ${f.shared} / ${f.significant}\t${f.file}\t<= ${src}`);
 			}
 		if (flagged.length) process.exitCode = 1;
 		return;

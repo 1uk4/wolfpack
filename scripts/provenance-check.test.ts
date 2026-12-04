@@ -76,24 +76,32 @@ describe("provenance-check", () => {
 		expect(upstreamRanges(up, 0, 9)).toEqual([[3, 5], [7, 7]]);
 	});
 
-	it("overlap exits 1 and names a file sharing 8+ significant lines with a base (a) file", () => {
+	it("overlap counts only lines the old file blames to the copy commit, so the owner's own lines pass", () => {
 		const d = mkdtempSync(join(tmpdir(), "prov-"));
 		dirs.push(d);
 		const git = (...a: string[]) => spawnSync("git", ["-C", d, ...a], { encoding: "utf8" });
-		const body = Array.from({ length: 10 }, (_, i) => `const value${i} = compute("argument-${i}");`).join("\n");
+		const lines = (tag: string) => Array.from({ length: 10 }, (_, i) => `const ${tag}${i} = compute("argument-${i}");`).join("\n");
+		const upBody = lines("upstream");
+		const wpBody = lines("wolfpack");
+		const commit = (m: string) => git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", m);
 		mkdirSync(join(d, "docs/provenance"), { recursive: true });
 		mkdirSync(join(d, "a"));
 		mkdirSync(join(d, "root"));
 		writeFileSync(join(d, "docs/provenance/learnharness.md"), DOC);
-		writeFileSync(join(d, "a/one.ts"), body);
+		writeFileSync(join(d, "a/one.ts"), `${upBody}\n`);
 		git("init", "-q");
-		git("-c", "user.name=t", "-c", "user.email=t@t", "add", ".");
-		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+		git("add", ".");
+		commit("copy");
+		const copy = git("rev-parse", "HEAD").stdout.trim();
+		writeFileSync(join(d, "a/one.ts"), `${upBody}\n${wpBody}\n`);
+		git("add", ".");
+		commit("owner edit");
 		const base = git("rev-parse", "HEAD").stdout.trim();
-		writeFileSync(join(d, "root/copy.ts"), `import x from "y";\n${body}\n`);
+		writeFileSync(join(d, "root/copy.ts"), `import x from "y";\n${upBody}\n`);
+		writeFileSync(join(d, "root/own.ts"), `${wpBody}\n`);
 		writeFileSync(join(d, "root/fresh.ts"), "export const small = 1;\n");
-		const r = spawnSync("node", [script, "overlap", "--repo", d, "--base", base, "--json", "root"], { encoding: "utf8" });
+		const r = spawnSync("node", [script, "overlap", "--repo", d, "--base", base, "--copy-commit", copy, "--json", "root"], { encoding: "utf8" });
 		expect(r.status).toBe(1);
-		expect(JSON.parse(r.stdout).map((f: { file: string; shared: number }) => [f.file, f.shared])).toEqual([["root/copy.ts", 10]]);
+		expect(JSON.parse(r.stdout).map((f: { file: string; shared: number; sharedUpstream: number }) => [f.file, f.shared, f.sharedUpstream])).toEqual([["root/copy.ts", 10, 10]]);
 	});
 });

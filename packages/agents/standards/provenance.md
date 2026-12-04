@@ -22,5 +22,5 @@ The script tags each function and class member (blocks over 80 lines are split i
 
 ## 4. Before merge
 - `node scripts/provenance-check.mjs overlap --base cac546a8` must exit 0. It flags any file sharing 8 or more significant lines with an (a) or (b) file at the base. A significant line is trimmed, at least 25 characters, has at least 12 letters or digits, and is not an import.
-- Default scan: the new console only (src/systems, src/shared, static-shell, and tests that live in tests/shared or import those). Pass roots to scan other paths. `--json` works on every subcommand.
+- Default scan: the new console only (src/systems, src/shared, static-shell, and tests that live in tests/shared or import those). A shared line counts only when blame (`-w -M -C -C` at the base) gives it to `060c20cf` in the old file, so the owner's own lines in a mixed (b) file do not count. The report shows shared total and shared upstream per file. Pass roots to scan other paths. `--json` works on every subcommand.
 - The PR body lists the ported, rewritten and mixed files, with the line split for each.

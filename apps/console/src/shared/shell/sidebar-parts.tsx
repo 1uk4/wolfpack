@@ -1,0 +1,251 @@
+"use client";
+// The pieces of the sidebar that are not the list itself: the wolf long-press sheet and prefs menu, the wolf header row, the thread row
+// menu with its remove confirmation, and the footer's notify toggle and update notice. Data comes in through props or ./frame-data.
+import { Eye, Moon, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import { THREAD_COLORS } from "@wolfpack/protocol";
+import { cn } from "../ui/cn";
+import { pushEscLayer } from "../ui/dismiss";
+import { createLongPress } from "../ui/long-press";
+import { WolfpackMark } from "../ui/wolfpack-mark";
+import { bannerLine, DISMISS_KEY, signature } from "../app/updates-model";
+import { useFrameUpdates, type FrameWolf } from "./frame-data";
+
+export type WolfMenuProps = { wolf: string; pinned: boolean; hidden: boolean; onPin: () => void; onHide: () => void; onSheet: () => void };
+
+/** The drag payload type for moving a wolf into or out of the Den. */
+export const WOLF_DRAG = "application/x-wolfpack-wolf";
+const LONG_PRESS_SHEET_MS = 500;
+
+/** The hex of a wolf's chosen colour, or undefined (automatic). */
+export const wolfHex = (color: string | undefined): string | undefined => (color && Object.prototype.hasOwnProperty.call(THREAD_COLORS, color) ? (THREAD_COLORS as Record<string, string>)[color] : undefined);
+
+/** The orchestrator mark in the wolf's colour (muted when it has none). */
+export function OrchestratorMark({ hex }: { hex: string | undefined }): ReactNode {
+	return (
+		<span data-testid="orchestrator-icon" role="img" aria-label="Orchestrator" className={cn("inline-flex size-[1em] shrink-0", !hex && "text-muted-foreground")} style={hex ? { color: hex } : undefined}>
+			<WolfpackMark className="size-full" />
+		</span>
+	);
+}
+
+/** A wolf's label as a Den handle: draggable with a mouse, a long press (touch) opens the Hide/Show sheet. */
+export function useWolfHandle(menu?: WolfMenuProps): HTMLAttributes<HTMLElement> {
+	const [coarse, setCoarse] = useState(false);
+	useEffect(() => {
+		setCoarse(typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches);
+	}, []);
+	const latest = useRef(menu);
+	latest.current = menu;
+	const press = useMemo(() => createLongPress(() => latest.current?.onSheet(), () => {}, LONG_PRESS_SHEET_MS), []);
+	useEffect(() => press.dispose, [press]);
+	if (!menu) return {};
+	return {
+		draggable: !coarse,
+		onDragStart: (e) => {
+			e.dataTransfer.setData(WOLF_DRAG, menu.wolf);
+			e.dataTransfer.effectAllowed = "move";
+		},
+		onPointerDown: press.down,
+		onPointerMove: press.move,
+		onPointerUp: press.end,
+		onPointerCancel: press.end,
+		onClickCapture: (e) => {
+			if (press.swallowClick()) {
+				e.preventDefault();
+				e.stopPropagation();
+			}
+		},
+		onContextMenu: coarse ? (e) => e.preventDefault() : undefined,
+		style: coarse ? ({ WebkitTouchCallout: "none", userSelect: "none" } as CSSProperties) : undefined,
+	};
+}
+
+/** The phone's long-press sheet: move the wolf to the Den, or show it again. */
+export function WolfSheet({ wolf, inDen, onToggle, onClose }: { wolf: string; inDen: boolean; onToggle: () => void; onClose: () => void }): ReactNode {
+	const first = useRef<HTMLButtonElement>(null);
+	const closeRef = useRef(onClose);
+	closeRef.current = onClose;
+	useEffect(() => {
+		const back = document.activeElement as HTMLElement | null;
+		first.current?.focus();
+		const pop = pushEscLayer(() => closeRef.current());
+		return () => {
+			pop();
+			back?.focus?.();
+		};
+	}, []);
+	const btn = "flex min-h-11 w-full items-center gap-3 rounded-xl px-4 text-left text-base hover:bg-accent";
+	return (
+		<div data-testid="wolf-sheet" role="dialog" aria-modal="true" aria-label={`${wolf} actions`} className="fixed inset-0 z-40 flex items-end">
+			<button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-black/30" onClick={onClose} />
+			<div className="relative w-full space-y-1 rounded-t-2xl border-t border-border bg-card p-2 pb-[max(0.5rem,var(--safe-bottom))] shadow-lg">
+				<div className="px-4 py-1 text-xs uppercase tracking-widest text-muted-foreground/70">{wolf}</div>
+				<button type="button" ref={first} data-testid="wolf-sheet-toggle" onClick={onToggle} className={btn}>
+					{inDen ? <Eye className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}
+					{inDen ? "Show" : "Hide to Den"}
+				</button>
+				<button type="button" onClick={onClose} className={cn(btn, "justify-center border border-border bg-background font-medium")}>Cancel</button>
+			</div>
+		</div>
+	);
+}
+
+/** A small ⋯ menu pinned at a row's right edge: hover-revealed on desktop, always visible on a phone (no hover there). */
+export function RowMenu({ label, testid, items }: { label: string; testid: string; items: { id: string; label: string; onPick: () => void }[] }): ReactNode {
+	const [open, setOpen] = useState(false);
+	useEffect(() => (open ? pushEscLayer(() => setOpen(false)) : undefined), [open]);
+	return (
+		<span role="presentation" className="absolute right-1 top-1 inline-flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 max-md:opacity-100" onClick={(e) => e.stopPropagation()}>
+			<span className="relative inline-flex">
+				<button type="button" data-testid={`${testid}-button`} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11">
+					⋯
+				</button>
+				{open ? (
+					<div role="menu" data-testid={`${testid}-menu`} className="absolute right-0 top-full z-30 mt-1 min-w-36 rounded-md border border-border bg-card p-1 shadow-lg">
+						{items.map((i) => (
+							<button key={i.id} type="button" role="menuitem" data-testid={`${testid}-${i.id}`} onClick={() => { setOpen(false); i.onPick(); }} className="block w-full rounded-sm px-3 py-2 text-left text-sm hover:bg-accent max-md:min-h-11">
+								{i.label}
+							</button>
+						))}
+					</div>
+				) : null}
+			</span>
+		</span>
+	);
+}
+
+/** The wolf's ⋯ menu: Pin / Hide. */
+export function WolfPrefsMenu({ pinned, hidden, onPin, onHide }: WolfMenuProps): ReactNode {
+	return (
+		<RowMenu
+			label="Wolf actions"
+			testid="wolf-menu"
+			items={[...(hidden ? [] : [{ id: "pin", label: pinned ? "Unpin" : "Pin", onPick: onPin }]), { id: "hide", label: hidden ? "Show" : "Move to Den", onPick: onHide }]}
+		/>
+	);
+}
+
+/** The wolf's liveness beside its group: a dot plus a word, never colour alone. */
+export function WolfBadge({ wolf }: { wolf: FrameWolf }): ReactNode {
+	return (
+		<span role="status" aria-label={`${wolf.name}, ${wolf.online ? "online" : "offline"}`} data-testid="wolf-badge" data-online={wolf.online} className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+			<span aria-hidden="true" className={`size-2 rounded-full ${wolf.online ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
+			<span aria-hidden="true">{wolf.online ? "online" : "offline"}</span>
+		</span>
+	);
+}
+
+/** A known wolf with no home thread held: a header in the same look as the home row. */
+export function WolfHeaderRow({ wolf, menu }: { wolf: FrameWolf; menu?: WolfMenuProps }): ReactNode {
+	const handle = useWolfHandle(menu);
+	return (
+		<div data-testid="wolf-header" data-wolf={wolf.name} className={cn("group/row relative mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-2", !wolf.online && "opacity-50")}>
+			<span className="min-w-0 flex-1" {...handle}>
+				<span className="flex items-center gap-1.5 truncate font-prose">
+					<OrchestratorMark hex={wolfHex(wolf.color)} />
+					<span className="truncate">{wolf.name}</span>
+				</span>
+				<span className="block truncate text-xs text-muted-foreground">orchestrator</span>
+			</span>
+			<WolfBadge wolf={wolf} />
+			{menu ? <WolfPrefsMenu {...menu} /> : null}
+		</div>
+	);
+}
+
+/** "Remove this thread?" The work item is not changed. */
+export function RemoveThreadDialog({ wolf, title, onCancel, onConfirm }: { wolf: string; title: string; onCancel: () => void; onConfirm: () => Promise<void> }): ReactNode {
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string>();
+	const cancel = useRef(onCancel);
+	cancel.current = onCancel;
+	useEffect(() => pushEscLayer(() => cancel.current()), []);
+	return (
+		<div data-testid="remove-thread-dialog" role="dialog" aria-modal="true" aria-label="Remove this thread?" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+			<div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-xl">
+				<h2 className="text-base font-medium">Remove this thread?</h2>
+				<p className="mt-2 text-sm text-muted-foreground">The thread is removed from {wolf} and disappears from the list. The work item {title} is not changed.</p>
+				{error ? <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+				<div className="mt-4 flex justify-end gap-2">
+					<button type="button" data-testid="remove-thread-cancel" onClick={onCancel} className="min-h-11 rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground">Cancel</button>
+					<button
+						type="button"
+						data-testid="remove-thread-confirm"
+						disabled={busy}
+						onClick={async () => {
+							setBusy(true);
+							try {
+								await onConfirm();
+							} catch (e) {
+								setError(e instanceof Error ? e.message : String(e));
+								setBusy(false);
+							}
+						}}
+						className="min-h-11 rounded-md border border-red-500/60 bg-red-500/10 px-3 py-1.5 text-sm text-red-600 hover:bg-red-500/20 disabled:opacity-40 dark:text-red-400"
+					>
+						Remove
+					</button>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+/** The footer's notification opt-in. It asks the browser for permission; the needs-you bell raises the notification once it is granted, so there is one notifier. */
+export function NotifyToggle(): ReactNode {
+	const [perm, setPerm] = useState<NotificationPermission | "none">("none");
+	useEffect(() => setPerm(typeof Notification === "undefined" ? "none" : Notification.permission), []);
+	if (perm === "none") return null;
+	const on = perm === "granted";
+	return (
+		<div data-testid="needs-you-notify">
+			<button
+				type="button"
+				data-testid="needs-you-notify-toggle"
+				aria-pressed={on}
+				disabled={perm !== "default"}
+				onClick={() => void Notification.requestPermission().then(setPerm, () => undefined)}
+				className="flex min-h-11 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors enabled:hover:bg-accent enabled:hover:text-foreground"
+			>
+				{on ? "Notifications on" : "Notify me"}
+			</button>
+			{perm === "denied" ? <p data-testid="needs-you-notify-denied" className="px-2 pb-1 text-xs normal-case text-muted-foreground">Notifications are blocked in your browser settings. Allow them for this site, then try again.</p> : null}
+		</div>
+	);
+}
+
+function readDismissed(): string | null {
+	try {
+		return localStorage.getItem(DISMISS_KEY);
+	} catch {
+		return null;
+	}
+}
+
+/** A small card above Settings when something in the pack is behind a newer release. Nothing while loading, on an error or when nothing is behind. */
+export function UpdateNotice({ go }: { go: (path: string) => void }): ReactNode {
+	const { load } = useFrameUpdates();
+	const [dismissed, setDismissed] = useState<string | null>(readDismissed);
+	if (load.status !== "ready") return null;
+	const line = bannerLine(load.data, dismissed);
+	if (!line) return null;
+	const dismiss = () => {
+		const sig = signature(load.data);
+		try {
+			localStorage.setItem(DISMISS_KEY, sig);
+		} catch {
+			/* private mode: it hides for this page only */
+		}
+		setDismissed(sig);
+	};
+	return (
+		<div role="status" data-testid="update-notice" className="mb-1 flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs">
+			<a href="#/updates" onClick={(e) => { e.preventDefault(); go("/updates"); }} className="flex min-h-11 min-w-0 flex-1 items-center truncate hover:underline">{line}</a>
+			<button type="button" aria-label="Hide this notice" onClick={dismiss} className="flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-accent">
+				<X className="size-3" aria-hidden="true" />
+			</button>
+		</div>
+	);
+}

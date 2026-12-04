@@ -3,15 +3,18 @@
 // comes through the hooks below, and nothing else in the sidebar or the bell imports a loader or an api. F17f's switch to React Query
 // changes this file only; the return shapes (Load<T>) stay.
 import type { AnyThreadSummary } from "@wolfpack/protocol";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRuntime } from "../app/app";
 import { PREF_KEYS } from "../prefs/keys";
 import { useLoad, type Load } from "../app/use-load";
-import type { Api } from "../sdk";
+import type { Api, UpdatesView } from "../sdk";
 import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "../../systems/thread/api";
 import { createBrowserEnv } from "../../systems/thread/model/dictation";
 import { createWarmMinter } from "../../systems/thread/model/warm-minter";
 import type { ComposerDeps } from "../../systems/thread/views/ThreadPage";
+import { createPrefCell, type PrefCell } from "../../systems/graph/api/prefs";
+import { useUpdates } from "../../systems/updates/api";
+import { NO_WOLF_PREFS, wolfPrefsOf, type WolfPrefs } from "./wolf-prefs";
 
 /** The topic the hub maps to needs-you.changed (shared/events/hub.ts). */
 export const NEEDS_YOU_TOPIC = "needs-you";
@@ -19,6 +22,8 @@ export const NEEDS_YOU_TOPIC = "needs-you";
 export interface FrameWolf {
 	name: string;
 	online: boolean;
+	/** The wolf's chosen palette colour (wolf.yaml `color`), when it has one. */
+	color?: string;
 }
 
 type Reload = () => Promise<void>;
@@ -34,7 +39,7 @@ export function useFramePresence(): { load: Load<FrameWolf[]>; reload: Reload } 
 	const rt = useRuntime();
 	return useLoad(
 		"frame.presence",
-		async () => (await rt.client.api.wolves.list()).items.map((w) => ({ name: w.name, online: w.state === "online" })),
+		async () => (await rt.client.api.wolves.list()).items.map((w) => ({ name: w.name, online: w.state === "online", ...(typeof (w as { color?: unknown }).color === "string" ? { color: (w as { color: string }).color } : {}) })),
 		{ topic: "pack.machines" },
 	);
 }
@@ -78,7 +83,52 @@ export function useFrameComposerDeps(): ComposerDeps {
 	}, [rt]);
 }
 
+/**
+ * Which wolves the owner pinned or moved to the Den, kept in the hub pref `console.sidebar` (key `wolfPrefs`, merged over what else
+ * the pref holds). `save` shows the change at once and writes it behind; a hub that cannot be read or written leaves it for this page only.
+ */
+export function useFrameWolfPrefs(): { prefs: WolfPrefs; save: (next: WolfPrefs) => void } {
+	const rt = useRuntime();
+	const cell = useMemo<PrefCell | null>(() => (rt.client.prefs ? createPrefCell(rt.client.prefs, PREF_KEYS.sidebar) : null), [rt]);
+	const [prefs, setPrefs] = useState<WolfPrefs>(NO_WOLF_PREFS);
+	useEffect(() => {
+		let live = true;
+		cell?.load().then((stored) => { if (live) setPrefs(wolfPrefsOf(stored)); }, () => undefined);
+		return () => { live = false; };
+	}, [cell]);
+	const save = useCallback((next: WolfPrefs) => {
+		setPrefs(next);
+		void cell?.update((stored) => ({ ...(typeof stored === "object" && stored !== null ? stored : {}), wolfPrefs: next }));
+	}, [cell]);
+	return { prefs, save };
+}
+
+/** Close, reopen or remove a feature thread. Each rejects with the server's message. */
+export function useFrameThreadActions(): { close: (id: string) => Promise<void>; reopen: (id: string) => Promise<void>; remove: (id: string) => Promise<void> } {
+	const rt = useRuntime();
+	return useMemo(() => {
+		const api = createSdkThreadApi(rt.client.api);
+		const change = async (id: string, patch: { closed: boolean }) => {
+			if (!api.update) throw new Error("This source cannot change threads.");
+			await api.update(id, patch);
+		};
+		return {
+			close: (id) => change(id, { closed: true }),
+			reopen: (id) => change(id, { closed: false }),
+			remove: async (id) => {
+				if (!api.remove) throw new Error("This source cannot remove threads.");
+				await api.remove(id);
+			},
+		};
+	}, [rt]);
+}
+
 /** The thread's git line for the pane header (repo · base → branch). Null until the workspace service is on the new plumbing (F17f): the old header read it from /workspace. */
 export function useFrameThreadGit(_threadId: string): { label: string } | null {
 	return null;
+}
+
+/** What is behind a newer release, for the sidebar's update notice. */
+export function useFrameUpdates(): { load: Load<UpdatesView> } {
+	return { load: useUpdates().load };
 }

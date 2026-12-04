@@ -24,12 +24,14 @@ const systems = [
 	{ id: "work", required: false, links: {}, nav: [{ label: "Work", icon, route: "work" }], routes: [{ id: "work", path: "/work", title: "Work" }] },
 ] as never;
 
+let rows: Record<string, unknown>[] = [];
+const deleted: string[] = [];
 const api = {
-	threads: { list: async () => ({ items: [
-		{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
-		{ id: "t2", wolf: "luna", kind: "feature", title: "Fix the relay", status: "needs-you" },
-	] }) },
-	wolves: { list: async () => ({ items: [{ name: "luna", state: "online" }] }) },
+	threads: {
+		list: async () => ({ items: rows }),
+		delete: async (a: { path: { id: string } }) => { deleted.push(a.path.id); rows = rows.filter((r) => r.id !== a.path.id); return {}; },
+	},
+	wolves: { list: async () => ({ items: [{ name: "luna", state: "online" }, { name: "rex", state: "online" }] }) },
 	needsYou: { list: async () => ({ items: [], counts: { total: 0 }, stale: [], next: null }) },
 };
 
@@ -39,7 +41,21 @@ function Focus() {
 const view = <PaneProvider systems={systems}><Sidebar systems={systems} /><Focus /></PaneProvider>;
 const focusRoute = (host: Element) => host.querySelector("[data-testid=focus]")!.textContent;
 
-beforeEach(() => { mem.clear(); hist.state = null; });
+/** The hub's prefs, in memory. */
+const store = new Map<string, unknown>();
+const prefs = { read: async (k: string) => ({ value: store.get(k) ?? null }), write: async (k: string, v: unknown) => void store.set(k, v) };
+const rowTitles = (host: Element) => [...host.querySelectorAll("[data-testid=session-row]")].map((a) => text(a));
+const press = async (el: Element | null, key: string) => { await act(async () => { el!.dispatchEvent(Object.assign(new window.Event("keydown", { bubbles: true, cancelable: true }), { key })); await tick(); }); };
+
+beforeEach(() => {
+	mem.clear(); hist.state = null; store.clear(); deleted.length = 0;
+	rows = [
+		{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
+		{ id: "t2", wolf: "luna", kind: "feature", title: "Fix the relay", status: "needs-you" },
+		{ id: "t3", wolf: "luna", kind: "feature", title: "Old branch", status: "idle", closed: true, closedReason: "Closed by you" },
+		{ id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "idle" },
+	];
+});
 afterEach(() => unmountView());
 
 describe("sidebar", () => {
@@ -64,6 +80,62 @@ describe("sidebar", () => {
 		const m2 = await mountView(view, { hash: "#/work", api });
 		assert.equal(m2.host.querySelector("[data-testid=sidebar]")!.getAttribute("data-open"), "false");
 	});
+
+	it("collapsed it takes no width and a floating button opens it again", async () => {
+		mem.set("wolfpack:sidebar-open", "0");
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		assert.match(m.host.querySelector("[data-testid=sidebar]")!.className, /\bw-0\b/);
+		assert.equal(m.host.querySelectorAll("[data-testid=session-row]").length, 0);
+		await act(async () => { (m.host.querySelector("button[aria-label=\"Open sidebar\"]") as HTMLElement).click(); await tick(); });
+		assert.equal(m.host.querySelector("[data-testid=sidebar]")!.getAttribute("data-open"), "true");
+	});
+
+	it("the search walks the rows with the arrows and Enter opens the walked one, or the first match", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const search = m.host.querySelector("[data-testid=session-search]");
+		await press(search, "ArrowDown");
+		await press(search, "ArrowDown");
+		assert.match(text(m.host.querySelector("[data-selected=true]")!), /Fix the relay/);
+		await press(search, "Enter");
+		assert.equal(focusRoute(m.host), "/threads?id=t2");
+		await press(search, "ArrowUp");
+		assert.match(text(m.host.querySelector("[data-selected=true]")!), /Rex home|Old branch/);
+		await press(search, "Enter");
+		assert.notEqual(focusRoute(m.host), "/threads?id=t2");
+	});
+
+	it("moving a wolf to the Den hides its rows, keeps a count, and the choice is saved in the hub pref", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		assert.ok(rowTitles(m.host).some((r) => /Rex home/.test(r)));
+		const menus = [...m.host.querySelectorAll("[data-testid=wolf-menu-button]")];
+		await act(async () => { (menus[1] as HTMLElement).click(); await tick(); });
+		await act(async () => { (m.host.querySelector("[data-testid=wolf-menu-hide]") as HTMLElement).click(); await tick(); });
+		assert.ok(!rowTitles(m.host).some((r) => /Rex home/.test(r)), "Rex left the list");
+		assert.equal(text(m.host.querySelector("[data-testid=den-count]")!).replace(/\D+.*/, ""), "1");
+		assert.deepEqual((store.get("console.sidebar") as { wolfPrefs: unknown }).wolfPrefs, { pinned: [], hidden: ["rex"] });
+		await act(async () => { (m.host.querySelector("[data-testid=den-toggle]") as HTMLElement).click(); await tick(); });
+		assert.ok(rowTitles(m.host).some((r) => /Rex home/.test(r)), "the open Den shows it");
+	});
+
+	it("pinning a wolf lists it first under Pinned", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const menus = [...m.host.querySelectorAll("[data-testid=wolf-menu-button]")];
+		await act(async () => { (menus[1] as HTMLElement).click(); await tick(); });
+		await act(async () => { (m.host.querySelector("[data-testid=wolf-menu-pin]") as HTMLElement).click(); await tick(); });
+		assert.ok(m.host.querySelector("[data-testid=pinned-label]"));
+		assert.match(rowTitles(m.host)[0]!, /Rex home/);
+	});
+
+	it("a closed feature thread is removed from its row menu after a confirmation", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const row = [...m.host.querySelectorAll("[data-testid=row-wrap]")].find((r) => /Old branch/.test(text(r)))!;
+		await act(async () => { (row.querySelector("[data-testid=row-actions-button]") as HTMLElement).click(); await tick(); });
+		await act(async () => { (row.querySelector("[data-testid=row-actions-remove]") as HTMLElement).click(); await tick(); });
+		assert.deepEqual(deleted, [], "nothing is removed before the owner confirms");
+		await act(async () => { (m.host.querySelector("[data-testid=remove-thread-confirm]") as HTMLElement).click(); await tick(); });
+		assert.deepEqual(deleted, ["t3"]);
+		assert.ok(!rowTitles(m.host).some((r) => /Old branch/.test(r)), "the list reloaded without it");
+	});
 });
 
 describe("frame-data", () => {
@@ -76,8 +148,8 @@ describe("frame-data", () => {
 		await mountView(<Probe />, { hash: "#/", api });
 		const s = seen as { t: { status: string; data: { id: string }[] }; p: { data: unknown }; n: { data: { counts: { total: number } } } };
 		assert.equal(s.t.status, "ready");
-		assert.deepEqual(s.t.data.map((x) => x.id), ["t1", "t2"]);
-		assert.deepEqual(s.p.data, [{ name: "luna", online: true }]);
+		assert.deepEqual(s.t.data.map((x) => x.id), ["t1", "t2", "t3", "t4"]);
+		assert.deepEqual(s.p.data, [{ name: "luna", online: true }, { name: "rex", online: true }]);
 		assert.equal(s.n.data.counts.total, 0);
 	});
 });

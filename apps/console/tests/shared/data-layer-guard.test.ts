@@ -1,6 +1,6 @@
 // Guards of the data layer (decision 0105): React Query lives only in the service layer, views reach the hub only through a system's hooks, and the
-// service layer holds no per-view state (the two-pane rule). B2 migrates the systems in NOT_YET_MIGRATED one by one and deletes each name from the
-// list; a name whose system already passes fails the test.
+// service layer holds no per-view state (the two-pane rule). NOT_YET_MIGRATED is the escape hatch for a system that cannot move yet; a name whose
+// system already passes fails the test.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../../src");
 
-/** The systems that still load data with the old loaders (useLoad / useAction / the runtime client). B2 empties this list. Memory and Workspace hold no such call today, so the rule already covers them. */
+/** Systems allowed to load data with the old loaders or the runtime client outside their service and hooks. Empty: B2 migrated every system. The one remaining user of the old loaders is the shell's needs-you bell (not a system); a test below pins that. */
 const NOT_YET_MIGRATED: readonly string[] = [];
 
 const files = (dir: string): string[] =>
@@ -53,6 +53,11 @@ describe("data layer guards", () => {
 		assert.deepEqual(unknown, [], "a name in NOT_YET_MIGRATED is not a system");
 		const clean = NOT_YET_MIGRATED.filter((s) => !ALL.some((f) => systemOf(f.path) === s && breaksRule(f)));
 		assert.deepEqual(clean, [], "these systems pass already: delete them from NOT_YET_MIGRATED");
+	});
+
+	it("the old loaders are imported only by the needs-you bell, which F17e moves onto the needs-you hooks", () => {
+		const bad = ALL.filter((f) => /app\/use-(load|action)"/.test(f.text) && f.path !== "shared/shell/needs-you-bell.tsx").map((f) => f.path);
+		assert.deepEqual(bad, []);
 	});
 
 	it("views never import their system's service: they go through hooks", () => {

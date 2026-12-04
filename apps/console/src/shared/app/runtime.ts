@@ -10,7 +10,7 @@ import { PREF_KEYS } from "../prefs/keys";
 import { DEFAULT_PROBE_INTERVAL_MS, DEFAULT_RETRY_PROBE_MS, modeSettings, type RuntimeConfig } from "./config";
 import { createConnectionStore, startProbeLoop, type ConnectionStore } from "./connection";
 import { idbBackend } from "./idb-backend";
-import { createDrafts, createSnapshotStore, snapshotPrefsCache, type SnapshotStore } from "./snapshots";
+import { createDrafts, createSnapshotStore, snapshotPrefsCache, type SnapshotStore } from "./device-store";
 
 export interface AuthState { paired: boolean; /** True when a 401 dropped the token (shows "pair again"). */ repair: boolean; /** True when workerd refused the signed token in direct mode: the hub token is still valid, only offline use needs a new pairing. */ offlineRepair?: boolean }
 

@@ -1,7 +1,7 @@
 // The IndexedDB layer under the snapshot store: thin glue over one object store, no logic (the logic is tested through memoryBackend).
 // No IndexedDB or a failed open (private mode) means memory for good, so the console still runs without offline copies;
 // one failing read or write falls back for that call only.
-import { memoryBackend, type SnapshotBackend, type StoredEntry } from "./snapshots";
+import { memoryBackend, type SnapshotBackend, type StoredEntry } from "./device-store";
 
 const DB_NAME = "wolfpack-console";
 const STORE = "snapshots";

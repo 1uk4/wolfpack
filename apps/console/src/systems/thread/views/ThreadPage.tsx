@@ -72,12 +72,16 @@ function useTopOffset(): [(el: HTMLElement | null) => void, number] {
 	const [el, setEl] = useState<HTMLElement | null>(null);
 	useLayoutEffect(() => {
 		if (!el) return;
+		// The shell's top banner appears and goes away without resizing body, so no observer reliably sees it.
+		// Read the root's top once per frame (one rect read); setState bails out when the value is unchanged.
 		const measure = () => setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
 		measure();
-		window.addEventListener("resize", measure);
-		const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-		ro?.observe(document.body);
-		return () => { window.removeEventListener("resize", measure); ro?.disconnect(); };
+		const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (cb: () => void) => setTimeout(cb, 16) as unknown as number;
+		const caf = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : (h: number) => clearTimeout(h);
+		let handle = 0;
+		const loop = () => { measure(); handle = raf(loop); };
+		handle = raf(loop);
+		return () => caf(handle);
 	}, [el]);
 	return [setEl, top];
 }

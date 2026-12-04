@@ -10,7 +10,7 @@ import { parseHTML } from "linkedom";
 const dom = parseHTML("<html><body></body></html>");
 class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
 Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: FakeResizeObserver, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
-Object.assign(dom.window, { ResizeObserver: FakeResizeObserver });
+Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
@@ -87,6 +87,18 @@ describe("ThreadPage", () => {
 		assert.match(host.querySelector("[data-testid='compaction-divider']")?.textContent ?? "", /Earlier conversation was summarised \(context full\)/);
 		assert.match(host.textContent ?? "", /hello/);
 		assert.equal(host.querySelector("[data-testid='load-earlier']"), null); // nothing more
+	});
+
+	it("follows the page's top offset when a shell banner above it appears and goes away", async () => {
+		const host = await show(apiWith(async () => detail as never));
+		const page = host.querySelector("[data-testid='thread-page']") as HTMLElement;
+		let top = 45;
+		page.getBoundingClientRect = () => ({ top }) as DOMRect;
+		await act(async () => { await tick(); await tick(); });
+		assert.equal(page.style.getPropertyValue("--thread-top"), "45px");
+		top = 0; // the banner left; body did not resize
+		await act(async () => { await tick(); await tick(); });
+		assert.equal(page.style.getPropertyValue("--thread-top"), "0px");
 	});
 
 	it("sets the colour variables on mount and clears them on unmount", async () => {

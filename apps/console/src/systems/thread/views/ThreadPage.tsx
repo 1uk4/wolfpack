@@ -25,6 +25,8 @@ import { useSubagentChildren } from "../model/use-subagent-children";
 import { PinnedStrip } from "./PinnedStrip";
 import { FeatureProgressPanel } from "./FeatureProgress";
 import { objectBlocks } from "../model/pins";
+import { shouldOpenOnArrival, viewArrivals } from "../model/view-arrivals";
+import { openView, refreshView } from "../model/viewer-store";
 import { pin, pinView, syncObjectPins, unpin, unpinView } from "../model/pin-store";
 import { applyAgentTaskPin, hideTask, isTaskHidden, lastAgentTaskPin, showTask } from "../model/pin-persist";
 import { useFeatureRecords } from "../hooks";
@@ -211,6 +213,21 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			else unpinView(id, { kind: o.data.kind, id: o.data.id });
 		}
 	}, [id, blocks, snapshot.status]);
+	// show_view arrivals (TH-20.8): a view that streams in while this thread is on screen opens the viewer on a wide window; history replay never does.
+	const arrivalsSeen = useRef(new Set<string>());
+	const arrivalsPrimed = useRef(false);
+	const arrivalsWolf = snapshot.thread?.wolf ?? "";
+	useEffect(() => {
+		if (!arrivalsWolf) return;
+		const live = arrivalsPrimed.current && (snapshot.status === "streaming" || snapshot.status === "submitted");
+		arrivalsPrimed.current = true;
+		for (const d of viewArrivals(blocks, arrivalsSeen.current, live, arrivalsWolf)) {
+			if (d.kind === "frame") refreshView(arrivalsWolf, id, d);
+			const onScreen = typeof document === "undefined" || document.visibilityState !== "hidden";
+			const viewportWide = typeof window !== "undefined" && window.innerWidth >= 768;
+			if (shouldOpenOnArrival({ isNew: true, onScreen, viewportWide })) openView(arrivalsWolf, id, d);
+		}
+	}, [id, blocks, snapshot.status, arrivalsWolf]);
 	// The bound item pins the task chip; the owner's x hides it for that item without unbinding.
 	useEffect(() => {
 		if (boundTask && !taskHidden) pin(id, { kind: "task", id: "task", title: boundTask, pinnedBy: "agent" });

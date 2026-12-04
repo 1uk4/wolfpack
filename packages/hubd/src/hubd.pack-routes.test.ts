@@ -84,6 +84,17 @@ describe("pack routes", () => {
     expect(cleared.status).toBe(200);
   });
 
+  it("model check: a provider the catalog does not list passes, and a claude-stateless tier with a model-only patch is checked as Anthropic", async () => {
+    const { call, etag } = await start();
+    const patch = async (body: unknown) => call("PATCH", "/v1/wolves/alpha", body, { "If-Match": await etag() });
+    expect((await patch({ tiers: { fast: { provider: "my-local-llm", model: "anything-goes" } } })).status).toBe(200);
+    expect((await patch({ tiers: { main: { provider: "claude-stateless", model: "claude-haiku-5-5" } } })).status).toBe(200);
+    const bad = await patch({ tiers: { main: { model: "gpt-9" } } });
+    expect(bad.status).toBe(400);
+    expect((await json(bad)).message).toContain("gpt-9");
+    expect((await patch({ tiers: { main: { model: "claude-sonnet-5-5" } } })).status).toBe(200);
+  });
+
   it("GET /v1/wolves answers pack-backed items and the legacy wolves array for the same active wolves", async () => {
     const { call } = await start();
     const body = await json(await call("GET", "/v1/wolves"));

@@ -24,6 +24,7 @@ beforeEach(async () => {
   store = createTokenStore(dir);
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const w of open.splice(0)) w.terminate();
   await hub.close();
   rmSync(dir, { recursive: true, force: true });
@@ -101,7 +102,6 @@ describe("machine keys", () => {
     const answer = await pending;
     expect(await answer.text()).not.toContain("SEALED-NEEDLE-123");
     expect(logged.join("\n")).not.toContain("SEALED-NEEDLE-123");
-    vi.restoreAllMocks();
     const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
     for (const f of walk(dir)) expect(readFileSync(f).includes("SEALED-NEEDLE-123"), f).toBe(false);
   });

@@ -382,6 +382,14 @@ describe("scoped tokens", () => {
     }
   });
 
+  it("the model catalog is readable by a wolf token (explicit READERS entry), while the public machine keys stay console-only", async () => {
+    const s = await start();
+    const wolfT = await s.issue("wolf:alpha@demo-mac");
+    expect((await s.call("GET", "/v1/models", s.as(wolfT))).status).toBe(200);
+    expect((await s.call("GET", "/v1/machines/keys", s.as(wolfT))).status).toBe(403);
+    expect(ROUTE_SCOPES.hubMachineKeys).toEqual(["owner", "device"]);
+  });
+
   it("requireRouteScope throws on a route name that is not a protocol route", () => {
     expect(() => requireRouteScope({ scope: { kind: "owner" } }, "noSuchRoute")).toThrow(/not a protocol route/);
   });

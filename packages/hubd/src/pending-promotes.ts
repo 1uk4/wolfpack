@@ -45,6 +45,8 @@ export interface PendingPromotesDeps {
   retryMs?: number;
 }
 
+const DRAIN_BOUND_MS = 5_000;
+
 export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
   const file = join(d.dataDir, "pending-promotes.json");
   const retryMs = d.retryMs ?? 15_000;
@@ -104,8 +106,20 @@ export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
     deliver: (host) => track(deliver(host).catch((e) => d.log?.(`hubd: pending promote delivery to ${host}: ${(e as Error).message}`))),
     list: () => items.map((i) => ({ ...i })),
     async drain() {
-      while (inflight.size > 0) await Promise.allSettled([...inflight]);
-      await chain;
+      // Loop until nothing is in flight and no later persist replaced the chain; bounded so a machine command that never answers cannot hold shutdown past the watchdog.
+      const settle = async (): Promise<void> => {
+        for (;;) {
+          while (inflight.size > 0) await Promise.allSettled([...inflight]);
+          const seen = chain;
+          await seen;
+          if (inflight.size === 0 && chain === seen) return;
+        }
+      };
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const bound = new Promise<void>((resolve) => {
+        timer = setTimeout(() => { d.log?.(`hubd: pending promotes drain gave up after ${DRAIN_BOUND_MS} ms; ${inflight.size} still in flight`); resolve(); }, DRAIN_BOUND_MS);
+      });
+      try { await Promise.race([settle(), bound]); } finally { clearTimeout(timer); }
     },
   };
 

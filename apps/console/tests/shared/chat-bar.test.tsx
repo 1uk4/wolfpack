@@ -1,4 +1,5 @@
 /** Seam: the shell's floating chat bar (src/shared/shell Shell → ChatBarHost) over two real panes: mounted once, attached to the focused pane's thread, one stream with a pane on the same thread, cards open in a pane, docked into the pane's slot. Fake SDK client, in a DOM. */
+import { setWide } from "../helpers/dom.ts";
 import { mountView, unmountView, tick, location } from "../helpers/mount-view.tsx";
 import React, { act } from "react";
 import assert from "node:assert/strict";
@@ -170,6 +171,17 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(slot.querySelector('[data-testid="chat-bar"]'), null);
 		assert.equal(bars().length, 1);
 		assert.equal(bars()[0]!.getAttribute("data-docked"), null);
+	});
+
+	it("opening a thread page attaches the bar to that thread and docks it into the page, on desktop and on the phone", async () => {
+		for (const wide of [true, false]) {
+			setWide(wide);
+			await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+			assert.match(chip(), /Alpha/, wide ? "wide" : "phone");
+			assert.ok(document.querySelector('[data-testid="thread-dock-slot"] [data-testid="chat-bar"]'), wide ? "wide: docked" : "phone: docked");
+			unmountView();
+		}
+		setWide(true);
 	});
 
 	it("pads only the scrolling pane the floating bar floats over with the bar's reserve, not the pane beside it", async () => {

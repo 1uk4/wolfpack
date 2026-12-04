@@ -145,8 +145,8 @@ export function ActivityPanel({ host }: { host: GraphSlotHost }) {
 	const curator = tab === "memory" && reads.queue ? curatorText(curatorCounts(curatorPending(reads.queue.queued, reads.queue.readAt, memory), memory)) : null;
 
 	return (
-		<div style={{ bottom: `calc(${box.bottom})` }} className={`pointer-events-none absolute z-[6] ${sheet ? "inset-x-2" : "left-3 w-[280px] max-w-[calc(100%-1.5rem)]"}`}>
-			<div role={sheet ? "dialog" : undefined} aria-label={sheet ? "Activity" : undefined} className={`pointer-events-auto overflow-hidden border border-border/50 bg-background/70 shadow-sm backdrop-blur-md ${sheet ? "rounded-[14px]" : "rounded-[12px]"} ${motion}`}>
+		<div style={{ bottom: `calc(${box.bottom})` }} className={`pointer-events-none absolute z-[6] max-h-full ${sheet ? "inset-x-2" : "left-3 w-[280px] max-w-[calc(100%-1.5rem)]"}`}>
+			<div role={sheet ? "dialog" : undefined} aria-label={sheet ? "Activity" : undefined} className={`pointer-events-auto flex max-h-full flex-col overflow-hidden border border-border/50 bg-background/70 shadow-sm backdrop-blur-md ${sheet ? "rounded-[14px]" : "rounded-[12px]"} ${motion}`}>
 				{sheet && (
 					<button type="button" aria-label="Close activity" onClick={close} className="flex h-6 w-full items-center justify-center">
 						<span className="h-1 w-9 rounded-full bg-muted-foreground/40" />
@@ -156,7 +156,7 @@ export function ActivityPanel({ host }: { host: GraphSlotHost }) {
 					<span className="inline-flex items-center gap-1" role="tablist" aria-label="Activity">
 						<ActivityIcon className="mr-0.5 size-3.5" aria-hidden />
 						{tabs.map((t) => (
-							<button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => pickTab(t)} className={`inline-flex items-center rounded px-1.5 py-0.5 ${tap} ${tab === t ? "bg-muted/70 text-foreground" : "hover:text-foreground"}`}>{TAB_LABEL[t]}</button>
+							<button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => pickTab(t)} className={`inline-flex items-center rounded px-1.5 py-0.5 ${tap} ${tab === t ? "bg-muted text-foreground font-medium" : "text-muted-foreground hover:text-foreground"}`}>{TAB_LABEL[t]}</button>
 						))}
 					</span>
 					<button type="button" aria-label="Close activity" title="Close" onClick={close} className={`inline-flex items-center rounded p-0.5 hover:text-foreground ${tap}`}>
@@ -189,7 +189,7 @@ export function ActivityPanel({ host }: { host: GraphSlotHost }) {
 						})}
 					</div>
 				)}
-				<div ref={listRef} className={`overflow-y-auto px-1.5 pb-1.5 pt-1 ${sheet ? "max-h-[40vh]" : "max-h-[168px]"}`} onMouseLeave={leave}>
+				<div ref={listRef} className={`min-h-0 overflow-y-auto px-1.5 pb-1.5 pt-1 ${sheet ? "max-h-[40vh]" : "max-h-[168px]"}`} onMouseLeave={leave}>
 					{shown.length === 0 && <div className="px-1.5 py-1 text-[12px] text-muted-foreground">Quiet</div>}
 					{shown.map((l, i) => {
 						const fromEnd = shown.length - 1 - i;

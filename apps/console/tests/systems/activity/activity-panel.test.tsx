@@ -105,6 +105,18 @@ describe("activity panel", () => {
 		m.hub.close();
 	});
 
+	it("marks the selected tab with aria-selected and a class the other tabs do not have", async () => {
+		const m = await mount();
+		const all = () => [...document.querySelectorAll("[role=tab]")] as HTMLElement[];
+		assert.deepEqual(all().map((t) => t.getAttribute("aria-selected")), ["true", "false", "false"]);
+		assert.notEqual(all()[0]!.className, all()[1]!.className);
+		assert.match(all()[0]!.className, /bg-muted /);
+		assert.match(all()[1]!.className, /text-muted-foreground/);
+		await act(async () => { all()[1]!.click(); });
+		assert.deepEqual(all().map((t) => t.getAttribute("aria-selected")), ["false", "true", "false"]);
+		m.hub.close();
+	});
+
 	it("the Memory tab reads the curator queue and each wolf status once, however many events arrive", async () => {
 		const m = await mount();
 		assert.deepEqual(tabs(), ["All", "KB", "Memory"]);

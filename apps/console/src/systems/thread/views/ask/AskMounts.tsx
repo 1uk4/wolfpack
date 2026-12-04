@@ -1,6 +1,6 @@
 "use client";
 // Where the paged ask sheet is mounted: above the composer on the Thread page (dockStack) and in the floating bar (slot "chatbar.ask").
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { PendingCard } from "@wolfpack/protocol";
 import { useThreadApi } from "../../hooks";
 import { useSharedThreadSession } from "../../model/session";
@@ -11,11 +11,17 @@ import { AskSheet } from "./AskSheet";
 export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged);
 
 function Sheet({ threadId, cards, onSkip }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void }): ReactNode {
-	const p = firstPaged(cards);
-	if (!p) return null;
+	const paged = cards.filter((c) => c.card.paged);
+	// The cursor is the call id, so a refetch or a settle elsewhere never jumps to another card.
+	const [cursor, setCursor] = useState<string | null>(null);
+	if (paged.length === 0) return null;
+	const at = Math.max(0, paged.findIndex((c) => c.callId === cursor));
+	const p = paged[at]!;
+	const go = (d: number) => setCursor(paged[(at + d + paged.length) % paged.length]!.callId);
+	const own = !p.threadId || p.threadId === threadId;
 	return (
 		<div className="mx-auto w-full max-w-3xl px-3 pb-2">
-			<AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} onSkip={() => onSkip(p.callId)} />
+			<AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} {...(own ? { onSkip: () => onSkip(p.callId) } : {})} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />
 		</div>
 	);
 }

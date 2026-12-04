@@ -23,9 +23,11 @@ export interface AskSheetProps {
 	/** Called when the owner puts the questions away; the note typed so far is handed back to be kept as a draft. */
 	onCollapse?(note: string): void;
 	onSkip?(): void;
+	/** Several paged asks wait (oldest first): the cursor is held by call id in the host; prev/next wrap around. */
+	queue?: { index: number; total: number; who: string; onPrev(): void; onNext(): void };
 }
 
-export function AskSheet({ threadId, pending, onCollapse, onSkip }: AskSheetProps): ReactNode {
+export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSheetProps): ReactNode {
 	const { card, callId } = pending;
 	const save = useSaveCardPage(threadId, callId);
 	const noteSave = useCardNote(threadId, callId);
@@ -35,6 +37,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip }: AskSheetProp
 	const [note, setNote] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [armed, setArmed] = useState(false);
+	const [held, setHeld] = useState(false);
 	const sending = useRef(false);
 	const steps = visibleSteps(card, draft);
 	const cur = Math.min(page, Math.max(0, steps.length - 1));
@@ -67,7 +70,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip }: AskSheetProp
 		sending.current = true;
 		try {
 			const r = await submit.run({ answers: draftAnswers(card, draft), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
-			if (r.ok) { setNote(""); setError(null); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
+			if (r.ok) { setNote(""); setError(null); setHeld((r.data as { disposition?: string } | null)?.disposition === "queued"); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
 		} finally { sending.current = false; }
 	};
 	const label = armed ? "Send anyway?" : actionLabel(cur, steps.length);
@@ -78,6 +81,13 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip }: AskSheetProp
 				<span className="shrink-0 text-xs text-muted-foreground">{cur + 1} of {steps.length} · {progressPercent(card, draft)}%</span>
 				{onCollapse && <button type="button" onClick={() => onCollapse(note)} className="min-h-11 shrink-0 rounded-md px-2 text-xs underline md:min-h-9">Put the questions away</button>}
 			</header>
+			{queue && queue.total > 1 && (
+				<div className="flex items-center gap-2 text-xs text-muted-foreground">
+					<button type="button" aria-label="Previous question set" onClick={queue.onPrev} className="min-h-11 min-w-11 rounded-md border border-input md:min-h-9 md:min-w-9">‹</button>
+					<span>{queue.index + 1} of {queue.total} · {queue.who}</span>
+					<button type="button" aria-label="Next question set" onClick={queue.onNext} className="min-h-11 min-w-11 rounded-md border border-input md:min-h-9 md:min-w-9">›</button>
+				</div>
+			)}
 			{(steps[cur]?.fields ?? []).map((f) => (
 				<Field key={f.id} label={f.label} {...(f.description ? { hint: f.description } : {})}>
 					<FieldInput field={f} draft={draft} setDraft={setDraft} disabled={busy} />
@@ -85,6 +95,8 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip }: AskSheetProp
 			))}
 			<textarea aria-label="Add a note to your answers…" placeholder="Add a note to your answers…" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
 			{missing.length > 0 && <p role="status" className="text-xs text-muted-foreground">{missingHint(missing, armed)}</p>}
+			{held && <p role="status" className="text-xs text-muted-foreground">Held until the other cards are answered. You can still change it.</p>}
+			<button type="button" disabled title="Needs the bindCardText op with attachments" aria-label="Attach an image (needs the bindCardText image op)" className="min-h-11 self-start rounded-md border border-input px-3 text-xs opacity-50 md:min-h-9">Attach image</button>
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 			<div className="flex gap-2">
 				{cur > 0 && <button type="button" disabled={busy} onClick={() => void move(cur - 1)} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Back</button>}

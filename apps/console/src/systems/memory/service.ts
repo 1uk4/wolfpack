@@ -12,6 +12,11 @@ export type Topic = Of<"getTopic">;
 export type NodeObservations = Of<"nodeObservations">;
 export type ConsolidateResult = Of<"consolidate">;
 export type PromoteResult = Of<"promote">;
+export type Observations = Of<"observations">;
+export type WorkRecord = Awaited<ReturnType<Api["work"]["getRecord"]>>;
+export type ThreadContext = Awaited<ReturnType<Api["threads"]["context"]>>;
+/** One machine's chat-key state, as the memory buttons read it: the key names the machine holds. */
+export interface MachineKeyState { machine: string; keys: { name: string; set: boolean }[] }
 
 export const keys = {
 	all: ["memory"] as const,
@@ -21,6 +26,11 @@ export const keys = {
 	topic: (wolf: string, id: string): QueryKey => ["memory", wolf, "topic", id],
 	node: (wolf: string, id: string): QueryKey => ["memory", wolf, "node", id],
 	wolves: (): QueryKey => ["memory", "wolves"],
+	observations: (wolf: string): QueryKey => ["memory", wolf, "observations"],
+	record: (id: string): QueryKey => ["memory", "record", id],
+	bound: (threadId: string): QueryKey => ["memory", "bound", threadId],
+	context: (threadId: string): QueryKey => ["memory", "context", threadId],
+	machineKeys: (): QueryKey => ["memory", "machine-keys"],
 };
 
 export const queries = {
@@ -32,10 +42,31 @@ export const queries = {
 	tree: (api: Api, wolf: string): QueryDef<Tree> => ({ queryKey: keys.tree(wolf), queryFn: ({ signal }) => api.memory.tree({ path: { name: wolf } }, { signal }) }),
 	topics: (api: Api, wolf: string): QueryDef<Topics> => ({ queryKey: keys.topics(wolf), queryFn: ({ signal }) => api.memory.topics({ path: { name: wolf } }, { signal }) }),
 	topic: (api: Api, wolf: string, id: string): QueryDef<Topic> => ({ queryKey: keys.topic(wolf, id), queryFn: ({ signal }) => api.memory.getTopic({ path: { name: wolf, id }, query: { scope: "session" } }, { signal }) }),
+	observations: (api: Api, wolf: string): QueryDef<Observations> => ({ queryKey: keys.observations(wolf), queryFn: ({ signal }) => api.memory.observations({ path: { name: wolf }, query: { limit: 500 } }, { signal }) }),
+	/** A work item's Record (title, stage, partOf, record text): a thin read over the v1 work op; Memory never imports the work system. */
+	record: (api: Api, id: string): QueryDef<WorkRecord> => ({ queryKey: keys.record(id), queryFn: ({ signal }) => api.work.getRecord({ path: { id } }, { signal }) }),
+	/** The work item this thread is bound to (null when none): from the thread detail, one message is enough. */
+	bound: (api: Api, threadId: string): QueryDef<string | null> => ({ queryKey: keys.bound(threadId), queryFn: async ({ signal }) => (await api.threads.get({ path: { id: threadId }, query: { limit: 1 } }, { signal })).boundWorkItem ?? null }),
+	context: (api: Api, threadId: string): QueryDef<ThreadContext> => ({ queryKey: keys.context(threadId), queryFn: ({ signal }) => api.threads.context({ path: { id: threadId } }, { signal }) }),
+	/** Every machine's key names (Pack → Keys holds them). A machine whose keys cannot be read is left out, so a failed read never hides the buttons. */
+	machineKeys: (api: Api): QueryDef<MachineKeyState[]> => ({
+		queryKey: keys.machineKeys(),
+		queryFn: async ({ signal }) => {
+			const list = await api.machines.list(undefined, { signal });
+			const out = await Promise.all(list.machines.map(async (m) => {
+				try { return { machine: m.name, keys: (await api.machines.keys({ path: { id: m.name } }, { signal })).keys }; } catch { return null; }
+			}));
+			return out.filter((m): m is MachineKeyState => m !== null);
+		},
+	}),
 	node: (api: Api, wolf: string, id: string): QueryDef<NodeObservations> => ({ queryKey: keys.node(wolf, id), queryFn: ({ signal }) => api.memory.nodeObservations({ path: { name: wolf, workId: id } }, { signal }) }),
 };
 
 export const mutations = {
+	compact: (api: Api): MutationDef<{ threadId: string }, unknown> => ({
+		mutationFn: (v) => api.threads.compact({ path: { id: v.threadId }, body: {} }),
+		invalidate: (v) => [keys.context(v.threadId)],
+	}),
 	consolidate: (api: Api): MutationDef<{ wolf: string }, ConsolidateResult> => ({
 		mutationFn: (v) => api.memory.consolidate({ path: { name: v.wolf } }),
 		invalidate: (v) => [keys.status(v.wolf), keys.tree(v.wolf), keys.topics(v.wolf)],

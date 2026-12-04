@@ -2,9 +2,9 @@
 // Memory's hooks: the only thing the Memory views call for data.
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type QueryShape } from "../../shared/query/hooks";
-import { mutations, queries, type NodeObservations, type Status, type Topic, type Topics, type Tree } from "./service";
+import { mutations, queries, type MachineKeyState, type NodeObservations, type Observations, type Status, type ThreadContext, type Topic, type Topics, type Tree, type WorkRecord } from "./service";
 
-export type { NodeObservations, Status, Topic, Topics, Tree };
+export type { MachineKeyState, NodeObservations, Observations, Status, ThreadContext, Topic, Topics, Tree, WorkRecord };
 
 function useApi() {
 	return useRuntime().client.api;
@@ -33,6 +33,26 @@ export function useMemoryNode(wolf: string | null, id: string | null): QueryShap
 	const api = useApi();
 	return useServiceQuery(wolf && id ? queries.node(api, wolf, id) : null);
 }
+export function useMemoryObservations(wolf: string | null): QueryShape<Observations> {
+	const api = useApi();
+	return useServiceQuery(wolf ? queries.observations(api, wolf) : null);
+}
+/** A work item's Record: a thin read over the v1 work op (Memory never imports the work system). */
+export function useWorkRecord(id: string | null): QueryShape<WorkRecord> {
+	const api = useApi();
+	return useServiceQuery(id ? queries.record(api, id) : null);
+}
+export function useBoundItem(threadId: string | null): QueryShape<string | null> {
+	const api = useApi();
+	return useServiceQuery(threadId ? queries.bound(api, threadId) : null);
+}
+export function useThreadContext(threadId: string | null): QueryShape<ThreadContext> {
+	const api = useApi();
+	return useServiceQuery(threadId ? queries.context(api, threadId) : null);
+}
+export function useMachineKeys(): QueryShape<MachineKeyState[]> {
+	return useServiceQuery(queries.machineKeys(useApi()));
+}
 export function useConsolidate() {
 	return useServiceMutation(mutations.consolidate(useApi()));
 }
@@ -41,4 +61,7 @@ export function usePromote() {
 }
 export function useKeepLocal() {
 	return useServiceMutation(mutations.keepLocal(useApi()));
+}
+export function useCompact() {
+	return useServiceMutation(mutations.compact(useApi()));
 }

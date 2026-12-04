@@ -2,7 +2,7 @@
 import type { V1Api } from "@wolfpack/client";
 import type { ThreadEvent } from "@wolfpack/protocol";
 import { backoffMs, sleep as realSleep } from "./sleep";
-import type { ResyncSignal, ThreadApi, WatchOptions } from "./types";
+import type { CardAck, ResyncSignal, ThreadApi, WatchOptions } from "./types";
 
 /** The slice of the V1 client this wrapper uses. */
 export type SdkClient = Pick<V1Api, "threads">;
@@ -23,6 +23,8 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 		getThread: (id, opts) => client.threads.get({ path: { id }, ...(opts?.limit || opts?.before ? { query: { ...(opts.limit ? { limit: opts.limit } : {}), ...(opts.before ? { before: opts.before } : {}) } } : {}) }),
 		submit: (id, body) => client.threads.submit({ path: { id }, body: { threadId: id, ...body } }),
 		abort: async (id) => { await client.threads.abort({ path: { id } }); },
+		answerCard: async (id, callId, answers) => ((await client.threads.answerCard({ path: { id, callId }, body: { answers } })) ?? {}) as CardAck,
+		skipCard: async (id, callId) => ((await client.threads.skipCard({ path: { id, callId } })) ?? {}) as CardAck,
 		getThreadFocus: (id) => client.threads.getFocus({ path: { id } }),
 		/**
 		 * Events of one thread. The SDK stream already reconnects with backoff on a drop and throws once it gives up: that failure is

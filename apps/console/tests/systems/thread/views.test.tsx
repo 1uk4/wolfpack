@@ -35,6 +35,8 @@ const api: Api = {
 	getThreadFocus: async () => ({ workspace: null, itemId: null }),
 	submit: async () => ({ messageId: "m", disposition: "started" }) as never,
 	abort: async () => {},
+	answerCard: async () => ({}),
+	skipCard: async () => ({}),
 	async *watchThread(_id, o) { o?.onState?.("live"); await new Promise(() => {}); },
 };
 

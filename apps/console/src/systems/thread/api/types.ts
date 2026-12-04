@@ -1,4 +1,4 @@
-import type { AnyThreadSummary, AttachmentRef, SubmitAck, ThreadDetail, ThreadEvent, WhenBusy } from "@wolfpack/protocol";
+import type { AnyThreadSummary, AttachmentRef, CardAnswers, SubmitAck, ThreadDetail, ThreadEvent, WhenBusy } from "@wolfpack/protocol";
 
 /** What a watch yields besides ThreadEvents: the server lost the cursor, so the reader refetches the thread. */
 export interface ResyncSignal {
@@ -21,6 +21,11 @@ export interface ThreadFocus {
 	itemId: string | null;
 }
 
+/** What the server did with a card answer or skip: started the next turn, steered into the running one, or held it (siblings wait). */
+export interface CardAck {
+	disposition?: SubmitAck["disposition"];
+}
+
 /** The read side of a thread, whichever source serves it. */
 export interface ThreadApi {
 	/** True when the stream opens with a snapshot that builds the view (no detail read needed); false for the /api fallback. */
@@ -31,6 +36,10 @@ export interface ThreadApi {
 	/** Starts a turn, or (`whenBusy`) steers or queues into the running one. Rejects with the server's message. */
 	submit(id: string, body: { input: string; whenBusy: WhenBusy; attachments?: AttachmentRef[] }): Promise<SubmitAck>;
 	abort(id: string): Promise<void>;
+	/** Answers a pending card. The ack says what became of the answer; an older server may answer without one. */
+	answerCard(id: string, callId: string, answers: CardAnswers): Promise<CardAck>;
+	/** Skips a pending card (same ack as an answer). */
+	skipCard(id: string, callId: string): Promise<CardAck>;
 	watchThread(id: string, opts?: WatchOptions): AsyncIterable<ThreadEvent | ResyncSignal>;
 	getThreadFocus(id: string): Promise<ThreadFocus>;
 }

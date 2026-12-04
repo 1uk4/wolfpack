@@ -29,6 +29,8 @@ export function createApiThreadApi(fetchFn: typeof fetch = (...a) => fetch(...a)
 		},
 		submit: readOnly,
 		abort: readOnly,
+		answerCard: readOnly,
+		skipCard: readOnly,
 		// The old console has no focus route: nothing is focused.
 		getThreadFocus: async (): Promise<ThreadFocus> => ({ workspace: null, itemId: null }),
 		/** The frames of the old stream route. A drop or clean close reopens from the last id with backoff; 8 empty tries in a row give up. */

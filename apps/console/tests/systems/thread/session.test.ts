@@ -16,6 +16,10 @@ interface Fake {
 	getResult: (o: { limit?: number; before?: string }) => unknown;
 	submit: (b: { input: string; whenBusy: string }) => Promise<unknown>;
 	abort: () => Promise<void>;
+	answers: { callId: string; answers: unknown }[];
+	skips: string[];
+	answer: (callId: string) => Promise<unknown>;
+	skip: (callId: string) => Promise<unknown>;
 }
 function fake(): Fake {
 	const f: Fake = {
@@ -24,6 +28,10 @@ function fake(): Fake {
 		getResult: () => detail([]),
 		submit: async () => ({ messageId: "m-ack", disposition: "started" }),
 		abort: async () => {},
+		answers: [],
+		skips: [],
+		answer: async () => ({ messageId: "m-card", disposition: "started" }),
+		skip: async () => ({ messageId: "m-card", disposition: "started" }),
 		api: null as never,
 	};
 	f.api = {
@@ -31,6 +39,8 @@ function fake(): Fake {
 		getThread: async (_id: string, o: { limit?: number; before?: string } = {}) => { f.gets.push(o); return f.getResult(o); },
 		submit: async (_id: string, b: { input: string; whenBusy: string }) => { f.submits.push(b); return f.submit(b); },
 		abort: () => f.abort(),
+		answerCard: async (_id: string, callId: string, answers: unknown) => { f.answers.push({ callId, answers }); return f.answer(callId); },
+		skipCard: async (_id: string, callId: string) => { f.skips.push(callId); return f.skip(callId); },
 	} as never;
 	return f;
 }
@@ -249,5 +259,100 @@ describe("ThreadSession paging", () => {
 		assert.deepEqual(texts(s), ["user:x", "assistant:y"]);
 		assert.equal(snap.hasMore, true);
 		assert.equal(snap.earlierCount, 0);
+	});
+});
+
+const pending = (callId: string, extra: Record<string, unknown> = {}) =>
+	({ callId, threadId: "howler/f1", raisedAt: at, card: { tool: "ask", fields: [{ id: "q", kind: "free-text", question: "Why?" }] }, ...extra }) as never;
+const withCards = (...cards: unknown[]) => detail([msg("m1", "user", "hi")], { pendingCards: cards });
+const callIds = (s: ThreadSession) => s.getSnapshot().cards.map((c) => c.callId);
+const cardOf = (s: ThreadSession, id: string) => s.getSnapshot().cards.find((c) => c.callId === id)!;
+
+describe("ThreadSession cards", () => {
+	it("a started answer takes the card out of the stack", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1")));
+		await s.answerCard("c1", { q: { value: "because" } });
+		assert.deepEqual(f.answers, [{ callId: "c1", answers: { q: { value: "because" } } }]);
+		assert.deepEqual(callIds(s), []);
+		assert.equal(s.getSnapshot().sendPending, false);
+	});
+
+	it("a steered answer sets sendPending until turn-end", async () => {
+		const f = fake();
+		f.answer = async () => ({ messageId: "m", disposition: "steered" });
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1")));
+		await s.answerCard("c1", { q: { value: "x" } });
+		assert.equal(s.getSnapshot().sendPending, true);
+		assert.match(s.getSnapshot().note ?? "", /running turn/i);
+		s.applyEvent(ev(6, { type: "turn-end", turnId: "t1" }));
+		assert.equal(s.getSnapshot().sendPending, false);
+	});
+
+	it("a queued answer stays pending as a held answer; a held skip and a held answer replace each other", async () => {
+		const f = fake();
+		f.answer = async () => ({ messageId: "m", disposition: "queued" });
+		f.skip = async () => ({ messageId: "m", disposition: "queued" });
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1"), pending("c2")));
+		await s.answerCard("c1", { q: { value: "x" } });
+		assert.deepEqual(callIds(s), ["c1", "c2"]);
+		assert.deepEqual(cardOf(s, "c1").heldAnswer, { q: { value: "x" } });
+		await s.skipCard("c1");
+		assert.equal(cardOf(s, "c1").heldSkip, true);
+		assert.equal(cardOf(s, "c1").heldAnswer, undefined);
+		await s.answerCard("c1", { q: { value: "y" } });
+		assert.equal(cardOf(s, "c1").heldSkip, undefined);
+		assert.deepEqual(cardOf(s, "c1").heldAnswer, { q: { value: "y" } });
+	});
+
+	it("ignores a second action on a card while one is in flight", async () => {
+		const f = fake();
+		let done!: (v: unknown) => void;
+		f.answer = () => new Promise((r) => { done = r; });
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1")));
+		const first = s.answerCard("c1", { q: { value: "a" } });
+		await s.answerCard("c1", { q: { value: "b" } });
+		await s.skipCard("c1");
+		done({ messageId: "m", disposition: "started" });
+		await first;
+		assert.equal(f.answers.length, 1);
+		assert.deepEqual(f.skips, []);
+	});
+
+	it("a 404 means the card is gone: it refetches the thread", async () => {
+		const f = fake();
+		f.answer = async () => { throw Object.assign(new Error("not found"), { status: 404 }); };
+		f.getResult = () => withCards();
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1")));
+		await s.answerCard("c1", { q: { value: "x" } });
+		assert.equal(f.gets.length, 1);
+		assert.deepEqual(callIds(s), []);
+		assert.equal(s.getSnapshot().error, null);
+	});
+
+	it("a settled card leaves the stack, and an answered one refetches", async () => {
+		const f = fake();
+		f.getResult = () => withCards();
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1"), pending("c2")));
+		s.applyEvent(ev(7, { type: "card-settled", callId: "c1", outcome: "answered", closed: "answered" }));
+		assert.deepEqual(callIds(s), ["c2"]);
+		await flush();
+		assert.equal(f.gets.length, 1);
+	});
+
+	it("a superseded card settling ends a steered send-pending", async () => {
+		const f = fake();
+		f.answer = async () => ({ messageId: "m", disposition: "steered" });
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1")));
+		await s.answerCard("c1", { q: { value: "x" } });
+		s.applyEvent(ev(8, { type: "card-settled", callId: "c1", outcome: "dismissed", closed: "superseded" }));
+		assert.equal(s.getSnapshot().sendPending, false);
 	});
 });

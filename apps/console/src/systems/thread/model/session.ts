@@ -1,7 +1,7 @@
 // The session of one thread: what the page reads (messages, status, paging) and what it does (send, steer, abort, load earlier).
 // It grows from `reduceThread` (events fold into a ThreadView) and `runThreadWatch` (which feeds it); it replaces neither.
 // The class is plain state with no React, so it is testable against a fake ThreadApi. `useThreadSession` is the thin hook over it.
-import type { Attachment, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
+import type { Attachment, CardAnswers, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
@@ -25,6 +25,8 @@ export interface SessionSnapshot {
 	/** How many earlier (paged-in) messages precede the newest page. */
 	earlierCount: number;
 	cards: ThreadView["cards"];
+	/** A card answer was steered into the running turn: set until turn-end, or until its card is superseded. */
+	sendPending: boolean;
 	connection: WatchState;
 	/** The failure that ended the load or the stream, as thrown (the page tells "not found" from the rest). */
 	loadError: unknown;
@@ -87,6 +89,9 @@ export class ThreadSession {
 	private note: string | null = null;
 	private connection: WatchState = "connecting";
 	private loadError: unknown = null;
+	private sendPending = false;
+	/** Cards with an answer or skip on the wire: a second action on one is ignored. */
+	private cardsInFlight = new Set<string>();
 	/** The view unmounted: late replies must not notify. */
 	private disposed = false;
 	private listeners = new Set<() => void>();
@@ -125,6 +130,7 @@ export class ThreadSession {
 			loadingEarlier: this.loadingEarlierValue,
 			earlierCount: this.older.length,
 			cards: this.view.cards,
+			sendPending: this.sendPending,
 			connection: this.connection,
 			loadError: this.loadError,
 		};
@@ -214,8 +220,13 @@ export class ThreadSession {
 			case "tool-end":
 				if (next.live !== prev.live) this.status = "streaming";
 				break;
+			case "card-settled":
+				if (event.outcome === "answered" || event.closed === "skipped") void this.refetch();
+				else if (event.closed === "superseded") this.sendPending = false;
+				break;
 			case "turn-end":
 				this.status = "ready";
+				this.sendPending = false;
 				void this.settle();
 				break;
 			default:
@@ -237,6 +248,68 @@ export class ThreadSession {
 			/* the local copy stays; the next snapshot replaces it */
 		}
 	}
+
+	/** Reads the newest page again and lets it replace the local view (a card went away without us seeing how). */
+	private async refetch(): Promise<void> {
+		try {
+			const d = await this.api.getThread(this.id, { limit: 200 });
+			if (!this.disposed) this.applyDetail(d);
+		} catch {
+			/* the next snapshot corrects it */
+		}
+	}
+
+	private patchCard(callId: string, fn: (c: ThreadView["cards"][number]) => ThreadView["cards"][number]): void {
+		this.view = { ...this.view, cards: this.view.cards.map((c) => (c.callId === callId ? fn(c) : c)) };
+	}
+
+	private dropCard(callId: string): void {
+		this.view = { ...this.view, cards: this.view.cards.filter((c) => c.callId !== callId) };
+	}
+
+	/** Runs one answer or skip. One at a time per card; a 404 means the card already settled, so the thread is read again. */
+	private async cardAction(callId: string, call: () => Promise<{ disposition?: string }>, held: (c: ThreadView["cards"][number]) => ThreadView["cards"][number]): Promise<void> {
+		if (this.cardsInFlight.has(callId)) return;
+		this.cardsInFlight.add(callId);
+		this.localError = null;
+		this.note = null;
+		try {
+			const ack = await call();
+			if (ack.disposition === "queued") {
+				this.patchCard(callId, held);
+				this.note = "Held until the other cards are answered. You can still change it.";
+			} else {
+				this.dropCard(callId);
+				if (ack.disposition === "steered") {
+					this.sendPending = true;
+					this.note = "Sent into the running turn.";
+				} else if (this.status === "ready") this.status = "submitted";
+			}
+			this.change();
+		} catch (e) {
+			if ((e as { status?: unknown } | null)?.status === 404) await this.refetch();
+			else {
+				this.localError = failureOf(e).text;
+				this.change();
+			}
+		} finally {
+			this.cardsInFlight.delete(callId);
+		}
+	}
+
+	/** Answers a pending card. A held answer replaces a held skip. */
+	answerCard = (callId: string, answers: CardAnswers): Promise<void> =>
+		this.cardAction(callId, () => this.api.answerCard(this.id, callId, answers), (c) => {
+			const { heldSkip: _s, ...rest } = c;
+			return { ...rest, heldAnswer: answers };
+		});
+
+	/** Skips a pending card. A held skip replaces a held answer. */
+	skipCard = (callId: string): Promise<void> =>
+		this.cardAction(callId, () => this.api.skipCard(this.id, callId), (c) => {
+			const { heldAnswer: _a, ...rest } = c;
+			return { ...rest, heldSkip: true };
+		});
 
 	setConnection = (state: WatchState): void => {
 		this.connection = state;

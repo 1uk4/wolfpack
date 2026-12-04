@@ -18,21 +18,21 @@ const ctx = { signal: new AbortController().signal };
 describe("memory tree service", () => {
 	it("reads the whole tree for a wolf when no work id is given", async () => {
 		const calls: Call[] = [];
-		const def = memory.queries.tree(fakeApi(calls), "hal");
+		const def = memory.queries.tree(fakeApi(calls), "alpha");
 		await def.queryFn(ctx);
-		assert.deepEqual(calls, [{ op: "tree", arg: { path: { name: "hal" } } }]);
+		assert.deepEqual(calls, [{ op: "tree", arg: { path: { name: "alpha" } } }]);
 	});
 
 	it("reads one node's observations, with the limit, when a work id is given", async () => {
 		const calls: Call[] = [];
-		const def = memory.queries.tree(fakeApi(calls), "hal", "w1");
+		const def = memory.queries.tree(fakeApi(calls), "alpha", "w1");
 		await def.queryFn(ctx);
-		assert.deepEqual(calls, [{ op: "nodeObservations", arg: { path: { name: "hal", workId: "w1" }, query: { limit: 100 } } }]);
+		assert.deepEqual(calls, [{ op: "nodeObservations", arg: { path: { name: "alpha", workId: "w1" }, query: { limit: 100 } } }]);
 	});
 
 	it("keys the tree and each node apart per wolf", () => {
-		assert.deepEqual(memory.keys.tree("hal"), ["memory", "tree", "hal"]);
-		assert.deepEqual(memory.keys.node("hal", "w1"), ["memory", "tree", "hal", "w1"]);
-		assert.notDeepEqual(memory.keys.tree("hal"), memory.keys.tree("jack"));
+		assert.deepEqual(memory.keys.tree("alpha"), ["memory", "tree", "alpha"]);
+		assert.deepEqual(memory.keys.node("alpha", "w1"), ["memory", "tree", "alpha", "w1"]);
+		assert.notDeepEqual(memory.keys.tree("alpha"), memory.keys.tree("wolf2"));
 	});
 });

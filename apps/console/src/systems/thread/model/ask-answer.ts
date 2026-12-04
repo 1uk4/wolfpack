@@ -1,3 +1,5 @@
+import type { Card, CardAnswers } from "@wolfpack/protocol";
+
 // A settled ask is a record of what the owner said. It is never graded: no marks, no right answers.
 export interface AskAnswerRecord {
 	question: string;
@@ -91,6 +93,34 @@ export function compactAnswerForModel(record: AskAnswerRecord): Record<string, u
 	if (typeof record.confidence === "number") out.confidence = record.confidence;
 	const thinking = record.thinking || record.note;
 	if (thinking) out.thinking = thinking;
+	return out;
+}
+
+/**
+ * A settled protocol card and its answers as the record `AnsweredCard` draws. The first single/multi field gives the options and picks,
+ * the first free-text field the text, a slider named `confidence` the confidence; the question is the card title, else the first field's label.
+ */
+export function answerRecordFromCard(card: Card, answers: CardAnswers | undefined): AskAnswerRecord {
+	const fields = card.fields as unknown as { id: string; kind: string; label?: string; options?: { label: string; value: string }[] }[];
+	const got = (id: string) => (answers as Record<string, { value: unknown; other?: unknown } | undefined> | undefined)?.[id];
+	const out: AskAnswerRecord = { question: card.title ?? fields[0]?.label ?? "", options: [], answers: [] };
+	const pick = fields.find((f) => f.options);
+	if (pick?.options) {
+		out.options = pick.options.map((o, i) => ({ index: i + 1, label: o.label }));
+		const a = got(pick.id);
+		const values = Array.isArray(a?.value) ? (a!.value as string[]) : typeof a?.value === "string" ? [a.value] : [];
+		const custom = Array.isArray(a?.other) ? (a!.other as string[]) : a?.other === true ? values : [];
+		for (const v of values) {
+			const at = pick.options.findIndex((o) => o.value === v);
+			if (at >= 0 && !custom.includes(v)) out.answers.push({ index: at + 1, label: pick.options[at]!.label, value: v });
+		}
+		if (custom.length > 0) out.other = custom.join(", ");
+	}
+	const free = fields.find((f) => f.kind === "free-text");
+	const text = free ? got(free.id)?.value : undefined;
+	if (typeof text === "string" && text !== "") out.text = text;
+	const conf = got("confidence")?.value;
+	if (typeof conf === "number") out.confidence = conf;
 	return out;
 }
 

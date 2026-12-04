@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { LoadView } from "../../../shared/app/load-view";
-import { useAction } from "../../../shared/app/use-action";
+import { loadOf, useNoticed } from "../../../shared/data/hooks";
 import { Button, Chip, StateBlock } from "../../../shared/ui/page";
 import type { GraduationView } from "../../../shared/sdk";
-import { useGraduation, useWorkApi } from "../api";
+import { explainWorkError, useConfirmGraduation, useGraduation, usePreviewGraduation } from "../api";
 import { graduateHint } from "../model";
 import { Notice } from "./notice";
 
@@ -23,10 +23,16 @@ const REAL_CLOCK: PollClock = { setTimeout: (fn, ms) => setTimeout(fn, ms), clea
  * Graduating is owner-gated on the hub; a refusal shows as a notice. Offline, the buttons are off.
  */
 export function GraduationPanel({ id, item, onDone, clock = REAL_CLOCK }: { id: string; item: { kind: string; stage: string; archived?: boolean; graduated?: string; container?: boolean }; onDone: () => void; clock?: PollClock }): ReactNode {
-	const api = useWorkApi();
 	const writes = useWritesEnabled();
-	const { load, reload } = useGraduation(id);
-	const { busy, notice, run } = useAction(() => { reload(); onDone(); });
+	const q = useGraduation(id);
+	const load = loadOf(q);
+	const reload = q.refresh;
+	const previewM = useNoticed(usePreviewGraduation(), explainWorkError);
+	const confirmM = useNoticed(useConfirmGraduation(), explainWorkError);
+	const busy = previewM.busy || confirmM.busy;
+	const notice = confirmM.notice ?? previewM.notice;
+	// The item behind this panel changed (a confirmed graduation archives it): the page reads it again.
+	const done = (ok: boolean): void => { if (ok) onDone(); };
 	const hint = graduateHint(item);
 	const running = load.status === "ready" && load.data.state === "running";
 	// Self-scheduling: the next check waits for the previous answer, backs off, and gives up after a while. The last data stays on screen meanwhile.
@@ -54,14 +60,14 @@ export function GraduationPanel({ id, item, onDone, clock = REAL_CLOCK }: { id: 
 		return () => { live = false; clock.clearTimeout(timer); };
 	}, [running, clock]);
 	const preview = (label: string): ReactNode => (
-		<Button disabled={!writes || busy || hint !== ""} title={hint || undefined} onClick={() => run("Preview started.", () => api.work.previewGraduation({ path: { id }, body: {} }))}>{label}</Button>
+		<Button disabled={!writes || busy || hint !== ""} title={hint || undefined} onClick={() => { void previewM.run({ id }, "Preview started.").then(done); }}>{label}</Button>
 	);
 	return (
 		<section aria-label="Graduation" className="flex flex-col gap-2 px-4 pt-4">
 			<h2 className="text-sm font-medium">Graduation</h2>
 			<Notice notice={notice} />
 			<LoadView load={load} loadingText="Checking graduation…" onRetry={reload}>
-				{(g) => <State g={g} gaveUp={gaveUp} hint={hint} preview={preview} confirm={(token) => run("Graduation confirmed.", () => api.work.confirmGraduation({ path: { id }, body: { token } }))} disabled={!writes || busy} />}
+				{(g) => <State g={g} gaveUp={gaveUp} hint={hint} preview={preview} confirm={(token) => { void confirmM.run({ id, token }, "Graduation confirmed.").then(done); }} disabled={!writes || busy} />}
 			</LoadView>
 		</section>
 	);

@@ -1,0 +1,7 @@
+// The registry of services whose `events` table the bridge applies. B2 adds one line per migrated system (added lines only).
+import type { ServiceEvents } from "./event-bridge";
+import { workEvents } from "../../systems/work/service";
+
+export const SERVICE_EVENTS: readonly ServiceEvents[] = [
+	workEvents,
+];

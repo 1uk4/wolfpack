@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { EventHubProvider } from "../events";
+import { DataProvider } from "../data/provider";
 import type { SystemId, SystemManifest } from "../manifest";
 import { PREF_KEYS } from "../prefs/keys";
 import { SystemsProvider } from "../shell/systems-context";
@@ -62,6 +63,7 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 	return (
 		<RuntimeProvider runtime={runtime}>
 			<EventHubProvider hub={runtime.hub}>
+			<DataProvider hub={runtime.hub} hubOrigin={`${runtime.mode.mode}|${runtime.mode.baseUrl || (typeof window !== "undefined" ? window.location.origin : "")}`}>
 				<SystemsContext.Provider value={systems}>
 				<SystemsProvider systems={systems} hidden={hidden}>
 					<AppWorkChips systems={systems}>
@@ -71,6 +73,7 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 					</AppWorkChips>
 				</SystemsProvider>
 				</SystemsContext.Provider>
+			</DataProvider>
 			</EventHubProvider>
 		</RuntimeProvider>
 	);

@@ -153,5 +153,6 @@ export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserCli
   };
 }
 
+export { V1ClientError } from "./v1/errors.js";
 export { isHubUnreachable, MAX_PREF_BYTES, PrefTooLargeError, PrefsOfflineError, memoryPrefsCache, storagePrefsCache, defaultPrefsCache } from "./prefs.js";
 export type { Prefs, PrefsCache, PrefRead, CachedPref } from "./prefs.js";

@@ -3,8 +3,7 @@
 //   query hook    -> { data, error, isLoading, isFetching, refresh }
 //   mutation hook -> { run, busy, error }
 // Everything a hook needs comes in as a parameter (ids, filters, the SDK api), so the same system can be mounted twice at once (two panes).
-import { V1ClientError } from "@wolfpack/client";
-import { isHubUnreachable } from "@wolfpack/client/browser";
+import { V1ClientError, isHubUnreachable } from "@wolfpack/client/browser";
 import { skipToken, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { refusalText } from "../app/refusal";

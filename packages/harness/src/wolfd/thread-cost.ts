@@ -15,6 +15,7 @@ import type { ThreadCost } from "@wolfpack/protocol";
 
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 const CHUNK = 4 * 1024 * 1024;
+const DEFAULT_MAX_LINE = 1024 * 1024;
 
 interface Acc {
   input: number;
@@ -41,12 +42,14 @@ export class ThreadCosts implements ThreadCostSource {
   private readonly maxBytes: number;
   private readonly chunkBytes: number;
   private readonly maxLine: number;
+  /** Files whose last bytes were an oversize line still unfinished at EOF: the next read drops up to its first newline. */
+  private readonly discardOpen = new Set<string>();
 
-  /** `maxBytes` caps the seed read; `chunkBytes` is the read size (a yield follows each chunk). Both are options so tests can use small ones. */
-  constructor(private readonly dir: string, opts: { maxBytes?: number; chunkBytes?: number } = {}) {
+  /** `maxBytes` caps the seed read; `maxLineBytes` drops longer lines (usage rows are small); `chunkBytes` is the read size (a yield follows each chunk). Both are options so tests can use small ones. */
+  constructor(private readonly dir: string, opts: { maxBytes?: number; chunkBytes?: number; maxLineBytes?: number } = {}) {
     this.maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
     this.chunkBytes = opts.chunkBytes ?? CHUNK;
-    this.maxLine = Math.max(this.maxBytes, this.chunkBytes);
+    this.maxLine = opts.maxLineBytes ?? DEFAULT_MAX_LINE;
   }
 
   async get(threadId: string): Promise<ThreadCost> {
@@ -104,13 +107,15 @@ export class ThreadCosts implements ThreadCostSource {
       const used = await this.scan(f.name, from, f.size, from > 0);
       // The tail starts after the last complete row (a row mid-write is read later). A failed read leaves the offset unset: the next refresh retries.
       if (used !== null) this.offsets.set(f.name, from + used);
+      else if (from > 0) this.offsets.set(f.name, from); // unreadable: the tail must not read past the cap
     }
     this.seeded = true;
   }
 
   private async tail(): Promise<void> {
     for (const f of await this.files()) {
-      const at = this.offsets.get(f.name) ?? 0;
+      let at = this.offsets.get(f.name) ?? 0;
+      if (f.size < at) { at = 0; this.offsets.set(f.name, 0); this.discardOpen.delete(f.name); } // truncated or rotated
       if (at >= f.size) continue;
       const used = await this.scan(f.name, at, f.size, false);
       if (used) this.offsets.set(f.name, at + used); // 0 or null: no complete line yet (a row is mid-write) or unreadable: next refresh
@@ -131,7 +136,7 @@ export class ThreadCosts implements ThreadCostSource {
       return null;
     }
     try {
-      let first = false;
+      let first = this.discardOpen.has(name);
       if (skipFirst && from > 0) {
         const one = Buffer.alloc(1);
         const r = await fh.read(one, 0, 1, from - 1);
@@ -147,6 +152,7 @@ export class ThreadCosts implements ThreadCostSource {
         const { bytesRead } = await fh.read(chunk, 0, chunk.length, pos);
         if (bytesRead === 0) break;
         pos += bytesRead;
+        await new Promise<void>((r) => setImmediate(r));
         let buf = Buffer.concat([carry, chunk.subarray(0, bytesRead)]);
         carry = Buffer.alloc(0);
         if (discarding) {
@@ -167,8 +173,10 @@ export class ThreadCosts implements ThreadCostSource {
         if (start < nl) this.addLines(buf.subarray(start, nl).toString("utf8"));
         consumed += nl + 1;
         carry = buf.subarray(nl + 1);
-        await new Promise<void>((r) => setImmediate(r));
       }
+      if (discarding) { consumed += discarded; this.discardOpen.add(name); } // never reread the dropped bytes
+      else if (first) this.discardOpen.add(name);
+      else this.discardOpen.delete(name);
       return consumed;
     } finally {
       await fh.close();

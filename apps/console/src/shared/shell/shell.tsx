@@ -3,7 +3,8 @@ import { Menu } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { NavEntry, SystemManifest } from "../manifest";
-import { EmptyPage } from "../ui/empty-page";
+import { PaneHost } from "../panes/pane-host";
+import { PaneProvider } from "../panes/pane-context";
 import { nextMoreOpen, type MoreEvent } from "./more-sheet";
 import { applyOldLocation, useRoute } from "./route-seam";
 
@@ -25,17 +26,6 @@ const link =
 	"flex min-h-11 min-w-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-neutral-500/10 aria-[current=page]:bg-neutral-500/15 aria-[current=page]:font-medium";
 const barLink = `${link} flex-1 flex-col justify-center gap-0 text-xs`;
 
-function Page({ systems, pair }: { systems: readonly SystemManifest[]; pair?: ReactNode }) {
-	const found = useRoute(systems);
-	if (found.kind === "route") {
-		const View = found.route.view;
-		return View ? <View /> : <EmptyPage title={found.route.title} />;
-	}
-	if (found.kind === "pair") return pair ?? <EmptyPage title="Pair this browser" />;
-	if (found.kind === "not-found") return <EmptyPage title="Page not found" note={`Nothing lives at #${found.path}.`} />;
-	return <EmptyPage title="Wolfpack Console" note="Pick a section." />;
-}
-
 /** True from the `md` breakpoint (768px) up. False until known (no matchMedia: server, tests), which is the phone layout. */
 function useDesktop(): boolean {
 	const [desktop, setDesktop] = useState(false);
@@ -55,7 +45,7 @@ function useDesktop(): boolean {
  * `bell` is the needs-you bell. It is rendered ONCE, in a row that already exists, so it costs no page height: the top of the sidebar on desktop,
  * a bottom-bar item beside More on a phone. (Two copies, one hidden by CSS, would fetch and notify twice.)
  */
-export function Shell({ systems, banner, pair, bell }: { systems: readonly SystemManifest[]; /** The connection banner: pinned at the top of the content area. */ banner?: ReactNode; /** The pair page body. */ pair?: ReactNode; /** The needs-you bell, for the sidebar (`side`) or the phone bar (`bar`). Not shown on the pair page. */ bell?: (variant: "bar" | "side") => ReactNode }): ReactNode {
+function ShellFrame({ systems, banner, pair, bell }: { systems: readonly SystemManifest[]; /** The connection banner: pinned at the top of the content area. */ banner?: ReactNode; /** The pair page body. */ pair?: ReactNode; /** The needs-you bell, for the sidebar (`side`) or the phone bar (`bar`). Not shown on the pair page. */ bell?: (variant: "bar" | "side") => ReactNode }): ReactNode {
 	const resolved = useRoute(systems);
 	const desktop = useDesktop();
 	const showBell = bell && resolved.kind !== "pair";
@@ -105,9 +95,9 @@ export function Shell({ systems, banner, pair, bell }: { systems: readonly Syste
 					</a>
 				))}
 			</nav>
-			<main className="relative min-w-0 flex-1 md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
+			<main className="relative flex min-w-0 flex-1 flex-col md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
 				{banner}
-				<Page systems={systems} pair={pair} />
+				<PaneHost systems={systems} pair={pair} />
 			</main>
 			{more && (
 				<>
@@ -144,5 +134,14 @@ export function Shell({ systems, banner, pair, bell }: { systems: readonly Syste
 				</button>
 			</nav>
 		</div>
+	);
+}
+
+/** The shell, inside the pane provider. Same props as ShellFrame. */
+export function Shell(props: Parameters<typeof ShellFrame>[0]): ReactNode {
+	return (
+		<PaneProvider systems={props.systems}>
+			<ShellFrame {...props} />
+		</PaneProvider>
 	);
 }

@@ -40,15 +40,17 @@ type Systems = Parameters<typeof Shell>[0]["systems"];
 const THREAD_A = "howler/a";
 const THREAD_B = "howler/b";
 const row = (id: string, title: string) => ({ id, wolf: "howler", kind: "feature", title, status: "idle", messages: [], pendingCards: [], busy: false, lastEventId: 1 });
-const rows = [row(THREAD_A, "Alpha"), row(THREAD_B, "Bravo")];
+let rowA: Record<string, unknown> = {};
+const rows = () => [{ ...row(THREAD_A, "Alpha"), ...rowA }, row(THREAD_B, "Bravo")];
+const calls: string[] = [];
 const questionnaire = { callId: "c1", card: { title: "Which lamp?", tool: "ask", fields: [], steps: [{ title: "One", fields: [] }] } };
 
 let opened: string[] = [];
 function fakeClient(cards: unknown[] = []) {
 	opened = [];
-	const detailOf = (id: string) => ({ ...rows.find((r) => r.id === id)!, pendingCards: id === THREAD_A ? cards : [] });
+	const detailOf = (id: string) => ({ ...rows().find((r) => r.id === id)!, pendingCards: id === THREAD_A ? cards : [] });
 	const threads = {
-		list: async () => ({ items: rows }),
+		list: async () => ({ items: rows() }),
 		get: async ({ path }: { path: { id: string } }) => detailOf(path.id),
 		stream: async function* ({ path }: { path: { id: string } }, o: { signal?: AbortSignal }) {
 			opened.push(path.id);
@@ -60,7 +62,8 @@ function fakeClient(cards: unknown[] = []) {
 		},
 		children: async () => ({ items: [] }),
 		submit: async () => ({ messageId: "m", disposition: "started" }),
-		abort: async () => {},
+		abort: async ({ path }: { path: { id: string } }) => void calls.push(`abort ${path.id}`),
+		update: async ({ path, body }: { path: { id: string }; body: unknown }) => void calls.push(`update ${path.id} ${JSON.stringify(body)}`),
 		getFocus: async () => ({ workspace: null, itemId: null }),
 	};
 	const api = {
@@ -117,6 +120,8 @@ beforeEach(() => {
 	hist.state = null;
 	document.body.innerHTML = "";
 	BAR_EXTRAS.cards = false;
+	rowA = {};
+	calls.length = 0;
 });
 afterEach(() => {
 	unmountView();
@@ -269,5 +274,17 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(layoutNow.panes.length, 2);
 		assert.equal(layoutNow.panes[0]!.route, "/work");
 		assert.match(layoutNow.panes[1]!.route, /threads\?id=howler%2Fa/);
+	});
+
+	it("a closed thread keeps the bar read-only with the reason; Stop aborts the running turn and Reopen reopens it", async () => {
+		rowA = { closed: true, closedReason: "Closed by you", status: "busy" };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+		const notice = document.querySelector('[data-testid="chat-bar-closed"]');
+		assert.match(notice?.textContent ?? "", /Closed by you/);
+		assert.equal(document.querySelector('[data-testid="chat-bar-field"]'), null);
+		await act(async () => (document.querySelector('[data-testid="chat-bar-closed-stop"]') as HTMLElement).click());
+		await act(async () => (document.querySelector('[data-testid="chat-bar-closed-reopen"]') as HTMLElement).click());
+		await settle();
+		assert.deepEqual(calls, [`abort ${THREAD_A}`, `update ${THREAD_A} {"closed":false}`]);
 	});
 });

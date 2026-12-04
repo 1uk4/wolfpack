@@ -44,8 +44,16 @@ const Probe = () => { const p = useAttachedThread()!.pageAttachments; return <i 
 let root: Root | null = null;
 let host: HTMLElement;
 const sent: string[] = [];
+const steered: string[] = [];
+let aborted = 0;
+let curTarget = target;
+let releaseSend: (() => void) | null = null;
 beforeEach(() => {
 	sent.length = 0;
+	steered.length = 0;
+	aborted = 0;
+	curTarget = target;
+	releaseSend = null;
 	setWide(true);
 });
 afterEach(() => {
@@ -54,31 +62,33 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
+async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void }; hold?: boolean } = {}) {
 	const store = new Map<string, unknown>();
-	const drafts = createDrafts({ read: async () => (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
+	const drafts = createDrafts({ read: async () => (store.get("v") as never) ?? (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
 	let refusal: ((text: string) => void) | null = null;
 	const session = {
-		send: async (i: { text: string }) => { sent.push(i.text); if (opts.refuse) refusal?.(i.text); },
-		steer: async () => {}, abort: async () => {},
+		send: async (i: { text: string }) => { sent.push(i.text); if (opts.refuse) refusal?.(i.text); if (opts.hold) await new Promise<void>((r) => { releaseSend = r; }); },
+		steer: async (t: string) => { steered.push(t); }, abort: async () => { aborted++; },
 	};
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
 	const rt = { client: { prefs: { read: async () => ({ value: null }) } } };
 	const slotSystems = [{ id: "thread", required: true, slots: opts.slots ?? {} }] as never;
-	await act(async () => root!.render(
+	const render = () => act(async () => root!.render(
 		<RuntimeContext.Provider value={rt as never}><SystemsContext.Provider value={slotSystems}><SystemsProvider systems={systems} hidden={[]}>
 			<PaneProvider systems={systems}>
 				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
-					{opts.upload && <Probe />}<ChatBarComposer {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})} registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
+					{opts.upload && <Probe />}<ChatBarComposer {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})} registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={curTarget} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
 				</AttachedThreadState>
 			</PaneProvider>
 		</SystemsProvider></SystemsContext.Provider></RuntimeContext.Provider>,
 	));
+	await render();
 	await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
-	return { drafts };
+	return { drafts, rerender: async () => { await render(); await act(async () => void (await new Promise((r) => setTimeout(r, 5)))); } };
 }
+const enter = () => act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "Enter" })));
 const field = () => host.querySelector("[data-testid=chat-bar-field]") as HTMLTextAreaElement;
 const autosend = (detail: unknown) => act(async () => {
 	window.dispatchEvent(new (dom.window as unknown as { CustomEvent: typeof CustomEvent }).CustomEvent("wolfpack:dictation-autosend", { detail }));
@@ -169,5 +179,38 @@ describe("ChatBarComposer", () => {
 		const png = { type: "image/png", name: "a.png", size: 10 };
 		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { files: [png] } })));
 		assert.equal(host.querySelector("[data-testid=probe]")!.textContent, "howler/a:1");
+	});
+	it("sends once when Enter or the send button is pressed twice while the first send is in flight", async () => {
+		await mount({ hold: true });
+		await type("once");
+		await enter();
+		await type("once");
+		await enter();
+		(host.querySelector("[data-testid=chat-bar-send]") as HTMLElement).click();
+		assert.deepEqual([sent, steered], [["once"], []]);
+		await act(async () => void releaseSend?.());
+	});
+	it("keeps the draft per thread: it is back after switching away and returning", async () => {
+		const { rerender } = await mount();
+		await type("keep me");
+		curTarget = { wolf: "howler", threadId: "howler/b", slug: "b" };
+		await rerender();
+		assert.equal(field().value, "");
+		curTarget = target;
+		await rerender();
+		assert.equal(field().value, "keep me");
+	});
+	it("while the thread is busy, Enter with text steers and an empty Enter stops the turn", async () => {
+		await mount({ hold: true });
+		await type("first");
+		await enter(); // markSent: the thread now shows working
+		await act(async () => void releaseSend?.());
+		await type("change course");
+		await enter();
+		assert.deepEqual(steered, ["change course"]);
+		assert.equal(aborted, 0);
+		await enter();
+		assert.equal(aborted, 1);
+		assert.deepEqual(sent, ["first"]);
 	});
 });

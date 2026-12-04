@@ -14,6 +14,7 @@ class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
 Object.assign(globalThis, { window: Object.assign(dom.window, { localStorage }), document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, localStorage, ResizeObserver: FakeResizeObserver, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
 
 const { ThreadsRoute } = await import("../../../src/systems/thread/views/index.ts");
+const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
 type Api = Parameters<typeof ThreadsRoute>[0]["api"];
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
@@ -44,7 +45,7 @@ async function show(hash: string): Promise<string> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => { root!.render(<ThreadsRoute api={api} hash={hash} />); await tick(); });
+	await act(async () => { root!.render(<ThreadProviders><ThreadsRoute api={api} hash={hash} /></ThreadProviders>); await tick(); });
 	return host.textContent ?? "";
 }
 

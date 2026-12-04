@@ -11,7 +11,7 @@ import { bearer, mintOperatorToken, mintWorkerToken, seedTokens } from "./testin
 let dir = "";
 let hub: HubServer;
 let calls: string[] = [];
-let manifestMode: "ok" | "down" = "ok";
+let manifestMode: "ok" | "down" | "notes-down" | "notes-403" = "ok";
 
 const manifest = { schema: 1, generatedAt: "2026-12-01T00:00:00Z", components: { hubd: { version: "0.2.0", tag: "hubd/v0.2.0", sha: "a", publishedAt: "2026-12-01T00:00:00Z", notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v0.2.0" } } };
 const fakeFetch = (async (input: RequestInfo | URL) => {
@@ -19,6 +19,8 @@ const fakeFetch = (async (input: RequestInfo | URL) => {
   calls.push(url);
   if (manifestMode === "down") throw new TypeError("fetch failed");
   if (url.includes("manifest")) return new Response(JSON.stringify(manifest), { status: 200 });
+  if (manifestMode === "notes-down") throw new TypeError("fetch failed");
+  if (manifestMode === "notes-403") return new Response("{}", { status: 403 });
   return new Response(JSON.stringify({ body: "Fixed things", html_url: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v0.2.0" }), { status: 200 });
 }) as typeof fetch;
 
@@ -52,7 +54,7 @@ describe("GET /v1/updates", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { outdated: boolean; manifestError?: string };
     expect(body.outdated).toBe(false);
-    expect(body.manifestError).toBeTruthy();
+    expect(body.manifestError).toBe("fetch failed");
   });
 });
 
@@ -67,10 +69,24 @@ describe("GET /v1/updates/notes", () => {
   });
 
   it("answers unavailable (200) with the plain release link when GitHub fails", async () => {
-    manifestMode = "down";
-    const res = await fetch(hub.url + "/v1/updates/notes?component=workerd&version=0.1.6", { headers: op() });
+    manifestMode = "notes-down";
+    const res = await fetch(hub.url + "/v1/updates/notes?component=hubd&version=0.2.0", { headers: op() });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ status: "unavailable", url: "https://github.com/1uk4/wolfpack/releases/tag/workerd/v0.1.6" });
+    expect(await res.json()).toMatchObject({ status: "unavailable", url: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v0.2.0" });
+    expect(calls.filter((c) => c.includes("/releases/tags/"))).toHaveLength(1);
+  });
+
+  it("answers unavailable without calling GitHub for a version the hub does not know", async () => {
+    const res = await fetch(hub.url + "/v1/updates/notes?component=hubd&version=9.9.9", { headers: op() });
+    expect(await res.json()).toMatchObject({ status: "unavailable", url: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v9.9.9" });
+    expect(calls.filter((c) => c.includes("/releases/tags/"))).toHaveLength(0);
+  });
+
+  it("stops calling GitHub for every tag after a 403", async () => {
+    manifestMode = "notes-403";
+    await fetch(hub.url + "/v1/updates/notes?component=hubd&version=0.2.0", { headers: op() });
+    await fetch(hub.url + "/v1/updates/notes?component=hubd&version=0.2.0", { headers: op() });
+    expect(calls.filter((c) => c.includes("/releases/tags/"))).toHaveLength(1);
   });
 });
 
@@ -82,10 +98,12 @@ describe("release notes cache", () => {
     const notes = createReleaseNotes({ fetch: slow, now: () => now, timeoutMs: 20 });
     expect(await notes.get("hubd/v0.2.0")).toBeNull();
     expect(n).toBe(1);
-    const missing = createReleaseNotes({ fetch: (async () => new Response("", { status: 404 })) as typeof fetch, now: () => now });
+    let missCalls = 0;
+    const missing = createReleaseNotes({ fetch: (async () => { missCalls++; return new Response("", { status: 404 }); }) as typeof fetch, now: () => now });
     expect(await missing.get("hubd/v0.2.1")).toBeNull();
     now += 5 * 60_000;
     expect(await missing.get("hubd/v0.2.1")).toBeNull(); // remembered: no second request
+    expect(missCalls).toBe(1);
   });
 
   it("shares one request between concurrent asks for the same tag", async () => {

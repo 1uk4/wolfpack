@@ -40,7 +40,7 @@ export const NOT_YET_EMITTED: ReadonlySet<string> = new Set([
 export const DEFAULT_TOPIC_TYPES: TopicTypes = {
 	"pack.activity": [],
 	"pack.machines": ["machine.*", "presence.changed", "pack.revision"],
-	"updates.status": ["update.*"],
+	"updates.status": ["update.*", "presence.changed"],
 	"work.items": ["work.*", "request.*"],
 	"kb.changed": ["kb.*"],
 	"memory.observations": [],

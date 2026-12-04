@@ -471,7 +471,6 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const s = stub(200, {});
     const c = make(s);
     const owners: [() => Promise<unknown>, string][] = [
-      [() => c.updates.get(), "F12"],
       // F5 built the pack routes, not these: machine add/remove are pack patches, commands ride the F12 channel, settings live in pack.yaml.
       [() => c.machines.create({ body: { name: "alpha" } }), "F12"], [() => c.machines.delete({ path: { id: "alpha" } }), "F12"],
       [() => c.machines.command({ path: { id: "alpha" }, body: { command: "logs.fetch" } }), "F12"], [() => c.settings.update({ body: {} as never }), "F12"],

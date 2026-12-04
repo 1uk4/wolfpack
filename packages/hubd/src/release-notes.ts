@@ -10,6 +10,8 @@ const MISS_TTL_MS = 10 * 60_000;
 const PAUSE_MS = 15 * 60_000;
 const MAX_ENTRIES = 200;
 const MAX_BODY = 100_000;
+/** The raw answer is read up to this many bytes; a longer one is a miss (a release body is far smaller). */
+const MAX_RAW = 512_000;
 
 export interface ReleaseNotesOptions {
   fetch?: typeof fetch;
@@ -26,6 +28,12 @@ export function createReleaseNotes(o: ReleaseNotesOptions = {}): { get(tag: stri
   const inflight = new Map<string, Promise<ReleaseNotes | null>>();
   let pausedUntil = 0;
 
+  const miss = (tag: string): null => {
+    if (misses.size >= MAX_ENTRIES) misses.delete(misses.keys().next().value as string);
+    misses.set(tag, now());
+    return null;
+  };
+
   const load = async (tag: string): Promise<ReleaseNotes | null> => {
     try {
       const res = await doFetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/tags/${encodeURIComponent(tag)}`, {
@@ -33,10 +41,13 @@ export function createReleaseNotes(o: ReleaseNotesOptions = {}): { get(tag: stri
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.status === 403 || res.status === 429) { pausedUntil = now() + PAUSE_MS; return null; }
-      if (!res.ok) { misses.set(tag, now()); return null; }
-      const j = (await res.json()) as { body?: unknown; html_url?: unknown };
+      if (!res.ok) return miss(tag);
+      if (Number(res.headers.get("content-length")) > MAX_RAW) return miss(tag);
+      const text = await res.text();
+      if (text.length > MAX_RAW) return miss(tag);
+      const j = JSON.parse(text) as { body?: unknown; html_url?: unknown };
       const body = typeof j.body === "string" ? j.body.trim().slice(0, MAX_BODY) : "";
-      if (!body) { misses.set(tag, now()); return null; }
+      if (!body) return miss(tag);
       const url = typeof j.html_url === "string" && j.html_url.startsWith("https://github.com/") ? j.html_url : `https://github.com/${RELEASE_REPO}/releases/tag/${tag}`;
       const notes = { body, url };
       if (hits.size >= MAX_ENTRIES) hits.delete(hits.keys().next().value as string);

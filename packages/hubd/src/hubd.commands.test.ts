@@ -61,6 +61,56 @@ const post = (hostId: string, token: string, body: unknown) =>
   fetch(`${hub.url}/v1/machines/${hostId}/commands`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const LOGS = { kind: "logs.fetch", args: { service: "workerd", lines: 5 } };
 
+/** Opens /v1/events for update.* and returns the text received so far (after a short settle). */
+async function updateEvents(token: string) {
+  const ctl = new AbortController();
+  const res = await fetch(hub.url + "/v1/events?types=update.*", { headers: { Authorization: `Bearer ${token}` }, signal: ctl.signal });
+  const reader = res.body!.getReader();
+  let buf = "";
+  void (async () => {
+    try {
+      for (;;) {
+        const r = await reader.read();
+        if (r.done) return;
+        buf += new TextDecoder().decode(r.value);
+      }
+    } catch { /* aborted */ }
+  })();
+  return { seen: async () => (await sleep(150), buf), close: () => ctl.abort() };
+}
+
+describe("update commands and the update.state-changed event", () => {
+  it("emits it when an owner's update.run is accepted, and not for logs.fetch", async () => {
+    const c = mint("console");
+    const m = await machine("box", { commands: ["logs.fetch", "update.run"] });
+    const ev = await updateEvents(c.token);
+    const logs = post("box", c.token, LOGS);
+    await eventually(() => m.cmds().length === 1, "logs cmd");
+    m.ws.send(JSON.stringify({ t: "cmd.result", id: m.cmds()[0]!.id, ok: true, data: { lines: [], truncated: false } }));
+    await logs;
+    expect(await ev.seen()).not.toContain("update.state-changed");
+    const run = post("box", c.token, { kind: "update.run", args: { component: "workerd" } });
+    await eventually(() => m.cmds().length === 2, "update cmd");
+    m.ws.send(JSON.stringify({ t: "cmd.result", id: m.cmds()[1]!.id, ok: true, data: {} }));
+    await run;
+    expect(await ev.seen()).toContain("update.state-changed");
+    ev.close();
+  });
+
+  it("refuses update.run from a device that is not an owner, sends nothing and emits no event", async () => {
+    const owner = mint("console");
+    const { code } = store.mintPairingCode({ kind: "console" });
+    const plain = store.redeem(code, "t", "console"); // not marked owner
+    const m = await machine("box", { commands: ["update.run"] });
+    const ev = await updateEvents(owner.token);
+    const r = await post("box", plain.token, { kind: "update.run", args: { component: "workerd" } });
+    expect(r.status).toBe(403);
+    expect(m.cmds()).toEqual([]);
+    expect(await ev.seen()).not.toContain("update.state-changed");
+    ev.close();
+  });
+});
+
 describe("hubd command channel", () => {
   it("rejects a revoked device with 401 and a worker token with 403", async () => {
     const c = mint("console");

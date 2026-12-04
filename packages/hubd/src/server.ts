@@ -125,7 +125,7 @@ import { gradePackHealth } from "./pack-health.js";
 import { modelCatalog } from "./model-catalog.js";
 import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
-import { DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher, UpdateNotesQuerySchema } from "@wolfpack/protocol";
+import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher, UpdateNotesQuerySchema } from "@wolfpack/protocol";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
@@ -443,7 +443,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const manifestUrl = process.env.WOLFPACK_UPDATE_MANIFEST_URL || DEFAULT_MANIFEST_URL;
   const updateManifests = {
     stable: createManifestFetcher({ url: manifestUrl, fetch: opts.updatesFetch }),
-    main: createManifestFetcher({ url: manifestUrl.replace("stable-manifest/stable.json", "main-manifest/main.json"), fetch: opts.updatesFetch }),
+    main: createManifestFetcher({ url: process.env.WOLFPACK_UPDATE_MAIN_MANIFEST_URL || DEFAULT_MAIN_MANIFEST_URL, fetch: opts.updatesFetch }),
   };
   const releaseNotes = createReleaseNotes({ fetch: opts.updatesFetch });
   const presenceTimer = setInterval(() => presenceStore.sweep(), opts.presenceSweepMs ?? 5000);
@@ -1711,7 +1711,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const q = parseBody(UpdateNotesQuerySchema, Object.fromEntries(url.searchParams));
           const tag = `${q.component}/v${q.version}`;
           const plain = `https://github.com/${RELEASE_REPO}/releases/tag/${tag}`;
-          const notes = await releaseNotes.get(tag);
+          // Only versions the hub knows (running or newest in a manifest) reach GitHub; anything else is answered without a call.
+          const presence = presenceStore.snapshot(health!.self());
+          const known = new Set<string>();
+          if (q.component === "hubd" && presence.hub.entry.version) known.add(presence.hub.entry.version);
+          for (const m of presence.machines) if (q.component === "workerd") { const v = m.versions.workerd; if (v) known.add(v); }
+          for (const fetcher of Object.values(updateManifests)) { const e = (await fetcher()).manifest?.components[q.component]; if (e) known.add(e.version); }
+          const notes = known.has(q.version) ? await releaseNotes.get(tag) : null;
           return send(res, 200, notes ? { component: q.component, version: q.version, status: "ok", body: notes.body, url: notes.url } : { component: q.component, version: q.version, status: "unavailable", url: plain });
         }
         case "hubGetPref": {
@@ -1746,7 +1752,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const body = parseBody(CommandRequestSchema, await readJson(req, { maxBytes: 128 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
           const out = await commandHub.run(params.id!, body);
           // The machine started an update: tell consoles to re-read (workerd has no event channel of its own; the hub knows when the answer comes back).
-          if (out.status === 200 && (out.body as { ok?: boolean }).ok === true && body.kind.startsWith("update.")) bus.emitV1("update.state-changed", { state: "started" }, { kind: "system", id: "hub" });
+          if (out.status === 200 && (out.body as { ok?: boolean }).ok === true && (body.kind === "update.run" || body.kind === "update.apply")) bus.emitV1("update.state-changed", { state: "started" }, { kind: "system", id: "hub" });
           return send(res, out.status, out.body);
         }
         case "hubPutConsolePresence": {

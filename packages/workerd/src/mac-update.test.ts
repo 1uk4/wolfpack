@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -19,9 +19,36 @@ const exec = (loaded: boolean, kick = 0) => async (argv: string[]) => {
   calls.push(argv);
   return { code: argv[0] === "print" ? (loaded ? 0 : 113) : kick, stdout: "" };
 };
-const mk = (e: ReturnType<typeof exec>, now = 1_000_000) => createMacUpdate({ platform: "darwin", uid: 501, exec: e, runNowFile: file(), now: () => now });
+const statusFile = () => join(dir, "auto-update", "status.json");
+const mk = (e: ReturnType<typeof exec>, now = 1_000_000) => createMacUpdate({ platform: "darwin", uid: 501, exec: e, runNowFile: file(), statusFile: statusFile(), now: () => now });
 
 describe("Mac update.run", () => {
+  it("is not offered off darwin or without a user id", () => {
+    expect(createMacUpdate({ platform: "linux", uid: 501 })).toBeUndefined();
+    expect(createMacUpdate({ platform: "darwin", uid: undefined, exec: exec(true) })).toBeUndefined();
+  });
+
+  it("answers update_busy while the updater status shows a unit updating, and starts nothing", async () => {
+    mkdirSync(join(dir, "auto-update"), { recursive: true });
+    writeFileSync(statusFile(), JSON.stringify({ units: { workerd: { state: "updating", startedAt: new Date(1_000_000 - 60_000).toISOString() } } }));
+    expect(await mk(exec(true)).start()).toMatchObject({ ok: false, code: "update_busy" });
+    expect(calls).toEqual([]);
+    expect(existsSync(file())).toBe(false);
+  });
+
+  it("ignores an updating unit whose run died long ago", async () => {
+    mkdirSync(join(dir, "auto-update"), { recursive: true });
+    writeFileSync(statusFile(), JSON.stringify({ units: { workerd: { state: "updating", startedAt: new Date(1_000_000 - 3 * 3_600_000).toISOString() } } }));
+    expect(await mk(exec(true)).start()).toEqual({ ok: true });
+  });
+
+  it("says there is no desktop session when launchctl print fails with a domain error", async () => {
+    const noGui = async (argv: string[]) => ({ code: argv[0] === "print" ? 113 : 0, stdout: "Could not find domain for gui/501" });
+    const r = await mk(noGui).start();
+    expect(r).toMatchObject({ ok: false, code: "update_failed" });
+    expect((r as { message: string }).message).toMatch(/signed in|desktop session/);
+  });
+
   it("writes the run-now request, then kicks the updater agent (no -k)", async () => {
     const r = await mk(exec(true)).start();
     expect(r).toEqual({ ok: true });

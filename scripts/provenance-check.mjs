@@ -8,7 +8,12 @@ import { join, relative } from "node:path";
 const DEFAULT_DOC = "docs/provenance/learnharness.md";
 const COPY_COMMIT = "060c20cf";
 const BASE_COMMIT = "cac546a8";
-const DEFAULT_ROOTS = ["apps/console/src/systems", "apps/console/src/shared", "apps/console/tests"];
+// New console only: its sources, plus any test under apps/console/tests that lives in tests/shared or tests/systems
+// or imports from src/shared, src/systems or static-shell. The old console's tests are expected to match and are skipped.
+const DEFAULT_ROOTS = ["apps/console/src/systems", "apps/console/src/shared", "apps/console/static-shell"];
+const TESTS_DIR = "apps/console/tests";
+const NEW_CONSOLE_DIRS = /^(shared|systems)\//;
+const NEW_CONSOLE_IMPORT = /\b(?:from|import|require\()\s*\(?\s*["'][^"']*(?:src\/shared|src\/systems|static-shell)/;
 const THRESHOLD = 0.7;
 const MIN_SHARED = 8;
 const MIN_LEN = 25; // trimmed characters
@@ -79,6 +84,51 @@ export function findBlocks(texts) {
 	return blocks.map((b, k) => ({ ...b, end: k + 1 < blocks.length ? blocks[k + 1].start : texts.length }));
 }
 
+const NESTED_FN =
+	/^(?:(?:export|async|static)\s+)*(?:function\*?\s|class\s)|^(?:const|let|var)\s+[\w$]+\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\(|function\b|[\w$]+\s*=>)|^(?:async\s+)?[\w$]+\s*(?:<[^>]*>)?\([^)]*\)\s*(?::[^{]+)?\{$/;
+
+/** Split blocks longer than `limit` lines into their nested functions, recursively, until function-sized. */
+export function refineBlocks(texts, blocks, limit = 80) {
+	const out = [];
+	const split = (b) => {
+		if (b.end - b.start <= limit) return out.push(b);
+		let decl = b.start;
+		while (decl < b.end - 1 && /^\s*(\/\/|\/\*|\*|@|$)/.test(texts[decl])) decl++;
+		const w0 = /^[\t ]*/.exec(texts[decl])[0].length;
+		const cands = [];
+		let ws = null;
+		for (let i = decl + 1; i < b.end; i++) {
+			const w = /^[\t ]*/.exec(texts[i])[0];
+			const body = texts[i].slice(w.length);
+			if (!body || w.length <= w0 || (ws !== null && w !== ws)) continue;
+			if (NESTED_FN.test(body) && !CONTROL.test(body)) {
+				ws = w;
+				cands.push({ i, name: "  ".repeat(1) + body.slice(0, 68) });
+			}
+		}
+		if (!cands.length) return out.push(b);
+		for (const c of cands) {
+			const floor = cands[cands.indexOf(c) - 1]?.i ?? decl;
+			while (c.i - 1 > floor && /^\s*(\/\/|\/\*|\*|@)/.test(texts[c.i - 1])) c.i--;
+		}
+		out.push({ ...b, end: cands[0].i });
+		cands.forEach((c, k) => split({ name: c.name, start: c.i, end: k + 1 < cands.length ? cands[k + 1].i : b.end }));
+	};
+	blocks.forEach(split);
+	return out;
+}
+
+/** 1-based inclusive line ranges of contiguous `true` flags in up[start, end). */
+export function upstreamRanges(up, start, end) {
+	const r = [];
+	for (let i = start; i < end; i++) {
+		if (!up[i]) continue;
+		if (r.length && r[r.length - 1][1] === i) r[r.length - 1][1] = i + 1;
+		else r.push([i + 1, i + 1]);
+	}
+	return r;
+}
+
 export const tagOf = (up, wp) => {
 	const n = up + wp;
 	if (n === 0) return "wolfpack";
@@ -95,11 +145,23 @@ function blameFile(repo, ref, file, copy) {
 		if (/^[0-9a-f]{40} /.test(l)) sha = l.slice(0, 40);
 		else if (l.startsWith("\t")) lines.push({ up: sha.startsWith(copy) || copy.startsWith(sha.slice(0, copy.length)), text: l.slice(1) });
 	}
-	const blocks = findBlocks(lines.map((x) => x.text)).map((b) => {
+	const texts = lines.map((x) => x.text);
+	const flags = lines.map((x) => x.up);
+	const blocks = refineBlocks(texts, findBlocks(texts)).map((b) => {
 		const slice = lines.slice(b.start, b.end);
 		const up = slice.filter((x) => x.up).length;
 		const wp = slice.length - up;
-		return { name: b.name, from: b.start + 1, to: b.end, lines: slice.length, upstream: up, wolfpack: wp, tag: tagOf(up, wp) };
+		const tag = tagOf(up, wp);
+		return {
+			name: b.name,
+			from: b.start + 1,
+			to: b.end,
+			lines: slice.length,
+			upstream: up,
+			wolfpack: wp,
+			tag,
+			...(tag === "mixed" ? { upstreamRanges: upstreamRanges(flags, b.start, b.end) } : {}),
+		};
 	});
 	const up = lines.filter((x) => x.up).length;
 	return { file, lines: lines.length, upstream: up, wolfpack: lines.length - up, blocks };
@@ -115,9 +177,18 @@ const sigLines = (text) => text.split("\n").map((l) => l.trim()).filter(sig);
 const walk = (dir) =>
 	existsSync(dir)
 		? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-				e.isDirectory() ? (e.name === "node_modules" ? [] : walk(join(dir, e.name))) : /\.(tsx?|mjs|js)$/.test(e.name) ? [join(dir, e.name)] : [],
+				e.isDirectory() ? (["node_modules", "out", ".next"].includes(e.name) ? [] : walk(join(dir, e.name))) : /\.(tsx?|mjs|js)$/.test(e.name) ? [join(dir, e.name)] : [],
 			)
 		: [];
+
+function defaultFiles(repo) {
+	const files = DEFAULT_ROOTS.flatMap((r) => walk(join(repo, r)));
+	for (const f of walk(join(repo, TESTS_DIR))) {
+		const rel = relative(join(repo, TESTS_DIR), f);
+		if (NEW_CONSOLE_DIRS.test(rel) || NEW_CONSOLE_IMPORT.test(readFileSync(f, "utf8"))) files.push(f);
+	}
+	return files;
+}
 
 function overlap(repo, base, roots, classes) {
 	const owner = new Map(); // line -> first (a)/(b) file that has it
@@ -131,8 +202,9 @@ function overlap(repo, base, roots, classes) {
 		for (const l of sigLines(t)) if (!owner.has(l)) owner.set(l, f);
 	}
 	const flagged = [];
-	for (const r of roots) {
-		for (const f of walk(join(repo, r))) {
+	const files = roots.length ? roots.flatMap((r) => walk(join(repo, r))) : defaultFiles(repo);
+	{
+		for (const f of files) {
 			const distinct = new Set(sigLines(readFileSync(f, "utf8")));
 			const from = {};
 			let n = 0;
@@ -188,13 +260,18 @@ function main() {
 			console.log(`## ${r.file} [class ${r.class}]: ${r.lines} lines, wolfpack ${r.wolfpack} (${pct}%), upstream ${r.upstream}`);
 			if (r.class === "c" || r.class === "unlisted") console.log("  (c)/unlisted: port, change only imports; blocks below are for information");
 			for (const b of r.blocks)
+			{
 				console.log(`  ${String(b.from).padStart(5)}-${String(b.to).padEnd(5)} ${b.tag.padEnd(9)} ${String(b.lines).padStart(4)}l wp ${b.wolfpack} up ${b.upstream}  ${b.name}`);
+				if (b.upstreamRanges) console.log(`        rewrite upstream lines: ${b.upstreamRanges.map(([s, e]) => (s === e ? s : `${s}-${e}`)).join(", ")}`);
+			}
+			const split = { wolfpack: 0, upstream: 0, mixed: 0 };
+			for (const b of r.blocks) split[b.tag] += b.lines;
+			console.log(`  by tag (lines): wolfpack ${split.wolfpack}, upstream ${split.upstream}, mixed ${split.mixed}`);
 		}
 		return;
 	}
 	if (cmd === "overlap") {
-		const roots = rest.length ? rest : DEFAULT_ROOTS;
-		const flagged = overlap(opts.repo, opts.base, roots, loadClasses());
+		const flagged = overlap(opts.repo, opts.base, rest, loadClasses());
 		if (opts.json) print(flagged);
 		else if (!flagged.length) console.log(`overlap: clean (no file shares >= ${MIN_SHARED} significant lines with an (a)/(b) file at ${opts.base})`);
 		else

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM script without types
-import { findBlocks, parseClasses, tagOf } from "./provenance-check.mjs";
+import { findBlocks, parseClasses, refineBlocks, tagOf, upstreamRanges } from "./provenance-check.mjs";
 
 const script = resolve(__dirname, "provenance-check.mjs");
 const dirs: string[] = [];
@@ -60,6 +60,20 @@ describe("provenance-check", () => {
 		expect(tagOf(7, 3)).toBe("upstream");
 		expect(tagOf(5, 5)).toBe("mixed");
 		expect(tagOf(3, 7)).toBe("wolfpack");
+	});
+
+	it("splits an oversized block into its nested functions and lists upstream ranges of a mixed one", () => {
+		const texts = ["function big() {", "\tconst a = 1;", "\tfunction one() {", "\t\treturn 1;", "\t}", "\tfunction two() {", "\t\treturn 2;", "\t}", "}"];
+		const top = findBlocks(texts);
+		expect(top.map((b: { start: number; end: number }) => [b.start, b.end])).toEqual([[0, 9]]);
+		const leaves = refineBlocks(texts, top, 5).map((b: { name: string; start: number; end: number }) => [b.name.trim(), b.start, b.end]);
+		expect(leaves).toEqual([
+			["function big() {", 0, 2],
+			["function one() {", 2, 5],
+			["function two() {", 5, 9],
+		]);
+		const up = [false, false, true, true, true, false, true, false, false];
+		expect(upstreamRanges(up, 0, 9)).toEqual([[3, 5], [7, 7]]);
 	});
 
 	it("overlap exits 1 and names a file sharing 8+ significant lines with a base (a) file", () => {

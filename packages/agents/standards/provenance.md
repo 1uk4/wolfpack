@@ -15,12 +15,12 @@ The class lists live in `docs/provenance/learnharness.md` ("Files per class"). T
 - Tests follow the same rule as code: look up and blame the test file too.
 
 ## 3. Treat each block
-The script tags each top-level declaration and class member as wolfpack, upstream or mixed (70% threshold).
+The script tags each function and class member (blocks over 80 lines are split into nested functions) as wolfpack, upstream or mixed (70% threshold). A mixed block lists its upstream line ranges: those are the lines to rewrite.
 - wolfpack (≥70% wolfpack lines): port it, and rewrite any upstream lines inside.
 - upstream (≥70% upstream lines): write it fresh from a behaviour spec. A planner writes the spec from the old code and its tests. The implementing worker must not open the upstream file.
 - mixed: keep the wolfpack lines and rewrite the upstream part, or rewrite the whole block and say so.
 
 ## 4. Before merge
 - `node scripts/provenance-check.mjs overlap --base cac546a8` must exit 0. It flags any file sharing 8 or more significant lines with an (a) or (b) file at the base. A significant line is trimmed, at least 25 characters, has at least 12 letters or digits, and is not an import.
-- Pass roots to scan other paths. `--json` works on every subcommand.
+- Default scan: the new console only (src/systems, src/shared, static-shell, and tests that live in tests/shared or import those). Pass roots to scan other paths. `--json` works on every subcommand.
 - The PR body lists the ported, rewritten and mixed files, with the line split for each.

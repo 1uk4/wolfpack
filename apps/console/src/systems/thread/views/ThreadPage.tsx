@@ -44,6 +44,7 @@ import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
 import { Transcript, type ToolRenderItem } from "./Transcript";
 import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
+import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
 import { Aside, DockStack, HeaderExtras, Overlay, Strips, type ThreadPageCtx } from "./extension-points";
 
 const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
@@ -223,6 +224,10 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		await refreshContext();
 	}, "Could not start the compaction.");
 
+	// TH-01.35: the bar cannot send the page composer's pending images; it shows "attachments waiting" from this count.
+	const setPageAttachments = useAttachedThread()?.setPageAttachments;
+	const publishAttachments = useCallback((n: number) => setPageAttachments?.(id, n), [setPageAttachments, id]);
+	useEffect(() => () => setPageAttachments?.(id, 0), [setPageAttachments, id]);
 	// TH-01.10: tell the bar's switcher a paged ask waits here before the list row says needs-you; withdrawn when it clears or the page closes.
 	const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true);
 	const pendingWolf = snapshot.thread?.wolf;
@@ -335,7 +340,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 						<ClosedNotice reason={closeInfo?.closedReason} running={snapshot.status === "streaming" || snapshot.status === "submitted"} disabled={write.busy} onReopen={() => void setClosed(false)} onStop={() => void session.abort()} />
 					)}
 					{loaded && !closed && drafts && settings && (
-						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} {...(composer?.models ? { models: composer.models } : {})} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
+						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} onAttachmentCount={publishAttachments} controls={<ComposerControls settings={settings} {...(composer?.models ? { models: composer.models } : {})} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
 					)}
 				</div>
 				<div ref={dockRef} data-testid="thread-dock-slot" />

@@ -36,11 +36,13 @@ export interface ComposerProps {
 	dictationEnv?: DictationEnv;
 	/** The bound feature is graduating (its thread is about to close): send is disabled (TH-01.33). */
 	graduating?: boolean;
+	/** Called with the number of pending attachments (error chips excluded) whenever it changes (TH-01.35). */
+	onAttachmentCount?: (count: number) => void;
 }
 
 const isTouch = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
-export function Composer({ session, upload, filesRef, status, draftKey, drafts, restoreRef, controls, dictationEnv, graduating = false }: ComposerProps): ReactNode {
+export function Composer({ session, upload, filesRef, status, draftKey, drafts, restoreRef, controls, dictationEnv, graduating = false, onAttachmentCount }: ComposerProps): ReactNode {
 	const blocked = sendBlocked({ graduating });
 	const [value, setValue] = useState("");
 	const valueRef = useRef("");
@@ -54,6 +56,8 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 	// Another thread: the pending images belong to the one they were added in.
 	useEffect(() => () => chips.clear(), [chips, draftKey]);
 	const items = useSyncExternalStore(chips.subscribe, chips.items, chips.items);
+	const pendingCount = items.filter((c) => c.status !== "error").length;
+	useEffect(() => { onAttachmentCount?.(pendingCount); }, [onAttachmentCount, pendingCount]);
 	const picker = useRef<HTMLInputElement | null>(null);
 	// Something to send: text or images. A chip still uploading or failed holds the send (see `held`).
 	const canSend = text !== "" || items.length > 0;

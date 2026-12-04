@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { V1_ROUTES } from "@wolfpack/protocol";
+import { ATTACHMENT_NAME_HEADER, V1_ROUTES } from "@wolfpack/protocol";
 import { V1ClientError, createV1Client } from "../index.js";
 import { ops as V1_OPS } from "./ops.js";
 import { LEGACY } from "./transition.js";
@@ -597,5 +597,28 @@ describe("attachments.bytes", () => {
   it("maps a 404 to a V1ClientError not_found", async () => {
     const s = stub(404, { error: { code: "not_found", message: "gone" } });
     await expect(make(s).attachments.bytes({ path: { id: "t1", attachmentId: "zz" } })).rejects.toMatchObject({ code: "not_found", status: 404 });
+  });
+});
+
+describe("attachments.uploadToThread", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  it("posts the raw bytes with the mime and the encoded name header, and returns the parsed attachment", async () => {
+    const sent: { url: string; method?: string; headers: Record<string, string>; body: unknown }[] = [];
+    const f = (async (u: unknown, init?: RequestInit) => {
+      sent.push({ url: String(u), method: init?.method, headers: init?.headers as Record<string, string>, body: init?.body });
+      return { ok: true, status: 201, headers: { get: () => null }, json: async () => ({ id: "a1", name: "my pic.png", mimeType: "image/png", size: 4 }) } as unknown as Response;
+    }) as unknown as typeof fetch;
+    const out = await createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: f }).attachments.uploadToThread({ path: { id: "t1" }, body: png, name: "my pic.png", mime: "image/png" });
+    expect(out).toEqual({ id: "a1", name: "my pic.png", mimeType: "image/png", size: 4 });
+    expect(sent[0]!.url).toBe("http://hub/v1/threads/t1/attachments");
+    expect(sent[0]!.method).toBe("POST");
+    expect(sent[0]!.body).toBe(png);
+    expect(sent[0]!.headers["Content-Type"]).toBe("image/png");
+    expect(sent[0]!.headers[ATTACHMENT_NAME_HEADER]).toBe("my%20pic.png");
+    expect(sent[0]!.headers.Authorization).toBe("Bearer tok");
+  });
+  it("maps a 400 to a V1ClientError", async () => {
+    const s = stub(400, { error: { code: "invalid_request", message: "too big" } });
+    await expect(make(s).attachments.uploadToThread({ path: { id: "t1" }, body: png, name: "x.png", mime: "image/png" })).rejects.toMatchObject({ status: 400 });
   });
 });

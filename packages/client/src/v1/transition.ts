@@ -19,6 +19,8 @@ export interface LegacyCall {
   path: string;
   query?: Record<string, unknown>;
   body?: unknown;
+  /** A raw (non-JSON) request body with its own headers (an attachment upload); sent as is, instead of `body`. */
+  raw?: { body: BodyInit; headers: Record<string, string> };
   /** Adapt the legacy JSON answer to the v1 response shape (before the generic list fix and validation). */
   response?: (data: unknown, args: LegacyArgs) => unknown;
   /** Streams only: adapt or drop (return undefined) each parsed frame before it reaches the caller. */

@@ -1,5 +1,5 @@
 import { V1Core, type CallArgs, type CallOptions, type V1ClientOptions } from "./request.js";
-import { kbSearchHubFirst, type KbSearchBody, type KbSearchResult } from "@wolfpack/protocol";
+import { ATTACHMENT_NAME_HEADER, kbSearchHubFirst, type Attachment, type KbSearchBody, type KbSearchResult } from "@wolfpack/protocol";
 import { ops, type Op } from "./ops.js";
 
 type Rest<A> = [A] extends [void] ? [args?: void, opts?: CallOptions] : void extends A ? [args?: Exclude<A, void>, opts?: CallOptions] : [args: A, opts?: CallOptions];
@@ -9,7 +9,11 @@ type Streamed<O> = O extends Op<infer A, infer R> ? (...a: Rest<A>) => AsyncGene
 type Api<T> = { [NS in keyof T]: { [K in keyof T[NS]]: T[NS][K] extends { kind: "sse" } ? Streamed<T[NS][K]> : Bound<T[NS][K]> } };
 type KbNearest = { kb: { nearest(args: { body: KbSearchBody }, opts?: CallOptions): Promise<KbSearchResult> } };
 /** `attachments.bytes`: the raw bytes of a thread's attachment as a Blob (GET /v1/threads/:id/attachments/:attachmentId, relayed by the hub). Throws the usual V1ClientError. */
-type AttachmentBytes = { bytes(args: { path: { id: string; attachmentId: string } }, opts?: CallOptions): Promise<Blob> };
+type AttachmentBytes = {
+  bytes(args: { path: { id: string; attachmentId: string } }, opts?: CallOptions): Promise<Blob>;
+  /** POST /v1/threads/:id/attachments: the file's raw bytes (Content-Type = mime, name in the attachment-name header); returns the stored attachment. */
+  uploadToThread(args: { path: { id: string }; body: Blob | Uint8Array; name: string; mime: string }, opts?: CallOptions): Promise<Attachment>;
+};
 export type V1Api = Omit<Api<typeof ops>, "attachments"> & { attachments: Api<typeof ops>["attachments"] & AttachmentBytes } & KbNearest;
 
 /**
@@ -42,6 +46,8 @@ export function createV1Client(opts: V1ClientOptions): V1Api {
   Object.assign(api.attachments!, {
     bytes: (args: { path: { id: string; attachmentId: string } }, o?: CallOptions) =>
       core.bytes(`/v1/threads/${encodeURIComponent(args.path.id)}/attachments/${encodeURIComponent(args.path.attachmentId)}`, o),
+    uploadToThread: (args: { path: { id: string }; body: Blob | Uint8Array; name: string; mime: string }, o?: CallOptions) =>
+      core.upload(`/v1/threads/${encodeURIComponent(args.path.id)}/attachments`, args.body, { "Content-Type": args.mime, ...(args.name ? { [ATTACHMENT_NAME_HEADER]: encodeURIComponent(args.name) } : {}) }, o),
   });
   return withNearest(api as unknown as Omit<V1Api, "kb"> & { kb: Omit<V1Api["kb"], "nearest"> }, opts.mirror) as unknown as V1Api;
 }

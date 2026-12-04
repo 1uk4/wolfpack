@@ -1,4 +1,4 @@
-import { findV1Route, type KbSearchBody, type KbSearchHit, type V1Route } from "@wolfpack/protocol";
+import { AttachmentSchema, findV1Route, type Attachment, type KbSearchBody, type KbSearchHit, type V1Route } from "@wolfpack/protocol";
 import { buildHeaders, resolveClientId } from "../headers.js";
 import { V1ClientError, errorFromBody } from "./errors.js";
 import { fixList, normaliseError, resolve, type LegacyArgs, type LegacyCall, type Outcome } from "./transition.js";
@@ -118,8 +118,8 @@ export class V1Core {
     try {
       res = await this.fetchFn(url, {
         method: call.method,
-        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}), ...writeHeaders(route, call, { ...(ifMatch !== undefined ? { ifMatch } : {}), ...(key !== undefined ? { idempotencyKey: key } : {}) }) }),
-        ...(call.body !== undefined ? { body: JSON.stringify(call.body) } : {}),
+        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}), ...writeHeaders(route, call, { ...(ifMatch !== undefined ? { ifMatch } : {}), ...(key !== undefined ? { idempotencyKey: key } : {}) }), ...call.raw?.headers }),
+        ...(call.raw ? { body: call.raw.body } : call.body !== undefined ? { body: JSON.stringify(call.body) } : {}),
         signal: ctl.signal,
       });
     } catch (e) {
@@ -182,6 +182,18 @@ export class V1Core {
     const route = { method: "GET", path } as V1Route;
     const res = await this.fetchLegacy(route, { method: "GET", path }, args, false);
     try { return await res.blob(); } catch { throw new V1ClientError("bad_response", "response body could not be read", undefined, undefined, res.status); }
+  }
+
+  /**
+   * POST raw bytes to a thread's attachment route (the hub relays it to the wolf): same auth, timeout and typed errors as `call`; the
+   * answer (the stored attachment) is validated against the protocol's `AttachmentSchema`.
+   */
+  async upload(path: string, data: Blob | Uint8Array, headers: Record<string, string>, args: CallOptions = {}): Promise<Attachment> {
+    const route = { method: "POST", path } as V1Route;
+    const res = await this.fetchLegacy(route, { method: "POST", path, raw: { body: data as BodyInit, headers } }, args, false);
+    const parsed = AttachmentSchema.safeParse(await this.json(res));
+    if (!parsed.success) throw new V1ClientError("bad_response", `response does not match the attachment schema: ${parsed.error.message}`.slice(0, 500), undefined, undefined, res.status);
+    return parsed.data;
   }
 
   /**

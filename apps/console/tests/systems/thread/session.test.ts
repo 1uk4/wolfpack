@@ -366,3 +366,27 @@ describe("ThreadSession cards", () => {
 		assert.equal(s.getSnapshot().sendPending, false);
 	});
 });
+
+describe("ThreadSession turn-state event", () => {
+	it("tells the window when a turn starts and when it settles, once each, keyed by the thread id", async () => {
+		const target = new EventTarget();
+		const g = globalThis as { window?: unknown };
+		const prev = g.window;
+		g.window = target;
+		const seen: { id: string; running: boolean }[] = [];
+		target.addEventListener("wolfpack:turn-state", (e) => seen.push((e as CustomEvent).detail));
+		try {
+			const s = session(fake());
+			s.applyDetail(detail([msg("m1", "user", "hi")]));
+			assert.deepEqual(seen, []);
+			await s.send({ text: "go" });
+			assert.deepEqual(seen, [{ id: "howler/f1", running: true }]);
+			s.applyEvent(ev(5, { type: "turn-start", turnId: "t1" }));
+			s.applyEvent(ev(6, { type: "turn-end", turnId: "t1", reason: "complete" }));
+			assert.equal(s.getSnapshot().status, "ready");
+			assert.deepEqual(seen, [{ id: "howler/f1", running: true }, { id: "howler/f1", running: false }]);
+		} finally {
+			g.window = prev;
+		}
+	});
+});

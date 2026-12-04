@@ -88,6 +88,7 @@ export class ThreadSession {
 	private echoes: Echo[] = [];
 	private echoSeq = 0;
 	private status: SessionStatus = "ready";
+	private announced = false;
 	private localError: string | null = null;
 	private note: string | null = null;
 	private connection: WatchState = "connecting";
@@ -180,8 +181,17 @@ export class ThreadSession {
 		const gone = this.absorbedEchoes([...this.older, ...this.view.messages]);
 		if (gone.size > 0) this.echoes = this.echoes.filter((e) => !gone.has(e.id));
 		this.cache = null;
+		this.announceTurn();
 		if (this.disposed) return;
 		for (const l of [...this.listeners]) l();
+	}
+
+	/** The sidebar's instant turn state: `wolfpack:turn-state` tells the window when a turn starts or ends (not on submitted→streaming, nor on error↔ready). */
+	private announceTurn(): void {
+		const running = this.status === "submitted" || this.status === "streaming";
+		if (running === this.announced) return;
+		this.announced = running;
+		if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new CustomEvent("wolfpack:turn-state", { detail: { id: this.id, running } }));
 	}
 
 	/**

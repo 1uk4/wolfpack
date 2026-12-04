@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { NavEntry, SystemManifest } from "../manifest";
 import { PaneHost } from "../panes/pane-host";
 import { PaneProvider } from "../panes/pane-context";
+import { ChatBarHost } from "../chat-bar/chat-bar";
 import { nextMoreOpen, type MoreEvent } from "./more-sheet";
 import { ReplyNotifier } from "./reply-notifier";
 import { Sidebar } from "./sidebar";
@@ -91,6 +92,8 @@ function ShellFrame({ systems, banner, pair, bell }: { systems: readonly SystemM
 				{banner}
 				<PaneHost systems={systems} pair={pair} />
 			</main>
+			{/* The floating chat bar: once, above both panes, on every page and layout (it docks into the focused thread pane's slot). */}
+			<ChatBarHost />
 			{more && (
 				<>
 					<div aria-hidden="true" className="fixed inset-0 z-10 md:hidden" onClick={() => send("outside")} />

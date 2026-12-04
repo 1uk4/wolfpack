@@ -36,7 +36,7 @@ async function setup() {
   return { h, wa, wb, get };
 }
 // The fixture hub also has work-ledger rows; these tests look at the activity-store rows only.
-const ids = async (r: Response) => ((await r.json()) as { rows: { id: string; source: string; workspace?: string }[] }).rows.filter((x) => x.source === "activity").map((x) => `${x.id}@${x.workspace}`);
+const ids = async (r: Response) => ((await r.json()) as { items: { id: string; source: string; workspace?: string }[] }).items.filter((x) => x.source === "activity").map((x) => `${x.id}@${x.workspace}`);
 
 describe("GET /v1/activity/history", () => {
   it("owner sees every workspace newest first; a worker token only its subscribed workspace", async () => {
@@ -51,15 +51,15 @@ describe("GET /v1/activity/history", () => {
     const foreign = await get("?workspace=beta", wa);
     const missing = await get("?workspace=nope", wa);
     expect(foreign.status).toBe(200);
-    expect(await foreign.json()).toEqual({ rows: [] });
-    expect(await missing.json()).toEqual({ rows: [] });
+    expect(await foreign.json()).toEqual({ items: [], next: null });
+    expect(await missing.json()).toEqual({ items: [], next: null });
   });
 
   it("pages with a cursor and rejects an unknown query key", async () => {
     const { get } = await setup();
-    const first = (await (await get("?limit=1&actor=wa", OP)).json()) as { rows: { id: string }[]; nextCursor: string };
-    expect(first.rows.map((r) => r.id)).toEqual(["e3"]);
-    expect(await ids(await get(`?limit=1&actor=wa&cursor=${first.nextCursor}`, OP))).toEqual(["e1@alpha"]);
+    const first = (await (await get("?limit=1&actor=wa", OP)).json()) as { items: { id: string }[]; next: string };
+    expect(first.items.map((r) => r.id)).toEqual(["e3"]);
+    expect(await ids(await get(`?limit=1&actor=wa&cursor=${first.next}`, OP))).toEqual(["e1@alpha"]);
     expect((await get("?bogus=1", OP)).status).toBe(400);
   });
 });

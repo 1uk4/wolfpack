@@ -1,5 +1,5 @@
-// Device snapshots (13-console.md §3, §4): the last value of a view or pref with the time the hub confirmed it, kept in IndexedDB so the
-// console can show it read-only, with an "as of" time, when the hub is unreachable. No write queue: nothing here is ever sent to the hub later.
+// The device store: what this device keeps that is not a cached hub read. Two things stay here: unsent composer drafts (never evicted, never sent to the hub
+// later) and the SDK's prefs device cache. Hub data a view shows (lists, details) is persisted by the query persister (shared/query/persist.ts), not here.
 // Lifetime and size are settings (defaults below). Drafts are local entries that are never evicted.
 
 export interface Snapshot<T = unknown> { key: string; value: T; /** ISO time the hub last confirmed the value. */ asOf: string }

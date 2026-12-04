@@ -99,6 +99,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   archiveThread: DEVICE_UP, putThreadFocus: DEVICE_UP, deleteThreadFocus: DEVICE_UP, abort: DEVICE_UP,
   // F17-7: the one memory write the console makes through the relay besides consolidate and promote; the memory GETs stay open to every paired scope
   putMemoryKeepLocal: DEVICE_UP,
+  getMemoryTree: DEVICE_UP, getMemoryNodeObservations: DEVICE_UP, // memory tree reads: console and browser tokens only
 };
 
 /**

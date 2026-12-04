@@ -28,6 +28,8 @@ export interface DataProviderProps {
 export function DataProvider({ hub, hubOrigin, identity, paired, client: given, storage, debounceMs, throttleMs, children }: DataProviderProps): ReactNode {
 	const [client] = useState(() => given ?? createQueryClient());
 	const [store] = useState(() => storage ?? idbKeyValue());
+	// A client this provider made goes with it: in-flight reads are cancelled and no retry timer outlives the mount. A given client belongs to its owner.
+	useEffect(() => (given ? undefined : () => { void client.cancelQueries(); client.clear(); }), [client, given]);
 	useEffect(() => startEventBridge(hub, client, SERVICE_EVENTS, debounceMs === undefined ? {} : { debounceMs }), [hub, client, debounceMs]);
 	const last = useRef({ identity, paired });
 	useEffect(() => {

@@ -4,19 +4,19 @@
 // Dragging a divider still wins for the layout on screen; this only sets how a view opens beside another.
 import { RotateCcw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { useRuntime, useWritesEnabled } from "../../../shared/app/app";
-import { useLoad } from "../../../shared/app/use-load";
+import { useWritesEnabled } from "../../../shared/app/app";
+import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { formatWidth, mirrorOverrides, parseWidth, readOverrides, type WidthOverrides } from "../../../shared/panes/width";
 import { useSystems } from "../../../shared/shell/systems-context";
 import { StateBlock } from "../../../shared/ui/page";
-import { readConsoleSettings, saveSettingsKey } from "../api";
+import { useConsoleSettings, useSaveSetting } from "../hooks";
 import { CommitInput, OfflineNote, SectionTitle, SettingsRow, useRowSaves } from "./controls";
 
 export function PaneWidthsSection(): ReactNode {
-	const rt = useRuntime();
 	const writes = useWritesEnabled();
 	const { systems } = useSystems();
-	const { load } = useLoad("settings.console", () => readConsoleSettings(rt.client.prefs), { snapshot: false });
+	const load = loadOf(useConsoleSettings());
+	const save = useSaveSetting();
 	const [over, setOver] = useState<WidthOverrides | null>(null);
 	const saves = useRowSaves();
 	useEffect(() => {
@@ -35,7 +35,7 @@ export function PaneWidthsSection(): ReactNode {
 			const next = { ...current };
 			if (value === null) delete next[path];
 			else next[path] = value;
-			const saved = await saveSettingsKey(rt.client.prefs, "paneWidths", next);
+			const saved = await unwrap(save.run({ key: "paneWidths", value: next }));
 			const o = readOverrides(saved.paneWidths);
 			mirrorOverrides(o);
 			setOver(o);

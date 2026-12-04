@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { LoadView } from "../../../shared/app/load-view";
+import { QueryView } from "../../../shared/query/query-view";
 import { hashRoute } from "../../../shared/manifest";
 import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo } from "../../../shared/shell/route-seam";
@@ -26,14 +26,14 @@ export function WorkListView({ workspace }: { workspace: string | null }): React
 	const [count, setCount] = useState<number | null>(null);
 	usePaneHeader({ status: count === null ? undefined : <span className="text-xs text-muted-foreground">{count} {count === 1 ? "item" : "items"}</span> });
 	return (
-		<LoadView load={loadOf(spaces)} loadingText="Loading workspaces…" onRetry={spaces.refresh}>
+		<QueryView load={loadOf(spaces)} loadingText="Loading workspaces…" onRetry={spaces.refresh}>
 			{(options) => {
 				const known = (id: string | null): string | undefined => options.find((o) => o.id === id)?.id;
 				const current = known(workspace) ?? known(remembered()) ?? options[0]?.id ?? null;
 				if (current === null) return <StateBlock kind="empty" text="No workspaces yet." />;
 				return <Pick current={current} options={options} onCount={setCount} />;
 			}}
-		</LoadView>
+		</QueryView>
 	);
 }
 

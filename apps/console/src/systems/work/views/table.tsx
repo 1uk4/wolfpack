@@ -5,7 +5,7 @@
 // Ported from components/work/work-view.tsx (class c: imports changed). Data comes from the work service's list query, not a loader of its own.
 import { ChevronDown, ChevronRight, ChevronUp, Clock, PanelRightOpen, Search } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
-import { LoadView } from "../../../shared/app/load-view";
+import { QueryView } from "../../../shared/query/query-view";
 import { loadOf } from "../../../shared/query/hooks";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
 import { LANE_COLOR, NOTE_H, WORK_ROW_H, groupConnectors, laneKey, lanePath, laneState, rowHeight, rowTops } from "../model/work-connectors";
@@ -230,11 +230,11 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
 					))}
 					<span aria-hidden="true" className={COLS.open} />
 				</div>
-				<LoadView load={load} loadingText="Loading work…" onRetry={list.refresh}>
+				<QueryView load={load} loadingText="Loading work…" onRetry={list.refresh}>
 					{() => (table && table.groups.length === 0
 						? <p data-testid="work-empty" className="px-4 pt-3 text-sm text-muted-foreground">{query.trim() ? "No matching work." : "No work in this workspace."}</p>
 						: <>{table?.groups.map((g) => <GroupView key={g.key} group={g} ctx={{ expanded, onToggle: toggle, gutter: 0, pending }} />)}</>)}
-				</LoadView>
+				</QueryView>
 			</div>
 		</div>
 	);

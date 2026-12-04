@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useMemo, useReducer, useRef } from "react";
 import { parseActivityEvent } from "@wolfpack/protocol";
-import type { BrowserClient } from "@wolfpack/client/browser";
 import { useTopic } from "../../../shared/events";
 import { formatFeed, type FeedLine } from "../../../shared/activity-feed/feed";
 import { initialFeed, reduceFeed, type FeedState } from "../model/feed-state";
 import { createPresenceSource, type PresenceSource } from "../../../shared/activity-feed/presence-source";
+import type { PresenceSnapshot } from "../service";
 
 /**
  * The live Activity feed (AC-01): `pack.activity` frames through the shared hub (the hub counts its subscribers, so this and the graph overlay
@@ -14,7 +14,7 @@ import { createPresenceSource, type PresenceSource } from "../../../shared/activ
 export interface LiveActivity { lines: FeedLine[]; memory: FeedState["memory"]; pool: FeedState["pool"] }
 
 /** The live feed plus what the Memory tab folds: the memory pipeline events and each wolf pool reading. One subscription, one presence seed. */
-export function useLiveActivity(client: Pick<BrowserClient, "api">, opts: { privateView?: boolean } = {}): LiveActivity {
+export function useLiveActivity(loadPresence: () => Promise<PresenceSnapshot>, opts: { privateView?: boolean } = {}): LiveActivity {
 	const [state, dispatch] = useReducer(reduceFeed, initialFeed);
 	const source = useRef<PresenceSource | null>(null);
 
@@ -31,19 +31,19 @@ export function useLiveActivity(client: Pick<BrowserClient, "api">, opts: { priv
 	);
 
 	useEffect(() => {
-		const s = createPresenceSource({ load: () => client.api.activity.presence(), onSnapshot: (snapshot) => dispatch({ type: "seed", snapshot, now: Date.now() }) });
+		const s = createPresenceSource({ load: loadPresence, onSnapshot: (snapshot) => dispatch({ type: "seed", snapshot, now: Date.now() }) });
 		source.current = s;
 		s.start();
 		return () => {
 			s.stop();
 			source.current = null;
 		};
-	}, [client]);
+	}, [loadPresence]);
 
 	const lines = useMemo(() => formatFeed(state.events, { private: opts.privateView }), [state.events, opts.privateView]);
 	return useMemo(() => ({ lines, memory: state.memory, pool: state.pool }), [lines, state.memory, state.pool]);
 }
 
-export function useLiveFeed(client: Pick<BrowserClient, "api">, opts: { privateView?: boolean } = {}): FeedLine[] {
-	return useLiveActivity(client, opts).lines;
+export function useLiveFeed(loadPresence: () => Promise<PresenceSnapshot>, opts: { privateView?: boolean } = {}): FeedLine[] {
+	return useLiveActivity(loadPresence, opts).lines;
 }

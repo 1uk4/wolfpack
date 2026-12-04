@@ -4,7 +4,8 @@ import type { GraphSlotHost } from "../../../shared/manifest";
 import { useSlotViews } from "../../../shared/slots";
 import { useRuntime } from "../../../shared/app/app";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
-import { createGraphSource, loadGraph, createGraphPrefs, type PositionsPref } from "../api";
+import { createGraphPrefs, type PositionsPref } from "../api";
+import { useGraph, usePresenceReader } from "../hooks";
 import { EMPTY_GROUPS, type GraphGroups } from "../model/groups";
 import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
@@ -16,16 +17,15 @@ import { useRenderSettings } from "./use-render-settings";
 
 const FOCUS_RING_MS = 4000;
 
-type Loaded = Awaited<ReturnType<typeof loadGraph>>;
 const NO_STORED: PositionsPref = { positions: {}, camera: null };
 
 /** The graph page: the KB map on the SDK, refetched on graph.changed, with settings, positions and camera kept in the hub prefs. */
 export function GraphPage() {
 	const rt = useRuntime();
-	const source = useMemo(() => createGraphSource<Loaded>({ load: () => loadGraph(rt.client), hub: rt.hub }), [rt]);
-	useEffect(() => { source.start(); return () => source.stop(); }, [source]);
-	const data = useSyncExternalStore(source.subscribe, source.get, source.get);
-	const err = useSyncExternalStore(source.subscribe, source.error, source.error);
+	const map = useGraph();
+	const data = map.data ?? null;
+	const err = data === null && map.error !== null ? map.error : null;
+	const readPresence = usePresenceReader();
 
 	const prefs = useMemo(() => createGraphPrefs(rt.client.prefs), [rt]);
 	const { settings, changeSettings } = useRenderSettings(prefs);
@@ -52,11 +52,11 @@ export function GraphPage() {
 			renderer, hub: rt.hub, settings: cur.settings, privateView: cur.settings.privateView,
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
 			persist: (p) => { void prefs.commitPositions(p); },
-			presence: () => rt.client.api.activity.presence(),
+			presence: readPresence,
 		});
 		attachment.current = a;
 		return () => { attachment.current = null; a.stop(); };
-	}, [renderer, liveOn, rt.hub, rt.client, prefs]);
+	}, [renderer, liveOn, rt.hub, readPresence, prefs]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
 

@@ -73,6 +73,20 @@ describe("hubd F11 events on /v1/events", () => {
     expect(got.map((f) => f.data)).toEqual([{ recordId: "e1", verb: "shipped" }]);
   });
 
+  it("emits thread.child-updated on the parent thread when a subagent is spawned and when it finishes", async () => {
+    const { h, w1 } = await fresh();
+    const s = await open(h, OP);
+    const child = (id: string, verb: string) => ({ ...ev(id, verb), actor: { kind: "subagent", wolf: "w1", threadId: "child-1", subagent: "scout", parentThreadId: "parent-1" }, target: { kind: "thread", id: "parent-1" } });
+    await post(h, w1, [child("c1", "subagent-spawned"), child("c2", "subagent-finished")]);
+    await settle();
+    const got = s.frames.filter((f) => f.type === "thread.child-updated");
+    s.close();
+    expect(got.map((f) => f.data)).toEqual([
+      { threadId: "parent-1", childId: "child-1", change: "spawned" },
+      { threadId: "parent-1", childId: "child-1", change: "finished" },
+    ]);
+  });
+
   it("drops a domain a worker's host does not subscribe to, in the stored row and in activity.recorded", async () => {
     const { dir, h, w1 } = await fresh();
     const s = await open(h, OP);

@@ -17,8 +17,8 @@ const { createEventHub } = await import("../../../src/shared/events/hub.ts");
 const actor = { kind: "wolf", wolf: "howler", threadId: "howler/t1", title: "Fix it" };
 const snapshot = { v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [{ expiresAt: Date.now() + 60_000, event: { v: 1, id: "s1", pack: "p", ts: Date.now() - 30_000, ttlMs: 60_000, actor, verb: "thread-active" } }] };
 
-function Probe({ client, id }: { client: Parameters<typeof useLiveFeed>[0]; id: string }) {
-	const lines = useLiveFeed(client);
+function Probe({ load, id }: { load: Parameters<typeof useLiveFeed>[0]; id: string }) {
+	const lines = useLiveFeed(load);
 	return <ul id={id}>{lines.map((l) => <li key={l.key}>{l.text}</li>)}</ul>;
 }
 
@@ -50,10 +50,10 @@ describe("useLiveFeed", () => {
 				};
 			},
 		});
-		const client = { api: { activity: { presence: async () => snapshot } } } as never;
+		const client = (async () => snapshot) as never;
 		root = createRoot(document.body.appendChild(document.createElement("div")));
 		await act(async () => root!.render(
-			<StrictMode><EventHubProvider hub={hub}><Probe client={client} id="a" /><Probe client={client} id="b" /></EventHubProvider></StrictMode>,
+			<StrictMode><EventHubProvider hub={hub}><Probe load={client} id="a" /><Probe load={client} id="b" /></EventHubProvider></StrictMode>,
 		));
 		await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 		assert.equal(hub.activeTopics().includes("pack.activity"), true);

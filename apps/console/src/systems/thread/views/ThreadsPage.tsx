@@ -1,14 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { useRuntime } from "../../../shared/app/app";
-import { PREF_KEYS } from "../../../shared/prefs/keys";
 import { parseHash } from "../../../shared/shell/hash-router";
 import { useHashPath, useHashQuery } from "../../../shared/shell/route-seam";
-import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "../api";
+import type { ThreadApi } from "../api";
+import { useComposerDeps, useThreadApi } from "../hooks";
 import { ThreadList } from "./ThreadList";
-import { createBrowserEnv } from "../model/dictation";
-import { createWarmMinter } from "../model/warm-minter";
 import { ThreadPage, type ComposerDeps } from "./ThreadPage";
 
 /** `#/threads` is the list; `#/threads?id=<thread>` is one thread (`?wolf=<name>` narrows the list). Pure given the api. */
@@ -19,40 +15,13 @@ export function ThreadsRoute({ api, hash, composer }: { api: ThreadApi; hash: st
 	return <ThreadList api={api} {...(query.get("wolf") ? { wolf: query.get("wolf")! } : {})} />;
 }
 
-/** The /threads page: picks the source from the hub pref, builds the adapter from the runtime's SDK client. */
+/** The /threads page: the adapter for the hub's thread source, and the composer's ports, from the thread hooks. */
 export function ThreadsPage(): ReactNode {
-	const rt = useRuntime();
 	const path = useHashPath();
 	const q = useHashQuery().toString();
 	const hash = `#${path}${q ? `?${q}` : ""}`;
-	const [source, setSource] = useState<ThreadSource | null>(null);
-	useEffect(() => {
-		let gone = false;
-		rt.client.prefs.read(PREF_KEYS.threadSource).then(
-			(r) => { if (!gone) setSource(threadSourceFrom(r.value)); },
-			() => { if (!gone) setSource("sdk"); },
-		);
-		return () => { gone = true; };
-	}, [rt]);
-	const api = useMemo(
-		() => (source === null ? null : selectThreadApi(source, { sdk: createSdkThreadApi(rt.client.api), api: createApiThreadApi() })),
-		[rt, source],
-	);
-	const composer = useMemo<ComposerDeps>(() => {
-		const write = createSettingsWriter(rt.client.api);
-		return {
-			draftPort: {
-				read: async () => (await rt.client.prefs.read(PREF_KEYS.composerDrafts)).value,
-				write: (v) => rt.client.prefs.write(PREF_KEYS.composerDrafts, v),
-			},
-			updateSettings: (id, patch) => write(id, patch),
-			dictationEnv: createBrowserEnv((() => {
-				const mintToken = async () => (await rt.client.api.stt.token()).token;
-				const warm = createWarmMinter(mintToken);
-				return { mint: warm.mint, mintFresh: () => createWarmMinter(mintToken).mint(), refresh: warm.refresh };
-			})()),
-		};
-	}, [rt]);
+	const api = useThreadApi();
+	const composer = useComposerDeps();
 	if (!api) return <p className="p-4 text-sm text-neutral-500">Loading.</p>;
 	return <ThreadsRoute api={api} hash={hash} composer={composer} />;
 }

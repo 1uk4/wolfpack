@@ -9,8 +9,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { NeedsYouItem } from "@wolfpack/protocol";
-import { useRuntime, useWritesEnabled } from "../app/app";
-import { useAction } from "../app/use-action";
+import { useWritesEnabled } from "../app/app";
+import { useNeedsYouDecision } from "../query/needs-you-hooks";
 import { WorkIdChip } from "../ui/work-id-chip";
 import { linkFromFocused } from "../panes/pane-context";
 import { NEEDS_YOU_TOPIC, useFrameNeedsYou } from "./frame-data";
@@ -57,9 +57,8 @@ function Panel({ onClose, children }: { onClose: () => void; children: ReactNode
 
 const KIND_LABEL: Record<string, string> = { archive: "Archive", graduate: "Graduate", reassign: "Reassign", conflict: "Conflict" };
 
-function Item({ item, href, canAct, reload, now }: { item: NeedsYouItem; href: string | null; canAct: boolean; reload: () => void; now: number }): ReactNode {
-	const { client } = useRuntime();
-	const act = useAction(reload);
+function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: string | null; canAct: boolean; now: number }): ReactNode {
+	const act = useNeedsYouDecision();
 	const [rejecting, setRejecting] = useState(false);
 	const [reason, setReason] = useState("");
 	const Icon = item.kind === "card" ? MessageCircleQuestion : ShieldCheck;
@@ -92,12 +91,12 @@ function Item({ item, href, canAct, reload, now }: { item: NeedsYouItem; href: s
 					{rejecting ? (
 						<>
 							<input aria-label="Reason (optional)" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm" />
-							<Button danger disabled={!canAct || act.busy} onClick={() => act.run("Rejected", () => client.api.work.rejectRequest({ path: { rid: item.requestId! }, body: reason.trim() ? { reason: reason.trim() } : {} }))}>Reject</Button>
+							<Button danger disabled={!canAct || act.busy} onClick={() => act.run({ rid: item.requestId!, decision: "reject", reason }, "Rejected")}>Reject</Button>
 							<Button onClick={() => setRejecting(false)}>Cancel</Button>
 						</>
 					) : (
 						<>
-							<Button disabled={!canAct || act.busy} onClick={() => act.run("Approved", () => client.api.work.approveRequest({ path: { rid: item.requestId! } }))}>Approve</Button>
+							<Button disabled={!canAct || act.busy} onClick={() => act.run({ rid: item.requestId!, decision: "approve" }, "Approved")}>Approve</Button>
 							<Button danger disabled={!canAct || act.busy} onClick={() => setRejecting(true)}>Reject</Button>
 						</>
 					)}
@@ -172,7 +171,7 @@ export function NeedsYouBell({ variant = "bar" }: { variant?: "bar" | "side" }):
 							{data.stale.length > 0 ? <p className="px-4 pt-1 text-xs text-neutral-500">Not reachable just now: {data.stale.join(", ")}. Their last known items are shown.</p> : null}
 							{data.items.length === 0 ? <StateBlock kind="empty" text="Nothing is waiting for you." /> : (
 								<ul aria-label="Waiting for you" className="flex flex-col divide-y divide-neutral-500/15 py-1">
-									{data.items.map((i) => <Item key={i.key} item={i} href={itemHref(i, systems, hidden)} canAct={canAct && load.status === "ready" && load.asOf === null} reload={() => void reload()} now={now} />)}
+									{data.items.map((i) => <Item key={i.key} item={i} href={itemHref(i, systems, hidden)} canAct={canAct && load.status === "ready" && load.asOf === null} now={now} />)}
 								</ul>
 							)}
 							{data.next ? <p className="px-4 pb-2 text-xs text-neutral-500">Showing the oldest {data.items.length} of {data.counts.total}.</p> : null}

@@ -2,9 +2,10 @@
 // Settings > Wolves: the memory model and the three tier models of one wolf, picked from the hub's catalog and saved to the pack with its etag.
 // The hub refuses a model outside the catalog too; the menus only offer catalog models.
 import { useState, type ReactNode } from "react";
-import { useRuntime, useWritesEnabled } from "../../../shared/app/app";
-import { useLoad } from "../../../shared/app/use-load";
+import { useWritesEnabled } from "../../../shared/app/app";
+import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { StateBlock } from "../../../shared/ui/page";
+import { useModelCatalog, useUpdateWolf, useWolfEntry, useWolfNames } from "../hooks";
 import { OfflineNote, SectionTitle, SelectBox, SettingsRow, useRowSaves } from "./controls";
 import { SearchMenu, type MenuItem } from "./search-menu";
 
@@ -12,16 +13,12 @@ const TIERS = ["main", "smart", "fast"] as const;
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
 export function WolvesSection(): ReactNode {
-	const rt = useRuntime();
 	const writes = useWritesEnabled();
 	const [picked, setPicked] = useState<string | null>(null);
-	const list = useLoad("settings.wolves", async () => {
-		try { return { wolves: (await rt.client.api.wolves.list()).items.map((w) => String((w as { name?: unknown }).name ?? "")).filter(Boolean) }; } catch (e) {
-			if ((e as { code?: string } | null)?.code === "forbidden") return { wolves: null };
-			throw e;
-		}
-	});
-	const catalog = useLoad("settings.models", () => rt.client.api.models.list());
+	const names = useWolfNames();
+	const list = { load: loadOf(names), reload: names.refresh };
+	const catalogQ = useModelCatalog();
+	const catalog = { load: loadOf(catalogQ), reload: catalogQ.refresh };
 	if (list.load.status === "error") return <StateBlock kind="error" text={list.load.message} onRetry={() => void list.reload()} />;
 	if (catalog.load.status === "error") return <StateBlock kind="error" text={catalog.load.message} onRetry={() => void catalog.reload()} />;
 	if (list.load.status !== "ready" || catalog.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolves…" />;
@@ -42,17 +39,18 @@ export function WolvesSection(): ReactNode {
 }
 
 function WolfModels({ name, models }: { name: string; models: { provider: string; id: string; label: string }[] }): ReactNode {
-	const rt = useRuntime();
 	const writes = useWritesEnabled();
 	const saves = useRowSaves();
-	const entry = useLoad(`settings.wolf.${name}`, () => rt.client.api.wolves.get({ path: { name } }), { snapshot: false });
+	const entryQ = useWolfEntry(name);
+	const update = useUpdateWolf();
+	const entry = { load: loadOf(entryQ), reload: entryQ.refresh };
 	if (entry.load.status === "error") return <StateBlock kind="error" text={entry.load.message} onRetry={() => void entry.reload()} />;
 	if (entry.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolf…" />;
 	const { etag, wolf } = entry.load.data;
 	const memory = rec(rec(wolf.runtime).memory).model;
 	const items = (provider: string | null): MenuItem[] => models.filter((m) => provider === null || m.provider === provider).map((m) => ({ key: m.id, label: m.label, search: `${m.provider} ${m.id}`, detail: m.provider, checked: false }));
 	const save = (row: string, body: Record<string, unknown>) =>
-		void saves.run(row, async () => { await rt.client.api.wolves.update({ path: { name }, body }, { ifMatch: etag }); await entry.reload(); });
+		void saves.run(row, () => unwrap(update.run({ name, body, etag })));
 	const label = (id: unknown) => (typeof id === "string" ? models.find((m) => m.id === id)?.label ?? id : "Default");
 	return (
 		<>

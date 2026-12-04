@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
-import { LoadView } from "../../../shared/app/load-view";
+import { QueryView } from "../../../shared/query/query-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { Button, Chip, StateBlock } from "../../../shared/ui/page";
 import type { GraduationView } from "../../../shared/sdk";
@@ -36,9 +36,9 @@ export function GraduationPanel({ id, item, onDone, clock = REAL_CLOCK }: { id: 
 		<section aria-label="Graduation" className="flex flex-col gap-2 px-4 pt-4">
 			<h2 className="text-sm font-medium">Graduation</h2>
 			<Notice notice={notice} />
-			<LoadView load={load} loadingText="Checking graduation…" onRetry={reload}>
+			<QueryView load={load} loadingText="Checking graduation…" onRetry={reload}>
 				{(g) => <State g={g} gaveUp={gaveUp} hint={hint} preview={preview} confirm={(token) => { void confirmM.run({ id, token }, "Graduation confirmed.").then(done); }} disabled={!writes || busy} />}
-			</LoadView>
+			</QueryView>
 		</section>
 	);
 }

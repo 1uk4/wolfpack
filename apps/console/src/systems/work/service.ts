@@ -120,7 +120,39 @@ const itemAndLists = (id: string): readonly QueryKey[] => [keys.item(id), keys.a
 
 export interface UpdateVars { id: string; /** The etag the page loaded; the hub answers 412 when it moved on. */ etag: string; body: Parameters<Api["work"]["update"]>[0]["body"] }
 
+export interface WriteResult { item: Record<string, unknown>; etag: string | undefined; reassigned: { id: string; from: string | null; to: string }[] | undefined }
+/** Reads the etag of an item the page already holds (the hook passes a cache lookup; the service keeps no state). */
+export type CachedEtag = (id: string) => string | null | undefined;
+
+/** One single-field PATCH with the item's current etag: the cached one, else a GET. A stale etag is refetched and the write retried once. */
+async function patchOnce(api: Api, id: string, body: UpdateVars["body"], cached?: CachedEtag): Promise<WriteResult> {
+	const fresh = async () => (await api.work.get({ path: { id } })).etag;
+	let etag = cached?.(id) ?? (await fresh());
+	for (let attempt = 0; ; attempt++) {
+		if (!etag) throw new Error("The item has no etag to write against.");
+		try {
+			const r = await api.work.update({ path: { id }, body }, { ifMatch: etag });
+			return { item: r.item as Record<string, unknown>, etag: r.etag, reassigned: r.reassigned };
+		} catch (e) {
+			if (attempt === 0 && (e as { code?: string } | null)?.code === "precondition_failed") { etag = await fresh(); continue; }
+			throw e;
+		}
+	}
+}
+
 export const mutations = {
+	/** Give an item to a wolf (a `{assignee}` patch). */
+	assign: (api: Api, cached?: CachedEtag): MutationDef<{ id: string; wolf: string }, WriteResult> => ({
+		mutationFn: (v) => patchOnce(api, v.id, { assignee: v.wolf }, cached),
+		invalidate: (v) => itemAndLists(v.id),
+		invalidateOnError: (v, e) => staleKeys(v.id, e),
+	}),
+	/** Move an item under `to`, or to the top level with `null` (a `{moveTo}` patch; the hierarchy rules stay the hub's). */
+	move: (api: Api, cached?: CachedEtag): MutationDef<{ id: string; to: string | null }, WriteResult> => ({
+		mutationFn: (v) => patchOnce(api, v.id, { moveTo: v.to }, cached),
+		invalidate: (v) => [...itemAndLists(v.id), keys.allMoves()],
+		invalidateOnError: (v, e) => staleKeys(v.id, e),
+	}),
 	update: (api: Api): MutationDef<UpdateVars, unknown> => ({
 		mutationFn: (v) => api.work.update({ path: { id: v.id }, body: v.body }, { ifMatch: v.etag }),
 		// A move changes the "Move to" choices too.

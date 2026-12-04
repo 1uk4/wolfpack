@@ -6,9 +6,10 @@ import { useRuntime } from "../../shared/app/app";
 import { refusalText } from "../../shared/app/refusal";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { ApprovalRow, GraduationView } from "../../shared/sdk";
-import { mutations, queries, type UpdateVars, type WorkDetail, type WorkList, type WorkspaceOption } from "./service";
+import { useQueryClient } from "@tanstack/react-query";
+import { keys, mutations, queries, type WriteResult, type UpdateVars, type WorkDetail, type WorkList, type WorkspaceOption } from "./service";
 
-export type { WorkDetail, WorkList, WorkspaceOption, UpdateVars };
+export type { WorkDetail, WorkList, WorkspaceOption, UpdateVars, WriteResult };
 
 function useApi() {
 	return useRuntime().client.api;
@@ -50,6 +51,20 @@ export function useWorkWolves(): QueryShape<string[]> {
 
 export function useUpdateWork(): MutationShape<UpdateVars, unknown> {
 	return useServiceMutation(mutations.update(useApi()));
+}
+/** The etag of an item already loaded by `useWorkItem`, read from the query cache at call time. */
+function useCachedEtag(): (id: string) => string | null | undefined {
+	const client = useQueryClient();
+	return (id) => client.getQueryData<WorkDetail>(keys.item(id))?.etag;
+}
+
+/** Give an item to a wolf from anywhere (a list row needs no etag of its own). */
+export function useAssignWork(): MutationShape<{ id: string; wolf: string }, WriteResult> {
+	return useServiceMutation(mutations.assign(useApi(), useCachedEtag()));
+}
+/** Move an item under `to`, or to the top level with `null`. */
+export function useMoveWork(): MutationShape<{ id: string; to: string | null }, WriteResult> {
+	return useServiceMutation(mutations.move(useApi(), useCachedEtag()));
 }
 export function useHoldWork(): MutationShape<{ id: string; etag: string }, unknown> {
 	return useServiceMutation(mutations.hold(useApi()));

@@ -18,7 +18,7 @@ if (!g.cancelAnimationFrame) g.cancelAnimationFrame = (h: ReturnType<typeof setT
 
 const { RuntimeProvider } = await import("../../src/shared/app/app.tsx");
 const { createConnectionStore } = await import("../../src/shared/app/connection.ts");
-const { createSnapshotStore, memoryBackend } = await import("../../src/shared/app/snapshots.ts");
+const { createSnapshotStore, memoryBackend } = await import("../../src/shared/app/device-store.ts");
 const { EventHubProvider } = await import("../../src/shared/events/index.ts");
 const { createQueryClient } = await import("../../src/shared/query/query-client.ts");
 const { DataProvider } = await import("../../src/shared/query/provider.tsx");
@@ -71,7 +71,6 @@ export interface MountOptions {
 	hash: string;
 	api: unknown;
 	connection?: ReturnType<typeof createConnectionStore>;
-	snapshots?: ReturnType<typeof createSnapshotStore>;
 	hub?: FakeHub;
 	/** The SDK client's `prefs` (read/write), for views that save hub prefs. */
 	prefs?: unknown;
@@ -93,10 +92,9 @@ export interface MountOptions {
 
 export async function mountView(view: ReactNode, o: MountOptions) {
 	location.hash = o.hash;
-	const snapshots = o.snapshots ?? createSnapshotStore(memoryBackend());
 	const connection = o.connection ?? createConnectionStore();
 	const hub = o.hub ?? fakeHub();
-	const runtime = { client: { api: o.api, prefs: o.prefs }, snapshots, connection, mode: { mode: o.mode ?? "hub", baseUrl: o.mode === "direct" ? "http://127.0.0.1:7141/direct" : "" } } as never;
+	const runtime = { client: { api: o.api, prefs: o.prefs }, connection, mode: { mode: o.mode ?? "hub", baseUrl: o.mode === "direct" ? "http://127.0.0.1:7141/direct" : "" } } as never;
 	// A fresh query client per mount (no retries, no cache after unmount) under the real DataProvider with in-memory storage.
 	const queryClient = createQueryClient({ queries: { retry: false, gcTime: 0 } });
 	activeClient = queryClient;
@@ -125,7 +123,7 @@ export async function mountView(view: ReactNode, o: MountOptions) {
 	}
 	/** Re-renders under the same client with another pairing (an unpair, a repair, a new pairing). */
 	const update = async (scope: { identity: string; paired: boolean }) => { await act(async () => { render(scope); await tick(15, { settle: false }); }); };
-	return { host, snapshots, connection, hub, queryClient, storage, update };
+	return { host, connection, hub, queryClient, storage, update };
 }
 
 export const button = (host: Element, text: RegExp) => [...host.querySelectorAll("button")].find((b) => text.test(b.textContent ?? "")) as HTMLButtonElement | undefined;

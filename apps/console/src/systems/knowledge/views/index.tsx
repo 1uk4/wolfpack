@@ -1,11 +1,12 @@
 "use client";
 import { Search } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { LoadView } from "../../../shared/app/load-view";
+import { loadOf } from "../../../shared/query/hooks";
+import { QueryView } from "../../../shared/query/query-view";
 import { hashRoute } from "../../../shared/manifest";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, Chip, Filters, List, PageHeader, Row, StateBlock } from "../../../shared/ui/page";
-import { useKbCommits, useKbDomains, useKbSearch, useReadingLocalCopy } from "../api";
+import { useKbCommits, useKbDomains, useKbSearch, useReadingLocalCopy } from "../hooks";
 import { entryHref, kbRelativeTime } from "../model";
 import { LocalCopyBanner } from "./banner";
 import { EntryView } from "./entry";
@@ -35,7 +36,7 @@ export function KnowledgePage(): ReactNode {
 					onChange={(e) => goTo(e.target.value ? hashRoute("/kb", { domain: e.target.value }) : hashRoute("/kb"))}
 				>
 					<option value="">All domains</option>
-					{(domains.load.status === "ready" ? domains.load.data : []).map((d) => <option key={d.id} value={d.id}>{d.name ?? d.id}</option>)}
+					{(domains.data ?? []).map((d) => <option key={d.id} value={d.id}>{d.name ?? d.id}</option>)}
 				</select>
 			</Filters>
 			{submitted ? <Hits query={submitted} domain={domain} /> : <Commits domain={domain} />}
@@ -44,9 +45,9 @@ export function KnowledgePage(): ReactNode {
 }
 
 function Hits({ query, domain }: { query: string; domain: string | null }): ReactNode {
-	const { load, reload } = useKbSearch(query, domain);
+	const q = useKbSearch(query, domain);
 	return (
-		<LoadView load={load} loadingText="Searching…" onRetry={reload}>
+		<QueryView load={loadOf(q)} loadingText="Searching…" onRetry={q.refresh}>
 			{(hits) => hits.length === 0 ? <StateBlock kind="empty" text={`Nothing found for "${query}".`} /> : (
 				<List label="Search results">
 					{hits.map((h) => (
@@ -54,16 +55,16 @@ function Hits({ query, domain }: { query: string; domain: string | null }): Reac
 					))}
 				</List>
 			)}
-		</LoadView>
+		</QueryView>
 	);
 }
 
 function Commits({ domain }: { domain: string | null }): ReactNode {
-	const { load, reload } = useKbCommits(domain);
+	const q = useKbCommits(domain);
 	return (
 		<>
 			<h2 className="px-4 pt-4 text-sm font-medium">Recent changes</h2>
-			<LoadView load={load} loadingText="Loading changes…" onRetry={reload}>
+			<QueryView load={loadOf(q)} loadingText="Loading changes…" onRetry={q.refresh}>
 				{(commits) => commits.length === 0 ? <StateBlock kind="empty" text="No changes yet." /> : (
 					<List label="Recent changes">
 						{commits.map((c) => (
@@ -71,7 +72,7 @@ function Commits({ domain }: { domain: string | null }): ReactNode {
 						))}
 					</List>
 				)}
-			</LoadView>
+			</QueryView>
 		</>
 	);
 }

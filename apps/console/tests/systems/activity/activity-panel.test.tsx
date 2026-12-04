@@ -17,6 +17,8 @@ Object.assign(globalThis, {
 });
 
 const { ActivityPanel } = await import("../../../src/systems/activity/views/ActivityPanel.tsx");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
 const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
 const { EventHubProvider } = await import("../../../src/shared/events/index.ts");
 const { createEventHub } = await import("../../../src/shared/events/hub.ts");
@@ -69,9 +71,9 @@ async function mount(opts: { memory?: boolean } = {}) {
 	};
 	root = createRoot(document.body.appendChild(document.createElement("div")));
 	await act(async () => root!.render(
-		<RuntimeContext.Provider value={{ hub, client } as never}>
+		<QueryClientProvider client={createQueryClient({ queries: { retry: false, gcTime: 0 } })}><RuntimeContext.Provider value={{ hub, client } as never}>
 			<EventHubProvider hub={hub}><ActivityPanel host={host} /></EventHubProvider>
-		</RuntimeContext.Provider>,
+		</RuntimeContext.Provider></QueryClientProvider>,
 	));
 	await act(async () => { await tick(); });
 	return { push: async (e: unknown) => { await act(async () => { push(frame(e)); await tick(); }); }, calls, reads, hub };

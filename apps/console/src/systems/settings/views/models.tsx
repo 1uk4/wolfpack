@@ -1,10 +1,10 @@
 "use client";
 // Settings > Models: the hub's model catalog (GET /v1/models) and the new-session default model, stored as `defaultModel` in `console.settings`.
 import { useState, type ReactNode } from "react";
-import { useRuntime, useWritesEnabled } from "../../../shared/app/app";
-import { useLoad } from "../../../shared/app/use-load";
+import { useWritesEnabled } from "../../../shared/app/app";
+import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { StateBlock } from "../../../shared/ui/page";
-import { readConsoleSettings, saveSettingsKey } from "../api";
+import { useConsoleSettings, useModelCatalog, useSaveSetting } from "../hooks";
 import { OfflineNote, SectionTitle, SettingsRow, useRowSaves } from "./controls";
 import { SearchMenu, type MenuItem } from "./search-menu";
 
@@ -16,10 +16,12 @@ function windowText(n?: number): string | undefined {
 }
 
 export function ModelsSection(): ReactNode {
-	const rt = useRuntime();
 	const writes = useWritesEnabled();
-	const catalog = useLoad("settings.models", () => rt.client.api.models.list());
-	const stored = useLoad("settings.console", () => readConsoleSettings(rt.client.prefs), { snapshot: false });
+	const catalogQ = useModelCatalog();
+	const storedQ = useConsoleSettings();
+	const saveSetting = useSaveSetting();
+	const catalog = { load: loadOf(catalogQ), reload: catalogQ.refresh };
+	const stored = { load: loadOf(storedQ), reload: storedQ.refresh };
 	const [picked, setPicked] = useState<string | null>(null);
 	const saves = useRowSaves();
 	if (catalog.load.status !== "ready" || stored.load.status !== "ready") {
@@ -51,7 +53,7 @@ export function ModelsSection(): ReactNode {
 					placeholder="Search models…"
 					items={items}
 					disabled={!writes}
-					onPick={(id) => void saves.run(ROW, async () => { const next = await saveSettingsKey(rt.client.prefs, "defaultModel", id); setPicked(typeof next.defaultModel === "string" ? next.defaultModel : id); })}
+					onPick={(id) => void saves.run(ROW, async () => { const next = await unwrap(saveSetting.run({ key: "defaultModel", value: id })); setPicked(typeof next.defaultModel === "string" ? next.defaultModel : id); })}
 				/>
 			</SettingsRow>
 		</div>

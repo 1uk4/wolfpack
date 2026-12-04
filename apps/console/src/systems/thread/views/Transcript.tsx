@@ -1,0 +1,93 @@
+"use client";
+import { useEffect, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { Loader2 } from "lucide-react";
+import { useStickToBottomContext } from "use-stick-to-bottom";
+import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "../../../shared/ui/conversation";
+import { Message, MessageContent, MessageResponse } from "../../../shared/ui/message";
+import { Reasoning, ReasoningContent, ReasoningTrigger } from "../../../shared/ui/reasoning";
+import { renderItems, type RenderItem } from "../model/tool-rows";
+import { THREAD_COMPACTION_PART, type ViewMessage } from "../model/view-types";
+import { CompactionDivider } from "./CompactionDivider";
+import { useEarlierScroll } from "./EarlierScroll";
+
+/** A tool row or a group of them: the page draws these (it owns their expand state). */
+export type ToolRenderItem = Extract<RenderItem, { kind: "tool" | "group" }>;
+
+export interface TranscriptProps {
+	messages: ViewMessage[];
+	hasMore: boolean;
+	loadingEarlier: boolean;
+	earlierCount: number;
+	loadEarlier(): Promise<number>;
+	renderTool(message: ViewMessage, item: ToolRenderItem): ReactNode;
+	/** Space for the dock under the last message. */
+	paddingBottom: number;
+	/** Below the messages: notes, errors, cards. */
+	children?: ReactNode;
+}
+
+/** Wires the scroll element of the conversation to the earlier-load rules. Renders nothing. */
+function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick<TranscriptProps, "hasMore" | "loadingEarlier" | "earlierCount" | "loadEarlier">): null {
+	const { scrollRef } = useStickToBottomContext();
+	const [el, setEl] = useState<HTMLElement | null>(null);
+	useEffect(() => setEl(scrollRef.current), [scrollRef]);
+	useEarlierScroll(el, { hasMore, loading: loadingEarlier, earlierCount, load: loadEarlier });
+	return null;
+}
+
+function MessageBody({ message, renderTool }: { message: ViewMessage; renderTool: TranscriptProps["renderTool"] }): ReactNode {
+	return renderItems(message.parts, message.id.startsWith("live-")).map((item) => {
+		if (item.kind === "text") return <MessageResponse key={`t${item.index}`}>{item.part.text ?? ""}</MessageResponse>;
+		if (item.kind === "reasoning") {
+			return (
+				<Reasoning key={`r${item.index}`} isStreaming={item.part.streaming === true}>
+					<ReasoningTrigger />
+					<ReasoningContent>{item.part.text ?? ""}</ReasoningContent>
+				</Reasoning>
+			);
+		}
+		if (item.kind === "tool" || item.kind === "group") return renderTool(message, item);
+		return null; // TODO R5: objects and attachments.
+	});
+}
+
+/** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, paddingBottom, children }: TranscriptProps): ReactNode {
+	return (
+		<Conversation className="min-h-0 flex-1">
+			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
+			<ConversationContent className="mx-auto w-full max-w-3xl" style={{ paddingBottom: paddingBottom + 16 } as CSSProperties}>
+				{(hasMore || loadingEarlier) && (
+					<button
+						type="button"
+						data-testid="load-earlier"
+						disabled={loadingEarlier}
+						onClick={() => void loadEarlier()}
+						className="mx-auto flex min-h-11 items-center gap-2 rounded-md px-4 text-xs text-muted-foreground hover:text-foreground disabled:opacity-60"
+					>
+						{loadingEarlier && <Loader2 className="size-4 animate-spin" />}
+						{loadingEarlier ? "Loading earlier messages…" : "Show earlier messages"}
+					</button>
+				)}
+				{messages.length === 0 && <ConversationEmptyState />}
+				{messages.map((m) => {
+					const compaction = m.parts.find((p) => p.type === THREAD_COMPACTION_PART);
+					if (compaction) {
+						const data = compaction.data as { summary?: string; reason?: string } | undefined;
+						return <CompactionDivider key={m.id} summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
+					}
+					return (
+						<Message key={m.id} from={m.role}>
+							<MessageContent>
+								<MessageBody message={m} renderTool={renderTool} />
+							</MessageContent>
+						</Message>
+					);
+				})}
+				{children}
+			</ConversationContent>
+			<ConversationScrollButton />
+		</Conversation>
+	);
+}

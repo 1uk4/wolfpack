@@ -60,7 +60,7 @@ export function GraphChrome({ settings, changeSettings, isEmpty, query, onQuery,
 				</button>
 			</div>
 			{open && (
-				<div className="pointer-events-auto w-72 max-w-full rounded-xl border border-border bg-card px-4 py-2 shadow-lg">
+				<div className="pointer-events-auto flex max-h-[70vh] w-72 max-w-full flex-col rounded-xl border border-border bg-card p-3 shadow-lg">
 					<GraphSettingsPanel settings={settings} changeSettings={changeSettings} />
 				</div>
 			)}

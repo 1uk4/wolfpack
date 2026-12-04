@@ -7,11 +7,14 @@ import { V1ClientError, isHubUnreachable } from "@wolfpack/client/browser";
 import { skipToken, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { refusalText } from "../app/refusal";
-import type { Load } from "../app/use-load";
 import { PERSIST_GC_TIME } from "./persist";
 
-/** The shape LoadView draws. Views import it from here; B2 moves the definition when use-load is deleted. */
-export type { Load };
+/** What QueryView draws: a query with its stored-copy note folded in (see `loadOf`). */
+export type Load<T> =
+	| { status: "idle" }
+	| { status: "loading" }
+	| { status: "error"; message: string }
+	| { status: "ready"; data: T; /** Set when the data is a stored copy: the hub did not answer. */ asOf: string | null };
 
 /** What a service's `queries.*` returns: the key and the SDK call, nothing else. */
 export interface QueryDef<T> {
@@ -66,7 +69,7 @@ export function useServiceQuery<T>(def: QueryDef<T> | null): QueryShape<T> {
 	};
 }
 
-/** The shape LoadView draws: data wins over an error (a stored copy stays on screen with its "as of" time while the hub is down). */
+/** The shape QueryView draws: data wins over an error (a stored copy stays on screen with its "as of" time while the hub is down). */
 export function loadOf<T>(q: QueryShape<T>, idle = false): Load<T> {
 	if (q.data !== undefined) return { status: "ready", data: q.data, asOf: q.stale ? q.updatedAt : null };
 	if (q.error) return { status: "error", message: refusalText(q.error) };

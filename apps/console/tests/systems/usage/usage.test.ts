@@ -6,8 +6,8 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { UsageStats } from "@wolfpack/client";
-import { fetchUsagePage, fetchUsageStats, type UsageApi } from "../../../src/systems/usage/api/usage-api.ts";
-import { activeChips, createLatest, labelIndexes, shortDate, summarize } from "../../../src/systems/usage/model/usage-model.ts";
+import { queries } from "../../../src/systems/usage/service.ts";
+import { activeChips, labelIndexes, shortDate, summarize } from "../../../src/systems/usage/model/usage-model.ts";
 
 const m = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0, calls: 0 };
 const stats: UsageStats = {
@@ -45,14 +45,6 @@ describe("usage model", () => {
 		const free: UsageStats = { by: "wolf", groups: [{ key: "a", ...m, calls: 1 }, { key: "b", ...m, calls: 2 }], total: { ...m, calls: 3 } };
 		assert.deepEqual(summarize(free).lines.map((l) => [l.key, l.share]), [["a", 0], ["b", 0]]);
 	});
-
-	it("treats only the newest load ticket as current", () => {
-		const latest = createLatest();
-		const slow = latest.next();
-		const fast = latest.next();
-		assert.equal(latest.isCurrent(slow), false);
-		assert.equal(latest.isCurrent(fast), true);
-	});
 });
 
 describe("usage chart and chips", () => {
@@ -78,22 +70,14 @@ describe("usage chart and chips", () => {
 	});
 });
 
-describe("usage api", () => {
-	it("passes filters through and drops empty ones", async () => {
+describe("usage service", () => {
+	it("passes filters through, drops empty ones and keys the query by the cleaned filters", async () => {
 		const seen: unknown[] = [];
-		const api: UsageApi = {
-			usage: {
-				list: async (a) => { seen.push(a); return { items: [], next: null }; },
-				stats: async (a) => { seen.push(a); return stats; },
-				record: async () => ({ rows: 0, replaced: false }),
-			},
-		};
-		await fetchUsageStats(api, "step", { since: "2026-12-01", wolf: "ranger", item: "  " });
-		await fetchUsagePage(api, { machine: "mac", step: "chat" }, "c1", 25);
-		assert.deepEqual(seen, [
-			{ query: { since: "2026-12-01", wolf: "ranger", by: "step" } },
-			{ query: { machine: "mac", step: "chat", limit: 25, cursor: "c1" } },
-		]);
+		const api = { usage: { stats: async (a: unknown) => { seen.push(a); return stats; } } } as never;
+		const q = queries.stats(api, "step", { since: "2026-12-01", wolf: " ranger ", item: "  " });
+		await q.queryFn({ signal: new AbortController().signal });
+		assert.deepEqual(seen, [{ query: { since: "2026-12-01", wolf: "ranger", by: "step" } }]);
+		assert.deepEqual(q.queryKey, ["usage", "stats", "step", { since: "2026-12-01", wolf: "ranger" }]);
 	});
 });
 

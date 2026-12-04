@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { LoadView } from "../../../shared/app/load-view";
+import { QueryView } from "../../../shared/query/query-view";
 import { goTo } from "../../../shared/shell/route-seam";
 import { hashRoute } from "../../../shared/manifest";
 import { Chip, Filters, StateBlock } from "../../../shared/ui/page";
@@ -14,13 +14,13 @@ const SELECT = "min-h-11 rounded-md border border-neutral-500/30 bg-transparent 
 export function WorkListView({ workspace }: { workspace: string | null }): ReactNode {
 	const spaces = useWorkspaces();
 	return (
-		<LoadView load={loadOf(spaces)} loadingText="Loading workspaces…" onRetry={spaces.refresh}>
+		<QueryView load={loadOf(spaces)} loadingText="Loading workspaces…" onRetry={spaces.refresh}>
 			{(options) => {
 				const current = options.find((o) => o.id === workspace)?.id ?? options[0]?.id ?? null;
 				if (current === null) return <StateBlock kind="empty" text="No workspaces yet." />;
 				return <Board workspace={current} options={options} />;
 			}}
-		</LoadView>
+		</QueryView>
 	);
 }
 
@@ -62,9 +62,9 @@ function Board({ workspace, options }: { workspace: string; options: { id: strin
 					Show graduated
 				</label>
 			</Filters>
-			<LoadView load={load} loadingText="Loading work…" onRetry={list.refresh}>
+			<QueryView load={load} loadingText="Loading work…" onRetry={list.refresh}>
 				{(d) => <Tree items={d.items} truncated={d.truncated} filters={f} workspace={workspace} awaiting={awaiting} />}
-			</LoadView>
+			</QueryView>
 		</>
 	);
 }

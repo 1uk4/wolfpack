@@ -1,0 +1,19 @@
+"use client";
+// Draws a Load<T> (what `loadOf(query)` gives): loading and error states (with Retry), an "as of" line over a stored copy, and `children(data)` when
+// there is data. It replaces the old LoadView of shared/app.
+import type { ReactNode } from "react";
+import { AsOf } from "../app/connection-banner";
+import { StateBlock } from "../ui/page";
+import type { Load } from "./hooks";
+
+export function QueryView<T>({ load, loadingText, onRetry, idleText, children }: { load: Load<T>; loadingText: string; onRetry: () => void | Promise<void>; idleText?: string; children: (data: T) => ReactNode }): ReactNode {
+	if (load.status === "idle") return idleText ? <StateBlock kind="empty" text={idleText} /> : null;
+	if (load.status === "loading") return <StateBlock kind="loading" text={loadingText} />;
+	if (load.status === "error") return <StateBlock kind="error" text={load.message} onRetry={() => void onRetry()} />;
+	return (
+		<>
+			{load.asOf ? <div className="px-4 pt-2 text-xs text-neutral-500"><AsOf asOf={load.asOf} /></div> : null}
+			{children(load.data)}
+		</>
+	);
+}

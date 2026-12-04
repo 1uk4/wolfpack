@@ -31,12 +31,6 @@ export function summarize(stats: UsageStats): { lines: UsageLine[]; total: Omit<
 	return { lines, total: { calls: stats.total.calls, tokens: tokens(stats.total), costUsd: totalCost, unpriced: stats.total.unpriced } };
 }
 
-/** Hands out load tickets; only the newest is current, so a slow older load cannot overwrite a newer one. */
-export function createLatest() {
-	let n = 0;
-	return { next: () => ++n, isCurrent: (ticket: number) => ticket === n };
-}
-
 export const formatUsd = (n: number) => `$${n.toFixed(n >= 100 ? 0 : 2)}`;
 export const formatCount = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
 
@@ -67,3 +61,6 @@ export function activeChips(f: Partial<Record<string, string | undefined>>): { k
 	}
 	return out;
 }
+
+/** Names offered by the Wolf, Machine and Workspace pickers; an empty list means free text. */
+export interface UsagePickOptions { wolf: string[]; machine: string[]; workspace: string[] }

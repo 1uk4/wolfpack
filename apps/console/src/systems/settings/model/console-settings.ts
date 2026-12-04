@@ -43,6 +43,7 @@ export function readAppearance(s: ConsoleSettings): Appearance {
 export function appearanceVars(a: Appearance, dark: boolean): Record<string, string> {
 	const v: Record<string, string> = {};
 	if (dark && a.background) Object.assign(v, darkPalette(a.background));
+	// The family goes into a quoted CSS font-family value: strip quotes and backslashes so a stored name cannot close the string and inject other declarations.
 	if (a.fontFamily) v["--font-prose"] = `"${a.fontFamily.replace(/["\\]/g, "")}", ui-sans-serif, system-ui, sans-serif`;
 	if (a.proseFontSize) v["--wp-prose-size"] = `${a.proseFontSize}px`;
 	if (a.sessionNameSerif === false) v["--font-title"] = "var(--font-prose)";

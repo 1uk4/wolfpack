@@ -7,6 +7,3 @@ export function applyThemePreference(pref: ThemePreference, root: { dataset: Rec
 	if (pref === "system") delete root.dataset.theme;
 	else root.dataset.theme = pref;
 }
-
-/** The Settings name for it. */
-export const applyMode = applyThemePreference;

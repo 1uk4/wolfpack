@@ -35,8 +35,11 @@ describe("settings appearance", () => {
 		await pick(row(m.host, "Mode").querySelector("select")!, "dark");
 		assert.deepEqual(prefs.state.writes.at(-1), { defaultModel: "claude-sonnet-5-5", appearance: { headingWeight: 700, mode: "dark" } });
 		assert.equal(document.documentElement.dataset.theme, "dark");
+		assert.match(text(row(m.host, "Mode")), /Set for this console on the hub\./);
+		assert.doesNotMatch(text(row(m.host, "Mode")), /Follows the device/);
 		await pick(row(m.host, "Mode").querySelector("select")!, "system");
 		assert.equal(document.documentElement.dataset.theme, undefined);
+		assert.match(text(row(m.host, "Mode")), /Follows the device\./);
 	});
 
 	it("shows the clamped value the save produced and writes nothing for a bad number or colour", async () => {

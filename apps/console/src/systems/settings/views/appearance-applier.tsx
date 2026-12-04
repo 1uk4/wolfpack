@@ -24,7 +24,7 @@ export function AppearanceApplier(): ReactNode {
 		const off = onSettingsSaved((s) => { if (live) apply(asSettings(s)); });
 		const again = () => apply(last);
 		media?.addEventListener?.("change", again);
-		readConsoleSettings(rt.client.prefs).then((s) => { if (live) apply(s); }, () => undefined);
+		readConsoleSettings(rt.client.prefs).then((s) => { if (live) apply(s); }, (e) => console.warn(`settings: could not read the saved appearance: ${(e as Error).message}`));
 		return () => { live = false; off(); media?.removeEventListener?.("change", again); };
 	}, [rt]);
 	return null;

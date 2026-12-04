@@ -47,7 +47,7 @@ export function AppearanceSection(): ReactNode {
 		<div className="pb-6">
 			<OfflineNote offline={off} />
 			<SectionTitle>Appearance</SectionTitle>
-			<SettingsRow label="Mode" hint="System follows the device." pending={saves.pending("Mode")} error={saves.error("Mode")}>
+			<SettingsRow label="Mode" hint={a.mode === "light" || a.mode === "dark" ? "Set for this console on the hub." : "Follows the device."} pending={saves.pending("Mode")} error={saves.error("Mode")}>
 				<SelectBox label="Mode" value={a.mode ?? "system"} options={MODE_OPTIONS} disabled={off} onChange={(v) => void save("Mode", { mode: v })} />
 			</SettingsRow>
 			<SettingsRow label="Background" hint="Dark mode only. Empty uses the theme default." pending={saves.pending("Background")} error={saves.error("Background")}>

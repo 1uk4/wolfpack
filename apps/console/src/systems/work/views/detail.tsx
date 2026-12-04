@@ -10,9 +10,12 @@ import { WorkIdChip } from "../../../shared/ui/work-id-chip";
 import { useSystems } from "../../../shared/shell/systems-context";
 import { kbRefs } from "../../../shared/ui/kb-refs";
 import { explainWorkError, useApprovals, useDecideRequest, useHoldWork, useMoveTargets, useUnholdWork, useUpdateWork, useWorkItem, useWorkWolves, type WorkDetail } from "../api";
-import { workLinks } from "../links";
+import { goTo } from "../../../shared/shell/route-seam";
+import { readerHash, workLinks } from "../links";
+import { buildTaskGraph, hasTaskGraph } from "../model/task-graph";
 import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
 import { GraduationPanel } from "./graduation";
+import { ProgressBar, TaskGraph } from "./task-graph";
 import { Notice } from "./notice";
 
 const SELECT = "min-h-11 min-w-0 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
@@ -58,6 +61,7 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 			</header>
 			<PendingApproval id={id} />
 			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} retired={retired} />
+			<TasksSection d={d} />
 			<Section title="Working document">
 				{d.body ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{d.body}</pre> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
 			</Section>
@@ -173,5 +177,19 @@ function Actions({ id, d, retired }: { id: string; d: WorkDetail; retired: boole
 				</div>
 			) : null}
 		</section>
+	);
+}
+
+/** A feature's tasks as a graph with its progress (WK-08). A task or issue has none; the Inbox is counted, not drawn. A node opens that task in the reader. */
+function TasksSection({ d }: { d: WorkDetail }): ReactNode {
+	const it = d.item;
+	const x = itemFields(it);
+	const model = hasTaskGraph(it.kind) && d.children.length > 0 ? buildTaskGraph({ id: it.id, title: it.title, stage: it.stage, archived: x.archived, container: x.container, children: d.children.map((c) => ({ id: c.id, title: c.title, kind: c.kind, stage: c.stage, archived: c.archived === true, dependsOn: itemFields(c).dependsOn })) }) : null;
+	if (!model || model.kind !== "graph") return null;
+	return (
+		<Section title="Tasks">
+			<ProgressBar model={model} />
+			<TaskGraph model={model} selectedId={null} onSelect={(id) => goTo(readerHash(new URLSearchParams(window.location.hash.split("?")[1] ?? ""), id))} />
+		</Section>
 	);
 }

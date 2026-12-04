@@ -332,6 +332,17 @@ describe("Work reader panel", () => {
 	});
 });
 
+describe("Work item page task graph", () => {
+	it("a feature shows its progress over its tasks; a task has no graph", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.equal(m.host.querySelector('[data-testid="task-graph-progress"]')!.textContent, "0/1 shipped");
+		unmountView();
+		const t = await mountView(<WorkPage />, { hash: "#/work?id=work-alpha-Task001", api: f.api });
+		assert.equal(t.host.querySelector('[data-testid="task-graph-progress"]'), null);
+	});
+});
+
 describe("Work approvals on a fake SDK client", () => {
 	it("approve sends the request id and the list refreshes", async () => {
 		const f = fakeApi();

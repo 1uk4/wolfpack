@@ -107,7 +107,7 @@ function checkWolfModels(patch: Record<string, unknown>, existingProvider: (tier
   const models = modelCatalog().models;
   const memory = isObject(patch.runtime) && isObject(patch.runtime.memory) ? patch.runtime.memory.model : undefined;
   if (typeof memory === "string" && !models.some((m) => m.provider === "anthropic" && m.id === memory)) {
-    throw new HubError("invalid_request", `memory model ${memory} is not an Anthropic model in the catalog (GET /v1/models)`);
+    throw new HubError("invalid_request", `memory model ${memory} is not an Anthropic model in the catalog (GET /v1/models)`, { field: "runtime.memory.model" });
   }
   if (!isObject(patch.tiers)) return;
   for (const [tier, ref] of Object.entries(patch.tiers)) {
@@ -116,7 +116,7 @@ function checkWolfModels(patch: Record<string, unknown>, existingProvider: (tier
     if (named === undefined) continue;
     const provider = ANTHROPIC_ALIASES.has(named) ? "anthropic" : named;
     if (models.some((m) => m.provider === provider) && !models.some((m) => m.provider === provider && m.id === ref.model)) {
-      throw new HubError("invalid_request", `model ${ref.model} is not a ${named} model in the catalog (GET /v1/models)`);
+      throw new HubError("invalid_request", `model ${ref.model} is not a ${named} model in the catalog (GET /v1/models)`, { field: `tiers.${tier}.model` });
     }
   }
 }
@@ -235,7 +235,22 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
     async patch(patch, ifMatch) {
       if (!isObject(patch)) throw new HubError("invalid_request", "patch must be an object");
       if ("revision" in patch) throw new HubError("invalid_request", "revision is not patchable (the hub bumps it)");
-      const { pack: written } = await registry.mutatePack((cur) => ({ next: parsePack(applyMergePatch(cur, patch), "pack"), out: undefined }), { check: check(ifMatch) });
+      const { pack: written } = await registry.mutatePack((cur) => {
+        // the same model check as PATCH /v1/wolves/:name, for every wolf the patch touches (before anything is written)
+        if (isObject(patch.wolves)) {
+          for (const [name, wp] of Object.entries(patch.wolves)) {
+            if (!isObject(wp)) continue;
+            const tiers = cur.wolves[name]?.tiers as Record<string, { provider?: string } | undefined> | undefined;
+            try {
+              checkWolfModels(wp, (tier) => tiers?.[tier]?.provider);
+            } catch (e) {
+              if (e instanceof HubError) throw new HubError(e.code, `wolf ${name}: ${e.message}`, { wolf: name, ...e.details });
+              throw e;
+            }
+          }
+        }
+        return { next: parsePack(applyMergePatch(cur, patch), "pack"), out: undefined };
+      }, { check: check(ifMatch) });
       return reply(200, written);
     },
   };

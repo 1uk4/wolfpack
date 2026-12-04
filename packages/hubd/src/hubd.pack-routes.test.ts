@@ -95,6 +95,36 @@ describe("pack routes", () => {
     expect((await patch({ tiers: { main: { model: "claude-sonnet-5-5" } } })).status).toBe(200);
   });
 
+  it("PATCH /v1/pack runs the wolf model check on wolves.<name>.tiers: a bad tier model is refused with the wolf named and nothing written; a valid one passes", async () => {
+    const { call, etag } = await start();
+    const tag = await etag();
+    const patch = (body: unknown) => call("PATCH", "/v1/pack", { patch: body }, { "If-Match": tag });
+    const bad = await patch({ wolves: { alpha: { tiers: { fast: { provider: "anthropic", model: "gpt-9" } } } } });
+    expect(bad.status).toBe(400);
+    const body = await json(bad);
+    expect(body.code).toBe("invalid_request");
+    expect(body.details).toEqual({ wolf: "alpha", field: "tiers.fast.model" });
+    expect(body.message).toContain("gpt-9");
+    expect(await etag()).toBe(tag);
+    const ok = await patch({ wolves: { alpha: { tiers: { main: { provider: "anthropic", model: "claude-haiku-5-5" } } } } });
+    expect(ok.status).toBe(200);
+  });
+
+  it("PATCH /v1/pack runs the wolf model check on a wolf's runtime.memory.model: a non-Anthropic model is refused with the wolf named and nothing written; an Anthropic one passes", async () => {
+    const { call, etag } = await start();
+    const tag = await etag();
+    const patch = (body: unknown) => call("PATCH", "/v1/pack", { patch: body }, { "If-Match": tag });
+    const bad = await patch({ wolves: { alpha: { runtime: { memory: { model: "gpt-9" } } } } });
+    expect(bad.status).toBe(400);
+    const body = await json(bad);
+    expect(body.code).toBe("invalid_request");
+    expect(body.details).toEqual({ wolf: "alpha", field: "runtime.memory.model" });
+    expect(body.message).toContain("gpt-9");
+    expect(await etag()).toBe(tag);
+    const ok = await patch({ wolves: { alpha: { runtime: { memory: { model: "claude-sonnet-5-5" } } } } });
+    expect(ok.status).toBe(200);
+  });
+
   it("GET /v1/wolves answers pack-backed items and the legacy wolves array for the same active wolves", async () => {
     const { call } = await start();
     const body = await json(await call("GET", "/v1/wolves"));

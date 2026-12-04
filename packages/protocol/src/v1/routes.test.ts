@@ -45,6 +45,7 @@ const EXPECTED = [
   // Memory
   "POST /v1/contributions", "GET /v1/contributions", "GET /v1/wolves/:name/memory/status", "GET /v1/wolves/:name/memory/topics",
   "GET /v1/wolves/:name/memory/observations", "GET /v1/wolves/:name/memory/settings", "PATCH /v1/wolves/:name/memory/settings", "GET /v1/wolves/:name/memory/plan", "POST /v1/wolves/:name/memory/consolidate", "POST /v1/wolves/:name/memory/promote",
+  "GET /v1/wolves/:name/memory/topics/:id", "PUT /v1/wolves/:name/memory/topics/:id/keep-local", // F17-7
   // Usage, events, settings, updates
   "GET /v1/usage", "GET /v1/usage/stats", "POST /v1/usage", "GET /v1/events",
   "GET /v1/settings", "PATCH /v1/settings", "GET /v1/prefs/:key", "PUT /v1/prefs/:key", "GET /v1/updates", "GET /v1/updates/notes",
@@ -80,7 +81,9 @@ describe("v1 route table", () => {
     const bad = V1_ROUTES.flatMap((r) =>
       ([["params", r.params], ["query", r.query], ["body", r.body], ["response", r.response]] as const)
         .filter(([, s]) => s && !strictTop(s))
-        .map(([w]) => `${r.method} ${r.path} ${w}`),
+        .map(([w]) => `${r.method} ${r.path} ${w}`)
+        // Deliberate: wolfd's consolidate answer (counts | {jobId}) is passed through, so a new wolfd field must not break it.
+        .filter((k) => k !== "POST /v1/wolves/:name/memory/consolidate response"),
     );
     expect(bad).toEqual([]);
   });
@@ -92,6 +95,14 @@ describe("v1 route table", () => {
       expect(page(r)).toBe(true);
       expect(r.query!.safeParse({ limit: 501 }).success).toBe(false);
     }
+  });
+
+  it("consolidate answers either the counts (200) or the background job (202 {jobId})", () => {
+    const res = V1_ROUTES.find((x) => `${x.method} ${x.path}` === "POST /v1/wolves/:name/memory/consolidate")!.response!;
+    expect(res.safeParse({ jobId: "j1" }).success).toBe(true);
+    // An extra wolfd field must not break the answer; `jobId` tells the shapes apart.
+    expect(res.safeParse({ jobId: "j1", extra: 1 }).success).toBe(true);
+    expect(res.safeParse({ observationsProcessed: 1, topicsCreated: 0, topicsMerged: 0, topicsSkipped: 0, claimsSubmitted: 0, topicIds: [] }).success).toBe(true);
   });
 
   it("gives every work route its permission and no other route one", () => {

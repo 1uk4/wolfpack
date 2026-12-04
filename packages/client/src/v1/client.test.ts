@@ -289,6 +289,20 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(o.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/observations?limit=7&cursor=c");
   });
 
+  it("memory getTopic reads one topic and keepLocal PUTs the flag, both on the v1 wolf paths", async () => {
+    const topic = { id: "t1", title: "T", summary: "s", updated: "", scope: "session", body: "b" };
+    const s = stub(200, topic);
+    await make(s).memory.getTopic({ path: { name: "ranger", id: "t1" }, query: { scope: "session" } });
+    expect(`${s.sent[0]!.method} ${s.sent[0]!.url}`).toBe("GET http://hub/v1/wolves/ranger/memory/topics/t1?scope=session");
+    const slash = stub(200, topic);
+    await make(slash).memory.getTopic({ path: { name: "ranger", id: "a/b" }, query: { scope: "session" } });
+    expect(slash.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/topics/a%2Fb?scope=session");
+    const k = stub(200, { id: "t1", keepLocal: true });
+    await make(k).memory.keepLocal({ path: { name: "ranger", id: "t1" }, body: { keepLocal: true } });
+    expect(`${k.sent[0]!.method} ${k.sent[0]!.url}`).toBe("PUT http://hub/v1/wolves/ranger/memory/topics/t1/keep-local");
+    expect(JSON.parse(k.sent[0]!.body!)).toEqual({ keepLocal: true });
+  });
+
   it("memory settings and plan go straight to the v1 wolf paths, the plan with its page query", async () => {
     const live = { tokens: null, costUsd: null, costState: "ok" };
     const st = (value: unknown) => ({ value, default: value, source: "default", live });

@@ -390,6 +390,12 @@ describe("scoped tokens", () => {
     expect(ROUTE_SCOPES.hubMachineKeys).toEqual(["owner", "device"]);
   });
 
+  it("setting keep-local on a session topic is for owner and device tokens; a wolf token is refused", () => {
+    expect(() => requireRouteScope({ scope: { kind: "owner" } }, "putMemoryKeepLocal")).not.toThrow();
+    expect(() => requireRouteScope({ scope: { kind: "device" } } as never, "putMemoryKeepLocal")).not.toThrow();
+    expect(() => requireRouteScope({ scope: { kind: "wolf" } } as never, "putMemoryKeepLocal")).toThrow(/cannot do this/);
+  });
+
   it("requireRouteScope throws on a route name that is not a protocol route", () => {
     expect(() => requireRouteScope({ scope: { kind: "owner" } }, "noSuchRoute")).toThrow(/not a protocol route/);
   });

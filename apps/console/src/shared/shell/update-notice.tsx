@@ -1,13 +1,14 @@
 "use client";
 // The sidebar's update notice: one card per machine that is behind a newer release or whose update failed. "my-hub: hubd 0.1.23 is
 // available", several on one machine "my-hub: 2 updates available" with their names, a failed one "Update failed on my-hub". "Update now"
-// sends the same machine command the Updates page does; "What's new" opens the release notes; the × hides the card until a newer version.
+// opens Pack > Machines for that machine; "What's new" opens the release notes; the × hides the card until a newer version.
 import { ArrowUpCircle, X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { UpdateRow } from "../app/updates-model";
-import { canUpdateNow } from "../app/updates-model";
-import { useFrameUpdateNow, useFrameUpdates } from "./frame-data";
+import { hashRoute } from "../manifest";
+import { useFrameUpdates } from "./frame-data";
+import { goTo } from "./route-seam";
 import { ReleaseNotesDialog } from "./release-notes-dialog";
 
 export const NOTICE_DISMISS_KEY = "wolfpack.update-notice.dismissed";
@@ -63,10 +64,7 @@ const pill = "inline-flex min-h-11 items-center whitespace-nowrap rounded-sm bor
 /** Nothing while loading, on an error or when nothing is behind. */
 export function UpdateNotice(): ReactNode {
 	const { load } = useFrameUpdates();
-	const { canWrite, start } = useFrameUpdateNow();
 	const [dismissed, setDismissed] = useState<ReadonlySet<string>>(readDismissed);
-	const [busy, setBusy] = useState<string | null>(null);
-	const [error, setError] = useState<string | null>(null);
 	const [notes, setNotes] = useState<{ component: string; version: string; title: string } | null>(null);
 	if (load.status !== "ready") return null;
 	const cards = noticeCards(load.data.components, dismissed);
@@ -80,23 +78,16 @@ export function UpdateNotice(): ReactNode {
 			/* private mode: hidden for this page only */
 		}
 	};
-	const update = async (c: Card) => {
+	// As the old notice did: open Pack > Machines with ?update=<machine>:<components> (the machine card reads it on arrival).
+	const update = (c: Card) => {
 		if (c.machine === null) return;
-		setBusy(c.machine);
-		setError(null);
-		try {
-			for (const r of c.rows.filter((x) => x.available !== null || x.state === "failed")) await start(c.machine, r.name);
-		} catch (e) {
-			setError(e instanceof Error ? e.message : "The update did not start.");
-		} finally {
-			setBusy(null);
-		}
+		goTo(hashRoute("/pack", { section: "machines", update: `${c.machine}:${c.rows.filter((x) => x.available !== null || x.state === "failed").map((x) => x.name).join(",")}` }));
 	};
 	return (
 		<div data-testid="update-notice" className="mb-1 flex flex-col gap-1.5">
 			{cards.map((c) => {
 				const first = c.rows.find((r) => r.available !== null);
-				const can = canWrite && c.machine !== null && c.rows.some((r) => canUpdateNow(r) || (r.state === "failed" && r.online && r.commands.includes("update.run")));
+				const can = c.machine !== null;
 				return (
 					<div key={c.label} data-testid="update-card" className="relative rounded-md border border-teal-500/30 bg-teal-500/5 px-2.5 py-2 text-xs">
 						<button type="button" aria-label="Dismiss" onClick={() => dismiss(c)} className="absolute right-0 top-0 flex min-h-11 min-w-11 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
@@ -108,10 +99,9 @@ export function UpdateNotice(): ReactNode {
 						</div>
 						{c.rows.filter((r) => r.available !== null).length > 1 && !c.failed ? <div className="mt-0.5 pl-[18px] text-muted-foreground">{c.rows.filter((r) => r.available !== null).map((r) => `${r.name} ${r.available}`).join(", ")}</div> : null}
 						<div className="mt-1.5 flex flex-wrap items-center gap-3 pl-[18px]">
-							{can ? <button type="button" data-testid="update-now" disabled={busy !== null} onClick={() => void update(c)} className={pill}>{c.failed ? "Try again" : "Update now"}</button> : null}
+							{can ? <button type="button" data-testid="update-now" onClick={() => update(c)} className={pill}>Update now</button> : null}
 							{first ? <button type="button" onClick={() => setNotes({ component: first.name, version: first.available!, title: `What's new: ${line(c)}` })} className="min-h-11 text-muted-foreground underline hover:text-foreground">What's new</button> : null}
 						</div>
-						{error && busy === null && c.machine !== null ? <p role="alert" className="mt-1 pl-[18px] text-red-400">{error}</p> : null}
 					</div>
 				);
 			})}

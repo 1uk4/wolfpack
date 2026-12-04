@@ -261,7 +261,7 @@ describe("reply notifier delivery", () => {
 });
 
 describe("update notice", () => {
-	it("shows a card per machine that is behind and Update now sends the machine command", async () => {
+	it("shows a card per machine that is behind and Update now opens Pack > Machines with the machine and components", async () => {
 		const sent: unknown[] = [];
 		const updApi = {
 			updates: { get: async () => ({ channel: "stable", checkedAt: null, outdated: true, components: [
@@ -273,7 +273,9 @@ describe("update notice", () => {
 		const m = await mountView(<UpdateNotice />, { hash: "#/work", api: updApi });
 		assert.match(text(m.host.querySelector("[data-testid=update-card]")!), /my-mac: workerd 0.1.2 is available/);
 		await act(async () => { (m.host.querySelector("[data-testid=update-now]") as HTMLElement).click(); await tick(); });
-		assert.deepEqual(sent, [{ path: { id: "my-mac" }, body: { kind: "update.run", args: { component: "workerd" } } }]);
+		assert.deepEqual(sent, []);
+		assert.equal(new URLSearchParams(window.location.hash.split("?")[1]).get("update"), "my-mac:workerd");
+		assert.match(window.location.hash, /^#\/pack\?section=machines/);
 	});
 });
 

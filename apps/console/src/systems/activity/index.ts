@@ -2,7 +2,7 @@ import { Activity } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
 import { ActivityOverlay, ActivityPage, ActivityToggle } from "./views";
 
-// TODO(F17a settings slot): this manifest has no `settings` field yet; when it lands, add the Activity section (live feed on/off, private view) to defineSystem below.
+// No `settings` section: the live feed switches (Live, Memory, private view) are the graph render settings, so they are the Graph section on the Settings page; Activity keeps no settings of its own.
 
 export default defineSystem({
 	id: "activity",

@@ -91,6 +91,21 @@ describe("thread colour", () => {
 		assert.match(accent(await show(fake().api, "red")), /#f07178/);
 	});
 
+	it("closes the header menu on an outside press and on Esc, but not when Colour opens inside it", async () => {
+		const host = await show(fake().api);
+		const menu = () => host.querySelector("[data-testid='thread-actions-menu']");
+		await openPicker(host);
+		assert.ok(menu() && host.querySelector("[data-testid='color-picker']"), "Colour opens inside the open menu");
+		await act(async () => { host.querySelector("[data-testid='color-picker']")!.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true })); await tick(); });
+		assert.ok(menu(), "a press inside keeps it open");
+		await act(async () => { document.body.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true })); await tick(); });
+		assert.equal(menu() === null, true, "outside press closes");
+		await press(host.querySelector("[aria-label='Thread actions']"));
+		assert.ok(menu());
+		await act(async () => { const e = new dom.window.Event("keydown", { bubbles: true }); Object.assign(e, { key: "Escape" }); document.dispatchEvent(e); await tick(); });
+		assert.equal(menu() === null, true, "Esc closes");
+	});
+
 	it("shows a failed colour write in plain words", async () => {
 		const { api } = fake(undefined, "The wolf is offline");
 		const host = await show(api);

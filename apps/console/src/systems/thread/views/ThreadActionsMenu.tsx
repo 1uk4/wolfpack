@@ -1,9 +1,10 @@
 "use client";
 import type { ThreadColor } from "@wolfpack/protocol";
 import { MoreVertical } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
+import { pushEscLayer } from "../../../shared/ui/dismiss";
 import { zClass } from "../../../shared/ui/z-layers";
 import { ColorPicker } from "./ColorPicker";
 
@@ -23,16 +24,25 @@ export interface ThreadActionsProps {
 
 /**
  * The header menu of one thread. Open thread: Close. Closed thread: Reopen (only when the owner closed it).
- * Colour opens the palette in the menu; Remove asks first. It closes when an item is chosen or the button is pressed
- * again, not on an outside press: a press elsewhere while a write is running must not hide the control that is waiting.
+ * Colour opens the palette in the menu; Remove asks first. It closes when an item is chosen, the button is pressed
+ * again, a press lands outside it, or Esc is pressed.
  */
 export function ThreadActionsMenu({ closed, canReopen, disabled, onClose, onReopen, onRemove, onColor, color }: ThreadActionsProps): ReactNode {
 	const [open, setOpen] = useState(false);
 	const [picking, setPicking] = useState(false);
+	const wrap = useRef<HTMLDivElement | null>(null);
+	useEffect(() => {
+		if (!open) return;
+		const close = () => { setOpen(false); setPicking(false); };
+		const onDown = (e: Event) => { if (!wrap.current?.contains(e.target as Node)) close(); };
+		document.addEventListener("pointerdown", onDown);
+		const pop = pushEscLayer(close);
+		return () => { document.removeEventListener("pointerdown", onDown); pop(); };
+	}, [open]);
 	const choose = (act: () => void) => () => { setOpen(false); act(); };
 	const toggle = () => { setOpen(!open); setPicking(false); };
 	return (
-		<div className="relative shrink-0">
+		<div ref={wrap} className="relative shrink-0">
 			<button type="button" aria-label="Thread actions" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={toggle} className="flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50">
 				<MoreVertical className="size-5" aria-hidden="true" />
 			</button>

@@ -34,7 +34,7 @@ import { useFeatureRecords } from "../hooks";
 import { featureGraphOf, featureStrip } from "../model/feature-progress";
 import { viewRoute } from "./ViewCard";
 import { openPanel } from "../model/panel-host";
-import { threadHost } from "../model/viewer-host";
+import { hostAllows, threadHost } from "../model/viewer-host";
 import { viewerLinkTarget } from "../model/viewer-links";
 import { useViz } from "./useViz";
 import { hashRoute } from "../../../shared/manifest";
@@ -234,7 +234,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		if (!arrivalsWolf) return;
 		const live = arrivalsPrimed.current && (snapshot.status === "streaming" || snapshot.status === "submitted");
 		arrivalsPrimed.current = true;
-		for (const d of viewArrivals(blocks, arrivalsSeen.current, live, arrivalsWolf)) {
+		for (const d of viewArrivals(blocks, arrivalsSeen.current, live, arrivalsWolf, threadHost(arrivalsWolf, id))) {
 			if (d.kind === "frame") refreshView(arrivalsWolf, id, d);
 			const onScreen = typeof document === "undefined" || document.visibilityState !== "hidden";
 			const viewportWide = typeof window !== "undefined" && window.innerWidth >= 768;
@@ -335,7 +335,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		const target = viewerLinkTarget(a.getAttribute("href"), e, threadHost(wolfName, id));
 		if (target && openPanel("viewer", target)) { e.preventDefault(); e.stopPropagation(); }
 	};
-	const pinStrip = loaded ? <PinnedStrip threadId={id} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel), taskPanel: <FeatureProgressPanel model={taskModel} /> } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} /> : null;
+	const pinStrip = loaded ? <PinnedStrip threadId={id} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel), taskPanel: <FeatureProgressPanel model={taskModel} /> } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} /> : null;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	usePaneHeader(
 		inPane

@@ -1,3 +1,4 @@
+import { hostAllows, type ViewerHost } from "./viewer-host";
 import { parseFrameDescriptor, type ViewDescriptor } from "./view-descriptor";
 
 export interface ViewBlock { type: string; objectId: string; rev: number; data?: unknown }
@@ -8,7 +9,7 @@ export function shouldOpenOnArrival(a: { isNew: boolean; onScreen: boolean; view
 }
 
 /** The view objects not yet in `seen` (keyed objectId:rev), all marked seen. While not `live` (first render, history replay) none is returned. */
-export function viewArrivals(blocks: readonly ViewBlock[], seen: Set<string>, live: boolean, wolf: string): ViewDescriptor[] {
+export function viewArrivals(blocks: readonly ViewBlock[], seen: Set<string>, live: boolean, wolf: string, host?: Pick<ViewerHost, "allowedKinds">): ViewDescriptor[] {
 	const out: ViewDescriptor[] = [];
 	for (const b of blocks) {
 		if (b.type !== "view") continue;
@@ -17,6 +18,7 @@ export function viewArrivals(blocks: readonly ViewBlock[], seen: Set<string>, li
 		seen.add(key);
 		if (!live) continue;
 		const d = b.data as { kind?: unknown; id?: unknown; title?: unknown } | undefined;
+		if (host && typeof d?.kind === "string" && !hostAllows(host, d.kind)) continue;
 		if (d?.kind === "frame") {
 			const f = parseFrameDescriptor({ ...d, rev: b.rev }, wolf);
 			if (f) out.push(f);

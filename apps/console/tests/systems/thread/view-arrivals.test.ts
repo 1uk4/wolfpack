@@ -18,6 +18,12 @@ describe("view arrivals", () => {
 		viewArrivals([v("f", 1, { kind: "frame", path: "a.html" })], seen, false, "mine");
 		assert.deepEqual(viewArrivals([v("f", 2, { kind: "frame", path: "a.html", wolf: "evil" })], seen, true, "mine"), [{ kind: "frame", id: "a.html", wolf: "mine", rev: 2 }]);
 	});
+	it("a host that does not allow a kind never receives its arrival (TH-22.4)", () => {
+		const seen = new Set<string>();
+		const host = { allowedKinds: ["work"] as const };
+		const live = [v("o1", 1, { kind: "kb", id: "k1" }), v("o2", 1, { kind: "work", id: "w1" })];
+		assert.deepEqual(viewArrivals(live, seen, true, "w", host), [{ kind: "work", id: "w1" }]);
+	});
 	it("opens only a new view on the on-screen thread at 768px or wider", () => {
 		assert.equal(shouldOpenOnArrival({ isNew: true, onScreen: true, viewportWide: true }), true);
 		assert.equal(shouldOpenOnArrival({ isNew: true, onScreen: false, viewportWide: true }), false);

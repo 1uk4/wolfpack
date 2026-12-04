@@ -1,6 +1,6 @@
 # 0040: The bound item comes from the SDK thread focus, with the local binding as fallback until F13
 
-Status: accepted (work-wolfpack-21OnVFV, F14-3)
+Status: superseded by [0036](0036-focus-replaces-the-binding-file.md) (was accepted, work-wolfpack-21OnVFV, F14-3). 0036 removes the binding file with no fallback and no migration, so the fallback below never ships. The rest is kept as history.
 
 ## Context
 

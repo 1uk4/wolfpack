@@ -23,3 +23,7 @@ The pinned hub test that compared the whole receipts answer to `{curated: []}` n
 - **Paging is by id, not by time.** A cursor is the last receipt id, so a reader that polls with a saved cursor can miss a receipt whose id sorts before it. Use it to read everything, not to follow new arrivals. The old `curated` list now rides the first page only, so a later page does not rescan the handled directory.
 - **`readReceipts` answers `null` for any non-2xx**, a 403 included: "unknown", never "none".
 - **An unclassifiable receipt shows as `parked`** with the reason `unreadable receipt: ...`, so it is neither dropped nor read as a decision that retires a topic.
+
+## Amendment: design docs changed
+
+This record amends [08. Memory](../../design/restructure/08-memory.md) section 2, which defines `KbPort { nearest, lint, submit }`. As built, `KbPort` has a fourth method, `receipts` (typed receipts, one page; `null` when a hub target did not answer). The receipts route answer also grew from `{curated}` to `{curated, receipts, next?}`. A fifth method, `check`, was added by [0084](0084-crawl-and-graduation-through-the-port.md).

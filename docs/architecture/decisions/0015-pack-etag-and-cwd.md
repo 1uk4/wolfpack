@@ -17,3 +17,7 @@ F5-4 makes `/v1/pack`, `/v1/machines` and `/v1/wolves` the only hub writers of t
 7. Retire takes the pack queue first and the work-writer queue second (the hand-over runs inside it); nothing takes them in the other order. The hand-over releases every claim the wolf holds, finished items included, and reassigns only its open items; claims and reassignments use the calling operator as actor. `__proto__`, `constructor` and `prototype` are refused as patch keys and wolf names, and every lookup uses own properties.
 8. `importHub` forgets the pack epoch before it swaps the imported tree in, so a failure leaves the target untouched. It is the only restore path that writes `pack/`.
 9. Machine and wolf live state comes only from `live-state.ts` (`machineLink`, `wolfState`), so F5-5 presence replaces one module.
+
+## Amendment: design docs changed
+
+Point 2 adds a status the error table in [06. Contract](../../design/restructure/06-contract.md) does not list: 428 `precondition_required` for a pack or wolf write sent without `If-Match`. The doc says only that writes need `If-Match` and that a mismatch is 412 at cutover (409 `conflict` today). Until doc 06 gains 428, this record is the source.

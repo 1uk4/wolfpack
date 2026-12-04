@@ -1,6 +1,6 @@
 # 0036. Focus replaces the binding file and the holder lookup
 
-Status: accepted (work-wolfpack-uvJWEqO, feature F13 task 4). Follows `docs/architecture/design/restructure/04-thread.md` and ADR 0035.
+Status: accepted (work-wolfpack-uvJWEqO, feature F13 task 4). Supersedes [0040](0040-focus-fallback-until-f13.md) (its binding-file fallback). Follows `docs/design/restructure/04-thread.md` and ADR 0035.
 
 ## Decision
 

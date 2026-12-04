@@ -15,3 +15,7 @@ The live graph (11-graph.md) shows wolves, threads, machines and more with one s
 ## Consequences
 
 Easy to render; it loses nuance (a thread's step travels in its own field). A new status is a contract change.
+
+## Amendment: design docs changed
+
+This record amends [11. Graph](../../design/restructure/11-graph.md), which says status uses one vocabulary, `GraphNodeStatus`, and calls the names a proposal. As built there are two sets: `GraphNodeStatus` stays the plan-graph set (`todo | doing | done | blocked | skipped`), and the live pack graph uses the closed `PackGraphNodeStatus` (`active | idle | queued | offline | needs-you`). The doc's single vocabulary no longer holds.

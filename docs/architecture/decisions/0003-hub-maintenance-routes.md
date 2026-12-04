@@ -1,6 +1,6 @@
 # 0003. Hub maintenance verbs: names, routes and what stays local
 
-Status: accepted (F3-1, `work-wolfpack-3MbaO2l`). Closes the open item "exact names of the hub maintenance verbs, and where `work doctor` checks live" in 07-cli.md. Number 0003 because 0001 is taken and 0002 is reserved by an open F4 PR.
+Status: accepted (F3-1, `work-wolfpack-3MbaO2l`). Closes the open item "exact names of the hub maintenance verbs, and where `work doctor` checks live" in 07-cli.md.
 
 ## Context
 

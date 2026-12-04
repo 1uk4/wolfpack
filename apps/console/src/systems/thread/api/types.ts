@@ -1,4 +1,4 @@
-import type { AnyThreadSummary, SubagentSummary, Attachment, AttachmentRef, CardAnswers, SubmitAck, ThreadDetail, ThreadEvent, WhenBusy } from "@wolfpack/protocol";
+import type { ThreadColor, ThreadContext, AnyThreadSummary, SubagentSummary, Attachment, AttachmentRef, CardAnswers, SubmitAck, ThreadDetail, ThreadEvent, WhenBusy } from "@wolfpack/protocol";
 
 /** What a watch yields besides ThreadEvents: the server lost the cursor, so the reader refetches the thread. */
 export interface ResyncSignal {
@@ -36,6 +36,14 @@ export interface ThreadApi {
 	/** Starts a turn, or (`whenBusy`) steers or queues into the running one. Rejects with the server's message. */
 	submit(id: string, body: { input: string; whenBusy: WhenBusy; attachments?: AttachmentRef[] }): Promise<SubmitAck>;
 	abort(id: string): Promise<void>;
+	/** Closes (`closed: true`) or reopens (`closed: false`) the thread, or sets its colour (`null` = automatic). Absent on a read-only source. */
+	update?(id: string, patch: { closed?: boolean; color?: ThreadColor | null }): Promise<unknown>;
+	/** Removes the thread from its wolf. Absent on a read-only source. */
+	remove?(id: string): Promise<unknown>;
+	/** Starts a compaction. Rejects with the server's message. Absent on a read-only source. */
+	compact?(id: string): Promise<unknown>;
+	/** The context size against the window. Absent on a source that cannot read it. */
+	getContext?(id: string): Promise<ThreadContext>;
 	/** Answers a pending card. The ack says what became of the answer; an older server may answer without one. */
 	answerCard(id: string, callId: string, answers: CardAnswers): Promise<CardAck>;
 	/** Skips a pending card (same ack as an answer). */

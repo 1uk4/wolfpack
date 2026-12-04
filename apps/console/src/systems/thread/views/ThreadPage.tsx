@@ -21,6 +21,9 @@ import { useThreadFind } from "./useThreadFind";
 import { SubagentStrip } from "./SubagentStrip";
 import { PinnedStrip, TASK_PIN_ID } from "./PinnedStrip";
 import { derivePins } from "../model/pins";
+import { ClosedNotice, OWNER_CLOSED } from "./ClosedNotice";
+import { ThreadActionsMenu } from "./ThreadActionsMenu";
+import { useWrite } from "./useWrite";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
@@ -180,6 +183,16 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "" }: { api: T
 
 	const [rootRef, top] = useTopOffset();
 
+	// Close and reopen. The stream has no closed event: the detail is read again after each write.
+	const write = useWrite();
+	const closeInfo = snapshot.thread as { closed?: boolean; closedReason?: string } | null;
+	const closed = closeInfo?.closed === true;
+	const setClosed = (next: boolean) => write.run(async () => {
+		await api.update!(id, { closed: next });
+		await session.reload();
+	}, next ? "Could not close the thread." : "Could not reopen the thread.");
+	const canWrite = typeof api.update === "function";
+
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
@@ -228,7 +241,8 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "" }: { api: T
 
 	return (
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
-			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} />
+			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded && canWrite ? { actions: <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} /> } : {})} />
+			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			{loaded && <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} onDismiss={dismissPin} />}
 			{body}
@@ -236,7 +250,10 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "" }: { api: T
 				{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<div className="mx-auto w-full max-w-3xl">
-					{loaded && drafts && settings && (
+					{loaded && closed && (
+						<ClosedNotice reason={closeInfo?.closedReason} running={snapshot.status === "streaming" || snapshot.status === "submitted"} disabled={write.busy} onReopen={() => void setClosed(false)} onStop={() => void session.abort()} />
+					)}
+					{loaded && !closed && drafts && settings && (
 						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
 					)}
 				</div>

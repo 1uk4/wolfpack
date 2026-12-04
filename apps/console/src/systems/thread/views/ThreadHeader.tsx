@@ -5,9 +5,9 @@ import { ConnectionBadge } from "./ConnectionBadge";
 
 /**
  * The thread's header: back (phone only), wolf colour dot, title, and whether it is followed live.
- * TODO R3: the pinned strip toggle. TODO R10: the actions menu and context chip. No git row, no feature progress.
+ * TODO R3: the pinned strip toggle. R10: the actions menu slot. TODO R10: the context chip. No git row, no feature progress.
  */
-export function ThreadHeader({ title, wolf, hex, state, onFind, findOpen }: { title: string; wolf?: string; hex: string; state: WatchState; onFind?: () => void; findOpen?: boolean }): ReactNode {
+export function ThreadHeader({ title, wolf, hex, state, onFind, findOpen, actions }: { title: string; wolf?: string; hex: string; state: WatchState; onFind?: () => void; findOpen?: boolean; actions?: ReactNode }): ReactNode {
 	return (
 		<header className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1 md:px-4">
 			<a href="#/threads" aria-label="Back" className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-muted md:hidden">
@@ -21,6 +21,7 @@ export function ThreadHeader({ title, wolf, hex, state, onFind, findOpen }: { ti
 				</button>
 			)}
 			<ConnectionBadge state={state} />
+			{actions}
 		</header>
 	);
 }

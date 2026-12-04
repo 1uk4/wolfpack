@@ -250,6 +250,8 @@ export class ThreadSession {
 	}
 
 	/** Reads the newest page again and lets it replace the local view (a card went away without us seeing how). */
+	reload = (): Promise<void> => this.refetch();
+
 	private async refetch(): Promise<void> {
 		try {
 			const d = await this.api.getThread(this.id, { limit: 200 });

@@ -29,7 +29,7 @@ export function FindBar({ query, onQuery, count, index, onStep, onClose, inputRe
 			<Search className="ml-2 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 			<input
 				ref={inputRef}
-				type="search"
+				type="text"
 				value={query}
 				aria-label="Find in this thread"
 				placeholder="Find in thread"

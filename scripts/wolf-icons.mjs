@@ -13,11 +13,10 @@ const FG = "#e6edf3"; // mark colour
 /** scale = the mark's width as a fraction of the canvas. radius = corner radius as a fraction of the canvas (0 = full-bleed square).
  *  Maskable: Android crops to a circle of 40% radius; the farthest vertex of the path from its centre must stay inside that circle, so 0.5 stays well inside. */
 export const TARGETS = [
-	{ out: "apps/console/public/icons/icon-192.png", size: 192, scale: 0.62, radius: 0 },
-	{ out: "apps/console/public/icons/icon-512.png", size: 512, scale: 0.62, radius: 0 },
-	{ out: "apps/console/public/icons/icon-maskable-512.png", size: 512, scale: 0.5, radius: 0 },
-	{ out: "apps/console/public/icons/apple-touch-icon.png", size: 180, scale: 0.62, radius: 0 },
-	{ out: "apps/console/app/icon.png", size: 64, scale: 0.8, radius: 0.2 },
+	{ out: "apps/console/static-shell/public/icons/icon-192.png", size: 192, scale: 0.62, radius: 0 },
+	{ out: "apps/console/static-shell/public/icons/icon-512.png", size: 512, scale: 0.62, radius: 0 },
+	{ out: "apps/console/static-shell/public/icons/icon-maskable-512.png", size: 512, scale: 0.5, radius: 0 },
+	{ out: "apps/console/static-shell/public/icons/apple-touch-icon.png", size: 180, scale: 0.62, radius: 0 },
 ];
 
 /** A square canvas with the wolf head centred; bg null = transparent. */

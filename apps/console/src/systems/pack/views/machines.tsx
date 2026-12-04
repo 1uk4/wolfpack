@@ -9,9 +9,11 @@ import { QueryView } from "../../../shared/query/query-view";
 import type { UpdatesView } from "../../../shared/sdk";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
 import { useHealth, useRestartMachine, useRestartWolf } from "../hooks";
+import { UPDATE_POLL_MS, UPDATE_POLL_RUNNING_MS, useRetryUpdate, useUpdatesView } from "../hooks";
 import { useHealthRefresh, useSetChannel } from "../hooks-machines";
 import { healthTone, linkTone, type HealthView, type MachineRow, type WolfRowView } from "../model";
-import { Notice } from "./sections";
+import { AppUpdateBlock } from "./machine-app";
+import { Notice } from "./notice";
 
 type UpdateRow = UpdatesView["components"][number];
 type UpdateRunner = ReturnType<typeof useNoticed<{ machine: string; component: string }, unknown>>;
@@ -40,16 +42,27 @@ export function HealthSection({ pollMs }: { pollMs?: number } = {}): ReactNode {
 }
 
 /** One card per machine: its services, a restart for each down one, the update area and the update details. */
-export function MachineCard({ machine, health, wolves, updates, writes, update }: { machine: MachineRow; health: HealthView | undefined; wolves: WolfRowView[]; updates: UpdateRow[]; writes: boolean; update: UpdateRunner }): ReactNode {
+export function MachineCard({ machine, health, wolves, updates, writes, update, reconnecting = false }: { machine: MachineRow; health: HealthView | undefined; wolves: WolfRowView[]; updates: UpdateRow[]; writes: boolean; update: UpdateRunner; reconnecting?: boolean }): ReactNode {
+	const upd = useUpdatesView();
+	const retry = useNoticedHook(useRetryUpdate());
 	const restartMachine = useNoticedHook(useRestartMachine());
 	const restartWolf = useNoticedHook(useRestartWolf());
 	const channel = useNoticedHook(useSetChannel());
-	const [checked, setChecked] = useState<string | null>(null);
+	// "Check now" asks the hub again (it re-reads the release manifest); the line is read from the fresh rows, not from what was cached.
+	const [check, setCheck] = useState<"idle" | "checking" | "done" | "failed">("idle");
+	const checkNow = async () => {
+		setCheck("checking");
+		try { await upd.refresh(); setCheck("done"); } catch { setCheck("failed"); }
+	};
 	const online = machine.link === "online";
 	const commands = new Set(updates.flatMap((u) => u.commands));
 	const bg = health?.machines.find((m) => m.id === machine.id);
 	const bgDown = bg !== undefined && bg.status !== "ok" && bg.status !== "degraded";
 	const behind = updates.filter((u) => u.available !== null);
+	const failed = updates.filter((u) => u.state === "failed");
+	const installing = updates.some((u) => u.state === "installing");
+	const checked = check === "checking" ? "Checking…" : check === "failed" ? "Could not check for updates" : check === "done" ? (behind.length ? `${behind.length} update${behind.length > 1 ? "s" : ""} available` : "Already up to date") : null;
+	const isHub = machine.roles.includes("hub");
 	return (
 		<div id={`machine-${machine.id}`} data-testid={`machine-card-${machine.id}`} className="border-b border-border px-4 py-3">
 			<div className="flex flex-wrap items-center gap-2">
@@ -60,8 +73,21 @@ export function MachineCard({ machine, health, wolves, updates, writes, update }
 			{!online ? <p className="pt-1 text-sm text-muted-foreground">Nothing can be sent to it until it is back online.</p> : null}
 			<ul className="flex flex-col gap-1 pt-2 text-sm" aria-label={`Services on ${machine.id}`}>
 				<li className="flex flex-wrap items-center gap-2">
+					<span>Console</span>
+					<Chip tone="idle">no report</Chip>
+					<span className="text-xs text-muted-foreground">the hub does not report consoles</span>
+				</li>
+				{isHub ? (
+					<li className="flex flex-wrap items-center gap-2">
+						<span>Hub</span>
+						<Chip tone={health ? healthTone(health.hub.status) : "idle"}>{health ? (health.hub.status === "ok" ? "running" : health.hub.status) : "no report"}</Chip>
+						<span className="text-xs text-muted-foreground">{health?.hub.version ? `v${health.hub.version}` : "no report"}</span>
+					</li>
+				) : null}
+				<li className="flex flex-wrap items-center gap-2">
 					<span>Background service</span>
 					<Chip tone={bg ? healthTone(bg.status) : "idle"}>{bg ? (bg.status === "ok" ? "running" : bg.status) : "no report"}</Chip>
+					<span className="text-xs text-muted-foreground">{machine.workerd ? `v${machine.workerd}` : "no report"}</span>
 					{bgDown ? <ConfirmButton label="Restart workerd" disabled={!writes || !online || restartMachine.busy} onConfirm={() => restartMachine.run({ machine: machine.id }, `Restart sent to ${machine.id}.`)} /> : null}
 				</li>
 				<li>Wolf runtime ({wolves.length})</li>
@@ -73,6 +99,7 @@ export function MachineCard({ machine, health, wolves, updates, writes, update }
 							<>
 								{commands.has("wolves.restart") && online ? <ConfirmButton label={`Restart ${w.name}`} disabled={!writes || restartWolf.busy} onConfirm={() => restartWolf.run({ name: w.name }, `Restart sent to ${w.name}.`)} /> : <span className="text-xs text-muted-foreground">This machine can't restart it from here</span>}
 								<Button disabled title="logs.fetch has no v1 client op yet" label="Refresh log">Refresh log</Button>
+								<span className="basis-full pl-4 text-xs text-muted-foreground">Fetching log lines…</span>
 								<Missing op="logs.fetch" />
 							</>
 						) : null}
@@ -89,12 +116,19 @@ export function MachineCard({ machine, health, wolves, updates, writes, update }
 							<option value="main">main (testing)</option>
 						</select>
 					</label>
-					<Button onClick={() => setChecked(behind.length ? `${behind.length} update${behind.length > 1 ? "s" : ""} available` : "Already up to date")}>Check now</Button>
+					<Button disabled={check === "checking"} onClick={() => void checkNow()}>Check now</Button>
 					{checked ? <span role="status" className="text-xs text-muted-foreground">{checked}</span> : null}
 				</div>
 			) : null}
-			<Notice notice={channel.notice} />
-			{behind.length > 0 ? (
+			<Notice notice={channel.notice ?? retry.notice} />
+			{installing ? <p role="status" className="pt-2 text-sm">{reconnecting ? "Updating; reconnecting…" : "Installing…"}</p> : null}
+			{failed.map((u) => (
+				<div key={`f-${u.name}`} className="flex flex-wrap items-center gap-2 pt-2 text-sm">
+					<span className="text-destructive">Update of {u.name} failed</span>
+					{u.commands.includes("update.run") ? <ConfirmButton label="Retry" disabled={!writes || !online || retry.busy} onConfirm={() => retry.run({ machine: machine.id, component: u.name }, `Retry of ${u.name} sent to ${machine.id}.`)} /> : <span className="text-xs text-muted-foreground">Update it from that machine's console</span>}
+				</div>
+			))}
+			{behind.length > 0 && failed.length === 0 && !installing ? (
 				<div className="flex flex-wrap items-center gap-2 pt-2 text-sm">
 					<span>Update available</span>
 					{behind.map((u) => (
@@ -114,6 +148,11 @@ export function MachineCard({ machine, health, wolves, updates, writes, update }
 					<Button disabled title="rollback has no v1 client op yet" label="Roll back">Roll back</Button>
 					<Missing op="rollback and logs.fetch" />
 				</div>
+				<label className="flex min-h-11 items-center gap-2 pt-1">
+					<input type="checkbox" className="size-5" disabled title="Needs a v1 op for the machine's update subscription" />
+					Update automatically
+				</label>
+				<Missing op="update subscription" />
 				<p className="pt-1 text-xs text-muted-foreground">Per-machine inventory (uptime, response time, lag) needs a v1 inventory op.</p>
 			</details>
 			<p className="pt-1 text-xs text-muted-foreground">wolfd always waits for you.</p>
@@ -122,14 +161,19 @@ export function MachineCard({ machine, health, wolves, updates, writes, update }
 }
 
 /** The machines section's cards: a card per machine with its wolves and the hub's update rows. */
-export function MachineCards({ machines, health, updates, focus, update }: { machines: MachineRow[]; health: HealthView | undefined; updates: UpdateRow[]; focus: string | null; update: UpdateRunner }): ReactNode {
+export function MachineCards({ machines, health, updates, focus, update, pollMs }: { machines: MachineRow[]; health: HealthView | undefined; updates: UpdateRow[]; focus: string | null; update: UpdateRunner; pollMs?: number }): ReactNode {
 	const writes = useWritesEnabled();
+	// While an update runs the hub's updates view is read every 2 s (15 s otherwise); a failed read then shows "reconnecting", never an error (hubd and the console restart mid-update).
+	const upd = useUpdatesView();
+	const running = updates.some((u) => u.state === "installing");
+	useHealthRefresh(upd, pollMs ?? (running ? UPDATE_POLL_RUNNING_MS : UPDATE_POLL_MS));
 	const wolves: WolfRowView[] = (health?.wolves ?? []).map((w) => ({ name: w.name, machine: w.machine, state: w.status === "ok" ? "online" : "offline", retired: false }));
 	return (
 		<div role="list" aria-label="Machines">
+			<AppUpdateBlock />
 			{machines.map((m) => (
 				<div key={m.id} role="listitem" className={focus === m.id ? "rounded-md ring-2 ring-primary" : undefined}>
-					<MachineCard machine={m} health={health} wolves={wolves.filter((w) => w.machine === m.id)} updates={updates.filter((u) => u.machine === m.id)} writes={writes} update={update} />
+					<MachineCard machine={m} health={health} wolves={wolves.filter((w) => w.machine === m.id)} updates={updates.filter((u) => u.machine === m.id)} writes={writes} update={update} reconnecting={running && upd.error !== null} />
 				</div>
 			))}
 		</div>

@@ -7,36 +7,29 @@ import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../../../shared/ui/page";
 import { useHashQuery } from "../../../shared/shell/route-seam";
-import { useFrameUpdates } from "../../../shared/shell/frame-data";
+
 import { hashRoute } from "../../../shared/manifest";
-import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useCreateWorkspace, useDeleteWorkspace, useUpdateWorkspace, useWorkspaces, useDevices, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
+import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useCreateWorkspace, useDeleteWorkspace, useUpdateWorkspace, useWorkspaces, useDevices, useUpdatesView, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
+
 import { MachineCards } from "./machines";
+import { Notice } from "./notice";
 import { healthTone, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
 
-export function Notice({ notice }: { notice: { ok: boolean; text: string } | null }): ReactNode {
-	if (!notice) return null;
-	return (
-		<p role={notice.ok ? "status" : "alert"} className={`px-4 pt-2 text-sm ${notice.ok ? "text-foreground" : "text-destructive"}`}>
-			{notice.text}
-		</p>
-	);
-}
-
-export function MachinesSection(): ReactNode {
+export function MachinesSection({ updatePollMs }: { updatePollMs?: number } = {}): ReactNode {
 	const q = useMachines();
 	return (
 		<QueryView load={loadOf(q)} loadingText="Loading machines…" onRetry={q.refresh}>
-			{(d) => <MachineList machines={d.machines} />}
+			{(d) => <MachineList machines={d.machines} updatePollMs={updatePollMs} />}
 		</QueryView>
 	);
 }
 
-function MachineList({ machines }: { machines: MachineRow[] }): ReactNode {
+function MachineList({ machines, updatePollMs }: { machines: MachineRow[]; updatePollMs?: number }): ReactNode {
 	const writes = useWritesEnabled();
 	const update = useNoticed(useRunUpdate());
 	const arrival = useHashQuery().get("update");
 	const handled = useRef<string | null>(null);
-	const updates = useFrameUpdates().load;
+	const updates = loadOf(useUpdatesView());
 	const health = useHealth().data;
 	// Arrival from the sidebar notice: ?update=<machine>:<component>,<component>. Starts each update once on an online machine of this pack, then clears the parameter.
 	useEffect(() => {
@@ -59,7 +52,7 @@ function MachineList({ machines }: { machines: MachineRow[] }): ReactNode {
 	return (
 		<>
 			<Notice notice={update.notice} />
-			<MachineCards machines={machines} health={health} updates={updates.status === "ready" ? updates.data.components : []} focus={focus} update={update} />
+			<MachineCards pollMs={updatePollMs} machines={machines} health={health} updates={updates.status === "ready" ? updates.data.components : []} focus={focus} update={update} />
 		</>
 	);
 }

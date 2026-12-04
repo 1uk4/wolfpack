@@ -9,7 +9,7 @@ import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page"
 import { useRestartWolf } from "../hooks";
 import { usePutPrompt, useResetPrompt, useRetireWolfTo, useUpdateWolf, useWolf, useWolfPrompts, type PromptRow } from "../hooks-wolves";
 import { filterByScope, PROMPT_SCOPES, sizeText, sourceText, type PromptScope } from "../model/wolf-prompt-scopes";
-import { Notice } from "./sections";
+import { Notice } from "./notice";
 
 const FIELD = "min-h-11 rounded-md border border-border bg-transparent px-2 text-sm";
 

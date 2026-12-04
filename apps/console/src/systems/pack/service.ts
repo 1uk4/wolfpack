@@ -6,7 +6,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import { ranCommand } from "../../shared/app/command-result";
-import type { Api } from "../../shared/sdk";
+import type { Api, UpdatesView } from "../../shared/sdk";
 import { machineRows, wolfRows, type DeviceRow, type HealthView, type MachinesData, type WolvesData } from "./model";
 
 /** The key names a machine has and whether each is set (never the values). */
@@ -20,12 +20,15 @@ export const keys = {
 	health: (): QueryKey => ["pack", "health"],
 	devices: (): QueryKey => ["pack", "devices"],
 	workspaces: (): QueryKey => ["pack", "workspaces"],
+	updates: (): QueryKey => ["pack", "updates"],
 	machineKeys: (machine: string): QueryKey => ["pack", "keys", machine],
 };
 
 export interface WorkspaceRow { id: string; name: string; label?: string; description?: string }
 
 export const queries = {
+	/** The hub's updates view: what each machine runs, the newer release and the host updater stage. Reading it again makes the hub re-read the release manifest. */
+	updates: (api: Api): QueryDef<UpdatesView> => ({ queryKey: keys.updates(), queryFn: ({ signal }) => api.updates.get(undefined, { signal }) }),
 	/** The hub's workspaces (the old domains). */
 	workspaces: (api: Api): QueryDef<WorkspaceRow[]> => ({
 		queryKey: keys.workspaces(),
@@ -85,12 +88,17 @@ export const mutations = {
 	/** Restart workerd on a machine. A machine that did not run the command throws in plain words (`ranCommand`). */
 	restartMachine: (api: Api): MutationDef<{ machine: string }, unknown> => ({
 		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "workerd.restart" } })),
-		invalidate: () => [keys.machines(), keys.health()],
+		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	/** Starts an update of one component (`update.run`) on a machine. The hub's answer for a machine that did not run it throws in plain words. */
 	runUpdate: (api: Api): MutationDef<{ machine: string; component: string }, unknown> => ({
 		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component } } as Command })),
-		invalidate: () => [keys.machines(), keys.health()],
+		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
+	}),
+	/** Retry a failed update: `update.run` with `clearFailed`, which clears the held failure on the machine and tries again. */
+	retryUpdate: (api: Api): MutationDef<{ machine: string; component: string }, unknown> => ({
+		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component, clearFailed: true } } as Command })),
+		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	restartWolf: (api: Api): MutationDef<{ name: string }, unknown> => ({
 		mutationFn: (v) => api.wolves.restart({ path: { name: v.name } }),

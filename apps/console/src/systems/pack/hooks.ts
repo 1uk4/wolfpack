@@ -2,6 +2,7 @@
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
+import type { UpdatesView } from "../../shared/sdk";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import { mutations, queries, type MachineKeyList, type WorkspaceRow } from "./service";
 
@@ -44,6 +45,17 @@ export function useDeleteWorkspace() {
 
 export function useRestartMachine() {
 	return useServiceMutation(mutations.restartMachine(useApi()));
+}
+/** The update poll while an update runs (2 s) and otherwise (15 s). */
+export const UPDATE_POLL_MS = 15000;
+export const UPDATE_POLL_RUNNING_MS = 2000;
+
+/** The hub's updates view (what each machine runs and the newer release). `refresh` asks the hub again, which re-reads the release manifest. */
+export function useUpdatesView(): QueryShape<UpdatesView> {
+	return useServiceQuery(queries.updates(useApi()));
+}
+export function useRetryUpdate() {
+	return useServiceMutation(mutations.retryUpdate(useApi()));
 }
 export function useRunUpdate() {
 	return useServiceMutation(mutations.runUpdate(useApi()));

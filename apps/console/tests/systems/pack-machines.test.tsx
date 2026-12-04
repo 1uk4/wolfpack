@@ -6,15 +6,16 @@ import { act } from "react";
 
 const { PackPage } = await import("../../src/systems/pack/views/index.tsx");
 const { HealthSection } = await import("../../src/systems/pack/views/machines.tsx");
+const { MachinesSection } = await import("../../src/systems/pack/views/sections.tsx");
 afterEach(unmountView);
 
-function fakeApi(opts: { commands?: string[] } = {}) {
-	const calls = { healthGet: 0, machineUpdate: [] as unknown[], wolfRestart: [] as unknown[] };
+function fakeApi(opts: { commands?: string[]; state?: string | null; available?: string | null } = {}) {
+	const calls = { updatesGet: 0, commands: [] as unknown[], healthGet: 0, machineUpdate: [] as unknown[], wolfRestart: [] as unknown[] };
 	const api = {
 		machines: {
-			list: async () => ({ revision: 1, etag: "e", machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker"] }] }),
+			list: async () => ({ revision: 1, etag: "e", machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker", "hub"] }] }),
 			update: async (a: unknown) => { calls.machineUpdate.push(a); return {}; },
-			command: async () => ({ id: "c", ok: true }),
+			command: async (a: unknown) => { calls.commands.push(a); return { id: "c", ok: true }; },
 		},
 		wolves: {
 			list: async () => ({ items: [{ id: "alpha", name: "alpha", machine: "acme", state: "offline", status: "online" }], next: null }),
@@ -22,7 +23,7 @@ function fakeApi(opts: { commands?: string[] } = {}) {
 		},
 		presence: { get: async () => ({ machines: [{ id: "acme", machine: "acme", link: "online", at: 1, ageS: 4, versions: { workerd: "0.1.5" }, entries: [] }], wolves: [], consoles: [], hub: {} }) },
 		pack: { health: async () => { calls.healthGet++; return { status: "down", at: 1, hub: { status: "ok" }, machines: [{ id: "acme", machine: "acme", status: "ok", ageS: 1 }], wolves: [{ name: "alpha", machine: "acme", status: "down", reason: "offline" }] }; } },
-		updates: { get: async () => ({ channel: "stable", checkedAt: null, outdated: false, components: [{ name: "workerd", machine: "acme", channel: "stable", current: "0.1.5", available: null, notesUrl: null, state: null, online: true, commands: opts.commands ?? ["wolves.restart", "update.run"] }] }) },
+		updates: { get: async () => { calls.updatesGet++; return ({ channel: "stable", checkedAt: null, outdated: false, components: [{ name: "workerd", machine: "acme", channel: "stable", current: "0.1.5", available: opts.available ?? null, notesUrl: null, state: opts.state ?? null, online: true, commands: opts.commands ?? ["wolves.restart", "update.run"] }] }); } },
 	};
 	return { api, calls };
 }
@@ -60,5 +61,48 @@ describe("Pack machine cards", () => {
 		await mountView(<HealthSection pollMs={20} />, { hash: "#/pack?section=health", api: f.api });
 		await act(async () => { await tick(120); });
 		assert.ok(f.calls.healthGet >= 3);
+	});
+
+	it("Check now reads the update manifest again and reports from the fresh answer", async () => {
+		const f = fakeApi();
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		const before = f.calls.updatesGet;
+		await act(async () => { button(m.host, /^check now$/i)!.click(); await tick(); });
+		assert.ok(f.calls.updatesGet > before);
+		assert.match(text(m.host), /already up to date/i);
+	});
+
+	it("a failed update on a machine offers Retry, which sends update.run with clearFailed", async () => {
+		const f = fakeApi({ state: "failed", available: "0.1.6" });
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		await act(async () => { button(m.host, /^retry$/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /^confirm retry$/i)?.click(); await tick(); });
+		assert.deepEqual(f.calls.commands, [{ path: { id: "acme" }, body: { kind: "update.run", args: { component: "workerd", clearFailed: true } } }]);
+	});
+
+	it("lists Console and Hub rows (no report for the console) and the log area of a down wolf", async () => {
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi().api });
+		assert.match(text(m.host), /Console\s*no report/);
+		assert.match(text(m.host), /Hub\s*running/);
+		assert.match(text(m.host), /Fetching log lines…/);
+	});
+
+	it("the Mac app block checks for updates through the desktop bridge and shows its answer", async () => {
+		let asked = 0;
+		(window as unknown as { wolfpack: unknown }).wolfpack = { platform: "darwin", checkForUpdates: async () => { asked++; return { ok: true, note: "Wolfpack is current." }; } };
+		try {
+			const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi().api });
+			assert.match(text(m.host), /Updates install by themselves/);
+			await act(async () => { m.host.querySelector<HTMLButtonElement>("[data-testid='machine-app-check']")!.click(); await tick(); });
+			assert.equal(asked, 1);
+			assert.match(text(m.host), /Wolfpack is current\./);
+		} finally { delete (window as unknown as { wolfpack?: unknown }).wolfpack; }
+	});
+
+	it("reads the updates again on a short interval while a machine is installing", async () => {
+		const f = fakeApi({ state: "installing" });
+		await mountView(<MachinesSection updatePollMs={20} />, { hash: "#/pack", api: f.api });
+		await act(async () => { await tick(150); });
+		assert.ok(f.calls.updatesGet >= 3);
 	});
 });

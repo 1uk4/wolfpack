@@ -23,6 +23,8 @@ export interface QueryDef<T> {
 	queryFn: (ctx: { signal: AbortSignal }) => Promise<T>;
 	/** `persist: true` keeps the answer on the device for offline reading. Leave it off for anything long or private. */
 	meta?: { persist?: boolean };
+	/** How long an answer counts as fresh, in ms (default: the client's). */
+	staleTime?: number;
 }
 
 export interface QueryShape<T> {
@@ -53,6 +55,7 @@ export function useServiceQuery<T>(def: QueryDef<T> | null): QueryShape<T> {
 		queryKey: def?.queryKey ?? SKIPPED,
 		queryFn: def?.queryFn ?? skipToken,
 		...(def?.meta ? { meta: def.meta } : {}),
+		...(def?.staleTime !== undefined ? { staleTime: def.staleTime } : {}),
 		...(def?.meta?.persist ? { gcTime: PERSIST_GC_TIME } : {}),
 	});
 	const refetch = q.refetch;

@@ -40,6 +40,17 @@ describe("activity feed formatter", () => {
 		assert.equal(v!.tone, "normal");
 	});
 
+	it("carries a graph node id per target kind, and names a feature thread by its title (not in the private view)", () => {
+		const id = (k: string, i: string) => formatFeed([ev("kb-read", { target: { kind: k, id: i } })], {})[0]!.nodeId;
+		assert.equal(id("kb-entry", "kb-wolfpack-AbC1234"), "ent:kb-wolfpack-AbC1234");
+		assert.equal(id("kb-section", "s1"), "sec:s1");
+		assert.equal(id("work-item", "work-wolfpack-ELz"), "work:ELz");
+		assert.equal(id("thread", "x"), undefined);
+		const feat = { kind: "thread", wolf: "howler", threadId: "feature-work-wolfpack-ELz", title: "Live pack map" };
+		assert.deepEqual(texts([ev("work-touch", { actor: feat, target: kb })]), ["howler · Live pack map worked on Crawl Pipeline"]);
+		assert.deepEqual(texts([ev("work-touch", { actor: feat, target: kb })], true), ["howler · worked on"]);
+	});
+
 	it("falls back to a short id when the target has no title", () => {
 		assert.deepEqual(texts([ev("kb-read", { target: { kind: "kb-entry", id: "kb-wolfpack-AbC1234" } })]), ["howler · read AbC1234"]);
 	});

@@ -134,3 +134,7 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 `GET /v1/threads/:id/git` (scope as the other thread reads, machine errors): `ThreadGitSchema`, strict. Either `{ worktree: null }` or `{ branch, base?, ahead, behind, dirty, changed, head: { sha, subject } | null }`. See sdk.md "Thread git row" for the refetch rule.
 
 `GET /v1/threads/:id/cost`: `ThreadCostSchema`, strict, `{ input, output, cacheRead, cacheWrite, calls, usd | null, partial, since? }`. See sdk.md "Thread cost".
+
+## Graduation (work-wolfpack-7RBM8p3)
+
+`POST /v1/work/:id/graduate-direct` (permission `work.graduate`, owner): body `DirectGraduateBodySchema`, response `DirectGraduateResponseSchema`, in `V1_ROUTES` and checked by strict conformance. Event `work.graduation-updated`, data `{ itemId, status: "preview_ready" | "error" }`, strict, in the `work` group (owner, device and wolf scopes see it); emitted by hubd once per graduation preview job when it stores its preview or its error. See sdk.md "Graduation".

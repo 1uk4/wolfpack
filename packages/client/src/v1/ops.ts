@@ -7,7 +7,7 @@
  */
 import type {
   AnswerCardRequestSchema, BindCardTextBodySchema, CardNoteBodySchema, PendingCardSchema, SaveCardPageBodySchema, SubmitCardBodySchema, BatchPatchRequestSchema, CompactAckSchema, CompactBodySchema, CreateThreadBodyVariantsSchema, DeviceSchema,
-  CreateWorkRequestSchema, DeleteWorkResponseSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
+  CreateWorkRequestSchema, DeleteWorkResponseSchema, DirectGraduateBodySchema, DirectGraduateResponseSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   ListPromptsResponseSchema, MachineKeyAckBodySchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PageOf, PairRequestSchema,
   PairResponseSchema, SinglePatchWorkOpSchema, RecordAppendBodySchema, RecordAppendResponseSchema, BatchPatchResponseSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
   RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
@@ -102,6 +102,8 @@ export const ops = {
     graduationObservations: op<{ path: Id }, I<typeof GraduationObservationsSchema>>("GET", "/v1/work/:id/graduation/observations"),
     graduationStatus: op<{ path: Id }, I<typeof GraduationStatusSchema>>("GET", "/v1/work/:id/graduation"),
     confirmGraduation: op<{ path: Id; body: I<typeof GraduationConfirmBodySchema> }, I<typeof GraduationStatusSchema>>("POST", "/v1/work/:id/graduation/confirm"),
+    /** Owner only: send the set and archive at once (work-wolfpack-7RBM8p3); `via` records where the owner approved. */
+    graduateDirect: op<{ path: Id; body: I<typeof DirectGraduateBodySchema> }, I<typeof DirectGraduateResponseSchema>>("POST", "/v1/work/:id/graduate-direct"),
     /** File an owner-approval request (archive, graduate, reassign): files only, never acts on the item. A repeat is 409 with `details.requestId`. */
     fileRequest: op<{ path: Id; body: I<typeof CreateApprovalRequestBodySchema> }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/:id/requests"),
     listRequests: op<{ query?: PQ } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),

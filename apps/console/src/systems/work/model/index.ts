@@ -224,4 +224,24 @@ export function graduateHint(item: { kind: string; stage: string; archived?: boo
 	return "";
 }
 
+/** How long a stored preview stays valid, as "expires in 5 h 20 min"; "expired" once past. `undefined` when the hub sent no expiry. */
+export function expiresText(expiresAt: string | undefined, now: number): string | undefined {
+	if (expiresAt === undefined) return undefined;
+	const ms = Date.parse(expiresAt) - now;
+	if (Number.isNaN(ms)) return undefined;
+	if (ms <= 0) return "expired";
+	const min = Math.max(1, Math.round(ms / 60_000));
+	if (min < 60) return `expires in ${min} min`;
+	const h = Math.floor(min / 60);
+	const m = min % 60;
+	return m === 0 ? `expires in ${h} h` : `expires in ${h} h ${m} min`;
+}
+
+/** The request the hub filed instead of graduating (a non-owner confirm), when the graduated state carries one. */
+export function filedRequest(g: GraduationView): { requestId: string } | undefined {
+	if (g.state !== "graduated") return undefined;
+	const r = g.result as { graduated: boolean; requestId?: string; status?: string };
+	return !r.graduated && r.status === "filed" && r.requestId ? { requestId: r.requestId } : undefined;
+}
+
 export type GraduationState = GraduationView["state"];

@@ -92,7 +92,7 @@ export const OLD_PAGES: readonly OldPage[] = [
 	{ pattern: "/kb/entry/[id]", to: (p, q) => address("/kb/entry", [["id", p.id ?? ""], ...carry(q, ["id"])]) },
 	{ pattern: "/wolf/[name]", to: (p, q) => address("/threads", [["wolf", p.name ?? ""], ...carry(q, ["wolf"])]) },
 	{ pattern: "/wolf/[name]/thread/[threadId]", to: (p, q) => address("/threads", [["wolf", p.name ?? ""], ["id", p.threadId ?? ""], ...carry(q, ["wolf", "id"])]) },
-	{ pattern: "/wolf/[name]/memory/topic/[id]", to: (p, q) => address("/memory", [["wolf", p.name ?? ""], ["topic", p.id ?? ""], ...carry(q, ["wolf", "topic"])]) },
+	{ pattern: "/wolf/[name]/memory/topic/[id]", to: (p, q) => address("/memory/topic", [["wolf", p.name ?? ""], ["id", p.id ?? ""], ...carry(q, ["wolf", "id"])]) },
 ];
 
 function matchPattern(pattern: string, pathname: string): Params | null {

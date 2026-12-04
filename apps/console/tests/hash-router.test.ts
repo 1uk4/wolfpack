@@ -52,7 +52,7 @@ const OLD: [string, string, string][] = [
 	["/kb/entry/kb-alpha-1", "", "/#/kb/entry?id=kb-alpha-1"],
 	["/wolf/howler", "", "/#/threads?wolf=howler"],
 	["/wolf/howler/thread/home", "", "/#/threads?wolf=howler&id=home"],
-	["/wolf/howler/memory/topic/t1", "", "/#/memory?wolf=howler&topic=t1"],
+	["/wolf/howler/memory/topic/t1", "", "/#/memory/topic?wolf=howler&id=t1"],
 	["/nowhere/at/all", "?a=1", "/#/nowhere/at/all?a=1"],
 ];
 

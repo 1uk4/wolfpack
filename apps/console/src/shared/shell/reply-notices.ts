@@ -19,6 +19,12 @@ export function finishedReplies(before: readonly AnyThreadSummary[] | null, afte
 		.map((t) => ({ id: t.id, wolf: t.wolf, title: t.title, turn: before.find((b) => b.id === t.id)?.turnStartedAt ?? String(Math.floor(Date.now() / 30_000)) }));
 }
 
+/** The first non-empty line of the reply, trimmed and capped at 140 characters with an ellipsis (the notification body). */
+export function replyBody(text: string, max = 140): string {
+	const line = text.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
+	return line.length > max ? `${line.slice(0, max - 1).trimEnd()}\u2026` : line;
+}
+
 /** The part of Web Locks `claimOnce` needs (navigator.locks satisfies it). */
 export interface TabLocks {
 	request(name: string, options: { ifAvailable: true }, callback: (lock: object | null) => Promise<void>): Promise<unknown>;

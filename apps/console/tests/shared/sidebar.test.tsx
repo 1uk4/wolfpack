@@ -31,6 +31,8 @@ const deleted: string[] = [];
 const api = {
 	threads: {
 		list: async () => ({ items: rows }),
+		// The thread read the reply notifier uses: a prompt, then the wolf's answer (first line is the notification body).
+		get: async (a: { path: { id: string } }) => ({ ...(rows.find((r) => r.id === a.path.id) ?? {}), messages: [{ id: "m1", role: "user", text: "do it" }, { id: "m2", role: "assistant", text: "\n  Done: shipped it\nmore detail" }] }),
 		delete: async (a: { path: { id: string } }) => { deleted.push(a.path.id); rows = rows.filter((r) => r.id !== a.path.id); return {}; },
 	},
 	wolves: { list: async () => ({ items: [{ name: "luna", state: "online" }, { name: "rex", state: "online" }] }) },
@@ -226,19 +228,19 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
 describe("reply notifier", () => {
 	it("notifies when a working thread goes idle, and stays quiet when it stops to ask the owner", async () => {
 		const sent: string[] = [];
-		(globalThis as Record<string, unknown>).Notification = Object.assign(function (title: string) { sent.push(title); }, { permission: "granted" });
+		(globalThis as Record<string, unknown>).Notification = Object.assign(function (title: string, o: { body: string }) { sent.push(`${title} | ${o.body}`); }, { permission: "granted" });
 		rows = [
 			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "busy" },
 			{ id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "busy" },
 		];
-		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api });
+		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api, prefs });
 		rows = [
 			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
 			{ id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "needs-you" },
 		];
 		await act(async () => { m.hub.emit("thread.events", "thread.changed"); await tick(400); });
 		delete (globalThis as Record<string, unknown>).Notification;
-		assert.deepEqual(sent, ["luna replied"]);
+		assert.deepEqual(sent, ["luna · Luna home | Done: shipped it"]);
 	});
 });
 
@@ -259,12 +261,12 @@ describe("reply notifier delivery", () => {
 		g.Notification = Object.assign(function (t: string) { web.push(t); }, { permission: "granted" });
 		w.wolfpack = { notify: (n: unknown) => desk.push(n) };
 		rows = busy as typeof rows;
-		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api });
+		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api, prefs });
 		await finish(m);
 		restore();
 		assert.deepEqual(web, []);
 		assert.equal(desk.length, 1);
-		assert.match(JSON.stringify(desk[0]), /"title":"luna replied".*"always":true/);
+		assert.match(JSON.stringify(desk[0]), /"title":"luna · Luna home","body":"Done: shipped it".*"always":true/);
 	});
 
 	it("a browser tab that loses the tab claim stays quiet", async () => {
@@ -272,7 +274,7 @@ describe("reply notifier delivery", () => {
 		g.Notification = Object.assign(function (t: string) { web.push(t); }, { permission: "granted" });
 		Object.defineProperty(navigator, "locks", { value: { request: async (_n: string, _o: unknown, cb: (l: object | null) => Promise<void>) => cb(null) }, configurable: true });
 		rows = busy as typeof rows;
-		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api });
+		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api, prefs });
 		await finish(m);
 		restore();
 		assert.deepEqual(web, []);

@@ -11,6 +11,7 @@ import { registerPanelProvider } from "../model/panel-host";
 import { openView, useViewer } from "../model/viewer-store";
 import type { ThreadMount } from "./extension-points";
 import { useViz } from "./useViz";
+import { useViewerUrl } from "./useViewerUrl";
 import { ViewerPanel, type ReaderProps } from "./ViewerPanel";
 
 /** The viz toggle of the viewer header (TH-01.36): hidden for frames. */
@@ -46,6 +47,7 @@ const PanelHostInner: ThreadMount = ({ ctx }) => {
 	const threadId = ctx.id;
 	const wolf = ctx.snapshot.thread?.wolf ?? "";
 	const { viz, choice, setChoice } = useViz(wolf, threadId, true);
+	useViewerUrl(wolf, threadId);
 	const [coverEl, setCoverEl] = useState<HTMLElement | null>(null);
 	// Outside viz mode the bar centres left of the viewer column; in viz mode the viewer IS the content area (TH-14.41).
 	useEffect(() => { registerCover(coverEl && !viz ? coverEl : null); return () => registerCover(null); }, [coverEl, viz]);

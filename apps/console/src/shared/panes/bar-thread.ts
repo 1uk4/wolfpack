@@ -10,7 +10,7 @@ import { useLayoutOptional } from "./pane-context";
 import { resolvePaneRoute } from "./resolve";
 
 /** The thread system's single-thread route is its first route (`/threads?id=<thread>`), found through the manifest, not by path. */
-function threadRouteOf(route: string, systems: readonly SystemManifest[]): string | null {
+export function threadRouteOf(route: string, systems: readonly SystemManifest[]): string | null {
 	const r = resolvePaneRoute(route, systems);
 	if (r.kind !== "route" || r.system !== "thread") return null;
 	if (r.route !== systems.find((s) => s.id === "thread")?.routes[0]) return null;

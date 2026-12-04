@@ -11,6 +11,7 @@ import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
 import { attachLiveOverlay, type LiveAttachment } from "./live-attach";
 import { GraphFrame } from "./GraphFrame";
+import { ErrorState, LoadingState } from "../../../shared/ui/states";
 import { GraphView } from "./GraphView";
 import { focusNode, focusParam } from "./focus-node";
 import { useRenderSettings } from "./use-render-settings";
@@ -107,8 +108,14 @@ export function GraphPage() {
 					)}
 				</div>
 			) : null}
-			{!data && !err ? <p className="p-6 text-sm text-neutral-500">Loading the graph…</p> : null}
-			{!data && err ? <p className="p-6 text-sm text-red-600 dark:text-red-400">The graph could not be loaded. It retries when the hub changes it.</p> : null}
+			{!data && !err ? <LoadingState label="Loading the knowledge graph…" /> : null}
+			{!data && err ? <ErrorState message="Couldn't load the knowledge graph" onRetry={() => { void map.refresh(); }} /> : null}
+			{data && map.error ? (
+				<div className="absolute bottom-3 left-3 z-20 flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs text-muted-foreground shadow-lg">
+					<span>Couldn't refresh the graph: {map.error.message}</span>
+					<button type="button" onClick={() => { void map.refresh(); }} className="min-h-11 min-w-11 rounded-md border border-border px-3 hover:bg-accent">Retry</button>
+				</div>
+			) : null}
 		</GraphFrame>
 	);
 }

@@ -41,7 +41,7 @@ In the templates `$R` is the repo or worktree root, `$F` a file, `$DB` a SQLite 
 
 ## 1. Rules
 
-1. Start from the paths in your brief. Unsure where you are: `git rev-parse --show-toplevel`. Never `find /`, never loop over every repo, never guess roots like `~/code`.
+1. Start from the paths in your brief. Unsure where you are: `git rev-parse --show-toplevel`. Never `find /`, never loop over every repo, never guess roots like `~/code`. Scope every grep and find to the worktree, or to `packages/` and `apps/` in it. Never run them from the wolf's home folder: it holds every worktree and the search takes minutes.
 2. Know the size before reading: `wc -l $F`, then slice (`sed -n 40,120p $F`, or the read tool with offset/limit). Read one range wide enough, once. Don't re-slice the same file four or five times. Never `cat` a large file.
 3. Bound every output: `| head`, `| cut -c1-200`, `2>/dev/null`. Aim under about 5k characters per call.
 4. To count, group, filter or pick fields (JSON, JSONL, SQLite, logs), write one short Python script instead of chaining grep/sed/cut/wc. Always `python3 -I`.
@@ -320,7 +320,10 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
 ## How to verify your work
 1. On a task branch, run `wolfpack test related <changed files>` while working, and again with typecheck
    at the end. Run tests only with `wolfpack test` (`wolfpack test run <paths>`, `-t <name>`), never vitest directly:
-   it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files (`--no-cache` to force a rerun).
+   it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files.
+   Run related tests by default (`wolfpack test related <changed files>`, or `wolfpack test run <named files>`). A whole-package or whole-tree run happens once, just before a push or the report, never while iterating.
+   Don't pass `--no-cache` unless you suspect the cache is stale, and then say why in the report.
+   Typecheck with `pnpm typecheck` (turbo: parallel, cached, builds dependencies first). Build the packages with `pnpm build:packages`. Don't loop `tsc` or `pnpm -r build` package by package.
    Console tests (`apps/console`, `tsx --test`) run only through `wolfpack test run apps/console/tests/<file>`: named files only, one command per file group, 120 s per file, sharing the same queue slots. Never loop over test files, never call `tsx --test` or `npx tsx --test` directly, and never run the whole console suite (CI does; `wolfpack test run apps/console` is refused for agents).
    Exit 75 means the queue wait timed out: run it again later. Exit 124 means the run took too long and was stopped.
    The full suite of each affected package runs at merge into `wolf/<wolf>` (see Suite stages).
@@ -498,7 +501,10 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
 ## How to verify your work
 1. On a task branch, run `wolfpack test related <changed files>` while working, and again with typecheck
    at the end. Run tests only with `wolfpack test` (`wolfpack test run <paths>`, `-t <name>`), never vitest directly:
-   it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files (`--no-cache` to force a rerun).
+   it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files.
+   Run related tests by default (`wolfpack test related <changed files>`, or `wolfpack test run <named files>`). A whole-package or whole-tree run happens once, just before a push or the report, never while iterating.
+   Don't pass `--no-cache` unless you suspect the cache is stale, and then say why in the report.
+   Typecheck with `pnpm typecheck` (turbo: parallel, cached, builds dependencies first). Build the packages with `pnpm build:packages`. Don't loop `tsc` or `pnpm -r build` package by package.
    Console tests (`apps/console`, `tsx --test`) run only through `wolfpack test run apps/console/tests/<file>`: named files only, one command per file group, 120 s per file, sharing the same queue slots. Never loop over test files, never call `tsx --test` or `npx tsx --test` directly, and never run the whole console suite (CI does; `wolfpack test run apps/console` is refused for agents).
    Exit 75 means the queue wait timed out: run it again later. Exit 124 means the run took too long and was stopped.
    The full suite of each affected package runs at merge into `wolf/<wolf>` (see Suite stages).
@@ -552,6 +558,9 @@ Reviewers only check against this standard; they never commit, fix up or rebase.
 - The release PR from the home branch into `stable` is also merged with a merge commit, never squashed. Flow: `docs/releases.md`.
 - Release flow, release notes and the `fixes` branch: `docs/releases.md`.
 
+## Waiting for CI
+- Wait with one `gh run watch <id> --exit-status` call. Don't poll with `sleep` or repeated `gh run list` / `gh pr checks`.
+
 ## Before you report done
 1. `git log --oneline <base>..HEAD` shows 1-2 commits.
 2. Each commit is one behaviour (plus its tests, or a separate refactor/docs change).
@@ -571,7 +580,7 @@ In the templates `$R` is the repo or worktree root, `$F` a file, `$DB` a SQLite 
 
 ## 1. Rules
 
-1. Start from the paths in your brief. Unsure where you are: `git rev-parse --show-toplevel`. Never `find /`, never loop over every repo, never guess roots like `~/code`.
+1. Start from the paths in your brief. Unsure where you are: `git rev-parse --show-toplevel`. Never `find /`, never loop over every repo, never guess roots like `~/code`. Scope every grep and find to the worktree, or to `packages/` and `apps/` in it. Never run them from the wolf's home folder: it holds every worktree and the search takes minutes.
 2. Know the size before reading: `wc -l $F`, then slice (`sed -n 40,120p $F`, or the read tool with offset/limit). Read one range wide enough, once. Don't re-slice the same file four or five times. Never `cat` a large file.
 3. Bound every output: `| head`, `| cut -c1-200`, `2>/dev/null`. Aim under about 5k characters per call.
 4. To count, group, filter or pick fields (JSON, JSONL, SQLite, logs), write one short Python script instead of chaining grep/sed/cut/wc. Always `python3 -I`.
@@ -780,7 +789,7 @@ In the templates `$R` is the repo or worktree root, `$F` a file, `$DB` a SQLite 
 
 ## 1. Rules
 
-1. Start from the paths in your brief. Unsure where you are: `git rev-parse --show-toplevel`. Never `find /`, never loop over every repo, never guess roots like `~/code`.
+1. Start from the paths in your brief. Unsure where you are: `git rev-parse --show-toplevel`. Never `find /`, never loop over every repo, never guess roots like `~/code`. Scope every grep and find to the worktree, or to `packages/` and `apps/` in it. Never run them from the wolf's home folder: it holds every worktree and the search takes minutes.
 2. Know the size before reading: `wc -l $F`, then slice (`sed -n 40,120p $F`, or the read tool with offset/limit). Read one range wide enough, once. Don't re-slice the same file four or five times. Never `cat` a large file.
 3. Bound every output: `| head`, `| cut -c1-200`, `2>/dev/null`. Aim under about 5k characters per call.
 4. To count, group, filter or pick fields (JSON, JSONL, SQLite, logs), write one short Python script instead of chaining grep/sed/cut/wc. Always `python3 -I`.
@@ -1121,7 +1130,10 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
 ## How to verify your work
 1. On a task branch, run `wolfpack test related <changed files>` while working, and again with typecheck
    at the end. Run tests only with `wolfpack test` (`wolfpack test run <paths>`, `-t <name>`), never vitest directly:
-   it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files (`--no-cache` to force a rerun).
+   it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files.
+   Run related tests by default (`wolfpack test related <changed files>`, or `wolfpack test run <named files>`). A whole-package or whole-tree run happens once, just before a push or the report, never while iterating.
+   Don't pass `--no-cache` unless you suspect the cache is stale, and then say why in the report.
+   Typecheck with `pnpm typecheck` (turbo: parallel, cached, builds dependencies first). Build the packages with `pnpm build:packages`. Don't loop `tsc` or `pnpm -r build` package by package.
    Console tests (`apps/console`, `tsx --test`) run only through `wolfpack test run apps/console/tests/<file>`: named files only, one command per file group, 120 s per file, sharing the same queue slots. Never loop over test files, never call `tsx --test` or `npx tsx --test` directly, and never run the whole console suite (CI does; `wolfpack test run apps/console` is refused for agents).
    Exit 75 means the queue wait timed out: run it again later. Exit 124 means the run took too long and was stopped.
    The full suite of each affected package runs at merge into `wolf/<wolf>` (see Suite stages).
@@ -1175,6 +1187,9 @@ Reviewers only check against this standard; they never commit, fix up or rebase.
 - The release PR from the home branch into `stable` is also merged with a merge commit, never squashed. Flow: `docs/releases.md`.
 - Release flow, release notes and the `fixes` branch: `docs/releases.md`.
 
+## Waiting for CI
+- Wait with one `gh run watch <id> --exit-status` call. Don't poll with `sleep` or repeated `gh run list` / `gh pr checks`.
+
 ## Before you report done
 1. `git log --oneline <base>..HEAD` shows 1-2 commits.
 2. Each commit is one behaviour (plus its tests, or a separate refactor/docs change).
@@ -1197,7 +1212,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - `wolfpack preview slot get <worktree> --json` returns `{url, port, ...}`. `<worktree>` is a name or directory, matched like `wolfpack preview <name>`.
 - A slot is a private `next dev` of that worktree's console. Slots use ports 3231 and up, at most 2 at once.
 - Running `get` again for the same worktree reuses the slot and keeps it alive. A slot stops by itself after 20 idle minutes.
-- The worktree needs `apps/console/node_modules` and built workspace packages, or `get` refuses. Run `pnpm install` / `pnpm build` in the worktree first (nothing is built for you).
+- The worktree needs `apps/console/node_modules` and built workspace packages, or `get` refuses. Run `pnpm install` / `pnpm build:packages` in the worktree first (nothing is built for you).
 - The home checkout is refused: its console already runs on 3230. Use a feature worktree.
 - If both slots are taken, `get` refuses and lists them. Wait and retry later. Never release another thread's slot.
 - If `get --json` returns `noToken: true`, put the `tokenSetup` lines verbatim in an `ask` to the owner. Never ask for a token or code in chat, and never write `~/.wolfpack/preview/hub-token` yourself.

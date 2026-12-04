@@ -91,7 +91,10 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
 ## How to verify your work
 1. On a task branch, run `wolfpack test related <changed files>` while working, and again with typecheck
    at the end. Run tests only with `wolfpack test` (`wolfpack test run <paths>`, `-t <name>`), never vitest directly:
-   it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files (`--no-cache` to force a rerun).
+   it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files.
+   Run related tests by default (`wolfpack test related <changed files>`, or `wolfpack test run <named files>`). A whole-package or whole-tree run happens once, just before a push or the report, never while iterating.
+   Don't pass `--no-cache` unless you suspect the cache is stale, and then say why in the report.
+   Typecheck with `pnpm typecheck` (turbo: parallel, cached, builds dependencies first). Build the packages with `pnpm build:packages`. Don't loop `tsc` or `pnpm -r build` package by package.
    Console tests (`apps/console`, `tsx --test`) run only through `wolfpack test run apps/console/tests/<file>`: named files only, one command per file group, 120 s per file, sharing the same queue slots. Never loop over test files, never call `tsx --test` or `npx tsx --test` directly, and never run the whole console suite (CI does; `wolfpack test run apps/console` is refused for agents).
    Exit 75 means the queue wait timed out: run it again later. Exit 124 means the run took too long and was stopped.
    The full suite of each affected package runs at merge into `wolf/<wolf>` (see Suite stages).

@@ -3,9 +3,11 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, unwrap } from "../../../shared/query/hooks";
+import { hashRoute } from "../../../shared/manifest";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, StateBlock } from "../../../shared/ui/page";
 import { useHubSettings, useResetPrompt, useSavePrompt, useWolfNames, useWolfPrompts } from "../hooks";
-import { buildGraphs, PROMPT_TABS, type FlowRow, type GraphKey, type PromptGraph } from "../model/prompt-graphs";
+import { buildGraphs, parsePromptsUrl, PROMPT_TABS, type FlowRow, type GraphKey, type PromptGraph } from "../model/prompt-graphs";
 import { PromptGraphCanvas } from "./prompt-graph";
 import { OfflineNote, SectionTitle, SelectBox, SettingsRow, useRowSaves } from "./controls";
 
@@ -51,8 +53,18 @@ function PromptGraphs({ name, prompts, writes, saves, save, reset }: { name: str
 	const hubLoad = loadOf(hub);
 	const hubPrompts = hubLoad.status === "ready" ? ((hubLoad.data.settings as { prompts?: FlowRow[] } | null)?.prompts ?? null) : null;
 	const graphs = useMemo(() => buildGraphs(prompts as FlowRow[], hubPrompts), [prompts, hubPrompts]);
-	const [tab, setTab] = useState<GraphKey>("system");
-	const [node, setNode] = useState<string | null>(null);
+	const query = useHashQuery();
+	const url = parsePromptsUrl(query.toString());
+	const tab = url.graph;
+	const node = url.node ?? null;
+	/** Graph and node live in the address (?graph=	const [tab, setTab] = useState<GraphKey>("system");node=), next to ?section=; the default graph adds nothing. */
+	const go = (graph: GraphKey, n: string | null): void => {
+		const q: Record<string, string> = {};
+		query.forEach((v, k) => { if (k !== "graph" && k !== "node") q[k] = v; });
+		if (graph !== "system") q.graph = graph;
+		if (n) q.node = n;
+		goTo(hashRoute("/settings", q));
+	};
 	const graph: PromptGraph = graphs.find((g) => g.key === tab) ?? graphs[0]!;
 	const picked = graph.nodes.find((n) => n.id === node) ?? graph.nodes.find((n) => n.ids.length > 0) ?? null;
 	const byId = new Map<string, PromptRow>([...prompts.map((p) => [p.id, p] as const), ...(hubPrompts ?? []).map((h) => [`hub:${h.id}`, { ...h, source: "default", etag: "" } as PromptRow] as const)]);
@@ -60,13 +72,13 @@ function PromptGraphs({ name, prompts, writes, saves, save, reset }: { name: str
 	const chips = (
 		<div className="flex min-w-0 gap-1 overflow-x-auto" role="tablist" aria-label="Prompt graphs">
 			{PROMPT_TABS.map((t) => (
-				<button key={t.key} type="button" role="tab" aria-selected={t.key === graph.key} onClick={() => { setTab(t.key); setNode(null); }} className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm hover:bg-neutral-500/10 aria-selected:bg-neutral-500/15 aria-selected:font-medium">{t.title}</button>
+				<button key={t.key} type="button" role="tab" aria-selected={t.key === graph.key} onClick={() => go(t.key, null)} className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm hover:bg-neutral-500/10 aria-selected:bg-neutral-500/15 aria-selected:font-medium">{t.title}</button>
 			))}
 		</div>
 	);
 	return (
 		<>
-			<div className="h-96 px-4"><PromptGraphCanvas graph={graph} selected={picked?.id ?? null} onSelect={setNode} toolbar={chips} /></div>
+			<div className="h-96 px-4"><PromptGraphCanvas graph={graph} selected={picked?.id ?? null} onSelect={(id) => go(graph.key, id)} toolbar={chips} /></div>
 			{picked?.note ? <p className="px-4 pt-2 text-xs text-neutral-500">{picked.note}</p> : null}
 			{shown.map((p) => (
 				<SettingsRow key={p.id} label={p.label} hint={`${p.group}${p.source === "override" ? " · edited" : ""}`} pending={saves.pending(p.id)} error={saves.error(p.id)}>

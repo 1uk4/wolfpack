@@ -73,6 +73,14 @@ describe("settings prompts", () => {
 		assert.deepEqual(calls, [[{ path: { name: "alpha", id: "persona" }, body: { text: "Be very brief." } }, { ifMatch: "h1" }]]);
 	});
 
+	it("opens the graph named in ?graph= and writes the picked graph back to the address", async () => {
+		const m = await mountView(<PromptsSection />, { hash: "#/settings?graph=tools", api: fake(async () => ({})) });
+		const tab = (name: string) => [...m.host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name) as HTMLElement;
+		assert.equal(tab("Tools").getAttribute("aria-selected"), "true");
+		await click(tab("Compaction") as HTMLButtonElement);
+		assert.match(window.location.hash, /graph=compaction/);
+	});
+
 	it("shows plain words when the prompt changed under the editor", async () => {
 		const m = await mountView(<PromptsSection />, { hash: "#/settings", api: fake(async () => { throw new V1ClientError("conflict", "etag", undefined, undefined, 409); }) });
 		(m.host.querySelector("textarea") as HTMLTextAreaElement).value = "x";

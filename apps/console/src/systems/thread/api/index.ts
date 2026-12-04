@@ -6,6 +6,7 @@ import type { ThreadApi, ThreadSource, WatchState } from "./types";
 export type { ResyncSignal, ThreadApi, ThreadFocus, ThreadSource, WatchOptions, WatchState } from "./types";
 export { createSdkThreadApi, type SdkClient } from "./sdk";
 export { createApiThreadApi } from "./fallback";
+export { createSettingsWriter } from "./settings";
 
 /** The value of the hub pref `console.thread-source`: "api" selects the old /api routes, anything else (or unset) the SDK. */
 export function threadSourceFrom(value: unknown): ThreadSource {

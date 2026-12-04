@@ -6,7 +6,7 @@ import { appendTranscript, createDictationEngine, MAX_BUFFERED_FRAMES, METER_CEL
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
 function fakeEnv(mint: DictationEnv["mint"] = async () => ({ state: "ok", token: "t1" })) {
-	const log = { tracksStopped: 0, suspends: 0, resumes: 0, sockets: [] as FakeSocket[], minted: 0, appended: [] as string[], phases: [] as string[], keyMissing: 0, urls: [] as string[] };
+	const log = { tracksStopped: 0, suspends: 0, resumes: 0, sockets: [] as FakeSocket[], minted: 0, appended: [] as string[], phases: [] as string[], keyMissing: 0, urls: [] as string[], heard: [] as string[] };
 	class FakeSocket {
 		sent: unknown[] = [];
 		onopen: (() => void) | null = null;
@@ -40,6 +40,7 @@ function fakeEnv(mint: DictationEnv["mint"] = async () => ({ state: "ok", token:
 		onLevel: () => {},
 		onError: () => {},
 		onKeyMissing: () => { log.keyMissing++; },
+		onTranscript: (t) => log.heard.push(t),
 	});
 	return { engine, log, frame };
 }
@@ -86,6 +87,8 @@ describe("dictation engine", () => {
 		s.open();
 		s.final("hello");
 		s.final("world.");
+		// The finals so far are shown live (the phone's transcript area) while the field itself waits for the run's end.
+		assert.deepEqual(t.log.heard, ["hello", "hello world."]);
 		assert.deepEqual(t.log.appended, []);
 		t.engine.stop();
 		assert.equal(t.log.tracksStopped, 1);

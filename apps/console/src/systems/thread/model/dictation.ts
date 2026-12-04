@@ -79,6 +79,8 @@ export interface DictationHooks {
 	onLevel(level: number): void;
 	onError(message: string): void;
 	onKeyMissing(): void;
+	/** The finals heard so far in the run, joined: shown live (the phone's transcript); the field gets them once, at the end. */
+	onTranscript?(text: string): void;
 }
 
 export interface DictationEngine {
@@ -145,7 +147,10 @@ export function createDictationEngine(env: DictationEnv, hooks: DictationHooks):
 			try {
 				const m = JSON.parse(e.data) as { type?: string; is_final?: boolean; channel?: { alternatives?: { transcript?: string }[] } };
 				const text = m.channel?.alternatives?.[0]?.transcript?.trim();
-				if (m.type === "Results" && m.is_final && text) run.finals.push(text);
+				if (m.type === "Results" && m.is_final && text) {
+					run.finals.push(text);
+					hooks.onTranscript?.(run.finals.join(" "));
+				}
 			} catch { /* not a result frame */ }
 		};
 		socket.onclose = (e) => {

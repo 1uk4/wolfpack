@@ -55,26 +55,31 @@ export const markdownPlugins = {
 
 const prepare = (md: string) => linkifyWorkIds(transformMathDelimiters(escapeRawHtml(md)));
 
-const sameResponse = (prev: ComponentProps<typeof Streamdown>, next: ComponentProps<typeof Streamdown>) =>
-	prev.children === next.children && next.isAnimating === prev.isAnimating;
+const sameResponse = (prev: ComponentProps<typeof Streamdown>, next: ComponentProps<typeof Streamdown>) => {
+	const a = prev as Record<string, unknown>;
+	const b = next as Record<string, unknown>;
+	const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+	for (const k of keys) if (a[k] !== b[k]) return false;
+	return true;
+};
 
 function ResponseBody({ className, children, ...rest }: ComponentProps<typeof Streamdown>) {
 	const source = typeof children === "string" ? prepare(children) : children;
 	return (
 		<Streamdown
+			{...rest}
 			className={cn("wp-prose size-full min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}
 			components={markdownComponents}
 			plugins={markdownPlugins}
 			controls={{ code: false, table: false, mermaid: false }}
 			linkSafety={{ enabled: false }}
-			{...rest}
 		>
 			{source}
 		</Streamdown>
 	);
 }
 
-/** Markdown for a message: memoised on the text and the animating flag. */
+/** Markdown for a message: memoised on a shallow compare of every prop. */
 export const MessageResponse = memo(ResponseBody, sameResponse);
 
 // Markdown for text that sits INSIDE a <button> (card options), where HTML allows only phrasing content. Block renders

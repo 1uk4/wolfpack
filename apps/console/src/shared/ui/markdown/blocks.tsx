@@ -275,17 +275,25 @@ function MarkdownLink(props: ComponentProps<"a"> & ExtraProps) {
 			href={href}
 			data-streamdown="link"
 			className={cn("wrap-anywhere font-medium text-primary underline", className)}
-			{...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
 			{...rest}
+			{...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
 		>
 			{children}
 		</a>
 	);
 }
 
+/** Remote images never auto-load: a markdown image is a plain link labelled with its alt text. */
 function MarkdownImage(props: ComponentProps<"img"> & ExtraProps) {
-	const { node: _node, alt, className, ...rest } = props;
-	return <img alt={alt ?? ""} loading="lazy" className={cn("my-2 h-auto max-w-full rounded-md", className)} {...rest} />;
+	const { src, alt } = props;
+	const href = typeof src === "string" && /^https?:\/\//i.test(src) ? src : undefined;
+	const label = alt || href || "image";
+	if (!href) return <span data-testid="blocked-image">{label}</span>;
+	return (
+		<a href={href} target="_blank" rel="noopener noreferrer" className="wrap-anywhere font-medium text-primary underline">
+			{label}
+		</a>
+	);
 }
 
 export const markdownComponents = {

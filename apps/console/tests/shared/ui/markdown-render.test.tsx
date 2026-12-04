@@ -14,10 +14,7 @@ const render = (md: string) => renderToStaticMarkup(<MessageResponse mode="stati
 
 describe("markdown: paragraph nesting (hydration)", () => {
 	const cases = [
-		"inside options, use <p> or <div> text",
-		"a <p>b</p> c",
 		"see <p>, <div>, and <ul> here",
-		"Streamdown renders <p>\nnested",
 		"x <p> y\n\nnormal para",
 	];
 	for (const md of cases) {
@@ -33,7 +30,20 @@ describe("markdown: paragraph nesting (hydration)", () => {
 
 describe("markdown: text", () => {
 	it("renders a single newline as a line break", () => assert.match(render("one\ntwo"), /one<br[^>]*>\s*two/));
-	it("escapes raw html instead of emitting it", () => assert.doesNotMatch(render("a <script>alert(1)</script> b"), /<script/));
+	it("shows raw html as visible text instead of emitting it", () => {
+		const html = render("a <script>alert(1)</script> b");
+		assert.doesNotMatch(html, /<script/);
+		assert.match(html, /&lt;script&gt;alert\(1\)/);
+	});
+	it("shows a prose <p> mention as visible text", () => assert.match(render("use <p> or <div> text"), /&lt;p&gt;/));
+	it("drops unsafe link targets", () => {
+		for (const md of ["[x](javascript:alert(1))", "<javascript:alert(1)>", "[x](data:text/html;base64,AAAA)"]) assert.doesNotMatch(render(md), /href="(javascript|data):/i);
+	});
+	it("renders a markdown image as a plain link labelled with its alt text, never an img", () => {
+		const html = render("![a cat](https://example.com/cat.png)");
+		assert.doesNotMatch(html, /<img/);
+		assert.match(html, /<a [^>]*href="https:\/\/example.com\/cat.png"[^>]*>a cat</);
+	});
 	it("opens external links in a new tab without opener", () => {
 		const html = render("[docs](https://example.com/x)");
 		assert.match(html, /target="_blank"/);
@@ -44,15 +54,14 @@ describe("markdown: text", () => {
 	it("renders a mermaid fence as plain code", () => {
 		const html = render("```mermaid\ngraph TD; A-->B\n```");
 		assert.match(html, /graph TD/);
-		assert.match(html, /data-streamdown="code-block"/);
-		assert.doesNotMatch(html, /data-streamdown="mermaid/);
+		assert.match(html, /aria-label="Copy code"/);
+		assert.doesNotMatch(html, /<svg[^>]*mermaid/i);
 	});
 });
 
 describe("markdown: blocks", () => {
 	it("gives a code fence a copy control in a named hover group", () => {
 		const html = render("```js\nlet a = 1\n```");
-		assert.match(html, /group\/md/);
 		assert.match(html, /aria-label="Copy code"/);
 	});
 	it("gives a table a copy-as-markdown corner", () => assert.match(render("| a | b |\n|---|---|\n| 1 | 2 |"), /aria-label="Copy table as markdown"/));

@@ -24,6 +24,27 @@ export interface RouteDef {
 	title: string;
 	/** The page. Absent: the shell shows its empty placeholder page (Thread until F13). */
 	view?: ComponentType;
+	/** Icon of the pane header and tab. */
+	icon?: ComponentType<{ className?: string }>;
+	/** How the page sits in a pane. Absent: the shell decides. */
+	pane?: PaneSizing;
+	/** Where links clicked inside this page open: "other" (default) opens in the other pane, "self" navigates the same pane. */
+	linkTarget?: "other" | "self";
+	/** Header parts the page declares (placeholder; the pane header task fills in the behaviour). */
+	header?: PaneHeaderDecl;
+}
+
+export interface PaneSizing {
+	width: { px: number } | { ratio: number };
+	min?: number;
+	max?: number;
+}
+
+/** Component refs for the pane header; all optional. */
+export interface PaneHeaderDecl {
+	status?: ComponentType;
+	actions?: ComponentType;
+	secondRow?: ComponentType;
 }
 
 export interface NavEntry {

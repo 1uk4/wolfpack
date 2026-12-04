@@ -1,0 +1,73 @@
+/** Seam: src/shared/panes (layout reducer, URL codec, persistence precedence). */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { backInPane, closePane, focusPane, MAX_PANES, openInOther, setFull, setRatio, singlePane, swapPanes } from "../src/shared/panes/layout.ts";
+import { initialLayout, saveLayout } from "../src/shared/panes/store.ts";
+import { formatLayout, parseLayout } from "../src/shared/panes/url.ts";
+
+function mem(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
+	const m = new Map<string, string>();
+	return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
+}
+
+describe("pane URL", () => {
+	it("keeps a single pane as the plain legacy hash and decodes legacy hashes to one full pane", () => {
+		const l = parseLayout("#/work?id=x");
+		assert.deepEqual(l, singlePane("/work?id=x"));
+		assert.equal(formatLayout(l!), "#/work?id=x");
+		assert.equal(parseLayout("#/"), null);
+	});
+	it("round-trips two panes with awkward characters, ratio, full and focus", () => {
+		const l = { ...openInOther(singlePane("/work?id=a~b&c=d"), 0, "/kb?q=1&x=2"), ratio: 0.62, full: 1, focus: 0 };
+		const hash = formatLayout(l);
+		assert.equal(hash, "#/~p=%2Fwork%3Fid%3Da%7Eb%26c%3Dd~%2Fkb%3Fq%3D1%26x%3D2&r=0.62&f=1&o=0");
+		assert.deepEqual(parseLayout(hash), l);
+	});
+	it("drops panes beyond the cap, clamps a wild ratio; a broken multi hash is null", () => {
+		const l = parseLayout("#/~p=%2Fa~%2Fb~%2Fc&r=9&o=7");
+		assert.equal(l?.panes.length, MAX_PANES);
+		assert.equal(l?.ratio, 0.85);
+		assert.equal(l?.focus, 0);
+		assert.equal(parseLayout("#/~r=0.5"), null);
+	});
+});
+
+describe("pane reducer", () => {
+	it("opens a link in a second pane, then in the other pane with back history", () => {
+		const one = singlePane("/a");
+		const two = openInOther(one, 0, "/b");
+		assert.deepEqual(two.panes.map((p) => p.route), ["/a", "/b"]);
+		assert.equal(two.focus, 1);
+		assert.equal(two.full, 1);
+		const three = openInOther(two, 1, "/c");
+		assert.deepEqual(three.panes.map((p) => p.route), ["/c", "/b"]);
+		assert.equal(three.focus, 0);
+		assert.deepEqual(three.panes[0]?.history, ["/a"]);
+		assert.equal(backInPane(three, 0).panes[0]?.route, "/a");
+		assert.equal(backInPane(one, 0), one);
+	});
+	it("clamps ratio, closes with index repair, never closes the last pane, swaps with focus", () => {
+		const two = openInOther(singlePane("/a"), 0, "/b");
+		assert.equal(setRatio(two, 0.01).ratio, 0.15);
+		assert.equal(setRatio(two, 2).ratio, 0.85);
+		const closed = closePane(setFull(two, 1), 0);
+		assert.deepEqual(closed.panes.map((p) => p.route), ["/b"]);
+		assert.equal(closed.focus, 0);
+		assert.equal(closed.full, 0);
+		assert.equal(closePane(closed, 0), closed);
+		const sw = swapPanes(focusPane(two, 1), 0, 1);
+		assert.deepEqual(sw.panes.map((p) => p.route), ["/b", "/a"]);
+		assert.equal(sw.focus, 0);
+	});
+});
+
+describe("initial layout", () => {
+	it("prefers the hash, then the stored layout, then the default route alone", () => {
+		const store = mem();
+		assert.deepEqual(initialLayout("", store, "/thread"), singlePane("/thread"));
+		const saved = { ...openInOther(singlePane("/a"), 0, "/b"), ratio: 0.4, full: null, focus: 1 };
+		saveLayout(store, saved);
+		assert.deepEqual(initialLayout("#/", store, "/thread"), saved);
+		assert.deepEqual(initialLayout("#/work", store, "/thread"), singlePane("/work"));
+	});
+});

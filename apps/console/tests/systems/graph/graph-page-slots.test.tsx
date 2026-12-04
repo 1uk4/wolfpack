@@ -106,6 +106,21 @@ describe("graph page focus link", () => {
 	});
 });
 
+describe("graph page refetch", () => {
+	it("coming back to the window reads the map again, once for a burst of focus events", async () => {
+		let reads = 0;
+		const { hub } = await mountGraph([], async () => { reads++; return kb; });
+		assert.equal(reads, 1);
+		await act(async () => {
+			window.dispatchEvent(new window.Event("focus"));
+			window.dispatchEvent(new window.Event("focus"));
+			await new Promise((r) => setTimeout(r, 700));
+		});
+		assert.equal(reads, 2);
+		hub.close();
+	});
+});
+
 describe("graph page notices", () => {
 	it("a focus link to a node that is not in the map says so and the address goes back to /graph", async () => {
 		const loc = window as unknown as { location: { hash: string } };

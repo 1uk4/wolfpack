@@ -14,10 +14,17 @@ import { GraphFrame } from "./GraphFrame";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { GraphView } from "./GraphView";
 import { focusNode, focusParam } from "./focus-node";
+import { FOCUS_THREAD_EVENT, parseFocusThread, type FocusThreadRef } from "../model/live/focus-thread";
+import { parseHash } from "../../../shared/shell/hash-router";
 import { useRenderSettings } from "./use-render-settings";
 
 const FOCUS_RING_MS = 4000;
 const MISSING_NOTICE_MS = 4000;
+/** Window focus and a resync read the map again after this quiet gap. */
+const REFETCH_DEBOUNCE_MS = 500;
+/** A thread's node may not be on the map yet (or the canvas not sized): the camera move is tried this often for this long. */
+const THREAD_TRY_MS = 16;
+const THREAD_TRIES = 240;
 
 /** No wolf can read the knowledge base right now: the page says so in an empty state, not as a failure. */
 function isKbUnavailable(e: { code: string; status?: number }): boolean {
@@ -84,6 +91,50 @@ export function GraphPage() {
 		}, 250);
 		return () => { clearTimeout(t); clearTimeout(ring); };
 	}, [renderer, hasData, focus]);
+
+	// Coming back to the window reads the map again (debounced); the map is otherwise kept fresh by graph.changed.
+	const refreshRef = useRef(map.refresh);
+	refreshRef.current = map.refresh;
+	useEffect(() => {
+		let t: ReturnType<typeof setTimeout> | undefined;
+		const onFocus = () => { clearTimeout(t); t = setTimeout(() => { void refreshRef.current(); }, REFETCH_DEBOUNCE_MS); };
+		window.addEventListener("focus", onFocus);
+		return () => { clearTimeout(t); window.removeEventListener("focus", onFocus); };
+	}, []);
+
+	// A thread to fly to: `?focusThread=<wolf>/<thread>` (cleared once it has flown) or the chat bar's window event.
+	const [threadRef, setThreadRef] = useState<FocusThreadRef | null>(null);
+	const threadParam = useHashQuery().get("focusThread");
+	useEffect(() => {
+		const ref = parseFocusThread(threadParam);
+		if (ref) setThreadRef(ref);
+	}, [threadParam]);
+	useEffect(() => {
+		const on = (e: Event) => {
+			const d = (e as CustomEvent<FocusThreadRef | undefined>).detail;
+			if (d?.wolf && d.threadId) setThreadRef({ wolf: d.wolf, threadId: d.threadId });
+		};
+		window.addEventListener(FOCUS_THREAD_EVENT, on);
+		return () => window.removeEventListener(FOCUS_THREAD_EVENT, on);
+	}, []);
+	useEffect(() => {
+		if (!threadRef || !renderer) return;
+		let tries = 0;
+		let t: ReturnType<typeof setTimeout> | undefined;
+		const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const attempt = () => {
+			const id = attachment.current?.threadNode(threadRef, (n) => renderer.nodesOnMap([n]).has(n)) ?? null;
+			if (id && renderer.focusOn([id], 3, !reduced)) {
+				setThreadRef(null);
+				if (parseHash(`#?${window.location.hash.split("?")[1] ?? ""}`).query.get("focusThread") && typeof window.history?.replaceState === "function") window.history.replaceState(null, "", "#/graph");
+				return;
+			}
+			if (++tries >= THREAD_TRIES) { setThreadRef(null); return; }
+			t = setTimeout(attempt, THREAD_TRY_MS);
+		};
+		attempt();
+		return () => clearTimeout(t);
+	}, [threadRef, renderer]);
 
 	// A link to a node the map does not hold: say so for a few seconds, and drop the parameter from the address.
 	const [missing, setMissing] = useState(false);

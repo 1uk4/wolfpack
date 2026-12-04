@@ -12,7 +12,7 @@ import type {
   PairResponseSchema, SinglePatchWorkOpSchema, RecordAppendBodySchema, RecordAppendResponseSchema, BatchPatchResponseSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
   RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   AnyThreadSummarySchema, ThreadContextSchema, ThreadDetailSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
-  PackGraph, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
+  PackGraph, MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
   MemoryStatusSchema, MemoryTopicsSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
@@ -196,6 +196,8 @@ export const ops = {
     promote: op<{ path: { name: string }; body: I<typeof PromoteBodySchema> }, I<typeof PromoteResponseSchema>>("POST", "/v1/wolves/:name/memory/promote"),
     getTopic: op<{ path: { name: string; id: string }; query?: { scope?: "den" | "session" } }, I<typeof MemoryTopicSchema>>("GET", "/v1/wolves/:name/memory/topics/:id"),
     keepLocal: op<{ path: { name: string; id: string }; body: I<typeof KeepLocalBodySchema> }, I<typeof KeepLocalResponseSchema>>("PUT", "/v1/wolves/:name/memory/topics/:id/keep-local"),
+    tree: op<{ path: { name: string } }, I<typeof MemoryTreeSchema>>("GET", "/v1/wolves/:name/memory/tree"),
+    nodeObservations: op<{ path: { name: string; workId: string }; query?: { limit?: number } }, I<typeof MemoryNodeObservationsSchema>>("GET", "/v1/wolves/:name/memory/tree/:workId"),
   },
   usage: {
     list: op<{ query?: PQ & UsageFilterQuery } | void, Page<UsageRow>>("GET", "/v1/usage"),

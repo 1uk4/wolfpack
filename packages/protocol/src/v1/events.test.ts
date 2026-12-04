@@ -20,6 +20,7 @@ const DATA: Record<string, unknown> = {
   "thread.closed": { threadId: "t" },
   "thread.card-raised": { threadId: "t", cardId: "c" },
   "thread.card-answered": { threadId: "t", cardId: "c" },
+  "thread.child-updated": { threadId: "t", childId: "c", change: "spawned" },
   "presence.changed": { subject: "console-1", kind: "device", online: true, focus: { workspace: "wolfpack", itemId: "a" } },
   "pack.revision": { revision: 4, previous: 3 },
   "machine.online": { machineId: "m" },

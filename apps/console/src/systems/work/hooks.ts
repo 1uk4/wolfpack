@@ -4,7 +4,7 @@
 import type { V1ClientError } from "@wolfpack/client";
 import { useRuntime } from "../../shared/app/app";
 import { refusalText } from "../../shared/app/refusal";
-import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/data/hooks";
+import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { ApprovalRow, GraduationView } from "../../shared/sdk";
 import { mutations, queries, type UpdateVars, type WorkDetail, type WorkList, type WorkspaceOption } from "./service";
 

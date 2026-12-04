@@ -3,7 +3,7 @@ import { mountView, tick, unmountView } from "../helpers/mount-view.tsx";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
-const { memoryKeyValue } = await import("../../src/shared/data/persist.ts");
+const { memoryKeyValue } = await import("../../src/shared/query/persist.ts");
 
 afterEach(unmountView);
 

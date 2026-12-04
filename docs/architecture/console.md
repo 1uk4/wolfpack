@@ -58,9 +58,9 @@ Decision 0061. `output: "export"` rejects `app/api` and `proxy.ts`, which the ol
 
 ### Data layer (decision 0105)
 
-`src/shared/data/`: one `QueryClient` per runtime (30 s stale time, two retries except on a 4xx besides 408 and 429, networkMode always), `<DataProvider>` (inside `EventHubProvider`), the uniform hook shapes (`useServiceQuery` returns `{ data, error, isLoading, isFetching, refresh }`, `useServiceMutation` returns `{ run, busy, error }`), the event bridge and the IndexedDB device cache (`meta.persist` opt-in, only workspaces and live list summaries; buster = cache schema + protocol version + hub + pairing; cleared on unpair; 30 days; read-only offline).
+`src/shared/query/`: one `QueryClient` per runtime (30 s stale time, two retries except on a 4xx besides 408 and 429, networkMode always), `<DataProvider>` (inside `EventHubProvider`), the uniform hook shapes (`useServiceQuery` returns `{ data, error, isLoading, isFetching, refresh }`, `useServiceMutation` returns `{ run, busy, error }`), the event bridge and the IndexedDB device cache (`meta.persist` opt-in, only workspaces and live list summaries; buster = cache schema + protocol version + hub + pairing; cleared on unpair; 30 days; read-only offline).
 
-A migrated system has `service.ts` (`keys`, `queries`, `mutations`, `events`; parameters only, so one system can be mounted twice) and `hooks.ts`; its views call hooks and nothing else. Work is the reference (`systems/work/service.ts`, `hooks.ts`); the other systems still use `useLoad` / `useAction` and are named in `NOT_YET_MIGRATED` in `tests/shared/data-layer-guard.test.ts` until B2 moves them. The thread transcript stays on its live stream and out of the cache.
+A migrated system has `service.ts` (`keys`, `queries`, `mutations`, `events`; parameters only, so one system can be mounted twice) and `hooks.ts`; its views call hooks and nothing else. Work is the reference (`systems/work/service.ts`, `hooks.ts`); the other systems still use `useLoad` / `useAction` and are named in `NOT_YET_MIGRATED` in `tests/shared/query-layer-guard.test.ts` until B2 moves them. The thread transcript stays on its live stream and out of the cache.
 
 ### Hash router and old paths
 

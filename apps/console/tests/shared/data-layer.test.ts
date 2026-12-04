@@ -4,9 +4,9 @@ import { describe, it, mock } from "node:test";
 import { V1ClientError } from "@wolfpack/client";
 import { QueryClient, onlineManager } from "@tanstack/react-query";
 
-const { retryUnlessRefused, createQueryClient } = await import("../../src/shared/data/query-client.ts");
-const { startPersist, memoryKeyValue, idbKeyValue, shouldPersist, PERSIST_MAX_AGE_MS } = await import("../../src/shared/data/persist.ts");
-const { startEventBridge } = await import("../../src/shared/data/event-bridge.ts");
+const { retryUnlessRefused, createQueryClient } = await import("../../src/shared/query/query-client.ts");
+const { startPersist, memoryKeyValue, idbKeyValue, shouldPersist, PERSIST_MAX_AGE_MS } = await import("../../src/shared/query/persist.ts");
+const { startEventBridge } = await import("../../src/shared/query/event-bridge.ts");
 const work = await import("../../src/systems/work/service.ts");
 
 const err = (status: number) => new V1ClientError("server_error", "x", undefined, undefined, status);

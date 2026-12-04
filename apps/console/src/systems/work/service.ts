@@ -2,8 +2,8 @@
 // the runtime or a module variable: the api and every id come in as parameters, so two panes can show two items at once.
 // Views never import this; they use hooks.ts.
 import type { QueryKey } from "@tanstack/react-query";
-import type { MutationDef, QueryDef } from "../../shared/data/hooks";
-import type { ServiceEvents } from "../../shared/data/event-bridge";
+import type { MutationDef, QueryDef } from "../../shared/query/hooks";
+import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { Api, ApprovalRow, GraduationView, WorkItemView, WorkRecordView, WorkRow } from "../../shared/sdk";
 import { itemFields } from "./model";
 

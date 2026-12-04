@@ -4,7 +4,7 @@ import { LoadView } from "../../../shared/app/load-view";
 import { goTo } from "../../../shared/shell/route-seam";
 import { hashRoute } from "../../../shared/manifest";
 import { Chip, Filters, StateBlock } from "../../../shared/ui/page";
-import { loadOf, type Load } from "../../../shared/data/hooks";
+import { loadOf, type Load } from "../../../shared/query/hooks";
 import { useApprovals, useWorkList, useWorkspaces, type WorkList } from "../api";
 import { NO_FILTERS, activeFilters, assigneesOf, buildTree, isDeliverableKind, isRetired, stageLabel, stageTone, KINDS, STAGES, type TreeRow, type WorkFilters, type WorkRow } from "../model";
 

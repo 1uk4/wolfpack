@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { LoadView } from "../../../shared/app/load-view";
-import { loadOf, useNoticed } from "../../../shared/data/hooks";
+import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { useWorkFacts } from "../../../shared/app/work-facts";
 import { Button, Chip, List, Row } from "../../../shared/ui/page";
 import { WorkIdChip } from "../../../shared/ui/work-id-chip";

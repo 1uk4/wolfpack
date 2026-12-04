@@ -13,7 +13,7 @@ import { SERVICE_EVENTS } from "./services";
 export interface DataProviderProps {
 	hub: EventHub;
 	hubOrigin: string;
-	/** The pairing id (shared/data/identity.ts); part of the cache buster. */
+	/** The pairing id (shared/query/identity.ts); part of the cache buster. */
 	identity: string;
 	/** False while no valid pairing exists: nothing is kept, and what is held is dropped. */
 	paired: boolean;

@@ -21,7 +21,7 @@ const ALL = files(SRC).map((p) => ({ path: relative(SRC, p), text: readFileSync(
 const SYSTEMS = readdirSync(join(SRC, "systems")).filter((n) => statSync(join(SRC, "systems", n)).isDirectory());
 
 const systemOf = (path: string): string | null => /^systems\/([^/]+)\//.exec(path)?.[1] ?? null;
-const inDataLayer = (path: string): boolean => path.startsWith("shared/data/") || /^systems\/[^/]+\/(service|hooks)\.tsx?$/.test(path);
+const inDataLayer = (path: string): boolean => path.startsWith("shared/query/") || /^systems\/[^/]+\/(service|hooks)\.tsx?$/.test(path);
 /** A system's data seam: service.ts and hooks.ts. Everything else in a system (views, model, the api/ barrel, links, the manifest) must not fetch. */
 const isSeam = (path: string): boolean => /^systems\/[^/]+\/(service|hooks)\.tsx?$/.test(path);
 /** Comments name calls too (\`api.kb.x()\` in a doc line); only code counts. */
@@ -33,7 +33,7 @@ const DATA_ACCESS = /\bclient\.api\b|\buseRuntime\(\)\.client|\bapi\.[a-z]+\.[A-
 const breaksRule = (f: { path: string; text: string }): boolean => systemOf(f.path) !== null && !isSeam(f.path) && DATA_ACCESS.test(code(f.text));
 
 describe("data layer guards", () => {
-	it("React Query is imported only by shared/data and a system's service.ts and hooks.ts", () => {
+	it("React Query is imported only by shared/query and a system's service.ts and hooks.ts", () => {
 		const bad = ALL.filter((f) => !inDataLayer(f.path) && /@tanstack\/(react-query|query-persist-client-core)/.test(f.text)).map((f) => f.path);
 		assert.deepEqual(bad, []);
 	});

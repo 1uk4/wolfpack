@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { LoadView } from "../../../shared/app/load-view";
-import { loadOf, useNoticed } from "../../../shared/data/hooks";
+import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { Button, Chip, StateBlock } from "../../../shared/ui/page";
 import type { GraduationView } from "../../../shared/sdk";
 import { explainWorkError, useConfirmGraduation, useGraduation, usePreviewGraduation } from "../api";

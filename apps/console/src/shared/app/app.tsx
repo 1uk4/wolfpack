@@ -1,8 +1,8 @@
 "use client";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { EventHubProvider } from "../events";
-import { DataProvider } from "../data/provider";
-import { dataScope } from "../data/identity";
+import { DataProvider } from "../query/provider";
+import { dataScope } from "../query/identity";
 import type { SystemId, SystemManifest } from "../manifest";
 import { PREF_KEYS } from "../prefs/keys";
 import { SystemsProvider } from "../shell/systems-context";

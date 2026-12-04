@@ -15,4 +15,4 @@ auth.json
 real-data-extraction/
 SCOPE.md
 # the data layer source (decision 0105) is not local data
-!/src/shared/data/
+!/src/shared/query/

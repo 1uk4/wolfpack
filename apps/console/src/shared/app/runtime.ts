@@ -2,7 +2,7 @@
 // following the hidden-systems pref, and the device snapshots. Views get it through useRuntime (app.tsx).
 import { createBrowserClient, type BrowserClient } from "@wolfpack/client/browser";
 import { consoleClientId } from "./client-id";
-import { renewPairingId } from "../data/identity";
+import { renewPairingId } from "../query/identity";
 import { createEventHub, enabledTopics, SHELL_TOPICS, type EventHub } from "../events";
 import type { SystemId, SystemManifest } from "../manifest";
 import { detectMode, type DetectedMode } from "../modes";

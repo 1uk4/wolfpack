@@ -14,9 +14,9 @@ const { RuntimeProvider } = await import("../../src/shared/app/app.tsx");
 const { createConnectionStore } = await import("../../src/shared/app/connection.ts");
 const { createSnapshotStore, memoryBackend } = await import("../../src/shared/app/snapshots.ts");
 const { EventHubProvider } = await import("../../src/shared/events/index.ts");
-const { createQueryClient } = await import("../../src/shared/data/query-client.ts");
-const { DataProvider } = await import("../../src/shared/data/provider.tsx");
-const { memoryKeyValue } = await import("../../src/shared/data/persist.ts");
+const { createQueryClient } = await import("../../src/shared/query/query-client.ts");
+const { DataProvider } = await import("../../src/shared/query/provider.tsx");
+const { memoryKeyValue } = await import("../../src/shared/query/persist.ts");
 
 export { createConnectionStore, createSnapshotStore, memoryBackend };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

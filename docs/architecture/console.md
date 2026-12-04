@@ -119,6 +119,8 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 - [0061](decisions/0061-static-console-second-build-target.md): the static console is a second Next project; eleven manifests, five required; the cross-system lint rule.
 - [0062](decisions/0062-direct-path-signed-token.md): the hub-signed token replaces the 24-hour bearer window on the direct path.
 - [0064](decisions/0064-hub-static-console-hosting.md): the hub serves the export at `/`.
+- [0070](decisions/0070-what-the-new-console-takes-from-the-old-one.md): the old console's file split and the provenance rule for what the new console takes from it.
+- [0071](decisions/0071-updates-through-the-hub-no-console-server-route.md): updates reach the console through the hub, not a console-server route.
 - 0060 and 0063 are unused. No other F16 deviation from 13-console.md needed a record.
 
 ## Deferred

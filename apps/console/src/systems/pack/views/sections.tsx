@@ -102,6 +102,29 @@ function WolfList({ wolves, etag }: { wolves: WolfRowView[]; etag: string }): Re
 	);
 }
 
+/** Domains: the client reads the hub's domains but has no add, edit or delete, so the controls are held back (gap: domain write ops). */
+export function DomainsSection(): ReactNode {
+	return (
+		<div className="flex flex-col gap-2 px-4 pt-3 text-sm">
+			<p>Adding, editing and deleting domains is not available yet: the hub client has no domain write operation.</p>
+			<div>
+				<Button disabled>Add domain</Button>
+			</div>
+			<p className="text-xs text-muted-foreground">Which wolves read a domain is set in each wolf's settings. Deleting a domain keeps its knowledge files.</p>
+		</div>
+	);
+}
+
+/** This device: appearance and keyboard live on the Settings page; the Mac app groups need the desktop bridge. */
+export function ThisDeviceSection(): ReactNode {
+	return (
+		<div className="flex flex-col gap-2 px-4 pt-3 text-sm">
+			<p>Appearance and keyboard are stored on this device and live in Settings.</p>
+			<a href="#/settings" className="inline-flex min-h-11 w-fit items-center rounded-md border border-border px-3 hover:bg-foreground/10">Open Settings</a>
+		</div>
+	);
+}
+
 export function DevicesSection(): ReactNode {
 	const writes = useWritesEnabled();
 	const q = useDevices();

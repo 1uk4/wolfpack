@@ -6,6 +6,7 @@ import type { NavEntry, SystemManifest } from "../manifest";
 import { PaneHost } from "../panes/pane-host";
 import { PaneProvider } from "../panes/pane-context";
 import { nextMoreOpen, type MoreEvent } from "./more-sheet";
+import { Sidebar } from "./sidebar";
 import { applyOldLocation, useRoute } from "./route-seam";
 
 interface NavItem extends NavEntry {
@@ -82,19 +83,7 @@ function ShellFrame({ systems, banner, pair, bell }: { systems: readonly SystemM
 	const current = (i: NavItem) => (i.path === path ? "page" : undefined);
 	return (
 		<div className="flex min-h-full flex-col md:flex-row">
-			<nav
-				aria-label="Sections"
-				style={{ paddingTop: "max(0.5rem, var(--safe-top))", paddingBottom: "max(0.5rem, var(--safe-bottom))", paddingLeft: "max(0.5rem, var(--safe-left))", paddingRight: "0.5rem" }}
-				className="hidden w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-neutral-500/20 md:sticky md:top-0 md:flex md:h-viewport md:self-start"
-			>
-				{showBell && desktop ? bell("side") : null}
-				{items.map((i) => (
-					<a key={i.href} href={i.href} aria-current={current(i)} className={link}>
-						<i.icon className="size-4" />
-						{i.label}
-					</a>
-				))}
-			</nav>
+			{desktop && resolved.kind !== "pair" ? <Sidebar systems={systems} bell={showBell ? bell("side") : undefined} /> : null}
 			<main className="relative flex min-w-0 flex-1 flex-col md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
 				{banner}
 				<PaneHost systems={systems} pair={pair} />

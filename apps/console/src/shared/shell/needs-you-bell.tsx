@@ -11,14 +11,14 @@ import { createPortal } from "react-dom";
 import type { NeedsYouItem } from "@wolfpack/protocol";
 import { useRuntime, useWritesEnabled } from "../app/app";
 import { useAction } from "../app/use-action";
-import { useLoad } from "../app/use-load";
 import { WorkIdChip } from "../ui/work-id-chip";
+import { linkFromFocused } from "../panes/pane-context";
+import { NEEDS_YOU_TOPIC, useFrameNeedsYou } from "./frame-data";
 import { useSystems } from "./systems-context";
 import { Button, StateBlock } from "../ui/page";
 import { ageText, badgeText, itemHref, notifyFresh } from "./needs-you-model";
 
-/** The topic the hub maps to needs-you.changed (shared/events/hub.ts). */
-export const NEEDS_YOU_TOPIC = "needs-you";
+export { NEEDS_YOU_TOPIC };
 /** How often the ages on an open panel are refreshed. */
 export const AGE_TICK_MS = 30_000;
 
@@ -121,19 +121,18 @@ function useOsNotifications(items: readonly NeedsYouItem[] | null, stale: readon
 		if (typeof Notification === "undefined" || Notification.permission !== "granted" || document.visibilityState !== "hidden") return;
 		for (const c of fresh) {
 			const n = new Notification("Needs you", { body: c.wolf ?? "", tag: c.key });
-			n.onclick = () => { window.focus(); const t = c.hostThreadId ?? c.threadId; if (t) window.location.hash = `#/threads?id=${encodeURIComponent(t)}`; };
+			n.onclick = () => { window.focus(); const t = c.hostThreadId ?? c.threadId; if (t) { const route = `/threads?id=${encodeURIComponent(t)}`; if (!linkFromFocused(route)) window.location.hash = `#${route}`; } };
 		}
 	}, [items, stale]);
 }
 
 /** `bar`: a phone bottom-bar item (icon over a label). `side`: a sidebar row. */
 export function NeedsYouBell({ variant = "bar" }: { variant?: "bar" | "side" }): ReactNode {
-	const rt = useRuntime();
 	const { systems, hidden } = useSystems();
 	const canAct = useWritesEnabled();
 	const [open, setOpen] = useState(false);
 	const bellRef = useRef<HTMLButtonElement>(null);
-	const { load, reload } = useLoad("needs-you", () => rt.client.api.needsYou.list({}), { topic: NEEDS_YOU_TOPIC });
+	const { load, reload } = useFrameNeedsYou();
 	const data = load.status === "ready" ? load.data : null;
 	useOsNotifications(data && load.status === "ready" && load.asOf === null ? data.items : null, data?.stale ?? []);
 	const [perm, setPerm] = useState<NotificationPermission | "none">(() => (typeof Notification === "undefined" ? "none" : Notification.permission));

@@ -7,6 +7,8 @@ import { parseHash } from "../../../shared/shell/hash-router";
 import { createApiThreadApi, createSdkThreadApi, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "../api";
 import { ThreadList } from "./ThreadList";
 import { createSettingsWriter } from "../api/settings";
+import { createBrowserEnv } from "../model/dictation";
+import { createWarmMinter } from "../model/warm-minter";
 import { ThreadPage, type ComposerDeps } from "./ThreadPage";
 
 function subscribe(onChange: () => void): () => void {
@@ -47,6 +49,11 @@ export function ThreadsPage(): ReactNode {
 				write: (v) => rt.client.prefs.write(PREF_KEYS.composerDrafts, v),
 			},
 			updateSettings: (id, patch) => write(id, patch),
+			dictationEnv: createBrowserEnv((() => {
+				const mintToken = async () => (await rt.client.api.stt.token()).token;
+				const warm = createWarmMinter(mintToken);
+				return { mint: warm.mint, mintFresh: () => createWarmMinter(mintToken).mint(), refresh: warm.refresh };
+			})()),
 		};
 	}, [rt]);
 	if (!api) return <p className="p-4 text-sm text-neutral-500">Loading.</p>;

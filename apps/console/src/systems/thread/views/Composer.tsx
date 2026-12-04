@@ -10,7 +10,11 @@ import { mergeRestore, keyAction } from "../model/composer-rules";
 import { createAttachments, PICKER_ACCEPT } from "../model/attachments";
 import type { Drafts } from "../model/drafts";
 import type { SessionStatus, ThreadSession } from "../model/session";
+import { appendTranscript, type DictationEnv } from "../model/dictation";
 import { AttachmentChips } from "./AttachmentChips";
+import { DictationBar } from "./DictationBar";
+import { MicButton } from "./MicButton";
+import { useDictation } from "./useDictation";
 
 export { enterAction } from "../model/composer-rules";
 
@@ -28,11 +32,13 @@ export interface ComposerProps {
 	restoreRef: MutableRefObject<((text: string, attachments?: readonly Attachment[]) => void) | null>;
 	/** Per-thread controls (model tier, Auto-ship) beside the send button. */
 	controls?: ReactNode;
+	/** The browser's mic, audio and socket. Absent: no mic button. */
+	dictationEnv?: DictationEnv;
 }
 
 const isTouch = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
-export function Composer({ session, upload, filesRef, status, draftKey, drafts, restoreRef, controls }: ComposerProps): ReactNode {
+export function Composer({ session, upload, filesRef, status, draftKey, drafts, restoreRef, controls, dictationEnv }: ComposerProps): ReactNode {
 	const [value, setValue] = useState("");
 	const valueRef = useRef("");
 	const fieldRef = useRef<HTMLTextAreaElement | null>(null);
@@ -93,7 +99,13 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 		if (!isTouch()) fieldRef.current?.focus();
 	}, [draftKey]);
 
+	// The finished transcript joins what is in the field (also after an unmount, into the draft).
+	const dictation = useDictation(dictationEnv, (words) => put(appendTranscript(valueRef.current, words)));
+	const dictating = dictation.phase !== "idle";
+
 	const act = async (action: "send" | "stop" | "none"): Promise<void> => {
+		// Send while dictating only finishes the run: the transcript lands in the field and the next press sends.
+		if (dictating && action !== "none") return dictation.finish();
 		if (action === "stop") return void (await session.abort());
 		if (action !== "send" || sending.current) return;
 		const out = valueRef.current.trim();
@@ -111,15 +123,17 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 			setSendingUi(false);
 		}
 	};
-	const submitAction = (): "send" | "stop" | "none" => (canSend ? "send" : busy ? "stop" : "none");
+	const submitAction = (): "send" | "stop" | "none" => (canSend || dictating ? "send" : busy ? "stop" : "none");
 
 	return (
 		<form
 			data-testid="composer"
-			className="flex flex-col gap-1.5 border-t bg-background p-2"
+			data-dictating={dictating || undefined}
+			className={cn("flex flex-col gap-1.5 border-t bg-background p-2", dictating && "ring-2 ring-inset ring-(--thread-accent)")}
 			onSubmit={(e) => e.preventDefault()}
 		>
 			<AttachmentChips items={items} onRemove={chips.remove} />
+			<DictationBar phase={dictation.phase} level={dictation.level} error={dictation.error} onStop={dictation.finish} />
 			<textarea
 				ref={fieldRef}
 				data-testid="composer-field"
@@ -141,6 +155,8 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 					chips.add(files);
 				}}
 				onKeyDown={(e) => {
+					if (dictationEnv && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") { e.preventDefault(); dictation.toggle(); return; }
+					if (e.key === "Escape" && dictating) { e.preventDefault(); dictation.cancel(); return; }
 					const a = keyAction({ key: e.key, shift: e.shiftKey, mod: e.metaKey || e.ctrlKey, busy, canSend, touch: isTouch(), composing: e.nativeEvent.isComposing === true });
 					if (a === "newline") return;
 					e.preventDefault();
@@ -169,7 +185,7 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 						</button>
 					</>
 				)}
-				{/* TODO R7: mic button. */}
+				{dictationEnv && <MicButton phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} />}
 				<span className="flex-1" />
 				{busy && canSend && <span className="text-xs text-muted-foreground">Steer</span>}
 				<button
@@ -179,13 +195,13 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 					data-mode={busy && !canSend ? "stop" : busy ? "steer" : "send"}
 					aria-label={busy && !canSend ? "Stop" : busy ? "Steer" : "Send"}
 					aria-busy={sendingUi || undefined}
-					disabled={sendingUi || held || (!busy && !canSend)}
+					disabled={sendingUi || (!dictating && (held || (!busy && !canSend)))}
 					className={cn(
 						"flex size-11 shrink-0 items-center justify-center rounded-md transition-colors md:size-10",
 						busy && !canSend ? "bg-secondary text-foreground hover:bg-accent" : "bg-(color:--thread-accent) text-(color:--thread-accent-foreground) hover:opacity-90 disabled:opacity-40",
 					)}
 				>
-					{sendingUi ? <Loader2Icon className="size-5 animate-spin" /> : busy && !canSend ? <SquareIcon className="size-4" /> : <ArrowUpIcon className="size-5" />}
+					{sendingUi || dictation.phase === "stopping" ? <Loader2Icon className="size-5 animate-spin" /> : busy && !canSend ? <SquareIcon className="size-4" /> : <ArrowUpIcon className="size-5" />}
 				</button>
 			</div>
 		</form>

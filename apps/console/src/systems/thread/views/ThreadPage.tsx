@@ -12,6 +12,7 @@ import { ErrorState } from "../../../shared/ui/states";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { CardBanner } from "./CardBanner";
 import { CardView } from "./CardRegistry";
+import type { DictationEnv } from "../model/dictation";
 import { Composer } from "./Composer";
 import { ComposerControls } from "./ComposerControls";
 import { ThreadHeader } from "./ThreadHeader";
@@ -90,6 +91,8 @@ function useTopOffset(): [(el: HTMLElement | null) => void, number] {
 export interface ComposerDeps {
 	draftPort: DraftPort;
 	updateSettings: (id: string, patch: Partial<SettingsValues>) => Promise<unknown>;
+	/** The mic, audio and socket for dictation. Absent: no mic. */
+	dictationEnv?: DictationEnv;
 }
 
 /** The cards waiting above the composer. Wide: the stack is open; phone (or collapsed): the "N cards waiting" banner. */
@@ -204,7 +207,7 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<div className="mx-auto w-full max-w-3xl">
 					{loaded && drafts && settings && (
-						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} />
+						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
 					)}
 				</div>
 			</div>

@@ -16,12 +16,12 @@ export function DayChart({ stats }: { stats: UsageStats }) {
 	const sel = shown !== null ? lines[shown] : undefined;
 	const labelled = new Set(labelIndexes(lines.length, MAX_LABELS));
 	return (
-		<figure className="text-blue-600 dark:text-blue-400">
-			<p className="min-h-5 text-xs text-neutral-700 dark:text-neutral-300" aria-live="polite">
+		<figure className="text-primary">
+			<p className="min-h-5 text-xs text-foreground" aria-live="polite">
 				{sel ? `${shortDate(sel.key)}: ${formatUsd(sel.costUsd)}, ${sel.calls} ${sel.calls === 1 ? "call" : "calls"}` : "Tap a bar for its day."}
 			</p>
-			<p className="text-xs text-neutral-500">Top of chart: {formatUsd(max)} per day</p>
-			<div role="group" aria-label="Cost per day" className="flex h-32 items-end gap-px border-b border-neutral-500/30" onMouseLeave={() => setHover(null)}>
+			<p className="text-xs text-muted-foreground">Top of chart: {formatUsd(max)} per day</p>
+			<div role="group" aria-label="Cost per day" className="flex h-32 items-end gap-px border-b border-border" onMouseLeave={() => setHover(null)}>
 				{lines.map((l, i) => (
 					<button
 						key={l.key}
@@ -36,7 +36,7 @@ export function DayChart({ stats }: { stats: UsageStats }) {
 					</button>
 				))}
 			</div>
-			<div className="flex gap-px text-[10px] text-neutral-500" aria-hidden="true">
+			<div className="flex gap-px text-[10px] text-muted-foreground" aria-hidden="true">
 				{lines.map((l, i) => (
 					<span key={l.key} className="relative h-4 min-w-0 flex-1">
 						{labelled.has(i) && <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{shortDate(l.key)}</span>}

@@ -39,6 +39,7 @@ import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
 import { Transcript, type ToolRenderItem } from "./Transcript";
+import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
 import { Aside, DockStack, HeaderExtras, Overlay, Strips, type ThreadPageCtx } from "./extension-points";
 
 const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
@@ -234,6 +235,14 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		await refreshContext();
 	}, "Could not start the compaction.");
 
+	// TH-01.10: tell the bar's switcher a paged ask waits here before the list row says needs-you; withdrawn when it clears or the page closes.
+	const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true);
+	const pendingWolf = snapshot.thread?.wolf;
+	useEffect(() => {
+		if (!pendingWolf || !pagedPending) return;
+		setPagePendingAsk(pendingWolf, id, true);
+		return () => setPagePendingAsk(pendingWolf, id, false);
+	}, [pendingWolf, id, pagedPending]);
 	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null };
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findV1Route } from "@wolfpack/protocol";
-import type { ConsolePresenceBody, ContributionBody, ContributionRef, Focus, Health, KbCommitRef, KbMatchBody, KbMatchResult, NameRef, MachineUpdateBody, PackDoc, PackEntry, PackPatchBody, PackPutBody, UpdatesView, UsageRecordBody, UsageRow, UsageStats } from "./wire.js";
+import type { ConsolePresenceBody, ContributionBody, ContributionRef, Focus, Health, KbCommitRef, KbMatchBody, KbMatchResult, NameRef, MachineUpdateBody, PackDoc, PackEntry, PackPatchBody, PackPutBody, UsageRecordBody, UsageRow, UsageStats } from "./wire.js";
 
 /** Placeholder wire types (wire.ts) must keep matching the route schemas they stand for: a sample typed as the placeholder must pass the route's strict schema. */
 function accepts<T>(key: string, side: "body" | "response", sample: T): void {
@@ -33,7 +33,6 @@ describe("placeholder wire types stay in step with the route schemas", () => {
     accepts<{ items: UsageRow[]; next: null }>("GET /v1/usage", "response", { items: [{ day: "2026-12-01", machine: "alpha", wolf: "ranger", step: "chat", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }], next: null });
     accepts<UsageStats>("GET /v1/usage/stats", "response", { by: "wolf", groups: [{ key: "ranger", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }], total: { calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 } });
     accepts<UsageRecordBody>("POST /v1/usage", "body", { machine: "alpha", day: "2026-12-01", rows: [{ wolf: "ranger", step: "chat", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }] });
-    accepts<UpdatesView>("GET /v1/updates", "response", { channel: "stable", components: [{ name: "hubd", current: "1", available: null }] });
     accepts<{ name: string; mime: string; dataBase64: string }>("POST /v1/attachments", "body", { name: "a", mime: "image/png", dataBase64: "AA" });
     accepts<{ workspace: string; itemId: string }>("PUT /v1/threads/:id/focus", "body", { workspace: "w", itemId: "i" });
   });

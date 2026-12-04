@@ -47,6 +47,18 @@ export interface TopicDependency {
 	topic: string;
 }
 
+/**
+ * A section a system adds to the Settings page. The Settings page lists the sections of every enabled system, in `order`
+ * (default 100, ties keep system order), and hosts one at `#/settings?section=<systemId>.<id>`.
+ */
+export interface SettingsSection {
+	/** Unique inside the system. The address uses `<systemId>.<id>`. */
+	id: string;
+	title: string;
+	order?: number;
+	view: ComponentType;
+}
+
 export type RouteHelpers = Record<string, (...args: string[]) => string>;
 
 /** What a ring on the map can name (the graph overlay resolves the target against the live graph). */
@@ -101,6 +113,8 @@ export interface SystemManifest<L extends RouteHelpers = RouteHelpers> {
 	consumes: readonly TopicDependency[];
 	/** Views this system contributes to other systems slots (shown while this system is on). */
 	slots: SlotViews;
+	/** Sections this system adds to the Settings page. Hidden with the system. */
+	settings?: readonly SettingsSection[];
 }
 
 export function defineSystem<L extends RouteHelpers>(

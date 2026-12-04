@@ -1,7 +1,9 @@
 "use client";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { EventHubProvider } from "../events";
-import type { SystemManifest } from "../manifest";
+import type { SystemId, SystemManifest } from "../manifest";
+import { PREF_KEYS } from "../prefs/keys";
+import { SystemsProvider } from "../shell/systems-context";
 import { EmptyPage } from "../ui/empty-page";
 import { SystemsContext } from "../slots";
 import { Shell } from "../shell/shell";
@@ -9,12 +11,19 @@ import { useHashPath } from "../shell/route-seam";
 import { readRuntimeConfig } from "./config";
 import { BootBoundary, BootError } from "./boot-error";
 import { ConnectionBanner } from "./connection-banner";
+import { UpdateBanner } from "./update-banner";
+import { AppWorkChips } from "./work-chips";
 import { PairView } from "./pair-view";
 import { routeGate } from "./pair-flow";
 import { registerServiceWorker } from "./register-sw";
 import { createRuntime, type Runtime } from "./runtime";
 
 export const RuntimeContext = createContext<Runtime | null>(null);
+
+/** Gives views a runtime. The app uses it; a test mounts a view with a fake runtime through it. */
+export function RuntimeProvider({ runtime, children }: { runtime: Runtime; children: ReactNode }): ReactNode {
+	return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
+}
 
 /** The app runtime for views: client, hub, connection, snapshots and drafts. */
 export function useRuntime(): Runtime {
@@ -39,14 +48,26 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 		if (to !== null) window.location.hash = `#${to}`;
 	}, [auth.paired, auth.offlineRepair, path]);
 	useEffect(() => { void runtime.refresh(); }, [runtime, auth.paired]);
+	// The systems switched off on this device, for views that list per-system things (the Settings sections). Re-read when the route moves.
+	const [hidden, setHidden] = useState<SystemId[]>([]);
+	useEffect(() => {
+		if (!auth.paired) return;
+		let live = true;
+		runtime.client.prefs.read<SystemId[]>(PREF_KEYS.hiddenSystems).then((r) => { if (live) setHidden(Array.isArray(r.value) ? r.value : []); }, () => {});
+		return () => { live = false; };
+	}, [runtime, auth.paired, path]);
 	return (
-		<RuntimeContext.Provider value={runtime}>
+		<RuntimeProvider runtime={runtime}>
 			<EventHubProvider hub={runtime.hub}>
 				<SystemsContext.Provider value={systems}>
-				<Shell systems={systems} banner={<ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+				<SystemsProvider systems={systems} hidden={hidden}>
+					<AppWorkChips systems={systems}>
+						<Shell systems={systems} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+					</AppWorkChips>
+				</SystemsProvider>
 				</SystemsContext.Provider>
 			</EventHubProvider>
-		</RuntimeContext.Provider>
+		</RuntimeProvider>
 	);
 }
 

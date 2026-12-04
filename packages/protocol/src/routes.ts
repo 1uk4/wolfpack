@@ -76,7 +76,9 @@ import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } fro
 import { CommandRequestSchema, CommandResponseSchema } from "./command.js";
 import { WolfGraduationPromoteBodySchema, WolfGraduationPromoteResponseSchema, WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "./work-observations.js";
 import { MachineKeyAckBodySchema } from "./inventory.js";
-import { ConsolePresenceBodySchema, PresenceResponseSchema } from "./presence.js";
+import { ModelCatalogSchema } from "./models.js";
+import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "./presence.js";
+import { UpdateNotesSchema, UpdatesViewSchema } from "./hub-updates.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "./prefs.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
@@ -622,6 +624,7 @@ export const ROUTES = {
   /**
    * F7-9 graduation job on the hub (decision 0069). `hubPreviewGraduation`: 202 `{jobId}`; the job (one at a time, on the curator's lane) distills the item on the hub's `graduation` model
    * and stores the preview with an expiry. 409 `assignee_busy` while the assignee's live thread on the item runs; 422 `not_ready`; body `{flush:true}` drains the assignee's pool first. Owner, or the assignee wolf.
+   * The ready preview carries the tidied Record (`record` before/after) and `cost` (`tidyUsd`, `totalUsd`, `capUsd`, and `tokens` {tidy, total}: input plus output tokens; absent on older previews). The tidy has already run and been paid when the preview is shown.
    * `hubGraduationStatus`: the one status resource. `hubConfirmGraduation` `{token}`: an owner graduates now; the assignee wolf files the approval (or graduates when the workspace gate is `none`).
    * `hubGraduateWorkNow` (POST /graduation): owner only, confirms the stored preview without a token. `hubGraduationObservations`: what the hub's observation store holds for the item and its descendants.
    */
@@ -710,8 +713,16 @@ export const ROUTES = {
   hubRetireWolf: { scope: "hub", method: "POST", path: "/v1/wolves/:name/retire", body: z.object({ reassignTo: z.string().optional() }), response: { kind: "json", schema: z.object({ revision: z.number(), wolf: z.record(z.string(), z.unknown()), reassigned: z.array(z.string()), released: z.array(z.string()) }) }, status: [200], error: err },
   /** Presence (work-wolfpack-DIN2Jsr): machines (link, last report, versions, services), wolves (state, threads with focus), consoles and hubd, from the one TTL store. Console/browser tokens only. Replaces GET /v1/inventory. */
   hubPresence: { scope: "hub", method: "GET", path: "/v1/presence", response: { kind: "json", schema: PresenceResponseSchema }, status: [200], error: err },
+  /** Pack health (work-wolfpack-cHKagLW): the hub, every machine and every wolf graded ok/degraded/down from the presence store (no probes, in memory). Any paired scope may read it. */
+  hubPackHealth: { scope: "hub", method: "GET", path: "/v1/pack/health", response: { kind: "json", schema: PackHealthSchema }, status: [200], error: err },
+  /** Updates (decision 0071): the hub and each machine with what they run and the newer release. Any paired scope may read it. */
+  hubUpdates: { scope: "hub", method: "GET", path: "/v1/updates", response: { kind: "json", schema: UpdatesViewSchema }, status: [200], error: err },
+  /** Release notes of one release (`?component=&version=`), fetched by the hub with a cache and a timeout; an unreachable GitHub answers status unavailable. */
+  hubUpdateNotes: { scope: "hub", method: "GET", path: "/v1/updates/notes", response: { kind: "json", schema: UpdateNotesSchema }, status: [200], error: err },
   /** A console's heartbeat `{machine, version?, channel?, uptimeS?, lagMs?}` (body <= 4 KB). The row is bound to the token that wrote it (403 for another token, 409 busy when the store is full). Replaces POST /v1/inventory/report. */
   hubPutConsolePresence: { scope: "hub", method: "PUT", path: "/v1/presence/consoles/:id", body: ConsolePresenceBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200], error: err },
+  /** Model catalog (work-wolfpack-H1bKCYW): the models a wolf or the composer can pick, from the hub's built-in list. Any paired scope may read it. */
+  hubModels: { scope: "hub", method: "GET", path: "/v1/models", response: { kind: "json", schema: ModelCatalogSchema }, status: [200], error: err },
   /** Command channel (work-wolfpack-8jLJ4on): run one command on a connected machine and wait for its result. Console/browser tokens only. 200 = the machine answered (ok true/false), 409 = not sent (not_sent_offline / not_sent_unsupported), 504 = timeout (outcome unknown; never retry automatically). Nothing is stored; the body (key bytes) is never logged. */
   hubMachineCommand: { scope: "hub", method: "POST", path: "/v1/machines/:id/commands", body: CommandRequestSchema, response: { kind: "json", schema: CommandResponseSchema }, status: [200, 409, 504], error: err },
   /** Machine public keys (work-wolfpack-6EmU8pu): per host the hello pubkey, its fingerprint and the key-change flag. Console/browser tokens only. */

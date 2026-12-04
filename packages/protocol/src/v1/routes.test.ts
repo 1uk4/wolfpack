@@ -32,7 +32,7 @@ const EXPECTED = [
   "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children",
   "POST /v1/attachments", "GET /v1/attachments/:id",
   // Presence
-  "GET /v1/presence", "PUT /v1/presence/consoles/:id",
+  "GET /v1/presence", "PUT /v1/presence/consoles/:id", "GET /v1/pack/health", "GET /v1/models",
   // Graph
   "GET /v1/graph",
   // Activity
@@ -47,7 +47,7 @@ const EXPECTED = [
   "GET /v1/wolves/:name/memory/observations", "GET /v1/wolves/:name/memory/settings", "PATCH /v1/wolves/:name/memory/settings", "GET /v1/wolves/:name/memory/plan", "POST /v1/wolves/:name/memory/consolidate", "POST /v1/wolves/:name/memory/promote",
   // Usage, events, settings, updates
   "GET /v1/usage", "GET /v1/usage/stats", "POST /v1/usage", "GET /v1/events",
-  "GET /v1/settings", "PATCH /v1/settings", "GET /v1/prefs/:key", "PUT /v1/prefs/:key", "GET /v1/updates",
+  "GET /v1/settings", "PATCH /v1/settings", "GET /v1/prefs/:key", "PUT /v1/prefs/:key", "GET /v1/updates", "GET /v1/updates/notes",
   // Identity
   "POST /v1/pair", "GET /v1/tokens", "DELETE /v1/tokens/:id", "POST /v1/tokens/pairing-codes",
 ];

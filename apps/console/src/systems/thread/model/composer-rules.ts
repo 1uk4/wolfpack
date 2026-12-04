@@ -34,11 +34,6 @@ export function dropTarget(s: { inlineAnswer: boolean; bar: boolean; note: boole
 	return s.note ? "note" : "composer";
 }
 
-/** TH-01.33: send is disabled while the bound feature is graduating (its thread is about to close). */
-export function sendBlocked(s: { graduating: boolean }): boolean {
-	return s.graduating;
-}
-
 /** The text a refused send gives back: the failed text first, then anything typed since. */
 export function mergeRestore(failed: string, typedSince: string): string {
 	return typedSince === "" ? failed : `${failed}\n${typedSince}`;

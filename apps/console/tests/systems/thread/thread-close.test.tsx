@@ -15,7 +15,6 @@ Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
 const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
-type Deps = NonNullable<Parameters<typeof ThreadPage>[0]["composer"]>;
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
 let root: Root | null = null;
@@ -53,13 +52,12 @@ function fake(start: object, opts: { failUpdate?: string; failRemove?: string } 
 	};
 	return { api, calls };
 }
-const deps: Deps = { draftPort: { read: async () => null, write: async () => {} }, updateSettings: async () => ({}) };
 
 async function show(api: Api, onRemoved: () => void = () => {}): Promise<HTMLElement> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => { root!.render(<ThreadProviders><ThreadPage api={api} id="howler/f1" composer={deps} onRemoved={onRemoved} /></ThreadProviders>); await tick(); await tick(); });
+	await act(async () => { root!.render(<ThreadProviders><ThreadPage api={api} id="howler/f1" onRemoved={onRemoved} /></ThreadProviders>); await tick(); await tick(); });
 	return host;
 }
 const press = async (el: Element | null) => { assert.ok(el, "control missing"); await act(async () => { (el as HTMLElement).click(); await tick(); await tick(); }); };

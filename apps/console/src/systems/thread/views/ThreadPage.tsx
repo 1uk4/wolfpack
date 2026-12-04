@@ -143,7 +143,7 @@ export interface ComposerDeps {
 	models?: readonly ModelRow[];
 }
 
-export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved = leaveToList }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }): ReactNode {
+export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToList }: { api: ThreadApi; id: string; wolfColor?: string; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }): ReactNode {
 	const { session, snapshot, retry } = useSharedThreadSession(api, id);
 	// TH-01.31: no fade above the dock while an ask sheet covers it.
 	const askCovers = useAskSheetOpen(id);

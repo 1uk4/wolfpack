@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/model/composer-rules: what Enter does, and how a refused send's text comes back. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { dropTarget, enterAction, keyAction, mergeRestore, replaceHint, sendBlocked } from "../../../src/systems/thread/model/composer-rules.ts";
+import { dropTarget, enterAction, keyAction, mergeRestore, replaceHint } from "../../../src/systems/thread/model/composer-rules.ts";
 
 describe("enterAction", () => {
 	it("follows the busy / canSend table", () => {
@@ -50,12 +50,6 @@ describe("dropTarget (TH-01.29)", () => {
 	});
 });
 
-describe("sendBlocked (TH-01.33)", () => {
-	it("blocks sending while the bound feature is graduating", () => {
-		assert.equal(sendBlocked({ graduating: true }), true);
-		assert.equal(sendBlocked({ graduating: false }), false);
-	});
-});
 
 describe("replaceHint (TH-01.37)", () => {
 	it("says what a typed message does to the waiting cards", () => {

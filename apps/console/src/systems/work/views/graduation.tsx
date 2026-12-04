@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { LoadView } from "../../../shared/app/load-view";
 import { useAction } from "../../../shared/app/use-action";
@@ -14,11 +14,15 @@ const POLL_MAX_MS = 10_000;
 /** A job that runs longer than this stops being polled; the owner can reload. */
 const POLL_GIVE_UP_MS = 10 * 60_000;
 
+/** The timers the poll uses; a test passes its own. */
+export interface PollClock { setTimeout: (fn: () => void, ms: number) => unknown; clearTimeout: (h: unknown) => void; now: () => number }
+const REAL_CLOCK: PollClock = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>), now: () => Date.now() };
+
 /**
  * Graduation: preview, then confirm (the hub's two-step flow). A preview is a background job: while it runs the panel polls its status.
  * Graduating is owner-gated on the hub; a refusal shows as a notice. Offline, the buttons are off.
  */
-export function GraduationPanel({ id, item, onDone }: { id: string; item: { kind: string; stage: string; archived?: boolean; graduated?: string; container?: boolean }; onDone: () => void }): ReactNode {
+export function GraduationPanel({ id, item, onDone, clock = REAL_CLOCK }: { id: string; item: { kind: string; stage: string; archived?: boolean; graduated?: string; container?: boolean }; onDone: () => void; clock?: PollClock }): ReactNode {
 	const api = useWorkApi();
 	const writes = useWritesEnabled();
 	const { load, reload } = useGraduation(id);
@@ -28,24 +32,27 @@ export function GraduationPanel({ id, item, onDone }: { id: string; item: { kind
 	// Self-scheduling: the next check waits for the previous answer, backs off, and gives up after a while. The last data stays on screen meanwhile.
 	const reloadRef = useRef(reload);
 	reloadRef.current = reload;
+	const [gaveUp, setGaveUp] = useState(false);
 	useEffect(() => {
+		setGaveUp(false);
 		if (!running) return;
 		let live = true;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const started = Date.now();
+		let timer: unknown;
+		const started = clock.now();
 		let delay = POLL_MS;
 		const tick = (): void => {
-			timer = setTimeout(() => {
+			timer = clock.setTimeout(() => {
 				void reloadRef.current().then(() => {
-					if (!live || Date.now() - started > POLL_GIVE_UP_MS) return;
+					if (!live) return;
+					if (clock.now() - started > POLL_GIVE_UP_MS) { setGaveUp(true); return; }
 					delay = Math.min(POLL_MAX_MS, Math.round(delay * 1.5));
 					tick();
 				});
 			}, delay);
 		};
 		tick();
-		return () => { live = false; clearTimeout(timer); };
-	}, [running]);
+		return () => { live = false; clock.clearTimeout(timer); };
+	}, [running, clock]);
 	const preview = (label: string): ReactNode => (
 		<Button disabled={!writes || busy || hint !== ""} title={hint || undefined} onClick={() => run("Preview started.", () => api.work.previewGraduation({ path: { id }, body: {} }))}>{label}</Button>
 	);
@@ -54,7 +61,7 @@ export function GraduationPanel({ id, item, onDone }: { id: string; item: { kind
 			<h2 className="text-sm font-medium">Graduation</h2>
 			<Notice notice={notice} />
 			<LoadView load={load} loadingText="Checking graduation…" onRetry={reload}>
-				{(g) => <State g={g} hint={hint} preview={preview} confirm={(token) => run("Graduation confirmed.", () => api.work.confirmGraduation({ path: { id }, body: { token } }))} disabled={!writes || busy} />}
+				{(g) => <State g={g} gaveUp={gaveUp} hint={hint} preview={preview} confirm={(token) => run("Graduation confirmed.", () => api.work.confirmGraduation({ path: { id }, body: { token } }))} disabled={!writes || busy} />}
 			</LoadView>
 		</section>
 	);
@@ -78,11 +85,18 @@ function TidiedRecord({ record }: { record: { before: string; after: string; sta
 	);
 }
 
-function State({ g, hint, preview, confirm, disabled }: { g: GraduationView; hint: string; preview: (label: string) => ReactNode; confirm: (token: string) => void; disabled: boolean }): ReactNode {
+function State({ g, gaveUp, hint, preview, confirm, disabled }: { g: GraduationView; gaveUp: boolean; hint: string; preview: (label: string) => ReactNode; confirm: (token: string) => void; disabled: boolean }): ReactNode {
 	if (g.state === "none") {
 		return <div className="flex flex-col items-start gap-2">{hint ? <p className="text-sm text-neutral-500">{hint}</p> : <p className="text-sm text-neutral-500">Preview what graduating this item puts in the KB.</p>}{preview("Preview graduation")}</div>;
 	}
-	if (g.state === "running") return <StateBlock kind="loading" text={g.kind === "confirm" ? "Graduating…" : "Building the preview…"} />;
+	if (g.state === "running") {
+		return (
+			<>
+				<StateBlock kind="loading" text={g.kind === "confirm" ? "Graduating…" : "Building the preview…"} />
+				{gaveUp ? <p role="status" className="text-xs text-amber-700 dark:text-amber-400">Still running; reload to check.</p> : null}
+			</>
+		);
+	}
 	if (g.state === "error") {
 		return <div className="flex flex-col items-start gap-2"><p role="alert" className="text-sm text-red-600 dark:text-red-400">The last {g.kind} failed: {g.message}</p>{preview("Preview again")}</div>;
 	}
@@ -109,7 +123,7 @@ function State({ g, hint, preview, confirm, disabled }: { g: GraduationView; hin
 			</ul>
 			<TidiedRecord record={p.record} />
 			{p.archive.length > 0 ? <p className="text-xs text-neutral-500">Archives {p.archive.length} {p.archive.length === 1 ? "item" : "items"}.</p> : null}
-			{p.cost ? <p className="text-xs text-neutral-500">Tidy cost ${p.cost.tidyUsd.toFixed(2)}; model cost so far ${p.cost.totalUsd.toFixed(2)} of ${p.cost.capUsd.toFixed(2)}.</p> : null}
+			{p.cost ? <p aria-label="Preview cost" className="text-xs text-neutral-500">{`Tidy cost $${p.cost.tidyUsd.toFixed(2)} (already spent${p.cost.tokens ? `; ${p.cost.tokens.tidy} tokens` : ""}). Model cost so far $${p.cost.totalUsd.toFixed(2)} of cap $${p.cost.capUsd.toFixed(2)}${p.cost.tokens ? ` (${p.cost.tokens.total} tokens in all)` : ""}.`}</p> : null}
 			{p.warnings.map((w) => <p key={w} className="text-xs text-amber-700 dark:text-amber-400">{w}</p>)}
 			{p.blocked ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">Cannot be sent: {p.blocked}</p> : null}
 			<div className="flex flex-wrap gap-2">

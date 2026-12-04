@@ -69,9 +69,10 @@ export function useServiceQuery<T>(def: QueryDef<T> | null): QueryShape<T> {
 	};
 }
 
-/** The shape QueryView draws: data wins over an error (a stored copy stays on screen with its "as of" time while the hub is down). */
+/** The shape QueryView draws: a stored copy stays on screen with its "as of" time while the hub is down; a refusal shows as an error. */
 export function loadOf<T>(q: QueryShape<T>, idle = false): Load<T> {
-	if (q.data !== undefined) return { status: "ready", data: q.data, asOf: q.stale ? q.updatedAt : null };
+	// Data stays on screen with its "as of" time only when the hub did not answer; a refusal (403, 5xx) is shown as an error, because a stored copy would hide it.
+	if (q.data !== undefined && (q.error === null || q.stale)) return { status: "ready", data: q.data, asOf: q.stale ? q.updatedAt : null };
 	if (q.error) return { status: "error", message: refusalText(q.error) };
 	if (idle) return { status: "idle" };
 	return { status: "loading" };
@@ -109,12 +110,13 @@ export function useServiceMutation<V, R>(def: MutationDef<V, R>): MutationShape<
 export interface Notice { ok: boolean; text: string }
 
 /** Adds the owner-facing note to a mutation hook: `run(vars, "Saved.")` shows that text on success and the hub's refusal in plain words on failure. */
-export function useNoticed<V, R>(m: MutationShape<V, R>, explain: (e: V1ClientError) => string = refusalText): { busy: boolean; notice: Notice | null; run: (vars: V, okText: string) => Promise<boolean> } {
+export function useNoticed<V, R>(m: MutationShape<V, R>, explain: (e: V1ClientError) => string = refusalText): { busy: boolean; notice: Notice | null; run: (vars: V, okText: string, onData?: (data: R) => void) => Promise<boolean> } {
 	const [notice, setNotice] = useState<Notice | null>(null);
 	const { run: inner } = m;
-	const run = useCallback(async (vars: V, okText: string) => {
+	const run = useCallback(async (vars: V, okText: string, onData?: (data: R) => void) => {
 		setNotice(null);
 		const r = await inner(vars);
+		if (r.ok) onData?.(r.data);
 		setNotice(r.ok ? { ok: true, text: okText } : { ok: false, text: explain(r.error) });
 		return r.ok;
 	}, [inner, explain]);

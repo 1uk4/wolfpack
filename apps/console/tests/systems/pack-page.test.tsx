@@ -1,9 +1,17 @@
-import { button, createConnectionStore, createSnapshotStore, memoryBackend, mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
+import { button, createConnectionStore, mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
 import { V1ClientError } from "@wolfpack/client";
+
+const { memoryKeyValue } = await import("../../src/shared/query/persist.ts");
+/** Mounts the page on a working hub with the given storage, then re-reads once so the persisted copy is written (saving starts after the restore). */
+async function seedStorage(hash: string, storage: ReturnType<typeof memoryKeyValue>): Promise<void> {
+	const first = await mountView(<PackPage />, { hash, api: fakeApi().api, storage });
+	await act(async () => { await first.queryClient.invalidateQueries(); await tick(); });
+	unmountView();
+}
 
 const { PackPage } = await import("../../src/systems/pack/views/index.tsx");
 
@@ -102,22 +110,22 @@ describe("Pack page on a fake SDK client", () => {
 		assert.deepEqual(f.calls.retire, [[{ path: { name: "alpha" } }, { ifMatch: "e.3" }]]);
 	});
 
-	it("serves a saved copy with its as-of time when the hub does not answer", async () => {
-		const snapshots = createSnapshotStore(memoryBackend());
-		await snapshots.put("https://hub.example|hub||pack.wolves", { etag: "e.2", wolves: [{ name: "alpha", machine: "acme", state: "online", retired: false }] }, "2026-03-04T09:30:00Z");
+	it("serves a stored copy with its as-of time when the hub does not answer", async () => {
+		const storage = memoryKeyValue();
+		await seedStorage("#/pack?section=wolves", storage);
 		const f = fakeApi();
 		f.api.wolves.list = async () => { throw new TypeError("Failed to fetch"); };
-		const w = await mountView(<PackPage />, { hash: "#/pack?section=wolves", api: f.api, snapshots });
-		assert.match(text(w.host), /As of (Mar 4|4 Mar)/);
+		const w = await mountView(<PackPage />, { hash: "#/pack?section=wolves", api: f.api, storage });
+		assert.match(text(w.host), /As of/);
 		assert.match(text(w.host), /alpha/);
 	});
 
-	it("does not show a saved copy for a refusal: a 403 is an error", async () => {
-		const snapshots = createSnapshotStore(memoryBackend());
-		await snapshots.put("https://hub.example|hub||pack.machines", { machines: [] }, "2026-03-04T09:30:00Z");
+	it("does not show a stored copy for a refusal: a 403 is an error", async () => {
+		const storage = memoryKeyValue();
+		await seedStorage("#/pack", storage);
 		const f = fakeApi();
 		f.api.machines.list = async () => { throw new V1ClientError("forbidden", "not allowed here", undefined, undefined, 403); };
-		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api, snapshots });
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api, storage });
 		assert.match(text(m.host), /Only the owner can do that/);
 		assert.doesNotMatch(text(m.host), /As of/);
 	});

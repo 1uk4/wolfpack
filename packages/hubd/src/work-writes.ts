@@ -53,7 +53,7 @@ import {
   type SectionName,
 } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
-import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, recordLimits, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
+import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, recordFullLimitMessage, recordLimits, recordOverLimit, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
 
 /** One ledger line appended by a write, as parsed JSON (the WorkEvent shape; opaque here). */
 export type LedgerEvent = Record<string, unknown> & { type: string; id: string };
@@ -147,7 +147,7 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
     }
     rec = rl.join("\n");
   } else rec = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
-  if (rec.length > limits.totalMax) throw new HubError("conflict", `the Record is full (limit ${limits.totalMax} characters)`, { code: LOG_FULL });
+  if (recordOverLimit(rec, limits.totalMax)) throw new HubError("conflict", recordFullLimitMessage(rec, limits.totalMax), { code: LOG_FULL });
   return { body: replaceSection(body, "record", rec), added: fresh.length };
 }
 

@@ -148,6 +148,20 @@ describe("ask sheet", () => {
 		assert.deepEqual(posts[0]!.body.answers, { q1: { value: "b" } });
 	});
 
+	it("locks the choices, slider, Skip and Back while the submit is in flight", async () => {
+		let release: () => void = () => {};
+		gate = new Promise<void>((r) => (release = r));
+		await render(pending({ card: card({ steps: [{ title: "Only", fields: ["q1", "q2"] }] }) }));
+		await click(qa('[data-testid="ask-option"]')[0]!);
+		await click(q('[data-testid="press"]'));
+		const locked = (el: Element) => (el as HTMLButtonElement | HTMLInputElement).disabled === true;
+		assert.deepEqual(qa('[data-testid="ask-option"]').map(locked), [true, true]);
+		assert.equal(locked(q('[data-testid="ask-slider-input"]')!), true);
+		assert.equal(locked(q('[data-testid="ask-skip"]')!), true);
+		release();
+		await settle();
+	});
+
 	it("sends a moved slider but shows the default (and min/max labels) while untouched", async () => {
 		await render(pending());
 		assert.equal(q('[data-testid="ask-slider-value"]')!.textContent, "5");
@@ -173,6 +187,21 @@ describe("ask sheet", () => {
 		assert.deepEqual(submitted, [true]);
 	});
 
+	it("keeps a long question inside the sheet: header pinned, only the body scrolls", async () => {
+		const long = Array.from({ length: 40 }, (_, i) => `- point ${i}`).join("\n");
+		const c = card();
+		(c as any).fields[0].description = long;
+		await render(pending({ card: c }));
+		await settle();
+		const sheet = q('[data-testid="ask-sheet"]')!;
+		const body = q('[data-testid="ask-body"]')!;
+		assert.ok(sheet.classList.contains("overflow-hidden") && sheet.classList.contains("min-h-0"));
+		assert.ok(body.classList.contains("overflow-y-auto") && body.classList.contains("min-h-0") && body.classList.contains("flex-1"));
+		assert.ok(q('[data-testid="ask-progress"]')!.classList.contains("shrink-0"));
+		assert.ok(q('[data-testid="ask-page-count"]')!.closest(".shrink-0") !== null);
+		assert.ok(body.contains(q('[data-testid="ask-context"]')));
+	});
+
 	it("renders the context as markdown without raw HTML or remote images", async () => {
 		await render(pending());
 		await settle();
@@ -181,6 +210,17 @@ describe("ask sheet", () => {
 		assert.match(ctx.textContent!, /<script>alert\(1\)<\/script>/); // shown as text, not run
 		assert.equal(ctx.querySelector("script"), null);
 		assert.equal(ctx.querySelector("img"), null);
+	});
+
+	it("keeps a wide table in the context inside its own horizontal scroller (work-wolfpack-EAK00jD)", async () => {
+		const wide = pending({ card: card({ fields: [{ id: "q1", kind: "free-text", label: "Q", optional: true, description: "| a | b |\n|---|---|\n| 1 | https://example.com/a/very/long/url/that/never/ends |" }], steps: [{ fields: ["q1"] }] }) });
+		await render(wide);
+		await settle();
+		const ctx = q('[data-testid="ask-context"]')!;
+		const scroller = ctx.querySelector("table")!.closest(".overflow-x-auto")!;
+		assert.ok(ctx.contains(scroller));
+		assert.ok(ctx.classList.contains("min-w-0") && ctx.classList.contains("max-w-full"));
+		assert.ok(scroller.parentElement!.classList.contains("max-w-full"));
 	});
 
 	it("loads a diagram only through the thread's diagram route by id", async () => {

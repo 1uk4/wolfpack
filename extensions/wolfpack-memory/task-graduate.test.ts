@@ -244,6 +244,20 @@ describe("task_graduate ids: one multi-select card for several finished items", 
     expect(named.card.fields[0].options.map((o: any) => o.value)).toEqual([f.id, loose.id]);
   });
 
+  it("offers a feature whose shipped children come back by partOf, even when the whole-domain list is empty", async () => {
+    withCards();
+    const f = shippedFeature("F", "2026-11-01");
+    const serve = fetchImpl;
+    vi.stubGlobal("fetch", async (url: string | URL, init: RequestInit = {}) => {
+      const u = new URL(String(url));
+      if ((init.method ?? "GET") === "GET" && u.pathname.endsWith("/work") && !u.searchParams.get("partOf")) return json({ items: [] });
+      return serve(url, init);
+    });
+    const r = await runCard({ ids: [f.id] });
+    expect(r.card.fields[0].options.map((o: any) => o.value)).toEqual([f.id]);
+    expect(r.content[0].text).not.toContain("no tasks yet");
+  });
+
   it("orders by finish time, not by the date text: an offset timestamp sorts by the instant it names", async () => {
     withCards();
     const early = shippedFeature("Early", "2026-11-21T23:30:00+14:00"); // 09:30Z

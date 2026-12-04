@@ -607,16 +607,22 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 	/** A worktree name or directory → its directory; null after saying why. Slots only serve worktrees, never the runtime checkout. */
 	function slotWorktree(key) {
 		let list;
+		const skipped = [];
 		try {
-			list = collectWorktrees({ home, cwd: anchor, git });
-		} catch {
-			fail("not inside a wolfpack checkout, so there is no worktree list; pass a worktree directory.");
+			list = collectWorktrees({ home, cwd: anchor, git, skipped });
+		} catch (e) {
+			fail(`could not list worktrees (${String(e instanceof Error ? e.message : e).split("\n")[0]}); pass a worktree directory.`);
 			return null;
 		}
 		const abs = path.resolve(cwd, key);
 		if (list.some((w) => w.dir === abs)) return abs;
 		const { matches } = matchWorktrees({ worktrees: list, name: key, runtimeBranch, runtimeDir: undefined });
 		if (matches.length === 1) return matches[0].dir;
+		const why = skipped.find((s) => s.dir === abs || [path.basename(s.dir), s.branch, s.branch?.replace(/^feat\//, "")].includes(key));
+		if (!matches.length && why) {
+			fail(`"${key}" was skipped: ${why.reason} (${why.dir})`);
+			return null;
+		}
 		fail(matches.length ? `"${key}" matches several worktrees: ${matches.map((m) => m.dir).join(", ")}` : `no worktree matches "${key}"`);
 		return null;
 	}

@@ -12,7 +12,8 @@
  */
 import { z } from "zod";
 import { WORK_TIDY_SYSTEM, buildWorkTidyPrompt, parseWorkTidyOutput, type Engine } from "@wolfpack/engine";
-import { extractRecord, RECORD_HEADING, APPEND_CAP_FEATURE } from "../work-record.js";
+import { recordOverCap } from "@wolfpack/protocol";
+import { extractRecord, RECORD_HEADING } from "../work-record.js";
 import { outcomesText } from "./rollup.js";
 
 export const finalPassId = (itemId: string): string => `final-pass:${itemId}`;
@@ -101,6 +102,6 @@ export async function tidyRecord(opts: {
     .filter(([, ls]) => ls.length)
     .map(([g, ls]) => `### ${g}\n\n${ls.map((l) => `- ${hhmm} [${opts.src}\u00b7${GROUP_KIND[g] ?? "change"}] ${l.text}${l.ids.length ? ` <!-- src:${l.ids.join(",")} -->` : ""}`).join("\n")}`);
   const record = [RECORD_HEADING, ...parts].join("\n\n");
-  if (record.length > APPEND_CAP_FEATURE) return { status: "unchanged", reason: "too-long", before };
+  if (recordOverCap(record, "feature")) return { status: "unchanged", reason: "too-long", before };
   return { status: "tidied", record, before, after };
 }

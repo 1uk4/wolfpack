@@ -1437,4 +1437,76 @@ describe("collectWorktrees merged flag", () => {
 			fs.rmSync(wt, { recursive: true, force: true });
 		}
 	});
+
+	it("skips a worktree whose directory was deleted (prunable) instead of failing the whole list", () => {
+		const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rtwt-gone-")));
+		const live = repo + "--live";
+		const gone = repo + "--gone";
+		try {
+			const run = (...a: string[]) => g(repo, ...a);
+			run("init", "-q", "-b", "stable");
+			run("config", "user.email", "t@example.invalid");
+			run("config", "user.name", "t");
+			run("commit", "-q", "--allow-empty", "-m", "c1");
+			run("worktree", "add", "-q", "-b", "feat/live", live);
+			run("worktree", "add", "-q", "-b", "feat/gone", gone);
+			fs.rmSync(gone, { recursive: true, force: true });
+			const rows = collectWorktrees({ home: repo, cwd: repo, git: g });
+			expect(rows.map((r: { branch: string }) => r.branch).sort()).toEqual(["feat/live", "stable"]);
+		} finally {
+			fs.rmSync(repo, { recursive: true, force: true });
+			fs.rmSync(live, { recursive: true, force: true });
+			fs.rmSync(gone, { recursive: true, force: true });
+		}
+	});
+
+	it("skips a worktree whose directory exists but is no longer a git worktree (its .git file is gone), and says why when it is asked for", async () => {
+		const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rtwt-nogit-")));
+		const live = repo + "--live";
+		const plain = repo + "--plain";
+		try {
+			const run = (...a: string[]) => g(repo, ...a);
+			run("init", "-q", "-b", "stable");
+			run("config", "user.email", "t@example.invalid");
+			run("config", "user.name", "t");
+			run("commit", "-q", "--allow-empty", "-m", "c1");
+			run("worktree", "add", "-q", "-b", "feat/live", live);
+			run("worktree", "add", "-q", "-b", "feat/plain", plain);
+			fs.rmSync(path.join(plain, ".git"), { force: true });
+			const skipped: { branch: string; reason: string }[] = [];
+			const rows = collectWorktrees({ home: repo, cwd: repo, git: g, skipped });
+			expect(rows.map((r: { branch: string }) => r.branch).sort()).toEqual(["feat/live", "stable"]);
+			expect(skipped.map((s) => [s.branch, s.reason])).toEqual([["feat/plain", expect.stringMatching(/^(prunable|git status failed)/)]]);
+			const err: string[] = [];
+			const r = await runPreview({ argv: ["slot", "get", "feat/plain", "--json"], env: { HOME: repo }, cwd: repo, log: () => {}, warn: (m: string) => err.push(m) });
+			expect(r.exitCode).toBe(1);
+			expect(err.join("\n")).toMatch(/"feat\/plain" was skipped: (prunable|git status failed)/);
+		} finally {
+			fs.rmSync(repo, { recursive: true, force: true });
+			fs.rmSync(live, { recursive: true, force: true });
+			fs.rmSync(plain, { recursive: true, force: true });
+		}
+	});
+
+	it("fails loudly when the main worktree's status fails, and still lists a bare main repo", () => {
+		const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rtwt-main-")));
+		const bare = repo + "--bare";
+		try {
+			g(repo, "init", "-q", "-b", "stable");
+			g(repo, "config", "user.email", "t@example.invalid");
+			g(repo, "config", "user.name", "t");
+			g(repo, "commit", "-q", "--allow-empty", "-m", "c1");
+			const failing = (cwd: string, ...a: string[]) => {
+				if (a[0] === "status") throw Object.assign(new Error("Command failed: git status"), { status: 128, stderr: "fatal: broken index\n" });
+				return g(cwd, ...a);
+			};
+			expect(() => collectWorktrees({ home: repo, cwd: repo, git: failing })).toThrow(/main worktree .* unusable: git status failed: fatal: broken index/);
+			g(repo, "clone", "-q", "--bare", repo, bare);
+			const rows = collectWorktrees({ home: repo, cwd: bare, git: g });
+			expect(rows.map((r: { dir: string; main: boolean }) => [r.dir, r.main])).toEqual([[bare, true]]);
+		} finally {
+			fs.rmSync(repo, { recursive: true, force: true });
+			fs.rmSync(bare, { recursive: true, force: true });
+		}
+	});
 });

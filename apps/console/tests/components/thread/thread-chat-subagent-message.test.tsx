@@ -45,6 +45,7 @@ const eventsSource = () => ({
 const inertSource = () => ({ close() {}, onOpen() {}, onMessage() {}, onError() {} });
 
 const { parseSubagentMessage } = await import("../../../src/core/thread/subagent-message.ts");
+const { parseThreadMessage } = await import("../../../src/core/thread/thread-message.ts");
 const { SubagentModalProvider } = await import("../../../components/thread/subagent-modal.tsx");
 
 const RESULT = 'Sub-agent "task-a-multiply" completed (7s).\n\n## Result\n\n6 x 7 = 42\n\n[delivery task-a.1234abcd]';
@@ -69,6 +70,19 @@ describe("parseSubagentMessage", () => {
 	it("leaves owner text alone, even when it quotes the pattern", () => {
 		assert.equal(parseSubagentMessage("hello"), undefined);
 		assert.equal(parseSubagentMessage('Sub-agent "x" completed (1s).\n\nsure'), undefined);
+	});
+});
+
+describe("parseThreadMessage", () => {
+	it("reads the marker, strips it and the Report prefix, and flags the opener-gone fallback", () => {
+		const r = parseThreadMessage("Report from work-wolfpack-oCmHGvz: shipped it\n\n[thread-message from=work-wolfpack-oCmHGvz to=home fallback=opener-gone]")!;
+		assert.deepEqual(r, { from: "work-wolfpack-oCmHGvz", to: "home", fallback: "opener-gone", body: "shipped it" });
+		const h = parseThreadMessage("please rebase\n\n[thread-message from=home to=work-wolfpack-oCmHGvz]")!;
+		assert.deepEqual(h, { from: "home", to: "work-wolfpack-oCmHGvz", body: "please rebase" });
+	});
+	it("leaves owner text alone, even when it quotes the marker mid-text", () => {
+		assert.equal(parseThreadMessage("hi"), undefined);
+		assert.equal(parseThreadMessage("[thread-message from=home to=x] and more"), undefined);
 	});
 });
 
@@ -135,6 +149,17 @@ describe("ThreadChat subagent deliveries", () => {
 		assert.equal(q('[data-testid="subagent-modal"]'), null);
 		await act(async () => q('[data-testid="subagent-message-title"]')!.dispatchEvent(new dom.window.CustomEvent("click", { bubbles: true })));
 		assert.ok(q('[data-testid="subagent-modal"]'));
+	});
+	it("renders a thread-to-thread message collapsed, expands to the body with the fallback note", async () => {
+		await mount([msg("1", "user", "Report from work-wolfpack-oCmHGvz: all merged\n\n[thread-message from=work-wolfpack-oCmHGvz to=home fallback=opener-gone]")]);
+		const card = q('[data-testid="thread-message"]')!;
+		assert.equal(card.getAttribute("data-open"), "false");
+		assert.equal(card.getAttribute("data-direction"), "to-home");
+		assert.equal(q('[data-testid="thread-message-summary"]')!.textContent, "all merged");
+		assert.equal(document.querySelectorAll('[data-testid="user-message"]').length, 0);
+		await act(async () => q('[data-testid="thread-message-toggle"]')!.dispatchEvent(new dom.window.CustomEvent("click", { bubbles: true })));
+		assert.ok(q('[data-testid="thread-message-body"]')!.textContent!.includes("all merged"));
+		assert.equal(q('[data-testid="thread-message-fallback"]')!.textContent, "opener thread gone, delivered to home");
 	});
 	it("still renders the owner's messages as YOU", async () => {
 		await mount([msg("1", "user", 'Sub-agent "task-a-multiply" completed (7s).\n\nquoted by me')]);

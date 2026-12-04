@@ -112,7 +112,7 @@ describe("live overlay fade clock", () => {
 		mock.timers.tick(7500);
 		o.step(mono, 0.016, host, 1);
 		o.draw(ctx, host, 1, mono);
-		const a = alphaOf(o, "thread");
+		const a = o.items(host, 1, Date.now()).find((i) => i.kind === "thread")?.alpha;
 		assert.ok(a !== undefined && Math.abs(a - 0.45 * 0.5) < 0.02, `thread alpha ${a}`);
 	});
 
@@ -216,7 +216,7 @@ describe("live overlay fade clock", () => {
 			near(f.sub ? f.sub * k : undefined, 7 * 0.55 * k);
 			assert.equal(botGlyphs, 1, "the running subagent shows its bot glyph");
 		}
-		assert.ok(frame(0.8).dot !== undefined, "the thread dot keeps its reference proportion");
+		assert.equal(frame(0.8).dot, undefined, "no separate thread dot is drawn; the wolf icon carries it");
 		assert.equal(frame(0.1).dot, undefined, "thread dots hide once the wolf is a speck");
 	});
 

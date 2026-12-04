@@ -90,6 +90,13 @@ describe("AskCard: multi ship card (task_done)", () => {
 		assert.deepEqual(sent, [{ ships: { value: ["work-1", "work-3"] } }]);
 	});
 
+	it("shows a spinner on Submit while the answer is in flight and locks the card", async () => {
+		await mount(ships, { submitting: true });
+		assert.equal(submit().getAttribute("aria-busy"), "true");
+		assert.equal((submit() as HTMLButtonElement).disabled, true);
+		assert.ok(submit().querySelector("svg.animate-spin"), "spinner inside the button");
+	});
+
 	it("unticking all blocks Submit (min 1)", async () => {
 		await mount(ships);
 		for (const r of qa('[data-testid="card-option"]')) await click(r);

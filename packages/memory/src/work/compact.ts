@@ -19,6 +19,7 @@
  * Never throws.
  */
 import { roleOfWorkKind } from "@wolfpack/kb-core";
+import { recordOverCap, recordVisibleLength } from "@wolfpack/protocol";
 import { z } from "zod";
 import { WORK_COMPACT_SYSTEM, buildWorkCompactPrompt, parseWorkCompactOutput, type Engine } from "@wolfpack/engine";
 import { APPEND_CAP_FEATURE, APPEND_CAP_TASK, RECORD_HEADING, WorkApiError, extractRecord, type AppendRecordResult, type RecordAppendLine, type WorkRecordStore } from "../work-record.js";
@@ -28,6 +29,7 @@ export type CompactResult = { ok: true; before: number; after: number; mode: "mo
 
 export const recordCap = (kind: string): number => (roleOfWorkKind(kind) === "deliverable" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK);
 
+/** The `log_full` reason text says which limit tripped; see `recordFullMessage` (protocol). */
 const COMPACTED = "earlier lines compacted";
 const GROUP_KIND: Record<string, string> = { Decisions: "decision", Changes: "change", Findings: "finding", "Problems & fixes": "problem" };
 
@@ -116,10 +118,21 @@ function trim(lines: Line[], cap: number): Line[] {
     return at < 0 ? [...kept, mark] : [...kept.slice(0, at), mark, ...kept.slice(at)];
   };
   for (const { l } of order) {
-    if (render(build()).length <= limit) break;
+    if (recordVisibleLength(render(build())) <= limit) break;
     dropped.add(l);
   }
-  return build();
+  let out = build();
+  // Text is within the limit but the id comments may still pass the id bound: strip the plain ids of the oldest lines
+  // (their `distilled:<id>` markers are distinct per item and stay) until the Record is under the bound.
+  const kind = feature ? "feature" : "task";
+  if (recordOverCap(render(out), kind)) {
+    out = out.map((l) => ({ ...l }));
+    for (const l of out) {
+      if (!recordOverCap(render(out), kind)) break;
+      l.ids = uniq(l.ids.filter(isMarker));
+    }
+  }
+  return out;
 }
 
 export async function compactRecord(opts: {
@@ -167,7 +180,7 @@ async function compactOnce(opts: {
       next = null;
     }
     let mode: "model" | "trim" = "model";
-    if (!next || render(next).length > target) {
+    if (!next || recordVisibleLength(render(next)) > target || recordOverCap(render(next), lines.some((l) => l.group) ? "feature" : "task")) {
       next = trim(lines, cap);
       mode = "trim";
     }

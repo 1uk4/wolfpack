@@ -98,14 +98,13 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         if (found?.status === "pending") return text(`The user was already asked to hand off ${workId}; their answer is pending. Do not ask again: your turn ends here.`, { endTurn: true });
         const yes = found?.status === "answered" && (found.answers?.confirm as { value?: unknown } | undefined)?.value === true;
         const spent = found?.laterResults.some((m) => firstLine(m).startsWith(`Handed off ${workId}`)) ?? false;
-        // The cases: no card yet, or a spent yes (the hand-off already happened): ask. A no or a skip: stop, don't ask again. An unspent yes: go.
+        // The cases: an unspent yes: go. Anything else (no card, a spent yes, an explicit Cancel, a superseded/dismissed card): ask a fresh card.
+        // A call is the trigger (the owner asked again); the "don't ask again unless they bring it up" rule lives in the reply text, not as a block.
         const ask = () =>
-          text(`Asked the user to hand off ${workId}. Your turn ends here. If they answer yes, call thread_open again with the same workId; if no, do not.`, {
+          text(`Asked the user to hand off ${workId}. Your turn ends here. If they answer yes, call thread_open again with the same workId; if no, do not ask again unless they bring it up.`, {
             card: pagedCard(confirmCard({ tool: "thread_open", question: label, title: "Hand off", description: `Opens its own thread and worktree and sends it a short pointer to the plan.\n${handoffFacts(preview).map((f) => `- ${f}`).join("\n")}${preview.notice ? `\n- ${preview.notice}` : ""}`, confirmLabel: "Hand off", rejectLabel: "Cancel" })),
           });
-        if (!found) return ask();
-        if (found.status === "answered" && yes && spent) return ask();
-        if (!yes) return text(`Not handed off: the user said no. Do not ask again unless they bring it up.`);
+        if (!yes || spent) return ask();
         try {
           const r = await host.open(workId, handoffPointer(workId, preview), me.id);
           return text(

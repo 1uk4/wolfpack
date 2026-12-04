@@ -32,6 +32,8 @@ const { ThreadPage } = await import("../../src/systems/thread/views/index.ts");
 const { createSdkThreadApi } = await import("../../src/systems/thread/api/sdk.ts");
 const { useHashQuery } = await import("../../src/shared/shell/route-seam.ts");
 const { BAR_EXTRAS } = await import("../../src/core/index.ts");
+const { setVizActive } = await import("../../src/shared/chat-bar/viz-mode.ts");
+const { DICTATION_AUTOSEND_EVENT } = await import("../../src/shared/chat-bar/space-dictation.ts");
 type Systems = Parameters<typeof Shell>[0]["systems"];
 
 const THREAD_A = "howler/a";
@@ -168,6 +170,79 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(slot.querySelector('[data-testid="chat-bar"]'), null);
 		assert.equal(bars().length, 1);
 		assert.equal(bars()[0]!.getAttribute("data-docked"), null);
+	});
+
+	it("pads only the scrolling pane the floating bar floats over with the bar's reserve, not the pane beside it", async () => {
+		mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+		const proto = (window as unknown as { Element: { prototype: { getBoundingClientRect?: () => unknown } } }).Element.prototype;
+		const was = proto.getBoundingClientRect;
+		proto.getBoundingClientRect = function (this: Element) {
+			const box = (left: number, width: number, height: number) => ({ left, width, height, top: 0, right: left + width, bottom: height, x: left, y: 0 });
+			const pane = this.getAttribute("data-pane");
+			if (pane === "0") return box(0, 600, 800);
+			if (pane === "1") return box(600, 600, 800);
+			if (this.getAttribute("data-testid") === "chat-bar") return box(100, 400, 120);
+			return box(0, 0, 0);
+		};
+		try {
+			await mount("#/~p=%2Fwork~%2Fwork&r=0.5&o=0");
+			const pane = (i: number) => document.querySelector(`[data-pane="${i}"]`)!;
+			assert.equal(pane(0).getAttribute("data-bar-reserve"), "true");
+			assert.equal(pane(1).getAttribute("data-bar-reserve"), null);
+			assert.equal(document.documentElement.style.getPropertyValue("--chat-bar-reserve"), "152px");
+		} finally {
+			if (was) proto.getBoundingClientRect = was;
+			else delete proto.getBoundingClientRect;
+		}
+	});
+
+	it("in visualization mode the bar leaves the thread pane's dock and floats, and docks again when the mode ends", async () => {
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+		assert.equal(bars()[0]!.getAttribute("data-docked"), "true");
+		await act(async () => setVizActive({ wolf: "howler", threadId: THREAD_A }));
+		await settle();
+		assert.equal(bars()[0]!.getAttribute("data-docked"), null);
+		assert.ok(document.querySelector('[data-testid="frame-badges-chat"]'), "the row leads with the chat icon that leaves the mode");
+		await act(async () => setVizActive(null));
+		await settle();
+		assert.equal(bars()[0]!.getAttribute("data-docked"), "true");
+	});
+
+	it("a Space-hold with the bar collapsed autosends to the attached thread, and an unclaimed Esc cancels a live dictation", async () => {
+		mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+		const mic = { getUserMedia: () => new Promise(() => {}) }; // the run stays "connecting" until stopped
+		const nav = globalThis.navigator;
+		const nodeCustomEvent = globalThis.CustomEvent;
+		Object.assign(globalThis, { CustomEvent: (window as unknown as { CustomEvent: unknown }).CustomEvent }); // the DOM's own, so window.dispatchEvent accepts the bar's events
+		Object.defineProperty(nav, "mediaDevices", { value: mic, configurable: true });
+		const sentTo: unknown[] = [];
+		const onSend = (e: Event) => void sentTo.push((e as CustomEvent).detail);
+		window.addEventListener(DICTATION_AUTOSEND_EVENT, onSend);
+		const press = (type: "keydown" | "keyup", key: string) => act(async () => void document.body.dispatchEvent(Object.assign(new (window as unknown as { Event: typeof Event }).Event(type, { bubbles: true, cancelable: true }), { key, code: key === " " ? "Space" : key, repeat: false })));
+		try {
+			await mount("#/work");
+			await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
+			await settle();
+			assert.equal(document.querySelector("[data-chat-composer]"), null, "collapsed: no composer is mounted");
+			await press("keydown", " ");
+			await act(async () => void (await tick(350)));
+			await press("keyup", " ");
+			await settle();
+			assert.deepEqual(sentTo, [{ wolf: "howler", threadId: THREAD_A }]);
+			// Esc: a live run (a tap on Space toggles one) is cancelled by a bare Esc nothing else claimed.
+			await press("keydown", " ");
+			await press("keyup", " ");
+			await settle();
+			const live = () => document.querySelector('[data-testid="chat-bar-icon-meter"]') !== null;
+			assert.equal(live(), true, "a run is live");
+			await press("keydown", "Escape");
+			await settle();
+			assert.equal(live(), false, "Esc ended the run");
+		} finally {
+			window.removeEventListener(DICTATION_AUTOSEND_EVENT, onSend);
+			delete (nav as unknown as Record<string, unknown>).mediaDevices;
+			Object.assign(globalThis, { CustomEvent: nodeCustomEvent });
+		}
 	});
 
 	it("a bar card's Open thread opens the thread in the other pane and leaves the focused pane alone", async () => {

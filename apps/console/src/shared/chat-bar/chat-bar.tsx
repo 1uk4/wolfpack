@@ -10,12 +10,13 @@
  * Cards open in a pane (useOpenThread); the bar never changes the layout otherwise. Only the chip, the switcher and the shortcuts are eager; the input half
  * (chat-bar-composer.tsx) loads on first expand.
  *
- * F17e: not carried over because the piece they hang on is not in this console yet: the paged `ask` sheet (the ask files), the visualization mode, the
- * frame pane (frame chips show, but opening one has no pane yet), the needs-you / approvals badge (its extra is off), space-hold dictation.
+ * F17e: not carried over because the piece they hang on is not in this console yet: the paged `ask` sheet (the ask files), the page half of the
+ * visualization mode (the bar's half is here; the page that publishes setVizActive waits for the frame pane), the frame pane (frame chips show, but opening
+ * one has no pane yet), the needs-you / approvals badge (its extra is off).
  */
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { ArrowLeftRightIcon, ChevronDownIcon, ChevronUpIcon, EyeIcon, MessageCircleQuestionIcon, MicIcon } from "lucide-react";
+import { ArrowLeftRightIcon, ChevronDownIcon, ChevronUpIcon, EyeIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
 import {
 	actionForBinding,
 	barGeometry,
@@ -32,10 +33,9 @@ import {
 	wolfColorStyle,
 	type AttachedRef,
 } from "../../core";
-import { appendTranscript } from "../../systems/thread/model/dictation";
 import { createDrafts } from "../../systems/thread/model/drafts";
 import { FEATURE_GRADUATED } from "../../systems/thread/model/thread-closed";
-import { threadAccent } from "../../systems/thread/model/thread-color";
+import { barAccent } from "../../systems/thread/model/thread-color";
 import { useSharedThreadSession } from "../../systems/thread/model/session";
 import { useLayoutOptional } from "../panes/pane-context";
 import { useFrameComposerDeps, useFrameThreadApi } from "../shell/frame-data";
@@ -53,6 +53,10 @@ import { BarIcon } from "./bar-icon";
 import { useOpenThread } from "./bar-open";
 import { BarOverflow } from "./bar-overflow";
 import { BarSettings } from "./bar-settings";
+import { fullHeightRoute, reservedPanes } from "./bar-reserve";
+import { routeTranscript } from "./bar-transcript";
+import { getPageNoteAppend } from "./page-note-append";
+import { setVizMode, useVizActive } from "./viz-mode";
 import { useBarHidden, useFocusedPaneId } from "./bar-visibility";
 import { BAR_Z } from "./bar-z";
 import { onOwnThreadPage, swapTarget } from "./chat-bar-io";
@@ -129,7 +133,12 @@ export function ChatBar() {
 	const wide = useWide();
 	const attached = api?.attached ?? null;
 	const layout = layoutValue?.layout ?? null;
-	const onOwn = !!layout && onOwnThreadPage(layout, systems, attached);
+	const onOwnPage = !!layout && onOwnThreadPage(layout, systems, attached);
+	// Visualization mode on the attached thread's own pane: the page composer is hidden, so the bar shows there (chat and questionnaires only).
+	const viz = useVizActive();
+	const vizAttached = !!viz && !!attached && viz.wolf === attached.wolf && viz.threadId === attached.threadId;
+	const vizHere = onOwnPage && vizAttached;
+	const onOwn = onOwnPage && !vizHere;
 	const [switcher, setSwitcher] = useState<string | null>(null); // the wolf whose den sheet is open
 	const chipRef = useRef<HTMLButtonElement | null>(null);
 	const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -138,7 +147,9 @@ export function ChatBar() {
 	// The pill is the way to type to that pane's thread, so a minimized bar still opens over it.
 	const minimized = (api?.minimized ?? false) && !swap;
 	const hidden = useBarHidden();
-	const live = useRef({ attached, onOwn, wide, minimized, setMinimized: api?.setMinimized });
+	const [barTick, setBarTick] = useState(0);
+	const bumpBarTick = useCallback(() => setBarTick((n) => n + 1), []);
+	const live = useRef({ attached, onOwn, wide, minimized, setMinimized: api?.setMinimized, vizAttached });
 	const dictatingRef = useRef(false);
 	useBarShortcuts(() => dictatingRef.current);
 
@@ -149,10 +160,8 @@ export function ChatBar() {
 	const composerAppend = useRef<((t: string) => void) | null>(null);
 	const registerAppend = useCallback((fn: ((t: string) => void) | null) => void (composerAppend.current = fn), []);
 	const dictation = useBarDictation(deps.dictationEnv, (t) => {
-		if (composerAppend.current) return composerAppend.current(t);
-		const a = live.current.attached;
-		if (!a) return;
-		void drafts.load(a.threadId).then((cur) => drafts.set(a.threadId, appendTranscript(cur, t)));
+		// Also what an unmounting bar's last words become: no composer, so the attached thread's draft keeps them.
+		void routeTranscript(t, { composer: composerAppend.current, pageNote: getPageNoteAppend(), onOwn: live.current.onOwn, attached: live.current.attached, drafts });
 	});
 
 	dictatingRef.current = dictation.active;
@@ -166,7 +175,7 @@ export function ChatBar() {
 	}, []);
 	const paneId = useFocusedPaneId();
 	const dockSlot = useDockSlot(paneId);
-	live.current = { attached, onOwn, wide, minimized, setMinimized: api?.setMinimized };
+	live.current = { attached, onOwn, wide, minimized, setMinimized: api?.setMinimized, vizAttached };
 	const full = !!attached && !onOwn && !hidden && !minimized;
 	const shown = !!attached && !onOwn && !hidden;
 	const docked = onOwn && !!dockSlot && !hidden;
@@ -259,7 +268,8 @@ export function ChatBar() {
 		const onSwitcher = (e: Event) => {
 			const kev = (e as CustomEvent<{ event?: KeyboardEvent }>).detail?.event;
 			const l = live.current;
-			if (!BAR_EXTRAS.switcher || !l.attached || !l.wide || l.onOwn) return;
+			// Visualization mode on the attached thread (anywhere): the bar has no switcher then, so its shortcut does nothing either.
+			if (!BAR_EXTRAS.switcher || !l.attached || !l.wide || l.onOwn || l.vizAttached) return;
 			kev?.preventDefault();
 			if (l.minimized) l.setMinimized?.(false);
 			setSwitcher(l.attached.wolf);
@@ -311,7 +321,114 @@ export function ChatBar() {
 			window.removeEventListener("resize", schedule);
 			root.style.removeProperty("--chat-bar-top");
 		};
-	}, [shown, minimized, wide, hasSwap, attached?.wolf, attached?.threadId]);
+	}, [shown, minimized, wide, hasSwap, attached?.wolf, attached?.threadId, barTick]);
+
+	// Scroll room: while the full bar floats, --chat-bar-reserve is its height (the old bar's variable). The scrolling element is each pane's body, so the bar marks
+	// (data-bar-reserve) the scrolling panes it floats over and pane-host pads those by the variable; a pane it does not cover, or a full-height one (graph, a thread page), is left alone.
+	const area = usePaneAreaRect();
+	useLayoutEffect(() => {
+		const root = document.documentElement;
+		const sections = () => Array.from(document.querySelectorAll<HTMLElement>("[data-pane]"));
+		const clear = () => {
+			root.style.removeProperty("--chat-bar-reserve");
+			for (const s of sections()) s.removeAttribute("data-bar-reserve");
+		};
+		if (!full || !layout || !wrapRef.current) return clear();
+		const el = wrapRef.current;
+		// The dock sits flush at the bottom (no gap); the pill floats 12px up. The full-screen sheet covers the page, so its height is not reserved.
+		const set = () => {
+			if (el.dataset.state === "sheet") return;
+			const r = el.getBoundingClientRect();
+			root.style.setProperty("--chat-bar-reserve", `${Math.ceil(r.height) + (wide ? 32 : 0)}px`);
+			const secs = sections();
+			const panes = secs.map((s) => {
+				const index = Number(s.dataset.pane);
+				const b = s.getBoundingClientRect();
+				const p = layout.panes[index];
+				return { index, left: b.left, width: b.width, scrolls: !!p && !fullHeightRoute(p.route, systems) };
+			});
+			const hit = new Set(reservedPanes({ left: r.left, width: r.width }, panes, wide));
+			for (const s of secs) {
+				if (hit.has(Number(s.dataset.pane))) s.setAttribute("data-bar-reserve", "true");
+				else s.removeAttribute("data-bar-reserve");
+			}
+		};
+		set();
+		const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(set);
+		ro?.observe(el);
+		window.addEventListener("resize", set);
+		return () => {
+			ro?.disconnect();
+			window.removeEventListener("resize", set);
+			clear();
+		};
+	}, [full, wide, layout, systems, area.left, area.width, attached?.wolf, attached?.threadId, barTick]);
+
+	// Over another thread's pane: its dock (sub-agent strip, pinned strip) pads its bottom by the bar's real height (--chat-bar-over, read by the page) so nothing of it
+	// peeks out under or behind the bar.
+	const overPage = !!swap && shown;
+	useLayoutEffect(() => {
+		const root = document.documentElement;
+		if (!overPage || !wrapRef.current) {
+			root.style.removeProperty("--chat-bar-over");
+			return;
+		}
+		const el = wrapRef.current;
+		// Measured, not guessed: the floating pill (12px gap), the phone dock (flush, lifted by the keyboard inset) and a swap pill that wraps all reach up differently. The sheet covers the page: no pad.
+		const set = () => {
+			if (el.dataset.state === "sheet") return void root.style.removeProperty("--chat-bar-over");
+			const pill = el.querySelector<HTMLElement>('[data-testid="chat-bar-swap-wrap"]');
+			const top = Math.min(el.getBoundingClientRect().top, pill ? pill.getBoundingClientRect().top : Infinity);
+			// Clamped: with the iOS keyboard up the dock rides high, and the page's strips must not be squeezed to nothing.
+			const pad = Math.min(Math.max(0, Math.ceil(window.innerHeight - top)), Math.floor(0.6 * window.innerHeight));
+			root.style.setProperty("--chat-bar-over", `${pad}px`);
+		};
+		set();
+		// visualViewport fires resize/scroll in bursts while the keyboard animates: one measure per frame.
+		let frame = 0;
+		const schedule = () => {
+			if (frame) return;
+			frame = requestAnimationFrame(() => {
+				frame = 0;
+				set();
+			});
+		};
+		const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+		ro?.observe(el);
+		const vv = window.visualViewport;
+		vv?.addEventListener("resize", schedule);
+		vv?.addEventListener("scroll", schedule);
+		window.addEventListener("resize", schedule);
+		return () => {
+			if (frame) cancelAnimationFrame(frame);
+			ro?.disconnect();
+			vv?.removeEventListener("resize", schedule);
+			vv?.removeEventListener("scroll", schedule);
+			window.removeEventListener("resize", schedule);
+			root.style.removeProperty("--chat-bar-over");
+		};
+	}, [overPage, minimized, wide, attached?.wolf, attached?.threadId, barTick]);
+
+	// Viz mode: the viewer's scroller pads its bottom by the bar's real height (--chat-bar-h) so the last lines clear the floating bar.
+	useLayoutEffect(() => {
+		const root = document.documentElement;
+		if (!vizHere || !wrapRef.current) {
+			root.style.removeProperty("--chat-bar-h");
+			return;
+		}
+		const el = wrapRef.current;
+		const set = () => {
+			if (el.dataset.state === "sheet") return;
+			root.style.setProperty("--chat-bar-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+		};
+		set();
+		const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(set);
+		ro?.observe(el);
+		return () => {
+			ro?.disconnect();
+			root.style.removeProperty("--chat-bar-h");
+		};
+	}, [vizHere, minimized, wide, attached?.wolf, attached?.threadId, barTick]);
 
 	// Focus returns to the chip; after a pick the re-keyed Bar has a NEW chip, so the focus waits for it.
 	const refocus = useRef(false);
@@ -346,7 +463,7 @@ export function ChatBar() {
 		if (onOwn && !dockSlot) return null;
 		if (!host) return null;
 		// ALWAYS the same portal into the same host element: docking moves the host in the DOM (effect above), never the React tree, so the Bar is not remounted.
-		return createPortal(<BarSession key={`${attached.wolf}/${attached.threadId}`} docked={docked} swap={swap} phone={!wide} target={attached} wrapRef={wrapRef} chipRef={chipRef} switcher={switcher} setSwitcher={setSwitcher} closeSwitcher={closeSwitcher} dictation={dictation} registerAppend={registerAppend} drafts={drafts} />, host);
+		return createPortal(<BarSession key={`${attached.wolf}/${attached.threadId}`} docked={docked} swap={swap} phone={!wide} target={attached} wrapRef={wrapRef} chipRef={chipRef} switcher={switcher} setSwitcher={setSwitcher} closeSwitcher={closeSwitcher} dictation={dictation} registerAppend={registerAppend} drafts={drafts} onMounted={bumpBarTick} />, host);
 	})();
 	return <div ref={mountRef} className="contents">{content}</div>;
 }
@@ -388,6 +505,8 @@ type BarProps = {
 	switcher: string | null;
 	setSwitcher: (v: string | null | ((s: string | null) => string | null)) => void;
 	closeSwitcher: () => void;
+	/** The bar's element exists now (it loads after the thread api): the layout measurements that read wrapRef run again. */
+	onMounted: () => void;
 };
 
 /** The bar over the attached thread's SHARED session: one session and one stream with any pane showing the same thread. Waits for the thread api (the hub pref is read once). */
@@ -404,20 +523,25 @@ function BarWithSession(props: BarProps & { threadApi: NonNullable<ReturnType<ty
 	return <Bar {...props} session={session} snapshot={snapshot} upload={upload} />;
 }
 
-function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, setSwitcher, closeSwitcher, dictation, registerAppend, drafts, threadApi, session, snapshot, upload }: BarProps & {
+function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, setSwitcher, closeSwitcher, onMounted, dictation, registerAppend, drafts, threadApi, session, snapshot, upload }: BarProps & {
 	threadApi: NonNullable<ReturnType<typeof useFrameThreadApi>>;
 	session: ReturnType<typeof useSharedThreadSession>["session"];
 	snapshot: ReturnType<typeof useSharedThreadSession>["snapshot"];
 	upload: ((file: File) => Promise<import("@wolfpack/protocol").Attachment>) | undefined;
 }) {
 	const api = useAttachedThread()!;
+	useLayoutEffect(() => onMounted(), []); // eslint-disable-line react-hooks/exhaustive-deps -- once per mounted bar
 	const { setMinimized, working, attachedThread, groups } = api;
 	// Images dropped on the bar (floating or docked) attach through the composer (bar-drop.ts); `dropping` lights the bar up.
 	const { dropping, props: dropProps } = useBarDrop(docked);
 	const minimized = api.minimized && !swap;
 	const needsYouTotal = groups.reduce((n, g) => n + g.needsYou, 0);
 	const wolfColor = api.wolves.find((w) => w.name === target.wolf)?.color;
-	const color = threadAccent(target.threadId, attachedThread?.settings?.color ?? wolfColor).hex;
+	const allThreads = useMemo(() => Object.values(api.threads).flatMap((l) => l ?? []), [api.threads]);
+	const color = barAccent(attachedThread ?? { id: target.threadId }, allThreads, wolfColor).hex;
+	// Visualization mode on this thread: the bar replaces the page's hidden composer; no switcher, den strip or sub-agent chips there, and the frame chips lead with "Show the chat".
+	const vizActive = useVizActive();
+	const vizOn = !!vizActive && vizActive.wolf === target.wolf && vizActive.threadId === target.threadId;
 	const wolfKey = effectiveWolfColor({ name: target.wolf, color: wolfColor }, api.threads[target.wolf]?.find((t) => t.kind === "home")?.id);
 	const wolfTint = hasWolfColor(wolfKey);
 	const openThread = useOpenThread();
@@ -432,7 +556,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// Phone only: the dock can expand into a full-screen sheet (chevron).
 	const [sheet, setSheet] = useState(false);
 	const inset = useKeyboardInset(phone);
-	const title = attachedThread ? (attachedThread.kind === "home" ? target.wolf : attachedThread.title) : target.slug;
+	const title = vizOn ? target.wolf : attachedThread ? (attachedThread.kind === "home" ? target.wolf : attachedThread.title) : target.slug;
 	const swipeFrom = useRef<{ x: number; y: number } | null>(null);
 	const opener = useRef<"strip" | "chevron">("chevron");
 	const wasSheet = useRef(false);
@@ -499,8 +623,8 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const hasSurface = (BAR_EXTRAS.cards || BAR_EXTRAS.peek) && (cards.pending.length > 0 || cards.superseded.length > 0 || !!cards.peek || !!cards.error);
 
 	// Every badge of the bar (frame chips, running sub-agents) rides one scrolling row inside the bar's surface, between the card slot and the header.
-	const subagentChip = <SubagentBadges api={threadApi} threadId={target.threadId} busy={working} />;
-	const chipRow = <ChipRow wolf={target.wolf} threadId={target.threadId} lead={subagentChip} />;
+	const subagentChip = vizOn ? null : <SubagentBadges api={threadApi} threadId={target.threadId} busy={working} />;
+	const chipRow = <ChipRow wolf={target.wolf} threadId={target.threadId} vizOn={vizOn} lead={subagentChip} />;
 	const chip = (
 		<button
 			ref={chipRef}
@@ -508,7 +632,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			data-testid="chat-bar-chip"
 			aria-haspopup={BAR_EXTRAS.switcher ? "dialog" : undefined}
 			aria-expanded={BAR_EXTRAS.switcher ? switcher !== null : undefined}
-			onClick={() => (BAR_EXTRAS.switcher ? setSwitcher((s) => (s ? null : target.wolf)) : void dictation.finish().then(() => openThread(target.threadId)))}
+			onClick={() => (BAR_EXTRAS.switcher ? (vizOn ? undefined : setSwitcher((s) => (s ? null : target.wolf))) : void dictation.finish().then(() => openThread(target.threadId)))}
 			className={cn("flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-ui text-xs hover:bg-accent", phone ? "min-h-11 min-w-24 max-w-[60vw] shrink" : "max-w-56")}
 			title={`${target.wolf} · ${title}`}
 		>
@@ -534,12 +658,16 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// Not while a send's POST is in flight: a failed send puts the text back into this bar's composer, which a swap would have unmounted.
 	const [sending, setSending] = useState(false);
 	// Leaving for a thread's pane (the sheet's footer) waits for a running dictation, so its words land in the draft.
-	const leave = (_wolf: string, threadId: string) => {
+	const leave = (wolf: string, threadId: string, viz: boolean) => {
 		setSwitcher(null); // the tree stays open until the run has finished and the pane opens
-		void dictation.finish().then(() => openThread(threadId));
+		void dictation.finish().then(() => {
+			// F17e: frame pane. The mode is switched on for the thread; the page that shows it (and opens the frame) waits for the frame pane.
+			if (viz) setVizMode(wolf, threadId, true);
+			openThread(threadId);
+		});
 	};
 	const treeItems = useNeedsYouItems(switcher !== null);
-	const tree = (isPhone: boolean) => (BAR_EXTRAS.switcher && switcher ? <ContextTree key={switcher} wolf={switcher} items={treeItems} phone={isPhone} onClose={closeSwitcher} onLeave={leave} /> : null);
+	const tree = (isPhone: boolean) => (BAR_EXTRAS.switcher && switcher && !vizOn ? <ContextTree key={switcher} wolf={switcher} items={treeItems} phone={isPhone} onClose={closeSwitcher} onLeave={leave} /> : null);
 	const phoneTree = tree(true);
 	const deskTree = tree(false);
 	const denSwap = swap ? { wolf: target.wolf, label: swapLabel, needsYou: swapNeedsYou, busy: sending } : null;
@@ -638,7 +766,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				<div className="@container relative flex items-center gap-1 px-1.5">
 					{chip}
 					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} className="min-h-11 min-w-11" />
-					{!sheet && <DenStrip inline swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
+					{!sheet && !vizOn && <DenStrip inline swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
 					{working && <span data-testid="chat-bar-working" className="whitespace-nowrap font-ui text-xs text-muted-foreground @max-[27rem]:sr-only">working…</span>}
 					<CompactMeter dictation={dictation} />
 					<div className="ml-auto flex shrink-0 items-center">
@@ -694,7 +822,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 
 	return (
 		<div ref={wrapRef} data-testid="chat-bar" data-state="open" data-dropping={dropping ? "true" : undefined} {...dropProps} data-compact={compact ? "true" : undefined} data-docked={docked ? "true" : undefined} data-wolf-color={wolfTint ? wolfKey : undefined} className={cn("flex max-h-[calc(var(--dvh,100dvh)-1.5rem)] flex-col [&>*:not([data-testid=chat-bar-card-surface])]:shrink-0", docked ? "relative max-h-full min-h-0 w-full" : `fixed bottom-3 ${BAR_Z.chatBar} -translate-x-1/2`)} style={{ ...(docked ? {} : { left: geo.left, width: geo.width }), ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey) } : {}) } as CSSProperties}>
-			<DenStrip swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />
+			{!vizOn && <DenStrip swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
 			{/* Card surface slot: the thread's pending question cards and the last-reply peek mount here, above the input. */}
 			<div data-slot="chat-bar-card-surface" data-testid="chat-bar-card-surface" className="mb-2 flex min-h-0 shrink-0 flex-col empty:hidden">
 				{hasSurface && <BarCardSurface key={`${target.wolf}:${target.threadId}`} target={target} cards={cards} session={session} />}
@@ -729,14 +857,22 @@ export function ChatBarHost() {
 const SWIPE_CLOSE_PX = 60;
 
 /** The row of chips above the header: the running sub-agents (`lead`) and, when the eye is open, the frames the wolf showed. F17e: a frame chip names the frame; opening it waits for the frame pane. */
-function ChipRow({ wolf, threadId, lead }: { wolf: string; threadId: string; lead: React.ReactNode }) {
+function ChipRow({ wolf, threadId, vizOn, lead }: { wolf: string; threadId: string; vizOn: boolean; lead: React.ReactNode }) {
 	const all = useFrameBadges(wolf, threadId);
 	const [eyeOpen] = useEyeOpen();
-	const badges = eyeOpen ? all : [];
-	if (badges.length === 0 && !lead) return null;
+	// In the visualization mode the chips are the navigation, so they stay whatever the eye says; the row leads with the chat icon that leaves the mode.
+	const badges = eyeOpen || vizOn ? all : [];
+	if (badges.length === 0 && !lead && !vizOn) return null;
 	return (
 		<div data-testid="frame-badges" role="toolbar" aria-label="Frames" className="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto overflow-y-hidden px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 			{lead}
+			{vizOn && (
+				<Hint label="Show the transcript again">
+					<button type="button" data-testid="frame-badges-chat" aria-label="Show the chat" onClick={() => setVizMode(wolf, threadId, false)} className="flex size-7 shrink-0 items-center justify-center rounded-full border bg-card text-muted-foreground hover:bg-accent max-md:size-11">
+						<MessageSquareIcon className="size-4" />
+					</button>
+				</Hint>
+			)}
 			{badges.map((b) => (
 				<span key={b.objectId} data-testid="frame-badge" data-object-id={b.objectId} title={b.fullTitle} className="flex shrink-0 items-center gap-1 rounded-full border bg-card px-2 py-1 font-ui text-xs shadow-sm">
 					<EyeIcon className="size-3 shrink-0 text-muted-foreground" />

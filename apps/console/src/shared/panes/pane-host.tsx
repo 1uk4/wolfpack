@@ -123,7 +123,7 @@ export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]
 							data-pane={i}
 							data-focused={layout.focus === i ? "true" : undefined}
 							style={style}
-							className={`relative min-w-0 ${split ? "overflow-y-auto" : "flex-1"}`}
+							className={`relative min-w-0 data-bar-reserve:pb-(--chat-bar-reserve) ${split ? "overflow-y-auto" : "flex-1"}`}
 							onPointerDownCapture={() => ctl.focus(i)}
 							onFocusCapture={() => ctl.focus(i)}
 							onClick={(e) => onLinkClick(e, i, ctl)}

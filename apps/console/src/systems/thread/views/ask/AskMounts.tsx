@@ -1,6 +1,6 @@
 "use client";
 // Where the paged ask sheet is mounted: above the composer on the Thread page (dockStack) and in the floating bar (slot "chatbar.ask").
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useIsWide } from "../../../../shared/ui/use-media";
 import { OverlayHeader, OverlayShell } from "../OverlayShell";
@@ -30,6 +30,18 @@ function Sheet({ threadId, cards, onSkip }: { threadId: string; cards: readonly 
 		if (note.trim() === "") return;
 		void drafts.load(threadId).then((old) => { drafts.set(threadId, appendTranscript(old, note.trim())); return drafts.flush(); });
 	};
+	// TH-14.24: the composer taking focus (the page's field or the bar's) folds the open ask; the reopen strip stands in.
+	const openId = useRef<string | null>(null);
+	openId.current = paged.length === 0 ? null : paged[Math.max(0, paged.findIndex((c) => c.callId === cursor))]!.callId;
+	useEffect(() => {
+		const onFocus = (e: Event) => {
+			const t = e.target as Element | null;
+			const id = openId.current;
+			if (id && t?.closest?.('[data-chat-composer], [data-testid="composer-field"]')) setAway((a) => new Set(a).add(id));
+		};
+		document.addEventListener("focusin", onFocus);
+		return () => document.removeEventListener("focusin", onFocus);
+	}, []);
 	if (paged.length === 0) return null;
 	const at = Math.max(0, paged.findIndex((c) => c.callId === cursor));
 	const p = paged[at]!;

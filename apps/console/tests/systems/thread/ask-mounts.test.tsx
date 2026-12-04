@@ -48,6 +48,22 @@ it("putting the sheet away hands the typed note to the thread's draft once (TH-1
 	assert.equal((writes[0] as Record<string, { t: string }>)["t"]!.t, "call me later");
 });
 
+it("focusing a composer folds the open ask to the reopen strip (TH-14.24)", async () => {
+	const rt = { client: { api: { threads: { putCardNote: async () => ({}) } }, prefs: { read: async () => ({ value: {} }), write: async () => undefined } } } as never;
+	const ctx = { id: "t", snapshot: { cards: [pending] }, session: { skipCard: async () => undefined } } as never;
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	const field = document.createElement("textarea");
+	field.setAttribute("data-testid", "composer-field");
+	document.body.appendChild(field);
+	root = createRoot(host);
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><AskDock ctx={ctx} /></QueryClientProvider></RuntimeContext.Provider>));
+	assert.ok(document.querySelector('textarea[aria-label="Add a note to your answers…"]'));
+	await act(async () => { field.dispatchEvent(new window.Event("focusin", { bubbles: true })); });
+	assert.equal(document.querySelector('textarea[aria-label="Add a note to your answers…"]') === null, true);
+	assert.equal((document.querySelector('[data-testid="ask-reopen"]') as HTMLElement | null)?.textContent, "Questions waiting. Tap to answer.");
+});
+
 it("on a phone the sheet is a full-screen dialog; putting it away leaves a reopen strip that brings it back", async () => {
 	const rt = { client: { api: { threads: { putCardNote: async () => ({}) } }, prefs: { read: async () => ({ value: [] }) } } } as never;
 	const ctx = { id: "t", snapshot: { cards: [pending] }, session: { skipCard: async () => undefined } } as never;

@@ -12,21 +12,19 @@ import { GraphChrome } from "../../../src/systems/graph/views/GraphChrome.tsx";
 import { firstTokenHex, toHex, tokenHex } from "../../../src/systems/graph/views/token-hex.ts";
 import { DEFAULT_RENDER_SETTINGS } from "../../../src/systems/graph/model/render-settings.ts";
 
-const props = { settings: DEFAULT_RENDER_SETTINGS, changeSettings: () => {}, query: "", onQuery: () => {}, onHome: () => {}, noMatch: false };
+const props = { settings: DEFAULT_RENDER_SETTINGS, changeSettings: () => {}, query: "", onQuery: () => {}, onHome: () => {}, nodes: [], onPick: () => {} };
 const html = (over: Partial<Parameters<typeof GraphChrome>[0]>) => renderToStaticMarkup(<GraphChrome {...props} isEmpty={false} {...over} />);
 
 describe("graph chrome row", () => {
 	it("an empty graph shows the gear and no search", () => {
 		const out = html({ isEmpty: true });
 		assert.ok(out.includes('aria-label="Graph settings"'));
-		assert.ok(!out.includes('type="search"'));
+		assert.ok(!out.includes('aria-label="Search nodes"'));
 	});
 
-	it("a populated graph shows search and the gear, and the no-match line only when nothing matches", () => {
+	it("a populated graph shows search and the gear, ", () => {
 		const out = html({});
-		assert.ok(out.includes('type="search"') && out.includes('aria-label="Graph settings"'));
-		assert.ok(!out.includes("No matching nodes."));
-		assert.ok(html({ query: "zzz", noMatch: true }).includes("No matching nodes."));
+		assert.ok(out.includes('aria-label="Search nodes"') && out.includes('aria-label="Graph settings"'));
 	});
 
 	it("uses theme token classes, never literal colours", () => {

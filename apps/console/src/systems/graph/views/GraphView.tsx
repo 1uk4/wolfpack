@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GraphCanvasRenderer, type CanvasColors } from "./canvas/graph-canvas";
 import { GraphChrome } from "./GraphChrome";
+import type { SearchRow } from "./GraphSearch";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
 import { filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
@@ -57,6 +58,17 @@ export function GraphView(props: GraphViewProps) {
 	const canvas = useMemo(() => toCanvasData(graph, { groupBy: settings.groupBy, groups }), [graph, settings.groupBy, groups]);
 	const matches = useMemo(() => visibleNodeIds(graph.nodes, query), [graph, query]);
 	const isEmpty = graph.nodes.length === 0;
+	const hidden = useMemo(() => {
+		const on = new Set(graph.nodes.map((n) => n.id));
+		return rawGraph.nodes.filter((n) => !on.has(n.id));
+	}, [rawGraph, graph]);
+	// A hit on the map: the camera flies there; one off it opens in its page.
+	const pick = (row: SearchRow) => {
+		if (row.onGraph && rendererRef.current?.focusOn([row.id], 3, true)) return;
+		const node = rawGraph.nodes.find((n) => n.id === row.id);
+		const href = node ? nodeHref(node) : null;
+		if (href) live.current.onOpen(href);
+	};
 	const ready = stored !== null;
 
 	useEffect(() => {
@@ -154,7 +166,9 @@ export function GraphView(props: GraphViewProps) {
 				isEmpty={isEmpty}
 				query={query}
 				onQuery={setQuery}
-				noMatch={query.trim() !== "" && matches.size === 0}
+				nodes={graph.nodes}
+				extraNodes={hidden}
+				onPick={pick}
 				onHome={() => rendererRef.current?.fit()}
 				toolbar={props.toolbar}
 			/>

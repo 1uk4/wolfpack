@@ -622,6 +622,7 @@ export const ROUTES = {
   /**
    * F7-9 graduation job on the hub (decision 0069). `hubPreviewGraduation`: 202 `{jobId}`; the job (one at a time, on the curator's lane) distills the item on the hub's `graduation` model
    * and stores the preview with an expiry. 409 `assignee_busy` while the assignee's live thread on the item runs; 422 `not_ready`; body `{flush:true}` drains the assignee's pool first. Owner, or the assignee wolf.
+   * The ready preview carries the tidied Record (`record` before/after) and `cost` (`tidyUsd`, `totalUsd`, `capUsd`, and `tokens` {tidy, total}: input plus output tokens; absent on older previews). The tidy has already run and been paid when the preview is shown.
    * `hubGraduationStatus`: the one status resource. `hubConfirmGraduation` `{token}`: an owner graduates now; the assignee wolf files the approval (or graduates when the workspace gate is `none`).
    * `hubGraduateWorkNow` (POST /graduation): owner only, confirms the stored preview without a token. `hubGraduationObservations`: what the hub's observation store holds for the item and its descendants.
    */

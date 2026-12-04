@@ -18,6 +18,23 @@ export function pairPrefill(search: string, hash: string): string {
 	return "";
 }
 
+const CODE_SHAPE = /^[A-Za-z0-9_-]{16}$/;
+
+export type AutoPairResult = { status: "skipped" } | { status: "paired" } | { status: "failed"; error: string };
+
+/** Pair once with a prefilled code from the link. Malformed codes are skipped (the person submits by hand); failures never retry. On success the single-use code leaves the URL. */
+export async function autoPair(code: string, deps: { pair: (code: string) => Promise<void>; replaceUrl: () => void }): Promise<AutoPairResult> {
+	const c = code.trim();
+	if (!CODE_SHAPE.test(c)) return { status: "skipped" };
+	try {
+		await deps.pair(c);
+	} catch (e) {
+		return { status: "failed", error: pairErrorMessage(e) };
+	}
+	deps.replaceUrl();
+	return { status: "paired" };
+}
+
 export function pairErrorMessage(e: unknown): string {
 	const status = (e as { status?: unknown } | null)?.status;
 	if (status === 401) return "That code was not accepted. It may have been used already or expired; ask for a new one.";

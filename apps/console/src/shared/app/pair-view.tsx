@@ -1,7 +1,7 @@
 "use client";
 import { KeyRound } from "lucide-react";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { offlineRepairMessage, pairErrorMessage, pairPrefill, repairMessage } from "./pair-flow";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { autoPair, offlineRepairMessage, pairErrorMessage, pairPrefill, repairMessage } from "./pair-flow";
 import type { Runtime } from "./runtime";
 
 const field = "min-h-11 w-full rounded-md border border-neutral-500/40 bg-transparent px-3 text-base";
@@ -13,6 +13,27 @@ export function PairView({ runtime, repair, offlineRepair = false }: { runtime: 
 	const [label, setLabel] = useState("This browser");
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+
+	const attempted = useRef(false);
+
+	// A link with a valid code pairs once; the ref keeps StrictMode and re-renders from repeating it.
+	useEffect(() => {
+		if (attempted.current) return;
+		attempted.current = true;
+		setBusy(true);
+		void autoPair(code, {
+			pair: async (c) => void (await runtime.client.pair(c, label.trim() || "This browser")),
+			replaceUrl: () => window.history.replaceState(null, "", `${window.location.pathname}#/pair`),
+		}).then((r) => {
+			if (r.status === "paired") {
+				runtime.auth.paired();
+				window.location.hash = "#/";
+				void runtime.refresh();
+			} else if (r.status === "failed") setError(r.error);
+			setBusy(false);
+		});
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 
 	async function submit(e: FormEvent): Promise<void> {
 		e.preventDefault();

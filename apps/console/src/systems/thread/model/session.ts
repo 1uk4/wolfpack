@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
+import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { sessionEntry } from "./session-registry";
 import type { ViewMessage } from "./view-types";
 
@@ -26,6 +27,8 @@ export interface SessionSnapshot {
 	/** How many earlier (paged-in) messages precede the newest page. */
 	earlierCount: number;
 	cards: ThreadView["cards"];
+	/** Asks that have closed (answered, skipped, replaced), by call id: what the transcript draws as records (TH-01.25, TH-12.8). */
+	settled: Record<string, CardCall>;
 	/** A card answer was steered into the running turn: set until turn-end, or until its card is superseded. */
 	sendPending: boolean;
 	connection: WatchState;
@@ -75,6 +78,16 @@ function failureOf(e: unknown): Failure {
 }
 
 const hasMoreOf = (d: { hasMore?: boolean }): boolean | undefined => (typeof d.hasMore === "boolean" ? d.hasMore : undefined);
+
+/** The closed cards of the loaded messages. A call whose card is still pending is not settled. */
+function settledOf(messages: ThreadMessage[], pending: ThreadView["cards"]): Record<string, CardCall> {
+	const out: Record<string, CardCall> = {};
+	const waiting = new Set(pending.map((p) => p.callId));
+	for (const [id, call] of Object.entries(cardsOfThread({ messages, pendingCards: pending }).calls)) {
+		if (!waiting.has(id) && closedOf(call) !== undefined) out[id] = call;
+	}
+	return out;
+}
 
 export class ThreadSession {
 	private readonly api: ThreadApi;
@@ -148,6 +161,7 @@ export class ThreadSession {
 			loadingEarlier: this.loadingEarlierValue,
 			earlierCount: this.older.length,
 			cards: this.view.cards,
+			settled: settledOf(real, this.view.cards),
 			sendPending: this.sendPending,
 			connection: this.connection,
 			loadError: this.loadError,

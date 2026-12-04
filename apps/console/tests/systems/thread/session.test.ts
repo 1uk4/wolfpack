@@ -390,3 +390,14 @@ describe("ThreadSession turn-state event", () => {
 		}
 	});
 });
+
+describe("ThreadSession settled asks", () => {
+	it("exposes a settled ask call with its card, answer and closed state, but not a pending one (TH-01.25)", () => {
+		const card = { tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] };
+		const m = { id: "m2", role: "assistant", text: "", at, tools: [{ callId: "c1", name: "ask", card, answer: { a: { value: "Ada" } }, closed: "answered" }, { callId: "c2", name: "ask", card }] };
+		const s = session(fake());
+		s.applyDetail(detail([m as never], { pendingCards: [{ callId: "c2", threadId: "howler/f1", raisedAt: at, card }] }));
+		assert.deepEqual(Object.keys(s.getSnapshot().settled), ["c1"]);
+		assert.equal(s.getSnapshot().settled["c1"]!.closed, "answered");
+	});
+});

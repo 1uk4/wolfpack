@@ -503,7 +503,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await expectError(await post(buildPath("promoteMemory", { name: "no-such-wolf" }), {}), "not_found");
       // A server may or may not run memory for this wolf: both outcomes are legal, nothing else is.
       const c = await post(buildPath("consolidateMemory", { name: wolf }), {});
-      if (c.status === 200) ROUTES.consolidateMemory.response.schema.parse(await c.json());
+      if (c.status === 200 || c.status === 202) ROUTES.consolidateMemory.response.schema.parse(await c.json());
       else expect(["memory_unavailable", "memory_busy"]).toContain(ErrorEnvelopeSchema.parse(await c.json()).code);
       const p = await post(buildPath("promoteMemory", { name: wolf }), {});
       if (p.status === 202) expect(["started", "already_running"]).toContain(ROUTES.promoteMemory.response.schema.parse(await p.json()).status);

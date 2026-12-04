@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { BusyButton } from "@/components/ui/busy-button";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/composer/dictation";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
@@ -215,9 +216,9 @@ export function AskCard({ card, answer, dismissed, closed: closedProp, heldAnswe
 							Next
 						</Button>
 					) : (
-						<Button type="button" size="sm" disabled={!pending || submitting || finishing} aria-disabled={!canSubmit || undefined} aria-describedby={hintId} onClick={submit} data-testid="card-submit">
+						<BusyButton type="button" size="sm" busy={submitting} disabled={!pending || finishing} aria-disabled={!canSubmit || undefined} aria-describedby={hintId} onClick={submit} data-testid="card-submit">
 							{submitting ? "Sending…" : heldAnswer ? "Update answer" : card.fields.length === 0 ? "OK" : "Submit"}
-						</Button>
+						</BusyButton>
 					)}
 				</div>
 			)}

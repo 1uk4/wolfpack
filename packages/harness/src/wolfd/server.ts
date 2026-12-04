@@ -46,6 +46,8 @@ import {
   type ErrorCode,
   type GraduationResult,
   type LastPromote,
+  type LastConsolidate,
+  type ConsolidateStartedResponse,
   type PromoteResponse,
   type WolfEvent,
   type AnyThreadSummary,
@@ -107,6 +109,7 @@ import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
 import { sessionSizesByType } from "./session-sizes.js";
+import { withThreadMessageMarker } from "./thread-message-marker.js";
 import { setThreadArchived, type SavedThread, focusFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unfocusThread } from "./threads.js";
 
 export interface WolfServerOptions {
@@ -227,6 +230,9 @@ export class WolfServer {
   private readonly opening = new Map<string, Promise<{ summary: AnyThreadSummary; created: boolean }>>();
   private homeCreated = false;
   private readonly memoryBus?: MemoryEventBus;
+  /** The manual consolidation in flight, and how the last one ended (in memory: gone after a restart). */
+  private consolidating: { jobId: string } | null = null;
+  private lastConsolidate: LastConsolidate | null = null;
   private unsubMemoryActivity: (() => void) | undefined;
   private readonly subagents?: SubagentManager;
   // wolf-scoped activity stream (thread-status, card events): own id space, bounded replay buffer
@@ -343,7 +349,7 @@ export class WolfServer {
           const t = this.threads.get(featureThreadId(this.name, workId));
           if (!t) throw new HttpError("not_found", `${workId} has no feature thread; open one with thread_open first`);
           await this.assertOpen(t);
-          return (await t.submit(text, "steer", [])).disposition;
+          return (await t.submit(withThreadMessageMarker(text, { from: "home", to: workId }), "steer", [])).disposition;
         },
         // To the opener's home thread (the home that handed the feature off), else the home thread; also a note on the feature.
         reportHome: async (fromConversationId, text) => {
@@ -360,7 +366,7 @@ export class WolfServer {
           if (!target) throw new HttpError("engine_error", "this wolf has no home thread to report to");
           await this.assertOpen(target);
           const suffix = fellBack ? " (opener thread gone, delivered to home)" : "";
-          await target.submit(`Report from ${workId}: ${text}${suffix}`, "steer", []);
+          await target.submit(withThreadMessageMarker(`Report from ${workId}: ${text}${suffix}`, { from: workId, to: "home", ...(fellBack ? { fallback: "opener-gone" as const } : {}) }), "steer", []);
           const noted = await this.noteOnFeature(workId, `Report home: ${text}`);
           return { to: target.summary.id, noted, fellBack };
         },
@@ -1601,23 +1607,38 @@ export class WolfServer {
         this.checkWolf(params.name);
         const actions = this.memoryActions();
         // Consolidate shares the promote queue: refuse now rather than hold the request behind a long job.
-        if (actions.isBusy()) throw new HttpError("memory_busy", "a promote is running; retry when it finishes");
-        const r = await actions.consolidate().catch((e: unknown) => {
-          console.error(`[wolfd] consolidate failed: ${firstLine(e)}`);
-          throw new HttpError("engine_error", "consolidation failed");
-        });
-        const body: ConsolidateResponse = {
-          observationsProcessed: r.observationsProcessed,
-          topicsCreated: r.topicsCreated,
-          topicsMerged: r.topicsMerged,
-          topicsSkipped: r.topicsSkipped,
-          claimsSubmitted: r.claimsSubmitted,
-          ...(r.recordsWritten !== undefined ? { recordsWritten: r.recordsWritten } : {}),
-          ...(r.observationsPending !== undefined ? { observationsPending: r.observationsPending } : {}),
-          ...(r.retryAt !== undefined ? { retryAt: r.retryAt } : {}),
-          topicIds: r.topicIds ?? [],
-        };
-        return this.json(res, 200, body);
+        if (actions.isBusy() || actions.isConsolidating?.() || this.consolidating) throw new HttpError("memory_busy", "a promote or consolidation is running; retry when it finishes");
+        // A consolidation takes minutes: start it, answer at once, report the outcome as consolidate_finished.
+        const jobId = `consolidate-${randomUUID().slice(0, 8)}`;
+        this.consolidating = { jobId };
+        this.memoryBus?.emit({ type: "consolidate_started", domain: "memory", target: { kind: "session" }, jobId });
+        // Started from an async function so a synchronous throw from consolidate() also ends in consolidate_finished.
+        void (async () => actions.consolidate())()
+          .then((r) => {
+            const counts: ConsolidateResponse = {
+              observationsProcessed: r.observationsProcessed,
+              topicsCreated: r.topicsCreated,
+              topicsMerged: r.topicsMerged,
+              topicsSkipped: r.topicsSkipped,
+              claimsSubmitted: r.claimsSubmitted,
+              ...(r.recordsWritten !== undefined ? { recordsWritten: r.recordsWritten } : {}),
+              ...(r.observationsPending !== undefined ? { observationsPending: r.observationsPending } : {}),
+              ...(r.retryAt !== undefined ? { retryAt: r.retryAt } : {}),
+              topicIds: r.topicIds ?? [],
+            };
+            this.lastConsolidate = { jobId, at: new Date().toISOString(), result: "finished", counts };
+            this.consolidating = null;
+            this.memoryBus?.emit({ type: "consolidate_finished", domain: "memory", target: { kind: "session" }, jobId, result: counts });
+          })
+          .catch((e: unknown) => {
+            console.error(`[wolfd] consolidate failed: ${firstLine(e)}`);
+            const message = "consolidation failed";
+            this.lastConsolidate = { jobId, at: new Date().toISOString(), result: "failed", message };
+            this.consolidating = null;
+            this.memoryBus?.emit({ type: "consolidate_finished", domain: "memory", target: { kind: "session" }, jobId, error: message });
+          });
+        const body: ConsolidateStartedResponse = { jobId };
+        return this.json(res, 202, body);
       }
       case "getMemorySettings":
       case "patchMemorySettings": {
@@ -1644,7 +1665,9 @@ export class WolfServer {
         // The binding is per conversation: the asked thread's, else home's.
         const t = thread !== null ? this.checkThread(thread) : this.home;
         const bound = this.opts.den ? await readBound(this.opts.den, t.conv.id, this.opts.work ?? {}) : null;
-        return this.json(res, 200, await readMemoryStatus(this.memoryReadInput(), this.lastPromote(), bound, (this.opts.den ? memoryActionsFor(this.opts.den)?.promotingJob?.() : null) ?? null));
+        const status = await readMemoryStatus(this.memoryReadInput(), this.lastPromote(), bound, (this.opts.den ? memoryActionsFor(this.opts.den)?.promotingJob?.() : null) ?? null);
+        const consolidating = this.consolidating ?? (this.opts.den && memoryActionsFor(this.opts.den)?.isConsolidating?.() ? { jobId: "auto" } : null);
+        return this.json(res, 200, { ...status, ...(consolidating ? { consolidating } : {}), lastConsolidate: this.lastConsolidate });
       }
       case "getFrameFile": {
         this.checkWolf(params.name);

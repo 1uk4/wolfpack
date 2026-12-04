@@ -27,6 +27,7 @@
  * unreachable-by-config falls back to den consolidation.
  */
 import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb-core";
+import { RECORD_CAP_FEATURE, RECORD_CAP_TASK, recordOverCap } from "@wolfpack/protocol";
 import { createHash } from "node:crypto";
 import { createV1Client, isV1Error, type V1Api } from "@wolfpack/client";
 import { turnActorHeaders } from "./turn-context.js";
@@ -414,8 +415,8 @@ export type AppendRecordResult =
   | { ok: false; code: "archived" | "forbidden" | "error"; message: string };
 
 /** Hub Record caps (hubd RECORD_CAP_TASK / RECORD_CAP_FEATURE). */
-export const APPEND_CAP_TASK = 6000;
-export const APPEND_CAP_FEATURE = 4000;
+export const APPEND_CAP_TASK = RECORD_CAP_TASK;
+export const APPEND_CAP_FEATURE = RECORD_CAP_FEATURE;
 
 /** Deterministic key for a batch: the item plus its sorted line ids (line text when a line has none), so a retry of the same lines replays. */
 export function appendKey(id: string, lines: RecordAppendLine[]): string {
@@ -584,7 +585,7 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
       }
       next = rl.join("\n");
     } else next = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
-    if (next.length > (roleOfWorkKind(String(it.kind)) === "deliverable" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK)) return { ok: false, code: "log_full" };
+    if (recordOverCap(next, roleOfWorkKind(String(it.kind)) === "deliverable" ? "feature" : "task")) return { ok: false, code: "log_full" };
     it.body = replaceRecordSection(it.body, `${RECORD_HEADING}\n\n${next}`);
     return { ok: true };
   }

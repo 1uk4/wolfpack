@@ -42,6 +42,7 @@
     "@wolfpack/protocol": "*",
     "@wolfpack/work-server": "*",
     "@wolfpack/workspaces": "*",
+    "@resvg/resvg-js": "^2.6.2",
     "esbuild": "^0.28.0",
     "playwright-core": "1.63.0",
     "tldts": "7.4.19",

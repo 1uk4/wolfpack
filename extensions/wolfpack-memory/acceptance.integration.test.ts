@@ -165,11 +165,16 @@ async function runOn(conv: { submit: Function; waitForIdle: Function }, text: st
 const types = (evs: MemoryEvent[]) => evs.map((e) => e.type);
 const post = (t: TestWolf, action: "consolidate" | "promote") =>
   fetch(`${t.url}/v1/wolves/howler/memory/${action}`, { method: "POST", headers: { "X-Protocol-Version": String(PROTOCOL_VERSION) } });
-/** consolidate, retrying while an observer-triggered consolidation (low threshold) holds the lock. */
-async function consolidate(t: TestWolf) {
+/** consolidate (202 + job id, result on consolidate_finished), retrying while an observer-triggered consolidation (low threshold) holds the lock. */
+async function consolidate(t: TestWolf, events: MemoryEvent[]) {
   for (let i = 0; i < 40; i++) {
     const res = await post(t, "consolidate");
-    if (res.status === 200) return ConsolidateResponseSchema.parse(await res.json());
+    if (res.status === 202) {
+      const { jobId } = (await res.json()) as { jobId: string };
+      await waitFor(() => events.some((e) => e.type === "consolidate_finished" && e.jobId === jobId));
+      const fin = events.find((e) => e.type === "consolidate_finished" && e.jobId === jobId);
+      return ConsolidateResponseSchema.parse(fin && "result" in fin ? fin.result : undefined);
+    }
     expect(res.status).toBe(409);
     expect(ErrorEnvelopeSchema.parse(await res.json()).code).toBe("memory_busy");
     await new Promise((r) => setTimeout(r, 50));
@@ -264,7 +269,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     expect(existsSync(watermarkFile(den, Number(sub.id)))).toBe(false);
 
     // [D3] consolidate over the API
-    const counts = await consolidate(t);
+    const counts = await consolidate(t, events);
     // trigger: manual, so nothing consolidated until this call: home talk -> 1 session topic, the work-tagged ones -> Record
     expect(counts).toMatchObject({ topicsCreated: 1, topicIds: ["caching"] });
     expect(counts.observationsProcessed).toBeGreaterThanOrEqual(3);

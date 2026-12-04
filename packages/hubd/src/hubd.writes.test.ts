@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createWork, loadWorkState, moveWork, stageWork, graduateWork, deleteWork, setCriteria } from "@wolfpack/kb/client";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
-import { applyOps, assertSectionText, replaceSection } from "./work-writes.js";
+import { appendRecordLines, applyOps, assertSectionText, replaceSection } from "./work-writes.js";
 import { hubRoots } from "./layout.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 
@@ -396,5 +396,23 @@ describe("mixed batches, orphan sweep, setext and fences", () => {
     expect(() => assertSectionText("~~~\n## x\n~~~")).not.toThrow();
     expect(() => assertSectionText("``` a`b\n## x")).toThrow(); // not a fence, so the ## is a heading
     expect(() => assertSectionText("~~~ a`b\n## x\n~~~")).not.toThrow(); // backtick is fine in a ~~~ info string
+  });
+});
+
+describe("appendRecordLines cap measures visible text, not id comments", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `distilled:work-wolfpack-ttXm1c6:change:${i}`);
+  const bodyWith = (n: number) => `## Record\n\n- 10:00 [a\u00b7change] earlier lines compacted <!-- src:${ids(n).join(",")} -->\n`;
+  const line = (text: string, id: string) => ({ at: "2026-11-09T10:05:00Z", src: "w", kind: "change", text, ids: [id] });
+
+  it("accepts an append when ~3.9k chars of ids sit beside little text", () => {
+    const body = bodyWith(90);
+    expect(body.length).toBeGreaterThan(3800);
+    expect(appendRecordLines(body, "feature", [line("new", "n1")]).added).toBe(1);
+  });
+  it("still answers log_full when visible text passes the cap", () => {
+    expect(() => appendRecordLines(bodyWith(90), "feature", Array.from({ length: 20 }, (_, i) => line("x".repeat(230), `n${i}`)))).toThrow(/full/);
+  });
+  it("answers log_full when the id comments pass 10x the cap", () => {
+    expect(() => appendRecordLines(bodyWith(1000), "feature", [line("new", "n1")])).toThrow(/full/);
   });
 });

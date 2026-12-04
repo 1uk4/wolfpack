@@ -141,10 +141,14 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     await t.submit("hello");
     await waitFor(() => types(events).includes("observation_captured"));
 
-    // consolidate -> 200, counts + topic ids, no text; session topics exist
+    // consolidate -> 202 {jobId} at once; the counts + topic ids (no text) arrive as consolidate_finished; session topics exist
     const c = await post(t, "consolidate");
-    expect(c.status).toBe(200);
-    const body = ConsolidateResponseSchema.parse(await c.json());
+    expect(c.status).toBe(202);
+    const { jobId: cJob } = (await c.json()) as { jobId: string };
+    await waitFor(() => types(events).includes("consolidate_finished"));
+    const fin = events.find((e) => e.type === "consolidate_finished");
+    expect(fin).toMatchObject({ jobId: cJob });
+    const body = ConsolidateResponseSchema.parse(fin && "result" in fin ? fin.result : undefined);
     expect(body).toMatchObject({ observationsProcessed: 1, topicsCreated: 1, topicsMerged: 0, topicIds: ["caching"] });
     expect(JSON.stringify(body)).not.toContain("hot path");
     const topics = join(t.wolf.config.den, ".memory", "sessions", "durable");
@@ -170,9 +174,9 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     release();
     await waitFor(() => types(events).includes("promote_finished"));
     // exactly one lifecycle, same job id, no duplicate emission from the route
-    expect(types(events)).toEqual(["observation_captured", "topic_consolidated", "promote_started", "contribution_emitted", "promote_finished"]);
-    expect(events[2]).toMatchObject({ type: "promote_started", jobId: job.jobId });
-    expect(events[4]).toMatchObject({ type: "promote_finished", jobId: job.jobId, contributions: 1 });
+    expect(types(events)).toEqual(["observation_captured", "consolidate_started", "topic_consolidated", "consolidate_finished", "promote_started", "contribution_emitted", "promote_finished"]);
+    expect(events[4]).toMatchObject({ type: "promote_started", jobId: job.jobId });
+    expect(events[6]).toMatchObject({ type: "promote_finished", jobId: job.jobId, contributions: 1 });
 
     // the lock is released: a later promote starts a fresh job
     const next = await t.client.promoteMemory!("testwolf");
@@ -193,10 +197,9 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     rmSync(sess, { recursive: true, force: true });
     writeFileSync(sess, "not a dir");
     const res = await post(t, "consolidate");
-    if (res.status !== 200) {
-      const env = ErrorEnvelopeSchema.parse(await res.json());
-      expect(env).toMatchObject({ code: "engine_error", message: "consolidation failed" });
-    }
+    expect(res.status).toBe(202);
+    await waitFor(() => types(events).includes("consolidate_finished"));
+    expect(events.find((e) => e.type === "consolidate_finished")).toMatchObject({ error: "consolidation failed" });
   });
 
   it("a wolf closed before any observation leaves no actions registered", async () => {
@@ -227,7 +230,8 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     await new Promise((r) => setTimeout(r, 100));
     await t.submit("hello");
     await waitFor(() => types(events).includes("observation_captured"));
-    expect(await t.client.consolidateMemory!("testwolf")).toMatchObject({ observationsProcessed: 1, topicIds: ["caching"] });
+    expect(await t.client.consolidateMemory!("testwolf")).toMatchObject({ jobId: expect.stringMatching(/^consolidate-/) });
+    await waitFor(() => events.some((e) => e.type === "consolidate_finished" && e.result?.topicIds?.[0] === "caching"));
   });
 
   it("a wolf with memory inert answers 409 memory_unavailable (not 500)", async () => {
@@ -248,7 +252,7 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     await new Promise((r) => setTimeout(r, 100));
     await t.submit("hello");
     await waitFor(() => types(events).includes("observation_captured"));
-    expect((await post(t, "consolidate")).status).toBe(200);
+    expect((await post(t, "consolidate")).status).toBe(202);
     const res = await post(t, "promote");
     expect(res.status).toBe(409);
     expect(ErrorEnvelopeSchema.parse(await res.json())).toMatchObject({ code: "promote_unavailable" });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { LIVE_TUNING } from "../../components/graph/live/live-tuning.ts";
+import { directTrip } from "../../components/graph/live/live-badge.ts";
 import { newMotion, restSlot, orbitTarget, tetherStrength, wolfEvent, wolfStep, type WolfCtx } from "../../components/graph/live/live-den.ts";
 
 /** The wolf state machine from the polish concept (p-den): resting, working, lingering, returning. Timers in ms of wall time. */
@@ -128,5 +129,14 @@ describe("the force model of a wolf round Home", () => {
 		const m = newMotion(0, 0);
 		wolfStep(m, 0, 0.1, ctx({ working: false, reduced: true, rest: { x: 84, y: 100 } }));
 		assert.deepEqual([m.x, m.y], [84, 100]);
+	});
+
+	it("a trip is one leg from where the wolf is to the spot beside the target, with no intermediate stops, and the way home is straight", () => {
+		const m = newMotion(0, 0);
+		const via = directTrip({ x: 100, y: 0 }, m, 10, 10, 5, 1);
+		assert.deepEqual(via, [{ x: 75, y: 0 }]);
+		wolfEvent(m, 1000, via);
+		assert.deepEqual(m.path, [{ x: 0, y: 0 }, { x: 75, y: 0 }]);
+		assert.deepEqual(m.back, []);
 	});
 });

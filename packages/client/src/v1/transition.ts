@@ -157,6 +157,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
     const limit = q.limit === undefined ? undefined : Number(q.limit);
     const start = typeof q.cursor === "string" && /^\d+$/.test(q.cursor) ? Number(q.cursor) : 0;
     return { call: { method: "GET", path: "/v1/work", query: hubQuery, response: (d) => {
+      // A reply without an items array must fail loudly: callers treat a missing list as "no items" and decide wrongly (graduation eligibility).
+      if (!Array.isArray((d as { items?: unknown } | null)?.items)) throw new Error("Work API list reply has no items array");
       const items = pick(d, "items");
       if (limit === undefined) return page(items);
       return { items: items.slice(start, start + limit), next: start + limit < items.length ? String(start + limit) : null };

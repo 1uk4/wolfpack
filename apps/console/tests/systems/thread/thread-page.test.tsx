@@ -33,6 +33,8 @@ const apiWith = (getThread: Api["getThread"]): Api => ({
 	listThreads: async () => [],
 	getThread,
 	getThreadFocus: async () => ({ workspace: null, itemId: null }),
+	submit: async () => ({ messageId: "m", disposition: "started" }) as never,
+	abort: async () => {},
 	watchThread: never as Api["watchThread"],
 });
 

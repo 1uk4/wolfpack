@@ -6,7 +6,7 @@ import { ATTACHMENTS_PART, THREAD_COMPACTION_PART, type ViewMessage, type ViewPa
 const ATTACHED_LINE = /^\[Attached image: .*\]\s*$/;
 
 /** The model-facing text ends with `[Attached image: <path>]` lines; the reader sees the chips instead. */
-function userText(text: string, hasAttachments: boolean): string {
+export function userText(text: string, hasAttachments: boolean): string {
 	if (!hasAttachments) return text;
 	return text
 		.split("\n")

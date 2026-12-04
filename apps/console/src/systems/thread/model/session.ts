@@ -1,0 +1,383 @@
+// The session of one thread: what the page reads (messages, status, paging) and what it does (send, steer, abort, load earlier).
+// It grows from `reduceThread` (events fold into a ThreadView) and `runThreadWatch` (which feeds it); it replaces neither.
+// The class is plain state with no React, so it is testable against a fake ThreadApi. `useThreadSession` is the thin hook over it.
+import type { Attachment, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { runThreadWatch, type ThreadApi, type WatchState } from "../api";
+import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
+import { projectMessages, userText } from "./project";
+import type { ViewMessage } from "./view-types";
+
+/** ready: idle. submitted: a send went out and no output yet. streaming: output is arriving. error: the stream gave up. */
+export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
+
+export interface SessionSnapshot {
+	/** Null until the first snapshot or detail arrives. */
+	thread: ThreadView["thread"];
+	messages: ViewMessage[];
+	status: SessionStatus;
+	/** A failed send, a stream that gave up, or the server's own error event. */
+	error: { message: string } | null;
+	/** Not an error: the message is queued ("will send when the turn finishes"). */
+	note: string | null;
+	hasMore: boolean;
+	loadingEarlier: boolean;
+	/** How many earlier (paged-in) messages precede the newest page. */
+	earlierCount: number;
+	cards: ThreadView["cards"];
+	connection: WatchState;
+	/** The failure that ended the load or the stream, as thrown (the page tells "not found" from the rest). */
+	loadError: unknown;
+}
+
+export interface SendInput {
+	text: string;
+	attachments?: Attachment[];
+}
+
+export interface SessionOptions {
+	api: ThreadApi;
+	id: string;
+	/** A turn ended (its refetch of the newest page follows). */
+	onTurnSettled?: () => void;
+	/** A send was refused: the composer gets the text back. */
+	onSendFailed?: (text: string, attachments?: Attachment[]) => void;
+}
+
+/** The optimistic copy of a message this client sent. Lives outside the view, so a snapshot or reconnect never wipes it. */
+interface Echo {
+	id: string;
+	text: string;
+	attachments?: Attachment[];
+	/** Set when the ack names the server's message. */
+	messageId?: string;
+	/** Ids that were in the record when the echo was made: those can never be its server copy. */
+	known: Set<string>;
+}
+
+export const BUSY_TEXT = "A turn is already running — try again in a moment.";
+const QUEUED = /will send when the turn finishes/i;
+const LOCAL_LIVE = "live-";
+
+type Failure = { kind: "note" | "error"; text: string };
+
+function failureOf(e: unknown): Failure {
+	const err = e as { message?: unknown; status?: unknown; code?: unknown } | null;
+	const message = typeof err?.message === "string" && err.message !== "" ? err.message : "Could not send the message";
+	if (QUEUED.test(message)) return { kind: "note", text: message };
+	if (err?.status === 409 || err?.code === "busy") return { kind: "error", text: BUSY_TEXT };
+	return { kind: "error", text: message };
+}
+
+const hasMoreOf = (d: { hasMore?: boolean }): boolean | undefined => (typeof d.hasMore === "boolean" ? d.hasMore : undefined);
+
+export class ThreadSession {
+	private readonly api: ThreadApi;
+	private readonly id: string;
+	private readonly opts: SessionOptions;
+	private view: ThreadView = emptyThreadView;
+	/** Paged-in earlier messages, oldest first: everything before the record (a newest page) that it no longer holds. */
+	private older: ThreadMessage[] = [];
+	private hasMoreValue = false;
+	private loadingEarlierValue = false;
+	private echoes: Echo[] = [];
+	private echoSeq = 0;
+	private status: SessionStatus = "ready";
+	private localError: string | null = null;
+	private note: string | null = null;
+	private connection: WatchState = "connecting";
+	private loadError: unknown = null;
+	/** The view unmounted: late replies must not notify. */
+	private disposed = false;
+	private listeners = new Set<() => void>();
+	private cache: SessionSnapshot | null = null;
+
+	constructor(opts: SessionOptions) {
+		this.opts = opts;
+		this.api = opts.api;
+		this.id = opts.id;
+	}
+
+	setDisposed(v: boolean): void {
+		this.disposed = v;
+	}
+
+	subscribe = (fn: () => void): (() => void) => {
+		this.listeners.add(fn);
+		return () => void this.listeners.delete(fn);
+	};
+
+	getSnapshot = (): SessionSnapshot => {
+		if (this.cache) return this.cache;
+		const real = [...this.older, ...this.view.messages];
+		const gone = this.absorbedEchoes(real);
+		const echoMessages: ThreadMessage[] = this.echoes
+			.filter((e) => !gone.has(e.id))
+			.map((e) => ({ id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
+		const serverError = this.view.error;
+		this.cache = {
+			thread: this.view.thread,
+			messages: projectMessages({ messages: [...real, ...echoMessages], live: this.view.live }),
+			status: this.status,
+			error: this.localError ?? serverError ? { message: this.localError ?? serverError! } : null,
+			note: this.note,
+			hasMore: this.hasMoreValue,
+			loadingEarlier: this.loadingEarlierValue,
+			earlierCount: this.older.length,
+			cards: this.view.cards,
+			connection: this.connection,
+			loadError: this.loadError,
+		};
+		return this.cache;
+	};
+
+	/** The echoes the record now holds: the acked id wins; otherwise the oldest unabsorbed echo with identical text takes a newer user message. */
+	private absorbedEchoes(real: ThreadMessage[]): Set<string> {
+		const done = new Set<string>();
+		const claimed = new Set<string>();
+		for (const e of this.echoes) {
+			if (e.messageId !== undefined && real.some((m) => m.id === e.messageId)) {
+				done.add(e.id);
+				claimed.add(e.messageId);
+			}
+		}
+		for (const e of this.echoes) {
+			if (done.has(e.id) || e.messageId !== undefined) continue;
+			const want = e.text.trim();
+			const hit = real.find((m) => m.role === "user" && !claimed.has(m.id) && !e.known.has(m.id) && userText(m.text, (m.attachments?.length ?? 0) > 0).trim() === want);
+			if (hit) {
+				done.add(e.id);
+				claimed.add(hit.id);
+			}
+		}
+		return done;
+	}
+
+	private change(): void {
+		const gone = this.absorbedEchoes([...this.older, ...this.view.messages]);
+		if (gone.size > 0) this.echoes = this.echoes.filter((e) => !gone.has(e.id));
+		this.cache = null;
+		if (this.disposed) return;
+		for (const l of [...this.listeners]) l();
+	}
+
+	/**
+	 * A fresh record (the newest page) becomes the base. Loaded messages it no longer holds move to the earlier prefix, so a
+	 * settle never makes the history the reader scrolled into vanish. When the record's first message is not among those loaded
+	 * (a long reconnect: more arrived than a page holds) the prefix no longer joins it: it is dropped and `hasMore` reopens.
+	 */
+	private swapBase(loadedAll: ThreadMessage[], record: ThreadMessage[], hasMore?: boolean): void {
+		const loaded = loadedAll.filter((m) => !m.id.startsWith(LOCAL_LIVE));
+		const ids = new Set(record.map((m) => m.id));
+		const first = record[0]?.id;
+		const joined = first === undefined || loaded.length === 0 || loaded.some((m) => m.id === first);
+		if (joined) {
+			this.older = loaded.filter((m) => !ids.has(m.id));
+			if (this.older.length === 0 && hasMore !== undefined) this.hasMoreValue = hasMore;
+		} else {
+			this.older = [];
+			this.hasMoreValue = hasMore ?? true;
+		}
+	}
+
+	/** A thread read through getThread (the detail fallback, or the /api source). */
+	applyDetail = (detail: ThreadDetail): void => {
+		const loaded = [...this.older, ...this.view.messages];
+		this.view = viewFromDetail(detail);
+		this.swapBase(loaded, this.view.messages, hasMoreOf(detail));
+		this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
+		this.change();
+	};
+
+	applyEvent = (event: ThreadEvent): void => {
+		if (event.type === "snapshot") {
+			const loaded = [...this.older, ...this.view.messages];
+			this.view = reduceThread(this.view, event);
+			this.swapBase(loaded, this.view.messages, hasMoreOf(event.thread));
+			this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
+			this.change();
+			return;
+		}
+		const prev = this.view;
+		const next = reduceThread(prev, event);
+		if (next === prev) return;
+		this.view = next;
+		switch (event.type) {
+			case "turn-start":
+				// Not streaming yet: nothing has been said. The first delta says so.
+				if (this.status === "ready" || this.status === "error") this.status = "submitted";
+				break;
+			case "text-delta":
+			case "thinking-delta":
+			case "tool-start":
+			case "tool-update":
+			case "tool-end":
+				if (next.live !== prev.live) this.status = "streaming";
+				break;
+			case "turn-end":
+				this.status = "ready";
+				void this.settle();
+				break;
+			default:
+		}
+		this.change();
+	};
+
+	/** The turn ended: refetch the newest page so the local copy gives way to the server's (real ids, the user's message). */
+	private async settle(): Promise<void> {
+		this.opts.onTurnSettled?.();
+		try {
+			const d = await this.api.getThread(this.id, { limit: 200 });
+			if (this.disposed) return;
+			const loaded = [...this.older, ...this.view.messages];
+			this.swapBase(loaded, d.messages, hasMoreOf(d));
+			this.view = { ...this.view, messages: d.messages };
+			this.change();
+		} catch {
+			/* the local copy stays; the next snapshot replaces it */
+		}
+	}
+
+	setConnection = (state: WatchState): void => {
+		this.connection = state;
+		if (state === "live" && this.status === "error") {
+			this.status = this.view.busy ? "streaming" : "ready";
+			this.localError = null;
+			this.loadError = null;
+		}
+		this.change();
+	};
+
+	/** The load or the stream gave up. */
+	fail = (e: unknown): void => {
+		this.loadError = e;
+		this.status = "error";
+		this.localError = e instanceof Error ? e.message : "Could not read this thread";
+		this.change();
+	};
+
+	clearError = (): void => {
+		this.localError = null;
+		this.note = null;
+		if (this.status === "error") this.status = "ready";
+		this.change();
+	};
+
+	private addEcho(text: string, attachments?: Attachment[]): Echo {
+		const known = new Set([...this.older, ...this.view.messages].map((m) => m.id));
+		const echo: Echo = { id: `c_${++this.echoSeq}`, text, known, ...(attachments?.length ? { attachments } : {}) };
+		this.echoes = [...this.echoes, echo];
+		return echo;
+	}
+
+	private dropEcho(echo: Echo): void {
+		this.echoes = this.echoes.filter((e) => e !== echo);
+	}
+
+	/** Starts a turn. Ignored unless ready. */
+	send = async ({ text, attachments }: SendInput): Promise<void> => {
+		const t = text.trim();
+		if (this.status !== "ready" || (!t && !attachments?.length)) return;
+		this.localError = null;
+		this.note = null;
+		const echo = this.addEcho(t, attachments);
+		this.status = "submitted";
+		this.change();
+		try {
+			const ack = await this.api.submit(this.id, { input: t, whenBusy: "reject", ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) });
+			echo.messageId = ack.messageId;
+			this.change();
+		} catch (e) {
+			const f = failureOf(e);
+			if (f.kind === "note") {
+				this.note = f.text;
+			} else {
+				this.dropEcho(echo);
+				this.status = "ready";
+				this.localError = f.text;
+				this.opts.onSendFailed?.(t, attachments);
+			}
+			this.change();
+		}
+	};
+
+	/** A message into the running turn. The echo goes at once and is dropped if the server refuses. */
+	steer = async (text: string, attachments?: Attachment[]): Promise<void> => {
+		const t = text.trim();
+		if (!t && !attachments?.length) return;
+		this.localError = null;
+		this.note = null;
+		const echo = this.addEcho(t, attachments);
+		this.change();
+		try {
+			const ack = await this.api.submit(this.id, { input: t, whenBusy: "steer", ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) });
+			echo.messageId = ack.messageId;
+		} catch (e) {
+			const f = failureOf(e);
+			if (f.kind === "note") this.note = f.text;
+			else {
+				this.dropEcho(echo);
+				this.localError = f.text;
+			}
+		}
+		this.change();
+	};
+
+	/** Stops the turn. The status changes only at turn-end; a failed abort is silent. */
+	abort = async (): Promise<void> => {
+		try {
+			await this.api.abort(this.id);
+		} catch {
+			/* the turn is still running; the reader can press stop again */
+		}
+	};
+
+	/** Loads the page before the first loaded message. Resolves to how many messages it added (0: nothing more, busy, or failed). */
+	loadEarlier = async (limit = 50): Promise<number> => {
+		const first = this.older[0] ?? this.view.messages[0];
+		if (!this.hasMoreValue || this.loadingEarlierValue || !first || this.disposed) return 0;
+		this.loadingEarlierValue = true;
+		this.change();
+		let added = 0;
+		try {
+			const page = await this.api.getThread(this.id, { limit, before: first.id });
+			if (this.disposed) return 0;
+			const have = new Set([...this.older, ...this.view.messages].map((m) => m.id));
+			const fresh = page.messages.filter((m) => !have.has(m.id));
+			added = fresh.length;
+			this.older = [...fresh, ...this.older];
+			this.hasMoreValue = page.hasMore === true;
+		} catch {
+			/* the control stays; the reader can retry */
+		} finally {
+			this.loadingEarlierValue = false;
+			if (!this.disposed) this.change();
+		}
+		return added;
+	};
+}
+
+/** The session of thread `id`, kept live while the page is mounted. */
+export function useThreadSession(api: ThreadApi, id: string): { session: ThreadSession; snapshot: SessionSnapshot } {
+	const session = useMemo(() => new ThreadSession({ api, id }), [api, id]);
+	useEffect(() => {
+		// Effects run twice in strict mode: undo the dispose of the first cleanup.
+		session.setDisposed(false);
+		const ctl = new AbortController();
+		void runThreadWatch({
+			api,
+			id,
+			signal: ctl.signal,
+			onDetail: session.applyDetail,
+			onEvent: session.applyEvent,
+			onState: session.setConnection,
+			onError: session.fail,
+		});
+		return () => {
+			session.setDisposed(true);
+			ctl.abort();
+		};
+	}, [session, api, id]);
+	const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
+	return { session, snapshot };
+}

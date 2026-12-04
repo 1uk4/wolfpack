@@ -20,7 +20,9 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 	return {
 		snapshotFirst: true,
 		listThreads: async (wolf) => (await client.threads.list(wolf ? { query: { wolf } } : undefined)).items,
-		getThread: (id, opts) => client.threads.get({ path: { id }, ...(opts?.limit ? { query: { limit: opts.limit } } : {}) }),
+		getThread: (id, opts) => client.threads.get({ path: { id }, ...(opts?.limit || opts?.before ? { query: { ...(opts.limit ? { limit: opts.limit } : {}), ...(opts.before ? { before: opts.before } : {}) } } : {}) }),
+		submit: (id, body) => client.threads.submit({ path: { id }, body: { threadId: id, ...body } }),
+		abort: async (id) => { await client.threads.abort({ path: { id } }); },
 		getThreadFocus: (id) => client.threads.getFocus({ path: { id } }),
 		/**
 		 * Events of one thread. The SDK stream already reconnects with backoff on a drop and throws once it gives up: that failure is

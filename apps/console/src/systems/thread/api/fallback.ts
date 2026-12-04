@@ -5,6 +5,11 @@ import { backoffMs, sleep as realSleep } from "./sleep";
 import type { ResyncSignal, ThreadApi, ThreadFocus, WatchOptions } from "./types";
 
 const enc = encodeURIComponent;
+const query = (o?: { limit?: number; before?: string }): string => {
+	const q = [o?.limit ? `limit=${o.limit}` : "", o?.before ? `before=${enc(o.before)}` : ""].filter(Boolean).join("&");
+	return q ? `?${q}` : "";
+};
+const readOnly = (): Promise<never> => Promise.reject(new Error("The /api source is read-only: sending needs the SDK source."));
 
 async function readJson<T>(res: Response): Promise<T> {
 	if (!res.ok) throw Object.assign(new Error(`thread request failed (${res.status})`), { status: res.status });
@@ -20,8 +25,10 @@ export function createApiThreadApi(fetchFn: typeof fetch = (...a) => fetch(...a)
 			return Array.isArray(body) ? body : (body.threads ?? []);
 		},
 		async getThread(id, opts) {
-			return readJson<ThreadDetail>(await fetchFn(`/api/threads/${enc(id)}${opts?.limit ? `?limit=${opts.limit}` : ""}`));
+			return readJson<ThreadDetail>(await fetchFn(`/api/threads/${enc(id)}${query(opts)}`));
 		},
+		submit: readOnly,
+		abort: readOnly,
 		// The old console has no focus route: nothing is focused.
 		getThreadFocus: async (): Promise<ThreadFocus> => ({ workspace: null, itemId: null }),
 		/** The frames of the old stream route. A drop or clean close reopens from the last id with backoff; 8 empty tries in a row give up. */

@@ -109,6 +109,8 @@ describe("runThreadWatch", () => {
 		snapshotFirst: false,
 		listThreads: async () => [],
 		getThreadFocus: async () => ({ workspace: null, itemId: null }),
+		submit: async () => ({ messageId: "m", disposition: "started" }) as never,
+		abort: async () => {},
 		getThread: async () => detail as never,
 		async *watchThread() {},
 		...over,

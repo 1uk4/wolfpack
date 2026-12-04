@@ -33,6 +33,8 @@ const api: Api = {
 	listThreads: async () => [{ id: "howler/f1", wolf: "howler", kind: "feature", title: "Fix the lamp", status: "needs-you" }] as never,
 	getThread: async () => detail as never,
 	getThreadFocus: async () => ({ workspace: null, itemId: null }),
+	submit: async () => ({ messageId: "m", disposition: "started" }) as never,
+	abort: async () => {},
 	async *watchThread(_id, o) { o?.onState?.("live"); await new Promise(() => {}); },
 };
 

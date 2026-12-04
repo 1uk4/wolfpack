@@ -1,0 +1,241 @@
+/** Seam: src/systems/thread/model/session (ThreadSession): sends, echoes, status and paging against a fake ThreadApi. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { ThreadSession } from "../../../src/systems/thread/model/session.ts";
+
+const at = "2026-12-03T09:00:00.000Z";
+const msg = (id: string, role: "user" | "assistant", text: string) => ({ id, role, text, at });
+const detail = (messages: ReturnType<typeof msg>[], extra: Record<string, unknown> = {}) =>
+	({ id: "howler/f1", wolf: "howler", kind: "feature", title: "F", messages, busy: false, lastEventId: 4, ...extra }) as never;
+const ev = (id: number, rest: Record<string, unknown>) => ({ id, threadId: "howler/f1", at, actor: { kind: "wolf" }, ...rest }) as never;
+
+interface Fake {
+	api: never;
+	gets: { limit?: number; before?: string }[];
+	submits: { input: string; whenBusy: string }[];
+	getResult: (o: { limit?: number; before?: string }) => unknown;
+	submit: (b: { input: string; whenBusy: string }) => Promise<unknown>;
+	abort: () => Promise<void>;
+}
+function fake(): Fake {
+	const f: Fake = {
+		gets: [],
+		submits: [],
+		getResult: () => detail([]),
+		submit: async () => ({ messageId: "m-ack", disposition: "started" }),
+		abort: async () => {},
+		api: null as never,
+	};
+	f.api = {
+		snapshotFirst: true,
+		getThread: async (_id: string, o: { limit?: number; before?: string } = {}) => { f.gets.push(o); return f.getResult(o); },
+		submit: async (_id: string, b: { input: string; whenBusy: string }) => { f.submits.push(b); return f.submit(b); },
+		abort: () => f.abort(),
+	} as never;
+	return f;
+}
+const session = (f: Fake, extra: Record<string, unknown> = {}) => new ThreadSession({ api: f.api, id: "howler/f1", ...extra });
+const texts = (s: ThreadSession) => s.getSnapshot().messages.map((m) => `${m.role}:${m.parts.map((p) => p.text ?? "").join("")}`);
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe("ThreadSession echoes", () => {
+	it("shows an echo at once and drops it when the server copy with the acked id arrives", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyDetail(detail([msg("m1", "user", "hi")]));
+		const sent = s.send({ text: "next" });
+		assert.deepEqual(texts(s), ["user:hi", "user:next"]);
+		await sent;
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("m1", "user", "hi"), msg("m-ack", "user", "next")]) }));
+		assert.deepEqual(texts(s), ["user:hi", "user:next"]);
+		assert.equal(s.getSnapshot().messages[1]!.id, "m-ack");
+	});
+
+	it("absorbs by identical text when the record arrives before the ack, but never a message that was already in history", async () => {
+		const f = fake();
+		let ack!: (v: unknown) => void;
+		f.submit = () => new Promise((r) => { ack = r; });
+		const s = session(f);
+		s.applyDetail(detail([msg("m1", "user", "same")]));
+		const sent = s.send({ text: "same" });
+		assert.deepEqual(texts(s), ["user:same", "user:same"]); // the old "same" does not absorb the echo
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("m1", "user", "same"), msg("m2", "user", "same")]) }));
+		assert.deepEqual(texts(s), ["user:same", "user:same"]);
+		ack({ messageId: "m2", disposition: "started" });
+		await sent;
+		assert.deepEqual(texts(s), ["user:same", "user:same"]);
+	});
+});
+
+describe("ThreadSession status", () => {
+	it("goes submitted on send, stays submitted on turn-start, streams on the first delta and settles on turn-end with a refetch", async () => {
+		const f = fake();
+		let settled = 0;
+		const s = session(f, { onTurnSettled: () => settled++ });
+		s.applyDetail(detail([]));
+		assert.equal(s.getSnapshot().status, "ready");
+		const sent = s.send({ text: "go" });
+		assert.equal(s.getSnapshot().status, "submitted");
+		await sent;
+		s.applyEvent(ev(5, { type: "turn-start", turnId: "t1" }));
+		assert.equal(s.getSnapshot().status, "submitted");
+		s.applyEvent(ev(6, { type: "text-delta", turnId: "t1", text: "ok" }));
+		assert.equal(s.getSnapshot().status, "streaming");
+		f.getResult = () => detail([msg("m-ack", "user", "go"), msg("a1", "assistant", "ok")]);
+		s.applyEvent(ev(7, { type: "turn-end", turnId: "t1", reason: "complete" }));
+		assert.equal(s.getSnapshot().status, "ready");
+		await flush();
+		assert.equal(settled, 1);
+		assert.deepEqual(texts(s), ["user:go", "assistant:ok"]);
+	});
+
+	it("starts streaming from a busy snapshot and ignores a send while not ready", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([], { busy: true }) }));
+		assert.equal(s.getSnapshot().status, "streaming");
+		await s.send({ text: "ignored" });
+		assert.equal(f.submits.length, 0);
+	});
+
+	it("removes the echo, shows the raw error and returns to ready when a send fails", async () => {
+		const f = fake();
+		f.submit = async () => { throw new Error("thread closed"); };
+		const failed: string[] = [];
+		const s = session(f, { onSendFailed: (t: string) => failed.push(t) });
+		s.applyDetail(detail([]));
+		await s.send({ text: "lost" });
+		const snap = s.getSnapshot();
+		assert.deepEqual(texts(s), []);
+		assert.equal(snap.status, "ready");
+		assert.equal(snap.error?.message, "thread closed");
+		assert.deepEqual(failed, ["lost"]);
+	});
+
+	it("explains a busy refusal in plain words", async () => {
+		const f = fake();
+		f.submit = async () => { throw Object.assign(new Error("busy"), { status: 409, code: "busy" }); };
+		const s = session(f);
+		s.applyDetail(detail([]));
+		await s.send({ text: "x" });
+		assert.equal(s.getSnapshot().error?.message, "A turn is already running — try again in a moment.");
+	});
+});
+
+describe("ThreadSession steer and abort", () => {
+	it("steers with whenBusy steer, trims, and ignores an empty steer", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([], { busy: true }) }));
+		await s.steer("   ");
+		assert.equal(f.submits.length, 0);
+		await s.steer("  left  ");
+		assert.deepEqual(f.submits, [{ input: "left", whenBusy: "steer" }]);
+		assert.deepEqual(texts(s), ["user:left"]);
+	});
+
+	it("removes the echo of a steer that failed", async () => {
+		const f = fake();
+		f.submit = async () => { throw new Error("nope"); };
+		const s = session(f);
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([], { busy: true }) }));
+		await s.steer("late");
+		assert.deepEqual(texts(s), []);
+	});
+
+	it("shows a 409 'will send when the turn finishes' reply as a note, not an error, and keeps the echo", async () => {
+		const f = fake();
+		f.submit = async () => { throw Object.assign(new Error("Your message will send when the turn finishes."), { status: 409 }); };
+		const s = session(f);
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([], { busy: true }) }));
+		await s.steer("later");
+		const snap = s.getSnapshot();
+		assert.equal(snap.error, null);
+		assert.equal(snap.note, "Your message will send when the turn finishes.");
+		assert.deepEqual(texts(s), ["user:later"]);
+	});
+
+	it("keeps the status when an abort fails, silently", async () => {
+		const f = fake();
+		f.abort = async () => { throw new Error("gone"); };
+		const s = session(f);
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([], { busy: true }) }));
+		await s.abort();
+		assert.equal(s.getSnapshot().status, "streaming");
+		assert.equal(s.getSnapshot().error, null);
+	});
+});
+
+describe("ThreadSession paging", () => {
+	const newest = () => detail([msg("m3", "user", "c"), msg("m4", "assistant", "d")], { hasMore: true, cursor: "m3" });
+
+	it("prepends an older page by the first loaded id, dedupes and counts the earlier messages", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyDetail(newest());
+		f.getResult = () => detail([msg("m1", "user", "a"), msg("m2", "assistant", "b"), msg("m3", "user", "c")], { hasMore: false });
+		const added = await s.loadEarlier(2);
+		assert.equal(added, 2);
+		assert.deepEqual(f.gets, [{ limit: 2, before: "m3" }]);
+		const snap = s.getSnapshot();
+		assert.deepEqual(texts(s), ["user:a", "assistant:b", "user:c", "assistant:d"]);
+		assert.equal(snap.earlierCount, 2);
+		assert.equal(snap.hasMore, false);
+		assert.equal(await s.loadEarlier(), 0); // nothing more
+	});
+
+	it("ignores a second load while one runs", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyDetail(newest());
+		let release!: () => void;
+		f.getResult = () => new Promise<unknown>((r) => { release = () => r(detail([msg("m2", "assistant", "b")], { hasMore: true })); });
+		const first = s.loadEarlier();
+		assert.equal(s.getSnapshot().loadingEarlier, true);
+		assert.equal(await s.loadEarlier(), 0);
+		await flush();
+		release();
+		assert.equal(await first, 1);
+		assert.equal(f.gets.length, 1);
+	});
+
+	it("changes nothing and stays quiet when the load finishes after dispose", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyDetail(newest());
+		let release!: () => void;
+		f.getResult = () => new Promise<unknown>((r) => { release = () => r(detail([msg("m2", "assistant", "b")])); });
+		let notes = 0;
+		const p = s.loadEarlier();
+		s.subscribe(() => notes++);
+		s.setDisposed(true);
+		release();
+		assert.equal(await p, 0);
+		assert.equal(notes, 0);
+		assert.deepEqual(texts(s), ["user:c", "assistant:d"]);
+	});
+
+	it("keeps the loaded prefix when a later snapshot joins it", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyDetail(newest());
+		f.getResult = () => detail([msg("m1", "user", "a"), msg("m2", "assistant", "b")], { hasMore: false });
+		await s.loadEarlier();
+		s.applyEvent(ev(9, { type: "snapshot", upToId: 9, thread: detail([msg("m4", "assistant", "d"), msg("m5", "user", "e")], { hasMore: true }) }));
+		// m4 is loaded: the record joins, so the prefix (a, b, c) stays
+		assert.deepEqual(texts(s), ["user:a", "assistant:b", "user:c", "assistant:d", "user:e"]);
+	});
+
+	it("drops the stale prefix and reopens hasMore when the record has a gap", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyDetail(newest());
+		f.getResult = () => detail([msg("m1", "user", "a"), msg("m2", "assistant", "b")], { hasMore: false });
+		await s.loadEarlier();
+		s.applyEvent(ev(9, { type: "snapshot", upToId: 9, thread: detail([msg("m8", "user", "x"), msg("m9", "assistant", "y")]) }));
+		const snap = s.getSnapshot();
+		assert.deepEqual(texts(s), ["user:x", "assistant:y"]);
+		assert.equal(snap.hasMore, true);
+		assert.equal(snap.earlierCount, 0);
+	});
+});

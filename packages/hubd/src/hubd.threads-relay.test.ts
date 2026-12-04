@@ -105,6 +105,16 @@ describe("hub thread relay", () => {
     expect(paths[1]).toMatch(/\/context$/);
   });
 
+  it("relays the thread git row from the machine that owns the wolf, and the no-worktree answer as it is", async () => {
+    const row = { branch: "feat/x", base: "main", ahead: 2, behind: 1, dirty: true, changed: 3, head: { sha: "a".repeat(40), subject: "add x" } };
+    const m = await machine("box", ["alpha", "wolf2"], (mm, r) => json(mm, r, 200, r.path.includes("wolf2") ? { worktree: null } : row));
+    const a = await get("/v1/threads/alpha%2Ffeat/git");
+    expect(a.status).toBe(200);
+    expect(await a.json()).toEqual(row);
+    expect(await (await get("/v1/threads/wolf2%2Fhome/git")).json()).toEqual({ worktree: null });
+    expect(m.reqs()[0]!.path).toMatch(/\/git$/);
+  });
+
   it("streams thread frames to the client in order with their cursors intact, even when a block is split across chunks", async () => {
     const e1 = ev("b1:1", { type: "text-delta", id: 1, text: "a" });
     const e2 = ev("b1:2", { type: "text-delta", id: 2, text: "b" });

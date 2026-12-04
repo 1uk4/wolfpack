@@ -124,3 +124,7 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 - Event payloads (`data`) are owned by F1c (not done in the reliability-shapes task; still open).
 - `EVENT_SCOPE_ALLOW` rows for `wolf` and `machine` need owner review.
 - Duplicate status tables remain until F18: `packages/hubd/src/work-proxy.ts`, `apps/console/src/server/pack/devices-api.ts`, `apps/console/src/server/settings/prompts-api.ts`, plus `ERROR_HTTP_STATUS` in `schemas.ts`.
+
+## Thread git row
+
+`GET /v1/threads/:id/git` (scope as the other thread reads, machine errors): `ThreadGitSchema`, strict. Either `{ worktree: null }` or `{ branch, base?, ahead, behind, dirty, changed, head: { sha, subject } | null }`. See sdk.md "Thread git row" for the refetch rule.

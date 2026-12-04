@@ -100,3 +100,7 @@ On the SDK today:
 - The console still uses the legacy `HttpConsoleClient`: `apps/console/src/server/thread/console-client.ts` (relay), `apps/console/src/server/pack/direct-path.ts` (desktop direct path) and `apps/console/src/server/pack/pack-health.ts`.
 
 Callers still on `/v1/workapi` or direct HTTP until F18, each with its reason and owner, are in the ADR's section "Callers left on /v1/workapi or direct HTTP until F18 (F2-9)".
+
+## Thread git row (work-wolfpack-nN6Dwwj)
+
+`threads.git({ path: { id } })` reads `GET /v1/threads/:id/git`, relayed to the wolf host like the other thread reads (`direct` in the shim). Answer: `{ branch, base?, ahead, behind, dirty, changed, head: { sha, subject } | null }`, or `{ worktree: null }` for a thread with no git workspace (a wolf outside a repo, or the folder adapter). `base` is absent on the main checkout; `changed` counts tracked and untracked files. wolfd runs async git under a 5 s timeout and caches the row for 5 s, so a refetch is cheap. There is no git event: refetch on `thread-updated` and on the end of a turn (a commit or edit by the agent happens inside a turn). The legacy `getWorkspaceStatus` (`/workspace/status`, dirty file list, last 5 commits, children) stays for the old console until F18. Thread cost is not on this route: the usage ledger is a disk scan per session, so it is a separate read (not built yet).

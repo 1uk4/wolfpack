@@ -1514,6 +1514,12 @@ export class WolfServer {
         if (!ws) throw new HttpError("not_found", `thread ${t.summary.id} has no git workspace`);
         return this.json(res, 200, await this.gitInfo.status(ws, this.subagents?.liveWorktrees(t.summary.id) ?? []));
       }
+      case "getThreadGit": {
+        const t = this.checkThread(params.id);
+        const ws = await this.workspaceOf(t);
+        if (!ws) return this.json(res, 200, { worktree: null });
+        return this.json(res, 200, await this.gitInfo.row(ws));
+      }
       // ---- /header git tree ----
       case "submit": {
         const t = this.checkThread(params.id);

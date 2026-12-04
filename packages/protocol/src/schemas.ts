@@ -825,6 +825,24 @@ export const WorkspaceStatusSchema = z.object({
   children: z.array(WorkspaceChildSchema),
 });
 export type WorkspaceStatus = z.infer<typeof WorkspaceStatusSchema>;
+/**
+ * The lean git row of the thread page (GET /v1/threads/:id/git): a thread with no git workspace answers `{worktree: null}`;
+ * otherwise its branch, the base it was cut from (absent on the main checkout), commits ahead of / behind that base,
+ * whether the tree is dirty with the count of changed files, and the last commit (null on an unborn branch).
+ */
+export const ThreadGitSchema = z.union([
+  z.object({ worktree: z.null() }).strict(),
+  z.object({
+    branch: z.string(),
+    base: z.string().optional(),
+    ahead: z.number().int().nonnegative(),
+    behind: z.number().int().nonnegative(),
+    dirty: z.boolean(),
+    changed: z.number().int().nonnegative(),
+    head: z.object({ sha: z.string(), subject: z.string() }).strict().nullable(),
+  }).strict(),
+]);
+export type ThreadGit = z.infer<typeof ThreadGitSchema>;
 // ---- /header git tree ---------------------------------------------------------------------------------------------
 
 // --------------------------------------------------------------- events

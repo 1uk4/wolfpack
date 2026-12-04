@@ -85,6 +85,7 @@ import {
   type WatchOptions,
   type WolfSummary,
   type WorkspaceStatus,
+  type ThreadGit,
 } from "./types.js";
 import { buildHeaders, resolveClientId } from "./headers.js";
 
@@ -175,6 +176,9 @@ export class HttpConsoleClient implements ConsoleClient {
   }
 
   // ---- header git tree ----
+  async getThreadGit(threadId: string): Promise<ThreadGit> {
+    return (await this.json("getThreadGit", { id: threadId }, ROUTES.getThreadGit.response.schema, undefined, threadId)) as ThreadGit;
+  }
   async getWorkspaceStatus(threadId: string): Promise<WorkspaceStatus> {
     return (await this.json("getWorkspaceStatus", { id: threadId }, ROUTES.getWorkspaceStatus.response.schema, undefined, threadId)) as WorkspaceStatus;
   }

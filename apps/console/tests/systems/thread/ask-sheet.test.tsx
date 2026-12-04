@@ -40,7 +40,7 @@ const card = {
 const pending = { callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card } as never;
 
 interface Calls { save: unknown[]; submit: unknown[]; bind: unknown[] }
-async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void; dictationEnv?: unknown } = {}): Promise<{ host: HTMLElement; calls: Calls }> {
+async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void; dictationEnv?: unknown } = {}): Promise<{ host: HTMLElement; calls: Calls; rerender(pageIndex: number): Promise<void> }> {
 	const calls: Calls = { save: [], submit: [], bind: [] };
 	const shown = opts.card ? ({ callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card: opts.card } as never) : pending;
 	const threads = {
@@ -57,7 +57,10 @@ async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promis
 	await act(async () => root!.render(
 		<RuntimeContext.Provider value={rt}><QueryClientProvider client={(qc = createQueryClient())}><AskSheet threadId="t" pending={shown} {...(opts.onSkip ? { onSkip: opts.onSkip } : {})} {...(opts.kept ? { kept: opts.kept as never } : {})} {...(opts.dictationEnv ? { dictationEnv: opts.dictationEnv as never } : {})} {...(opts.onKeep ? { onKeep: opts.onKeep as never } : {})} /></QueryClientProvider></RuntimeContext.Provider>,
 	));
-	return { host, calls };
+	const rerender = (pageIndex: number) => act(async () => root!.render(
+		<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc!}><AskSheet threadId="t" pending={{ ...(shown as object), pageIndex } as never} /></QueryClientProvider></RuntimeContext.Provider>,
+	));
+	return { host, calls, rerender };
 }
 const type = (el: Element, text: string) => act(() => {
 	const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el) as object, "value")?.set;
@@ -149,6 +152,17 @@ describe("AskSheet", () => {
 		await act(async () => { sk.onclose?.({ code: 1000 }); await tick(); });
 		await press(host, /^OK$/);
 		assert.equal((calls.submit[0] as { body: { note: { text: string } } }).body.note.text, "hello there");
+	});
+
+	it("the server moving the page cursor is followed, and the same value leaves the local page alone (TH-11.21)", async () => {
+		const { host, rerender } = await show();
+		await type(host.querySelector("input[type=text]")!, "Ada");
+		await press(host, /^Next$/);
+		await rerender(0);
+		assert.equal(host.querySelector("input[type=text]")!.getAttribute("aria-label"), "Why?");
+		await rerender(1);
+		await rerender(0);
+		assert.equal(host.querySelector("input[type=text]")!.getAttribute("aria-label"), "Name?");
 	});
 
 	it("a zero-question brief shows the headline and an OK that acknowledges it (TH-14.102)", async () => {

@@ -51,6 +51,9 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	const [reply, setReply] = useState("");
 	const draft: CardDraft = replyTo && reply.trim() !== "" ? { ...picked, [replyTo]: { value: reply } } : picked;
 	const [page, setPage] = useState(kept?.page ?? pending.pageIndex ?? 0);
+	// TH-11.21: a page the server moved (another tab, a reload) is followed; an unchanged value leaves the local page alone.
+	const serverPage = useRef(pending.pageIndex ?? 0);
+	useEffect(() => { const now = pending.pageIndex ?? 0; if (now !== serverPage.current) { serverPage.current = now; setPage(now); } }, [pending.pageIndex]);
 	const [note, setNote] = useState(kept?.note ?? "");
 	const [error, setError] = useState<string | null>(null);
 	const [armed, setArmed] = useState(false);

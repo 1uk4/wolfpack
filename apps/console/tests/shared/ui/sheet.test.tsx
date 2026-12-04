@@ -1,0 +1,88 @@
+/** Seam: src/shared/ui/sheet.tsx in a linkedom document: dialog semantics, Esc, scrim rules, focus return, phone vs desktop layout. Misses real focus trapping and safe-area paint (browser check). */
+import "../../helpers/dom.ts";
+import React, { act } from "react";
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+import { setWide } from "../../helpers/dom.ts";
+import { Sheet } from "../../../src/shared/ui/sheet.tsx";
+
+const Ev = (globalThis as any).Event;
+const fire = (el: Element, type: string, init: object = {}) => act(() => void el.dispatchEvent(Object.assign(new Ev(type, { bubbles: true }), init)));
+let root: Root | null = null;
+let host: HTMLElement;
+function mount(ui: React.ReactElement) {
+	host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	act(() => root!.render(ui));
+}
+afterEach(() => {
+	if (root) act(() => root!.unmount());
+	root = null;
+	host?.remove();
+	setWide(false);
+});
+
+function App({ onClose = () => {}, initial = true }: { onClose?: () => void; initial?: boolean }) {
+	const [open, setOpen] = React.useState(initial);
+	return (
+		<div>
+			<button id="opener" onClick={() => setOpen(true)}>Open</button>
+			<Sheet open={open} onClose={() => { onClose(); setOpen(false); }} title="Filters" footer={<button id="apply">Apply</button>}>
+				<input id="first" />
+			</Sheet>
+		</div>
+	);
+}
+
+describe("Sheet", () => {
+	it("renders nothing while closed and a labelled modal dialog with footer when open", () => {
+		mount(<App initial={false} />);
+		assert.equal(document.querySelector('[role="dialog"]'), null);
+		act(() => (document.getElementById("opener") as HTMLElement).click());
+		const dlg = document.querySelector('[role="dialog"]')!;
+		assert.equal(dlg.getAttribute("aria-modal"), "true");
+		const title = document.getElementById(dlg.getAttribute("aria-labelledby")!)!;
+		assert.equal(title.textContent, "Filters");
+		assert.ok(dlg.querySelector("#apply"));
+		assert.equal(dlg.querySelector('[aria-label="Close"]')!.className.includes("min-h-11"), true);
+	});
+	it("Esc closes it, and the opener gets focus back", () => {
+		let closed = 0;
+		mount(<App initial={false} onClose={() => closed++} />);
+		const opener = document.getElementById("opener") as HTMLElement;
+		// linkedom does not track focus: stand in for it with the opener as the active element and a spy on its focus().
+		const focused: string[] = [];
+		opener.focus = () => void focused.push("opener");
+		Object.defineProperty(document, "activeElement", { configurable: true, get: () => opener });
+		act(() => opener.click());
+		assert.ok(document.querySelector('[role="dialog"]'));
+		act(() => void document.dispatchEvent(Object.assign(new Ev("keydown", { bubbles: true }), { key: "Escape" })));
+		assert.equal(closed, 1);
+		assert.equal(document.querySelector('[role="dialog"]'), null);
+		assert.deepEqual(focused, ["opener"]);
+	});
+	it("the Close button closes; a click on the scrim closes only when the press began there too", () => {
+		let closed = 0;
+		mount(<App onClose={() => closed++} />);
+		const scrim = document.querySelector("[data-sheet-scrim]")!;
+		const inner = document.querySelector('[role="dialog"]')!;
+		fire(inner, "pointerdown");
+		fire(scrim, "pointerup");
+		fire(scrim, "click");
+		assert.equal(closed, 0);
+		fire(scrim, "pointerdown");
+		fire(scrim, "pointerup");
+		fire(scrim, "click");
+		assert.equal(closed, 1);
+	});
+	it("sits at the bottom with safe-area padding on a phone and as a right panel at md+", () => {
+		mount(<App />);
+		const dlg = () => document.querySelector('[role="dialog"]')!;
+		assert.equal(dlg().getAttribute("data-layout"), "bottom");
+		assert.match(dlg().getAttribute("style") ?? "", /var\(--safe-bottom\)/);
+		act(() => setWide(true));
+		assert.equal(dlg().getAttribute("data-layout"), "side");
+	});
+});

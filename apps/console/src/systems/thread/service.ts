@@ -71,8 +71,16 @@ export const mutations = {
 	}),
 };
 
+/** `card-pending` is `{type, card: PendingCard}` (the ids live on the card); `card-settled` has `threadId` and `callId` on top. A frame naming no thread is ignored. */
+const str = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
 const cardRule: EventRule = {
-	keys: (ev) => (typeof ev["threadId"] === "string" ? [keys.cards(ev["threadId"])] : [keys.all]),
+	keys: (ev) => {
+		const card = typeof ev["card"] === "object" && ev["card"] !== null ? (ev["card"] as Record<string, unknown>) : {};
+		const tid = str(ev["threadId"]) ?? str(card["threadId"]);
+		if (tid === undefined) return [];
+		const callId = str(ev["callId"]) ?? str(card["callId"]);
+		return [callId === undefined ? keys.cards(tid) : keys.card(tid, callId)];
+	},
 };
 
 /** A card raised or settled on a thread reads that thread's cards again. */

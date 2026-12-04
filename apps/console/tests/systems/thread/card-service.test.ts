@@ -47,8 +47,10 @@ describe("thread card service", () => {
 		assert.deepEqual(submit.invalidateOnError!({} as never, {} as never), [card]);
 	});
 
-	it("card-pending and card-settled read that thread's cards again; a frame without a thread reads every thread card", () => {
-		for (const t of ["card-pending", "card-settled"]) assert.deepEqual(events.topics["thread.events"]!.keys!({ type: t, threadId: "alpha-1" }), [["thread", "alpha-1", "card"]]);
-		assert.deepEqual(events.topics["thread.events"]!.keys!({ type: "card-pending" }), [["thread"]]);
+	it("card-pending (ids on the card) and card-settled (ids on top) read that one card again; a frame naming no thread reads nothing", () => {
+		const keysOf = events.topics["thread.events"]!.keys!;
+		assert.deepEqual(keysOf({ type: "card-pending", card: { callId: "c1", threadId: "alpha-1", card: { tool: "ask", fields: [] }, raisedAt: "" } }), [["thread", "alpha-1", "card", "c1"]]);
+		assert.deepEqual(keysOf({ type: "card-settled", threadId: "alpha-1", callId: "c1" }), [["thread", "alpha-1", "card", "c1"]]);
+		assert.deepEqual(keysOf({ type: "card-pending" }), []);
 	});
 });

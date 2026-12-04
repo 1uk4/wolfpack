@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseFrameDescriptor, parseViewKey } from "../../../src/systems/thread/model/view-descriptor.ts";
 import { hostAllows, pageHost, threadHost } from "../../../src/systems/thread/model/viewer-host.ts";
+import { clearVizChoice } from "../../../src/systems/thread/model/viz-flow.ts";
 import { clampViewerWidth } from "../../../src/systems/thread/model/viewer-width.ts";
 import { vizKey } from "../../../src/shared/chat-bar/viz-mode.ts";
 
@@ -24,6 +25,12 @@ describe("viewer model", () => {
 	});
 	it("viz keys drop the wolf prefix when the thread id has it", () => {
 		assert.equal(vizKey("w", "w/t1"), "wolfpack:viz:w/t1");
+	});
+	it("the viz choice clears only when the viewer goes from open to closed, not on a reload that starts closed", () => {
+		assert.equal(clearVizChoice(true, false, true), true);
+		assert.equal(clearVizChoice(false, false, true), false);
+		assert.equal(clearVizChoice(false, true, true), false);
+		assert.equal(clearVizChoice(true, false, false), false);
 	});
 	it("a thread host allows every kind and a page host only its own", () => {
 		assert.equal(hostAllows(threadHost("w", "w/t"), "frame"), true);

@@ -30,6 +30,8 @@ import { applyAgentTaskPin, hideTask, isTaskHidden, lastAgentTaskPin, showTask }
 import { useFeatureRecords } from "../hooks";
 import { featureGraphOf, featureStrip } from "../model/feature-progress";
 import { viewRoute } from "./ViewCard";
+import { openPanel } from "../model/panel-host";
+import { useViz } from "./useViz";
 import { hashRoute } from "../../../shared/manifest";
 import { ClosedNotice, OWNER_CLOSED } from "./ClosedNotice";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
@@ -215,6 +217,8 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		else unpin(id, { kind: "task", id: "task" });
 	}, [id, boundTask, taskHidden]);
 
+	// Viz mode (TH-01.36): the transcript, composer and pinned strip hide while the viewer fills the width. The Aside publishes the mode for the bar.
+	const { viz } = useViz(snapshot.thread?.wolf ?? "", id, false);
 	const [rootRef, top] = useTopOffset();
 	// The pinned column's measured height pads the transcript top on desktop (TH-01.32).
 	const pinnedEl = useRef<HTMLDivElement | null>(null);
@@ -294,7 +298,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const paneId = layoutNow && paneIndex !== null ? (layoutNow.layout.panes[paneIndex]?.id ?? null) : null;
 	const dockRef = useCallback((el: HTMLElement | null) => { if (paneId) setDockSlot(paneId, el); }, [paneId]);
 	const wide = useIsWide();
-	const pinStrip = loaded ? <PinnedStrip threadId={id} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel), taskPanel: <FeatureProgressPanel model={taskModel} /> } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} /> : null;
+	const pinStrip = loaded ? <PinnedStrip threadId={id} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel), taskPanel: <FeatureProgressPanel model={taskModel} /> } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} /> : null;
 	const stripInHeader = inPane && wide;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	usePaneHeader(
@@ -373,7 +377,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			<Strips ctx={ctx} />
 			<div className="flex min-h-0 flex-1">
-				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+				<div data-testid="thread-column" hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
 			{/* Phone: the strip is a flow element above the transcript, capped at 40%. From md up it overlays the transcript's top, which is padded by its measured height. */}
 			<div className="relative flex min-h-0 flex-1 flex-col">
 				{!stripInHeader && pinStrip && <div ref={pinnedRef} data-testid="pinned-column" className="pointer-events-none z-10 flex min-h-0 flex-col overflow-y-auto max-md:max-h-[40%] md:absolute md:inset-x-0 md:top-0 md:max-h-full">{pinStrip}</div>}

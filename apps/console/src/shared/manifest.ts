@@ -112,6 +112,11 @@ export interface SlotProps {
 	"graph.toolbar": { host: GraphSlotHost };
 	/** The thread's right-hand Status aside (Memory). The Thread page renders `useSlotViews(prefs, "thread.aside")` beside the transcript and never imports the contributor. */
 	"thread.aside": { wolf: string; threadId: string; embedded?: boolean };
+	/**
+	 * A reader body of the Thread viewer panel. Work and Knowledge contribute one each: the component declares the kind it reads with a static
+	 * `readerKind` ("work" or "kb"). It shows the item without page chrome, reports its title through `onTitle` and pushes a linked item with `onOpen`.
+	 */
+	"viewer.reader": { kind: string; id: string; onTitle(title: string): void; onOpen(d: { kind: string; id: string }): void };
 	/** The floating bar's paged ask sheet (Thread contributes it). The bar renders `useSlotViews(prefs, "chatbar.ask")` above its composer and never imports the contributor. */
 	"chatbar.ask": { wolf: string; threadId: string };
 }

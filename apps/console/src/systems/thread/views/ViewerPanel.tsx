@@ -1,0 +1,114 @@
+"use client";
+// TH-22: the thread's viewer panel. A 480px column on md+ (resizable, width stored globally), a full-screen sheet below md. The stack, its
+// persistence and the header controls are the old viewer's; the bodies come from `readers` (Work and Knowledge register them through the
+// "viewer.reader" slot, so Thread never imports them). Frames need a v1 read that does not exist yet: they show an unavailable state.
+import { ArrowLeft, Pin, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { pinView, unpinView, useThreadPins } from "../model/pin-store";
+import { viewKey } from "../model/view-descriptor";
+import { useViewer } from "../model/viewer-store";
+import { clampViewerWidth, DEFAULT_VIEWER_WIDTH, readViewerWidth, writeViewerWidth } from "../model/viewer-width";
+
+export interface ReaderProps { kind: string; id: string; onTitle(title: string): void; onOpen(d: { kind: string; id: string }): void }
+export interface ViewerPanelProps {
+	wolf: string;
+	threadId: string;
+	readers: Readonly<Record<string, ComponentType<ReaderProps>>>;
+	/** Viz mode: fill the width instead of the 480px column. */
+	fill?: boolean;
+	/** Extra header buttons (the viz toggle). */
+	headerExtra?: ReactNode;
+	/** The panel's root element (null on unmount): the chat bar centres on it in viz mode. */
+	panelRef?: (el: HTMLElement | null) => void;
+}
+
+const typing = (t: EventTarget | null) => {
+	const el = t as HTMLElement | null;
+	return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable === true);
+};
+const btn = "inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+
+export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelRef }: ViewerPanelProps): ReactNode {
+	const v = useViewer(wolf, threadId);
+	const pinned = useThreadPins(threadId);
+	const [titles, setTitles] = useState<Record<string, string>>({});
+	const top = v.stack[v.stack.length - 1];
+	const shown = v.open && !!top;
+	const { closeViewer } = v;
+	useEffect(() => {
+		if (!shown) return;
+		const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !typing(e.target)) closeViewer(); };
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [shown, closeViewer]);
+
+	const [desktop, setDesktop] = useState(false);
+	const [width, setWidth] = useState(DEFAULT_VIEWER_WIDTH);
+	useEffect(() => {
+		const mq = typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 768px)") : null;
+		const sync = () => setDesktop(!!mq?.matches);
+		sync();
+		mq?.addEventListener?.("change", sync);
+		return () => mq?.removeEventListener?.("change", sync);
+	}, []);
+	useEffect(() => setWidth(readViewerWidth(window.localStorage)), []);
+	const drag = useRef<{ x: number; w: number } | null>(null);
+	const widthRef = useRef(width);
+	widthRef.current = width;
+	const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+		if (!drag.current) return;
+		drag.current = null;
+		e.currentTarget.releasePointerCapture?.(e.pointerId);
+		writeViewerWidth(window.localStorage, widthRef.current);
+	};
+	const key = top ? viewKey(top) : "";
+	const onTitle = useCallback((t: string) => setTitles((m) => (m[key] === t ? m : { ...m, [key]: t })), [key]);
+
+	if (!shown || !top) return null;
+	const Reader = readers[top.kind];
+	const title = top.title ?? titles[key] ?? top.id;
+	const isPinned = pinned.some((p) => p.kind === top.kind && p.id === top.id);
+	let body: ReactNode;
+	if (top.kind === "frame") body = <p data-testid="viewer-frame-unavailable" className="p-4 text-muted-foreground">Frames cannot be shown yet: this host has no frames.read operation ({top.id}).</p>;
+	else if (!Reader) body = <p className="p-4 text-muted-foreground">No viewer for kind {top.kind}</p>;
+	else body = <Reader key={key} kind={top.kind} id={top.id} onTitle={onTitle} onOpen={(d) => v.pushView(d)} />;
+	return (
+		<aside
+			ref={panelRef}
+			data-testid="viewer-panel"
+			data-kind={top.kind}
+			className={`relative flex ${fill ? "min-w-0 flex-1" : "shrink-0"} flex-col border-l border-border bg-background text-sm text-foreground max-md:fixed max-md:inset-0 max-md:z-40 max-md:w-full max-md:border-l-0`}
+			style={desktop && !fill ? { width } : undefined}
+		>
+			{desktop && !fill && (
+				<div
+					role="separator"
+					aria-orientation="vertical"
+					aria-label="Resize viewer"
+					data-testid="viewer-resize"
+					className="absolute inset-y-0 -left-[3px] z-10 w-[6px] cursor-col-resize touch-none hover:bg-border active:bg-border"
+					onPointerDown={(e) => { drag.current = { x: e.clientX, w: width }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+					onPointerMove={(e) => { if (drag.current) setWidth(clampViewerWidth(drag.current.w + drag.current.x - e.clientX, window.innerWidth)); }}
+					onPointerUp={endDrag}
+					onPointerCancel={endDrag}
+					onDoubleClick={() => { setWidth(DEFAULT_VIEWER_WIDTH); writeViewerWidth(window.localStorage, DEFAULT_VIEWER_WIDTH); }}
+				/>
+			)}
+			<div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border px-1" data-testid="viewer-header">
+				{v.stack.length > 1 && <button type="button" aria-label="Back" data-testid="viewer-back" onClick={v.backView} className={btn}><ArrowLeft className="size-4" aria-hidden /></button>}
+				<span className="min-w-0 flex-1 truncate px-1 font-medium" data-testid="viewer-title">{title}</span>
+				{headerExtra}
+				<button
+					type="button"
+					aria-label={isPinned ? "Unpin view" : "Pin view"}
+					aria-pressed={isPinned}
+					data-testid="viewer-pin"
+					onClick={() => (isPinned ? unpinView(threadId, top) : pinView(threadId, { kind: top.kind, id: top.id, title }))}
+					className={btn}
+				><Pin className={`size-4 ${isPinned ? "fill-current" : ""}`} aria-hidden /></button>
+				<button type="button" aria-label="Close viewer" data-testid="viewer-close" onClick={closeViewer} className={btn}><X className="size-4" aria-hidden /></button>
+			</div>
+			<div className="min-h-0 flex-1 overflow-y-auto" data-testid="viewer-body" style={fill && top.kind !== "frame" ? { paddingBottom: "calc(var(--chat-bar-h, 0px) + 1rem)" } : undefined}>{body}</div>
+		</aside>
+	);
+}

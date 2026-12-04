@@ -43,12 +43,17 @@ describe("Transcript object cards", () => {
 		assert.equal(host.querySelector("[data-testid='object-updated']")?.textContent, "updated 2 times");
 	});
 
-	it("draws a plan graph with nodes in dependency levels and a done count", async () => {
+	it("draws a plan graph with a done count; a work-item node opens the item, a free-form step does nothing", async () => {
+		const WORK = "work-wolfpack-ASNQgEf";
 		const node = (id: string, status: string) => ({ id, label: `step ${id}`, kind: "step", status });
-		const host = await draw([obj("graph", 1, { nodes: [node("a", "done"), node("b", "todo"), node("c", "todo")], edges: [{ from: "b", to: "a" }, { from: "c", to: "b" }] })]);
-		const levels = Array.from(host.querySelectorAll("[data-testid='graph-level']")).map((l) => l.textContent);
-		assert.deepEqual(levels, ["step a", "step b", "step c"]);
-		assert.equal(host.querySelector("[data-testid='graph-progress']")?.textContent, "1/3 done");
+		const host = await draw([obj("graph", 1, { nodes: [node(WORK, "done"), node("b", "todo")], edges: [{ from: "b", to: WORK }] })]);
+		assert.equal(host.querySelector("[data-testid='graph-progress']")?.textContent, "1/2 done");
+		const hit = (id: string) => host.querySelector(`[data-node-id="${id}"] [data-testid="graph-node-hit"]`) as HTMLElement;
+		Object.defineProperty(window, "location", { configurable: true, value: { hash: "" } });
+		await act(async () => void hit("b").click());
+		assert.equal(window.location.hash, "");
+		await act(async () => void hit(WORK).click());
+		assert.equal(window.location.hash, `#/work?id=${WORK}`);
 	});
 
 	it("draws a checklist with done/total progress, skipped items leaving the total", async () => {

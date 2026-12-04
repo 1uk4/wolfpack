@@ -14,6 +14,7 @@ Object.assign(globalThis, { requestAnimationFrame: (cb: FrameRequestCallback) =>
 Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
+const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
@@ -51,7 +52,7 @@ async function show(api: Api): Promise<HTMLElement> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => { root!.render(<ThreadPage api={api} id="howler/f1" />); await tick(); await tick(); });
+	await act(async () => { root!.render(<ThreadProviders><ThreadPage api={api} id="howler/f1" /></ThreadProviders>); await tick(); await tick(); });
 	return host;
 }
 const chip = (host: ParentNode) => host.querySelector("[data-testid='context-chip']");

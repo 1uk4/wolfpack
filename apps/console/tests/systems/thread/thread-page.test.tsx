@@ -13,6 +13,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
+const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
@@ -45,7 +46,7 @@ async function show(api: Api, wait = true): Promise<HTMLElement> {
 	document.body.appendChild(host);
 	root = createRoot(host);
 	await act(async () => {
-		root!.render(<ThreadPage api={api} id="howler/f1" />);
+		root!.render(<ThreadProviders><ThreadPage api={api} id="howler/f1" /></ThreadProviders>);
 		if (wait) await tick();
 	});
 	return host;

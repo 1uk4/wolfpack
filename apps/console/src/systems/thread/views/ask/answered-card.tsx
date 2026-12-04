@@ -1,11 +1,9 @@
 // A settled ask, read-only: what was asked, what the owner picked or typed, how sure they were, and their thinking.
 // It records what was said; it never grades it. Agent-authored text is markdown with raw HTML escaped first.
 import type { ReactNode } from "react";
-import { Collapsible } from "radix-ui";
-import { ChevronDown } from "lucide-react";
 import { cn } from "../../../../shared/ui/cn";
 import { MessageResponse } from "../../../../shared/ui/message";
-import { Reasoning, ReasoningContent } from "../../../../shared/ui/reasoning";
+import { Reasoning, ReasoningContent, ReasoningTrigger } from "../../../../shared/ui/reasoning";
 import { escapeRawHtml } from "../../../../shared/ui/markdown/escape-html";
 import { parseAskDisplayInput, type AskAnswerRecord } from "../../model/ask-answer";
 import { ConfidenceRail } from "./confidence-rail";
@@ -61,10 +59,7 @@ export function AnsweredCard({ answer, input }: { answer: AskAnswerRecord; input
 			{thinking !== "" && (
 				<div data-testid="your-thinking">
 					<Reasoning autoClose={false} className="mb-0">
-						<Collapsible.Trigger className="flex min-h-11 w-full items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground">
-							<span>YOUR THINKING</span>
-							<ChevronDown className="size-4" aria-hidden="true" />
-						</Collapsible.Trigger>
+						<ReasoningTrigger label="YOUR THINKING" />
 						<ReasoningContent>{thinking}</ReasoningContent>
 					</Reasoning>
 				</div>

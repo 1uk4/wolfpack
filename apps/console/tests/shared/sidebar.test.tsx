@@ -159,6 +159,13 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
 		assert.match(titles[1]!, /Fix the relay/);
 	});
 
+	it("a search also finds a thread by the branch it works on", async () => {
+		rows.push({ id: "t9", wolf: "luna", kind: "feature", title: "Nightly chores", status: "idle", workspace: { repo: "wolfpack", toplevel: "/r", branch: "feat/zebra-stripes", path: "/r", isWorktree: true } });
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		await type(m.host.querySelector("[data-testid=session-search]"), "zebra");
+		assert.deepEqual(rowTitles(m.host).map((t) => /Nightly chores/.test(t)), [true]);
+	});
+
 	it("a turn that starts shows Working… on its row at once, and idle again when it settles", async () => {
 		const m = await mountView(view, { hash: "#/work", api, prefs });
 		const row = () => text([...m.host.querySelectorAll("[data-testid=row-wrap]")].find((r) => /Rex home/.test(text(r)))!);

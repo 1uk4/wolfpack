@@ -12,12 +12,12 @@ function wordScore(field: string, word: string): number {
 
 /**
  * How well a thread answers the query, or null when some word matches nowhere. Every word must match one of the thread's fields
- * (title, agent, and "orchestrator" for a home thread); the best field counts per word. A blank query scores 0 for everything.
+ * (title, the git branch it works on, agent, and "orchestrator" for a home thread; the old console also scored an alias, which no thread summary carries yet); the best field counts per word. A blank query scores 0 for everything.
  */
-export function threadScore(t: Pick<AnyThreadSummary, "title" | "agent" | "kind">, query: string): number | null {
+export function threadScore(t: Pick<AnyThreadSummary, "title" | "agent" | "kind" | "workspace">, query: string): number | null {
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 	if (words.length === 0) return 0;
-	const fields = [t.title, t.agent ?? "", t.kind === "home" ? "orchestrator" : ""].map((f) => f.toLowerCase());
+	const fields = [t.title, t.workspace?.branch ?? "", t.agent ?? "", t.kind === "home" ? "orchestrator" : ""].map((f) => f.toLowerCase());
 	let total = 0;
 	for (const w of words) {
 		const best = Math.max(...fields.map((f) => wordScore(f, w)));

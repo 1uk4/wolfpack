@@ -18,7 +18,7 @@ type Systems = Parameters<typeof PaneHost>[0]["systems"];
 const systems = [{ id: "pack", nav: [], routes: [{ id: "pack", path: "/pack", title: "Pack", view: PackPage }] }] as unknown as Systems;
 
 const health = (machines: unknown[], wolves: unknown[] = []) => ({ status: "degraded", at: 1, hub: { status: "ok" }, machines, wolves });
-const api = (h: unknown) => ({ pack: { health: async () => h }, machines: { list: async () => ({ revision: 1, etag: "e", machines: [] }) }, presence: { get: async () => ({ machines: [], wolves: [], consoles: [], hub: {} }) } });
+const api = (h: unknown) => ({ pack: { health: async () => h }, workspaces: { list: async () => ({ items: [{ id: "wolfpack", name: "wolfpack", label: "Wolfpack", revision: 1 }], next: null }) }, machines: { list: async () => ({ revision: 1, etag: "e", machines: [] }) }, presence: { get: async () => ({ machines: [], wolves: [], consoles: [], hub: {} }) } });
 const mount = (hash: string, h: unknown) => mountView(<PaneProvider systems={systems}><PaneHost systems={systems} /></PaneProvider>, { hash, api: api(h) });
 
 afterEach(() => { unmountView(); mem.clear(); });
@@ -32,9 +32,10 @@ describe("Pack shell", () => {
 		const m = await mount("#/pack", health([{ id: "mac", machine: "mac", status: "down", reason: "offline", ageS: 99 }]));
 		assert.match(m.host.querySelector("header")?.textContent ?? "", /mac offline/);
 	});
-	it("has Domains and This device sections, each saying what is not wired yet", async () => {
+	it("lists the hub's domains in the Domains section and links This device to settings", async () => {
 		const d = await mount("#/pack?section=domains", health([]));
-		assert.match(text(d.host), /Adding, editing and deleting domains is not available yet/);
+		assert.match(text(d.host), /Wolfpack/);
+		assert.doesNotMatch(text(d.host), /not available yet/);
 		unmountView();
 		const t = await mount("#/pack?section=this-device", health([]));
 		assert.ok(t.host.querySelector('a[href="#/settings"]'));

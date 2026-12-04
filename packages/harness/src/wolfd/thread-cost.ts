@@ -14,7 +14,7 @@ import { parseUsageEvent, type UsageEvent } from "@wolfpack/usage";
 import type { ThreadCost } from "@wolfpack/protocol";
 
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
-const REFRESH_CHUNK = 8 * 1024 * 1024;
+const CHUNK = 4 * 1024 * 1024;
 
 interface Acc {
   input: number;
@@ -38,7 +38,16 @@ export class ThreadCosts implements ThreadCostSource {
   private seeded = false;
   private chain: Promise<void> = Promise.resolve();
 
-  constructor(private readonly dir: string, private readonly maxBytes = DEFAULT_MAX_BYTES) {}
+  private readonly maxBytes: number;
+  private readonly chunkBytes: number;
+  private readonly maxLine: number;
+
+  /** `maxBytes` caps the seed read; `chunkBytes` is the read size (a yield follows each chunk). Both are options so tests can use small ones. */
+  constructor(private readonly dir: string, opts: { maxBytes?: number; chunkBytes?: number } = {}) {
+    this.maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
+    this.chunkBytes = opts.chunkBytes ?? CHUNK;
+    this.maxLine = Math.max(this.maxBytes, this.chunkBytes);
+  }
 
   async get(threadId: string): Promise<ThreadCost> {
     await this.run(() => (this.seeded ? Promise.resolve() : this.seed()));
@@ -83,61 +92,98 @@ export class ThreadCosts implements ThreadCostSource {
     const files = await this.files();
     for (const f of [...files].reverse()) {
       if (budget <= 0) {
+        // Over the cap: leave these bytes out and start the tail after them, so a refresh never counts them.
         this.partial = true;
+        this.offsets.set(f.name, f.size);
         continue;
       }
       const take = Math.min(f.size, budget);
       budget -= take;
       const from = f.size - take;
       if (from > 0) this.partial = true;
-      this.offsets.set(f.name, f.size);
-      await this.readRange(f.name, from, f.size, from > 0);
+      const used = await this.scan(f.name, from, f.size, from > 0);
+      // The tail starts after the last complete row (a row mid-write is read later). A failed read leaves the offset unset: the next refresh retries.
+      if (used !== null) this.offsets.set(f.name, from + used);
     }
     this.seeded = true;
   }
 
   private async tail(): Promise<void> {
     for (const f of await this.files()) {
-      let at = this.offsets.get(f.name) ?? 0;
-      while (at < f.size) {
-        const end = Math.min(f.size, at + REFRESH_CHUNK);
-        const used = await this.readRange(f.name, at, end, false);
-        if (used === 0) break; // no complete line yet (a row is mid-write): next refresh
-        at += used;
-        this.offsets.set(f.name, at);
-      }
+      const at = this.offsets.get(f.name) ?? 0;
+      if (at >= f.size) continue;
+      const used = await this.scan(f.name, at, f.size, false);
+      if (used) this.offsets.set(f.name, at + used); // 0 or null: no complete line yet (a row is mid-write) or unreadable: next refresh
     }
   }
 
-  /** Count the complete lines in [from, to); returns the bytes consumed up to the last newline (the first partial line is skipped when `skipFirst`). */
-  private async readRange(name: string, from: number, to: number, skipFirst: boolean): Promise<number> {
+  /**
+   * Count the complete lines in [from, to), reading `chunkBytes` at a time and yielding between chunks so wolfd stays responsive.
+   * Returns the bytes consumed from `from` through the last newline (a skipped first partial line counts), or null when the file
+   * cannot be opened. `skipFirst` drops the first line only when `from` is not on a line boundary. A line longer than `maxLine` is
+   * dropped, so one bad row cannot grow memory without bound or stall later rows.
+   */
+  private async scan(name: string, from: number, to: number, skipFirst: boolean): Promise<number | null> {
     let fh;
     try {
       fh = await open(join(this.dir, name), "r");
     } catch {
-      return 0;
+      return null;
     }
     try {
-      const buf = Buffer.alloc(to - from);
-      const { bytesRead } = await fh.read(buf, 0, buf.length, from);
-      const text = buf.subarray(0, bytesRead).toString("utf8");
-      const lastNl = text.lastIndexOf("\n");
-      if (lastNl < 0) return 0;
-      const body = text.slice(0, lastNl);
-      const lines = body.split("\n");
-      if (skipFirst) lines.shift();
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        try {
-          const e = parseUsageEvent(JSON.parse(line));
-          if (e) this.add(e);
-        } catch {
-          /* a torn line */
-        }
+      let first = false;
+      if (skipFirst && from > 0) {
+        const one = Buffer.alloc(1);
+        const r = await fh.read(one, 0, 1, from - 1);
+        first = r.bytesRead === 1 && one[0] !== 10;
       }
-      return Buffer.byteLength(body, "utf8") + 1;
+      let pos = from;
+      let consumed = 0;
+      let carry: Buffer = Buffer.alloc(0);
+      let discarded = 0;
+      let discarding = false;
+      while (pos < to) {
+        const chunk = Buffer.alloc(Math.min(this.chunkBytes, to - pos));
+        const { bytesRead } = await fh.read(chunk, 0, chunk.length, pos);
+        if (bytesRead === 0) break;
+        pos += bytesRead;
+        let buf = Buffer.concat([carry, chunk.subarray(0, bytesRead)]);
+        carry = Buffer.alloc(0);
+        if (discarding) {
+          const idx = buf.indexOf(10);
+          if (idx < 0) { discarded += buf.length; continue; }
+          consumed += discarded + idx + 1;
+          discarded = 0;
+          discarding = false;
+          buf = buf.subarray(idx + 1);
+        }
+        const nl = buf.lastIndexOf(10);
+        if (nl < 0) {
+          if (buf.length > this.maxLine) { discarding = true; discarded = buf.length; first = false; } else carry = buf;
+          continue;
+        }
+        let start = 0;
+        if (first) { start = buf.indexOf(10) + 1; first = false; }
+        if (start < nl) this.addLines(buf.subarray(start, nl).toString("utf8"));
+        consumed += nl + 1;
+        carry = buf.subarray(nl + 1);
+        await new Promise<void>((r) => setImmediate(r));
+      }
+      return consumed;
     } finally {
       await fh.close();
+    }
+  }
+
+  private addLines(text: string): void {
+    for (const line of text.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const e = parseUsageEvent(JSON.parse(line));
+        if (e) this.add(e);
+      } catch {
+        /* a torn line */
+      }
     }
   }
 

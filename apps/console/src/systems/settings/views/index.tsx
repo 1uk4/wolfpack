@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { hashRoute } from "../../../shared/manifest";
 import { useSystems } from "../../../shared/shell/systems-context";
 import { useHashQuery } from "../../../shared/shell/route-seam";
+import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { PageHeader, StateBlock } from "../../../shared/ui/page";
 import { settingsSections } from "../model";
 
@@ -18,9 +19,11 @@ export function SettingsPage(): ReactNode {
 	const picked = sections.find((s) => s.key === asked);
 	const shown = picked ?? sections[0];
 	const View = shown?.view;
+	// In a pane the header already says "Settings", so the view draws no title of its own.
+	const inPane = useHasPaneHeader();
 	return (
 		<section className="flex flex-col pb-6">
-			<PageHeader title="Settings" />
+			{inPane ? null : <PageHeader title="Settings" />}
 			<div className="flex flex-col md:flex-row">
 				<nav aria-label="Settings sections" className={`${picked ? "hidden md:flex" : "flex"} flex-col gap-1 p-2 md:w-56 md:shrink-0`}>
 					{sections.map((s) => (

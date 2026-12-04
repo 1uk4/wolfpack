@@ -14,7 +14,14 @@ import { createWarmMinter } from "../../systems/thread/model/warm-minter";
 import type { ComposerDeps } from "../../systems/thread/views/ThreadPage";
 import { createPrefCell, type PrefCell } from "../../systems/graph/api/prefs";
 import { useUpdates } from "../../systems/updates/api";
-import { NO_WOLF_PREFS, wolfPrefsOf, type WolfPrefs } from "./wolf-prefs";
+import { hasWolfPrefs, NO_WOLF_PREFS, OLD_PINS_KEY, oldPinsOf, wolfPrefsOf, type WolfPrefs } from "./wolf-prefs";
+
+const oldPins = () => {
+	try { return oldPinsOf(window.localStorage.getItem(OLD_PINS_KEY)); } catch { return null; }
+};
+const forgetOldPins = () => {
+	try { window.localStorage.removeItem(OLD_PINS_KEY); } catch { /* private mode */ }
+};
 
 /** The topic the hub maps to needs-you.changed (shared/events/hub.ts). */
 export const NEEDS_YOU_TOPIC = "needs-you";
@@ -93,7 +100,17 @@ export function useFrameWolfPrefs(): { prefs: WolfPrefs; save: (next: WolfPrefs)
 	const [prefs, setPrefs] = useState<WolfPrefs>(NO_WOLF_PREFS);
 	useEffect(() => {
 		let live = true;
-		cell?.load().then((stored) => { if (live) setPrefs(wolfPrefsOf(stored)); }, () => undefined);
+		cell?.load().then((stored) => {
+			if (!live) return;
+			// First run on the hub: the old console kept pins in this browser. Move them over once, then forget them.
+			const old = hasWolfPrefs(stored) ? null : oldPins();
+			if (old) {
+				setPrefs(old);
+				void cell.update((s) => ({ ...(typeof s === "object" && s !== null ? s : {}), wolfPrefs: old })).then(() => forgetOldPins(), () => undefined);
+				return;
+			}
+			setPrefs(wolfPrefsOf(stored));
+		}, () => undefined);
 		return () => { live = false; };
 	}, [cell]);
 	const save = useCallback((next: WolfPrefs) => {
@@ -131,4 +148,24 @@ export function useFrameThreadGit(_threadId: string): { label: string } | null {
 /** What is behind a newer release, for the sidebar's update notice. */
 export function useFrameUpdates(): { load: Load<UpdatesView> } {
 	return { load: useUpdates().load };
+}
+
+// ---- F17e-4c: update cards, release notes, what's new (all through the updates system's existing api) ----
+import { ranCommand } from "../app/command-result";
+import { useWritesEnabled } from "../app/app";
+import { useNotes, type NotesView } from "../../systems/updates/api";
+
+/** "Update now" for one component on one machine: the same machine command the Updates page sends. Rejects with plain words. */
+export function useFrameUpdateNow(): { canWrite: boolean; start: (machine: string, component: string) => Promise<void> } {
+	const rt = useRuntime();
+	const canWrite = useWritesEnabled();
+	const start = useCallback(async (machine: string, component: string) => {
+		await ranCommand(rt.client.api.machines.command({ path: { id: machine }, body: { kind: "update.run", args: { component } } }));
+	}, [rt]);
+	return { canWrite, start };
+}
+
+/** The release notes of one release; idle until `want` is set. */
+export function useFrameReleaseNotes(want: { component: string; version: string } | null): { load: Load<NotesView> } {
+	return { load: useNotes(want).load };
 }

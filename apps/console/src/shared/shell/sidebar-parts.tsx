@@ -1,7 +1,7 @@
 "use client";
 // The pieces of the sidebar that are not the list itself: the wolf long-press sheet and prefs menu, the wolf header row, the thread row
-// menu with its remove confirmation, and the footer's notify toggle and update notice. Data comes in through props or ./frame-data.
-import { Eye, Moon, X } from "lucide-react";
+// menu with its remove confirmation, and the footer's notify toggle. Data comes in through props or ./frame-data.
+import { Eye, Moon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 import { THREAD_COLORS } from "@wolfpack/protocol";
@@ -9,8 +9,7 @@ import { cn } from "../ui/cn";
 import { pushEscLayer } from "../ui/dismiss";
 import { createLongPress } from "../ui/long-press";
 import { WolfpackMark } from "../ui/wolfpack-mark";
-import { bannerLine, DISMISS_KEY, signature } from "../app/updates-model";
-import { useFrameUpdates, type FrameWolf } from "./frame-data";
+import type { FrameWolf } from "./frame-data";
 
 export type WolfMenuProps = { wolf: string; pinned: boolean; hidden: boolean; onPin: () => void; onHide: () => void; onSheet: () => void };
 
@@ -212,40 +211,6 @@ export function NotifyToggle(): ReactNode {
 				{on ? "Notifications on" : "Notify me"}
 			</button>
 			{perm === "denied" ? <p data-testid="needs-you-notify-denied" className="px-2 pb-1 text-xs normal-case text-muted-foreground">Notifications are blocked in your browser settings. Allow them for this site, then try again.</p> : null}
-		</div>
-	);
-}
-
-function readDismissed(): string | null {
-	try {
-		return localStorage.getItem(DISMISS_KEY);
-	} catch {
-		return null;
-	}
-}
-
-/** A small card above Settings when something in the pack is behind a newer release. Nothing while loading, on an error or when nothing is behind. */
-export function UpdateNotice({ go }: { go: (path: string) => void }): ReactNode {
-	const { load } = useFrameUpdates();
-	const [dismissed, setDismissed] = useState<string | null>(readDismissed);
-	if (load.status !== "ready") return null;
-	const line = bannerLine(load.data, dismissed);
-	if (!line) return null;
-	const dismiss = () => {
-		const sig = signature(load.data);
-		try {
-			localStorage.setItem(DISMISS_KEY, sig);
-		} catch {
-			/* private mode: it hides for this page only */
-		}
-		setDismissed(sig);
-	};
-	return (
-		<div role="status" data-testid="update-notice" className="mb-1 flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs">
-			<a href="#/updates" onClick={(e) => { e.preventDefault(); go("/updates"); }} className="flex min-h-11 min-w-0 flex-1 items-center truncate hover:underline">{line}</a>
-			<button type="button" aria-label="Hide this notice" onClick={dismiss} className="flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-accent">
-				<X className="size-3" aria-hidden="true" />
-			</button>
 		</div>
 	);
 }

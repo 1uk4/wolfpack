@@ -16,6 +16,8 @@ Object.assign(window, { localStorage, history: hist });
 
 const { Sidebar } = await import("../../src/shared/shell/sidebar.tsx");
 const { PaneProvider, useLayout } = await import("../../src/shared/panes/pane-context.tsx");
+const { ReplyNotifier } = await import("../../src/shared/shell/reply-notifier.tsx");
+const { UpdateNotice } = await import("../../src/shared/shell/update-notice.tsx");
 const { useFrameThreads, useFramePresence, useFrameNeedsYou } = await import("../../src/shared/shell/frame-data.ts");
 
 const icon = () => null;
@@ -135,6 +137,106 @@ describe("sidebar", () => {
 		await act(async () => { (m.host.querySelector("[data-testid=remove-thread-confirm]") as HTMLElement).click(); await tick(); });
 		assert.deepEqual(deleted, ["t3"]);
 		assert.ok(!rowTitles(m.host).some((r) => /Old branch/.test(r)), "the list reloaded without it");
+	});
+});
+
+/** Types into the search field. linkedom has no input tracking React trusts, so the field's React onChange is called with the value. */
+const type = async (el: Element | null, value: string) => {
+	const key = Object.keys(el!).find((k) => k.startsWith("__reactProps"))!;
+	await act(async () => {
+		(el as unknown as Record<string, { onChange: (e: unknown) => void }>)[key]!.onChange({ target: { value } });
+		await tick();
+	});
+};
+
+describe("sidebar: search, instant turn state, old pins, phone list", () => {
+	it("a search lists the best match first: a title that starts with the word beats one that has it later", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		await type(m.host.querySelector("[data-testid=session-search]"), "re");
+		const titles = rowTitles(m.host);
+		assert.equal(titles.length, 2);
+		assert.match(titles[0]!, /Rex home/);
+		assert.match(titles[1]!, /Fix the relay/);
+	});
+
+	it("a turn that starts shows Working… on its row at once, and idle again when it settles", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const row = () => text([...m.host.querySelectorAll("[data-testid=row-wrap]")].find((r) => /Rex home/.test(text(r)))!);
+		assert.doesNotMatch(row(), /Working/);
+		await act(async () => { window.dispatchEvent(new window.CustomEvent("wolfpack:turn-state", { detail: { id: "t4", running: true } })); await tick(); });
+		assert.match(row(), /Working…/);
+		await act(async () => { window.dispatchEvent(new window.CustomEvent("wolfpack:turn-state", { detail: { id: "t4", running: false } })); await tick(); });
+		assert.doesNotMatch(row(), /Working/);
+	});
+
+	it("moves the old browser pins into the hub pref once, and forgets them", async () => {
+		mem.set("wolfpack:sidebar-wolf-prefs", JSON.stringify({ pinned: ["rex"], hidden: ["luna"] }));
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		assert.deepEqual((store.get("console.sidebar") as { wolfPrefs: unknown }).wolfPrefs, { pinned: ["rex"], hidden: ["luna"] });
+		assert.equal(mem.has("wolfpack:sidebar-wolf-prefs"), false);
+		assert.ok(m.host.querySelector("[data-testid=pinned-label]"));
+	});
+
+	it("keeps what the hub already holds over the old browser pins", async () => {
+		mem.set("wolfpack:sidebar-wolf-prefs", JSON.stringify({ pinned: ["rex"], hidden: [] }));
+		store.set("console.sidebar", { wolfPrefs: { pinned: [], hidden: [] } });
+		await mountView(view, { hash: "#/work", api, prefs });
+		assert.deepEqual((store.get("console.sidebar") as { wolfPrefs: unknown }).wolfPrefs, { pinned: [], hidden: [] });
+	});
+
+	it("the phone list opens a thread in the focused pane and then closes itself", async () => {
+		let closed = 0;
+		const phoneView = <PaneProvider systems={systems}><Sidebar systems={systems} variant="phone" onClose={() => { closed++; }} /><Focus /></PaneProvider>;
+		const m = await mountView(phoneView, { hash: "#/work", api, prefs });
+		assert.ok(m.host.querySelector("[data-testid=sidebar-phone]"));
+		const row = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Fix the relay/.test(text(a)))! as HTMLElement;
+		await act(async () => { row.click(); await tick(); });
+		assert.equal(focusRoute(m.host), "/threads?id=t2");
+		assert.equal(closed, 1);
+	});
+
+	it("a sub-agent row links to the task it serves", async () => {
+		rows.push({ id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Check it", agent: "worker", status: "idle", taskId: "work-wolfpack-abc1234" });
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const link = m.host.querySelector("[data-testid=subagent-task-link]") as HTMLElement;
+		await act(async () => { link.click(); await tick(); });
+		assert.equal(focusRoute(m.host), "/work?id=work-wolfpack-abc1234");
+	});
+});
+
+describe("reply notifier", () => {
+	it("notifies when a working thread goes idle, and stays quiet when it stops to ask the owner", async () => {
+		const sent: string[] = [];
+		(globalThis as Record<string, unknown>).Notification = Object.assign(function (title: string) { sent.push(title); }, { permission: "granted" });
+		rows = [
+			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "busy" },
+			{ id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "busy" },
+		];
+		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api });
+		rows = [
+			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
+			{ id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "needs-you" },
+		];
+		await act(async () => { m.hub.emit("thread.events", "thread.changed"); await tick(400); });
+		delete (globalThis as Record<string, unknown>).Notification;
+		assert.deepEqual(sent, ["luna replied"]);
+	});
+});
+
+describe("update notice", () => {
+	it("shows a card per machine that is behind and Update now sends the machine command", async () => {
+		const sent: unknown[] = [];
+		const updApi = {
+			updates: { get: async () => ({ channel: "stable", checkedAt: null, outdated: true, components: [
+				{ name: "workerd", machine: "my-mac", channel: "stable", current: "0.1.0", available: "0.1.2", notesUrl: null, state: null, online: true, commands: ["update.run"] },
+				{ name: "hubd", machine: null, channel: "stable", current: "0.1.0", available: null, notesUrl: null, state: null, online: true, commands: [] },
+			] }) },
+			machines: { command: async (a: unknown) => { sent.push(a); return { id: "c1", ok: true }; } },
+		};
+		const m = await mountView(<UpdateNotice />, { hash: "#/work", api: updApi });
+		assert.match(text(m.host.querySelector("[data-testid=update-card]")!), /my-mac: workerd 0.1.2 is available/);
+		await act(async () => { (m.host.querySelector("[data-testid=update-now]") as HTMLElement).click(); await tick(); });
+		assert.deepEqual(sent, [{ path: { id: "my-mac" }, body: { kind: "update.run", args: { component: "workerd" } } }]);
 	});
 });
 

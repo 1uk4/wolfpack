@@ -1,12 +1,14 @@
 "use client";
-import { Menu } from "lucide-react";
+import { Menu, MessagesSquare } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { NavEntry, SystemManifest } from "../manifest";
 import { PaneHost } from "../panes/pane-host";
 import { PaneProvider } from "../panes/pane-context";
 import { nextMoreOpen, type MoreEvent } from "./more-sheet";
+import { ReplyNotifier } from "./reply-notifier";
 import { Sidebar } from "./sidebar";
+import { WhatsNew } from "./whats-new";
 import { applyOldLocation, useRoute } from "./route-seam";
 
 interface NavItem extends NavEntry {
@@ -56,6 +58,7 @@ function ShellFrame({ systems, banner, pair, bell }: { systems: readonly SystemM
 	}, []);
 	const [more, setMore] = useState(false);
 	const send = useCallback((e: MoreEvent) => setMore((o) => nextMoreOpen(o, e)), []);
+	const [sessions, setSessions] = useState(false); // the phone's full-screen sessions list, opened from More
 	const sheet = useRef<HTMLDivElement>(null);
 	const moreButton = useRef<HTMLButtonElement>(null);
 	const wasOpen = useRef(false);
@@ -100,6 +103,12 @@ function ShellFrame({ systems, banner, pair, bell }: { systems: readonly SystemM
 						style={{ bottom: "calc(3.5rem + var(--safe-bottom))", paddingLeft: "max(0.5rem, var(--safe-left))", paddingRight: "max(0.5rem, var(--safe-right))" }}
 						className="fixed inset-x-0 z-20 flex flex-col gap-1 border-t border-neutral-500/20 bg-white py-2 outline-none md:hidden dark:bg-neutral-900"
 					>
+						{desktop ? null : (
+							<button type="button" data-testid="more-sessions" className={link} onClick={() => { send("choose"); setSessions(true); }}>
+								<MessagesSquare className="size-4" />
+								Sessions
+							</button>
+						)}
 						{rest.map((i) => (
 							<a key={i.href} href={i.href} aria-current={current(i)} className={link} onClick={() => send("choose")}>
 								<i.icon className="size-4" />
@@ -109,6 +118,13 @@ function ShellFrame({ systems, banner, pair, bell }: { systems: readonly SystemM
 					</div>
 				</>
 			)}
+			{sessions && !desktop && resolved.kind !== "pair" ? <Sidebar systems={systems} variant="phone" onClose={() => setSessions(false)} /> : null}
+			{resolved.kind !== "pair" ? (
+				<>
+					<ReplyNotifier />
+					<WhatsNew />
+				</>
+			) : null}
 			<nav aria-label="Phone" style={{ height: "calc(3.5rem + var(--safe-bottom))", paddingBottom: "var(--safe-bottom)", paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)" }} className="fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-neutral-500/20 bg-white md:hidden dark:bg-neutral-900">
 				{bar.map((i) => (
 					<a key={i.href} href={i.href} aria-current={current(i)} className={barLink}>

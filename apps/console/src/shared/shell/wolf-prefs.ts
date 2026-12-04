@@ -12,6 +12,27 @@ export function wolfPrefsOf(stored: unknown): WolfPrefs {
 	return { pinned: strings(w?.pinned), hidden: strings(w?.hidden) };
 }
 
+/** Where the old console kept the same choice, per browser. */
+export const OLD_PINS_KEY = "wolfpack:sidebar-wolf-prefs";
+
+/** The old browser-only pins and hidden wolves (the stored text), or null when there is nothing worth moving. Junk reads as nothing. */
+export function oldPinsOf(raw: string | null): WolfPrefs | null {
+	if (!raw) return null;
+	try {
+		const j = JSON.parse(raw) as { pinned?: unknown; hidden?: unknown };
+		const pinned = strings(j.pinned);
+		const p = { pinned, hidden: strings(j.hidden).filter((w) => !pinned.includes(w)) };
+		return p.pinned.length + p.hidden.length > 0 ? p : null;
+	} catch {
+		return null;
+	}
+}
+
+/** True when the hub pref already holds a `wolfPrefs` value (even an empty one): the owner has chosen there, so old browser pins are not moved over it. */
+export function hasWolfPrefs(stored: unknown): boolean {
+	return typeof stored === "object" && stored !== null && typeof (stored as { wolfPrefs?: unknown }).wolfPrefs === "object" && (stored as { wolfPrefs?: unknown }).wolfPrefs !== null;
+}
+
 export function togglePinned(p: WolfPrefs, wolf: string): WolfPrefs {
 	return { pinned: p.pinned.includes(wolf) ? p.pinned.filter((w) => w !== wolf) : [...p.pinned, wolf], hidden: p.hidden.filter((w) => w !== wolf) };
 }

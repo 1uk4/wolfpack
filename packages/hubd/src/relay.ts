@@ -144,7 +144,7 @@ interface Collector {
 
 export interface Relay {
   /** `path` is pathname+search of the URL the caller routed on; it is what crosses the link. */
-  handle(req: IncomingMessage, res: ServerResponse, wolf: string, path: string): Promise<void>;
+  handle(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, body?: Buffer): Promise<void>;
   /**
    * The frame-aware path for /v1/threads routes: same placement and presence rules as `handle`; with `stream` a 200 SSE answer is split into
    * blocks and each is parsed as a thread frame before it reaches the client (a malformed one ends the stream).
@@ -247,7 +247,7 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     });
   }
 
-  const handle = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string) => start(req, res, wolf, path, false);
+  const handle = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string, body?: Buffer) => start(req, res, wolf, path, false, body);
   const handleThread = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean; body?: Buffer }) => start(req, res, wolf, path, !!opts?.stream, opts?.body);
 
   async function start(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, wantSse: boolean, preBody?: Buffer): Promise<void> {

@@ -522,6 +522,9 @@ export const ROUTES = {
   getMemoryTree: { method: "GET", path: "/v1/wolves/:name/memory/tree", response: { kind: "json", schema: MemoryTreeSchema }, status: [200], error: err },
   /** Every session topic with size, sources, state and keep-local, plus the retired ones and the byte budget. 409 `memory_unavailable` when memory is inert or off. */
   getMemorySessionTopics: { method: "GET", path: "/v1/wolves/:name/memory/session-topics", response: { kind: "json", schema: MemoryTopicsSchema }, status: [200], error: err },
+  /** The v1 paths of the two memory reads (work-wolfpack-SjKS2J2). The hub relays them to the wolf host at the legacy paths above (`getMemoryStatus`, `getMemorySessionTopics`). */
+  hubMemoryStatus: { scope: "hub", method: "GET", path: "/v1/wolves/:name/memory/status", response: { kind: "json", schema: MemoryStatusSchema }, status: [200], error: err },
+  hubMemoryTopics: { scope: "hub", method: "GET", path: "/v1/wolves/:name/memory/topics", response: { kind: "json", schema: MemoryTopicsSchema }, status: [200], error: err },
   /** Set or clear a session topic's `keep_local` flag (a keep-local topic is never auto-promoted). 404 `not_found` for an unknown topic. */
   putMemoryKeepLocal: { method: "PUT", path: "/v1/wolves/:name/memory/topics/:id/keep-local", body: KeepLocalBodySchema, response: { kind: "json", schema: KeepLocalResponseSchema }, status: [200], error: err },
   /** The observations behind one tree node (`:workId` a feature's own, a task, or `den`). `?limit=<n>` caps the archived list (default 100). */
@@ -552,6 +555,8 @@ export const ROUTES = {
    * not registered, not active or not on the token's host; for an operator token there is no such check.
    */
   submitContribution: { scope: "hub", method: "POST", path: "/v1/contributions", body: SubmitContributionBodySchema, response: { kind: "json", schema: SubmitContributionResponseSchema }, status: [200, 201], error: err },
+  /** The v1 contribution list (work-wolfpack-SjKS2J2): the receipts as `{items: [{id, workspace?}], next}`, optionally for one `workspace`. */
+  hubContributions: { scope: "hub", method: "GET", path: "/v1/contributions", response: { kind: "json", schema: z.object({ items: z.array(z.object({ id: z.string(), workspace: z.string().optional() }).strict()), next: z.string().nullable() }) }, status: [200], error: err },
   /**
    * Receipts for the calling wolf, typed and paged (decision 0082): `{curated, receipts, next?}`. `curated` is the old answer (every den topic id the curator handled, files in
    * `contributions/<wolf>/_processed/`), kept for readers that predate receipts. `receipts` is one page, in receipt-id order, one per contribution: workspace, decision
@@ -736,6 +741,11 @@ export const ROUTES = {
   hubMachineCommand: { scope: "hub", method: "POST", path: "/v1/machines/:id/commands", body: CommandRequestSchema, response: { kind: "json", schema: CommandResponseSchema }, status: [200, 409, 504], error: err },
   /** Machine public keys (work-wolfpack-6EmU8pu): per host the hello pubkey, its fingerprint and the key-change flag. Console/browser tokens only. */
   hubMachineKeys: { scope: "hub", method: "GET", path: "/v1/machines/keys", response: { kind: "json", schema: z.object({ keys: z.record(z.string(), z.object({ pubkey: z.string(), fingerprint: z.string(), changed: z.boolean() })) }) }, status: [200], error: err },
+  /** The v1 form of the machine key read (work-wolfpack-SjKS2J2): named key slots plus the public key to seal to. 404 `not_found` when the host never sent a key. Console/browser tokens only. */
+  hubMachineKeysOf: { scope: "hub", method: "GET", path: "/v1/machines/:id/keys", response: { kind: "json", schema: z.object({ keys: z.array(z.object({ name: z.string(), set: z.boolean() })), machineKey: z.object({ publicKey: z.string(), fingerprint: z.string(), changed: z.boolean() }) }) }, status: [200], error: err },
+  /** KB domains as v1 name refs (the registry's domains): `{items: [{id, name}], next: null}`, and one `{id, name}`. */
+  hubKbDomains: { scope: "hub", method: "GET", path: "/v1/kb/domains", response: { kind: "json", schema: z.object({ items: z.array(z.object({ id: z.string(), name: z.string() })), next: z.null() }) }, status: [200], error: err },
+  hubKbDomain: { scope: "hub", method: "GET", path: "/v1/kb/domains/:domain", response: { kind: "json", schema: z.object({ id: z.string(), name: z.string() }) }, status: [200], error: err },
   /** Accept a machine's changed key (clears the key-change flag). The body names the fingerprint being accepted: 409 when it is not the current one, 404 when the host never sent a key. */
   hubMachineKeyAck: { scope: "hub", method: "POST", path: "/v1/machines/:id/key/ack", body: MachineKeyAckBodySchema, response: { kind: "json", schema: z.object({ ok: z.literal(true) }) }, status: [200, 404, 409], error: err },
   hubGetMachine: { scope: "hub", method: "GET", path: "/v1/machines/:id", response: { kind: "json", schema: z.object({ revision: z.number(), etag: z.string(), machine: z.record(z.string(), z.unknown()) }) }, status: [200], error: err }, // declared AFTER /v1/machines/keys so the static route wins

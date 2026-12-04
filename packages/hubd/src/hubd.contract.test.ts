@@ -20,7 +20,11 @@ const thread = "w1%2Fhome";
 const fixtures: Record<string, string> = {};
 fixtures["GET /v1/machines/:id"] = "h1";
 fixtures["GET /v1/machines/:id/keys"] = "h1";
-for (const r of ["GET /v1/wolves/:name", "GET /v1/wolves/:name/prompts", "PUT /v1/wolves/:name/prompts/:id", "GET /v1/wolves/:name/memory/observations", "GET /v1/wolves/:name/memory/settings", "PATCH /v1/wolves/:name/memory/settings", "GET /v1/wolves/:name/memory/plan", "POST /v1/wolves/:name/memory/promote", "GET /v1/wolves/:name/memory/topics/:id", "PUT /v1/wolves/:name/memory/topics/:id/keep-local"]) fixtures[r] = "w1";
+for (const r of ["GET /v1/wolves/:name/memory/status", "GET /v1/wolves/:name/memory/topics", "PATCH /v1/wolves/:name", "POST /v1/wolves/:name/retire", "GET /v1/wolves/:name", "GET /v1/wolves/:name/prompts", "PUT /v1/wolves/:name/prompts/:id", "GET /v1/wolves/:name/memory/observations", "GET /v1/wolves/:name/memory/settings", "PATCH /v1/wolves/:name/memory/settings", "GET /v1/wolves/:name/memory/plan", "POST /v1/wolves/:name/memory/promote", "GET /v1/wolves/:name/memory/topics/:id", "PUT /v1/wolves/:name/memory/topics/:id/keep-local"]) fixtures[r] = "w1";
+fixtures["GET /v1/kb/domains/:d"] = FIXTURE_DOMAIN;
+const KB_ENTRY = `kb-${FIXTURE_DOMAIN}-aaaaaaa`;
+fixtures["GET /v1/kb/entries/:id"] = KB_ENTRY;
+fixtures["GET /v1/kb/entries/:id/history"] = KB_ENTRY;
 for (const r of ["GET /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape"]) fixtures[r] = FIXTURE_DOMAIN;
 for (const r of ["GET /v1/threads/:id", "PATCH /v1/threads/:id", "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "POST /v1/threads/:id/compact", "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer", "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context", "GET /v1/threads/:id/cards/:callId", "PUT /v1/threads/:id/cards/:callId/pages/:page/draft", "PUT /v1/threads/:id/cards/:callId/note", "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text"]) fixtures[r] = thread;
 let feature = { id: "", title: "", kind: "" };
@@ -28,7 +32,10 @@ beforeAll(async () => {
   const seeded = seedFixture(dataDir);
   feature = seeded.feature;
   for (const r of ["GET /v1/work/:id", "GET /v1/work/:id/observations", "GET /v1/work/:id/graduation", "GET /v1/work/:id/graduation/observations"]) fixtures[r] = seeded.feature.id;
-  mkdirSync(join(dataDir, "kb", "base"), { recursive: true });
+  mkdirSync(join(dataDir, "kb", "base", "domains", FIXTURE_DOMAIN, "entries"), { recursive: true });
+  writeFileSync(join(dataDir, "kb", "base", "domains", FIXTURE_DOMAIN, "entries", `${KB_ENTRY}.md`), `---\nid: ${KB_ENTRY}\ntitle: "Fixture entry"\ndomain: ${FIXTURE_DOMAIN}\n---\n\n# Fixture entry\n\nBody.\n`);
+  // Machine h1 has sent a hello with a public key, for GET /v1/machines/:id/keys.
+  writeFileSync(join(dataDir, "machine-keys.json"), JSON.stringify({ h1: { pubkey: "A".repeat(43), fingerprint: "fp-h1", changed: false } }));
   writeFileSync(join(dataDir, "kb", "base", "domains.yaml"), `domains:\n  ${FIXTURE_DOMAIN}:\n    label: Fixture\n`);
   hub = await createHubServer({ dataDir, port: 0 });
   url = hub.url;
@@ -47,38 +54,6 @@ afterAll(async () => {
 
 // hubd is not a wolf host: the wolf-runtime groups are skipped, the transport checks (unknown routes, protocol version) run.
 runContractSuite(() => url, { wolfRuntime: false, headers: operator });
-// Conformance, strict (decision 0106): the envelope, the placeholder-id fixtures and the {items} shapes are done. The routes below still fail strict; each has
-// the reason it is left out. work-wolfpack-SjKS2J2 (A2) removes this list.
-//   no-route: not served by hubd. offline-host: the hub relays the body to a host that is offline in this test hub (unknown field is not 400; machine_offline is not declared).
-//   loose-body: the route accepts an unknown field. precondition-order: 428 comes before body validation. undeclared-code: the route answers a code its entry does not declare.
-//   no-fixture: the test hub cannot supply a real id for the route.
-const NOT_YET_STRICT: Record<string, string> = {
-  "POST /v1/threads": "no-route",
-  "POST /v1/attachments": "no-route",
-  "GET /v1/kb/domains": "no-route",
-  "POST /v1/kb/admin/rebuild": "no-route",
-  "PATCH /v1/threads/:id": "offline-host",
-  "GET /v1/threads/:id/focus": "offline-host",
-  "PUT /v1/threads/:id/focus": "offline-host",
-  "POST /v1/threads/:id/compact": "offline-host",
-  "POST /v1/threads/:id/abort": "offline-host",
-  "POST /v1/threads/:id/submit": "offline-host",
-  "POST /v1/threads/:id/cards/:callId/answer": "offline-host",
-  "POST /v1/threads/:id/cards/:callId/skip": "offline-host",
-  "PUT /v1/wolves/:name/prompts/:id": "offline-host",
-  "PATCH /v1/wolves/:name/memory/settings": "offline-host",
-  "POST /v1/wolves/:name/memory/promote": "offline-host",
-  "PUT /v1/wolves/:name/memory/topics/:id/keep-local": "offline-host",
-  "POST /v1/work/requests/:rid/reject": "loose-body",
-  "PATCH /v1/wolves/:name": "precondition-order",
-  "POST /v1/wolves/:name/retire": "precondition-order",
-  "GET /v1/kb/entries/:id/history": "undeclared-code",
-  "GET /v1/machines/:id/keys": "no-fixture",
-  "GET /v1/attachments/:id": "no-fixture",
-  "GET /v1/kb/entries/:id": "no-fixture",
-  "GET /v1/kb/domains/:d": "no-fixture",
-  "GET /v1/wolves/:name/memory/status": "no-fixture",
-  "GET /v1/wolves/:name/memory/topics": "no-fixture",
-};
-runConformanceSuite(() => url, { headers: operator, mode: "strict", fixtures, routes: V1_ROUTES.filter((r) => !(`${r.method} ${r.path}` in NOT_YET_STRICT)) });
+// Conformance, strict (decision 0106) over every route in V1_ROUTES: no exemptions. A route that cannot be probed needs a fixture above, not an entry here.
+runConformanceSuite(() => url, { headers: operator, mode: "strict", fixtures, routes: V1_ROUTES });
 runHubSuite(() => url, { operator, wolf, wolf2, domain: FIXTURE_DOMAIN, record: () => feature });

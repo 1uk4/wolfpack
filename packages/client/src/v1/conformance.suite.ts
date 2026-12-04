@@ -108,15 +108,6 @@ export function conformance(name: string, make: () => Harness): void {
       expect(h.hubCalls()).toBe(0);
     });
 
-    it("routes today's hub does not serve are unavailable, naming the owner feature, without reaching the hub", async () => {
-      const h = make();
-      const cases: [() => Promise<unknown>, string][] = [
-        [() => h.client.machines.delete({ path: { id: "m1" } }), "F12"],
-      ];
-      for (const [call, owner] of cases) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });
-      expect(h.hubCalls()).toBe(0);
-    });
-
     it("threads: create, list by wolf and get answer the summary", async () => {
       const h = make();
       const t = await h.client.threads.create({ body: { kind: "feature", wolf: "ranger", workItemId: "w1" } });

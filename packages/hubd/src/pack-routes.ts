@@ -92,7 +92,7 @@ export interface PackRoutes {
 const MACHINE_FIELDS = new Set(["roles", "channel", "address", "notes"]);
 /** A machine-local path has no place in the shared pack: it belongs in the machine's local.yaml (F12; until then the hub keeps it in a sidecar the new routes do not expose). */
 const LOCAL_ONLY = ["cwd", "workspace"];
-const noLocal = (o: Record<string, unknown>) => {
+export const noLocal = (o: Record<string, unknown>) => {
   for (const k of LOCAL_ONLY) if (k in o) throw new HubError("invalid_request", `"${k}" is machine-local: set it in that machine's local.yaml, not in the pack`);
 };
 

@@ -9,7 +9,7 @@ const EXPECTED = [
   // Pack
   "GET /v1/pack", "PUT /v1/pack", "PATCH /v1/pack",
   // Machines
-  "GET /v1/machines", "POST /v1/machines", "GET /v1/machines/:id", "PATCH /v1/machines/:id", "DELETE /v1/machines/:id",
+  "GET /v1/machines", "GET /v1/machines/:id", "PATCH /v1/machines/:id",
   "POST /v1/machines/:id/commands", "GET /v1/machines/:id/keys", "POST /v1/machines/:id/key/ack",
   // Wolves
   "GET /v1/wolves", "POST /v1/wolves", "GET /v1/wolves/:name", "PATCH /v1/wolves/:name", "DELETE /v1/wolves/:name", "POST /v1/wolves/:name/retire",
@@ -31,7 +31,6 @@ const EXPECTED = [
   "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer",
   "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/cards/:callId", "PUT /v1/threads/:id/cards/:callId/pages/:page/draft", "PUT /v1/threads/:id/cards/:callId/note",
   "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context",
-  "POST /v1/attachments", "GET /v1/attachments/:id",
   // Presence
   "GET /v1/presence", "PUT /v1/presence/consoles/:id", "GET /v1/pack/health", "GET /v1/models", "GET /v1/needs-you",
   // Graph
@@ -40,7 +39,7 @@ const EXPECTED = [
   "GET /v1/activity/presence", "GET /v1/activity/history",
   // KB
   "GET /v1/kb/entries/:id", "GET /v1/kb/graph", "GET /v1/kb/commits", "POST /v1/kb/match", "POST /v1/kb/search", "GET /v1/kb/activity",
-  "GET /v1/kb/domains", "GET /v1/kb/domains/:d", "POST /v1/kb/admin/rebuild",
+  "GET /v1/kb/domains", "GET /v1/kb/domains/:d",
   "POST /v1/kb/entries/retire", "POST /v1/kb/entries/move", "POST /v1/kb/entries/delete", "POST /v1/kb/entries/restore", "GET /v1/kb/entries/:id/history",
   "GET /v1/kb/settings", "PATCH /v1/kb/settings", "GET /v1/kb/curation/plan",
   // Memory
@@ -49,7 +48,7 @@ const EXPECTED = [
   "GET /v1/wolves/:name/memory/topics/:id", "PUT /v1/wolves/:name/memory/topics/:id/keep-local", // F17-7
   // Usage, events, settings, updates
   "GET /v1/usage", "GET /v1/usage/stats", "POST /v1/usage", "GET /v1/events",
-  "GET /v1/settings", "PATCH /v1/settings", "GET /v1/prefs/:key", "PUT /v1/prefs/:key", "GET /v1/updates", "GET /v1/updates/notes",
+  "GET /v1/settings", "GET /v1/prefs/:key", "PUT /v1/prefs/:key", "GET /v1/updates", "GET /v1/updates/notes",
   // Identity
   "POST /v1/pair", "POST /v1/stt/token", "GET /v1/tokens", "DELETE /v1/tokens/:id", "POST /v1/tokens/pairing-codes",
 ];

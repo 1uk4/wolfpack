@@ -2,7 +2,7 @@
  * A small in-process fake hub for the conformance suite: a stateful `fetch` that answers the handful of routes the suite uses with
  * the shapes today's hub sends (legacy shapes where the transition shim maps them, v1 shapes for `direct` routes). Test support only.
  */
-import { ROUTES, V1_ERROR_STATUS, type RouteName, type V1ErrorCode } from "@wolfpack/protocol";
+import { EventsQuerySchema, ROUTES, V1_ERROR_STATUS, matchesEventFilter, type RouteName, type V1ErrorCode } from "@wolfpack/protocol";
 import type { EventConn, Harness } from "./conformance.suite.js";
 import { createV1Client } from "./client.js";
 
@@ -60,7 +60,13 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
       return legacy("hubCreateWork", stored.status, stored.body);
     }
     if (method === "GET" && path === "/v1/work") {
-      return legacy("hubListWork", 200, { items: [...work.values()].filter((e) => e.item.domain === url.searchParams.get("domain")).map((e) => ({ ...e.item, dependsOn: [] })) });
+      // The hub pages by id: `cursor` is the last id of the previous page, `next` is null on the last page.
+      const all = [...work.values()].filter((e) => e.item.domain === url.searchParams.get("workspace")).map((e) => ({ ...e.item, dependsOn: [] })).sort((a, b) => (a.id < b.id ? -1 : 1));
+      const cursor = url.searchParams.get("cursor");
+      const rest = cursor === null ? all : all.filter((i) => i.id > cursor);
+      const limit = url.searchParams.get("limit");
+      const page = limit === null ? rest : rest.slice(0, Number(limit));
+      return legacy("hubListWork", 200, { items: page, next: page.length < rest.length ? page[page.length - 1]!.id : null });
     }
     const one = /^\/v1\/work\/([^/]+)$/.exec(path);
     if (method === "PATCH" && one) {
@@ -91,7 +97,10 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
     if (method === "GET" && path === "/v1/events") {
       cursors.push(headers["Last-Event-ID"]);
       const c = conns[opened++] ?? { frames: [] };
-      const queue = c.frames.map((f) => `id: ${f.id}\n${f.event ? `data: ${JSON.stringify(f.event)}\n` : ""}\n`);
+      // The hub filters by `types` and `workspace` itself; `resync` always passes.
+      const q = EventsQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+      const keep = (e: Record<string, unknown>) => e.type === "resync" || !q.success || matchesEventFilter(q.data, { type: String(e.type), ...(typeof e.workspace === "string" ? { workspace: e.workspace } : typeof e.domain === "string" ? { workspace: e.domain } : {}) });
+      const queue = c.frames.map((f) => `id: ${f.id}\n${f.event && keep(f.event) ? `data: ${JSON.stringify(f.event)}\n` : ""}\n`);
       open++;
       let closed = false;
       const close = () => { if (!closed) { closed = true; open--; } };

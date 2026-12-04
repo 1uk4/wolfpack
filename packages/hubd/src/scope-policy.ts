@@ -73,6 +73,11 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubUsageStats: DEVICE_WOLF,
   hubListDevices: DEVICE_UP,
   hubMachineKeys: DEVICE_UP,
+  hubMachineKeysOf: DEVICE_UP,
+  hubMemoryStatus: DEVICE_UP,
+  hubMemoryTopics: DEVICE_UP,
+  hubKbDomains: DEVICE_UP,
+  hubKbDomain: DEVICE_UP,
   hubMintPairingCode: DEVICE_UP,
   hubRevokeDevice: DEVICE_UP,
   hubSettings: DEVICE_UP,
@@ -121,14 +126,14 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubKbCurationPlan: "owner-only", hubKbRetire: "owner-only", hubKbMove: "owner-only", hubKbDelete: "owner-only", hubKbRestore: "owner-only",
  
   // machine channel and owner console surfaces
-  hubMachineCommand: "owner-only", hubMachineKeyAck: "owner-only", hubMachineKeys: "owner-only", hubSettings: "owner-only",
+  hubMachineCommand: "owner-only", hubMachineKeyAck: "owner-only", hubMachineKeys: "owner-only", hubMachineKeysOf: "owner-only", hubMemoryStatus: "owner-only", hubMemoryTopics: "owner-only", hubKbDomains: "owner-only", hubKbDomain: "owner-only", hubSettings: "owner-only",
   hubGetPref: "owner-only", hubPutPref: "owner-only", hubSttToken: "owner-only", hubPutConsolePresence: "owner-only", hubActivityPresence: "owner-only",
  
   // allowed: work, contribution and graduation requests, the requests a wolf filed, reads, events, usage and activity posts
   hubListWork: "allow", hubGetWork: "allow", hubGetWorkRecord: "allow", hubCreateWork: "allow", hubPatchWork: "allow", hubPatchWorkBatch: "allow",
   hubRecordWork: "allow", hubDeleteWork: "allow", hubHoldWork: "allow", hubUnholdWork: "allow", hubGraduateWork: "allow",
   hubPostWorkObservations: "allow", hubGetWorkObservations: "allow", hubCreateApproval: "allow", hubGetApproval: "allow",
-  submitContribution: "allow", hubContributionReceipts: "allow", hubContributionCheck: "allow",
+  submitContribution: "allow", hubContributions: "allow", hubContributionReceipts: "allow", hubContributionCheck: "allow",
   hubPreviewGraduation: "allow", hubGraduationStatus: "allow", hubGraduationObservations: "allow", hubConfirmGraduation: "allow",
   hubGraduateWorkNow: "allow", hubGraduateDirect: "allow",
   hubKbSearch: "allow", hubKbMatch: "allow", hubKbCommitList: "allow", hubKbChanges: "allow", hubKbGraph: "allow", hubGraph: "allow", hubKbEntry: "allow",
@@ -147,7 +152,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
  * (a wolf token as itself only), the KB reads, the events stream (filtered by scope) and the collection reads are open to paired callers.
  */
 export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
-  "listWolves", "hubListWork", "hubGetWorkRecord", "submitContribution", "hubContributionReceipts", "hubContributionCheck", "hubKbMatch",
+  "listWolves", "hubListWork", "hubGetWorkRecord", "submitContribution", "hubContributions", "hubContributionReceipts", "hubContributionCheck", "hubKbMatch",
   "hubCreateWork", "hubPatchWork", "hubPatchWorkBatch", "hubGetWork", "hubRecordWork", "hubDeleteWork", "hubHoldWork", "hubUnholdWork", "hubGraduateWork", "hubPostWorkObservations", "hubGetWorkObservations", "hubCreateApproval",
   "hubGetApproval", "hubKbGraph", "hubGraph", "hubKbEntry", "hubEvents", "hubActivityIngest", "hubActivityHistory",
   // handler-refused for a wolf or machine token with their own error codes (request_forbidden, the key-ack and domain-write messages) or, for the

@@ -57,22 +57,9 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 ## Transition shim (`src/v1/transition.ts`)
 
-Hub and wolfd do not serve `V1_ROUTES` yet; they serve the legacy `ROUTES`. The shim is the only module that knows. It (a) turns a legacy list answer into `{items, next: null}`, (b) turns a legacy error body into the v1 error, (c) maps a v1 route to its legacy equivalent through the `LEGACY` table (other path, query, body or answer shape; several calls for `threads.update`), (d) makes a route with no equivalent throw `unavailable` without sending anything. Every `V1_ROUTES` route needs a `LEGACY` entry. **The module is deleted at F18**: `resolve` becomes the identity, `fixList` and `normaliseError` go, and every `unavailable` method starts working with no SDK change.
+The hub serves most of `V1_ROUTES` itself (A2, F17f); wolfd and a few hub routes still answer in the legacy `ROUTES` shapes. The shim is the only module that knows. It (a) turns a legacy list answer into `{items, next: null}`, (b) turns a legacy error body into the v1 error, (c) maps a v1 route to its legacy equivalent through the `LEGACY` table (other path, query, body or answer shape; several calls for `threads.update`). There is no longer an `unavailable` outcome in the shim: every route is served or maps to a served one. Every `V1_ROUTES` route needs a `LEGACY` entry. **The module is deleted at F18**: `resolve` becomes the identity, `fixList` and `normaliseError` go, and every `unavailable` method starts working with no SDK change.
 
-An `unavailable` error has `details: { owner, route }`: the feature that makes the hub serve the route. From the `LEGACY` table:
-
-| Owner | Routes |
-|---|---|
-| F5 | `POST /v1/machines`, `GET /v1/machines/:id`, `PATCH /v1/machines/:id`, `DELETE /v1/machines/:id`, `POST /v1/machines/:id/commands`, `POST /v1/wolves`, `PUT /v1/wolves/:name/prompts`, `GET /v1/pack`, `PUT /v1/pack`, `PATCH /v1/pack`, `PUT /v1/presence/consoles/:id`, `PATCH /v1/settings` |
-| F6 | `GET /v1/workspaces`, `GET /v1/workspaces/:id`, `PATCH /v1/workspaces/:id`, `PUT /v1/workspaces/:id/shape` |
-| F7 | `PATCH /v1/work`, `GET /v1/work/:id`, `POST /v1/work/:id/record`, `PUT /v1/work/:id/hold`, `DELETE /v1/work/:id/hold`, `POST /v1/work/:id/graduation`, `GET /v1/work/:id/graduation`, `POST /v1/work/:id/graduation/confirm` |
-| F9 | `POST /v1/contributions`, `GET /v1/contributions` |
-| F10 | `GET /v1/usage`, `GET /v1/usage/stats`, `POST /v1/usage` |
-| F12 | `GET /v1/updates` |
-| F13 | `GET /v1/threads/:id/focus`, `PUT /v1/threads/:id/focus`, `DELETE /v1/threads/:id/focus`, and `GET /v1/threads` without `wolf` (the cross-wolf list needs the hub relay, F15) |
-| F15 | `POST /v1/attachments`, `GET /v1/attachments/:id` |
-
-`PATCH /v1/settings` under F5 is a guess: the plan names no owner. Two calls are `invalid_local` rather than unavailable: `work.list` without `workspace` (the legacy route lists one domain) and `work.create` with an array (legacy takes one item).
+A2 (work-wolfpack-SjKS2J2) moved these onto the hub as direct routes, so their shim entries are `"direct"`: machine keys, KB domains, contributions list, memory status and topics, work list paging (`workspace`, `limit`, `cursor`) and array create, and event filtering (the hub filters by `types` and `workspace`). Dropped from the contract and the client: `POST /v1/machines` and `DELETE /v1/machines/:id` (a machine is added or removed by `PATCH /v1/pack`), `POST /v1/attachments` and `GET /v1/attachments/:id` (use `/v1/threads/:id/attachments`), `POST /v1/kb/admin/rebuild` (use `/v1/admin/kb/rebuild/*`, decision 0003) and `PATCH /v1/settings` (hub settings are read-only). Two calls are `invalid_local`: `work.list` without `workspace` and `work.create` with an array only where the legacy route is used. The shim now holds only what F18 deletes.
 
 Known losses (details in the ADR):
 

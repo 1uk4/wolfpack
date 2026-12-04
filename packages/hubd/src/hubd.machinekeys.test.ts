@@ -67,6 +67,19 @@ describe("machine keys", () => {
     expect((await keys(c.token)).keys.box!.changed).toBe(false);
   });
 
+  it("GET /v1/machines/:id/keys and /v1/kb/domains answer a console, and are refused to a worker token", async () => {
+    const c = mint("console");
+    const w = mint("worker", "box");
+    await machine("box", { pubkey: PK1 });
+    const as = (token: string, path: string) => fetch(`${hub.url}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    const ok = await as(c.token, "/v1/machines/box/keys");
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ keys: [{ name: "pubkey", set: true }], machineKey: { publicKey: PK1, fingerprint: await keyFingerprint(PK1), changed: false } });
+    expect((await as(c.token, "/v1/machines/ghost/keys")).status).toBe(404);
+    expect(((await (await as(c.token, "/v1/kb/domains")).json()) as { next: unknown }).next).toBeNull();
+    for (const path of ["/v1/machines/box/keys", "/v1/kb/domains", "/v1/kb/domains/wolfpack"]) expect((await as(w.token, path)).status).toBe(403);
+  });
+
   it("raises the key-change flag when a known machine presents another key, until acknowledged", async () => {
     const c = mint("console");
     store.setOwner(c.tokenId, true); // acknowledging a key needs an owner device

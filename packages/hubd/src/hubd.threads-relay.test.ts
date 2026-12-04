@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { connect } from "node:net";
-import { findV1Route, LINK_PROTOCOL_VERSION, LINK_RELAY_CHUNK_BYTES, parseLinkFrame, type LinkFrame, type ThreadRelaySettings } from "@wolfpack/protocol";
+import { findV1Route, LINK_PROTOCOL_VERSION, LINK_RELAY_MAX_BODY, LINK_RELAY_CHUNK_BYTES, parseLinkFrame, type LinkFrame, type ThreadRelaySettings } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens } from "./testing/tokens.js";
@@ -646,5 +646,39 @@ describe("hub attachment streaming", () => {
     expect(r.status).toBe(200);
     expect(sha(Buffer.from(await r.arrayBuffer()))).toBe(sha(body));
     expect([...r.headers.values()].join("\n")).not.toMatch(/\/Users|\/tmp|\.wolfpack/);
+  });
+});
+
+describe("hub v1 writes relayed to a machine", () => {
+  const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  it("POST /v1/threads takes the wolf from the body, so the machine is asked by ?wolf= and never sees `wolf` in the body", async () => {
+    const m = await machine("box", ["alpha", "beta"], (mm, r) => json(mm, r, 201, { id: "beta/home", wolf: "beta", kind: "home", title: "Home" }));
+    const r = await post("/v1/threads", { kind: "home", wolf: "beta" });
+    expect(r.status).toBe(201);
+    const q = m.reqs().at(-1)!;
+    expect(new URL(q.path, "http://x").searchParams.get("wolf")).toBe("beta");
+    expect(Buffer.from(q.body ?? "", "base64").toString()).not.toContain("wolf");
+    expect((await post("/v1/threads", { kind: "home" })).status).toBe(400); // no wolf named: refused here, nothing relayed
+    expect(m.reqs()).toHaveLength(1);
+  });
+
+  it("a body with an unknown field is 400 even when the machine is offline, and a submit of 1.5 MB still reaches the machine while one over the relay cap is refused", async () => {
+    expect((await post("/v1/threads/alpha%2Fhome/submit", { threadId: "alpha/home", input: "x", whenBusy: "followUp", bogus: 1 })).status).toBe(400);
+    const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, { messageId: "m1", disposition: "started" }));
+    const r = await post("/v1/threads/alpha%2Fhome/submit", { threadId: "alpha/home", input: "x".repeat(1_500_000), whenBusy: "followUp" });
+    expect(r.status).toBe(200);
+    expect(m.reqs()).toHaveLength(1);
+    const over = await post("/v1/threads/alpha%2Fhome/submit", { threadId: "alpha/home", input: "x".repeat(LINK_RELAY_MAX_BODY + 10), whenBusy: "followUp" });
+    expect(over.status).toBeGreaterThanOrEqual(400);
+    expect(over.status).toBeLessThan(500);
+    expect(m.reqs()).toHaveLength(1);
+  });
+
+  it("the memory status and topics reads reach the wolf's machine at the older paths, keeping the query", async () => {
+    const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, {}));
+    await get("/v1/wolves/alpha/memory/status");
+    await get("/v1/wolves/alpha/memory/topics?limit=2");
+    expect(m.reqs().map((q) => q.path)).toEqual(["/v1/wolves/alpha/memory", "/v1/wolves/alpha/memory/session-topics?limit=2"]);
   });
 });

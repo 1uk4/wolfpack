@@ -20,7 +20,7 @@ import type {
   ActivityHistoryPageSchema, ActivityHistoryQuery, PresenceSnapshotSchema,
   CommandResponseSchema, AbortResponseSchema, ApprovalListResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
+import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, WolfCreateBody } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
 export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
@@ -49,10 +49,8 @@ export const ops = {
   },
   machines: {
     list: op<void, PackRev & { machines: MachineView[] }>("GET", "/v1/machines"),
-    create: op<{ body: MachineCreateBody }, NameRef>("POST", "/v1/machines"),
-    get: op<{ path: Id }, NameRef>("GET", "/v1/machines/:id"),
+    get: op<{ path: Id }, PackEntry<"machine">>("GET", "/v1/machines/:id"),
     update: op<{ path: Id; body: MachineUpdateBody }, PackEntry<"machine">>("PATCH", "/v1/machines/:id"),
-    delete: op<{ path: Id }, Ok>("DELETE", "/v1/machines/:id"),
     command: op<{ path: Id; body: MachineCommandBody }, I<typeof CommandResponseSchema>>("POST", "/v1/machines/:id/commands"),
     keys: op<{ path: Id }, MachineKeys>("GET", "/v1/machines/:id/keys"),
     ackKey: op<{ path: Id; body: I<typeof MachineKeyAckBodySchema> }, Ok>("POST", "/v1/machines/:id/key/ack"),
@@ -182,7 +180,6 @@ export const ops = {
     curationPlan: op<void, I<typeof KbCurationPlanSchema>>("GET", "/v1/kb/curation/plan"),
     listDomains: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/kb/domains"),
     getDomain: op<{ path: { d: string } }, NameRef>("GET", "/v1/kb/domains/:d"),
-    rebuild: op<{ body: I<typeof RebuildPreviewRequestSchema> }, I<typeof RebuildPreviewResponseSchema>>("POST", "/v1/kb/admin/rebuild"),
   },
   contributions: {
     create: op<{ body: ContributionBody }, { id: string }>("POST", "/v1/contributions"),
@@ -211,7 +208,6 @@ export const ops = {
   },
   settings: {
     get: op<void, I<typeof HubSettingsSchema>>("GET", "/v1/settings"),
-    update: op<{ body: Partial<I<typeof HubSettingsSchema>> }, I<typeof HubSettingsSchema>>("PATCH", "/v1/settings"),
   },
   prefs: {
     get: op<{ path: { key: string } }, I<typeof PrefResponseSchema>>("GET", "/v1/prefs/:key"),
@@ -225,8 +221,6 @@ export const ops = {
     /** Release notes of one release, fetched by the hub; `status: "unavailable"` when GitHub did not answer. */
     notes: op<{ query: I<typeof UpdateNotesQuerySchema> }, I<typeof UpdateNotesSchema>>("GET", "/v1/updates/notes"),
   },
-  attachments: {
-    upload: op<{ body: UploadBody }, I<typeof AttachmentSchema>>("POST", "/v1/attachments"),
-    get: op<{ path: Id }, I<typeof AttachmentSchema>>("GET", "/v1/attachments/:id"),
-  },
+  /** No JSON ops: attachments go per thread, as raw bytes (client.ts adds `uploadToThread` and `bytes`; the hub relays /v1/threads/:id/attachments). */
+  attachments: {},
 } as const;

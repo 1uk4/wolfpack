@@ -89,6 +89,47 @@ describe("PATCH /v1/work (batch)", () => {
   });
 });
 
+describe("POST /v1/work with an array", () => {
+  it("creates every item in order and answers {items}; GET /v1/work pages by limit and cursor", async () => {
+    const r = await rig();
+    const mk = (title: string) => ({ kind: "task", domain: FIXTURE_DOMAIN, title, assignee: "h1" });
+    const res = await call(r, "POST", "/v1/work", [mk("First"), mk("Second")], { "Idempotency-Key": "arr-1" });
+    expect(res.status).toBe(201);
+    const made = ((await res.json()) as { items: { item: { id: string; title: string } }[] }).items;
+    expect(made.map((m) => m.item.title)).toEqual(["First", "Second"]);
+    const first = (await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=1`)).json()) as { items: { id: string }[]; next: string | null };
+    expect(first.items).toHaveLength(1);
+    expect(first.next).not.toBeNull();
+    const second = (await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=500&cursor=${first.next}`)).json()) as { items: { id: string }[]; next: string | null };
+    expect(second.items.map((i) => i.id)).not.toContain(first.items[0]!.id);
+    expect(second.next).toBeNull();
+  });
+});
+
+describe("POST /v1/work array limits and the workspace filter alias", () => {
+  const mk = (title: string, extra: Record<string, unknown> = {}) => ({ kind: "task", domain: FIXTURE_DOMAIN, title, assignee: "h1", ...extra });
+  const count = async (r: Rig) => ((await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=500`)).json()) as { items: unknown[] }).items.length;
+
+  it("refuses more than 50 items, and a batch with one bad item creates none of them", async () => {
+    const r = await rig();
+    const before = await count(r);
+    expect((await call(r, "POST", "/v1/work", Array.from({ length: 51 }, (_, i) => mk(`T${i}`)))).status).toBe(400);
+    expect((await call(r, "POST", "/v1/work", [mk("Good"), mk("Bad", { bogusField: 1 })])).status).toBe(400); // schema failure
+    expect((await call(r, "POST", "/v1/work", [mk("Good"), mk("Orphan", { partOf: "work-nowhere-0000000" })])).status).toBeGreaterThanOrEqual(400); // a failure while creating
+    expect(await count(r)).toBe(before);
+  });
+
+  it("GET /v1/work takes `workspace` as `domain`, and refuses both when they differ", async () => {
+    const r = await rig();
+    const a = (await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}`)).json()) as { items: unknown[] };
+    const b = (await (await call(r, "GET", `/v1/work?domain=${FIXTURE_DOMAIN}`)).json()) as { items: unknown[] };
+    expect(a.items.length).toBeGreaterThan(0);
+    expect(a.items).toEqual(b.items);
+    expect((await call(r, "GET", `/v1/work?domain=${FIXTURE_DOMAIN}&workspace=other`)).status).toBe(400);
+    expect((await call(r, "GET", `/v1/work?domain=${FIXTURE_DOMAIN}&workspace=${FIXTURE_DOMAIN}`)).status).toBe(200);
+  });
+});
+
 describe("revision and ETag", () => {
   it("GET and PATCH carry the ETag header; If-None-Match on the current etag is 304", async () => {
     const r = await rig();

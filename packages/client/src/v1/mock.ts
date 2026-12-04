@@ -8,12 +8,23 @@
  * `errorFromBody`, Idempotency-Key replay on POST, If-Match checks, and event-stream resume with Last-Event-ID.
  * Routes with no handler here throw `unavailable` with owner "mock"; add a handler when a test needs one.
  */
-import { V1_ERROR_STATUS, findV1Route, type V1ErrorCode } from "@wolfpack/protocol";
+import { EventsQuerySchema, V1_ERROR_STATUS, findV1Route, matchesEventFilter, type V1ErrorCode } from "@wolfpack/protocol";
 import { withNearest, type V1Api } from "./client.js";
 import { V1ClientError, errorFromBody } from "./errors.js";
 import { ops, type Op } from "./ops.js";
 import { check, rejectOutcome, type CallArgs } from "./request.js";
-import { eventFilter, resolve } from "./transition.js";
+import { resolve } from "./transition.js";
+
+/** What the hub does server-side for GET /v1/events: the types and workspace filters; `resync` always passes; the pack map frame only with `activity=1`. */
+function eventFilter(ev: unknown, a: { query?: Record<string, unknown> }): unknown {
+  const e = (ev && typeof ev === "object" ? ev : {}) as Record<string, unknown>;
+  if (e.type === "resync") return ev;
+  if (e.type === "pack.activity") return a.query?.activity === "1" ? ev : undefined;
+  const q = EventsQuerySchema.safeParse(a.query ?? {});
+  if (!q.success) return ev;
+  const workspace = typeof e.workspace === "string" ? e.workspace : typeof e.domain === "string" ? e.domain : undefined;
+  return matchesEventFilter(q.data, { type: String(e.type), ...(workspace !== undefined ? { workspace } : {}) }) ? ev : undefined;
+}
 
 export interface MockEventFrame { id: string; event?: Record<string, unknown> }
 export interface MockEventConn { frames: MockEventFrame[]; drop?: boolean }

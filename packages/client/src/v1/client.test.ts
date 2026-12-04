@@ -151,35 +151,25 @@ describe("v1 request core", () => {
 describe("transition shim: response reshapes of mapped routes (literal legacy payloads)", () => {
   const item = { id: "Ab1", title: "T", kind: "task", stage: "todo", domain: "wolfpack" };
 
-  it("work.create: legacy 201 {id, item} answers {item}; an array body is rejected locally", async () => {
-    const s = stub(201, { id: "Ab1", item });
+  it("work.create sends one item as an object and several as an array, to the hub path, and accepts either answer shape", async () => {
     const body = { kind: "task", domain: "wolfpack", title: "T", assignee: "ranger" } as const;
-    expect(await make(s).work.create({ body })).toEqual({ item });
-    const many = stub(201, {});
-    await expect(make(many).work.create({ body: [body, body] })).rejects.toMatchObject({ code: "invalid_local" });
-    expect(many.sent).toHaveLength(0);
+    const one = stub(201, { id: "Ab1", item });
+    await make(one).work.create({ body });
+    expect(one.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/work" });
+    expect(JSON.parse(String(one.sent[0]!.body))).toEqual(body);
+    const many = stub(201, { items: [{ item }, { item }] });
+    await make(many).work.create({ body: [body, body] });
+    expect(JSON.parse(String(many.sent[0]!.body))).toEqual([body, body]);
   });
 
-  it("work.list: workspace becomes the legacy domain query and the hub filters by stage", async () => {
+  it("work.list sends its whole query to the hub, which filters and pages", async () => {
     const a = { ...item, id: "a", dependsOn: [] };
-    const s = stub(200, { items: [a] });
-    const out = (await make(s).work.list({ query: { workspace: "wolfpack", stage: "todo", limit: 5 } })) as { items: { id: string }[]; next: null };
-    expect(s.sent[0]!.url).toBe("http://hub/v1/work?domain=wolfpack&stage=todo");
-    expect(out.items.map((i) => i.id)).toEqual(["a"]);
-    expect(out.next).toBeNull();
-    await expect(make(stub(200, {})).work.list()).rejects.toMatchObject({ code: "invalid_local" });
-  });
-
-  it("work.list: ids, partOf, fields and archived reach the hub, and limit and cursor page its answer", async () => {
-    const items = ["a", "b", "c"].map((id) => ({ ...item, id, dependsOn: [] }));
-    const s = stub(200, { items });
-    const first = (await make(s).work.list({ query: { ids: "a,b,c", fields: "summary", archived: "0", limit: 2 } })) as { items: { id: string }[]; next: string | null };
-    expect(s.sent[0]!.url).toBe("http://hub/v1/work?fields=summary&archived=0&ids=a%2Cb%2Cc");
-    expect(first.items.map((i) => i.id)).toEqual(["a", "b"]);
-    expect(first.next).toBe("2");
-    const last = (await make(stub(200, { items })).work.list({ query: { partOf: "f", limit: 2, cursor: "2" } })) as { items: { id: string }[]; next: string | null };
-    expect(last.items.map((i) => i.id)).toEqual(["c"]);
-    expect(last.next).toBeNull();
+    const s = stub(200, { items: [a], next: "a" });
+    const out = (await make(s).work.list({ query: { workspace: "wolfpack", stage: "todo", limit: 1, cursor: "0" } })) as { items: { id: string }[]; next: string | null };
+    const url = new URL(s.sent[0]!.url);
+    expect(url.pathname).toBe("/v1/work");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ workspace: "wolfpack", stage: "todo", limit: "1", cursor: "0" });
+    expect(out).toEqual({ items: [a], next: "a" });
   });
 
   it("pack writes send If-Match; a stale pack etag surfaces as a PreconditionFailedError carrying the current etag", async () => {
@@ -197,12 +187,6 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     const bad = stub(400, { code: "invalid_request", message: "placeholders", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
     const err = await make(bad).wolves.putPrompts({ path: { name: "ranger", id: "memory.consolidate-system" }, body: { text: "x" } }, { ifMatch: "h0" }).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
-  });
-
-  it("machines.keys: picks the machine's key (public key, fingerprint, changed flag) from the legacy record; an unknown machine is not_found", async () => {
-    const keys = { keys: { m1: { pubkey: "pk", fingerprint: "fp", changed: false } } };
-    expect(await make(stub(200, keys)).machines.keys({ path: { id: "m1" } })).toEqual({ keys: [{ name: "pubkey", set: true }], machineKey: { publicKey: "pk", fingerprint: "fp", changed: false } });
-    await expect(make(stub(200, keys)).machines.keys({ path: { id: "zz" } })).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("health.get keeps only the v1 health fields (workerd adds more)", async () => {
@@ -289,19 +273,17 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(Object.fromEntries(url.searchParams)).toEqual({ verb: "shipped", workspace: "wolfpack", since: "5", cursor: "c1", limit: "20" });
   });
 
-  it("memory routes map to the legacy wolf paths; topics and observations forward limit and cursor", async () => {
-    const status = { state: "off", reason: "x", pool: null, sessionTopics: [], denTopics: [], lastPromote: null };
-    const s = stub(200, status);
+  it("memory reads are sent unchanged to the v1 wolf path; topics and observations forward limit and cursor in the query", async () => {
+    const sentTo = (s: { sent: Sent[] }) => { const u = new URL(s.sent[0]!.url); return { path: u.pathname, query: Object.fromEntries(u.searchParams) }; };
+    const s = stub(200, { state: "off", reason: "x", pool: null, sessionTopics: [], denTopics: [], lastPromote: null });
     await make(s).memory.status({ path: { name: "ranger" } });
-    expect(s.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory");
+    expect(sentTo(s)).toEqual({ path: "/v1/wolves/ranger/memory/status", query: {} });
     const t = stub(200, { topics: [], totalBytes: 0, capBytes: 1, retired: [] });
-    await make(t).memory.topics({ path: { name: "ranger" } });
-    expect(t.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/session-topics");
     await make(t).memory.topics({ path: { name: "ranger" }, query: { limit: 2, cursor: "2" } });
-    expect(t.sent[1]!.url).toBe("http://hub/v1/wolves/ranger/memory/session-topics?limit=2&cursor=2");
+    expect(sentTo(t)).toEqual({ path: "/v1/wolves/ranger/memory/topics", query: { limit: "2", cursor: "2" } });
     const o = stub(200, { observations: [], total: 0 });
     await make(o).memory.observations({ path: { name: "ranger" }, query: { limit: 7, cursor: "c" } });
-    expect(o.sent[0]!.url).toBe("http://hub/v1/wolves/ranger/memory/observations?limit=7&cursor=c");
+    expect(sentTo(o)).toEqual({ path: "/v1/wolves/ranger/memory/observations", query: { limit: "7", cursor: "c" } });
   });
 
   it("memory getTopic reads one topic and keepLocal PUTs the flag, both on the v1 wolf paths", async () => {
@@ -467,34 +449,14 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     await expect(bad.kb.nearest(body)).rejects.toMatchObject({ status: 400 });
   });
 
-  it("contributions: create posts the typed body to the hub, and list answers the hub's receipts as a page", async () => {
+  it("contributions: create posts the typed body to the hub, and list reads the hub's page with the query unchanged", async () => {
     const created = stub(201, { id: "alpha.md", wolf: "ranger", duplicate: false });
     const body = { from: "ranger", denTopicId: "alpha", change: "create", contentHash: "h", prevHash: null, domainHint: "demo", summary: "s", submitted: "2026-12-01 10:00", body: "b" } as never;
     expect(await make(created).contributions.create({ body })).toMatchObject({ id: "alpha.md" });
     expect(created.sent[0]).toMatchObject({ url: "http://hub/v1/contributions", method: "POST" });
-    const list = stub(200, { curated: [], receipts: [{ id: "alpha-aaaaaaaaaa", workspace: "demo", decision: "merge" }, { id: "b-bbbbbbbbbb", workspace: "acme", decision: "create" }], next: "b-bbbbbbbbbb" });
-    expect(await make(list).contributions.list({ query: { workspace: "demo", limit: 2 } })).toEqual({ items: [{ id: "alpha-aaaaaaaaaa", workspace: "demo" }], next: "b-bbbbbbbbbb" });
-    expect(list.sent[0]!.url).toBe("http://hub/v1/contributions/receipts?limit=2");
-  });
-
-  it("contributions.list leaves workspace out for an old receipt that has none, and a workspace filter never matches it", async () => {
-    const body = { curated: [], receipts: [{ id: "old-aaaaaaaaaa", decision: "merge" }, { id: "new-bbbbbbbbbb", workspace: "demo", decision: "create" }], next: null };
-    expect(await make(stub(200, body)).contributions.list({})).toEqual({ items: [{ id: "old-aaaaaaaaaa" }, { id: "new-bbbbbbbbbb", workspace: "demo" }], next: null });
-    expect(await make(stub(200, body)).contributions.list({ query: { workspace: "undefined" } })).toEqual({ items: [], next: null });
-  });
-
-  it("contributions.list on an older hub that 404s the receipts route answers a typed unavailable", async () => {
-    const old = stub(404, { error: "not found" });
-    await expect(make(old).contributions.list({ query: { workspace: "demo" } })).rejects.toMatchObject({ code: "unavailable", details: { owner: "F9b" } });
-  });
-
-  it("kb domains come from the registry; one domain is looked up by its name", async () => {
-    const list = stub(200, { domains: [{ name: "wolfpack", label: "W" }, { name: "personal" }] });
-    expect(await make(list).kb.listDomains()).toEqual({ items: [{ id: "wolfpack", name: "wolfpack" }, { id: "personal", name: "personal" }], next: null });
-    expect(list.sent[0]!.url).toBe("http://hub/v1/registry/domains");
-    const one = stub(200, { domain: { name: "wolfpack" } });
-    expect(await make(one).kb.getDomain({ path: { d: "wolfpack" } })).toEqual({ id: "wolfpack", name: "wolfpack" });
-    expect(one.sent[0]!.url).toBe("http://hub/v1/registry/domains/wolfpack");
+    const list = stub(200, { items: [{ id: "alpha-aaaaaaaaaa", workspace: "demo" }], next: "alpha-aaaaaaaaaa" });
+    expect(await make(list).contributions.list({ query: { workspace: "demo", limit: 1 } })).toEqual({ items: [{ id: "alpha-aaaaaaaaaa", workspace: "demo" }], next: "alpha-aaaaaaaaaa" });
+    expect(list.sent[0]!.url).toBe("http://hub/v1/contributions?workspace=demo&limit=1");
   });
 
   it("workspace methods call the v1 routes and answer the typed view instead of unavailable", async () => {
@@ -532,18 +494,6 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(await make(ok).models.list()).toEqual(catalog);
     expect(ok.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/models" });
     await expect(make(stub(200, { models: [{ provider: "anthropic", id: "m1" }], source: "builtin" })).models.list()).rejects.toThrow();
-  });
-
-  it("routes the hub does not serve yet throw unavailable naming their owner feature, without sending", async () => {
-    const s = stub(200, {});
-    const c = make(s);
-    const owners: [() => Promise<unknown>, string][] = [
-      // F5 built the pack routes, not these: machine add/remove are pack patches, commands ride the F12 channel, settings live in pack.yaml.
-      [() => c.machines.create({ body: { name: "alpha" } }), "F12"], [() => c.machines.delete({ path: { id: "alpha" } }), "F12"],
-      [() => c.settings.update({ body: {} as never }), "F12"],
-    ];
-    for (const [call, owner] of owners) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });
-    expect(s.sent).toHaveLength(0);
   });
 });
 
@@ -611,16 +561,12 @@ describe("events stream", () => {
     expect(got.map((e) => e.type)).toEqual(["work.changed", "pack.activity"]);
   });
 
-  it("drops pack.activity frames and sends no activity query when it was not asked for", async () => {
-    const s = sseFetch({ chunks: [pa, wc(2)] });
+  it("sends the types, workspace and no activity query to the hub, which does the filtering", async () => {
+    const s = sseFetch({ chunks: [wc(2)] });
     const ctl = new AbortController();
-    const got: { type: string }[] = [];
-    for await (const e of mkStream(s).events.stream({ query: { types: "work.*" } }, { signal: ctl.signal })) {
-      got.push(e as unknown as { type: string });
-      ctl.abort();
-    }
-    expect(new URL(s.sent[0]!.url).searchParams.has("activity")).toBe(false);
-    expect(got.map((e) => e.type)).toEqual(["work.changed"]);
+    for await (const _ of mkStream(s).events.stream({ query: { types: "work.*", workspace: "a" } }, { signal: ctl.signal })) ctl.abort();
+    const q = new URL(s.sent[0]!.url).searchParams;
+    expect([q.get("types"), q.get("workspace"), q.has("activity")]).toEqual(["work.*", "a", false]);
   });
 
   it("a stream error that is not transient (401) is thrown, not retried", async () => {

@@ -1,4 +1,6 @@
 "use client";
+// @deprecated Kept only for shell/needs-you-bell.tsx. TODO: delete once shell/needs-you-bell.tsx uses the needs-you hooks (shared/query/needs-you-hooks.ts, F17e).
+// No other file may import it (tests/shared/data-layer-guard.test.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { refusalText } from "./refusal";
 

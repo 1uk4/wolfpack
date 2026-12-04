@@ -13,6 +13,8 @@ win.location = { hash: "" };
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
 const { ActivityPage } = await import("../../../src/systems/activity/views/ActivityPage.tsx");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
 const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
 
 let root: Root | null = null;
@@ -31,7 +33,7 @@ const tick = () => new Promise((r) => setTimeout(r, 10));
 async function mount(history: (a: { query: Q }) => Promise<unknown>) {
 	const rt = { client: { api: { activity: { history } } } };
 	root = createRoot(document.body.appendChild(document.createElement("div")));
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt as never}><ActivityPage /></RuntimeContext.Provider>));
+	await act(async () => root!.render(<QueryClientProvider client={createQueryClient({ queries: { retry: false, gcTime: 0 } })}><RuntimeContext.Provider value={rt as never}><ActivityPage /></RuntimeContext.Provider></QueryClientProvider>));
 	await act(async () => { await tick(); });
 }
 const count = () => document.querySelectorAll("[data-testid=activity-row]").length;

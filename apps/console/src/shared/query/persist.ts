@@ -1,5 +1,5 @@
-// The device copy of the query cache: an IndexedDB persister that gives read-only offline. It replaces `shared/app/snapshots.ts` in B2
-// (until then both exist; this one only carries queries that opt in with `meta: { persist: true }`).
+// The device copy of the query cache: an IndexedDB persister that gives read-only offline. It carries only the queries that opt in with
+// `meta: { persist: true }`. Local device state that is not hub data (composer drafts, the prefs cache) lives in `shared/app/device-store.ts`.
 import { PROTOCOL_VERSION } from "@wolfpack/protocol";
 import type { QueryClient } from "@tanstack/react-query";
 import { persistQueryClientRestore, persistQueryClientSubscribe, type PersistedClient, type Persister } from "@tanstack/query-persist-client-core";

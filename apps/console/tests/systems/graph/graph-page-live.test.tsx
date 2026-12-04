@@ -39,6 +39,8 @@ Object.assign(globalThis, {
 });
 
 const { GraphPage } = await import("../../../src/systems/graph/views/GraphPage.tsx");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
 const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
 const { EventHubProvider } = await import("../../../src/shared/events/index.ts");
 const { createEventHub } = await import("../../../src/shared/events/hub.ts");
@@ -71,9 +73,9 @@ describe("graph page live overlay", () => {
 		};
 		root = createRoot(document.body.appendChild(document.createElement("div")));
 		await act(async () => root!.render(
-			<RuntimeContext.Provider value={rt as never}>
+			<QueryClientProvider client={createQueryClient({ queries: { retry: false, gcTime: 0 } })}><RuntimeContext.Provider value={rt as never}>
 				<EventHubProvider hub={hub}><GraphPage /></EventHubProvider>
-			</RuntimeContext.Provider>,
+			</RuntimeContext.Provider></QueryClientProvider>,
 		));
 		await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
 		assert.ok(document.querySelector("canvas"), "the map is drawn");

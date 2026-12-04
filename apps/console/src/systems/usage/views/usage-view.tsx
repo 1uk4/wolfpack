@@ -1,12 +1,11 @@
 "use client";
-import type { UsageStats } from "@wolfpack/client";
 import { USAGE_GROUP_BYS, USAGE_STEPS } from "@wolfpack/protocol";
 import { Loader2, RefreshCw, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useRuntime } from "../../../shared/app/app";
+import { useCallback, useEffect, useState } from "react";
 import { FilterSheet } from "../../../shared/ui/filter-sheet";
-import { fetchUsageStats, type UsageBy, type UsageFilters } from "../api/usage-api";
-import { activeChips, createLatest, formatCount, formatUsd, summarize } from "../model/usage-model";
+import type { UsageBy, UsageFilters } from "../api";
+import { useUsageOptions, useUsageStats } from "../hooks";
+import { activeChips, formatCount, formatUsd, summarize, type UsagePickOptions } from "../model/usage-model";
 import { DayChart } from "./day-chart";
 
 type PickKey = "wolf" | "machine" | "workspace";
@@ -16,35 +15,22 @@ const DEBOUNCE_MS = 400;
 const field = "min-h-11 rounded border border-neutral-300 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-900";
 const label = "flex flex-col gap-1 text-xs text-neutral-500";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const nameOf = (r: Record<string, unknown>) => (typeof r.name === "string" ? r.name : typeof r.id === "string" ? r.id : "");
-const sorted = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort();
+const NO_OPTIONS: UsagePickOptions = { wolf: [], machine: [], workspace: [] };
 
 export function UsageView() {
-	const { client } = useRuntime();
-	const api = client.api;
 	const [by, setBy] = useState<UsageBy>("wolf");
 	const [draft, setDraft] = useState<UsageFilters>({});
 	const [filters, setFilters] = useState<UsageFilters>({});
-	const [stats, setStats] = useState<UsageStats | null>(null);
-	const [days, setDays] = useState<UsageStats | null>(null);
-	const [error, setError] = useState<string | null>(null);
-	const [loading, setLoading] = useState(true);
-	const [options, setOptions] = useState<Record<PickKey, string[]>>({ wolf: [], machine: [], workspace: [] });
-	const latest = useRef(createLatest());
-
-	// Names for the Wolf, Machine and Workspace pickers, loaded once. A list that fails leaves that field as free text.
-	useEffect(() => {
-		let live = true;
-		void Promise.allSettled([api.wolves.list({ query: { limit: 200 } }), api.machines.list(), api.workspaces.list({ query: { limit: 200 } })]).then(([w, m, ws]) => {
-			if (!live) return;
-			setOptions({
-				wolf: w.status === "fulfilled" ? sorted(w.value.items.map((x) => x.name ?? x.id)) : [],
-				machine: m.status === "fulfilled" ? sorted(m.value.machines.map(nameOf)) : [],
-				workspace: ws.status === "fulfilled" ? sorted(ws.value.items.map((x) => x.name)) : [],
-			});
-		});
-		return () => { live = false; };
-	}, [api]);
+	const statsQ = useUsageStats(by, filters);
+	const daysQ = useUsageStats("day", filters);
+	const options = useUsageOptions().data ?? NO_OPTIONS;
+	const stats = statsQ.data ?? null;
+	const days = daysQ.data ?? null;
+	const error = statsQ.error?.message ?? daysQ.error?.message ?? null;
+	const loading = statsQ.isFetching || daysQ.isFetching;
+	const { refresh: refreshStats } = statsQ;
+	const { refresh: refreshDays } = daysQ;
+	const load = useCallback(async () => { await Promise.all([refreshStats(), refreshDays()]); }, [refreshStats, refreshDays]);
 
 	// Typing waits for a pause before it reaches the hub.
 	useEffect(() => {
@@ -52,25 +38,6 @@ export function UsageView() {
 		return () => clearTimeout(t);
 	}, [draft]);
 
-	const load = useCallback(async () => {
-		const ticket = latest.current.next();
-		setLoading(true);
-		setError(null);
-		try {
-			const [s, d] = await Promise.all([fetchUsageStats(api, by, filters), fetchUsageStats(api, "day", filters)]);
-			if (!latest.current.isCurrent(ticket)) return;
-			setStats(s);
-			setDays(d);
-		} catch (e) {
-			if (!latest.current.isCurrent(ticket)) return;
-			setStats(null);
-			setDays(null);
-			setError(e instanceof Error ? e.message : "Could not load usage");
-		} finally {
-			if (latest.current.isCurrent(ticket)) setLoading(false);
-		}
-	}, [api, by, filters]);
-	useEffect(() => { void load(); }, [load]);
 
 	const set = (k: keyof UsageFilters, v: string) => setDraft((f) => ({ ...f, [k]: v }));
 	// Selects and chip removal apply at once; typed fields wait for the debounce.

@@ -1,4 +1,6 @@
 "use client";
+// @deprecated Kept only for shell/needs-you-bell.tsx. TODO: delete once shell/needs-you-bell.tsx uses the needs-you hooks (shared/query/needs-you-hooks.ts, F17e).
+// No other file may import it (tests/shared/data-layer-guard.test.ts).
 // The one data-loading hook for views. It returns a Load<T>, refetches on a topic event (debounced) and on a resync, and keeps a device
 // snapshot so a hub that does not answer shows the saved copy with an "as of" time. Only "the hub did not answer" falls back to the snapshot
 // (no answer, timeout, 502/503/504); a refusal (401, 403, other 4xx or 5xx) is shown as an error, because a saved copy would hide it.

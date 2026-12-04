@@ -12,7 +12,7 @@ Object.assign(globalThis, { window: Object.assign(dom.window, { location }), doc
 
 const { RuntimeProvider } = await import("../../src/shared/app/app.tsx");
 const { createConnectionStore } = await import("../../src/shared/app/connection.ts");
-const { createSnapshotStore, memoryBackend } = await import("../../src/shared/app/snapshots.ts");
+const { createSnapshotStore, memoryBackend } = await import("../../src/shared/app/device-store.ts");
 const { EventHubProvider } = await import("../../src/shared/events/index.ts");
 const { createQueryClient } = await import("../../src/shared/query/query-client.ts");
 const { DataProvider } = await import("../../src/shared/query/provider.tsx");

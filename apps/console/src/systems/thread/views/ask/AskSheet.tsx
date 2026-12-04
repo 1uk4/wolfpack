@@ -45,6 +45,10 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSh
 	const last = cur >= steps.length - 1;
 	const key = stepsKeyOf(card);
 	const busy = save.busy || submit.busy;
+	// TH-14.102/.104: a brief has no questions (OK acknowledges it); one required confirm (task_done) cannot be skipped or waved through with a note.
+	const brief = card.fields.length === 0 ? card.brief : undefined;
+	const onlyField = card.fields.length === 1 ? card.fields[0] : undefined;
+	const required = onlyField?.kind === "confirm" && !onlyField.optional;
 
 	// The note is saved 400 ms after the last keystroke; never while a submit is in flight (wolfd has claimed the card).
 	useEffect(() => {
@@ -64,7 +68,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSh
 	const send = async () => {
 		if (sending.current) return; // one Send posts once
 		if (missing.length > 0) {
-			if (note.trim() === "") return;
+			if (required || note.trim() === "") return;
 			if (!armed) { setArmed(true); return; }
 		}
 		sending.current = true;
@@ -73,12 +77,12 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSh
 			if (r.ok) { setNote(""); setError(null); setHeld((r.data as { disposition?: string } | null)?.disposition === "queued"); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
 		} finally { sending.current = false; }
 	};
-	const label = armed ? "Send anyway?" : actionLabel(cur, steps.length);
+	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
 	return (
 		<section role="group" aria-label={card.title ?? "Questions waiting"} className="flex flex-col gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
 			<header className="flex items-center justify-between gap-2">
 				<p className="min-w-0 truncate font-medium">{steps[cur]?.title ?? card.title ?? "Questions waiting"}</p>
-				<span className="shrink-0 text-xs text-muted-foreground">{cur + 1} of {steps.length} · {progressPercent(card, draft)}%</span>
+				<span className="shrink-0 text-xs text-muted-foreground">{brief ? "" : `${cur + 1} of ${steps.length} · ${progressPercent(card, draft)}%`}</span>
 				{onCollapse && <button type="button" onClick={() => { onCollapse(note); setNote(""); void noteSave.run({}); }} className="min-h-11 shrink-0 rounded-md px-2 text-xs underline md:min-h-9">Put the questions away</button>}
 			</header>
 			{queue && queue.total > 1 && (
@@ -88,6 +92,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSh
 					<button type="button" aria-label="Next question set" onClick={queue.onNext} className="min-h-11 min-w-11 rounded-md border border-input md:min-h-9 md:min-w-9">›</button>
 				</div>
 			)}
+			{brief && <p className="font-medium">{brief.headline}</p>}
 			{(steps[cur]?.fields ?? []).map((f) => (
 				<Field key={f.id} label={f.label} {...(f.description ? { hint: f.description } : {})}>
 					<FieldInput field={f} draft={draft} setDraft={setDraft} disabled={busy} />
@@ -100,8 +105,8 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSh
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 			<div className="flex gap-2">
 				{cur > 0 && <button type="button" disabled={busy} onClick={() => void move(cur - 1)} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Back</button>}
-				<button type="button" aria-label={armed ? `Send anyway? ${missingHint(missing, true)}` : label} disabled={busy || (missing.length > 0 && note.trim() === "")} onClick={() => (last ? void send() : void move(cur + 1))} className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50 md:min-h-9">{label}</button>
-				{onSkip && <button type="button" disabled={busy} onClick={onSkip} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Skip</button>}
+				<button type="button" aria-label={armed ? `Send anyway? ${missingHint(missing, true)}` : label} disabled={busy || (missing.length > 0 && (required || note.trim() === ""))} onClick={() => (last ? void send() : void move(cur + 1))} className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50 md:min-h-9">{label}</button>
+				{onSkip && !required && <button type="button" disabled={busy} onClick={onSkip} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Skip</button>}
 			</div>
 		</section>
 	);

@@ -40,8 +40,9 @@ const card = {
 const pending = { callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card } as never;
 
 interface Calls { save: unknown[]; submit: unknown[] }
-async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown> } = {}): Promise<{ host: HTMLElement; calls: Calls }> {
+async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void } = {}): Promise<{ host: HTMLElement; calls: Calls }> {
 	const calls: Calls = { save: [], submit: [] };
+	const shown = opts.card ? ({ callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card: opts.card } as never) : pending;
 	const threads = {
 		saveCardPage: async (a: unknown) => { calls.save.push(a); return opts.save ? opts.save() : {}; },
 		submitCard: async (a: unknown) => { calls.submit.push(a); return opts.submit ? opts.submit() : {}; },
@@ -53,7 +54,7 @@ async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promis
 	document.body.appendChild(host);
 	root = createRoot(host);
 	await act(async () => root!.render(
-		<RuntimeContext.Provider value={rt}><QueryClientProvider client={(qc = createQueryClient())}><AskSheet threadId="t" pending={pending} /></QueryClientProvider></RuntimeContext.Provider>,
+		<RuntimeContext.Provider value={rt}><QueryClientProvider client={(qc = createQueryClient())}><AskSheet threadId="t" pending={shown} {...(opts.onSkip ? { onSkip: opts.onSkip } : {})} /></QueryClientProvider></RuntimeContext.Provider>,
 	));
 	return { host, calls };
 }
@@ -96,5 +97,30 @@ describe("AskSheet", () => {
 		await press(host, /Send anyway/);
 		assert.equal(calls.submit.length, 1);
 		assert.equal((calls.submit[0] as { body: { note: { text: string } } }).body.note.text, "just a note");
+	});
+
+	it("a zero-question brief shows the headline and an OK that acknowledges it (TH-14.102)", async () => {
+		const { host, calls } = await show({ card: { tool: "brief", paged: true, fields: [], brief: { headline: "Heads up: deploy done" } } });
+		assert.match(host.textContent ?? "", /Heads up: deploy done/);
+		await press(host, /^OK$/);
+		assert.equal(calls.submit.length, 1);
+	});
+
+	it("a single-confirm tool card is required: no Skip, a typed note never arms Send anyway, Submit posts the confirm (TH-14.104)", async () => {
+		const { host, calls } = await show({ onSkip: () => {}, card: { tool: "task_done", paged: true, fields: [{ id: "ship", kind: "confirm", label: "Ship X?" }] } });
+		assert.equal(button(host, /^Skip$/), undefined);
+		await type(host.querySelector("textarea")!, "not yet");
+		assert.equal((button(host, /^Submit$/) as HTMLButtonElement).disabled, true);
+		await press(host, /^Yes$/);
+		await press(host, /^Submit$/);
+		assert.equal(calls.submit.length, 1);
+		assert.deepEqual((calls.submit[0] as { body: { answers: unknown } }).body.answers, { ship: { value: true } });
+	});
+
+	it("a crawl_release single chooser without tradeoffs renders and submits the picked run (TH-14.105)", async () => {
+		const { host, calls } = await show({ card: { tool: "crawl_release", paged: true, fields: [{ id: "run", kind: "single", label: "Which run?", allowOther: false, options: [{ value: "r1", label: "Run one" }, { value: "r2", label: "Run two" }] }] } });
+		await press(host, /^Run two$/);
+		await press(host, /^Submit$/);
+		assert.deepEqual((calls.submit[0] as { body: { answers: unknown } }).body.answers, { run: { value: "r2" } });
 	});
 });

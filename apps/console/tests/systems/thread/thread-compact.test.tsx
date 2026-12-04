@@ -60,10 +60,10 @@ const compactBtn = (host: ParentNode) => host.querySelector("[aria-label='Compac
 const press = async (el: Element | null) => { assert.ok(el, "control missing"); await act(async () => { (el as HTMLElement).click(); await tick(); await tick(); }); };
 
 describe("context chip and Compact", () => {
-	it("shows the tokens and percent, and Compact starts a compaction then reads the context again", async () => {
+	it("shows the bare token count, and Compact starts a compaction then reads the context again", async () => {
 		const { api, calls } = fake();
 		const host = await show(api);
-		assert.equal(chip(host)?.textContent, "38k tokens · 19%");
+		assert.equal(chip(host)?.textContent, "38k");
 		const reads = calls.context;
 		await press(compactBtn(host));
 		assert.equal(calls.compact, 1);
@@ -85,7 +85,7 @@ describe("context chip and Compact", () => {
 		const host = await show(api);
 		assert.equal(compactBtn(host)?.disabled, true, "the turn is running");
 		await act(async () => { end(); await tick(); await tick(); });
-		assert.equal(chip(host)?.textContent, "60k tokens · 30%");
+		assert.equal(chip(host)?.textContent, "60k");
 		assert.equal(compactBtn(host)?.disabled, false);
 		assert.ok(calls.context >= 3);
 	});

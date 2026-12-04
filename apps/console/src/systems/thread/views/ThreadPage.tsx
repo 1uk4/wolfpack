@@ -24,6 +24,7 @@ import { SubagentModal } from "./SubagentModal";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { PinnedStrip, TASK_PIN_ID } from "./PinnedStrip";
 import { derivePins } from "../model/pins";
+import { applyAgentTaskPin, hideTask, isTaskHidden, lastAgentTaskPin, showTask } from "../model/pin-persist";
 import { useFeatureRecords } from "../hooks";
 import { featureGraphOf, featureStrip } from "../model/feature-progress";
 import { hashRoute } from "../../../shared/manifest";
@@ -176,9 +177,16 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 
 	// Pins the owner closed, by objectId and the pinRev closed (a later explicit pin brings the object back). The SDK has no pin call: closing is local.
 	const [dismissed, setDismissed] = useState<ReadonlyMap<string, number>>(new Map());
-	const [taskHidden, setTaskHidden] = useState(false);
 	const pins = useMemo(() => derivePins(snapshot.messages, dismissed), [snapshot.messages, dismissed]);
 	const boundTask = (snapshot.thread as { boundItem?: string; boundWorkItem?: string } | null)?.boundItem ?? (snapshot.thread as { boundWorkItem?: string } | null)?.boundWorkItem;
+	// The hidden-task mark is stored per thread and item (wp.task-pin.hidden.v1), so it survives a reload; the agent's pin({objectId: "task"}) calls share it.
+	const [hiddenTick, setHiddenTick] = useState(0);
+	const taskHidden = useMemo(() => isTaskHidden(id, boundTask), [id, boundTask, hiddenTick]); // eslint-disable-line react-hooks/exhaustive-deps
+	const setTaskHidden = useCallback((hide: boolean) => { if (hide) hideTask(id, boundTask); else showTask(id); setHiddenTick((n) => n + 1); }, [id, boundTask]);
+	useEffect(() => {
+		applyAgentTaskPin(id, boundTask, lastAgentTaskPin(snapshot.messages as never));
+		setHiddenTick((n) => n + 1);
+	}, [id, boundTask, snapshot.messages]);
 	const taskRecords = useFeatureRecords(boundTask, snapshot.status);
 	const taskModel = taskRecords.bound ? featureGraphOf(taskRecords.bound, taskRecords.feature ?? null) : null;
 	const openTask = (taskId: string) => { window.location.hash = hashRoute("/work", { id: taskId }); };

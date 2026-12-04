@@ -16,6 +16,20 @@ export function setPanelOpen(open: boolean): void {
 }
 export function subscribePanelOpen(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }
 
+/** A mounted panel host: which panels it offers and how to show one. */
+export interface PanelProvider { available(id: string): boolean; open(id: string, props: unknown): void }
+let provider: PanelProvider | null = null;
+export function registerPanelProvider(p: PanelProvider): () => void {
+	provider = p;
+	return () => { if (provider === p) provider = null; };
+}
+/** Show panel `id` with `props`. False (and nothing happens) for an unknown or unavailable panel, or outside a mounted host. */
+export function openPanel(id: string, props?: unknown): boolean {
+	if (!provider || !provider.available(id)) return false;
+	provider.open(id, props);
+	return true;
+}
+
 /** Stored shape: { [threadId]: panelId }. Anything malformed reads as empty. */
 export function parseSelections(raw: string | null | undefined): Record<string, string> {
 	if (!raw) return {};

@@ -1,8 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseSelections, resolveSelected, withSelection } from "../../../src/systems/thread/model/panel-host.ts";
+import { openPanel, parseSelections, registerPanelProvider, resolveSelected, withSelection } from "../../../src/systems/thread/model/panel-host.ts";
 
 describe("panel host selection", () => {
+	it("openPanel refuses outside a provider and for unknown or unavailable panels, and opens an available one with its props (TH-01.11)", () => {
+		assert.equal(openPanel("viewer", {}), false);
+		const opened: unknown[] = [];
+		const off = registerPanelProvider({ available: (id) => id === "viewer", open: (id, props) => void opened.push([id, props]) });
+		assert.equal(openPanel("nope"), false);
+		assert.equal(openPanel("viewer", { kind: "work" }), true);
+		assert.deepEqual(opened, [["viewer", { kind: "work" }]]);
+		off();
+		assert.equal(openPanel("viewer"), false);
+	});
+
 	it("falls back to the first panel when the chosen one is gone", () => {
 		assert.equal(resolveSelected("viewer", ["status", "viewer"]), "viewer");
 		assert.equal(resolveSelected("viewer", ["status"]), "status");

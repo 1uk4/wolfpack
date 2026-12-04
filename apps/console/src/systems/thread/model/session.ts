@@ -37,7 +37,7 @@ export interface SendInput {
 	text: string;
 	attachments?: Attachment[];
 	/** Which consumer sent it (a shared session has several): only that consumer's refusal callback runs. Unset: all of them. */
-	from?: object;
+	origin?: object;
 }
 
 export interface SessionOptions {
@@ -119,9 +119,9 @@ export class ThreadSession {
 		return () => void this.refusals.delete(token);
 	}
 
-	private refused(text: string, attachments: Attachment[] | undefined, from?: object): void {
+	private refused(text: string, attachments: Attachment[] | undefined, origin?: object): void {
 		this.opts.onSendFailed?.(text, attachments);
-		if (from) this.refusals.get(from)?.(text, attachments);
+		if (origin) this.refusals.get(origin)?.(text, attachments);
 		else for (const fn of [...this.refusals.values()]) fn(text, attachments);
 	}
 
@@ -186,12 +186,12 @@ export class ThreadSession {
 		for (const l of [...this.listeners]) l();
 	}
 
-	/** The sidebar's instant turn state: `wolfpack:turn-state` tells the window when a turn starts or ends (not on submitted→streaming, nor on error↔ready). */
+	/** The sidebar's instant turn state: `wolfpack:turn-state` tells the window when a turn starts or ends (not on submitted→streaming, nor on error↔ready). The window's own CustomEvent, so a DOM window accepts it. */
 	private announceTurn(): void {
 		const running = this.status === "submitted" || this.status === "streaming";
 		if (running === this.announced) return;
 		this.announced = running;
-		if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new CustomEvent("wolfpack:turn-state", { detail: { id: this.id, running } }));
+		if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new (window.CustomEvent ?? CustomEvent)("wolfpack:turn-state", { detail: { id: this.id, running } }));
 	}
 
 	/**
@@ -384,7 +384,7 @@ export class ThreadSession {
 	}
 
 	/** Starts a turn. Ignored unless ready. */
-	send = async ({ text, attachments, from }: SendInput): Promise<void> => {
+	send = async ({ text, attachments, origin }: SendInput): Promise<void> => {
 		const t = text.trim();
 		if (this.status !== "ready" || (!t && !attachments?.length)) return;
 		this.localError = null;
@@ -404,14 +404,14 @@ export class ThreadSession {
 				this.dropEcho(echo);
 				this.status = "ready";
 				this.localError = f.text;
-				this.refused(t, attachments, from);
+				this.refused(t, attachments, origin);
 			}
 			this.change();
 		}
 	};
 
 	/** A message into the running turn. The echo goes at once and is dropped if the server refuses. */
-	steer = async (text: string, attachments?: Attachment[], from?: object): Promise<void> => {
+	steer = async (text: string, attachments?: Attachment[], origin?: object): Promise<void> => {
 		const t = text.trim();
 		if (!t && !attachments?.length) return;
 		this.localError = null;
@@ -427,7 +427,7 @@ export class ThreadSession {
 			else {
 				this.dropEcho(echo);
 				this.localError = f.text;
-				this.refused(t, attachments, from);
+				this.refused(t, attachments, origin);
 			}
 		}
 		this.change();
@@ -502,7 +502,7 @@ export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: Sess
 /** What a consumer of a shared session sends through: the same session, with its sends tagged so a refusal restores only that consumer's composer. */
 function boundTo(session: ThreadSession, token: object): ThreadSession {
 	const view = Object.create(session) as ThreadSession;
-	view.send = (input) => session.send({ ...input, from: token });
+	view.send = (input) => session.send({ ...input, origin: token });
 	view.steer = (text, attachments) => session.steer(text, attachments, token);
 	return view;
 }

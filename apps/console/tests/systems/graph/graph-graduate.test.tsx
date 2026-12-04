@@ -4,7 +4,7 @@ import React from "react";
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { graduateState } from "../../../src/systems/graph/model/graduate.ts";
+import { featureThreadRunning, graduateState } from "../../../src/systems/graph/model/graduate.ts";
 import { mutations, queries } from "../../../src/systems/graph/service.ts";
 
 describe("graduateState", () => {
@@ -51,3 +51,17 @@ describe("graduation writes", () => {
 		]);
 	});
 });
+
+	it("a feature is running while its open thread is busy or has a live child thread (WK-16.6), and not for a closed or idle one", () => {
+		const f = { id: "t1", kind: "feature", boundItem: "work-x-F", status: "busy" };
+		assert.equal(featureThreadRunning([f], "work-x-F"), true);
+		assert.equal(featureThreadRunning([{ ...f, status: "idle" }], "work-x-F"), false);
+		assert.equal(featureThreadRunning([{ ...f, status: "idle" }, { id: "c", parentThreadId: "t1", state: "running" }], "work-x-F"), true);
+		assert.equal(featureThreadRunning([{ ...f, closed: true }], "work-x-F"), false);
+		assert.equal(featureThreadRunning([f], "work-x-OTHER"), false);
+	});
+
+	it("reads the thread list through the threads op", async () => {
+		const q = queries.threads({ threads: { list: async () => ({ items: [{ id: "t1" }], next: null }) } } as never);
+		assert.deepEqual(await (q.queryFn as (c: unknown) => Promise<unknown>)({}), [{ id: "t1" }]);
+	});

@@ -1,12 +1,13 @@
 "use client";
 // The Graduate button in the graph pane (WK-16.5), on the hub's graduation job through the graph's own hooks. Click starts the preview; while it runs the
 // button says "Preparing…"; a ready preview is "Review" and opens a popover with the summary and Confirm. The hub refuses a confirm whose preview moved on.
-// GAPS: no guard while a thread bound to the feature is running (WK-16.6: no thread-list op in the graph's hooks).
+// The button is disabled while a thread bound to the feature is running (WK-16.6).
 import { Hourglass } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { useNoticed } from "../../../shared/query/hooks";
-import { useConfirmGraduation, useGraduation, usePreviewGraduation } from "../hooks";
+import { useConfirmGraduation, useFeatureThreads, useGraduation, usePreviewGraduation } from "../hooks";
+import { featureThreadRunning } from "../model/graduate";
 
 const POLL_MS = 2000;
 const PILL = "inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-primary/50 px-3 text-xs text-primary hover:bg-primary/10 disabled:opacity-50";
@@ -18,6 +19,7 @@ export function GraduateButton({ id, onDone }: { id: string; onDone?: () => void
 	const state = data?.state ?? "none";
 	const previewM = useNoticed(usePreviewGraduation());
 	const confirmM = useNoticed(useConfirmGraduation());
+	const running = featureThreadRunning(useFeatureThreads().data ?? [], id);
 	const [open, setOpen] = useState(false);
 	const box = useRef<HTMLSpanElement>(null);
 	const refresh = q.refresh;
@@ -51,7 +53,7 @@ export function GraduateButton({ id, onDone }: { id: string; onDone?: () => void
 	const failure = (confirmM.notice && !confirmM.notice.ok ? confirmM.notice : previewM.notice && !previewM.notice.ok ? previewM.notice : null)?.text ?? null;
 	return (
 		<span ref={box} className="relative inline-flex shrink-0 flex-col items-start gap-1">
-			<button type="button" data-testid="pane-graduate" data-phase={state} aria-haspopup="dialog" aria-expanded={open} disabled={!writes || state === "running" || busy || state === "graduated"} onClick={click} className={PILL}>
+			<button type="button" data-testid="pane-graduate" data-phase={state} aria-haspopup="dialog" aria-expanded={open} title={running ? "A thread is still running on this feature" : undefined} disabled={!writes || running || state === "running" || busy || state === "graduated"} onClick={click} className={PILL}>
 				{state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : null}
 				{label}
 			</button>

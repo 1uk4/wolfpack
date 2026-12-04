@@ -7,6 +7,7 @@ import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { Answer, Api, GraduationView, WorkRecordView } from "../../shared/sdk";
 import { adaptGraph, type GraphData } from "./api/adapter";
+import type { ThreadFact } from "./model/graduate";
 
 export type { GraphData };
 export type KbEntryView = Answer<Api["kb"]["getEntry"]>;
@@ -19,6 +20,7 @@ export const keys = {
 	record: (id: string): QueryKey => ["graph", "record", id],
 	graduation: (id: string): QueryKey => ["graph", "graduation", id],
 	entry: (id: string): QueryKey => ["graph", "entry", id],
+	threads: (): QueryKey => ["graph", "threads"],
 };
 
 export type { GraduationView };
@@ -37,6 +39,8 @@ export const mutations = {
 };
 
 export const queries = {
+	/** The thread list (the Graduate guard reads which feature threads are running). */
+	threads: (api: Api): QueryDef<ThreadFact[]> => ({ queryKey: keys.threads(), queryFn: async ({ signal }) => (await api.threads.list(undefined, { signal })).items as ThreadFact[] }),
 	/** Where an item's graduation stands. Not kept on the device. */
 	graduation: (api: Api, id: string): QueryDef<GraduationView> => ({ queryKey: keys.graduation(id), queryFn: () => api.work.graduationStatus({ path: { id } }) }),
 	/** The work item the side pane shows (its plan, Record, log and children), by full id. */

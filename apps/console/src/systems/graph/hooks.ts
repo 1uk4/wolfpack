@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createGraphPrefs } from "./api";
 import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
+import type { ThreadFact } from "./model/graduate";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import { mutations, queries, readPresence, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
@@ -38,6 +39,11 @@ export function useKbEntry(id: string | null): QueryShape<KbEntryView> {
 /** The map, kept fresh by `graph.changed`. */
 export function useGraph(): QueryShape<GraphData> {
 	return useServiceQuery(queries.map(useRuntime().client.api));
+}
+
+/** The threads, for the Graduate guard (WK-16.6). */
+export function useFeatureThreads(): QueryShape<ThreadFact[]> {
+	return useServiceQuery(queries.threads(useRuntime().client.api));
 }
 
 /** The visual groups, kept in the hub prefs: shown at once on a change and saved whole (a failed save leaves the shown copy; the next load reads the stored one). */

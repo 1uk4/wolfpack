@@ -49,3 +49,21 @@ export function graduateState(
 	if (open > 0) return { show: true, ready: false, reason: `${open} task${open === 1 ? "" : "s"} open` };
 	return { show: true, ready: true, reason: "" };
 }
+
+/** The fields of a thread row the guard reads (the wire summary has more). */
+export interface ThreadFact {
+	id: string;
+	kind?: string;
+	status?: string;
+	closed?: boolean;
+	boundItem?: string;
+	boundWorkItem?: string;
+	parentThreadId?: string;
+	state?: string;
+}
+
+/** WK-16.6: a feature whose thread is still running is not graduated under it. A copy of the Work rule (the graph cannot import it): an open feature thread bound to the item is busy, or has a child thread queued, running or waiting. */
+export function featureThreadRunning(threads: readonly ThreadFact[], itemId: string): boolean {
+	const mine = threads.filter((t) => t.kind === "feature" && !t.closed && (t.boundItem ?? t.boundWorkItem) === itemId);
+	return mine.some((t) => t.status === "busy" || threads.some((c) => c.parentThreadId === t.id && ["queued", "running", "waiting"].includes(c.state ?? "")));
+}

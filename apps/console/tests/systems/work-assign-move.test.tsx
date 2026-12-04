@@ -20,7 +20,7 @@ function Rows({ id, watch }: { id: string; watch: boolean }) {
 	const show = (r: Awaited<ReturnType<typeof assign.run>>) => { out = r.ok ? { ok: true, etag: r.data.etag, reassigned: r.data.reassigned } : { ok: false, code: r.error.code }; };
 	return (
 		<>
-			<button onClick={() => void assign.run({ id, wolf: "hal" }).then(show)}>assign</button>
+			<button onClick={() => void assign.run({ id, wolf: "alpha" }).then(show)}>assign</button>
 			<button onClick={() => void move.run({ id, to: null }).then(show)}>move</button>
 		</>
 	);
@@ -38,7 +38,7 @@ function fake(opts: { staleFirst?: boolean } = {}) {
 			update: async (a: { body: unknown }, o: { ifMatch: string }) => {
 				calls.push(`patch ${JSON.stringify(a.body)} if-match ${o.ifMatch}`);
 				if (stale) { stale = false; etag = "1.2"; throw new V1ClientError("precondition_failed", "moved", undefined, undefined, 412); }
-				return { item: { id: "work-a-One0001", title: "T", kind: "task", stage: "plan", domain: "a" }, etag: "1.3", reassigned: [{ id: "work-a-One0001", from: null, to: "hal" }] };
+				return { item: { id: "work-a-One0001", title: "T", kind: "task", stage: "plan", domain: "a" }, etag: "1.3", reassigned: [{ id: "work-a-One0001", from: null, to: "alpha" }] };
 			},
 		},
 	};
@@ -54,8 +54,8 @@ describe("assign and move from the Work list", () => {
 		const { api, calls } = fake();
 		const m = await mountView(<Rows id="work-a-One0001" watch={false} />, { hash: "#/", api });
 		await click(m, "assign");
-		assert.deepEqual(calls, ["get", 'patch {"assignee":"hal"} if-match 1.1']);
-		assert.deepEqual(out, { ok: true, etag: "1.3", reassigned: [{ id: "work-a-One0001", from: null, to: "hal" }] });
+		assert.deepEqual(calls, ["get", 'patch {"assignee":"alpha"} if-match 1.1']);
+		assert.deepEqual(out, { ok: true, etag: "1.3", reassigned: [{ id: "work-a-One0001", from: null, to: "alpha" }] });
 	});
 
 	it("move uses the cached item's etag without a second GET, and sends moveTo null for top level", async () => {
@@ -70,7 +70,7 @@ describe("assign and move from the Work list", () => {
 		const { api, calls } = fake({ staleFirst: true });
 		const m = await mountView(<Rows id="work-a-One0001" watch={false} />, { hash: "#/", api });
 		await click(m, "assign");
-		assert.deepEqual(calls, ["get", 'patch {"assignee":"hal"} if-match 1.1', "get", 'patch {"assignee":"hal"} if-match 1.2']);
+		assert.deepEqual(calls, ["get", 'patch {"assignee":"alpha"} if-match 1.1', "get", 'patch {"assignee":"alpha"} if-match 1.2']);
 		assert.equal(out?.ok, true);
 	});
 });

@@ -8,7 +8,7 @@ const { useWolfThreads } = await import("../../src/shared/query/frame-hooks.ts")
 
 afterEach(unmountView);
 
-const t = (id: string, status: string) => ({ id, wolf: "hal", status });
+const t = (id: string, status: string) => ({ id, wolf: "alpha", status });
 
 function List({ wolf }: { wolf?: string }) {
 	const { data } = useWolfThreads(wolf);
@@ -28,14 +28,14 @@ describe("per-wolf thread lists", () => {
 			},
 		};
 		const hub = fakeHub();
-		const m = await mountView(<><List wolf="hal" /><List /></>, { hash: "#/", api, hub });
+		const m = await mountView(<><List wolf="alpha" /><List /></>, { hash: "#/", api, hub });
 		const txt = (k: string) => m.host.querySelector(`[data-wolf="${k}"]`)?.textContent;
-		assert.equal(txt("hal"), "t1:busy,t2:idle");
+		assert.equal(txt("alpha"), "t1:busy,t2:idle");
 		assert.equal(txt("all"), "t1:busy,t2:idle");
-		assert.ok(queries.some((q) => (q as { wolf?: string } | null)?.wolf === "hal"));
+		assert.ok(queries.some((q) => (q as { wolf?: string } | null)?.wolf === "alpha"));
 		assert.ok(queries.some((q) => !(q as { wolf?: string } | null)?.wolf));
 		busy = "idle";
 		await act(async () => { hub.emit("thread.events", "thread-updated"); await tick(); });
-		assert.equal(txt("hal"), "t1:idle,t2:idle");
+		assert.equal(txt("alpha"), "t1:idle,t2:idle");
 	});
 });

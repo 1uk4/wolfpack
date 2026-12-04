@@ -38,6 +38,7 @@ const OLD: [string, string, string][] = [
 	["/prompts", "", "/#/pack?section=wolves"],
 	["/pair", "", "/#/pair"],
 	["/pack", "", "/#/pack?section=machines"],
+	["/workspace", "", "/#/pack?section=domains"],
 	["/pack/keys", "", "/#/pack?section=keys"],
 	["/pack/nope", "", "/#/pack?section=machines"],
 	["/pack/updates", "", "/#/pack/updates"],

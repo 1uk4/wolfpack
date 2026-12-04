@@ -32,6 +32,17 @@ describe("static shell systems", () => {
 		}
 	});
 
+	it("the sidebar has no Workspace entry and no /workspace route (Pack → Domains is the workspace UI)", () => {
+		const labels = systems.flatMap((s) => s.nav.map((n) => n.label));
+		assert.ok(!labels.includes("Workspace"), `nav still lists Workspace: ${labels.join(", ")}`);
+		const paths = systems.flatMap((s) => s.routes.map((r) => r.path));
+		assert.ok(!paths.includes("/workspace"), "a /workspace route is still registered");
+	});
+
+	it("/workspace redirects to Pack → Domains", () => {
+		assert.equal(oldLocationTarget("/workspace", "", ""), "/#/pack?section=domains");
+	});
+
 	it("old console paths land on addresses the shell resolves", () => {
 		const old = ["/work/alpha", "/kb/entry/alpha", "/kb/work/alpha", "/wolf/ranger", "/wolf/ranger/thread/t1", "/wolf/ranger/memory/topic/t1", "/pack/updates", "/pack/wolves/acme/ranger", "/graph", "/pipeline", "/kb-activity", "/chat/new", "/settings", "/prompts", "/work"];
 		for (const path of old) {

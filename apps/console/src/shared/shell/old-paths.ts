@@ -77,6 +77,7 @@ export const OLD_PAGES: readonly OldPage[] = [
 	{ pattern: "/settings", to: (_p, q) => packTarget("wolves", null, q) },
 	{ pattern: "/prompts", to: (_p, q) => packTarget("wolves", null, q) },
 	{ pattern: "/pair", to: (_p, q) => address("/pair", carry(q)) },
+	{ pattern: "/workspace", to: () => "/pack?section=domains" },
 	{ pattern: "/pack", to: (_p, q) => packTarget("machines", null, q) },
 	{ pattern: "/pack/[section]", to: sectionPage },
 	{

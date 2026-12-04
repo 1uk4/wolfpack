@@ -7,12 +7,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { XIcon } from "lucide-react";
 import { KbMarkdown } from "../../../shared/ui/kb-markdown";
-import { useKbEntry, useWorkRecord } from "../hooks";
+import { useKbEntry, useWorkRecord, type WorkRecordView } from "../hooks";
 import { workFullId } from "../model/kb-graph-model";
 import type { NodeCard } from "../model/kb-graph-model";
 import { GRAPH_PANE_WIDTH_KEY, clampPaneWidth, paneWork, parsePaneWidth } from "../model/graph-pane";
 import { redactCard } from "../model/privacy";
+import { graduateState } from "../model/graduate";
 import { CardFacts, KIND_LABEL, LinkList } from "./GraphCard";
+import { GraduateButton } from "./GraduateButton";
 
 const SECTION = "mt-4 border-t border-border pt-3";
 const HEADING = "mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground";
@@ -26,6 +28,22 @@ function Block({ name, title, children }: { name: string; title: string; childre
 	return <section className={SECTION} data-section={name}><div className={HEADING}>{title}</div>{children}</section>;
 }
 
+/** Graduate, or why not, from the record in hand. A loose task or issue reads its parent to know whether it sits in a container (the Inbox). */
+function GraduateRow({ item }: { item: WorkRecordView }) {
+	const unit = item.partOf ? !["feature", "initiative"].includes(item.kind) : false;
+	const parent = useWorkRecord(unit ? item.partOf! : null);
+	const parentInfo = unit ? (parent.data ? { container: parent.data.container } : undefined) : null;
+	if (parentInfo === undefined && !parent.error) return null;
+	const kids = item.children ? item.children.map((c) => ({ ...c, graduated: c.archived === true })) : null;
+	const g = graduateState({ kind: item.kind, stage: item.stage, container: item.container, archived: item.archived }, kids, parentInfo ?? { container: false });
+	if (!g.show) return null;
+	return (
+		<div className="mt-3">
+			{g.ready ? <GraduateButton key={item.id} id={item.id} /> : <span data-testid="pane-graduate-reason" className="text-[11px] text-muted-foreground">Not ready to graduate: {g.reason}</span>}
+		</div>
+	);
+}
+
 /** What the pane reads for a work node: the record. */
 function WorkDetails({ id, onSelectNode }: { id: string; onSelectNode: (id: string) => void }) {
 	const q = useWorkRecord(id);
@@ -34,6 +52,7 @@ function WorkDetails({ id, onSelectNode }: { id: string; onSelectNode: (id: stri
 	const work = paneWork(q.data);
 	return (
 		<>
+			<GraduateRow item={q.data} />
 			{work.successCriteria && <Block name="success-criteria" title="Done when"><Md>{work.successCriteria}</Md></Block>}
 			{work.document && <Block name="document" title="Document"><Md>{work.document}</Md></Block>}
 			{work.record && <Block name="record" title="Record"><Md>{work.record}</Md></Block>}

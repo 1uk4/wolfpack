@@ -25,7 +25,7 @@ describe("reduceThread", () => {
 		const last = s.messages[s.messages.length - 1]!;
 		assert.equal(last.role, "assistant");
 		assert.equal(last.text, "Hello");
-		assert.deepEqual(last.tools, [{ callId: "c1", name: "bash", args: { cmd: "ls" }, result: "ok", isError: false }]);
+		assert.deepEqual(last.tools, [{ callId: "c1", name: "bash", args: { cmd: "ls" }, result: "ok", isError: false, textOffset: 5, ended: true }]);
 		assert.equal(s.lastEventId, 10);
 	});
 
@@ -61,7 +61,7 @@ describe("reduceThread", () => {
 		assert.deepEqual(s.live?.tools, running.tools);
 		assert.equal(s.messages.length, 1); // the partial turn is the live one, not also a message
 		s = reduceThread(s, ev(10, { type: "tool-end", turnId: "t2", callId: "c9", result: "done", isError: false }));
-		assert.deepEqual(s.live?.tools, [{ callId: "c9", name: "bash", args: { cmd: "ls" }, result: "done", isError: false }]);
+		assert.deepEqual(s.live?.tools, [{ callId: "c9", name: "bash", args: { cmd: "ls" }, result: "done", isError: false, ended: true }]);
 	});
 
 	it("a late tool or text event after turn-end does not open a ghost busy turn", () => {
@@ -80,7 +80,7 @@ describe("reduceThread", () => {
 		s = reduceThread(s, ev(5, { type: "turn-start", turnId: "t1" }));
 		s = reduceThread(s, ev(6, { type: "tool-start", turnId: "t1", callId: "c1", name: "bash", args: { cmd: "ls" } }));
 		s = reduceThread(s, ev(7, { type: "tool-update", turnId: "t1", callId: "c1", output: "a.txt" }));
-		assert.deepEqual(s.live?.tools, [{ callId: "c1", name: "bash", args: { cmd: "ls" }, result: "a.txt" }]);
+		assert.deepEqual(s.live?.tools, [{ callId: "c1", name: "bash", args: { cmd: "ls" }, result: "a.txt", textOffset: 0 }]);
 	});
 
 	it("shows an error and ends the running state", () => {

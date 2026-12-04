@@ -20,10 +20,13 @@ function toolPart(t: ToolCall, live: boolean): ViewPart {
 	if (t.isError) {
 		part.state = "output-error";
 		part.errorText = t.result ?? "";
+	} else if (live && !t.ended) {
+		part.state = "input-streaming";
+		if (t.result !== undefined) part.output = t.result;
 	} else if (t.result !== undefined) {
 		part.state = "output-available";
 		part.output = t.result;
-	} else if (live) part.state = "input-streaming";
+	}
 	return part;
 }
 
@@ -44,7 +47,7 @@ function interleave(id: string, text: string, items: Anchored[]): ViewPart[] {
 		cursor = Math.max(cursor, to);
 	};
 	for (const it of sorted) {
-		if (it.offset !== undefined) pushText(Math.min(it.offset, text.length));
+		if (it.offset !== undefined) pushText(Math.max(0, Math.min(Number.isNaN(it.offset) ? 0 : it.offset, text.length)));
 		else if (cursor < text.length) pushText(text.length);
 		parts.push(it.part);
 	}
@@ -73,7 +76,7 @@ function projectOne(m: ThreadMessage): ViewMessage {
 
 function projectLive(l: LiveTurn): ViewMessage {
 	const id = `live-${l.turnId}`;
-	const items = l.tools.map((t) => ({ offset: (t as { textOffset?: number }).textOffset, part: toolPart(t, true) }));
+	const items = l.tools.map((t) => ({ offset: t.textOffset, part: toolPart(t, true) }));
 	return { id, role: "assistant", parts: [{ type: "reasoning", id: `${id}-r`, text: l.thinking, streaming: true }, ...interleave(id, l.text, items)] };
 }
 

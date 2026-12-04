@@ -1,7 +1,8 @@
 // Pure state of the thread view: a reducer from the SDK's ThreadEvent to what the page shows. No I/O, no React.
 import type { PendingCard, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 
-export type ToolCall = NonNullable<ThreadMessage["tools"]>[number];
+/** A tool call; `ended` is set at tool-end (a live call with only partial output is still running). */
+export type ToolCall = NonNullable<ThreadMessage["tools"]>[number] & { ended?: boolean };
 
 /** The assistant turn in flight: text so far and its tool calls. Becomes a message at turn-end. */
 export interface LiveTurn {
@@ -34,7 +35,7 @@ export function viewFromDetail(detail: ThreadDetail, inFlight?: { turnId: string
 	return {
 		thread,
 		messages: partial ? messages.slice(0, -1) : messages,
-		live: inFlight ? { turnId: inFlight.turnId, text: inFlight.text, thinking: inFlight.thinking ?? "", tools: partial?.tools ?? [] } : null,
+		live: inFlight ? { turnId: inFlight.turnId, text: inFlight.text, thinking: inFlight.thinking ?? "", tools: (partial?.tools ?? []).map((t) => (t.result !== undefined ? { ...t, ended: true } : t)) } : null,
 		cards: pendingCards ?? [],
 		busy: detail.busy,
 		lastEventId: detail.lastEventId,
@@ -64,11 +65,11 @@ export function reduceThread(state: ThreadView, event: ThreadEvent): ThreadView 
 		case "thinking-delta":
 			return withLive(s, event.turnId, (l) => ({ ...l, thinking: l.thinking + event.text }));
 		case "tool-start":
-			return withLive(s, event.turnId, (l) => ({ ...l, tools: upsertTool(l.tools, event.callId, (t) => ({ ...t, callId: event.callId, name: event.name, args: event.args })) }));
+			return withLive(s, event.turnId, (l) => ({ ...l, tools: upsertTool(l.tools, event.callId, (t) => ({ ...t, callId: event.callId, name: event.name, args: event.args, textOffset: t?.textOffset ?? l.text.length })) }));
 		case "tool-update":
 			return withLive(s, event.turnId, (l) => ({ ...l, tools: upsertTool(l.tools, event.callId, (t) => ({ callId: event.callId, name: t?.name ?? "", args: t?.args, ...t, result: event.output })) }));
 		case "tool-end":
-			return withLive(s, event.turnId, (l) => ({ ...l, tools: upsertTool(l.tools, event.callId, (t) => ({ callId: event.callId, name: t?.name ?? "", args: t?.args, ...t, result: event.result, isError: event.isError })) }));
+			return withLive(s, event.turnId, (l) => ({ ...l, tools: upsertTool(l.tools, event.callId, (t) => ({ callId: event.callId, name: t?.name ?? "", args: t?.args, ...t, result: event.result, isError: event.isError, ended: true })) }));
 		case "turn-end": {
 			const l = s.live;
 			const done: ThreadMessage[] =

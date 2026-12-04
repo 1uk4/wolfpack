@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/model projectMessages (pure): a ThreadView (SDK thread model) against literal view messages. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { emptyThreadView, type ThreadView } from "../../../src/systems/thread/model/index.ts";
+import { emptyThreadView, reduceThread, type ThreadView } from "../../../src/systems/thread/model/index.ts";
 import { ATTACHMENTS_PART, THREAD_COMPACTION_PART } from "../../../src/systems/thread/model/view-types.ts";
 import { projectMessages } from "../../../src/systems/thread/model/project.ts";
 
@@ -98,5 +98,30 @@ describe("projectMessages: the live turn", () => {
 	it("is drawn even before any text or thinking has arrived", () => {
 		const live = projectMessages(view({ live: { turnId: "t9", text: "", thinking: "", tools: [] } })).at(-1)!;
 		assert.deepEqual(live.parts.map((p) => [p.type, p.streaming]), [["reasoning", true]]);
+	});
+});
+
+describe("projectMessages: live tools and offsets", () => {
+	const ev = (id: number, rest: Record<string, unknown>) => ({ id, threadId: "t", at, actor: { kind: "wolf" }, ...rest }) as never;
+	const run = (events: Array<Record<string, unknown>>) => events.reduce((s, e, i) => reduceThread(s, ev(i + 1, e)), emptyThreadView);
+	const live = (s: ThreadView) => projectMessages(s).at(-1)!.parts;
+
+	it("keeps a live tool input-streaming while it only has partial output, and settles it at tool-end", () => {
+		const s = run([{ type: "turn-start", turnId: "t1" }, { type: "tool-start", turnId: "t1", callId: "c1", name: "bash", args: {} }, { type: "tool-update", turnId: "t1", callId: "c1", output: "part" }]);
+		assert.equal(live(s).find((p) => p.type === "tool-bash")!.state, "input-streaming");
+		const done = reduceThread(s, ev(9, { type: "tool-end", turnId: "t1", callId: "c1", result: "full", isError: false }));
+		const p = live(done).find((x) => x.type === "tool-bash")!;
+		assert.equal(p.state, "output-available");
+		assert.equal(p.output, "full");
+	});
+
+	it("interleaves live text with a tool at the text length when the tool started", () => {
+		const s = run([{ type: "turn-start", turnId: "t1" }, { type: "text-delta", turnId: "t1", text: "before" }, { type: "tool-start", turnId: "t1", callId: "c1", name: "bash", args: {} }, { type: "text-delta", turnId: "t1", text: "after" }]);
+		assert.deepEqual(live(s).filter((p) => p.type !== "reasoning").map((p) => p.text ?? p.type), ["before", "tool-bash", "after"]);
+	});
+
+	it("clamps a textOffset past the end and a negative one", () => {
+		const m = assistant({ text: "abc", tools: [{ callId: "c1", name: "a", args: {}, result: "x", textOffset: 99 }, { callId: "c2", name: "b", args: {}, result: "x", textOffset: -5 }] });
+		assert.deepEqual(projectMessages(view({ messages: [m] }))[0]!.parts.map((p) => p.text ?? p.type), ["tool-b", "abc", "tool-a"]);
 	});
 });

@@ -23,6 +23,21 @@ export interface ToolEntry {
 	command?: string;
 }
 
+/** The file tools' row label: present tense while the call runs, past tense once settled. */
+const FILE_TOOL_LABELS: Record<string, { running: string; done: string }> = {
+	read: { running: "Reading a file…", done: "Read a file" },
+	ls: { running: "Listing a directory…", done: "Listed a directory" },
+	find: { running: "Finding files…", done: "Found files" },
+	grep: { running: "Searching file contents…", done: "Searched file contents" },
+};
+
+/** The label a row shows in place of the tool name: null when the name stands. Any other running tool reads "Working…". */
+export function toolLabel(name: string, status: ToolStatus): string | null {
+	const l = FILE_TOOL_LABELS[name];
+	if (l) return status === "running" ? l.running : l.done;
+	return status === "running" ? "Working…" : null;
+}
+
 const SUMMARY_MAX = 100;
 
 function oneLine(s: string, max = SUMMARY_MAX): string {

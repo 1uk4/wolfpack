@@ -6,12 +6,13 @@ import { Message, MessageContent, MessageResponse } from "../../../shared/ui/mes
 import { runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "../model";
 import { projectMessages } from "../model/project";
-import { renderItems, toolEntryOf } from "../model/tool-rows";
+import { renderItems, runOpen, type ToolItem } from "../model/tool-rows";
 import { threadAccent, threadCssVars } from "../model/thread-color";
 import { CardStack } from "./CardStack";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadSkeleton } from "./ThreadSkeleton";
-import { ToolRow } from "./ToolRow";
+import { ToolGroup, ToolRow } from "./ToolRow";
+import { richArtifact } from "./tool-views";
 
 const isNotFound = (e: unknown): boolean => {
 	const x = e as { status?: unknown; code?: unknown } | null;
@@ -39,6 +40,9 @@ function useDockHeight(): [(el: HTMLElement | null) => void, number] {
  */
 export function ThreadPage({ api, id, wolfColor }: { api: ThreadApi; id: string; wolfColor?: string }): ReactNode {
 	const [view, setView] = useState<ThreadView>(emptyThreadView);
+	// One map of expand state keyed by row key, so a row keeps its state when new rows arrive or it joins a group.
+	const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
+	const setRowOpen = (key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open }));
 	const [state, setState] = useState<WatchState>("connecting");
 	const [error, setError] = useState<unknown>(null);
 	useEffect(() => {
@@ -93,8 +97,19 @@ export function ThreadPage({ api, id, wolfColor }: { api: ThreadApi; id: string;
 							<MessageContent>
 								{renderItems(m.parts, m.id.startsWith("live-")).map((item) => {
 									if (item.kind === "text") return <MessageResponse key={item.index}>{item.part.text ?? ""}</MessageResponse>;
-									if (item.kind === "tool") return <ToolRow key={item.key} entry={item.entry} />;
-									if (item.kind === "group") return item.items.map((t) => <ToolRow key={t.key} entry={toolEntryOf(t.part)} />);
+									const tool = (t: ToolItem) => {
+										const key = `${m.id}:${t.key}`;
+										return <ToolRow key={key} entry={t.entry} open={runOpen(openRows, key)} onOpenChange={(o) => setRowOpen(key, o)} artifact={richArtifact(t.part)} />;
+									};
+									if (item.kind === "tool") return tool(item);
+									if (item.kind === "group") {
+										const key = `${m.id}:${item.key}`;
+										return (
+											<ToolGroup key={key} entries={item.entries} open={runOpen(openRows, key, `${m.id}:${item.items[0]!.key}`)} onOpenChange={(o) => setRowOpen(key, o)}>
+												{item.items.map(tool)}
+											</ToolGroup>
+										);
+									}
 									return null; // TODO R2: reasoning, compaction; R5: objects and attachments.
 								})}
 							</MessageContent>

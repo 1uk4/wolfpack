@@ -4,7 +4,7 @@ import { useState, type ComponentType, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { BrailleSpinner } from "../../../shared/ui/braille-spinner";
 import { Shimmer } from "../../../shared/ui/shimmer";
-import { summarizeGroup, type ToolEntry } from "../model/tool-rows";
+import { summarizeGroup, toolLabel, type ToolEntry } from "../model/tool-rows";
 import type { ViewPart } from "../model/view-types";
 
 /** What a result-card renderer receives: the settled tool part. */
@@ -45,6 +45,7 @@ export function ToolRow({
 }) {
 	const [full, setFull] = useState(false);
 	const failed = entry.status === "error";
+	const label = toolLabel(entry.name, entry.status) ?? entry.name;
 	const result = entry.result ?? "";
 	const { shown, truncated } = truncateResult(result);
 	return (
@@ -60,10 +61,10 @@ export function ToolRow({
 				{entry.status === "running" && <BrailleSpinner label={`${entry.name} — running`} />}
 				{entry.status === "running" ? (
 					<Shimmer duration={1} className="text-xs font-medium uppercase tracking-wide">
-						{entry.name}
+						{label}
 					</Shimmer>
 				) : (
-					<span className={`font-medium uppercase tracking-wide ${failed ? "text-red-500" : ""}`}>{entry.name}</span>
+					<span className={`font-medium uppercase tracking-wide ${failed ? "text-red-500" : ""}`}>{label}</span>
 				)}
 				{entry.summary && <span className="min-w-0 truncate font-mono text-[11px]">{entry.summary}</span>}
 				<span data-testid="tool-row-status" className={`ml-auto shrink-0 ${failed ? "text-red-500" : "opacity-60"}`}>

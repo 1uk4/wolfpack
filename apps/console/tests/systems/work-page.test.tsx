@@ -202,6 +202,21 @@ describe("Work detail on a fake SDK client", () => {
 		assert.equal(button(m.host, /confirm graduation/i)!.disabled, false);
 	});
 
+	it("a tidied Record can be compared with the Record as written, which is only offered when the tidy changed it", async () => {
+		const f = fakeApi();
+		f.state.stage = "shipped";
+		f.state.previewExtra = { record: { before: "- a\n- a\n- b", after: "- a\n- b", status: "tidied" } };
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await click(m.host, /preview graduation/i);
+		assert.equal(m.host.querySelector('[aria-label="Record before the tidy"] pre')!.textContent, "- a\n- a\n- b");
+		unmountView();
+		f.state.graduation = { state: "none" };
+		f.state.previewExtra = { record: { before: "- a", after: "- a", status: "unchanged" } };
+		const same = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await click(same.host, /preview graduation/i);
+		assert.equal(same.host.querySelector('[aria-label="Record before the tidy"]'), null);
+	});
+
 	it("a preview from an older hub, with no token counts, shows the cost in dollars only", async () => {
 		const f = fakeApi();
 		f.state.stage = "shipped";

@@ -6,7 +6,7 @@ import type { Attachment } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { MutableRefObject, ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
-import { mergeRestore, keyAction } from "../model/composer-rules";
+import { mergeRestore, keyAction, sendBlocked } from "../model/composer-rules";
 import { createAttachments, PICKER_ACCEPT } from "../model/attachments";
 import type { Drafts } from "../model/drafts";
 import type { SessionStatus, ThreadSession } from "../model/session";
@@ -34,11 +34,14 @@ export interface ComposerProps {
 	controls?: ReactNode;
 	/** The browser's mic, audio and socket. Absent: no mic button. */
 	dictationEnv?: DictationEnv;
+	/** The bound feature is graduating (its thread is about to close): send is disabled (TH-01.33). */
+	graduating?: boolean;
 }
 
 const isTouch = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
-export function Composer({ session, upload, filesRef, status, draftKey, drafts, restoreRef, controls, dictationEnv }: ComposerProps): ReactNode {
+export function Composer({ session, upload, filesRef, status, draftKey, drafts, restoreRef, controls, dictationEnv, graduating = false }: ComposerProps): ReactNode {
+	const blocked = sendBlocked({ graduating });
 	const [value, setValue] = useState("");
 	const valueRef = useRef("");
 	const fieldRef = useRef<HTMLTextAreaElement | null>(null);
@@ -107,7 +110,7 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 		// Send while dictating only finishes the run: the transcript lands in the field and the next press sends.
 		if (dictating && action !== "none") return dictation.finish();
 		if (action === "stop") return void (await session.abort());
-		if (action !== "send" || sending.current) return;
+		if (action !== "send" || sending.current || blocked) return;
 		const out = valueRef.current.trim();
 		const refs = chips.take();
 		if (refs === null || (out === "" && refs.length === 0)) return;
@@ -195,7 +198,7 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 					data-mode={busy && !canSend ? "stop" : busy ? "steer" : "send"}
 					aria-label={busy && !canSend ? "Stop" : busy ? "Steer" : "Send"}
 					aria-busy={sendingUi || undefined}
-					disabled={sendingUi || (!dictating && (held || (!busy && !canSend)))}
+					disabled={sendingUi || (blocked && !(busy && !canSend)) || (!dictating && (held || (!busy && !canSend)))}
 					className={cn(
 						"flex size-11 shrink-0 items-center justify-center rounded-md transition-colors md:size-10",
 						busy && !canSend ? "bg-secondary text-foreground hover:bg-accent" : "bg-(color:--thread-accent) text-(color:--thread-accent-foreground) hover:opacity-90 disabled:opacity-40",

@@ -35,6 +35,8 @@ import { Search } from "lucide-react";
 import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
+import { getDockedBarSink } from "../../../shared/chat-bar/bar-drop";
+import { dropTarget } from "../model/composer-rules";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadStatus } from "./ThreadStatus";
 import { ThreadSkeleton } from "./ThreadSkeleton";
@@ -128,7 +130,12 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const restoreRef = useRef<((text: string, attachments?: readonly Attachment[]) => void) | null>(null);
 	const filesRef = useRef<((files: File[]) => void) | null>(null);
 	const { session, snapshot, retry } = useSharedThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
-	const dragging = usePageDrop((files) => filesRef.current?.(files));
+	const dragging = usePageDrop((files) => {
+		// TH-01.29: the docked bar takes the drop before this page's composer (inline answer and note sinks belong to the cards slice).
+		const bar = getDockedBarSink();
+		if (dropTarget({ inlineAnswer: false, bar: bar !== null, note: false }) === "bar") bar?.(files);
+		else filesRef.current?.(files);
+	});
 	const readAttachment = useMemo(() => (api.readAttachment ? (attId: string) => api.readAttachment!(id, attId) : undefined), [api, id]);
 	const upload = useMemo(() => (api.uploadAttachment ? (f: File) => api.uploadAttachment!(id, f) : undefined), [api, id]);
 	const drafts = useMemo(() => (composer ? createDrafts(composer.draftPort) : null), [composer]);

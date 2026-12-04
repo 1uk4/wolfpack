@@ -196,7 +196,7 @@ describe("read-only tools on wolfd", () => {
 
   it("guarded_bash refuses writes with the guard's exact message and runs nothing", async () => {
     const work = tmp("ro-gb-");
-    const tail = " This agent is read-only: do not retry a variant of this command; report what you need to the orchestrator instead.";
+    const tail = " This agent is read-only: write scratch files under /tmp, or report what you need to the orchestrator; do not retry a variant of this command.";
     const attempts: Array<[string, string]> = [
       ["echo hi > f.txt", "Blocked by guarded_bash: output redirect `> f.txt` writes a file (redirects may only go to /dev/null or /tmp/). Command: echo hi."],
       ["echo hi | tee out.txt", "Blocked by guarded_bash: `tee` writes files (only /dev/null is allowed). Command: tee out.txt."],
@@ -210,7 +210,7 @@ describe("read-only tools on wolfd", () => {
       expect(results[i].text).toContain(msg + tail);
     });
     expect(results[5].isError).toBe(true);
-    expect(results[5].text).toContain("Blocked by guarded_bash: couldn't parse; simplify the command (here-documents are not supported).");
+    expect(results[5].text).toContain("Blocked by guarded_bash: output redirect `> i.txt` writes a file");
     for (const f of ["f.txt", "out.txt", "g.txt", "h.txt", "i.txt"]) expect(existsSync(join(work, f))).toBe(false);
   });
 

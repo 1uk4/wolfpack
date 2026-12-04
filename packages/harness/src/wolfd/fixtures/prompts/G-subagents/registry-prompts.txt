@@ -473,7 +473,7 @@ In the templates `$R` is the repo or worktree root, `$F` a file, `$DB` a SQLite 
 2. Know the size before reading: `wc -l $F`, then slice (`sed -n 40,120p $F`, or the read tool with offset/limit). Read one range wide enough, once. Don't re-slice the same file four or five times. Never `cat` a large file.
 3. Bound every output: `| head`, `| cut -c1-200`, `2>/dev/null`. Aim under about 5k characters per call.
 4. To count, group, filter or pick fields (JSON, JSONL, SQLite, logs), write one short Python script instead of chaining grep/sed/cut/wc. Always `python3 -I`.
-5. No here-documents: the bash guards reject `<<` ("here-documents are not supported"). Use `python3 -I -c "..."` (the string may span lines), or, if your agent can write files, write a script with the write tool and run `python3 -I /tmp/x.py`.
+5. Heredocs are fine for reading (`python3 -I - <<'EOF'`), but a read-only agent's guard still refuses writes outside `/tmp`, even inside a heredoc.
 6. Never print secrets. Mask by key name; never `source` or `.` an `.env` file; show at most the length and the first 4 characters.
 7. Databases: read-only, preferably on a copy. `sqlite3 -readonly $DB ...` or `sqlite3.connect('file:$DB?mode=ro', uri=True)`.
 8. A pipeline that ends in `grep` exits 1 when nothing matched. That is "no match", not a failure. Don't retry it with a wider search; report "none".
@@ -602,7 +602,6 @@ gh pr view N --json title,state,mergeable,statusCheckRollup --jq '{title,state,m
 ## 3. Guard notes
 
 Read-only agents (scout, investigator, reviewer, researcher). Blocked, with the alternative:
-- Heredocs: `python3 -I -c "..."`.
 - `curl -o FILE`: pipe into python, or redirect `> /tmp/x.json` (only `/dev/null` and `/tmp/` are allowed redirect targets).
 - `source` / `.`: read the file with `sed`/python and mask; never load it into the shell.
 - `cp`, `rm`, `ln`, `setfacl`, installs: don't modify; read in place.
@@ -611,7 +610,6 @@ Read-only agents (scout, investigator, reviewer, researcher). Blocked, with the 
 - Redirects to anywhere except `/dev/null` or `/tmp/`.
 
 Workers (plain bash):
-- Heredocs are blocked here too.
 - Run tests only with `wolfpack test run <file>`.
 - No `git worktree`, `git stash`, `git cherry-pick`, `git -C`, `git -c`, `git fetch`. Run `git` in the worktree you were given.
 - Edit with the edit/write tools, not `sed -i`.
@@ -637,6 +635,7 @@ Most of your time goes to generating output, so write less of it.
 - Prefer one combined command over several small ones.
 - The final report is terse: findings and file:line refs, no restating the brief, under about 25 lines unless asked for more.
 - No preamble, no recap of what you did step by step; lead with the result.
+- Change existing files with the edit tool, not by rewriting them; write new files with the write tool.
 
 
 ===== standard.routine-brief =====

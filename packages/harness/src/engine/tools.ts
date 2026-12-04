@@ -126,7 +126,7 @@ export function prepareCodingBash(execution: BashExecution, api?: { conversation
   if (refused) throw new Error(refused);
   execution.env.WOLFPACK_AGENT_RUN = "1";
   if (isSubagentConversation(api?.conversationId)) {
-    const blocked = checkWorkerCommand(execution.command);
+    const blocked = checkWorkerCommand(execution.command, execution.cwd);
     if (blocked) throw new Error(blocked);
     withoutGitHubCredentials(execution);
   }

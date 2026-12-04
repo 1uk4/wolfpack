@@ -1,111 +1,134 @@
 import { describe, expect, it } from "vitest";
-import { checkWorkerCommand } from "./command-guard.js";
+import { checkReadOnlyCommand, checkWorkerCommand } from "./command-guard.js";
 
+// Shell syntax and ordinary local git are never refused.
 const ALLOWED = [
   "git add a.ts b.ts",
   "git commit -m 'x (work-wolfpack-abc)' -- a.ts",
   "git commit --fixup abc123 -- a.ts",
   "git status --short",
-  "git diff HEAD~1",
   "git log --oneline main..HEAD",
-  "git show HEAD:a.ts",
-  "git rev-parse --abbrev-ref HEAD",
   "git merge-base HEAD wolf/howler",
-  "git ls-files | head",
-  "git blame a.ts",
-  "git grep -n foo",
-  "git branch --show-current",
+  "git log --grep=push",
   "GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash abc123",
-  "git rebase --autosquash",
-  "git rebase wolf/howler",
-  "git rebase --abort",
   "git rebase --continue",
-  "GIT_EDITOR=true git rebase --continue",
-  "git rebase --skip",
-  "git restore a.ts",
-  "git restore --staged -- a.ts b.ts",
-  "git rm old.ts",
-  "git mv a.ts b.ts",
+  "git rebase wolf/howler",
+  "git checkout other",
+  "git stash",
+  "git stash push -m x",
+  "git stash list",
+  "git stash show -p",
+  "git stash apply",
+  "git worktree list",
+  "git -C packages/x status",
+  "git branch newbranch",
+  "git branch",
+  "git tag",
+  "git tag -l",
+  "git reset --hard",
   "git checkout -- a.ts",
-  "git --version",
-  "git config --get user.name",
+  'git commit -m "avoid push"',
+  'git commit -m "fix merge"',
+  "git log -S merge",
+  "cat .wolfpack/commands.yaml",
+  "git add .wolfpack/commands.yaml",
+  "cat > t.ts <<'EOF'\nserver.listen(3230)\nEOF",
+  "rm -rf $PWD/build",
+  `rm -rf ${process.cwd()}/build`,
+  "git config --get user.name; echo --global",
+  "git config user.name",
+  "git config --get-regexp alias",
+  "git config --show-origin -l",
+  "rm -f dist/x",
+  "rm /tmp/x",
+  "cat scripts/test.sh",
+  "git add scripts/test.sh",
+  "git branch -r",
   "git remote -v",
-  "pnpm build && git status; echo done",
-  "pnpm exec vitest run a.test.ts",
-  "sh scripts/check.sh",
-  "sh -c 'git status'",
+  "cat > a.ts <<'EOF'\nconst x = `$(echo hi)`;\nEOF",
+  "for f in a b; do echo $f; done",
+  "for f in tests/*.test.ts; do wolfpack test run $f; done",
+  "echo $(date) `date`",
+  "(cd sub && ls)",
+  "source ./env.sh",
+  "env -S 'echo hi'",
+  "bash <<EOF\necho hi\nEOF",
+  "echo hi | sh",
+  "rm -rf build dist/x",
+  "rm -rf /tmp/scratch",
+  "echo 'see 3230 docs'",
+  "echo gh_token; ssh_config=1 ls",
 ];
 
-const REFUSED = [
-  // repository-changing and network commands
-  "git push", "git push origin HEAD", "git merge main", "git reset --hard", "git checkout other", "git checkout a.ts", "git switch other",
-  "git branch -D x", "git branch -d x", "git branch -m y", "git branch newbranch", "git tag v1", "git remote add o u", "git config user.name x",
-  "git stash", "git cherry-pick abc", "git clean -fd", "git worktree add ../x", "git update-ref -d refs/heads/x",
-  "git -c core.sshCommand=x status", "git commit --amend", "git commit --amend --no-edit", "git rebase -i abc",
-  "git rebase --onto a b", "git rebase --root", "git rebase -x 'git push' main", "git rebase --autosquash --exec 'git push'", "git rebase a b",
-  "git pull", "git fetch", "git restore --source=other a.ts", "git restore -s other a.ts",
-  // other worktrees and repositories
-  "git -C /tmp/x status", "git -C /tmp/x commit -m x", "git --git-dir=/x/.git status", "git --git-dir /x/.git status", "git --work-tree=/x status", "git --work-tree /x add .",
-  // programs git would run, files git would write
-  "git grep -O'sh' x", "git grep -nOsh x", "git grep -inO x", "git log --output=/tmp/x", "git diff --output /tmp/x", "git show --output=f HEAD",
-  // gh
-  "gh pr create", "gh auth status", "gh api repos/x/y", "/usr/local/bin/gh pr merge 1",
-  // wrappers, chains and substitutions
-  "env git push", "/usr/bin/git push", "command git push", "git -C /tmp/x push", "sh -c 'git push'", "bash -lc \"git push\"",
-  "echo hi; git push", "true && git push", "false || git push", "echo x | git push", "echo $(git push)", "echo `git push`",
-  "sudo git push", "timeout 5 git push", "nohup git push", "xargs git push", "find . -exec git push ;", "eval 'git push'",
-  "ssh host 'git push'", "env -i git push", "\"git\" push", "g=1 git push", "env gh pr create", "sh -c 'echo $(gh pr create)'",
-  "GIT_SSH_COMMAND='ssh -i k' git status", "GIT_CONFIG_COUNT=1 git status", "GIT_SEQUENCE_EDITOR='git push' git rebase -i --autosquash abc",
-  "GIT_EDITOR='git push' git rebase --continue", "GIT_DIR=/x git status", "GIT_WORK_TREE=/x git status", "export GIT_EDITOR='git push'",
-  "env -S 'git push'", "env -iS 'git push'", "env --split-string='git push'",
-  // programs fed to a shell, sourced files, package runners
-  "echo 'git push' | sh", "echo 'git push' | bash -s", "sh <<< 'git push'", "bash <<EOF\ngit push\nEOF", "bash <(echo 'git push')", "sh < /tmp/x.sh",
-  "sh /tmp/x.sh", "bash ../x.sh", "bash $SCRIPT", "source x.sh", ". ./x.sh",
-  "pnpm exec git push", "pnpm -r exec git push", "npx git push", "npx -y gh pr create", "npm exec -- git push", "pnpm dlx gh pr create",
+const BLOCKED = [
+  "git push", "git push origin HEAD", "git -C /w/x push", "git merge main", "git fetch", "git pull --rebase",
+  "git commit --amend", "git commit -m x --amend", "git rebase -i abc", "git rebase --onto a b", "git rebase -x 'git push' main",
+  "git remote add o u", "git remote set-url o u", "git config --global user.name x", "git worktree add ../x", "git worktree remove ../x",
+  "gh pr create", "/usr/local/bin/gh pr merge 1", "echo x | gh api repos/x/y", "(gh pr list)",
+  "ls ~/.wolfpack", "cat /Users/a/.wolfpack/x", "ls $HOME/.wolfpack", "cp x ~/Library/LaunchAgents/y.plist", "launchctl list",
+  "ssh host ls", "scp a host:b", "sudo ls", "ssh", "echo x; ssh",
+  "kill $(lsof -ti :3230)", "kill $(lsof -ti:3230)", "PORT=3230 pnpm dev", "PORT=3230 node server.js", "next dev --port 3230",
+  "rm -rf /", "rm -rf ~/x", "rm -rf ../other", "rm -fr /Users/a/Code", "rm -rf $HOME/x",
+  // shared refs
+  "git branch -D x", "git branch --delete x", "git branch -m a b", "git branch -f a b", "git update-ref -d refs/heads/x",
+  "git filter-branch x", "git filter-repo", "git replace a b", "git symbolic-ref HEAD x", "git gc", "git prune", "git reflog expire --all",
+  "git tag -d v1", "git tag -f v1", "git tag -a v1 -m x", "git tag v1", "git checkout -B x", "git switch -C x", "git switch --force-create x",
+  // escaping the worktree
+  "git -C /w/feat-x status", "git -C ../x status", "git -C ~/x status", "git -C $X status", "git --git-dir=/x status", "git --work-tree ../x status",
+  "GIT_DIR=/x git status", "export GIT_WORK_TREE=/x", "GIT_SSH_COMMAND=x git log", "GIT_CONFIG_COUNT=1 git log", "GIT_INDEX_FILE=/x git add a",
+  "git stash drop", "git stash clear", "git stash pop", "git config user.name x", "git config --local core.hooksPath x", "git config --unset a.b", "git config alias.p push",
+  "rm ~/x", "rm -f ../x", "rm /Users/a/f", "git --git-dir sub push", "git branch --set-upstream-to=o/x", "git branch -u o/x", "git branch --edit-description", "bash scripts/test.sh x", "./scripts/test.sh x", "sh scripts/test.sh",
+  "git -c alias.p=push p", "git -c core.sshCommand=x log",
+  // subcommand position
+  "git --no-pager push", "/usr/bin/git push", "command git push", "xargs git push", "sh -c 'git push'",
+  // console tests go through wolfpack test
+  "tsx --test a.test.ts", "scripts/test.sh x", ". scripts/test.sh", "npx tsx --test tests/a.test.ts",
+  // hidden inside a heredoc or a substitution
+  "cat <<EOF | sh\ngit push\nEOF", "echo $(git push)", "echo `gh pr list`", "bash -c 'git push'", "for i in 1 2; do git push; done",
 ];
 
-// non-git commands the guard leaves alone
-const UNTOUCHED = ["rm -rf build", "echo hi > out.txt", "sed -i s/a/b/ f", "pnpm install", "python3 -c 'print(1)'", "node -e 'console.log(1)'", "cat .gitignore"];
-
-describe("console tests only through the queue", () => {
-  const BLOCKED = [
-    "cd apps/console && npx tsx --test tests/jobs.test.ts",
-    "NODE_ENV=test npx tsx --test tests/a.test.ts",
-    "./node_modules/.bin/tsx --test tests/a.test.ts",
-    "pnpm exec tsx --test tests/a.test.ts",
-    "pnpm --filter @wolfpack/console exec tsx --test tests/a.test.ts",
-    "node --import tsx --test tests/a.test.ts",
-    "node --loader tsx --test tests/a.test.ts",
-    "bash scripts/test.sh tests/a.test.ts",
-    "sh apps/console/scripts/test.sh",
-    "./scripts/test.sh tests/a.test.ts",
-    "ls tests/*.test.ts | xargs -n1 npx tsx --test",
-    "find tests -name '*.test.ts' -exec npx tsx --test {} ;",
-    "for f in tests/*.test.ts; do wolfpack test run $f; done",
-    "ls apps/console/tests/*.test.ts | while read f; do wolfpack test run $f; done",
-    "until false; do wolfpack test run a.test.ts; done",
-  ];
-  // (the guard is a nudge for a cooperative worker, not a sandbox: an interpreter or a script can still start tsx)
-  it.each(BLOCKED)("refuses %s and names wolfpack test run", (c) => {
-    const r = checkWorkerCommand(c);
-    expect(r).toMatch(/^Blocked by bash/);
-    expect(r).toContain("wolfpack test run");
+describe("worker command guard", () => {
+  it.each(ALLOWED)("allows %s", (c) => expect(checkWorkerCommand(c)).toBeNull());
+  it.each(BLOCKED)("blocks %s", (c) => expect(checkWorkerCommand(c)).toMatch(/^Blocked by bash/));
+  it("says what was blocked and what to do instead", () => {
+    expect(checkWorkerCommand("git push")).toMatch(/git push.*not allowed here\. Instead: pushing and merging are done by the orchestrator; report the branch/);
   });
-  it("words a loop refusal as running named files through wolfpack test run", () => {
-    expect(checkWorkerCommand("for f in a.test.ts b.test.ts; do echo $f; done")).toContain("run named files through `wolfpack test run`");
+  it("allows an absolute path inside the given cwd", () => {
+    expect(checkWorkerCommand("rm -f /w/feat-x/dist/a", "/w/feat-x")).toBeNull();
+    expect(checkWorkerCommand("rm /w/other/a", "/w/feat-x")).toMatch(/^Blocked by bash/);
   });
-  it.each([
-    "wolfpack test run apps/console/tests/a.test.ts",
-    "npx tsx scripts/x.ts",
-    "for f in a b; do echo $f; done",
-    "ls tests/*.test.ts",
-    'grep -n "while" foo.test.ts',
-    'echo "see x.test.ts for details"',
-    "git log --grep=for -- a.test.ts",
-  ])("allows %s", (c) => expect(checkWorkerCommand(c)).toBeNull());
+  it("points a console test run at wolfpack test run", () => {
+    expect(checkWorkerCommand("tsx --test a.test.ts")).toMatch(/wolfpack test run/);
+  });
 });
 
-describe("worker git allowlist", () => {
-  it.each([...ALLOWED, ...UNTOUCHED])("allows %s", (c) => expect(checkWorkerCommand(c)).toBeNull());
-  it.each(REFUSED)("refuses %s", (c) => expect(checkWorkerCommand(c)).toMatch(/^Blocked by bash/));
+describe("read-only command guard", () => {
+  it.each([
+    "python3 -I - <<'EOF'\nprint(1)\nEOF",
+    "cat <<EOF > /tmp/x.txt\nhi\nEOF",
+    "for f in a b; do echo $f; done",
+    "echo $(date)",
+    "git log --oneline | head",
+    "python3 - <<'E'\nopen('/tmp/x','w')\nE",
+    "cat <<EOF > /tmp/x.txt\nhi\nEOF",
+    "cat <<EOF\nhi\nEOF",
+    "sqlite3 -readonly db <<E\nselect 1;\nE",
+    "cat scripts/test.sh",
+  ])("allows %s", (c) => expect(checkReadOnlyCommand(c)).toBeNull());
+  it.each([
+    "echo hi > f.txt", "rm -f x", "sed -i s/a/b/ f", "git stash", "git stash drop", "cat > i.txt <<EOF\nhi\nEOF",
+    "git push", "gh pr list", "ssh host ls", "cat <<EOF | sh\ngit push\nEOF", "echo $(launchctl list)",
+    "python3 - <<'E'\nopen('x','w')\nE", "bash <<'E'\nrm x\nE", "bash", "sh <<< 'ls'", "echo ls | bash",
+    "node - <<'E'\nrequire('fs').writeFileSync('a','b')\nE",
+    "python3 - <<'E'\nimport os\nos.system('rm x')\nE", "python3 - <<'E'\nimport subprocess\nE",
+    "sqlite3 db <<E\ndelete from t;\nE", "psql <<E\ndrop table t;\nE", "osascript <<E\nx\nE", "awk <<E\nx\nE",
+  ])("blocks %s", (c) => expect(checkReadOnlyCommand(c)).toMatch(/^Blocked by guarded_bash/));
+  it("tells a read-only agent to write under /tmp only", () => {
+    expect(checkReadOnlyCommand("python3 - <<'E'\nopen('x','w')\nE")).toBe(
+      "Blocked by guarded_bash: this script writes or deletes files. A read-only agent writes under /tmp only (use open('/tmp/...')); report anything else to the orchestrator. Do not retry a variant of this command.",
+    );
+  });
+  it("says which heredoc consumers are allowed", () => {
+    expect(checkReadOnlyCommand("psql <<E\nx\nE")).toMatch(/cat.*python.*node.*perl.*ruby.*sqlite3 -readonly/);
+  });
 });

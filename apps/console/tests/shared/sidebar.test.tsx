@@ -223,6 +223,43 @@ describe("reply notifier", () => {
 	});
 });
 
+describe("reply notifier delivery", () => {
+	const busy = [{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "busy" }];
+	const idle = [{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" }];
+	const finish = async (m: { hub: { emit: (a: string, b: string) => void } }) => {
+		rows = idle as typeof rows;
+		await act(async () => { m.hub.emit("thread.events", "thread.changed"); await tick(400); });
+	};
+	const g = globalThis as Record<string, unknown>;
+	const w = window as unknown as Record<string, unknown>;
+	const restore = () => { delete g.Notification; delete w.wolfpack; Object.defineProperty(navigator, "locks", { value: undefined, configurable: true }); };
+
+	it("hands the reply to the desktop bridge, always, and shows no web notification", async () => {
+		const web: string[] = [];
+		const desk: unknown[] = [];
+		g.Notification = Object.assign(function (t: string) { web.push(t); }, { permission: "granted" });
+		w.wolfpack = { notify: (n: unknown) => desk.push(n) };
+		rows = busy as typeof rows;
+		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api });
+		await finish(m);
+		restore();
+		assert.deepEqual(web, []);
+		assert.equal(desk.length, 1);
+		assert.match(JSON.stringify(desk[0]), /"title":"luna replied".*"always":true/);
+	});
+
+	it("a browser tab that loses the tab claim stays quiet", async () => {
+		const web: string[] = [];
+		g.Notification = Object.assign(function (t: string) { web.push(t); }, { permission: "granted" });
+		Object.defineProperty(navigator, "locks", { value: { request: async (_n: string, _o: unknown, cb: (l: object | null) => Promise<void>) => cb(null) }, configurable: true });
+		rows = busy as typeof rows;
+		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api });
+		await finish(m);
+		restore();
+		assert.deepEqual(web, []);
+	});
+});
+
 describe("update notice", () => {
 	it("shows a card per machine that is behind and Update now sends the machine command", async () => {
 		const sent: unknown[] = [];

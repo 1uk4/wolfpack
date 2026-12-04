@@ -10,6 +10,10 @@ export interface DesktopBridge {
 	getZoom?: () => Promise<number>;
 	/** Ask the desktop shell to widen the window to the sidebar threshold. */
 	expandWindow?: () => void;
+	/** Hand a notification to the desktop main process (it shows it only while the window is unfocused, once per `key`; `always` skips the focus check). */
+	notify?: (n: { key: string; title: string; body: string; href: string; always?: boolean }) => void;
+	/** The OS notification was clicked: main focused the window; open this href. */
+	onNavigate?: (cb: (href: string) => void) => () => void;
 }
 
 export const desktopBridge = (): DesktopBridge | undefined => (typeof window === "undefined" ? undefined : (window as { wolfpack?: DesktopBridge }).wolfpack);

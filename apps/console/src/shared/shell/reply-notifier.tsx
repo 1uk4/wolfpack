@@ -7,7 +7,9 @@ import type { ReactNode } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import { linkFromFocused, useLayout } from "../panes/pane-context";
 import { useFrameThreads } from "./frame-data";
-import { finishedReplies } from "./reply-notices";
+import { desktopBridge } from "./electron-chrome";
+import { claimOnce, finishedReplies } from "./reply-notices";
+import type { TabLocks } from "./reply-notices";
 
 export function ReplyNotifier(): ReactNode {
 	const { load } = useFrameThreads();
@@ -21,17 +23,29 @@ export function ReplyNotifier(): ReactNode {
 		if (!data) return;
 		const notices = finishedReplies(last.current, data);
 		last.current = data;
-		if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+		const bridge = desktopBridge();
+		// The desktop shell shows the OS notification itself (one window, no tab claim); a browser needs the granted permission.
+		if (!bridge?.notify && (typeof Notification === "undefined" || Notification.permission !== "granted")) return;
 		for (const n of notices) {
 			const route = `/threads?id=${encodeURIComponent(n.id)}`;
 			const watching = document.visibilityState === "visible" && focusedRef.current === route;
 			if (watching) continue;
-			const note = new Notification(`${n.wolf} replied`, { body: n.title, tag: `reply:${n.id}` });
-			note.onclick = () => {
-				window.focus();
-				if (!linkFromFocused(route)) window.location.hash = `#${route}`;
+			const key = `reply:${n.id}:${n.turn}`;
+			if (bridge?.notify) {
+				bridge.notify({ key, title: `${n.wolf} replied`, body: n.title, href: `#${route}`, always: true });
+				continue;
+			}
+			const deliver = () => {
+				const note = new Notification(`${n.wolf} replied`, { body: n.title, tag: key });
+				note.onclick = () => {
+					window.focus();
+					if (!linkFromFocused(route)) window.location.hash = `#${route}`;
+				};
 			};
+			void claimOnce(typeof navigator === "undefined" ? undefined : (navigator.locks as TabLocks | undefined), key, deliver);
 		}
 	}, [data]);
+	// A click on the desktop notification: main focused the window and sends the href back; open it like a click on the thread.
+	useEffect(() => desktopBridge()?.onNavigate?.((href) => { if (href.startsWith("#/")) window.location.hash = href; }), []);
 	return null;
 }

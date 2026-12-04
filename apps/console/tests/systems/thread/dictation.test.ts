@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/model/dictation: the engine against a fake microphone, audio context and socket. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { appendTranscript, createDictationEngine, MAX_BUFFERED_FRAMES, rmsToLevel, type DictationEnv } from "../../../src/systems/thread/model/dictation.ts";
+import { appendTranscript, createDictationEngine, MAX_BUFFERED_FRAMES, METER_CELLS, pushLevel, rmsToLevel, type DictationEnv } from "../../../src/systems/thread/model/dictation.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
@@ -62,6 +62,17 @@ describe("level meter", () => {
 		assert.equal(rmsToLevel(10 ** (-10 / 20)), 1);
 		assert.equal(rmsToLevel(1), 1);
 		assert.ok(Math.abs(rmsToLevel(10 ** (-30 / 20)) - 0.5) < 1e-9);
+	});
+});
+
+describe("meter history", () => {
+	it("keeps the last 48 samples, the newest on the right, shifting the oldest out", () => {
+		assert.equal(METER_CELLS, 48);
+		let ring: number[] = new Array(METER_CELLS).fill(0);
+		for (let i = 1; i <= 50; i++) ring = pushLevel(ring, i / 100);
+		assert.equal(ring.length, 48);
+		assert.equal(ring[0], 0.03);
+		assert.equal(ring[47], 0.5);
 	});
 });
 

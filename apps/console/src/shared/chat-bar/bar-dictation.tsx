@@ -8,8 +8,10 @@
  */
 import { Loader2Icon, MicIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { DictationEnv, DictationPhase } from "../../systems/thread/model/dictation";
+
+import { METER_CELLS, METER_TICK_MS, pushLevel, type DictationEnv, type DictationPhase } from "../../systems/thread/model/dictation";
 import { useDictation, type DictationState } from "../../systems/thread/views/useDictation";
+import { useSpaceDictation } from "./space-dictation";
 import { linkFromFocused } from "../panes/pane-context";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
@@ -57,17 +59,57 @@ export function useBarDictation(env: DictationEnv | undefined, append: (text: st
 	}, [phase]);
 	const clearError = useCallback(() => setHidden(true), []);
 	const error = hidden ? null : state.error;
+	// Space: hold to dictate and send on release, tap to toggle (the key rules live in space-dictation).
+	const live = useRef({ phase, toggle: state.toggle, finish, cancel: state.cancel });
+	live.current = { phase, toggle: state.toggle, finish, cancel: state.cancel };
+	useSpaceDictation({
+		enabled: env !== undefined,
+		isTarget: () => true,
+		running: () => live.current.phase !== "idle",
+		toggle: () => live.current.toggle(),
+		finish: () => live.current.finish(),
+		cancel: () => live.current.cancel(),
+	});
 	return { ...state, error, active: phase !== "idle", finish, clearError };
 }
 
-/** The level strip: cells lit by the live level while a run lives. */
+/** The last 48 samples of the run's level, one per tick, oldest first; starts blank with each run. */
+function useLevelHistory(level: number, live: boolean): number[] {
+	const [history, setHistory] = useState<number[]>(() => Array<number>(METER_CELLS).fill(0));
+	const newest = useRef(level);
+	newest.current = level;
+	useEffect(() => {
+		if (!live) return;
+		setHistory(Array<number>(METER_CELLS).fill(0));
+		const timer = setInterval(() => setHistory((h) => pushLevel(h, newest.current)), METER_TICK_MS);
+		return () => clearInterval(timer);
+	}, [live]);
+	return history;
+}
+
+/** How many 4px cells (2px bar, 2px gap) fit the element, from 8 up to the history length. */
+function useFittingCells(live: boolean): [number, (el: HTMLDivElement | null) => void] {
+	const [cells, setCells] = useState(METER_CELLS);
+	const [el, setEl] = useState<HTMLDivElement | null>(null);
+	useEffect(() => {
+		if (!live || !el || typeof ResizeObserver === "undefined") return;
+		const measure = () => setCells(Math.min(METER_CELLS, Math.max(8, Math.trunc(el.clientWidth / 4))));
+		measure();
+		const watcher = new ResizeObserver(measure);
+		watcher.observe(el);
+		return () => watcher.disconnect();
+	}, [live, el]);
+	return [cells, setEl];
+}
+
+/** The waveform strip: a rolling 48-cell history of the live level (newest on the right), as many cells as the width holds. Only this strip repaints. */
 export function LiveMeter({ dictation, className }: { dictation: Pick<BarDictation, "level" | "active">; className?: string }) {
-	const cells = 24;
-	const lit = Math.round(dictation.level * cells);
+	const history = useLevelHistory(dictation.level, dictation.active);
+	const [cells, measure] = useFittingCells(dictation.active);
 	return (
-		<div className={className ?? "flex h-4 min-w-0 flex-1 items-center gap-[2px]"} data-testid="dictation-meter" aria-hidden>
-			{Array.from({ length: cells }, (_, i) => (
-				<span key={i} className="min-w-0 flex-1 rounded-full bg-foreground/40" style={{ height: `${i < lit ? 16 : 2}px` }} />
+		<div ref={measure} className={className ?? "flex h-4 min-w-0 flex-1 items-center gap-[2px]"} data-testid="dictation-meter" aria-hidden>
+			{history.slice(-cells).map((v, i) => (
+				<span key={i} className="min-w-0 flex-1 rounded-full bg-foreground/40" style={{ height: `${2 + Math.round(v * 14)}px` }} />
 			))}
 		</div>
 	);

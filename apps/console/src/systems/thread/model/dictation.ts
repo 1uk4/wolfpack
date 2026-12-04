@@ -11,6 +11,12 @@ export const METER_FLOOR_DB = -50;
 export const METER_CEILING_DB = -10;
 /** The meter is sampled at this interval; the latest level is never reset between samples. */
 export const METER_TICK_MS = 60;
+/** The meter's rolling history: 48 cells x 60ms is about 2.9s of recent loudness. */
+export const METER_CELLS = 48;
+/** The history with the newest sample on the right and the oldest shifted out. */
+export function pushLevel(ring: readonly number[], level: number): number[] {
+	return [...ring.slice(1), level];
+}
 /** After CloseStream the run is closed anyway when the provider has not answered by then. */
 const SAFETY_CLOSE_MS = 3000;
 

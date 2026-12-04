@@ -30,7 +30,7 @@ export function snapshotKey(rt: { mode: { mode: string; baseUrl: string } }, key
 }
 
 /** `key` names the data (null: nothing to load yet, the load stays idle). The fetcher may change every render; the key decides when to refetch. */
-export function useLoad<T>(key: string | null, fetcher: () => Promise<T>, opts: UseLoadOptions = {}): { load: Load<T>; reload: () => void } {
+export function useLoad<T>(key: string | null, fetcher: () => Promise<T>, opts: UseLoadOptions = {}): { load: Load<T>; reload: () => Promise<void> } {
 	const rt = useRuntime();
 	const [load, setLoad] = useState<Load<T>>(key === null ? { status: "idle" } : { status: "loading" });
 	const live = useRef(true);
@@ -77,5 +77,5 @@ export function useLoad<T>(key: string | null, fetcher: () => Promise<T>, opts: 
 		timer.current = setTimeout(() => void fetchNow(), opts.debounceMs ?? 300);
 	}, [fetchNow, opts.debounceMs]);
 	useTopic(opts.topic ?? null, soon, () => void fetchNow());
-	return { load, reload: () => void fetchNow() };
+	return { load, reload: fetchNow };
 }

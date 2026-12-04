@@ -5,10 +5,12 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { LoadView } from "../../../shared/app/load-view";
 import { useAction } from "../../../shared/app/use-action";
 import { useLoad } from "../../../shared/app/use-load";
+import { useWorkFacts } from "../../../shared/app/work-facts";
 import { Button, Chip, List, Row } from "../../../shared/ui/page";
-import { useWorkApi, useWorkDetail, type WorkDetail } from "../api";
+import { WorkIdChip } from "../../../shared/ui/work-id-chip";
+import { useMoveTargets, useWorkApi, useWorkDetail, type WorkDetail } from "../api";
 import { workLinks } from "../links";
-import { STAGES, isRetired, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
+import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
 import { GraduationPanel } from "./graduation";
 import { Notice } from "./notice";
 
@@ -27,20 +29,9 @@ export function WorkDetailView({ id }: { id: string }): ReactNode {
 	);
 }
 
-/** The item fields the schema passes through without naming. */
-function extra(d: WorkDetail): { successCriteria: string | null; dependsOn: string[]; archived: boolean; graduated?: string; container: boolean } {
-	const x = d.item as Record<string, unknown>;
-	return {
-		successCriteria: typeof x.successCriteria === "string" && x.successCriteria ? x.successCriteria : null,
-		dependsOn: Array.isArray(x.dependsOn) ? (x.dependsOn as string[]) : [],
-		archived: x.archived === true,
-		graduated: typeof x.graduated === "string" ? x.graduated : undefined,
-		container: x.container === true,
-	};
-}
-
 function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => void }): ReactNode {
-	const x = extra(d);
+	const facts = useWorkFacts();
+	const x = itemFields(d.item);
 	const it = d.item;
 	const retired = isRetired({ archived: x.archived || undefined, graduated: x.graduated });
 	const record = d.record?.record.trim() ?? "";
@@ -54,7 +45,7 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 					<Chip>{it.domain}</Chip>
 					{it.assignee ? <Chip>{it.assignee}</Chip> : null}
 					{retired ? <Chip>{x.graduated !== undefined ? "graduated" : "archived"}</Chip> : null}
-					{it.partOf ? <a href={workLinks.item(it.partOf)} className="inline-flex min-h-11 items-center text-sm underline">Part of {it.partOf}</a> : null}
+					{it.partOf ? <span className="inline-flex items-center gap-1">Part of <WorkIdChip id={it.partOf} href={workLinks.item(it.partOf)} load={facts} /></span> : null}
 				</div>
 				{x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-500">{x.successCriteria}</p> : null}
 			</header>
@@ -64,11 +55,13 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 			</Section>
 			<Section title="Record">
 				{record ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{record}</pre> : <p className="text-sm text-neutral-500">The Record is empty.</p>}
+				{d.recordError ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">The Record could not be read: {d.recordError}</p> : null}
 				{d.record?.log?.length ? <ul aria-label="Log" className="mt-2 text-xs text-neutral-500">{d.record.log.map((l) => <li key={l}>{l}</li>)}</ul> : null}
 			</Section>
 			{d.children.length > 0 ? (
 				<Section title={`Inside (${d.children.length})`}>
 					<List label="Children">{d.children.map((c) => <ItemRow key={c.id} row={c} />)}</List>
+					{d.childrenTruncated ? <p className="text-xs text-amber-700 dark:text-amber-400">Showing the first {d.children.length} children; there are more.</p> : null}
 				</Section>
 			) : null}
 			{x.dependsOn.length > 0 ? (
@@ -114,8 +107,8 @@ function Actions({ id, d, reload, retired }: { id: string; d: WorkDetail; reload
 	const [assignee, setAssignee] = useState("");
 	const [to, setTo] = useState("");
 	const wolves = useLoad("work.wolves", async () => (await api.wolves.list()).items.filter((w) => w.status !== "retired").map((w) => w.name), { snapshot: false }).load;
-	const targets = useLoad(retired ? null : `work.moves.${it.domain}`, async () => (await api.work.list({ query: { workspace: it.domain, fields: "summary", limit: 200 } })).items, { snapshot: false }).load;
-	const moves = targets.status === "ready" ? moveOptions(targets.data, id) : [];
+	const targets = useMoveTargets(it.domain, !retired).load;
+	const moves = targets.status === "ready" ? moveOptions(targets.data.items, id) : [];
 	const off = !writes || busy || retired;
 	const names = wolves.status === "ready" ? wolves.data : [];
 	return (
@@ -138,6 +131,7 @@ function Actions({ id, d, reload, retired }: { id: string; d: WorkDetail; reload
 				</select>
 				<Button disabled={off || assignee === ""} onClick={() => run(`Reassigned to ${assignee}.`, () => api.work.update({ path: { id }, body: { assignee } }, opts))}>Reassign</Button>
 			</div>
+			{targets.status === "ready" && targets.data.truncated ? <p className="text-xs text-amber-700 dark:text-amber-400">Move targets are cut at {targets.data.items.length} items; some places may be missing.</p> : null}
 			{moves.length > 0 ? (
 				<div className="flex flex-wrap items-center gap-2">
 					<select aria-label="Move to" className={SELECT} value={to} onChange={(e) => setTo(e.target.value)} disabled={off}>

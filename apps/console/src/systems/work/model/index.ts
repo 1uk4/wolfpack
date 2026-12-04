@@ -37,11 +37,24 @@ export function stageLabel(stage: string, kind?: string): string {
 
 export function stageTone(stage: string): Tone {
 	const p = phaseOf(stage);
-	return p === "active" ? "warn" : p === "done" ? "ok" : p === "closed" ? "idle" : "idle";
+	return p === "active" ? "warn" : p === "done" ? "ok" : "idle";
 }
 
 /** Archived and graduated items are out of the live board. */
 export const isRetired = (it: Pick<WorkRow, "archived" | "graduated">): boolean => it.archived === true || it.graduated !== undefined;
+
+/** The item fields the hub's schema passes through without naming, read once and typed. */
+export interface ItemFields { successCriteria: string | null; dependsOn: string[]; archived: boolean; graduated?: string; container: boolean }
+export function itemFields(item: object): ItemFields {
+	const x = item as Record<string, unknown>;
+	return {
+		successCriteria: typeof x.successCriteria === "string" && x.successCriteria ? x.successCriteria : null,
+		dependsOn: Array.isArray(x.dependsOn) ? x.dependsOn.filter((d): d is string => typeof d === "string") : [],
+		archived: x.archived === true,
+		graduated: typeof x.graduated === "string" ? x.graduated : undefined,
+		container: x.container === true,
+	};
+}
 
 // ---------------------------------------------------------------- the address
 

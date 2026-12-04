@@ -12,7 +12,6 @@ export interface WorkFacts {
 	stage: string;
 	workspace?: string;
 	assignee?: string;
-	parentTitle?: string;
 }
 
 /** `null`: the hub does not know the id. A rejection means the lookup failed (offline, refused). */
@@ -108,14 +107,22 @@ function LiveChip({ id, href, load, className }: { id: string; href: string; loa
 		return () => document.removeEventListener("pointerdown", onDown);
 	}, [open, hide]);
 
+	// On a phone the card can run past the right edge: when it does, it opens leftwards (right-0) instead.
+	const card = useRef<HTMLDivElement>(null);
+	const [flip, setFlip] = useState(false);
+	useEffect(() => {
+		if (!open) { setFlip(false); return; }
+		const r = card.current?.getBoundingClientRect();
+		if (r && !flip && r.right > window.innerWidth - 8) setFlip(true);
+	}, [open, lookup, flip]);
+
 	return (
 		<span ref={wrap} className="relative inline-block" onMouseEnter={() => later(true, HOVER_OPEN_MS)} onMouseLeave={() => later(false, HOVER_CLOSE_MS)} onBlur={(e) => { if (how.current !== "click" && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
 			<a
 				href={href}
 				data-work-id={id}
-				aria-haspopup="dialog"
 				aria-expanded={open}
-				className={`${CHIP} hover:bg-neutral-500/25 ${className ?? ""}`.trim()}
+				className={`${CHIP} hit-area hover:bg-neutral-500/25 ${className ?? ""}`.trim()}
 				onFocus={() => show("focus")}
 				onClick={(e) => {
 					// The first tap opens the card; the Open link in it (or a second tap) goes to the item.
@@ -125,7 +132,7 @@ function LiveChip({ id, href, load, className }: { id: string; href: string; loa
 				{shortWorkId(id)}
 			</a>
 			{open ? (
-				<div role="dialog" aria-label={`Work item ${id}`} className="absolute left-0 top-full z-40 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-lg border border-neutral-500/30 bg-white p-3 text-sm text-neutral-900 shadow-lg dark:bg-neutral-900 dark:text-neutral-100">
+				<div ref={card} role="dialog" aria-label={`Work item ${id}`} className={`absolute ${flip ? "right-0" : "left-0"} top-full z-40 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-lg border border-neutral-500/30 bg-white p-3 text-sm text-neutral-900 shadow-lg dark:bg-neutral-900 dark:text-neutral-100`}>
 					<Card id={id} lookup={lookup} href={href} />
 				</div>
 			) : null}
@@ -148,7 +155,6 @@ function Card({ id, lookup, href }: { id: string; lookup: Lookup; href: string }
 				{fact("workspace", f.workspace ?? workIdDomain(id))}
 				{fact("assignee", f.assignee)}
 			</p>
-			{f.parentTitle ? <p className="text-xs" data-fact="parent"><span className="text-neutral-500">part of </span>{f.parentTitle}</p> : null}
 			<a href={href} className="inline-flex min-h-11 items-center justify-center rounded-md border border-neutral-500/30 px-3 text-sm hover:bg-neutral-500/10">Open</a>
 		</>
 	);

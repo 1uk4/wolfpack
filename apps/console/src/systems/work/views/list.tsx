@@ -5,7 +5,7 @@ import { goTo } from "../../../shared/shell/route-seam";
 import { hashRoute } from "../../../shared/manifest";
 import { Chip, Filters, StateBlock } from "../../../shared/ui/page";
 import { useWorkList, useWorkspaces } from "../api";
-import { NO_FILTERS, activeFilters, assigneesOf, buildTree, isDeliverableKind, stageLabel, stageTone, KINDS, STAGES, type TreeRow, type WorkFilters, type WorkRow } from "../model";
+import { NO_FILTERS, activeFilters, assigneesOf, buildTree, isDeliverableKind, isRetired, stageLabel, stageTone, KINDS, STAGES, type TreeRow, type WorkFilters, type WorkRow } from "../model";
 
 const SELECT = "min-h-11 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
 
@@ -103,7 +103,7 @@ function Node({ row }: { row: TreeRow }): ReactNode {
 					{item.stage ? <Chip tone={stageTone(item.stage)}>{stageLabel(item.stage, item.kind)}</Chip> : null}
 					{row.progress ? <span className="text-xs text-neutral-500">{row.progress}</span> : null}
 					{item.assignee && (isDeliverableKind(item.kind) || row.depth > 0) ? <span className="text-xs text-neutral-500">{item.assignee}</span> : null}
-					{isRetiredRow(item) ? <Chip>{item.graduated !== undefined ? "graduated" : "archived"}</Chip> : null}
+					{isRetired(item) ? <Chip>{item.graduated !== undefined ? "graduated" : "archived"}</Chip> : null}
 				</a>
 			)}
 			{row.children.length > 0 ? <ul>{row.children.map((c) => <Node key={c.item.id} row={c} />)}</ul> : null}
@@ -111,4 +111,3 @@ function Node({ row }: { row: TreeRow }): ReactNode {
 	);
 }
 
-const isRetiredRow = (it: WorkRow): boolean => it.archived === true || it.graduated !== undefined;

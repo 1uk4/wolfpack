@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { LoadView } from "../../../shared/app/load-view";
 import { useAction } from "../../../shared/app/use-action";
@@ -10,6 +10,9 @@ import { graduateHint } from "../model";
 import { Notice } from "./notice";
 
 const POLL_MS = 2000;
+const POLL_MAX_MS = 10_000;
+/** A job that runs longer than this stops being polled; the owner can reload. */
+const POLL_GIVE_UP_MS = 10 * 60_000;
 
 /**
  * Graduation: preview, then confirm (the hub's two-step flow). A preview is a background job: while it runs the panel polls its status.
@@ -22,11 +25,27 @@ export function GraduationPanel({ id, item, onDone }: { id: string; item: { kind
 	const { busy, notice, run } = useAction(() => { reload(); onDone(); });
 	const hint = graduateHint(item);
 	const running = load.status === "ready" && load.data.state === "running";
+	// Self-scheduling: the next check waits for the previous answer, backs off, and gives up after a while. The last data stays on screen meanwhile.
+	const reloadRef = useRef(reload);
+	reloadRef.current = reload;
 	useEffect(() => {
 		if (!running) return;
-		const t = setInterval(reload, POLL_MS);
-		return () => clearInterval(t);
-	}, [running, reload]);
+		let live = true;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const started = Date.now();
+		let delay = POLL_MS;
+		const tick = (): void => {
+			timer = setTimeout(() => {
+				void reloadRef.current().then(() => {
+					if (!live || Date.now() - started > POLL_GIVE_UP_MS) return;
+					delay = Math.min(POLL_MAX_MS, Math.round(delay * 1.5));
+					tick();
+				});
+			}, delay);
+		};
+		tick();
+		return () => { live = false; clearTimeout(timer); };
+	}, [running]);
 	const preview = (label: string): ReactNode => (
 		<Button disabled={!writes || busy || hint !== ""} title={hint || undefined} onClick={() => run("Preview started.", () => api.work.previewGraduation({ path: { id }, body: {} }))}>{label}</Button>
 	);

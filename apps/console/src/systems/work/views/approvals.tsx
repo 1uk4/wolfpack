@@ -19,15 +19,16 @@ export function ApprovalsView(): ReactNode {
 	const api = useWorkApi();
 	const writes = useWritesEnabled();
 	const { busy, notice, run } = useAction(reload);
-	/** A 409 means someone settled it first: say so and show what the hub has now. */
-	const settle = (okText: string, fn: () => Promise<unknown>): void =>
+	/** A 409 reads "Already settled" only when the request is no longer pending; any other conflict shows the hub's own text. */
+	const settle = (rid: string, okText: string, fn: () => Promise<unknown>): void =>
 		run(okText, async () => {
 			try {
 				await fn();
 			} catch (e) {
 				if ((e as { code?: string } | null)?.code === "conflict") {
+					const still = await api.work.listRequests().then((l) => l.requests.some((r) => r.id === rid && r.status === "pending"), () => true);
 					reload();
-					throw new Error("Already settled by someone else.");
+					throw new Error(still && e instanceof Error ? e.message : "Already settled by someone else.");
 				}
 				throw e;
 			}
@@ -39,8 +40,8 @@ export function ApprovalsView(): ReactNode {
 			<LoadView load={load} loadingText="Loading requests…" onRetry={reload}>
 				{(rows) => (rows.length === 0 ? <StateBlock kind="empty" text="Nothing is waiting for approval." /> : (
 					<Requests rows={rows} off={!writes || busy}
-						approve={(r) => settle("Approved.", () => api.work.approveRequest({ path: { rid: r.id } }))}
-						reject={(r) => settle("Rejected.", () => api.work.rejectRequest({ path: { rid: r.id }, body: {} }))} />
+						approve={(r) => settle(r.id, "Approved.", () => api.work.approveRequest({ path: { rid: r.id } }))}
+						reject={(r) => settle(r.id, "Rejected.", () => api.work.rejectRequest({ path: { rid: r.id }, body: {} }))} />
 				))}
 			</LoadView>
 		</>

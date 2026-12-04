@@ -70,7 +70,12 @@ export function useThreadTurnEnd(threadId: string, working: boolean): void {
 		}
 		was.current = working;
 	}, [client, threadId, working]);
-	useEffect(() => () => { if (timer.current !== undefined) clearTimeout(timer.current); }, []);
+	// Unmount or another thread: drop the pending settle read and forget the old thread's working flag.
+	useEffect(() => () => {
+		if (timer.current !== undefined) clearTimeout(timer.current);
+		timer.current = undefined;
+		was.current = false;
+	}, [threadId]);
 }
 
 /** The composer's ports: the draft store, the settings write and the dictation environment. */

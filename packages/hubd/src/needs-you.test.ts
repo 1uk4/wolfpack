@@ -101,9 +101,9 @@ describe("needs-you aggregate", () => {
   it("shows a non-owner only the wolves and workspaces it can read, and counts only those", async () => {
     const { ny } = setup({
       answers: { luna: { cards: [card("t1", "c1", "2026-12-01T10:00:00Z")], threads: [] }, rex: { cards: [card("t2", "c1", "2026-12-01T10:00:00Z")], threads: [] } },
-      requests: [request("r1", "pending", "graduate", "work-wolfpack-AAA", "2026-12-01T09:00:00Z"), request("r2", "pending", "archive", "work-spot-BBB", "2026-12-01T09:30:00Z")],
+      requests: [request("r1", "pending", "graduate", "work-wolfpack-AAA", "2026-12-01T09:00:00Z"), request("r2", "pending", "archive", "work-docs-BBB", "2026-12-01T09:30:00Z")],
     });
-    const out = await ny.read({ all: false, wolf: (n) => n === "luna", domain: (d) => d === "spot" }, {});
+    const out = await ny.read({ all: false, wolf: (n) => n === "luna", domain: (d) => d === "docs" }, {});
     expect(out.items.map((i) => i.key)).toEqual(["approval:r2", "card:luna:t1:c1"]);
     expect(out.counts).toEqual({ total: 2, card: 1, approval: 1, conflict: 0 });
   });

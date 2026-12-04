@@ -24,6 +24,15 @@ export interface LiveTuning {
 	restOrbitRadPerSec: number;
 	restBreathPx: number;
 	restBreathRadPerSec: number;
+	/** Floating wolves: the weight of each link's pull (the Den, a feature wolf, a sub-agent, a recently touched graph node; a feature wolf's own work node), the spring rate (1/s, critically damped) and the least distance (ref px) kept from the den and between wolves. */
+	pullDen: number;
+	pullFeature: number;
+	pullSub: number;
+	pullTarget: number;
+	pullWorkNode: number;
+	floatOmega: number;
+	keepDenPx: number;
+	keepApartPx: number;
 	/** The den disc (ref px). */
 	denRadiusPx: number;
 	/** Chat pull: the share of the way to the target the whole group is drawn (pull x reach), held for holdMul x pace. */
@@ -91,6 +100,14 @@ export const LIVE_TUNING: LiveTuning = {
 	restOrbitRadPerSec: 0.05,
 	restBreathPx: 5,
 	restBreathRadPerSec: 1.2,
+	pullDen: 1,
+	pullFeature: 0.5,
+	pullSub: 0.5,
+	pullTarget: 0.5,
+	pullWorkNode: 4,
+	floatOmega: 1.4,
+	keepDenPx: 60,
+	keepApartPx: 40,
 	denRadiusPx: 20,
 	chatPull: 0.7,
 	chatReach: 0.8,

@@ -19,4 +19,5 @@ export const endOfFeatureText = (featureId: string, base: string, branch: string
   `3. Spawn ONE reviewer subagent on the PR diff and act on what it finds.\n` +
   `4. task_note on ${featureId} the PR URL and the branch ${branch}.\n` +
   `5. Call report_home with the PR URL and a one-line summary.\n` +
+  `6. Then call task_graduate(${featureId}) once; its card asks the owner to graduate when the PR is merged. Do not call it again unless asked. If the owner cancels or says no, the feature stays open and you keep working here.\n` +
   `If any step fails (gh missing, not signed in, push rejected, PR already exists in a way you cannot reuse), call report_home with the error and stop. Never merge the PR and never force-push.`;

@@ -855,7 +855,12 @@ describe("ThreadChat on the thread's own page shows a pending paged ask as a she
 			const dockEl = q('[data-testid="dock-fade"]')!.parentElement!;
 			const dockCls = (dockEl.getAttribute("class") ?? "").split(/\s+/);
 			// the cap leaves a 0.75rem gap under the git row, so the sheet's top border and rounded corners are not clipped by the area's overflow
-			assert.ok(dockCls.includes("max-h-[calc(100%-0.75rem)]") && dockCls.includes("flex-col"), `dock classes: ${dockEl.className}`);
+			assert.ok(dockCls.includes("max-h-[min(calc(100%-0.75rem),calc(var(--dvh)-4.5rem))]") && dockCls.includes("flex-col"), `dock classes: ${dockEl.className}`);
+			// the dock is capped by the visible viewport (--dvh), not only by a percentage of a tall parent; the sheet host takes the shrinkable room, every other sibling (composer card, badges) keeps its size
+			const hostCls = (layer.getAttribute("class") ?? "").split(/\s+/);
+			assert.ok(hostCls.includes("flex-1") && hostCls.includes("basis-auto") && !hostCls.some((c) => c.startsWith("max-h-")), `host classes: ${layer.className}`);
+			const stack = layer.parentElement!;
+			assert.ok(stack.className.includes("[&>*:not([data-testid=ask-sheet-host]):not([data-testid=thread-dock-slot])]:shrink-0") && stack.className.includes("flex-1"), `stack classes: ${stack.className}`);
 			// the fade above the sheet gives way first at the cap instead of eating the sheet's room
 			assert.ok(!(q('[data-testid="dock-fade"]')!.getAttribute("class") ?? "").split(/\s+/).includes("shrink-0"), "fade can collapse");
 			assert.equal(layer.getAttribute("role"), "dialog");

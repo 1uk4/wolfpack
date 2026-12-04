@@ -19,6 +19,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
 	actionForBinding,
 	buildCommandItems,
+	consolidateMessage,
 	createSwrCache,
 	currentWolfOf,
 	eventBinding,
@@ -190,7 +191,9 @@ export function CommandPalette() {
 					const r = await postConsolidate(wolf);
 					show(
 						r.ok
-							? `Consolidated ${r.data.observationsProcessed} observations → ${r.data.topicsCreated} new, ${r.data.topicsMerged} merged topics`
+							? "jobId" in r.data
+								? `Consolidating ${wolf} in the background; the result shows in the Memory panel`
+								: consolidateMessage(r.data)
 							: r.message,
 					);
 				} else if (item.command === "promote") {

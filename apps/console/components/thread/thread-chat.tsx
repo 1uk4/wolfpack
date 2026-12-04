@@ -18,7 +18,8 @@ import { TaskPinToggle, applyAgentTaskPin, lastAgentTaskPin, syncTaskPin } from 
 import { THREAD_COMPACTION_PART, ThreadCompactionDivider, type ThreadCompactionData } from "@/components/thread/thread-compaction-divider";
 import { Separator } from "@/components/ui/separator";
 import { SubagentMessage } from "@/components/thread/subagent-message";
-import { effectiveWolfColor, hasWolfColor, parseSubagentMessage, setPagePendingAsk, wolfColorStyle, wolfAccentForeground } from "@/src/core";
+import { ThreadMessage } from "@/components/thread/thread-message";
+import { effectiveWolfColor, hasWolfColor, parseSubagentMessage, parseThreadMessage, setPagePendingAsk, wolfColorStyle, wolfAccentForeground } from "@/src/core";
 import { TurnTimer, useTurnStart } from "@/components/thread/turn-timer";
 import { useOwnAsk } from "@/components/thread/thread-ask";
 import { submitToThread, swapTarget } from "@/components/chat-bar/chat-bar-io";
@@ -671,6 +672,11 @@ function ThreadChatInner({
 		[messages],
 	);
 
+	const threadOrigins = useMemo(
+		() => messages.map((m) => (m.role === "user" ? parseThreadMessage(m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n")) : undefined)),
+		[messages],
+	);
+
 	// Pasted, dropped or picked images: prechecked, then uploaded to the wolf at once (a chip tracks each, an error
 	// chip carries the reason), sent as refs with the next message.
 	const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -875,6 +881,8 @@ function ThreadChatInner({
 											<ThreadCompactionDivider data={m.parts.find((p) => p.type === THREAD_COMPACTION_PART)!.data as ThreadCompactionData} />
 										) : m.role === "user" && subagentOrigins[mi] ? (
 											<SubagentMessage origin={subagentOrigins[mi]!} children={subagents} wolf={wolf} />
+										) : m.role === "user" && threadOrigins[mi] ? (
+											<ThreadMessage origin={threadOrigins[mi]!} wolf={wolf} />
 										) : m.role === "user" ? (
 											<div
 												data-testid="user-message"
@@ -1001,10 +1009,10 @@ function ThreadChatInner({
 								style={dockHeight !== null ? { height: dockHeight } : undefined}
 							/>
 						</ConversationContent>
-						<div ref={setDockEl} className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[calc(100%-0.75rem)] flex-col" style={barOverPage ? { paddingBottom: "var(--chat-bar-over, 0px)" } : undefined}>
+						<div ref={setDockEl} className="pointer-events-none absolute inset-x-0 bottom-0 flex max-h-[min(calc(100%-0.75rem),calc(var(--dvh)-4.5rem))] flex-col" style={barOverPage ? { paddingBottom: "var(--chat-bar-over, 0px)" } : undefined}>
 							<div className={ask.covers ? "pointer-events-none h-0" : "pointer-events-none h-16"} data-testid="dock-fade" style={{ background: `linear-gradient(to top, ${tintSolid}, transparent)` }} />
-							<div className="flex min-h-0 flex-col pb-4 max-md:pb-0" style={{ backgroundColor: tintSolid }}>
-								<div className={`${DOCK} flex min-h-0 flex-col [&>*:not([data-testid=ask-sheet-host])]:shrink-0`}>
+							<div data-testid="dock-column" className="flex min-h-0 flex-1 flex-col pb-4 max-md:pb-0" style={{ backgroundColor: tintSolid }}>
+								<div className={`${DOCK} flex min-h-0 flex-1 flex-col [&>*:not([data-testid=ask-sheet-host]):not([data-testid=thread-dock-slot])]:shrink-0`}>
 									{closedReason !== undefined ? (
 										<div data-testid="thread-closed" className="pointer-events-auto rounded-2xl border bg-card px-4 py-3 text-sm">
 											<div className="font-medium">{closedByOwner(closedReason) ? closedReason : FEATURE_GRADUATED}</div>
@@ -1024,7 +1032,7 @@ function ThreadChatInner({
 											) : null}
 										</div>
 									) : attachedHere && !viz ? (
-									<div ref={setDockSlot} data-testid="thread-dock-slot" className="pointer-events-auto" />
+									<div ref={setDockSlot} data-testid="thread-dock-slot" className="pointer-events-auto flex min-h-0 shrink flex-col" />
 									) : barOwnsInput ? null : (
 									<>
 									<FrameBadges wolf={wolf} threadId={threadId} vizOn={viz} />

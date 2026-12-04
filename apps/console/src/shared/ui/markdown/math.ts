@@ -1,9 +1,9 @@
+import { mapOutsideFences } from "./fences";
+
 /**
  * Math delimiter transform (pure). Agents write `\(..\)` and `\[..\]`; the markdown pipeline reads dollar math.
  * Code spans, fences, `$$..$$` spans and escaped delimiters are left alone.
  */
-
-const FENCE = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}|~{3,})/;
 
 /** Rewrites one run of non-fence text. */
 function transformRun(src: string): string {
@@ -91,24 +91,5 @@ function singleDollarSpan(src: string, at: number): { body: string; end: number 
 
 export function transformMathDelimiters(markdown: string): string {
 	if (!/[\\$]/.test(markdown)) return markdown;
-	const out: string[] = [];
-	let buf: string[] = [];
-	let fence: { ch: string; len: number } | null = null;
-	const flush = () => {
-		if (buf.length) out.push(transformRun(buf.join("\n")));
-		buf = [];
-	};
-	for (const line of markdown.split("\n")) {
-		const m = FENCE.exec(line);
-		if (fence) {
-			out.push(line);
-			if (m && m[1]![0] === fence.ch && m[1]!.length >= fence.len) fence = null;
-		} else if (m) {
-			flush();
-			out.push(line);
-			fence = { ch: m[1]![0]!, len: m[1]!.length };
-		} else buf.push(line);
-	}
-	flush();
-	return out.join("\n");
+	return mapOutsideFences(markdown, transformRun);
 }

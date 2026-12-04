@@ -1,3 +1,5 @@
+import { fenceTracker } from "./fences";
+
 /**
  * Full work item ids in message markdown. Owner standard: agents always write `work-<domain>-<id>` (id = 7
  * alphanumerics); only full ids are linked, a bare short id stays text.
@@ -63,15 +65,13 @@ function linkifyText(text: string): string {
 	return out + rewrite(text.slice(last));
 }
 
-// A fence line: optional blockquote markers / one list marker / indentation, then 3+ backticks or tildes.
-const FENCE = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}|~{3,})/;
 const LIST_ITEM = /^[ \t]{0,3}(?:[-*+]|\d+[.)])[ \t]/;
 const INDENTED = /^(?: {4}|\t)/;
 
 export function linkifyWorkIds(markdown: string): string {
 	if (!markdown.includes("work-")) return markdown;
 	const out: string[] = [];
-	let fence: { ch: string; len: number } | null = null;
+	const inFence = fenceTracker();
 	let buf: string[] = [];
 	const flush = () => {
 		if (buf.length) out.push(linkifyText(buf.join("\n")));
@@ -81,18 +81,10 @@ export function linkifyWorkIds(markdown: string): string {
 	let inList = false;
 	let indentedCode = false;
 	for (const line of markdown.split("\n")) {
-		const m = FENCE.exec(line);
 		const blank = line.trim() === "";
-		if (fence) {
-			out.push(line);
-			if (m && m[1]![0] === fence.ch && m[1]!.length >= fence.len && /^[ \t>]*(?:[-*+]|\d+[.)])?[ \t]*[`~]+\s*$/.test(line)) fence = null;
-			prevBlank = false;
-			continue;
-		}
-		if (m) {
+		if (inFence(line)) {
 			flush();
 			out.push(line);
-			fence = { ch: m[1]![0]!, len: m[1]!.length };
 			prevBlank = false;
 			indentedCode = false;
 			continue;

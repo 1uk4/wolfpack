@@ -1,3 +1,5 @@
+import { mapOutsideFences } from "./fences";
+
 /**
  * Card text (questions, details, option labels) is authored by an agent as markdown, but tag-like text such as
  * `<button>` or `<Foo bar>` is meant literally. Markdown treats it as raw HTML, which the sanitiser then drops, leaving
@@ -6,7 +8,6 @@
  */
 const TAG_START = /<(?=[A-Za-z/!?])/g;
 const AUTOLINK = /^<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>@]+)>/;
-const FENCE = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}|~{3,})/;
 
 /** Math spans stay verbatim so KaTeX sees a literal `<`: $$..$$, $..$, \\(..\\), \\[..\\]. */
 const MATH = /\$\$[\s\S]+?\$\$|\$(?!\s)[^$\n]+?\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]/g;
@@ -62,28 +63,5 @@ function escapeOutsideSpans(text: string): string {
 
 export function escapeRawHtml(markdown: string): string {
 	if (!markdown.includes("<")) return markdown;
-	let fence: { ch: string; len: number } | null = null;
-	const buf: string[] = [];
-	const out: string[] = [];
-	const flush = () => {
-		if (buf.length) out.push(escapeOutsideSpans(buf.join("\n")));
-		buf.length = 0;
-	};
-	for (const line of markdown.split("\n")) {
-		const m = FENCE.exec(line);
-		if (fence) {
-			out.push(line);
-			if (m && m[1]![0] === fence.ch && m[1]!.length >= fence.len) fence = null;
-			continue;
-		}
-		if (m) {
-			flush();
-			out.push(line);
-			fence = { ch: m[1]![0]!, len: m[1]!.length };
-			continue;
-		}
-		buf.push(line);
-	}
-	flush();
-	return out.join("\n");
+	return mapOutsideFences(markdown, escapeOutsideSpans);
 }

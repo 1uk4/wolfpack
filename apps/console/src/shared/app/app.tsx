@@ -62,7 +62,8 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 			<EventHubProvider hub={runtime.hub}>
 				<SystemsProvider systems={systems} hidden={hidden}>
 					<AppWorkChips systems={systems}>
-						<Shell systems={systems} topBar={auth.paired ? <><NeedsYouBell /><ConsolePresence /></> : undefined} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+						{auth.paired ? <ConsolePresence /> : null}
+						<Shell systems={systems} bell={auth.paired ? (variant) => <NeedsYouBell variant={variant} /> : undefined} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
 					</AppWorkChips>
 				</SystemsProvider>
 			</EventHubProvider>

@@ -36,9 +36,29 @@ function Page({ systems, pair }: { systems: readonly SystemManifest[]; pair?: Re
 	return <EmptyPage title="Wolfpack Console" note="Pick a section." />;
 }
 
-/** The shell: desktop sidebar and phone bottom bar, both built from the manifests. Pages are empty until F17. */
-export function Shell({ systems, banner, pair, topBar }: { systems: readonly SystemManifest[]; /** The connection banner: pinned at the top of the content area. */ banner?: ReactNode; /** The pair page body. */ pair?: ReactNode; /** Shell-level controls at the top right (the needs-you bell). Not shown on the pair page. */ topBar?: ReactNode }): ReactNode {
+/** True from the `md` breakpoint (768px) up. False until known (no matchMedia: server, tests), which is the phone layout. */
+function useDesktop(): boolean {
+	const [desktop, setDesktop] = useState(false);
+	useEffect(() => {
+		if (typeof window.matchMedia !== "function") return;
+		const mq = window.matchMedia("(min-width: 768px)");
+		const on = () => setDesktop(mq.matches);
+		on();
+		mq.addEventListener("change", on);
+		return () => mq.removeEventListener("change", on);
+	}, []);
+	return desktop;
+}
+
+/**
+ * The shell: desktop sidebar and phone bottom bar, both built from the manifests. Pages are empty until F17.
+ * `bell` is the needs-you bell. It is rendered ONCE, in a row that already exists, so it costs no page height: the top of the sidebar on desktop,
+ * a bottom-bar item beside More on a phone. (Two copies, one hidden by CSS, would fetch and notify twice.)
+ */
+export function Shell({ systems, banner, pair, bell }: { systems: readonly SystemManifest[]; /** The connection banner: pinned at the top of the content area. */ banner?: ReactNode; /** The pair page body. */ pair?: ReactNode; /** The needs-you bell, for the sidebar (`side`) or the phone bar (`bar`). Not shown on the pair page. */ bell?: (variant: "bar" | "side") => ReactNode }): ReactNode {
 	const resolved = useRoute(systems);
+	const desktop = useDesktop();
+	const showBell = bell && resolved.kind !== "pair";
 	const path = resolved.kind === "route" ? resolved.route.path : "";
 	useEffect(() => {
 		applyOldLocation();
@@ -77,6 +97,7 @@ export function Shell({ systems, banner, pair, topBar }: { systems: readonly Sys
 				style={{ paddingTop: "max(0.5rem, var(--safe-top))", paddingBottom: "max(0.5rem, var(--safe-bottom))", paddingLeft: "max(0.5rem, var(--safe-left))", paddingRight: "0.5rem" }}
 				className="hidden w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-neutral-500/20 md:sticky md:top-0 md:flex md:h-viewport md:self-start"
 			>
+				{showBell && desktop ? bell("side") : null}
 				{items.map((i) => (
 					<a key={i.href} href={i.href} aria-current={current(i)} className={link}>
 						<i.icon className="size-4" />
@@ -85,7 +106,6 @@ export function Shell({ systems, banner, pair, topBar }: { systems: readonly Sys
 				))}
 			</nav>
 			<main className="relative min-w-0 flex-1 md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
-				{topBar && resolved.kind !== "pair" ? <div className="sticky top-0 z-20 flex justify-end px-2" style={{ paddingTop: "var(--safe-top)" }}>{topBar}</div> : null}
 				{banner}
 				<Page systems={systems} pair={pair} />
 			</main>
@@ -117,6 +137,7 @@ export function Shell({ systems, banner, pair, topBar }: { systems: readonly Sys
 						{i.label}
 					</a>
 				))}
+				{showBell && !desktop ? bell("bar") : null}
 				<button ref={moreButton} type="button" aria-label="More" aria-expanded={more} onClick={() => send("toggle")} className={barLink}>
 					<Menu className="size-5" />
 					More

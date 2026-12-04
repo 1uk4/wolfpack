@@ -131,6 +131,29 @@ describe("live overlay attachment", () => {
 		}
 	});
 
+	it("a presence read that fails is read again when the browser comes back online (work-wolfpack-Oc7PlBj)", async () => {
+		const g = globalThis as unknown as { window?: unknown; Path2D?: unknown };
+		const win = new EventTarget();
+		g.window = win;
+		g.Path2D = class {};
+		let reads = 0;
+		const hub = createEventHub({ open: fakeStream().open });
+		const r = stubRenderer();
+		try {
+			const att = attachLiveOverlay(input(r.host, hub, { presence: async () => { reads++; if (reads === 1) throw Object.assign(new Error("down"), { status: 503 }); return { v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [] } as never; } }));
+			await wait();
+			assert.equal(reads, 1);
+			win.dispatchEvent(new Event("online"));
+			await wait();
+			assert.equal(reads, 2);
+			att.stop();
+		} finally {
+			delete g.window;
+			delete g.Path2D;
+			hub.close();
+		}
+	});
+
 	it("hands the saved home and feature positions to the renderer and leaves other ids out", () => {
 		const hub = createEventHub({ open: fakeStream().open });
 		const r = stubRenderer();

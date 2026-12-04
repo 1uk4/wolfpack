@@ -1,5 +1,5 @@
 import type { PresenceSnapshot } from "@wolfpack/protocol";
-import { classifyFailure } from "./history";
+import { classifyFailure } from "./classify-failure";
 
 const BASE_MS = 1000;
 const CAP_MS = 120_000;
@@ -33,7 +33,7 @@ const browserWake = (fn: () => void) => {
 
 /**
  * Reads the hub's presence snapshot (GET /v1/activity/presence) so wolves already mid-thread show at once. A failed read retries with a doubling
- * delay (capped at 2 minutes) and again when the browser comes online or the tab is focused. 403/404 (no activity on this hub) and 401 (the shell
+ * delay (capped at 2 minutes) and again when the browser comes online or the tab is focused while that retry is pending. 403/404 (no activity on this hub) and 401 (the shell
  * signs out) stop quietly: no retry, no error.
  */
 export function createPresenceSource(opts: PresenceSourceOptions): PresenceSource {
@@ -65,7 +65,7 @@ export function createPresenceSource(opts: PresenceSourceOptions): PresenceSourc
 			if (running) return;
 			running = true;
 			attempt = 0;
-			unwake = (opts.wake ?? browserWake)(() => { if (running) void read(); });
+			unwake = (opts.wake ?? browserWake)(() => { if (running && cancel) void read(); }); // only while a retry is pending: a focus after a good read costs nothing
 			void read();
 		},
 		refresh() { if (running) void read(); },

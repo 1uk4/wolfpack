@@ -1,5 +1,6 @@
 import { parseActivityEvent, type PresenceSnapshot } from "@wolfpack/protocol";
 import { effectiveWolfColor } from "../model/wolf-color";
+import { createPresenceSource } from "../../../shared/activity-feed/presence-source";
 import type { EventHub } from "../../../shared/events";
 import type { PackThread, PackWolf } from "../api/adapter";
 import type { PositionMap } from "../model/graph-persistence";
@@ -46,14 +47,10 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	overlay.configure(liveSettingsOf(input.settings));
 	overlay.setPrivate(input.privateView);
 	overlay.onPersist = (p) => input.persist(p);
-	let stopped = false;
-	const seed = () => {
-		if (!input.presence) return;
-		Promise.resolve().then(input.presence).then(
-			(snapshot) => { if (!stopped) overlay.dispatch({ type: "snapshot", snapshot, now: Date.now() }); },
-			() => {}, // the live frames still arrive; the next resync reads again
-		);
-	};
+	// The shared presence source: a failed read retries with a capped delay and on online/focus (the live frames still arrive meanwhile); a resync reads again.
+	const source = input.presence
+		? createPresenceSource({ load: input.presence, onSnapshot: (snapshot) => overlay.dispatch({ type: "snapshot", snapshot, now: Date.now() }) })
+		: null;
 	const roster = (wolves: readonly PackWolf[], threads: readonly PackThread[]) => {
 		const now = Date.now();
 		// Every wolf gets its stable palette colour (its own wolf.yaml colour is not in the pack graph), so none draws neutral.
@@ -65,14 +62,14 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	renderer.setSavedWolves(homeAndFeature(input.stored));
 	overlay.start();
 	roster(input.wolves, input.threads);
-	seed();
+	source?.start();
 	const unsubscribe = hub.subscribe(
 		"pack.activity",
 		(e) => {
 			const r = parseActivityEvent((e as { event?: unknown }).event);
 			if (r.ok) overlay.dispatch({ type: "event", event: r.event, now: Date.now() });
 		},
-		{ onResync: () => { overlay.dispatch({ type: "resync", now: Date.now() }); seed(); } },
+		{ onResync: () => { overlay.dispatch({ type: "resync", now: Date.now() }); source?.refresh(); } },
 	);
 	return {
 		configure(settings, privateView) {
@@ -81,7 +78,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		},
 		roster,
 		stop() {
-			stopped = true;
+			source?.stop();
 			unsubscribe();
 			renderer.setOverlay(null);
 			overlay.stop();

@@ -1,6 +1,9 @@
 import type { ActivityHistoryQuery } from "@wolfpack/protocol";
 import type { BrowserClient } from "@wolfpack/client/browser";
 import type { HistoryRow } from "../model/history-state";
+import { classifyFailure } from "../../../shared/activity-feed/classify-failure";
+
+export { classifyFailure };
 
 export type HistoryLoad =
 	| { kind: "page"; rows: readonly HistoryRow[]; nextCursor?: string }
@@ -9,15 +12,6 @@ export type HistoryLoad =
 	/** A 401: the browser client already dropped the token and the shell shows the sign-in path; the page shows nothing of its own. */
 	| { kind: "signed-out" };
 
-const statusOf = (e: unknown): number | undefined => (e && typeof e === "object" && typeof (e as { status?: unknown }).status === "number" ? (e as { status: number }).status : undefined);
-
-/** How a failed read is shown: 401 signed out, 403/404 an empty state, anything else an error with retry. */
-export function classifyFailure(e: unknown): "signed-out" | "empty" | "error" {
-	const s = statusOf(e);
-	if (s === 401) return "signed-out";
-	if (s === 403 || s === 404) return "empty";
-	return "error";
-}
 
 /** One page of GET /v1/activity/history through the SDK (`query` is the hub query from historyQueryFromParams, plus `cursor`). */
 export async function loadHistory(client: Pick<BrowserClient, "api">, query: Record<string, string>): Promise<HistoryLoad> {

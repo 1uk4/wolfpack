@@ -5,7 +5,7 @@ import type { BrowserClient } from "@wolfpack/client/browser";
 import { useTopic } from "../../../shared/events";
 import { formatFeed, type FeedLine } from "../../../shared/activity-feed/feed";
 import { initialFeed, reduceFeed } from "../model/feed-state";
-import { createPresenceSource, type PresenceSource } from "./presence";
+import { createPresenceSource, type PresenceSource } from "../../../shared/activity-feed/presence-source";
 
 /**
  * The live Activity feed (AC-01): `pack.activity` frames through the shared hub (the hub counts its subscribers, so this and the graph overlay

@@ -5,10 +5,9 @@
  * link here with `?target=<node id>`); "Load more" follows the hub's cursor. Reads through the SDK (`api.activity.history`).
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { useRuntime } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
-import { loadHistory } from "../api";
+import { useHistoryLoader } from "../hooks";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
 import { initialHistory, reduceHistory } from "../model/history-state";
 import { ActivityHistoryView, type HistoryFilters } from "./ActivityHistoryView";
@@ -19,7 +18,7 @@ const graphFocus = (nodeId: string): string => hashRoute("/graph", { focus: node
 const messageOf = (e: unknown, fallback: string): string => (e instanceof Error && e.message ? e.message : fallback);
 
 export function ActivityPage() {
-	const { client } = useRuntime();
+	const loadHistory = useHistoryLoader();
 	const query = useHashQuery();
 	const key = query.toString();
 	const filters = useMemo<HistoryFilters>(() => {
@@ -41,7 +40,7 @@ export function ActivityPage() {
 		let live = true;
 		request.current += 1;
 		dispatch({ type: "load" });
-		loadHistory(client, historyQueryFromParams(new URLSearchParams(filters)))
+		loadHistory(historyQueryFromParams(new URLSearchParams(filters)))
 			.then((r) => {
 				if (!live) return;
 				if (r.kind === "page") dispatch({ type: "loaded", rows: r.rows, nextCursor: r.nextCursor });
@@ -51,14 +50,14 @@ export function ActivityPage() {
 		return () => {
 			live = false;
 		};
-	}, [client, filters, attempt]);
+	}, [loadHistory, filters, attempt]);
 
 	const onMore = useCallback(
 		(cursor: string) => {
 			const mine = request.current;
 			const stale = () => mine !== request.current;
 			dispatch({ type: "more" });
-			loadHistory(client, { ...historyQueryFromParams(new URLSearchParams(filters)), cursor })
+			loadHistory({ ...historyQueryFromParams(new URLSearchParams(filters)), cursor })
 				.then((r) => {
 					if (stale()) return;
 					if (r.kind === "page") dispatch({ type: "appended", rows: r.rows, nextCursor: r.nextCursor });
@@ -66,7 +65,7 @@ export function ActivityPage() {
 				})
 				.catch((e: unknown) => { if (!stale()) dispatch({ type: "more-failed", message: messageOf(e, "Could not load more.") }); });
 		},
-		[client, filters],
+		[loadHistory, filters],
 	);
 
 	return (

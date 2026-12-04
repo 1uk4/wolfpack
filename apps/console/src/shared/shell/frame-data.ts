@@ -6,14 +6,16 @@ import type { AnyThreadSummary } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRuntime } from "../app/app";
 import { PREF_KEYS } from "../prefs/keys";
-import { useLoad, type Load } from "../app/use-load";
-import type { Api, UpdatesView } from "../sdk";
+import { loadOf, useServiceQuery, type Load } from "../query/hooks";
+import { queries as frameQueries, type FrameWolf } from "../query/frame-service";
+import { NEEDS_YOU_TOPIC } from "../query/needs-you-service";
+import { useNeedsYou, type NeedsYouList } from "../query/needs-you-hooks";
+import type { UpdatesView } from "../sdk";
 import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "../../systems/thread/api";
 import { createBrowserEnv } from "../../systems/thread/model/dictation";
 import { createWarmMinter } from "../../systems/thread/model/warm-minter";
 import type { ComposerDeps } from "../../systems/thread/views/ThreadPage";
 import { createPrefCell, type PrefCell } from "../../systems/graph/api/prefs";
-import { useUpdates } from "../../systems/updates/api";
 import { hasWolfPrefs, NO_WOLF_PREFS, OLD_PINS_KEY, oldPinsOf, wolfPrefsOf, type WolfPrefs } from "./wolf-prefs";
 
 const oldPins = () => {
@@ -23,38 +25,27 @@ const forgetOldPins = () => {
 	try { window.localStorage.removeItem(OLD_PINS_KEY); } catch { /* private mode */ }
 };
 
-/** The topic the hub maps to needs-you.changed (shared/events/hub.ts). */
-export const NEEDS_YOU_TOPIC = "needs-you";
-
-export interface FrameWolf {
-	name: string;
-	online: boolean;
-	/** The wolf's chosen palette colour (wolf.yaml `color`), when it has one. */
-	color?: string;
-}
+export { NEEDS_YOU_TOPIC };
+export type { FrameWolf };
 
 type Reload = () => Promise<void>;
 
 /** Every thread, newest data on a thread event. */
 export function useFrameThreads(): { load: Load<AnyThreadSummary[]>; reload: Reload } {
-	const rt = useRuntime();
-	return useLoad("frame.threads", () => createSdkThreadApi(rt.client.api).listThreads(), { topic: "thread.events" });
+	const q = useServiceQuery(frameQueries.threads(useRuntime().client.api));
+	return { load: loadOf(q), reload: q.refresh };
 }
 
 /** The wolves and whether each is online, for the dots beside the thread groups. */
 export function useFramePresence(): { load: Load<FrameWolf[]>; reload: Reload } {
-	const rt = useRuntime();
-	return useLoad(
-		"frame.presence",
-		async () => (await rt.client.api.wolves.list()).items.map((w) => ({ name: w.name, online: w.state === "online", ...(typeof (w as { color?: unknown }).color === "string" ? { color: (w as { color: string }).color } : {}) })),
-		{ topic: "pack.machines" },
-	);
+	const q = useServiceQuery(frameQueries.presence(useRuntime().client.api));
+	return { load: loadOf(q), reload: q.refresh };
 }
 
 /** What waits for the owner (cards, approvals, conflicts). */
-export function useFrameNeedsYou(): { load: Load<Awaited<ReturnType<Api["needsYou"]["list"]>>>; reload: Reload } {
-	const rt = useRuntime();
-	return useLoad("needs-you", () => rt.client.api.needsYou.list({}), { topic: NEEDS_YOU_TOPIC });
+export function useFrameNeedsYou(): { load: Load<NeedsYouList>; reload: Reload } {
+	const q = useNeedsYou();
+	return { load: loadOf(q), reload: q.refresh };
 }
 
 /** The thread api the hub pref `console.thread-source` selects (the same switch the thread page makes). Null until the pref is read: the floating bar waits on it. */
@@ -147,13 +138,13 @@ export function useFrameThreadGit(_threadId: string): { label: string } | null {
 
 /** What is behind a newer release, for the sidebar's update notice. */
 export function useFrameUpdates(): { load: Load<UpdatesView> } {
-	return { load: useUpdates().load };
+	return { load: loadOf(useUpdates()) };
 }
 
 // ---- F17e-4c: update cards, release notes, what's new (all through the updates system's existing api) ----
 import { ranCommand } from "../app/command-result";
 import { useWritesEnabled } from "../app/app";
-import { useNotes, type NotesView } from "../../systems/updates/api";
+import { useNotes, useUpdates, type NotesView } from "../../systems/updates/hooks";
 
 /** "Update now" for one component on one machine: the same machine command the Updates page sends. Rejects with plain words. */
 export function useFrameUpdateNow(): { canWrite: boolean; start: (machine: string, component: string) => Promise<void> } {
@@ -167,5 +158,5 @@ export function useFrameUpdateNow(): { canWrite: boolean; start: (machine: strin
 
 /** The release notes of one release; idle until `want` is set. */
 export function useFrameReleaseNotes(want: { component: string; version: string } | null): { load: Load<NotesView> } {
-	return { load: useNotes(want).load };
+	return { load: loadOf(useNotes(want)) };
 }

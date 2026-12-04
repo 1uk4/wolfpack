@@ -266,8 +266,8 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const s = stub(200, snap);
     expect(await make(s).activity.presence()).toEqual(snap);
     expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/activity/presence" });
-    const h = stub(200, { rows: [], nextCursor: "c2" });
-    expect(await make(h).activity.history({ query: { verb: "shipped", workspace: "wolfpack", since: 5, cursor: "c1", limit: 20 } })).toEqual({ rows: [], nextCursor: "c2" });
+    const h = stub(200, { items: [], next: "c2" });
+    expect(await make(h).activity.history({ query: { verb: "shipped", workspace: "wolfpack", since: 5, cursor: "c1", limit: 20 } })).toEqual({ items: [], next: "c2" });
     const url = new URL(h.sent[0]!.url);
     expect(url.pathname).toBe("/v1/activity/history");
     expect(Object.fromEntries(url.searchParams)).toEqual({ verb: "shipped", workspace: "wolfpack", since: "5", cursor: "c1", limit: "20" });

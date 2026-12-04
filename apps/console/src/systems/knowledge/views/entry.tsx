@@ -3,10 +3,11 @@
 // the view is rebuilt on shared/ui/page. Read-only: Knowledge has no write at all.
 import { ArrowLeft, ChevronRight, Network } from "lucide-react";
 import { useEffect, useMemo, type ReactNode } from "react";
-import { LoadView } from "../../../shared/app/load-view";
+import { loadOf } from "../../../shared/query/hooks";
+import { QueryView } from "../../../shared/query/query-view";
 import { goTo } from "../../../shared/shell/route-seam";
 import { StateBlock } from "../../../shared/ui/page";
-import { useKbEntry, useReadingLocalCopy, type EntryResult } from "../api";
+import { useKbEntry, useReadingLocalCopy, type EntryResult } from "../hooks";
 import { entryBreadcrumb, entryFacts, entryHref, entryRelated, groupBacklinks, rewriteWikilinks, shouldGoBackOnEscape, type KbEntryDetail } from "../model";
 import { LocalCopyBanner } from "./banner";
 import { KbMarkdown } from "./markdown";
@@ -24,7 +25,7 @@ function goBack(): void {
 }
 
 export function EntryView({ id }: { id: string }): ReactNode {
-	const { load, reload } = useKbEntry(id);
+	const q = useKbEntry(id);
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent): void => {
 			if (shouldGoBackOnEscape(e, document, false)) {
@@ -43,9 +44,9 @@ export function EntryView({ id }: { id: string }): ReactNode {
 				<a href={graphHref(id)} className="inline-flex min-h-11 items-center gap-1 text-sm underline underline-offset-2"><Network aria-hidden="true" className="size-4" />Open in graph</a>
 			</div>
 			{local ? <LocalCopyBanner /> : null}
-			<LoadView load={load} loadingText="Loading entry…" onRetry={reload}>
+			<QueryView load={loadOf(q)} loadingText="Loading entry…" onRetry={q.refresh}>
 				{(r) => <Result id={id} r={r} local={local} />}
-			</LoadView>
+			</QueryView>
 		</section>
 	);
 }

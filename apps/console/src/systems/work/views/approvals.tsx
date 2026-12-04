@@ -1,7 +1,7 @@
 "use client";
 import { type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
-import { LoadView } from "../../../shared/app/load-view";
+import { QueryView } from "../../../shared/query/query-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { useWorkFacts } from "../../../shared/app/work-facts";
 import { Button, ConfirmButton, List, Row, StateBlock } from "../../../shared/ui/page";
@@ -22,13 +22,13 @@ export function ApprovalsView(): ReactNode {
 		<>
 			{/* Outside the list: the note stays when the settled request was the last one. */}
 			<Notice notice={notice} />
-			<LoadView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
+			<QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
 				{(rows) => (rows.length === 0 ? <StateBlock kind="empty" text="Nothing is waiting for approval." /> : (
 					<Requests rows={rows} off={!writes || busy}
 						approve={(r) => void run({ rid: r.id, decision: "approve" }, "Approved.")}
 						reject={(r) => void run({ rid: r.id, decision: "reject" }, "Rejected.")} />
 				))}
-			</LoadView>
+			</QueryView>
 		</>
 	);
 }

@@ -1,5 +1,5 @@
 // A machine command answers with a result, never an error, when the machine did not run it (the hub sends 409 not-sent and 504 timeout as bodies).
-// `ranCommand` turns a not-ok result into a thrown Error with plain words, so a view's `useAction` shows it as a failure.
+// `ranCommand` turns a not-ok result into a thrown Error with plain words, so a mutation hook (`useNoticed`) shows it as a failure.
 export interface CommandResult { id: string; ok: boolean; code?: string; message?: string }
 
 const WORDS: Record<string, string> = {

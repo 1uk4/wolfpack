@@ -42,6 +42,8 @@ const DATA = {
   "thread.closed": z.object({ threadId: Id }).strict(), // 08 flush; new in F13
   "thread.card-raised": z.object({ threadId: Id, cardId: Id }).strict(),
   "thread.card-answered": z.object({ threadId: Id, cardId: Id }).strict(),
+  // A child (subagent) of `threadId` was spawned or finished (resumed children spawn again). Refetch GET /v1/threads/:id/children. Mid-run step and token changes do not fire it.
+  "thread.child-updated": z.object({ threadId: Id, childId: Id, change: z.enum(["spawned", "finished"]) }).strict(),
   // presence
   // Pack-wide (no workspace). `focus` is what the subject is looking at, null when nothing or not applicable.
   "presence.changed": z

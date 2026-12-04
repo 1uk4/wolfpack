@@ -101,9 +101,9 @@ export async function activityCmd(d: GraphActivityDeps, opts: ActivityOptions): 
   let cursor: string | undefined;
   while (rows.length < limit) {
     const page: ActivityHistoryPage = await d.client.getActivityHistory({ ...filter, limit: limit - rows.length, ...(cursor ? { cursor } : {}) });
-    rows.push(...page.rows.slice(0, limit - rows.length));
-    cursor = page.nextCursor;
-    if (!cursor || page.rows.length === 0) break;
+    rows.push(...page.items.slice(0, limit - rows.length));
+    cursor = page.next ?? undefined;
+    if (!cursor || page.items.length === 0) break;
   }
   const seen = new Set(rows.map((r) => r.id));
   const print = (rs: ActivityHistoryRowWire[]) => d.write(opts.json ? rs.map((r) => `${JSON.stringify(r)}\n`).join("") : rs.map((r) => `${renderRow(r)}\n`).join(""));
@@ -114,7 +114,7 @@ export async function activityCmd(d: GraphActivityDeps, opts: ActivityOptions): 
   for await (const e of d.client.watchHubEvents({ signal: opts.signal }) as AsyncIterable<HubEvent>) {
     if (!ACTIVITY_TRIGGERS.has(e.type)) continue;
     const page = await d.client.getActivityHistory({ ...filter, since: Math.max(Number(filter.since ?? 0), now - 60_000), limit: FOLLOW_LIMIT });
-    const fresh = page.rows.filter((r) => !seen.has(r.id)).reverse();
+    const fresh = page.items.filter((r) => !seen.has(r.id)).reverse();
     for (const r of fresh) seen.add(r.id);
     print(fresh);
   }

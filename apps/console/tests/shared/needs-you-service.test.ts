@@ -1,0 +1,22 @@
+/** The needs-you service: what the bell's hooks read and write. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { events, keys, mutations, queries } from "../../src/shared/query/needs-you-service.ts";
+
+describe("needs-you service", () => {
+	it("an approve sends no body, a reject sends the trimmed reason (or none), and either rereads the list", async () => {
+		const calls: unknown[] = [];
+		const api = { work: { approveRequest: async (a: unknown) => { calls.push(["approve", a]); return {}; }, rejectRequest: async (a: unknown) => { calls.push(["reject", a]); return {}; } } };
+		const m = mutations.decide(api as never);
+		await m.mutationFn({ rid: "r1", decision: "approve" });
+		await m.mutationFn({ rid: "r2", decision: "reject", reason: "  too big " });
+		await m.mutationFn({ rid: "r3", decision: "reject", reason: "   " });
+		assert.deepEqual(calls, [["approve", { path: { rid: "r1" } }], ["reject", { path: { rid: "r2" }, body: { reason: "too big" } }], ["reject", { path: { rid: "r3" }, body: {} }]]);
+		assert.deepEqual(m.invalidate!({ rid: "r1", decision: "approve" }, {}), [keys.list()]);
+	});
+
+	it("the needs-you topic rereads the list, and the list keeps a device copy for the bell's stored view", () => {
+		assert.deepEqual(events.topics["needs-you"]!.keys!({} as never), [keys.list()]);
+		assert.equal(queries.list({} as never).meta?.persist, true);
+	});
+});

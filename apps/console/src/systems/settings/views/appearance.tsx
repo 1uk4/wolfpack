@@ -2,10 +2,10 @@
 // Settings > Appearance: the `appearance` object of the hub pref `console.settings`. Each commit reads the stored object, changes the fields,
 // and writes it back; the page shows the value the save produced. The applier (shell-mounted) applies it to the page.
 import { useEffect, useState, type ReactNode } from "react";
-import { useRuntime, useWritesEnabled } from "../../../shared/app/app";
-import { useLoad } from "../../../shared/app/use-load";
+import { useWritesEnabled } from "../../../shared/app/app";
+import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { StateBlock } from "../../../shared/ui/page";
-import { readConsoleSettings, saveAppearance } from "../api";
+import { useConsoleSettings, useSaveAppearance } from "../hooks";
 import { parseHex, parseSize, parseWeight, DEFAULT_SIZE, DEFAULT_WEIGHT, type Parsed } from "../model/appearance";
 import { MODES, readAppearance, type Appearance, type ConsoleSettings } from "../model/console-settings";
 import { fontFooter, listFonts, type FontList } from "../model/fonts";
@@ -17,9 +17,9 @@ const MODE_OPTIONS = MODES.map((m) => ({ value: m, label: m === "system" ? "Syst
 const DEFAULT_FONT: MenuItem = { key: "__default", label: "Default", tag: "default" };
 
 export function AppearanceSection(): ReactNode {
-	const rt = useRuntime();
 	const writes = useWritesEnabled();
-	const { load } = useLoad("settings.console", () => readConsoleSettings(rt.client.prefs), { snapshot: false });
+	const load = loadOf(useConsoleSettings());
+	const saveAppearance = useSaveAppearance();
 	const [stored, setStored] = useState<ConsoleSettings | null>(null);
 	const [fonts, setFonts] = useState<FontList | null>(null);
 	const saves = useRowSaves();
@@ -30,7 +30,7 @@ export function AppearanceSection(): ReactNode {
 
 	const save = (row: string, patch: Record<string, unknown>) =>
 		saves.run(row, async () => {
-			setStored(await saveAppearance(rt.client.prefs, patch));
+			setStored(await unwrap(saveAppearance.run({ patch })));
 			if ("mode" in patch) applyThemePreference((patch.mode as ThemePreference) ?? "system");
 		});
 	/** Validates a field, then saves it. A refusal shows under the row and writes nothing. */

@@ -1,17 +1,16 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
-import { ranCommand } from "../../../shared/app/command-result";
-import { LoadView } from "../../../shared/app/load-view";
-import { useAction } from "../../../shared/app/use-action";
+import { loadOf, useNoticed } from "../../../shared/query/hooks";
+import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, List, PageHeader, Row, StateBlock } from "../../../shared/ui/page";
-import { useNotes, useUpdates, useUpdatesApi } from "../api";
+import { useMachineCommand, useNotes, useUpdates } from "../hooks";
 import { canUpdateNow, rowTitle, type UpdateRow } from "../model";
 
 function Notes({ row }: { row: UpdateRow }): ReactNode {
-	const { load, reload } = useNotes({ component: row.name, version: row.available ?? "" });
+	const q = useNotes({ component: row.name, version: row.available ?? "" });
 	return (
-		<LoadView load={load} loadingText="Loading release notes…" onRetry={reload}>
+		<QueryView load={loadOf(q)} loadingText="Loading release notes…" onRetry={q.refresh}>
 			{(n) =>
 				n.status === "ok" ? (
 					<div className="px-4 pb-3">
@@ -24,14 +23,13 @@ function Notes({ row }: { row: UpdateRow }): ReactNode {
 					</p>
 				)
 			}
-		</LoadView>
+		</QueryView>
 	);
 }
 
-function UpdateRows({ rows, reload }: { rows: UpdateRow[]; reload: () => void }): ReactNode {
-	const api = useUpdatesApi();
+function UpdateRows({ rows }: { rows: UpdateRow[] }): ReactNode {
 	const writes = useWritesEnabled();
-	const { busy, notice, run } = useAction(reload);
+	const { busy, notice, run } = useNoticed(useMachineCommand());
 	const [open, setOpen] = useState<string | null>(null);
 	return (
 		<>
@@ -48,11 +46,11 @@ function UpdateRows({ rows, reload }: { rows: UpdateRow[]; reload: () => void })
 							<Row title={rowTitle(r)} detail={detail} status={status}>
 								{r.available ? <Button onClick={() => setOpen(open === key ? null : key)}>{open === key ? "Hide release notes" : "Release notes"}</Button> : null}
 								{r.available && r.machine !== null ? (
-									<Button disabled={!writes || busy || !canUpdateNow(r)} title={canUpdateNow(r) ? undefined : "This machine cannot start an update from here."} onClick={() => run(`Update started on ${r.machine}.`, () => ranCommand(api.machines.command({ path: { id: r.machine as string }, body: { kind: "update.run", args: { component: r.name } } })))}>Update now</Button>
+									<Button disabled={!writes || busy || !canUpdateNow(r)} title={canUpdateNow(r) ? undefined : "This machine cannot start an update from here."} onClick={() => run({ machine: r.machine as string, body: { kind: "update.run", args: { component: r.name } } }, `Update started on ${r.machine}.`)}>Update now</Button>
 								) : null}
 								{r.available && r.machine === null ? <span className="text-xs text-neutral-500">The hub is updated on its own host.</span> : null}
 								{r.machine !== null && r.online && r.commands.includes("workerd.restart") ? (
-									<ConfirmButton label="Restart workerd" disabled={!writes || busy} onConfirm={() => run(`Restart sent to ${r.machine}.`, () => ranCommand(api.machines.command({ path: { id: r.machine as string }, body: { kind: "workerd.restart" } })))} />
+									<ConfirmButton label="Restart workerd" disabled={!writes || busy} onConfirm={() => run({ machine: r.machine as string, body: { kind: "workerd.restart" } }, `Restart sent to ${r.machine}.`)} />
 								) : null}
 							</Row>
 							{open === key && r.available ? <Notes row={r} /> : null}
@@ -66,18 +64,18 @@ function UpdateRows({ rows, reload }: { rows: UpdateRow[]; reload: () => void })
 
 /** The Updates page, a sub-page of Pack: what each part of the pack runs, what is newer, its release notes, and Update now / Restart per machine. */
 export function UpdatesPage(): ReactNode {
-	const { load, reload } = useUpdates();
+	const q = useUpdates();
 	return (
 		<section className="flex flex-col pb-6">
 			<PageHeader title="Updates" note={<a href="#/pack" className="underline">Back to Pack</a>} />
-			<LoadView load={load} loadingText="Checking for updates…" onRetry={reload}>
+			<QueryView load={loadOf(q)} loadingText="Checking for updates…" onRetry={q.refresh}>
 				{(d) => (
 					<>
 						{d.manifestError ? <p role="status" className="px-4 pt-2 text-sm text-neutral-500">Could not check for newer releases ({d.manifestError}). Showing what is installed.</p> : null}
-						{d.components.length === 0 ? <StateBlock kind="empty" text="Nothing to update." /> : <UpdateRows rows={d.components} reload={reload} />}
+						{d.components.length === 0 ? <StateBlock kind="empty" text="Nothing to update." /> : <UpdateRows rows={d.components} />}
 					</>
 				)}
-			</LoadView>
+			</QueryView>
 		</section>
 	);
 }

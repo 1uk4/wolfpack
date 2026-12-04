@@ -100,3 +100,7 @@ On the SDK today:
 - The console still uses the legacy `HttpConsoleClient`: `apps/console/src/server/thread/console-client.ts` (relay), `apps/console/src/server/pack/direct-path.ts` (desktop direct path) and `apps/console/src/server/pack/pack-health.ts`.
 
 Callers still on `/v1/workapi` or direct HTTP until F18, each with its reason and owner, are in the ADR's section "Callers left on /v1/workapi or direct HTTP until F18 (F2-9)".
+
+**A3 additions.** `client.memory.tree({path:{name}})` and `client.memory.nodeObservations({path:{name,workId}, query:{limit}})` read the memory tree. The event stream carries `thread.child-updated`, so a thread view refetches `threads.children` on it instead of polling every 5 s.
+
+**Activity history page.** `client.activity.history()` returns `{ items, next }`; `getActivityHistory` on the legacy client returns the same shape. The CLI `wolfpack activity` pages on `next`.

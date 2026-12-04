@@ -10,7 +10,7 @@ import { PREF_KEYS } from "../prefs/keys";
 import { DEFAULT_PROBE_INTERVAL_MS, DEFAULT_RETRY_PROBE_MS, modeSettings, type RuntimeConfig } from "./config";
 import { createConnectionStore, startProbeLoop, type ConnectionStore } from "./connection";
 import { idbBackend } from "./idb-backend";
-import { createDrafts, createSnapshotStore, snapshotPrefsCache, type SnapshotStore } from "./snapshots";
+import { createDrafts, createSnapshotStore, snapshotPrefsCache } from "./device-store";
 
 export interface AuthState { paired: boolean; /** True when a 401 dropped the token (shows "pair again"). */ repair: boolean; /** True when workerd refused the signed token in direct mode: the hub token is still valid, only offline use needs a new pairing. */ offlineRepair?: boolean }
 
@@ -19,7 +19,6 @@ export interface Runtime {
 	mode: DetectedMode;
 	hub: EventHub;
 	connection: ConnectionStore;
-	snapshots: SnapshotStore;
 	drafts: ReturnType<typeof createDrafts>;
 	auth: { get(): AuthState; subscribe(fn: () => void): () => void; paired(): void };
 	/** Re-reads the hidden-systems pref (also the connection probe) and restarts the event topics. */
@@ -93,7 +92,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 	});
 
 	return {
-		client, mode, hub, connection, snapshots,
+		client, mode, hub, connection,
 		drafts: createDrafts(snapshots),
 		auth: { get: () => auth, subscribe: (fn) => { authSubs.add(fn); return () => { authSubs.delete(fn); }; }, paired: () => { renewPairingId(); setAuth({ paired: true, repair: false }); hub.resume(); } },
 		refresh,

@@ -3,11 +3,10 @@ import { Copy, KeyRound, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { seal, supportsX25519 } from "@wolfpack/protocol/seal";
 import { useWritesEnabled } from "../../../shared/app/app";
-import { ranCommand } from "../../../shared/app/command-result";
-import { LoadView } from "../../../shared/app/load-view";
-import { useAction } from "../../../shared/app/use-action";
+import { loadOf, useNoticed } from "../../../shared/query/hooks";
+import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../../../shared/ui/page";
-import { type MachineKeyList, useDevices, useHealth, useMachineKeys, useMachines, usePackApi, useWolves } from "../api";
+import { type MachineKeyList, useAcknowledgeKey, useDevices, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
 import { healthTone, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
 
 export function Notice({ notice }: { notice: { ok: boolean; text: string } | null }): ReactNode {
@@ -20,18 +19,17 @@ export function Notice({ notice }: { notice: { ok: boolean; text: string } | nul
 }
 
 export function MachinesSection(): ReactNode {
-	const { load, reload } = useMachines();
+	const q = useMachines();
 	return (
-		<LoadView load={load} loadingText="Loading machines…" onRetry={reload}>
-			{(d) => <MachineList machines={d.machines} reload={reload} />}
-		</LoadView>
+		<QueryView load={loadOf(q)} loadingText="Loading machines…" onRetry={q.refresh}>
+			{(d) => <MachineList machines={d.machines} />}
+		</QueryView>
 	);
 }
 
-function MachineList({ machines, reload }: { machines: MachineRow[]; reload: () => void }): ReactNode {
-	const api = usePackApi();
+function MachineList({ machines }: { machines: MachineRow[] }): ReactNode {
 	const writes = useWritesEnabled();
-	const { busy, notice, run } = useAction(reload);
+	const { busy, notice, run } = useNoticed(useRestartMachine());
 	if (machines.length === 0) return <StateBlock kind="empty" text="No machines in this pack yet." />;
 	return (
 		<>
@@ -39,7 +37,7 @@ function MachineList({ machines, reload }: { machines: MachineRow[]; reload: () 
 			<List label="Machines">
 				{machines.map((m) => (
 					<Row key={m.id} title={m.id} status={<Chip tone={linkTone(m.link)}>{m.link}</Chip>} detail={[m.channel, m.roles.join(", "), m.workerd ? `v${m.workerd}` : ""].filter(Boolean).join(" · ")}>
-						<ConfirmButton label="Restart workerd" disabled={!writes || busy || m.link !== "online"} onConfirm={() => run(`Restart sent to ${m.id}.`, () => ranCommand(api.machines.command({ path: { id: m.id }, body: { kind: "workerd.restart" } })))} />
+						<ConfirmButton label="Restart workerd" disabled={!writes || busy || m.link !== "online"} onConfirm={() => run({ machine: m.id }, `Restart sent to ${m.id}.`)} />
 					</Row>
 				))}
 			</List>
@@ -48,18 +46,20 @@ function MachineList({ machines, reload }: { machines: MachineRow[]; reload: () 
 }
 
 export function WolvesSection(): ReactNode {
-	const { load, reload } = useWolves();
+	const q = useWolves();
 	return (
-		<LoadView load={load} loadingText="Loading wolves…" onRetry={reload}>
-			{(d) => <WolfList wolves={d.wolves} etag={d.etag} reload={reload} />}
-		</LoadView>
+		<QueryView load={loadOf(q)} loadingText="Loading wolves…" onRetry={q.refresh}>
+			{(d) => <WolfList wolves={d.wolves} etag={d.etag} />}
+		</QueryView>
 	);
 }
 
-function WolfList({ wolves, etag, reload }: { wolves: WolfRowView[]; etag: string; reload: () => void }): ReactNode {
-	const api = usePackApi();
+function WolfList({ wolves, etag }: { wolves: WolfRowView[]; etag: string }): ReactNode {
 	const writes = useWritesEnabled();
-	const { busy, notice, run } = useAction(reload);
+	const restart = useNoticed(useRestartWolf());
+	const retire = useNoticed(useRetireWolf());
+	const busy = restart.busy || retire.busy;
+	const notice = retire.notice ?? restart.notice;
 	const [showRetired, setShowRetired] = useState(false);
 	const [machine, setMachine] = useState("");
 	const machines = [...new Set(wolves.map((w) => w.machine))].sort();
@@ -88,10 +88,10 @@ function WolfList({ wolves, etag, reload }: { wolves: WolfRowView[]; etag: strin
 						<Row key={w.name} title={w.name} detail={`on ${w.machine}`} status={<Chip tone={w.retired ? "idle" : w.state === "online" ? "ok" : "bad"}>{w.retired ? "retired" : w.state}</Chip>}>
 							{!w.retired && (
 								<>
-									<Button disabled={!writes || busy || w.state !== "online"} onClick={() => run(`Restart sent to ${w.name}.`, () => api.wolves.restart({ path: { name: w.name } }))}>
+									<Button disabled={!writes || busy || w.state !== "online"} onClick={() => restart.run({ name: w.name }, `Restart sent to ${w.name}.`)}>
 										<RefreshCw aria-hidden="true" className="size-4" /> Restart
 									</Button>
-									<ConfirmButton label="Retire" disabled={!writes || busy} onConfirm={() => run(`${w.name} retired.`, () => api.wolves.retire({ path: { name: w.name } }, { ifMatch: etag }))} />
+									<ConfirmButton label="Retire" disabled={!writes || busy} onConfirm={() => retire.run({ name: w.name, etag }, `${w.name} retired.`)} />
 								</>
 							)}
 						</Row>
@@ -103,16 +103,15 @@ function WolfList({ wolves, etag, reload }: { wolves: WolfRowView[]; etag: strin
 }
 
 export function DevicesSection(): ReactNode {
-	const api = usePackApi();
 	const writes = useWritesEnabled();
-	const { load, reload } = useDevices();
-	const { busy, notice, run } = useAction(reload);
+	const q = useDevices();
+	const mintNote = useNoticed(useMintPairingCode());
+	const revoke = useNoticed(useRevokeDevice());
+	const busy = mintNote.busy || revoke.busy;
+	const notice = revoke.notice ?? mintNote.notice;
 	const [minted, setMinted] = useState<{ link: string; expiresAt: string } | null>(null);
 	const [copyFailed, setCopyFailed] = useState(false);
-	const mint = () => run("Pairing code made. It works once.", async () => {
-		const r = await api.identity.mintPairingCode({ body: {} });
-		setMinted({ link: pairingLink(window.location.origin, r.code), expiresAt: r.expiresAt });
-	});
+	const mint = () => void mintNote.run({}, "Pairing code made. It works once.", (r) => setMinted({ link: pairingLink(window.location.origin, r.code), expiresAt: r.expiresAt }));
 	const copy = (text: string) => {
 		setCopyFailed(false);
 		Promise.resolve().then(() => navigator.clipboard.writeText(text)).catch(() => setCopyFailed(true));
@@ -133,37 +132,38 @@ export function DevicesSection(): ReactNode {
 					{copyFailed ? <p role="alert" className="text-xs text-red-600 dark:text-red-400">Could not copy. Select the link and copy it by hand.</p> : null}
 				</div>
 			)}
-			<LoadView load={load} loadingText="Loading devices…" onRetry={reload}>
+			<QueryView load={loadOf(q)} loadingText="Loading devices…" onRetry={q.refresh}>
 				{(devices) => devices.length === 0 ? <StateBlock kind="empty" text="No paired devices." /> : (
 					<List label="Devices">
 						{devices.map((d) => (
 							<Row key={d.id} title={d.label || d.id} status={d.self ? <Chip tone="ok">this device</Chip> : undefined} detail={`${d.kind} · ${d.lastUsedAt ? `last used ${new Date(d.lastUsedAt).toLocaleString()}` : "never used"}`}>
-								<ConfirmButton label="Revoke" disabled={!writes || busy} onConfirm={() => run(`${d.label || d.id} revoked.`, () => api.identity.revokeToken({ path: { id: d.id } }))} />
+								<ConfirmButton label="Revoke" disabled={!writes || busy} onConfirm={() => revoke.run({ id: d.id }, `${d.label || d.id} revoked.`)} />
 							</Row>
 						))}
 					</List>
 				)}
-			</LoadView>
+			</QueryView>
 		</>
 	);
 }
 
 /** The machine picker is the page's main control, so it is always on the page (not behind Filters). An unknown `machine` falls back to the first. */
 export function KeysSection({ machine, pick }: { machine: string | null; pick: (id: string) => void }): ReactNode {
-	const { load, reload } = useMachines();
+	const q = useMachines();
 	return (
-		<LoadView load={load} loadingText="Loading machines…" onRetry={reload}>
+		<QueryView load={loadOf(q)} loadingText="Loading machines…" onRetry={q.refresh}>
 			{(d) => {
 				if (d.machines.length === 0) return <StateBlock kind="empty" text="No machines in this pack yet." />;
 				const picked = d.machines.find((m) => m.id === machine)?.id ?? d.machines[0]!.id;
 				return <KeyList machines={d.machines} machine={picked} pick={pick} />;
 			}}
-		</LoadView>
+		</QueryView>
 	);
 }
 
 function KeyList({ machines, machine, pick }: { machines: MachineRow[]; machine: string; pick: (id: string) => void }): ReactNode {
-	const { load: keys, reload } = useMachineKeys(machine);
+	const q = useMachineKeys(machine);
+	const keys = loadOf(q, false);
 	return (
 		<>
 			<div className="px-4 pt-2">
@@ -175,7 +175,7 @@ function KeyList({ machines, machine, pick }: { machines: MachineRow[]; machine:
 				</label>
 			</div>
 			{keys.status === "idle" ? <StateBlock kind="empty" text="Pick a machine to see its keys." /> : keys.status === "loading" ? <StateBlock kind="loading" text="Loading keys…" /> : keys.status === "error" ? <StateBlock kind="error" text={keys.message} /> : keys.data.keys.length === 0 ? <StateBlock kind="empty" text={`${machine} has no keys.`} /> : (
-				<KeyRows machine={machine} data={keys.data} reload={reload} />
+				<KeyRows machine={machine} data={keys.data} />
 			)}
 		</>
 	);
@@ -190,10 +190,12 @@ function keyBlock(machineKey: MachineKeyList["machineKey"], sealable: boolean | 
 	return null;
 }
 
-function KeyRows({ machine, data, reload }: { machine: string; data: MachineKeyList; reload: () => void }): ReactNode {
-	const api = usePackApi();
+function KeyRows({ machine, data }: { machine: string; data: MachineKeyList }): ReactNode {
 	const writes = useWritesEnabled();
-	const { busy, notice, run } = useAction(reload);
+	const sendKey = useNoticed(useSendKey());
+	const ackKey = useNoticed(useAcknowledgeKey());
+	const busy = sendKey.busy || ackKey.busy;
+	const notice = ackKey.notice ?? sendKey.notice;
 	const [slot, setSlot] = useState<string | null>(null);
 	const field = useRef<HTMLInputElement>(null); // uncontrolled: the key is read once on save, never held in state
 	const [sealable, setSealable] = useState<boolean | null>(null);
@@ -206,19 +208,17 @@ function KeyRows({ machine, data, reload }: { machine: string; data: MachineKeyL
 		if (!secret) return;
 		setSlot(null);
 		setFailedSlot(null);
-		run(`Key sent to ${machine}.`, async () => {
-			try {
-				const id = `c-${crypto.randomUUID()}`;
-				const sealed = await seal(publicKey, { hostId: machine, cmdId: id, slot: name, key: secret, issuedAt: Date.now() });
-				return await ranCommand(api.machines.command({ path: { id: machine }, body: { kind: "key.set", args: { slot: name }, sealed, id } }));
-			} catch (e) {
-				setSlot(name); // the value is gone (the field was cleared above): the owner enters it again
-				setFailedSlot(name);
-				throw e;
-			}
+		// The seal runs inside the send, so a failure of either shows the same way; the value is gone (the field was cleared above), so the owner enters it again.
+		const build = async () => {
+			const id = `c-${crypto.randomUUID()}`;
+			const sealed = await seal(publicKey, { hostId: machine, cmdId: id, slot: name, key: secret, issuedAt: Date.now() });
+			return { kind: "key.set" as const, args: { slot: name }, sealed, id };
+		};
+		void sendKey.run({ machine, build }, `Key sent to ${machine}.`).then((ok) => {
+			if (!ok) { setSlot(name); setFailedSlot(name); }
 		});
 	};
-	const ack = (fingerprint: string) => run(`Key of ${machine} acknowledged.`, () => api.machines.ackKey({ path: { id: machine }, body: { fingerprint } }));
+	const ack = (fingerprint: string) => void ackKey.run({ machine, fingerprint }, `Key of ${machine} acknowledged.`);
 	return (
 		<>
 			<Notice notice={notice} />
@@ -253,9 +253,9 @@ function KeyRows({ machine, data, reload }: { machine: string; data: MachineKeyL
 }
 
 export function HealthSection(): ReactNode {
-	const { load, reload } = useHealth();
+	const q = useHealth();
 	return (
-		<LoadView load={load} loadingText="Loading health…" onRetry={reload}>
+		<QueryView load={loadOf(q)} loadingText="Loading health…" onRetry={q.refresh}>
 			{(health) => (
 				<List label="Health">
 					<Row title="Pack" status={<Chip tone={healthTone(health.status)}>{health.status}</Chip>} />
@@ -268,6 +268,6 @@ export function HealthSection(): ReactNode {
 					))}
 				</List>
 			)}
-		</LoadView>
+		</QueryView>
 	);
 }

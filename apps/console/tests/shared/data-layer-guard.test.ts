@@ -1,6 +1,6 @@
 // Guards of the data layer (decision 0105): React Query lives only in the service layer, views reach the hub only through a system's hooks, and the
-// service layer holds no per-view state (the two-pane rule). B2 migrates the systems in NOT_YET_MIGRATED one by one and deletes each name from the
-// list; a name whose system already passes fails the test.
+// service layer holds no per-view state (the two-pane rule). NOT_YET_MIGRATED is the escape hatch for a system that cannot move yet; a name whose
+// system already passes fails the test.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../../src");
 
-/** The systems that still load data with the old loaders (useLoad / useAction / the runtime client). B2 empties this list. Memory and Workspace hold no such call today, so the rule already covers them. */
-const NOT_YET_MIGRATED: readonly string[] = ["activity", "graph", "knowledge", "pack", "settings", "thread", "updates", "usage"];
+/** Systems allowed to load data with the old loaders or the runtime client outside their service and hooks. Empty: every system is migrated. */
+const NOT_YET_MIGRATED: readonly string[] = [];
 
 const files = (dir: string): string[] =>
 	readdirSync(dir).flatMap((n) => {
@@ -31,6 +31,9 @@ const isView = (path: string): boolean => /^systems\/[^/]+\/views\//.test(path);
 /** What a file outside the seam must not do: call the SDK, reach the runtime client, or use the old loaders. */
 const DATA_ACCESS = /\bclient\.api\b|\buseRuntime\(\)\.client|\bapi\.[a-z]+\.[A-Za-z]+\(|shared\/app\/use-load"|shared\/app\/use-action"|\buseLoad\(|\buseAction\(/;
 const breaksRule = (f: { path: string; text: string }): boolean => systemOf(f.path) !== null && !isSeam(f.path) && DATA_ACCESS.test(code(f.text));
+/** The frame (shell and chat bar) has one data seam, shell/frame-data.ts (its hooks file); everything else there takes data through it or through shared/query. */
+const inFrame = (path: string): boolean => path.startsWith("shared/shell/") || path.startsWith("shared/chat-bar/");
+const FRAME_DATA_ACCESS = /\bclient\.api\b|\buseRuntime\(\)\.client|\buseLoad\(|\buseAction\(/;
 
 describe("data layer guards", () => {
 	it("React Query is imported only by shared/query and a system's service.ts and hooks.ts", () => {
@@ -53,6 +56,16 @@ describe("data layer guards", () => {
 		assert.deepEqual(unknown, [], "a name in NOT_YET_MIGRATED is not a system");
 		const clean = NOT_YET_MIGRATED.filter((s) => !ALL.some((f) => systemOf(f.path) === s && breaksRule(f)));
 		assert.deepEqual(clean, [], "these systems pass already: delete them from NOT_YET_MIGRATED");
+	});
+
+	it("outside the frame's data seam (shell/frame-data.ts), the shell and the chat bar call no SDK client and no old loader", () => {
+		const bad = ALL.filter((f) => inFrame(f.path) && f.path !== "shared/shell/frame-data.ts" && FRAME_DATA_ACCESS.test(code(f.text))).map((f) => f.path);
+		assert.deepEqual(bad, []);
+	});
+
+	it("the old loaders (use-load, use-action) are gone: nothing imports them", () => {
+		const bad = ALL.filter((f) => /app\/use-(load|action)["']/.test(f.text)).map((f) => f.path);
+		assert.deepEqual(bad, []);
 	});
 
 	it("views never import their system's service: they go through hooks", () => {

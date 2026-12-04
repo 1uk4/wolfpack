@@ -1,9 +1,9 @@
 "use client";
 import { Download, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useRuntime } from "./app";
 import { DISMISS_KEY, bannerLine, signature } from "./updates-model";
-import { useLoad } from "./use-load";
+import { loadOf } from "../query/hooks";
+import { useUpdates } from "../../systems/updates/hooks";
 
 function readDismissed(): string | null {
 	try {
@@ -18,8 +18,7 @@ function readDismissed(): string | null {
  * hides it for this set of versions (a newer release shows it again). Loading, an error or no hub shows nothing: the page has the detail.
  */
 export function UpdateBanner(): ReactNode {
-	const api = useRuntime().client.api;
-	const { load } = useLoad("updates.banner", () => api.updates.get(), { topic: "updates.status", snapshot: false });
+	const load = loadOf(useUpdates());
 	const [dismissed, setDismissed] = useState<string | null>(readDismissed);
 	if (load.status !== "ready") return null;
 	const line = bannerLine(load.data, dismissed);

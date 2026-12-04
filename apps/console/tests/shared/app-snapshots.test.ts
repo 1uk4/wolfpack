@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createDrafts, createSnapshotStore, memoryBackend, snapshotPrefsCache } from "../../src/shared/app/snapshots.ts";
+import { createDrafts, createSnapshotStore, memoryBackend, snapshotPrefsCache } from "../../src/shared/app/device-store.ts";
 
 const clock = (start: string) => {
 	let t = Date.parse(start);

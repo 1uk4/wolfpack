@@ -554,10 +554,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     maxLimit: opts.activityHistoryMaxLimit,
   });
   /** A persisted activity record was newly appended: announce it (content-light) on /v1/events. */
-  const recorded = (r: { id: string; verb: string; domain?: string }): void => {
+  const recorded = (r: { id: string; verb: string; domain?: string; actor?: { threadId?: string; subagent?: string }; target?: { kind: string; id: string } }): void => {
     bus.emitV1("activity.recorded", { recordId: r.id, verb: r.verb, ...(r.domain ? { workspace: r.domain } : {}) }, { kind: "system", id: "hub" }, r.domain);
     // A card was raised or settled (wolfd's activity tap posts these verbs): the needs-you list changed (decision 0072).
     if (r.verb === "needs-you" || r.verb === "answered") bus.emitV1("needs-you.changed", {}, { kind: "system", id: "hub" });
+    // A subagent was spawned or finished: its parent thread's child list changed (the target is the parent, the actor the child).
+    if ((r.verb === "subagent-spawned" || r.verb === "subagent-finished") && r.target?.kind === "thread") {
+      const childId = r.actor?.threadId ?? r.actor?.subagent;
+      if (childId) bus.emitV1("thread.child-updated", { threadId: r.target.id, childId, change: r.verb === "subagent-spawned" ? "spawned" : "finished" }, { kind: "system", id: "hub" }, r.domain);
+    }
   };
   const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore, onRecorded: recorded });
   const bus = createEventBus({
@@ -2025,7 +2030,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const q = parseBody(ActivityHistoryQuerySchema, Object.fromEntries(url.searchParams));
           const readable = identity?.kind === "worker" ? new Set(readableKbDomains(identity)) : undefined;
           const workspaces = q.workspace === undefined ? readable : new Set(!readable || readable.has(q.workspace) ? [q.workspace] : []);
-          return send(res, 200, activityHistory.read({
+          const page = activityHistory.read({
             ...(workspaces ? { workspaces } : {}),
             ...(q.verb ? { verb: q.verb } : {}),
             ...(q.actor ? { actor: q.actor } : {}),
@@ -2034,7 +2039,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             ...(q.until !== undefined ? { until: q.until } : {}),
             ...(q.limit !== undefined ? { limit: q.limit } : {}),
             ...(q.cursor ? { cursor: q.cursor } : {}),
-          }));
+          });
+          return send(res, 200, { items: page.rows, next: page.nextCursor ?? null }); // {items, next}: decision 0106
         }
         case "hubActivityStats": {
           if (identity?.kind !== "worker") deviceCaller(identity); // owner, device and wolf tokens (the dispatch scope check refuses a machine token)

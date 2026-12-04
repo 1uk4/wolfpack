@@ -16,12 +16,7 @@ export function workIdFromHref(href: string | undefined): string | null {
 	return isFullWorkId(href) ? href : null;
 }
 
-/** Entry references `kb-<domain>-<id>` found in a text, in order of first appearance, without repeats. */
-export function kbRefs(text: string): string[] {
-	const out: string[] = [];
-	for (const m of text.matchAll(/\bkb-[a-z0-9][a-z0-9-]{0,38}-[0-9A-Za-z]{7}\b/g)) if (!out.includes(m[0])) out.push(m[0]);
-	return out;
-}
+export { kbRefs } from "../../../shared/ui/kb-refs";
 
 /** "3m ago" / "just now" for a ledger timestamp; `now` injectable for tests. */
 export function kbRelativeTime(iso: string, now: number = Date.now()): string {

@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { hashRoute } from "../../../shared/manifest";
+import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, Chip, Filters, List, PageHeader, Row, StateBlock } from "../../../shared/ui/page";
 import { useKbCommits, useKbDomains, useKbSearch, useReadingLocalCopy } from "../hooks";
@@ -11,6 +12,7 @@ import { entryHref, kbRelativeTime } from "../model";
 import { LocalCopyBanner } from "./banner";
 import { EntryView } from "./entry";
 
+const READ_ONLY = "Read-only. Entries are written by the wolves.";
 const FIELD = "min-h-11 min-w-0 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
 
 /** `#/kb` the index (`&domain=<id>`), `#/kb/entry?id=<id>` one entry. Two routes, two components; the manifest points each at its own. */
@@ -20,9 +22,12 @@ export function KnowledgePage(): ReactNode {
 	const domains = useKbDomains();
 	const field = useRef<HTMLInputElement>(null);
 	const [submitted, setSubmitted] = useState("");
+	// In a pane the header already says "Knowledge"; the read-only line rides in its status slot, and the view draws no title of its own.
+	const inPane = useHasPaneHeader();
+	usePaneHeader(inPane ? { status: <span className="text-xs text-muted-foreground">{READ_ONLY}</span> } : {});
 	return (
 		<section className="flex flex-col pb-6">
-			<PageHeader title="Knowledge" note="Read-only. Entries are written by the wolves." />
+			{inPane ? null : <PageHeader title="Knowledge" note={READ_ONLY} />}
 			{local ? <LocalCopyBanner /> : null}
 			<form className="flex items-center gap-2 px-4 pt-3" role="search" onSubmit={(e) => { e.preventDefault(); setSubmitted(field.current?.value.trim() ?? ""); }}>
 				<input ref={field} aria-label="Search the knowledge base" placeholder="Search" className={`${FIELD} flex-1`} />

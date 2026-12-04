@@ -13,13 +13,24 @@ Object.assign(globalThis, { matchMedia });
 
 const { PaneHost } = await import("../../src/shared/panes/pane-host.tsx");
 const { PaneProvider } = await import("../../src/shared/panes/pane-context.tsx");
-const { EntryPage } = await import("../../src/systems/knowledge/views/index.tsx");
+const { EntryPage, KnowledgePage } = await import("../../src/systems/knowledge/views/index.tsx");
 type Systems = Parameters<typeof PaneHost>[0]["systems"];
 
 const systems = [{ id: "knowledge", nav: [], routes: [{ id: "entry", path: "/kb/entry", title: "Entry", view: EntryPage }] }] as unknown as Systems;
 const ENTRY = { id: "kb-alpha-Entry001", title: "How releases work", domain: "alpha", frontmatter: {}, body: "Body text.", wikilinks: [], backlinks: [] };
 
 afterEach(() => { unmountView(); mem.clear(); });
+
+describe("Knowledge index in a pane header", () => {
+	it("shows the title once, in the pane header, with the read-only line beside it", async () => {
+		const index = [{ id: "knowledge", nav: [], routes: [{ id: "index", path: "/kb", title: "Knowledge", view: KnowledgePage }] }] as unknown as Systems;
+		const api = { kb: { listDomains: async () => ({ items: [], next: null }), listCommits: async () => ({ items: [], next: null }) } };
+		const m = await mountView(<PaneProvider systems={index}><PaneHost systems={index} /></PaneProvider>, { hash: "#/kb", api });
+		assert.equal(m.host.querySelectorAll("h1").length, 1);
+		assert.equal(m.host.querySelector("header h1")?.textContent, "Knowledge");
+		assert.match(m.host.querySelector("header")?.textContent ?? "", /Read-only\. Entries are written by the wolves\./);
+	});
+});
 
 describe("Knowledge entry in a pane header", () => {
 	it("shows the entry title and Open in graph in the header, and draws no title or top row in the view", async () => {

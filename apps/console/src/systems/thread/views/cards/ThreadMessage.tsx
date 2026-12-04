@@ -1,6 +1,8 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronRight } from "lucide-react";
+import { hashRoute } from "../../../../shared/manifest";
+import { useFeatureThread } from "../../hooks";
 import { MessageResponse } from "../../../../shared/ui/message";
 import { cn } from "../../../../shared/ui/cn";
 import { WorkIdChip } from "../../../../shared/ui/work-id-chip";
@@ -14,7 +16,8 @@ export function ThreadMessage({ origin }: { origin: ThreadMessageOrigin }): Reac
 	const toHome = origin.to === "home";
 	const featureId = toHome ? origin.from : origin.to;
 	const hasFeature = featureId !== "home";
-	const feature = "Feature thread";
+	const { title, thread } = useFeatureThread(hasFeature ? featureId : null);
+	const feature = `Feature thread${title ? ` ${title}` : ""}`;
 	return (
 		<div data-testid="thread-message" data-open={open} data-direction={toHome ? "to-home" : "to-feature"} className="my-2 w-full border-l-[3px] border-l-primary/70 bg-card py-1 pl-3 pr-4 text-xs">
 			<div className="flex flex-wrap items-center gap-x-2">
@@ -27,6 +30,12 @@ export function ThreadMessage({ origin }: { origin: ThreadMessageOrigin }): Reac
 					<span className="truncate">{toHome ? "home" : feature}</span>
 				</span>
 				{hasFeature && <WorkIdChip id={featureId} />}
+				{thread && (
+					<a href={hashRoute("/threads", { id: thread.id })} data-testid="thread-message-open" aria-label="Open thread" title="Open thread" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 text-muted-foreground hover:text-foreground md:min-h-6 md:min-w-6">
+						<ArrowUpRight className="size-3" aria-hidden />
+						<span className="max-sm:sr-only">Open thread</span>
+					</a>
+				)}
 				{!open && <span data-testid="thread-message-summary" className="min-w-0 flex-1 basis-40 truncate text-muted-foreground">{firstLine(origin.body)}</span>}
 			</div>
 			{open && (

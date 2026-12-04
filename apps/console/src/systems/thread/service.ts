@@ -68,6 +68,17 @@ export const workRecordQuery = (api: Api, workId: string): QueryDef<WorkRecordRe
 	queryFn: ({ signal }) => orGone(() => api.work.getRecord({ path: { id: workId } }, { signal })) as Promise<WorkRecordResponse | null>,
 });
 
+/** The feature thread bound to a feature work item (its id and wolf), or null when none is listed. Read from the thread list, not from Work. */
+export const featureThreadQuery = (api: Api, featureId: string): QueryDef<{ id: string; wolf: string } | null> => ({
+	queryKey: ["thread", "feature-thread", featureId],
+	staleTime: 15_000,
+	queryFn: async ({ signal }) => {
+		const page = await api.threads.list({ query: { limit: 200 } }, { signal });
+		const hit = page.items.find((t) => t.kind === "feature" && t.boundWorkItem === featureId);
+		return hit ? { id: hit.id, wolf: hit.wolf } : null;
+	},
+});
+
 export const queries = {
 	/** One thread's children, read through the thread port's reader. */
 	children: (read: (id: string) => Promise<SubagentSummary[]>, threadId: string): QueryDef<SubagentSummary[]> => ({

@@ -9,7 +9,7 @@ import type { WorkRecordResponse } from "@wolfpack/client";
 import type { ThreadApi } from "./api";
 import { createBrowserEnv } from "./model/dictation";
 import { createWarmMinter } from "./model/warm-minter";
-import { COST_SETTLE_MS, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
+import { COST_SETTLE_MS, featureThreadQuery, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
 import type { ComposerDeps } from "./views/ThreadPage";
 
 /** The adapter for the thread source the hub pref names; null until the pref is read. */
@@ -94,6 +94,14 @@ export function useComposerDeps(): ComposerDeps {
 			})()),
 		};
 	}, [rt]);
+}
+
+/** A feature's title and its thread, for a thread-to-thread message card. Both undefined until read or when unknown. */
+export function useFeatureThread(featureId: string | null): { title: string | undefined; thread: { id: string; wolf: string } | null | undefined } {
+	const api = useRuntime().client.api;
+	const record = useServiceQuery(featureId ? workRecordQuery(api, featureId) : null);
+	const thread = useServiceQuery(featureId ? featureThreadQuery(api, featureId) : null);
+	return { title: record.data?.title, thread: thread.data };
 }
 
 /** The bound item's record and its feature's (a task's feature is its parent). Re-read when `refreshKey` changes (a turn ended) and when a read goes stale (15 s); the hub has no work-changed event. */

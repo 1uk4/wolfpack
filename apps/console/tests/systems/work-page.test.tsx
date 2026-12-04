@@ -312,6 +312,26 @@ describe("Work list loading", () => {
 	});
 });
 
+describe("Work reader panel", () => {
+	it("?item=<id> opens the item in a panel over the table, which stays mounted; Close drops only that param", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?workspace=alpha&item=${ID}`, api: f.api });
+		const panel = m.host.ownerDocument.querySelector('[data-testid="work-reader"]')!;
+		assert.match(panel.textContent ?? "", /Ship the console/);
+		assert.ok(m.host.querySelector('[data-testid="work-view"]'), "the table is still there under the panel");
+		await act(async () => { (panel.querySelector('[data-testid="work-reader-close"]') as HTMLElement).click(); await tick(); });
+		assert.equal((await import("../helpers/mount-view.tsx")).location.hash, "#/work?workspace=alpha");
+	});
+
+	it("a leaf row opens the reader on the same page instead of leaving it", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: "#/work?workspace=alpha", api: f.api });
+		await act(async () => { (m.host.querySelector('[data-testid="work-toggle-no-initiative"]') as HTMLElement).click(); await tick(); });
+		await act(async () => { (m.host.querySelector('[data-testid="work-row-work-alpha-Loose01"]') as HTMLElement).click(); await tick(); });
+		assert.equal((await import("../helpers/mount-view.tsx")).location.hash, "#/work?workspace=alpha&item=work-alpha-Loose01");
+	});
+});
+
 describe("Work approvals on a fake SDK client", () => {
 	it("approve sends the request id and the list refreshes", async () => {
 		const f = fakeApi();

@@ -5,6 +5,7 @@ import { tabOf } from "../model";
 import { ApprovalsView } from "./approvals";
 import { WorkDetailView } from "./detail";
 import { WorkListView } from "./list";
+import { WorkReader } from "./reader";
 
 /**
  * The Work page. `#/work` is the table (`&workspace=<id>`), `#/work?id=<full id>` one item. The table has no title or tabs of its own: the pane
@@ -14,9 +15,11 @@ export function WorkPage(): ReactNode {
 	const query = useHashQuery();
 	const id = query.get("id");
 	if (id) return <WorkDetailView id={id} />;
+	const item = query.get("item");
 	return (
 		<section className="flex min-h-0 flex-1 flex-col">
 			{tabOf(query) === "approvals" ? <ApprovalsView /> : <WorkListView workspace={query.get("workspace")} />}
+			{item ? <WorkReader key={item} id={item} /> : null}
 		</section>
 	);
 }

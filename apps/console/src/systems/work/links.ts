@@ -11,3 +11,13 @@ export const workLinks = {
 	/** The pending approval requests. */
 	approvals: (): string => hashRoute("/work", { tab: "approvals" }),
 };
+
+/** The current work page with the reader open on `id` (closed when null); every other param of `query`, the page's current query, stays. Not in `workLinks`: it takes a query, and the manifest publishes string helpers only. */
+export function readerHash(query: URLSearchParams, id: string | null): string {
+	const q = new URLSearchParams(query);
+	q.delete("id");
+	if (id === null) q.delete("item");
+	else q.set("item", id);
+	const qs = q.toString();
+	return `#/work${qs ? `?${qs}` : ""}`;
+}

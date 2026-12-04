@@ -18,12 +18,12 @@ import { Notice } from "./notice";
 const SELECT = "min-h-11 min-w-0 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
 
 /** One item: `#/work?id=<full id>`. */
-export function WorkDetailView({ id }: { id: string }): ReactNode {
+export function WorkDetailView({ id, embedded = false }: { id: string; embedded?: boolean }): ReactNode {
 	const q = useWorkItem(id);
 	const reload = q.refresh;
 	return (
 		<section className="flex flex-col pb-6">
-			<div className="px-4 pt-3"><a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a></div>
+			{embedded ? null : <div className="px-4 pt-3"><a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a></div>}
 			<LoadView load={loadOf(q)} loadingText="Loading item…" onRetry={reload}>
 				{(d) => <Detail id={id} d={d} reload={reload} />}
 			</LoadView>

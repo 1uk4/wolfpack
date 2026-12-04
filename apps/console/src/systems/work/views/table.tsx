@@ -11,7 +11,8 @@ import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
 import { LANE_COLOR, NOTE_H, WORK_ROW_H, groupConnectors, laneKey, lanePath, laneState, rowHeight, rowTops } from "../model/work-connectors";
 import { DEFAULT_WORK_SORT, buildWorkTable, nextWorkSort, type Chip, type TableRow, type WorkSort, type WorkSortCol } from "../model/work-table";
 import { useApprovals, useWorkList } from "../api";
-import { workLinks } from "../links";
+import { goTo } from "../../../shared/shell/route-seam";
+import { readerHash, workLinks } from "../links";
 import { GraduateButton } from "./graduate-button";
 
 const CHIP_CLASS: Record<Chip["state"], string> = {
@@ -70,7 +71,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 	/** A tap on a row with children expands or collapses it; a row without children opens the item. */
 	const activate = (): void => {
 		if (hasKids) ctx.onToggle(row.key);
-		else if (row.id) window.location.hash = workLinks.item(row.id);
+		else if (row.id) goTo(readerHash(new URLSearchParams(window.location.hash.split("?")[1] ?? ""), row.id));
 	};
 	return (
 		<>

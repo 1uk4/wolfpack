@@ -84,6 +84,12 @@ export function useModelCatalog(): ModelRow[] | undefined {
 	return useServiceQuery(queries.models(useRuntime().client.api)).data;
 }
 
+/** Just the draft store (no dictation), for views that hand text to a thread's draft. */
+export function useDraftPort(): ComposerDeps["draftPort"] {
+	const rt = useRuntime();
+	return useMemo(() => draftPortFor(rt.client.prefs), [rt]);
+}
+
 /** The composer's ports: the draft store, the settings write and the dictation environment. */
 export function useComposerDeps(): ComposerDeps {
 	const rt = useRuntime();

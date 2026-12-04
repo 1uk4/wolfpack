@@ -5,7 +5,10 @@ import { createPortal } from "react-dom";
 import { useIsWide } from "../../../../shared/ui/use-media";
 import { OverlayHeader, OverlayShell } from "../OverlayShell";
 import type { PendingCard } from "@wolfpack/protocol";
-import { useThreadApi } from "../../hooks";
+import { useMemo } from "react";
+import { useDraftPort, useThreadApi } from "../../hooks";
+import { createDrafts } from "../../model/drafts";
+import { appendTranscript } from "../../model/dictation";
 import { useSharedThreadSession } from "../../model/session";
 import type { ThreadMount } from "../extension-points";
 import { AskSheet } from "./AskSheet";
@@ -20,13 +23,20 @@ function Sheet({ threadId, cards, onSkip }: { threadId: string; cards: readonly 
 	// Cards the owner put away (TH-11.5, .17): a reopen strip stands in; a new card opens expanded.
 	const [away, setAway] = useState<ReadonlySet<string>>(new Set());
 	const wide = useIsWide();
+	const port = useDraftPort();
+	const drafts = useMemo(() => createDrafts(port), [port]);
+	// TH-11.17: the note goes to the thread's normal draft once, then leaves the card.
+	const handOff = (note: string) => {
+		if (note.trim() === "") return;
+		void drafts.load(threadId).then((old) => { drafts.set(threadId, appendTranscript(old, note.trim())); return drafts.flush(); });
+	};
 	if (paged.length === 0) return null;
 	const at = Math.max(0, paged.findIndex((c) => c.callId === cursor));
 	const p = paged[at]!;
 	const go = (d: number) => setCursor(paged[(at + d + paged.length) % paged.length]!.callId);
 	const own = !p.threadId || p.threadId === threadId;
 	const putAway = () => setAway((a) => new Set(a).add(p.callId));
-	const sheet = <AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} onCollapse={putAway} {...(own ? { onSkip: () => onSkip(p.callId) } : {})} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
+	const sheet = <AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : {})} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
 	if (away.has(p.callId)) {
 		return (
 			<div className="mx-auto w-full max-w-3xl px-3 pb-2">

@@ -79,7 +79,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue }: AskSh
 			<header className="flex items-center justify-between gap-2">
 				<p className="min-w-0 truncate font-medium">{steps[cur]?.title ?? card.title ?? "Questions waiting"}</p>
 				<span className="shrink-0 text-xs text-muted-foreground">{cur + 1} of {steps.length} · {progressPercent(card, draft)}%</span>
-				{onCollapse && <button type="button" onClick={() => onCollapse(note)} className="min-h-11 shrink-0 rounded-md px-2 text-xs underline md:min-h-9">Put the questions away</button>}
+				{onCollapse && <button type="button" onClick={() => { onCollapse(note); setNote(""); void noteSave.run({}); }} className="min-h-11 shrink-0 rounded-md px-2 text-xs underline md:min-h-9">Put the questions away</button>}
 			</header>
 			{queue && queue.total > 1 && (
 				<div className="flex items-center gap-2 text-xs text-muted-foreground">

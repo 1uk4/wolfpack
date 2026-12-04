@@ -1,9 +1,10 @@
 /** The route stepper in the graph pane (GR-11): the step indicator, the arrow buttons at the ends of the route, and a choice at a parallel step. */
-import React from "react";
+import { mountView, unmountView } from "../../helpers/mount-view.tsx";
+import React, { act, useState } from "react";
 (globalThis as Record<string, unknown>).React = React;
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { computeWorkRoute, cursorNext, startCursor } from "../../../src/systems/graph/model/work-route.ts";
 import { RouteNav } from "../../../src/systems/graph/views/GraphRouteNav.tsx";
@@ -36,4 +37,20 @@ describe("RouteNav", () => {
 		const out = renderToStaticMarkup(<RouteNav nav={nav(c)} />);
 		assert.ok(out.includes("Name A") && out.includes("Name B"));
 	});
+
+	it("the right and left arrow keys step the route forward and back", async () => {
+		function Stepper() {
+			const [cursor, setCursor] = useState(startCursor(route));
+			return <RouteNav nav={{ ...nav(cursor), onCursor: setCursor }} />;
+		}
+		const m = await mountView(<Stepper />, { hash: "#/graph", api: {} });
+		const press = (key: string) => act(async () => { const e = Object.assign(new window.Event("keydown", { cancelable: true }), { key }); document.dispatchEvent(e); });
+		assert.match(m.host.textContent ?? "", /Step 1 of/);
+		await press("ArrowRight");
+		assert.match(m.host.textContent ?? "", /Step 2 of/);
+		await press("ArrowLeft");
+		assert.match(m.host.textContent ?? "", /Step 1 of/);
+	});
 });
+
+afterEach(unmountView);

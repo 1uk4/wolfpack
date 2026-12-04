@@ -71,9 +71,7 @@ export function GraphView(props: GraphViewProps) {
 	const selectedRoute = useMemo(() => (selected ? routeForNode(rawGraph, selected) : null), [rawGraph, selected]);
 	const [cursorState, setCursorState] = useState<{ id: string; cursor: RouteCursor } | null>(null);
 	const cursor: RouteCursor | null = selectedRoute ? reconcileCursor(selectedRoute, cursorState?.id === selected ? cursorState.cursor : null) : null;
-	useEffect(() => {
-		if (selected && cursor && (cursorState?.id !== selected || cursorState.cursor.node !== cursor.node)) setCursorState({ id: selected, cursor });
-	}, [selected, cursor, cursorState]);
+	// The cursor is derived on every render (reconciled against the current route), so a refetch never shows a stale one; state holds only the owner's last move.
 	const routeSelection = useMemo(() => (selectedRoute ? toRouteSelection(selectedRoute, cursor, rawGraph.nodes.find((n) => n.id === selected)?.domain) : null), [rawGraph, selectedRoute, selected, cursor]);
 	const cursorNodeId = cursor?.node ? `work:${cursor.node}` : null;
 	// The pane's card: built from the whole graph, so a node the Board switch hides still has one. It follows the route cursor's node.

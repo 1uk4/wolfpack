@@ -14,7 +14,6 @@ import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states"
 import { GraphView } from "./GraphView";
 import { focusNode, focusParam } from "./focus-node";
 import { FOCUS_THREAD_EVENT, parseFocusThread, type FocusThreadRef } from "../model/live/focus-thread";
-import { parseHash } from "../../../shared/shell/hash-router";
 import { useRenderSettings } from "./use-render-settings";
 
 const FOCUS_RING_MS = 4000;
@@ -28,6 +27,14 @@ const THREAD_TRIES = 240;
 /** No wolf can read the knowledge base right now: the page says so in an empty state, not as a failure. */
 function isKbUnavailable(e: { code: string; status?: number }): boolean {
 	return e.code === "unavailable" || e.code === "machine_offline" || e.status === 503;
+}
+
+/** Drops a link parameter from the address. replaceState fires no hashchange, so the hash-query readers are told by hand. */
+function dropParam(): void {
+	if (typeof window.history?.replaceState === "function") {
+		window.history.replaceState(null, "", "#/graph");
+		window.dispatchEvent(new window.Event("hashchange"));
+	} else window.location.hash = "#/graph";
 }
 
 const NO_STORED: PositionsPref = { positions: {}, camera: null };
@@ -91,8 +98,9 @@ export function GraphPage() {
 	}, [renderer, hasData, focus]);
 
 	// Coming back to the window reads the map again (debounced); the map is otherwise kept fresh by graph.changed.
-	const refreshRef = useRef(map.refresh);
-	refreshRef.current = map.refresh;
+	// React Query's refetch cancels a read in flight and starts again, so the focus read is skipped while one runs (a graph.changed read or an earlier focus read already answers it).
+	const refreshRef = useRef(() => Promise.resolve());
+	refreshRef.current = () => (map.isFetching ? Promise.resolve() : map.refresh());
 	useEffect(() => {
 		let t: ReturnType<typeof setTimeout> | undefined;
 		const onFocus = () => { clearTimeout(t); t = setTimeout(() => { void refreshRef.current(); }, REFETCH_DEBOUNCE_MS); };
@@ -103,6 +111,7 @@ export function GraphPage() {
 	// A thread to fly to: `?focusThread=<wolf>/<thread>` (cleared once it has flown) or the chat bar's window event.
 	const [threadRef, setThreadRef] = useState<FocusThreadRef | null>(null);
 	const threadParam = useHashQuery().get("focusThread");
+	const [missing, setMissing] = useState(false);
 	useEffect(() => {
 		const ref = parseFocusThread(threadParam);
 		if (ref) setThreadRef(ref);
@@ -124,18 +133,23 @@ export function GraphPage() {
 			const id = attachment.current?.threadNode(threadRef, (n) => renderer.nodesOnMap([n]).has(n)) ?? null;
 			if (id && renderer.focusOn([id], 3, !reduced)) {
 				setThreadRef(null);
-				if (parseHash(`#?${window.location.hash.split("?")[1] ?? ""}`).query.get("focusThread") && typeof window.history?.replaceState === "function") window.history.replaceState(null, "", "#/graph");
+				if (threadParam !== null) dropParam();
 				return;
 			}
-			if (++tries >= THREAD_TRIES) { setThreadRef(null); return; }
+			if (++tries >= THREAD_TRIES) {
+				// The node never showed: say so like a missing `?focus=` node does, and drop the parameter.
+				setThreadRef(null);
+				setMissing(true);
+				if (threadParam !== null) dropParam();
+				return;
+			}
 			t = setTimeout(attempt, THREAD_TRY_MS);
 		};
 		attempt();
 		return () => clearTimeout(t);
-	}, [threadRef, renderer]);
+	}, [threadRef, renderer, threadParam]);
 
 	// A link to a node the map does not hold: say so for a few seconds, and drop the parameter from the address.
-	const [missing, setMissing] = useState(false);
 	const nodeIds = data?.kb.nodes;
 	const missed = useRef<string | null>(null);
 	useEffect(() => {
@@ -143,8 +157,7 @@ export function GraphPage() {
 		if (missed.current === focus || nodeIds.some((n) => n.id === focus)) return;
 		missed.current = focus;
 		setMissing(true);
-		if (typeof window.history?.replaceState === "function") window.history.replaceState(null, "", "#/graph");
-		else window.location.hash = "#/graph";
+		dropParam();
 	}, [focus, nodeIds, map.isFetching]);
 	useEffect(() => {
 		if (!missing) return;

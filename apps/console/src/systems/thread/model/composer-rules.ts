@@ -27,6 +27,18 @@ export function keyAction(s: KeyState): "send" | "stop" | "none" | "newline" {
 	return enterAction(s);
 }
 
+/** TH-01.29: where a page-level drop (or an unhandled image paste) goes: the open inline answer composer, else the docked bar, else the questionnaire note, else the chat composer. */
+export function dropTarget(s: { inlineAnswer: boolean; bar: boolean; note: boolean }): "inline" | "bar" | "note" | "composer" {
+	if (s.inlineAnswer) return "inline";
+	if (s.bar) return "bar";
+	return s.note ? "note" : "composer";
+}
+
+/** TH-01.33: send is disabled while the bound feature is graduating (its thread is about to close). */
+export function sendBlocked(s: { graduating: boolean }): boolean {
+	return s.graduating;
+}
+
 /** The text a refused send gives back: the failed text first, then anything typed since. */
 export function mergeRestore(failed: string, typedSince: string): string {
 	return typedSince === "" ? failed : `${failed}\n${typedSince}`;

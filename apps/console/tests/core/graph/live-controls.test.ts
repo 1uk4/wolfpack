@@ -3,8 +3,8 @@ import { describe, it } from "node:test";
 import type { ActivityEvent } from "@wolfpack/protocol";
 import { formatLiveSeconds, liveSecondsFromPosition, liveSecondsToPosition, sanitizeLiveSettings } from "../../../src/core/graph/render-settings.ts";
 import { DEFAULT_LIVE_OPTIONS, emptyLiveState, reduceLive } from "../../../src/core/graph/live/live-state.ts";
-import { EFFECTS } from "../../../components/graph/live/live-effects.ts";
-import { liveSettingsOf } from "../../../components/graph/live/live-overlay.ts";
+import { EFFECTS } from "../../../src/systems/graph/model/live/live-effects.ts";
+import { liveSettingsOf } from "../../../src/systems/graph/views/canvas/live-overlay.ts";
 
 describe("live seconds slider scale", () => {
 	it("maps the ends and the 60 s knee, with 0-60 s taking most of the travel", () => {

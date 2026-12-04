@@ -7,7 +7,6 @@ import jsxA11y from "eslint-plugin-jsx-a11y";
 import consoleA11y from "./eslint-rules/index.mjs";
 
 // Layering rules only (see docs/architecture.md); this is not a style linter.
-//   components/  -> only the "@/src/core" barrel
 //   app/         -> only the "@/src/core" and "@/src/server" barrels
 //   src/core/    -> never agent, server or store
 //   src/agent/   -> never server or store
@@ -48,7 +47,6 @@ export default defineConfig([
 				"error",
 				{
 					zones: [
-						layer("./components", "./src", "components/ may import only the core barrel: @/src/core.", ["./core/index.ts"]),
 						layer("./app", "./src", "app/ may import only the barrels @/src/core and @/src/server.", [
 							"./core/index.ts",
 							"./server/index.ts",

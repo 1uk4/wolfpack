@@ -102,14 +102,14 @@ function contentKey(data: CanvasData): string {
 	return JSON.stringify(data, (key, v) => (SIM_FIELDS.has(key) ? undefined : v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
 }
 
-export class GraphCanvasRenderer {
+class GraphCanvasRenderer {
 	private readonly ctx: CanvasRenderingContext2D;
-	private callbacks: RendererCallbacks;
-	private data: CanvasData | null = null;
+	private callbacks!: RendererCallbacks;
+	private data = null as CanvasData | null;
 	/** id -> node: the same objects the sim moves, so the drawn position is the sim's. */
 	private nodeById = new Map<string, PinNode>();
 	private settings: GraphRenderSettings = DEFAULT_RENDER_SETTINGS;
-	private regionTuning: RegionTuning = DEFAULT_REGION_TUNING;
+	private regionTuning = DEFAULT_REGION_TUNING as RegionTuning;
 	private worldBBox: Bounds | null = null;
 	/** The restored camera while the user hasn't touched it: re-checked against the world bbox on every setData (staged loads),
 	 *  dropped once the user moves the camera or a fit replaces it. */
@@ -123,7 +123,7 @@ export class GraphCanvasRenderer {
 	private readonly resizeObserver: ResizeObserver;
 
 	/** Effective visibility: every node minus the route-hidden (collapsed) ones; null = all. */
-	private visible: ReadonlySet<string> | null = null;
+	private visible = null as ReadonlySet<string> | null;
 	/** Search matches stay bright, everything else draws at SEARCH_DIM; null = no search. */
 	private highlight: ReadonlySet<string> | null = null;
 	private route: DepRouteSelection | null = null;
@@ -141,7 +141,7 @@ export class GraphCanvasRenderer {
 	private baseKey = "";
 	/** Node paths grouped by look (colour × disc/ring × dim × outline), so a frame is one fill/stroke per group, not per node. */
 	private nodeGroups: NodeGroup[] = [];
-	private shaftsPath: Path2D = new Path2D();
+	private shaftsPath = new Path2D();
 	private faintShaftsPath: Path2D = new Path2D();
 	/** Edges with an end outside the search matches (empty without a search). */
 	private searchDimShaftsPath: Path2D = new Path2D();
@@ -149,7 +149,7 @@ export class GraphCanvasRenderer {
 	private geometryVersion = -1;
 
 	private regionBitmap: { canvas: HTMLCanvasElement; rect: WorldRect } | null = null;
-	private regionBuiltVersion = -1;
+	private regionBuiltVersion = -1 as number;
 	private regionFrames = 0;
 	private regionMeta: RegionAnchor[] = [];
 
@@ -181,13 +181,13 @@ export class GraphCanvasRenderer {
 
 	constructor(
 		private readonly canvas: HTMLCanvasElement,
-		callbacks: RendererCallbacks,
+		hooks: RendererCallbacks,
 		initialCamera?: { x: number; y: number; k: number } | null,
 	) {
-		const ctx = canvas.getContext("2d");
-		if (!ctx) throw new Error("graph canvas: no 2d context");
-		this.ctx = ctx;
-		this.callbacks = callbacks;
+		const context2d = canvas.getContext("2d");
+		if (!context2d) throw new Error("graph canvas: no 2d context");
+		this.ctx = context2d;
+		this.callbacks = hooks;
 		this.camera = createCameraState({ onCameraMove: (c) => this.callbacks.onCameraMove?.(c), markDirty: () => this.markDirty() });
 		this.simState = createSimState({ onCommit: (positions) => this.callbacks.onCommit(positions) });
 		this.frame = createFrameLoop({
@@ -250,17 +250,17 @@ export class GraphCanvasRenderer {
 			this.restoredCamera = { x: initialCamera.x, y: initialCamera.y, k: initialCamera.k }; // validated against the world once data and size are known
 		}
 		canvas.addEventListener("wheel", this.onWheel, { passive: false }); // the map takes the wheel (preventDefault)
-		canvas.addEventListener("pointerdown", this.onPointerDown);
-		canvas.addEventListener("pointermove", this.onPointerMove);
-		canvas.addEventListener("pointerup", this.onPointerUp);
+		this.canvas.addEventListener("pointerdown", this.onPointerDown);
+		this.canvas.addEventListener("pointermove", this.onPointerMove);
+		this.canvas.addEventListener("pointerup", this.onPointerUp);
 		canvas.addEventListener("pointercancel", this.onPointerCancel);
 		canvas.addEventListener("lostpointercapture", this.onPointerCancel);
-		canvas.addEventListener("pointerleave", this.onPointerLeave);
+		this.canvas.addEventListener("pointerleave", this.onPointerLeave);
 		canvas.addEventListener("dblclick", this.onDoubleClick);
 		// The native menu on a full-bleed custom canvas is never useful.
-		canvas.addEventListener("contextmenu", this.onContextMenu);
+		this.canvas.addEventListener("contextmenu", this.onContextMenu);
 		this.resizeObserver = new ResizeObserver(() => this.syncSize());
-		this.resizeObserver.observe(canvas);
+		this.resizeObserver.observe(this.canvas);
 		this.syncSize();
 	}
 
@@ -290,7 +290,11 @@ export class GraphCanvasRenderer {
 		return this.nodeById;
 	}
 
-	private markDirty(): void {
+	private nodeOf(id: string) {
+		return this.nodeById.get(id);
+	}
+
+	private markDirty() {
 		this.frame.markDirty();
 	}
 
@@ -307,7 +311,7 @@ export class GraphCanvasRenderer {
 
 	// ── data and settings ──
 
-	setData(data: CanvasData): void {
+	setData(data: CanvasData) {
 		// A refetch that changed nothing (same ids, styles, links, and every node where the renderer has it) must not rebuild the sim.
 		const dataKey = contentKey(data);
 		if (
@@ -336,9 +340,9 @@ export class GraphCanvasRenderer {
 			this.worldBBox = bboxOf(data.nodes);
 		}
 		if (moved) {
-			const positions: Record<string, Position> = {};
+			const positions = {} as Record<string, Position>;
 			for (const n of data.nodes) positions[n.id] = { x: n.x, y: n.y };
-			this.callbacks.onCommit(positions);
+			void this.callbacks.onCommit(positions);
 		}
 		this.validateRestoredCamera();
 		// Fresh nodes, fresh sim: parked at rest (the layout only moves on a drag or a reheat). The server spoke (merge or refetch);
@@ -356,7 +360,7 @@ export class GraphCanvasRenderer {
 	/** Flash the halo on these nodes for `ms`, fading out. Ids not in the graph are ignored. Under reduced motion the halo is static
 	 *  for a short fixed time (PULSE_REDUCED_MS) instead of fading, with no loop. Returns how many landed. */
 	pulse(ids: readonly string[], ms = PULSE_MS): number {
-		const now = performance.now();
+		const now = globalThis.performance.now();
 		const reduce = prefersReducedMotion(this.settings.live?.motion);
 		const len = reduce ? PULSE_REDUCED_MS : ms;
 		let n = 0;
@@ -379,15 +383,17 @@ export class GraphCanvasRenderer {
 		return n;
 	}
 
-	setSettings(settings: GraphRenderSettings): void {
-		this.settings = settings;
+	setSettings(settings: GraphRenderSettings) {
+		const next = settings;
+		this.settings = next;
 		this.bumpGeometry(); // node discs and edge trims bake the sizes
 		this.markDirty();
 	}
 
 	/** Region rendering tuning (the persisted settings feed it): invalid values fall back to defaults. Forces a region bitmap rebuild. */
 	setRegionTuning(input: unknown): void {
-		this.regionTuning = sanitizeRegionTuning(input);
+		const tuned = sanitizeRegionTuning(input);
+		this.regionTuning = tuned;
 		this.regionBuiltVersion = -1;
 		this.markDirty();
 	}
@@ -470,7 +476,7 @@ export class GraphCanvasRenderer {
 	private recentreOnFirstLoad(data: CanvasData): boolean {
 		const off = recentreOffset(data.nodes);
 		if (!off) return false;
-		for (const n of data.nodes) {
+		for (const n of Array.from(data.nodes)) {
 			n.x -= off.x;
 			n.y -= off.y;
 		}
@@ -512,14 +518,14 @@ export class GraphCanvasRenderer {
 
 	/** Current world positions of every node (the sim moves them in place), so a refetch can hand the same layout back to setData. */
 	positions(): Map<string, Position> {
-		const out = new Map<string, Position>();
+		const out: Map<string, Position> = new Map();
 		for (const n of this.data?.nodes ?? []) out.set(n.id, { x: n.x, y: n.y });
 		return out;
 	}
 
 	/** Screen position (canvas-relative px) of a node under the current camera, or null when the node is unknown. */
 	nodeScreenPos(id: string): Pt | null {
-		const n = this.nodeById.get(id);
+		const n = this.nodeOf(id);
 		return n ? worldToScreen(this.camera.transform, n) : null;
 	}
 
@@ -530,7 +536,7 @@ export class GraphCanvasRenderer {
 		if (w < 10 || h < 10) return false;
 		const pts: Point[] = [];
 		for (const id of ids) {
-			const n = this.nodeById.get(id);
+			const n = this.nodeOf(id);
 			if (!n || (this.visible && !this.visible.has(id))) continue;
 			pts.push(n);
 		}
@@ -569,7 +575,8 @@ export class GraphCanvasRenderer {
 		this.baseLayer = null;
 		this.flushCommit();
 		destroySim(this.simState);
-		this.resizeObserver.disconnect();
+		const observer = this.resizeObserver;
+		observer.disconnect();
 		for (const t of this.pulseTimers) clearTimeout(t);
 		this.pulseTimers.clear();
 		const c = this.canvas;
@@ -694,14 +701,14 @@ export class GraphCanvasRenderer {
 		if (this.overlayHostCache && this.overlayHostCache.colors === colors) return this.overlayHostCache;
 		const host: OverlayHost = {
 			nodePos: (id) => {
-				const n = this.nodeById.get(id);
+				const n = this.nodeOf(id);
 				return n ? { x: n.x, y: n.y } : null;
 			},
 			hasNode: (id) => this.nodeById.has(id),
 			nodeColor: (id) => this.nodeById.get(id)?.color,
 			edgesOf: () => this.data?.edges ?? [],
 			nodeRadius: (id) => {
-				const n = this.nodeById.get(id);
+				const n = this.nodeOf(id);
 				return n ? this.radiusOf(n) : null;
 			},
 			nodeLabel: (id) => this.nodeById.get(id)?.label,
@@ -809,7 +816,7 @@ export class GraphCanvasRenderer {
 		this.simState.commit.flush();
 	}
 
-	private buildSim(): void {
+	private buildSim() {
 		const data = this.data;
 		if (!data) return;
 		const st = this.straighten;
@@ -828,9 +835,8 @@ export class GraphCanvasRenderer {
 
 	// ── size and frame ──
 
-	private syncSize(): void {
-		const w = this.canvas.clientWidth;
-		const h = this.canvas.clientHeight;
+	private syncSize() {
+		const { clientWidth: w, clientHeight: h } = this.canvas;
 		const dpr = currentDpr();
 		this.canvas.width = backingSize(w, dpr);
 		this.canvas.height = backingSize(h, dpr);
@@ -845,10 +851,10 @@ export class GraphCanvasRenderer {
 	private ensureBaseLayer(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
 		try {
 			if (!this.baseLayer) {
-				const canvas = document.createElement("canvas");
-				const ctx = canvas.getContext("2d");
-				if (!ctx) return null;
-				this.baseLayer = { canvas, ctx };
+				const canvas: HTMLCanvasElement = document.createElement("canvas");
+				const layerCtx = canvas.getContext("2d");
+				if (!layerCtx) return null;
+				this.baseLayer = { canvas, ctx: layerCtx };
 			}
 			const l = this.baseLayer;
 			if (l.canvas.width !== w || l.canvas.height !== h) {
@@ -864,7 +870,7 @@ export class GraphCanvasRenderer {
 
 	private makeRegionCanvas(w: number, h: number): RegionCanvas | null {
 		try {
-			const canvas = document.createElement("canvas");
+			const canvas: HTMLCanvasElement = document.createElement("canvas");
 			canvas.width = w;
 			canvas.height = h;
 			const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -875,8 +881,8 @@ export class GraphCanvasRenderer {
 	}
 
 	/** Rebuild the region bitmap and the cluster label anchors at the current positions. */
-	private buildRegions(): void {
-		this.regionBuiltVersion = this.geoVersion;
+	private buildRegions() {
+		this.regionBuiltVersion = this.simState.geoVersion;
 		const data = this.data;
 		if (!data) {
 			this.regionBitmap = null;
@@ -900,16 +906,16 @@ export class GraphCanvasRenderer {
 	}
 
 	/** Node discs, rings and edge segments as batched paths (one per look), rebuilt when the geometry changes. */
-	private buildGeometry(): void {
+	private buildGeometry() {
 		const data = this.data;
 		if (!data) return;
-		const visible = this.visible;
-		const isVisible = (id: string) => !visible || visible.has(id);
+		const { visible } = this;
+		const isVisible = (id: string) => visible === null || visible.has(id);
 		const colors = data.colors ?? DEFAULT_COLORS;
 		// Node discs and rings: one Path2D per look, one fill/stroke each per frame. A ring is an arc stroked INSIDE its radius
 		// (outer edge = the radius), so picking, edges and labels all see the same disc.
 		const groups = new Map<string, NodeGroup>();
-		for (const n of data.nodes) {
+		for (const n of Array.from(data.nodes)) {
 			if (!isVisible(n.id) || this.replacedNodes.has(n.id)) continue;
 			const r = this.radiusOf(n);
 			const ring = n.shape === "ring" ? Math.min(Math.max(n.ring ?? 0.25, 0.05), 1) * r : 0;
@@ -927,14 +933,14 @@ export class GraphCanvasRenderer {
 
 		// Edges: plain line segments trimmed to clear both discs. Faint (related / wikilink) edges and edges with an end outside the
 		// search matches go in their own paths, drawn lighter.
-		const shafts = new Path2D();
+		const shafts: Path2D = new Path2D();
 		const faintShafts = new Path2D();
 		const searchDimShafts = new Path2D();
 		const hl = this.highlight;
 		for (const e of this.straighten?.edges ?? data.edges) {
-			if (!isVisible(e.from) || !isVisible(e.to)) continue;
-			const a = this.nodeById.get(e.from);
-			const b = this.nodeById.get(e.to);
+			if (!(isVisible(e.from) && isVisible(e.to))) continue;
+			const a = this.nodeOf(e.from);
+			const b = this.nodeOf(e.to);
 			if (!a || !b) continue;
 			const g = edgeGeometry(a, b, this.radiusOf(a), this.radiusOf(b));
 			if (!g) continue;
@@ -943,7 +949,7 @@ export class GraphCanvasRenderer {
 			path.moveTo(g.from.x, g.from.y);
 			path.lineTo(g.to.x, g.to.y);
 		}
-		this.shaftsPath = shafts;
+		this.shaftsPath = shafts as Path2D;
 		this.faintShaftsPath = faintShafts;
 		this.searchDimShaftsPath = searchDimShafts;
 		this.geometryReady = true;
@@ -955,7 +961,7 @@ export class GraphCanvasRenderer {
 	private drawDependencyLayer(ctx: CanvasRenderingContext2D, ratio: number, k: number, w: number, h: number): void {
 		const data = this.data;
 		if (!data) return;
-		const visible = this.visible;
+		const { visible } = this;
 		const route = this.route;
 		const arrowsOn = this.settings.depArrows || !!route;
 		const depEdges = arrowsOn ? (data.depEdges ?? []) : [];
@@ -999,7 +1005,7 @@ export class GraphCanvasRenderer {
 			ctx.fillStyle = DEP_COLORS.route;
 			ctx.globalAlpha = 1;
 			for (const [id, count] of route.collapsed) {
-				const n = this.nodeById.get(id);
+				const n = this.nodeOf(id);
 				if (!n || (visible && !visible.has(id))) continue;
 				const r = this.radiusOf(n);
 				ctx.fillText(`+${count}`, n.x + r * DEP_STYLE.haloScale * 1.1, n.y - r * DEP_STYLE.haloScale);
@@ -1065,7 +1071,7 @@ export class GraphCanvasRenderer {
 		const edgeDim = this.straighten ? REST_DIM : 1;
 		ctx.save();
 		ctx.globalAlpha = edgeDim;
-		ctx.stroke(this.shaftsPath);
+		{ const sp = this.shaftsPath; ctx.stroke(sp); }
 		ctx.globalAlpha = FAINT_EDGE_ALPHA * edgeDim;
 		ctx.stroke(this.faintShaftsPath);
 		if (this.highlight) {
@@ -1116,7 +1122,7 @@ export class GraphCanvasRenderer {
 				this.pulses.delete(id);
 				continue;
 			}
-			const n = this.nodeById.get(id);
+			const n = this.nodeOf(id);
 			if (!n || (this.visible && !this.visible.has(id))) continue;
 			const strength = p.reduce ? 1 : 1 - age;
 			const nodeR = this.radiusOf(n);
@@ -1140,7 +1146,7 @@ export class GraphCanvasRenderer {
 		const { k, x: tx, y: ty } = cam.transform;
 		const dpr = currentDpr();
 		const ctx = this.ctx;
-		const settings = this.settings;
+		const { settings } = this;
 		if (this.geometryVersion !== this.geoVersion) this.buildGeometry();
 		// Regions rebuild at rest or at settle; while the sim runs, only every few frames.
 		if (regionRebuildDue({ builtVersion: this.regionBuiltVersion, geoVersion: this.geoVersion, simActive: this.simState.active, framesSince: this.regionFrames })) {
@@ -1150,7 +1156,7 @@ export class GraphCanvasRenderer {
 			this.regionFrames++;
 		}
 		if (!this.geometryReady) return;
-		const now = performance.now();
+		const now = globalThis.performance.now();
 		const ratio = zoomRatioOf(cam.kFit, k);
 		const regionAlpha = sectionAlpha(ratio, settings.labelZoom);
 
@@ -1191,10 +1197,10 @@ export class GraphCanvasRenderer {
 		}
 
 		// 7c. Live overlay: wolves, satellites, trails, pulses, rings (same camera; nothing when it has no data).
-		ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
+		ctx.setTransform(k * dpr, 0, 0, k * dpr, tx * dpr, ty * dpr);
 		this.guardOverlay((o) => o.draw(ctx, this.overlayHost(), k, performance.now()), undefined);
 		// 7d. Back to CSS-pixel scale (no camera) for the passes below.
-		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		{ const unit = dpr; ctx.setTransform(unit, 0, 0, unit, 0, 0); }
 
 		const labelZe = effectiveZoom(1 / ratio, settings.labelZoom);
 		this.lastLabelZe = labelZe;
@@ -1230,6 +1236,8 @@ export class GraphCanvasRenderer {
 		});
 	}
 }
+
+export { GraphCanvasRenderer };
 
 // The sim commit helper is re-exported for the unit tests of the collaborators only; the facade itself commits through the sim state.
 void commitNow;

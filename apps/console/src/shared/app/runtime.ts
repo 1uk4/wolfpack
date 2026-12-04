@@ -48,7 +48,9 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 			connection.report(hubDown(res.status) && !(await hubRelayedMachineError(res)) ? "fail" : "ok");
 			return res;
 		} catch (e) {
-			if (!(e instanceof DOMException && e.name === "AbortError")) connection.report("fail");
+			// A thread stream's own fetch failure says nothing about the hub: the thread page shows its own state for it.
+			const threadStream = /\/v1\/threads\/[^/?]+\/stream(\?|$)/.test(input instanceof Request ? input.url : String(input));
+			if (!threadStream && !(e instanceof DOMException && e.name === "AbortError")) connection.report("fail");
 			throw e;
 		}
 	};

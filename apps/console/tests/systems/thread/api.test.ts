@@ -161,7 +161,7 @@ describe("runThreadWatch", () => {
 		await run;
 		assert.equal(reads, 1);
 		assert.deepEqual(events, ["detail", "snapshot"]);
-		assert.deepEqual(states, ["connecting", "reconnecting"]);
+		assert.deepEqual(states, ["connecting", "reconnecting", "live"]);
 	});
 
 	it("on the SDK path reports a detail that fails to parse when no snapshot came, instead of leaving the page loading", async () => {

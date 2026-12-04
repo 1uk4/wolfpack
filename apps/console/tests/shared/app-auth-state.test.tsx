@@ -82,6 +82,26 @@ describe("an outage with no event subscribers", () => {
 	});
 });
 
+describe("a failing thread stream", () => {
+	it("does not raise the hub-wide Reconnecting state while the hub answers everything else", async () => {
+		mem.set("wolfpack.hub-token", "hub-token");
+		globalThis.fetch = (async (input: RequestInfo | URL) => {
+			if (String(input).includes("/v1/threads/t1/stream")) throw new TypeError("Failed to fetch");
+			return json(200, { value: null });
+		}) as typeof fetch;
+		const rt = await createRuntime([], { desktopBundle: false, probeIntervalMs: 60_000, retryProbeMs: 60_000 });
+		await rt.client.prefs.read("x").catch(() => {}); // one ordinary request the hub answers: connected
+		assert.equal(rt.connection.get().status, "connected");
+		const ctl = new AbortController();
+		const reading = (async () => { try { for await (const _ of rt.client.api.threads.stream({ path: { id: "t1" } }, { signal: ctl.signal })) void _; } catch { /* the stream gave up */ } })();
+		await wait(60);
+		assert.equal(rt.connection.get().status, "connected");
+		ctl.abort();
+		await reading;
+		rt.dispose();
+	});
+});
+
 describe("the connection banner", () => {
 	function show(props: Parameters<typeof ConnectionBanner>[0]): HTMLElement {
 		const host = document.createElement("div");

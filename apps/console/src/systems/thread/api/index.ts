@@ -56,7 +56,7 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
 		fellBack = true;
 		try {
 			const detail = await run.api.getThread(run.id, { limit: 200 });
-			if (!signal.aborted && !snapshotSeen) run.onDetail(detail);
+			if (!signal.aborted && !snapshotSeen) { run.onDetail(detail); if (report) run.onState?.("live"); } // the stream is silent but the hub answered: not "Reconnecting"
 		} catch (e) {
 			if (report && !signal.aborted && !snapshotSeen) run.onError?.(e); // else the stream's own failure is what gets reported
 		}

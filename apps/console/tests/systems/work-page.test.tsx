@@ -22,8 +22,8 @@ const pending = (id: string, extra: Record<string, unknown> = {}) => ({ id, work
 
 /** A fake `/v1` client. Tests change `state` to simulate the hub changing, and read `calls` for what the console sent. */
 function fakeApi() {
-	const calls = { update: [] as unknown[], opts: [] as unknown[], holds: [] as unknown[], getCount: 0, approve: [] as string[], reject: [] as unknown[], preview: [] as unknown[], confirm: [] as unknown[], listed: 0 };
-	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, previewExtra: {} as Record<string, unknown>, paged: false, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
+	const calls = { update: [] as unknown[], opts: [] as unknown[], holds: [] as unknown[], getCount: 0, approve: [] as string[], reject: [] as unknown[], preview: [] as unknown[], confirm: [] as unknown[], listed: 0, starts: [] as unknown[] };
+	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", noEtag: false, approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, previewExtra: {} as Record<string, unknown>, paged: false, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
 	const api = {
 		workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
 		wolves: { list: async () => ({ items: [{ id: "wolf1", name: "wolf1", status: "online" }, { id: "wolf2", name: "wolf2", status: "online" }], next: null }) },
@@ -40,10 +40,10 @@ function fakeApi() {
 				const items = q.partOf ? state.items.filter((i) => (i as { partOf?: string }).partOf === q.partOf) : q.ids ? state.items.filter((i) => q.ids!.split(",").includes(i.id)) : state.items;
 				return { items, next: null };
 			},
-			get: async () => { calls.getCount++; return { item: { ...state.items[1], stage: state.stage, successCriteria: "It ships." }, body: "## Plan\nDo the thing.", etag: `1.${calls.getCount}` }; },
+			get: async () => { calls.getCount++; return { item: { ...state.items[1], stage: state.stage, successCriteria: "It ships." }, body: "## Plan\nDo the thing.", etag: state.noEtag ? undefined : `1.${calls.getCount}` }; },
 			getRecord: async () => state.recordError ? Promise.reject(state.recordError) : ({ id: ID, title: "Ship the console", kind: "feature", stage: state.stage, plan: "", record: "- decided on hashes", log: [] }),
 			update: async (a: unknown, o?: unknown) => { calls.update.push(a); calls.opts.push(o); if (state.updateError) throw state.updateError; return { item: state.items[1] }; },
-			hold: async () => ({ item: state.items[1] }),
+			hold: async (_a: unknown, o?: unknown) => { calls.starts.push(o); return { item: state.items[1] }; },
 			unhold: async (_a: unknown, o?: unknown) => { calls.holds.push(o); return { item: state.items[1] }; },
 			listRequests: async () => ({ requests: state.requests }),
 			approveRequest: async (a: { path: { rid: string } }) => { calls.approve.push(a.path.rid); if (state.approveError) throw state.approveError; return { request: pending(a.path.rid, { status: "approved" }) }; },
@@ -142,6 +142,40 @@ describe("Work detail on a fake SDK client", () => {
 		assert.equal(f.calls.getCount, 2);
 		await click(m.host, /^release$/i);
 		assert.deepEqual(f.calls.holds, [{ ifMatch: "1.2" }]);
+	});
+
+	it("reassign, move and start each send the loaded etag as If-Match", async () => {
+		const f = fakeApi();
+		f.state.items = [...ITEMS().slice(0, 2), row({ id: "work-alpha-Init002", title: "Second initiative", kind: "initiative", stage: "plan" })];
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await pick(m.host, "Assignee", "wolf2");
+		await click(m.host, /^reassign$/i);
+		await pick(m.host, "Move to", "work-alpha-Init002");
+		await click(m.host, /^move$/i);
+		await click(m.host, /start \(hold\)/i);
+		assert.equal(f.calls.opts.length, 2);
+		for (const o of [...f.calls.opts, ...f.calls.starts]) assert.match((o as { ifMatch: string }).ifMatch, /^1\.\d+$/);
+		assert.equal(f.calls.starts.length, 1);
+	});
+
+	it("a page without an etag turns every write off and says to reload", async () => {
+		const f = fakeApi();
+		f.state.noEtag = true;
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.match(text(m.host), /Reload to edit/);
+		assert.equal(button(m.host, /^release$/i)!.disabled, true);
+		assert.equal(button(m.host, /^reassign$/i)!.disabled, true);
+		assert.equal(button(m.host, /start \(hold\)/i)!.disabled, true);
+	});
+
+	it("a conflict on a write shows the hub's message, not the stale-page text", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await pick(m.host, "Stage", "shipped");
+		f.state.updateError = new V1ClientError("conflict", "item is on hold by wolf2", undefined, undefined, 409);
+		await click(m.host, /change stage/i);
+		assert.match(text(m.host), /item is on hold by wolf2/);
+		assert.doesNotMatch(text(m.host), /Changed elsewhere/);
 	});
 
 	it("a Record that cannot be read shows the error inline, while no Record yet is just empty", async () => {

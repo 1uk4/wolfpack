@@ -104,16 +104,18 @@ function Actions({ id, d, reload, retired }: { id: string; d: WorkDetail; reload
 	const api = useWorkApi();
 	const writes = useWritesEnabled();
 	const { busy, notice, run: runPlain } = useAction(reload);
-	/** Every write carries the etag this page loaded; a stale one (409/412) is "Changed elsewhere" and the page reloads. */
-	const ifMatch = d.etag ?? undefined;
-	const opts = ifMatch ? { ifMatch } : undefined;
+	/** Every write carries the etag this page loaded; a stale one (412) is "Changed elsewhere" and the page reloads. Without an etag nothing is sent. */
+	const noEtag = d.etag === null;
+	const opts = { ifMatch: d.etag ?? "" };
 	const run = (okText: string, fn: () => Promise<unknown>): void =>
 		runPlain(okText, async () => {
 			try {
 				await fn();
 			} catch (e) {
 				const code = (e as { code?: string } | null)?.code;
-				if (code === "precondition_failed" || code === "conflict") { reload(); throw new Error("Changed elsewhere; reloaded."); }
+				if (code === "precondition_failed") { reload(); throw new Error("Changed elsewhere; reloaded."); }
+				// A conflict is the hub refusing this change (not a stale page): show its own words, not the shared "pack changed" text.
+				if (code === "conflict" && e instanceof Error) throw new Error(e.message);
 				throw e;
 			}
 		});
@@ -124,13 +126,13 @@ function Actions({ id, d, reload, retired }: { id: string; d: WorkDetail; reload
 	const wolves = useLoad("work.wolves", async () => (await api.wolves.list()).items.filter((w) => w.status !== "retired").map((w) => w.name), { snapshot: false }).load;
 	const targets = useMoveTargets(it.domain, !retired).load;
 	const moves = targets.status === "ready" ? moveOptions(targets.data.items, id) : [];
-	const off = !writes || busy || retired;
+	const off = !writes || busy || retired || noEtag;
 	const names = wolves.status === "ready" ? wolves.data : [];
 	return (
 		<section aria-label="Actions" className="flex flex-col gap-3 px-4 pt-4">
 			<h2 className="text-sm font-medium">Actions</h2>
 			<Notice notice={notice} />
-			{!writes ? <p className="text-xs text-neutral-500">Offline: changes are off until the hub answers.</p> : null}
+			{!writes ? <p className="text-xs text-neutral-500">Offline: changes are off until the hub answers.</p> : noEtag && !retired ? <p className="text-xs text-neutral-500">Reload to edit.</p> : null}
 			<div className="flex flex-wrap items-center gap-2">
 				<select aria-label="Stage" className={SELECT} value={stage} onChange={(e) => setStage(e.target.value)} disabled={off}>
 					{(STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES]).map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}

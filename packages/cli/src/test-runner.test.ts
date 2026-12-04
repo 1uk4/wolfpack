@@ -69,20 +69,30 @@ describe("wolfpack test runner", () => {
     expect(calls()[0]!.args).not.toContain("--project");
   });
 
-  it("reruns a failure, and a pass is served from the cache without starting vitest", async () => {
-    const o = { ...base(), args: ["run", "a.test.ts"], stdio: "ignore" as const };
+  it("replays an unchanged failure without running, reruns on --rerun or after the TTL, and serves a pass from the cache", async () => {
+    // test-change: a failure is now remembered under its key (it used to rerun every time)
+    let clock = 1_000_000;
+    const o = { ...base(), args: ["run", "a.test.ts"], stdio: "ignore" as const, now: () => clock };
     expect(await runTests({ ...o, env: env({ STUB_EXIT: "1" }) })).toBe(1);
-    expect(await runTests({ ...o, env: env({ STUB_EXIT: "1" }) })).toBe(1);
+    expect(calls()).toHaveLength(1);
+    logs.length = 0;
+    expect(await runTests({ ...o, env: env() })).toBe(1);
+    expect(calls()).toHaveLength(1);
+    expect(logs.join("\n")).toMatch(/^Same failure; nothing in these tests or their imports changed since the last run \(.+\)\. Fix something, or pass --rerun to run again \(it reruns by itself in 30 min\)\.$/m);
+    expect(await runTests({ ...o, rerun: true, env: env({ STUB_EXIT: "1" }) })).toBe(1);
     expect(calls()).toHaveLength(2);
-    expect(await runTests({ ...o, env: env() })).toBe(0);
+    clock += 31 * 60_000; // past the 30 minute TTL: it may have been flaky
+    expect(await runTests({ ...o, env: env({ STUB_EXIT: "1" }) })).toBe(1);
     expect(calls()).toHaveLength(3);
+    expect(await runTests({ ...o, rerun: true, env: env() })).toBe(0);
+    expect(calls()).toHaveLength(4);
     logs.length = 0;
     expect(await runTests({ ...o, env: env() })).toBe(0);
-    expect(calls()).toHaveLength(3);
+    expect(calls()).toHaveLength(4);
     expect(logs.join("\n")).toMatch(/^PASS \(cached: same files, command and environment passed on this host at .+\)$/m);
     // --no-cache runs it again
     expect(await runTests({ ...o, noCache: true, env: env() })).toBe(0);
-    expect(calls()).toHaveLength(4);
+    expect(calls()).toHaveLength(5);
   });
 
   it("never caches a pass whose run included a test that reads the home config", async () => {
@@ -213,10 +223,39 @@ describe("wolfpack test runner: console tests", () => {
     expect(calls()).toHaveLength(0);
   });
 
-  it("refuses related with console paths, for everyone, saying to name the test files", async () => {
-    expect(await runTests({ ...consoleBase(), args: ["related", "apps/console/src/server/jobs.ts", "--run"], env: env() })).toBe(2);
-    expect(logs.join("\n")).toMatch(/console tests have no related mode; name the test files/);
-    expect(calls()).toHaveLength(0);
+  // test-change: related with console paths used to be refused; it now selects the console tests that import the files
+  describe("related", () => {
+    beforeEach(() => {
+      mkdirSync(join(repo, "apps", "console", "src"), { recursive: true });
+      writeFileSync(join(repo, "apps", "console", "src", "x.ts"), "export const x = 1;\n");
+      writeFileSync(join(repo, "apps", "console", "src", "y.ts"), 'export * from "./x.js";\n');
+      writeConsoleFile("a.test.ts", 'import "../src/y.js";\n');
+      writeConsoleFile("b.test.ts", 'import "../src/x.js";\n');
+      writeConsoleFile("c.test.ts", "");
+    });
+    const rel = (extra = {}) => ({ ...consoleBase(), args: ["related", "apps/console/src/y.ts", "--run"], env: env({ WOLFPACK_AGENT_RUN: "1" }), ...extra });
+
+    it("runs, in one run, only the console tests whose imports reach the file (even past the 5-file agent limit)", async () => {
+      expect(await runTests(rel())).toBe(0);
+      expect(calls()).toHaveLength(1);
+      expect(calls()[0]!.args.slice(-1)).toEqual(["tests/a.test.ts"]);
+      logs.length = 0;
+      expect(await runTests({ ...rel(), args: ["related", "apps/console/src/x.ts", "--run"] })).toBe(0);
+      expect(calls()[1]!.args.slice(-2)).toEqual(["tests/a.test.ts", "tests/b.test.ts"]);
+    });
+
+    it("says so and runs nothing when no console test imports the file", async () => {
+      writeFileSync(join(repo, "apps", "console", "src", "z.ts"), "export {};\n");
+      expect(await runTests({ ...rel(), args: ["related", "apps/console/src/z.ts", "--run"] })).toBe(0);
+      expect(calls()).toHaveLength(0);
+      expect(logs.join("\n")).toMatch(/no console test imports/);
+    });
+
+    it("prints the count when more files are selected than the cap, and still runs them in one run", async () => {
+      expect(await runTests({ ...rel({ args: ["related", "apps/console/src/x.ts", "--run"] }), settings: { slots: 1, workersPerRun: 2, relatedWarnAt: 1 } })).toBe(0);
+      expect(logs.join("\n")).toMatch(/2 console test files selected \(more than 1\)/);
+      expect(calls()).toHaveLength(1);
+    });
   });
 
   it("refuses glob characters, a missing file, a non-test console path and more than 5 files in an agent run", async () => {
@@ -259,10 +298,17 @@ describe("wolfpack test runner: console tests", () => {
     expect(await runTests(o)).toBe(0);
     expect(await runTests(o)).toBe(0);
     expect(calls()).toHaveLength(1);
+    // (test-change: the key follows the test's imports, so the edited source must be one the test imports)
     mkdirSync(join(repo, "apps", "console", "src"), { recursive: true });
+    writeConsoleFile("a.test.ts", 'import "../src/x.js";\n');
     writeFileSync(join(repo, "apps", "console", "src", "x.ts"), "export const x = 1;\n");
     expect(await runTests(o)).toBe(0);
     expect(calls()).toHaveLength(2);
+    expect(await runTests(o)).toBe(0);
+    expect(calls()).toHaveLength(2);
+    writeFileSync(join(repo, "apps", "console", "src", "x.ts"), "export const x = 2;\n");
+    expect(await runTests(o)).toBe(0);
+    expect(calls()).toHaveLength(3);
   });
 
   it("fails a console file that never finishes within the per-file limit and names it", async () => {
@@ -278,9 +324,10 @@ describe("wolfpack test runner: console tests", () => {
 
 describe("wolfpack test settings and arguments", () => {
   it("defaults to 2 slots and 2 workers; the config and then the env override; bad values are refused", () => {
-    expect(testSettings({}, {})).toEqual({ slots: 2, workersPerRun: 2 });
-    expect(testSettings({ tests: { slots: 3, workersPerRun: 4 } }, {})).toEqual({ slots: 3, workersPerRun: 4 });
-    expect(testSettings({ tests: { slots: 3 } }, { WOLFPACK_TEST_SLOTS: "1", WOLFPACK_TEST_WORKERS: "5" })).toEqual({ slots: 1, workersPerRun: 5 });
+    // test-change: testSettings also carries the failure TTL and the related-file cap
+    expect(testSettings({}, {})).toEqual({ slots: 2, workersPerRun: 2, failureTtlMs: 30 * 60_000, relatedWarnAt: 40 });
+    expect(testSettings({ tests: { slots: 3, workersPerRun: 4, failureTtlMinutes: 5, relatedWarnAt: 10 } }, {})).toEqual({ slots: 3, workersPerRun: 4, failureTtlMs: 5 * 60_000, relatedWarnAt: 10 });
+    expect(testSettings({ tests: { slots: 3 } }, { WOLFPACK_TEST_SLOTS: "1", WOLFPACK_TEST_WORKERS: "5" })).toEqual({ slots: 1, workersPerRun: 5, failureTtlMs: 30 * 60_000, relatedWarnAt: 40 });
     expect(() => testSettings({ tests: { slots: 0 } }, {})).toThrow(/tests\.slots/);
     expect(() => testSettings({}, { WOLFPACK_TEST_WORKERS: "1.5" })).toThrow(/tests\.workersPerRun/);
   });
@@ -317,9 +364,11 @@ describe("wolfpack test settings and arguments", () => {
   });
 
   it("accepts run and related with paths, and refuses anything else", () => {
-    expect(parseTestArgs(["test", "related", "b.ts", "a.ts", "--no-cache"])).toEqual({ args: ["related", "b.ts", "a.ts", "--run"], noCache: true });
-    expect(parseTestArgs(["test"])).toEqual({ args: ["run"], noCache: false });
-    expect(parseTestArgs(["test", "run", "packages/cli", "-t", "queue"])).toEqual({ args: ["run", "packages/cli", "-t", "queue"], noCache: false });
+    expect(parseTestArgs(["test", "related", "b.ts", "a.ts", "--no-cache"])).toEqual({ args: ["related", "b.ts", "a.ts", "--run"], noCache: true, rerun: false });
+    // test-change: parseTestArgs also returns rerun (--rerun)
+    expect(parseTestArgs(["test", "run", "--rerun"])).toEqual({ args: ["run"], noCache: false, rerun: true });
+    expect(parseTestArgs(["test"])).toEqual({ args: ["run"], noCache: false, rerun: false });
+    expect(parseTestArgs(["test", "run", "packages/cli", "-t", "queue"])).toEqual({ args: ["run", "packages/cli", "-t", "queue"], noCache: false, rerun: false });
     expect(() => parseTestArgs(["test", "--watch"])).toThrow(/unknown argument/);
     expect(() => parseTestArgs(["test", "run", "--config=/x.ts"])).toThrow(/unknown argument/);
   });

@@ -12,6 +12,6 @@ export async function testCmd(argv: string[]): Promise<number> {
     return 0;
   }
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-  const { args, noCache } = parseTestArgs(argv, { cwd: process.cwd(), root });
-  return runTests({ root, args, noCache, settings: testSettings(loadConfig(), process.env) });
+  const { args, noCache, rerun } = parseTestArgs(argv, { cwd: process.cwd(), root });
+  return runTests({ root, args, noCache, rerun, settings: testSettings(loadConfig(), process.env) });
 }

@@ -1,2 +1,2 @@
-// Calls through the SDK client (shared/sdk). Wired in F17.
-export {};
+// The graph reads through the SDK: GET /v1/graph, refetched on graph.changed (decision 0093).
+export { createGraphSource, GRAPH_TOPIC } from "./source";

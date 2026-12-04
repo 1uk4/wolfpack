@@ -1,0 +1,22 @@
+/**
+ * On a phone the connection banner sits in the flow above the page inside `main`. The graph section is sized to the viewport,
+ * so it must give the banner's height back or its bottom edge (and the map buttons) slides under the tab bar.
+ */
+import React from "react";
+(globalThis as Record<string, unknown>).React = React;
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GraphFrame } from "../../../src/systems/graph/views/GraphFrame.tsx";
+
+describe("graph frame", () => {
+	it("subtracts the banner height from the phone height, and takes the full viewport beside the desktop sidebar", () => {
+		const html = renderToStaticMarkup(<GraphFrame>x</GraphFrame>);
+		const cls = /<section[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "";
+		const phone = cls.split(/\s+/).find((t) => t.startsWith("h-[calc(")) ?? "";
+		assert.ok(phone.includes("var(--banner-h"), `section class: ${cls}`);
+		assert.ok(cls.split(/\s+/).includes("md:h-app"), `section class: ${cls}`);
+		assert.ok(/--banner-h:0px/.test(html), "banner height defaults to 0 before measuring");
+	});
+});

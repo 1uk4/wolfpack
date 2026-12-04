@@ -17,6 +17,7 @@ import type {
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
+  ActivityHistoryPageSchema, ActivityHistoryQuery, PresenceSnapshotSchema,
   AbortResponseSchema, ApprovalListResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
 import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackList, PackPatchBody, PackPutBody, PackRev, UpdatesView, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
@@ -135,6 +136,11 @@ export const ops = {
   },
   graph: {
     get: op<{ query?: { workspace?: string } } | void, PackGraph>("GET", "/v1/graph"),
+  },
+  // activity (work-wolfpack-Oc7PlBj): one contiguous block
+  activity: {
+    presence: op<void, I<typeof PresenceSnapshotSchema>>("GET", "/v1/activity/presence"),
+    history: op<{ query?: ActivityHistoryQuery } | void, I<typeof ActivityHistoryPageSchema>>("GET", "/v1/activity/history"),
   },
   kb: {
     getEntry: op<{ path: Id }, I<typeof KbEntryDetailSchema>>("GET", "/v1/kb/entries/:id"),

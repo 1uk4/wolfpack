@@ -246,6 +246,18 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(JSON.parse(p.sent[0]!.body!)).toEqual({ machine: "alpha", version: "0.1.2" });
   });
 
+  it("activity.presence and activity.history call the native activity routes, history forwards its filter keys and cursor (work-wolfpack-Oc7PlBj)", async () => {
+    const snap = { v: 1, pack: "p", at: 1000, wolves: [], threads: [], subagents: [], owner: [] };
+    const s = stub(200, snap);
+    expect(await make(s).activity.presence()).toEqual(snap);
+    expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/activity/presence" });
+    const h = stub(200, { rows: [], nextCursor: "c2" });
+    expect(await make(h).activity.history({ query: { verb: "shipped", workspace: "wolfpack", since: 5, cursor: "c1", limit: 20 } })).toEqual({ rows: [], nextCursor: "c2" });
+    const url = new URL(h.sent[0]!.url);
+    expect(url.pathname).toBe("/v1/activity/history");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ verb: "shipped", workspace: "wolfpack", since: "5", cursor: "c1", limit: "20" });
+  });
+
   it("memory routes map to the legacy wolf paths; topics and observations forward limit and cursor", async () => {
     const status = { state: "off", reason: "x", pool: null, sessionTopics: [], denTopics: [], lastPromote: null };
     const s = stub(200, status);

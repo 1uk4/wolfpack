@@ -38,6 +38,8 @@ import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } fro
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
 import { ConsolePresenceBodySchema, PresenceResponseSchema } from "../presence.js";
 import { PackGraphSchema } from "../graph.js";
+import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../activity-record.js";
+import { PresenceSnapshotSchema } from "../activity.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
 import { RestartResponseSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
@@ -238,6 +240,10 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Graph (F17b, decision 0093): the pack structure snapshot the hub already serves; refetch it on the graph.changed event.
   r("GET", "/v1/graph", { query: obj({ workspace: z.string().optional() }), response: PackGraphSchema, note: "Structure only, scoped to what the token may see; 404 for an unknown or hidden workspace." }),
+
+  // Activity (work-wolfpack-Oc7PlBj): the live presence snapshot and the merged history the hub already serves.
+  r("GET", "/v1/activity/presence", { response: PresenceSnapshotSchema, note: "The caller's pack grouped by actor kind; a console seeds its live feed from it." }),
+  r("GET", "/v1/activity/history", { query: ActivityHistoryQuerySchema, response: ActivityHistoryPageSchema, note: "Newest first; pass nextCursor back as cursor." }),
 
   // KB
   r("GET", "/v1/kb/entries/:id", { response: KbEntryDetailSchema }),

@@ -80,6 +80,30 @@ async function mountGraph(hidden: string[]) {
 	return { opens, hub };
 }
 
+describe("graph page focus link", () => {
+	it("#/graph?focus=<id> centres on the node and rings it once the data has loaded", async () => {
+		const { GraphCanvasRenderer } = await import("../../../src/systems/graph/views/canvas/graph-canvas.ts");
+		const proto = GraphCanvasRenderer.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+		const seen: Array<[string, unknown]> = [];
+		const real = { focusOn: proto.focusOn!, setOverlayHighlight: proto.setOverlayHighlight! };
+		// Observe the renderer's two calls and let them through.
+		proto.focusOn = function (this: unknown, ids: unknown, ...rest: unknown[]) { seen.push(["focusOn", ids]); return real.focusOn.call(this, ids, ...rest); };
+		proto.setOverlayHighlight = function (this: unknown, h: unknown) { seen.push(["ring", h]); return real.setOverlayHighlight.call(this, h); };
+		(window as unknown as { location: { hash: string } }).location.hash = "#/graph?focus=dom:b";
+		try {
+			const { hub } = await mountGraph([]);
+			await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+			assert.deepEqual(seen.filter(([k]) => k === "focusOn"), [["focusOn", ["dom:b"]]]);
+			assert.deepEqual(seen.filter(([k, v]) => k === "ring" && v !== null), [["ring", { nodeId: "dom:b" }]]);
+			hub.close();
+		} finally {
+			proto.focusOn = real.focusOn;
+			proto.setOverlayHighlight = real.setOverlayHighlight;
+			(window as unknown as { location: { hash: string } }).location.hash = "";
+		}
+	});
+});
+
 describe("graph page slots", () => {
 	it("shows the Activity toolbar button while Activity is on", async () => {
 		const { hub } = await mountGraph([]);

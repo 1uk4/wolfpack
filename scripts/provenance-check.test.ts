@@ -1,0 +1,85 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+// @ts-expect-error plain ESM script without types
+import { findBlocks, parseClasses, tagOf } from "./provenance-check.mjs";
+
+const script = resolve(__dirname, "provenance-check.mjs");
+const dirs: string[] = [];
+afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+const DOC = `# Doc
+## Files per class
+
+<details><summary>(a) Copied, unchanged</summary>
+
+- \`a/one.ts\` (since removed: note)
+- \`a/two.ts\`
+
+</details>
+
+<details><summary>(b) Copied, modified (lines)</summary>
+
+- \`b/three.ts\` (+3 / -1 of 18)
+
+</details>
+
+<details><summary>(c) New in wolfpack</summary>
+
+- \`c/four.ts\`
+
+</details>
+
+<details><summary>Upstream files removed (paths in upstream)</summary>
+
+- \`z/gone.ts\`
+
+</details>
+
+## Next
+- \`not/a/class.ts\`
+`;
+
+describe("provenance-check", () => {
+	it("parses the (a)/(b)/(c) lists and ignores other sections", () => {
+		expect(parseClasses(DOC)).toEqual({ a: ["a/one.ts", "a/two.ts"], b: ["b/three.ts"], c: ["c/four.ts"] });
+	});
+
+	it("tags blocks by the 70% rule, with class members as their own blocks", () => {
+		const texts = ["const A = 1;", "const B = 2;", "class K {", "\tfoo() {", "\t\treturn 1;", "\t}", "}"];
+		const blocks = findBlocks(texts).map((b: { name: string; start: number; end: number }) => [b.name, b.start, b.end]);
+		expect(blocks).toEqual([
+			["const A = 1;", 0, 1],
+			["const B = 2;", 1, 2],
+			["class K {", 2, 3],
+			["  foo() {", 3, 7],
+		]);
+		expect(tagOf(0, 10)).toBe("wolfpack");
+		expect(tagOf(7, 3)).toBe("upstream");
+		expect(tagOf(5, 5)).toBe("mixed");
+		expect(tagOf(3, 7)).toBe("wolfpack");
+	});
+
+	it("overlap exits 1 and names a file sharing 8+ significant lines with a base (a) file", () => {
+		const d = mkdtempSync(join(tmpdir(), "prov-"));
+		dirs.push(d);
+		const git = (...a: string[]) => spawnSync("git", ["-C", d, ...a], { encoding: "utf8" });
+		const body = Array.from({ length: 10 }, (_, i) => `const value${i} = compute("argument-${i}");`).join("\n");
+		mkdirSync(join(d, "docs/provenance"), { recursive: true });
+		mkdirSync(join(d, "a"));
+		mkdirSync(join(d, "root"));
+		writeFileSync(join(d, "docs/provenance/learnharness.md"), DOC);
+		writeFileSync(join(d, "a/one.ts"), body);
+		git("init", "-q");
+		git("-c", "user.name=t", "-c", "user.email=t@t", "add", ".");
+		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+		const base = git("rev-parse", "HEAD").stdout.trim();
+		writeFileSync(join(d, "root/copy.ts"), `import x from "y";\n${body}\n`);
+		writeFileSync(join(d, "root/fresh.ts"), "export const small = 1;\n");
+		const r = spawnSync("node", [script, "overlap", "--repo", d, "--base", base, "--json", "root"], { encoding: "utf8" });
+		expect(r.status).toBe(1);
+		expect(JSON.parse(r.stdout).map((f: { file: string; shared: number }) => [f.file, f.shared])).toEqual([["root/copy.ts", 10]]);
+	});
+});

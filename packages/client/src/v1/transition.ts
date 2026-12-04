@@ -131,8 +131,25 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PATCH /v1/workspaces/:id": "direct",
   "DELETE /v1/workspaces/:id": "direct",
   "PUT /v1/workspaces/:id/shape": "direct",
-  // work: the hub pages the list (`limit`, `cursor`), takes `workspace`, and creates one item or an array.
-  "GET /v1/work": "direct",
+  // work list. The hub takes `workspace` and `domain` alike and pages (`limit`, `cursor`, answers `{items, next}`), but an older hub only knows `domain`
+  // and answers `{items}` without paging: send `domain`, and slice the answer here only when the reply carries no `next` (an unpaged hub).
+  "GET /v1/work": (a) => {
+    const q = a.query ?? {};
+    if (typeof q.workspace !== "string" && q.ids === undefined && q.partOf === undefined) return { invalid: "work.list needs `workspace`, `ids` or `partOf`" };
+    const hubQuery: Record<string, unknown> = {};
+    for (const [from, to] of [["workspace", "domain"], ["stage", "stage"], ["assignee", "assignee"], ["partOf", "partOf"], ["fields", "fields"], ["archived", "archived"], ["ids", "ids"], ["limit", "limit"], ["cursor", "cursor"]] as const) if (q[from] !== undefined) hubQuery[to] = q[from];
+    const limit = q.limit === undefined ? undefined : Number(q.limit);
+    const start = typeof q.cursor === "string" && /^\d+$/.test(q.cursor) ? Number(q.cursor) : 0;
+    return { call: { method: "GET", path: "/v1/work", query: hubQuery, response: (d) => {
+      // A reply without an items array must fail loudly: callers treat a missing list as "no items" and decide wrongly (graduation eligibility).
+      if (!Array.isArray((d as { items?: unknown } | null)?.items)) throw new Error("Work API list reply has no items array");
+      const items = pick(d, "items");
+      const next = (d as { next?: unknown }).next;
+      if (typeof next === "string" || next === null) return { items, next }; // the hub paged it
+      if (limit === undefined) return page(items);
+      return { items: items.slice(start, start + limit), next: start + limit < items.length ? String(start + limit) : null };
+    } } };
+  },
   "POST /v1/work": "direct",
   "PATCH /v1/work": "direct", // F7-2: the batch is on the hub
   "GET /v1/work/:id": "direct",

@@ -162,13 +162,13 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(JSON.parse(String(many.sent[0]!.body))).toEqual([body, body]);
   });
 
-  it("work.list sends its whole query to the hub, which filters and pages", async () => {
+  it("work.list sends its query to the hub with `domain` (old hubs know only that), which filters and pages", async () => {
     const a = { ...item, id: "a", dependsOn: [] };
     const s = stub(200, { items: [a], next: "a" });
     const out = (await make(s).work.list({ query: { workspace: "wolfpack", stage: "todo", limit: 1, cursor: "0" } })) as { items: { id: string }[]; next: string | null };
     const url = new URL(s.sent[0]!.url);
     expect(url.pathname).toBe("/v1/work");
-    expect(Object.fromEntries(url.searchParams)).toEqual({ workspace: "wolfpack", stage: "todo", limit: "1", cursor: "0" });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ domain: "wolfpack", stage: "todo", limit: "1", cursor: "0" });
     expect(out).toEqual({ items: [a], next: "a" });
   });
 

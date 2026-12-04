@@ -61,7 +61,7 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
     }
     if (method === "GET" && path === "/v1/work") {
       // The hub pages by id: `cursor` is the last id of the previous page, `next` is null on the last page.
-      const all = [...work.values()].filter((e) => e.item.domain === url.searchParams.get("workspace")).map((e) => ({ ...e.item, dependsOn: [] })).sort((a, b) => (a.id < b.id ? -1 : 1));
+      const all = [...work.values()].filter((e) => e.item.domain === (url.searchParams.get("domain") ?? url.searchParams.get("workspace"))).map((e) => ({ ...e.item, dependsOn: [] })).sort((a, b) => (a.id < b.id ? -1 : 1));
       const cursor = url.searchParams.get("cursor");
       const rest = cursor === null ? all : all.filter((i) => i.id > cursor);
       const limit = url.searchParams.get("limit");

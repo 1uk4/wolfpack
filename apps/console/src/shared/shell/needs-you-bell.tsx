@@ -11,14 +11,14 @@ import { createPortal } from "react-dom";
 import type { NeedsYouItem } from "@wolfpack/protocol";
 import { useRuntime, useWritesEnabled } from "../app/app";
 import { useAction } from "../app/use-action";
-import { useLoad } from "../app/use-load";
 import { WorkIdChip } from "../ui/work-id-chip";
+import { linkFromFocused } from "../panes/pane-context";
+import { NEEDS_YOU_TOPIC, useFrameNeedsYou } from "./frame-data";
 import { useSystems } from "./systems-context";
 import { Button, StateBlock } from "../ui/page";
 import { ageText, badgeText, itemHref, notifyFresh } from "./needs-you-model";
 
-/** The topic the hub maps to needs-you.changed (shared/events/hub.ts). */
-export const NEEDS_YOU_TOPIC = "needs-you";
+export { NEEDS_YOU_TOPIC };
 /** How often the ages on an open panel are refreshed. */
 export const AGE_TICK_MS = 30_000;
 
@@ -121,19 +121,18 @@ function useOsNotifications(items: readonly NeedsYouItem[] | null, stale: readon
 		if (typeof Notification === "undefined" || Notification.permission !== "granted" || document.visibilityState !== "hidden") return;
 		for (const c of fresh) {
 			const n = new Notification("Needs you", { body: c.wolf ?? "", tag: c.key });
-			n.onclick = () => { window.focus(); const t = c.hostThreadId ?? c.threadId; if (t) window.location.hash = `#/threads?id=${encodeURIComponent(t)}`; };
+			n.onclick = () => { window.focus(); const t = c.hostThreadId ?? c.threadId; if (t) { const route = `/threads?id=${encodeURIComponent(t)}`; if (!linkFromFocused(route)) window.location.hash = `#${route}`; } };
 		}
 	}, [items, stale]);
 }
 
 /** `bar`: a phone bottom-bar item (icon over a label). `side`: a sidebar row. */
 export function NeedsYouBell({ variant = "bar" }: { variant?: "bar" | "side" }): ReactNode {
-	const rt = useRuntime();
 	const { systems, hidden } = useSystems();
 	const canAct = useWritesEnabled();
 	const [open, setOpen] = useState(false);
 	const bellRef = useRef<HTMLButtonElement>(null);
-	const { load, reload } = useLoad("needs-you", () => rt.client.api.needsYou.list({}), { topic: NEEDS_YOU_TOPIC });
+	const { load, reload } = useFrameNeedsYou();
 	const data = load.status === "ready" ? load.data : null;
 	useOsNotifications(data && load.status === "ready" && load.asOf === null ? data.items : null, data?.stale ?? []);
 	const [perm, setPerm] = useState<NotificationPermission | "none">(() => (typeof Notification === "undefined" ? "none" : Notification.permission));
@@ -153,12 +152,12 @@ export function NeedsYouBell({ variant = "bar" }: { variant?: "bar" | "side" }):
 	const count = data?.counts.total ?? 0;
 	const cls = variant === "bar"
 		? "relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0 text-xs hover:bg-neutral-500/10"
-		: "relative flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-sm hover:bg-neutral-500/10";
+		: "relative flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"; // the sidebar's nav-row look (old console: text-xs uppercase tracking-wider)
 	return (
 		<>
 			<button ref={bellRef} type="button" aria-label={count > 0 ? `Needs you, ${count} waiting` : "Needs you"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cls}>
 				<span className="relative">
-					<Bell className={variant === "bar" ? "size-5" : "size-4"} aria-hidden="true" />
+					<Bell className={variant === "bar" ? "size-5" : "size-3"} aria-hidden="true" />
 					{count > 0 ? <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-medium leading-4 text-white">{badgeText(count)}</span> : null}
 				</span>
 				<span>Needs you</span>

@@ -1,0 +1,261 @@
+/** Seam: the shell's floating chat bar (src/shared/shell Shell → ChatBarHost) over two real panes: mounted once, attached to the focused pane's thread, one stream with a pane on the same thread, cards open in a pane, docked into the pane's slot. Fake SDK client, in a DOM. */
+import { mountView, unmountView, tick, location } from "../helpers/mount-view.tsx";
+import React, { act } from "react";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+
+const mem = new Map<string, string>();
+const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+const hist = {
+	state: null as unknown,
+	pushState(s: unknown, _t: string, url: string) { hist.state = s; location.hash = url; },
+	replaceState(s: unknown, _t: string, url: string) { hist.state = s; location.hash = url; },
+};
+class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
+Object.assign(location, { pathname: "/", search: "" });
+const win = window as unknown as Record<string, unknown>;
+Object.assign(win, {
+	localStorage,
+	history: hist,
+	ResizeObserver: FakeResizeObserver,
+	scrollY: 0,
+	innerWidth: 1280,
+	innerHeight: 800,
+	matchMedia: (q: string) => ({ matches: /min-width:\s*768/.test(q), media: q, addEventListener() {}, removeEventListener() {} }),
+});
+Object.assign(globalThis, { ResizeObserver: FakeResizeObserver, matchMedia: win.matchMedia, getComputedStyle: () => ({ getPropertyValue: () => "" }), requestAnimationFrame: (cb: () => void) => setTimeout(cb, 0), cancelAnimationFrame: (h: number) => clearTimeout(h) });
+
+const { Shell } = await import("../../src/shared/shell/shell.tsx");
+const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
+const { useLayout } = await import("../../src/shared/panes/pane-context.tsx");
+const { ThreadPage } = await import("../../src/systems/thread/views/index.ts");
+const { createSdkThreadApi } = await import("../../src/systems/thread/api/sdk.ts");
+const { useHashQuery } = await import("../../src/shared/shell/route-seam.ts");
+const { BAR_EXTRAS } = await import("../../src/core/index.ts");
+const { setVizActive } = await import("../../src/shared/chat-bar/viz-mode.ts");
+const { DICTATION_AUTOSEND_EVENT } = await import("../../src/shared/chat-bar/space-dictation.ts");
+type Systems = Parameters<typeof Shell>[0]["systems"];
+
+const THREAD_A = "howler/a";
+const THREAD_B = "howler/b";
+const row = (id: string, title: string) => ({ id, wolf: "howler", kind: "feature", title, status: "idle", messages: [], pendingCards: [], busy: false, lastEventId: 1 });
+const rows = [row(THREAD_A, "Alpha"), row(THREAD_B, "Bravo")];
+const questionnaire = { callId: "c1", card: { title: "Which lamp?", tool: "ask", fields: [], steps: [{ title: "One", fields: [] }] } };
+
+let opened: string[] = [];
+function fakeClient(cards: unknown[] = []) {
+	opened = [];
+	const detailOf = (id: string) => ({ ...rows.find((r) => r.id === id)!, pendingCards: id === THREAD_A ? cards : [] });
+	const threads = {
+		list: async () => ({ items: rows }),
+		get: async ({ path }: { path: { id: string } }) => detailOf(path.id),
+		stream: async function* ({ path }: { path: { id: string } }, o: { signal?: AbortSignal }) {
+			opened.push(path.id);
+			yield { type: "snapshot", thread: detailOf(path.id) };
+			await new Promise<void>((resolve) => {
+				if (o.signal?.aborted) return resolve();
+				o.signal?.addEventListener("abort", () => resolve());
+			});
+		},
+		children: async () => ({ items: [] }),
+		submit: async () => ({ messageId: "m", disposition: "started" }),
+		abort: async () => {},
+		getFocus: async () => ({ workspace: null, itemId: null }),
+	};
+	const api = {
+		threads,
+		wolves: { list: async () => ({ items: [{ name: "howler", state: "online" }] }) },
+		needsYou: { list: async () => ({ items: [] }) },
+		stt: { token: async () => ({ token: "t" }) },
+	};
+	const prefs = { read: async () => ({ value: "sdk" }), write: async () => {} };
+	return { api, prefs, threads };
+}
+
+let client = fakeClient();
+function ThreadView() {
+	const id = useHashQuery().get("id") ?? "";
+	const api = React.useMemo(() => createSdkThreadApi(client.threads as never), []);
+	return <ThreadPage api={api} id={id} />;
+}
+const WorkView = () => <div data-testid="work-view">work</div>;
+const systems = [
+	{ id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: ThreadView }] },
+	{ id: "work", nav: [], routes: [{ id: "work", path: "/work", title: "Work", view: WorkView }] },
+] as unknown as Systems;
+
+let ctl!: ReturnType<typeof useLayout>["ctl"];
+let layoutNow!: ReturnType<typeof useLayout>["layout"];
+function Probe() {
+	const v = useLayout();
+	ctl = v.ctl;
+	layoutNow = v.layout;
+	return null;
+}
+// The Shell mounts the PaneProvider itself; the probe rides in through the `banner` slot, which sits inside it.
+const view = (
+	<SystemsProvider systems={systems} hidden={[]}>
+		<Shell systems={systems} banner={<Probe />} />
+	</SystemsProvider>
+);
+
+const bars = () => document.querySelectorAll('[data-testid="chat-bar"]');
+const chip = () => document.querySelector('[data-testid="chat-bar-chip"]')?.getAttribute("title") ?? "";
+const route = (id: string) => `%2Fthreads%3Fid%3D${encodeURIComponent(encodeURIComponent(id))}`;
+const TWO_THREADS = `#/~p=${route(THREAD_A)}~${route(THREAD_B)}&r=0.5&o=0`;
+const settle = () => act(async () => void (await tick(40)));
+
+async function mount(hash: string, cards: unknown[] = []) {
+	client = fakeClient(cards);
+	await mountView(view, { hash, api: client.api, prefs: client.prefs });
+	await settle();
+}
+
+beforeEach(() => {
+	mem.clear();
+	hist.state = null;
+	document.body.innerHTML = "";
+	BAR_EXTRAS.cards = false;
+});
+afterEach(() => {
+	unmountView();
+	BAR_EXTRAS.cards = false;
+});
+
+describe("the floating chat bar in the shell", () => {
+	it("mounts once above two panes and survives navigation and layout changes", async () => {
+		await mount(TWO_THREADS);
+		assert.equal(bars().length, 1);
+		const first = bars()[0];
+		await act(async () => ctl.navigate(1, "/work"));
+		await settle();
+		await act(async () => ctl.focus(1));
+		await settle();
+		assert.equal(layoutNow.panes.length, 2);
+		assert.equal(bars().length, 1);
+		assert.equal(bars()[0], first, "the same element: never remounted");
+		await act(async () => ctl.openInOther(0, "/work"));
+		await settle();
+		assert.equal(bars().length, 1);
+		await act(async () => ctl.focus(0));
+		await settle();
+		assert.equal(bars().length, 1);
+	});
+
+	it("attaches to the focused pane's thread, and keeps the last one when no pane shows a thread", async () => {
+		await mount(TWO_THREADS);
+		assert.match(chip(), /Alpha/);
+		await act(async () => ctl.focus(1));
+		await settle();
+		assert.match(chip(), /Bravo/);
+		await act(async () => { ctl.navigate(0, "/work"); ctl.navigate(1, "/work"); });
+		await settle();
+		assert.match(chip(), /Bravo/, "no pane shows a thread: the last stays");
+		assert.equal(bars().length, 1);
+	});
+
+	it("a bar and a thread pane on the same thread open ONE stream", async () => {
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+		assert.match(chip(), /Alpha/);
+		assert.deepEqual(opened, [THREAD_A]);
+	});
+
+	it("docks into the focused thread pane's slot, and floats over the pane area when the pane shows another page", async () => {
+		await mount(`#/~p=${route(THREAD_A)}~%2Fwork&r=0.5&o=0`);
+		const slot = document.querySelector('[data-testid="thread-dock-slot"]')!;
+		assert.ok(slot.querySelector('[data-testid="chat-bar"]'), "in the slot");
+		assert.equal(bars()[0]!.getAttribute("data-docked"), "true");
+		await act(async () => ctl.focus(1));
+		await settle();
+		assert.equal(slot.querySelector('[data-testid="chat-bar"]'), null);
+		assert.equal(bars().length, 1);
+		assert.equal(bars()[0]!.getAttribute("data-docked"), null);
+	});
+
+	it("pads only the scrolling pane the floating bar floats over with the bar's reserve, not the pane beside it", async () => {
+		mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+		const proto = (window as unknown as { Element: { prototype: { getBoundingClientRect?: () => unknown } } }).Element.prototype;
+		const was = proto.getBoundingClientRect;
+		proto.getBoundingClientRect = function (this: Element) {
+			const box = (left: number, width: number, height: number) => ({ left, width, height, top: 0, right: left + width, bottom: height, x: left, y: 0 });
+			const pane = this.getAttribute("data-pane");
+			if (pane === "0") return box(0, 600, 800);
+			if (pane === "1") return box(600, 600, 800);
+			if (this.getAttribute("data-testid") === "chat-bar") return box(100, 400, 120);
+			return box(0, 0, 0);
+		};
+		try {
+			await mount("#/~p=%2Fwork~%2Fwork&r=0.5&o=0");
+			const pane = (i: number) => document.querySelector(`[data-pane="${i}"]`)!;
+			assert.equal(pane(0).getAttribute("data-bar-reserve"), "true");
+			assert.equal(pane(1).getAttribute("data-bar-reserve"), null);
+			assert.equal(document.documentElement.style.getPropertyValue("--chat-bar-reserve"), "152px");
+		} finally {
+			if (was) proto.getBoundingClientRect = was;
+			else delete proto.getBoundingClientRect;
+		}
+	});
+
+	it("in visualization mode the bar leaves the thread pane's dock and floats, and docks again when the mode ends", async () => {
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+		assert.equal(bars()[0]!.getAttribute("data-docked"), "true");
+		await act(async () => setVizActive({ wolf: "howler", threadId: THREAD_A }));
+		await settle();
+		assert.equal(bars()[0]!.getAttribute("data-docked"), null);
+		assert.ok(document.querySelector('[data-testid="frame-badges-chat"]'), "the row leads with the chat icon that leaves the mode");
+		await act(async () => setVizActive(null));
+		await settle();
+		assert.equal(bars()[0]!.getAttribute("data-docked"), "true");
+	});
+
+	it("a Space-hold with the bar collapsed autosends to the attached thread, and an unclaimed Esc cancels a live dictation", async () => {
+		mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+		const mic = { getUserMedia: () => new Promise(() => {}) }; // the run stays "connecting" until stopped
+		const nav = globalThis.navigator;
+		const nodeCustomEvent = globalThis.CustomEvent;
+		Object.assign(globalThis, { CustomEvent: (window as unknown as { CustomEvent: unknown }).CustomEvent }); // the DOM's own, so window.dispatchEvent accepts the bar's events
+		Object.defineProperty(nav, "mediaDevices", { value: mic, configurable: true });
+		const sentTo: unknown[] = [];
+		const onSend = (e: Event) => void sentTo.push((e as CustomEvent).detail);
+		window.addEventListener(DICTATION_AUTOSEND_EVENT, onSend);
+		const press = (type: "keydown" | "keyup", key: string) => act(async () => void document.body.dispatchEvent(Object.assign(new (window as unknown as { Event: typeof Event }).Event(type, { bubbles: true, cancelable: true }), { key, code: key === " " ? "Space" : key, repeat: false })));
+		try {
+			await mount("#/work");
+			await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
+			await settle();
+			assert.equal(document.querySelector("[data-chat-composer]"), null, "collapsed: no composer is mounted");
+			await press("keydown", " ");
+			await act(async () => void (await tick(350)));
+			await press("keyup", " ");
+			await settle();
+			assert.deepEqual(sentTo, [{ wolf: "howler", threadId: THREAD_A }]);
+			// Esc: a live run (a tap on Space toggles one) is cancelled by a bare Esc nothing else claimed.
+			await press("keydown", " ");
+			await press("keyup", " ");
+			await settle();
+			const live = () => document.querySelector('[data-testid="chat-bar-icon-meter"]') !== null;
+			assert.equal(live(), true, "a run is live");
+			await press("keydown", "Escape");
+			await settle();
+			assert.equal(live(), false, "Esc ended the run");
+		} finally {
+			window.removeEventListener(DICTATION_AUTOSEND_EVENT, onSend);
+			delete (nav as unknown as Record<string, unknown>).mediaDevices;
+			Object.assign(globalThis, { CustomEvent: nodeCustomEvent });
+		}
+	});
+
+	it("a bar card's Open thread opens the thread in the other pane and leaves the focused pane alone", async () => {
+		BAR_EXTRAS.cards = true;
+		mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+		await mount("#/work", [questionnaire]);
+		assert.equal(layoutNow.panes.length, 1);
+		const open = document.querySelector('[data-testid="bar-card-open"]') as HTMLElement | null;
+		assert.ok(open, "the bar shows the card");
+		await act(async () => open!.click());
+		await settle();
+		assert.equal(layoutNow.panes.length, 2);
+		assert.equal(layoutNow.panes[0]!.route, "/work");
+		assert.match(layoutNow.panes[1]!.route, /threads\?id=howler%2Fa/);
+	});
+});

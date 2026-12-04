@@ -1,0 +1,140 @@
+/** Seam: src/shared/panes PaneHost rendered with the standard header: slots from the manifest decl and from usePaneHeader, empty slots, the phone menu, stable pane identity on swap. */
+import { dom, setWide } from "./helpers/dom.ts";
+import React, { act, useState } from "react";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+
+const mem = new Map<string, string>();
+const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+const loc = { hash: "" };
+const hist = {
+	state: null as unknown,
+	pushState(s: unknown, _t: string, url: string) { hist.state = s; loc.hash = url; },
+	replaceState(s: unknown, _t: string, url: string) { hist.state = s; loc.hash = url; },
+};
+Object.assign(dom.window, { localStorage, location: loc, history: hist });
+
+const { PaneHost } = await import("../src/shared/panes/pane-host.tsx");
+const { PaneProvider } = await import("../src/shared/panes/pane-context.tsx");
+const { usePaneHeader } = await import("../src/shared/panes/pane-header.tsx");
+type Systems = Parameters<typeof PaneHost>[0]["systems"];
+
+function DeclView() {
+	return <p>decl body</p>;
+}
+function HookView() {
+	usePaneHeader({ status: <span>hook-status</span>, secondRow: <span>hook-row</span>, title: "Hooked" });
+	return <p>hook body</p>;
+}
+function OverrideView() {
+	usePaneHeader({ status: <span>override-status</span> });
+	return <p>override body</p>;
+}
+function Counter() {
+	const [n, setN] = useState(0);
+	return (
+		<button type="button" aria-label="count" onClick={() => setN(n + 1)}>
+			count:{n}
+		</button>
+	);
+}
+const Icon = () => <svg data-testid="route-icon" />;
+const systems = [
+	{
+		id: "work",
+		nav: [],
+		routes: [
+			{ id: "decl", path: "/decl", title: "Decl", view: DeclView, icon: Icon, header: { status: () => <span>decl-status</span>, actions: () => <button type="button">decl-action</button>, secondRow: () => <span>decl-row</span> } },
+			{ id: "override", path: "/override", title: "Override", view: OverrideView, header: { status: () => <span>decl-status</span>, actions: () => <button type="button">decl-action</button> } },
+			{ id: "hook", path: "/hook", title: "Hook", view: HookView },
+			{ id: "plain", path: "/plain", title: "Plain", view: Counter },
+		],
+	},
+] as unknown as Systems;
+
+let root: Root | null = null;
+let host: HTMLElement;
+beforeEach(() => {
+	mem.clear();
+	loc.hash = "";
+	hist.state = null;
+	setWide(true);
+});
+afterEach(() => {
+	if (root) act(() => root!.unmount());
+	root = null;
+	host?.remove();
+});
+
+async function mount(hash: string): Promise<void> {
+	loc.hash = hash;
+	host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	await act(async () => {
+		root!.render(
+			<PaneProvider systems={systems}>
+				<PaneHost systems={systems} />
+			</PaneProvider>,
+		);
+	});
+}
+const click = (el: Element) => act(async () => void el.dispatchEvent(Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
+const text = () => host.textContent ?? "";
+const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
+const button = (label: string) => host.querySelector(`button[aria-label="${label}"]`)!;
+
+describe("pane header", () => {
+	it("fills status, actions and the second row from the manifest decl, with the route title and icon", async () => {
+		await mount("#/decl");
+		assert.equal(host.querySelector("h1")?.textContent, "Decl");
+		assert.ok(host.querySelector('[data-testid="route-icon"]'));
+		assert.equal(slot("status")?.textContent, "decl-status");
+		assert.equal(slot("actions")?.textContent, "decl-action");
+		assert.equal(slot("second-row")?.textContent, "decl-row");
+	});
+
+	it("a view's usePaneHeader sets slots and title, and wins over the decl per slot", async () => {
+		await mount("#/hook");
+		assert.equal(host.querySelector("h1")?.textContent, "Hooked");
+		assert.equal(slot("status")?.textContent, "hook-status");
+		assert.equal(slot("second-row")?.textContent, "hook-row");
+		await act(async () => void (loc.hash = "#/override"));
+		await act(async () => void dom.window.dispatchEvent(new dom.window.Event("hashchange")));
+		assert.equal(slot("status")?.textContent, "override-status");
+		assert.equal(slot("actions")?.textContent, "decl-action");
+		assert.equal(host.querySelector("h1")?.textContent, "Override");
+	});
+
+	it("draws no slot containers for a view that fills none, and keeps the pane controls in the frame", async () => {
+		await mount("#/plain");
+		assert.equal(slot("status"), null);
+		assert.equal(slot("actions"), null);
+		assert.equal(slot("second-row"), null);
+		assert.ok(slot("controls")?.querySelector('button[aria-label="Close pane"]'));
+	});
+
+	it("on a phone shows title and one status item, and moves actions and pane controls into a menu", async () => {
+		setWide(false);
+		await mount("#/decl");
+		assert.equal(host.querySelector("h1")?.textContent, "Decl");
+		assert.equal(slot("status")?.textContent, "decl-status");
+		assert.equal(slot("second-row"), null);
+		assert.equal(slot("actions"), null);
+		assert.equal(host.querySelector('button[aria-label="Close pane"]'), null);
+		await click(button("Pane menu"));
+		assert.match(text(), /decl-action/);
+		assert.ok(button("Close pane"));
+	});
+
+	it("swapping panes keeps each view's local state", async () => {
+		await mount("#/~p=%2Fplain~%2Fplain&r=0.5&o=0");
+		const counters = () => [...host.querySelectorAll('button[aria-label="count"]')];
+		await click(counters()[0]!);
+		await click(counters()[0]!);
+		assert.deepEqual(counters().map((c) => c.textContent), ["count:2", "count:0"]);
+		await click(host.querySelectorAll('button[aria-label="Swap panes"]')[0]!);
+		assert.deepEqual(counters().map((c) => c.textContent), ["count:0", "count:2"]);
+	});
+});

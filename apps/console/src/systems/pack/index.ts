@@ -1,12 +1,13 @@
 import { Server } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
+import { WIDE } from "../../shared/panes/width";
 import { PackPage } from "./views";
 
 export default defineSystem({
 	id: "pack",
 	label: "Pack",
 	required: true,
-	routes: [{ id: "pack", path: "/pack", title: "Pack", view: PackPage }],
+	routes: [{ id: "pack", path: "/pack", title: "Pack", view: PackPage, pane: WIDE }],
 	links: {
 		index: () => hashRoute("/pack"),
 		/** A section: machines, wolves, devices, keys or health. */

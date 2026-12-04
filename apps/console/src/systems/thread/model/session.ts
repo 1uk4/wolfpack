@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
+import { sessionEntry } from "./session-registry";
 import type { ViewMessage } from "./view-types";
 
 /** ready: idle. submitted: a send went out and no output yet. streaming: output is arriving. error: the stream gave up. */
@@ -35,6 +36,8 @@ export interface SessionSnapshot {
 export interface SendInput {
 	text: string;
 	attachments?: Attachment[];
+	/** Which consumer sent it (a shared session has several): only that consumer's refusal callback runs. Unset: all of them. */
+	origin?: object;
 }
 
 export interface SessionOptions {
@@ -85,6 +88,7 @@ export class ThreadSession {
 	private echoes: Echo[] = [];
 	private echoSeq = 0;
 	private status: SessionStatus = "ready";
+	private announced = false;
 	private localError: string | null = null;
 	private note: string | null = null;
 	private connection: WatchState = "connecting";
@@ -94,6 +98,8 @@ export class ThreadSession {
 	private cardsInFlight = new Set<string>();
 	/** The view unmounted: late replies must not notify. */
 	private disposed = false;
+	/** Per-consumer refusal callbacks of a shared session, keyed by the consumer's token. */
+	private refusals = new Map<object, (text: string, attachments?: Attachment[]) => void>();
 	private listeners = new Set<() => void>();
 	private cache: SessionSnapshot | null = null;
 
@@ -105,6 +111,18 @@ export class ThreadSession {
 
 	setDisposed(v: boolean): void {
 		this.disposed = v;
+	}
+
+	/** A consumer of a shared session registers its refusal callback under its token; returns the removal. */
+	addRefusalHandler(token: object, fn: (text: string, attachments?: Attachment[]) => void): () => void {
+		this.refusals.set(token, fn);
+		return () => void this.refusals.delete(token);
+	}
+
+	private refused(text: string, attachments: Attachment[] | undefined, origin?: object): void {
+		this.opts.onSendFailed?.(text, attachments);
+		if (origin) this.refusals.get(origin)?.(text, attachments);
+		else for (const fn of [...this.refusals.values()]) fn(text, attachments);
 	}
 
 	subscribe = (fn: () => void): (() => void) => {
@@ -163,8 +181,17 @@ export class ThreadSession {
 		const gone = this.absorbedEchoes([...this.older, ...this.view.messages]);
 		if (gone.size > 0) this.echoes = this.echoes.filter((e) => !gone.has(e.id));
 		this.cache = null;
+		this.announceTurn();
 		if (this.disposed) return;
 		for (const l of [...this.listeners]) l();
+	}
+
+	/** The sidebar's instant turn state: `wolfpack:turn-state` tells the window when a turn starts or ends (not on submitted→streaming, nor on error↔ready). The window's own CustomEvent, so a DOM window accepts it. */
+	private announceTurn(): void {
+		const running = this.status === "submitted" || this.status === "streaming";
+		if (running === this.announced) return;
+		this.announced = running;
+		if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new (window.CustomEvent ?? CustomEvent)("wolfpack:turn-state", { detail: { id: this.id, running } }));
 	}
 
 	/**
@@ -357,7 +384,7 @@ export class ThreadSession {
 	}
 
 	/** Starts a turn. Ignored unless ready. */
-	send = async ({ text, attachments }: SendInput): Promise<void> => {
+	send = async ({ text, attachments, origin }: SendInput): Promise<void> => {
 		const t = text.trim();
 		if (this.status !== "ready" || (!t && !attachments?.length)) return;
 		this.localError = null;
@@ -377,14 +404,14 @@ export class ThreadSession {
 				this.dropEcho(echo);
 				this.status = "ready";
 				this.localError = f.text;
-				this.opts.onSendFailed?.(t, attachments);
+				this.refused(t, attachments, origin);
 			}
 			this.change();
 		}
 	};
 
 	/** A message into the running turn. The echo goes at once and is dropped if the server refuses. */
-	steer = async (text: string, attachments?: Attachment[]): Promise<void> => {
+	steer = async (text: string, attachments?: Attachment[], origin?: object): Promise<void> => {
 		const t = text.trim();
 		if (!t && !attachments?.length) return;
 		this.localError = null;
@@ -400,7 +427,7 @@ export class ThreadSession {
 			else {
 				this.dropEcho(echo);
 				this.localError = f.text;
-				this.opts.onSendFailed?.(t, attachments);
+				this.refused(t, attachments, origin);
 			}
 		}
 		this.change();
@@ -469,5 +496,39 @@ export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: Sess
 		};
 	}, [session, api, id, attempt, snapshotWaitMs]);
 	const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
+	return { session, snapshot, retry };
+}
+
+/** What a consumer of a shared session sends through: the same session, with its sends tagged so a refusal restores only that consumer's composer. */
+function boundTo(session: ThreadSession, token: object): ThreadSession {
+	const view = Object.create(session) as ThreadSession;
+	view.send = (input) => session.send({ ...input, origin: token });
+	view.steer = (text, attachments) => session.steer(text, attachments, token);
+	return view;
+}
+
+/**
+ * The shared session of thread `id`: every view of the thread (a pane, the floating bar) reads one session and one stream, which closes
+ * when the last of them unmounts. Same return shape as `useThreadSession`; `session` is this consumer's handle (its refusals come back to `onSendFailed` only).
+ */
+export function useSharedThreadSession(api: ThreadApi, id: string, onSendFailed?: SessionOptions["onSendFailed"], snapshotWaitMs?: number): { session: ThreadSession; snapshot: SessionSnapshot; retry: () => void } {
+	const entry = useMemo(() => sessionEntry(api, id, snapshotWaitMs), [api, id]); // eslint-disable-line react-hooks/exhaustive-deps
+	const token = useMemo(() => ({}), [entry]); // eslint-disable-line react-hooks/exhaustive-deps
+	const failed = useRef(onSendFailed);
+	failed.current = onSendFailed;
+	const retryRef = useRef<(() => void) | null>(null);
+	useEffect(() => {
+		const lease = entry.acquire();
+		retryRef.current = lease.retry;
+		const off = entry.session.addRefusalHandler(token, (text, attachments) => failed.current?.(text, attachments));
+		return () => {
+			off();
+			retryRef.current = null;
+			lease.release();
+		};
+	}, [entry, token]);
+	const retry = useCallback(() => retryRef.current?.(), []);
+	const session = useMemo(() => boundTo(entry.session, token), [entry, token]);
+	const snapshot = useSyncExternalStore(entry.session.subscribe, entry.session.getSnapshot, entry.session.getSnapshot);
 	return { session, snapshot, retry };
 }

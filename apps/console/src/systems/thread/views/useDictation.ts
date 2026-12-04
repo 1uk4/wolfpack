@@ -9,6 +9,8 @@ export interface DictationState {
 	level: number;
 	error: string | null;
 	keyMissing: boolean;
+	/** The finals heard so far in the live run (empty when idle). */
+	transcript: string;
 	start(): void;
 	/** Ends the run and appends what was heard. */
 	finish(): void;
@@ -23,6 +25,7 @@ export function useDictation(env: DictationEnv | undefined, append: (text: strin
 	const [level, setLevel] = useState(0);
 	const [error, setError] = useState<string | null>(null);
 	const [keyMissing, setKeyMissing] = useState(false);
+	const [transcript, setTranscript] = useState("");
 	const latest = useRef(0);
 	const appendRef = useRef(append);
 	appendRef.current = append;
@@ -33,13 +36,14 @@ export function useDictation(env: DictationEnv | undefined, append: (text: strin
 			onLevel: (l) => { latest.current = l; },
 			onError: setError,
 			onKeyMissing: () => setKeyMissing(true),
+			onTranscript: setTranscript,
 		}) : null),
 		[env],
 	);
 	useEffect(() => () => engine?.stop(), [engine]);
 	// The latest level is kept between ticks; it is reset only when a run ends.
 	useEffect(() => {
-		if (phase === "idle") { latest.current = 0; setLevel(0); return; }
+		if (phase === "idle") { latest.current = 0; setLevel(0); setTranscript(""); return; }
 		const id = setInterval(() => setLevel(latest.current), METER_TICK_MS);
 		return () => clearInterval(id);
 	}, [phase]);
@@ -52,5 +56,5 @@ export function useDictation(env: DictationEnv | undefined, append: (text: strin
 	const finish = useCallback(() => engine?.stop(), [engine]);
 	const cancel = useCallback(() => engine?.cancel(), [engine]);
 	const toggle = useCallback(() => (engine?.phase() === "idle" ? start() : finish()), [engine, start, finish]);
-	return { phase, level, error, keyMissing, start, finish, cancel, toggle };
+	return { phase, level, error, keyMissing, transcript, start, finish, cancel, toggle };
 }

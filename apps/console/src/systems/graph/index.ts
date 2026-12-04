@@ -1,5 +1,6 @@
 import { Share2 } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
+import { WIDE } from "../../shared/panes/width";
 import { GraphPage, GraphSettingsSection } from "./views";
 
 /** The graph's Settings page section, in F17a's `{ id, title, order?, view }` shape. */
@@ -9,7 +10,7 @@ export default defineSystem({
 	id: "graph",
 	label: "Graph",
 	required: false,
-	routes: [{ id: "graph", path: "/graph", title: "Graph", view: GraphPage }],
+	routes: [{ id: "graph", path: "/graph", title: "Graph", view: GraphPage, pane: WIDE }],
 	links: {
 		index: () => hashRoute("/graph"),
 		/** The map opened on one node (`ent:`, `work:`, ... as the Activity history names it). */

@@ -6,26 +6,25 @@ import { useRuntime } from "../../../shared/app/app";
 import { readConsoleSettings } from "../api";
 import { applyVars, appearanceVars, asSettings, onSettingsSaved, readAppearance, type ConsoleSettings } from "../model/console-settings";
 import { applyThemePreference } from "../model/theme-seam";
+import { mirrorOverrides, readOverrides } from "../../../shared/panes/width";
 
 export function AppearanceApplier(): ReactNode {
 	const rt = useRuntime();
 	useEffect(() => {
 		let live = true;
 		let set = new Set<string>();
-		let last: ConsoleSettings = {};
-		const media = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 		const apply = (s: ConsoleSettings) => {
-			last = s;
+			// Keep this browser's copy of the pane width overrides in step with the hub at boot, not only when Settings is opened.
+			mirrorOverrides(readOverrides((s as { paneWidths?: unknown }).paneWidths));
 			const a = readAppearance(s);
-			applyThemePreference(a.mode ?? "system");
-			const dark = a.mode === "dark" || (a.mode === "system" && media?.matches === true);
+			// Dark-only until light mode ships (decision 0114): the stored mode (light, system, or unset) and the device's scheme are ignored.
+			applyThemePreference("dark");
+			const dark = true;
 			set = applyVars(document.documentElement.style, set, appearanceVars(a, dark));
 		};
 		const off = onSettingsSaved((s) => { if (live) apply(asSettings(s)); });
-		const again = () => apply(last);
-		media?.addEventListener?.("change", again);
 		readConsoleSettings(rt.client.prefs).then((s) => { if (live) apply(s); }, (e) => console.warn(`settings: could not read the saved appearance: ${(e as Error).message}`));
-		return () => { live = false; off(); media?.removeEventListener?.("change", again); };
+		return () => { live = false; off(); };
 	}, [rt]);
 	return null;
 }

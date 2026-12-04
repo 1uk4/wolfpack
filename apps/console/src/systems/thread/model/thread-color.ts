@@ -27,6 +27,27 @@ export function threadAccent(id: string, set?: string | null): ThreadAccent {
 	return { key, hex: THREAD_COLORS[key] };
 }
 
+/** The thread fields the bar's colour needs; a thread row fits. */
+export interface BarAccentSource {
+	id: string;
+	kind?: string;
+	parentThreadId?: string;
+	settings?: { color?: string | null } | undefined;
+}
+
+/**
+ * The colour the floating bar paints for the attached thread: as threadAccent, except a sub-agent takes its parent's colour (the wolf's own colour
+ * under a home thread, else the parent's id colour), as the old bar's useThreadColor did. A colour set on the sub-agent itself still wins.
+ */
+export function barAccent(thread: BarAccentSource, all: readonly BarAccentSource[], wolfColor?: string | null): ThreadAccent {
+	const own = thread.settings?.color;
+	if (thread.parentThreadId !== undefined && !isKey(own)) {
+		const parent = all.find((t) => t.id === thread.parentThreadId);
+		return threadAccent(thread.parentThreadId, parent?.kind === "home" ? (parent.settings?.color ?? wolfColor) : parent?.settings?.color);
+	}
+	return threadAccent(thread.id, own ?? wolfColor);
+}
+
 /** The name the owner sees for a palette key: its capitalised key, except teal, whose hex is lime green. */
 export function colorLabel(key: ThreadColor): string {
 	return key === "teal" ? "Lime" : key.charAt(0).toUpperCase() + key.slice(1);

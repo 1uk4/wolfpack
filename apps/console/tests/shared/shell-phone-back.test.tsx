@@ -1,0 +1,60 @@
+/** Seam: the shell on a phone (src/shared/shell Shell). A thread page shows a floating "Back to list" that opens the full-screen sessions list, as the old console did; other pages and the desktop do not. */
+import { mountView, unmountView, tick, location } from "../helpers/mount-view.tsx";
+import React, { act } from "react";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+
+const mem = new Map<string, string>();
+const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
+Object.assign(location, { pathname: "/", search: "" });
+let desktop = false;
+const win = window as unknown as Record<string, unknown>;
+const matchMedia = (q: string) => ({ matches: desktop && /min-width:\s*768/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+const hist = {
+	state: null as unknown,
+	pushState(s: unknown, _t: string, url: string) { hist.state = s; location.hash = url; },
+	replaceState(s: unknown, _t: string, url: string) { hist.state = s; location.hash = url; },
+};
+Object.assign(win, { history: hist, localStorage, ResizeObserver: FakeResizeObserver, scrollY: 0, innerWidth: 390, innerHeight: 844, matchMedia });
+Object.assign(globalThis, { ResizeObserver: FakeResizeObserver, matchMedia, getComputedStyle: () => ({ getPropertyValue: () => "" }), requestAnimationFrame: (cb: () => void) => setTimeout(cb, 0), cancelAnimationFrame: (h: number) => clearTimeout(h) });
+
+const { Shell } = await import("../../src/shared/shell/shell.tsx");
+const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
+type Systems = Parameters<typeof Shell>[0]["systems"];
+
+const systems = [
+	{ id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <div>thread</div> }] },
+	{ id: "work", nav: [], routes: [{ id: "work", path: "/work", title: "Work", view: () => <div>work</div> }] },
+] as unknown as Systems;
+const api = {
+	threads: { list: async () => ({ items: [] }) },
+	wolves: { list: async () => ({ items: [] }) },
+	needsYou: { list: async () => ({ items: [] }) },
+};
+const prefs = { read: async () => ({ value: null }), write: async () => {} };
+const view = <SystemsProvider systems={systems} hidden={[]}><Shell systems={systems} /></SystemsProvider>;
+const settle = () => act(async () => void (await tick(40)));
+const back = () => document.querySelector("[data-testid=mobile-back]") as HTMLElement | null;
+
+beforeEach(() => { mem.clear(); desktop = false; document.body.innerHTML = ""; });
+afterEach(() => unmountView());
+
+describe("the phone's Back to list", () => {
+	it("shows on a thread page and opens the sessions list; not on other pages or on the desktop", async () => {
+		await mountView(view, { hash: "#/threads?id=a", api, prefs });
+		await settle();
+		assert.equal(back()?.getAttribute("aria-label"), "Back to list");
+		await act(async () => { back()!.click(); await tick(); });
+		assert.ok(document.querySelector("[data-testid=sidebar-phone]"));
+		unmountView();
+		await mountView(view, { hash: "#/work", api, prefs });
+		await settle();
+		assert.equal(back(), null);
+		unmountView();
+		desktop = true;
+		await mountView(view, { hash: "#/threads?id=a", api, prefs });
+		await settle();
+		assert.equal(back(), null);
+	});
+});

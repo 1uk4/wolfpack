@@ -1,0 +1,317 @@
+/** Seam: the shell sidebar (rendered inside PaneProvider on a fake SDK) and the frame-data hooks it reads through. */
+import { mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { act } from "react";
+
+const mem = new Map<string, string>();
+const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+const hist = {
+	state: null as unknown,
+	pushState(s: unknown, _t: string, url: string) { hist.state = s; (window.location as { hash: string }).hash = url; },
+	replaceState(s: unknown, _t: string, url: string) { hist.state = s; (window.location as { hash: string }).hash = url; },
+};
+Object.assign(window, { localStorage, history: hist });
+
+const { Sidebar } = await import("../../src/shared/shell/sidebar.tsx");
+const { PaneProvider, useLayout } = await import("../../src/shared/panes/pane-context.tsx");
+const { ReplyNotifier } = await import("../../src/shared/shell/reply-notifier.tsx");
+const { UpdateNotice } = await import("../../src/shared/shell/update-notice.tsx");
+const { useFrameThreads, useFramePresence, useFrameNeedsYou } = await import("../../src/shared/shell/frame-data.ts");
+
+const icon = () => null;
+const systems = [
+	{ id: "thread", required: true, links: {}, nav: [{ label: "Threads", icon, route: "threads" }], routes: [{ id: "threads", path: "/threads", title: "Threads" }] },
+	{ id: "work", required: false, links: {}, nav: [{ label: "Work", icon, route: "work" }], routes: [{ id: "work", path: "/work", title: "Work" }] },
+] as never;
+
+let rows: Record<string, unknown>[] = [];
+const deleted: string[] = [];
+const api = {
+	threads: {
+		list: async () => ({ items: rows }),
+		// The thread read the reply notifier uses: a prompt, then the wolf's answer (first line is the notification body).
+		get: async (a: { path: { id: string } }) => ({ ...(rows.find((r) => r.id === a.path.id) ?? {}), messages: [{ id: "m1", role: "user", text: "do it" }, { id: "m2", role: "assistant", text: "\n  Done: shipped it\nmore detail" }] }),
+		delete: async (a: { path: { id: string } }) => { deleted.push(a.path.id); rows = rows.filter((r) => r.id !== a.path.id); return {}; },
+	},
+	wolves: { list: async () => ({ items: [{ name: "luna", state: "online" }, { name: "rex", state: "online" }] }) },
+	needsYou: { list: async () => ({ items: [], counts: { total: 0 }, stale: [], next: null }) },
+};
+
+function Focus() {
+	return <span data-testid="focus">{useLayout().layout.panes[useLayout().layout.focus]?.route}</span>;
+}
+const view = <PaneProvider systems={systems}><Sidebar systems={systems} /><Focus /></PaneProvider>;
+const focusRoute = (host: Element) => host.querySelector("[data-testid=focus]")!.textContent;
+
+/** The hub's prefs, in memory. */
+const store = new Map<string, unknown>();
+const prefs = { read: async (k: string) => ({ value: store.get(k) ?? null }), write: async (k: string, v: unknown) => void store.set(k, v) };
+const rowTitles = (host: Element) => [...host.querySelectorAll("[data-testid=session-row]")].map((a) => text(a));
+const press = async (el: Element | null, key: string) => { await act(async () => { el!.dispatchEvent(Object.assign(new window.Event("keydown", { bubbles: true, cancelable: true }), { key })); await tick(); }); };
+
+beforeEach(() => {
+	mem.clear(); hist.state = null; store.clear(); deleted.length = 0;
+	rows = [
+		{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
+		{ id: "t2", wolf: "luna", kind: "feature", title: "Fix the relay", status: "needs-you" },
+		{ id: "t3", wolf: "luna", kind: "feature", title: "Old branch", status: "idle", closed: true, closedReason: "Closed by you" },
+		{ id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "idle" },
+	];
+});
+afterEach(() => unmountView());
+
+describe("sidebar", () => {
+	it("a click on a section or a thread navigates the focused pane, and the focused page is marked", async () => {
+		const m = await mountView(view, { hash: "#/work", api });
+		const work = [...m.host.querySelectorAll("nav a")].find((a) => a.textContent === "Work")!;
+		assert.equal(work.getAttribute("aria-current"), "page");
+		const row = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Fix the relay/.test(text(a)))! as HTMLElement;
+		await act(async () => { row.click(); await tick(); });
+		assert.equal(focusRoute(m.host), "/threads?id=t2");
+		const again = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Fix the relay/.test(text(a)))!;
+		assert.equal(again.getAttribute("aria-current"), "page");
+		assert.match(text(m.host.querySelector("[data-testid=wolf-badge]")!), /online/);
+		assert.ok(m.host.querySelector("[data-testid=needs-you-dot]") === null, "the open thread needs no mark");
+	});
+
+	it("remembers a collapse across mounts", async () => {
+		const m = await mountView(view, { hash: "#/work", api });
+		await act(async () => { (m.host.querySelector("button[aria-label=\"Close sidebar\"]") as HTMLElement).click(); await tick(); });
+		assert.equal(m.host.querySelector("[data-testid=sidebar]")!.getAttribute("data-open"), "false");
+		unmountView();
+		const m2 = await mountView(view, { hash: "#/work", api });
+		assert.equal(m2.host.querySelector("[data-testid=sidebar]")!.getAttribute("data-open"), "false");
+	});
+
+	it("collapsed it takes no width and a floating button opens it again", async () => {
+		mem.set("wolfpack:sidebar-open", "0");
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		assert.match(m.host.querySelector("[data-testid=sidebar]")!.className, /\bw-0\b/);
+		assert.equal(m.host.querySelectorAll("[data-testid=session-row]").length, 0);
+		await act(async () => { (m.host.querySelector("button[aria-label=\"Open sidebar\"]") as HTMLElement).click(); await tick(); });
+		assert.equal(m.host.querySelector("[data-testid=sidebar]")!.getAttribute("data-open"), "true");
+	});
+
+	it("the search walks the rows with the arrows and Enter opens the walked one, or the first match", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const search = m.host.querySelector("[data-testid=session-search]");
+		await press(search, "ArrowDown");
+		await press(search, "ArrowDown");
+		assert.match(text(m.host.querySelector("[data-selected=true]")!), /Fix the relay/);
+		await press(search, "Enter");
+		assert.equal(focusRoute(m.host), "/threads?id=t2");
+		await press(search, "ArrowUp");
+		assert.match(text(m.host.querySelector("[data-selected=true]")!), /Rex home|Old branch/);
+		await press(search, "Enter");
+		assert.notEqual(focusRoute(m.host), "/threads?id=t2");
+	});
+
+	it("moving a wolf to the Den hides its rows, keeps a count, and the choice is saved in the hub pref", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		assert.ok(rowTitles(m.host).some((r) => /Rex home/.test(r)));
+		const menus = [...m.host.querySelectorAll("[data-testid=wolf-menu-button]")];
+		await act(async () => { (menus[1] as HTMLElement).click(); await tick(); });
+		await act(async () => { (m.host.querySelector("[data-testid=wolf-menu-hide]") as HTMLElement).click(); await tick(); });
+		assert.ok(!rowTitles(m.host).some((r) => /Rex home/.test(r)), "Rex left the list");
+		assert.equal(text(m.host.querySelector("[data-testid=den-count]")!).replace(/\D+.*/, ""), "1");
+		assert.deepEqual((store.get("console.sidebar") as { wolfPrefs: unknown }).wolfPrefs, { pinned: [], hidden: ["rex"] });
+		await act(async () => { (m.host.querySelector("[data-testid=den-toggle]") as HTMLElement).click(); await tick(); });
+		assert.ok(rowTitles(m.host).some((r) => /Rex home/.test(r)), "the open Den shows it");
+	});
+
+	it("pinning a wolf lists it first under Pinned", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const menus = [...m.host.querySelectorAll("[data-testid=wolf-menu-button]")];
+		await act(async () => { (menus[1] as HTMLElement).click(); await tick(); });
+		await act(async () => { (m.host.querySelector("[data-testid=wolf-menu-pin]") as HTMLElement).click(); await tick(); });
+		assert.ok(m.host.querySelector("[data-testid=pinned-label]"));
+		assert.match(rowTitles(m.host)[0]!, /Rex home/);
+	});
+
+	it("a closed feature thread is removed from its row menu after a confirmation", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const row = [...m.host.querySelectorAll("[data-testid=row-wrap]")].find((r) => /Old branch/.test(text(r)))!;
+		await act(async () => { (row.querySelector("[data-testid=row-actions-button]") as HTMLElement).click(); await tick(); });
+		await act(async () => { (row.querySelector("[data-testid=row-actions-remove]") as HTMLElement).click(); await tick(); });
+		assert.deepEqual(deleted, [], "nothing is removed before the owner confirms");
+		await act(async () => { (m.host.querySelector("[data-testid=remove-thread-confirm]") as HTMLElement).click(); await tick(); });
+		assert.deepEqual(deleted, ["t3"]);
+		assert.ok(!rowTitles(m.host).some((r) => /Old branch/.test(r)), "the list reloaded without it");
+	});
+});
+
+/** Types into the search field. linkedom has no input tracking React trusts, so the field's React onChange is called with the value. */
+const type = async (el: Element | null, value: string) => {
+	const key = Object.keys(el!).find((k) => k.startsWith("__reactProps"))!;
+	await act(async () => {
+		(el as unknown as Record<string, { onChange: (e: unknown) => void }>)[key]!.onChange({ target: { value } });
+		await tick();
+	});
+};
+
+describe("sidebar: search, instant turn state, old pins, phone list", () => {
+	it("a search lists the best match first: a title that starts with the word beats one that has it later", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		await type(m.host.querySelector("[data-testid=session-search]"), "re");
+		const titles = rowTitles(m.host);
+		// "Luna home" joins last: "re" is scattered in "orchestrator", which a home thread also answers to.
+		assert.equal(titles.length, 3);
+		assert.match(titles[0]!, /Rex home/);
+		assert.match(titles[1]!, /Fix the relay/);
+		assert.match(titles[2]!, /Luna home/);
+	});
+
+	it("a search finds scattered letters and ranks them below a substring match", async () => {
+		rows.push({ id: "t8", wolf: "luna", kind: "feature", title: "Marlin work", status: "idle" });
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		await type(m.host.querySelector("[data-testid=session-search]"), "rl");
+		const titles = rowTitles(m.host);
+		assert.equal(titles.length, 2);
+		assert.match(titles[0]!, /Marlin work/);
+		assert.match(titles[1]!, /Fix the relay/);
+	});
+
+	it("a search also finds a thread by the branch it works on", async () => {
+		rows.push({ id: "t9", wolf: "luna", kind: "feature", title: "Nightly chores", status: "idle", workspace: { repo: "wolfpack", toplevel: "/r", branch: "feat/zebra-stripes", path: "/r", isWorktree: true } });
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		await type(m.host.querySelector("[data-testid=session-search]"), "zebra");
+		assert.deepEqual(rowTitles(m.host).map((t) => /Nightly chores/.test(t)), [true]);
+	});
+
+	it("a turn that starts shows Working… on its row at once, and idle again when it settles", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const row = () => text([...m.host.querySelectorAll("[data-testid=row-wrap]")].find((r) => /Rex home/.test(text(r)))!);
+		assert.doesNotMatch(row(), /Working/);
+		await act(async () => { window.dispatchEvent(new window.CustomEvent("wolfpack:turn-state", { detail: { id: "t4", running: true } })); await tick(); });
+		assert.match(row(), /Working…/);
+		await act(async () => { window.dispatchEvent(new window.CustomEvent("wolfpack:turn-state", { detail: { id: "t4", running: false } })); await tick(); });
+		assert.doesNotMatch(row(), /Working/);
+	});
+
+	it("moves the old browser pins into the hub pref once, and forgets them", async () => {
+		mem.set("wolfpack:sidebar-wolf-prefs", JSON.stringify({ pinned: ["rex"], hidden: ["luna"] }));
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		assert.deepEqual((store.get("console.sidebar") as { wolfPrefs: unknown }).wolfPrefs, { pinned: ["rex"], hidden: ["luna"] });
+		assert.equal(mem.has("wolfpack:sidebar-wolf-prefs"), false);
+		assert.ok(m.host.querySelector("[data-testid=pinned-label]"));
+	});
+
+	it("keeps what the hub already holds over the old browser pins", async () => {
+		mem.set("wolfpack:sidebar-wolf-prefs", JSON.stringify({ pinned: ["rex"], hidden: [] }));
+		store.set("console.sidebar", { wolfPrefs: { pinned: [], hidden: [] } });
+		await mountView(view, { hash: "#/work", api, prefs });
+		assert.deepEqual((store.get("console.sidebar") as { wolfPrefs: unknown }).wolfPrefs, { pinned: [], hidden: [] });
+	});
+
+	it("the phone list opens a thread in the focused pane and then closes itself", async () => {
+		let closed = 0;
+		const phoneView = <PaneProvider systems={systems}><Sidebar systems={systems} variant="phone" onClose={() => { closed++; }} /><Focus /></PaneProvider>;
+		const m = await mountView(phoneView, { hash: "#/work", api, prefs });
+		assert.ok(m.host.querySelector("[data-testid=sidebar-phone]"));
+		const row = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Fix the relay/.test(text(a)))! as HTMLElement;
+		await act(async () => { row.click(); await tick(); });
+		assert.equal(focusRoute(m.host), "/threads?id=t2");
+		assert.equal(closed, 1);
+	});
+
+	it("a sub-agent row links to the task it serves", async () => {
+		rows.push({ id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Check it", agent: "worker", status: "idle", taskId: "work-wolfpack-abc1234" });
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const link = m.host.querySelector("[data-testid=subagent-task-link]") as HTMLElement;
+		await act(async () => { link.click(); await tick(); });
+		assert.equal(focusRoute(m.host), "/work?id=work-wolfpack-abc1234");
+	});
+});
+
+describe("reply notifier", () => {
+	it("notifies when a working thread goes idle, and stays quiet when it stops to ask the owner", async () => {
+		const sent: string[] = [];
+		(globalThis as Record<string, unknown>).Notification = Object.assign(function (title: string, o: { body: string }) { sent.push(`${title} | ${o.body}`); }, { permission: "granted" });
+		rows = [
+			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "busy" },
+			{ id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "busy" },
+		];
+		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api, prefs });
+		rows = [
+			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
+			{ id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "needs-you" },
+		];
+		await act(async () => { m.hub.emit("thread.events", "thread.changed"); await tick(400); });
+		delete (globalThis as Record<string, unknown>).Notification;
+		assert.deepEqual(sent, ["luna · Luna home | Done: shipped it"]);
+	});
+});
+
+describe("reply notifier delivery", () => {
+	const busy = [{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "busy" }];
+	const idle = [{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" }];
+	const finish = async (m: { hub: { emit: (a: string, b: string) => void } }) => {
+		rows = idle as typeof rows;
+		await act(async () => { m.hub.emit("thread.events", "thread.changed"); await tick(400); });
+	};
+	const g = globalThis as Record<string, unknown>;
+	const w = window as unknown as Record<string, unknown>;
+	const restore = () => { delete g.Notification; delete w.wolfpack; Object.defineProperty(navigator, "locks", { value: undefined, configurable: true }); };
+
+	it("hands the reply to the desktop bridge, always, and shows no web notification", async () => {
+		const web: string[] = [];
+		const desk: unknown[] = [];
+		g.Notification = Object.assign(function (t: string) { web.push(t); }, { permission: "granted" });
+		w.wolfpack = { notify: (n: unknown) => desk.push(n) };
+		rows = busy as typeof rows;
+		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api, prefs });
+		await finish(m);
+		restore();
+		assert.deepEqual(web, []);
+		assert.equal(desk.length, 1);
+		assert.match(JSON.stringify(desk[0]), /"title":"luna · Luna home","body":"Done: shipped it".*"always":true/);
+	});
+
+	it("a browser tab that loses the tab claim stays quiet", async () => {
+		const web: string[] = [];
+		g.Notification = Object.assign(function (t: string) { web.push(t); }, { permission: "granted" });
+		Object.defineProperty(navigator, "locks", { value: { request: async (_n: string, _o: unknown, cb: (l: object | null) => Promise<void>) => cb(null) }, configurable: true });
+		rows = busy as typeof rows;
+		const m = await mountView(<PaneProvider systems={systems}><ReplyNotifier /></PaneProvider>, { hash: "#/work", api, prefs });
+		await finish(m);
+		restore();
+		assert.deepEqual(web, []);
+	});
+});
+
+describe("update notice", () => {
+	it("shows a card per machine that is behind and Update now opens Pack > Machines with the machine and components", async () => {
+		const sent: unknown[] = [];
+		const updApi = {
+			updates: { get: async () => ({ channel: "stable", checkedAt: null, outdated: true, components: [
+				{ name: "workerd", machine: "my-mac", channel: "stable", current: "0.1.0", available: "0.1.2", notesUrl: null, state: null, online: true, commands: ["update.run"] },
+				{ name: "hubd", machine: null, channel: "stable", current: "0.1.0", available: null, notesUrl: null, state: null, online: true, commands: [] },
+			] }) },
+			machines: { command: async (a: unknown) => { sent.push(a); return { id: "c1", ok: true }; } },
+		};
+		const m = await mountView(<UpdateNotice />, { hash: "#/work", api: updApi });
+		assert.match(text(m.host.querySelector("[data-testid=update-card]")!), /my-mac: workerd 0.1.2 is available/);
+		await act(async () => { (m.host.querySelector("[data-testid=update-now]") as HTMLElement).click(); await tick(); });
+		assert.deepEqual(sent, []);
+		assert.equal(new URLSearchParams(window.location.hash.split("?")[1]).get("update"), "my-mac:workerd");
+		assert.match(window.location.hash, /^#\/pack\?section=machines/);
+	});
+});
+
+describe("frame-data", () => {
+	it("exposes threads, presence and needs-you as loads with ready data", async () => {
+		let seen: Record<string, unknown> = {};
+		function Probe() {
+			seen = { t: useFrameThreads().load, p: useFramePresence().load, n: useFrameNeedsYou().load };
+			return null;
+		}
+		await mountView(<Probe />, { hash: "#/", api });
+		const s = seen as { t: { status: string; data: { id: string }[] }; p: { data: unknown }; n: { data: { counts: { total: number } } } };
+		assert.equal(s.t.status, "ready");
+		assert.deepEqual(s.t.data.map((x) => x.id), ["t1", "t2", "t3", "t4"]);
+		assert.deepEqual(s.p.data, [{ name: "luna", online: true }, { name: "rex", online: true }]);
+		assert.equal(s.n.data.counts.total, 0);
+	});
+});

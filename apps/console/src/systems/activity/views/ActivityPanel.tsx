@@ -13,6 +13,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIcon, InboxIcon, XIcon } from "lucide-react";
 import { useRuntime } from "../../../shared/app/app";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import type { GraphSlotHost } from "../../../shared/manifest";
 import { activityPanelBox, replayTargetIds } from "../../../shared/activity-feed/activity-panel";
 import { relativeTime, wolfColor, type FeedLine } from "../../../shared/activity-feed/feed";
@@ -62,15 +63,16 @@ export function ActivityPanel({ host }: { host: GraphSlotHost }) {
 	const [active, setActive] = useState<string | null>(null);
 	const listRef = useRef<HTMLDivElement | null>(null);
 
+	const activityQuery = useHashQuery();
 	useEffect(() => { store.init(); }, [store]);
 
 	// `?activity=kb`: open on the KB tab.
 	useEffect(() => {
-		const p = activityParam(window.location.hash);
+		const p = activityQuery.get("activity");
 		if (p === null) return;
 		if (p === "kb") store.setTab("kb");
 		store.toggle(true);
-	}, [store]);
+	}, [store, activityQuery]);
 
 	useEffect(() => { store.sync(lines.map((l) => l.time)); }, [store, panel.ready, panel.open, lines]);
 
@@ -129,7 +131,7 @@ export function ActivityPanel({ host }: { host: GraphSlotHost }) {
 			const ids = replayTargetIds(host.nodesOnMap(cands), l.target, path);
 			if (ids.length > 0) host.flyTo(ids, !reducedMotion());
 		}
-		if (l.thread) window.location.hash = threadHash(l.thread.threadId);
+		if (l.thread) goTo(threadHash(l.thread.threadId));
 	};
 	// Row handlers go through a ref so memoised rows keep a stable prop and skip re-rendering on every feed update.
 	const handlersRef = useRef({ enter, leave, open, pointer: (t: string) => void (lastPointer.current = t) });

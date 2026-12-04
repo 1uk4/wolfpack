@@ -1,0 +1,178 @@
+"use client";
+import { ArrowLeft, ArrowLeftRight, Layers, Maximize2, Menu, Minimize2, X } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import type { PaneHeaderDecl, SystemManifest } from "../manifest";
+import { useIsWide } from "../ui/use-media";
+import { useLayout, usePane } from "./pane-context";
+import { resolvePaneRoute } from "./resolve";
+
+/**
+ * The standard pane header (work-wolfpack-0HWP4tU). A fixed frame: back, view icon and title on the left; pane controls
+ * (swap sides, full screen, close) always at the right end. Between them the view fills slots:
+ * status (middle), actions (right, before the controls) and an optional second row. A slot nobody fills is not drawn.
+ * A view fills slots through its manifest `header` decl, or from inside with `usePaneHeader`, which wins per slot for that pane.
+ * On a phone the bar shows the title, the first status item and a menu holding the actions, the pane controls and "Switch pane".
+ */
+
+/** What a view can set from inside the pane. A key left out falls back to the manifest decl. */
+export interface PaneHeaderSlots {
+	status?: ReactNode;
+	actions?: ReactNode;
+	secondRow?: ReactNode;
+	/** Replaces the route title (a thread's name, a work item's title). */
+	title?: string;
+}
+
+class HeaderStore {
+	private slots: PaneHeaderSlots = {};
+	private version = 0;
+	private listeners = new Set<() => void>();
+	subscribe = (fn: () => void): (() => void) => {
+		this.listeners.add(fn);
+		return () => void this.listeners.delete(fn);
+	};
+	snapshot = (): number => this.version;
+	get(): PaneHeaderSlots {
+		return this.slots;
+	}
+	set(slots: PaneHeaderSlots): void {
+		this.slots = slots;
+		this.version += 1;
+		for (const fn of [...this.listeners]) fn();
+	}
+}
+
+const HeaderContext = createContext<HeaderStore | null>(null);
+
+/** One per pane: wraps the header and the view so `usePaneHeader` reaches the header of its own pane. */
+export function PaneHeaderProvider({ children }: { children: ReactNode }): ReactNode {
+	const store = useRef<HeaderStore | null>(null);
+	if (!store.current) store.current = new HeaderStore();
+	return <HeaderContext.Provider value={store.current}>{children}</HeaderContext.Provider>;
+}
+
+/**
+ * Sets header content for the pane this view renders in, overriding the manifest decl. Call it from the view on every render with
+ * the current nodes; the header (a sibling, not a parent) redraws, the view does not. The content clears when the view unmounts.
+ * Outside a pane header it does nothing.
+ */
+export function usePaneHeader(slots: PaneHeaderSlots): void {
+	const store = useContext(HeaderContext);
+	useEffect(() => {
+		store?.set(slots);
+	});
+	useEffect(() => () => store?.set({}), [store]);
+}
+
+const has = (n: ReactNode): boolean => n !== null && n !== undefined && n !== false && n !== "";
+
+const iconBtn = "grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-foreground/10 hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+
+function viewOf(route: string, systems: readonly SystemManifest[]): { title: string; Icon: ComponentType<{ className?: string }>; decl: PaneHeaderDecl } {
+	const r = resolvePaneRoute(route, systems);
+	if (r.kind !== "route") return { title: r.kind === "pair" ? "Pair" : "Console", Icon: Layers, decl: {} };
+	const sys = systems.find((s) => s.id === r.system);
+	const nav = sys?.nav.find((n) => n.route === r.route.id);
+	return { title: r.route.title, Icon: r.route.icon ?? nav?.icon ?? Layers, decl: r.route.header ?? {} };
+}
+
+function Controls({ count, onSwitch, phone }: { count: number; onSwitch: () => void; phone: boolean }): ReactNode {
+	const pane = usePane();
+	const many = count > 1;
+	return (
+		<>
+			{phone && many ? (
+				<button type="button" role="menuitem" aria-label="Switch pane" onClick={onSwitch} className={`${iconBtn} w-full justify-start`}>
+					<ArrowLeftRight className="size-4" />
+				</button>
+			) : null}
+			<button type="button" role={phone ? "menuitem" : undefined} aria-label="Swap panes" disabled={!many} onClick={pane.swap} className={iconBtn}>
+				<ArrowLeftRight className="size-4" />
+			</button>
+			<button type="button" role={phone ? "menuitem" : undefined} aria-label={pane.isFull ? "Show both panes" : "Full screen"} disabled={!many} onClick={() => pane.full(!pane.isFull)} className={iconBtn}>
+				{pane.isFull ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+			</button>
+			<button type="button" role={phone ? "menuitem" : undefined} aria-label="Close pane" disabled={!many} onClick={pane.close} className={iconBtn}>
+				<X className="size-4" />
+			</button>
+		</>
+	);
+}
+
+/** The header of the pane it renders in. Always shown, for every pane. */
+export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }): ReactNode {
+	const pane = usePane();
+	const { layout, ctl } = useLayout();
+	const wide = useIsWide();
+	const store = useContext(HeaderContext);
+	const [open, setOpen] = useState(false);
+	useSyncExternalStore(store?.subscribe ?? (() => () => {}), store?.snapshot ?? (() => 0), () => 0);
+	const count = layout.panes.length;
+	const { title: routeTitle, Icon, decl } = viewOf(pane.route, systems);
+	const set = store?.get() ?? {};
+	const title = set.title ?? routeTitle;
+	const Status = decl.status;
+	const Actions = decl.actions;
+	const Second = decl.secondRow;
+	const status = has(set.status) ? set.status : Status ? <Status /> : null;
+	const actions = has(set.actions) ? set.actions : Actions ? <Actions /> : null;
+	const second = has(set.secondRow) ? set.secondRow : Second ? <Second /> : null;
+	const onSwitch = () => {
+		setOpen(false);
+		ctl.focus((pane.index + 1) % count);
+	};
+	return (
+		<header aria-label={`${title} pane`} className="sticky top-0 z-10 border-b border-border bg-background">
+			<div className="flex min-h-14 items-center gap-2 px-2">
+				<button type="button" aria-label="Back" disabled={!pane.canBack} onClick={pane.back} className={iconBtn}>
+					<ArrowLeft className="size-4" />
+				</button>
+				<Icon className="size-4 shrink-0 text-muted-foreground" />
+				<h1 className="min-w-0 truncate font-title text-lg tracking-tight">{title}</h1>
+				{has(status) ? (
+					<div data-slot="status" className={`flex min-w-0 items-center gap-2 text-sm text-muted-foreground ${wide ? "flex-1 px-2" : "flex-1 overflow-hidden [&>*:not(:first-child)]:hidden"}`}>
+						{status}
+					</div>
+				) : (
+					<div className="flex-1" />
+				)}
+				{wide ? (
+					<>
+						{has(actions) ? (
+							<div data-slot="actions" className="flex shrink-0 items-center gap-1">
+								{actions}
+							</div>
+						) : null}
+						<div data-slot="controls" className="flex shrink-0 items-center">
+							<Controls count={count} onSwitch={onSwitch} phone={false} />
+						</div>
+					</>
+				) : (
+					<div className="relative shrink-0">
+						<button type="button" aria-label="Pane menu" aria-expanded={open} onClick={() => setOpen(!open)} className={iconBtn}>
+							<Menu className="size-4" />
+						</button>
+						{open ? (
+							<div role="menu" className="absolute right-0 top-full z-20 flex min-w-44 flex-col rounded-md border border-border bg-background p-1 shadow-lg">
+								{has(actions) ? <div className="flex items-center gap-1 border-b border-border pb-1">{actions}</div> : null}
+								<div className="flex items-center">
+									<Controls count={count} onSwitch={onSwitch} phone />
+								</div>
+							</div>
+						) : null}
+					</div>
+				)}
+			</div>
+			{wide && has(second) ? (
+				<div data-slot="second-row" className="flex items-center gap-2 border-t border-border px-3 py-1 text-sm">
+					{second}
+				</div>
+			) : null}
+		</header>
+	);
+}
+
+/** True inside a pane that draws the standard header: a view then leaves its own title row out. */
+export function useHasPaneHeader(): boolean {
+	return useContext(HeaderContext) !== null;
+}

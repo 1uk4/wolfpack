@@ -43,5 +43,7 @@ describe("activity page header", () => {
 		));
 		await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 		assert.equal(document.querySelector('[data-slot="status"]')?.textContent, "3 rows");
+		// The pane header carries the title: the page does not draw a second "Activity" heading.
+		assert.equal(document.querySelectorAll("h1").length, 1);
 	});
 });

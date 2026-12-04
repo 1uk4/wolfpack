@@ -1,17 +1,19 @@
 // Image attachments in the composer: a precheck, one chip per file (uploading, ready, error), and only ready refs go out.
 import type { Attachment } from "@wolfpack/protocol";
+// The dependency-free subpath the server side already uses: one source for the limits and the accepted types.
+import { ATTACHMENT_IMAGE_TYPES, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_PER_SUBMIT } from "@wolfpack/protocol/attachments";
 
-export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
-export const ATTACHMENT_MAX_PER_SUBMIT = 8;
 /** The file picker's accept list. */
-export const PICKER_ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
+export const PICKER_ACCEPT = ATTACHMENT_IMAGE_TYPES.join(",");
 
 export type Precheck = { ok: true } | { ok: false; reason: string };
 
 /** Whether one file may be uploaded, given how many chips the message already holds. */
 export function precheck(file: Pick<File, "type" | "size">, held: number): Precheck {
 	if (file.size === 0) return { ok: false, reason: "The file is empty." };
-	if (!file.type.startsWith("image/")) return { ok: false, reason: "Only images can be attached." };
+	if (!(ATTACHMENT_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+		return { ok: false, reason: file.type.startsWith("image/") ? "Only PNG, JPEG, GIF and WebP images can be attached." : "Only images can be attached." };
+	}
 	if (file.size > ATTACHMENT_MAX_BYTES) return { ok: false, reason: "Larger than 5 MiB." };
 	if (held >= ATTACHMENT_MAX_PER_SUBMIT) return { ok: false, reason: `At most ${ATTACHMENT_MAX_PER_SUBMIT} images per message.` };
 	return { ok: true };
@@ -30,6 +32,8 @@ export interface Chip {
 
 /** Bytes of images this page uploaded, by attachment id: the SDK serves metadata only, so a thumbnail needs the local copy. */
 const local = new Map<string, Blob>();
+/** At most this many uploaded images are kept for thumbnails, oldest evicted first. */
+export const LOCAL_MAX = 50;
 export const localBlob = (id: string): Blob | undefined => local.get(id);
 
 /** Bytes fetched from the server for older sent images, by attachment id, for this page session: at most this many, oldest evicted first. */
@@ -88,6 +92,7 @@ export function createAttachments(upload: (file: File) => Promise<Attachment>): 
 					(attachment) => {
 						if (!chips.some((c) => c.key === key)) return;
 						local.set(attachment.id, f);
+						if (local.size > LOCAL_MAX) local.delete(local.keys().next().value!);
 						patch(key, { status: "ready", attachment });
 					},
 					(e: unknown) => { if (chips.some((c) => c.key === key)) patch(key, { status: "error", error: e instanceof Error ? e.message : "Upload failed." }); },

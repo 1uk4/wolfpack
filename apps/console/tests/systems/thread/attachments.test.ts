@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/model/attachments: the precheck and the chip controller (upload state, ready-only refs). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createAttachments, precheck } from "../../../src/systems/thread/model/attachments.ts";
+import { createAttachments, localBlob, LOCAL_MAX, precheck } from "../../../src/systems/thread/model/attachments.ts";
 
 const file = (name: string, type: string, bytes: number): File => ({ name, type, size: bytes }) as File;
 const MIB = 1024 * 1024;
@@ -16,9 +16,26 @@ describe("precheck", () => {
 		assert.deepEqual(precheck(file("a.png", "image/png", 5 * MIB + 1), 0), { ok: false, reason: "Larger than 5 MiB." });
 		assert.deepEqual(precheck(file("a.png", "image/png", 10), 8), { ok: false, reason: "At most 8 images per message." });
 	});
+
+	it("accepts only png, jpeg, gif and webp: no svg, no tiff", () => {
+		for (const t of ["image/png", "image/jpeg", "image/gif", "image/webp"]) assert.deepEqual(precheck(file("a", t, 10), 0), { ok: true }, t);
+		for (const t of ["image/svg+xml", "image/tiff"]) assert.deepEqual(precheck(file("a", t, 10), 0), { ok: false, reason: "Only PNG, JPEG, GIF and WebP images can be attached." }, t);
+	});
 });
 
 describe("attachment chips", () => {
+	it("keeps the local bytes of at most LOCAL_MAX uploads, oldest evicted first", async () => {
+		const c = createAttachments(async (f) => att(f));
+		const total = LOCAL_MAX + 1;
+		for (let i = 0; i < total; i += 8) {
+			c.add(Array.from({ length: Math.min(8, total - i) }, (_, k) => file(`f${i + k}`, "image/png", 10)));
+			await settle();
+			c.clear();
+		}
+		assert.equal(localBlob("id-f0"), undefined);
+		assert.equal(localBlob(`id-f${LOCAL_MAX}`)?.size, 10);
+	});
+
 	it("an empty or non-image file becomes an error chip and is never uploaded", async () => {
 		const uploaded: string[] = [];
 		const c = createAttachments(async (f) => { uploaded.push(f.name); return att(f); });

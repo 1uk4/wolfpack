@@ -41,6 +41,26 @@ describe("warm minter", () => {
 		s.setNext(async () => "tok-after-key");
 		assert.deepEqual(await s.minter.mint(), { state: "ok", token: "tok-after-key" });
 	});
+	it("refresh does not mint while a fresh token is cached", async () => {
+		const s = setup(1000);
+		await s.minter.mint();
+		s.tick(500);
+		s.minter.refresh();
+		assert.equal(s.calls.n, 1);
+		s.tick(600);
+		s.minter.refresh();
+		assert.equal(s.calls.n, 2);
+	});
+	it("refresh stops minting after not_configured until a mint is asked for", async () => {
+		const s = setup();
+		s.setNext(async () => { s.calls.n++; throw Object.assign(new Error("no key"), { code: "not_configured" }); });
+		assert.deepEqual(await s.minter.mint(), { state: "not_configured" });
+		s.minter.refresh();
+		s.minter.refresh();
+		assert.equal(s.calls.n, 1);
+		await s.minter.mint();
+		assert.equal(s.calls.n, 2);
+	});
 	it("refresh warms the cache and swallows failure", async () => {
 		const s = setup();
 		s.minter.refresh();

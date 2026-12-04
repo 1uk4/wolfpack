@@ -64,10 +64,10 @@ export function ToolRow({
 						{label}
 					</Shimmer>
 				) : (
-					<span className={`font-medium uppercase tracking-wide ${failed ? "text-red-500" : ""}`}>{label}</span>
+					<span className={`font-medium uppercase tracking-wide ${failed ? "text-red-600 dark:text-red-400" : ""}`}>{label}</span>
 				)}
 				{entry.summary && <span className="min-w-0 truncate font-mono text-[11px]">{entry.summary}</span>}
-				<span data-testid="tool-row-status" className={`ml-auto shrink-0 ${failed ? "text-red-500" : "opacity-60"}`}>
+				<span data-testid="tool-row-status" className={`ml-auto shrink-0 ${failed ? "text-red-600 dark:text-red-400" : "opacity-60"}`}>
 					{STATUS_LABEL[entry.status]}
 				</span>
 				<ChevronRight className="size-3 shrink-0 opacity-50 transition-transform group-open:rotate-90" />
@@ -90,7 +90,7 @@ export function ToolRow({
 						<div className="mb-1 font-medium uppercase tracking-wide text-muted-foreground">{failed ? "Error" : "Output"}</div>
 						<pre
 							data-testid="tool-row-output"
-							className={`select-text max-h-96 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed ${failed ? "text-red-500" : ""}`}
+							className={`select-text max-h-96 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed ${failed ? "text-red-600 dark:text-red-400" : ""}`}
 						>
 							{full ? result : shown || "(empty)"}
 						</pre>
@@ -133,11 +133,11 @@ export function ToolGroup({
 		>
 			<summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{status === "running" && <BrailleSpinner label="tools — running" />}
-				<span data-testid="tool-group-counts" className={`shrink-0 font-medium uppercase tracking-wide ${failed ? "text-red-500" : ""}`}>
+				<span data-testid="tool-group-counts" className={`shrink-0 font-medium uppercase tracking-wide ${failed ? "text-red-600 dark:text-red-400" : ""}`}>
 					{counts.map((c) => (c.count > 1 ? `${c.name} ×${c.count}` : c.name)).join(" · ")}
 				</span>
 				{latest.summary && <span className="min-w-0 truncate font-mono text-[11px]">{latest.summary}</span>}
-				<span data-testid="tool-group-status" className={`ml-auto shrink-0 ${failed ? "text-red-500" : "opacity-60"}`}>
+				<span data-testid="tool-group-status" className={`ml-auto shrink-0 ${failed ? "text-red-600 dark:text-red-400" : "opacity-60"}`}>
 					{STATUS_LABEL[status]}
 					{errors > 0 && status !== "error" && ` · ${errors} error`}
 				</span>

@@ -22,17 +22,18 @@ const CODE_SHAPE = /^[A-Za-z0-9_-]{16}$/;
 
 export type AutoPairResult = { status: "skipped" } | { status: "paired" } | { status: "failed"; error: string };
 
-/** Pair once with a prefilled code from the link. Malformed codes are skipped (the person submits by hand); failures never retry and never touch a stored token. On success the token must read back as stored (`isPaired`) before the single-use code leaves the URL; a browser that could not save it reports a failure, not a pairing that vanishes on reload. */
+/** Pair once with a prefilled code from the link. Malformed codes are skipped (the person submits by hand); failures never retry and never touch a stored token. Once an attempt has run the code leaves the URL on every outcome: it is single-use, so a reload must not show or retry a spent code. On success the token must read back as stored (`isPaired`); a browser that could not save it reports a failure, not a pairing that vanishes on reload. */
 export async function autoPair(code: string, deps: { pair: (code: string) => Promise<void>; isPaired: () => boolean; replaceUrl: () => void }): Promise<AutoPairResult> {
 	const c = code.trim();
 	if (!CODE_SHAPE.test(c)) return { status: "skipped" };
 	try {
 		await deps.pair(c);
 	} catch (e) {
+		deps.replaceUrl();
 		return { status: "failed", error: pairErrorMessage(e) };
 	}
-	if (!deps.isPaired()) return { status: "failed", error: unsavedMessage() };
 	deps.replaceUrl();
+	if (!deps.isPaired()) return { status: "failed", error: unsavedMessage() };
 	return { status: "paired" };
 }
 

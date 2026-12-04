@@ -8,6 +8,7 @@ import { useHashPath } from "../shell/route-seam";
 import { readRuntimeConfig } from "./config";
 import { BootBoundary, BootError } from "./boot-error";
 import { ConnectionBanner } from "./connection-banner";
+import { UpdateBanner } from "./update-banner";
 import { PairView } from "./pair-view";
 import { routeGate } from "./pair-flow";
 import { registerServiceWorker } from "./register-sw";
@@ -46,7 +47,7 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 	return (
 		<RuntimeProvider runtime={runtime}>
 			<EventHubProvider hub={runtime.hub}>
-				<Shell systems={systems} banner={<ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+				<Shell systems={systems} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
 			</EventHubProvider>
 		</RuntimeProvider>
 	);

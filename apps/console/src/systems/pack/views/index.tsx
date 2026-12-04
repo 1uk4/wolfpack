@@ -10,7 +10,8 @@ import { DevicesSection, HealthSection, KeysSection, MachinesSection, WolvesSect
 export function PackPage(): ReactNode {
 	const query = useHashQuery();
 	const section = sectionOf(query);
-	const tabs = SECTIONS.map((s) => ({ id: s.id, label: s.label, href: hashRoute("/pack", { section: s.id }) }));
+	const tabs: { id: string; label: string; href: string }[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, href: hashRoute("/pack", { section: s.id }) }));
+	tabs.push({ id: "updates", label: "Updates", href: "#/pack/updates" });
 	const body = (): ReactNode => {
 		if (section === "wolves") return <WolvesSection />;
 		if (section === "devices") return <DevicesSection />;

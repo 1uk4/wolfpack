@@ -112,6 +112,8 @@ export interface SlotProps {
 	"graph.toolbar": { host: GraphSlotHost };
 	/** The thread's right-hand Status aside (Memory). The Thread page renders `useSlotViews(prefs, "thread.aside")` beside the transcript and never imports the contributor. */
 	"thread.aside": { wolf: string; threadId: string; embedded?: boolean };
+	/** The floating bar's paged ask sheet (Thread contributes it). The bar renders `useSlotViews(prefs, "chatbar.ask")` above its composer and never imports the contributor. */
+	"chatbar.ask": { wolf: string; threadId: string };
 }
 export type SlotName = keyof SlotProps;
 export type SlotViews = { [S in SlotName]?: ComponentType<SlotProps[S]> };

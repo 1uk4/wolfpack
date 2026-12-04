@@ -38,6 +38,7 @@ import { Hint } from "../ui/hint";
 import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
+import { BarAsk } from "./bar-ask";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { CompactMeter, publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
@@ -554,6 +555,8 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const wasSheet = useRef(false);
 	const openedForCard = useRef(false);
 	const pendingCount = cards.pending.length;
+	/** A paged ask waits on the attached thread: its sheet carries the note box, so the bar's own composer steps aside (TH-14.91). */
+	const hasPaged = BAR_EXTRAS.cards && rawCards.pending.some((p) => p.card.paged);
 	useEffect(() => {
 		// Answering the last card closes a sheet that was opened for it; a sheet opened to type stays.
 		if (sheet && openedForCard.current && pendingCount === 0) {
@@ -667,7 +670,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const onDenSwap = () => doSwap();
 
 	const composer = (extra: { phone?: boolean }) =>
-		api.closedReason !== undefined ? (
+		hasPaged ? null : api.closedReason !== undefined ? (
 			<BarClosedNotice reason={api.closedReason} onStop={() => void session.abort()} />
 		) : (
 			<Suspense fallback={null}>
@@ -818,6 +821,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			{/* Card surface slot: the thread's pending question cards and the last-reply peek mount here, above the input. */}
 			<div data-slot="chat-bar-card-surface" data-testid="chat-bar-card-surface" className="mb-2 flex min-h-0 shrink-0 flex-col empty:hidden">
 				{hasSurface && <BarCardSurface key={`${target.wolf}:${target.threadId}`} target={target} cards={cards} session={session} />}
+				{hasPaged && <BarAsk wolf={target.wolf} threadId={target.threadId} />}
 			</div>
 			<div className={cn("relative rounded-2xl border bg-card", dropping && "ring-2 ring-(color:--thread-accent)", "focus-within:ring-1 focus-within:ring-(color:--thread-accent)")} style={{ ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), borderColor: wolfTint ? "var(--wolf-accent)" : color }}>
 				{deskTree}

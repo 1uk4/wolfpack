@@ -89,12 +89,11 @@ describe("Pack page on a fake SDK client", () => {
 		assert.match(text(m.host), /machine · slow/);
 	});
 
-	it("keys: shows the machine picker inline and lists key names without values; an unknown machine falls back to the first", async () => {
-		const k = await mountView(<PackPage />, { hash: "#/pack?section=keys&machine=nope", api: fakeApi().api });
-		assert.equal(k.host.querySelector("select")?.value, "acme");
-		assert.equal(button(k.host, /filters/i), undefined);
-		assert.match(text(k.host), /anthropic/);
-		assert.match(text(k.host), /not set/);
+	it("keys: lists providers by machine as a grid without key values", async () => {
+		const k = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: fakeApi().api });
+		assert.equal(k.host.querySelector("select"), null);
+		assert.match(text(k.host), /Anthropic/);
+		assert.match(text(k.host), /can.t take keys \(update its workerd\)/);
 	});
 
 	it("devices: mints a pairing code, shows the #/pair?code= link, and does not fetch the pack", async () => {
@@ -103,6 +102,19 @@ describe("Pack page on a fake SDK client", () => {
 		await act(async () => { button(d.host, /pair a new device/i)!.click(); await tick(); });
 		assert.match(text(d.host), /https:\/\/hub\.example\/#\/pair\?code=ab12/);
 		assert.equal(f.calls.machinesList + f.calls.wolvesList, 0);
+		assert.equal(d.host.querySelector("[data-testid=device-qr]")?.getAttribute("aria-label"), "Pairing QR code");
+	});
+
+	it("devices: in single-Mac mode hides pairing and Revoke and says other devices cannot pair", async () => {
+		(globalThis.window as unknown as { wolfpack?: { singleMac: boolean } }).wolfpack = { singleMac: true };
+		try {
+			const d = await mountView(<PackPage />, { hash: "#/pack?section=devices", api: fakeApi().api });
+			assert.match(text(d.host), /This Mac runs its own wolves\. Other devices can't pair with it\./);
+			assert.equal(button(d.host, /pair a new device/i), undefined);
+			assert.equal(button(d.host, /^revoke$/i), undefined);
+		} finally {
+			delete (globalThis.window as unknown as { wolfpack?: unknown }).wolfpack;
+		}
 	});
 
 	it("shows the hub's refusal when a non-owner revokes a device (a real V1ClientError, code forbidden)", async () => {

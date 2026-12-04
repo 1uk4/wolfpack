@@ -1,13 +1,15 @@
 "use client";
 import type { ReactNode } from "react";
 import { hashRoute } from "../../../shared/manifest";
-import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
+import { useHashQuery } from "../../../shared/shell/route-seam";
 import { PageHeader, Tabs } from "../../../shared/ui/page";
 import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { useHealth } from "../hooks";
 import { healthSummary, SECTIONS, sectionOf } from "../model";
 import { WolfPage } from "./wolves";
-import { DomainsSection, ThisDeviceSection, DevicesSection, HealthSection, KeysSection, MachinesSection, WolvesSection } from "./sections";
+import { DomainsSection, ThisDeviceSection, HealthSection, MachinesSection, WolvesSection } from "./sections";
+import { DevicesSection } from "./devices";
+import { KeysSection } from "./keys";
 
 /** The Pack page: `#/pack?section=machines|wolves|devices|keys|health` (`&machine=<id>` picks the machine on Keys). Each section loads its own data and shows its own "as of" line. */
 export function PackPage(): ReactNode {
@@ -21,7 +23,7 @@ export function PackPage(): ReactNode {
 		if (section === "wolves" && query.get("wolf")) return <WolfPage name={query.get("wolf")!} />;
 		if (section === "wolves") return <WolvesSection />;
 		if (section === "devices") return <DevicesSection />;
-		if (section === "keys") return <KeysSection machine={query.get("machine")} pick={(id) => goTo(hashRoute("/pack", { section: "keys", machine: id }))} />;
+		if (section === "keys") return <KeysSection />;
 		if (section === "domains") return <DomainsSection />;
 		if (section === "this-device") return <ThisDeviceSection />;
 		if (section === "health") return <HealthSection />;

@@ -55,14 +55,17 @@ export interface ChatBarComposerProps {
 	/** Uploads one image to the attached thread. Absent: attaching is off. */
 	upload?: (file: File) => Promise<Attachment>;
 	drafts: Drafts;
+	/** A paged ask waits (TH-14.25, .49, .112): the field writes the ask's note instead of the draft, and nothing is sent from here. */
+	noteMode?: { note: string; onNote(v: string): void };
 }
 
-export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, onSending, onReplied, dictation, registerAppend, session, upload, drafts }: ChatBarComposerProps) {
+export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
 	const busy = api.working;
 	const waiting = api.pageAttachments?.threadId === target.threadId ? api.pageAttachments.count : 0;
 	const key = target.threadId;
-	const [value, setValue] = useState("");
+	const [draftValue, setValue] = useState("");
+	const value = noteMode ? noteMode.note : draftValue;
 	const valueRef = useRef("");
 	const fieldRef = useRef<HTMLTextAreaElement | null>(null);
 	const picker = useRef<HTMLInputElement | null>(null);
@@ -74,7 +77,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	useEffect(() => () => chips.clear(), [chips, key]);
 	const items = useSyncExternalStore(chips.subscribe, chips.items, chips.items);
 	const text = value.trim();
-	const canSend = text !== "" || items.length > 0;
+	const canSend = !noteMode && (text !== "" || items.length > 0);
 	const held = canSend && chips.take() === null;
 
 	const put = useCallback((next: string) => {
@@ -164,13 +167,13 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	// Send while dictating only finishes the run (its last words land in the field); the next press sends.
 	const act = (a: "send" | "stop" | "none") => {
-		if (a === "none") return;
+		if (a === "none" || noteMode) return;
 		if (dictation.active) return void dictation.finish();
 		if (a === "stop") return void session.abort();
 		void send();
 	};
 
-	const placeholder = phone ? `Message ${target.wolf}…` : `Message ${title}…  (${formatBinding(bindingForAction("focus-chat-bar"))} to focus)`;
+	const placeholder = noteMode ? "Add a note to your answers…" : phone ? `Message ${target.wolf}…` : `Message ${title}…  (${formatBinding(bindingForAction("focus-chat-bar"))} to focus)`;
 	const stopMode = busy && !canSend && !dictation.active;
 	// Phone: what stands where the field is, and the button that is the mic while there is nothing to send.
 	const voiceField = dictation.active ? "transcript" : typing || value !== "" ? "text" : "voice";
@@ -231,7 +234,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 						aria-label="Message"
 						placeholder={placeholder}
 						className={cn("field-sizing-content max-h-48 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus:border-ring md:min-h-10 md:text-sm", dictation.active && "ring-2 ring-ring", phone && voiceField !== "text" && "hidden")}
-						onChange={(e) => put(e.target.value)}
+						onChange={(e) => (noteMode ? noteMode.onNote(e.target.value) : put(e.target.value))}
 						onPaste={(e) => {
 							if (!upload) return;
 							const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));

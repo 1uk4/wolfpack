@@ -3,12 +3,13 @@
  * node positions, so KB nodes never move because of wolves), the satellite layout, drawing through the effect registry, and hit-testing.
  * The renderer (graph-canvas.ts) calls `step` and `draw` from its own rAF tick and asks `needsFrames()` whether to keep the loop alive.
  */
-import { DEFAULT_LIVE_OPTIONS, emptyLiveState, featureOfThread, workShortId, homeDomainOf, liveActive, liveSignature, handoffEdges, reduceLive, subagentAlpha, threadAlpha, trailAlpha, type LiveAction, type LiveSubagent, type LiveThread, type LiveTrail, type LiveWolf, type LiveOptions, type LiveState, type LiveTarget, featureTethers } from "../../model/live/live-state";
+import { DEFAULT_LIVE_OPTIONS, emptyLiveState, workShortId, homeDomainOf, liveActive, liveSignature, handoffEdges, reduceLive, subagentAlpha, threadAlpha, trailAlpha, type LiveAction, type LiveSubagent, type LiveThread, type LiveTrail, type LiveWolf, type LiveOptions, type LiveState, type LiveTarget, featureTethers } from "../../model/live/live-state";
 import { activeFocus, isFocusNode, touchFocus, type FocusTouch } from "../../model/live/focus";
 import { hubWorkNodeId, ownerThreadKey, subagentTaskNodeId, targetNodeId, threadSlugOf } from "../../model/live/live-targets";
 import { effectiveWolfColor, wolfColorTokens } from "../../model/wolf-color";
 import { treePathOf } from "../../model/live/kb-nerve";
-import { threadKey } from "../../model/live/thread-key";
+import { threadKey } from "../../../../shared/activity-feed/thread-key";
+import { featureOfThread } from "../../../../shared/activity-feed/feature-of-thread";
 import { threadFocusNode } from "../../model/live/focus-thread";
 import { LABEL_LEVELS, type LabelObstacle } from "../../model/label-lod";
 import { progressShare } from "../../model/feature-progress";

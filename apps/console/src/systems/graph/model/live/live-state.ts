@@ -7,7 +7,8 @@
  * Privacy: only ids, kinds and short titles are kept, exactly what the event carries.
  */
 import type { ActivityEvent, PresenceSnapshot } from "@wolfpack/protocol";
-import { threadKey } from "./thread-key.ts";
+import { threadKey } from "../../../../shared/activity-feed/thread-key.ts";
+import { featureOfThread } from "../../../../shared/activity-feed/feature-of-thread.ts";
 
 export interface LiveOptions {
 	/** A finished subagent stays visible this long (default 15 s). */
@@ -129,18 +130,6 @@ function joinReports(s: LiveState, reports: readonly ThreadReport[] | undefined)
 		threads = { ...threads, [key]: { ...t, ...(r.waiting ? { waiting: r.waiting } : {}), ...(r.step ? { step: r.step } : {}), ...(r.task && !t.bound ? { bound: { kind: "work-item", id: r.task } } : {}) } };
 	}
 	return threads === s.threads ? s : { ...s, threads };
-}
-
-/**
- * The feature (full work id) a thread stands for: its slug `feature-work-<domain>-<id>`; else a `feature-*` slug bound to a work item.
- * The home thread and other threads are not features, even when bound to a work item (they stay dots and link to the feature).
- */
-export function featureOfThread(threadId: string, bound?: { kind: string; id: string }): string | undefined {
-	const slug = threadId.slice(threadId.lastIndexOf("/") + 1);
-	const m = /^feature-(work-[a-z0-9]+-[a-z0-9]+)$/i.exec(slug);
-	if (m) return m[1];
-	if (/^feature-/i.test(slug) && bound?.kind === "work-item") return bound.id;
-	return undefined;
 }
 
 /**

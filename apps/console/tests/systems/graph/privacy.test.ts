@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { redact, redactCard, redactLines } from "../../../src/systems/graph/model/privacy.ts";
 import { DEFAULT_RENDER_SETTINGS, sanitizeRenderSettings } from "../../../src/systems/graph/model/render-settings.ts";
-import { formatFeed } from "../../../src/systems/graph/model/live/feed.ts";
+import { formatFeed } from "../../../src/shared/activity-feed/feed.ts";
 import { LiveOverlay } from "../../../src/systems/graph/views/canvas/live-overlay.ts";
 
 describe("private view redaction", () => {

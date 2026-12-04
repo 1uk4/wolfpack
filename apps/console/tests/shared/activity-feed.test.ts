@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PresenceSnapshot } from "@wolfpack/protocol";
-import { formatFeed, relativeTime, seedFeedFromSnapshot, type FeedEvent } from "../../../src/systems/graph/model/live/feed.ts";
+import { formatFeed, relativeTime, seedFeedFromSnapshot, type FeedEvent } from "../../src/shared/activity-feed/feed.ts";
 
 let n = 0;
 const ev = (verb: string, o: Partial<FeedEvent> = {}): FeedEvent => ({ id: `e${++n}`, at: 1000, ts: 0, verb, actor: { kind: "thread", wolf: "howler", threadId: "t1" }, ...o });

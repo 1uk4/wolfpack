@@ -3,6 +3,7 @@ import {
   ATTACHMENT_NAME_HEADER,
   ERROR_HTTP_STATUS,
   ErrorEnvelopeSchema,
+  V1ErrorEnvelopeSchema,
   PROTOCOL_VERSION,
   PROTOCOL_VERSION_HEADER,
   ROUTES,
@@ -69,8 +70,10 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
 
   async function expectError(res: Response, code: ErrorCode): Promise<void> {
     expect(res.status).toBe(ERROR_HTTP_STATUS[code]);
-    const env = ErrorEnvelopeSchema.parse(await res.json());
-    expect(env.code).toBe(code);
+    // The hub answers the v1 envelope (decision 0106); a wolf host (wolfd, the stub) still answers the flat one.
+    const raw = await res.json();
+    const v1 = V1ErrorEnvelopeSchema.safeParse(raw);
+    expect(v1.success ? v1.data.error.code : ErrorEnvelopeSchema.parse(raw).code).toBe(code);
   }
 
   async function readStream(path: string, headers: Record<string, string> = {}, stopAfter?: number): Promise<StreamResult> {

@@ -691,3 +691,12 @@ describe("attachments.uploadToThread", () => {
     await expect(make(s).attachments.uploadToThread({ path: { id: "t1" }, body: png, name: "x.png", mime: "image/png" })).rejects.toMatchObject({ status: 400 });
   });
 });
+
+describe("cross-wolf thread list (decision 0106)", () => {
+  it("returns the wolves the hub could not ask as `unavailable`, decoded from the percent-encoded header", async () => {
+    const list = [{ wolf: "ranger", presence: "offline" }, { wolf: "x", presence: "online", error: "line1\nnaïve" }];
+    const s = stub(200, { items: [], next: null }, { "x-wolfpack-unavailable": encodeURIComponent(JSON.stringify(list)) });
+    expect(await make(s).threads.list({})).toEqual({ items: [], next: null, unavailable: list });
+    expect(await make(stub(200, { items: [], next: null })).threads.list({})).toEqual({ items: [], next: null });
+  });
+});

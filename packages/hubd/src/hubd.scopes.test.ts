@@ -260,9 +260,9 @@ describe("scoped tokens", () => {
     ] as const) {
       const r = await s.call(method, path, w, body);
       expect(r.status).toBe(403);
-      const e = (await r.json()) as { code?: string; message?: string };
-      expect(e.code).toBe("forbidden");
-      expect(e.message).toMatch(/owner-only/);
+      const e = (await r.json()) as { error?: { code?: string; message?: string } };
+      expect(e.error?.code).toBe("forbidden");
+      expect(e.error?.message).toMatch(/owner-only/);
     }
   });
 
@@ -282,8 +282,8 @@ describe("scoped tokens", () => {
   it("GET /v1/tokens lists scoped wolf and machine tokens with their scope, and the owner can revoke them", async () => {
     const s = await start();
     const w = await s.issue("wolf:alpha@demo-mac");
-    const list = (await (await s.call("GET", "/v1/tokens", OP)).json()) as { devices: { id: string; scope: string }[] };
-    expect(list.devices.find((d) => d.id === w.body.tokenId)?.scope).toBe("wolf:alpha@demo-mac");
+    const list = (await (await s.call("GET", "/v1/tokens", OP)).json()) as { items: { id: string; scope: string }[] };
+    expect(list.items.find((d) => d.id === w.body.tokenId)?.scope).toBe("wolf:alpha@demo-mac");
     expect((await s.call("DELETE", "/v1/tokens/" + w.body.tokenId, OP)).status).toBe(200);
     expect((await s.call("GET", "/v1/pack", s.as(w))).status).toBe(401);
   });
@@ -377,7 +377,7 @@ describe("scoped tokens", () => {
       for (const [who, t] of [["wolf", wolfT], ["machine", machT]] as const) {
         const res = await s.call(r.method, path, s.as(t), r.method === "GET" || r.method === "DELETE" ? undefined : {});
         expect(res.status, `${name} as ${who}`).toBe(403);
-        if (CLASSIFIED.includes(name)) expect(((await res.json()) as { message?: string }).message, `${name} as ${who}`).toMatch(/-scoped token cannot do this/);
+        if (CLASSIFIED.includes(name)) expect(((await res.json()) as { error?: { message?: string } }).error?.message, `${name} as ${who}`).toMatch(/-scoped token cannot do this/);
       }
     }
   });

@@ -35,7 +35,7 @@ describe("contribute role", () => {
   it("refuses a wolf without the role on the workspace with a typed 403 and stores nothing", async () => {
     const res = await fetch(`${hub.url}/v1/contributions`, { method: "POST", headers: { "Content-Type": "application/json", ...norole }, body: JSON.stringify(contribution("norole")) });
     expect(res.status).toBe(403);
-    expect(((await res.json()) as { code: string }).code).toBe("forbidden");
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("forbidden");
     expect(existsSync(contributionsDir(dataDir, "norole"))).toBe(false);
   });
 

@@ -107,7 +107,7 @@ describe("owner KB management", () => {
     writeFileSync(t.ep(A), edited);
     const res = await t.post("/v1/kb/entries/retire", t.owner, { ids: [A], reason: "r", confirm: true, expect: { [A]: pv.entries[0].hash } });
     expect(res.status).toBe(409);
-    expect(((await res.json()) as any).details.kind).toBe("changed_since_preview");
+    expect(((await res.json()) as any).error.details.kind).toBe("changed_since_preview");
     expect(readFileSync(t.ep(A), "utf8")).toBe(edited);
     expect(t.ledger()).toBe("");
   });
@@ -139,20 +139,20 @@ describe("owner KB management", () => {
     const t = await start();
     const anchored = await t.apply("retire", { ids: [B], reason: "r" });
     expect(anchored.status).toBe(409);
-    expect(((await anchored.json()) as any).details.kind).toBe("anchored");
+    expect(((await anchored.json()) as any).error.details.kind).toBe("anchored");
     expect(existsSync(t.ep(B))).toBe(true);
 
     expect((await t.apply("retire", { ids: [B], force: true, reason: "r" })).status).toBe(200);
     writeFileSync(t.ep(C), entry(C, "anchor: subject-x\n"));
     const clash = await t.apply("restore", { id: B, from: "retired", reason: "r" });
     expect(clash.status).toBe(409);
-    expect(((await clash.json()) as any).details.kind).toBe("anchor_clash");
+    expect(((await clash.json()) as any).error.details.kind).toBe("anchor_clash");
 
     const v = (await (await t.apply("retire", { ids: [A], reason: "r" })).json()) as any;
     writeFileSync(t.ep(A), entry(A));
     const idc = await t.apply("restore", { id: A, from: v.entries[0].restoreFrom.split("/")[2].slice(0, -3), reason: "r" });
     expect(idc.status).toBe(409);
-    expect(((await idc.json()) as any).details.kind).toBe("id_clash");
+    expect(((await idc.json()) as any).error.details.kind).toBe("id_clash");
   });
 
   it("delete purges only a retired entry, and restoring from its purged snapshot returns the original live bytes", async () => {
@@ -175,7 +175,7 @@ describe("owner KB management", () => {
     writeFileSync(t.ep(A), entry(A, `section: ${S1}\n`));
     writeSections(t.hub.roots, [sec(S1, [A]), sec(S2, [])] as never);
     expect((await t.apply("move", { id: A, toSection: S1, reason: "r" })).status).toBe(409);
-    expect(((await (await t.apply("move", { id: A, toSection: S1, reason: "r" })).json()) as any).details.kind).toBe("no_change");
+    expect(((await (await t.apply("move", { id: A, toSection: S1, reason: "r" })).json()) as any).error.details.kind).toBe("no_change");
     expect((await t.post("/v1/kb/entries/move", t.owner, { id: A, toSection: "x\nanchor: evil", reason: "r" })).status).toBe(400);
     const ok = await t.apply("move", { id: A, toSection: S2, reason: "better home" });
     expect(ok.status).toBe(200);
@@ -207,7 +207,7 @@ describe("owner KB management", () => {
     writeFileSync(t.ep("kb-beta-ddddddd", "beta"), entry("kb-beta-ddddddd", "anchor: subject-x\n", "beta"));
     const clash = await t.apply("move", { id: B, toDomain: "beta", reason: "r" });
     expect(clash.status).toBe(409);
-    expect(((await clash.json()) as any).details.kind).toBe("anchor_clash");
+    expect(((await clash.json()) as any).error.details.kind).toBe("anchor_clash");
     expect(existsSync(t.ep(B))).toBe(true);
   });
 

@@ -56,7 +56,7 @@ export interface KbActivityQuery {
   domain?: string;
 }
 export type { ActivityHistoryQuery, ActivityHistoryPage, ActivityHistoryRowWire as ActivityHistoryRow } from "@wolfpack/protocol";
-import type { ActivityHistoryQuery, ActivityHistoryPage } from "@wolfpack/protocol";
+import type { ActivityHistoryQuery, ActivityHistoryPage, V1ErrorCode } from "@wolfpack/protocol";
 /** Body of POST /v1/activity: `events` are sent as given (the hub validates each one and drops the bad ones). */
 export interface ActivityBatchBody {
   v: 1;
@@ -320,7 +320,8 @@ export class NotFoundError extends Error {
 /** Any protocol error envelope that has no dedicated class (match by `code`, not HTTP status). */
 export class ProtocolError extends Error {
   constructor(
-    public readonly code: ErrorCode,
+    /** A legacy code, or a v1 code the legacy table does not know (kept as the hub sent it, never rewritten to engine_error). */
+    public readonly code: ErrorCode | V1ErrorCode,
     message: string,
     public readonly retryable: boolean,
     /** Structured facts from the error envelope (a hub `conflict` carries `{holder}`). */

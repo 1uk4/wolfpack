@@ -43,7 +43,7 @@ async function rig(before?: (dataDir: string) => void) {
   const cards = async () => ((await (await api("GET", "/v1/work/requests?status=pending")).json()) as { requests: Card[] }).requests;
   /** How many times the queued note is on the item. */
   const mine = async () => (JSON.stringify(await read()).split("mine-note").length - 1); // a note is a Record line now (F7-4)
-  const filed = async (key: string) => ((await (await send(key)).json()) as { details: { requestId: string } }).details.requestId;
+  const filed = async (key: string) => ((await (await send(key)).json()) as { error: { details: { requestId: string } } }).error.details.requestId;
   return { url: hub.url, dataDir, W, id, api, work, send, cards, mine, staleEtag, filed };
 }
 
@@ -52,13 +52,13 @@ describe("replay conflict card", () => {
     const r = await rig();
     const a = await r.send("k1");
     expect(a.status).toBe(409);
-    const body = (await a.json()) as { code: string; details: { requestId: string; status: string; etag: string } };
-    expect(body).toMatchObject({ code: "conflict", details: { status: "pending" } });
+    const body = (await a.json()) as { error: { code: string; details: { requestId: string; status: string; etag: string } } };
+    expect(body).toMatchObject({ error: { code: "conflict", details: { status: "pending" } } });
     const again = (await (await r.send("k1")).json()) as typeof body;
-    expect(again.details.requestId).toBe(body.details.requestId);
+    expect(again.error.details.requestId).toBe(body.error.details.requestId);
     const cards = await r.cards();
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ id: body.details.requestId, kind: "conflict", workId: r.id, conflict: { currentEtag: body.details.etag, queuedIfMatch: r.staleEtag, card: { queued: { body: { note: "mine-note" } } } } });
+    expect(cards[0]).toMatchObject({ id: body.error.details.requestId, kind: "conflict", workId: r.id, conflict: { currentEtag: body.error.details.etag, queuedIfMatch: r.staleEtag, card: { queued: { body: { note: "mine-note" } } } } });
     expect(await r.mine()).toBe(0);
   });
 
@@ -66,7 +66,7 @@ describe("replay conflict card", () => {
     const r = await rig();
     const a = await r.send("k2", false);
     expect(a.status).toBe(409);
-    expect(((await a.json()) as { details: Record<string, string> }).details.requestId).toBeUndefined();
+    expect(((await a.json()) as { error: { details: Record<string, string> } }).error.details.requestId).toBeUndefined();
     expect(await r.cards()).toHaveLength(0);
   });
 
@@ -88,7 +88,7 @@ describe("replay conflict card", () => {
     expect((await r.api("POST", `/v1/work/requests/${id}/reject`)).status).toBe(200);
     const replay = await r.send("k4");
     expect(replay.status).toBe(409);
-    expect(await replay.json()).toMatchObject({ code: "conflict", details: { requestId: id, status: "rejected" } });
+    expect(await replay.json()).toMatchObject({ error: { code: "conflict", details: { requestId: id, status: "rejected" } } });
     expect(await r.mine()).toBe(0);
   });
 
@@ -127,7 +127,7 @@ describe("replay conflict card", () => {
     await r.filed("k11");
     const other = await r.work(r.W, "PATCH", `/${r.id}`, { note: "other-note" }, { "Idempotency-Key": "k11", "If-Match": `"${r.staleEtag}"`, "Wolfpack-Replay": "1" });
     expect(other.status).toBe(422);
-    expect(((await other.json()) as { code: string }).code).toBe("idempotency_mismatch");
+    expect(((await other.json()) as { error: { code: string } }).error.code).toBe("idempotency_mismatch");
     expect(await r.cards()).toHaveLength(1);
   });
 
@@ -183,7 +183,7 @@ describe("replay conflict card", () => {
     const r = await rig();
     const owner = await r.send("k11", true, OP_TOKEN);
     expect(owner.status).toBe(409);
-    expect(((await owner.json()) as { details: Record<string, string> }).details.requestId).toBeUndefined();
+    expect(((await owner.json()) as { error: { details: Record<string, string> } }).error.details.requestId).toBeUndefined();
     expect(await r.cards()).toHaveLength(0);
     expect((await r.api("POST", `/v1/work/${r.id}/requests`, r.W, { kind: "conflict", wolf: "wa" })).status).toBe(400);
   });

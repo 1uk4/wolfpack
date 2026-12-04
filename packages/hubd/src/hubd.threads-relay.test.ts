@@ -152,7 +152,7 @@ describe("hub thread relay", () => {
     });
     const r = await get("/v1/threads/alpha%2Fhome/stream");
     expect(r.status).toBe(502);
-    expect(await r.json()).toMatchObject({ code: "engine_error" });
+    expect(await r.json()).toMatchObject({ error: { code: "engine_error" } });
   });
 
   /** Open a thread stream through the hub and read it as text. */
@@ -300,7 +300,7 @@ describe("hub thread relay", () => {
     await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ name: "ranger", domains: [] }) });
     const r = await get("/v1/threads/ranger%2Fhome");
     expect(r.status).toBe(503);
-    expect(await r.json()).toMatchObject({ code: "engine_error", retryable: true, details: { presence: "offline" } });
+    expect(await r.json()).toMatchObject({ error: { code: "machine_offline", details: { presence: "offline" } } });
   });
 
   it("a machine that never answers gives 504 machine_timeout and gets a cancel", async () => {
@@ -310,7 +310,7 @@ describe("hub thread relay", () => {
     const m = await machine("box", ["alpha"]);
     const r = await get("/v1/threads/alpha%2Fhome");
     expect(r.status).toBe(504);
-    expect(await r.json()).toMatchObject({ code: "machine_timeout", retryable: true });
+    expect(await r.json()).toMatchObject({ error: { code: "machine_timeout" } });
     await eventually(() => m.frames.some((f) => f.t === "cancel"), "cancel");
   });
 
@@ -337,7 +337,7 @@ describe("hub thread relay", () => {
     for (const id of ["home", "ghost/home", "/home"]) {
       const r = await get(`/v1/threads/${encodeURIComponent(id)}`);
       expect(r.status).toBe(404);
-      expect(((await r.json()) as { code: string }).code).toBe("not_found");
+      expect(((await r.json()) as { error: { code: string } }).error.code).toBe("not_found");
     }
     expect((await get(`/v1/threads/${encodeURIComponent("ghost/home")}/stream`)).status).toBe(404);
     expect([a.reqs().length, b.reqs().length]).toEqual(before);
@@ -347,16 +347,18 @@ describe("hub thread relay", () => {
     await machine("box", ["alpha"], (m, r) => json(m, r, 200, { threads: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home" }] }));
     const gone = await machine("den", ["ranger"]);
     gone.ws.close();
-    type List = { threads: { id: string }[]; unavailable?: { wolf: string; presence: string }[] };
-    let body: List = { threads: [] };
-    for (let i = 0; i < 200 && !body.unavailable; i++) {
+    // The answer is a v1 page; the wolves the hub could not ask are named in the X-Wolfpack-Unavailable header.
+    let body: { items: { id: string }[]; next: string | null } = { items: [], next: null };
+    let unavailable: string | null = null;
+    for (let i = 0; i < 200 && !unavailable; i++) {
       const r = await get("/v1/threads"); // the hub notices the closed link a moment after the socket closes
       expect(r.status).toBe(200);
-      body = (await r.json()) as List;
-      if (!body.unavailable) await sleep(10);
+      unavailable = r.headers.get("x-wolfpack-unavailable");
+      body = (await r.json()) as typeof body;
+      if (!unavailable) await sleep(10);
     }
-    expect(body.threads.map((t) => t.id)).toEqual(["alpha/home"]);
-    expect(body.unavailable).toEqual([{ wolf: "ranger", presence: "offline" }]);
+    expect(body).toEqual({ items: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home" }], next: null });
+    expect(JSON.parse(decodeURIComponent(unavailable!))).toEqual([{ wolf: "ranger", presence: "offline" }]);
   });
 
   it("an unfiltered list asks each wolf by ?wolf= as workerd requires, and returns both wolves' threads", async () => {
@@ -369,9 +371,58 @@ describe("hub thread relay", () => {
     await machine("box", ["alpha", "beta"], workerd);
     const r = await get("/v1/threads?limit=5");
     expect(r.status).toBe(200);
-    const body = (await r.json()) as { threads: { id: string }[]; unavailable?: unknown };
-    expect(body.threads.map((t) => t.id).sort()).toEqual(["alpha/home", "beta/home"]);
-    expect(body.unavailable).toBeUndefined();
+    const body = (await r.json()) as { items: { id: string }[]; next: string | null };
+    expect(body.items.map((t) => t.id).sort()).toEqual(["alpha/home", "beta/home"]);
+    expect(body.next).toBeNull();
+    expect(r.headers.get("x-wolfpack-unavailable")).toBeNull();
+  });
+
+  /** A machine whose list answer is 200 with a body that is not JSON: the hub reports it as unavailable with the parser's words. */
+  const garbled = (text: string) => (m: Machine, r: Req) => {
+    m.send({ t: "res", id: r.id, status: 200, headers: { "content-type": "application/json" } });
+    m.send({ t: "chunk", id: r.id, seq: 0, enc: "utf8", data: text });
+    m.send({ t: "end", id: r.id });
+  };
+
+  it("sends the unavailable wolves as percent-encoded JSON: a newline and non-ASCII text in a message cannot break the header", async () => {
+    await machine("box", ["alpha"], garbled("{\"threads\": \nnaïve ünï}"));
+    const r = await get("/v1/threads");
+    expect(r.status).toBe(200);
+    const raw = r.headers.get("x-wolfpack-unavailable")!;
+    expect(raw).toMatch(/^[\x21-\x7e]+$/); // printable ASCII only: no raw newline, no raw non-ASCII
+    const list = JSON.parse(decodeURIComponent(raw)) as { wolf: string; presence: string; error: string }[];
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ wolf: "alpha", presence: "online" });
+    expect(list[0]!.error).toMatch(/^bad list answer: /);
+  });
+
+  it("caps the unavailable header at 50 wolves", async () => {
+    const names = Array.from({ length: 60 }, (_, i) => `w${String(i).padStart(2, "0")}`);
+    await machine("box", names, garbled("nope"));
+    const r = await get("/v1/threads");
+    expect(r.status).toBe(200);
+    const list = JSON.parse(decodeURIComponent(r.headers.get("x-wolfpack-unavailable")!)) as { wolf: string }[];
+    expect(list).toHaveLength(50);
+    expect(list.map((e) => e.wolf)).toEqual(names.slice(0, 50));
+  });
+
+  it("a worker error answer with an over-size chunk is cut off with a 502 engine_error envelope, not buffered", async () => {
+    await machine("box", ["alpha"], (m, r) => {
+      m.send({ t: "res", id: r.id, status: 500, headers: { "content-type": "application/json" } });
+      m.send({ t: "chunk", id: r.id, seq: 0, enc: "utf8", data: "x".repeat(LINK_RELAY_CHUNK_BYTES + 1) });
+    });
+    const r = await get("/v1/threads/alpha%2Fhome");
+    expect(r.status).toBe(502);
+    expect(await r.json()).toMatchObject({ error: { code: "engine_error", message: "worker sent an oversized chunk" } });
+  });
+
+  it("an unauthenticated request and an unknown /v1 path both answer the v1 envelope", async () => {
+    const noAuth = await get("/v1/threads", {});
+    expect(noAuth.status).toBe(401);
+    expect(await noAuth.json()).toMatchObject({ error: { code: "unauthenticated", requestId: expect.any(String) } });
+    const unknown = await get("/v1/no-such-route");
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toMatchObject({ error: { code: "not_found", requestId: expect.any(String) } });
   });
 });
 
@@ -418,7 +469,7 @@ describe("hub attachment streaming", () => {
     const { m } = await sink();
     const r = await post(Buffer.alloc(2000, 1));
     expect(r.status).toBe(413);
-    expect(await r.json()).toMatchObject({ code: "too_large" });
+    expect(await r.json()).toMatchObject({ error: { code: "too_large" } });
     expect(m.reqs()).toHaveLength(0);
   });
 
@@ -472,7 +523,7 @@ describe("hub attachment streaming", () => {
     rq.write(Buffer.alloc(100, 1)); // then silence for longer than headTimeoutMs
     const got = await answer;
     expect(got.status).toBe(408);
-    expect(JSON.parse(got.body)).toMatchObject({ code: "request_timeout", retryable: true });
+    expect(JSON.parse(got.body)).toMatchObject({ error: { code: "request_timeout" } });
     await eventually(() => m.frames.some((f) => f.t === "cancel"), "cancel");
     rq.destroy();
   });
@@ -504,8 +555,8 @@ describe("hub attachment streaming", () => {
     first.write(Buffer.alloc(10, 1)); // stays open
     await eventually(() => m.reqs().length === 1, "first upload reached the machine");
     const second = await post(Buffer.alloc(10, 2));
-    expect(second.status).toBe(503);
-    expect(await second.json()).toMatchObject({ code: "busy" });
+    expect(second.status).toBe(409); // v1 busy is 409
+    expect(await second.json()).toMatchObject({ error: { code: "busy" } });
     first.destroy();
   });
 
@@ -516,7 +567,7 @@ describe("hub attachment streaming", () => {
     expect(await small.json()).toEqual({ bytes: 1000, legacy: true });
     const big = await post(Buffer.alloc(3 * 1024 * 1024, 3));
     expect(big.status).toBe(503);
-    expect(await big.json()).toMatchObject({ code: "engine_error" });
+    expect(await big.json()).toMatchObject({ error: { code: "machine_offline" } });
     expect(m.reqs().filter((q) => q.streamBody)).toHaveLength(0);
   });
 
@@ -524,7 +575,7 @@ describe("hub attachment streaming", () => {
     await machine("box", ["alpha"], (m, r) => json(m, r, 404, { code: "not_found", message: "no such attachment", retryable: false }));
     const r = await get(`${AT}/aaaaaaaaaaaaaaaa`);
     expect(r.status).toBe(404);
-    expect(await r.json()).toMatchObject({ code: "not_found" });
+    expect(await r.json()).toMatchObject({ error: { code: "not_found" } });
   });
 
   it("streams a 3 MiB download past the 2 MiB request cap, intact, with no path in the headers", async () => {

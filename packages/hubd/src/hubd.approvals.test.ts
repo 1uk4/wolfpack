@@ -51,8 +51,8 @@ describe("owner approvals", () => {
     for (const [m, p, b] of [["POST", `/${r.id}/graduation`, undefined], ["PATCH", `/${r.id}`, { stage: "archived" }], ["PATCH", `/${r.id}`, { assignee: "wb" }]] as const) {
       const x = await r.work(r.W, m, p, b);
       expect(x.status, `${m} ${p}`).toBe(403);
-      const code = ((await x.json()) as { code: string }).code;
-      expect(code, `${m} ${p}`).toBe(b && "assignee" in b ? "forbidden" : "request_forbidden"); // a reassign is refused by the assignee gate (the file-a-request path is /requests)
+      const e = ((await x.json()) as { error: { code: string; details?: { reason?: string } } }).error;
+      expect(e.details?.reason ?? e.code, `${m} ${p}`).toBe(b && "assignee" in b ? "forbidden" : "request_forbidden"); // a reassign is refused by the assignee gate (the file-a-request path is /requests)
     }
     expect((await r.item()).archived).toBeUndefined();
   });
@@ -65,11 +65,11 @@ describe("owner approvals", () => {
     expect(first).toMatchObject({ status: "pending", kind: "archive", requestedBy: { wolf: "wa" } });
     const b = await r.file({ kind: "reassign", target: "wb" });
     expect(b.status).toBe(409);
-    expect(await b.json()).toMatchObject({ code: "request_pending", details: { requestId: first.id } });
+    expect(await b.json()).toMatchObject({ error: { code: "conflict", details: { reason: "request_pending", requestId: first.id } } });
     for (const p of [`/v1/work/requests/${first.id}/approve`, `/v1/work/requests/${first.id}/reject`]) {
       const x = await r.api(r.W, "POST", p);
       expect(x.status).toBe(403);
-      expect(((await x.json()) as { code: string }).code).toBe("request_forbidden");
+      expect(((await x.json()) as { error: { code: string } }).error.details.reason).toBe("request_forbidden");
     }
     expect((await r.api(r.W, "GET", "/v1/work/requests")).status).toBe(403);
     expect((await r.item()).archived).toBeUndefined();
@@ -83,7 +83,7 @@ describe("owner approvals", () => {
       for (const verb of ["approve", "reject"]) {
         const x = await r.api(r.W, "POST", `/v1/work/requests/${q.id}/${verb}`);
         expect(x.status, `${body.kind} ${verb}`).toBe(403);
-        expect(((await x.json()) as { code: string }).code).toBe("request_forbidden");
+        expect(((await x.json()) as { error: { code: string } }).error.details.reason).toBe("request_forbidden");
       }
       const pending = ((await (await r.api(OP_TOKEN, "GET", "/v1/work/requests")).json()) as { requests: { id: string; status: string }[] }).requests;
       expect(pending).toEqual([expect.objectContaining({ id: q.id, status: "pending" })]);
@@ -157,7 +157,7 @@ describe("owner approvals", () => {
     const r = await rig();
     const w = await direct(r, r.W, { contributions: preview.contributions, via: "work" });
     expect(w.status).toBe(403);
-    expect(((await w.json()) as { code: string }).code).toBe("request_forbidden");
+    expect(((await w.json()) as { error: { code: string } }).error.details.reason).toBe("request_forbidden");
     expect(sentCount(r)).toBe(0);
     expect((await r.item()).graduated).toBeFalsy();
   });
@@ -176,7 +176,7 @@ describe("owner approvals", () => {
     expect((await direct(r, OP_TOKEN, body)).status).toBe(200);
     const again = await direct(r, OP_TOKEN, body);
     expect(again.status).toBe(400);
-    expect(((await again.json()) as { message: string }).message).toMatch(/already graduated/);
+    expect(((await again.json()) as { error: { message: string } }).error.message).toMatch(/already graduated/);
     expect(sentCount(r)).toBe(2);
   });
 
@@ -221,7 +221,7 @@ describe("owner approvals", () => {
     expect((await r.work(OP_TOKEN, "PATCH", `/${r.id}`, { stage: "archived" })).status).toBe(200);
     const x = await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/approve`);
     expect(x.status).toBe(400);
-    expect(((await x.json()) as { message: string }).message).toMatch(/already graduated/);
+    expect(((await x.json()) as { error: { message: string } }).error.message).toMatch(/already graduated/);
     expect(sentCount(r)).toBe(0);
     const got = ((await (await r.api(OP_TOKEN, "GET", `/v1/work/requests/${q.id}`)).json()) as { request: { status: string } }).request;
     expect(got.status).toBe("rejected"); // not left pending or half-approved

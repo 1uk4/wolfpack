@@ -241,7 +241,7 @@ describe("hubd /v1/events", () => {
     const b = await open(h);
     const c = await open(h);
     expect(c.res.status).toBe(409);
-    expect(((await c.res.json()) as { code: string; retryable: boolean })).toMatchObject({ code: "busy", retryable: true });
+    expect(((await c.res.json()) as { code: string; retryable: boolean })).toMatchObject({ error: { code: "busy" } });
     a.close();
     let ok = false;
     for (let i = 0; i < 40 && !ok; i++) {

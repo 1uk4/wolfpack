@@ -23,6 +23,12 @@ export * from "./outbox-item.js";
 
 export type OutboxErrorCode = "bad_id" | "too_large" | "full" | "id_reused" | "refused";
 
+/** The hub answers the v1 envelope `{ error: { code, details } }` (decision 0106); the flat body is the legacy shape (delete at F18). */
+function errorOf(body: unknown): Record<string, unknown> {
+  const b = (body ?? {}) as { error?: unknown };
+  return (typeof b.error === "object" && b.error !== null ? b.error : b) as Record<string, unknown>;
+}
+
 export class OutboxError extends Error {
   constructor(
     readonly code: OutboxErrorCode,
@@ -240,7 +246,7 @@ export class Outbox {
     mkdirSync(dest, { recursive: true });
     // HELD only when the hub says it raised a needs-you card (code "conflict", details.status "pending"): flushOutbox re-sends it later
     // (nextAttemptAt, capped backoff) until the owner decides. Any other 409/412 is parked here for the operator and never re-sent.
-    const d = (response.body as { code?: unknown; details?: { status?: unknown; requestId?: unknown } } | null) ?? {};
+    const d = errorOf(response.body) as { code?: unknown; details?: { status?: unknown; requestId?: unknown } };
     const hold = (d.code === "conflict" || d.code === "precondition_failed") && d.details?.status === "pending" ? { held: { requestId: String(d.details.requestId ?? "") }, attempts: 0, nextAttemptAt: new Date(nowMs + BACKOFF_BASE_MS).toISOString() } : {};
     writeFileDurable(join(dest, e.file), JSON.stringify({ ...e.item, ...hold, conflictedAt: new Date(nowMs).toISOString(), response }));
     rmSync(join(this.dir, e.file), { force: true });
@@ -401,7 +407,7 @@ async function resendHeld(outbox: Outbox, send: (item: OutboxItem) => Promise<Ou
         outbox.noteHeldAttempt(file, (e as Error).message || "send failed", now());
         continue;
       }
-      const answer = (r.body as { details?: { status?: unknown } } | null | undefined)?.details?.status;
+      const answer = (errorOf(r.body) as { details?: { status?: unknown } }).details?.status;
       if (r.status >= 200 && r.status < 300) outbox.settleHeld(file, "accepted", "", now());
       else if ((r.status === 409 || r.status === 412) && answer === "rejected") outbox.settleHeld(file, "rejected", "the owner kept the other version", now());
       else if (isTerminal4xx(r.status)) outbox.settleHeld(file, "rejected", `http ${r.status}`, now());

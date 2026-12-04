@@ -60,7 +60,7 @@ describe("item writes follow the wolf's role", () => {
     const me = { wolf: "wa" };
     const refused = await r.as("wa", "PUT", `/v1/work/${tid}/hold`, me);
     expect(refused.status).toBe(403);
-    expect(await refused.json()).toMatchObject({ code: "forbidden" }); // the same code as the PATCH gate's role refusal
+    expect(await refused.json()).toMatchObject({ error: { code: "forbidden" } }); // the same code as the PATCH gate's role refusal
     expect((await r.as("wa", "DELETE", `/v1/work/${tid}/hold`, me)).status).toBe(403);
     await r.setRole("wa", "contributor");
     expect((await r.as("wa", "PUT", `/v1/work/${tid}/hold`, me)).status).toBe(200);
@@ -100,7 +100,7 @@ describe("approvals follow the wolf's role", () => {
     for (const verb of ["approve", "reject"]) {
       const res = await r.as("wb", "POST", `/v1/work/requests/${rid}/${verb}`);
       expect(res.status).toBe(403);
-      expect(await res.json()).toMatchObject({ code: "request_forbidden" });
+      expect(await res.json()).toMatchObject({ error: { code: "forbidden", details: { reason: "request_forbidden" } } });
     }
     const owner = await fetch(`${r.url}/v1/work/requests/${rid}/approve`, { method: "POST", headers: OP });
     expect(owner.status).toBe(200);
@@ -108,7 +108,7 @@ describe("approvals follow the wolf's role", () => {
 });
 
 describe("/v1/work gates a worker token by role and assignee", () => {
-  const ledgerOf = (url: string) => fetch(`${url}/v1/work?fields=summary`, { headers: OP }).then((x) => x.text());
+  const ledgerOf = (url: string) => fetch(`${url}/v1/work?fields=summary`, { headers: OP }).then((x) => x.text()).then((t) => t.replace(/"requestId":"[^"]*"/g, ""));
 
   it("same allow/deny over both routes: role, assignee, note exemption, record, create", async () => {
     const r = await rig();
@@ -160,7 +160,7 @@ describe("/v1/work gates a worker token by role and assignee", () => {
     expect(stranger.status).toBe(403);
     const assignee = await r.as("wa", "POST", `/v1/work/${r.id}/graduate`); // the default gate is owner: file a request instead
     expect(assignee.status).toBe(403);
-    expect(await assignee.json()).toMatchObject({ code: "request_forbidden" });
+    expect(await assignee.json()).toMatchObject({ error: { code: "forbidden", details: { reason: "request_forbidden" } } });
     expect(((await (await r.owner("GET", `/v1/work/${r.id}`)).json()) as { item: { graduated?: unknown } }).item.graduated).toBeFalsy();
   });
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
-import { LINK_PROTOCOL_VERSION } from "@wolfpack/protocol";
+import { LINK_PROTOCOL_VERSION, commandResultOf } from "@wolfpack/protocol";
 import { runWorkerd, type RunningWorkerd } from "./run.js";
 import type { KeyHandler } from "./commands.js";
 import { FAKE_COMMAND, makeWolves, until } from "./testing/helpers.js";
@@ -51,7 +51,8 @@ async function machine(hostId: string, wolf: string, keys?: KeyHandler) {
 }
 const run = async (hostId: string, body: unknown) => {
   const r = await fetch(`${hub.url}/v1/machines/${hostId}/commands`, { method: "POST", headers: { Authorization: `Bearer ${consoleToken}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  return { status: r.status, body: (await r.json()) as Record<string, any> };
+  // A refused command (409 not_sent_*, 504 timeout) is the v1 envelope with the result under error.details.
+  return { status: r.status, body: commandResultOf(await r.json()) as Record<string, any> };
 };
 
 beforeEach(async () => {

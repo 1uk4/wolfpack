@@ -193,7 +193,7 @@ describe("graduation job on the hub", () => {
     const id = s.item();
     const res = await s.call(s.cast.operator, "POST", id, "/preview", {});
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "assignee_busy" });
+    expect(await res.json()).toMatchObject({ error: { code: "assignee_busy" } });
     expect(m.cmds()[0]).toMatchObject({ kind: "graduation.busy", args: { workId: id, wolf: "alpha" } });
     expect(s.fake.state.calls).toBe(0);
   });
@@ -205,7 +205,7 @@ describe("graduation job on the hub", () => {
     expect(patch.status).toBe(200);
     const res = await s.call(s.cast.operator, "POST", id, "/preview", {});
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "knowledge_disabled" });
+    expect(await res.json()).toMatchObject({ error: { code: "knowledge_disabled" } });
     await sleep(100);
     expect(s.fake.state.steps).toEqual([]); // no tidy and no distill call
     expect((await s.status(id)).state).toBe("none");
@@ -308,7 +308,7 @@ describe("graduation job on the hub", () => {
     expect(direct.status).toBe(200);
     const res = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "preview_stale" });
+    expect(await res.json()).toMatchObject({ error: { code: "preview_stale" } });
   });
 
   it("a new preview is refused 429 rate_limited while the queue is full", async () => {
@@ -320,7 +320,7 @@ describe("graduation job on the hub", () => {
     expect((await s.call(s.cast.operator, "POST", a, "/preview", {})).status).toBe(202);
     const res = await s.call(s.cast.operator, "POST", b, "/preview", {});
     expect(res.status).toBe(429);
-    expect(await res.json()).toMatchObject({ code: "rate_limited" });
+    expect(await res.json()).toMatchObject({ error: { code: "rate_limited" } });
     release();
     await s.ready(a);
   });
@@ -334,7 +334,7 @@ describe("graduation job on the hub", () => {
     m.setBusy(true);
     const res = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "assignee_busy" });
+    expect(await res.json()).toMatchObject({ error: { code: "assignee_busy" } });
     m.setBusy(false);
     expect((await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token })).status).toBe(200);
   });
@@ -356,10 +356,10 @@ describe("graduation job on the hub", () => {
     const done = await s.ready(id);
     const wrong = await s.call(s.cast.operator, "POST", id, "/confirm", { token: "nope" });
     expect(wrong.status).toBe(409);
-    expect(await wrong.json()).toMatchObject({ code: "preview_stale" });
+    expect(await wrong.json()).toMatchObject({ error: { code: "preview_stale" } });
     await sleep(200);
     const expired = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
-    expect(await expired.json()).toMatchObject({ code: "preview_stale" });
+    expect(await expired.json()).toMatchObject({ error: { code: "preview_stale" } });
     expect(await s.status(id)).toEqual({ state: "none" });
   });
 

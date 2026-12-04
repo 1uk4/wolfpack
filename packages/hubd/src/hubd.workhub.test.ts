@@ -73,7 +73,7 @@ describe("PATCH /v1/work (batch)", () => {
     const hash = ledgerHash(r);
     const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, note: "x" }, { id: r.t2, if_match: e2, note: "y" }] });
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "conflict", details: { index: "1", id: r.t2, etag: await etagOf(r, r.t2) } });
+    expect(await res.json()).toMatchObject({ error: { code: "conflict", details: { index: "1", id: r.t2, etag: await etagOf(r, r.t2) } } });
     expect(ledgerHash(r)).toBe(hash);
   });
 
@@ -228,7 +228,7 @@ describe("GET /v1/work reads and the ETag across writes and a restart", () => {
     expect((await call(r, "PATCH", `/v1/work/${r.t2}`, { stage: "archived" })).status).toBe(200);
     const res = await call(r, "PATCH", `/v1/work/${r.t2}`, { note: "late" });
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "conflict", details: { code: "record_closed" } });
+    expect(await res.json()).toMatchObject({ error: { code: "conflict", details: { code: "record_closed" } } });
   });
 
   it("creating or moving under an archived feature is 409 parent_closed", async () => {
@@ -237,7 +237,7 @@ describe("GET /v1/work reads and the ETag across writes and a restart", () => {
     expect((await call(r, "PATCH", `/v1/work/${feat.item.id}`, { stage: "archived" })).status).toBe(200);
     const create = await call(r, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: "Late", assignee: "howler", partOf: feat.item.id, successCriteria: "ok" });
     expect(create.status).toBe(409);
-    expect(await create.json()).toMatchObject({ details: { code: "parent_closed" } });
+    expect(await create.json()).toMatchObject({ error: { details: { code: "parent_closed" } } });
     const move = await call(r, "PATCH", `/v1/work/${r.t1}`, { moveTo: feat.item.id });
     expect(move.status).toBe(409);
   });

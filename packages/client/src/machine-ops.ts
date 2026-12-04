@@ -10,7 +10,7 @@
  * the whole window is identical repeats; more than `window` new lines between two polls lose the oldest of them; there is no timestamp
  * cursor because logs.fetch returns bare lines. `window` defaults to 200 (the command's default; max 1000).
  */
-import { COMMAND_LOGS_DEFAULT_LINES, COMMAND_LOGS_MAX_LINES, type CommandResponse } from "@wolfpack/protocol";
+import { commandResultOf, COMMAND_LOGS_DEFAULT_LINES, COMMAND_LOGS_MAX_LINES, type CommandResponse } from "@wolfpack/protocol";
 import { buildHeaders, resolveClientId } from "./headers.js";
 import { V1ClientError, errorFromBody } from "./v1/errors.js";
 import { normaliseError } from "./v1/transition.js";
@@ -86,7 +86,7 @@ export function createMachineOps(opts: MachineOpsOptions) {
     const target = args.service ?? args.wolf;
     if (!target) throw new V1ClientError("invalid_local", "logs needs a service or a wolf");
     const r = await send(`${hubBase()}/v1/machines/${encodeURIComponent(args.machine)}/commands`, { method: "POST", headers: hubHeaders({ "Content-Type": "application/json" }), body: { kind: "logs.fetch", args: { service: target, lines: n } } }, signal, [409, 504]);
-    const cr = r.body as CommandResponse;
+    const cr = commandResultOf(r.body) as CommandResponse;
     if (typeof cr?.ok !== "boolean") throw new V1ClientError("bad_response", "machine command answer is not a CommandResponse", undefined, undefined, r.status);
     if (!cr.ok) throw errorFromBody(r.status === 200 ? 502 : r.status, { code: CODE_BY_RESULT[cr.code ?? ""] ?? "server_error", message: (cr.message ?? cr.code ?? "command failed").slice(0, 500) });
     const lines = rec(cr.data).lines;

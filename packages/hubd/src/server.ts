@@ -7,6 +7,7 @@
  * for any active wolf the registry places on that host (see wolfActorFor).
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeConsoleUrl, pairPageHtml } from "./pair-page.js";
@@ -43,7 +44,7 @@ import {
   type Actor,
   type EventActor,
   type ErrorCode,
-  type ErrorEnvelope,
+  toV1ErrorBody,
 } from "@wolfpack/protocol";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
@@ -307,7 +308,6 @@ export interface HubServer {
 export { HubError };
 
 const WORK_ID = /^work-[a-z0-9-]+-[a-z0-9]{4,}$/i;
-const retryable = (c: ErrorCode) => c === "busy" || c === "engine_error" || c === "machine_timeout" || c === "request_timeout";
 
 const PAIR_FAILS_PER_MIN = 10;
 const DEVICE_MUTATIONS_PER_MIN = 10;
@@ -402,13 +402,24 @@ const USAGE_BODY_LIMIT = 2 * 1024 * 1024;
 
 /** An answer of a keyed /v1/work write: an item-shaped body carries its `etag`, which is also the `ETag` header (quoted). */
 function sendWork(res: ServerResponse, status: number, body: unknown): void {
+  if (status >= 400) ({ status, body } = toV1ErrorBody(status, body, randomUUID()));
   const etag = (body as { etag?: unknown } | null)?.etag;
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text), ...(typeof etag === "string" ? { ETag: `"${etag}"` } : {}) });
   res.end(text);
 }
 
+/** A machine command's answer: 200 is the result itself; a 409 (not_sent_*) or 504 (timeout) is an envelope with the command result under `error.details` (decision 0106). */
+function sendResult(res: ServerResponse, status: number, body: unknown): void {
+  if (status >= 400) ({ status, body } = toV1ErrorBody(status, { message: (body as { message?: string }).message, details: body }, randomUUID()));
+  const text = JSON.stringify(body);
+  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
+  res.end(text);
+}
+
+/** Every answer of 400 and up is the v1 envelope (decision 0106); callers may still pass a legacy body, it is converted here. */
 function send(res: ServerResponse, status: number, body: unknown): void {
+  if (status >= 400) ({ status, body } = toV1ErrorBody(status, body, randomUUID()));
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
   res.end(text);
@@ -1251,7 +1262,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (pairFailureCount(addr, t) >= PAIR_FAILS_PER_MIN) {
             console.log(`hubd: pairing redeem rate-limited remote=${addr}`);
             res.setHeader("Retry-After", "60");
-            return send(res, 429, { code: "busy", message: "too many failed pairing attempts; retry in a minute", retryable: true } satisfies ErrorEnvelope);
+            return send(res, 429, { code: "rate_limited", message: "too many failed pairing attempts; retry in a minute" });
           }
           const body = parseBody(PairRequestSchema, await readBody(req));
           try {
@@ -1269,7 +1280,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const all = tokens.list();
           const labelOf = new Map(all.map((t) => [t.id, t.label]));
           const devices = all.filter((t) => t.kind !== "worker" || t.scope).map((t) => ({ id: t.id, label: t.label, kind: t.kind, scope: scopeOfRecord(t), createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, self: t.id === caller.tokenId, addedBy: (t.mintedBy && labelOf.get(t.mintedBy)) || null, addedById: t.mintedBy ?? null, isOwner: !!t.isOwner }));
-          return send(res, 200, { devices });
+          return send(res, 200, { items: devices, next: null });
         }
         case "hubRevokeDevice": {
           const caller = deviceCaller(identity);
@@ -1790,7 +1801,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const out = await commandHub.run(params.id!, body);
           // The machine started an update: tell consoles to re-read (workerd has no event channel of its own; the hub knows when the answer comes back).
           if (out.status === 200 && (out.body as { ok?: boolean }).ok === true && (body.kind === "update.run" || body.kind === "update.apply")) bus.emitV1("update.state-changed", { state: "started" }, { kind: "system", id: "hub" });
-          return send(res, out.status, out.body);
+          return sendResult(res, out.status, out.body);
         }
         case "hubPutConsolePresence": {
           // A heartbeat, not a ledger event: no actor, no ledger. Console/browser tokens only; the row is bound to the token.
@@ -2123,8 +2134,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       derive.run(req.headers, () => writerActor.run({}, () => dispatch(req, res))).catch((e: unknown) => {
         if (!(e instanceof HubError)) console.error(`hubd: ${req.method} ${req.url} failed:`, e); // detail stays server-side
         const err = e instanceof HubError ? e : new HubError("engine_error", "internal hub error");
-        const env: ErrorEnvelope = { code: err.code, message: err.message, retryable: retryable(err.code), ...(err.details ? { details: err.details } : {}) };
-        if (!res.headersSent) send(res, ERROR_HTTP_STATUS[err.code], env);
+        if (!res.headersSent) send(res, ERROR_HTTP_STATUS[err.code], { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) });
         else res.end();
       });
     });

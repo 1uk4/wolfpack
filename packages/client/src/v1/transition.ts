@@ -10,7 +10,7 @@
  * Every v1 response is strict (unknown keys fail), so each mapped entry reshapes the legacy answer until it passes the route schema.
  * Verified against packages/protocol/src/routes.ts (legacy ROUTES) and the hubd handlers; see the ADR for what is lossy.
  */
-import { EventsQuerySchema, ThreadSummarySchema, V1_COMPAT, matchesEventFilter, type V1Route } from "@wolfpack/protocol";
+import { commandResultOf, EventsQuerySchema, ThreadSummarySchema, V1_COMPAT, matchesEventFilter, type V1Route } from "@wolfpack/protocol";
 import { V1ClientError, type ErrorBody } from "./errors.js";
 
 export interface LegacyArgs { path?: Record<string, string>; query?: Record<string, unknown>; body?: unknown }
@@ -41,6 +41,8 @@ const name = (s: string): { id: string; name: string } => ({ id: s, name: s });
 const pick = (o: unknown, key: string): unknown[] => ((o as Record<string, unknown>)?.[key] as unknown[]) ?? [];
 const rec = (o: unknown): Record<string, unknown> => (o && typeof o === "object" ? (o as Record<string, unknown>) : {});
 const page = (items: unknown[]) => ({ items, next: null });
+/** The hub answers {items, next} (decision 0106); a legacy hub answered {[key]: [...]}. Delete the legacy branch at F18. */
+const pageOrLegacy = (d: unknown, key: string): unknown => (Array.isArray((d as { items?: unknown })?.items) ? d : page(pick(d, key)));
 const ok = () => ({ ok: true });
 
 /**
@@ -112,7 +114,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /healthz": same("GET", "/healthz", { response: healthBody }),
   // identity
   "POST /v1/pair": "direct",
-  "GET /v1/tokens": same("GET", "/v1/tokens", { response: (d) => page(pick(d, "devices")) }),
+  "GET /v1/tokens": same("GET", "/v1/tokens", { response: (d) => pageOrLegacy(d, "devices") }),
   "DELETE /v1/tokens/:id": "direct",
   "POST /v1/tokens/pairing-codes": "direct",
   // machines. The list is LOSSY: today's hub has no machine registry, so it is the distinct `machine` names in the pack inventory.
@@ -122,7 +124,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PATCH /v1/machines/:id": "direct",
   "DELETE /v1/machines/:id": unavailable("F12", "F5 built no machine delete: a machine is removed by patching the pack"),
   // The hub answers 409 (not_sent_*) and 504 (timeout) with a CommandResponse body: a result the caller shows, not an error.
-  "POST /v1/machines/:id/commands": (a) => ({ call: { method: "POST", path: fill("/v1/machines/:id/commands", a.path), ...(a.body !== undefined ? { body: a.body } : {}), accept: [409, 504] } }),
+  "POST /v1/machines/:id/commands": (a) => ({ call: { method: "POST", path: fill("/v1/machines/:id/commands", a.path), ...(a.body !== undefined ? { body: a.body } : {}), accept: [409, 504], response: (d) => commandResultOf(d) } }),
   // LOSSY: the legacy route lists the machines' hello public keys, not named key slots; a machine with a key answers one `pubkey` entry plus `machineKey` (the key to seal to, its fingerprint and the unacknowledged-change flag).
   "GET /v1/machines/:id/keys": same("GET", "/v1/machines/keys", {
     response: (d, a) => {
@@ -197,7 +199,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),
   // threads
   // Native since F15: no `wolf` lists every wolf's threads (the hub relays to each online machine). The answer is `{threads, unavailable?}`; the wolves it could not ask are not part of the v1 page.
-  "GET /v1/threads": (a) => ({ call: { method: "GET", path: "/v1/threads", ...(typeof a.query?.wolf === "string" ? { query: { wolf: a.query.wolf } } : {}), response: (d) => page(pick(d, "threads")) } }),
+  "GET /v1/threads": (a) => ({ call: { method: "GET", path: "/v1/threads", ...(typeof a.query?.wolf === "string" ? { query: { wolf: a.query.wolf } } : {}), response: (d) => pageOrLegacy(d, "threads") } }),
   "POST /v1/threads": (a) => {
     const { wolf, ...rest } = rec(a.body);
     return { call: { method: "POST", path: "/v1/threads", query: { wolf: String(wolf) }, body: rest } };

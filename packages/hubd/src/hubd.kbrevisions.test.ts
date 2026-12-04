@@ -366,7 +366,7 @@ describe("KB revisions", () => {
     for (const [m, p, b] of [["GET", "/v1/kb/domains/beta/changes"], ["GET", "/v1/kb/domains/beta/manifest"], ["POST", "/v1/kb/domains/beta/manifest-diff", { files: {} }], ["GET", "/v1/kb/domains/zzz/changes"]] as const) {
       const r = await call(m, p, w1, b);
       expect(r.status, p).toBe(403);
-      expect(((await r.json()) as { code: string }).code).toBe("forbidden");
+      expect(((await r.json()) as { error: { code: string } }).error.code).toBe("forbidden");
     }
     expect((await call("GET", "/v1/kb/domains/beta/changes", con)).status).toBe(200);
     expect((await call("POST", "/v1/kb/commits", w1, { changes: [create("alpha", A2)] })).status).toBe(403);

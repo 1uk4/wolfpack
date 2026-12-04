@@ -29,6 +29,16 @@ export const V1_ERROR_STATUS = {
   not_configured: 409,
   machine_offline: 503,
   machine_timeout: 504,
+  // Added by decision 0106: legacy codes with no v1 equivalent keep their meaning and status.
+  engine_error: 502,
+  memory_unavailable: 409,
+  promote_unavailable: 409,
+  kb_unavailable: 409,
+  thread_open: 409,
+  thread_graduated: 409,
+  too_large: 413,
+  cost_cap_exceeded: 422,
+  request_timeout: 408,
 } as const;
 
 export type V1ErrorCode = keyof typeof V1_ERROR_STATUS;
@@ -100,4 +110,58 @@ const EXIT_BY_CODE: Partial<Record<V1ErrorCode, number>> = {
 /** Exit code for an error code; everything 07 §2 does not name is 1. */
 export function cliExitCode(code: V1ErrorCode): number {
   return EXIT_BY_CODE[code] ?? CLI_EXIT.other;
+}
+
+/**
+ * Decision 0106: today's legacy code to its v1 code. Where a v1 code means the same, the legacy name is kept in `details.reason`.
+ * Codes absent from this table are the same name in v1. THE one mapping table; the hub, the relay and the clients import it.
+ */
+export const LEGACY_TO_V1_CODE: Readonly<Record<string, { code: V1ErrorCode; reason?: string }>> = {
+  unauthorized: { code: "unauthenticated" },
+  request_forbidden: { code: "forbidden", reason: "request_forbidden" },
+  memory_busy: { code: "busy", reason: "memory_busy" },
+  thread_running: { code: "busy", reason: "thread_running" },
+  request_pending: { code: "conflict", reason: "request_pending" },
+};
+
+/** Codes a client may retry (the legacy envelope carried this as `retryable`). Apply it to the RESTORED legacy code (details.reason), so memory_busy and thread_running stay not retryable. */
+export const V1_RETRYABLE: ReadonlySet<string> = new Set(["busy", "engine_error", "machine_offline", "machine_timeout", "request_timeout", "rate_limited"]);
+
+/** The generic v1 code for a status the hub got with a code it does not know. A status not listed: 4xx invalid_request, anything else engine_error. */
+export const GENERIC_CODE_BY_STATUS: Readonly<Record<number, V1ErrorCode>> = {
+  400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 408: "request_timeout", 409: "conflict", 412: "precondition_failed",
+  413: "too_large", 422: "invalid_request", 428: "precondition_required", 429: "rate_limited", 500: "engine_error", 502: "engine_error", 503: "machine_offline", 504: "machine_timeout",
+};
+
+/**
+ * Any error body the hub or a worker may still produce (flat legacy `{code, message, retryable?, details?}`, `{error: string, code?, details?}`,
+ * a v1 envelope) as a v1 envelope plus its status. An unknown code or a body with no code keeps the incoming status and takes the generic code for it.
+ */
+export function toV1ErrorBody(status: number, body: unknown, requestId: string): { status: number; body: V1ErrorEnvelope } {
+  const o = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const inner = o.error && typeof o.error === "object" ? (o.error as Record<string, unknown>) : undefined;
+  const src = inner ?? o;
+  const rawCode = typeof src.code === "string" ? src.code : "";
+  const message = typeof src.message === "string" ? src.message : typeof o.error === "string" ? o.error : `HTTP ${status}`;
+  let details = src.details && typeof src.details === "object" ? ({ ...(src.details as Record<string, unknown>) } as Record<string, unknown>) : undefined;
+  const mapped = LEGACY_TO_V1_CODE[rawCode];
+  let code: V1ErrorCode;
+  if (mapped) {
+    code = mapped.code;
+    if (mapped.reason) details = { ...details, reason: mapped.reason };
+  } else if (rawCode in V1_ERROR_STATUS) code = rawCode as V1ErrorCode;
+  else {
+    // An unknown code keeps the incoming status; the generic code for that status is picked from a fixed table (never by object order).
+    code = GENERIC_CODE_BY_STATUS[status] ?? (status >= 500 ? "engine_error" : "invalid_request");
+    return { status, body: { error: { code, message, ...(details ? { details } : {}), requestId } } };
+  }
+  // A relayed engine_error 503 was a machine that is not reachable.
+  if (code === "engine_error" && status === 503) code = "machine_offline";
+  return { status: V1_ERROR_STATUS[code], body: { error: { code, message, ...(details ? { details } : {}), requestId } } };
+}
+
+/** A refused machine command (409 not_sent_*, 504 timeout) is an envelope whose `error.details` is the command result; a plain 200 result is returned as it is. */
+export function commandResultOf(body: unknown): unknown {
+  const d = (body as { error?: { details?: unknown } } | null)?.error?.details;
+  return d && typeof d === "object" && typeof (d as { ok?: unknown }).ok === "boolean" ? d : body;
 }

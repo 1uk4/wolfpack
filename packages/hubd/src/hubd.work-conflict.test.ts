@@ -52,9 +52,9 @@ describe("replayed stale writes on /v1/work", () => {
     const first = await r.replay("k1", "PATCH", `/v1/work/${r.a}`, { note: "mine-note" }, r.stale);
     expect(first.status).toBe(409);
     const body = (await first.json()) as { code: string; details: { requestId: string; status: string } };
-    expect(body).toMatchObject({ code: "conflict", details: { status: "pending" } });
+    expect(body).toMatchObject({ error: { code: "conflict", details: { status: "pending" } } });
     const again = (await (await r.replay("k1", "PATCH", `/v1/work/${r.a}`, { note: "mine-note" }, r.stale)).json()) as typeof body;
-    expect(again.details.requestId).toBe(body.details.requestId);
+    expect(again.error.details.requestId).toBe(body.error.details.requestId);
     const cards = await r.cards();
     expect(cards).toHaveLength(1);
     const cur = await r.etagOf(r.a);
@@ -68,7 +68,7 @@ describe("replayed stale writes on /v1/work", () => {
 
   it("approve reapplies the queued write once; a later replay gets the stored answer", async () => {
     const r = await rig();
-    const id = ((await (await r.replay("k2", "PATCH", `/v1/work/${r.a}`, { note: "mine-note" }, r.stale)).json()) as { details: { requestId: string } }).details.requestId;
+    const id = ((await (await r.replay("k2", "PATCH", `/v1/work/${r.a}`, { note: "mine-note" }, r.stale)).json()) as { error: { details: { requestId: string } } }).error.details.requestId;
     expect((await r.call(OP_TOKEN, "POST", `/v1/work/requests/${id}/approve`)).status).toBe(200);
     expect(await r.noteCount(r.a, "mine-note")).toBe(1);
     expect((await r.replay("k2", "PATCH", `/v1/work/${r.a}`, { note: "mine-note" }, r.stale)).status).toBe(200);
@@ -77,17 +77,17 @@ describe("replayed stale writes on /v1/work", () => {
 
   it("reject discards: the replay gets a terminal rejected 409 and the item is unchanged", async () => {
     const r = await rig();
-    const id = ((await (await r.replay("k3", "PATCH", `/v1/work/${r.a}`, { note: "mine-note" }, r.stale)).json()) as { details: { requestId: string } }).details.requestId;
+    const id = ((await (await r.replay("k3", "PATCH", `/v1/work/${r.a}`, { note: "mine-note" }, r.stale)).json()) as { error: { details: { requestId: string } } }).error.details.requestId;
     expect((await r.call(OP_TOKEN, "POST", `/v1/work/requests/${id}/reject`)).status).toBe(200);
     const res = await r.replay("k3", "PATCH", `/v1/work/${r.a}`, { note: "mine-note" }, r.stale);
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ details: { requestId: id, status: "rejected" } });
+    expect(await res.json()).toMatchObject({ error: { details: { requestId: id, status: "rejected" } } });
     expect(await r.noteCount(r.a, "mine-note")).toBe(0);
   });
 
   it("approving a card whose queued write now fails leaves no 'Approved' line in the Record", async () => {
     const r = await rig();
-    const card = ((await (await r.replay("k-fail", "PATCH", `/v1/work/${r.a}`, { moveTo: "work-wolfpack-Zzzzzzz" }, r.stale)).json()) as { details: { requestId: string } }).details.requestId;
+    const card = ((await (await r.replay("k-fail", "PATCH", `/v1/work/${r.a}`, { moveTo: "work-wolfpack-Zzzzzzz" }, r.stale)).json()) as { error: { details: { requestId: string } } }).error.details.requestId;
     const approve = await r.call(OP_TOKEN, "POST", `/v1/work/requests/${card}/approve`);
     expect(approve.status).toBeGreaterThanOrEqual(200);
     expect(await r.noteCount(r.a, "Approved by")).toBe(0);

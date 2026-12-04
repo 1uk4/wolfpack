@@ -13,6 +13,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { StringDecoder } from "node:string_decoder";
+import { randomUUID } from "node:crypto";
 import {
   THREAD_RELAY_DEFAULTS,
   parseThreadFrame,
@@ -25,6 +26,7 @@ import {
   LINK_RELAY_PAUSE_HIGH,
   LINK_RELAY_MAX_INFLIGHT,
   PROTOCOL_VERSION_HEADER,
+  toV1ErrorBody,
   type ErrorCode,
   type LinkFrame,
 } from "@wolfpack/protocol";
@@ -57,6 +59,8 @@ interface Pending {
   done: boolean;
   headTimer?: NodeJS.Timeout;
   stallTimer?: NodeJS.Timeout;
+  /** An error answer (status 400 and up) held back until its end, to be re-sent as the v1 envelope. */
+  err?: { status: number; headers: Record<string, string>; chunks: Buffer[]; size: number };
   /** A `pause` is outstanding (no `resume` sent yet). */
   paused?: boolean;
   drainWatch?: boolean;
@@ -71,6 +75,13 @@ const UPLOAD_HIGH = 1024 * 1024;
 const UPLOAD_LOW = 256 * 1024;
 /** A machine's error body (before an event stream's head) is relayed whole up to this size; over it the client gets 502. */
 const ERR_BODY_MAX = 64 * 1024;
+/** The unavailable-wolves header: percent-encoded JSON, at most this many entries, each message cut to this many characters. */
+const UNAVAILABLE_MAX_ENTRIES = 50;
+const UNAVAILABLE_MAX_MESSAGE = 120;
+function encodeUnavailable(list: ThreadListEntry[]): string {
+  const cut = list.slice(0, UNAVAILABLE_MAX_ENTRIES).map((e) => (e.error === undefined ? e : { ...e, error: e.error.slice(0, UNAVAILABLE_MAX_MESSAGE) }));
+  return encodeURIComponent(JSON.stringify(cut));
+}
 const UPLOAD_PATH = /^\/v1\/threads\/[^/?#]+\/attachments\/?(\?.*)?$/;
 
 /** One client stream on a shared thread upstream. `last` is the newest frame it was sent; frames at or before it (same boot) are never sent again. */
@@ -168,8 +179,14 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
 
   function envelope(res: ServerResponse, status: number, code: ErrorCode, message: string, retryable: boolean, details?: Record<string, string>): void {
     if (res.headersSent) return void res.destroy();
-    const body = JSON.stringify({ code, message, retryable, ...(details ? { details } : {}) });
-    res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
+    sendV1Error(res, status, { code, message, ...(details ? { details } : {}) });
+  }
+
+  /** The one writer of an error answer: any legacy body in, the v1 envelope (decision 0106) and its v1 status out. */
+  function sendV1Error(res: ServerResponse, status: number, legacy: unknown, headers: Record<string, string> = {}): void {
+    const v1 = toV1ErrorBody(status, legacy, randomUUID());
+    const body = JSON.stringify(v1.body);
+    res.writeHead(v1.status, { ...headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
     res.end(body);
   }
 
@@ -481,6 +498,12 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
       clearTimeout(p.headTimer);
       const out: Record<string, string> = {};
       for (const [k, v] of Object.entries(f.headers)) if (!DROP_RES(k.toLowerCase()) && k.toLowerCase() !== PROTOCOL_VERSION_HEADER.toLowerCase()) out[k] = v;
+      if (f.status >= 400) {
+        // A worker's error answer is held until its end, then re-sent as the v1 envelope; its head is not sent yet.
+        for (const k of Object.keys(out)) if (k.toLowerCase() === "content-type") delete out[k];
+        p.err = { status: f.status, headers: out, chunks: [], size: 0 };
+        return;
+      }
       try {
         res.writeHead(f.status, out);
         res.flushHeaders();
@@ -491,11 +514,17 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     }
     if (f.t === "chunk") {
       if (!p.started) return;
-      // Bound the DECODED size for both encodings before decoding anything big.
+      // Bound the DECODED size for both encodings before decoding anything big (a held error body takes the same guard).
       const utf8 = f.enc === "utf8";
       if (f.data.length > (utf8 ? LINK_RELAY_CHUNK_BYTES : Math.ceil((LINK_RELAY_CHUNK_BYTES * 4) / 3) + 4)) return tooBigChunk(f.id, p, hostId);
       const buf = utf8 ? Buffer.from(f.data, "utf8") : Buffer.from(f.data, "base64");
       if (buf.length > LINK_RELAY_CHUNK_BYTES) return tooBigChunk(f.id, p, hostId);
+      if (p.err) {
+        // Held, not written to the client: nothing queues there, so no pause/resume credit is owed; the body past ERR_BODY_MAX is dropped.
+        p.err.size += buf.length;
+        if (p.err.size <= ERR_BODY_MAX) p.err.chunks.push(buf);
+        return;
+      }
       return writeToClient(f.id, p, hostId, buf);
     }
     return onEndOrErr(f, p);
@@ -543,15 +572,30 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     }
   }
 
+  /** A held worker error answer, sent as the v1 envelope; an over-size or unreadable body keeps only its status. */
+  function answerWorkerError(res: ServerResponse, err: { status: number; headers: Record<string, string>; chunks: Buffer[]; size: number }): void {
+    let parsed: unknown;
+    if (err.size <= ERR_BODY_MAX) {
+      try {
+        parsed = JSON.parse(Buffer.concat(err.chunks).toString("utf8"));
+      } catch {
+        parsed = undefined;
+      }
+    }
+    sendV1Error(res, err.status, parsed, err.headers);
+  }
+
   function onEndOrErr(f: Extract<LinkFrame, { t: "end" | "rerr" }>, p: Pending): void {
     const res = p.res;
     if (f.t === "end") {
       finish(f.id, p);
       if (!p.started) return envelope(res, 502, "engine_error", "worker ended the request without a response", true);
+      if (p.err) return answerWorkerError(res, p.err);
       return void res.end();
     }
     // rerr
     finish(f.id, p);
+    if (p.err) return envelope(res, 502, "engine_error", `worker failed the request: ${f.code}`, true);
     if (!p.started) return envelope(res, 502, "engine_error", `worker failed the request: ${f.code}${f.message ? `: ${f.message.slice(0, 200)}` : ""}`, true, { code: f.code.slice(0, 40) });
     res.destroy();
   }
@@ -850,17 +894,20 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     if (up.err) {
       // An error body past the cap would be cut into invalid JSON: answer a plain 502 instead.
       if (up.err.size > ERR_BODY_MAX) return failSubs(up, 502, "engine_error", `worker answered ${up.err.status} with an error body over ${ERR_BODY_MAX} bytes`);
-      const body = Buffer.concat(up.err.chunks);
-      const { status, type } = up.err;
+      const errBody = Buffer.concat(up.err.chunks);
+      const { status } = up.err;
       const subs = [...up.subs];
       closeUp(up, false);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(errBody.toString("utf8"));
+      } catch {
+        parsed = undefined;
+      }
       for (const sub of subs) {
         closeSub(sub);
         if (sub.headSent) sub.res.destroy();
-        else {
-          sub.res.writeHead(status, { "Content-Type": type, "Content-Length": body.length });
-          sub.res.end(body);
-        }
+        else sendV1Error(sub.res, status, parsed);
       }
       return;
     }
@@ -1018,8 +1065,8 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     };
     await Promise.all(Array.from({ length: Math.min(FANOUT_CONCURRENCY, todo.length) }, worker));
     unavailable.sort((a, b) => a.wolf.localeCompare(b.wolf));
-    const body = JSON.stringify({ threads: answers.flat(), ...(unavailable.length ? { unavailable } : {}) });
-    res.writeHead(200, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
+    const body = JSON.stringify({ items: answers.flat(), next: null }); // a v1 page; the wolves it could not ask ride in the header
+    res.writeHead(200, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body), ...(unavailable.length ? { "X-Wolfpack-Unavailable": encodeUnavailable(unavailable) } : {}) });
     res.end(body);
   }
 

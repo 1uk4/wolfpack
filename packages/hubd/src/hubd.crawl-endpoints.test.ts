@@ -403,7 +403,7 @@ describe("secret check on contributions", () => {
     expect(text).toContain("body");
     expect(text).toContain("token");
     expect(text).toMatch(/entry ref [0-9a-f]{8}/);
-    expect(JSON.parse(text).details.reason).toBe("secret_detected"); // the marker the client treats as a per-entry refusal
+    expect(JSON.parse(text).error.details.reason).toBe("secret_detected"); // the marker the client treats as a per-entry refusal
     expect(text).not.toContain("FAKEFAKE");
     expect(text).not.toContain("crawl-wolfpack-leaky");
     expect(JSON.stringify(w.mock.calls)).not.toContain("FAKEFAKE");
@@ -504,11 +504,11 @@ describe("secret_detected contract (real hub 400 envelope)", () => {
     const FAKE = "sk-" + "FAKEFAKEFAKEFAKEFAKEFAKE1234";
     const res = await send(contribution("w2", "crawl-wolfpack-contract", `note ${FAKE}`));
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { details?: { reason?: unknown } }).details?.reason).toBe(SECRET_REFUSAL_REASON);
+    expect(((await res.json()) as { error: { details?: { reason?: unknown } } }).error.details?.reason).toBe(SECRET_REFUSAL_REASON);
   });
   it("any other 400 from the real hub carries no secret marker (systemic, not a refusal)", async () => {
     const res = await send({ not: "a contribution" });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { details?: { reason?: unknown } }).details?.reason).not.toBe(SECRET_REFUSAL_REASON);
+    expect(((await res.json()) as { error: { details?: { reason?: unknown } } }).error.details?.reason).not.toBe(SECRET_REFUSAL_REASON);
   });
 });

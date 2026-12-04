@@ -164,7 +164,7 @@ describe("console relay through the hub", () => {
     const t0 = Date.now();
     const a = await get("/v1/threads?wolf=alpha");
     expect(a.status).toBe(503);
-    const env = (await a.json()) as any;
+    const env = ((await a.json()) as any).error;
     expect(env.message).toContain("asleep");
     expect(env.details.presence).toBe("asleep");
     expect(Date.now() - t0).toBeLessThan(500);
@@ -172,7 +172,7 @@ describe("console relay through the hub", () => {
     await r.registerWolf("orphan"); // registered, never on a host
     const o = await get("/v1/threads?wolf=orphan");
     expect(o.status).toBe(503);
-    expect(((await o.json()) as any).details.presence).toBe("offline");
+    expect(((await o.json()) as any).error.details.presence).toBe("offline");
   });
 
   it("concurrent requests are multiplexed over the one socket", async () => {

@@ -15,6 +15,8 @@ export const PREF_KEYS = {
   sidebar: "console.sidebar",
   /** Systems switched off on this account (13-console.md §2); all on by default. */
   hiddenSystems: "console.hidden-systems",
+  /** Where the thread view reads: "sdk" (default) or "api" (the old console routes, removed in F17c). */
+  threadSource: "console.thread-source",
 } as const;
 
 export type PrefKey = (typeof PREF_KEYS)[keyof typeof PREF_KEYS];

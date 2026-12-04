@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { V1_ROUTES } from "@wolfpack/protocol";
+import { ATTACHMENT_NAME_HEADER, V1_ROUTES } from "@wolfpack/protocol";
 import { V1ClientError, createV1Client } from "../index.js";
 import { ops as V1_OPS } from "./ops.js";
 import { LEGACY } from "./transition.js";
@@ -55,8 +55,8 @@ describe("transition table", () => {
 describe("v1 request core", () => {
   it("fills and encodes path params, serialises the query and sends Bearer, version and client headers", async () => {
     const s = stub(200, { items: [], next: null });
-    await make(s).threads.get({ path: { id: "a/b" } }).catch(() => undefined);
-    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/a%2Fb?limit=1");
+    await make(s).threads.get({ path: { id: "a/b" }, query: { limit: 5 } }).catch(() => undefined);
+    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/a%2Fb?limit=5");
     expect(s.sent[0]!.headers.Authorization).toBe("Bearer tok");
     expect(s.sent[0]!.headers["X-Protocol-Version"]).toBeDefined();
     expect(s.sent[0]!.headers["X-Wolfpack-Client"]).toMatch(/^wolfpack-client\//);
@@ -91,6 +91,11 @@ describe("v1 request core", () => {
     const err = await make(v1).work.list({ query: { workspace: "d" } }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(V1ClientError);
     expect(err).toMatchObject({ code: "not_found", requestId: "r-1" });
+  });
+
+  it("shim (b): a legacy 409 not_configured stays not_configured, not conflict", async () => {
+    const s = stub(409, { code: "not_configured", message: "no key", retryable: false });
+    await expect(make(s).stt.token()).rejects.toMatchObject({ code: "not_configured", status: 409 });
   });
 
   it("shim (c): a v1 route with a direct legacy equivalent is sent to the legacy path and shape", async () => {
@@ -204,11 +209,22 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(await make(stub(200, { ok: true, service: "workerd", wolves: [1], kb: {} })).health.get()).toEqual({ ok: true, service: "workerd" });
   });
 
-  it("threads.get: the legacy thread detail becomes the summary", async () => {
+  it("threads.get: the hub's thread detail keeps its transcript, and no limit is invented", async () => {
     const detail = { id: "t1", wolf: "ranger", kind: "home", title: "Home", messages: [], busy: false, lastEventId: 0 };
     const s = stub(200, detail);
-    expect(await make(s).threads.get({ path: { id: "t1" } })).toEqual({ id: "t1", wolf: "ranger", kind: "home", title: "Home" });
-    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/t1?limit=1");
+    expect(await make(s).threads.get({ path: { id: "t1" } })).toEqual(detail);
+    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/t1");
+  });
+
+  it("threads.get pages earlier messages with before, and threads.context reads the context stats", async () => {
+    const detail = { id: "t1", wolf: "ranger", kind: "home", title: "Home", messages: [], busy: false, lastEventId: 0, hasMore: false };
+    const s = stub(200, detail);
+    await make(s).threads.get({ path: { id: "t1" }, query: { limit: 20, before: "m9" } });
+    expect(s.sent[0]!.url).toBe("http://hub/v1/threads/t1?limit=20&before=m9");
+    const ctx = { tokens: 1200, window: 200000, compactions: { count: 1 }, compacting: false };
+    const c = stub(200, ctx);
+    expect(await make(c).threads.context({ path: { id: "t1" } })).toEqual(ctx);
+    expect(c.sent[0]!.url).toBe("http://hub/v1/threads/t1/context");
   });
 
   it("threads.update: settings and closed go in one PATCH, the answer is the summary", async () => {
@@ -606,5 +622,48 @@ describe("stream cleanup and write headers of a fan-out", () => {
     for await (const _ of mkStream({ fetch: f }).events.stream()) break;
     expect(cancelled).toBe(1);
     expect(signal?.aborted).toBe(true);
+  });
+});
+
+describe("attachments.bytes", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  it("returns the served bytes as a Blob with the content type, sending auth to the thread's attachment route", async () => {
+    const sent: { url: string; headers: Record<string, string> }[] = [];
+    const f = (async (u: unknown, init?: RequestInit) => {
+      sent.push({ url: String(u), headers: init?.headers as Record<string, string> });
+      return { ok: true, status: 200, headers: { get: () => null }, blob: async () => new Blob([png], { type: "image/png" }) } as unknown as Response;
+    }) as unknown as typeof fetch;
+    const blob = await createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: f }).attachments.bytes({ path: { id: "t1", attachmentId: "a1" } });
+    expect(sent[0]!.url).toBe("http://hub/v1/threads/t1/attachments/a1");
+    expect(sent[0]!.headers.Authorization).toBe("Bearer tok");
+    expect(blob.type).toBe("image/png");
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(png);
+  });
+  it("maps a 404 to a V1ClientError not_found", async () => {
+    const s = stub(404, { error: { code: "not_found", message: "gone" } });
+    await expect(make(s).attachments.bytes({ path: { id: "t1", attachmentId: "zz" } })).rejects.toMatchObject({ code: "not_found", status: 404 });
+  });
+});
+
+describe("attachments.uploadToThread", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  it("posts the raw bytes with the mime and the encoded name header, and returns the parsed attachment", async () => {
+    const sent: { url: string; method?: string; headers: Record<string, string>; body: unknown }[] = [];
+    const f = (async (u: unknown, init?: RequestInit) => {
+      sent.push({ url: String(u), method: init?.method, headers: init?.headers as Record<string, string>, body: init?.body });
+      return { ok: true, status: 201, headers: { get: () => null }, json: async () => ({ id: "a1", name: "my pic.png", mimeType: "image/png", size: 4 }) } as unknown as Response;
+    }) as unknown as typeof fetch;
+    const out = await createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: f }).attachments.uploadToThread({ path: { id: "t1" }, body: png, name: "my pic.png", mime: "image/png" });
+    expect(out).toEqual({ id: "a1", name: "my pic.png", mimeType: "image/png", size: 4 });
+    expect(sent[0]!.url).toBe("http://hub/v1/threads/t1/attachments");
+    expect(sent[0]!.method).toBe("POST");
+    expect(sent[0]!.body).toBe(png);
+    expect(sent[0]!.headers["Content-Type"]).toBe("image/png");
+    expect(sent[0]!.headers[ATTACHMENT_NAME_HEADER]).toBe("my%20pic.png");
+    expect(sent[0]!.headers.Authorization).toBe("Bearer tok");
+  });
+  it("maps a 400 to a V1ClientError", async () => {
+    const s = stub(400, { error: { code: "invalid_request", message: "too big" } });
+    await expect(make(s).attachments.uploadToThread({ path: { id: "t1" }, body: png, name: "x.png", mime: "image/png" })).rejects.toMatchObject({ status: 400 });
   });
 });

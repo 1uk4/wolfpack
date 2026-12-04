@@ -111,7 +111,7 @@ export function conformance(name: string, make: () => Harness): void {
     it("routes today's hub does not serve are unavailable, naming the owner feature, without reaching the hub", async () => {
       const h = make();
       const cases: [() => Promise<unknown>, string][] = [
-        [() => h.client.threads.list(), "F13"],
+        [() => h.client.machines.delete({ path: { id: "m1" } }), "F12"],
       ];
       for (const [call, owner] of cases) await expect(call()).rejects.toMatchObject({ code: "unavailable", details: { owner } });
       expect(h.hubCalls()).toBe(0);
@@ -122,7 +122,10 @@ export function conformance(name: string, make: () => Harness): void {
       const t = await h.client.threads.create({ body: { kind: "feature", wolf: "ranger", workItemId: "w1" } });
       expect(t).toMatchObject({ wolf: "ranger", kind: "feature", boundWorkItem: "w1" });
       expect((await h.client.threads.list({ query: { wolf: "ranger" } })).items.map((x) => x.id)).toEqual([t.id]);
-      expect(await h.client.threads.get({ path: { id: t.id } })).toEqual(t);
+      // The hub serves GET /v1/threads natively (F15): no `wolf` lists every wolf's threads, and its `unavailable` list (wolves it could not ask) is not part of the page.
+      expect((await h.client.threads.list()).items.map((x) => x.id)).toEqual([t.id]);
+      // The detail is the whole thread (messages), not the summary, and `limit` reaches the hub.
+      expect(await h.client.threads.get({ path: { id: t.id }, query: { limit: 5 } })).toEqual({ ...t, messages: [], busy: false, lastEventId: 0 });
     });
 
     it("events resume after a drop with the last cursor; an id-only keepalive moves the cursor and is not yielded", async () => {

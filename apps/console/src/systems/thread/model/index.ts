@@ -1,2 +1,93 @@
-// Types and pure state of this system.
-export {};
+// Pure state of the thread view: a reducer from the SDK's ThreadEvent to what the page shows. No I/O, no React.
+import type { PendingCard, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
+
+/** A tool call; `ended` is set at tool-end (a live call with only partial output is still running). */
+export type ToolCall = NonNullable<ThreadMessage["tools"]>[number] & { ended?: boolean };
+
+/** The assistant turn in flight: text so far and its tool calls. Becomes a message at turn-end. */
+export interface LiveTurn {
+	turnId: string;
+	text: string;
+	thinking: string;
+	tools: ToolCall[];
+}
+
+export interface ThreadView {
+	/** Null until the first snapshot or detail arrives. */
+	thread: Omit<ThreadDetail, "messages" | "pendingCards"> | null;
+	messages: ThreadMessage[];
+	live: LiveTurn | null;
+	cards: PendingCard[];
+	busy: boolean;
+	/** Id of the last event folded in; an event with id <= this is dropped (except a snapshot). */
+	lastEventId: number;
+	error: string | null;
+}
+
+export const emptyThreadView: ThreadView = { thread: null, messages: [], live: null, cards: [], busy: false, lastEventId: 0, error: null };
+
+/** A thread read through getThread: the same rebuild a snapshot does. */
+export function viewFromDetail(detail: ThreadDetail, inFlight?: { turnId: string; text: string; thinking?: string }): ThreadView {
+	const { messages, pendingCards, ...thread } = detail;
+	// The detail may carry the turn in flight as its trailing assistant message: its tools belong to the live turn, not the transcript.
+	const tail = messages[messages.length - 1];
+	const partial = inFlight && detail.busy && tail?.role === "assistant" && tail.tools && tail.tools.length > 0 ? tail : undefined;
+	return {
+		thread,
+		messages: partial ? messages.slice(0, -1) : messages,
+		live: inFlight ? { turnId: inFlight.turnId, text: inFlight.text, thinking: inFlight.thinking ?? "", tools: (partial?.tools ?? []).map((t) => (t.result !== undefined ? { ...t, ended: true } : t)) } : null,
+		cards: pendingCards ?? [],
+		busy: detail.busy,
+		lastEventId: detail.lastEventId,
+		error: null,
+	};
+}
+
+const upsertTool = (tools: ToolCall[], callId: string, patch: (t: ToolCall | undefined) => ToolCall): ToolCall[] => {
+	const i = tools.findIndex((t) => t.callId === callId);
+	if (i < 0) return [...tools, patch(undefined)];
+	return tools.map((t, j) => (j === i ? patch(t) : t));
+};
+
+/** Folds into the turn in flight. Only turn-start (or a snapshot's inFlight) opens a turn: an event with no matching turn is ignored. */
+const withLive = (s: ThreadView, turnId: string, f: (l: LiveTurn) => LiveTurn): ThreadView =>
+	s.live && s.live.turnId === turnId ? { ...s, live: f(s.live), busy: true } : s;
+
+export function reduceThread(state: ThreadView, event: ThreadEvent): ThreadView {
+	if (event.type === "snapshot") return viewFromDetail({ ...event.thread, lastEventId: event.upToId }, event.inFlight);
+	if (event.id <= state.lastEventId) return state;
+	const s = { ...state, lastEventId: event.id };
+	switch (event.type) {
+		case "turn-start":
+			return { ...s, busy: true, error: null, live: { turnId: event.turnId, text: "", thinking: "", tools: [] } };
+		case "text-delta":
+			return withLive(s, event.turnId, (l) => ({ ...l, text: l.text + event.text }));
+		case "thinking-delta":
+			return withLive(s, event.turnId, (l) => ({ ...l, thinking: l.thinking + event.text }));
+		case "tool-start":
+			return withLive(s, event.turnId, (l) => ({ ...l, tools: upsertTool(l.tools, event.callId, (t) => ({ ...t, callId: event.callId, name: event.name, args: event.args, textOffset: t?.textOffset ?? l.text.length })) }));
+		case "tool-update":
+			return withLive(s, event.turnId, (l) => ({ ...l, tools: upsertTool(l.tools, event.callId, (t) => ({ callId: event.callId, name: t?.name ?? "", args: t?.args, ...t, result: event.output })) }));
+		case "tool-end":
+			return withLive(s, event.turnId, (l) => ({ ...l, tools: upsertTool(l.tools, event.callId, (t) => ({ callId: event.callId, name: t?.name ?? "", args: t?.args, ...t, result: event.result, isError: event.isError, ended: true })) }));
+		case "turn-end": {
+			const l = s.live;
+			const done: ThreadMessage[] =
+				l && (l.text !== "" || l.tools.length > 0)
+					? [{ id: `live-${l.turnId}`, role: "assistant", text: l.text, at: event.at, ...(l.tools.length > 0 ? { tools: l.tools } : {}) }]
+					: [];
+			return { ...s, busy: false, live: null, messages: [...s.messages, ...done] };
+		}
+		case "error":
+			return { ...s, error: event.message };
+		case "card-pending": {
+			const i = s.cards.findIndex((c) => c.callId === event.card.callId);
+			return { ...s, cards: i < 0 ? [...s.cards, event.card] : s.cards.map((c, j) => (j === i ? event.card : c)) };
+		}
+		case "card-settled":
+			return { ...s, cards: s.cards.filter((c) => c.callId !== event.callId) };
+		default:
+			// object-upsert and object-pin: structured objects are rendered with the turn work (task 10).
+			return s;
+	}
+}

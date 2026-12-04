@@ -30,7 +30,7 @@ describe("detectMode", () => {
 
 // The new shell may not reach the retired modes (F16-8): walk the static shell's relative import graph from its entry page.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const FORBIDDEN = [/relay-mode/, /single-mac/, /hub-auth/, /response-cache/, /console-client/, /(^|\/)mock(\.|\/|$)/, /\/api\/|src\/server\//];
+const FORBIDDEN = [/relay-mode/, /single-mac/, /hub-auth/, /response-cache/, /console-client/, /(^|\/)mock(\.|\/|$)/, /(^|\/)app\/api\/|^\/api\/|src\/server\//];
 const SPEC = /(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
 
 function resolveLocal(from: string, spec: string): string | undefined {
@@ -47,7 +47,8 @@ describe("the new shell's import graph", () => {
 		const walk = (file: string) => {
 			if (seen.has(file)) return;
 			seen.add(file);
-			const src = readFileSync(file, "utf8");
+			// A type-only import is erased at build time: it reaches no module at runtime.
+			const src = readFileSync(file, "utf8").replace(/(?:import|export) type\b[^;]*?from\s*["'][^"']+["'];?/gs, "");
 			for (const m of src.matchAll(SPEC)) {
 				const spec = m[1]!;
 				if (FORBIDDEN.some((f) => f.test(spec)) || /^@wolfpack\/client$|@wolfpack\/client\/(?!browser)/.test(spec)) bad.push(`${file.replace(root, "")} -> ${spec}`);

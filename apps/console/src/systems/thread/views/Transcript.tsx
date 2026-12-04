@@ -1,0 +1,108 @@
+"use client";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { Loader2 } from "lucide-react";
+import { useStickToBottomContext } from "use-stick-to-bottom";
+import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "../../../shared/ui/conversation";
+import { Message, MessageContent, MessageResponse } from "../../../shared/ui/message";
+import { Reasoning, ReasoningContent, ReasoningTrigger } from "../../../shared/ui/reasoning";
+import { renderItems, type RenderItem } from "../model/tool-rows";
+import type { Attachment } from "@wolfpack/protocol";
+import { ATTACHMENTS_PART, THREAD_COMPACTION_PART, type ViewMessage } from "../model/view-types";
+import { messageAnchorId } from "../model/anchors";
+import { FIND_ROOT_ATTR } from "../model/find-dom";
+import { SentAttachments } from "./AttachmentChips";
+import { CompactionDivider } from "./CompactionDivider";
+import { useEarlierScroll } from "./EarlierScroll";
+
+/** A tool row or a group of them: the page draws these (it owns their expand state). */
+export type ToolRenderItem = Extract<RenderItem, { kind: "tool" | "group" }>;
+
+export interface TranscriptProps {
+	messages: ViewMessage[];
+	hasMore: boolean;
+	loadingEarlier: boolean;
+	earlierCount: number;
+	loadEarlier(): Promise<number>;
+	renderTool(message: ViewMessage, item: ToolRenderItem): ReactNode;
+	/** Reads the bytes of a sent image this page did not upload (after a reload); absent: such images show as file chips. */
+	readAttachment?: ((id: string) => Promise<Blob>) | undefined;
+	/** Keys (`<messageId>:r<partIndex>`) of reasoning blocks find opened. */
+	revealed?: ReadonlySet<string> | undefined;
+	/** The message an opened link points at: shown with a brief highlight. */
+	flashId?: string | null | undefined;
+	/** Below the messages: notes, errors, cards. */
+	children?: ReactNode;
+}
+
+/** Wires the scroll element of the conversation to the earlier-load rules. Renders nothing. */
+function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick<TranscriptProps, "hasMore" | "loadingEarlier" | "earlierCount" | "loadEarlier">): null {
+	const { scrollRef } = useStickToBottomContext();
+	const [el, setEl] = useState<HTMLElement | null>(null);
+	useEffect(() => setEl(scrollRef.current), [scrollRef]);
+	useEarlierScroll(el, { hasMore, loading: loadingEarlier, earlierCount, load: loadEarlier });
+	return null;
+}
+
+const sentAttachments = (m: ViewMessage): Attachment[] | null => {
+	const data = m.parts.find((p) => p.type === ATTACHMENTS_PART)?.data;
+	return Array.isArray(data) && data.length > 0 ? (data as Attachment[]) : null;
+};
+
+function MessageBody({ message, renderTool, revealed }: { message: ViewMessage; renderTool: TranscriptProps["renderTool"]; revealed?: ReadonlySet<string> | undefined }): ReactNode {
+	return renderItems(message.parts, message.id.startsWith("live-")).map((item) => {
+		if (item.kind === "text") return <MessageResponse key={`t${item.index}`}>{item.part.text ?? ""}</MessageResponse>;
+		if (item.kind === "reasoning") {
+			return (
+				// Find opens a block by remounting it open: the block keeps its own open state otherwise.
+				<Reasoning key={`r${item.index}${revealed?.has(`${message.id}:r${item.index}`) ? "-found" : ""}`} isStreaming={item.part.streaming === true} defaultOpen={revealed?.has(`${message.id}:r${item.index}`) === true}>
+					<ReasoningTrigger />
+					<ReasoningContent>{item.part.text ?? ""}</ReasoningContent>
+				</Reasoning>
+			);
+		}
+		if (item.kind === "tool" || item.kind === "group") return renderTool(message, item);
+		return null; // TODO R5: objects and attachments.
+	});
+}
+
+/** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, children }: TranscriptProps): ReactNode {
+	return (
+		<Conversation className="min-h-0 flex-1">
+			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
+			<ConversationContent className="mx-auto w-full max-w-3xl pb-4">
+				{(hasMore || loadingEarlier) && (
+					<button
+						type="button"
+						data-testid="load-earlier"
+						disabled={loadingEarlier}
+						onClick={() => void loadEarlier()}
+						className="mx-auto flex min-h-11 items-center gap-2 rounded-md px-4 text-xs text-muted-foreground hover:text-foreground disabled:opacity-60"
+					>
+						{loadingEarlier && <Loader2 className="size-4 animate-spin" />}
+						{loadingEarlier ? "Loading earlier messages…" : "Show earlier messages"}
+					</button>
+				)}
+				{messages.length === 0 && <ConversationEmptyState />}
+				{messages.map((m) => {
+					const compaction = m.parts.find((p) => p.type === THREAD_COMPACTION_PART);
+					if (compaction) {
+						const data = compaction.data as { summary?: string; reason?: string } | undefined;
+						return <CompactionDivider key={m.id} summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
+					}
+					return (
+						<Message key={m.id} from={m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className="scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent">
+							<MessageContent>
+								<MessageBody message={m} renderTool={renderTool} revealed={revealed} />
+								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}
+							</MessageContent>
+						</Message>
+					);
+				})}
+				{children}
+			</ConversationContent>
+			<ConversationScrollButton />
+		</Conversation>
+	);
+}

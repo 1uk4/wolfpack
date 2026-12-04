@@ -79,6 +79,8 @@ export const ErrorCodeSchema = z.enum([
   "cost_cap_exceeded",
   /** A relayed machine did not answer in time (no response head, or its link missed its heartbeats). Retryable. */
   "machine_timeout",
+  /** A feature needs a setting that is not set yet (the speech-to-text key). 409; the console hides the feature. */
+  "not_configured",
   /** A client stalled mid-upload: the hub stopped waiting for the rest of the body (408). Retryable. */
   "request_timeout",
 ]);
@@ -130,6 +132,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   cost_cap_exceeded: 422,
   machine_timeout: 504,
   request_timeout: 408,
+  not_configured: 409,
 };
 
 // ---------------------------------------------------------------- cards

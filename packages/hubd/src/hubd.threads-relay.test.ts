@@ -94,6 +94,17 @@ describe("hub thread relay", () => {
     expect(await r.json()).toEqual({ id: "alpha/home", wolf: "alpha" });
   });
 
+  it("passes ?limit&before through to the machine and relays the thread context read", async () => {
+    const ctx = { tokens: 10, compactions: { count: 0 }, compacting: false };
+    const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, r.path.endsWith("/context") ? ctx : { id: "alpha/home" }));
+    expect((await get("/v1/threads/alpha%2Fhome?limit=5&before=m9")).status).toBe(200);
+    const c = await get("/v1/threads/alpha%2Fhome/context");
+    expect(await c.json()).toEqual(ctx);
+    const paths = m.reqs().map((q) => q.path);
+    expect(paths[0]).toContain("limit=5&before=m9");
+    expect(paths[1]).toMatch(/\/context$/);
+  });
+
   it("streams thread frames to the client in order with their cursors intact, even when a block is split across chunks", async () => {
     const e1 = ev("b1:1", { type: "text-delta", id: 1, text: "a" });
     const e2 = ev("b1:2", { type: "text-delta", id: 2, text: "b" });

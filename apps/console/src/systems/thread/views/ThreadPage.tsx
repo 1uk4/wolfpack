@@ -1,0 +1,299 @@
+"use client";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import type { ThreadApi } from "../api";
+import { useThreadSession, type ThreadSession } from "../model/session";
+import { runOpen, toolEntryOf } from "../model/tool-rows";
+import { threadAccent, threadCssVars } from "../model/thread-color";
+import { createDrafts, type DraftPort } from "../model/drafts";
+import { createThreadSettings, type SettingsValues } from "../model/thread-settings";
+import type { Attachment, PendingCard, ThreadColor } from "@wolfpack/protocol";
+import { toggleAllReasoning } from "../../../shared/ui/reasoning";
+import { ErrorState } from "../../../shared/ui/states";
+import { useIsWide } from "../../../shared/ui/use-media";
+import { CardBanner } from "./CardBanner";
+import { CardView } from "./CardRegistry";
+import type { DictationEnv } from "../model/dictation";
+import { Composer } from "./Composer";
+import { ComposerControls } from "./ComposerControls";
+import { FindBar } from "./FindBar";
+import { useAnchor } from "./useAnchor";
+import { useThreadFind } from "./useThreadFind";
+import { SubagentStrip } from "./SubagentStrip";
+import { PinnedStrip, TASK_PIN_ID } from "./PinnedStrip";
+import { derivePins } from "../model/pins";
+import { ClosedNotice, OWNER_CLOSED } from "./ClosedNotice";
+import { ThreadActionsMenu } from "./ThreadActionsMenu";
+import { RemoveThreadDialog } from "./RemoveThreadDialog";
+import { ContextChip } from "./ContextChip";
+import { useThreadContext } from "./useThreadContext";
+import { useWrite } from "./useWrite";
+import { ThreadHeader } from "./ThreadHeader";
+import { ThreadSkeleton } from "./ThreadSkeleton";
+import { ToolGroup, ToolRow } from "./ToolRow";
+import { richArtifact } from "./tool-views";
+import { Transcript, type ToolRenderItem } from "./Transcript";
+
+const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
+/**
+ * Image files dropped anywhere on the page go to the composer. While the page is open, a file drag is always taken (dragover
+ * cancelled), so a miss never makes the browser navigate to the file. Returns whether a file is being dragged over the page.
+ */
+function usePageDrop(onFiles: (files: File[]) => void): boolean {
+	const [over, setOver] = useState(false);
+	const sink = useRef(onFiles);
+	sink.current = onFiles;
+	useEffect(() => {
+		let depth = 0;
+		const enter = (e: DragEvent) => { if (hasFiles(e) && depth++ === 0) setOver(true); };
+		const leave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setOver(false); } };
+		const overFn = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
+		const drop = (e: DragEvent) => {
+			if (!hasFiles(e)) return;
+			e.preventDefault();
+			depth = 0;
+			setOver(false);
+			sink.current(Array.from(e.dataTransfer?.files ?? []));
+		};
+		document.addEventListener("dragenter", enter);
+		document.addEventListener("dragleave", leave);
+		document.addEventListener("dragover", overFn);
+		document.addEventListener("drop", drop);
+		return () => {
+			document.removeEventListener("dragenter", enter);
+			document.removeEventListener("dragleave", leave);
+			document.removeEventListener("dragover", overFn);
+			document.removeEventListener("drop", drop);
+		};
+	}, []);
+	return over;
+}
+
+const leaveToList = (): void => { window.location.hash = "#/threads"; };
+
+const isNotFound = (e: unknown): boolean => {
+	const x = e as { status?: unknown; code?: unknown } | null;
+	return x?.status === 404 || x?.code === "not_found";
+};
+
+/**
+ * How far the page root sits below the top of the document: a banner the shell shows above the page ("Reconnecting to the hub…")
+ * pushes it down, and a height of the whole viewport would then overflow behind the phone tab bar. Measured, not assumed,
+ * because the shell is not ours to read; re-measured when the body resizes (a banner appears or goes) and on window resize.
+ */
+function useTopOffset(): [(el: HTMLElement | null) => void, number] {
+	const [top, setTop] = useState(0);
+	const [el, setEl] = useState<HTMLElement | null>(null);
+	useLayoutEffect(() => {
+		if (!el) return;
+		// The shell's top banner appears and goes away without resizing body, so no observer reliably sees it.
+		// Read the root's top once per frame (one rect read); setState bails out when the value is unchanged.
+		const measure = () => setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
+		measure();
+		const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (cb: () => void) => setTimeout(cb, 16) as unknown as number;
+		const caf = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : (h: number) => clearTimeout(h);
+		let handle = 0;
+		const loop = () => { measure(); handle = raf(loop); };
+		handle = raf(loop);
+		return () => caf(handle);
+	}, [el]);
+	return [setEl, top];
+}
+
+/**
+ * A thread page: header, transcript, and a dock slot. Reads through the thread data layer (detail, then the live stream).
+ * Later rounds fill the slots: R2 transcript paging and session writes, R3 pinned strip, R4 composer in the dock,
+ * R5 cards and objects, R6 find, R7 sub-agents, R10 close, colour picker and context chip.
+ */
+/** What the composer needs from outside the thread system: where drafts are kept and how a settings change is written. */
+export interface ComposerDeps {
+	draftPort: DraftPort;
+	updateSettings: (id: string, patch: Partial<SettingsValues>) => Promise<unknown>;
+	/** The mic, audio and socket for dictation. Absent: no mic. */
+	dictationEnv?: DictationEnv;
+}
+
+/** The cards waiting above the composer. Wide: the stack is open; phone (or collapsed): the "N cards waiting" banner. */
+function CardDock({ cards, onAnswer, onSkip }: { cards: readonly PendingCard[]; onAnswer(callId: string, answers: Parameters<ThreadSession["answerCard"]>[1]): Promise<void>; onSkip(callId: string): Promise<void> }): ReactNode {
+	const wide = useIsWide();
+	const [toggled, setToggled] = useState<boolean | null>(null);
+	const [acting, setActing] = useState<ReadonlySet<string>>(new Set());
+	const open = toggled ?? wide;
+	const run = (callId: string, act: () => Promise<void>) => {
+		setActing((a) => new Set(a).add(callId));
+		void act().finally(() => setActing((a) => { const n = new Set(a); n.delete(callId); return n; }));
+	};
+	if (cards.length === 0) return null;
+	return (
+		<div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pb-2">
+			<CardBanner count={cards.length} open={open} onToggle={() => setToggled(!open)} />
+			{open && (
+				<ul aria-label="Waiting for you" className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
+					{cards.map((c) => (
+						<li key={c.callId}>
+							<CardView pending={c} busy={acting.has(c.callId)} onAnswer={(a) => run(c.callId, () => onAnswer(c.callId, a))} onSkip={() => run(c.callId, () => onSkip(c.callId))} />
+						</li>
+					))}
+				</ul>
+			)}
+		</div>
+	);
+}
+
+export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved = leaveToList }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }): ReactNode {
+	const restoreRef = useRef<((text: string, attachments?: readonly Attachment[]) => void) | null>(null);
+	const filesRef = useRef<((files: File[]) => void) | null>(null);
+	const { session, snapshot, retry } = useThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
+	const dragging = usePageDrop((files) => filesRef.current?.(files));
+	const readAttachment = useMemo(() => (api.readAttachment ? (attId: string) => api.readAttachment!(id, attId) : undefined), [api, id]);
+	const upload = useMemo(() => (api.uploadAttachment ? (f: File) => api.uploadAttachment!(id, f) : undefined), [api, id]);
+	const drafts = useMemo(() => (composer ? createDrafts(composer.draftPort) : null), [composer]);
+	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
+	const settings = useMemo(
+		() => (composer ? createThreadSettings(serverSettings ?? { tier: "main", autoShip: false }, (patch) => composer.updateSettings(id, patch)) : null),
+		// One controller per thread: later server values come in through `adopt`.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[composer, id],
+	);
+	useEffect(() => {
+		if (settings && serverSettings) settings.adopt(serverSettings);
+	}, [settings, serverSettings?.tier, serverSettings?.autoShip]); // eslint-disable-line react-hooks/exhaustive-deps
+	// One map of expand state keyed by row key, so a row keeps its state when new rows arrive or it joins a group.
+	const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
+	const setRowOpen = (key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open }));
+
+	const find = useThreadFind(snapshot.messages, (key) => setRowOpen(key, true));
+	const anchor = useAnchor(session, snapshot.thread !== null, hash);
+
+	// The colour set on the thread wins; the wolf's colour is the fallback, then the one derived from the id.
+	const setColor = (serverSettings as { color?: ThreadColor } | undefined)?.color;
+	const accent = useMemo(() => threadAccent(id, setColor ?? wolfColor), [id, setColor, wolfColor]);
+	const vars = useMemo(() => threadCssVars(accent), [accent]);
+	// The accent lives on the page root. The canvas tint must reach the document (it paints the strip behind the page),
+	// so it goes on <html> and is removed on unmount: leaving the page must not leave its tint behind.
+	useLayoutEffect(() => {
+		const root = document.documentElement;
+		root.style.setProperty("--wp-canvas-bg", vars["--wp-canvas-bg"]);
+		return () => { root.style.removeProperty("--wp-canvas-bg"); };
+	}, [vars]);
+
+	// Pins the owner closed, by objectId and the pinRev closed (a later explicit pin brings the object back). The SDK has no pin call: closing is local.
+	const [dismissed, setDismissed] = useState<ReadonlyMap<string, number>>(new Map());
+	const [taskHidden, setTaskHidden] = useState(false);
+	const pins = useMemo(() => derivePins(snapshot.messages, dismissed), [snapshot.messages, dismissed]);
+	const boundTask = (snapshot.thread as { boundItem?: string; boundWorkItem?: string } | null)?.boundItem ?? (snapshot.thread as { boundWorkItem?: string } | null)?.boundWorkItem;
+	const dismissPin = (objectId: string) => {
+		if (objectId === TASK_PIN_ID) return setTaskHidden(true);
+		const rev = snapshot.messages.flatMap((m) => m.parts).reduce((n, p) => (p.objectId === objectId && typeof p.pinRev === "number" ? Math.max(n, p.pinRev) : n), 0);
+		setDismissed((d) => new Map(d).set(objectId, rev));
+	};
+
+	const [rootRef, top] = useTopOffset();
+
+	// ⌘T / Ctrl+T opens or closes every reasoning block, while this page is mounted.
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
+				e.preventDefault();
+				toggleAllReasoning();
+			}
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, []);
+
+	// Close and reopen. The stream has no closed event: the detail is read again after each write.
+	const write = useWrite();
+	const closeInfo = snapshot.thread as { closed?: boolean; closedReason?: string } | null;
+	const closed = closeInfo?.closed === true;
+	const setClosed = (next: boolean) => write.run(async () => {
+		await api.update!(id, { closed: next });
+		await session.reload();
+	}, next ? "Could not close the thread." : "Could not reopen the thread.");
+	const setThreadColor = (color: ThreadColor | null) => write.run(async () => {
+		await api.update!(id, { color });
+		await session.reload();
+	}, "Could not change the colour.");
+	const canWrite = typeof api.update === "function";
+	const [removing, setRemoving] = useState(false);
+
+	// The context chip. No stream event covers it: it is read again when a turn ends or the stream reconnects, and after Compact.
+	const turnRunning = snapshot.status === "streaming" || snapshot.status === "submitted";
+	const { context, refresh: refreshContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
+	const compactWrite = useWrite();
+	const compact = () => compactWrite.run(async () => {
+		await api.compact!(id);
+		await refreshContext();
+	}, "Could not start the compaction.");
+
+	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
+	const loaded = snapshot.thread !== null;
+	const { loadError } = snapshot;
+
+	// The page draws the tool rows: it owns their expand state (R3).
+	const renderTool = (m: { id: string }, item: ToolRenderItem): ReactNode => {
+		const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {
+			const key = `${m.id}:${t.key}`;
+			return <ToolRow key={key} entry={toolEntryOf(t.part)} open={runOpen(openRows, key)} onOpenChange={(o) => setRowOpen(key, o)} artifact={richArtifact(t.part)} />;
+		};
+		if (item.kind === "tool") return tool(item);
+		const key = `${m.id}:${item.key}`;
+		return (
+			<ToolGroup key={key} entries={item.entries} open={runOpen(openRows, key, `${m.id}:${item.items[0]!.key}`)} onOpenChange={(o) => setRowOpen(key, o)}>
+				{item.items.map(tool)}
+			</ToolGroup>
+		);
+	};
+
+	let body: ReactNode;
+	if (!loaded && loadError) {
+		body = isNotFound(loadError)
+			? <p className="p-6 text-sm text-muted-foreground">Thread not found. It may have been removed.</p>
+			: <ErrorState message="Could not load this thread." onRetry={retry} />;
+	} else if (!loaded) {
+		body = <ThreadSkeleton />;
+	} else {
+		body = (
+			<Transcript
+				messages={snapshot.messages}
+				hasMore={snapshot.hasMore}
+				loadingEarlier={snapshot.loadingEarlier}
+				earlierCount={snapshot.earlierCount}
+				loadEarlier={() => session.loadEarlier()}
+				renderTool={renderTool}
+				readAttachment={readAttachment}
+				revealed={find.revealed}
+				flashId={anchor.flashId}
+			>
+				{anchor.notice && <p role="status" className="text-sm text-muted-foreground">{anchor.notice}</p>}
+				{snapshot.note && <p role="status" className="text-sm text-muted-foreground">{snapshot.note}</p>}
+				{snapshot.error && <p role="alert" className="text-sm text-destructive">{snapshot.error.message}</p>}
+			</Transcript>
+		);
+	}
+
+	return (
+		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
+			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded && canWrite ? { actions: <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> } : {})} />
+			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
+			{loaded && context && api.compact && <ContextChip context={context} turnRunning={turnRunning} busy={compactWrite.busy} error={compactWrite.error} onCompact={() => void compact()} />}
+			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
+			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
+			{loaded && <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} onDismiss={dismissPin} />}
+			{body}
+			<div data-testid="thread-dock" className="shrink-0">
+				{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} busy={turnRunning} />}
+				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
+				<div className="mx-auto w-full max-w-3xl">
+					{loaded && closed && (
+						<ClosedNotice reason={closeInfo?.closedReason} running={snapshot.status === "streaming" || snapshot.status === "submitted"} disabled={write.busy} onReopen={() => void setClosed(false)} onStop={() => void session.abort()} />
+					)}
+					{loaded && !closed && drafts && settings && (
+						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
+					)}
+				</div>
+			</div>
+		</section>
+	);
+}

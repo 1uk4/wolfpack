@@ -19,7 +19,7 @@ import { ConnectionBanner } from "./connection-banner";
 import { UpdateBanner } from "./update-banner";
 import { AppWorkChips } from "./work-chips";
 import { PairView } from "./pair-view";
-import { routeGate } from "./pair-flow";
+import { readPairLink, routeGate, type PairLink } from "./pair-flow";
 import { registerServiceWorker } from "./register-sw";
 import { createRuntime, type Runtime } from "./runtime";
 
@@ -44,12 +44,12 @@ export function useWritesEnabled(): boolean {
 	return s.status === "connected" || s.status === "connecting";
 }
 
-function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly SystemManifest[] }): ReactNode {
+function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly SystemManifest[]; link: PairLink }): ReactNode {
 	const conn = useSyncExternalStore(runtime.connection.subscribe, runtime.connection.get, runtime.connection.get);
 	const auth = useSyncExternalStore(runtime.auth.subscribe, runtime.auth.get, runtime.auth.get);
 	const path = useHashPath();
 	useEffect(() => {
-		const to = routeGate({ paired: auth.paired, path, offlineRepair: auth.offlineRepair === true });
+		const to = routeGate({ paired: auth.paired, path, offlineRepair: auth.offlineRepair === true, linkPending: !link.settled });
 		if (to !== null) window.location.hash = `#${to}`;
 	}, [auth.paired, auth.offlineRepair, path]);
 	useEffect(() => { void runtime.refresh(); }, [runtime, auth.paired]);
@@ -70,7 +70,7 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 					<AppWorkChips systems={systems}>
 						{auth.paired ? <ConsolePresence /> : null}
 						{auth.paired ? <AppearanceApplier /> : null}
-						<Shell systems={systems} bell={auth.paired ? (variant) => <NeedsYouBell variant={variant} /> : undefined} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+						<Shell systems={systems} bell={auth.paired ? (variant) => <NeedsYouBell variant={variant} /> : undefined} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView link={link} runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
 					</AppWorkChips>
 				</SystemsProvider>
 				</SystemsContext.Provider>
@@ -85,6 +85,8 @@ export function App({ systems, create = createRuntime }: { systems: readonly Sys
 	const [runtime, setRuntime] = useState<Runtime | null>(null);
 	const [failure, setFailure] = useState<{ error: unknown } | null>(null);
 	const [attempt, setAttempt] = useState(0);
+	// The pairing link, read before anything else can move the URL.
+	const [link] = useState(() => (typeof window === "undefined" || !window.location ? { code: "", tried: false, settled: true } : readPairLink(window.location.search, window.location.hash)));
 	useEffect(() => {
 		let made: Runtime | undefined;
 		let gone = false;
@@ -103,5 +105,5 @@ export function App({ systems, create = createRuntime }: { systems: readonly Sys
 	}, [systems, create, attempt]);
 	if (failure) return <BootError error={failure.error} onRetry={() => { setFailure(null); setAttempt((n) => n + 1); }} />;
 	if (!runtime) return <EmptyPage title="Wolfpack Console" note="Loading." />;
-	return <BootBoundary><Ready runtime={runtime} systems={systems} /></BootBoundary>;
+	return <BootBoundary><Ready runtime={runtime} systems={systems} link={link} /></BootBoundary>;
 }

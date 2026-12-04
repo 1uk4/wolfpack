@@ -68,7 +68,7 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 			</Section>
 			{refs.length > 0 ? (
 				<Section title="Knowledge">
-					<List label="Knowledge entries">{refs.map((ref) => <Row key={ref} title={<a href={entryLink?.(ref)} className="underline">{ref}</a>} />)}</List>
+					<List label="Knowledge entries">{refs.map((ref) => <Row key={ref} title={<a href={entryLink?.(ref)} className="inline-flex min-h-11 items-center underline">{ref}</a>} />)}</List>
 				</Section>
 			) : null}
 			{d.children.length > 0 ? (

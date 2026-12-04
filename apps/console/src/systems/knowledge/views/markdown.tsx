@@ -12,14 +12,20 @@ export const BODY_CAP = 50_000;
 
 const INLINE = /`([^`\n]+)`|\[([^\]\n]*)\]\(([^)\s]*)\)|work-[a-z0-9][a-z0-9-]{0,38}-[0-9A-Za-z]{7}/g;
 
+const RAW_BUTTON = "inline-flex min-h-11 min-w-11 items-center rounded-md border border-neutral-500/30 px-3 text-sm text-inherit hover:bg-neutral-500/10";
+
 export interface KbMarkdownProps {
 	text: string;
+	/** What "Show raw" shows: the body as stored, before wikilinks were rewritten. Defaults to `text`. */
+	raw?: string;
 	/** An in-tab address that starts with "/" (not "//"): the page decides where it goes. */
 	onLink?: (href: string) => void;
 }
 
 /** One link by kind: work id chip, unresolved wikilink (muted), #fragment in place, /path in-tab, schemeless relative as text, else a new tab. */
-function Link({ href, label, onLink }: { href: string; label: string; onLink?: (href: string) => void }): ReactNode {
+function Link({ href, label: escaped, onLink }: { href: string; label: string; onLink?: (href: string) => void }): ReactNode {
+	// rewriteWikilinks escapes label characters for markdown; the page shows them as written.
+	const label = escaped.replace(/\\([\\[\]*_`<!])/g, "$1");
 	const workId = workIdFromHref(href);
 	if (workId) return <WorkIdChip id={workId} />;
 	if (href === UNRESOLVED_HREF) {
@@ -44,7 +50,8 @@ function Link({ href, label, onLink }: { href: string; label: string; onLink?: (
 	if (href.startsWith("/") && !href.startsWith("//")) {
 		return <a href={href} className="underline underline-offset-2" onClick={(e) => { e.preventDefault(); onLink?.(href); }}>{label}</a>;
 	}
-	if (!/^[a-z][a-z0-9+.-]*:/i.test(href)) return <span>{label}</span>;
+	// Only http, https and mailto leave the app as links; javascript:, data:, vbscript: and any other scheme stay plain text.
+	if (!/^(https?|mailto):/i.test(href)) return <span>{label}</span>;
 	return <a href={href} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">{label}</a>;
 }
 
@@ -91,13 +98,20 @@ export function blocks(text: string): Block[] {
 	return out;
 }
 
-export function KbMarkdown({ text, onLink }: KbMarkdownProps): ReactNode {
+export function KbMarkdown({ text, raw: rawText, onLink }: KbMarkdownProps): ReactNode {
 	const [raw, setRaw] = useState(false);
-	const big = text.length > BODY_CAP;
+	const big = text.length > BODY_CAP || (rawText ?? "").length > BODY_CAP;
 	const shown = big ? text.slice(0, BODY_CAP) : text;
 	// Memoised per body: a re-render (a chip card opening) does not parse a long entry again.
 	const parts = useMemo(() => blocks(shown), [shown]);
-	if (raw) return <pre className="whitespace-pre-wrap break-words font-mono text-xs">{text}</pre>;
+	if (raw) {
+		return (
+			<div className="flex flex-col items-start gap-1">
+				<pre className="whitespace-pre-wrap break-words font-mono text-xs">{rawText ?? text}</pre>
+				<button type="button" onClick={() => setRaw(false)} className={RAW_BUTTON}>Show formatted</button>
+			</div>
+		);
+	}
 	return (
 		<div className="flex flex-col gap-3 text-sm leading-relaxed">
 			{parts.map((b, i) => b.kind === "pre"
@@ -106,7 +120,7 @@ export function KbMarkdown({ text, onLink }: KbMarkdownProps): ReactNode {
 			{big ? (
 				<div className="flex flex-col items-start gap-1 text-xs text-neutral-500">
 					<p>This entry is long: showing the first {BODY_CAP.toLocaleString("en-US")} characters.</p>
-					<button type="button" onClick={() => setRaw(true)} className="inline-flex min-h-11 min-w-11 items-center rounded-md border border-neutral-500/30 px-3 text-sm text-inherit hover:bg-neutral-500/10">Show raw</button>
+					<button type="button" onClick={() => setRaw(true)} className={RAW_BUTTON}>Show raw</button>
 				</div>
 			) : null}
 		</div>

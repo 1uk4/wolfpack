@@ -50,7 +50,7 @@ function Hits({ query, domain }: { query: string; domain: string | null }): Reac
 			{(hits) => hits.length === 0 ? <StateBlock kind="empty" text={`Nothing found for "${query}".`} /> : (
 				<List label="Search results">
 					{hits.map((h) => (
-						<Row key={h.id} title={<a href={entryHref(h.id)} className="underline">{h.title}</a>} detail={h.summary} status={<Chip>{h.workspace}</Chip>} />
+						<Row key={h.id} title={<a href={entryHref(h.id)} className="inline-flex min-h-11 items-center underline">{h.title}</a>} detail={h.summary} status={<Chip>{h.workspace}</Chip>} />
 					))}
 				</List>
 			)}

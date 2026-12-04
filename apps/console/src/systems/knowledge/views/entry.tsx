@@ -51,17 +51,21 @@ export function EntryView({ id }: { id: string }): ReactNode {
 }
 
 function Result({ id, r, local }: { id: string; r: EntryResult; local: boolean }): ReactNode {
-	if (r.kind === "unavailable") return <StateBlock kind="empty" text="The knowledge base is unavailable: no wolf can read it right now." />;
+	if (r.kind === "unavailable") return <StateBlock kind="error" text="The knowledge base is unavailable: no wolf can read it right now." />;
 	if (r.kind === "not_found") return <StateBlock kind="empty" text={local ? `Not in the local copy: ${id}` : `No entry ${id} in the knowledge base.`} />;
 	return <Body entry={r.entry} />;
 }
 
 function Body({ entry }: { entry: KbEntryDetail }): ReactNode {
-	const crumbs = entryBreadcrumb(entry);
-	const facts = entryFacts(entry.frontmatter);
-	const related = entryRelated(entry.frontmatter);
-	const backlinks = groupBacklinks(entry.backlinks);
-	const body = useMemo(() => rewriteWikilinks(entry.body, entry.wikilinks), [entry.body, entry.wikilinks]);
+	// A thin entry from the hub may lack these fields: default them before any model call.
+	const raw = entry.body ?? "";
+	const wikilinks = useMemo(() => entry.wikilinks ?? [], [entry.wikilinks]);
+	const frontmatter = entry.frontmatter ?? {};
+	const crumbs = entryBreadcrumb({ ...entry, frontmatter });
+	const facts = entryFacts(frontmatter);
+	const related = entryRelated(frontmatter);
+	const backlinks = groupBacklinks(entry.backlinks ?? []);
+	const body = useMemo(() => rewriteWikilinks(raw, wikilinks), [raw, wikilinks]);
 	// `/kb/entry/<id>` and `/kb/work/<id>` written in a body are old console paths: they go to the new addresses.
 	const onLink = (href: string): void => {
 		const m = /^\/kb\/(entry|work)\/([^/?#]+)$/.exec(href);
@@ -91,7 +95,7 @@ function Body({ entry }: { entry: KbEntryDetail }): ReactNode {
 					))}
 				</dl>
 			) : null}
-			<div className="mt-4"><KbMarkdown text={body} onLink={onLink} /></div>
+			<div className="mt-4"><KbMarkdown text={body} raw={raw} onLink={onLink} /></div>
 			{related.length > 0 ? (
 				<section aria-label="Related" className="mt-6 border-t border-neutral-500/20 pt-3" data-section="related">
 					<h2 className={`${LABEL} mb-1`}>Related</h2>

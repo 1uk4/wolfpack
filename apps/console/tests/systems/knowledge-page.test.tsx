@@ -98,3 +98,40 @@ describe("Knowledge entry page on a fake SDK client", () => {
 		assert.equal(location.hash, "#/kb");
 	});
 });
+
+describe("Knowledge entry hardening", () => {
+	it("renders only http, https and mailto links as anchors; other schemes become plain text", async () => {
+		const body = "[x](javascript:alert(1)) [y](data:text/html,hi) [z](vbscript:x) [m](mailto:a@b.co) [h](http://example.com/p)";
+		const m = await mountView(<EntryPage />, { hash: "#/kb/entry?id=e", api: fakeApi({ entry: { ...ENTRY, frontmatter: {}, backlinks: [], body, wikilinks: [] } }).api });
+		const hrefs = [...m.host.querySelectorAll("article a")].map((a) => a.getAttribute("href"));
+		assert.deepEqual(hrefs, ["mailto:a@b.co", "http://example.com/p"]);
+		assert.match(text(m.host), /x\) y z m h/);
+	});
+
+	it("renders an entry that has no frontmatter, wikilinks or backlinks", async () => {
+		const m = await mountView(<EntryPage />, { hash: "#/kb/entry?id=e", api: fakeApi({ entry: { id: "e", title: "Bare", domain: "alpha", body: "Just text." } }).api });
+		assert.equal(m.host.querySelector("h1")!.textContent, "Bare");
+		assert.match(text(m.host), /Just text\./);
+	});
+
+	it("shows an unavailable knowledge base as a warning, not as an empty state", async () => {
+		const m = await mountView(<EntryPage />, { hash: "#/kb/entry?id=x", api: fakeApi({ entryError: new V1ClientError("machine_offline", "off", undefined, undefined, 503) }).api });
+		assert.ok(m.host.querySelector("[role=alert]"));
+	});
+
+	it("shows a wikilink alias with underscores as written", async () => {
+		const entry = { ...ENTRY, body: "See [[kb-alpha-Other001|snake_case]].", wikilinks: [{ target: "kb-alpha-Other001", alias: "snake_case", exists: true }] };
+		const m = await mountView(<EntryPage />, { hash: "#/kb/entry?id=e", api: fakeApi({ entry }).api });
+		const a = [...m.host.querySelectorAll("article a")].find((x) => x.getAttribute("href") === "#/kb/entry?id=kb-alpha-Other001")!;
+		assert.equal(a.textContent, "snake_case");
+	});
+
+	it("Show raw shows the original body and Show formatted goes back", async () => {
+		const entry = { ...ENTRY, body: `See [[kb-alpha-Other001|alias]].\n\n${"x".repeat(50_100)}`, wikilinks: [{ target: "kb-alpha-Other001", alias: "alias", exists: true }] };
+		const m = await mountView(<EntryPage />, { hash: "#/kb/entry?id=e", api: fakeApi({ entry }).api });
+		await act(async () => { button(m.host, /Show raw/)!.click(); await tick(); });
+		assert.match(m.host.querySelector("article pre")!.textContent ?? "", /^See \[\[kb-alpha-Other001\|alias\]\]\./);
+		await act(async () => { button(m.host, /Show formatted/)!.click(); await tick(); });
+		assert.ok(button(m.host, /Show raw/));
+	});
+});

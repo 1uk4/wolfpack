@@ -3,7 +3,8 @@ export interface ViewPart {
 	type: string;
 	id?: string;
 	text?: string;
-	state?: "input-streaming" | "input-available" | "output-available" | "output-error";
+	/** Tools: input-streaming, input-available, output-available or output-error. */
+	state?: string;
 	toolCallId?: string;
 	input?: unknown;
 	output?: unknown;

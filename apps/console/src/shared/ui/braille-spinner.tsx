@@ -17,7 +17,7 @@ export function BrailleSpinner({ label = "Working", className }: { label?: strin
 		return () => clearInterval(timer);
 	}, []);
 	return (
-		<span role="status" aria-label={label} className={cn("inline-block w-[1ch] shrink-0 font-mono leading-none", className)}>
+		<span role="status" data-testid="braille-spinner" aria-label={label} className={cn("inline-block w-[1ch] shrink-0 font-mono leading-none", className)}>
 			<span aria-hidden="true">{FRAMES[frame]}</span>
 		</span>
 	);

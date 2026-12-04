@@ -12,6 +12,7 @@ import { ATTACHMENTS_PART, THREAD_COMPACTION_PART, type ViewMessage } from "../m
 import { messageAnchorId } from "../model/anchors";
 import { FIND_ROOT_ATTR } from "../model/find-dom";
 import { SentAttachments } from "./AttachmentChips";
+import { ViewCard } from "./ViewCard";
 import { CompactionDivider } from "./CompactionDivider";
 import { useEarlierScroll } from "./EarlierScroll";
 
@@ -62,7 +63,8 @@ function MessageBody({ message, renderTool, revealed }: { message: ViewMessage; 
 			);
 		}
 		if (item.kind === "tool" || item.kind === "group") return renderTool(message, item);
-		return null; // TODO R5: objects and attachments.
+		if (item.kind === "object" && item.part.objectType === "view") return <ViewCard key={`o${item.index}`} data={item.part.data} />;
+		return null; // TODO R5: other objects.
 	});
 }
 

@@ -21,6 +21,8 @@ export interface LegacyCall {
   body?: unknown;
   /** Adapt the legacy JSON answer to the v1 response shape (before the generic list fix and validation). */
   response?: (data: unknown, args: LegacyArgs) => unknown;
+  /** Statuses besides 2xx whose body is the answer, not an error (a machine command: 409 not sent, 504 no answer). */
+  accept?: readonly number[];
   /** Streams only: adapt or drop (return undefined) each parsed frame before it reaches the caller. */
   frame?: (event: unknown, args: LegacyArgs) => unknown;
 }
@@ -115,7 +117,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/machines/:id": "direct",
   "PATCH /v1/machines/:id": "direct",
   "DELETE /v1/machines/:id": unavailable("F12", "F5 built no machine delete: a machine is removed by patching the pack"),
-  "POST /v1/machines/:id/commands": unavailable("F12", "commands ride the F12 machine channel; createMachineOps uses the legacy POST directly until then"),
+  // The hub answers 409 (not_sent_*) and 504 (timeout) with a CommandResponse body: a result the caller shows, not an error.
+  "POST /v1/machines/:id/commands": (a) => ({ call: { method: "POST", path: fill("/v1/machines/:id/commands", a.path), ...(a.body !== undefined ? { body: a.body } : {}), accept: [409, 504] } }),
   // LOSSY: the legacy route lists the machines' hello public keys, not named key slots; a machine with a key answers one `pubkey` entry.
   "GET /v1/machines/:id/keys": same("GET", "/v1/machines/keys", {
     response: (d, a) => {

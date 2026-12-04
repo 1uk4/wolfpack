@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
+import { LINK_PROTOCOL_VERSION, findV1Route, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { seedTokens } from "./testing/tokens.js";
@@ -261,5 +261,25 @@ describe("hubd command channel", () => {
     const c = mint("console");
     await machine("box", { commands: ["logs.fetch"] });
     expect((await post("box", c.token, { kind: "logs.fetch", args: { service: "workerd", lines: 99999 } })).status).toBe(400);
+  });
+});
+
+describe("the /v1 route table matches the hub's command route", () => {
+  it("accepts a body the table allows and answers what the table says, for a result and a not-sent", async () => {
+    const route = findV1Route("POST", "/v1/machines/:id/commands")!;
+    const c = mint("console");
+    const body = { kind: "logs.fetch", args: { service: "workerd", lines: 5 }, id: "c-contract-1" };
+    expect(route.body!.safeParse(body).success).toBe(true);
+    expect(route.body!.safeParse({ command: "logs.fetch" }).success).toBe(false);
+    const m = await machine("box", { commands: ["logs.fetch"] });
+    const sent = post("box", c.token, body);
+    await eventually(() => m.cmds().length === 1, "cmd frame");
+    m.ws.send(JSON.stringify({ t: "cmd.result", id: "c-contract-1", ok: true, data: { lines: [], truncated: false } }));
+    const done = await sent;
+    expect(done.status).toBe(200);
+    expect(route.response!.safeParse(await done.json()).success).toBe(true);
+    const off = await post("nobody", c.token, body);
+    expect(off.status).toBe(409);
+    expect(route.response!.safeParse(await off.json()).success).toBe(true);
   });
 });

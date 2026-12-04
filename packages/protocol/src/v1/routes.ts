@@ -38,6 +38,7 @@ import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } fro
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
 import { ModelCatalogSchema } from "../models.js";
 import { NeedsYouQuerySchema, NeedsYouSchema } from "../needs-you.js";
+import { CommandRequestSchema, CommandResponseSchema } from "../command.js";
 import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "../presence.js";
 import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
@@ -167,7 +168,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/machines/:id", { response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, note: "F5-4: the pack machine plus link." }),
   r("PATCH", "/v1/machines/:id", { body: Bag, response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("DELETE", "/v1/machines/:id", { response: Ok, minimal: true }),
-  r("POST", "/v1/machines/:id/commands", { body: obj({ command: Id, args: Bag.optional() }), response: obj({ commandId: Id }), minimal: true, extra: [...machineErrs, ...idem] }),
+  r("POST", "/v1/machines/:id/commands", { body: strict(CommandRequestSchema), response: CommandResponseSchema, note: "The hub answers 409 (not_sent_*) and 504 (timeout) with this same body: a result, not an error. Owner devices only.", minimal: true, extra: [...machineErrs, ...idem] }),
   r("GET", "/v1/machines/:id/keys", { response: obj({ keys: z.array(obj({ name: Id, set: z.boolean() })) }), minimal: true }),
   r("POST", "/v1/machines/:id/key/ack", { body: MachineKeyAckBodySchema, response: Ok }),
 

@@ -3,6 +3,7 @@
  * V1_ROUTES is typed `readonly V1Route[]`, so a type-level lookup by route key cannot infer them; instead `contract.test.ts` checks a
  * sample of every type here against the route's own schema, so drift fails a test. Everything else in ops.ts uses protocol's exports.
  */
+import type { CommandKind } from "@wolfpack/protocol";
 export type NameRef = { id: string; name?: string };
 export type Rev = { revision: string };
 export type PackRev = { revision: number; etag: string };
@@ -16,7 +17,8 @@ export type PackEntry<K extends string> = PackRev & { [P in K]: Record<string, u
 export type MachineView = { name: string; roles: string[]; channel: "stable" | "main"; address?: string; notes?: string; link: string };
 /** One wolf in `GET /v1/wolves` `items`: its pack fields plus the live `state` and the host it runs on. */
 export type WolfItem = { id: string; name: string; machine?: string; state: string; status?: string; color?: string };
-export type MachineCommandBody = { command: string; args?: Record<string, unknown> };
+/** The hub's command body (protocol `CommandRequestSchema`): `kind` names the command; `sealed` is the opaque sealed key payload (key.set only); `id` is a client-chosen `c-...` id that the seal binds to. */
+export type MachineCommandBody = { kind: CommandKind; args?: Record<string, unknown>; sealed?: string; id?: string };
 export type MachineKeys = { keys: { name: string; set: boolean }[] };
 export type WolfCreateBody = { name: string; machine: string; [field: string]: unknown };
 export type RecordLine = { kind: "decision" | "change" | "finding" | "problem"; text: string };

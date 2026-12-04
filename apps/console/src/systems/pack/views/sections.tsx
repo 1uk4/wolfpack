@@ -2,6 +2,7 @@
 import { Copy, KeyRound, Plus, RefreshCw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
+import { ranCommand } from "../../../shared/app/command-result";
 import { LoadView } from "../../../shared/app/load-view";
 import { useAction } from "../../../shared/app/use-action";
 import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../../../shared/ui/page";
@@ -37,7 +38,7 @@ function MachineList({ machines, reload }: { machines: MachineRow[]; reload: () 
 			<List label="Machines">
 				{machines.map((m) => (
 					<Row key={m.id} title={m.id} status={<Chip tone={linkTone(m.link)}>{m.link}</Chip>} detail={[m.channel, m.roles.join(", "), m.workerd ? `v${m.workerd}` : ""].filter(Boolean).join(" · ")}>
-						<ConfirmButton label="Restart workerd" disabled={!writes || busy || m.link !== "online"} onConfirm={() => run(`Restart sent to ${m.id}.`, () => api.machines.command({ path: { id: m.id }, body: { command: "workerd.restart" } }))} />
+						<ConfirmButton label="Restart workerd" disabled={!writes || busy || m.link !== "online"} onConfirm={() => run(`Restart sent to ${m.id}.`, () => ranCommand(api.machines.command({ path: { id: m.id }, body: { kind: "workerd.restart" } })))} />
 					</Row>
 				))}
 			</List>

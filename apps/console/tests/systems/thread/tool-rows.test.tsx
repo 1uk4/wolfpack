@@ -112,7 +112,7 @@ describe("ToolRow", () => {
 
 	it("marks an error and shows the spinner while running", () => {
 		const err = renderToStaticMarkup(<ToolRow entry={{ callId: "c", name: "read", summary: "/x", status: "error", result: "ENOENT" }} />);
-		assert.match(err, /text-red-500/);
+		assert.match(err, /text-red-600 dark:text-red-400/);
 		assert.match(err, /ENOENT/);
 		const run = renderToStaticMarkup(<ToolRow entry={{ callId: "c", name: "bash", summary: "sleep", status: "running" }} />);
 		assert.match(run, /data-testid="braille-spinner"/);
@@ -187,7 +187,7 @@ describe("tool groups", () => {
 		);
 		assert.match(html, /bash ×2 · read/);
 		assert.match(html, /done · 1 error/);
-		assert.doesNotMatch(html.split('data-testid="tool-group-status"')[0]!, /text-red-500/);
+		assert.doesNotMatch(html.split('data-testid="tool-group-status"')[0]!, /text-red-600/);
 		assert.equal((html.match(/data-testid="tool-row"/g) ?? []).length, 3);
 	});
 });

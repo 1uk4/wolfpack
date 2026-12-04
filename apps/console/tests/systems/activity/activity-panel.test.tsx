@@ -118,4 +118,34 @@ describe("activity panel", () => {
 		assert.equal(m.reads.plan, 1);
 		m.hub.close();
 	});
+
+	it("a highlight pinned by a tap clears after 3 s, and one pinned by a mouse does not", async () => {
+		const m = await mount();
+		await m.push(kbRead);
+		const row = [...document.querySelectorAll("[role=button]")].find((e) => /read Crawl/.test(e.textContent ?? ""))! as HTMLElement;
+		const timers: Array<() => void> = [];
+		const realSet = globalThis.setTimeout;
+		(globalThis as { setTimeout: unknown }).setTimeout = (fn: () => void, ms?: number, ...rest: unknown[]) => {
+			if (ms === 3000) { timers.push(fn); return 0 as never; }
+			return (realSet as (...a: unknown[]) => never)(fn, ms, ...rest);
+		};
+		const press = (type: string) => {
+			const e = new (window as never as { Event: typeof Event }).Event("pointerdown", { bubbles: true });
+			(e as unknown as { pointerType: string }).pointerType = type;
+			row.dispatchEvent(e);
+		};
+		const clears = () => m.calls.filter((c) => c[0] === "highlight" && c[1] === null).length;
+		try {
+			await act(async () => { press("touch"); row.click(); });
+			assert.equal(timers.length, 1);
+			const before = clears();
+			await act(async () => { timers[0]!(); });
+			assert.equal(clears(), before + 1);
+			await act(async () => { press("mouse"); row.click(); });
+			assert.equal(timers.length, 1);
+		} finally {
+			globalThis.setTimeout = realSet;
+		}
+		m.hub.close();
+	});
 });

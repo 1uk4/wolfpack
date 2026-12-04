@@ -183,7 +183,7 @@ export function ActivityPanel({ host }: { host: GraphSlotHost }) {
 										</span>
 										<span className="shrink-0 tabular-nums text-muted-foreground">{formatPool(bar)}</span>
 									</div>
-									{warn && <div title={warn.title} className="truncate pl-16 text-destructive">{warn.text}</div>}
+									{warn && <div title={warn.title} className="truncate pl-16 text-amber-500">{warn.text}</div>}
 								</div>
 							);
 						})}
@@ -219,8 +219,8 @@ const FeedRow = memo(function FeedRow({ l, opacity, on, rel, motion, tall, handl
 			style={{ opacity }}
 			className={`flex items-center gap-2 rounded-md px-1.5 py-[3px] ${tall ? "min-h-11" : ""} text-[12px] leading-4 ${clickable ? "cursor-pointer" : ""} ${on ? "bg-muted/60" : ""} ${motion}`}
 		>
-			<span className={`size-1.5 shrink-0 rounded-full ${amber ? "bg-primary" : ""}`} style={amber ? undefined : { background: l.color }} />
-			<span className={`min-w-0 flex-1 truncate ${amber ? "text-primary" : "text-foreground"}`}>{l.text}</span>
+			<span className="size-1.5 shrink-0 rounded-full" style={{ background: amber ? "#f59e0b" : l.color }} />
+			<span className={`min-w-0 flex-1 truncate ${amber ? "text-amber-500" : "text-foreground"}`}>{l.text}</span>
 			<span className="shrink-0 text-[10px] tabular-nums text-muted-foreground/70">{rel}</span>
 		</div>
 	);

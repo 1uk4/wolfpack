@@ -4,19 +4,14 @@
  * /activity (work-wolfpack-vIPcNeB, ported): the hub's activity history, newest first. The filters are the page's hash query (so a graph node can
  * link here with `?target=<node id>`); "Load more" follows the hub's cursor. Reads through the SDK (`api.activity.history`).
  */
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRuntime } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
-import { parseHash } from "../../../shared/shell/hash-router";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { loadHistory } from "../api";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
 import { initialHistory, reduceHistory } from "../model/history-state";
 import { ActivityHistoryView, type HistoryFilters } from "./ActivityHistoryView";
-
-const subscribe = (fn: () => void) => {
-	window.addEventListener("hashchange", fn);
-	return () => window.removeEventListener("hashchange", fn);
-};
 
 /** The graph's focus link (its manifest's `links.focus`, pinned in tests/systems/activity/graph-link.test.ts: a system may not import another). */
 const graphFocus = (nodeId: string): string => hashRoute("/graph", { focus: nodeId });
@@ -25,8 +20,7 @@ const messageOf = (e: unknown, fallback: string): string => (e instanceof Error 
 
 export function ActivityPage() {
 	const { client } = useRuntime();
-	const hash = useSyncExternalStore(subscribe, () => window.location.hash, () => "");
-	const query = useMemo(() => parseHash(hash).query, [hash]);
+	const query = useHashQuery();
 	const key = query.toString();
 	const filters = useMemo<HistoryFilters>(() => {
 		const out: HistoryFilters = {};
@@ -88,7 +82,7 @@ export function ActivityPage() {
 			onMore={onMore}
 			onRetry={() => setAttempt((n) => n + 1)}
 			onApply={(f) => {
-				window.location.hash = hashRoute("/activity", f);
+				goTo(hashRoute("/activity", f));
 			}}
 		/>
 	);

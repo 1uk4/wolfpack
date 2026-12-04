@@ -1,19 +1,15 @@
 "use client";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useRuntime } from "../../../shared/app/app";
 import { PREF_KEYS } from "../../../shared/prefs/keys";
 import { parseHash } from "../../../shared/shell/hash-router";
+import { useHashPath, useHashQuery } from "../../../shared/shell/route-seam";
 import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "../api";
 import { ThreadList } from "./ThreadList";
 import { createBrowserEnv } from "../model/dictation";
 import { createWarmMinter } from "../model/warm-minter";
 import { ThreadPage, type ComposerDeps } from "./ThreadPage";
-
-function subscribe(onChange: () => void): () => void {
-	window.addEventListener("hashchange", onChange);
-	return () => window.removeEventListener("hashchange", onChange);
-}
 
 /** `#/threads` is the list; `#/threads?id=<thread>` is one thread (`?wolf=<name>` narrows the list). Pure given the api. */
 export function ThreadsRoute({ api, hash, composer }: { api: ThreadApi; hash: string; composer?: ComposerDeps }): ReactNode {
@@ -26,7 +22,9 @@ export function ThreadsRoute({ api, hash, composer }: { api: ThreadApi; hash: st
 /** The /threads page: picks the source from the hub pref, builds the adapter from the runtime's SDK client. */
 export function ThreadsPage(): ReactNode {
 	const rt = useRuntime();
-	const hash = useSyncExternalStore(subscribe, () => window.location.hash, () => "");
+	const path = useHashPath();
+	const q = useHashQuery().toString();
+	const hash = `#${path}${q ? `?${q}` : ""}`;
 	const [source, setSource] = useState<ThreadSource | null>(null);
 	useEffect(() => {
 		let gone = false;

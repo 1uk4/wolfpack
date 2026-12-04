@@ -10,6 +10,7 @@ import { createThreadSettings, type SettingsValues } from "../model/thread-setti
 import type { Attachment, PendingCard, ThreadColor } from "@wolfpack/protocol";
 import { toggleAllReasoning } from "../../../shared/ui/reasoning";
 import { ErrorState } from "../../../shared/ui/states";
+import { goTo } from "../../../shared/shell/route-seam";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { CardBanner } from "./CardBanner";
 import { CardView } from "./CardRegistry";
@@ -70,7 +71,7 @@ function usePageDrop(onFiles: (files: File[]) => void): boolean {
 	return over;
 }
 
-const leaveToList = (): void => { window.location.hash = "#/threads"; };
+const leaveToList = (): void => goTo("#/threads");
 
 const isNotFound = (e: unknown): boolean => {
 	const x = e as { status?: unknown; code?: unknown } | null;

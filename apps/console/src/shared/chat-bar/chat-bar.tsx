@@ -46,6 +46,7 @@ import { Hint } from "../ui/hint";
 import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
+import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { CompactMeter, publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
 import { BarIcon } from "./bar-icon";
@@ -163,17 +164,33 @@ export function ChatBar() {
 		window.addEventListener("wolfpack:kbd-cancel-dictation", cancel);
 		return () => window.removeEventListener("wolfpack:kbd-cancel-dictation", cancel);
 	}, []);
-	// TODO(space-dictation): src/shared/chat-bar/space-dictation.ts lands with the composer worker's merge. Once it does, register the attached thread HERE (the bar is
-	// always mounted, so a Space-hold with the bar collapsed still autosends), as the old ChatBar did:
-	//   useEffect(() => { setSpaceContext(() => { const a = live.current.attached; if (!a) return null;
-	//     const field = document.querySelector<HTMLTextAreaElement>("[data-chat-composer] textarea");
-	//     return { thread: { wolf: a.wolf, threadId: a.threadId }, draft: field ? field.value : <the thread's saved draft> }; }); return () => setSpaceContext(null); }, []);
 	const paneId = useFocusedPaneId();
 	const dockSlot = useDockSlot(paneId);
 	live.current = { attached, onOwn, wide, minimized, setMinimized: api?.setMinimized };
 	const full = !!attached && !onOwn && !hidden && !minimized;
 	const shown = !!attached && !onOwn && !hidden;
 	const docked = onOwn && !!dockSlot && !hidden;
+
+	// Space dictation needs the attached thread (the autosend is addressed to it) and its composer's draft (typed text means Space is typing). The bar is always
+	// mounted, so a Space-hold with the bar collapsed (no composer) still autosends. With no composer on screen the draft is the saved one, read when the attachment or the bar's state changes.
+	const savedDraft = useRef("");
+	useEffect(() => {
+		savedDraft.current = "";
+		if (!attached) return;
+		let gone = false;
+		void drafts.load(attached.threadId).then((d) => void (!gone && (savedDraft.current = d)));
+		return () => void (gone = true);
+	}, [drafts, attached?.threadId, minimized, onOwn, docked]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the thread id, not the ref object
+	// The composer registers the same context while it is mounted and clears it when it unmounts; this runs after every render, so the bar's takes over again the moment the composer is gone.
+	useEffect(() => {
+		setSpaceContext(() => {
+			const a = live.current.attached;
+			if (!a) return null;
+			const field = document.querySelector<HTMLTextAreaElement>("[data-chat-composer] textarea");
+			return { thread: { wolf: a.wolf, threadId: a.threadId }, draft: field ? field.value : savedDraft.current };
+		});
+	});
+	useEffect(() => () => setSpaceContext(null), []);
 
 	// A page composer hides its own meter while the bar is on screen (it carries the meter).
 	useEffect(() => {

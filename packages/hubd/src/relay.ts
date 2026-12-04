@@ -149,7 +149,7 @@ export interface Relay {
    * The frame-aware path for /v1/threads routes: same placement and presence rules as `handle`; with `stream` a 200 SSE answer is split into
    * blocks and each is parsed as a thread frame before it reaches the client (a malformed one ends the stream).
    */
-  handleThread(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean }): Promise<void>;
+  handleThread(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean; /** A body the caller already read and validated; sent instead of reading `req`. */ body?: Buffer }): Promise<void>;
   /** Cross-wolf GET /v1/threads: asks every wolf on an online host concurrently, merges, and reports the others from presence. */
   listThreads(res: ServerResponse, search: URLSearchParams): Promise<void>;
   /**
@@ -248,9 +248,9 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
   }
 
   const handle = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string) => start(req, res, wolf, path, false);
-  const handleThread = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean }) => start(req, res, wolf, path, !!opts?.stream);
+  const handleThread = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean; body?: Buffer }) => start(req, res, wolf, path, !!opts?.stream, opts?.body);
 
-  async function start(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, wantSse: boolean): Promise<void> {
+  async function start(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, wantSse: boolean, preBody?: Buffer): Promise<void> {
     // Only origin-form paths cross the link (an absolute-form or `//host` target is never forwarded, whatever the worker does with it).
     if (!/^\/(?![/\\])[^\s\u0000-\u001f\u007f]*$/.test(path) || (req.url ?? "").startsWith("//") || !(req.url ?? "").startsWith("/")) {
       req.resume();
@@ -299,7 +299,7 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
         return envelope(res, 503, "engine_error", `wolf ${wolf.slice(0, 64)}'s machine must be updated to take attachments over ${LINK_RELAY_MAX_BODY} bytes`, false, { host: hostId });
       }
     }
-    const body = await readBody(req);
+    const body = preBody ?? (await readBody(req));
     // The link may have dropped while the body was read.
     if (o.link.presence(hostId) !== "online" || o.link.epoch(hostId) !== epoch) {
       const state = o.link.presence(hostId);

@@ -127,7 +127,7 @@ import { modelCatalog } from "./model-catalog.js";
 import { createNeedsYou } from "./needs-you.js";
 import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
-import { NeedsYouQuerySchema } from "@wolfpack/protocol";
+import { NeedsYouQuerySchema, SaveCardPageBodySchema, SubmitCardBodySchema, CardNoteBodySchema, BindCardTextBodySchema } from "@wolfpack/protocol";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher, UpdateNotesQuerySchema } from "@wolfpack/protocol";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createStt, type SttOptions } from "./stt.js";
@@ -391,6 +391,14 @@ function readJson(req: IncomingMessage, o: { maxBytes: number; timeoutMs: number
     });
   });
 }
+/** Strict request bodies of the paged-ask write routes (unknown fields are refused by the hub before it relays). */
+const ASK_WRITE_BODIES: Record<string, { safeParse(v: unknown): { success: true; data: unknown } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }> = {
+  saveCardPage: SaveCardPageBodySchema.strict(),
+  submitCard: SubmitCardBodySchema.strict(),
+  putCardNote: CardNoteBodySchema.strict(),
+  bindCardText: BindCardTextBodySchema.strict(),
+};
+
 function parseBody<T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }, raw: unknown): T {
   const r = schema.safeParse(raw);
   if (r.success) return r.data;
@@ -2124,7 +2132,16 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (!wolf && !(isThread && m.name === "listThreads")) throw new HubError("not_found", `no wolf in ${url.pathname}`);
           if (identity && identity.kind === "worker") throw new HubError("forbidden", "a worker token cannot use the console relay");
           if (!wolf) return relay.listThreads(res, url.searchParams); // cross-wolf list: fans out to the wolves of online hosts
-          if (isThread) return relay.handleThread(req, res, wolf, url.pathname + url.search, { stream: m.name === "streamThread" });
+          if (isThread) {
+            // The paged-ask writes are checked here, before the machine hears of them: an unknown field is 400, never forwarded.
+            const askSchema = ASK_WRITE_BODIES[m.name];
+            if (askSchema) {
+              const raw = (await readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 })) ?? {};
+              parseBody(askSchema, raw);
+              return relay.handleThread(req, res, wolf, url.pathname + url.search, { body: Buffer.from(JSON.stringify(raw)) });
+            }
+            return relay.handleThread(req, res, wolf, url.pathname + url.search, { stream: m.name === "streamThread" });
+          }
           return relay.handle(req, res, wolf, url.pathname + url.search); // the routed URL, never raw req.url
         }
       }

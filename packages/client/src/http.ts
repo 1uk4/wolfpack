@@ -221,6 +221,10 @@ export class HttpConsoleClient implements ConsoleClient {
     return (await this.json("submitCard", { id: threadId, callId }, ROUTES.submitCard.response.schema, body, threadId)) as SubmitAck;
   }
 
+  async getCard(threadId: string, callId: string): Promise<PendingCard> {
+    return (await this.json("getCard", { id: threadId, callId }, ROUTES.getCard.response.schema, undefined, threadId)) as PendingCard;
+  }
+
   async putCardNote(threadId: string, callId: string, note: { text?: string; attachments?: string[] }): Promise<void> {
     await this.json("putCardNote", { id: threadId, callId }, ROUTES.putCardNote.response.schema, { ...(note.text ? { text: note.text } : {}), ...(note.attachments?.length ? { attachments: note.attachments } : {}) }, threadId);
   }

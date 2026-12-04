@@ -263,6 +263,12 @@ export const ROUTES = {
     error: err,
   },
   /**
+   * Read one pending card (the ask session): its pages, `pageIndex`/`reached`, the saved `pageAnswers`, bound-text `draft` and the owner's
+   * `note`, all kept on wolfd, so a reload or another device reads the same session. 404 `not_found` for an unknown, closed or answered
+   * card, 503 `machine_offline` when the wolf's machine is offline.
+   */
+  getCard: { method: "GET", path: "/v1/threads/:id/cards/:callId", response: { kind: "json", schema: PendingCardSchema }, status: [200], error: err },
+  /**
    * Save one page of a paged (`ask`) card as a draft (Next / Back). Nothing reaches the agent. Body
    * `{answers, goto?, stepsKey?}`: the page's answers (shape-checked only: required answers are enforced at submit; a
    * `showIf`-hidden answer is dropped), `goto` the page now viewed (default min(page+1, last)), `stepsKey` the

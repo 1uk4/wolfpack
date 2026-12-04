@@ -1295,6 +1295,11 @@ export class WolfServer {
         if (t.isClassifierCard(params.callId)) return this.json(res, 200, await this.answerClassifierCard(t, params.callId, body.data.answers, body.data.tool));
         return this.json(res, 200, await t.answerCard(params.callId, body.data.answers, body.data.tool));
       }
+      case "getCard": {
+        const card = this.checkThread(params.id).cards.get(params.callId);
+        if (!card) throw new HttpError("not_found", `no pending card ${params.callId.slice(0, 64)}`);
+        return this.json(res, 200, card);
+      }
       case "saveCardPage": {
         const t = this.checkThread(params.id);
         await this.assertOpen(t);

@@ -426,6 +426,61 @@ describe("hub thread relay", () => {
   });
 });
 
+describe("hub ask session relay", () => {
+  const base = "/v1/threads/alpha%2Fhome/cards/call1";
+  const send = (path: string, body: unknown, method = "PUT") => fetch(`${hub.url}${path}`, { method, headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  it("keeps page drafts and the note on the machine, reads the ask session back and submits it", async () => {
+    // A stand-in wolfd that holds the session the way wolfd does: per-page answers, a note, the page on screen and the furthest page reached.
+    const card = { callId: "call1", threadId: "alpha/home", card: { fields: [] }, raisedAt: "2026-12-03T10:00:00.000Z", pageIndex: 0, reached: 0, pageAnswers: {} as Record<string, unknown> };
+    let note: unknown;
+    const m = await machine("box", ["alpha"], (mm, r) => {
+      const body = r.body ? JSON.parse(Buffer.from(r.body, "base64").toString()) : {};
+      const draft = /\/pages\/(\d+)\/draft$/.exec(r.path);
+      if (draft) {
+        Object.assign(card.pageAnswers, body.answers);
+        card.pageIndex = body.goto ?? Number(draft[1]) + 1;
+        card.reached = Math.max(card.reached, card.pageIndex);
+        return json(mm, r, 200, { accepted: true });
+      }
+      if (r.path.endsWith("/note")) {
+        note = body;
+        return json(mm, r, 200, { accepted: true });
+      }
+      if (r.path.endsWith("/submit")) return json(mm, r, 200, { disposition: "started", threadId: "alpha/home", turnId: "t1" });
+      json(mm, r, 200, { ...card, ...(note ? { note } : {}) });
+    });
+    expect((await send(`${base}/pages/0/draft`, { answers: { q1: { value: "a" } } })).status).toBe(200);
+    expect((await send(`${base}/pages/1/draft`, { answers: { q2: { value: "b" } }, goto: 1 })).status).toBe(200);
+    expect((await send(`${base}/note`, { text: "see me" })).status).toBe(200);
+    const read = await get(base);
+    expect(read.status).toBe(200);
+    expect(await read.json()).toMatchObject({ callId: "call1", pageIndex: 1, reached: 1, pageAnswers: { q1: { value: "a" }, q2: { value: "b" } }, note: { text: "see me" } });
+    expect((await send(`${base}/submit`, { stepsKey: "k" }, "POST")).status).toBe(200);
+    expect(m.reqs().map((q) => `${q.method} ${q.path}`)).toEqual([`PUT ${base}/pages/0/draft`, `PUT ${base}/pages/1/draft`, `PUT ${base}/note`, `GET ${base}`, `POST ${base}/submit`]);
+  });
+
+  it("answers 400 for a body with an unknown field, and the machine never sees the request", async () => {
+    const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, { accepted: true }));
+    const bad: [string, unknown, string][] = [[`${base}/pages/0/draft`, { answers: {}, bogus: 1 }, "PUT"], [`${base}/note`, { text: "x", extra: true }, "PUT"], [`${base}/submit`, { nope: 1 }, "POST"], [`${base}/questions/q1/text`, { text: "x", nope: 1 }, "POST"]];
+    for (const [path, body, method] of bad) {
+      const r = await send(path, body, method);
+      expect(r.status).toBe(400);
+      expect(((await r.json()) as { error: { code: string } }).error.code).toBe("invalid_request");
+    }
+    expect(m.reqs()).toEqual([]);
+  });
+
+  it("answers 503 machine_offline for a draft when the wolf's machine is offline", async () => {
+    const m = await machine("box", ["alpha"]);
+    m.ws.terminate();
+    await sleep(150);
+    const r = await send(`${base}/pages/0/draft`, { answers: {} });
+    expect(r.status).toBe(503);
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("machine_offline");
+  });
+});
+
 describe("hub attachment streaming", () => {
   const AT = "/v1/threads/alpha%2Fhome/attachments";
   const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");

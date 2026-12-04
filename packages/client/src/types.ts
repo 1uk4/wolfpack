@@ -151,6 +151,8 @@ export interface ConsoleClient {
    * Rejects NotFoundError for an unknown / already-answered card, BusyError while a turn runs. Optional: the mock has no cards.
    */
   answerCard?(threadId: string, callId: string, answers: CardAnswers, tool?: string): Promise<SubmitAck>;
+  /** Read one pending card (the ask session): reached page, saved page answers, bound-text drafts and the note, all kept on wolfd. Optional. */
+  getCard?(threadId: string, callId: string): Promise<PendingCard>;
   /** Save one page of a paged (`ask`) card as a draft (Next / Back); nothing reaches the agent. Optional like answerCard. */
   saveCardPage?(threadId: string, callId: string, page: number, answers: CardAnswers, opts?: { goto?: number; stepsKey?: string }): Promise<void>;
   /** Submit a paged card: one tool result with every page and the note. 400 names missing required questions, 409 on a double submit or changed pages, 404 unknown card. Optional. */

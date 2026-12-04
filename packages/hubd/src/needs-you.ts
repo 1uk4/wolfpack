@@ -138,7 +138,7 @@ export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pend
       const rest = after ? items.filter(after) : items;
       const limit = q.limit ?? DEFAULT_LIMIT;
       const page = rest.slice(0, limit);
-      return { items: page, counts, stale: stale.filter((n) => caller.all || caller.wolf?.(n) === true), ...(rest.length > limit ? { nextCursor: cursorOf(page[page.length - 1]!) } : {}) };
+      return { items: page, counts, stale: stale.filter((n) => caller.all || caller.wolf?.(n) === true), next: rest.length > limit ? cursorOf(page[page.length - 1]!) : null };
     },
   };
 }

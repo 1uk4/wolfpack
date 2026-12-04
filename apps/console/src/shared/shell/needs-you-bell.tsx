@@ -135,7 +135,7 @@ export function NeedsYouBell(): ReactNode {
 									{data.items.map((i) => <Item key={i.key} item={i} href={itemHref(i, systems, hidden)} canAct={canAct && load.status === "ready" && load.asOf === null} reload={() => void reload()} now={now} />)}
 								</ul>
 							)}
-							{data.nextCursor ? <p className="px-4 pb-2 text-xs text-neutral-500">Showing the oldest {data.items.length} of {data.counts.total}.</p> : null}
+							{data.next ? <p className="px-4 pb-2 text-xs text-neutral-500">Showing the oldest {data.items.length} of {data.counts.total}.</p> : null}
 						</>
 					) : null}
 					{perm === "default" ? (

@@ -77,6 +77,17 @@ describe("GET /v1/needs-you", () => {
     expect(body.counts.total).toBe(1);
   });
 
+  it("answers in the v1 page shape: `next` is the cursor of the following page, null on the last", async () => {
+    const two = { cards: ["c1", "c2"].map((callId, i) => ({ callId, threadId: "alpha/home", raisedAt: `2026-12-01T10:0${i}:00.000Z`, card: { tool: "ask", title: callId, fields: [{ id: "q", kind: "text", label: "Q" }] } })) };
+    await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? two : { threads: [] }));
+    const first = NeedsYouSchema.parse(await (await get("/v1/needs-you?limit=1")).json());
+    expect(first.items.map((i) => i.headline)).toEqual(["c1"]);
+    expect(typeof first.next).toBe("string");
+    const second = NeedsYouSchema.parse(await (await get(`/v1/needs-you?limit=1&cursor=${first.next}`)).json());
+    expect(second.items.map((i) => i.headline)).toEqual(["c2"]);
+    expect(second.next).toBeNull();
+  });
+
   it("needs a token", async () => {
     expect((await get("/v1/needs-you", {})).status).toBe(401);
   });

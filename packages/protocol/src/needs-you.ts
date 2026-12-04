@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CardAnswersSchema, CardSchema } from "./schemas.js";
+import { pageSchema } from "./v1/pagination.js";
 
 /**
  * GET /v1/needs-you (decision 0072): what waits for the owner, answered by the hub on read. Pending cards of every wolf, pending owner
@@ -42,11 +43,10 @@ export const NeedsYouQuerySchema = z.strictObject({
 });
 export type NeedsYouQuery = z.infer<typeof NeedsYouQuerySchema>;
 
-export const NeedsYouSchema = z.strictObject({
-  items: z.array(NeedsYouItemSchema),
+/** The repo's page shape `{items, next}` (`next`: cursor of the following page, null on the last) plus `counts` and `stale`. */
+export const NeedsYouSchema = pageSchema(NeedsYouItemSchema).extend({
   counts: z.strictObject({ total: z.number().int().nonnegative(), card: z.number().int().nonnegative(), approval: z.number().int().nonnegative(), conflict: z.number().int().nonnegative() }),
   /** Wolves the hub could not read just now (offline, asleep, slow, bad answer). Their cards come from the last good answer, up to 60 s old. */
   stale: z.array(z.string()),
-  nextCursor: z.string().optional(),
 });
 export type NeedsYou = z.infer<typeof NeedsYouSchema>;

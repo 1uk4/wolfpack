@@ -85,10 +85,10 @@ describe("needs-you aggregate", () => {
     const p1 = await ny.read(owner, { limit: 2 });
     expect(p1.items.map((i) => i.callId)).toEqual(["c1", "c2"]);
     expect(p1.counts.total).toBe(5);
-    const p2 = await ny.read(owner, { limit: 2, cursor: p1.nextCursor });
+    const p2 = await ny.read(owner, { limit: 2, cursor: p1.next! });
     expect(p2.items.map((i) => i.callId)).toEqual(["c3", "c4"]);
-    const p3 = await ny.read(owner, { limit: 2, cursor: p2.nextCursor });
+    const p3 = await ny.read(owner, { limit: 2, cursor: p2.next! });
     expect(p3.items.map((i) => i.callId)).toEqual(["c5"]);
-    expect(p3.nextCursor).toBeUndefined();
+    expect(p3.next).toBeNull();
   });
 });

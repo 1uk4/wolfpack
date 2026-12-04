@@ -10,6 +10,7 @@ import { parseHTML } from "linkedom";
 const dom = parseHTML("<html><body></body></html>");
 class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
 Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: FakeResizeObserver, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
+Object.assign(globalThis, { requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0), cancelAnimationFrame: (h: number) => clearTimeout(h) });
 Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
@@ -27,7 +28,7 @@ const base = { id: "howler/f1", wolf: "howler", kind: "feature", title: "Fix the
 const never = async function* (_id: string, o?: { onState?: (s: "live") => void }) { o?.onState?.("live"); await new Promise(() => {}); };
 const ctx0 = { tokens: 38_000, window: 200_000, startAt: 150_000, compactions: { count: 1 }, compacting: false };
 
-function fake(opts: { busy?: boolean; contexts?: object[]; failCompact?: string } = {}) {
+function fake(opts: { busy?: boolean; contexts?: object[]; failCompact?: string; watch?: Api["watchThread"] } = {}) {
 	const calls = { compact: 0, context: 0 };
 	const contexts = opts.contexts ?? [ctx0];
 	const api: Api = {
@@ -39,7 +40,7 @@ function fake(opts: { busy?: boolean; contexts?: object[]; failCompact?: string 
 		abort: async () => {},
 		answerCard: async () => ({}),
 		skipCard: async () => ({}),
-		watchThread: never as Api["watchThread"],
+		watchThread: opts.watch ?? (never as Api["watchThread"]),
 		getContext: (async () => contexts[Math.min(calls.context++, contexts.length - 1)]) as never,
 		compact: (async () => { calls.compact++; if (opts.failCompact) throw new Error(opts.failCompact); return { accepted: true }; }) as never,
 	};
@@ -66,6 +67,26 @@ describe("context chip and Compact", () => {
 		await press(compactBtn(host));
 		assert.equal(calls.compact, 1);
 		assert.ok(calls.context > reads, "context read again after Compact");
+	});
+
+	it("reads the context again when a turn ends", async () => {
+		let end!: () => void;
+		const ended = new Promise<void>((r) => { end = r; });
+		const env = (id: number) => ({ id, threadId: "howler/f1", at: "2026-12-03T09:00:01.000Z", actor: "wolf" });
+		const watch = (async function* (_id: string, o?: { onState?: (s: "live") => void }) {
+			o?.onState?.("live");
+			yield { ...env(4), type: "turn-start", turnId: "a" } as never;
+			await ended;
+			yield { ...env(5), type: "turn-end", turnId: "a", reason: "completed" } as never;
+			await new Promise(() => {});
+		}) as Api["watchThread"];
+		const { api, calls } = fake({ contexts: [ctx0, ctx0, { ...ctx0, tokens: 60_000 }], watch });
+		const host = await show(api);
+		assert.equal(compactBtn(host)?.disabled, true, "the turn is running");
+		await act(async () => { end(); await tick(); await tick(); });
+		assert.equal(chip(host)?.textContent, "60k tokens · 30%");
+		assert.equal(compactBtn(host)?.disabled, false);
+		assert.ok(calls.context >= 3);
 	});
 
 	it("disables Compact while a turn runs", async () => {

@@ -122,13 +122,15 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 	}
 
 	return (
-		<section data-testid="thread-page" style={style} className="flex h-full min-h-0 flex-col">
+		<section data-testid="thread-page" style={style} className="flex h-[calc(var(--dvh)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-(--dvh)">
 			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} />
 			{body}
 			<div ref={dockRef} data-testid="thread-dock" className="shrink-0">
-				{loaded && drafts && settings && (
-					<Composer session={session} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} />
-				)}
+				<div className="mx-auto w-full max-w-3xl">
+					{loaded && drafts && settings && (
+						<Composer session={session} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} />
+					)}
+				</div>
 			</div>
 		</section>
 	);

@@ -75,8 +75,12 @@ export interface MemoryConfig {
     poolTarget?: number;
     /** Session topics sent to the model per consolidation (default 40); older ones move to evicted/. */
     maxTopics?: number;
+    /** Longest a consolidation work drain may run (default 360000 ms). */
+    timeoutMs?: number;
     interval?: string;
   };
+  /** @internal test seam: wait before the one automatic retry of a failed auto-consolidation (default 30000 ms). */
+  retryDelayMs?: number;
   /** `memory.defaultDomain` in wolf.yaml: domain for observations the observer leaves untagged (default: first of `domains`). */
   defaultDomain?: string;
   /** `memory.subagentMemory: "on"` in wolf.yaml: subagents record their own observations, so the orchestrator's observer skips subagent traffic (default "off"). */
@@ -813,6 +817,8 @@ export default function createMemoryExtension(
   let stopped = false;
   /** Epoch ms of the next interval tick (null: no timer running). Exposed to the plan route through MemoryActions. */
   let nextTimerAt: number | null = null;
+  /** Wake-ups of pending retry sleeps; lifecycle.stop calls them. */
+  const retrySleeps = new Set<() => void>();
   const stopTimer = () => {
     if (timer) clearInterval(timer);
     timer = undefined;
@@ -856,7 +862,7 @@ export default function createMemoryExtension(
     if (consolidating) return consolidating;
     return getPoolStats(ctx.wolfDen).then((stats) => {
       if (stats.tokens < consolidationThreshold) return;
-      console.log(`[memory] Threshold reached (${stats.tokens} >= ${consolidationThreshold}), consolidating...`);
+      console.log(`[memory] Threshold reached (${stats.tokens} >= ${consolidationThreshold} tokens), consolidating...`);
       return runConsolidation();
     });
   }
@@ -935,7 +941,26 @@ export default function createMemoryExtension(
     consolidating = (async () => {
       try {
         // minObservations 1: the trigger already decided; the manual-use size floor doesn't apply
-        const consResult = await consolidateToSessions({ ...(opts.drain ? {} : { poolTarget }), minObservations: 1 });
+        const attempt = () => consolidateToSessions({ ...(opts.drain ? {} : { poolTarget }), minObservations: 1 });
+        let consResult: ConsolidationResult;
+        try {
+          consResult = await attempt();
+        } catch (first) {
+          // One automatic retry for a timeout or an extraction failure (the model's output was unusable); the manual path never retries.
+          const msg = first instanceof Error ? first.message : String(first);
+          if (!/timed out|Failed to extract valid output/i.test(msg)) throw first;
+          const delay = config.retryDelayMs ?? 30_000;
+          console.error(`[memory] Auto-consolidation failed (attempt 1 of 2): ${msg}; retrying in ${Math.round(delay / 1000)}s`);
+          // The sleep ends early (and the retry is skipped) when lifecycle.stop runs; the timer never keeps the process alive.
+          await new Promise<void>((r) => {
+            const t = setTimeout(() => { retrySleeps.delete(wake); r(); }, delay);
+            t.unref?.();
+            const wake = () => { clearTimeout(t); retrySleeps.delete(wake); r(); };
+            retrySleeps.add(wake);
+          });
+          if (stopped) throw first;
+          consResult = await attempt();
+        }
         console.log(`[memory] Auto-consolidated into session topics: ${consResult.topicsCreated} created, ${consResult.topicsMerged} updated`);
         // Promotion is its own pass: at most once per active day, topics whose threads were quiet 8 active hours.
         if (kbRoots && dailyPassDue(wolfDen)) {
@@ -963,6 +988,7 @@ export default function createMemoryExtension(
     consolidating: () => inFlight > 0,
     nextTimerAt: () => nextTimerAt,
     promotingJob: () => promoting,
+    isConsolidating: () => consolidating !== null,
     // A manual Consolidate ignores the retry backoff; the timer/threshold path keeps it.
     consolidate: () => consolidateToSessions({ minObservations: 1, ignoreBackoff: true }),
     // The in-agent confirm (onGraduated) and the hub's approval event (onGraduationApproved) can both name the same feature: promote it once per 10 min.
@@ -1039,7 +1065,7 @@ export default function createMemoryExtension(
 
     onEngineReady: (info) => startTimer(info),
 
-    lifecycle: { stop: () => { stopped = true; stopTimer(); unregisterMemoryActions(wolfDen, actions); mem.dispose(); } },
+    lifecycle: { stop: () => { stopped = true; stopTimer(); for (const wake of [...retrySleeps]) wake(); unregisterMemoryActions(wolfDen, actions); mem.dispose(); } },
 
     tools: [
       defineTool({

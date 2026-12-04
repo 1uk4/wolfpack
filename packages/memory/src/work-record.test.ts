@@ -757,6 +757,15 @@ describe("appendRecord", () => {
     expect(await mem.appendRecord("a", [line("o1")])).toMatchObject({ ok: false, code: "archived" });
   });
 
+  it("the in-memory store measures the cap on visible text like the hub: ids beside little text pass, text past the cap and ids past 10x refuse", async () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `distilled:work-wolfpack-ttXm1c6:change:${i}`);
+    const bodyWith = (n: number) => `## Record\n\n- 10:00 [a\u00b7change] earlier lines compacted <!-- src:${ids(n).join(",")} -->\n`;
+    const mk = (n: number) => new InMemoryWorkRecordStore({ f: { id: "f", title: "F", kind: "feature", stage: "in_build", body: bodyWith(n) } });
+    expect(await mk(90).appendRecord("f", [line("n1", "new")])).toEqual({ ok: true });
+    expect(await mk(90).appendRecord("f", Array.from({ length: 20 }, (_, i) => line(`n${i}`, "x".repeat(230))))).toEqual({ ok: false, code: "log_full" });
+    expect(await mk(1000).appendRecord("f", [line("n1", "new")])).toEqual({ ok: false, code: "log_full" });
+  });
+
   it("sends group in the record body, and the in-memory store inserts under that ### heading (creating it) like the hub", async () => {
     const { calls, store } = capture();
     await store.appendRecord("f", [line("o1")], { group: "Findings" });

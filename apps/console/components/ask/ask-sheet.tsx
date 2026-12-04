@@ -191,7 +191,7 @@ export function AskSheet({ target: host, session, queue, answering, setAnswering
 					</span>
 				</div>
 			</div>
-			<div key={pageIndex} className="wp-card-enter wp-ask-slide min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
+			<div key={pageIndex} data-testid="ask-body" className="wp-card-enter wp-ask-slide min-h-0 flex-1 scroll-pt-4 space-y-5 overflow-y-auto overscroll-contain px-4 py-4">
 				{fields.map((f) => {
 					const n = pc.card.fields.findIndex((x) => x.id === f.id) + 1;
 					const labelId = `ask-${pc.callId}-${f.id}-label`;
@@ -206,7 +206,7 @@ export function AskSheet({ target: host, session, queue, answering, setAnswering
 							data-skipped={skipped ? "true" : undefined}
 							// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only while it acts as a button (roving skipped/row state)
 							tabIndex={skipped ? 0 : undefined}
-							onClick={skipped ? () => unskip(f.id) : undefined}
+							onClick={skipped && !session.busy ? () => unskip(f.id) : undefined}
 							onKeyDown={skipped ? (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); unskip(f.id); } } : undefined}
 							className={cn("relative rounded-lg", skipped && "cursor-pointer focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", on && "ring-1 ring-(color:--thread-accent) ring-offset-4 ring-offset-card")}
 						>
@@ -217,14 +217,14 @@ export function AskSheet({ target: host, session, queue, answering, setAnswering
 									{f.optional && <span className="rounded-full bg-accent px-1.5 py-px font-ui text-[10px] font-normal uppercase tracking-wider text-muted-foreground">optional</span>}
 								</div>
 								{(skipped || f.optional) && (
-									<button type="button" data-testid={skipped ? "ask-unskip" : "ask-skip"} className={cn("-mt-1 shrink-0 rounded-md px-1.5 py-1 max-md:-mt-3 max-md:flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center max-md:px-3 font-ui text-xs text-muted-foreground hover:bg-accent hover:text-foreground", FOCUS)} onClick={(e) => { e.stopPropagation(); skipped ? unskip(f.id) : skip(f.id); }}>
+									<button type="button" disabled={session.busy} data-testid={skipped ? "ask-unskip" : "ask-skip"} className={cn("-mt-1 shrink-0 rounded-md px-1.5 py-1 max-md:-mt-3 max-md:flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center max-md:px-3 font-ui text-xs text-muted-foreground hover:bg-accent hover:text-foreground", FOCUS)} onClick={(e) => { e.stopPropagation(); skipped ? unskip(f.id) : skip(f.id); }}>
 										{skipped ? "Answer" : "Skip question"}
 									</button>
 								)}
 							</div>
 							<div className={cn(skipped && "opacity-50")}>
 							{f.description && (
-								<div data-testid="ask-context" className={cn("mb-2 text-[13px] leading-relaxed text-muted-foreground")}>
+								<div data-testid="ask-context" className={cn("mb-2 min-w-0 max-w-full text-[13px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere] [&_table]:min-w-max [&_table]:[overflow-wrap:normal]")}>
 									<MessageResponse components={SAFE_MD}>{escapeRawHtml(f.description)}</MessageResponse>
 								</div>
 							)}
@@ -232,7 +232,7 @@ export function AskSheet({ target: host, session, queue, answering, setAnswering
 							{skipped && <span data-testid="ask-skipped" className="mb-1 block font-ui text-[11px] text-muted-foreground">Skipped</span>}
 							<div data-testid="ask-choices" role={skipped ? "group" : undefined} aria-labelledby={skipped ? labelId : undefined} aria-disabled={skipped ? true : undefined}>
 								{/* A click on a greyed choice only brings the question back; it never selects. */}
-								<Control field={f} labelId={labelId} qn={`Q${n}`} composer={composer(f)} unsent={unsentOf(f)} onReply={() => (skipped ? unskip(f.id) : reply(f.id))} value={draft[f.id]} onChange={(a) => { if (skipped) return unskip(f.id); syncCustoms(f, a); set(f.id, a); }} onClear={() => (skipped ? unskip(f.id) : clear(f.id))} />
+								<Control locked={session.busy} field={f} labelId={labelId} qn={`Q${n}`} composer={composer(f)} unsent={unsentOf(f)} onReply={() => (skipped ? unskip(f.id) : reply(f.id))} value={draft[f.id]} onChange={(a) => { if (skipped) return unskip(f.id); syncCustoms(f, a); set(f.id, a); }} onClear={() => (skipped ? unskip(f.id) : clear(f.id))} />
 							</div>
 							{imagesOf(draft[f.id]).length > 0 && <Images target={target} ids={imagesOf(draft[f.id])} />}
 							</div>
@@ -264,10 +264,10 @@ function Diagram({ target, id }: { target: Pick<AttachedRef, "wolf" | "slug">; i
 	return <img data-testid="ask-diagram" src={diagramUrl(target.wolf, target.slug, id)} alt="Diagram" onError={() => setFailed(true)} className="mb-2 max-h-72 w-full rounded-xl border bg-background object-contain" />;
 }
 
-function Control({ field, labelId, qn, composer, unsent, onReply, value, onChange, onClear }: { field: CardField; labelId: string; qn: string; /** The open inline composer, drawn in place of the field. */ composer: React.ReactNode; /** Text and images typed but not sent. */ unsent: InlineDraft | undefined; onReply: () => void; value: CardFieldAnswer | undefined; onChange: (a: CardFieldAnswer) => void; onClear: () => void }) {
+function Control({ locked = false, field, labelId, qn, composer, unsent, onReply, value, onChange, onClear }: { /** A submit is in flight: every control is inert. */ locked?: boolean; field: CardField; labelId: string; qn: string; /** The open inline composer, drawn in place of the field. */ composer: React.ReactNode; /** Text and images typed but not sent. */ unsent: InlineDraft | undefined; onReply: () => void; value: CardFieldAnswer | undefined; onChange: (a: CardFieldAnswer) => void; onClear: () => void }) {
 	const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 	// Reply mode starts on click, Enter or Space, never on focus: reply() moves focus to the composer, which would trap a keyboard user tabbing through.
-	const replyKeys = { onClick: onReply, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onReply(); } } };
+	const replyKeys = { onClick: locked ? undefined : onReply, onKeyDown: (e: React.KeyboardEvent) => { if (locked) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onReply(); } } };
 	const hint = (bound: boolean) => bound && <span data-testid="ask-replace-answer-hint" className="mt-0.5 block font-ui text-xs text-muted-foreground">Tap to replace this answer</span>;
 	const unsentNote = hasUnsent(unsent) && <span data-testid="ask-unsent" className="mt-0.5 block font-ui text-xs text-muted-foreground">Unsent{unsent!.text.trim() !== "" ? `: ${unsent!.text.trim()}` : ""} ({unsent!.atts.length} image{unsent!.atts.length === 1 ? "" : "s"}). Tap to continue</span>;
 	if (field.kind === "free-text") {
@@ -281,7 +281,7 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 			<div role="presentation" className="contents" onClick={stop}>
 			<div className="inline-flex w-full gap-1 rounded-lg border bg-background/40 p-1 sm:w-auto" role="radiogroup" aria-labelledby={labelId}>
 				{[true, false].map((b) => (
-					<button key={String(b)} type="button" role="radio" data-testid="ask-confirm" data-value={String(b)} aria-checked={v === b} onClick={() => (v === b ? onClear() : onChange({ value: b }))} className={cn("flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-5 text-sm transition-colors sm:flex-none", FOCUS, v === b ? cn(ACCENT_TINT, "font-medium text-foreground") : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}>
+					<button key={String(b)} type="button" disabled={locked} role="radio" data-testid="ask-confirm" data-value={String(b)} aria-checked={v === b} onClick={() => (v === b ? onClear() : onChange({ value: b }))} className={cn("flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-5 text-sm transition-colors sm:flex-none", FOCUS, v === b ? cn(ACCENT_TINT, "font-medium text-foreground") : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}>
 						{v === b && <CheckIcon aria-hidden className="size-3.5" />}
 						{b ? ((field as { confirmLabel?: string }).confirmLabel ?? "Yes") : ((field as { rejectLabel?: string }).rejectLabel ?? "No")}
 					</button>
@@ -298,7 +298,7 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 			<div role="presentation" onClick={stop} data-testid="ask-slider" data-touched={touched !== undefined || undefined}>
 				<div className="flex items-center gap-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">
 					<span data-testid="ask-slider-min">{f.minLabel ?? f.min}</span>
-					<input type="range" aria-labelledby={labelId} aria-valuetext={touched === undefined ? `${shown} (default)` : String(shown)} min={f.min} max={f.max} step={f.step} value={shown} onChange={(e) => onChange({ value: Number(e.target.value) })} className="h-1.5 min-w-0 flex-1 cursor-pointer accent-(color:--thread-accent)" data-testid="ask-slider-input" />
+					<input type="range" disabled={locked} aria-labelledby={labelId} aria-valuetext={touched === undefined ? `${shown} (default)` : String(shown)} min={f.min} max={f.max} step={f.step} value={shown} onChange={(e) => onChange({ value: Number(e.target.value) })} className="h-1.5 min-w-0 flex-1 cursor-pointer accent-(color:--thread-accent)" data-testid="ask-slider-input" />
 					<span data-testid="ask-slider-max">{f.maxLabel ?? f.max}</span>
 				</div>
 				<div className="mt-2 flex justify-center"><span data-testid="ask-slider-value" className={cn("rounded-full px-2.5 py-0.5 font-ui text-xs tabular-nums", touched === undefined ? "bg-accent text-muted-foreground" : cn(ACCENT_BG, "font-medium"))}>{shown}</span></div>
@@ -321,6 +321,7 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 					<button
 						key={o.value}
 						type="button"
+						disabled={locked}
 						role={multi ? "checkbox" : "radio"}
 						aria-checked={sel}
 						data-testid="ask-option"
@@ -341,7 +342,7 @@ function Control({ field, labelId, qn, composer, unsent, onReply, value, onChang
 			})}
 			{/* Custom answers of a multi question: checked rows like a picked option; unchecking removes one. */}
 			{custom.map((c) => (
-				<button key={`custom:${c}`} type="button" role="checkbox" aria-checked data-testid="ask-option" data-custom="true" data-value={c} onClick={() => write(picked, custom.filter((x) => x !== c))} className={cn(CHOICE, ACCENT_TINT)}>
+				<button key={`custom:${c}`} type="button" disabled={locked} role="checkbox" aria-checked data-testid="ask-option" data-custom="true" data-value={c} onClick={() => write(picked, custom.filter((x) => x !== c))} className={cn(CHOICE, ACCENT_TINT)}>
 					<span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 [overflow-wrap:anywhere]"><span className="font-medium">{c}</span></span>
 					<span aria-hidden data-testid="card-indicator" data-on className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full", ACCENT_BG)}><CheckIcon className="size-3" strokeWidth={3} /></span>
 				</button>

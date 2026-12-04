@@ -91,6 +91,8 @@ export interface GraphRenderSettings {
 	live: LiveSettings;
 	/** Private view: blur or hide every personal title and detail on the graph page; the visuals stay. Default off. */
 	privateView: boolean;
+	/** Draw the work-item dependency arrows. Default on; old saved settings without the key read as on. */
+	depArrows: boolean;
 }
 
 /** Live overlay settings. Only `enabled` has UI so far; the rest are stored with defaults for the overlay task. */
@@ -205,6 +207,7 @@ export function sanitizeRenderSettings(raw: unknown): GraphRenderSettings {
 		physics: sanitizePhysicsTuning(r.physics),
 		live: sanitizeLiveSettings(r.live),
 		privateView: r.privateView === true,
+		depArrows: r.depArrows !== false,
 	};
 }
 
@@ -369,6 +372,7 @@ export const DEFAULT_RENDER_SETTINGS: GraphRenderSettings = {
 	physics: DEFAULT_PHYSICS_TUNING,
 	live: DEFAULT_LIVE_SETTINGS,
 	privateView: false,
+	depArrows: true,
 };
 
 // ─── The slider ladders (2026-09-17) ─────────────────────────────────────────

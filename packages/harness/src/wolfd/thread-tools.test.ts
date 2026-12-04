@@ -72,11 +72,17 @@ describe("thread_open", () => {
     expect(yesOn.opened[0].prompt).toContain("Branch from origin/rel. Auto-ship tasks: ON (from the feature body).");
   });
 
-  it("does nothing when the owner cancels", async () => {
+  it("after an explicit Cancel, a later call raises a fresh card (the owner asking again is the trigger)", async () => {
     const s = setup({ card: { status: "answered", answers: { confirm: { value: false } }, laterResults: [] } });
     const r = await s.run("thread_open", { workId: ID });
-    expect(textOf(r)).toContain("said no");
-    expect(r.card).toBeUndefined();
+    expect(r.card?.fields[0]).toMatchObject({ label: LABEL });
+    expect(s.opened).toEqual([]);
+  });
+
+  it("a superseded or unanswered card is not a no: the next call asks again", async () => {
+    const s = setup({ card: { status: "unanswered", laterResults: [] } });
+    const r = await s.run("thread_open", { workId: ID });
+    expect(r.card?.fields[0]).toMatchObject({ label: LABEL });
     expect(s.opened).toEqual([]);
   });
 

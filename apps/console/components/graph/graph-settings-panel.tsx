@@ -368,6 +368,15 @@ export function GraphSettingsControl({
 									className="accent-primary"
 								/>
 							</label>
+							<label className="flex min-h-11 cursor-pointer items-center justify-between text-[11px] text-muted-foreground">
+								<span>Dependency arrows</span>
+								<input
+									type="checkbox"
+									checked={settings.depArrows}
+									onChange={(e) => changeSettings((cur) => ({ ...cur, depArrows: e.target.checked }))}
+									className="accent-primary"
+								/>
+							</label>
 							<SettingSlider
 								label="Cluster label size"
 								disabled={!settings.clusterLabels}

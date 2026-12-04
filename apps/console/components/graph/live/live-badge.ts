@@ -72,6 +72,12 @@ export function parkingSpot(target: Pt, from: Pt, nodeRPx: number, badgeRPx: num
 }
 
 
+/** A wolf's trip to a target: ONE leg from where it is to the spot beside the target. No domain or other intermediate stops; the way home is the same straight line. */
+export function directTrip(target: Pt, from: Pt, nodeRPx: number, badgeRPx: number, gapPx: number, k: number): Pt[] {
+	return [parkingSpot(target, from, nodeRPx, badgeRPx, gapPx, k)];
+}
+
+
 /** Whether a `#rrggbb` colour is light (decides the pill's surface so both themes stay legible). */
 export function isLightHex(hex: string): boolean {
 	const m = /^#?([0-9a-f]{6})$/i.exec(hex);

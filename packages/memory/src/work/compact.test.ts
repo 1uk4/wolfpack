@@ -99,7 +99,7 @@ describe("compactRecord", () => {
     const { store, run } = setup(["## Record", "", ...lines].join("\n"), "task", new Error("model down"));
     expect(await run(700)).toMatchObject({ ok: true });
     const out = await rec(store);
-    expect(out.length).toBeLessThanOrEqual(420);
+    expect(out.replace(/<!--[\s\S]*?-->/g, "").length).toBeLessThanOrEqual(420);
     expect(out).toContain("distilled:t3,distilled:t3:1");
     expect(out).toContain("<!-- src:d -->");
     expect(out).not.toContain("<!-- src:a -->");
@@ -108,10 +108,22 @@ describe("compactRecord", () => {
   it("when the trim must drop marker lines too, all distilled ids end up on one 'earlier lines compacted' line", async () => {
     const lines = [L(1, "change", "distilled:t4,distilled:t4:1"), L(2, "change", "distilled:t5,distilled:t5:1"), L(3, "change", "distilled:t6,distilled:t6:1"), L(4, "change", "d")];
     const { store, run } = setup(["## Record", "", ...lines].join("\n"), "task", new Error("model down"));
-    expect(await run(300)).toMatchObject({ ok: true });
+    expect(await run(200)).toMatchObject({ ok: true });
     const out = await rec(store);
-    expect(out.length).toBeLessThanOrEqual(180);
+    expect(out.replace(/<!--[\s\S]*?-->/g, "").length).toBeLessThanOrEqual(120);
     expect(out).toMatch(/earlier lines compacted <!-- src:(distilled:t[456](:1)?,?){6} -->/);
+  });
+
+  it("a Record whose id comments pass the id bound (little text) compacts to one that accepts the next append", async () => {
+    const ids = Array.from({ length: 12000 }, (_, i) => `obs${i}`).join(",");
+    const lines = [L(1, "change", `distilled:t9,${ids}`, "short"), L(2, "change", "z", "short two")];
+    const { store, run } = setup(["## Record", "", ...lines].join("\n"), "task", new Error("model down"));
+    expect(await run(6000)).toMatchObject({ ok: true, mode: "trim" });
+    const out = await rec(store);
+    expect(out.length).toBeLessThan(60000);
+    expect(out).toContain("distilled:t9");
+    const next = await store.appendRecord("i", [{ at: "2026-01-01T10:00:00Z", src: "alpha", kind: "change", text: "new", ids: ["n1"] }]);
+    expect(next).toEqual({ ok: true });
   });
 
   it("falls back to the trim when the model output is not shorter", async () => {

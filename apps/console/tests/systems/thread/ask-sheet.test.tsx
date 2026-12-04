@@ -40,7 +40,7 @@ const card = {
 const pending = { callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card } as never;
 
 interface Calls { save: unknown[]; submit: unknown[]; bind: unknown[]; skip: unknown[] }
-async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void; dictationEnv?: unknown; skipForeign?: boolean } = {}): Promise<{ host: HTMLElement; calls: Calls; rerender(pageIndex: number): Promise<void> }> {
+async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void; dictationEnv?: unknown; skipForeign?: boolean; onCollapse?: (note: string) => void } = {}): Promise<{ host: HTMLElement; calls: Calls; rerender(pageIndex: number): Promise<void> }> {
 	const calls: Calls = { save: [], submit: [], bind: [], skip: [] };
 	const shown = opts.card ? ({ callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card: opts.card } as never) : pending;
 	const threads = {
@@ -56,7 +56,7 @@ async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promis
 	document.body.appendChild(host);
 	root = createRoot(host);
 	await act(async () => root!.render(
-		<RuntimeContext.Provider value={rt}><QueryClientProvider client={(qc = createQueryClient())}><AskSheet threadId="t" pending={shown} {...(opts.onSkip ? { onSkip: opts.onSkip } : {})} {...(opts.kept ? { kept: opts.kept as never } : {})} {...(opts.skipForeign ? { skipForeign: true } : {})} {...(opts.dictationEnv ? { dictationEnv: opts.dictationEnv as never } : {})} {...(opts.onKeep ? { onKeep: opts.onKeep as never } : {})} /></QueryClientProvider></RuntimeContext.Provider>,
+		<RuntimeContext.Provider value={rt}><QueryClientProvider client={(qc = createQueryClient())}><AskSheet threadId="t" pending={shown} {...(opts.onSkip ? { onSkip: opts.onSkip } : {})} {...(opts.kept ? { kept: opts.kept as never } : {})} {...(opts.onCollapse ? { onCollapse: opts.onCollapse } : {})} {...(opts.skipForeign ? { skipForeign: true } : {})} {...(opts.dictationEnv ? { dictationEnv: opts.dictationEnv as never } : {})} {...(opts.onKeep ? { onKeep: opts.onKeep as never } : {})} /></QueryClientProvider></RuntimeContext.Provider>,
 	));
 	const rerender = (pageIndex: number) => act(async () => root!.render(
 		<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc!}><AskSheet threadId="t" pending={{ ...(shown as object), pageIndex } as never} /></QueryClientProvider></RuntimeContext.Provider>,
@@ -183,6 +183,21 @@ describe("AskSheet", () => {
 		const { host, calls } = await show({ skipForeign: true });
 		await press(host, /^Skip$/);
 		assert.deepEqual((calls.skip[0] as { path: { id: string; callId: string } }).path, { id: "t", callId: "c1" });
+	});
+
+	it("putting the questions away hands the note over, and reopening starts with an empty note (TH-11.17)", async () => {
+		const brief = { tool: "brief", paged: true, fields: [], brief: { headline: "FYI" } };
+		let handed = "";
+		const first = await show({ card: brief, onCollapse: (n) => { handed = n; } });
+		await type(first.host.querySelector("textarea")!, "later");
+		await press(first.host, /^Put the questions away$/);
+		assert.equal(handed, "later");
+		await act(async () => root!.unmount());
+		root = null;
+		qc?.clear();
+		const again = await show({ card: brief });
+		await press(again.host, /^OK$/);
+		assert.equal((again.calls.submit[0] as { body: { note?: unknown } }).body.note, undefined);
 	});
 
 	it("a zero-question brief shows the headline and an OK that acknowledges it (TH-14.102)", async () => {

@@ -66,6 +66,11 @@ export const mutations = {
 		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "workerd.restart" } })),
 		invalidate: () => [keys.machines(), keys.health()],
 	}),
+	/** Starts an update of one component (`update.run`) on a machine. The hub's answer for a machine that did not run it throws in plain words. */
+	runUpdate: (api: Api): MutationDef<{ machine: string; component: string }, unknown> => ({
+		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component } } as Command })),
+		invalidate: () => [keys.machines(), keys.health()],
+	}),
 	restartWolf: (api: Api): MutationDef<{ name: string }, unknown> => ({
 		mutationFn: (v) => api.wolves.restart({ path: { name: v.name } }),
 		invalidate: () => [keys.wolves(), keys.health()],

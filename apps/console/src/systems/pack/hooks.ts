@@ -32,6 +32,9 @@ export function useMachineKeys(machine: string | null): QueryShape<MachineKeyLis
 export function useRestartMachine() {
 	return useServiceMutation(mutations.restartMachine(useApi()));
 }
+export function useRunUpdate() {
+	return useServiceMutation(mutations.runUpdate(useApi()));
+}
 export function useRestartWolf() {
 	return useServiceMutation(mutations.restartWolf(useApi()));
 }

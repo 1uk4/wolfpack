@@ -6,7 +6,9 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../../../shared/ui/page";
-import { type MachineKeyList, useAcknowledgeKey, useDevices, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
+import { hashRoute } from "../../../shared/manifest";
+import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useDevices, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
 import { healthTone, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
 
 export function Notice({ notice }: { notice: { ok: boolean; text: string } | null }): ReactNode {
@@ -30,10 +32,22 @@ export function MachinesSection(): ReactNode {
 function MachineList({ machines }: { machines: MachineRow[] }): ReactNode {
 	const writes = useWritesEnabled();
 	const { busy, notice, run } = useNoticed(useRestartMachine());
+	const update = useNoticed(useRunUpdate());
+	const arrival = useHashQuery().get("update");
+	const handled = useRef<string | null>(null);
+	// Arrival from the sidebar notice: ?update=<machine>:<component>,<component>. Starts each update once on an online machine of this pack, then clears the parameter.
+	useEffect(() => {
+		if (!arrival || handled.current === arrival || !writes) return;
+		handled.current = arrival;
+		const [machine = "", list = ""] = arrival.split(":");
+		const target = machines.find((m) => m.id === machine);
+		if (target && target.link === "online") for (const component of list.split(",").filter(Boolean)) void update.run({ machine, component }, `Update of ${component} started on ${machine}.`);
+		goTo(hashRoute("/pack", { section: "machines" }));
+	}, [arrival, machines, writes, update]);
 	if (machines.length === 0) return <StateBlock kind="empty" text="No machines in this pack yet." />;
 	return (
 		<>
-			<Notice notice={notice} />
+			<Notice notice={update.notice ?? notice} />
 			<List label="Machines">
 				{machines.map((m) => (
 					<Row key={m.id} title={m.id} status={<Chip tone={linkTone(m.link)}>{m.link}</Chip>} detail={[m.channel, m.roles.join(", "), m.workerd ? `v${m.workerd}` : ""].filter(Boolean).join(" · ")}>

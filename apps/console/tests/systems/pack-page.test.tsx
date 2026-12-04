@@ -1,4 +1,4 @@
-import { button, createConnectionStore, mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
+import { button, location, createConnectionStore, mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -162,5 +162,21 @@ describe("Pack page on a fake SDK client", () => {
 		assert.match(text(m.host), /offline/);
 		await act(async () => { m.hub.resync(); await tick(); });
 		assert.equal(f.calls.machinesList, 3);
+	});
+});
+
+describe("Pack arrival from the update notice (work-wolfpack-6HekjhV)", () => {
+	it("starts update.run once per named component on an online machine, and clears the parameter", async () => {
+		const f = fakeApi();
+		await mountView(<PackPage />, { hash: "#/pack?section=machines&update=acme:console,hubd", api: f.api });
+		await act(async () => { await tick(); await tick(); });
+		assert.deepEqual(f.calls.command, [{ path: { id: "acme" }, body: { kind: "update.run", args: { component: "console" } } }, { path: { id: "acme" }, body: { kind: "update.run", args: { component: "hubd" } } }]);
+		assert.doesNotMatch(location.hash, /update=/);
+	});
+	it("does nothing for a machine that is not in the pack", async () => {
+		const f = fakeApi();
+		await mountView(<PackPage />, { hash: "#/pack?section=machines&update=ghost:console", api: f.api });
+		await act(async () => { await tick(); await tick(); });
+		assert.deepEqual(f.calls.command, []);
 	});
 });

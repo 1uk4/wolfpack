@@ -2030,7 +2030,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const q = parseBody(ActivityHistoryQuerySchema, Object.fromEntries(url.searchParams));
           const readable = identity?.kind === "worker" ? new Set(readableKbDomains(identity)) : undefined;
           const workspaces = q.workspace === undefined ? readable : new Set(!readable || readable.has(q.workspace) ? [q.workspace] : []);
-          return send(res, 200, activityHistory.read({
+          const page = activityHistory.read({
             ...(workspaces ? { workspaces } : {}),
             ...(q.verb ? { verb: q.verb } : {}),
             ...(q.actor ? { actor: q.actor } : {}),
@@ -2039,7 +2039,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             ...(q.until !== undefined ? { until: q.until } : {}),
             ...(q.limit !== undefined ? { limit: q.limit } : {}),
             ...(q.cursor ? { cursor: q.cursor } : {}),
-          }));
+          });
+          return send(res, 200, { items: page.rows, next: page.nextCursor ?? null }); // {items, next}: decision 0106
         }
         case "hubActivityStats": {
           if (identity?.kind !== "worker") deviceCaller(identity); // owner, device and wolf tokens (the dispatch scope check refuses a machine token)

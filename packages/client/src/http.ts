@@ -696,7 +696,7 @@ export class HttpConsoleClient implements ConsoleClient {
     return (await this.json("hubKbActivity", {}, ROUTES.hubKbActivity.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as KbActivityResponse;
   }
 
-  /** Merged Activity history (GET /v1/activity/history), newest first; pass `nextCursor` back as `cursor`. A worker token sees only its subscribed workspaces. */
+  /** Merged Activity history (GET /v1/activity/history), newest first, as `{items, next}`; pass `next` back as `cursor`. A worker token sees only its subscribed workspaces. */
   async getActivityHistory(query: ActivityHistoryQuery = {}): Promise<ActivityHistoryPage> {
     if (!this.hub) throw new ProtocolError("invalid_request", "getActivityHistory needs a hub client", false);
     const q = new URLSearchParams();

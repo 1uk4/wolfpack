@@ -9,14 +9,15 @@ const req = (qs: string, token: string | null = "dev-token") => new Request(`htt
 describe("activity history API", () => {
 	it("maps ?target= to targetKind/targetId, forwards the filters with the caller's bearer, and returns the hub page", async () => {
 		const calls: { url: string; auth: string | null }[] = [];
-		const page = { rows: [{ source: "work", id: "r1", ts: 5, verb: "shipped" }], nextCursor: "c2" };
+		const row = { source: "work", id: "r1", ts: 5, verb: "shipped" }
+		const page = { items: [row], next: "c2" };
 		const fetchStub = (async (url: string, init: RequestInit) => {
 			calls.push({ url, auth: new Headers(init.headers).get("authorization") });
 			return Response.json(page);
 		}) as unknown as typeof fetch;
 		const res = await createActivityHistoryApi({ env, fetch: fetchStub }).get(req("target=work:Ab12&verb=shipped&limit=50&bogus=1"));
 		assert.equal(res.status, 200);
-		assert.deepEqual(await res.json(), page);
+		assert.deepEqual(await res.json(), { rows: [row], nextCursor: "c2" });
 		assert.equal(calls.length, 1);
 		assert.equal(calls[0]!.auth, "Bearer dev-token");
 		const u = new URL(calls[0]!.url);

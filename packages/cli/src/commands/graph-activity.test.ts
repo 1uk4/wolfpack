@@ -20,7 +20,7 @@ function fake(opts: { pages?: ActivityHistoryPage[]; events?: HubEvent[] } = {})
   const pages = [...(opts.pages ?? [])];
   const client: GraphActivityClient = {
     getGraph: async (o) => (graphCalls.push(o), GRAPH),
-    getActivityHistory: async (q) => (histCalls.push({ ...q }), pages.shift() ?? { rows: [] }),
+    getActivityHistory: async (q) => (histCalls.push({ ...q }), pages.shift() ?? { items: [], next: null }),
     async *watchHubEvents() { for (const e of opts.events ?? []) yield e; },
   };
   return { client, graphCalls, histCalls };
@@ -52,7 +52,7 @@ describe("wolfpack graph", () => {
 
 describe("wolfpack activity", () => {
   it("maps the flags to the history query and pages by cursor up to --limit", async () => {
-    const f = fake({ pages: [{ rows: [row("a", 3), row("b", 2)], nextCursor: "c1" }, { rows: [row("c", 1), row("d", 0)], nextCursor: "c2" }] });
+    const f = fake({ pages: [{ items: [row("a", 3), row("b", 2)], next: "c1" }, { items: [row("c", 1), row("d", 0)], next: "c2" }] });
     let out = "";
     await activityCmd({ client: f.client, write: (s) => (out += s), now: () => Date.parse("2026-12-02T00:00:00Z") }, {
       verb: "bound", actor: "ranger", target: "work:abc", workspace: "acme", since: "1d", until: "2026-12-01T12:00:00Z", limit: 3,
@@ -64,13 +64,13 @@ describe("wolfpack activity", () => {
   });
 
   it("--json prints the rows array", async () => {
-    const f = fake({ pages: [{ rows: [row("a", 3)] }] }); let out = "";
+    const f = fake({ pages: [{ items: [row("a", 3)], next: null }] }); let out = "";
     await activityCmd({ client: f.client, write: (s) => (out += s) }, { json: true });
     expect(JSON.parse(out)).toEqual([row("a", 3)]);
   });
 
   it("--follow prints rows for each activity.recorded event once", async () => {
-    const f = fake({ pages: [{ rows: [row("a", 1)] }, { rows: [row("b", 2), row("a", 1)] }], events: [ev("usage.summary"), ev("activity.recorded", { recordId: "b", verb: "bound" })] });
+    const f = fake({ pages: [{ items: [row("a", 1)], next: null }, { items: [row("b", 2), row("a", 1)], next: null }], events: [ev("usage.summary"), ev("activity.recorded", { recordId: "b", verb: "bound" })] });
     let out = "";
     await activityCmd({ client: f.client, write: (s) => (out += s) }, { follow: true });
     const lines = out.trim().split("\n");

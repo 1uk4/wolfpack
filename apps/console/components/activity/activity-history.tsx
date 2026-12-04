@@ -7,19 +7,22 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { ActivityHistoryPage, ActivityHistoryRowWire } from "@wolfpack/protocol";
+import type { ActivityHistoryRowWire } from "@wolfpack/protocol";
 import { HISTORY_FILTER_KEYS } from "@/src/core";
 import { ActivityHistoryView, type HistoryFilters } from "./activity-history-view";
 
 type Loaded = { state: "loading" | "ready" | "error"; rows: ActivityHistoryRowWire[]; nextCursor?: string; message?: string };
 
-async function fetchPage(query: URLSearchParams): Promise<ActivityHistoryPage> {
+/** What the console proxy answers: the hub page mapped back to rows and nextCursor (server/pack/activity-history-api.ts). */
+type ProxyPage = { rows: ActivityHistoryRowWire[]; nextCursor?: string };
+
+async function fetchPage(query: URLSearchParams): Promise<ProxyPage> {
 	const res = await fetch(`/api/activity/history?${query}`);
 	if (!res.ok) {
 		const body = (await res.json().catch(() => ({}))) as { error?: string };
 		throw new Error(body.error ?? `Activity history failed (${res.status})`);
 	}
-	return (await res.json()) as ActivityHistoryPage;
+	return (await res.json()) as ProxyPage;
 }
 
 export function ActivityHistory() {

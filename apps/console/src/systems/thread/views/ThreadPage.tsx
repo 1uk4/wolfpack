@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
-import { useThreadSession, type ThreadSession } from "../model/session";
+import { useSharedThreadSession, type ThreadSession } from "../model/session";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
@@ -148,7 +148,7 @@ function CardDock({ cards, onAnswer, onSkip }: { cards: readonly PendingCard[]; 
 export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved = leaveToList }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }): ReactNode {
 	const restoreRef = useRef<((text: string, attachments?: readonly Attachment[]) => void) | null>(null);
 	const filesRef = useRef<((files: File[]) => void) | null>(null);
-	const { session, snapshot, retry } = useThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
+	const { session, snapshot, retry } = useSharedThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
 	const dragging = usePageDrop((files) => filesRef.current?.(files));
 	const readAttachment = useMemo(() => (api.readAttachment ? (attId: string) => api.readAttachment!(id, attId) : undefined), [api, id]);
 	const upload = useMemo(() => (api.uploadAttachment ? (f: File) => api.uploadAttachment!(id, f) : undefined), [api, id]);

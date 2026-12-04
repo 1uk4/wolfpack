@@ -160,7 +160,7 @@ function Pool({ wolf, status, hideActions, consolidate, promote, setConsolidate,
 	const note = cons.notice ?? prom.notice;
 	return (
 		<div className="flex flex-col gap-2 px-4">
-			{banner ? <div role="alert" className="rounded-md bg-red-500/15 px-3 py-2 text-sm text-red-700 dark:text-red-400"><strong>{banner.title}</strong>{banner.reason ? `: ${banner.reason}` : ""}</div> : null}
+			{banner ? <div role="alert" className="rounded-md bg-red-500/15 px-3 py-2 text-sm text-red-700 dark:text-red-400"><strong>{banner.title}</strong>{banner.reason ? `: ${banner.reason.replace(/^memory is (?:off|inert):\s*/i, "")}` : ""}</div> : null}
 			<div className="flex items-center justify-between gap-2">
 				<h2 className="text-sm font-medium">Pool</h2>
 				{hideActions ? <span className="text-xs text-muted-foreground">{NEEDS_KEY_NOTE}</span> : (

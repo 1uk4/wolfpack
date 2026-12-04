@@ -29,6 +29,17 @@ async function typeInto(el: HTMLInputElement, value: string) {
 }
 
 describe("settings appearance", () => {
+	it("stays dark when the device is light and the stored mode is system", async () => {
+		const real = window.matchMedia;
+		(window as unknown as Record<string, unknown>).matchMedia = (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });
+		try {
+			await mountView(<AppearanceApplier />, { hash: "#/settings", api: {}, prefs: fakePrefs({ appearance: { mode: "system" } }) });
+			assert.equal(document.documentElement.dataset.theme, "dark");
+		} finally {
+			(window as unknown as Record<string, unknown>).matchMedia = real;
+		}
+	});
+
 	it("saves Mode into console.settings without dropping other keys, and applies it to the page", async () => {
 		const prefs = fakePrefs({ defaultModel: "claude-sonnet-5-5", appearance: { headingWeight: 700 } });
 		const m = await mountView(<AppearanceSection />, { hash: "#/settings", api: {}, prefs });
@@ -38,7 +49,7 @@ describe("settings appearance", () => {
 		assert.match(text(row(m.host, "Mode")), /Set for this console on the hub\./);
 		assert.doesNotMatch(text(row(m.host, "Mode")), /Follows the device/);
 		await pick(row(m.host, "Mode").querySelector("select")!, "system");
-		assert.equal(document.documentElement.dataset.theme, undefined);
+		assert.equal(document.documentElement.dataset.theme, "dark"); // dark-only until light mode ships (decision 0114)
 		assert.match(text(row(m.host, "Mode")), /Follows the device\./);
 	});
 
@@ -69,7 +80,7 @@ describe("settings appearance", () => {
 	it("applies the stored appearance at boot and clears a variable a later save omits", async () => {
 		const prefs = fakePrefs({ appearance: { mode: "light", proseFontSize: 20 } });
 		const m = await mountView(<><AppearanceApplier /><AppearanceSection /></>, { hash: "#/settings", api: {}, prefs });
-		assert.equal(document.documentElement.dataset.theme, "light");
+		assert.equal(document.documentElement.dataset.theme, "dark"); // a stored "light" is ignored until light mode ships (decision 0114)
 		assert.equal(document.documentElement.style.getPropertyValue("--wp-prose-size"), "20px");
 		await typeInto(row(m.host, "Reading font size").querySelector("input") as HTMLInputElement, "");
 		assert.equal(document.documentElement.style.getPropertyValue("--wp-prose-size"), "");

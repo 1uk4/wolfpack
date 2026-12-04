@@ -1,6 +1,7 @@
 /* Theme tokens: the one place each colour variable is defined. static-shell/app/globals.css imports this sheet.
    Light is the base; dark follows the device unless html[data-theme] says otherwise. The shell layout sets data-theme="dark"
-   so the console is dark by default; Settings changes it through applyThemePreference (theme.ts). */
+   so the console is dark by default; Settings changes it through applyThemePreference (theme.ts).
+   DARK-ONLY until light mode ships (decision 0114): the settings seam forces data-theme="dark" whatever the stored mode or the device says. */
 :root {
 	--background: #f6f8fa;
 	--foreground: #0f1720;

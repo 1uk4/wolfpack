@@ -1,6 +1,6 @@
 // Types and pure state of the Work system: filters, the initiative > feature > task tree, stage helpers and the graduation reading.
 // The tree is a port of the old console's work-table (wolfpack-written): grouping, progress, dependency layers and the stage order are kept;
-// the fuzzy search (a learnharness-derived helper) is replaced by a plain substring match, and the graduate button rules live in `graduateHint`.
+// the fuzzy matching is replaced by a plain substring match, and the graduate button rules live in `graduateHint`.
 import { DEFAULT_STAGE_PHASES, DEFAULT_WORKSPACE_SHAPE, isComplete, isDone, phaseOfStage, roleOfKind, type Phase } from "@wolfpack/work";
 import type { GraduationView, WorkRow } from "../../../shared/sdk";
 import type { Tone } from "../../../shared/ui/types";
@@ -146,8 +146,8 @@ const passes = (it: WorkRow, f: WorkFilters): boolean =>
 	(f.kind === "" || it.kind === f.kind) && (f.stage === "" || it.stage === f.stage) && (f.assignee === "" || (it.assignee ?? "") === f.assignee) && (!f.openOnly || !isCompleteStage(it.stage));
 
 /**
- * The rows as initiative groups > features > tasks. Items outside an initiative go to the Inbox group (a workspace's Inbox container is
- * flattened into it). A row that fails the filters stays when a descendant passes, so a match is never orphaned.
+ * The rows as initiative groups > features > tasks. Only the hub's Inbox items (see `inInbox`) go to the Inbox group; any other item outside an
+ * initiative is a top-level row. A row that fails the filters stays when a descendant passes, so a match is never orphaned.
  */
 export function buildTree(items: readonly WorkRow[], f: WorkFilters, workspace: string): WorkTree {
 	const byId = new Map(items.map((it) => [it.id, it] as const));
@@ -178,7 +178,14 @@ export function buildTree(items: readonly WorkRow[], f: WorkFilters, workspace: 
 		const p = it.partOf ? byId.get(it.partOf) : undefined;
 		return p !== undefined && ids.has(p.id) && (isDeliverableKind(p.kind) || isContainerKind(p.kind));
 	};
-	const loose = visible.filter((it) => !isContainerKind(it.kind) && !placed(it)).map((it) => keep(rowOf(it, 1))).filter((r): r is TreeRow => r !== null);
+	const unplaced = visible.filter((it) => !isContainerKind(it.kind) && !placed(it));
+	// The Inbox is the hub's: a unit (task, issue, spike) with no parent, or a child of an old Inbox container item. A top-level feature or idea is just top level.
+	const inInbox = (it: WorkRow): boolean => isUnitKind(it.kind) || (!!it.partOf && byId.get(it.partOf)?.container === true);
+	for (const it of unplaced.filter((i) => !inInbox(i))) {
+		const g = keep(rowOf(it, 0));
+		if (g) groups.push(g);
+	}
+	const loose = unplaced.filter(inInbox).map((it) => keep(rowOf(it, 1))).filter((r): r is TreeRow => r !== null);
 	if (loose.length > 0) groups.push({ item: inboxItem(workspace), depth: 0, progress: null, blockedBy: [], children: loose });
 	sortRows(groups);
 	const count = (rows: TreeRow[]): number => rows.reduce((n, r) => n + (r.item.id === INBOX_ID ? 0 : 1) + count(r.children), 0);

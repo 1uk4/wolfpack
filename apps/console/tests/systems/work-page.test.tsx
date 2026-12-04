@@ -75,6 +75,24 @@ describe("Work list on a fake SDK client", () => {
 		assert.ok(hrefs.includes(`#/work?id=${ID}`));
 	});
 
+	it("only unparented tasks and the children of an old Inbox container sit under Inbox; a top-level feature or idea has no Inbox heading", async () => {
+		const f = fakeApi();
+		f.state.items = [
+			row({ id: "work-alpha-Lone001", title: "Lone feature", kind: "feature", stage: "in_build", created: "2026-12-02" }),
+			row({ id: "work-alpha-Idea001", title: "Free idea", kind: "idea", stage: "idea", created: "2026-12-01" }),
+			row({ id: "work-alpha-Loose01", title: "Loose task", kind: "task", stage: "in_build" }),
+			row({ id: "work-alpha-Box0001", title: "Old inbox", kind: "feature", stage: "plan", container: true }),
+			row({ id: "work-alpha-Moved01", title: "Moved task", kind: "task", stage: "in_build", partOf: "work-alpha-Box0001" }),
+		];
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
+		const top = [...m.host.querySelector('ul[aria-label="Work"]')!.children].map((li) => {
+			const head = li.firstElementChild!;
+			const inside = [...li.querySelectorAll("ul > li")].map((c) => c.querySelector("span")?.textContent);
+			return head.tagName === "DIV" ? { heading: head.textContent, inside } : { row: head.querySelector("span")?.textContent };
+		});
+		assert.deepEqual(top, [{ row: "Lone feature" }, { row: "Free idea" }, { heading: "Inbox", inside: ["Loose task", "Moved task"] }]);
+	});
+
 	it("filters by stage and open-only, and the phone keeps them behind a Filters button", async () => {
 		const m = await mountView(<WorkPage />, { hash: "#/work", api: fakeApi().api });
 		const filters = button(m.host, /filters/i)!;

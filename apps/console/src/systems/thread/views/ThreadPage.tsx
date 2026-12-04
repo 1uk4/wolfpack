@@ -19,6 +19,8 @@ import { FindBar } from "./FindBar";
 import { useAnchor } from "./useAnchor";
 import { useThreadFind } from "./useThreadFind";
 import { SubagentStrip } from "./SubagentStrip";
+import { PinnedStrip, TASK_PIN_ID } from "./PinnedStrip";
+import { derivePins } from "../model/pins";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
@@ -165,6 +167,17 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "" }: { api: T
 		return () => { root.style.removeProperty("--wp-canvas-bg"); };
 	}, [vars]);
 
+	// Pins the owner closed, by objectId and the pinRev closed (a later explicit pin brings the object back). The SDK has no pin call: closing is local.
+	const [dismissed, setDismissed] = useState<ReadonlyMap<string, number>>(new Map());
+	const [taskHidden, setTaskHidden] = useState(false);
+	const pins = useMemo(() => derivePins(snapshot.messages, dismissed), [snapshot.messages, dismissed]);
+	const boundTask = (snapshot.thread as { boundItem?: string; boundWorkItem?: string } | null)?.boundItem ?? (snapshot.thread as { boundWorkItem?: string } | null)?.boundWorkItem;
+	const dismissPin = (objectId: string) => {
+		if (objectId === TASK_PIN_ID) return setTaskHidden(true);
+		const rev = snapshot.messages.flatMap((m) => m.parts).reduce((n, p) => (p.objectId === objectId && typeof p.pinRev === "number" ? Math.max(n, p.pinRev) : n), 0);
+		setDismissed((d) => new Map(d).set(objectId, rev));
+	};
+
 	const [rootRef, top] = useTopOffset();
 
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
@@ -217,6 +230,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "" }: { api: T
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
 			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} />
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
+			{loaded && <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} onDismiss={dismissPin} />}
 			{body}
 			<div data-testid="thread-dock" className="shrink-0">
 				{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} />}

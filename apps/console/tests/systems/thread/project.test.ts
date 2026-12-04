@@ -10,6 +10,15 @@ const at = "2026-12-03T10:00:00.000Z";
 const view = (over: Partial<ThreadView>): ThreadView => ({ ...emptyThreadView, ...over });
 const assistant = (over: Partial<ThreadMessage>): ThreadMessage => ({ id: "a1", role: "assistant", text: "", at, ...over });
 
+describe("projectMessages: objects", () => {
+	it("carries the agent's pin state and pinRev onto the object part", () => {
+		const m = assistant({ objects: [{ objectId: "c1", type: "checklist", rev: 2, data: {}, pinned: false, pinRev: 3 }] });
+		const part = projectMessages(view({ messages: [m] }))[0]!.parts[0]!;
+		assert.equal(part.pinned, false);
+		assert.equal(part.pinRev, 3);
+	});
+});
+
 describe("projectMessages: tool state", () => {
 	const states: Array<[string, Record<string, unknown>, boolean, string, string?]> = [
 		["no result, settled turn", {}, false, "input-available"],

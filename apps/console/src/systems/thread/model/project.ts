@@ -68,7 +68,7 @@ function projectOne(m: ThreadMessage): ViewMessage {
 		...(m.tools ?? []).map((t) => ({ offset: t.textOffset, part: toolPart(t, false) })),
 		...(m.objects ?? []).map((o) => ({
 			offset: o.textOffset,
-			part: { type: "object", id: o.objectId, objectId: o.objectId, objectType: o.type, rev: o.rev, data: o.data, ...(o.seq !== undefined ? { recency: o.seq } : {}) } as ViewPart,
+			part: { type: "object", id: o.objectId, objectId: o.objectId, objectType: o.type, rev: o.rev, data: o.data, ...(o.seq !== undefined ? { recency: o.seq } : {}), ...(o.pinned !== undefined ? { pinned: o.pinned } : {}), ...(o.pinRev !== undefined ? { pinRev: o.pinRev } : {}) } as ViewPart,
 		})),
 	];
 	return { id: m.id, role: "assistant", parts: interleave(m.id, m.text, items) };

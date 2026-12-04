@@ -1,12 +1,14 @@
 "use client";
 // Thread's hooks: what /threads calls to get its adapter and the composer's ports.
-import { useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import type { ThreadCost, ThreadGit } from "@wolfpack/protocol";
+import { useEffect, useMemo, useRef } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { ThreadApi } from "./api";
 import { createBrowserEnv } from "./model/dictation";
 import { createWarmMinter } from "./model/warm-minter";
-import { draftPortFor, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
+import { COST_SETTLE_MS, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
 import type { ComposerDeps } from "./views/ThreadPage";
 
 /** The adapter for the thread source the hub pref names; null until the pref is read. */
@@ -42,6 +44,33 @@ export function useSubmitCard(threadId: string, cardId: string): MutationShape<B
 /** Holds typed text or images as one question's free-text answer: `run({qid, body})`. */
 export function useBindCardText(threadId: string, cardId: string): MutationShape<BindCardTextInput, unknown> {
 	return useServiceMutation(mutations.bindText(useRuntime().client.api, threadId, cardId));
+}
+
+/** One thread's git row (null: no worktree, or the server does not know the thread). Kept fresh by that thread's events and by `useThreadTurnEnd`. */
+export function useThreadGit(threadId: string): QueryShape<ThreadGit | null> {
+	return useServiceQuery(gitQuery(useRuntime().client.api, threadId));
+}
+
+/** One thread's usage totals (null: the server does not know the thread). Refreshed by `useThreadTurnEnd`. */
+export function useThreadCost(threadId: string): QueryShape<ThreadCost | null> {
+	return useServiceQuery(costQuery(useRuntime().client.api, threadId));
+}
+
+/** Call with the thread's working flag: when a turn ends (true to false) the git row and cost are read again, and the cost once more COST_SETTLE_MS later (cancelled on unmount). */
+export function useThreadTurnEnd(threadId: string, working: boolean): void {
+	const client = useQueryClient();
+	const was = useRef(working);
+	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	useEffect(() => {
+		if (was.current && !working) {
+			void client.invalidateQueries({ queryKey: keys.git(threadId) });
+			void client.invalidateQueries({ queryKey: keys.cost(threadId) });
+			if (timer.current !== undefined) clearTimeout(timer.current);
+			timer.current = setTimeout(() => { timer.current = undefined; void client.invalidateQueries({ queryKey: keys.cost(threadId) }); }, COST_SETTLE_MS);
+		}
+		was.current = working;
+	}, [client, threadId, working]);
+	useEffect(() => () => { if (timer.current !== undefined) clearTimeout(timer.current); }, []);
 }
 
 /** The composer's ports: the draft store, the settings write and the dictation environment. */

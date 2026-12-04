@@ -13,6 +13,10 @@ Object.assign(globalThis, { ResizeObserver: FakeResizeObserver, getComputedStyle
 Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0, localStorage, location: loc, history: hist });
 
 const { PaneHost } = await import("../src/shared/panes/pane-host.tsx");
+const { RuntimeProvider } = await import("../src/shared/app/app.tsx");
+const { createQueryClient } = await import("../src/shared/query/query-client.ts");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { V1ClientError } = await import("@wolfpack/client/browser");
 const { PaneProvider } = await import("../src/shared/panes/pane-context.tsx");
 const { ThreadPage } = await import("../src/systems/thread/views/index.ts");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
@@ -34,10 +38,14 @@ const api: Api = {
 const View = () => <ThreadPage api={api} id="howler/f1" />;
 const systems = [{ id: "thread", nav: [], routes: [{ id: "chat", path: "/chat", title: "Chat", view: View }] }] as unknown as Systems;
 
+// The status slot reads the git row and cost: a thread without a worktree and one the server has no cost for.
+const runtime = { client: { api: { threads: { git: async () => ({ worktree: null }), cost: async () => { throw new V1ClientError("not_found", "none"); } } } } } as never;
+const queries = createQueryClient({ queries: { retry: false, gcTime: 0 } });
 let root: Root | null = null;
 let host: HTMLElement;
 beforeEach(() => { loc.hash = "#/chat"; setWide(true); });
 afterEach(() => {
+	queries.clear();
 	if (root) act(() => root!.unmount());
 	root = null;
 	host?.remove();
@@ -47,7 +55,7 @@ async function mount(): Promise<void> {
 	document.body.appendChild(host);
 	root = createRoot(host);
 	await act(async () => {
-		root!.render(<PaneProvider systems={systems}><PaneHost systems={systems} /></PaneProvider>);
+		root!.render(<RuntimeProvider runtime={runtime}><QueryClientProvider client={queries}><PaneProvider systems={systems}><PaneHost systems={systems} /></PaneProvider></QueryClientProvider></RuntimeProvider>);
 		await tick();
 		await tick();
 	});

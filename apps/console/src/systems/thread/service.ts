@@ -3,8 +3,10 @@
 // The thread list and one thread's view go through the `ThreadApi` port this builds: it carries the SSE watch (`runThreadWatch` in ./api, a stream that
 // folds frames into a view and resumes from a cursor, not a cached read), so those views read through the port, not through the query cache.
 import type { QueryKey } from "@tanstack/react-query";
-import type { BrowserClient } from "@wolfpack/client/browser";
-import type { QueryDef } from "../../shared/query/hooks";
+import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
+import type { SubagentSummary, ThreadCost, ThreadGit } from "@wolfpack/protocol";
+import type { EventRule, ServiceEvents } from "../../shared/query/event-bridge";
+import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { Api } from "../../shared/sdk";
 import { PREF_KEYS } from "../../shared/prefs/keys";
 import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "./api";
@@ -14,9 +16,54 @@ type Prefs = BrowserClient["prefs"];
 export const keys = {
 	all: ["thread"] as const,
 	source: (): QueryKey => ["thread", "source"],
+	/** One thread's detail (the page's view of it); a submitted card refreshes it. */
+	detail: (id: string): QueryKey => ["thread", id, "detail"],
+	/** Every card of one thread. */
+	cards: (id: string): QueryKey => ["thread", id, "card"],
+	/** One paged ask: its page, saved answers, drafts and note. */
+	card: (id: string, cardId: string): QueryKey => ["thread", id, "card", cardId],
+	/** Every thread's children (the prefix a resync invalidates). */
+	allChildren: (): QueryKey => ["thread", "children"],
+	children: (threadId: string): QueryKey => ["thread", "children", threadId],
+	git: (id: string): QueryKey => ["thread", id, "git"],
+	cost: (id: string): QueryKey => ["thread", id, "cost"],
 };
 
+/** The cost read once more this long after a turn ends: the usage ledger lands a moment after the turn. */
+export const COST_SETTLE_MS = 6000;
+
+/** A thread the server does not know reads as "nothing to show", not as an error. */
+const orGone = async <T,>(read: () => Promise<T>): Promise<T | null> => {
+	try { return await read(); } catch (e) { if (e instanceof V1ClientError && e.code === "not_found") return null; throw e; }
+};
+
+/** The git row of one thread: null when it has no worktree or is unknown. */
+export const gitQuery = (api: Api, id: string): QueryDef<ThreadGit | null> => ({
+	queryKey: keys.git(id),
+	staleTime: 5000,
+	queryFn: async ({ signal }) => {
+		const row = await orGone(() => api.threads.git({ path: { id } }, { signal }));
+		return row !== null && "worktree" in row ? null : row;
+	},
+});
+
+/** The usage totals of one thread: null when the server does not know it. */
+export const costQuery = (api: Api, id: string): QueryDef<ThreadCost | null> => ({
+	queryKey: keys.cost(id),
+	queryFn: ({ signal }) => orGone(() => api.threads.cost({ path: { id } }, { signal })),
+});
+
+type Threads = Api["threads"];
+type BodyOf<K extends keyof Threads> = Parameters<Threads[K]>[0] extends { body?: infer B } ? NonNullable<B> : never;
+export type SaveCardPageInput = { page: number; body: BodyOf<"saveCardPage"> };
+export type BindCardTextInput = { qid: string; body: BodyOf<"bindCardText"> };
+
 export const queries = {
+	/** One thread's children, read through the thread port's reader. */
+	children: (read: (id: string) => Promise<SubagentSummary[]>, threadId: string): QueryDef<SubagentSummary[]> => ({
+		queryKey: keys.children(threadId),
+		queryFn: () => read(threadId),
+	}),
 	/** The thread source. A hub that cannot be read means the SDK source. Read once per session: the pref is a switch an owner flips by hand. */
 	source: (prefs: Prefs): QueryDef<ThreadSource> => ({
 		queryKey: keys.source(),
@@ -28,7 +75,75 @@ export const queries = {
 			}
 		},
 	}),
+	/** The ask session of one paged card, kept on the wolf. */
+	card: (api: Api, id: string, cardId: string): QueryDef<Awaited<ReturnType<Threads["getCard"]>>> => ({
+		queryKey: keys.card(id, cardId),
+		queryFn: () => api.threads.getCard({ path: { id, callId: cardId } }),
+	}),
 };
+
+/** The paged ask's writes. Each refreshes the card; a submit also refreshes the thread (the next turn starts); a refused write reads the card again (409: the questions changed). */
+export const mutations = {
+	savePage: (api: Api, id: string, cardId: string): MutationDef<SaveCardPageInput, unknown> => ({
+		mutationFn: (v) => api.threads.saveCardPage({ path: { id, callId: cardId, page: String(v.page) }, body: v.body }),
+		invalidate: () => [keys.card(id, cardId)],
+		invalidateOnError: () => [keys.card(id, cardId)],
+	}),
+	note: (api: Api, id: string, cardId: string): MutationDef<BodyOf<"putCardNote">, unknown> => ({
+		mutationFn: (body) => api.threads.putCardNote({ path: { id, callId: cardId }, body }),
+		invalidate: () => [keys.card(id, cardId)],
+		invalidateOnError: () => [keys.card(id, cardId)],
+	}),
+	bindText: (api: Api, id: string, cardId: string): MutationDef<BindCardTextInput, unknown> => ({
+		mutationFn: (v) => api.threads.bindCardText({ path: { id, callId: cardId, qid: v.qid }, body: v.body }),
+		invalidate: () => [keys.card(id, cardId)],
+		invalidateOnError: () => [keys.card(id, cardId)],
+	}),
+	submit: (api: Api, id: string, cardId: string): MutationDef<BodyOf<"submitCard">, unknown> => ({
+		mutationFn: (body) => api.threads.submitCard({ path: { id, callId: cardId }, body }),
+		invalidate: () => [keys.card(id, cardId), keys.detail(id)],
+		invalidateOnError: () => [keys.card(id, cardId)],
+	}),
+};
+
+/** `card-pending` is `{type, card: PendingCard}` (the ids live on the card); `card-settled` has `threadId` and `callId` on top. A frame naming no thread is ignored. */
+const str = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
+const cardRule: EventRule = {
+	keys: (ev) => {
+		const card = typeof ev["card"] === "object" && ev["card"] !== null ? (ev["card"] as Record<string, unknown>) : {};
+		const tid = str(ev["threadId"]) ?? str(card["threadId"]);
+		if (tid === undefined) return [];
+		const callId = str(ev["callId"]) ?? str(card["callId"]);
+		return [callId === undefined ? keys.cards(tid) : keys.card(tid, callId)];
+	},
+};
+
+/** `thread.child-updated {threadId}` refetches that thread's children; a resync (the stream reconnected) refetches all of them. No poll. */
+const childrenRule: EventRule = {
+	keys: (ev) => {
+		if (ev.type === "stream.resync" || ev.type === "resync") return [keys.allChildren()];
+		if (ev.type !== "thread.child-updated") return [];
+		const data = ev["data"] as { threadId?: unknown } | undefined;
+		const id = data?.threadId ?? ev["threadId"];
+		return typeof id === "string" && id !== "" ? [keys.children(id)] : [];
+	},
+};
+
+/** A frame about one thread refreshes its git row. A resync names no thread, so it takes the `["thread"]` prefix (git, cost and children of every thread): the bridge only takes exact key prefixes. */
+const gitRule: EventRule = {
+	keys: (ev) => {
+		if (ev.type === "stream.resync" || ev.type === "resync") return [keys.all];
+		const id = str(ev["threadId"]);
+		return id === undefined ? [] : [keys.git(id)];
+	},
+};
+
+/** A card raised or settled on a thread reads its cards again; a child update, a git-relevant frame or a resync reads the children and git again. */
+export const events: ServiceEvents = {
+	debounceMs: 300,
+	topics: { "thread.events": { keys: (ev) => [...(cardRule.keys?.(ev) ?? []), ...(childrenRule.keys?.(ev) ?? []), ...(gitRule.keys?.(ev) ?? [])] } },
+};
+export const threadEvents = events;
 
 /** The adapter for a source. */
 export function threadApiFor(source: ThreadSource, api: Api): ThreadApi {

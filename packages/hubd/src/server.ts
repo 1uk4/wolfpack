@@ -966,6 +966,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     /** F7-9: the graduation job. Busy detection asks the assignee's machine; anything but a clear yes is "not busy", with a warning on the status. */
     const graduationJobs = createGraduationJobs({
       roots, dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), ttlMs: opts.graduationPreviewTtlMs, maxQueued: opts.graduationMaxQueued,
+      onSettled: (itemId, status) => bus.graduationUpdated({ itemId, status }, itemDomain(itemId)),
       clearObservations: async (ids) => { for (const i of ids) await workObservations.clear(i); },
       settings: () => kbSettings.effective().graduation,
       engine: (tier) => (opts.curator?.createEngine ? opts.curator.createEngine() : graduationEngine(tier, opts.curator?.modelsFile)),

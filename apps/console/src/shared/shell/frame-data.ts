@@ -15,6 +15,8 @@ import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThr
 import { createBrowserEnv } from "../../systems/thread/model/dictation";
 import { createWarmMinter } from "../../systems/thread/model/warm-minter";
 import type { ComposerDeps } from "../../systems/thread/views/ThreadPage";
+import { useThreadGit } from "../../systems/thread/hooks";
+import { gitLabel } from "../../systems/thread/model/thread-meta";
 import { createPrefCell, type PrefCell } from "../../systems/graph/api/prefs";
 import { hasWolfPrefs, NO_WOLF_PREFS, OLD_PINS_KEY, oldPinsOf, wolfPrefsOf, type WolfPrefs } from "./wolf-prefs";
 
@@ -131,9 +133,10 @@ export function useFrameThreadActions(): { close: (id: string) => Promise<void>;
 	}, [rt]);
 }
 
-/** The thread's git line for the pane header (repo · base → branch). Null until the workspace service is on the new plumbing (F17f): the old header read it from /workspace. */
-export function useFrameThreadGit(_threadId: string): { label: string } | null {
-	return null;
+/** The thread's git line for the pane header (`branch ↑ahead ↓behind • changed`), from GET /v1/threads/:id/git. Null while loading, without a worktree, or when the thread is unknown. */
+export function useFrameThreadGit(threadId: string): { label: string } | null {
+	const row = useThreadGit(threadId).data ?? null;
+	return row === null || "worktree" in row ? null : { label: gitLabel(row) };
 }
 
 /** What is behind a newer release, for the sidebar's update notice. */

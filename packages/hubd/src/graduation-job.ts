@@ -86,6 +86,8 @@ export interface GraduationJobsDeps {
   flush: (itemId: string) => Promise<FlushWorkObservationsResponse>;
   observations: { read(itemId: string): Promise<{ observations: WorkObservation[]; pending: number | null }> };
   ttlMs?: number;
+  /** Called once when a preview job ends (stored preview or stored error). Cheap and sync: it only emits an event. */
+  onSettled?: (itemId: string, status: "preview_ready" | "error") => void;
   /** Jobs allowed at once (running plus waiting for the lane); a start over this is refused 429 rate_limited. Default 4: each job is a model call. */
   maxQueued?: number;
   /** Clear the hub's observation pool for these items after a graduation. */
@@ -104,6 +106,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
   const confirming = new Set<string>();
   let lane: Promise<unknown> = Promise.resolve();
 
+  const settle = (id: string, status: "preview_ready" | "error") => { try { d.onSettled?.(id, status); } catch { /* an event must never fail the job */ } };
   const load = async (id: string): Promise<StoredRow | undefined> => {
     try { return JSON.parse(await readFile(file(id), "utf8")) as StoredRow; } catch { return undefined; }
   };
@@ -200,9 +203,11 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
         : { before: recordBefore, after: recordBefore, status: tidied.status, ...(tidied.status === "unchanged" ? { reason: tidied.reason } : {}) };
       const withTidy = GraduationPreviewSchema.parse({ ...withReady, ...(recordBefore ? { record } : {}), cost: { tidyUsd, totalUsd: spent() - spent0, capUsd: cfg.maxCostUsd, tokens: { tidy: tidyTokens, total: tokens() - tokens0 } } });
       await save(itemId, { jobId, state: "preview_ready", preview: withTidy, ...(tidiedRecord !== undefined && tidyHeld ? { tidy: { recordHash: recordHash!, record: tidiedRecord } } : {}), expiresAt: new Date(d.now().getTime() + ttl).toISOString(), ...(warnings.length ? { warnings } : {}) });
+      settle(itemId, "preview_ready");
     } catch (e) {
       const code: ErrorCode = e instanceof CostCapError ? "cost_cap_exceeded" : e instanceof HubError ? e.code : "engine_error";
       await save(itemId, { jobId, state: "error", ...(warnings.length ? { warnings } : {}), error: { kind: "preview", code, message: `${(e as Error).message.split("\n")[0]!.slice(0, 280)}${code === "busy" ? " (the curator is mid-sweep; preview again shortly)" : ""}` } }).catch(() => undefined);
+      settle(itemId, "error");
     } finally {
       running.delete(itemId);
     }

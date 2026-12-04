@@ -27,6 +27,7 @@ Object.assign(globalThis, {
 // React reads the DOM at import: load it after the globals exist.
 const { createRoot } = await import("react-dom/client");
 const { ThreadsRoute } = await import("../../../src/systems/thread/views/index.ts");
+const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
 type Api = Parameters<typeof ThreadsRoute>[0]["api"];
 
 const tick = () => new Promise((r) => setTimeout(r, 30));
@@ -61,7 +62,7 @@ async function show(hash: string, hasMore = false): Promise<HTMLElement> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => { root!.render(<ThreadsRoute api={apiOf(hasMore)} hash={hash} />); await tick(); });
+	await act(async () => { root!.render(<ThreadProviders><ThreadsRoute api={apiOf(hasMore)} hash={hash} /></ThreadProviders>); await tick(); });
 	return host;
 }
 const key = (init: Record<string, unknown>) => act(async () => { document.dispatchEvent(Object.assign(new window.Event("keydown", { bubbles: true, cancelable: true }), init)); await tick(); });

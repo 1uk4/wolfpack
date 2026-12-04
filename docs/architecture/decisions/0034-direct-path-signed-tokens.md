@@ -1,6 +1,6 @@
 # 0034. Direct path: signed tokens next to the local direct token, KB mirror reads
 
-Status: accepted (work-wolfpack-FAfg6yM, feature F12 task 8). Builds on 0016.
+Status: accepted (work-wolfpack-FAfg6yM, feature F12 task 8). Builds on 0016. Not a duplicate of [0062](0062-direct-path-signed-token.md): this record is the workerd verifier and scopes, 0062 is the console holding and sending the token. Neither supersedes the other (see 0108).
 
 ## Decision
 

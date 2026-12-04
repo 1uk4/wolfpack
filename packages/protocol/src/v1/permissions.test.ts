@@ -17,6 +17,7 @@ describe("work route permissions", () => {
         "PATCH /v1/work",
         "PATCH /v1/work/:id",
         "POST /v1/work",
+        "POST /v1/work/:id/graduate-direct",
         "POST /v1/work/:id/graduation",
         "POST /v1/work/:id/graduation/confirm",
         "POST /v1/work/:id/graduation/preview",

@@ -18,3 +18,5 @@ export type WorkRecordView = Answer<Api["work"]["getRecord"]>;
 export type ApprovalList = Answer<Api["work"]["listRequests"]>;
 export type ApprovalRow = ApprovalList["requests"][number];
 export type GraduationView = Answer<Api["work"]["graduationStatus"]>;
+export type DirectGraduateView = Answer<Api["work"]["graduateDirect"]>;
+export type DirectGraduateBody = Parameters<Api["work"]["graduateDirect"]>[0]["body"];

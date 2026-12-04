@@ -13,6 +13,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
+const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
 const { useSharedThreadSession } = await import("../../../src/systems/thread/model/session.ts");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
 
@@ -61,15 +62,15 @@ describe("shared thread stream", () => {
 		document.body.appendChild(host);
 		root = createRoot(host);
 		await act(async () => {
-			root!.render(<><ThreadPage api={api} id="howler/f1" /><Second api={api} /></>);
+			root!.render(<ThreadProviders><><ThreadPage api={api} id="howler/f1" /><Second api={api} /></></ThreadProviders>);
 			await tick();
 		});
 		assert.equal(watch.opened, 1);
 		assert.match(host.textContent ?? "", /please fix it/);
 		assert.match(host.querySelector("[data-testid='second']")?.textContent ?? "", /1 messages/);
-		await act(async () => { root!.render(<>{null}<Second api={api} /></>); await tick(); });
+		await act(async () => { root!.render(<ThreadProviders><>{null}<Second api={api} /></></ThreadProviders>); await tick(); });
 		assert.equal(watch.closed, 0); // the second view still holds it
-		await act(async () => { root!.render(<></>); await tick(); });
+		await act(async () => { root!.render(<ThreadProviders><></></ThreadProviders>); await tick(); });
 		assert.equal(watch.closed, 1);
 	});
 });

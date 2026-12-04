@@ -21,7 +21,7 @@ const EXPECTED = [
   "GET /v1/work", "POST /v1/work", "PATCH /v1/work", "GET /v1/work/:id", "PATCH /v1/work/:id", "DELETE /v1/work/:id",
   "GET /v1/work/:id/record", "POST /v1/work/:id/record", "PUT /v1/work/:id/hold", "DELETE /v1/work/:id/hold",
   "GET /v1/work/:id/observations", "POST /v1/work/:id/observations", "POST /v1/work/:id/observations/flush", // F7-8, decision 0069
-  "POST /v1/work/:id/graduation", "GET /v1/work/:id/graduation", "POST /v1/work/:id/graduation/confirm", "POST /v1/work/:id/graduation/preview", "GET /v1/work/:id/graduation/observations", // F7-9, decision 0069
+  "POST /v1/work/:id/graduation", "GET /v1/work/:id/graduation", "POST /v1/work/:id/graduation/confirm", "POST /v1/work/:id/graduation/preview", "GET /v1/work/:id/graduation/observations", "POST /v1/work/:id/graduate-direct", // F7-9, decision 0069; graduate-direct work-wolfpack-7RBM8p3
  
   "POST /v1/work/:id/requests", // F14-3, decision 0042: a wolf files an approval request through the SDK
   "GET /v1/work/requests", "POST /v1/work/requests/:rid/approve", "POST /v1/work/requests/:rid/reject",
@@ -30,7 +30,7 @@ const EXPECTED = [
   "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "DELETE /v1/threads/:id/focus", "POST /v1/threads/:id/compact",
   "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer",
   "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/cards/:callId", "PUT /v1/threads/:id/cards/:callId/pages/:page/draft", "PUT /v1/threads/:id/cards/:callId/note",
-  "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context",
+  "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context", "GET /v1/threads/:id/git", "GET /v1/threads/:id/cost",
   // Presence
   "GET /v1/presence", "PUT /v1/presence/consoles/:id", "GET /v1/pack/health", "GET /v1/models", "GET /v1/needs-you",
   // Graph

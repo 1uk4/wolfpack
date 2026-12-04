@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GraphCanvasRenderer, type CanvasColors } from "./canvas/graph-canvas";
 import { GraphChrome } from "./GraphChrome";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
@@ -25,6 +25,8 @@ export interface GraphViewProps {
 	onRenderer?: (renderer: GraphCanvasRenderer | null) => void;
 	/** A hash route for the clicked node. */
 	onOpen: (href: string) => void;
+	/** Buttons other systems contribute to the toolbar row (the graph.toolbar slot). */
+	toolbar?: ReactNode;
 }
 
 const CAMERA_SAVE_MS = 250;
@@ -154,6 +156,7 @@ export function GraphView(props: GraphViewProps) {
 				onQuery={setQuery}
 				noMatch={query.trim() !== "" && matches.size === 0}
 				onHome={() => rendererRef.current?.fit()}
+				toolbar={props.toolbar}
 			/>
 		</div>
 	);

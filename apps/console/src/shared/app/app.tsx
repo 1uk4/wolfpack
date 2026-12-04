@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore, t
 import { EventHubProvider } from "../events";
 import type { SystemManifest } from "../manifest";
 import { EmptyPage } from "../ui/empty-page";
+import { SystemsContext } from "../slots";
 import { Shell } from "../shell/shell";
 import { useHashPath } from "../shell/route-seam";
 import { readRuntimeConfig } from "./config";
@@ -41,7 +42,9 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 	return (
 		<RuntimeContext.Provider value={runtime}>
 			<EventHubProvider hub={runtime.hub}>
+				<SystemsContext.Provider value={systems}>
 				<Shell systems={systems} banner={<ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+				</SystemsContext.Provider>
 			</EventHubProvider>
 		</RuntimeContext.Provider>
 	);

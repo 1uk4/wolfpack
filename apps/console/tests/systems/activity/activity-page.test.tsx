@@ -13,6 +13,8 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, Element:
 const { ActivityHistoryView } = await import("../../../src/systems/activity/views/ActivityHistoryView.tsx");
 const { default: graph } = await import("../../../src/systems/graph/index.ts");
 const { default: activity } = await import("../../../src/systems/activity/index.ts");
+const { default: threads } = await import("../../../src/systems/thread/index.ts");
+const { threadHash, activityParam } = await import("../../../src/systems/activity/views/ActivityPanel.tsx");
 
 let root: Root | null = null;
 afterEach(async () => {
@@ -57,5 +59,8 @@ describe("activity page", () => {
 	it("the graph focus link and the activity target link are the manifests' own", () => {
 		assert.equal(graph.links.focus("ent:abc"), "#/graph?focus=ent%3Aabc");
 		assert.equal(activity.links.target("ent:abc"), "#/activity?target=ent%3Aabc");
+		assert.equal(threadHash("howler/t1"), threads.links.item("howler/t1")); // the panel opens a thread at the Threads page address
+		assert.equal(activityParam("#/graph?activity=kb"), "kb");
+		assert.equal(activityParam("#/graph"), null);
 	});
 });

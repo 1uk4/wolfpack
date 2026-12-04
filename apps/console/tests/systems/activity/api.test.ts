@@ -5,7 +5,6 @@ import { loadHistory } from "../../../src/systems/activity/api/index.ts";
 
 const fail = (status: number) => Object.assign(new Error(`http ${status}`), { status });
 const clientOf = (history: (a: unknown) => Promise<unknown>) => ({ api: { activity: { history } } }) as unknown as Parameters<typeof loadHistory>[0];
-const snap = (at: number): PresenceSnapshot => ({ v: 1, pack: "p", at, wolves: [], threads: [], subagents: [], owner: [] }) as PresenceSnapshot;
 
 describe("loadHistory", () => {
 	it("passes the query to activity.history and returns the page", async () => {

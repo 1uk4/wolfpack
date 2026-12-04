@@ -25,7 +25,7 @@ dom.document.createElement = ((tag: string) => {
 }) as typeof dom.document.createElement;
 await import("d3-force");
 Object.assign(globalThis, {
-	window: Object.assign(dom.window, { devicePixelRatio: 1 }),
+	window: Object.assign(dom.window, { devicePixelRatio: 1, location: { hash: "" } }),
 	document: dom.document,
 	Element: dom.window.Element,
 	HTMLElement: dom.window.HTMLElement,

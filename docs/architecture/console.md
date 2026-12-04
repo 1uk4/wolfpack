@@ -93,11 +93,20 @@ Decision 0064; code in hubd (`scope-policy.ts` `isStaticPublicPath` and the stat
 - Headers on every static response: `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`. `.html`, `/sw.js`, `/sw-rules.js` and `/manifest.webmanifest` are `no-cache`; other files `public, max-age=300`.
 - Path handling uses only `node:path`, so it is meant to work on Linux.
 
+### Old API routes replaced by the SDK (deleted in F18)
+
+| Old route | SDK | Where |
+|---|---|---|
+| `/api/activity/stream` | `pack.activity` on the event hub (`GET /v1/events?activity=1`) | `systems/activity/api/use-live-feed.ts`, the graph live overlay |
+| `/api/activity/presence` | `api.activity.presence()` | `shared/activity-feed/presence-source.ts` |
+| `/api/activity/history` | `api.activity.history()` | `systems/activity/api/history.ts` |
+
 ## Decisions
 
 - [0061](decisions/0061-static-console-second-build-target.md): the static console is a second Next project; eleven manifests, five required; the cross-system lint rule.
 - [0062](decisions/0062-direct-path-signed-token.md): the hub-signed token replaces the 24-hour bearer window on the direct path.
 - [0064](decisions/0064-hub-static-console-hosting.md): the hub serves the export at `/`.
+- [0101](decisions/0101-activity-owns-its-panel-history-and-feed-and-the-graph-hosts-it-through-a-slot.md): Activity owns its panel, history and live feed; the graph hosts the panel through the `graph.overlay` / `graph.toolbar` slots; one ref-counted `pack.activity` stream.
 - 0060 and 0063 are unused. No other F16 deviation from 13-console.md needed a record.
 
 ## Deferred

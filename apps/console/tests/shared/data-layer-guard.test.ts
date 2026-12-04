@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../../src");
 
 /** The systems that still load data with the old loaders (useLoad / useAction / the runtime client). B2 empties this list. Memory and Workspace hold no such call today, so the rule already covers them. */
-const NOT_YET_MIGRATED: readonly string[] = ["graph", "thread"];
+const NOT_YET_MIGRATED: readonly string[] = ["thread"];
 
 const files = (dir: string): string[] =>
 	readdirSync(dir).flatMap((n) => {

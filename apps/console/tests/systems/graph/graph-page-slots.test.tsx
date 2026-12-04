@@ -35,6 +35,8 @@ Object.assign(globalThis, {
 });
 
 const { GraphPage } = await import("../../../src/systems/graph/views/GraphPage.tsx");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
 const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
 const { EventHubProvider } = await import("../../../src/shared/events/index.ts");
 const { createEventHub } = await import("../../../src/shared/events/hub.ts");
@@ -72,9 +74,9 @@ async function mountGraph(hidden: string[]) {
 	};
 	root = createRoot(document.body.appendChild(document.createElement("div")));
 	await act(async () => root!.render(
-		<RuntimeContext.Provider value={rt as never}>
+		<QueryClientProvider client={createQueryClient({ queries: { retry: false, gcTime: 0 } })}><RuntimeContext.Provider value={rt as never}>
 			<EventHubProvider hub={hub}><SystemsContext.Provider value={[activity]}><GraphPage /></SystemsContext.Provider></EventHubProvider>
-		</RuntimeContext.Provider>,
+		</RuntimeContext.Provider></QueryClientProvider>,
 	));
 	await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
 	return { opens, hub };

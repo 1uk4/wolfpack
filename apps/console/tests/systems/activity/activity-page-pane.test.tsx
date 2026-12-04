@@ -18,23 +18,29 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, Element:
 const { ActivityPage } = await import("../../../src/systems/activity/views/ActivityPage.tsx");
 const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
 const { PaneProvider, PaneScope } = await import("../../../src/shared/panes/pane-context.tsx");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
 
 let root: Root | null = null;
+const queryClient = createQueryClient();
 afterEach(async () => {
 	if (root) await act(async () => root!.unmount());
 	root = null;
+	queryClient.clear();
 	document.body.innerHTML = "";
 });
 
 describe("activity page in a pane", () => {
 	it("loads with the filters of its own (second) pane's route", async () => {
 		const seen: Record<string, string>[] = [];
-		const history = async (a: { query: Record<string, string> }) => { seen.push(a.query); return { rows: [] }; };
+		const history = async (a: { query: Record<string, string> }) => { seen.push(a.query); return { items: [], next: null }; };
 		const rt = { client: { api: { activity: { history } } } };
 		root = createRoot(document.body.appendChild(document.createElement("div")));
 		await act(async () => root!.render(
 			<RuntimeContext.Provider value={rt as never}>
-				<PaneProvider systems={[]}><PaneScope index={1}><ActivityPage /></PaneScope></PaneProvider>
+				<QueryClientProvider client={queryClient}>
+					<PaneProvider systems={[]}><PaneScope index={1}><ActivityPage /></PaneScope></PaneProvider>
+				</QueryClientProvider>
 			</RuntimeContext.Provider>,
 		));
 		await act(async () => { await new Promise((r) => setTimeout(r, 10)); });

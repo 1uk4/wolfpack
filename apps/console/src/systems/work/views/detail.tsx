@@ -95,7 +95,20 @@ function ItemRow({ row }: { row: WorkRow }): ReactNode {
 function Actions({ id, d, reload, retired }: { id: string; d: WorkDetail; reload: () => void; retired: boolean }): ReactNode {
 	const api = useWorkApi();
 	const writes = useWritesEnabled();
-	const { busy, notice, run } = useAction(reload);
+	const { busy, notice, run: runPlain } = useAction(reload);
+	/** Every write carries the etag this page loaded; a stale one (409/412) is "Changed elsewhere" and the page reloads. */
+	const ifMatch = d.etag ?? undefined;
+	const opts = ifMatch ? { ifMatch } : undefined;
+	const run = (okText: string, fn: () => Promise<unknown>): void =>
+		runPlain(okText, async () => {
+			try {
+				await fn();
+			} catch (e) {
+				const code = (e as { code?: string } | null)?.code;
+				if (code === "precondition_failed" || code === "conflict") { reload(); throw new Error("Changed elsewhere; reloaded."); }
+				throw e;
+			}
+		});
 	const it = d.item;
 	const [stage, setStage] = useState(it.stage);
 	const [assignee, setAssignee] = useState("");
@@ -114,16 +127,16 @@ function Actions({ id, d, reload, retired }: { id: string; d: WorkDetail; reload
 				<select aria-label="Stage" className={SELECT} value={stage} onChange={(e) => setStage(e.target.value)} disabled={off}>
 					{(STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES]).map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
 				</select>
-				<Button disabled={off || stage === it.stage} onClick={() => run(`Moved to ${stage.replace(/_/g, " ")}.`, () => api.work.update({ path: { id }, body: { stage } }))}>Change stage</Button>
-				<Button disabled={off} onClick={() => run("Started.", () => api.work.hold({ path: { id } }))}>Start (hold)</Button>
-				<Button disabled={off} onClick={() => run("Released.", () => api.work.unhold({ path: { id } }))}>Release</Button>
+				<Button disabled={off || stage === it.stage} onClick={() => run(`Moved to ${stage.replace(/_/g, " ")}.`, () => api.work.update({ path: { id }, body: { stage } }, opts))}>Change stage</Button>
+				<Button disabled={off} onClick={() => run("Started.", () => api.work.hold({ path: { id } }, opts))}>Start (hold)</Button>
+				<Button disabled={off} onClick={() => run("Released.", () => api.work.unhold({ path: { id } }, opts))}>Release</Button>
 			</div>
 			<div className="flex flex-wrap items-center gap-2">
 				<select aria-label="Assignee" className={SELECT} value={assignee} onChange={(e) => setAssignee(e.target.value)} disabled={off}>
 					<option value="">Reassign to…</option>
 					{names.map((n) => <option key={n} value={n}>{n}</option>)}
 				</select>
-				<Button disabled={off || assignee === ""} onClick={() => run(`Reassigned to ${assignee}.`, () => api.work.update({ path: { id }, body: { assignee } }))}>Reassign</Button>
+				<Button disabled={off || assignee === ""} onClick={() => run(`Reassigned to ${assignee}.`, () => api.work.update({ path: { id }, body: { assignee } }, opts))}>Reassign</Button>
 			</div>
 			{moves.length > 0 ? (
 				<div className="flex flex-wrap items-center gap-2">
@@ -131,7 +144,7 @@ function Actions({ id, d, reload, retired }: { id: string; d: WorkDetail; reload
 						<option value="">Move to…</option>
 						{moves.map((m) => <option key={m.to ?? "none"} value={m.to ?? "none"}>{m.label}</option>)}
 					</select>
-					<Button disabled={off || to === ""} onClick={() => run("Moved.", () => api.work.update({ path: { id }, body: { moveTo: to === "none" ? null : to } }))}>Move</Button>
+					<Button disabled={off || to === ""} onClick={() => run("Moved.", () => api.work.update({ path: { id }, body: { moveTo: to === "none" ? null : to } }, opts))}>Move</Button>
 				</div>
 			) : null}
 		</section>

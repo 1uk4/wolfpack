@@ -70,9 +70,18 @@ export function WorkIdChip({ id, href, load }: { id: string; href: string; load:
 		return () => document.removeEventListener("keydown", onKey);
 	}, [open, hide]);
 
+	// Touch has no mouse-leave: a tap that lands outside the chip closes the card.
+	const wrap = useRef<HTMLSpanElement>(null);
+	useEffect(() => {
+		if (!open) return;
+		const onDown = (e: Event) => { if (!wrap.current?.contains(e.target as Node | null)) hide(); };
+		document.addEventListener("pointerdown", onDown);
+		return () => document.removeEventListener("pointerdown", onDown);
+	}, [open, hide]);
+
 	if (!isFullWorkId(id)) return <span>{id}</span>;
 	return (
-		<span className="relative inline-block" onMouseEnter={() => later(true, HOVER_OPEN_MS)} onMouseLeave={() => later(false, HOVER_CLOSE_MS)} onBlur={(e) => { if (how.current !== "click" && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
+		<span ref={wrap} className="relative inline-block" onMouseEnter={() => later(true, HOVER_OPEN_MS)} onMouseLeave={() => later(false, HOVER_CLOSE_MS)} onBlur={(e) => { if (how.current !== "click" && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
 			<a
 				href={href}
 				data-work-id={id}

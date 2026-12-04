@@ -26,6 +26,14 @@ describe("work-id chip", () => {
 		assert.equal(asked, 1);
 	});
 
+	it("a tap outside the chip closes the open card (touch has no mouse-leave)", async () => {
+		const m = await mountView(<WorkIdChip id={ID} href={href} load={async () => ({ title: "Ship the console", kind: "feature", stage: "in_build" })} />, { hash: "#/", api: {} });
+		await act(async () => { (m.host.querySelector("a") as HTMLElement).click(); await tick(); });
+		assert.match(text(m.host), /Ship the console/);
+		await act(async () => { document.body.dispatchEvent(new (globalThis.window as unknown as { Event: typeof Event }).Event("pointerdown", { bubbles: true })); await tick(); });
+		assert.doesNotMatch(text(m.host), /Ship the console/);
+	});
+
 	it("says so when the lookup fails, and renders a non-id as plain text", async () => {
 		const m = await mountView(<WorkIdChip id={ID} href={href} load={async () => { throw new Error("hub down"); }} />, { hash: "#/", api: {} });
 		await act(async () => { (m.host.querySelector("a") as HTMLElement).click(); await tick(); });

@@ -22,8 +22,8 @@ const pending = (id: string, extra: Record<string, unknown> = {}) => ({ id, work
 
 /** A fake `/v1` client. Tests change `state` to simulate the hub changing, and read `calls` for what the console sent. */
 function fakeApi() {
-	const calls = { update: [] as unknown[], approve: [] as string[], reject: [] as unknown[], preview: [] as unknown[], confirm: [] as unknown[], listed: 0 };
-	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", approveError: null as Error | null };
+	const calls = { update: [] as unknown[], opts: [] as unknown[], holds: [] as unknown[], getCount: 0, approve: [] as string[], reject: [] as unknown[], preview: [] as unknown[], confirm: [] as unknown[], listed: 0 };
+	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", approveError: null as Error | null, updateError: null as Error | null };
 	const api = {
 		workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
 		wolves: { list: async () => ({ items: [{ id: "wolf1", name: "wolf1", status: "online" }, { id: "wolf2", name: "wolf2", status: "online" }], next: null }) },
@@ -34,11 +34,11 @@ function fakeApi() {
 				const items = q.partOf ? state.items.filter((i) => (i as { partOf?: string }).partOf === q.partOf) : q.ids ? state.items.filter((i) => q.ids!.split(",").includes(i.id)) : state.items;
 				return { items, next: null };
 			},
-			get: async () => ({ item: { ...state.items[1], stage: state.stage, successCriteria: "It ships." }, body: "## Plan\nDo the thing.", etag: "1.1" }),
+			get: async () => { calls.getCount++; return { item: { ...state.items[1], stage: state.stage, successCriteria: "It ships." }, body: "## Plan\nDo the thing.", etag: `1.${calls.getCount}` }; },
 			getRecord: async () => ({ id: ID, title: "Ship the console", kind: "feature", stage: state.stage, plan: "", record: "- decided on hashes", log: [] }),
-			update: async (a: unknown) => { calls.update.push(a); return { item: state.items[1] }; },
+			update: async (a: unknown, o?: unknown) => { calls.update.push(a); calls.opts.push(o); if (state.updateError) throw state.updateError; return { item: state.items[1] }; },
 			hold: async () => ({ item: state.items[1] }),
-			unhold: async () => ({ item: state.items[1] }),
+			unhold: async (_a: unknown, o?: unknown) => { calls.holds.push(o); return { item: state.items[1] }; },
 			listRequests: async () => ({ requests: state.requests }),
 			approveRequest: async (a: { path: { rid: string } }) => { calls.approve.push(a.path.rid); if (state.approveError) throw state.approveError; return { request: pending(a.path.rid, { status: "approved" }) }; },
 			rejectRequest: async (a: unknown) => { calls.reject.push(a); return { request: pending("r1", { status: "rejected" }) }; },
@@ -109,6 +109,19 @@ describe("Work detail on a fake SDK client", () => {
 		await click(m.host, /change stage/i);
 		assert.deepEqual(f.calls.update, [{ path: { id: ID }, body: { stage: "shipped" } }]);
 		assert.match(text(m.host), /Moved to shipped/);
+	});
+
+	it("a stage change sends the loaded etag as If-Match, and a stale one says so and reloads", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		await pick(m.host, "Stage", "shipped");
+		f.state.updateError = new V1ClientError("precondition_failed", "stale", undefined, undefined, 412);
+		await click(m.host, /change stage/i);
+		assert.deepEqual(f.calls.opts, [{ ifMatch: "1.1" }]);
+		assert.match(text(m.host), /Changed elsewhere; reloaded\./);
+		assert.equal(f.calls.getCount, 2);
+		await click(m.host, /^release$/i);
+		assert.deepEqual(f.calls.holds, [{ ifMatch: "1.2" }]);
 	});
 
 	it("a stage change made elsewhere shows after a work.* event, with no reload", async () => {

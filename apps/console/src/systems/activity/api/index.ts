@@ -1,2 +1,3 @@
-// Calls through the SDK client (shared/sdk). Wired in F17.
-export {};
+// Calls through the SDK client (shared/sdk): `api.activity.history` and `api.activity.presence`.
+export { classifyFailure, loadHistory, type HistoryLoad } from "./history";
+export { createPresenceSource, retryDelayMs, type PresenceSource, type PresenceSourceOptions } from "./presence";

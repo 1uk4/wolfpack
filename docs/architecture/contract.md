@@ -128,3 +128,5 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 ## Thread git row
 
 `GET /v1/threads/:id/git` (scope as the other thread reads, machine errors): `ThreadGitSchema`, strict. Either `{ worktree: null }` or `{ branch, base?, ahead, behind, dirty, changed, head: { sha, subject } | null }`. See sdk.md "Thread git row" for the refetch rule.
+
+`GET /v1/threads/:id/cost`: `ThreadCostSchema`, strict, `{ input, output, cacheRead, cacheWrite, calls, usd | null, partial, since? }`. See sdk.md "Thread cost".

@@ -60,6 +60,7 @@ import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
 import { prepareSocketPath } from "./socket.js";
 import { createUsageIngester, mirroredHosts, type UsageIngestCall } from "./usage-ingest.js";
 import { createWolfStamper } from "./usage-stamp.js";
+import { ThreadCosts } from "./thread-cost.js";
 import { loadHomeSettings, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads.js";
 
 export interface StartWolfOptions {
@@ -320,7 +321,10 @@ async function startConfigured(
     stamper.syncThreads();
     // Legacy readers for backfill: <wolvesRoot>/local/<wolf> is the wolf's home, mirrors of VPS hosts sit next to local.
     const backfill = opts.usageBackfill === undefined ? backfillSourceFor(config.file) : opts.usageBackfill || undefined;
+    const usageLedgerDir = opts.usageLedgerDir ?? join(config.den, "usage-ledger");
+    const threadCosts = new ThreadCosts(usageLedgerDir);
     const ingester = createUsageIngester({
+      onIngested: () => threadCosts.refresh(),
       den: config.den,
       stamp: stamper.registry.apply,
       wolf: config.identity.name,
@@ -329,7 +333,7 @@ async function startConfigured(
       ...(opts.usageIngest ? { ingest: opts.usageIngest } : {}),
       ...(opts.usageIngestDebounceMs !== undefined ? { debounceMs: opts.usageIngestDebounceMs } : {}),
       // The machine ledger comes only from the caller (the wolfd bin); otherwise it stays inside this wolf's den, never under $HOME.
-      ledgerDir: opts.usageLedgerDir ?? join(config.den, "usage-ledger"),
+      ledgerDir: usageLedgerDir,
       ...(opts.usageLedgerDir ? {} : { logDir: join(config.den, "usage-ledger") }), // the bin keeps the default ~/.wolfpack/logs
       ...(backfill ? { backfill } : {}),
     });
@@ -337,6 +341,7 @@ async function startConfigured(
     // The classifier's fast-tier call (classifier-model.ts). A scripted `models` registry has no real provider: none then.
     const classifierModel = opts.classifierModel ?? (opts.models ? undefined : buildClassifierModel(table));
     const server = new WolfServer({
+      threadCosts,
       ...(classifierModel ? { classifierModel } : {}),
       ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),
       onTurnEnd: (cid) => {

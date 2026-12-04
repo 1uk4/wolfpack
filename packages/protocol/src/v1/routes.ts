@@ -26,7 +26,7 @@ import {
   ConsolidateResponseSchema, ConsolidateStartedResponseSchema, CreateThreadBodyVariantsSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
-  ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
+  ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schemas.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema } from "../work-approvals.js";
 import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
@@ -240,6 +240,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/threads/:id/stream", { response: null, stream: "sse", extra: machineErrs, note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1)." }),
   r("GET", "/v1/threads/:id/children", { query: ListQ, response: Items(SubagentSummarySchema), extra: machineErrs }),
   r("GET", "/v1/threads/:id/context", { response: ThreadContextSchema, extra: machineErrs, note: "Context size against the model window, compaction thresholds and history." }),
+  r("GET", "/v1/threads/:id/cost", { response: ThreadCostSchema, extra: machineErrs, note: "The thread's token and cost totals from the usage ledger; `partial` is true when older ledger rows were left out. Refetch at turn end." }),
   r("GET", "/v1/threads/:id/git", { response: ThreadGitSchema, extra: machineErrs, note: "The thread page git row: branch, base, ahead/behind, dirty and changed count, last commit; {worktree: null} for a thread with no git workspace. Refetch on thread-updated or turn end (there is no git event)." }),
 
   // Presence

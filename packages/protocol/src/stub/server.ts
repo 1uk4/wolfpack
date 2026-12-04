@@ -231,6 +231,10 @@ export class StubServer {
         const children = [...this.threads.values()].filter((c) => c.summary.parentThreadId === t.summary.id && c.summary.workspace).map((c) => ({ threadId: c.summary.id, name: c.summary.title, branch: c.summary.workspace!.branch, path: c.summary.workspace!.path }));
         return this.json(res, 200, { branch: ws.branch, ahead: 0, behind: 0, dirty: [], commits: [], children });
       }
+      case "getThreadCost": {
+        this.thread(params.id);
+        return this.json(res, 200, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false });
+      }
       case "getThreadGit": {
         const t = this.thread(params.id);
         const ws = t.summary.workspace;

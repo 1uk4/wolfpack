@@ -53,6 +53,7 @@ import {
   WolfSummarySchema,
   WorkspaceStatusSchema,
   ThreadGitSchema,
+  ThreadCostSchema,
   WorkRecordResponseSchema,
   WorkListResponseSchema,
   GraduationConfirmBodySchema,
@@ -211,6 +212,11 @@ export const ROUTES = {
    * Read-only, async git under a timeout, cached a few seconds. 404 `not_found` for an unknown thread.
    */
   getThreadGit: { method: "GET", path: "/v1/threads/:id/git", response: { kind: "json", schema: ThreadGitSchema }, status: [200], error: err },
+  /**
+   * The thread's token and cost totals from the usage ledger, in memory on the wolf (O(1) read, seeded by one capped async scan).
+   * `partial: true` when older ledger rows were left out. 404 `not_found` for an unknown thread.
+   */
+  getThreadCost: { method: "GET", path: "/v1/threads/:id/cost", response: { kind: "json", schema: ThreadCostSchema }, status: [200], error: err },
   // ---- /header git tree ----
   /**
    * Optional query `limit` (positive integer, at most 500; 0, fractions and non-numbers are 400 `invalid_request`, larger

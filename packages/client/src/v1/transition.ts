@@ -204,6 +204,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/threads/:id/children": same("GET", "/v1/threads/:id/children", { response: (d) => page(pick(d, "threads")) }),
   "GET /v1/threads/:id/context": "direct",
   "GET /v1/threads/:id/git": "direct",
+  "GET /v1/threads/:id/cost": "direct",
   // pack and presence (F5): served natively by hubd (presence: F5-5; the activity snapshot is GET /v1/activity/presence).
   "GET /v1/pack": "direct",
   "PUT /v1/pack": "direct",

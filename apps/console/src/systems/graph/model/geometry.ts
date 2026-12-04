@@ -27,11 +27,11 @@ export interface CameraTransform {
 
 const FIT_MARGIN = 80;
 
-/** The transform that fits `bbox` into a w×h viewport with an 80px margin, centred. */
-export function fitTransform(bbox: Bounds, w: number, h: number): CameraTransform {
+/** The transform that fits `bbox` into a w×h viewport with a margin (80 px by default), centred. */
+export function fitTransform(bbox: Bounds, w: number, h: number, margin: number = FIT_MARGIN): CameraTransform {
 	const spanX = Math.max(bbox.maxX - bbox.minX, 1e-6);
 	const spanY = Math.max(bbox.maxY - bbox.minY, 1e-6);
-	const k = Math.min((w - FIT_MARGIN) / spanX, (h - FIT_MARGIN) / spanY);
+	const k = Math.min((w - margin) / spanX, (h - margin) / spanY);
 	const midX = bbox.minX + spanX / 2;
 	const midY = bbox.minY + spanY / 2;
 	return { k, x: w / 2 - midX * k, y: h / 2 - midY * k };

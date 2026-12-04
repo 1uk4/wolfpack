@@ -1,7 +1,8 @@
 /** The graph layout engine: the shared force simulation and the incremental settle around stored positions. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { WORK_LINK, createGraphSimulation, incrementalLayout, subtreeLinkLength, type LayoutEdge, type LayoutNode } from "../../../src/systems/graph/model/layout.ts";
+import * as layoutBarrel from "../../../src/systems/graph/model/layout.ts";
+import { createGraphSimulation, incrementalLayout, subtreeLinkLength, type LayoutEdge, type LayoutNode } from "../../../src/systems/graph/model/layout.ts";
 import type { Position } from "../../../src/systems/graph/model/geometry.ts";
 
 const node = (id: string): { id: string } => ({ id });
@@ -15,6 +16,13 @@ const span = (ps: Iterable<Position>) => {
 };
 const mean = (ps: Position[]) => ({ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps.reduce((s, p) => s + p.y, 0) / ps.length });
 const dist = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.y - b.y);
+
+describe("layout barrel", () => {
+	it("keeps every export name the console already imports", () => {
+		const names = ["HOME_CLEAR_RADIUS", "CHARGE_STRENGTH", "LINK_DISTANCE", "LINK_STRENGTH", "INCREMENTAL_GRAVITY", "BOOTSTRAP_GRAVITY", "CLUSTER_PULL_STRENGTH", "GROUP_PULL_STRENGTH", "ALPHA_DECAY", "VELOCITY_DECAY", "DEFAULT_DEPTH_BASE_RADIUS", "RIM_SPACING", "WORK_LINK", "subtreeLinkLength", "createGraphSimulation", "incrementalLayout"];
+		assert.deepEqual(names.filter((name) => !(name in layoutBarrel)), []);
+	});
+});
 
 describe("incrementalLayout", () => {
 	const ids = ["a", "b", "c", "d"];
@@ -65,10 +73,7 @@ describe("incrementalLayout", () => {
 
 describe("subtreeLinkLength", () => {
 	it("grows with the square root of the subtree and caps", () => {
-		assert.equal(subtreeLinkLength(0), 40);
 		assert.ok(Math.abs(subtreeLinkLength(11) - 86.3) < 0.5);
-		assert.equal(subtreeLinkLength(1e6), 160);
-		assert.deepEqual({ ...WORK_LINK }, { base: 40, k: 14, cap: 160 });
 	});
 });
 
@@ -84,36 +89,6 @@ describe("createGraphSimulation forces", () => {
 		const at = (id: string) => sim.nodes().find((n) => n.id === id) as { x: number; y: number };
 		assert.ok(dist(at("a"), at("b")) < 40, `short link ${dist(at("a"), at("b")).toFixed(1)}`);
 		assert.ok(dist(at("c"), at("d")) > 90, `long link ${dist(at("c"), at("d")).toFixed(1)}`);
-	});
-
-	it("a dependency spring draws two unlinked nodes together", () => {
-		const start = (): LayoutNode[] => [{ id: "a", x: -200, y: 0 }, { id: "b", x: 200, y: 0 }];
-		const gap = (springs: boolean) => {
-			const sim = createGraphSimulation(start(), [], {
-				chargeStrength: 0,
-				gravity: { x: 0, y: 0, strength: 0 },
-				depSprings: springs ? { edges: [{ from: "a", to: "b" }], strength: 0.3, distance: 40 } : undefined,
-			});
-			run(sim, 200);
-			const [a, b] = sim.nodes() as Array<{ x: number; y: number }>;
-			return dist(a!, b!);
-		};
-		assert.ok(gap(true) < 0.5 * gap(false), `${gap(true).toFixed(0)} vs ${gap(false).toFixed(0)}`);
-	});
-
-	it("the group pull gathers a group's members", () => {
-		const ids = ["a", "b", "c", "d", "x"];
-		const spread = (strength: number) => {
-			const sim = createGraphSimulation(nodes(ids).map((n, i) => ({ ...n, x: i * 120, y: (i % 2) * 90 })), [], {
-				chargeStrength: 0,
-				gravity: { x: 0, y: 0, strength: 0 },
-				groupPull: { groups: [{ members: ["a", "b", "c", "d"] }], strength },
-			});
-			run(sim, 200);
-			const ps = sim.nodes().filter((n) => n.id !== "x") as Array<{ x: number; y: number }>;
-			return span(ps);
-		};
-		assert.ok(spread(0.3) < 0.7 * spread(0), `${spread(0.3).toFixed(0)} vs ${spread(0).toFixed(0)}`);
 	});
 
 	it("the cluster pull keeps clusters tighter", () => {

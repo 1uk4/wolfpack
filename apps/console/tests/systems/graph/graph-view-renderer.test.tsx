@@ -26,6 +26,9 @@ dom.document.createElement = ((tag: string) => {
 	}
 	return el;
 }) as typeof dom.document.createElement;
+// d3-timer picks its frame function (window.requestAnimationFrame or a setTimeout fallback) when it first loads. Load it before the stubs below:
+// the never-firing rAF stub would otherwise leave its 1 s poke interval alive and the test process would never exit.
+await import("d3-force");
 Object.assign(globalThis, {
 	window: Object.assign(dom.window, { devicePixelRatio: 1 }),
 	document: dom.document,

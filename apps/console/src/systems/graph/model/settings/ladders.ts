@@ -12,6 +12,8 @@ export const REGION_BLUR_LADDER = stops(10, 15, 20, 25, 30, 40, 50, 60, 80, 100,
 export const REGION_EDGE_ALPHA_LADDER = stops(0.025, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.4, 0.6, 0.8, 1);
 /** Region bitmap sizes (px along the longest side). */
 export const BITMAP_OPTIONS = stops(128, 192, 256, 384, 512);
+/** The name the console and the settings panel import. */
+export const REGION_BITMAP_OPTIONS = BITMAP_OPTIONS;
 
 /** Index of the stop nearest `value`; a tie goes to the lower stop, values outside the ladder to its end. */
 export function ladderIndex(value: number, scale: readonly number[]): number {

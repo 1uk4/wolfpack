@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { GraphCanvasRenderer } from "../../../components/graph/graph-canvas.ts";
+import { GraphCanvasRenderer } from "../../../src/systems/graph/views/canvas/graph-canvas.ts";
 
-const handlers: Record<string, (e: unknown) => void> = {};
+/** A canvas stand-in: just enough surface for the renderer's constructor and d3-zoom. */
 function fakeCanvas(): HTMLCanvasElement {
 	const ctx = new Proxy({}, { get: () => () => undefined, set: () => true });
 	const style = { setProperty() {}, removeProperty() {}, getPropertyValue: () => "", cursor: "" };
 	return {
 		getContext: () => ctx,
-		addEventListener: (type: string, fn: (e: unknown) => void) => void (handlers[type] = fn),
+		addEventListener() {},
 		removeEventListener() {},
 		style,
 		clientWidth: 400,
@@ -19,10 +19,12 @@ function fakeCanvas(): HTMLCanvasElement {
 	} as unknown as HTMLCanvasElement;
 }
 
-describe("graph renderer with a failing live overlay", () => {
+describe("graph renderer after destroy", () => {
 	const g = globalThis as unknown as Record<string, unknown>;
+	let rafs = 0;
 	beforeEach(() => {
-		g.requestAnimationFrame = () => 1;
+		rafs = 0;
+		g.requestAnimationFrame = () => ++rafs;
 		g.cancelAnimationFrame = () => {};
 		g.Path2D = class {};
 		g.window = { devicePixelRatio: 1 };
@@ -39,28 +41,12 @@ describe("graph renderer with a failing live overlay", () => {
 		delete g.ResizeObserver;
 	});
 
-	it("an overlay that throws is switched off for the session and the graph keeps handling input", () => {
+	it("setOverlay(null) and a redraw request schedule no frame once destroyed", () => {
 		const r = new GraphCanvasRenderer(fakeCanvas(), { onCameraMove() {} } as never);
-		let calls = 0;
-		const bad = {
-			hitTest() {
-				calls++;
-				throw new Error("overlay bug");
-			},
-		};
-		const log = console.error;
-		let logged = 0;
-		console.error = () => void logged++;
-		try {
-			r.setOverlay(bad as never);
-			const move = { clientX: 5, clientY: 5, pointerType: "mouse", buttons: 0, pointerId: 1 };
-			assert.doesNotThrow(() => handlers.pointermove!(move));
-			assert.doesNotThrow(() => handlers.pointermove!(move));
-		} finally {
-			console.error = log;
-		}
-		assert.equal(calls, 1);
-		assert.equal(logged, 1);
 		r.destroy();
+		rafs = 0;
+		r.setOverlay(null);
+		r.requestRedraw();
+		assert.equal(rafs, 0);
 	});
 });

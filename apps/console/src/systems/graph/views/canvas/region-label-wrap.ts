@@ -35,8 +35,6 @@ export function wrapRegionLabel(
 			const n = fitPrefix(rest, measure, maxWidth);
 			pieces.push(rest.slice(0, n));
 			rest = rest.slice(n);
-			if (rest.length === 0) break;
-			if (measure(rest) <= maxWidth) break;
 		}
 		pieces.push(rest);
 	}

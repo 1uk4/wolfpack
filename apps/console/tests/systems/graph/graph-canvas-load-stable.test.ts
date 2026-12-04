@@ -51,7 +51,7 @@ const ring = (n: number, cx: number, cy: number, r: number) =>
 	Array.from({ length: n }, (_, i) => ({ id: `n${i}`, x: cx + Math.cos(i) * r, y: cy + Math.sin(i) * r, label: `n${i}` }));
 
 async function renderer(camera: { k: number; x: number; y: number }, commits: unknown[]) {
-	const { GraphCanvasRenderer } = await import("../../../components/graph/graph-canvas.ts");
+	const { GraphCanvasRenderer } = await import("../../../src/systems/graph/views/canvas/graph-canvas.ts");
 	const r: any = new GraphCanvasRenderer(canvas, { onSelect() {}, onStageClick() {}, onCommit: (p: unknown) => commits.push(p), onCameraMove() {} } as any, camera);
 	r.setSettings({ nodeSize: 6, labelSize: 10, labelZoom: 0.5, edgeWidth: 1 });
 	return r;

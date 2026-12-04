@@ -7,7 +7,7 @@ import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
 import { createThreadSettings, type SettingsValues } from "../model/thread-settings";
-import type { Attachment, PendingCard } from "@wolfpack/protocol";
+import type { Attachment, PendingCard, ThreadColor } from "@wolfpack/protocol";
 import { ErrorState } from "../../../shared/ui/states";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { CardBanner } from "./CardBanner";
@@ -165,7 +165,9 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const find = useThreadFind(snapshot.messages, (key) => setRowOpen(key, true));
 	const anchor = useAnchor(session, snapshot.thread !== null, hash);
 
-	const accent = useMemo(() => threadAccent(id, wolfColor), [id, wolfColor]);
+	// The colour set on the thread wins; the wolf's colour is the fallback, then the one derived from the id.
+	const setColor = (serverSettings as { color?: ThreadColor } | undefined)?.color;
+	const accent = useMemo(() => threadAccent(id, setColor ?? wolfColor), [id, setColor, wolfColor]);
 	const vars = useMemo(() => threadCssVars(accent), [accent]);
 	// The accent lives on the page root. The canvas tint must reach the document (it paints the strip behind the page),
 	// so it goes on <html> and is removed on unmount: leaving the page must not leave its tint behind.
@@ -196,6 +198,10 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		await api.update!(id, { closed: next });
 		await session.reload();
 	}, next ? "Could not close the thread." : "Could not reopen the thread.");
+	const setThreadColor = (color: ThreadColor | null) => write.run(async () => {
+		await api.update!(id, { color });
+		await session.reload();
+	}, "Could not change the colour.");
 	const canWrite = typeof api.update === "function";
 	const [removing, setRemoving] = useState(false);
 
@@ -256,7 +262,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 
 	return (
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
-			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded && canWrite ? { actions: <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} /> } : {})} />
+			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded && canWrite ? { actions: <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> } : {})} />
 			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
 			{loaded && context && api.compact && <ContextChip context={context} turnRunning={turnRunning} busy={compactWrite.busy} error={compactWrite.error} onCompact={() => void compact()} />}
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}

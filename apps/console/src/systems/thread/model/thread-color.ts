@@ -27,6 +27,11 @@ export function threadAccent(id: string, set?: string | null): ThreadAccent {
 	return { key, hex: THREAD_COLORS[key] };
 }
 
+/** The name the owner sees for a palette key: its capitalised key, except teal, whose hex is lime green. */
+export function colorLabel(key: ThreadColor): string {
+	return key === "teal" ? "Lime" : key.charAt(0).toUpperCase() + key.slice(1);
+}
+
 /** Readable text on a thread colour (WCAG luminance): dark on light colours, white on dark ones. */
 export function accentForeground(hex: string): string {
 	const lin = (i: number) => {

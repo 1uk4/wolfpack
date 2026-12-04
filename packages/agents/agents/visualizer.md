@@ -8,6 +8,7 @@ model: smart
 pane: false
 auto-exit: true
 system-prompt: append
+standards: output
 ---
 
 # Visualizer

@@ -4,7 +4,7 @@
 // folds frames into a view and resumes from a cursor, not a cached read), so those views read through the port, not through the query cache.
 import type { QueryKey } from "@tanstack/react-query";
 import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
-import type { SubagentSummary, ThreadCost, ThreadGit } from "@wolfpack/protocol";
+import type { ModelRow, SubagentSummary, ThreadCost, ThreadGit } from "@wolfpack/protocol";
 import type { EventRule, ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
@@ -30,6 +30,8 @@ export const keys = {
 	cost: (id: string): QueryKey => ["thread", id, "cost"],
 	/** One bound work item's record (feature progress). */
 	workRecord: (workId: string): QueryKey => ["thread", "work-record", workId],
+	/** The hub's model catalog (the composer's tier hint). */
+	models: (): QueryKey => ["thread", "models"],
 };
 
 /** The cost read once more this long after a turn ends: the usage ledger lands a moment after the turn. */
@@ -80,6 +82,12 @@ export const featureThreadQuery = (api: Api, featureId: string): QueryDef<{ id: 
 });
 
 export const queries = {
+	/** The hub's model catalog (GET /v1/models): built-in, so it changes only with a hub update. */
+	models: (api: Api): QueryDef<ModelRow[]> => ({
+		queryKey: keys.models(),
+		staleTime: 300_000,
+		queryFn: async ({ signal }) => (await api.models.list(undefined, { signal })).models,
+	}),
 	/** One thread's children, read through the thread port's reader. */
 	children: (read: (id: string) => Promise<SubagentSummary[]>, threadId: string): QueryDef<SubagentSummary[]> => ({
 		queryKey: keys.children(threadId),

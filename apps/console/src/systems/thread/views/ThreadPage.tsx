@@ -7,7 +7,7 @@ import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
 import { createThreadSettings, type SettingsValues } from "../model/thread-settings";
-import type { Attachment, ThreadColor } from "@wolfpack/protocol";
+import type { Attachment, ModelRow, ThreadColor } from "@wolfpack/protocol";
 import { toggleAllReasoning } from "../../../shared/ui/reasoning";
 import { ErrorState } from "../../../shared/ui/states";
 import { goTo } from "../../../shared/shell/route-seam";
@@ -124,6 +124,8 @@ export interface ComposerDeps {
 	updateSettings: (id: string, patch: Partial<SettingsValues>) => Promise<unknown>;
 	/** The mic, audio and socket for dictation. Absent: no mic. */
 	dictationEnv?: DictationEnv;
+	/** The hub model catalog (GET /v1/models); the tier picker hints the default model from it. */
+	models?: readonly ModelRow[];
 }
 
 export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved = leaveToList }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }): ReactNode {
@@ -333,7 +335,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 						<ClosedNotice reason={closeInfo?.closedReason} running={snapshot.status === "streaming" || snapshot.status === "submitted"} disabled={write.busy} onReopen={() => void setClosed(false)} onStop={() => void session.abort()} />
 					)}
 					{loaded && !closed && drafts && settings && (
-						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
+						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} {...(composer?.models ? { models: composer.models } : {})} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
 					)}
 				</div>
 				<div ref={dockRef} data-testid="thread-dock-slot" />

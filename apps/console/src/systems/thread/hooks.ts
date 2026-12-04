@@ -1,7 +1,7 @@
 "use client";
 // Thread's hooks: what /threads calls to get its adapter and the composer's ports.
 import { useQueryClient } from "@tanstack/react-query";
-import type { ThreadCost, ThreadGit } from "@wolfpack/protocol";
+import type { ModelRow, ThreadCost, ThreadGit } from "@wolfpack/protocol";
 import { useEffect, useMemo, useRef } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
@@ -79,12 +79,19 @@ export function useThreadTurnEnd(threadId: string, working: boolean): void {
 	}, [threadId]);
 }
 
+/** The hub's model catalog rows; undefined until read (or when the hub cannot answer: the picker then shows bare tiers). */
+export function useModelCatalog(): ModelRow[] | undefined {
+	return useServiceQuery(queries.models(useRuntime().client.api)).data;
+}
+
 /** The composer's ports: the draft store, the settings write and the dictation environment. */
 export function useComposerDeps(): ComposerDeps {
 	const rt = useRuntime();
+	const models = useModelCatalog();
 	return useMemo<ComposerDeps>(() => {
 		const write = settingsWriterFor(rt.client.api);
 		return {
+			...(models ? { models } : {}),
 			draftPort: draftPortFor(rt.client.prefs),
 			updateSettings: (id, patch) => write(id, patch),
 			dictationEnv: createBrowserEnv((() => {
@@ -93,7 +100,7 @@ export function useComposerDeps(): ComposerDeps {
 				return { mint: warm.mint, mintFresh: () => createWarmMinter(mintToken).mint(), refresh: warm.refresh };
 			})()),
 		};
-	}, [rt]);
+	}, [rt, models]);
 }
 
 /** A feature's title and its thread, for a thread-to-thread message card. Both undefined until read or when unknown. */

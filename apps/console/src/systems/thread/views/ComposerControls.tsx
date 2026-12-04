@@ -5,11 +5,13 @@ import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { hitArea } from "../../../shared/ui/hit-area";
+import type { ModelRow } from "@wolfpack/protocol";
 import type { ThreadSettings } from "../model/thread-settings";
 
 const TIERS = ["main", "smart", "fast"] as const;
 
-export function ComposerControls({ settings }: { settings: ThreadSettings }): ReactNode {
+export function ComposerControls({ settings, models }: { settings: ThreadSettings; /** The hub's model catalog; its default model is the hint on the main tier. */ models?: readonly ModelRow[] }): ReactNode {
+	const mainHint = models?.find((m) => m.default)?.label;
 	const state = useSyncExternalStore(settings.subscribe, settings.get, settings.get);
 	return (
 		<div data-testid="composer-controls" className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -19,7 +21,7 @@ export function ComposerControls({ settings }: { settings: ThreadSettings }): Re
 				onChange={(e) => void settings.change({ tier: e.target.value as (typeof TIERS)[number] })}
 				className={cn("h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground outline-none focus:border-ring", hitArea)}
 			>
-				{TIERS.map((t) => <option key={t} value={t}>{t}</option>)}
+				{TIERS.map((t) => <option key={t} value={t}>{t === "main" && mainHint ? `main · ${mainHint}` : t}</option>)}
 			</select>
 			<button
 				type="button"

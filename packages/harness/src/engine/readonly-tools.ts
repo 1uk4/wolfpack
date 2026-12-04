@@ -264,7 +264,7 @@ const grepTool = defineTool({
 export function prepareGuardedBash(execution: BashExecution): void {
   execution.env.WOLFPACK_AGENT_RUN = "1";
   execution.command = routeTestCommand(execution.command, { ...process.env, ...execution.env }).command;
-  const blocked = checkReadOnlyCommand(execution.command);
+  const blocked = checkReadOnlyCommand(execution.command, execution.cwd);
   if (blocked) throw new Error(blocked);
 }
 

@@ -7,9 +7,9 @@ import { ChevronDown, ChevronRight, ChevronUp, Clock, PanelRightOpen, Search } f
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { QueryView } from "../../../shared/query/query-view";
 import { loadOf } from "../../../shared/query/hooks";
-import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
+import { AssignError, AssigneeCell, MoveMessage, useWorkWrites, type MoveCtx } from "./assign-move";
 import { LANE_COLOR, NOTE_H, WORK_ROW_H, groupConnectors, laneKey, lanePath, laneState, rowHeight, rowTops } from "../model/work-connectors";
-import { DEFAULT_WORK_SORT, buildWorkTable, nextWorkSort, type Chip, type TableRow, type WorkSort, type WorkSortCol } from "../model/work-table";
+import { DEFAULT_WORK_SORT, INBOX_KEY, buildWorkTable, nextWorkSort, type Chip, type TableRow, type WorkSort, type WorkSortCol } from "../model/work-table";
 import { useApprovals, useWorkList } from "../api";
 import { goTo } from "../../../shared/shell/route-seam";
 import { readerHash, workLinks } from "../links";
@@ -38,6 +38,8 @@ interface RowCtx {
 	gutter: number;
 	/** Work ids with a request waiting for the owner: they show an "awaiting approval" button. */
 	pending: ReadonlySet<string>;
+	/** Assign and move writes (absent: read-only). */
+	mv?: MoveCtx;
 }
 
 /** A row shows its children when it has some and is open (by hand or by search). */
@@ -52,22 +54,19 @@ function RowTitle({ row }: { row: TableRow }): ReactNode {
 	);
 }
 
-function AssigneeCell({ row }: { row: TableRow }): ReactNode {
-	return (
-		<span data-testid={`work-assignee-${row.key}`} className={`${COLS.assignee} flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground`}>
-			{row.assignee ? (
-				<>
-					<span className="inline-flex size-3 shrink-0"><WolfpackMark className="size-full" /></span>
-					<span className="truncate">{row.assignee}</span>
-				</>
-			) : <span aria-label="unassigned">—</span>}
-		</span>
-	);
+/** The option a drop on this row would pick for the dragged item: a feature/initiative row by id, the Inbox group for the inbox option. */
+function dropOption(row: TableRow, mv: MoveCtx | undefined): { to: string | null } | null {
+	if (!mv || mv.dragId === null || mv.dragId === row.id) return null;
+	const opts = mv.options(mv.dragId);
+	return (row.key === INBOX_KEY ? opts.find((o) => o.inbox) : opts.find((o) => !o.inbox && o.to === row.id)) ?? null;
 }
 
 function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 	const hasKids = row.children.length > 0;
 	const open = isOpenRow(row, ctx);
+	const mv = ctx.mv;
+	const target = dropOption(row, mv);
+	const draggable = !!mv && !!row.id && !mv.moveBusy.has(row.id) && mv.options(row.id).length > 0;
 	/** A tap on a row with children expands or collapses it; a row without children opens the item. */
 	const activate = (): void => {
 		if (hasKids) ctx.onToggle(row.key);
@@ -79,6 +78,12 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 			<div
 				data-testid={`work-row-${row.key}`}
 				data-kind={row.kind}
+				data-drop-target={target ? true : undefined}
+				draggable={draggable || undefined}
+				onDragStart={draggable ? (e) => { e.stopPropagation(); e.dataTransfer?.setData?.("text/plain", row.id); mv!.onDragStart(row.id); } : undefined}
+				onDragEnd={draggable ? () => mv!.onDragEnd() : undefined}
+				onDragOver={target ? (e) => { e.preventDefault(); e.stopPropagation(); } : undefined}
+				onDrop={target ? (e) => { e.preventDefault(); e.stopPropagation(); const id = mv!.dragId!; mv!.onDragEnd(); mv!.onMove(id, target.to); } : undefined}
 				onClick={hasKids || row.id ? activate : undefined}
 				onKeyDown={(e) => {
 					if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
@@ -89,7 +94,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 				tabIndex={hasKids || row.id ? 0 : undefined}
 				aria-expanded={hasKids ? open : undefined}
 				style={{ height: rowHeight(row), paddingLeft: INDENT_PX[row.depth]! + (row.depth > 0 ? ctx.gutter : 0) }}
-				className={`flex flex-col pr-2 md:pr-3 ${row.graduated ? "opacity-50" : ""} ${row.id ? "cursor-pointer hover:bg-accent/40" : ""}`}
+				className={`flex flex-col pr-2 md:pr-3 ${target ? "bg-primary/10 outline outline-1 outline-primary" : ""} ${row.graduated ? "opacity-50" : ""} ${row.id ? "cursor-pointer hover:bg-accent/40" : ""}`}
 			>
 				<div style={{ height: WORK_ROW_H }} className="flex shrink-0 items-center gap-1">
 					{hasKids ? (
@@ -98,6 +103,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 						</button>
 					) : <span className="size-6 shrink-0" />}
 					<span className="min-w-0 flex-1">
+						<AssignError row={row} ctx={mv} /><MoveMessage row={row} ctx={mv} />
 						{row.kind === "initiative" ? <span className={`block truncate text-sm font-medium ${row.id ? "" : "text-muted-foreground"}`}>{row.title}</span> : <RowTitle row={row} />}
 					</span>
 					{row.id && ctx.pending.has(row.id) ? (
@@ -110,7 +116,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 							<GraduateButton id={row.id} testid={`work-graduate-${row.key}`} />
 						</span>
 					) : null}
-					<AssigneeCell row={row} />
+					<AssigneeCell row={row} ctx={mv} cls={COLS.assignee} locked={!!row.id && ctx.pending.has(row.id)} />
 					<span className={`${COLS.status} flex min-w-0 flex-col md:flex-row md:items-center md:gap-2`}>
 						<span data-testid={`work-stage-${row.key}`} title={row.graduate.show && !row.graduate.ready ? `${row.stageLabel} (not ready to graduate: ${row.graduate.reason})` : row.stageLabel} className="truncate text-xs text-muted-foreground">{row.stageLabel}</span>
 						{row.progress ? <span data-testid={`work-progress-${row.key}`} className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">{row.progress.label}</span> : null}
@@ -197,6 +203,7 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
 	const table = useMemo(() => (items ? buildWorkTable(items, { showGraduated, query, sort }) : null), [items, showGraduated, query, sort]);
 	const approvals = loadOf(useApprovals());
 	const pending = useMemo(() => new Set(approvals.status === "ready" ? approvals.data.map((r) => r.workId) : []), [approvals]);
+	const { ctx: mv, toast } = useWorkWrites(items, async () => { try { await list.refresh(); return true; } catch { return false; } });
 	const count = table ? table.count : null;
 	useEffect(() => onCount?.(count), [count, onCount]);
 	const toggle = (key: string): void => setExpanded((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; });
@@ -233,9 +240,10 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
 				<QueryView load={load} loadingText="Loading work…" onRetry={list.refresh}>
 					{() => (table && table.groups.length === 0
 						? <p data-testid="work-empty" className="px-4 pt-3 text-sm text-muted-foreground">{query.trim() ? "No matching work." : "No work in this workspace."}</p>
-						: <>{table?.groups.map((g) => <GroupView key={g.key} group={g} ctx={{ expanded, onToggle: toggle, gutter: 0, pending }} />)}</>)}
+						: <>{table?.groups.map((g) => <GroupView key={g.key} group={g} ctx={{ expanded, onToggle: toggle, gutter: 0, pending, ...(items ? { mv } : {}) }} />)}</>)}
 				</QueryView>
 			</div>
+			{toast}
 		</div>
 	);
 }

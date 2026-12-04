@@ -19,6 +19,13 @@
 	--destructive: oklch(0.577 0.245 27.325);
 	--thread-accent: var(--primary);
 	--thread-accent-foreground: var(--primary-foreground);
+	/* The confidence ramp: red, orange, yellow, lime, green, emerald (answered ask cards). */
+	--confidence-0: oklch(0.637 0.237 25.3);
+	--confidence-30: oklch(0.705 0.213 47.6);
+	--confidence-50: oklch(0.795 0.184 86);
+	--confidence-70: oklch(0.768 0.233 130.8);
+	--confidence-90: oklch(0.723 0.219 149.6);
+	--confidence-100: oklch(0.696 0.17 162.5);
 	/* Emphasis inks follow the text colour; Settings > Appearance can set them on <html>. */
 	--wp-ink-strong: var(--foreground);
 	--wp-ink-italic: var(--foreground);

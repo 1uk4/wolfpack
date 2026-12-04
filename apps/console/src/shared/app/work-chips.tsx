@@ -8,7 +8,7 @@ import { useWorkFacts } from "./work-facts";
 
 export function AppWorkChips({ systems, children }: { systems: readonly SystemManifest[]; children: ReactNode }): ReactNode {
 	const load = useWorkFacts();
-	const item = (systems.find((s) => s.id === "work")?.links as { item?: (id: string) => string } | undefined)?.item;
+	const item = systems.find((s) => s.id === "work")?.links["item"];
 	if (!item) return <>{children}</>;
 	return <WorkChipProvider href={item} load={load}>{children}</WorkChipProvider>;
 }

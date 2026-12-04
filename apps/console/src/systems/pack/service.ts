@@ -7,6 +7,7 @@ import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import { ranCommand } from "../../shared/app/command-result";
 import type { Api, UpdatesView } from "../../shared/sdk";
+import { keyMachineOf, type CommandResult, type KeyMachine } from "./model/keys";
 import { machineRows, wolfRows, type DeviceRow, type HealthView, type MachinesData, type WolvesData } from "./model";
 
 /** The key names a machine has and whether each is set (never the values). */
@@ -133,3 +134,91 @@ export const events: ServiceEvents = {
 	topics: { "pack.machines": { keys: () => [keys.machines(), keys.wolves(), keys.health()] } },
 };
 export const packEvents = events;
+
+// --- Keys section
+
+export const keyGridKey = (): QueryKey => ["pack", "key-grid"];
+
+export const keyQueries = {
+	/** Every machine with its key names. A machine whose keys cannot be read is listed as one that cannot take keys. Never kept on the device. */
+	keyMachines: (api: Api): QueryDef<KeyMachine[]> => ({
+		queryKey: keyGridKey(),
+		queryFn: async ({ signal }) => {
+			const list = await api.machines.list(undefined, { signal });
+			return Promise.all(list.machines.map(async (m) => {
+				const answer = await api.machines.keys({ path: { id: m.name } }, { signal }).catch((e: unknown) => { if (signal.aborted) throw e; return null; });
+				return keyMachineOf({ id: m.name, link: m.link, roles: m.roles }, answer);
+			}));
+		},
+	}),
+};
+
+export const keyMutations = {
+	/** `set`: `build` makes the sealed key.set command; `remove`: key.remove for the slot. */
+	sendKeyCommand: (api: Api): MutationDef<{ machine: string; build: () => Promise<Command> }, CommandResult> => ({
+		mutationFn: async (v) => (await api.machines.command({ path: { id: v.machine }, body: await v.build() })) as CommandResult,
+		invalidate: (_v, r) => (r.ok ? [keyGridKey()] : []),
+	}),
+	ackKeyChange: (api: Api): MutationDef<{ machine: string; fingerprint: string }, unknown> => ({
+		mutationFn: (v) => api.machines.ackKey({ path: { id: v.machine }, body: { fingerprint: v.fingerprint } }),
+		invalidate: () => [keyGridKey()],
+	}),
+};
+
+// --- Machine cards
+
+export const machineMutations = {
+	setChannel: (api: Api): MutationDef<{ machine: string; channel: "stable" | "main" }, unknown> => ({
+		mutationFn: (v) => api.machines.update({ path: { id: v.machine }, body: { channel: v.channel } }),
+		invalidate: () => [keys.machines()],
+	}),
+};
+
+// --- Wolf page
+
+export interface WolfEntry { etag: string; wolf: Record<string, unknown> }
+export type PromptRow = Awaited<ReturnType<Api["wolves"]["listPrompts"]>>["prompts"][number];
+
+/** What the wolf-host settings save says (kept for when the settings op is wired; the wording is the one the owner sees today). */
+export const SETTINGS_SAVED = (wolf: string): string => `Saved to wolf.yaml for ${wolf} only. Takes effect after the wolf restarts.`;
+export const SETTINGS_NOT_SAVED = "Couldn't save; nothing changed.";
+
+const wolfKey = (name: string) => ["pack", "wolf", name] as const;
+const promptsKey = (name: string) => ["pack", "wolf", name, "prompts"] as const;
+
+export const wolfQueries = {
+	wolf: (api: Api, name: string): QueryDef<WolfEntry> => ({
+		queryKey: [...wolfKey(name)],
+		queryFn: async ({ signal }) => {
+			const r = await api.wolves.get({ path: { name } }, { signal });
+			return { etag: r.etag, wolf: r.wolf };
+		},
+	}),
+	prompts: (api: Api, name: string): QueryDef<PromptRow[]> => ({
+		queryKey: [...promptsKey(name)],
+		queryFn: async ({ signal }) => (await api.wolves.listPrompts({ path: { name } }, { signal })).prompts,
+	}),
+};
+
+export const wolfMutations = {
+	putPrompt: (api: Api): MutationDef<{ name: string; id: string; text: string; etag: string }, unknown> => ({
+		mutationFn: (v) => api.wolves.putPrompts({ path: { name: v.name, id: v.id }, body: { text: v.text } }, { ifMatch: v.etag }),
+		invalidate: (v) => [[...promptsKey(v.name)]],
+		invalidateOnError: (v, e) => (e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
+	}),
+	resetPrompt: (api: Api): MutationDef<{ name: string; id: string; etag: string }, unknown> => ({
+		mutationFn: (v) => api.wolves.resetPrompt({ path: { name: v.name, id: v.id } }, { ifMatch: v.etag }),
+		invalidate: (v) => [[...promptsKey(v.name)]],
+		invalidateOnError: (v, e) => (e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
+	}),
+	updateWolf: (api: Api): MutationDef<{ name: string; body: Record<string, unknown>; etag: string }, unknown> => ({
+		mutationFn: (v) => api.wolves.update({ path: { name: v.name }, body: v.body }, { ifMatch: v.etag }),
+		invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines()],
+		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)]] : []),
+	}),
+	retireWolf: (api: Api): MutationDef<{ name: string; etag: string; reassignTo?: string }, unknown> => ({
+		mutationFn: (v) => api.wolves.retire({ path: { name: v.name }, ...(v.reassignTo ? { body: { reassignTo: v.reassignTo } } : {}) }, { ifMatch: v.etag }),
+		invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines(), keys.health()],
+		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)], keys.wolves()] : []),
+	}),
+};

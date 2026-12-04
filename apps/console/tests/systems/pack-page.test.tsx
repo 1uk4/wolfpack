@@ -105,18 +105,6 @@ describe("Pack page on a fake SDK client", () => {
 		assert.equal(d.host.querySelector("[data-testid=device-qr]")?.getAttribute("aria-label"), "Pairing QR code");
 	});
 
-	it("devices: in single-Mac mode hides pairing and Revoke and says other devices cannot pair", async () => {
-		(globalThis.window as unknown as { wolfpack?: { singleMac: boolean } }).wolfpack = { singleMac: true };
-		try {
-			const d = await mountView(<PackPage />, { hash: "#/pack?section=devices", api: fakeApi().api });
-			assert.match(text(d.host), /This Mac runs its own wolves\. Other devices can't pair with it\./);
-			assert.equal(button(d.host, /pair a new device/i), undefined);
-			assert.equal(button(d.host, /^revoke$/i), undefined);
-		} finally {
-			delete (globalThis.window as unknown as { wolfpack?: unknown }).wolfpack;
-		}
-	});
-
 	it("shows the hub's refusal when a non-owner revokes a device (a real V1ClientError, code forbidden)", async () => {
 		const d = await mountView(<PackPage />, { hash: "#/pack?section=devices", api: fakeApi().api });
 		await act(async () => { button(d.host, /^revoke$/i)!.click(); await tick(); });

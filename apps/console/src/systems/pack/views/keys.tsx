@@ -8,9 +8,8 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, StateBlock } from "../../../shared/ui/page";
-import { useAckKeyChange, useKeyMachines, useSendKeyCommand } from "../hooks-keys";
+import { useAckKeyChange, useKeyMachines, useSendKeyCommand } from "../hooks";
 import { apiWolves, buildGrid, CHANGED_TEXT, cellText, NO_KEYS_TEXT, outcomeText, pickerOptions, whyNotTarget, type CommandResult, type GridGroup, type KeyMachine } from "../model/keys";
-import { readSingleMac } from "./single-mac";
 
 const X25519_MISSING = "This browser can't seal keys (it lacks X25519 in WebCrypto), so keys can't be edited here. Use a current Chrome, Edge, Safari or Firefox.";
 const tone = (c: GridGroup["rows"][number]["cells"][number]): string => (c.missing ? "text-destructive" : c.state === "unknown" || c.state === "subscription" ? "text-muted-foreground" : "");
@@ -33,9 +32,8 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
 	const [ackError, setAckError] = useState<string | null>(null);
 	const [editing, setEditing] = useState<Editing | null>(null);
 	const [picker, setPicker] = useState(false);
-	const singleMac = readSingleMac();
-	const grid = buildGrid(machines, { singleMac });
-	const options = pickerOptions(grid, { singleMac });
+	const grid = buildGrid(machines);
+	const options = pickerOptions(grid);
 	const acknowledge = async (m: KeyMachine) => {
 		setAckError(null);
 		const r = await ack.run({ machine: m.hostId, fingerprint: m.fingerprint ?? "" });

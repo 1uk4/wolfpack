@@ -2,7 +2,7 @@
 // The health badge beside the sidebar's Settings entry (PK-02): a dot in the pack's worst tone, with the one-line summary as its name. Refreshes on the health poll.
 import type { ReactNode } from "react";
 import { useHealth } from "../hooks";
-import { useHealthRefresh } from "../hooks-machines";
+import { useHealthRefresh } from "../hooks";
 import { healthSummary } from "../model";
 
 export function PackHealthBadge(): ReactNode {

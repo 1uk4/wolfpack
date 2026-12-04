@@ -7,7 +7,7 @@ import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
 import { useRestartWolf } from "../hooks";
-import { usePutPrompt, useResetPrompt, useRetireWolfTo, useUpdateWolf, useWolf, useWolfPrompts, type PromptRow } from "../hooks-wolves";
+import { usePutPrompt, useResetPrompt, useRetireWolfTo, useUpdateWolf, useWolf, useWolfPrompts, type PromptRow } from "../hooks";
 import { filterByScope, PROMPT_SCOPES, sizeText, sourceText, type PromptScope } from "../model/wolf-prompt-scopes";
 import { Notice } from "./notice";
 

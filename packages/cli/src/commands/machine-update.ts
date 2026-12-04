@@ -97,5 +97,5 @@ export const updateRollback = (d: SdkDeps, io: Io, machine: string) =>
 
 export async function updateStatus(d: SdkDeps, io: Io): Promise<void> {
   const data = await d.client.updates.get();
-  emit(io, d.write, { data, human: `channel ${data.channel}\n${table(["COMPONENT", "CURRENT", "AVAILABLE"], data.components.map((x) => [x.name, x.current, x.available ?? "-"]))}` });
+  emit(io, d.write, { data, human: `channel ${data.channel}\n${table(["COMPONENT", "MACHINE", "CURRENT", "AVAILABLE"], data.components.map((x) => [x.name, x.machine ?? "-", x.current ?? "-", x.available ?? "-"]))}` });
 }

@@ -28,9 +28,9 @@ const base = { id: "howler/f1", wolf: "howler", kind: "feature", title: "Fix the
 const never = async function* (_id: string, o?: { onState?: (s: "live") => void }) { o?.onState?.("live"); await new Promise(() => {}); };
 
 /** A thread whose closed flag follows the writes the page makes. */
-function fake(start: object, opts: { failUpdate?: string } = {}) {
+function fake(start: object, opts: { failUpdate?: string; failRemove?: string } = {}) {
 	let state: Record<string, unknown> = { ...base, ...start };
-	const calls = { update: [] as unknown[], abort: 0, get: 0 };
+	const calls = { update: [] as unknown[], abort: 0, get: 0, remove: 0 };
 	const api: Api = {
 		snapshotFirst: false,
 		listThreads: async () => [],
@@ -38,6 +38,7 @@ function fake(start: object, opts: { failUpdate?: string } = {}) {
 		getThreadFocus: async () => ({ workspace: null, itemId: null }),
 		submit: async () => ({ messageId: "m", disposition: "started" }) as never,
 		abort: async () => { calls.abort++; },
+		remove: (async () => { calls.remove++; if (opts.failRemove) throw new Error(opts.failRemove); return { removed: true }; }) as never,
 		answerCard: async () => ({}),
 		skipCard: async () => ({}),
 		watchThread: never as Api["watchThread"],
@@ -53,16 +54,50 @@ function fake(start: object, opts: { failUpdate?: string } = {}) {
 }
 const deps: Deps = { draftPort: { read: async () => null, write: async () => {} }, updateSettings: async () => ({}) };
 
-async function show(api: Api): Promise<HTMLElement> {
+async function show(api: Api, onRemoved: () => void = () => {}): Promise<HTMLElement> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => { root!.render(<ThreadPage api={api} id="howler/f1" composer={deps} />); await tick(); await tick(); });
+	await act(async () => { root!.render(<ThreadPage api={api} id="howler/f1" composer={deps} onRemoved={onRemoved} />); await tick(); await tick(); });
 	return host;
 }
 const press = async (el: Element | null) => { assert.ok(el, "control missing"); await act(async () => { (el as HTMLElement).click(); await tick(); await tick(); }); };
 const byLabel = (host: ParentNode, label: string) => host.querySelector(`[aria-label='${label}']`);
 const menuItem = (host: ParentNode, text: string) => Array.from(host.querySelectorAll("[role='menuitem']")).find((e) => (e.textContent ?? "").trim() === text) ?? null;
+
+const dialogButton = (text: string) => Array.from(document.querySelectorAll("[role='dialog'] button")).find((b) => b.textContent === text) ?? null;
+
+describe("remove", () => {
+	it("asks first, then removes the thread and leaves the page", async () => {
+		const { api, calls } = fake({});
+		let left = 0;
+		const host = await show(api, () => { left++; });
+		await press(byLabel(host, "Thread actions"));
+		await press(menuItem(host, "Remove…"));
+		assert.equal(calls.remove, 0, "nothing is removed before the confirm");
+		assert.match(document.querySelector("[role='dialog']")?.textContent ?? "", /Remove this thread\?/);
+		await press(dialogButton("Cancel"));
+		assert.equal(document.querySelector("[role='dialog']"), null);
+		assert.equal(calls.remove, 0);
+		await press(byLabel(host, "Thread actions"));
+		await press(menuItem(host, "Remove…"));
+		await press(dialogButton("Remove"));
+		assert.equal(calls.remove, 1);
+		assert.equal(left, 1);
+	});
+
+	it("keeps the dialog open with the reason when the removal fails", async () => {
+		const { api } = fake({}, { failRemove: "The wolf is offline" });
+		let left = 0;
+		const host = await show(api, () => { left++; });
+		await press(byLabel(host, "Thread actions"));
+		await press(menuItem(host, "Remove…"));
+		await press(dialogButton("Remove"));
+		assert.match(document.querySelector("[role='dialog'] [role='alert']")?.textContent ?? "", /The wolf is offline/);
+		assert.equal((dialogButton("Remove") as HTMLButtonElement).disabled, false);
+		assert.equal(left, 0);
+	});
+});
 
 describe("close and reopen", () => {
 	it("closes from the header menu: writes closed, refetches, and swaps the composer for the notice", async () => {

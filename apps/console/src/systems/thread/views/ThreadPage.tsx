@@ -23,6 +23,7 @@ import { PinnedStrip, TASK_PIN_ID } from "./PinnedStrip";
 import { derivePins } from "../model/pins";
 import { ClosedNotice, OWNER_CLOSED } from "./ClosedNotice";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
+import { RemoveThreadDialog } from "./RemoveThreadDialog";
 import { useWrite } from "./useWrite";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadSkeleton } from "./ThreadSkeleton";
@@ -65,6 +66,8 @@ function usePageDrop(onFiles: (files: File[]) => void): boolean {
 	}, []);
 	return over;
 }
+
+const leaveToList = (): void => { window.location.hash = "#/threads"; };
 
 const isNotFound = (e: unknown): boolean => {
 	const x = e as { status?: unknown; code?: unknown } | null;
@@ -135,7 +138,7 @@ function CardDock({ cards, onAnswer, onSkip }: { cards: readonly PendingCard[]; 
 	);
 }
 
-export function ThreadPage({ api, id, wolfColor, composer, hash = "" }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps; hash?: string }): ReactNode {
+export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved = leaveToList }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }): ReactNode {
 	const restoreRef = useRef<((text: string, attachments?: readonly Attachment[]) => void) | null>(null);
 	const filesRef = useRef<((files: File[]) => void) | null>(null);
 	const { session, snapshot, retry } = useThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
@@ -192,6 +195,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "" }: { api: T
 		await session.reload();
 	}, next ? "Could not close the thread." : "Could not reopen the thread.");
 	const canWrite = typeof api.update === "function";
+	const [removing, setRemoving] = useState(false);
 
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
@@ -241,7 +245,8 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "" }: { api: T
 
 	return (
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
-			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded && canWrite ? { actions: <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} /> } : {})} />
+			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded && canWrite ? { actions: <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} /> } : {})} />
+			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			{loaded && <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} onDismiss={dismissPin} />}

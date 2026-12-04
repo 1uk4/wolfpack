@@ -12,7 +12,7 @@ const item = "flex min-h-11 w-full items-center px-3 text-left text-sm hover:bg-
  * It closes when an item is chosen or the button is pressed again, not on an outside press: a press elsewhere
  * while a write is running must not hide the control that is waiting.
  */
-export function ThreadActionsMenu({ closed, canReopen, disabled, onClose, onReopen }: { closed: boolean; canReopen: boolean; disabled: boolean; onClose(): void; onReopen(): void }): ReactNode {
+export function ThreadActionsMenu({ closed, canReopen, disabled, onClose, onReopen, onRemove }: { closed: boolean; canReopen: boolean; disabled: boolean; onClose(): void; onReopen(): void; onRemove?: (() => void) | undefined }): ReactNode {
 	const [open, setOpen] = useState(false);
 	const choose = (act: () => void) => () => { setOpen(false); act(); };
 	return (
@@ -24,6 +24,7 @@ export function ThreadActionsMenu({ closed, canReopen, disabled, onClose, onReop
 				<div role="menu" data-testid="thread-actions-menu" className={cn("absolute right-0 top-full mt-1 min-w-36 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md", zClass.dropdown)}>
 					{!closed && <button type="button" role="menuitem" className={item} onClick={choose(onClose)}>Close thread</button>}
 					{closed && canReopen && <button type="button" role="menuitem" className={item} onClick={choose(onReopen)}>Reopen</button>}
+					{onRemove && <button type="button" role="menuitem" className={cn(item, "text-destructive")} onClick={choose(onRemove)}>Remove…</button>}
 				</div>
 			)}
 		</div>

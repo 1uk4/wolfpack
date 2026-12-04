@@ -1,14 +1,17 @@
 "use client";
 import type { UsageStats } from "@wolfpack/client";
 import { USAGE_GROUP_BYS, USAGE_STEPS } from "@wolfpack/protocol";
-import { Loader2, RefreshCw, SlidersHorizontal, X } from "lucide-react";
+import { Loader2, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRuntime } from "../../../shared/app/app";
+import { FilterSheet } from "../../../shared/ui/filter-sheet";
 import { fetchUsageStats, type UsageBy, type UsageFilters } from "../api/usage-api";
 import { activeChips, createLatest, formatCount, formatUsd, summarize } from "../model/usage-model";
 import { DayChart } from "./day-chart";
 
 type PickKey = "wolf" | "machine" | "workspace";
+/** The filter fields plus the grouping, edited together in the filter sheet. */
+type UsageForm = UsageFilters & { by: UsageBy };
 const DEBOUNCE_MS = 400;
 const field = "min-h-11 rounded border border-neutral-300 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-900";
 const label = "flex flex-col gap-1 text-xs text-neutral-500";
@@ -26,7 +29,6 @@ export function UsageView() {
 	const [days, setDays] = useState<UsageStats | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
-	const [open, setOpen] = useState(false);
 	const [options, setOptions] = useState<Record<PickKey, string[]>>({ wolf: [], machine: [], workspace: [] });
 	const latest = useRef(createLatest());
 
@@ -78,20 +80,20 @@ export function UsageView() {
 	};
 	const view = stats ? summarize(stats) : null;
 	const chips = activeChips(filters);
-	const picker = (k: PickKey, example: string) => {
+	const picker = (form: UsageForm, patch: (part: Partial<UsageForm>) => void, k: PickKey, example: string) => {
 		const opts = options[k];
-		const cur = draft[k] ?? "";
+		const cur = form[k] ?? "";
 		return (
 			<label key={k} className={label}>
 				{cap(k)}
 				{opts.length > 0 ? (
-					<select className={field} value={cur} onChange={(e) => setNow(k, e.target.value)}>
+					<select className={field} value={cur} onChange={(e) => patch({ [k]: e.target.value })}>
 						<option value="">Any</option>
 						{cur && !opts.includes(cur) && <option value={cur}>{cur}</option>}
 						{opts.map((x) => <option key={x} value={x}>{x}</option>)}
 					</select>
 				) : (
-					<input className={field} type="text" placeholder={`e.g. ${example}`} value={cur} onChange={(e) => set(k, e.target.value)} />
+					<input className={field} type="text" placeholder={`e.g. ${example}`} value={cur} onChange={(e) => patch({ [k]: e.target.value })} />
 				)}
 			</label>
 		);
@@ -101,10 +103,6 @@ export function UsageView() {
 			<header className="flex items-center justify-between gap-2">
 				<h1 className="text-lg font-medium">Usage</h1>
 				<div className="flex items-center">
-					<button type="button" onClick={() => setOpen(true)} className="flex min-h-11 items-center gap-2 rounded px-3 text-sm md:hidden">
-						<SlidersHorizontal className="size-4" />
-						Filters
-					</button>
 					<button type="button" aria-label="Refresh" disabled={loading} onClick={() => void load()} className="flex min-h-11 min-w-11 items-center justify-center rounded disabled:opacity-50">
 						{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
 					</button>
@@ -122,45 +120,48 @@ export function UsageView() {
 					))}
 				</ul>
 			)}
-			{open && <div aria-hidden="true" className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={() => setOpen(false)} />}
-			{/* Phone: a bottom sheet over the nav, closed by default so the data comes first. md and up: the same fields inline. */}
-			<div
-				role={open ? "dialog" : undefined}
-				aria-modal={open ? true : undefined}
-				aria-label="Filters"
-				style={open ? { paddingBottom: "max(1rem, var(--safe-bottom))" } : undefined}
-				className={`${open ? "fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-lg border-t border-neutral-500/20 bg-white p-4 dark:bg-neutral-900" : "hidden"} grid-cols-2 content-start gap-2 md:static md:z-auto md:grid md:max-h-none md:grid-cols-4 md:overflow-visible md:rounded-none md:border-0 md:bg-transparent md:p-0 dark:md:bg-transparent ${open ? "grid" : ""}`}
+			{/* Phone: a Filters button and a bottom sheet with Apply, closed by default so the data comes first. md and up: the same fields inline. */}
+			<FilterSheet<UsageForm>
+				value={{ ...draft, by }}
+				empty={{ by }}
+				countActive={(v) => activeChips(v).length}
+				onApply={({ by: nextBy, ...f }) => {
+					setBy(nextBy);
+					setDraft(f);
+				}}
+				className="md:grid md:grid-cols-4 md:gap-2"
 			>
+				{(form, patch) => (
+					<>
 				{(["since", "until"] as const).map((k) => (
 					<label key={k} className={label}>
 						{cap(k)}
-						<input className={field} type="date" value={draft[k] ?? ""} onChange={(e) => set(k, e.target.value)} />
+						<input className={field} type="date" value={form[k] ?? ""} onChange={(e) => patch({ [k]: e.target.value })} />
 					</label>
 				))}
-				{picker("wolf", "scout")}
-				{picker("machine", "mac")}
-				{picker("workspace", "wolfpack")}
+				{picker(form, patch, "wolf", "scout")}
+				{picker(form, patch, "machine", "mac")}
+				{picker(form, patch, "workspace", "wolfpack")}
 				<label className={label}>
 					Item
-					<input className={field} type="text" placeholder="e.g. work-wolfpack-abc1234" value={draft.item ?? ""} onChange={(e) => set("item", e.target.value)} />
+					<input className={field} type="text" placeholder="e.g. work-wolfpack-abc1234" value={form.item ?? ""} onChange={(e) => patch({ item: e.target.value })} />
 				</label>
 				<label className={label}>
 					Step
-					<select className={field} value={draft.step ?? ""} onChange={(e) => setNow("step", e.target.value)}>
+					<select className={field} value={form.step ?? ""} onChange={(e) => patch({ step: e.target.value })}>
 						<option value="">Any</option>
 						{USAGE_STEPS.map((x) => <option key={x} value={x}>{x}</option>)}
 					</select>
 				</label>
 				<label className={label}>
 					Group by
-					<select className={field} value={by} onChange={(e) => setBy(e.target.value as UsageBy)}>
+					<select className={field} value={form.by} onChange={(e) => patch({ by: e.target.value as UsageBy })}>
 						{USAGE_GROUP_BYS.map((b) => <option key={b} value={b}>By {b}</option>)}
 					</select>
 				</label>
-				<button type="button" onClick={() => setOpen(false)} className="col-span-2 min-h-11 rounded bg-neutral-900 text-sm text-white md:hidden dark:bg-neutral-100 dark:text-neutral-900">
-					Show results
-				</button>
-			</div>
+					</>
+				)}
+			</FilterSheet>
 			{error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 			{loading && <p className="text-sm text-neutral-500">Loading…</p>}
 			{days && <DayChart stats={days} />}

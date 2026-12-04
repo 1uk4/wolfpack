@@ -18,6 +18,8 @@ export interface PresenceSourceOptions {
 
 export interface PresenceSource {
 	start(): void;
+	/** Read now (after a resync); a no-op when stopped. */
+	refresh(): void;
 	stop(): void;
 }
 
@@ -66,6 +68,7 @@ export function createPresenceSource(opts: PresenceSourceOptions): PresenceSourc
 			unwake = (opts.wake ?? browserWake)(() => { if (running) void read(); });
 			void read();
 		},
+		refresh() { if (running) void read(); },
 		stop() {
 			running = false;
 			gen++;

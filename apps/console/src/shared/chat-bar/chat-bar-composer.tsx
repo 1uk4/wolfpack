@@ -69,7 +69,6 @@ export interface ChatBarComposerProps {
 export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, registerRestore, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
 	const busy = api.working;
-	const waiting = api.pageAttachments?.threadId === target.threadId ? api.pageAttachments.count : 0;
 	const key = target.threadId;
 	const hint = noteMode ? null : replaceHint(openCards);
 	const [draftValue, setValue] = useState("");
@@ -84,7 +83,15 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const chips = useMemo(() => createAttachments((f) => (upload ? upload(f) : Promise.reject(new Error("Attaching is not available.")))), [upload]);
 	useEffect(() => () => chips.clear(), [chips, key]);
 	const items = useSyncExternalStore(chips.subscribe, chips.items, chips.items);
+	const waiting = api.pageAttachments?.threadId === target.threadId && items.length === 0 ? api.pageAttachments.count : 0;
 	const text = value.trim();
+	// The count of images held (error chips excluded) is the thread's pending attachments, as the page composer published it (TH-01.35).
+	const pending = items.filter((c) => c.status !== "error").length;
+	const { setPageAttachments } = api;
+	useEffect(() => {
+		setPageAttachments(key, pending);
+		return () => setPageAttachments(key, 0);
+	}, [setPageAttachments, key, pending]);
 	const canSend = !noteMode && (text !== "" || items.length > 0);
 	const held = canSend && chips.take() === null;
 

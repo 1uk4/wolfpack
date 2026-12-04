@@ -26,6 +26,7 @@ const { AttachedThreadState } = await import("../../src/shared/chat-bar/attached
 const { default: ChatBarComposer } = await import("../../src/shared/chat-bar/chat-bar-composer.tsx");
 const { RuntimeContext } = await import("../../src/shared/app/app.tsx");
 const { SystemsContext } = await import("../../src/shared/slots.tsx");
+const { useAttachedThread } = await import("../../src/shared/chat-bar/attached-thread.tsx");
 const { createDrafts } = await import("../../src/systems/thread/model/drafts.ts");
 type Systems = Parameters<typeof PaneProvider>[0]["systems"];
 type Dictation = Parameters<typeof ChatBarComposer>[0]["dictation"];
@@ -39,6 +40,7 @@ const idle = (extra: Record<string, unknown> = {}): Dictation => ({
 	start() {}, finish: async () => {}, cancel() {}, toggle() {}, clearError() {}, ...extra,
 }) as unknown as Dictation;
 
+const Probe = () => { const p = useAttachedThread()!.pageAttachments; return <i data-testid="probe">{p ? `${p.threadId}:${p.count}` : "none"}</i>; };
 let root: Root | null = null;
 let host: HTMLElement;
 const sent: string[] = [];
@@ -52,7 +54,7 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(opts: { sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
+async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
 	const store = new Map<string, unknown>();
 	const drafts = createDrafts({ read: async () => (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
 	let refusal: ((text: string) => void) | null = null;
@@ -69,7 +71,7 @@ async function mount(opts: { sendError?: string; refuse?: boolean; cards?: unkno
 		<RuntimeContext.Provider value={rt as never}><SystemsContext.Provider value={slotSystems}><SystemsProvider systems={systems} hidden={[]}>
 			<PaneProvider systems={systems}>
 				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
-					<ChatBarComposer registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
+					{opts.upload && <Probe />}<ChatBarComposer {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})} registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
 				</AttachedThreadState>
 			</PaneProvider>
 		</SystemsProvider></SystemsContext.Provider></RuntimeContext.Provider>,
@@ -160,5 +162,12 @@ describe("ChatBarComposer", () => {
 		await mount({ dictation: idle({ toggle: () => { toggled++; } }) });
 		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "d", ctrlKey: true })));
 		assert.equal(toggled, 1);
+	});
+	it("publishes how many images it holds as the thread's pending attachments, and clears it when they go", async () => {
+		await mount({ upload: true });
+		assert.equal(host.querySelector("[data-testid=probe]")!.textContent, "none");
+		const png = { type: "image/png", name: "a.png", size: 10 };
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { files: [png] } })));
+		assert.equal(host.querySelector("[data-testid=probe]")!.textContent, "howler/a:1");
 	});
 });

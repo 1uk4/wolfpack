@@ -27,6 +27,12 @@ describe("graph chrome row", () => {
 		assert.ok(out.includes('aria-label="Search nodes"') && out.includes('aria-label="Graph settings"'));
 	});
 
+	it("has a Private view button that reports whether private view is on", () => {
+		assert.match(html({}), /aria-label="Private view"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*aria-label="Private view"/);
+		const on = html({ settings: { ...DEFAULT_RENDER_SETTINGS, privateView: true } });
+		assert.match(on, /aria-label="Private view"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*aria-label="Private view"/);
+	});
+
 	it("uses theme token classes, never literal colours", () => {
 		assert.ok(!/#[0-9a-f]{3,6}\b|rgb\(/i.test(html({})));
 	});

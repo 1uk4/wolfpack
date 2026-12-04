@@ -56,7 +56,7 @@ afterEach(async () => {
 	document.body.innerHTML = "";
 });
 
-async function mountGraph(hidden: string[]) {
+async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> = async () => kb) {
 	const opens: Array<{ activity: boolean }> = [];
 	const hub = createEventHub({
 		open: (a) => {
@@ -68,7 +68,7 @@ async function mountGraph(hidden: string[]) {
 	const rt = {
 		hub,
 		client: {
-			api: { kb: { graph: async () => kb }, graph: { get: async () => ({ nodes: [], edges: [] }) }, activity: { presence: async () => ({ v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [] }) } },
+			api: { kb: { graph: graphRead }, graph: { get: async () => ({ nodes: [], edges: [] }) }, activity: { presence: async () => ({ v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [] }) } },
 			prefs: { read: async (k: string) => ({ value: prefs.get(k) ?? null }), write: async (k: string, v: unknown) => { prefs.set(k, v); } },
 		},
 	};
@@ -103,6 +103,31 @@ describe("graph page focus link", () => {
 			proto.setOverlayHighlight = real.setOverlayHighlight;
 			(window as unknown as { location: { hash: string } }).location.hash = "";
 		}
+	});
+});
+
+describe("graph page notices", () => {
+	it("a focus link to a node that is not in the map says so and the address goes back to /graph", async () => {
+		const loc = window as unknown as { location: { hash: string } };
+		loc.location.hash = "#/graph?focus=ent:gone";
+		try {
+			const { hub } = await mountGraph([]);
+			assert.match(document.body.textContent ?? "", /That item isn't in the graph\./);
+			assert.equal(loc.location.hash, "#/graph");
+			hub.close();
+		} finally {
+			loc.location.hash = "";
+		}
+	});
+
+	it("a hub with no knowledge base online shows an empty state, not an error", async () => {
+		const { V1ClientError } = await import("@wolfpack/client/browser");
+		const { hub } = await mountGraph([], async () => { throw new V1ClientError("unavailable", "No wolf can read the knowledge base."); });
+		const text = document.body.textContent ?? "";
+		assert.match(text, /Knowledge graph unavailable/);
+		assert.match(text, /No wolf can read the knowledge base\./);
+		assert.doesNotMatch(text, /Couldn't load the knowledge graph/);
+		hub.close();
 	});
 });
 

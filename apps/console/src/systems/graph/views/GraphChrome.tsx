@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Home, Settings } from "lucide-react";
+import { Eye, EyeOff, Home, Settings } from "lucide-react";
 import type { KbGraphNode } from "../model/kb-types";
 import { GraphSearch, type SearchRow } from "./GraphSearch";
 import type { GraphRenderSettings } from "../model/render-settings";
@@ -51,6 +51,9 @@ export function GraphChrome({ settings, changeSettings, isEmpty, query, onQuery,
 						<Home className="size-4" />
 					</button>
 				)}
+				<button type="button" aria-label="Private view" aria-pressed={settings.privateView} title="Private view" onClick={() => changeSettings((c) => ({ ...c, privateView: !c.privateView }))} className={BTN}>
+					{settings.privateView ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+				</button>
 				{toolbar}
 				<button type="button" aria-label="Graph settings" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={BTN}>
 					<Settings className="size-4" />

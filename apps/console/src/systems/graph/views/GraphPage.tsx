@@ -11,12 +11,18 @@ import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
 import { attachLiveOverlay, type LiveAttachment } from "./live-attach";
 import { GraphFrame } from "./GraphFrame";
-import { ErrorState, LoadingState } from "../../../shared/ui/states";
+import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { GraphView } from "./GraphView";
 import { focusNode, focusParam } from "./focus-node";
 import { useRenderSettings } from "./use-render-settings";
 
 const FOCUS_RING_MS = 4000;
+const MISSING_NOTICE_MS = 4000;
+
+/** No wolf can read the knowledge base right now: the page says so in an empty state, not as a failure. */
+function isKbUnavailable(e: { code: string; status?: number }): boolean {
+	return e.code === "unavailable" || e.code === "machine_offline" || e.status === 503;
+}
 
 const NO_STORED: PositionsPref = { positions: {}, camera: null };
 
@@ -79,6 +85,24 @@ export function GraphPage() {
 		return () => { clearTimeout(t); clearTimeout(ring); };
 	}, [renderer, hasData, focus]);
 
+	// A link to a node the map does not hold: say so for a few seconds, and drop the parameter from the address.
+	const [missing, setMissing] = useState(false);
+	const nodeIds = data?.kb.nodes;
+	const missed = useRef<string | null>(null);
+	useEffect(() => {
+		if (focus === null || !nodeIds || map.isFetching) { if (focus === null) missed.current = null; return; }
+		if (missed.current === focus || nodeIds.some((n) => n.id === focus)) return;
+		missed.current = focus;
+		setMissing(true);
+		if (typeof window.history?.replaceState === "function") window.history.replaceState(null, "", "#/graph");
+		else window.location.hash = "#/graph";
+	}, [focus, nodeIds, map.isFetching]);
+	useEffect(() => {
+		if (!missing) return;
+		const t = setTimeout(() => setMissing(false), MISSING_NOTICE_MS);
+		return () => clearTimeout(t);
+	}, [missing]);
+
 	// What other systems contribute to the map (decision 0101): the host API is all they see of the graph.
 	const overlayViews = useSlotViews(rt.client.prefs, "graph.overlay");
 	const toolbarViews = useSlotViews(rt.client.prefs, "graph.toolbar");
@@ -109,7 +133,9 @@ export function GraphPage() {
 				</div>
 			) : null}
 			{!data && !err ? <LoadingState label="Loading the knowledge graph…" /> : null}
-			{!data && err ? <ErrorState message="Couldn't load the knowledge graph" onRetry={() => { void map.refresh(); }} /> : null}
+			{!data && err && isKbUnavailable(err) ? <EmptyState title="Knowledge graph unavailable" hint={err.message} /> : null}
+			{!data && err && !isKbUnavailable(err) ? <ErrorState message="Couldn't load the knowledge graph" onRetry={() => { void map.refresh(); }} /> : null}
+			{missing ? <div role="status" className="absolute left-1/2 top-16 z-20 -translate-x-1/2 rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground shadow-lg">That item isn't in the graph.</div> : null}
 			{data && map.error ? (
 				<div className="absolute bottom-3 left-3 z-20 flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs text-muted-foreground shadow-lg">
 					<span>Couldn't refresh the graph: {map.error.message}</span>

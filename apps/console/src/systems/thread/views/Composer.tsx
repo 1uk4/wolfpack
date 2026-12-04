@@ -109,6 +109,16 @@ export function Composer({ session, upload, filesRef, status, draftKey, drafts, 
 	// The finished transcript joins what is in the field (also after an unmount, into the draft).
 	const dictation = useDictation(dictationEnv, (words) => put(appendTranscript(valueRef.current, words)));
 	const dictating = dictation.phase !== "idle";
+	// TH-01.34: starting a run and ending one both leave the cursor at the end of the field.
+	const dictatingSeen = useRef(false);
+	useEffect(() => {
+		if (dictating === dictatingSeen.current) return;
+		dictatingSeen.current = dictating;
+		const el = fieldRef.current;
+		if (!el) return;
+		el.focus();
+		el.setSelectionRange?.(valueRef.current.length, valueRef.current.length);
+	}, [dictating]);
 
 	const act = async (action: "send" | "stop" | "none"): Promise<void> => {
 		// Send while dictating only finishes the run: the transcript lands in the field and the next press sends.

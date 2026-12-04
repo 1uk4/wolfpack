@@ -36,7 +36,7 @@ import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-head
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
 import { getDockedBarSink } from "../../../shared/chat-bar/bar-drop";
-import { dropTarget } from "../model/composer-rules";
+import { dropTarget, replaceHint } from "../model/composer-rules";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadStatus } from "./ThreadStatus";
 import { ThreadSkeleton } from "./ThreadSkeleton";
@@ -224,6 +224,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 		await refreshContext();
 	}, "Could not start the compaction.");
 
+	const hint = replaceHint(snapshot.cards.map((c) => ({ card: c.card })));
 	// TH-01.35: the bar cannot send the page composer's pending images; it shows "attachments waiting" from this count.
 	const setPageAttachments = useAttachedThread()?.setPageAttachments;
 	const publishAttachments = useCallback((n: number) => setPageAttachments?.(id, n), [setPageAttachments, id]);
@@ -339,6 +340,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 					{loaded && closed && (
 						<ClosedNotice reason={closeInfo?.closedReason} running={snapshot.status === "streaming" || snapshot.status === "submitted"} disabled={write.busy} onReopen={() => void setClosed(false)} onStop={() => void session.abort()} />
 					)}
+					{loaded && !closed && hint && <p data-testid="replace-hint" className="px-3 pb-1 text-xs text-muted-foreground">{hint}</p>}
 					{loaded && !closed && drafts && settings && (
 						<Composer session={session} {...(upload ? { upload } : {})} filesRef={filesRef} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} onAttachmentCount={publishAttachments} controls={<ComposerControls settings={settings} {...(composer?.models ? { models: composer.models } : {})} />} {...(composer?.dictationEnv ? { dictationEnv: composer.dictationEnv } : {})} />
 					)}

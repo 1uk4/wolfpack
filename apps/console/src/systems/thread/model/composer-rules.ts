@@ -43,3 +43,9 @@ export function sendBlocked(s: { graduating: boolean }): boolean {
 export function mergeRestore(failed: string, typedSince: string): string {
 	return typedSince === "" ? failed : `${failed}\n${typedSince}`;
 }
+
+/** TH-01.37: the line above the composer while cards wait (null: none). Typing a message replaces open questions or cancels a tool confirmation. */
+export function replaceHint(cards: readonly { card: { tool: string; paged?: boolean } }[]): string | null {
+	if (cards.length === 0) return null;
+	return cards.some((c) => c.card.paged === true || c.card.tool === "ask") ? "Sending a message replaces the open questions." : "Sending a message cancels this confirmation.";
+}

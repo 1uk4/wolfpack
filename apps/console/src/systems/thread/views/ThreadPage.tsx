@@ -6,7 +6,7 @@ import { useSharedThreadSession } from "../model/session";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
-import { createThreadSettings, type SettingsValues } from "../model/thread-settings";
+import { sharedThreadSettings, type SettingsValues } from "../model/thread-settings";
 import type { Attachment, ModelRow, ThreadColor } from "@wolfpack/protocol";
 import { toggleAllReasoning } from "../../../shared/ui/reasoning";
 import { ErrorState } from "../../../shared/ui/states";
@@ -143,7 +143,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const drafts = useMemo(() => (composer ? createDrafts(composer.draftPort) : null), [composer]);
 	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
 	const settings = useMemo(
-		() => (composer ? createThreadSettings(serverSettings ?? { tier: "main", autoShip: false }, (patch) => composer.updateSettings(id, patch)) : null),
+		() => (composer ? sharedThreadSettings(id, serverSettings ?? { tier: "main", autoShip: false }, (patch) => composer.updateSettings(id, patch)) : null),
 		// One controller per thread: later server values come in through `adopt`.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[composer, id],

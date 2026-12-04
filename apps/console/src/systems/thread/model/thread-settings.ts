@@ -64,3 +64,12 @@ export function createThreadSettings(initial: SettingsValues, update: (patch: Th
 		},
 	};
 }
+
+/** One controller per thread, shared by the page and the bar (TH-15.3). */
+export function sharedThreadSettings(id: string, initial: SettingsValues, update: (patch: ThreadSettingsPatch) => Promise<unknown>): ThreadSettings {
+	let held = shared.get(id);
+	if (!held) shared.set(id, (held = createThreadSettings(initial, update)));
+	else held.adopt(initial);
+	return held;
+}
+const shared = new Map<string, ThreadSettings>();

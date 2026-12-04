@@ -126,3 +126,5 @@ export function useFeatureRecords(boundId: string | undefined, refreshKey: unkno
 	}, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 	return { bound: bound.data, feature: bound.data?.kind === "feature" ? bound.data : feature.data, loading: bound.isLoading || feature.isLoading };
 }
+/** One settings controller per thread, shared by the page and the bar (TH-15.3). */
+export { sharedThreadSettings } from "./model/thread-settings";

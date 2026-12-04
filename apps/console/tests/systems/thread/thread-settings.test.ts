@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/model/thread-settings (createThreadSettings): optimistic model tier and Auto-ship writes with rollback of only the touched field. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createThreadSettings } from "../../../src/systems/thread/model/thread-settings.ts";
+import { createThreadSettings, sharedThreadSettings } from "../../../src/systems/thread/model/thread-settings.ts";
 
 type Patch = { tier?: "main" | "smart" | "fast"; autoShip?: boolean };
 function setup(update: (p: Patch) => Promise<unknown>) {
@@ -40,5 +40,15 @@ describe("thread settings", () => {
 		void c.change({ autoShip: true });
 		c.adopt({ tier: "fast", autoShip: false });
 		assert.deepEqual(c.get(), { tier: "fast", autoShip: true, error: null });
+	});
+
+	it("the page and the bar share one controller per thread: a change in one reaches the other", () => {
+		const a = sharedThreadSettings("t-share", { tier: "main", autoShip: false }, never);
+		const b = sharedThreadSettings("t-share", { tier: "main", autoShip: false }, never);
+		void a.change({ autoShip: true });
+		assert.equal(b.get().autoShip, true);
+		b.adopt({ tier: "main", autoShip: false });
+		assert.equal(a.get().autoShip, true);
+		assert.equal(sharedThreadSettings("t-other", { tier: "main", autoShip: false }, never).get().autoShip, false);
 	});
 });

@@ -30,9 +30,10 @@ import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "@/components/shell/wolf-head-path
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "./live-effects";
 import { floatOffset, nameHash } from "./live-float";
 import { LIVE_TUNING } from "./live-tuning";
-import { badgeLook, badgeRadiusPx, badgeRing, isLightHex, parkingSpot, stateRingRadiusPx, subOrbitRadiusPx, subRadiusPx } from "./live-badge";
-import { LABEL_LEVELS, type LabelObstacle } from "@/src/core";
-import { newMotion, orbitTarget, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "./live-den";
+import { badgeLook, badgeRadiusPx, badgeRing, directTrip, isLightHex, parkingSpot, stateRingRadiusPx, subOrbitRadiusPx, subRadiusPx } from "./live-badge";
+import { LABEL_LEVELS, progressShare, type LabelObstacle } from "@/src/core";
+import { balancePoint, keepApart, keepClear, pullWeight, releaseDrag, wolfSaveId, type Pull } from "./live-wolf-float";
+import { newMotion, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "./live-den";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "./live-rings";
 import { newRepeller, repelStep, setRep, type Repeller } from "./live-repel";
 import { redact } from "@/src/core";
@@ -53,6 +54,8 @@ export interface OverlayHost {
 	/** Base-layer radius (world) and label of a node: a hub on it is drawn a little larger and its card names the work item. */
 	nodeRadius?(id: string): number | null;
 	nodeLabel?(id: string): string | undefined;
+	/** Done and total child work items of a work node (archived excluded); null or total 0: no progress ring. */
+	featureProgress?(id: string): { done: number; total: number } | null;
 	/** Tell the base layer which node dots the overlay replaces (hubs on their work nodes). Only called when the set changes. */
 	setReplacedNodes?(ids: ReadonlySet<string>): void;
 	/** The graph's effective label zoom (label-lod effectiveZoom); the badge pills show from the leaf level on. */
@@ -89,7 +92,8 @@ const WOLF_COMPACT_PX = 3;
 const EVENT_MAX_AGE_MS = 20_000;
 /** Dot radius, orbits and offsets are in reference px (drawn for a 26 px wolf); they keep that proportion at every zoom. */
 const THREAD_DOT_R = 3.2;
-const SAT_ORBIT = 25;
+/** Feature progress ring colour: one fixed green that reads on both themes (like AMBER). */
+const PROGRESS_GREEN = "#4ade80";
 /** A feature group with no node of its own sits this far (ref px) from its domain node. */
 const HUB_FALLBACK_OFFSET = 34;
 /** Idle float amplitude of a wolf in reference px (through scaleFor(k).m). */
@@ -114,6 +118,11 @@ const FLOAT_COMPACT_AMP = 0.3;
 const FAST_MS = 16;
 const FAST_MOBILE_MS = 30;
 const SLOW_MS = 100;
+/** `p` limited to length `max`. */
+function keepWithin(p: Pt, max: number): Pt {
+	const d = Math.hypot(p.x, p.y);
+	return d > max && d > 0 ? { x: (p.x / d) * max, y: (p.y / d) * max } : p;
+}
 /** A wolf body: its state machine (live-den.ts) gives the position; `rep` (live-repel.ts) holds the repulsion offset on top. */
 interface Body {
 	x: number;
@@ -129,6 +138,9 @@ interface Body {
 }
 /** A feature group's elastic offset from its home (the hub position), its goal and when the goal lapses (wall ms). */
 interface Group extends Elastic { gx: number; gy: number; until: number; rep: Repeller; gid: number }
+/** Floating positions are saved when they moved more than this (world) and at most this often (ms). */
+const SAVE_MIN_MOVE = 2;
+const SAVE_EVERY_MS = 15000;
 /** A trail's actor: followed live, with its last position as the fallback. */
 interface TrailRef { actor: "wolf" | "chat" | "sub" | "pt"; key: string; last: Pt }
 /** A sub-agent: world position (ring slot + elastic offset), its angle on the parent's ring, and the elastic stretch goal. */
@@ -197,8 +209,12 @@ export interface OverlayItem {
 	working?: boolean;
 	color: string;
 	label: string;
+	/** Thread: an invisible anchor at its wolf's centre (not drawn, not pickable); the wolf's interaction lines start from the wolf icon itself. */
+	anchor?: boolean;
 	/** Feature: running subagents it has launched. */
 	subCount?: number;
+	/** Feature: share (0-1) of its work item's children completed; absent = no ring. */
+	progress?: number;
 	/** Feature: the graph node this hub IS (its work node) and that node's label; absent for a fallback hub near the domain. */
 	nodeId?: string;
 	nodeLabel?: string;
@@ -245,6 +261,15 @@ export class LiveOverlay {
 	private featureItems = new Map<string, OverlayItem>();
 	private featureByWork = new Map<string, OverlayItem>();
 	private anchorTmp: Pt = { x: 0, y: 0 };
+	/** Saved floating positions by stable id (`home:<wolf>`, `feature:<workId>`), the last values written, and the pulls scratch list. */
+	private saved = new Map<string, Pt>();
+	private lastSaved = new Map<string, Pt>();
+	private pullsScratch: Pull[] = [];
+	private goalsScratch: Pt[] = [];
+	private lastSaveAt = 0;
+	private drag: { key: string } | null = null;
+	/** Called with the positions to remember (ids as above); the host writes them to the saved-positions store. */
+	onPersist: ((positions: Record<string, Pt>) => void) | null = null;
 	private need: FrameNeed = "none";
 	private wolfMeta = new Map<string, WolfMeta>();
 	private hashes = new Map<string, number>();
@@ -354,6 +379,7 @@ export class LiveOverlay {
 		let n = 0;
 		let sig = 0;
 		for (const it of this.cachedItems) {
+			if (it.anchor) continue;
 			if (it.kind !== "wolf" && it.kind !== "feature") continue;
 			const o = (out[n] ??= { sx: 0, sy: 0, r: 0 });
 			o.sx = it.x * tr.k + tr.x;
@@ -569,9 +595,11 @@ export class LiveOverlay {
 				this.wolfMeta.set(w.name, meta);
 			}
 			let b = this.bodies.get(w.name);
-			const rest = restSlot(this.ringIdx.get(w.name) ?? 0, this.ringCount, now / 1000, w.online, den, m, T, reduced);
+			// The Den's slot for this wolf: evenly round the den, still (the wolf floats off it by its other pulls; no timed orbit).
+			const rest = restSlot(this.ringIdx.get(w.name) ?? 0, this.ringCount, 0, w.online, den, m, T, true);
 			if (!b) {
-				b = { x: rest.x, y: rest.y, name: w.name, mot: newMotion(rest.x, rest.y), rep: newRepeller(), gid: this.nextGid++, placed: false };
+				const at = this.saved.get(wolfSaveId(w.name)) ?? rest;
+				b = { x: at.x, y: at.y, name: w.name, mot: newMotion(at.x, at.y), rep: newRepeller(), gid: this.nextGid++, placed: false };
 				this.bodies.set(w.name, b);
 			}
 			bodies.push(b);
@@ -581,10 +609,18 @@ export class LiveOverlay {
 		this.stepGroups(host, m, dt, reduced, wall);
 		this.ensureSubs(wall, m);
 		this.consumeTrails(host, m, den, wall);
+		// Each wolf's balance point: the weighted middle of its pulls, kept clear of the den and (evenly) of the other wolves.
+		const goals = this.goalsScratch;
+		goals.length = 0;
 		for (const b of bodies) {
-			const w = s.wolves[b.name]!;
-			wolfStep(b.mot, wall, dt, { den, rest: this.forceTarget(host, wall, b.name, this.restTmp.get(b.name)!, den, m, reduced), needsYou: w.needsYou, working: this.workingSet.has(b.name), reduced, tuning: T });
+			const g = keepClear(this.forceTarget(host, wall, b.name, this.restTmp.get(b.name)!, den, m), den, T.keepDenPx * m);
+			goals.push(g);
 		}
+		keepApart(goals, T.keepApartPx * m);
+		bodies.forEach((b, i) => {
+			const w = s.wolves[b.name]!;
+			wolfStep(b.mot, wall, dt, { den, rest: goals[i]!, needsYou: w.needsYou, working: this.workingSet.has(b.name), reduced, tuning: T });
+		});
 		// Attached things are derived from their parent's position every frame (never integrated apart from it), so nothing is left behind.
 		for (const b of bodies) {
 			b.x = b.mot.x + b.rep.rx;
@@ -593,6 +629,7 @@ export class LiveOverlay {
 		}
 		if (this.bodies.size > bodies.length) for (const name of [...this.bodies.keys()]) if (!s.wolves[name]) (this.bodies.delete(name), this.wolfMeta.delete(name));
 		this.stepSubs(now, dt, host, m, reduced, wall);
+		this.persist(false, wall);
 		this.repelPass(dt, k, reduced);
 		// Trails keep a reference to their actor (wolf, feature group or sub-agent), so the line follows it; `last` is the fallback once it is gone.
 		for (const t of s.trails) {
@@ -673,7 +710,7 @@ export class LiveOverlay {
 				sub.gy = pull.self!.y;
 				sub.until = wall + pull.self!.holdSec * 1000;
 			}
-			wolfEvent(wb.mot, wall, this.waypoints(host, t.wolf, t.target, tp, id, wb));
+			wolfEvent(wb.mot, wall, this.waypoints(host, tp, id, wb));
 			wb.target = { x: tp.x, y: tp.y };
 			wb.targetRPx = id ? (host.nodeRadius?.(id) ?? 0) : 0;
 		}
@@ -683,20 +720,10 @@ export class LiveOverlay {
 		}
 	}
 
-	/** Along the connections: the wolf's home domain (only when it is leaving the den), the target's domain, then beside the target. */
-	private waypoints(host: OverlayHost, wolf: string, target: LiveTarget, tp: Pt, nodeId: string | null, wb: Body): Pt[] {
-		const phase = wb.mot.phase;
-		const via: Pt[] = [];
-		const home = this.wolfMeta.get(wolf)?.dom;
-		const hp = home && (phase === "resting" || phase === "returning") ? host.nodePos(`dom:${home}`) : null;
-		if (hp) via.push({ x: hp.x, y: hp.y });
-		const dp = target.domain && target.domain !== home ? host.nodePos(`dom:${target.domain}`) : null;
-		if (dp) via.push({ x: dp.x, y: dp.y });
-		// It settles beside the node, on the side it came from (the last stop, else where it is), never on top of it.
-		const from = via.length > 0 ? via[via.length - 1]! : wb.mot;
+	/** The trip to the target: one straight leg to the spot beside it (a missing work node already resolved to its domain node as the target; that is the destination, not a stop). */
+	private waypoints(host: OverlayHost, tp: Pt, nodeId: string | null, wb: Body): Pt[] {
 		const nodeR = nodeId ? (host.nodeRadius?.(nodeId) ?? 0) : 0;
-		via.push(parkingSpot(tp, from, nodeR, badgeRadiusPx(this.mobileNow, LIVE_TUNING, "home") * OVERLAY_UNIT, LIVE_TUNING.parkGapPx * OVERLAY_UNIT, 1));
-		return via;
+		return directTrip(tp, wb.mot, nodeR, badgeRadiusPx(this.mobileNow, LIVE_TUNING, "home") * OVERLAY_UNIT, LIVE_TUNING.parkGapPx * OVERLAY_UNIT, 1);
 	}
 
 	/** Soft-body repulsion (live-repel.ts) between every live badge; the offsets it moves are added to the positions on the NEXT frame's derivation. */
@@ -773,6 +800,12 @@ export class LiveOverlay {
 			else elasticStep(g, g.gx, g.gy, T.groupSpring / T.paceSec, 2, dt);
 			const home = this.hubPos(t, host, m, { x: 0, y: 0 });
 			this.groupHome.set(key, home);
+			// A feature wolf on its work node IS that node: exactly centred on it, no chat pull, no handoff lean, no repulsion offset; it moves only with the node.
+			if (this.hubNodeId(t, host)) {
+				[g.x, g.y, g.vx, g.vy, g.gx, g.gy, g.rep.rx, g.rep.ry, g.rep.rvx, g.rep.rvy] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+				this.groupCentre.set(key, home);
+				continue;
+			}
 			this.groupCentre.set(key, { x: home.x + g.x + g.rep.rx, y: home.y + g.y + g.rep.ry });
 		}
 		if (this.groups.size > this.groupCentre.size) for (const key of [...this.groups.keys()]) if (!this.groupCentre.has(key)) this.groups.delete(key);
@@ -848,29 +881,119 @@ export class LiveOverlay {
 	 * running ones, the angle easing to its slot when a sibling comes or goes. A pull stretches the icon out on its elastic tether and it
 	 * snaps back to its slot when the hold ends. The position is parent + slot + offset each frame: it cannot be left behind.
 	 */
-	/** The wolf's resting target under the force model: its rest slot, pulled toward its active threads and (outward) by its running sub-agents; the Home spring bounds it. Focus nodes (entries / work items its home thread read or wrote within trailSec) pull it too. */
-	private forceTarget(host: OverlayHost, wall: number, name: string, rest: Pt, den: Pt, m: number, reduced: boolean): Pt {
-		const threads: Pt[] = [];
-		for (const f of this.featureItems.values()) if (f.wolf === name) threads.push({ x: f.x, y: f.y });
-		const subs: Pt[] = [];
-		const dx = rest.x - den.x;
-		const dy = rest.y - den.y;
-		const len = Math.hypot(dx, dy) || 1;
-		const out = 60 * m;
-		for (const b of this.subBodies.values()) if (b.a.wolf === name && b.a.finishedAt === undefined) subs.push({ x: rest.x + (dx / len) * out, y: rest.y + (dy / len) * out });
-		const focus: Pt[] = [];
+	/**
+	 * The wolf's balance point under the float model (live-wolf-float.ts): the weighted middle of the Den (its even slot round the den), its
+	 * feature wolves, its running sub-agents and the graph nodes its home thread touched within trailSec (their weight fades with the trail).
+	 */
+	private forceTarget(host: OverlayHost, wall: number, name: string, rest: Pt, _den: Pt, _m: number): Pt {
+		const T = LIVE_TUNING;
+		const pulls = this.pullsScratch;
+		pulls.length = 0;
+		pulls.push({ x: rest.x, y: rest.y, w: this.settings.homeSpring * T.pullDen });
+		for (const f of this.featureItems.values()) if (f.wolf === name) pulls.push({ x: f.x, y: f.y, w: T.pullFeature });
+		for (const b of this.subBodies.values()) if (b.a.wolf === name && b.a.finishedAt === undefined) pulls.push({ x: b.x, y: b.y, w: this.settings.subPull * T.pullSub });
 		const touched = this.focus.get(name);
 		if (touched) {
-			const live = activeFocus(touched, wall, this.settings.trailSec * 1000);
+			const ttl = this.settings.trailSec * 1000;
+			const live = activeFocus(touched, wall, ttl);
 			if (live.length < touched.length) this.focus.set(name, touched.filter((f) => live.includes(f.id)));
-			for (const id of live) {
-				const p = host.hasNode(id) ? host.nodePos(id) : null;
-				if (p) focus.push({ x: p.x, y: p.y });
+			for (const f of touched) {
+				if (!live.includes(f.id)) continue;
+				const p = host.hasNode(f.id) ? host.nodePos(f.id) : null;
+				if (p) pulls.push({ x: p.x, y: p.y, w: pullWeight(T.pullTarget, (wall - f.at) / 1000, this.settings.trailSec) });
 			}
 		}
-		if (threads.length === 0 && subs.length === 0 && focus.length === 0) return rest;
-		const T = LIVE_TUNING;
-		return orbitTarget(rest, threads, focus, subs, { homeSpring: this.settings.homeSpring, threadPull: T.threadPull, focusPull: T.focusPull, subPull: this.settings.subPull * T.subPull }, reduced);
+		return balancePoint(pulls, rest);
+	}
+
+	// ── dragging and saved positions ──
+
+	/** Saved floating positions from the store (ids `home:<wolf>`, `feature:<workId>`); read when a wolf or feature first appears. */
+	setSavedPositions(p: ReadonlyMap<string, Pt>): void {
+		this.saved.clear();
+		this.lastSaved.clear();
+		for (const [id, pt] of p) {
+			if (id.startsWith("home:")) {
+				this.saved.set(id, { x: pt.x, y: pt.y });
+				this.lastSaved.set(id, { x: pt.x, y: pt.y });
+			}
+		}
+	}
+
+	/** Whether an overlay thing can be grabbed: a home wolf only (a feature wolf is its work node: drag the node and both move). */
+	canGrab(item: OverlayItem): boolean {
+		return item.kind === "wolf";
+	}
+
+	/** Grab a wolf: it holds still under the pointer (a trip in progress is dropped; forces resume on release). */
+	grab(item: OverlayItem): boolean {
+		if (!this.canGrab(item)) return false;
+		const b = this.bodies.get(item.key);
+		if (!b) return false;
+		b.mot.pinned = true;
+		b.mot.vx = 0;
+		b.mot.vy = 0;
+		if (b.mot.phase !== "resting") {
+			b.mot.phase = "resting";
+			b.mot.path = [];
+			b.mot.len = 0;
+		}
+		b.target = undefined;
+		this.drag = { key: item.key };
+		this.requestFrame();
+		return true;
+	}
+
+	/** Move the grabbed wolf to this world point. */
+	dragTo(x: number, y: number): void {
+		const d = this.drag;
+		if (!d) return;
+		const b = this.bodies.get(d.key);
+		if (!b) return;
+		b.mot.x = x - b.rep.rx;
+		b.mot.y = y - b.rep.ry;
+		b.x = x;
+		b.y = y;
+		this.requestFrame();
+	}
+
+	/** Let go: forces resume from the drop point, and the position is saved. */
+	drop(): void {
+		const d = this.drag;
+		if (!d) return;
+		this.drag = null;
+		const b = this.bodies.get(d.key);
+		if (b) releaseDrag(b.mot);
+		this.persist(true);
+		this.requestFrame();
+	}
+
+	get dragging(): boolean {
+		return this.drag !== null;
+	}
+
+	/** The wolves' and feature wolves' positions by saved id (world). */
+	private floatPositions(out: Map<string, Pt>): Map<string, Pt> {
+		for (const b of this.bodies.values()) out.set(wolfSaveId(b.name), { x: b.mot.x, y: b.mot.y });
+		return out;
+	}
+
+	/** Write the positions that moved since the last write: on a drop at once, otherwise every SAVE_EVERY_MS once nothing is held. */
+	private persist(force: boolean, wall = Date.now()): void {
+		if (!this.onPersist) return;
+		if (!force && (this.drag || wall - this.lastSaveAt < SAVE_EVERY_MS)) return;
+		this.lastSaveAt = wall;
+		const now = this.floatPositions(new Map());
+		const batch: Record<string, Pt> = {};
+		let n = 0;
+		for (const [id, p] of now) {
+			const was = this.lastSaved.get(id);
+			if (was && Math.hypot(p.x - was.x, p.y - was.y) <= SAVE_MIN_MOVE) continue;
+			batch[id] = p;
+			this.lastSaved.set(id, { x: p.x, y: p.y });
+			n++;
+		}
+		if (n > 0) this.onPersist(batch);
 	}
 
 	private stepSubs(now: number, dt: number, host: OverlayHost, m: number, reduced: boolean, wall: number): void {
@@ -983,17 +1106,16 @@ export class LiveOverlay {
 			out.push(wolfItem);
 			this.wolfItems.set(w.name, wolfItem);
 			const all = threadsByWolf.get(w.name) ?? [];
-			// Non-feature threads orbit the wolf as small dots (hidden when zoomed far out).
+			// Non-feature threads anchor at the wolf icon itself (no separate dot; hidden when zoomed far out).
 			const dots = sc.compact ? [] : all.filter((x) => !x.t.feature).sort((a, c) => (a.t.id < c.t.id ? -1 : 1));
-			dots.forEach(({ t, alpha }, i) => {
-				const ang = -Math.PI / 2 + (i - (dots.length - 1) / 2) * 0.75 + 0.35;
+			dots.forEach(({ t, alpha }) => {
 				// A thread bound to a task whose node is on the map sits on that node; otherwise it orbits its wolf.
 				const onTask = t.bound ? (hubWorkNodeId({ bound: t.bound }, (n) => host.hasNode(n), this.wolfMeta.get(t.wolf)?.dom) ?? null) : null;
 				const taskPos = onTask ? host.nodePos(onTask) : null;
-				const tx = taskPos ? taskPos.x : wx + Math.cos(ang) * SAT_ORBIT * m;
-				const ty = taskPos ? taskPos.y : wy + Math.sin(ang) * SAT_ORBIT * m;
+				const tx = taskPos ? taskPos.x : wx;
+				const ty = taskPos ? taskPos.y : wy;
 				const tkey = threadKey(t.wolf, t.id);
-				const threadItem: OverlayItem = { kind: "thread", key: tkey, wolf: t.wolf, threadId: t.id, x: tx, y: ty, r: THREAD_DOT_R * m, alpha: (t.active ? 1 : 0.45) * alpha, needsYou: t.needsYou, online: w.online, working: t.active, color, label: t.title ?? threadSlugOf(t.wolf, t.id) };
+				const threadItem: OverlayItem = { kind: "thread", key: tkey, wolf: t.wolf, threadId: t.id, x: tx, y: ty, r: THREAD_DOT_R * m, alpha: (t.active ? 1 : 0.45) * alpha, needsYou: t.needsYou, online: w.online, working: t.active, color, label: t.title ?? threadSlugOf(t.wolf, t.id), anchor: !taskPos };
 				out.push(threadItem);
 				this.threadItems.set(tkey, threadItem);
 			});
@@ -1006,7 +1128,7 @@ export class LiveOverlay {
 				let running = 0;
 				for (const a of subsByThread.get(tkey) ?? []) if (a.finishedAt === undefined) running++;
 				const working = t.active || running > 0;
-				const hub: OverlayItem = { kind: "feature", key: tkey, wolf: t.wolf, threadId: t.id, x: pos.x, y: pos.y, r: featR * OVERLAY_UNIT, alpha: working ? 1 : 0.7, needsYou: t.needsYou, online: w.online, working, color, label: t.title ?? threadSlugOf(t.wolf, t.id), subCount: running, nodeId, nodeLabel: nodeId ? host.nodeLabel?.(nodeId) : undefined };
+				const hub: OverlayItem = { kind: "feature", key: tkey, wolf: t.wolf, threadId: t.id, x: pos.x, y: pos.y, r: featR * OVERLAY_UNIT, alpha: working ? 1 : 0.7, needsYou: t.needsYou, online: w.online, working, color, label: t.title ?? threadSlugOf(t.wolf, t.id), subCount: running, nodeId, nodeLabel: nodeId ? host.nodeLabel?.(nodeId) : undefined, progress: progressShare(nodeId ? host.featureProgress?.(nodeId) : null) };
 				out.push(hub);
 				this.threadItems.set(tkey, hub);
 				this.featureItems.set(tkey, hub);
@@ -1098,7 +1220,7 @@ export class LiveOverlay {
 				// A dot sitting on its feature's hub has the wolf's own link to that hub already: no second line over it.
 				const feat = t?.feature ? this.featureByWork.get(workShortId(t.feature)) : t?.bound?.kind === "work-item" ? this.featureByWork.get(workShortId(t.bound.id)) : undefined;
 				const onHub = !!feat && Math.abs(feat.x - it.x) < 0.5 && Math.abs(feat.y - it.y) < 0.5;
-				if (wolf && !onHub) this.line(ctx, wolf, it, rgba(it.color, 0.25 * it.alpha));
+				if (wolf && !onHub && !it.anchor) this.line(ctx, wolf, it, rgba(it.color, 0.25 * it.alpha));
 				if (t?.bound) {
 					const p = this.resolveTo(t.bound, true, host);
 					if (p) {
@@ -1156,7 +1278,7 @@ export class LiveOverlay {
 			ctx.globalAlpha = it.alpha;
 			if (it.kind === "wolf" || it.kind === "feature") {
 				this.drawBadge(ctx, it, k, now, reduced);
-			} else if (it.kind === "thread") {
+			} else if (it.kind === "thread" && !it.anchor) {
 				ctx.beginPath();
 				safeArc(ctx, it.x, it.y, it.r, 0, Math.PI * 2);
 				ctx.fillStyle = rgba(it.color, it.working ? 1 : 0.7);
@@ -1183,7 +1305,7 @@ export class LiveOverlay {
 				ctx.restore();
 			}
 			ctx.globalAlpha = 1;
-			if (it.needsYou && it.kind === "thread") {
+			if (it.needsYou && it.kind === "thread" && !it.anchor) {
 				EFFECTS.ring!({ ctx, x: it.x, y: it.y, r: it.r, k, t: 0, color: AMBER, intensity: I, reduced, time: now, alpha: it.alpha });
 			}
 		}
@@ -1283,6 +1405,28 @@ export class LiveOverlay {
 	}
 
 	/** The avatar badge of a wolf or feature thread: a disc in the wolf's colour, a white wolf glyph, a quiet shadow and hairline border, and the one state ring hugging it. */
+	/** The feature wolf's green progress ring: a faint track with the completed share swept clockwise from the top, just outside the state ring. */
+	private drawProgressRing(ctx: CanvasRenderingContext2D, it: OverlayItem): void {
+		const share = it.progress ?? 0;
+		const T = LIVE_TUNING;
+		// Its own radius, clear of the blue state ring (and past the sub-agent orbit's inner edge), a thick stroke and a visible track.
+		const rr = (stateRingRadiusPx(this.mobileNow, T, "feature") + T.ringStrokePx * 2.6) * OVERLAY_UNIT;
+		ctx.save();
+		ctx.lineWidth = T.ringStrokePx * 1.5 * OVERLAY_UNIT;
+		ctx.lineCap = "round";
+		ctx.beginPath();
+		safeArc(ctx, it.x, it.y, rr, 0, Math.PI * 2);
+		ctx.strokeStyle = "rgba(74,222,128,0.35)";
+		ctx.stroke();
+		if (share > 0) {
+			ctx.beginPath();
+			safeArc(ctx, it.x, it.y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(share, 0.9999));
+			ctx.strokeStyle = PROGRESS_GREEN;
+			ctx.stroke();
+		}
+		ctx.restore();
+	}
+
 	private drawBadge(ctx: CanvasRenderingContext2D, it: OverlayItem, k: number, now: number, reduced: boolean): void {
 		const T = LIVE_TUNING;
 		const st = badgeRing({ online: it.online, working: !!it.working, needsYou: it.needsYou }, T);
@@ -1313,6 +1457,7 @@ export class LiveOverlay {
 		ctx.fillStyle = st.dim ? "rgba(255,255,255,0.8)" : "#ffffff";
 		ctx.fill(wolfHeadPath(), "evenodd");
 		ctx.restore();
+		if (it.kind === "feature" && it.progress !== undefined) this.drawProgressRing(ctx, it);
 		if (st.kind === "none") return;
 		const rr = stateRingRadiusPx(this.mobileNow, T, it.kind === "feature" ? "feature" : "home") * OVERLAY_UNIT;
 		const color = st.amber ? AMBER : it.color;
@@ -1425,6 +1570,7 @@ export class LiveOverlay {
 		let bestD = Infinity;
 		const prio: Record<OverlayKind, number> = { subagent: 0, thread: 1, feature: 1, wolf: 3, kb: 4 };
 		for (const it of this.cachedItems) {
+			if (it.anchor) continue;
 			const px = it.x * tr.k + tr.x;
 			const py = it.y * tr.k + tr.y;
 			const d = Math.hypot(px - sx, py - sy) - it.r * tr.k;

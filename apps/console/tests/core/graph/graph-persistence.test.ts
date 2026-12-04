@@ -33,6 +33,15 @@ describe("sanitizePositions", () => {
 		assert.ok("dom:c" in out);
 	});
 
+	it("keeps Factory node positions (fac: ids) so a reload does not re-place them", () => {
+		assert.deepEqual(sanitizePositions({ "fac:wolfpack": { x: 3, y: -4 } }), { "fac:wolfpack": { x: 3, y: -4 } });
+	});
+
+	it("keeps wolf positions (home:<wolf>, feature:<workId>) so a dropped wolf starts there after a reload", () => {
+		const saved = { "home:alpha": { x: 1, y: 2 }, "feature:work-wolfpack-abc": { x: -3, y: 4 } };
+		assert.deepEqual(sanitizePositions(saved), saved);
+	});
+
 	it("drops garbage: non-finite, wrong types, ids outside the KB namespace, prototype keys", () => {
 		const out = sanitizePositions({
 			"ent:nan": { x: Number.NaN, y: 0 },

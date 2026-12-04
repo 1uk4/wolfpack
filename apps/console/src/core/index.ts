@@ -103,6 +103,7 @@ export * from "./graph/graph-activity.ts";
 // domain colours, node styles, cards; and the console's own persistence
 // rules (positions, camera). Pure, browser-safe.
 export * from "./graph/kb-graph-model.ts";
+export { progressShare } from "./graph/feature-progress.ts";
 export * from "./graph/graph-persistence.ts";
 export * from "./graph/graph-pane.ts";
 export * from "./kb/entry-view.ts";
@@ -173,6 +174,8 @@ export {
 } from "./ui/hub-auth.ts";
 export { EVENT_LABEL, parseSubagentMessage, resolveChild } from "./thread/subagent-message.ts";
 export type { SubagentOrigin } from "./thread/subagent-message.ts";
+export { parseThreadMessage } from "./thread/thread-message.ts";
+export type { ThreadMessageOrigin } from "./thread/thread-message.ts";
 export * from "./graph/live/thread-key.ts";
 export * from "./graph/live/focus.ts";
 export * from "./thread/wolf-color.ts";

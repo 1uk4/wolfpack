@@ -5,7 +5,7 @@
 // A `(?i)` prefix makes the regex case-insensitive; `#` starts a comment. Output is `file:line: match (label)`: never the regex.
 // The file list is publicExportFiles(root) unless --file is given (tests).
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { publicExportFiles } from "./public-export.mjs";
 
@@ -43,12 +43,17 @@ function main(argv) {
 	const rules = parseDenylist(readFileSync(denylist, "utf8"));
 	const files = explicit.length ? explicit : publicExportFiles(root);
 	const hits = [];
-	for (const f of files) {
+	const unreadable = [];
+	for (const given of files) {
+		const abs = resolve(root, given);
+		const rel = relative(root, abs);
+		const f = rel && !rel.startsWith("..") ? rel : given;
 		let buf;
 		try {
-			buf = readFileSync(join(root, f));
+			buf = readFileSync(abs);
 		} catch {
-			continue; // deleted in the working tree
+			if (explicit.length) unreadable.push(given); // an explicitly named file must be readable
+			continue; // else: deleted in the working tree
 		}
 		if (buf.subarray(0, 8000).includes(0)) continue; // binary
 		const active = rules.filter((r) => !isAllowed(f, r.allow));
@@ -59,6 +64,10 @@ function main(argv) {
 				if (m) hits.push(`${f}:${n + 1}: ${m[0]} (${r.label})`);
 			}
 		}
+	}
+	if (unreadable.length) {
+		console.error(`check-private-terms: cannot read ${unreadable.join(", ")}`);
+		return 1;
 	}
 	if (hits.length) {
 		console.error(hits.join("\n"));

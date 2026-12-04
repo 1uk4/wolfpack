@@ -7,11 +7,11 @@
 import type { LayoutNode } from "./layout.ts";
 
 /** World floor for the soft radius: the home badge plus a margin for labels and edges. */
-export const HOME_CLEAR_RADIUS = 70;
+export const HOME_CLEAR_RADIUS = 110;
 
 /** Home badge radius and the visible gap kept round it, in screen px (the badge is constant-size on screen). */
 export const HOME_ICON_PX = 17;
-export const HOME_GAP_PX = 40;
+export const HOME_GAP_PX = 65;
 
 /** Load settle: displacement at home's centre as a fraction of R (must stay < 0.5 so the map is monotone). */
 const SETTLE_PUSH = 0.35;

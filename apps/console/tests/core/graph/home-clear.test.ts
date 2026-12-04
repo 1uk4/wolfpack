@@ -46,7 +46,7 @@ describe("settleAroundHome", () => {
 	});
 
 	it("the soft radius grows when zoomed out so the icon keeps a visible gap", () => {
-		assert.equal(homeClearRadius(0.3), 190);
-		assert.equal(homeClearRadius(5), 70);
+		assert.equal(homeClearRadius(0.2), 410);
+		assert.equal(homeClearRadius(5), 110);
 	});
 });

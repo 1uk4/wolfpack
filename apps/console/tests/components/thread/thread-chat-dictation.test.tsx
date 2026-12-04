@@ -432,6 +432,11 @@ describe("ThreadChat dictation", () => {
 		await mount(new CardClient(null), { poppedOut: true });
 		assert.equal(pageComposers(), 0, "the page has no composer of its own");
 		assert.ok(q('[data-testid="thread-dock-slot"] [data-testid="chat-bar"]'), "the bar sits in the page's dock slot");
+		// work-wolfpack-KVwMq1B: the docked bar is bounded by the dock, not the viewport, so a tall ask sheet can't push its composer off screen.
+		const slotCls = q('[data-testid="thread-dock-slot"]')!.className;
+		assert.ok(["flex", "flex-col", "min-h-0", "shrink"].every((c) => slotCls.split(" ").includes(c)), `slot classes: ${slotCls}`);
+		const barCls = q('[data-testid="thread-dock-slot"] [data-testid="chat-bar"]')!.className.split(" ");
+		assert.ok(barCls.includes("max-h-full") && barCls.includes("min-h-0"), `docked bar classes: ${barCls.join(" ")}`);
 		await dictate("hello docked");
 		assert.equal(barTa()!.value, "hello docked");
 		assert.equal(posts.filter((p) => p.url.includes("/submit")).length, 0, "nothing sent");

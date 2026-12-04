@@ -319,6 +319,77 @@ export function promoteLine(s: PromoteState): string | null {
 	}
 }
 
+// ─── Consolidate job state ───────────────────────────────────────────────────
+
+export type ConsolidateState =
+	| { phase: "idle" }
+	| { phase: "starting" }
+	| { phase: "running"; jobId: string }
+	| { phase: "finished"; jobId: string; message: string }
+	| { phase: "failed"; jobId: string; message: string };
+
+export const CONSOLIDATE_IDLE: ConsolidateState = { phase: "idle" };
+
+export const consolidateBusy = (s: ConsolidateState): boolean => s.phase === "starting" || s.phase === "running";
+
+/** While a consolidation runs the panel re-reads the status this often, so a lost event or a restarted wolfd cannot leave it stuck. */
+export const CONSOLIDATE_POLL_MS = 5000;
+
+/** Poll the status only while the client believes a job is running (idle, finished and failed stop it). */
+export const consolidatePolling = (s: ConsolidateState): boolean => s.phase === "running";
+
+/** Fold a consolidate_* event into the state (other events: unchanged). */
+export function applyConsolidateEvent(s: ConsolidateState, e: MemoryEventFrame): ConsolidateState {
+	const o = e as Record<string, unknown>;
+	const jobId = str(o.jobId);
+	if (!jobId) return s;
+	if (e.type === "consolidate_started") return { phase: "running", jobId };
+	if (e.type !== "consolidate_finished") return s;
+	const error = str(o.error);
+	if (error) return { phase: "failed", jobId, message: error };
+	const r = o.result as ConsolidateResponse | undefined;
+	return { phase: "finished", jobId, message: r ? consolidateMessage(r) : "Consolidated" };
+}
+
+/** Fold the wolfd status in: a running job shows as running (mounted mid-run); a running job wolfd now reports as last shows its result. */
+export function reconcileConsolidate(s: ConsolidateState, status: Pick<MemoryStatus, "consolidating" | "lastConsolidate">): ConsolidateState {
+	if (status.consolidating) return s.phase === "running" && s.jobId === status.consolidating.jobId ? s : { phase: "running", jobId: status.consolidating.jobId };
+	const last = status.lastConsolidate;
+	if (s.phase === "running" && last && last.jobId === s.jobId) {
+		return last.result === "finished"
+			? { phase: "finished", jobId: last.jobId, message: last.counts ? consolidateMessage(last.counts) : "Consolidated" }
+			: { phase: "failed", jobId: last.jobId, message: last.message ?? "consolidation failed" };
+	}
+	// Running here but wolfd reports no job and no result for it: wolfd restarted mid-run, the job is gone.
+	if (s.phase === "running") return CONSOLIDATE_IDLE;
+	return s;
+}
+
+/** The POST /consolidate answer: a new wolfd returns a job (202), an old one the counts (200). */
+export function consolidateAnswerState(r: { jobId: string } | ConsolidateResponse): ConsolidateState {
+	return "jobId" in r ? { phase: "running", jobId: r.jobId } : { phase: "finished", jobId: "", message: consolidateMessage(r) };
+}
+
+/** Apply the POST answer only while still "starting": a consolidate_* event that raced ahead wins. */
+export function settleConsolidatePost(s: ConsolidateState, next: ConsolidateState): ConsolidateState {
+	return s.phase === "starting" ? next : s;
+}
+
+/** The line under the buttons for a consolidation (null: nothing to say). */
+export function consolidateLine(s: ConsolidateState): string | null {
+	switch (s.phase) {
+		case "starting":
+		case "running":
+			return "Consolidating…";
+		case "finished":
+			return s.message;
+		case "failed":
+			return `Consolidate failed: ${s.message}`;
+		default:
+			return null;
+	}
+}
+
 const MEMORY_NEEDS_KEY_NOTE = "Add a key in Pack → Keys to use memory";
 
 /**
@@ -379,7 +450,7 @@ export function recordView(own: WorkRecordResponse, parent: WorkRecordResponse |
 
 /** What an event makes stale: status (pool/topics/promote result) and/or the shown Record. */
 export function refreshPlan(e: MemoryEventFrame, shown: readonly (string | null | undefined)[]): { status: boolean; record: boolean } {
-	const status = e.type === "observation_captured" || e.type === "topic_consolidated" || e.type === "topic_archived" || e.type === "promote_finished" || e.type === "promote_failed";
+	const status = e.type === "observation_captured" || e.type === "topic_consolidated" || e.type === "topic_archived" || e.type === "promote_finished" || e.type === "promote_failed" || e.type === "consolidate_finished";
 	return { status, record: recordStale(e, shown) };
 }
 

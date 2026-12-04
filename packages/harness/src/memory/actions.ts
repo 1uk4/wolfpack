@@ -28,6 +28,8 @@ export interface MemoryActions {
   consolidating?(): boolean;
   /** Epoch ms of the extension's next interval tick; undefined/null when it runs no timer (trigger threshold or manual, or the host owns the timer). Read by the plan route. */
   nextTimerAt?(): number | null;
+  /** True while an automatic (timer or threshold) consolidation runs; a manual one would queue behind it. */
+  isConsolidating?(): boolean;
   /** The id of the promote job in flight, or null. */
   promotingJob?(): string | null;
   consolidate(): Promise<ConsolidationResult>;

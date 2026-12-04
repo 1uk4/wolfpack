@@ -15,7 +15,7 @@ import {
   SubmitCardBodySchema,
   CardNoteBodySchema,
   BindCardTextBodySchema,
-  ConsolidateResponseSchema,
+  ConsolidateAnswerSchema,
   CreateThreadBodyVariantsSchema,
   CreateThreadResponseSchema,
   ErrorEnvelopeSchema,
@@ -426,8 +426,10 @@ export const ROUTES = {
    */
   streamWolfActivity: { method: "GET", path: "/v1/wolves/:name/activity", response: { kind: "sse", event: WolfEventSchema }, status: [200], error: err },
   /**
-   * Fold the observation pool into session topics; answers with the counts. 409 `memory_unavailable` when the wolf's
-   * memory is inert or not loaded; 409 `memory_busy` (retryable) while a promote runs.
+   * Fold the observation pool into session topics as a background job: 202 `{jobId}` at once; the counts arrive as a
+   * `consolidate_finished` MemoryEvent (and `lastConsolidate` in the memory status). Older wolfds answered 200 with
+   * the counts. 409 `memory_unavailable` when memory is inert or not loaded; 409 `memory_busy` (retryable) while a
+   * promote or consolidation runs.
    */
   /** F7-8: push this wolf's pooled observations tagged for `workId` to the hub (`POST /v1/work/:id/observations`). workerd calls it for the `observations.flush` link command; a hub that cannot be reached is 409 `memory_unavailable`. */
   flushWorkObservations: {
@@ -459,8 +461,8 @@ export const ROUTES = {
   consolidateMemory: {
     method: "POST",
     path: "/v1/wolves/:name/memory/consolidate",
-    response: { kind: "json", schema: ConsolidateResponseSchema },
-    status: [200],
+    response: { kind: "json", schema: ConsolidateAnswerSchema },
+    status: [200, 202],
     error: err,
   },
   /**

@@ -1,0 +1,175 @@
+"use client";
+
+/**
+ * The bar's dictation, over the thread system's engine (`useDictation`). The bar owns ONE run that outlives its composer (the composer
+ * unmounts when the bar shrinks, and a run keeps going while the owner browses), so ChatBar holds `useBarDictation` and hands the result down.
+ * This file adds what the bar's look needs on top of the engine: `active`, an awaitable `finish`, the keyless line that sends the owner to
+ * Pack → Keys, the meter strip, the compact meter, and a tiny store that says whether the bar is on screen (a page composer then hides its own meter).
+ */
+import { Loader2Icon, MicIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { DictationEnv, DictationPhase } from "../../systems/thread/model/dictation";
+import { useDictation, type DictationState } from "../../systems/thread/views/useDictation";
+import { linkFromFocused } from "../panes/pane-context";
+import { cn } from "../ui/cn";
+import { Hint } from "../ui/hint";
+
+export type { DictationPhase };
+
+/** The keyless line: the surface says the short truth instead of the token route's raw message. A click on it opens Pack → Keys. */
+export const DICTATION_KEYLESS = "Dictation needs a Deepgram key";
+
+/** Opens the Pack at its Keys section, where the speech-to-text key is added. */
+export function openDeepgramKeyInPack(): void {
+	linkFromFocused("/pack?section=keys");
+}
+
+export interface BarDictation extends DictationState {
+	/** A run is live (connecting, recording or finishing). */
+	active: boolean;
+	/** Ends the run and resolves once what was heard has landed (immediately when idle). */
+	finish: () => Promise<void>;
+	clearError: () => void;
+}
+
+/** `append` receives the finished transcript, once per run. */
+export function useBarDictation(env: DictationEnv | undefined, append: (text: string) => void): BarDictation {
+	const state = useDictation(env, append);
+	const waiting = useRef<Array<() => void>>([]);
+	const [hidden, setHidden] = useState(false);
+	const { phase } = state;
+	useEffect(() => {
+		if (phase !== "idle") return;
+		const w = waiting.current;
+		waiting.current = [];
+		for (const f of w) f();
+	}, [phase]);
+	const finish = useCallback(() => {
+		if (state.phase === "idle") return Promise.resolve();
+		return new Promise<void>((resolve) => {
+			waiting.current.push(resolve);
+			state.finish();
+		});
+	}, [state]);
+	// The engine's error stays until the next start; "clear" hides it from the surface until a run starts again.
+	useEffect(() => {
+		if (phase !== "idle") setHidden(false);
+	}, [phase]);
+	const clearError = useCallback(() => setHidden(true), []);
+	const error = hidden ? null : state.error;
+	return { ...state, error, active: phase !== "idle", finish, clearError };
+}
+
+/** The level strip: cells lit by the live level while a run lives. */
+export function LiveMeter({ dictation, className }: { dictation: Pick<BarDictation, "level" | "active">; className?: string }) {
+	const cells = 24;
+	const lit = Math.round(dictation.level * cells);
+	return (
+		<div className={className ?? "flex h-4 min-w-0 flex-1 items-center gap-[2px]"} data-testid="dictation-meter" aria-hidden>
+			{Array.from({ length: cells }, (_, i) => (
+				<span key={i} className="min-w-0 flex-1 rounded-full bg-foreground/40" style={{ height: `${i < lit ? 16 : 2}px` }} />
+			))}
+		</div>
+	);
+}
+
+/** A narrow fixed-width meter for a compact view (the shrunk icon, the phone pill): shows only while a run is live. */
+export function CompactMeter({ dictation }: { dictation: BarDictation }) {
+	if (!dictation.active) return null;
+	return <LiveMeter dictation={dictation} className="flex h-4 w-20 shrink-0 items-center gap-[2px]" />;
+}
+
+/** What a press on the mic does: a missing key goes to Pack → Keys, a live run is ended, anything else starts one. */
+function useMicPress(d: BarDictation): { press: () => void; keyless: boolean; working: boolean } {
+	const keyless = d.error === DICTATION_KEYLESS || d.keyMissing;
+	const press = () => {
+		if (!d.active && keyless) {
+			d.clearError();
+			openDeepgramKeyInPack();
+			return;
+		}
+		d.toggle();
+	};
+	return { press, keyless, working: d.phase === "stopping" };
+}
+
+/**
+ * The strip in the composer's slot. Idle it is one quiet wide button reading "Dictate" (a failure's reason takes the label's place, a missing
+ * key reads as the keyless line and opens Pack → Keys). Live it is a red Stop pill, a pulse dot and the meter.
+ */
+export function DictationBar({ dictation }: { dictation: BarDictation }) {
+	const { press, keyless, working } = useMicPress(dictation);
+	const { error, active } = dictation;
+	const Icon = working ? Loader2Icon : MicIcon;
+	if (active) {
+		return (
+			<div data-testid="dictation-bar" className="flex w-full min-w-0 items-center gap-2">
+				<Hint label="Stop dictation (Esc)" side="top">
+					<button type="button" data-testid="dictation-toggle" aria-label="Stop dictation" disabled={working} onClick={press} className="hit-area-row flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-destructive/10 px-2 text-xs font-medium text-destructive hover:bg-destructive/20">
+						<Icon className={cn("size-3.5", working && "animate-spin")} />
+						Stop
+					</button>
+				</Hint>
+				<span aria-hidden className="size-1.5 shrink-0 animate-pulse rounded-full bg-destructive" />
+				<LiveMeter dictation={dictation} />
+			</div>
+		);
+	}
+	const text = error ?? (keyless ? DICTATION_KEYLESS : "Dictate");
+	return (
+		<Hint label={text} side="top">
+			<button type="button" data-testid="dictation-toggle" aria-label={error ? `Dictation failed: ${error}` : "Start dictation"} onClick={press} className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-border/50 bg-card/50 text-xs text-muted-foreground/70 backdrop-blur hover:border-border hover:text-muted-foreground">
+				<MicIcon className="size-3.5" />
+				<span className="max-w-full truncate">{text}</span>
+			</button>
+		</Hint>
+	);
+}
+
+/** The phone's compact mic: one 44px round icon button in the composer's row, with the same press rules as the strip. */
+export function DictationMicButton({ dictation }: { dictation: BarDictation }) {
+	const { press, working } = useMicPress(dictation);
+	const { active, error } = dictation;
+	const name = active ? "Stop dictation" : error ? `Dictation failed: ${error}` : "Dictate";
+	const tone = active ? "bg-destructive/10 text-destructive hover:bg-destructive/20" : "text-muted-foreground hover:bg-secondary hover:text-foreground";
+	return (
+		<Hint label={active ? "Stop dictation (Esc)" : (error ?? "Dictate")} side="top">
+			<button type="button" data-testid="dictation-toggle" aria-label={name} disabled={working} onClick={press} className={cn("flex size-11 shrink-0 items-center justify-center self-end rounded-full", tone)}>
+				{working ? <Loader2Icon className="size-5 animate-spin" /> : <MicIcon className={cn("size-5", active && "motion-safe:animate-pulse")} />}
+			</button>
+		</Hint>
+	);
+}
+
+// --- the bar's on-screen flag and the composer's focus hook ---
+
+const barListeners = new Set<() => void>();
+let barShown = false;
+/** ChatBar says whether it is on screen (it carries the meter, so a page composer hides its own). */
+export function publishBarShown(shown: boolean): void {
+	if (barShown === shown) return;
+	barShown = shown;
+	queueMicrotask(() => {
+		for (const l of [...barListeners]) l();
+	});
+}
+export function useBarShown(): boolean {
+	return useSyncExternalStore(
+		(l) => {
+			barListeners.add(l);
+			return () => void barListeners.delete(l);
+		},
+		() => barShown,
+		() => false,
+	);
+}
+
+let focusTarget: (() => void) | null = null;
+/** The visible composer registers a focus function here; starting a run moves the caret into it. */
+export function setDictationFocus(fn: (() => void) | null): void {
+	focusTarget = fn;
+}
+/** Moves the caret into the registered composer (the start paths call it). */
+export function focusDictationTarget(): void {
+	focusTarget?.();
+}

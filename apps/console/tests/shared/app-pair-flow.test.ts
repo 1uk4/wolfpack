@@ -42,7 +42,7 @@ describe("autoPair", () => {
 		assert.deepEqual(r, { status: "paired" });
 	});
 
-	it("reports the inline error on failure, keeps the URL and does not retry", async () => {
+	it("reports the inline error on failure, drops the spent code from the URL and does not retry", async () => {
 		let attempts = 0;
 		let replaced = 0;
 		const pair = async (): Promise<void> => {
@@ -51,7 +51,7 @@ describe("autoPair", () => {
 		};
 		const r = await autoPair(code, { pair, isPaired: () => true, replaceUrl: () => void replaced++ });
 		assert.equal(attempts, 1);
-		assert.equal(replaced, 0);
+		assert.equal(replaced, 1);
 		assert.equal(r.status, "failed");
 		assert.match((r as { error: string }).error, /code was not accepted/i);
 	});
@@ -61,6 +61,13 @@ describe("autoPair", () => {
 		const r = await autoPair("too-short", { pair: async () => void attempts++, isPaired: () => true, replaceUrl: () => {} });
 		assert.equal(attempts, 0);
 		assert.deepEqual(r, { status: "skipped" });
+	});
+
+	it("drops the code from the URL when the token could not be saved", async () => {
+		let replaced = 0;
+		const r = await autoPair(code, { pair: async () => {}, isPaired: () => false, replaceUrl: () => void replaced++ });
+		assert.equal(r.status, "failed");
+		assert.equal(replaced, 1);
 	});
 });
 

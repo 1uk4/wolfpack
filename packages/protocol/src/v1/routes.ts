@@ -228,7 +228,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("DELETE", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: machineErrs }),
   r("POST", "/v1/threads/:id/compact", { body: CompactBodySchema, response: CompactAckSchema, extra: [...machineErrs, "busy"] }),
   r("POST", "/v1/threads/:id/abort", { body: AbortRequestSchema.omit({ threadId: true }), response: Ok, extra: machineErrs, minimal: true }),
-  r("POST", "/v1/threads/:id/submit", { body: SubmitRequestSchema, response: SubmitAckSchema, extra: [...machineErrs, "busy", "thread_closed", ...idem] }),
+  r("POST", "/v1/threads/:id/submit", { body: SubmitRequestSchema.extend({ threadId: z.string().optional() }), response: SubmitAckSchema, extra: [...machineErrs, "busy", "thread_closed", ...idem], note: "The thread is the path id; a body `threadId` is optional and ignored." }),
   r("POST", "/v1/threads/:id/cards/:callId/answer", { body: AnswerCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: [...machineErrs, ...idem], minimal: true }),
   r("POST", "/v1/threads/:id/cards/:callId/skip", { body: SkipCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: machineErrs, minimal: true }),
   // Paged (`ask`) cards: the session is kept on the wolf (drafts survive a reload and show on every device). The three saves answer wolfd's `{accepted: true}`.

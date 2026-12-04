@@ -652,6 +652,15 @@ describe("hub attachment streaming", () => {
 describe("hub v1 writes relayed to a machine", () => {
   const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
+  it("submit takes the thread id from the encoded path, so the tracer body without `threadId` is accepted and relayed unchanged", async () => {
+    const m = await machine("box", ["wolf2"], (mm, r) => json(mm, r, 200, { messageId: "m1", disposition: "started" }));
+    const r = await post("/v1/threads/wolf2%2Fhome/submit", { input: "ping", whenBusy: "reject" });
+    expect(r.status).toBe(200);
+    const q = m.reqs().at(-1)!;
+    expect(q.path).toBe("/v1/threads/wolf2%2Fhome/submit");
+    expect(JSON.parse(Buffer.from(q.body ?? "", "base64").toString())).toEqual({ input: "ping", whenBusy: "reject" });
+  });
+
   it("POST /v1/threads takes the wolf from the body, so the machine is asked by ?wolf= and never sees `wolf` in the body", async () => {
     const m = await machine("box", ["alpha", "beta"], (mm, r) => json(mm, r, 201, { id: "beta/home", wolf: "beta", kind: "home", title: "Home" }));
     const r = await post("/v1/threads", { kind: "home", wolf: "beta" });

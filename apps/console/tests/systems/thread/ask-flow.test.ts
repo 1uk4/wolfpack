@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/model/ask-flow (the paged ask's pure rules: missing names, progress, button label, hint). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { actionLabel, missingNames, progressPercent, missingHint } from "../../../src/systems/thread/model/ask-flow.ts";
+import { actionLabel, missingNames, progressPercent, missingHint, stepsKeyOf } from "../../../src/systems/thread/model/ask-flow.ts";
 
 const card = {
 	tool: "ask",
@@ -25,6 +25,11 @@ describe("ask flow rules", () => {
 		assert.equal(progressPercent(card, {}), 0);
 		assert.equal(progressPercent(card, { a: { value: "x" } }), 25);
 		assert.equal(progressPercent(card, { a: { value: "x" }, b: { value: "y" }, c: { value: "" }, d: { value: "z" } }), 75);
+	});
+
+	it("keys the pages by their question ids, as wolfd does, so a revised card is refused with a 409", () => {
+		assert.equal(stepsKeyOf(card), "a,b|c,d");
+		assert.equal(stepsKeyOf({ tool: "ask", fields: [{ id: "x", kind: "free-text", label: "X" }, { id: "y", kind: "free-text", label: "Y" }] } as never), "x,y");
 	});
 
 	it("labels the action Next before the last page and Submit on it, and the hint lists what is missing", () => {

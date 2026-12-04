@@ -18,6 +18,11 @@ export function progressPercent(card: Card, draft: CardDraft): number {
 	return Math.round((done / fields.length) * 100);
 }
 
+/** The pages' question ids, as wolfd keys them (the console core takes no runtime protocol import): sent with a save or submit so a revised card is a 409. */
+export function stepsKeyOf(card: Card): string {
+	return (card.steps ?? [{ fields: card.fields.map((f) => f.id) }]).map((s) => s.fields.join(",")).join("|");
+}
+
 export const actionLabel = (page: number, pages: number): "Next" | "Submit" => (page >= pages - 1 ? "Submit" : "Next");
 
 /** The hint under the button: 'Answer to continue: Q8, Q10', or once armed 'Q8 and Q10 aren't answered'. */

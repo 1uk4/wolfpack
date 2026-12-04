@@ -3,10 +3,9 @@
 // Data goes through the thread hooks only (useSaveCardPage, useCardNote, useSubmitCard). Image bind has no control yet: gap listed in the report.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PendingCard } from "@wolfpack/protocol";
-import { stepsKey } from "@wolfpack/protocol";
 import { Field } from "../../../../shared/ui/form";
 import { useCardNote, useSaveCardPage, useSubmitCard } from "../../hooks";
-import { actionLabel, missingHint, missingNames, progressPercent } from "../../model/ask-flow";
+import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
 import { FieldInput } from "../AskCardSimple";
 
@@ -41,7 +40,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip }: AskSheetProp
 	const cur = Math.min(page, Math.max(0, steps.length - 1));
 	const missing = missingNames(card, draft, cur);
 	const last = cur >= steps.length - 1;
-	const key = stepsKey(card);
+	const key = stepsKeyOf(card);
 	const busy = save.busy || submit.busy;
 
 	// The note is saved 400 ms after the last keystroke; never while a submit is in flight (wolfd has claimed the card).

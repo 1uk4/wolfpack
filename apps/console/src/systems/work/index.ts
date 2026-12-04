@@ -3,6 +3,7 @@ import { defineSystem } from "../../shared/manifest";
 import { WIDE } from "../../shared/panes/width";
 import { workLinks } from "./links";
 import { WorkPage } from "./views";
+import { WorkViewerReader } from "./views/viewer-reader";
 
 export default defineSystem({
 	id: "work",
@@ -15,4 +16,5 @@ export default defineSystem({
 	palette: [{ id: "open-work", label: "Open Work", route: "work" }],
 	topics: ["work.items"],
 	consumes: [],
+	slots: { "viewer.reader": WorkViewerReader },
 });

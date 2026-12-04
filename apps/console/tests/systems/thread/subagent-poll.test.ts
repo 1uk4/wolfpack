@@ -85,6 +85,22 @@ describe("child poll", () => {
 		assert.deepEqual(r.pending().map((t) => t.ms), [5000]);
 	});
 
+	it("stops re-arming after a failure when the parent is idle and no known child is unsettled", async () => {
+		const e = new Error("down");
+		const r = rig([[child("done")], e, e]);
+		r.poller.start();
+		await r.flush();
+		r.poller.refresh();
+		await r.flush();
+		assert.equal(r.calls.fetch, 2);
+		assert.equal(r.pending().length, 0);
+		r.setBusy(true);
+		r.poller.refresh();
+		await r.flush();
+		// A busy parent keeps retrying, on the backoff (second failure: 10 s).
+		assert.deepEqual(r.pending().map((t) => t.ms), [10000]);
+	});
+
 	it("refresh fetches now even when everything is settled (turn end)", async () => {
 		const r = rig([[child("done")], [child("running")]]);
 		r.poller.start();

@@ -6,7 +6,7 @@
  *   tabsFor / resolveTab / tabItems   the All / KB / Memory tabs; the graph's Memory switch (`live.memory`) removes the tab and the rows.
  */
 import type { ActivityEvent, PresenceSnapshot } from "@wolfpack/protocol";
-import type { FeedLine } from "../../../../shared/activity-feed/feed.ts";
+import type { FeedLine } from "./feed.ts";
 
 export interface MemoryRow {
 	key: string;

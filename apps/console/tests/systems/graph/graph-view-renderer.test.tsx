@@ -88,6 +88,32 @@ describe("GraphView over the renderer", () => {
 		assert.deepEqual({ k: last?.k, x: last?.x, y: last?.y }, { k: 1, x: 30, y: 40 });
 	});
 
+	it("the settings panel's dependency-arrow switch reaches the renderer", async () => {
+		laidOut = 1;
+		const { GraphSettingsPanel } = await import("../../../src/systems/graph/views/GraphSettingsPanel.tsx");
+		const fed: boolean[] = [];
+		const spy = (r: { setSettings(s: { depArrows: boolean }): void } | null) => {
+			if (!r) return;
+			const real = r.setSettings.bind(r);
+			r.setSettings = (s) => { fed.push(s.depArrows); real(s); };
+		};
+		function Harness() {
+			const [settings, set] = React.useState(DEFAULT_RENDER_SETTINGS);
+			return (
+				<>
+					<GraphSettingsPanel settings={settings} changeSettings={(u) => set(u)} />
+					<GraphView {...base({ stored: { positions: {}, camera: null }, settings, changeSettings: (u) => set(u), onRenderer: (r) => spy(r as never) })} />
+				</>
+			);
+		}
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(<Harness />));
+		const box = document.querySelector('input[type="checkbox"]') as HTMLInputElement;
+		assert.equal(DEFAULT_RENDER_SETTINGS.depArrows, false);
+		await act(async () => { box.click(); });
+		assert.equal(fed.at(-1), true, "the renderer was handed depArrows on");
+	});
+
 	it("a data change feeds the same renderer, and the bodies stay where they were", async () => {
 		laidOut = 1;
 		const seen: Array<unknown> = [];

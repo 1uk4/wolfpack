@@ -69,7 +69,7 @@ export function KeyboardSection({ actions = KEY_ACTIONS, storage, mac, touchOnly
 							<div key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-500/15 py-2">
 								<span className="min-w-[10rem] flex-1 text-sm">{a.label}</span>
 								{listening === a.id ? <span className="text-sm">Press keys…</span> : <kbd className="rounded border border-neutral-500/30 px-2 py-0.5 text-xs">{formatBinding(effective[a.id]!, useMac)}</kbd>}
-								{a.displayOnly ? <span className="text-xs text-neutral-500">Fixed, part of this screen</span> : (
+								{a.displayOnly ? <span className="text-xs text-neutral-500">Fixed — part of this screen</span> : (
 									<>
 										<button type="button" aria-label={listening === a.id ? `Cancel rebinding ${a.label}` : `Rebind ${a.label}`} onClick={() => setListening(listening === a.id ? null : a.id)} className={BTN}>{listening === a.id ? "Cancel" : "Rebind"}</button>
 										{a.id in overrides ? <button type="button" aria-label={`Reset ${a.label}`} onClick={() => { const { [a.id]: _gone, ...rest } = overrides; save(rest); }} className={BTN}><RotateCcw className="size-4" aria-hidden="true" />Reset</button> : null}
@@ -82,7 +82,7 @@ export function KeyboardSection({ actions = KEY_ACTIONS, storage, mac, touchOnly
 			})}
 			<div className="flex flex-wrap items-center gap-3 px-4 pt-3">
 				<Button disabled={Object.keys(overrides).length === 0} onClick={() => save({})}>Reset all to defaults</Button>
-				<span className="text-xs text-neutral-500">Stored on this device ({KEYMAP_STORAGE_KEY}). Overrides only.</span>
+				<span className="text-xs text-neutral-500">Stored on this device ({KEYMAP_STORAGE_KEY}) — overrides only.</span>
 			</div>
 		</div>
 	);

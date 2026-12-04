@@ -17,16 +17,16 @@ export function SectionTitle({ children }: { children: ReactNode }): ReactNode {
 }
 
 /** Label and hint on the left, the control on the right; under 360px the control wraps below. A pending save shows a spinner, a failure shows under the row. */
-export function SettingsRow({ label, hint, pending, error, children }: { label: string; hint?: ReactNode; pending?: boolean; error?: string | null; children: ReactNode }): ReactNode {
+export function SettingsRow({ label, hint, pending, error, dimmed, children }: { dimmed?: boolean; label: string; hint?: ReactNode; pending?: boolean; error?: string | null; children: ReactNode }): ReactNode {
 	return (
-		<div data-row={label} className="flex flex-col gap-1 border-b border-neutral-500/15 px-4 py-3">
+		<div data-row={label} className={`flex flex-col gap-1 border-b border-border px-4 py-3 ${dimmed ? "opacity-40" : ""}`}>
 			<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
 				<div className="min-w-[10rem] flex-1">
 					<div className="text-sm">{label}</div>
-					{hint ? <div className="text-xs text-neutral-500">{hint}</div> : null}
+					{hint ? <div className="text-xs text-muted-foreground">{hint}</div> : null}
 				</div>
 				<div className="flex items-center gap-2">
-					{pending ? <Loader2 aria-label="Saving" className="size-4 animate-spin text-neutral-500" /> : null}
+					{pending ? <Loader2 aria-label="Saving" className="size-4 animate-spin text-muted-foreground" /> : null}
 					{children}
 				</div>
 			</div>
@@ -35,7 +35,7 @@ export function SettingsRow({ label, hint, pending, error, children }: { label: 
 	);
 }
 
-const FIELD = "min-h-11 rounded-md border border-neutral-500/30 bg-transparent px-3 text-sm disabled:opacity-50";
+const FIELD = "min-h-11 rounded-md border border-input bg-transparent px-3 text-sm disabled:opacity-50";
 
 /** Commits on blur or Enter when the trimmed text differs from the saved one; Escape abandons the edit. It shows the saved value again after the commit settles. */
 export function CommitInput({ saved, placeholder, disabled, label, onCommit, inputMode }: { saved: string; placeholder?: string; disabled?: boolean; label: string; onCommit: (value: string) => Promise<void> | void; inputMode?: "numeric" | "text" }): ReactNode {
@@ -69,8 +69,8 @@ export function CommitInput({ saved, placeholder, disabled, label, onCommit, inp
 export function Toggle({ label, on, disabled, onChange }: { label: string; on: boolean; disabled?: boolean; onChange: (next: boolean) => void }): ReactNode {
 	return (
 		<button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} className="inline-flex min-h-11 min-w-11 items-center justify-center disabled:opacity-50">
-			<span className={`flex h-5 w-9 items-center rounded-full px-0.5 ${on ? "bg-neutral-500 justify-end" : "bg-neutral-500/30 justify-start"}`}>
-				<span className="size-4 rounded-full bg-white" />
+			<span className={`flex h-5 w-9 items-center rounded-full px-0.5 ${on ? "bg-muted-foreground justify-end" : "bg-muted justify-start"}`}>
+				<span className="size-4 rounded-full bg-foreground" />
 			</span>
 		</button>
 	);

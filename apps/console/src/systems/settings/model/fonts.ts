@@ -25,5 +25,5 @@ export async function listFonts(win: Queryable, defaultFamily: string): Promise<
 
 export function fontFooter(source: FontList["source"]): string {
 	if (source === "installed") return "Your installed fonts";
-	return source === "no-api" ? "Common fonts. Your installed list needs the desktop app." : "Common fonts. Your installed fonts could not be read.";
+	return source === "no-api" ? "Common families — your installed list needs the desktop app" : "Common families — installed fonts could not be read";
 }

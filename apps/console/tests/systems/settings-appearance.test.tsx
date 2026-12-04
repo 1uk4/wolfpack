@@ -40,17 +40,12 @@ describe("settings appearance", () => {
 		}
 	});
 
-	it("saves Mode into console.settings without dropping other keys, and applies it to the page", async () => {
-		const prefs = fakePrefs({ defaultModel: "claude-sonnet-5-5", appearance: { headingWeight: 700 } });
-		const m = await mountView(<AppearanceSection />, { hash: "#/settings", api: {}, prefs });
-		await pick(row(m.host, "Mode").querySelector("select")!, "dark");
-		assert.deepEqual(prefs.state.writes.at(-1), { defaultModel: "claude-sonnet-5-5", appearance: { headingWeight: 700, mode: "dark" } });
-		assert.equal(document.documentElement.dataset.theme, "dark");
-		assert.match(text(row(m.host, "Mode")), /Set for this console on the hub\./);
-		assert.doesNotMatch(text(row(m.host, "Mode")), /Follows the device/);
-		await pick(row(m.host, "Mode").querySelector("select")!, "system");
-		assert.equal(document.documentElement.dataset.theme, "dark"); // dark-only until light mode ships (decision 0114)
-		assert.match(text(row(m.host, "Mode")), /Follows the device\./);
+	it("shows Mode as a disabled Dark-only select marked Coming soon (test-change: light mode is not built, 0114)", async () => {
+		const m = await mountView(<AppearanceSection />, { hash: "#/settings", api: {}, prefs: fakePrefs({}) });
+		const sel = row(m.host, "Mode").querySelector("select") as HTMLSelectElement;
+		assert.equal(sel.disabled, true);
+		assert.deepEqual([...sel.querySelectorAll("option")].map((o) => o.textContent), ["Dark"]);
+		assert.match(text(row(m.host, "Mode")), /Coming soon/);
 	});
 
 	it("shows the clamped value the save produced and writes nothing for a bad number or colour", async () => {

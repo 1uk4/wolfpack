@@ -18,7 +18,7 @@ describe("Field", () => {
 		assert.ok(label, "label has for");
 		assert.match(html, new RegExp(`<input[^>]*id="${label![1]}"`));
 		assert.match(html, /aria-invalid="true"/);
-		const described = html.match(/aria-describedby="([^"]+)"/)![1].split(" ");
+		const described = (html.match(/aria-describedby="([^"]+)"/)?.[1] ?? "").split(" ");
 		assert.equal(described.length, 2);
 		for (const id of described) assert.match(html, new RegExp(`id="${id}"`));
 		assert.match(html, /role="alert"[^>]*>Required</);

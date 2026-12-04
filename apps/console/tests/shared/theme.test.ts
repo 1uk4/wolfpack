@@ -10,7 +10,7 @@ const NAMES = ["background", "foreground", "card", "popover", "secondary", "mute
 
 describe("theme tokens", () => {
 	it("defines every token in the light default, the system-dark media block and the data-theme=dark block", () => {
-		const root = css.split("@media")[0];
+		const root = css.slice(0, css.indexOf("@media"));
 		const media = css.slice(css.indexOf("@media"), css.indexOf('html[data-theme="dark"]'));
 		const dark = css.slice(css.indexOf('html[data-theme="dark"]'));
 		for (const n of NAMES) for (const [where, block] of [["root", root], ["media", media], ["dark", dark]] as const) assert.match(block, new RegExp(`--${n}:`), `${n} in ${where}`);

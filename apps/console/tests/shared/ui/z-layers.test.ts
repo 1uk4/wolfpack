@@ -6,7 +6,7 @@ import { Z, zClass } from "../../../src/shared/ui/z-layers.ts";
 describe("z layers", () => {
 	it("stack in order from base up to toast, and each has a matching Tailwind class", () => {
 		const order = ["base", "sticky", "dropdown", "sheet", "modal", "toast"] as const;
-		for (let i = 1; i < order.length; i++) assert.ok(Z[order[i]] > Z[order[i - 1]], order[i]);
+		order.slice(1).forEach((name, i) => assert.ok(Z[name] > Z[order[i]!], name));
 		assert.equal(zClass.sheet, "z-40");
 		assert.equal(zClass.toast, "z-60");
 	});

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ErrorEnvelopeSchema } from "@wolfpack/protocol";
+import { ErrorEnvelopeSchema, V1ErrorEnvelopeSchema } from "@wolfpack/protocol";
 import { appendWorkLedger, createWork, linkWork, moveWork, setStanding, stageWork } from "@wolfpack/kb/client";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
@@ -36,8 +36,8 @@ const req = (h: HubServer, method: string, path: string, body?: unknown, headers
   fetch(h.url + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
 const ledger = (dir: string) => readFileSync(join(dir, "ledger", "work-events.jsonl"), "utf8");
 async function expectCode(res: Response, code: string) {
-  const env = ErrorEnvelopeSchema.parse(await res.json());
-  expect(env.code).toBe(code);
+  const env = V1ErrorEnvelopeSchema.parse(await res.json()).error;
+  expect(env.code).toBe(code === "unauthorized" ? "unauthenticated" : code);
   expect(env.message).not.toMatch(/\/(Users|tmp|var)\//); // no absolute paths
   return env;
 }
@@ -179,7 +179,7 @@ describe("request bodies", () => {
   it("auth runs before the body is read (a bad token with a bad body is 401)", async () => {
     const hub = await start(mk());
     const res = await fetch(hub.url + "/v1/work", { method: "POST", headers: { Authorization: "Bearer wrong" }, body: "{not json" });
-    await expectCode(res, "unauthorized");
+    await expectCode(res, "unauthenticated");
   });
 
   it("oversized (Content-Length and chunked) and malformed bodies are invalid_request", async () => {
@@ -260,8 +260,8 @@ describe("close vs writes", () => {
     await closing;
     expect(a.status).toBe(201);
     expect(b.status).toBe(409);
-    const env = ErrorEnvelopeSchema.parse(JSON.parse(b.body));
-    expect(env).toMatchObject({ code: "busy", retryable: true });
+    const env = V1ErrorEnvelopeSchema.parse(JSON.parse(b.body));
+    expect(env.error.code).toBe("busy");
     const l = ledger(dir);
     expect(l).toContain("in-flight");
     expect(l).not.toContain("too-late");

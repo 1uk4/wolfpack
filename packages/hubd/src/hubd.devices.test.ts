@@ -57,7 +57,7 @@ describe("device management routes", () => {
     const text = await r.text();
     for (const secret of [a.token, b.token, w.token]) expect(text).not.toContain(secret);
     expect(text).not.toMatch(/hash/i);
-    const { devices } = JSON.parse(text) as { devices: { id: string; label: string; self: boolean; createdAt: string; lastUsedAt: string | null }[] };
+    const { items: devices } = JSON.parse(text) as { items: { id: string; label: string; self: boolean; createdAt: string; lastUsedAt: string | null }[] };
     expect(devices.map((d) => d.label).sort()).toEqual(["Laptop", "Phone"]);
     expect(devices.find((d) => d.id === a.tokenId)).toMatchObject({ self: true, label: "Phone" });
     expect(devices.find((d) => d.id === b.tokenId)!.self).toBe(false);
@@ -114,7 +114,7 @@ describe("device management routes", () => {
     const p = await fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "ignored" }) });
     expect(p.status).toBe(200);
     expect((await fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "x" }) })).status).toBe(401);
-    const { devices } = (await (await list(a.token)).json()) as { devices: { label: string }[] };
+    const { items: devices } = (await (await list(a.token)).json()) as { items: { label: string }[] };
     expect(devices.map((d) => d.label)).toContain("Tablet");
     // no body at all also works
     expect((await fetch(`${hub.url}/v1/tokens/pairing-codes`, { method: "POST", headers: auth(a.token) })).status).toBe(200);
@@ -125,7 +125,7 @@ describe("device management routes", () => {
     for (let i = 0; i < 10; i++) expect((await fetch(`${hub.url}/v1/tokens/pairing-codes`, { method: "POST", headers: auth(a.token) })).status).toBe(200);
     const r = await fetch(`${hub.url}/v1/tokens/pairing-codes`, { method: "POST", headers: auth(a.token) });
     expect(r.status).toBe(409);
-    expect((await r.json()).retryable).toBe(true);
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("busy");
     clock += 61_000;
     expect((await fetch(`${hub.url}/v1/tokens/pairing-codes`, { method: "POST", headers: auth(a.token) })).status).toBe(200);
   });
@@ -133,7 +133,7 @@ describe("device management routes", () => {
   const mint = (t: string, body: unknown = {}) => fetch(`${hub.url}/v1/tokens/pairing-codes`, { method: "POST", headers: { ...auth(t), "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const redeem = async (code: string, label: string) => ((await (await fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label }) })).json()) as { token: string; tokenId: string });
   const del = (t: string, id: string, q = "") => fetch(`${hub.url}/v1/tokens/${id}${q}`, { method: "DELETE", headers: auth(t) });
-  const devs = async (t: string) => ((await (await list(t)).json()) as { devices: { id: string; label: string; addedBy: string | null; addedById: string | null }[] }).devices;
+  const devs = async (t: string) => ((await (await list(t)).json()) as { items: { id: string; label: string; addedBy: string | null; addedById: string | null }[] }).items;
 
   it("a mint body naming kind or hostId (or anything else) is rejected 400, nothing minted", async () => {
     const a = await device("browser", "A");
@@ -189,7 +189,7 @@ describe("device management routes", () => {
     store.setOwner(b.tokenId, true);
     const r = await del(b.token, c1.tokenId);
     expect(r.status).toBe(409);
-    expect((await r.json()).message).toMatch(/last console token/);
+    expect((await r.json()).error.message).toMatch(/last console token/);
     expect((await list(c1.token)).status).toBe(200);
     const c2 = await device("console", "Console 2");
     expect((await del(b.token, c1.tokenId)).status).toBe(200);
@@ -209,7 +209,7 @@ describe("device management routes", () => {
     const stranger = await device("browser", "Stranger");
     const refused = await del(stranger.token, kid.tokenId);
     expect(refused.status).toBe(403);
-    expect((await refused.json()).message).toMatch(/owner device/);
+    expect((await refused.json()).error.message).toMatch(/owner device/);
     expect((await list(kid.token)).status).toBe(200);
     expect((await del(root.token, grand.tokenId)).status).toBe(200); // grandchild: reached through the mintedBy chain
     expect((await del(root.token, kid.tokenId)).status).toBe(200);
@@ -231,7 +231,7 @@ describe("device management routes", () => {
     const o1 = await owner("O1");
     const r = await del(o1.token, o1.tokenId);
     expect(r.status).toBe(409);
-    expect((await r.json()).message).toMatch(/last owner/);
+    expect((await r.json()).error.message).toMatch(/last owner/);
     expect((await list(o1.token)).status).toBe(200);
     const o2 = await owner("O2");
     expect((await del(o2.token, o1.tokenId)).status).toBe(200);
@@ -245,7 +245,7 @@ describe("device management routes", () => {
     store.setOwner(kid.tokenId, true);
     const direct = await del(root.token, kid.tokenId);
     expect(direct.status).toBe(403);
-    expect((await direct.json()).message).toMatch(/only an owner device can revoke an owner device/);
+    expect((await direct.json()).error.message).toMatch(/only an owner device can revoke an owner device/);
     store.setOwner(kid.tokenId, false);
     store.setOwner(grand.tokenId, true);
     expect((await del(root.token, kid.tokenId, "?cascade=1")).status).toBe(403); // the cascade would reach the owner grandchild
@@ -265,7 +265,7 @@ describe("device management routes", () => {
     store.setOwner(o.tokenId, true);
     const r = await del(o.token, anc.tokenId, "?cascade=1"); // the cascade removes the caller, the only owner
     expect(r.status).toBe(409);
-    expect((await r.json()).message).toMatch(/last owner/);
+    expect((await r.json()).error.message).toMatch(/last owner/);
     expect((await list(o.token)).status).toBe(200);
   });
 

@@ -44,7 +44,7 @@ describe("Record caps from workspace settings", () => {
     if (set.status !== 200) throw new Error(await set.text());
     const full = await r.append(task, [r.line("c".repeat(200)), r.line("d".repeat(200))]);
     expect(full.status).toBe(409);
-    expect(((await full.json()) as { details?: { code?: string } }).details?.code).toBe("log_full");
+    expect(((await full.json()) as { error: { details?: { code?: string } } }).error.details?.code).toBe("log_full");
     expect((await r.append(feature, [r.line("e".repeat(200)), r.line("f".repeat(200)), r.line("g".repeat(200))])).status).toBe(200);
   });
 

@@ -89,7 +89,7 @@ async function seed() {
   mkdirSync(join(dir, "link"), { recursive: true });
   writeFileSync(join(dir, "link", "work-idempotency.jsonl"), '{"k":"t1:a","s":201,"b":{"id":"x"},"t":1,"h":"abc"}\n{"k":"t1:old","s":200,"b":{},"t":2}\n');
   const reads = async (h: HubServer) => {
-    const list = await (await call(h, "GET", "/v1/work")).text();
+    const list = (await (await call(h, "GET", "/v1/work")).text()).replace(/"requestId":"[^"]*"/g, ""); // an error answer carries a fresh requestId each time
     const items = await Promise.all([seeded.feature.id, ...seeded.tasks, seeded.graduated].map(async (i) => (await (await call(h, "GET", `/v1/work/${i}`)).text()).replace(/"etag":"[0-9a-f]{8}\./, '"etag":"<epoch>.'))); // an import starts a new epoch, so only the revision must survive
     return { list, items };
   };

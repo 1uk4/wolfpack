@@ -1,6 +1,6 @@
 # 0038. A subagent is a child thread with its own summary type; spawn rules
 
-Status: accepted (work-wolfpack-pg7Obfe, feature F13 task 8). Follows `docs/architecture/design/restructure/04-thread.md` sections 5 and 6, ADR 0036.
+Status: accepted (work-wolfpack-pg7Obfe, feature F13 task 8). Follows `docs/design/restructure/04-thread.md` sections 5 and 6, ADR 0036.
 
 ## Decision
 

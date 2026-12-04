@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll } from "vitest";
+import { V1_ROUTES } from "@wolfpack/protocol";
 import { runConformanceSuite, runContractSuite, runHubSuite } from "@wolfpack/protocol/contract";
 import { createHubServer, type HubServer } from "./server.js";
 import { standardCast } from "./testing/tokens.js";
@@ -14,10 +15,27 @@ let url = "";
 const operator: Record<string, string> = {};
 const wolf: Record<string, string> = {};
 const wolf2: Record<string, string> = {};
+// Real ids for the `:param` routes, so a 404 means a missing route rather than a missing item. Wolf w1 and host h1 come from standardCast; the fixture domain is seeded.
+const thread = "w1%2Fhome";
+const fixtures: Record<string, string> = {};
+fixtures["GET /v1/machines/:id"] = "h1";
+fixtures["GET /v1/machines/:id/keys"] = "h1";
+for (const r of ["GET /v1/wolves/:name/memory/status", "GET /v1/wolves/:name/memory/topics", "PATCH /v1/wolves/:name", "POST /v1/wolves/:name/retire", "GET /v1/wolves/:name", "GET /v1/wolves/:name/prompts", "PUT /v1/wolves/:name/prompts/:id", "GET /v1/wolves/:name/memory/observations", "GET /v1/wolves/:name/memory/settings", "PATCH /v1/wolves/:name/memory/settings", "GET /v1/wolves/:name/memory/plan", "POST /v1/wolves/:name/memory/promote", "GET /v1/wolves/:name/memory/topics/:id", "PUT /v1/wolves/:name/memory/topics/:id/keep-local"]) fixtures[r] = "w1";
+fixtures["GET /v1/kb/domains/:d"] = FIXTURE_DOMAIN;
+const KB_ENTRY = `kb-${FIXTURE_DOMAIN}-aaaaaaa`;
+fixtures["GET /v1/kb/entries/:id"] = KB_ENTRY;
+fixtures["GET /v1/kb/entries/:id/history"] = KB_ENTRY;
+for (const r of ["GET /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape"]) fixtures[r] = FIXTURE_DOMAIN;
+for (const r of ["GET /v1/threads/:id", "PATCH /v1/threads/:id", "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "POST /v1/threads/:id/compact", "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer", "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context", "GET /v1/threads/:id/cards/:callId", "PUT /v1/threads/:id/cards/:callId/pages/:page/draft", "PUT /v1/threads/:id/cards/:callId/note", "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text"]) fixtures[r] = thread;
 let feature = { id: "", title: "", kind: "" };
 beforeAll(async () => {
-  feature = seedFixture(dataDir).feature;
-  mkdirSync(join(dataDir, "kb", "base"), { recursive: true });
+  const seeded = seedFixture(dataDir);
+  feature = seeded.feature;
+  for (const r of ["GET /v1/work/:id", "GET /v1/work/:id/observations", "GET /v1/work/:id/graduation", "GET /v1/work/:id/graduation/observations"]) fixtures[r] = seeded.feature.id;
+  mkdirSync(join(dataDir, "kb", "base", "domains", FIXTURE_DOMAIN, "entries"), { recursive: true });
+  writeFileSync(join(dataDir, "kb", "base", "domains", FIXTURE_DOMAIN, "entries", `${KB_ENTRY}.md`), `---\nid: ${KB_ENTRY}\ntitle: "Fixture entry"\ndomain: ${FIXTURE_DOMAIN}\n---\n\n# Fixture entry\n\nBody.\n`);
+  // Machine h1 has sent a hello with a public key, for GET /v1/machines/:id/keys.
+  writeFileSync(join(dataDir, "machine-keys.json"), JSON.stringify({ h1: { pubkey: "A".repeat(43), fingerprint: "fp-h1", changed: false } }));
   writeFileSync(join(dataDir, "kb", "base", "domains.yaml"), `domains:\n  ${FIXTURE_DOMAIN}:\n    label: Fixture\n`);
   hub = await createHubServer({ dataDir, port: 0 });
   url = hub.url;
@@ -25,6 +43,9 @@ beforeAll(async () => {
   Object.assign(operator, cast.operator);
   Object.assign(wolf, cast.wolf);
   Object.assign(wolf2, cast.wolf2);
+  // A pending approval request, for the reject route's fixture id.
+  const filed = await fetch(`${url}/v1/work/${seeded.tasks[1]}/requests`, { method: "POST", headers: { "Content-Type": "application/json", ...operator }, body: JSON.stringify({ wolf: "w2", kind: "reassign", target: "w2" }) });
+  fixtures["POST /v1/work/requests/:rid/reject"] = ((await filed.json()) as { request: { id: string } }).request.id;
 });
 afterAll(async () => {
   await hub.close();
@@ -33,6 +54,6 @@ afterAll(async () => {
 
 // hubd is not a wolf host: the wolf-runtime groups are skipped, the transport checks (unknown routes, protocol version) run.
 runContractSuite(() => url, { wolfRuntime: false, headers: operator });
-// Conformance: today's hub is mostly not on /v1, so `transition` reports unserved or differing routes as pending. Switch to "strict" at F18.
-runConformanceSuite(() => url, { headers: operator, mode: "transition" });
+// Conformance, strict (decision 0106) over every route in V1_ROUTES: no exemptions. A route that cannot be probed needs a fixture above, not an entry here.
+runConformanceSuite(() => url, { headers: operator, mode: "strict", fixtures, routes: V1_ROUTES });
 runHubSuite(() => url, { operator, wolf, wolf2, domain: FIXTURE_DOMAIN, record: () => feature });

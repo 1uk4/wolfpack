@@ -44,7 +44,7 @@ describe("owner-only routes", () => {
     for (const [m, p, b] of WRITES) {
       const r = await call(guest.token, m, p, b);
       expect(r.status, `${m} ${p}`).toBe(403);
-      expect(await r.json(), `${m} ${p}`).toMatchObject({ code: "forbidden", message: "only an owner device can do this" });
+      expect(await r.json(), `${m} ${p}`).toMatchObject({ error: { code: "forbidden", message: "only an owner device can do this" } });
     }
   });
 
@@ -60,6 +60,6 @@ describe("owner-only routes", () => {
   it("a worker token is still refused on approve (request_forbidden)", async () => {
     const r = await call("test-worker-token-hA", "POST", "/v1/work/requests/nope/approve");
     expect(r.status).toBe(403);
-    expect(((await r.json()) as { code: string }).code).toBe("request_forbidden");
+    expect(((await r.json()) as { error: { code: string } }).error.details.reason).toBe("request_forbidden");
   });
 });

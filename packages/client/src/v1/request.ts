@@ -58,16 +58,23 @@ export function check(schema: { safeParse(x: unknown): { success: boolean; error
   if (!r.success) throw new V1ClientError("invalid_local", `${what} does not match the route schema: ${r.error?.message ?? ""}`.slice(0, 500));
 }
 
-/** Throws the typed error for a shim outcome that cannot be sent (invalid or unavailable); the mock uses it too so both agree. */
+/** Throws the typed error for a shim outcome that cannot be sent (invalid); the mock uses it too so both agree. */
 export function rejectOutcome(method: string, path: string, target: Outcome): void {
   if ("invalid" in target) throw new V1ClientError("invalid_local", target.invalid);
-  if ("unavailable" in target) {
-    const why = target.why ? ` (${target.why})` : "";
-    throw new V1ClientError("unavailable", `${method} ${path} is not served by today's hub; it lands with ${target.unavailable}${why}`, { owner: target.unavailable, route: `${method} ${path}` });
-  }
 }
 
 /** The v1 request core: one function per request, driven by the V1_ROUTES entry, with the transition shim in between. */
+/** The X-Wolfpack-Unavailable header: percent-encoded JSON list of {wolf, presence, error?}. A header that does not decode is ignored, never an error. */
+export function decodeUnavailable(h: string | null | undefined): unknown[] | undefined {
+  if (!h) return undefined;
+  try {
+    const v = JSON.parse(decodeURIComponent(h));
+    return Array.isArray(v) ? v.filter((e) => e && typeof e === "object" && typeof (e as { wolf?: unknown }).wolf === "string") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export class V1Core {
   private readonly base: string;
   private readonly clientId: string;
@@ -156,6 +163,7 @@ export class V1Core {
     const { route, target, args } = this.plan(method, path, args0);
     let shaped: unknown;
     let status = 200;
+    let unavailable: unknown[] | undefined;
     const idem = { key: args.idempotencyKey ?? newKey(), n: 0, ifMatchSent: false };
     if ("multi" in target) {
       shaped = await target.multi(async (c) => {
@@ -166,11 +174,14 @@ export class V1Core {
     } else {
       const res = await this.fetchLegacy(route, target.call, args, false, idem);
       status = res.status;
+      unavailable = decodeUnavailable(res.headers.get("x-wolfpack-unavailable"));
       const data = await this.json(res);
       shaped = target.call.response ? target.call.response(data, args) : data;
     }
-    const parsed = route.response?.safeParse(fixList(shaped));
+    const parsed = route.response?.safeParse(method === "GET" ? fixList(shaped) : shaped); // only a GET answers a list; a create answering `{items}` is not a page
     if (!parsed?.success) throw new V1ClientError("bad_response", `response does not match the ${method} ${path} schema: ${parsed?.error.message ?? "no schema"}`.slice(0, 500), undefined, undefined, status);
+    // A cross-wolf thread list names the wolves it could not ask in a header (decision 0106); the page result carries them as `unavailable`.
+    if (unavailable?.length && path === "/v1/threads" && parsed.data && typeof parsed.data === "object") return { ...(parsed.data as object), unavailable };
     return parsed.data;
   }
 

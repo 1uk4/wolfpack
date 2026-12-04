@@ -7,6 +7,7 @@
  * for any active wolf the registry places on that host (see wolfActorFor).
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeConsoleUrl, pairPageHtml } from "./pair-page.js";
@@ -43,7 +44,7 @@ import {
   type Actor,
   type EventActor,
   type ErrorCode,
-  type ErrorEnvelope,
+  toV1ErrorBody,
 } from "@wolfpack/protocol";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
@@ -80,7 +81,7 @@ import {
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
-import { REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
+import { LINK_RELAY_MAX_BODY, REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
 import { graduationHolders } from "./graduation-holders.js";
@@ -111,7 +112,7 @@ import { buildGraph } from "@wolfpack/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES, type GraphRouteSettings } from "./graph-snapshot.js";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type Collection, type RegistrySeed } from "./registry.js";
-import { createPackRoutes, type PackReply } from "./pack-routes.js";
+import { createPackRoutes, noLocal, type PackReply } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
@@ -119,14 +120,14 @@ import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest, type WorkspacePermission } from "@wolfpack/protocol";
 import { readWorkspaceShape, recordLimitsOf, shapeOfSync } from "./workspace-shapes.js";
 import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
-import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
+import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, PackWolfSchema, V1_ROUTES, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
 import { gradePackHealth } from "./pack-health.js";
 import { modelCatalog } from "./model-catalog.js";
 import { createNeedsYou } from "./needs-you.js";
 import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
-import { NeedsYouQuerySchema } from "@wolfpack/protocol";
+import { NeedsYouQuerySchema, findV1Route } from "@wolfpack/protocol";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher, UpdateNotesQuerySchema } from "@wolfpack/protocol";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createStt, type SttOptions } from "./stt.js";
@@ -307,7 +308,6 @@ export interface HubServer {
 export { HubError };
 
 const WORK_ID = /^work-[a-z0-9-]+-[a-z0-9]{4,}$/i;
-const retryable = (c: ErrorCode) => c === "busy" || c === "engine_error" || c === "machine_timeout" || c === "request_timeout";
 
 const PAIR_FAILS_PER_MIN = 10;
 const DEVICE_MUTATIONS_PER_MIN = 10;
@@ -391,10 +391,27 @@ function readJson(req: IncomingMessage, o: { maxBytes: number; timeoutMs: number
     });
   });
 }
+/** Strict request bodies of the paged-ask write routes (unknown fields are refused by the hub before it relays). */
+const ASK_WRITE_BODIES: Record<string, { safeParse(v: unknown): { success: true; data: unknown } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }> = {
+  // The v1 route table's own body schemas: strict at the top and, for submit, in its nested `note`.
+  saveCardPage: findV1Route("PUT", "/v1/threads/:id/cards/:callId/pages/:page/draft")!.body!,
+  submitCard: findV1Route("POST", "/v1/threads/:id/cards/:callId/submit")!.body!,
+  putCardNote: findV1Route("PUT", "/v1/threads/:id/cards/:callId/note")!.body!,
+  bindCardText: findV1Route("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text")!.body!,
+};
+
 function parseBody<T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }, raw: unknown): T {
   const r = schema.safeParse(raw);
   if (r.success) return r.data;
   throw new HubError("invalid_request", r.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; "));
+}
+
+/** The v1 route table by `METHOD /path`: its body schemas are what the hub checks before it relays or applies a write (decision 0106). */
+const V1_BY_KEY = new Map(V1_ROUTES.map((r) => [`${r.method} ${r.path}`, r]));
+/** Check a body against its route's v1 body schema; an unknown field is 400 `invalid_request`. The handlers still parse their own, looser, form. */
+function checkV1Body(method: string, path: string, raw: unknown): void {
+  const schema = V1_BY_KEY.get(`${method} ${path}`)?.body;
+  if (schema) parseBody(schema as never, raw);
 }
 
 /** A day summary: 5000 rows of about 250 bytes, with headroom. */
@@ -402,13 +419,24 @@ const USAGE_BODY_LIMIT = 2 * 1024 * 1024;
 
 /** An answer of a keyed /v1/work write: an item-shaped body carries its `etag`, which is also the `ETag` header (quoted). */
 function sendWork(res: ServerResponse, status: number, body: unknown): void {
+  if (status >= 400) ({ status, body } = toV1ErrorBody(status, body, randomUUID()));
   const etag = (body as { etag?: unknown } | null)?.etag;
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text), ...(typeof etag === "string" ? { ETag: `"${etag}"` } : {}) });
   res.end(text);
 }
 
+/** A machine command's answer: 200 is the result itself; a 409 (not_sent_*) or 504 (timeout) is an envelope with the command result under `error.details` (decision 0106). */
+function sendResult(res: ServerResponse, status: number, body: unknown): void {
+  if (status >= 400) ({ status, body } = toV1ErrorBody(status, { message: (body as { message?: string }).message, details: body }, randomUUID()));
+  const text = JSON.stringify(body);
+  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
+  res.end(text);
+}
+
+/** Every answer of 400 and up is the v1 envelope (decision 0106); callers may still pass a legacy body, it is converted here. */
 function send(res: ServerResponse, status: number, body: unknown): void {
+  if (status >= 400) ({ status, body } = toV1ErrorBody(status, body, randomUUID()));
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
   res.end(text);
@@ -1251,7 +1279,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (pairFailureCount(addr, t) >= PAIR_FAILS_PER_MIN) {
             console.log(`hubd: pairing redeem rate-limited remote=${addr}`);
             res.setHeader("Retry-After", "60");
-            return send(res, 429, { code: "busy", message: "too many failed pairing attempts; retry in a minute", retryable: true } satisfies ErrorEnvelope);
+            return send(res, 429, { code: "rate_limited", message: "too many failed pairing attempts; retry in a minute" });
           }
           const body = parseBody(PairRequestSchema, await readBody(req));
           try {
@@ -1269,7 +1297,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const all = tokens.list();
           const labelOf = new Map(all.map((t) => [t.id, t.label]));
           const devices = all.filter((t) => t.kind !== "worker" || t.scope).map((t) => ({ id: t.id, label: t.label, kind: t.kind, scope: scopeOfRecord(t), createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, self: t.id === caller.tokenId, addedBy: (t.mintedBy && labelOf.get(t.mintedBy)) || null, addedById: t.mintedBy ?? null, isOwner: !!t.isOwner }));
-          return send(res, 200, { devices });
+          return send(res, 200, { items: devices, next: null });
         }
         case "hubRevokeDevice": {
           const caller = deviceCaller(identity);
@@ -1357,7 +1385,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubPatchWolf": {
           packWriter(req, identity);
-          return sendPack(req, res, await packRoutes.patchWolf(params.name!, await readBody(req), ifMatchOf(req.headers["if-match"])));
+          const patch = await readBody(req);
+          // The body is judged before the If-Match precondition (docs/architecture/contract.md). The v1 body is a merge patch (null removes a key), so only its keys are checked here: an unknown one is 400.
+          if (patch && typeof patch === "object" && !Array.isArray(patch)) {
+            noLocal(patch as Record<string, unknown>); // keeps the older, clearer refusal for a machine-local field
+            const unknown = Object.keys(patch).filter((k) => !Object.hasOwn(PackWolfSchema.shape, k) && k !== "name");
+            if (unknown.length) throw new HubError("invalid_request", `unknown wolf field: ${unknown.map((k) => JSON.stringify(k.slice(0, 40))).join(", ")}`);
+          }
+          return sendPack(req, res, await packRoutes.patchWolf(params.name!, patch, ifMatchOf(req.headers["if-match"])));
         }
         case "hubDeleteWolf": {
           packWriter(req, identity);
@@ -1366,7 +1401,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubRetireWolf": {
           const by = packWriter(req, identity).id;
           // An empty body (no Content-Length, 0, or an empty chunked body) reads as {}: readBody does that for any empty text.
-          return sendPack(req, res, await packRoutes.retireWolf(params.name!, await readBody(req), ifMatchOf(req.headers["if-match"]), by));
+          const retireBody = await readBody(req);
+          checkV1Body("POST", "/v1/wolves/:name/retire", retireBody);
+          return sendPack(req, res, await packRoutes.retireWolf(params.name!, retireBody, ifMatchOf(req.headers["if-match"]), by));
         }
         case "listWolves": {
           // The pack's wolf list from the registry: online when the owning host's link is online (asleep/offline hosts show offline; the relay names the state).
@@ -1388,7 +1425,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubListWork": {
           const q = url.searchParams;
           for (const k of q.keys()) if (!WORK_LIST_PARAMS.has(k)) throw new HubError("invalid_request", `unknown filter ${JSON.stringify(k.slice(0, 40))}; GET /v1/work takes ${[...WORK_LIST_PARAMS].join(", ")}`);
-          const domain = q.get("domain");
+          if (q.has("domain") && q.has("workspace") && q.get("domain") !== q.get("workspace")) throw new HubError("invalid_request", "domain and workspace name the same filter and differ; send one");
+          const domain = q.get("domain") ?? q.get("workspace"); // v1 names it `workspace`
           const wanted = (q.get("ids") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
           if (wanted.length > WORK_LIST_MAX_IDS) throw new HubError("invalid_request", `ids: at most ${WORK_LIST_MAX_IDS} ids per request`);
           const partOf = q.get("partOf") ?? undefined;
@@ -1406,7 +1444,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (limitRaw !== null && (!/^\d+$/.test(limitRaw) || Number(limitRaw) < 1 || Number(limitRaw) > 500)) throw new HubError("invalid_request", "limit must be 1 to 500");
           const cursor = q.get("cursor");
           const answer = queryWorkItems(roots, domains, { ...(wanted.length ? { ids: wanted } : {}), ...(q.get("stage") ? { stage: q.get("stage")! } : {}), ...(q.get("assignee") ? { assignee: q.get("assignee")! } : {}), ...(partOf ? { partOf } : {}), ...(q.get("kind") ? { kind: q.get("kind")! } : {}), ...(q.get("area") ? { area: q.get("area")! } : {}), includeArchived: flag === "true" || archived === "1" });
-          if (limitRaw === null && cursor === null) return send(res, 200, answer);
+          if (limitRaw === null && cursor === null) return send(res, 200, { ...answer, next: null });
           // Paging: items in id order, the cursor is the last id of the previous page; `next` is null on the last page.
           const sorted = [...answer.items].sort((a, b) => ((a.id as string) < (b.id as string) ? -1 : 1));
           const rest = cursor === null ? sorted : sorted.filter((i) => (i.id as string) > cursor);
@@ -1473,6 +1511,26 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // `curated` (a synchronous scan of the whole handled directory) is for old readers and rides the first page only.
           return send(res, 200, { ...(q.cursor === undefined ? { curated: curatedTopics(opts.dataDir, wolf, inboxRoot) } : {}), ...page });
         }
+        case "hubContributions": {
+          const wolf = receiptWolf(req, url);
+          const q = parseBody(V1_BY_KEY.get("GET /v1/contributions")!.query as never, Object.fromEntries(url.searchParams)) as { limit: number; cursor?: string; workspace?: string };
+          // A `workspace` filter applies after paging, so a page can come back short. Scan at most limit*4 receipts per call (the scan is synchronous disk work): a short page with a `next` cursor means "ask again".
+          const items: { id: string; workspace?: string }[] = [];
+          let scanned = 0;
+          let cursor = q.cursor;
+          let next: string | null = null;
+          const budget = q.limit * 4;
+          while (items.length < q.limit && scanned < budget) {
+            const page = await receiptsPage(roots, opts.dataDir, wolf, { limit: Math.min(q.limit, budget - scanned), ...(cursor !== undefined ? { cursor } : {}) }, inboxRoot);
+            scanned += page.receipts.length;
+            for (const r of page.receipts) if (!q.workspace || r.workspace === q.workspace) items.push({ id: r.id, ...(r.workspace !== undefined ? { workspace: r.workspace } : {}) });
+            next = page.next ?? null;
+            if (next === null) break;
+            cursor = next;
+          }
+          if (items.length > q.limit) { items.length = q.limit; next = items[q.limit - 1]!.id; } // a receipt id is its own paging cursor
+          return send(res, 200, { items, next });
+        }
         case "hubContributionCheck": {
           const wolf = receiptWolf(req, url);
           const body = parseBody(ContributionCheckBodySchema, await readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
@@ -1492,8 +1550,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubCreateWork": {
           const actor = writeActor(req);
-          const body = parseBody(CreateWorkRequestSchema, await readBody(req));
-          const out = await keyedWrite(req, url.pathname, actor, 201, body, () => {
+          const rawBody = await readBody(req);
+          // An array creates several items in one request (1 to 50, all or nothing at the gate; the answer is `{items: [{id, item}]}`).
+          if (Array.isArray(rawBody) && rawBody.length > 50) throw new HubError("invalid_request", "at most 50 items per request");
+          const bodies = Array.isArray(rawBody) ? (checkV1Body("POST", "/v1/work", rawBody), rawBody.map((b) => parseBody(CreateWorkRequestSchema, b))) : [parseBody(CreateWorkRequestSchema, rawBody)];
+          const gateCreate = (body: (typeof bodies)[number]) => {
             if (identity?.kind === "worker") {
               // Same as the proxy: the write-items role on the workspace; the new item is the wolf's own (or under a feature, that feature's wolf).
               const named = req.headers["x-wolf"];
@@ -1504,7 +1565,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
                 if (!parent || String(parent.assignee ?? "") !== body.assignee) throw new HubError("forbidden", "a wolf can only create a loose item for itself; only the owner can assign one to another wolf");
               }
             }
-            return createItem(roots, body);
+          };
+          const out = await keyedWrite(req, url.pathname, actor, 201, rawBody, () => {
+            for (const b of bodies) gateCreate(b);
+            // All or nothing: when a later item fails to create, the ones already made are deleted again and the failure answers the request.
+            const made: ReturnType<typeof createItem>[] = [];
+            try {
+              for (const b of bodies) made.push(createItem(roots, b));
+            } catch (e) {
+              for (const m of made.reverse()) { try { deleteItem(roots, m.id); } catch { /* best effort: the original failure is the answer */ } }
+              throw e;
+            }
+            return Array.isArray(rawBody) ? { items: made } : made[0]!;
           });
           return sendWork(res, out.status, out.body);
         }
@@ -1773,6 +1845,25 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           deviceCaller(identity);
           return send(res, 200, { keys: machineKeys.all() });
         }
+        case "hubMachineKeysOf": {
+          deviceCaller(identity);
+          const k = machineKeys.get(params.id!);
+          if (!k) throw new HubError("not_found", `no key for machine ${params.id!.slice(0, 64)}`);
+          // The hub only knows the machine's hello public key, so the one named slot is the fixed "pubkey" (the key to seal to); real key slots (anthropic, deepgram, ...) are the machine's own and come through key.* commands.
+          return send(res, 200, { keys: [{ name: "pubkey", set: true }], machineKey: { publicKey: k.pubkey, fingerprint: k.fingerprint, changed: k.changed } });
+        }
+        case "hubKbDomains": {
+          deviceCaller(identity);
+          const readable = readableDomains(identity!); // a worker sees only its host's domains; undefined = every domain
+          return send(res, 200, { items: (registry.list("domains") as { name: string }[]).filter((d) => !readable || readable.has(d.name)).map((d) => ({ id: d.name, name: d.name })), next: null });
+        }
+        case "hubKbDomain": {
+          deviceCaller(identity);
+          const readable = readableDomains(identity!);
+          if (readable && !readable.has(params.domain!)) throw new HubError("not_found", "no such domain"); // same answer as an unknown one
+          const d = registry.get("domains", params.domain!) as { name: string };
+          return send(res, 200, { id: d.name, name: d.name });
+        }
         case "hubMachineKeyAck": {
           const caller = ownerCaller(identity);
           const body = parseBody(MachineKeyAckBodySchema, await readJson(req, { maxBytes: 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
@@ -1790,7 +1881,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const out = await commandHub.run(params.id!, body);
           // The machine started an update: tell consoles to re-read (workerd has no event channel of its own; the hub knows when the answer comes back).
           if (out.status === 200 && (out.body as { ok?: boolean }).ok === true && (body.kind === "update.run" || body.kind === "update.apply")) bus.emitV1("update.state-changed", { state: "started" }, { kind: "system", id: "hub" });
-          return send(res, out.status, out.body);
+          return sendResult(res, out.status, out.body);
         }
         case "hubPutConsolePresence": {
           // A heartbeat, not a ledger event: no actor, no ledger. Console/browser tokens only; the row is bound to the token.
@@ -2084,6 +2175,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Owner-only by owner decision (3 Dec, decision 0027): no wolf role decides a request; the `approve` permission is not consulted here.
           if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can decide an approval request");
           ownerCaller(identity);
+          if (m.name === "hubRejectApproval") checkV1Body("POST", "/v1/work/requests/:rid/reject", await readBody(req)); // the body is `{reason?}` and nothing else
           const actor = writeActor(req);
           if (m.name === "hubApproveApproval") {
             // A reassign lands only on a wolf that may write items on the workspace (owner-reserved `owner` excepted).
@@ -2108,13 +2200,43 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (reg) return registryDispatch(req, res, reg, params, identity);
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
           // A worker token must not reach into any host's wolves; console/browser tokens may.
-          const wolf = wolfForRoute(params, url.searchParams);
+          let wolf = wolfForRoute(params, url.searchParams);
           const isThread = m.route.path.startsWith("/v1/threads");
-          if (!wolf && !(isThread && m.name === "listThreads")) throw new HubError("not_found", `no wolf in ${url.pathname}`);
+          const createsThread = m.name === "createThread";
+          if (!wolf && !createsThread && !(isThread && m.name === "listThreads")) throw new HubError("not_found", `no wolf in ${url.pathname}`);
           if (identity && identity.kind === "worker") throw new HubError("forbidden", "a worker token cannot use the console relay");
+          let relayPath = url.pathname + url.search; // the routed URL, never raw req.url
+          // The v1 memory reads are served at their v1 path; the wolf host still answers them at the older path.
+          if (m.name === "hubMemoryStatus" || m.name === "hubMemoryTopics") relayPath = `/v1/wolves/${encodeURIComponent(params.name!)}/memory${m.name === "hubMemoryTopics" ? "/session-topics" : ""}${url.search}`;
+          // A JSON write is checked against its v1 body schema BEFORE it is relayed, so a bad body is 400 whether or not the machine is up. The body is read here and handed to the relay.
+          let pre: Buffer | undefined;
+          const v1 = V1_BY_KEY.get(`${m.route.method} ${m.route.path}`);
+          if (v1?.body && m.route.method !== "GET") {
+            // Read with the relay's own cap (a submit with base64 images is far above the work-write cap's spirit but within the relay's), not a second limit.
+            const raw = await readJson(req, { maxBytes: LINK_RELAY_MAX_BODY, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
+            parseBody(v1.body as never, raw);
+            let forward = raw;
+            if (createsThread) {
+              // POST /v1/threads names its wolf in the body; the machine takes it as the `wolf` query.
+              const { wolf: named, ...rest } = raw as { wolf: string };
+              wolf = named;
+              forward = rest;
+              relayPath += `${url.search ? "&" : "?"}wolf=${encodeURIComponent(named)}`;
+            }
+            pre = Buffer.from(JSON.stringify(forward));
+          }
           if (!wolf) return relay.listThreads(res, url.searchParams); // cross-wolf list: fans out to the wolves of online hosts
-          if (isThread) return relay.handleThread(req, res, wolf, url.pathname + url.search, { stream: m.name === "streamThread" });
-          return relay.handle(req, res, wolf, url.pathname + url.search); // the routed URL, never raw req.url
+          if (isThread) {
+            // The paged-ask writes are checked here, before the machine hears of them: an unknown field is 400, never forwarded.
+            const askSchema = ASK_WRITE_BODIES[m.name];
+            if (askSchema) {
+              const raw = (pre ? JSON.parse(pre.toString("utf8")) : await readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 })) ?? {};
+              parseBody(askSchema, raw);
+              return relay.handleThread(req, res, wolf, relayPath, { body: Buffer.from(JSON.stringify(raw)) });
+            }
+            return relay.handleThread(req, res, wolf, relayPath, { stream: m.name === "streamThread", ...(pre ? { body: pre } : {}) });
+          }
+          return relay.handle(req, res, wolf, relayPath, pre); // the routed URL, never raw req.url
         }
       }
     }
@@ -2123,8 +2245,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       derive.run(req.headers, () => writerActor.run({}, () => dispatch(req, res))).catch((e: unknown) => {
         if (!(e instanceof HubError)) console.error(`hubd: ${req.method} ${req.url} failed:`, e); // detail stays server-side
         const err = e instanceof HubError ? e : new HubError("engine_error", "internal hub error");
-        const env: ErrorEnvelope = { code: err.code, message: err.message, retryable: retryable(err.code), ...(err.details ? { details: err.details } : {}) };
-        if (!res.headersSent) send(res, ERROR_HTTP_STATUS[err.code], env);
+        if (!res.headersSent) send(res, ERROR_HTTP_STATUS[err.code], { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) });
         else res.end();
       });
     });

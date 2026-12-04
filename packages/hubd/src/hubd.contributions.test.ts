@@ -84,7 +84,7 @@ describe("contributions on disk", () => {
     const { contentHash: _h, ...bad } = contribution("fenrir", "topic-c");
     const res = await post(bad, as("fenrir"));
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { code: string }).code).toBe("invalid_request");
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_request");
     const raw = rawFiles("fenrir");
     expect(raw).toHaveLength(1);
     expect(raw[0]).toBe(`${createHash("sha256").update(JSON.stringify(bad)).digest("hex")}.raw`);
@@ -172,7 +172,7 @@ describe("contributions on disk", () => {
     // either the 400 envelope, or (the server closing early) a reset; never a stored file
     if (res instanceof Response) {
       expect(res.status).toBe(400);
-      expect(((await res.json()) as { message: string }).message).toMatch(/too large/);
+      expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(/too large/);
     }
     expect(existsSync(contributionsDir(dataDir, "huge"))).toBe(false);
     // the server is still healthy
@@ -213,7 +213,7 @@ describe("lane names", () => {
   it("does not echo a long mismatched from in full", async () => {
     const res = await post(contribution("x".repeat(500), "t-lane"), as("loki"));
     expect(res.status).toBe(403);
-    expect(((await res.json()) as { message: string }).message.length).toBeLessThan(200);
+    expect(((await res.json()) as { error: { message: string } }).error.message.length).toBeLessThan(200);
   });
 });
 

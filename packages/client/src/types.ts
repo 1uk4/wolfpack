@@ -56,7 +56,7 @@ export interface KbActivityQuery {
   domain?: string;
 }
 export type { ActivityHistoryQuery, ActivityHistoryPage, ActivityHistoryRowWire as ActivityHistoryRow } from "@wolfpack/protocol";
-import type { ActivityHistoryQuery, ActivityHistoryPage } from "@wolfpack/protocol";
+import type { ActivityHistoryQuery, ActivityHistoryPage, V1ErrorCode } from "@wolfpack/protocol";
 /** Body of POST /v1/activity: `events` are sent as given (the hub validates each one and drops the bad ones). */
 export interface ActivityBatchBody {
   v: 1;
@@ -151,6 +151,8 @@ export interface ConsoleClient {
    * Rejects NotFoundError for an unknown / already-answered card, BusyError while a turn runs. Optional: the mock has no cards.
    */
   answerCard?(threadId: string, callId: string, answers: CardAnswers, tool?: string): Promise<SubmitAck>;
+  /** Read one pending card (the ask session): reached page, saved page answers, bound-text drafts and the note, all kept on wolfd. Optional. */
+  getCard?(threadId: string, callId: string): Promise<PendingCard>;
   /** Save one page of a paged (`ask`) card as a draft (Next / Back); nothing reaches the agent. Optional like answerCard. */
   saveCardPage?(threadId: string, callId: string, page: number, answers: CardAnswers, opts?: { goto?: number; stepsKey?: string }): Promise<void>;
   /** Submit a paged card: one tool result with every page and the note. 400 names missing required questions, 409 on a double submit or changed pages, 404 unknown card. Optional. */
@@ -320,7 +322,8 @@ export class NotFoundError extends Error {
 /** Any protocol error envelope that has no dedicated class (match by `code`, not HTTP status). */
 export class ProtocolError extends Error {
   constructor(
-    public readonly code: ErrorCode,
+    /** A legacy code, or a v1 code the legacy table does not know (kept as the hub sent it, never rewritten to engine_error). */
+    public readonly code: ErrorCode | V1ErrorCode,
     message: string,
     public readonly retryable: boolean,
     /** Structured facts from the error envelope (a hub `conflict` carries `{holder}`). */

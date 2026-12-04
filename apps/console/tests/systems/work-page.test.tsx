@@ -350,8 +350,8 @@ describe("Work list loading", () => {
 		f.state.paged = true;
 		let release = (): void => undefined;
 		f.state.gate = new Promise<void>((r) => { release = r; });
-		const m = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
-		await tick(30);
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: f.api, settle: false });
+		await tick(30, { settle: false });
 		const before = f.state.listCalls.length;
 		unmountView();
 		release();

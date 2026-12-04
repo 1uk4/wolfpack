@@ -6,7 +6,7 @@
  * Types come from the protocol schemas (`I<typeof XSchema>`); the few minimal-shape routes protocol does not export live in wire.ts.
  */
 import type {
-  AnswerCardRequestSchema, BatchPatchRequestSchema, CompactAckSchema, CompactBodySchema, CreateThreadBodyVariantsSchema, DeviceSchema,
+  AnswerCardRequestSchema, BindCardTextBodySchema, CardNoteBodySchema, PendingCardSchema, SaveCardPageBodySchema, SubmitCardBodySchema, BatchPatchRequestSchema, CompactAckSchema, CompactBodySchema, CreateThreadBodyVariantsSchema, DeviceSchema,
   CreateWorkRequestSchema, DeleteWorkResponseSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   ListPromptsResponseSchema, MachineKeyAckBodySchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PageOf, PairRequestSchema,
   PairResponseSchema, SinglePatchWorkOpSchema, RecordAppendBodySchema, RecordAppendResponseSchema, BatchPatchResponseSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
@@ -20,7 +20,7 @@ import type {
   ActivityHistoryPageSchema, ActivityHistoryQuery, PresenceSnapshotSchema,
   CommandResponseSchema, AbortResponseSchema, ApprovalListResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineCreateBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, UploadBody, WolfCreateBody } from "./wire.js";
+import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, WolfCreateBody } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
 export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
@@ -34,6 +34,8 @@ type Page<T> = PageOf<T>;
 type PQ = { limit?: number; cursor?: string };
 type Id = { id: string };
 type Ok = I<typeof AbortResponseSchema>;
+/** What wolfd answers a card save: `{accepted: true}`. */
+type Accepted = { accepted: true };
 
 export const ops = {
   health: {
@@ -47,10 +49,8 @@ export const ops = {
   },
   machines: {
     list: op<void, PackRev & { machines: MachineView[] }>("GET", "/v1/machines"),
-    create: op<{ body: MachineCreateBody }, NameRef>("POST", "/v1/machines"),
-    get: op<{ path: Id }, NameRef>("GET", "/v1/machines/:id"),
+    get: op<{ path: Id }, PackEntry<"machine">>("GET", "/v1/machines/:id"),
     update: op<{ path: Id; body: MachineUpdateBody }, PackEntry<"machine">>("PATCH", "/v1/machines/:id"),
-    delete: op<{ path: Id }, Ok>("DELETE", "/v1/machines/:id"),
     command: op<{ path: Id; body: MachineCommandBody }, I<typeof CommandResponseSchema>>("POST", "/v1/machines/:id/commands"),
     keys: op<{ path: Id }, MachineKeys>("GET", "/v1/machines/:id/keys"),
     ackKey: op<{ path: Id; body: I<typeof MachineKeyAckBodySchema> }, Ok>("POST", "/v1/machines/:id/key/ack"),
@@ -119,9 +119,19 @@ export const ops = {
     clearFocus: op<{ path: Id }, Focus>("DELETE", "/v1/threads/:id/focus"),
     compact: op<{ path: Id; body: I<typeof CompactBodySchema> }, I<typeof CompactAckSchema>>("POST", "/v1/threads/:id/compact"),
     abort: op<{ path: Id; body?: Record<string, never> }, Ok>("POST", "/v1/threads/:id/abort"),
-    submit: op<{ path: Id; body: I<typeof SubmitRequestSchema> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/submit"),
+    submit: op<{ path: Id; body: Omit<I<typeof SubmitRequestSchema>, "threadId"> & { threadId?: string } }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/submit"),
     answerCard: op<{ path: { id: string; callId: string }; body: Omit<I<typeof AnswerCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/answer"),
     skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/skip"),
+    /** The ask session of a paged card: reached page, saved page answers, bound-text drafts and the note, kept on the wolf. */
+    getCard: op<{ path: { id: string; callId: string } }, I<typeof PendingCardSchema>>("GET", "/v1/threads/:id/cards/:callId"),
+    /** Save one page as a draft (Next / Back); nothing reaches the agent. 409 while a submit is in flight or the pages were revised (`stepsKey`). */
+    saveCardPage: op<{ path: { id: string; callId: string; page: string }; body: I<typeof SaveCardPageBodySchema> }, Accepted>("PUT", "/v1/threads/:id/cards/:callId/pages/:page/draft"),
+    /** The owner's note on a paged card; an empty note clears it. */
+    putCardNote: op<{ path: { id: string; callId: string }; body: I<typeof CardNoteBodySchema> }, Accepted>("PUT", "/v1/threads/:id/cards/:callId/note"),
+    /** Submit every page's saved answers once; the ack is the next turn's. */
+    submitCard: op<{ path: { id: string; callId: string }; body?: I<typeof SubmitCardBodySchema> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/cards/:callId/submit"),
+    /** Hold typed text or images as the free-text / Other answer of one question. */
+    bindCardText: op<{ path: { id: string; callId: string; qid: string }; body: I<typeof BindCardTextBodySchema> }, Accepted>("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text"),
     stream: sse<{ path: Id }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
     children: op<{ path: Id; query?: PQ }, Page<I<typeof ThreadSummarySchema>>>("GET", "/v1/threads/:id/children"),
     context: op<{ path: Id }, I<typeof ThreadContextSchema>>("GET", "/v1/threads/:id/context"),
@@ -170,7 +180,6 @@ export const ops = {
     curationPlan: op<void, I<typeof KbCurationPlanSchema>>("GET", "/v1/kb/curation/plan"),
     listDomains: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/kb/domains"),
     getDomain: op<{ path: { d: string } }, NameRef>("GET", "/v1/kb/domains/:d"),
-    rebuild: op<{ body: I<typeof RebuildPreviewRequestSchema> }, I<typeof RebuildPreviewResponseSchema>>("POST", "/v1/kb/admin/rebuild"),
   },
   contributions: {
     create: op<{ body: ContributionBody }, { id: string }>("POST", "/v1/contributions"),
@@ -199,7 +208,6 @@ export const ops = {
   },
   settings: {
     get: op<void, I<typeof HubSettingsSchema>>("GET", "/v1/settings"),
-    update: op<{ body: Partial<I<typeof HubSettingsSchema>> }, I<typeof HubSettingsSchema>>("PATCH", "/v1/settings"),
   },
   prefs: {
     get: op<{ path: { key: string } }, I<typeof PrefResponseSchema>>("GET", "/v1/prefs/:key"),
@@ -213,8 +221,6 @@ export const ops = {
     /** Release notes of one release, fetched by the hub; `status: "unavailable"` when GitHub did not answer. */
     notes: op<{ query: I<typeof UpdateNotesQuerySchema> }, I<typeof UpdateNotesSchema>>("GET", "/v1/updates/notes"),
   },
-  attachments: {
-    upload: op<{ body: UploadBody }, I<typeof AttachmentSchema>>("POST", "/v1/attachments"),
-    get: op<{ path: Id }, I<typeof AttachmentSchema>>("GET", "/v1/attachments/:id"),
-  },
+  /** No JSON ops: attachments go per thread, as raw bytes (client.ts adds `uploadToThread` and `bytes`; the hub relays /v1/threads/:id/attachments). */
+  attachments: {},
 } as const;

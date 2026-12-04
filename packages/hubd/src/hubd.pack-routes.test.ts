@@ -75,7 +75,7 @@ describe("pack routes", () => {
     const patch = (body: unknown, t = tag) => call("PATCH", "/v1/wolves/alpha", body, { "If-Match": t });
     const wrongTier = await patch({ tiers: { fast: { provider: "anthropic", model: "gpt-9" } } });
     expect(wrongTier.status).toBe(400);
-    expect((await json(wrongTier)).message).toContain("gpt-9");
+    expect((await json(wrongTier)).error.message).toContain("gpt-9");
     expect((await patch({ runtime: { memory: { model: "gpt-9" } } })).status).toBe(400);
     expect(await etag()).toBe(tag);
     const ok = await patch({ tiers: { main: { provider: "anthropic", model: "claude-haiku-5-5" } }, runtime: { memory: { model: "claude-sonnet-5-5" } } });
@@ -91,7 +91,7 @@ describe("pack routes", () => {
     expect((await patch({ tiers: { main: { provider: "claude-stateless", model: "claude-haiku-5-5" } } })).status).toBe(200);
     const bad = await patch({ tiers: { main: { model: "gpt-9" } } });
     expect(bad.status).toBe(400);
-    expect((await json(bad)).message).toContain("gpt-9");
+    expect((await json(bad)).error.message).toContain("gpt-9");
     expect((await patch({ tiers: { main: { model: "claude-sonnet-5-5" } } })).status).toBe(200);
   });
 
@@ -102,9 +102,9 @@ describe("pack routes", () => {
     const bad = await patch({ wolves: { alpha: { tiers: { fast: { provider: "anthropic", model: "gpt-9" } } } } });
     expect(bad.status).toBe(400);
     const body = await json(bad);
-    expect(body.code).toBe("invalid_request");
-    expect(body.details).toEqual({ wolf: "alpha", field: "tiers.fast.model" });
-    expect(body.message).toContain("gpt-9");
+    expect(body.error.code).toBe("invalid_request");
+    expect(body.error.details).toEqual({ wolf: "alpha", field: "tiers.fast.model" });
+    expect(body.error.message).toContain("gpt-9");
     expect(await etag()).toBe(tag);
     const ok = await patch({ wolves: { alpha: { tiers: { main: { provider: "anthropic", model: "claude-haiku-5-5" } } } } });
     expect(ok.status).toBe(200);
@@ -117,9 +117,9 @@ describe("pack routes", () => {
     const bad = await patch({ wolves: { alpha: { runtime: { memory: { model: "gpt-9" } } } } });
     expect(bad.status).toBe(400);
     const body = await json(bad);
-    expect(body.code).toBe("invalid_request");
-    expect(body.details).toEqual({ wolf: "alpha", field: "runtime.memory.model" });
-    expect(body.message).toContain("gpt-9");
+    expect(body.error.code).toBe("invalid_request");
+    expect(body.error.details).toEqual({ wolf: "alpha", field: "runtime.memory.model" });
+    expect(body.error.message).toContain("gpt-9");
     expect(await etag()).toBe(tag);
     const ok = await patch({ wolves: { alpha: { runtime: { memory: { model: "claude-sonnet-5-5" } } } } });
     expect(ok.status).toBe(200);
@@ -138,11 +138,11 @@ describe("pack routes", () => {
     const tag = await etag();
     const none = await call("PATCH", "/v1/pack", { patch: { pack: { name: "x" } } });
     expect(none.status).toBe(428);
-    expect((await json(none)).code).toBe("precondition_required");
+    expect((await json(none)).error.code).toBe("precondition_required");
     expect((await call("PATCH", "/v1/pack", { patch: { pack: { name: "one" } } }, { "If-Match": tag })).status).toBe(200);
     const stale = await call("PATCH", "/v1/pack", { patch: { pack: { name: "two" } } }, { "If-Match": tag });
     expect(stale.status).toBe(409);
-    expect((await json(stale)).details.etag).toMatch(/\.2$/);
+    expect((await json(stale)).error.details.etag).toMatch(/\.2$/);
   });
 
   it("PATCH is a merge patch: null deletes a key, one revision per call, and revision is not patchable", async () => {
@@ -283,7 +283,7 @@ describe("machine and wolf routes", () => {
     const { call, etag } = await start();
     const noMatch = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme" });
     expect(noMatch.status).toBe(428);
-    expect((await json(noMatch)).code).toBe("precondition_required");
+    expect((await json(noMatch)).error.code).toBe("precondition_required");
     const created = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme", roles: { demo: "reader" } }, { "If-Match": await etag() });
     expect(created.status).toBe(201);
     expect(created.headers.get("etag")).toMatch(/\.2"?$/);
@@ -312,7 +312,7 @@ describe("machine and wolf routes", () => {
     const tag = await etag();
     const cwd = await call("PATCH", "/v1/wolves/alpha", { workspace: "/tmp/x" }, { "If-Match": tag });
     expect(cwd.status).toBe(400);
-    expect((await json(cwd)).message).toContain("local.yaml");
+    expect((await json(cwd)).error.message).toContain("local.yaml");
     expect((await call("PATCH", "/v1/wolves/alpha", { status: "retired" }, { "If-Match": tag })).status).toBe(400);
     expect(await etag()).toBe(tag);
   });
@@ -388,7 +388,7 @@ describe("retire", () => {
     const tag = await etag();
     const r = await call("POST", "/v1/wolves/alpha/retire", undefined, { "If-Match": tag });
     expect(r.status).toBe(502); // engine_error
-    expect(await json(r)).toMatchObject({ code: "engine_error" });
+    expect(await json(r)).toMatchObject({ error: { code: "engine_error" } });
     expect(await etag()).toBe(tag);
     expect((await json(await call("GET", "/v1/wolves/alpha"))).wolf.status).toBe("active");
     fail = false;

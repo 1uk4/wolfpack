@@ -105,6 +105,28 @@ describe("receipts + check", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it("GET /v1/contributions lists {id, workspace?}, filters by workspace with a bounded scan (a short page carries a next cursor), and an operator names the wolf", async () => {
+    const dir = join(hubRoots(dataDir).opsRoot, "receipts", "w1");
+    mkdirSync(dir, { recursive: true });
+    const rec = (name: string, ws?: string) => writeFileSync(join(dir, `${name}.md`), `---\nfrom: w1\nden_topic_id: ${name.split("-")[0]}\noutcome: create\nprocessed: 2026-12-01 10:00\ndecision: create\n${ws ? `workspace: ${ws}\n` : ""}target_id: kb-x-a1b2c3d\n---\n\nkb-x-a1b2c3d\n`);
+    rec("a-1111111111"); // an old receipt with no workspace
+    for (const n of ["b-2222222222", "c-3333333333", "d-4444444444", "e-5555555555"]) rec(n, "acme");
+    rec("f-6666666666", "demo");
+    const all = await (await get("/v1/contributions?limit=10", cast.wolves.w1)).json();
+    expect(all.items[0]).toEqual({ id: "a-1111111111" }); // no workspace key at all
+    expect(all.items.map((i: { id: string }) => i.id)).toHaveLength(6);
+    expect(all.next).toBeNull();
+    // limit=1 scans at most 4 receipts per call: the first call finds no demo receipt and says where to resume.
+    const first = await (await get("/v1/contributions?workspace=demo&limit=1", cast.wolves.w1)).json();
+    expect(first.items).toEqual([]);
+    expect(typeof first.next).toBe("string");
+    const second = await (await get(`/v1/contributions?workspace=demo&limit=1&cursor=${first.next}`, cast.wolves.w1)).json();
+    expect(second).toEqual({ items: [{ id: "f-6666666666", workspace: "demo" }], next: null });
+    expect((await get("/v1/contributions?limit=10", cast.operator)).status).toBe(400); // an operator must name the wolf
+    expect((await (await get("/v1/contributions?wolf=w1&workspace=demo", cast.operator)).json()).items).toEqual([{ id: "f-6666666666", workspace: "demo" }]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it("a worker may not name another host's wolf; an operator must name the wolf", async () => {
     expect((await get("/v1/contributions/receipts?wolf=w2", cast.wolves.w1)).status).toBe(403);
     expect((await get("/v1/contributions/receipts", cast.operator)).status).toBe(400);
@@ -403,7 +425,7 @@ describe("secret check on contributions", () => {
     expect(text).toContain("body");
     expect(text).toContain("token");
     expect(text).toMatch(/entry ref [0-9a-f]{8}/);
-    expect(JSON.parse(text).details.reason).toBe("secret_detected"); // the marker the client treats as a per-entry refusal
+    expect(JSON.parse(text).error.details.reason).toBe("secret_detected"); // the marker the client treats as a per-entry refusal
     expect(text).not.toContain("FAKEFAKE");
     expect(text).not.toContain("crawl-wolfpack-leaky");
     expect(JSON.stringify(w.mock.calls)).not.toContain("FAKEFAKE");
@@ -504,11 +526,11 @@ describe("secret_detected contract (real hub 400 envelope)", () => {
     const FAKE = "sk-" + "FAKEFAKEFAKEFAKEFAKEFAKE1234";
     const res = await send(contribution("w2", "crawl-wolfpack-contract", `note ${FAKE}`));
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { details?: { reason?: unknown } }).details?.reason).toBe(SECRET_REFUSAL_REASON);
+    expect(((await res.json()) as { error: { details?: { reason?: unknown } } }).error.details?.reason).toBe(SECRET_REFUSAL_REASON);
   });
   it("any other 400 from the real hub carries no secret marker (systemic, not a refusal)", async () => {
     const res = await send({ not: "a contribution" });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { details?: { reason?: unknown } }).details?.reason).not.toBe(SECRET_REFUSAL_REASON);
+    expect(((await res.json()) as { error: { details?: { reason?: unknown } } }).error.details?.reason).not.toBe(SECRET_REFUSAL_REASON);
   });
 });

@@ -73,7 +73,7 @@ describe("PATCH /v1/work (batch)", () => {
     const hash = ledgerHash(r);
     const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, note: "x" }, { id: r.t2, if_match: e2, note: "y" }] });
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "conflict", details: { index: "1", id: r.t2, etag: await etagOf(r, r.t2) } });
+    expect(await res.json()).toMatchObject({ error: { code: "conflict", details: { index: "1", id: r.t2, etag: await etagOf(r, r.t2) } } });
     expect(ledgerHash(r)).toBe(hash);
   });
 
@@ -86,6 +86,47 @@ describe("PATCH /v1/work (batch)", () => {
     expect(ledgerHash(r)).toBe(hash);
     // control: the content ops alone are one batch that applies
     expect((await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t2, if_match: e2, section: { name: "plan", text: "P" } }] })).status).toBe(200);
+  });
+});
+
+describe("POST /v1/work with an array", () => {
+  it("creates every item in order and answers {items}; GET /v1/work pages by limit and cursor", async () => {
+    const r = await rig();
+    const mk = (title: string) => ({ kind: "task", domain: FIXTURE_DOMAIN, title, assignee: "h1" });
+    const res = await call(r, "POST", "/v1/work", [mk("First"), mk("Second")], { "Idempotency-Key": "arr-1" });
+    expect(res.status).toBe(201);
+    const made = ((await res.json()) as { items: { item: { id: string; title: string } }[] }).items;
+    expect(made.map((m) => m.item.title)).toEqual(["First", "Second"]);
+    const first = (await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=1`)).json()) as { items: { id: string }[]; next: string | null };
+    expect(first.items).toHaveLength(1);
+    expect(first.next).not.toBeNull();
+    const second = (await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=500&cursor=${first.next}`)).json()) as { items: { id: string }[]; next: string | null };
+    expect(second.items.map((i) => i.id)).not.toContain(first.items[0]!.id);
+    expect(second.next).toBeNull();
+  });
+});
+
+describe("POST /v1/work array limits and the workspace filter alias", () => {
+  const mk = (title: string, extra: Record<string, unknown> = {}) => ({ kind: "task", domain: FIXTURE_DOMAIN, title, assignee: "h1", ...extra });
+  const count = async (r: Rig) => ((await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=500`)).json()) as { items: unknown[] }).items.length;
+
+  it("refuses more than 50 items, and a batch with one bad item creates none of them", async () => {
+    const r = await rig();
+    const before = await count(r);
+    expect((await call(r, "POST", "/v1/work", Array.from({ length: 51 }, (_, i) => mk(`T${i}`)))).status).toBe(400);
+    expect((await call(r, "POST", "/v1/work", [mk("Good"), mk("Bad", { bogusField: 1 })])).status).toBe(400); // schema failure
+    expect((await call(r, "POST", "/v1/work", [mk("Good"), mk("Orphan", { partOf: "work-nowhere-0000000" })])).status).toBeGreaterThanOrEqual(400); // a failure while creating
+    expect(await count(r)).toBe(before);
+  });
+
+  it("GET /v1/work takes `workspace` as `domain`, and refuses both when they differ", async () => {
+    const r = await rig();
+    const a = (await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}`)).json()) as { items: unknown[] };
+    const b = (await (await call(r, "GET", `/v1/work?domain=${FIXTURE_DOMAIN}`)).json()) as { items: unknown[] };
+    expect(a.items.length).toBeGreaterThan(0);
+    expect(a.items).toEqual(b.items);
+    expect((await call(r, "GET", `/v1/work?domain=${FIXTURE_DOMAIN}&workspace=other`)).status).toBe(400);
+    expect((await call(r, "GET", `/v1/work?domain=${FIXTURE_DOMAIN}&workspace=${FIXTURE_DOMAIN}`)).status).toBe(200);
   });
 });
 
@@ -228,7 +269,7 @@ describe("GET /v1/work reads and the ETag across writes and a restart", () => {
     expect((await call(r, "PATCH", `/v1/work/${r.t2}`, { stage: "archived" })).status).toBe(200);
     const res = await call(r, "PATCH", `/v1/work/${r.t2}`, { note: "late" });
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "conflict", details: { code: "record_closed" } });
+    expect(await res.json()).toMatchObject({ error: { code: "conflict", details: { code: "record_closed" } } });
   });
 
   it("creating or moving under an archived feature is 409 parent_closed", async () => {
@@ -237,7 +278,7 @@ describe("GET /v1/work reads and the ETag across writes and a restart", () => {
     expect((await call(r, "PATCH", `/v1/work/${feat.item.id}`, { stage: "archived" })).status).toBe(200);
     const create = await call(r, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: "Late", assignee: "howler", partOf: feat.item.id, successCriteria: "ok" });
     expect(create.status).toBe(409);
-    expect(await create.json()).toMatchObject({ details: { code: "parent_closed" } });
+    expect(await create.json()).toMatchObject({ error: { details: { code: "parent_closed" } } });
     const move = await call(r, "PATCH", `/v1/work/${r.t1}`, { moveTo: feat.item.id });
     expect(move.status).toBe(409);
   });

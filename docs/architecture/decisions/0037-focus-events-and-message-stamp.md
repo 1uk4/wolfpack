@@ -1,6 +1,6 @@
 # 0037. Focus events, presence focus and the message stamp
 
-Status: accepted (work-wolfpack-NnzbzAm, feature F13 task 5). Follows ADR 0036 and `docs/architecture/design/restructure/04-thread.md`.
+Status: accepted (work-wolfpack-NnzbzAm, feature F13 task 5). Follows ADR 0036 and `docs/design/restructure/04-thread.md`.
 
 ## Decision
 

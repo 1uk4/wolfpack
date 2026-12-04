@@ -100,7 +100,7 @@ describe("GET /v1/needs-you", () => {
   it("answers a cursor it did not issue with 400 invalid_request", async () => {
     const res = await get("/v1/needs-you?cursor=bogus");
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { code: string }).code).toBe("invalid_request");
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_request");
   });
 
   it("needs a token", async () => {

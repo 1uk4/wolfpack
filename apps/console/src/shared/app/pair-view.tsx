@@ -1,25 +1,26 @@
 "use client";
 import { KeyRound } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { autoPair, offlineRepairMessage, pairErrorMessage, pairPrefill, repairMessage, unsavedMessage } from "./pair-flow";
+import { autoPair, type PairLink, offlineRepairMessage, pairErrorMessage, pairPrefill, repairMessage, unsavedMessage } from "./pair-flow";
 import type { Runtime } from "./runtime";
 
 const field = "min-h-11 w-full rounded-md border border-neutral-500/40 bg-transparent px-3 text-base";
 
 /** The pair page (#/pair): a pairing code from the hub (`hubd pair --kind browser`), a name for this browser, and a button. */
-export function PairView({ runtime, repair, offlineRepair = false }: { runtime: Runtime; repair: boolean; offlineRepair?: boolean }): ReactNode {
+export function PairView({ runtime, repair, offlineRepair = false, link }: { runtime: Runtime; repair: boolean; offlineRepair?: boolean; /** The link the page was opened with (kept by the app across remounts). */ link?: PairLink }): ReactNode {
 	const id = useId();
-	const [code, setCode] = useState(() => pairPrefill(window.location.search, window.location.hash));
+	const [code, setCode] = useState(() => (link?.code ? link.code : pairPrefill(window.location.search, window.location.hash)));
 	const [label, setLabel] = useState("This browser");
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 
-	const attempted = useRef(false);
+	const own = useRef<PairLink>({ code, tried: false, settled: false });
+	const attempted = link ?? own.current;
 
-	// A link with a valid code pairs once; the ref keeps StrictMode and re-renders from repeating it.
+	// A link with a valid code pairs once; `tried` lives on the app's link (or this ref), so StrictMode, re-renders and a remount never repeat it.
 	useEffect(() => {
-		if (attempted.current) return;
-		attempted.current = true;
+		if (attempted.tried) return;
+		attempted.tried = true;
 		setBusy(true);
 		void autoPair(code, {
 			pair: async (c) => void (await runtime.client.pair(c, label.trim() || "This browser")),
@@ -31,6 +32,7 @@ export function PairView({ runtime, repair, offlineRepair = false }: { runtime: 
 				window.location.hash = "#/";
 				void runtime.refresh();
 			} else if (r.status === "failed") setError(r.error);
+			attempted.settled = true;
 			setBusy(false);
 		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps

@@ -78,7 +78,7 @@ describe("work observations on the hub", () => {
     expect((await s.post(s.cast.wolves.alpha!, { observations: obs(1, s.id) })).status).toBe(200);
     const res = await fetch(`${s.hub.url}/v1/work/${other}/observations`, { method: "POST", headers: { "Content-Type": "application/json", ...s.cast.wolves.alpha! }, body: JSON.stringify({ observations: obs(1, other) }) });
     expect(res.status).toBe(413);
-    expect(await res.json()).toMatchObject({ code: "too_large" });
+    expect(await res.json()).toMatchObject({ error: { code: "too_large" } });
     expect((await s.post(s.cast.wolves.alpha!, { observations: [{ id: "more", content: "x", work: s.id }] })).status).toBe(200);
   });
 
@@ -94,9 +94,9 @@ describe("work observations on the hub", () => {
     const s = await setup();
     const res = await s.post(s.cast.wolves.alpha!, { observations: [{ id: "a", content: "tagged", work: s.id }, { id: "b", content: "no tag" }] });
     expect(res.status).toBe(400);
-    const body = (await res.json()) as { code: string; details?: { code?: string; ids?: string } };
-    expect(body.code).toBe("invalid_request");
-    expect(body.details).toMatchObject({ code: "untagged_observation", ids: "b" });
+    const body = (await res.json()) as { error: { code: string; details?: { code?: string; ids?: string } } };
+    expect(body.error.code).toBe("invalid_request");
+    expect(body.error.details).toMatchObject({ code: "untagged_observation", ids: "b" });
     expect(((await (await s.get()).json()) as { observations: unknown[] }).observations).toEqual([]);
   });
 

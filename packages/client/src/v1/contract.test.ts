@@ -14,7 +14,6 @@ describe("placeholder wire types stay in step with the route schemas", () => {
     accepts<PackEntry<"machine">>("GET /v1/machines/:id", "response", { revision: 2, etag: "\"e.2\"", machine: { name: "m", link: "offline" } });
     accepts<Focus>("GET /v1/threads/:id/focus", "response", { workspace: null, itemId: "i" });
     accepts<Health>("GET /healthz", "response", { ok: true, version: "1", service: "hubd", host: "h", machine: "m", uptimeS: 1, lag: {}, hosts: [{}] });
-    accepts<{ name: string }>("POST /v1/machines", "body", { name: "m" });
     accepts<MachineUpdateBody>("PATCH /v1/machines/:id", "body", { roles: [], channel: "stable", notes: null });
     accepts<MachineCommandBody>("POST /v1/machines/:id/commands", "body", { kind: "key.set", args: { slot: "anthropic" }, sealed: "v1.AAAA", id: "c-1" });
     accepts<{ keys: { name: string; set: boolean }[] }>("GET /v1/machines/:id/keys", "response", { keys: [{ name: "k", set: true }] });
@@ -33,7 +32,6 @@ describe("placeholder wire types stay in step with the route schemas", () => {
     accepts<{ items: UsageRow[]; next: null }>("GET /v1/usage", "response", { items: [{ day: "2026-12-01", machine: "alpha", wolf: "ranger", step: "chat", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }], next: null });
     accepts<UsageStats>("GET /v1/usage/stats", "response", { by: "wolf", groups: [{ key: "ranger", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }], total: { calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 } });
     accepts<UsageRecordBody>("POST /v1/usage", "body", { machine: "alpha", day: "2026-12-01", rows: [{ wolf: "ranger", step: "chat", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 }] });
-    accepts<{ name: string; mime: string; dataBase64: string }>("POST /v1/attachments", "body", { name: "a", mime: "image/png", dataBase64: "AA" });
     accepts<{ workspace: string; itemId: string }>("PUT /v1/threads/:id/focus", "body", { workspace: "w", itemId: "i" });
   });
 });

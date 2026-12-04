@@ -90,7 +90,7 @@ describe("KB sections on a running hub (work-wolfpack-YFm2DWx)", () => {
 
     const d = await send("/v1/kb/commits", del);
     expect(d.status).toBe(403);
-    expect(await d.json()).toMatchObject({ code: "forbidden", message: "only an owner device can do this" });
+    expect(await d.json()).toMatchObject({ error: { code: "forbidden", message: "only an owner device can do this" } });
     expect(existsSync(s.file("alpha", `entries/${ID1}.md`))).toBe(true);
     expect((await send("/v1/kb/sections/remove", { domain: "alpha", sectionId: "sec-alpha-empty1" })).status).toBe(403);
     expect(readSections(s.hub.roots).length).toBe(2);
@@ -198,7 +198,7 @@ describe("POST /v1/kb/commits", () => {
     const before = { snap: s.snapshot(), led: s.ledger() };
     const res = await s.post({ changes: [create("alpha", ID2), update("alpha", ID1, "stale text", entry("alpha", ID1, "X"))] }, OP);
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "conflict", details: { path: `alpha/entries/${ID1}.md` } });
+    expect(await res.json()).toMatchObject({ error: { code: "conflict", details: { path: `alpha/entries/${ID1}.md` } } });
     expect(s.snapshot()).toEqual(before.snap);
     expect(s.ledger().equals(before.led)).toBe(true);
     // creating over an existing file (prevHash null) is stale too
@@ -376,7 +376,7 @@ describe("POST /v1/kb/commits", () => {
     const s = await setup();
     const body = { changes: [create("alpha", ID1)] };
     expect((await s.post(body, WOLF)).status).toBe(403);
-    expect(await (await s.post(body, WOLF)).json()).toMatchObject({ code: "forbidden" });
+    expect(await (await s.post(body, WOLF)).json()).toMatchObject({ error: { code: "forbidden" } });
     expect((await s.post(body)).status).toBe(401);
     expect((await s.post(body, SYS)).status).toBe(401);
     expect(existsSync(s.file("alpha", `entries/${ID1}.md`))).toBe(false);
@@ -495,7 +495,7 @@ describe("ledger-level atomicity", () => {
     mode = "both";
     const res = await s.post({ changes: [update("alpha", ID1, prior, entry("alpha", ID1, "new")), create("alpha", ID2), create("alpha", "kb-alpha-eeeeeee")] }, OP);
     expect(res.status).toBe(502);
-    const msg = ((await res.json()) as { message: string }).message;
+    const msg = ((await res.json()) as { error: { message: string } }).error.message;
     expect(msg).toMatch(/restart/);
     expect(msg).not.toMatch(/was rolled back/);
     const jf = kbJournalFile(s.dir);
@@ -505,7 +505,7 @@ describe("ledger-level atomicity", () => {
     mode = "off";
     const next = await s.post({ changes: [create("alpha", "kb-alpha-fffffff")] }, OP);
     expect(next.status).toBe(502);
-    expect(((await next.json()) as { message: string }).message).toMatch(/restart/);
+    expect(((await next.json()) as { error: { message: string } }).error.message).toMatch(/restart/);
     expect(readFileSync(jf).equals(journalBytes)).toBe(true);
     expect(s.snapshot()).toEqual(partial);
     await servers.pop()!.close();

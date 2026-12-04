@@ -23,3 +23,7 @@ values, so a bare revision would let a pre-restore `If-Match` match a different 
 - A restored export never matches a pre-restore `If-Match`: the import starts a new epoch.
 - `PreconditionFailedDetails` carries `expected`, `current` and `etag` as ETag strings.
 - The legacy 16-hex body-hash `If-Match` fallback in hubd is removed at F18.
+
+## Amendment: design docs changed
+
+This record also amends [06. Contract](../../design/restructure/06-contract.md), ETag section, which says the ETag is the revision and that the per-item `revision` is the `If-Match` value. As built, the ETag is `<epoch>.<revision>`; `revision` stays a plain integer in reads and is not the `If-Match` value itself. The 412 at cutover is unchanged. `reliability.md` was updated to match.

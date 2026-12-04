@@ -1,6 +1,12 @@
 import {
   ATTACHMENT_NAME_HEADER,
+  ErrorCodeSchema,
   ErrorEnvelopeSchema,
+  V1ErrorEnvelopeSchema,
+  V1_RETRYABLE,
+  type ErrorCode,
+  type V1ErrorCode,
+  commandResultOf,
   LAST_EVENT_ID_HEADER,
   ROUTES,
   type RouteDef,
@@ -213,6 +219,10 @@ export class HttpConsoleClient implements ConsoleClient {
 
   async submitCard(threadId: string, callId: string, body: { answers?: CardAnswers; tool?: string; note?: { text?: string; attachments?: string[] }; stepsKey?: string } = {}): Promise<SubmitAck> {
     return (await this.json("submitCard", { id: threadId, callId }, ROUTES.submitCard.response.schema, body, threadId)) as SubmitAck;
+  }
+
+  async getCard(threadId: string, callId: string): Promise<PendingCard> {
+    return (await this.json("getCard", { id: threadId, callId }, ROUTES.getCard.response.schema, undefined, threadId)) as PendingCard;
   }
 
   async putCardNote(threadId: string, callId: string, note: { text?: string; attachments?: string[] }): Promise<void> {
@@ -578,7 +588,8 @@ export class HttpConsoleClient implements ConsoleClient {
   /** Hub only: the paired console/browser devices (label, lastUsedAt, `self`; never a secret). */
   async listDevices(): Promise<DeviceList> {
     if (!this.hub) throw new ProtocolError("invalid_request", "listDevices needs a hub client", false);
-    return (await this.json("hubListDevices", {}, ROUTES.hubListDevices.response.schema)) as DeviceList;
+    const page = (await this.json("hubListDevices", {}, ROUTES.hubListDevices.response.schema)) as { items: DeviceList["devices"] };
+    return { devices: page.items };
   }
 
   /**
@@ -817,6 +828,7 @@ export class HttpConsoleClient implements ConsoleClient {
     } catch {
       throw new ProtocolError("engine_error", "response is not JSON", false);
     }
+    if (name === "hubMachineCommand") data = commandResultOf(data); // a refused command is an envelope with the result in error.details
     try {
       return schema.parse(data);
     } catch (e) {
@@ -832,6 +844,21 @@ export class HttpConsoleClient implements ConsoleClient {
     } catch {
       raw = undefined;
     }
+    // The hub answers the v1 envelope (decision 0106). The callers still speak the legacy codes, so map back: the original code the hub kept in details.reason wins.
+    const v1 = V1ErrorEnvelopeSchema.safeParse(raw);
+    if (v1.success) {
+      const { code: v1code, message } = v1.data.error;
+      const details = v1.data.error.details as Record<string, string | number> | undefined;
+      const reason = ErrorCodeSchema.safeParse(details?.["reason"]);
+      const named = ErrorCodeSchema.safeParse(v1code === "unauthenticated" ? "unauthorized" : v1code);
+      // The restored legacy code wins (details.reason); a v1 code the legacy table does not know keeps its v1 code.
+      const code: ErrorCode | V1ErrorCode = reason.success ? reason.data : named.success ? named.data : v1code;
+      if (code === "busy") return new BusyError(threadId ?? message, details);
+      if (code === "not_found") return new NotFoundError(message);
+      // Retryable follows the RESTORED code, so thread_running and memory_busy keep their old (not retryable) value.
+      return new ProtocolError(code, message, V1_RETRYABLE.has(code === "unauthorized" ? "unauthenticated" : code), details);
+    }
+    // The flat legacy body: delete at F18.
     let env = ErrorEnvelopeSchema.safeParse(raw);
     if (!env.success) {
       // An envelope whose code this client does not know (additive growth): generic failure, server's words kept.

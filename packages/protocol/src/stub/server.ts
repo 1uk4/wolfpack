@@ -330,6 +330,7 @@ export class StubServer {
       case "getDiagram":
         this.thread(params.id);
         throw new HttpError("not_found", `unknown diagram ${params.diagramId}`);
+      case "getCard":
       case "skipCard":
       case "saveCardPage":
       case "submitCard":

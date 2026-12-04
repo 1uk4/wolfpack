@@ -11,10 +11,10 @@ afterEach(() => {
 });
 
 describe("machineCommand (work-wolfpack-4qae7Hg)", () => {
-  it("returns the hub's CommandResponse body for 409 and 504 as a result, not an error", async () => {
-    const c409 = make(answer(409, { id: "c-1", ok: false, code: "not_sent_unsupported", message: "no" }));
+  it("returns the CommandResponse the hub carries in error.details for 409 and 504 as a result, not an error", async () => {
+    const c409 = make(answer(409, { error: { code: "conflict", message: "no", details: { id: "c-1", ok: false, code: "not_sent_unsupported", message: "no" }, requestId: "r1" } }));
     expect(await c409.machineCommand("my-hub", { kind: "workerd.restart", args: {} })).toEqual({ id: "c-1", ok: false, code: "not_sent_unsupported", message: "no" });
-    const c504 = make(answer(504, { id: "c-2", ok: false, code: "timeout" }));
+    const c504 = make(answer(504, { error: { code: "machine_timeout", message: "t", details: { id: "c-2", ok: false, code: "timeout" }, requestId: "r2" } }));
     expect(await c504.machineCommand("my-hub", { kind: "logs.fetch", args: { service: "hubd", lines: 5 } })).toMatchObject({ ok: false, code: "timeout" });
   });
 

@@ -50,7 +50,7 @@ describe("stt token route", () => {
     hub = await createHubServer({ dataDir: dir, port: 0, authPollMs: 30, stt: { keyFile: join(dir, "none.env"), env: {}, fetch: fakeFetch } });
     const r = await post(device());
     expect(r.status).toBe(409);
-    expect(await r.json()).toMatchObject({ code: "not_configured", retryable: false });
+    expect(await r.json()).toMatchObject({ error: { code: "not_configured" } });
     expect(called).toBe(false);
   });
 });

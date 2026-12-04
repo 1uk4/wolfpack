@@ -109,10 +109,10 @@ describe("hubd internal errors", () => {
     try {
       const r = await fetch(`${broken.url}/v1/work?domain=x`, { headers: bearer(mintOperatorToken(dir)) });
       expect(r.status).toBe(502);
-      const env = (await r.json()) as { code: string; message: string };
-      expect(env.code).toBe("engine_error");
-      expect(env.message).toBe("internal hub error");
-      expect(env.message).not.toMatch(/EISDIR|work-events|hubd-broken/);
+      const env = (await r.json()) as { error: { code: string; message: string } };
+      expect(env.error.code).toBe("engine_error");
+      expect(env.error.message).toBe("internal hub error");
+      expect(env.error.message).not.toMatch(/EISDIR|work-events|hubd-broken/);
       expect(spy).toHaveBeenCalled();
     } finally {
       spy.mockRestore();

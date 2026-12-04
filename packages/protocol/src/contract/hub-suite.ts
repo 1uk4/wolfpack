@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ERROR_HTTP_STATUS, ErrorEnvelopeSchema, ROUTES, HubEventSchema, buildPath, type ErrorCode } from "../index.js";
+import { ERROR_HTTP_STATUS, V1_ERROR_STATUS, V1ErrorEnvelopeSchema, ROUTES, HubEventSchema, buildPath, type ErrorCode } from "../index.js";
 
 export interface HubSuiteOptions {
   /** Ready-made request headers (a bearer token) for the operator, for the wolf `w1` and for the wolf `w2` (two different hosts). The server must register w1 and w2. The objects are read when requests are made, so a caller may fill them in `beforeAll` (e.g. with Object.assign). */
@@ -24,8 +24,10 @@ export interface HubSuiteOptions {
 export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): void {
   const call = (path: string, headers: Record<string, string> | undefined = options.operator) => fetch(baseUrl() + path, { headers });
   async function expectError(res: Response, code: ErrorCode): Promise<void> {
-    expect(res.status).toBe(ERROR_HTTP_STATUS[code]);
-    expect(ErrorEnvelopeSchema.parse(await res.json()).code).toBe(code);
+    // v1 renamed `unauthorized` to `unauthenticated` (same 401).
+    const v1 = code === "unauthorized" ? "unauthenticated" : code;
+    expect(res.status).toBe(v1 in V1_ERROR_STATUS ? V1_ERROR_STATUS[v1 as keyof typeof V1_ERROR_STATUS] : ERROR_HTTP_STATUS[code]);
+    expect(V1ErrorEnvelopeSchema.parse(await res.json()).error.code).toBe(v1);
   }
 
   describe("/v1 hub contract", () => {
@@ -160,7 +162,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         expect(current).not.toBe(before);
         const stale = await patch({ section: { name: "Record", text: "stale writer" } }, before);
         expect(stale.status).toBe(409);
-        expect(await stale.json()).toMatchObject({ code: "conflict", details: { etag: current } });
+        expect(await stale.json()).toMatchObject({ error: { code: "conflict", details: { etag: current } } });
         expect(await recordText()).toContain("first writer");
         expect((await patch({ section: { name: "Record", text: "matching writer" } }, current)).status).toBe(200);
         expect(await recordText()).toContain("matching writer");

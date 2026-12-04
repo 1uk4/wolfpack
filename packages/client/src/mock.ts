@@ -239,6 +239,11 @@ export class MockConsoleClient implements ConsoleClient {
     return { ...DEFAULT_THREAD_SETTINGS, ...this.settings.get(threadId) };
   }
   readonly compactions = new Map<string, { count: number; lastAt?: string }>();
+  /** The mock raises no cards: every card id is unknown. */
+  async getCard(threadId: string, callId: string): Promise<PendingCard> {
+    this.get(threadId);
+    throw new NotFoundError(`card ${callId}`);
+  }
   async getThreadContext(threadId: string): Promise<ThreadContext> {
     this.get(threadId);
     return { tokens: 12_000, window: 1_000_000, startAt: 200_000, waitAt: 983_616, compactions: this.compactions.get(threadId) ?? { count: 0 }, compacting: false };

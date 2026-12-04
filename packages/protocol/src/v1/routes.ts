@@ -22,7 +22,7 @@ import { PageQuerySchema, pageSchema } from "./pagination.js";
 import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
 import {
-  AbortRequestSchema, AnswerCardRequestSchema, AttachmentSchema, CloseThreadResponseSchema, CompactAckSchema, CompactBodySchema,
+  AbortRequestSchema, AnswerCardRequestSchema, BindCardTextBodySchema, CardNoteBodySchema, PendingCardSchema, SaveCardPageBodySchema, SubmitCardBodySchema, CloseThreadResponseSchema, CompactAckSchema, CompactBodySchema,
   ConsolidateResponseSchema, ConsolidateStartedResponseSchema, CreateThreadBodyVariantsSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
@@ -47,9 +47,8 @@ import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "..
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
 import { RestartResponseSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
-import { RebuildPreviewRequestSchema, RebuildPreviewResponseSchema } from "../kb-rebuild.js";
 import {
-  CreateWorkRequestSchema, DeleteWorkResponseSchema, RecordAppendBodySchema, RecordAppendResponseSchema, SinglePatchWorkOpSchema, WorkItemResponseSchema,
+  CreateWorkRequestSchema, DeleteWorkResponseSchema, PostWorkResponseSchema, RecordAppendBodySchema, RecordAppendResponseSchema, SinglePatchWorkOpSchema, WorkItemResponseSchema,
 } from "../work-writes.js";
 import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
@@ -95,6 +94,7 @@ const Id = z.string().min(1);
 /** Minimal strict object, for shapes no protocol schema defines yet. */
 const obj = <S extends z.ZodRawShape>(shape: S) => z.strictObject(shape);
 const Ok = obj({ ok: z.literal(true) });
+const Accepted = obj({ accepted: z.literal(true) });
 /** A bag whose content another feature owns (pack file, shape, settings value). Strict at the top, open inside by necessity. */
 const Bag = z.record(z.string(), z.unknown());
 const Rev = obj({ revision: Id });
@@ -167,10 +167,8 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Machines
   r("GET", "/v1/machines", { response: obj({ revision: PackNum, etag: Id, machines: z.array(Bag) }), minimal: true, note: "F5-4: the declared machines plus link (online/offline/unknown)." }),
-  r("POST", "/v1/machines", { body: obj({ name: Id }), response: NameRef, minimal: true, extra: WRITE_EXTRA }),
   r("GET", "/v1/machines/:id", { response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, note: "F5-4: the pack machine plus link." }),
   r("PATCH", "/v1/machines/:id", { body: Bag, response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
-  r("DELETE", "/v1/machines/:id", { response: Ok, minimal: true }),
   r("POST", "/v1/machines/:id/commands", { body: strict(CommandRequestSchema), response: CommandResponseSchema, note: "The hub answers 409 (not_sent_*) and 504 (timeout) with this same body: a result, not an error. Owner devices only.", minimal: true, extra: [...machineErrs, ...idem] }),
   r("GET", "/v1/machines/:id/keys", { response: obj({ keys: z.array(obj({ name: Id, set: z.boolean() })), machineKey: obj({ publicKey: Id, fingerprint: Id, changed: z.boolean() }).optional() }), minimal: true, note: "`machineKey` is the machine's public key to seal a key to, its fingerprint, and `changed` (true until an owner acks a new key)." }),
   r("POST", "/v1/machines/:id/key/ack", { body: MachineKeyAckBodySchema, response: Ok }),
@@ -197,7 +195,7 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Work (permissions come from WORK_ROUTE_PERMISSIONS)
   r("GET", "/v1/work", { query: PageQuerySchema.extend({ workspace: Id.optional(), stage: z.string().optional(), assignee: z.string().optional(), partOf: z.string().optional(), fields: z.literal("summary").optional(), archived: z.enum(["0", "1"]).optional(), ids: z.string().optional() }), response: Items(WorkListItemSchema), extra: ["not_found"], note: "F7-11: `ids` is comma-separated full ids (at most 200, answered in that order); `archived=1` keeps archived and graduated items; `fields=summary` is the list shape. `workspace` may be left out when `ids` or `partOf` is given." }),
-  r("POST", "/v1/work", { body: z.union([CreateWorkRequestSchema.strict(), z.array(CreateWorkRequestSchema.strict()).min(1)]), response: WorkItemResponseSchema, extra: WRITE_EXTRA }),
+  r("POST", "/v1/work", { body: z.union([CreateWorkRequestSchema.strict(), z.array(CreateWorkRequestSchema.strict()).min(1)]), response: PostWorkResponseSchema, extra: WRITE_EXTRA }),
   r("PATCH", "/v1/work", { body: BatchPatchRequestSchema, response: BatchPatchResponseSchema, extra: ["precondition_failed", "gate_required", ...idem] }),
   r("GET", "/v1/work/:id", { response: WorkItemResponseSchema }),
   r("PATCH", "/v1/work/:id", { body: SinglePatchWorkOpSchema, response: WorkItemResponseSchema, extra: ["gate_required", "not_ready", "conflict"], note: "One op per item; If-Match is a header. Cross-item batches use PATCH /v1/work." }),
@@ -225,19 +223,23 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/threads/:id", { query: z.object({ limit: z.coerce.number().int().positive().optional(), before: z.string().min(1).optional() }), response: ThreadDetailSchema, extra: machineErrs, note: "The thread with its transcript; `limit` caps the messages the machine returns, `before` (a message cursor, needs `limit`) pages to earlier ones." }),
   r("PATCH", "/v1/threads/:id", { body: ThreadSettingsPatchSchema.extend({ closed: z.boolean().optional() }), response: ThreadSummarySchema, extra: [...machineErrs, "thread_closed"], note: "Settings, close (closed:true) and reopen (closed:false)." }),
   r("DELETE", "/v1/threads/:id", { response: RemoveThreadResponseSchema, extra: machineErrs }),
-  r("GET", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true }),
-  r("PUT", "/v1/threads/:id/focus", { body: obj({ workspace: Id, itemId: Id }), response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: ["thread_closed"] }),
-  r("DELETE", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true }),
+  r("GET", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: machineErrs }),
+  r("PUT", "/v1/threads/:id/focus", { body: obj({ workspace: Id, itemId: Id }), response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: [...machineErrs, "thread_closed"] }),
+  r("DELETE", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: machineErrs }),
   r("POST", "/v1/threads/:id/compact", { body: CompactBodySchema, response: CompactAckSchema, extra: [...machineErrs, "busy"] }),
   r("POST", "/v1/threads/:id/abort", { body: AbortRequestSchema.omit({ threadId: true }), response: Ok, extra: machineErrs, minimal: true }),
-  r("POST", "/v1/threads/:id/submit", { body: SubmitRequestSchema, response: SubmitAckSchema, extra: [...machineErrs, "busy", "thread_closed", ...idem] }),
+  r("POST", "/v1/threads/:id/submit", { body: SubmitRequestSchema.extend({ threadId: z.string().optional() }), response: SubmitAckSchema, extra: [...machineErrs, "busy", "thread_closed", ...idem], note: "The thread is the path id; a body `threadId` is optional and ignored." }),
   r("POST", "/v1/threads/:id/cards/:callId/answer", { body: AnswerCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: [...machineErrs, ...idem], minimal: true }),
   r("POST", "/v1/threads/:id/cards/:callId/skip", { body: SkipCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: machineErrs, minimal: true }),
+  // Paged (`ask`) cards: the session is kept on the wolf (drafts survive a reload and show on every device). The three saves answer wolfd's `{accepted: true}`.
+  r("GET", "/v1/threads/:id/cards/:callId", { response: PendingCardSchema, extra: machineErrs, note: "The ask session: pages reached, saved page answers, bound-text drafts and the owner's note. 404 for an unknown, closed or answered card." }),
+  r("PUT", "/v1/threads/:id/cards/:callId/pages/:page/draft", { body: SaveCardPageBodySchema, response: Accepted, extra: [...machineErrs, "conflict"], note: "Save one page as a draft (Next / Back); nothing reaches the agent. 409 while a submit is in flight or when `stepsKey` no longer matches." }),
+  r("PUT", "/v1/threads/:id/cards/:callId/note", { body: CardNoteBodySchema, response: Accepted, extra: [...machineErrs, "conflict"], note: "The owner's note on a paged card; an empty note clears it. 409 while a submit is in flight." }),
+  r("POST", "/v1/threads/:id/cards/:callId/submit", { body: SubmitCardBodySchema.extend({ note: CardNoteBodySchema.strict().optional() }), response: SubmitAckSchema, extra: [...machineErrs, "conflict"], note: "Submit every page's saved answers once. 400 names the required questions still missing; 409 for a submit already in flight or a `stepsKey` mismatch." }),
+  r("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text", { body: BindCardTextBodySchema, response: Accepted, extra: [...machineErrs, "conflict"], note: "Hold typed text (or images) as the free-text / Other answer of one question; not a chat message." }),
   r("GET", "/v1/threads/:id/stream", { response: null, stream: "sse", extra: machineErrs, note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1)." }),
   r("GET", "/v1/threads/:id/children", { query: ListQ, response: Items(SubagentSummarySchema), extra: machineErrs }),
   r("GET", "/v1/threads/:id/context", { response: ThreadContextSchema, extra: machineErrs, note: "Context size against the model window, compaction thresholds and history." }),
-  r("POST", "/v1/attachments", { body: obj({ name: Id, mime: Id, dataBase64: Id }), response: AttachmentSchema, minimal: true, extra: idem as unknown as V1ErrorCode[] }),
-  r("GET", "/v1/attachments/:id", { response: AttachmentSchema, minimal: true, note: "Bytes route; the response schema is the metadata, bytes are served as the body." }),
 
   // Presence
   r("GET", "/v1/presence", { response: PresenceResponseSchema, minimal: true, note: "F5-5: machines, wolves (with thread focus), consoles and hub from the one TTL store. The activity snapshot stays at GET /v1/activity/presence until F18." }),
@@ -270,11 +272,10 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/kb/activity", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: KbActivityResponseSchema }),
   r("GET", "/v1/kb/domains", { query: ListQ, response: Items(NameRef), minimal: true }),
   r("GET", "/v1/kb/domains/:d", { response: NameRef, minimal: true, note: "'domains/*' in 06 §3 is the KB store only; F8 lists the sub-routes." }),
-  r("POST", "/v1/kb/admin/rebuild", { body: RebuildPreviewRequestSchema, response: RebuildPreviewResponseSchema, extra: ["conflict", "gate_required"] }),
 
   // Memory
   r("POST", "/v1/contributions", { body: ContributionBodySchema, response: obj({ id: Id }), minimal: true, extra: [...idem, "conflict"], note: "The typed contribution (contribution.ts, decision 0081)." }),
-  r("GET", "/v1/contributions", { query: PageQuerySchema.extend({ workspace: z.string().optional() }), response: Items(obj({ id: Id, workspace: Id.optional() })), minimal: true }),
+  r("GET", "/v1/contributions", { query: PageQuerySchema.extend({ workspace: z.string().optional(), wolf: z.string().optional() }), response: Items(obj({ id: Id, workspace: Id.optional() })), minimal: true }),
   r("GET", "/v1/wolves/:name/memory/status", { response: MemoryStatusSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/topics", { query: ListQ, response: MemoryTopicsSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/observations", { query: ListQ, response: MemoryObservationsSchema, extra: machineErrs }),
@@ -296,7 +297,6 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Settings
   r("GET", "/v1/settings", { response: HubSettingsSchema }),
-  r("PATCH", "/v1/settings", { body: HubSettingsSchema.partial(), response: HubSettingsSchema, extra: ["precondition_failed"] }),
   r("GET", "/v1/prefs/:key", { response: PrefResponseSchema }),
   r("PUT", "/v1/prefs/:key", { body: PrefBodySchema, response: PrefResponseSchema }),
   r("POST", "/v1/stt/token", { response: obj({ token: z.string().min(1) }), minimal: true, extra: ["not_configured"], note: "Decision 0092: a short-lived speech-to-text token; 409 not_configured when the hub has no key." }),

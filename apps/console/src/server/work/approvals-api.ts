@@ -23,7 +23,10 @@ const fail = (status: number, error: string, code: string, extra: object = {}): 
 
 /** The hub's refusal as a typed console error: 403 stays 403, 409 / 400 / 404 keep their hub code, anything else is a 502. */
 async function hubFailure(r: Response): Promise<Response> {
-	const body = (await r.json().catch(() => ({}))) as { code?: string; message?: string; details?: object };
+	// The hub answers the v1 envelope; the code it renamed (request_forbidden, request_pending) is kept in details.reason.
+	const raw = (await r.json().catch(() => ({}))) as { error?: { code?: string; message?: string; details?: { reason?: string } & object } };
+	// body.code relies on details.reason: the hub folds request_forbidden and request_pending into v1 forbidden/conflict and keeps the old name there.
+	const body = { code: raw.error?.details?.reason ?? raw.error?.code, message: raw.error?.message, details: raw.error?.details };
 	const message = body.message ?? `The hub answered ${r.status}.`;
 	if (r.status === 403) return fail(403, message, body.code ?? "forbidden");
 	if (r.status === 409) return fail(409, message, body.code ?? "conflict", body.details ? { details: body.details } : {});

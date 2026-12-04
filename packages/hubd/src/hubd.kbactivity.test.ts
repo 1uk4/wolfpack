@@ -37,7 +37,7 @@ describe("GET /v1/kb/activity", () => {
     expect((await get("/v1/kb/activity", bearer(mintOperatorToken(dir)))).status).toBe(200);
     const w = await get("/v1/kb/activity", bearer(mintWorkerToken(dir, "h1")));
     expect(w.status).toBe(403);
-    expect(((await w.json()) as { code: string }).code).toBe("forbidden");
+    expect(((await w.json()) as { error: { code: string } }).error.code).toBe("forbidden");
   });
 
   it("an empty hub answers the empty shape (no relay: no wolf needed)", async () => {
@@ -109,7 +109,7 @@ describe("GET /v1/kb/activity", () => {
     for (const q of ["since=yesterday", "limit=0", "limit=abc", "before=nocursor", "domain=../x"]) {
       const r = await get(`/v1/kb/activity?${q}`);
       expect(r.status, q).toBe(400);
-      expect(((await r.json()) as { code: string }).code).toBe("invalid_request");
+      expect(((await r.json()) as { error: { code: string } }).error.code).toBe("invalid_request");
     }
     expect((await parse(await get("/v1/kb/activity?limit=9999"))).decisions.items.length).toBeLessThanOrEqual(200);
     void dir;

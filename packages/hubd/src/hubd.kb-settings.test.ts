@@ -61,7 +61,7 @@ describe("KB settings", () => {
     expect((await call(hub, consoleHeaders(dir, false), "PATCH", "/v1/kb/settings", { merge: { high: 0.95 } })).status).toBe(403);
     const bad = await call(hub, consoleHeaders(dir, true), "PATCH", "/v1/kb/settings", { merge: { low: 0.85 } }); // low above nearMiss .80
     expect(bad.status).toBe(400);
-    expect(((await bad.json()) as { message: string }).message).toContain("merge.low must be below merge.nearMiss");
+    expect(((await bad.json()) as { error: { message: string } }).error.message).toContain("merge.low must be below merge.nearMiss");
     const ok = await call(hub, consoleHeaders(dir, true), "PATCH", "/v1/kb/settings", { merge: { high: 0.95, candidates: 5 } });
     expect(ok.status).toBe(200);
     await hub.close();
@@ -95,7 +95,7 @@ describe("knowledge.enabled", () => {
     expect((await call(hub, owner, "PATCH", "/v1/kb/settings", { knowledge: { enabled: false } })).status).toBe(200);
     const r = await call(hub, OP, "POST", "/v1/contributions", { from: "alpha", denTopicId: "t", change: "create", contentHash: "c", prevHash: null, summary: "s", submitted: "2026-10-01 12:00", body: "# T\n\nb", origin: "crawl", sourcePath: "/s" });
     expect(r.status).toBe(409);
-    expect(((await r.json()) as { code: string }).code).toBe("knowledge_disabled");
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("knowledge_disabled");
     expect(await hub.runCuratorOnce()).toMatchObject({ outcome: "skipped", error: "knowledge.enabled is off" });
     const plan = (await (await call(hub, OP, "GET", "/v1/kb/curation/plan")).json()) as any;
     expect(plan).toMatchObject({ curatorRuns: false, knowledgeEnabled: false });
@@ -109,7 +109,7 @@ describe("knowledge.enabled", () => {
     for (const [path, body] of [["/v1/work/work-wolfpack-aaaaaaa/graduate", undefined], ["/v1/work/work-wolfpack-aaaaaaa/graduate-direct", {}]] as const) {
       const r = await call(hub, owner, "POST", path, body);
       expect(r.status).toBe(409);
-      expect(((await r.json()) as { code: string }).code).toBe("knowledge_disabled");
+      expect(((await r.json()) as { error: { code: string } }).error.code).toBe("knowledge_disabled");
     }
   });
 

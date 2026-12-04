@@ -138,7 +138,7 @@ describe("batch PATCH, sections, owner-only", () => {
   const WOLF = workerHeaders("h1");
   const patch = (h: HubServer, id: string, body: unknown, headers: Record<string, string> = OP) =>
     fetch(h.url + `/v1/work/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
-  const codeOf = async (r: Response) => ((await r.json()) as { code: string }).code;
+  const codeOf = async (r: Response) => ((await r.json()) as { error: { code: string } }).error.code;
 
   it("applies a batch in order; a failing op appends nothing (ledger byte-identical)", async () => {
     const dir = mk();
@@ -291,10 +291,10 @@ describe("batch atomicity and sections (staged)", () => {
     const hub = await start(dir);
     const r = await patch(hub, t, { stage: 5 });
     expect(r.status).toBe(400);
-    const e = (await r.json()) as { code: string; message: string };
-    expect(e.code).toBe("invalid_request");
-    expect(e.message).toMatch(/stage/);
-    expect(e.message).not.toMatch(/invalid_union/);
+    const e = (await r.json()) as { error: { code: string; message: string } };
+    expect(e.error.code).toBe("invalid_request");
+    expect(e.error.message).toMatch(/stage/);
+    expect(e.error.message).not.toMatch(/invalid_union/);
     expect((await patch(hub, t, { ops: "x" })).status).toBe(400);
     expect((await patch(hub, t, { ops: [{ bogus: 1 }] })).status).toBe(400);
   });
@@ -348,9 +348,9 @@ describe("mixed batches, orphan sweep, setext and fences", () => {
     for (const ops of [[{ note: "n" }, { section: { name: "plan", text: "p" } }], [{ body: "## Plan\n\nx" }, { note: "n" }]]) {
       const r = await patch(hub, t, { ops });
       expect(r.status).toBe(400);
-      const e = (await r.json()) as { code: string; message: string };
-      expect(e.code).toBe("invalid_request");
-      expect(e.message).toMatch(/send them separately/);
+      const e = (await r.json()) as { error: { code: string; message: string } };
+      expect(e.error.code).toBe("invalid_request");
+      expect(e.error.message).toMatch(/send them separately/);
     }
     expect(ledger(dir)).toBe(before);
     const ok = await patch(hub, t, { ops: [{ section: { name: "plan", text: "P" } }, { section: { name: "notes", text: "N" } }] });

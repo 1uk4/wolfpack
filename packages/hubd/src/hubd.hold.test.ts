@@ -63,14 +63,14 @@ describe("PUT /v1/work/:id/hold", () => {
     stageWork(s.roots, id, "approved");
     const res = await s.hold(id, "w2");
     expect(res.status).toBe(403);
-    const body = (await res.json()) as { details: { code: string; requestId: string } };
-    expect(body.details.code).toBe("not_assignee");
+    const body = (await res.json()) as { error: { details: { code: string; requestId: string } } };
+    expect(body.error.details.code).toBe("not_assignee");
     expect(loadWorkState(s.roots).get(id as never)).toMatchObject({ stage: "approved", assignee: "w1" });
     const filed = await s.pending();
     expect(filed).toHaveLength(1);
-    expect(filed[0]).toMatchObject({ id: body.details.requestId, kind: "reassign", workId: id, target: "w2", requestedBy: { wolf: "w2" } });
-    const second = (await (await s.hold(id, "w2")).json()) as { details: { requestId: string } };
-    expect(second.details.requestId).toBe(body.details.requestId);
+    expect(filed[0]).toMatchObject({ id: body.error.details.requestId, kind: "reassign", workId: id, target: "w2", requestedBy: { wolf: "w2" } });
+    const second = (await (await s.hold(id, "w2")).json()) as { error: { details: { requestId: string } } };
+    expect(second.error.details.requestId).toBe(body.error.details.requestId);
     expect(await s.pending()).toHaveLength(1);
   });
 
@@ -95,11 +95,11 @@ describe("PUT /v1/work/:id/hold", () => {
     expect((await s.hold(s.mk("feature"), "w1")).status).toBe(400);
     expect((await s.hold(s.mk("idea"), "w1")).status).toBe(400);
     const id = s.mk("task");
-    expect((await s.hold(id, "w1")).status).toBe(409); // plan: not ready
+    expect((await s.hold(id, "w1")).status).toBe(422); // plan: not ready (v1 not_ready is 422)
     stageWork(s.roots, id, "approved");
     expect((await s.hold(id, "w1")).status).toBe(200);
     stageWork(s.roots, id, "shipped");
-    expect((await s.hold(id, "w1")).status).toBe(409);
+    expect((await s.hold(id, "w1")).status).toBe(422);
     expect((await s.hold("work-wolfpack-nope0000", "w1")).status).toBe(404);
   });
 
@@ -130,7 +130,7 @@ describe("a replayed start the hub would refuse", () => {
     await fetch(`${s.hub.url}/v1/work/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json", ...s.as("operator") }, body: JSON.stringify({ title: "Renamed" }) });
     const replay = await s.hold(id, "w1", "PUT", { "If-Match": stale, "Idempotency-Key": "k-refused", "Wolfpack-Replay": "1" });
     expect(replay.status).toBeGreaterThanOrEqual(400);
-    expect(((await replay.json()) as { code: string }).code).not.toBe("conflict");
+    expect(((await replay.json()) as { error: { code: string } }).error.code).not.toBe("conflict");
     expect((await s.pending()).filter((r) => r.kind === "conflict")).toHaveLength(0);
   });
 });

@@ -537,3 +537,23 @@ describe("HttpConsoleClient hub work reads", () => {
     await expect(c.listWork("howler", { domain: "x" })).rejects.toBeInstanceOf(ProtocolError); // stub: no Work API
   });
 });
+
+describe("v1 error envelope (decision 0106)", () => {
+  const env = (code: string, details?: Record<string, string>) => ({ error: { code, message: "m", ...(details ? { details } : {}), requestId: "r1" } });
+  const failWith = (status: number, body: unknown) =>
+    new HttpConsoleClient({ baseUrl: "http://wolf.test", fetch: async () => Response.json(body, { status }), retryDelayMs: 5, requestTimeoutMs: 1000 }).listWolves().then(() => null, (e: unknown) => e);
+
+  it("keeps a v1 code the legacy table does not know, and retries only the retryable ones", async () => {
+    expect(await failWith(429, env("rate_limited"))).toMatchObject({ code: "rate_limited", retryable: true });
+    expect(await failWith(412, env("precondition_failed"))).toMatchObject({ code: "precondition_failed", retryable: false });
+    expect(await failWith(422, env("not_ready"))).toMatchObject({ code: "not_ready", retryable: false });
+  });
+
+  it("restores the legacy code from details.reason, with the old retryable value", async () => {
+    for (const reason of ["request_forbidden", "memory_busy", "thread_running", "request_pending"]) {
+      const v1 = { request_forbidden: "forbidden", memory_busy: "busy", thread_running: "busy", request_pending: "conflict" }[reason]!;
+      const err = await failWith(409, env(v1, { reason }));
+      expect(err, reason).toMatchObject({ code: reason, retryable: false });
+    }
+  });
+});

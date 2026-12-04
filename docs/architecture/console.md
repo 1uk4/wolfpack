@@ -56,6 +56,12 @@ Decision 0061. `output: "export"` rejects `app/api` and `proxy.ts`, which the ol
 - Topic set changed: abort, drop the cursor, open fresh and send a synthetic `resync` (a cursor from the old type set must not replay).
 - A 401 or any other non-retryable 4xx on the stream pauses the hub (no retry loop, reported through `onError`); network errors, timeouts and 5xx reopen with backoff. Only `resume()` reopens a paused hub (`auth.paired()` calls it after a pair); a new `subscribe` does not. When the topics shrink to none and grow back, the stream opens with no cursor and subscribers get a `resync`.
 
+### Data layer (decision 0105)
+
+`src/shared/query/`: one `QueryClient` per runtime (30 s stale time, two retries except on a 4xx besides 408 and 429, networkMode always), `<DataProvider>` (inside `EventHubProvider`), the uniform hook shapes (`useServiceQuery` returns `{ data, error, isLoading, isFetching, refresh }`, `useServiceMutation` returns `{ run, busy, error }`), the event bridge and the IndexedDB device cache (`meta.persist` opt-in, only workspaces and live list summaries; buster = cache schema + protocol version + hub + pairing; cleared on unpair; 30 days; read-only offline).
+
+A migrated system has `service.ts` (`keys`, `queries`, `mutations`, `events`; parameters only, so one system can be mounted twice) and `hooks.ts`; its views call hooks and nothing else. Work is the reference (`systems/work/service.ts`, `hooks.ts`); the other systems still use `useLoad` / `useAction` and are named in `NOT_YET_MIGRATED` in `tests/shared/query-layer-guard.test.ts` until B2 moves them. The thread transcript stays on its live stream and out of the cache.
+
 ### Hash router and old paths
 
 - `shell/hash-router.ts`: `parseHash` and `resolveHash` (home, `/pair`, a manifest route, or not-found). A route resolves whether or not its system is on. Dynamic pages are query routes (`#/work?id=alpha`). No server routing is needed.
@@ -127,6 +133,7 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 - [0062](decisions/0062-direct-path-signed-token.md): the hub-signed token replaces the 24-hour bearer window on the direct path.
 - [0064](decisions/0064-hub-static-console-hosting.md): the hub serves the export at `/`.
 - [0101](decisions/0101-activity-owns-its-panel-history-and-feed-and-the-graph-hosts-it-through-a-slot.md): Activity owns its panel, history and live feed; the graph hosts the panel through the `graph.overlay` / `graph.toolbar` slots; one ref-counted `pack.activity` stream.
+- [0105](decisions/0105-console-data-layer-on-react-query-with-a-service-layer.md): the data layer is React Query behind a service per system; hook shapes, the device cache and its buster, the two-pane rule, the guard tests, the transcript exclusion.
 - [0070](decisions/0070-what-the-new-console-takes-from-the-old-one.md): the old console's file split and the provenance rule for what the new console takes from it.
 - [0071](decisions/0071-updates-through-the-hub-no-console-server-route.md): updates reach the console through the hub, not a console-server route.
 - [0072](decisions/0072-needs-you-aggregate-and-model-catalog-on-the-hub.md): the needs-you aggregate on the hub (fan-out on read) and the built-in model catalog.

@@ -38,3 +38,7 @@ What the hub knows today:
 - **Coalescing.** `needs-you.changed` is sent at most once per 500 ms, trailing, whatever raised it (the activity verbs, a request filed or decided, a wolf going online or offline). The console topic `needs-you` maps to `needs-you.changed` only, not `request.*`.
 - **Approval rows** carry the work item's real `title`, read from the work store in the same read; the headline is "<kind> approval: <title>".
 - **Presence heartbeat.** The console sends every 30 s while visible. The hub keeps a console row for 45 s (`PRESENCE_CONSOLE_TTL_MS`), so a 60 s beat would show it offline for part of every minute.
+
+## Amendment: design docs changed
+
+This record adds hub routes the design docs do not list: `GET /v1/needs-you` with the `needs-you.changed` event, and `GET /v1/models`. [13. Console](../../design/restructure/13-console.md) describes needs-you only as a shell that fetches thread and pack routes, and says the model catalog moves to the hub Keys/settings side; [06. Contract](../../design/restructure/06-contract.md) lists neither route nor the event. The shapes here are the source until those docs are updated.

@@ -19,3 +19,7 @@ On approval the hub graduates and archives; the wolf learns of it from the `work
 
 - Only the assignee machine is covered (decision 0086).
 - A wolfd restart between claim and promote start skips that promote (never doubles it).
+
+## Amendment: design docs changed
+
+This record closes the open F9d question in [08. Memory](../../design/restructure/08-memory.md) section 12 (how the hub finds the machines holding topics for an item, and how the promote after an offline approval is deferred). It also adds hub state the doc rules out: 08 section 13 decision 5 and this record's Context say the hub keeps no per-machine state, but the hub now keeps `<dataDir>/pending-promotes.json`, a marker per graduation not yet delivered. The machine command `graduation.promote` and a persisted wolf-side handled set (`graduation-promoted.json`) carry it.

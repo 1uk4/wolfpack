@@ -1,16 +1,17 @@
 /**
  * TRANSITION SHIM. Delete this whole module at F18 (hub and wolfd serve the strict /v1 table; see
- * docs/architecture/decisions/0001-sdk-transition-shim.md). It is the ONLY place the SDK knows today's hub/wolfd differ from /v1:
+ * docs/architecture/decisions/0001-sdk-transition-shim.md). It is the ONLY place the SDK knows today's hub/wolfd differ from /v1.
+ * The hub serves most of /v1 itself now (those routes are `"direct"`); what is left is the legacy-to-v1 reshaping of:
  *
- *  (a) a legacy list answer (bare array, `{items}` without `next`, or `{wolves|threads|devices}`) becomes `{items, next: null}`;
+ *  (a) a legacy list answer (bare array, `{items}` without `next`, or `{wolves|threads|devices}`) becomes `{items, next: null}` (GET only);
  *  (b) a legacy error body (`{code, message, retryable, details}`) becomes the v1 error body;
- *  (c) `LEGACY` maps a v1 route to its legacy equivalent (other path, query, body or answer shape; a few routes take several calls);
- *  (d) a v1 route with no equivalent today is "unavailable": the call throws a typed `unavailable` error naming the owner feature.
+ *  (c) `LEGACY` maps a v1 route to its legacy equivalent (other path, query, body or answer shape; a few routes take several calls).
  *
+ * There is no "unavailable" outcome any more: every route in V1_ROUTES is served by the hub or maps to something that is.
  * Every v1 response is strict (unknown keys fail), so each mapped entry reshapes the legacy answer until it passes the route schema.
  * Verified against packages/protocol/src/routes.ts (legacy ROUTES) and the hubd handlers; see the ADR for what is lossy.
  */
-import { EventsQuerySchema, ThreadSummarySchema, V1_COMPAT, matchesEventFilter, type V1Route } from "@wolfpack/protocol";
+import { commandResultOf, ThreadSummarySchema, V1_COMPAT, type V1Route } from "@wolfpack/protocol";
 import { V1ClientError, type ErrorBody } from "./errors.js";
 
 export interface LegacyArgs { path?: Record<string, string>; query?: Record<string, unknown>; body?: unknown }
@@ -33,14 +34,14 @@ export type Exec = (call: LegacyCall) => Promise<unknown>;
 export type Outcome =
   | { call: LegacyCall }
   | { multi: (exec: Exec) => Promise<unknown> }
-  | { unavailable: string; why?: string }
   | { invalid: string };
 export type LegacyEntry = "direct" | Outcome | ((args: LegacyArgs) => Outcome);
 
-const name = (s: string): { id: string; name: string } => ({ id: s, name: s });
 const pick = (o: unknown, key: string): unknown[] => ((o as Record<string, unknown>)?.[key] as unknown[]) ?? [];
 const rec = (o: unknown): Record<string, unknown> => (o && typeof o === "object" ? (o as Record<string, unknown>) : {});
 const page = (items: unknown[]) => ({ items, next: null });
+/** The hub answers {items, next} (decision 0106); a legacy hub answered {[key]: [...]}. Delete the legacy branch at F18. */
+const pageOrLegacy = (d: unknown, key: string): unknown => (Array.isArray((d as { items?: unknown })?.items) ? d : page(pick(d, key)));
 const ok = () => ({ ok: true });
 
 /**
@@ -60,7 +61,6 @@ async function withPackBudget(view: unknown, exec: Exec, a: LegacyArgs): Promise
   }
   return { ...rec(view), budget: { value: budget, source: "pack" } };
 }
-const unavailable = (owner: string, why?: string): Outcome => ({ unavailable: owner, ...(why ? { why } : {}) });
 
 export function fill(path: string, params: Record<string, string> = {}): string {
   return path.replace(/:([A-Za-z]+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
@@ -95,43 +95,21 @@ const only = (a: LegacyArgs, ...keys: string[]): Record<string, unknown> | undef
   return Object.keys(out).length ? out : undefined;
 };
 
-/** Legacy events carry `domain` where v1 events carry `workspace`; `resync` always passes (the caller must refetch). */
-export const eventFilter = (ev: unknown, a: LegacyArgs): unknown => {
-  const e = rec(ev);
-  if (e.type === "resync") return ev;
-  // The live pack map frame is outside the typed filter: it arrives only when the caller asked for it (activity=1).
-  if (e.type === "pack.activity") return a.query?.activity === "1" ? ev : undefined;
-  const q = EventsQuerySchema.safeParse(a.query ?? {});
-  if (!q.success) return ev;
-  const workspace = typeof e.workspace === "string" ? e.workspace : typeof e.domain === "string" ? e.domain : undefined;
-  return matchesEventFilter(q.data, { type: String(e.type), ...(workspace !== undefined ? { workspace } : {}) }) ? ev : undefined;
-};
-
 /** Per v1 route key (`METHOD /path`): how it reaches today's hub/wolfd. Every route in V1_ROUTES needs an entry. */
 export const LEGACY: Record<string, LegacyEntry> = {
   "GET /healthz": same("GET", "/healthz", { response: healthBody }),
   // identity
   "POST /v1/pair": "direct",
-  "GET /v1/tokens": same("GET", "/v1/tokens", { response: (d) => page(pick(d, "devices")) }),
+  "GET /v1/tokens": same("GET", "/v1/tokens", { response: (d) => pageOrLegacy(d, "devices") }),
   "DELETE /v1/tokens/:id": "direct",
   "POST /v1/tokens/pairing-codes": "direct",
-  // machines. The list is LOSSY: today's hub has no machine registry, so it is the distinct `machine` names in the pack inventory.
+  // machines (create and delete are PATCH /v1/pack; those two routes are not in the table)
   "GET /v1/machines": "direct",
-  "POST /v1/machines": unavailable("F12", "F5 built no machine create: a machine is added by patching the pack (PATCH /v1/pack); enrolment rides the machine channel"),
   "GET /v1/machines/:id": "direct",
   "PATCH /v1/machines/:id": "direct",
-  "DELETE /v1/machines/:id": unavailable("F12", "F5 built no machine delete: a machine is removed by patching the pack"),
   // The hub answers 409 (not_sent_*) and 504 (timeout) with a CommandResponse body: a result the caller shows, not an error.
-  "POST /v1/machines/:id/commands": (a) => ({ call: { method: "POST", path: fill("/v1/machines/:id/commands", a.path), ...(a.body !== undefined ? { body: a.body } : {}), accept: [409, 504] } }),
-  // LOSSY: the legacy route lists the machines' hello public keys, not named key slots; a machine with a key answers one `pubkey` entry plus `machineKey` (the key to seal to, its fingerprint and the unacknowledged-change flag).
-  "GET /v1/machines/:id/keys": same("GET", "/v1/machines/keys", {
-    response: (d, a) => {
-      const id = a.path?.id ?? "";
-      if (!Object.hasOwn(rec(rec(d).keys), id)) throw new V1ClientError("not_found", `no key for machine ${id}`, undefined, undefined, 404);
-      const k = rec(rec(rec(d).keys)[id]);
-      return { keys: [{ name: "pubkey", set: true }], machineKey: { publicKey: k.pubkey, fingerprint: k.fingerprint, changed: k.changed === true } };
-    },
-  }),
+  "POST /v1/machines/:id/commands": (a) => ({ call: { method: "POST", path: fill("/v1/machines/:id/commands", a.path), ...(a.body !== undefined ? { body: a.body } : {}), accept: [409, 504], response: (d) => commandResultOf(d) } }),
+  "GET /v1/machines/:id/keys": "direct",
   "POST /v1/machines/:id/key/ack": "direct",
   // wolves
   "GET /v1/wolves": "direct", // hubd answers v1 rows in `items` (F5-10); `wolves` is the legacy array, left on the wire for the console until F17
@@ -153,27 +131,26 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PATCH /v1/workspaces/:id": "direct",
   "DELETE /v1/workspaces/:id": "direct",
   "PUT /v1/workspaces/:id/shape": "direct",
-  // work. Legacy GET /v1/work needs `domain` (v1 `workspace`) and has no stage/assignee/partOf filter or paging: those apply to the answer.
+  // work list. The hub takes `workspace` and `domain` alike and pages (`limit`, `cursor`, answers `{items, next}`), but an older hub only knows `domain`
+  // and answers `{items}` without paging: send `domain`, and slice the answer here only when the reply carries no `next` (an unpaged hub).
   "GET /v1/work": (a) => {
     const q = a.query ?? {};
-    if (typeof q.workspace !== "string" && q.ids === undefined && q.partOf === undefined) return { invalid: "work.list needs `workspace`, `ids` or `partOf` against today's hub" };
-    // The hub applies the filters; it has no paging, so `limit` and `cursor` (an offset) slice its answer here.
+    if (typeof q.workspace !== "string" && q.ids === undefined && q.partOf === undefined) return { invalid: "work.list needs `workspace`, `ids` or `partOf`" };
     const hubQuery: Record<string, unknown> = {};
-    for (const [from, to] of [["workspace", "domain"], ["stage", "stage"], ["assignee", "assignee"], ["partOf", "partOf"], ["fields", "fields"], ["archived", "archived"], ["ids", "ids"]] as const) if (q[from] !== undefined) hubQuery[to] = q[from];
+    for (const [from, to] of [["workspace", "domain"], ["stage", "stage"], ["assignee", "assignee"], ["partOf", "partOf"], ["fields", "fields"], ["archived", "archived"], ["ids", "ids"], ["limit", "limit"], ["cursor", "cursor"]] as const) if (q[from] !== undefined) hubQuery[to] = q[from];
     const limit = q.limit === undefined ? undefined : Number(q.limit);
     const start = typeof q.cursor === "string" && /^\d+$/.test(q.cursor) ? Number(q.cursor) : 0;
     return { call: { method: "GET", path: "/v1/work", query: hubQuery, response: (d) => {
       // A reply without an items array must fail loudly: callers treat a missing list as "no items" and decide wrongly (graduation eligibility).
       if (!Array.isArray((d as { items?: unknown } | null)?.items)) throw new Error("Work API list reply has no items array");
       const items = pick(d, "items");
+      const next = (d as { next?: unknown }).next;
+      if (typeof next === "string" || next === null) return { items, next }; // the hub paged it
       if (limit === undefined) return page(items);
       return { items: items.slice(start, start + limit), next: start + limit < items.length ? String(start + limit) : null };
     } } };
   },
-  // Legacy answers 201 `{id, item}`, takes one item per call (no array form).
-  "POST /v1/work": (a) => Array.isArray(a.body)
-    ? { invalid: "work.create takes one item against today's hub (no array form)" }
-    : same("POST", "/v1/work", { response: (d) => ({ item: rec(d).item, ...(Array.isArray(rec(d).reassigned) ? { reassigned: rec(d).reassigned } : typeof rec(d).assignedTo === "string" ? { reassigned: [{ id: String(rec(rec(d).item).id), from: null, to: rec(d).assignedTo }] } : {}) }) })(a),
+  "POST /v1/work": "direct",
   "PATCH /v1/work": "direct", // F7-2: the batch is on the hub
   "GET /v1/work/:id": "direct",
   "PATCH /v1/work/:id": "direct",
@@ -197,7 +174,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),
   // threads
   // Native since F15: no `wolf` lists every wolf's threads (the hub relays to each online machine). The answer is `{threads, unavailable?}`; the wolves it could not ask are not part of the v1 page.
-  "GET /v1/threads": (a) => ({ call: { method: "GET", path: "/v1/threads", ...(typeof a.query?.wolf === "string" ? { query: { wolf: a.query.wolf } } : {}), response: (d) => page(pick(d, "threads")) } }),
+  "GET /v1/threads": (a) => ({ call: { method: "GET", path: "/v1/threads", ...(typeof a.query?.wolf === "string" ? { query: { wolf: a.query.wolf } } : {}), response: (d) => pageOrLegacy(d, "threads") } }),
   "POST /v1/threads": (a) => {
     const { wolf, ...rest } = rec(a.body);
     return { call: { method: "POST", path: "/v1/threads", query: { wolf: String(wolf) }, body: rest } };
@@ -217,12 +194,15 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // LOSSY: the legacy ack (`started|steered|queued`) is dropped for v1's `{ok: true}`.
   "POST /v1/threads/:id/cards/:callId/answer": same("POST", "/v1/threads/:id/cards/:callId/answer", { response: ok }),
   "POST /v1/threads/:id/cards/:callId/skip": same("POST", "/v1/threads/:id/cards/:callId/skip", { body: false, response: ok }),
+  // Paged-ask routes: the hub relays wolfd's own shapes, so v1 calls them as they are.
+  "GET /v1/threads/:id/cards/:callId": "direct",
+  "PUT /v1/threads/:id/cards/:callId/pages/:page/draft": "direct",
+  "PUT /v1/threads/:id/cards/:callId/note": "direct",
+  "POST /v1/threads/:id/cards/:callId/submit": "direct",
+  "POST /v1/threads/:id/cards/:callId/questions/:qid/text": "direct",
   "GET /v1/threads/:id/stream": "direct",
   "GET /v1/threads/:id/children": same("GET", "/v1/threads/:id/children", { response: (d) => page(pick(d, "threads")) }),
   "GET /v1/threads/:id/context": "direct",
-  // attachments (legacy uploads raw bytes per thread; no hub-level route)
-  "POST /v1/attachments": unavailable("F15"),
-  "GET /v1/attachments/:id": unavailable("F15"),
   // pack and presence (F5): served natively by hubd (presence: F5-5; the activity snapshot is GET /v1/activity/presence).
   "GET /v1/pack": "direct",
   "PUT /v1/pack": "direct",
@@ -265,37 +245,16 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/kb/settings": "direct",
   "PATCH /v1/kb/settings": "direct",
   "GET /v1/kb/curation/plan": "direct",
-  "GET /v1/kb/domains": same("GET", "/v1/registry/domains", { response: (d) => page(pick(d, "domains").map((x) => name(String(rec(x).name)))) }),
-  "GET /v1/kb/domains/:d": (a) => ({ call: { method: "GET", path: fill("/v1/registry/domains/:name", { name: a.path?.d ?? "" }), response: (d) => name(String(rec(rec(d).domain).name)) } }),
-  "POST /v1/kb/admin/rebuild": same("POST", "/v1/admin/kb/rebuild/preview"),
+  "GET /v1/kb/domains": "direct",
+  "GET /v1/kb/domains/:d": "direct",
   // memory and contributions. The typed contribution (protocol contribution.ts, decision 0081) is what the hub takes.
   // F9b-5: the hub serves the typed body itself, so the SDK posts it directly. The list is the hub's receipts (one item per contribution the KB decided on).
   // The hub answers {id, wolf, duplicate}; the v1 answer is the id alone.
   "POST /v1/contributions": same("POST", "/v1/contributions", { response: (d) => ({ id: String(rec(d).id) }) }),
-  // LOSSY: a receipt carries more (decision, target or reason); the list keeps its id and workspace. `workspace` filters HERE, after the hub
-  // paged (the hub has no such query), so a filtered page can be short or even empty while `next` is set: keep following `next` until it is null.
-  // An older hub has no receipts route (404): that answers a typed `unavailable`, never a crash.
-  "GET /v1/contributions": (a) => ({
-    multi: async (exec) => {
-      let d: unknown;
-      try {
-        d = await exec({ method: "GET", path: "/v1/contributions/receipts", ...(only(a, "limit", "cursor") ? { query: only(a, "limit", "cursor") } : {}) });
-      } catch (e) {
-        if (e instanceof V1ClientError && e.status === 404) throw new V1ClientError("unavailable", "this hub does not serve contribution receipts (GET /v1/contributions/receipts); update the hub", { owner: "F9b", route: "GET /v1/contributions" });
-        throw e;
-      }
-      const ws = a.query && typeof a.query.workspace === "string" ? a.query.workspace : undefined;
-      const items = pick(d, "receipts")
-        .map((r) => ({ id: String(rec(r).id), ...(typeof rec(r).workspace === "string" ? { workspace: rec(r).workspace as string } : {}) }))
-        .filter((r) => !ws || r.workspace === ws); // an old receipt with no workspace never matches a filter
-      const next = rec(d).next;
-      return { items, next: typeof next === "string" ? next : null };
-    },
-  }),
-  "GET /v1/wolves/:name/memory/status": same("GET", "/v1/wolves/:name/memory"),
-  // The v1 schema is not a page (protocol's MemoryTopicsSchema): the answer keeps its legacy shape plus an optional `next`. wolfd pages both reads from `limit` and `cursor` (F9a-5).
-  "GET /v1/wolves/:name/memory/topics": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/session-topics", a.path), ...(only(a, "limit", "cursor") ? { query: only(a, "limit", "cursor") } : {}) } }),
-  "GET /v1/wolves/:name/memory/observations": (a) => ({ call: { method: "GET", path: fill("/v1/wolves/:name/memory/observations", a.path), ...(only(a, "limit", "cursor") ? { query: only(a, "limit", "cursor") } : {}) } }),
+  "GET /v1/contributions": "direct", // the hub lists its receipts as {items, next}, filtered by workspace
+  "GET /v1/wolves/:name/memory/status": "direct", // the hub relays it to the wolf host at its own path
+  "GET /v1/wolves/:name/memory/topics": "direct",
+  "GET /v1/wolves/:name/memory/observations": "direct",
   // F9a: wolfd serves these, so the SDK talks to the v1 path directly (the plan pages its topic list with limit and cursor).
   // `budget` is the pack's (pack.yaml wolves.<name>.budget, F5), which wolfd cannot read: the shim overlays it from GET /v1/wolves/:name.
   "GET /v1/wolves/:name/memory/settings": (a) => ({
@@ -315,11 +274,10 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/usage": same("GET", "/v1/usage", { query: true }),
   "GET /v1/usage/stats": same("GET", "/v1/usage/stats", { query: true }),
   "POST /v1/usage": "direct",
-  // events: today's hub ignores `types` and `workspace` (F4 adds them), so the shim filters each frame itself. Frames are the hub's legacy HubEvents.
-  "GET /v1/events": (a) => ({ call: { method: "GET", path: "/v1/events", ...(a.query?.activity === "1" ? { query: { activity: "1" } } : {}), frame: eventFilter } }),
+  // events: the hub filters by `types`, `workspace` and `activity` itself (decision 0106); the query goes through.
+  "GET /v1/events": "direct",
   // settings, prefs, updates
   "GET /v1/settings": "direct",
-  "PATCH /v1/settings": unavailable("F12", "F5 built no settings write: pack-wide settings are pack.yaml (PATCH /v1/pack); hub settings stay read-only until the F12 settings view"),
   "GET /v1/prefs/:key": "direct",
   "PUT /v1/prefs/:key": "direct",
   "POST /v1/stt/token": "direct",
@@ -332,7 +290,7 @@ export function resolve(route: V1Route, args: LegacyArgs): Outcome {
   const key = `${route.method} ${route.path}`;
   const entry = LEGACY[key];
   if (entry === undefined) throw new Error(`transition table has no entry for ${key}`);
-  if (entry === "direct") return { call: { method: route.method, path: fill(route.path, args.path), ...(args.body !== undefined ? { body: args.body } : {}) } };
+  if (entry === "direct") return { call: { method: route.method, path: fill(route.path, args.path), ...(args.query !== undefined ? { query: args.query } : {}), ...(args.body !== undefined ? { body: args.body } : {}) } };
   return typeof entry === "function" ? entry(args) : entry;
 }
 

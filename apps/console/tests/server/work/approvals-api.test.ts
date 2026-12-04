@@ -47,11 +47,11 @@ describe("work approvals API", () => {
 	});
 
 	it("maps a hub 403 to 403 and a hub 409 to a typed 409", async () => {
-		const denied = setup({ status: 403, body: { code: "forbidden", message: "workers cannot decide", retryable: false } });
+		const denied = setup({ status: 403, body: { error: { code: "forbidden", message: "workers cannot decide", requestId: "r1" } } });
 		const res = await denied.api.approve(req("POST"), "r1");
 		assert.equal(res.status, 403);
 		assert.equal(((await res.json()) as { code: string }).code, "forbidden");
-		const done = setup({ status: 409, body: { code: "conflict", message: "already decided", retryable: false } });
+		const done = setup({ status: 409, body: { error: { code: "conflict", message: "already decided", requestId: "r1" } } });
 		assert.equal((await done.api.approve(req("POST"), "r1")).status, 409);
 	});
 
@@ -65,9 +65,9 @@ describe("work approvals API", () => {
 		assert.equal(ok.calls[0]?.url, "http://hub.test:3150/v1/work/i1/graduate-direct");
 		assert.equal(ok.calls[0]?.auth, "Bearer owner");
 		assert.equal(ok.calls[0]?.body, payload);
-		const denied = setup({ status: 403, body: { code: "forbidden", message: "owner only" } });
+		const denied = setup({ status: 403, body: { error: { code: "forbidden", message: "owner only", requestId: "r1" } } });
 		assert.equal((await denied.api.graduateDirect(mk("owner"), "i1")).status, 403);
-		const done = setup({ status: 400, body: { code: "invalid_request", message: "item is already graduated" } });
+		const done = setup({ status: 400, body: { error: { code: "invalid_request", message: "item is already graduated", requestId: "r1" } } });
 		const r = await done.api.graduateDirect(mk("owner"), "i1");
 		assert.equal(r.status, 400);
 		assert.deepEqual(await r.json(), { error: "item is already graduated", code: "invalid_request" });

@@ -216,7 +216,7 @@ describe("hub work reads: precedence, caching, errors", () => {
     expect(() => listWorkItems(hubRoots(dataDir), "../..", false)).toThrow();
     const none = await fetch(`${hub.url}/v1/work?domain=nothing`, { headers: OP });
     expect(none.status).toBe(200);
-    expect(await none.json()).toEqual({ items: [] });
+    expect(await none.json()).toEqual({ items: [], next: null });
   });
 
   it("a retired wolf's domain is not readable by its host's worker token on GET /v1/work", async () => {
@@ -232,7 +232,7 @@ describe("hub work reads: precedence, caching, errors", () => {
     expect((await fetch(`${hub.url}/v1/registry/wolves/alpha/retire`, { method: "POST", headers: cast.operator })).status).toBe(200);
     expect((await read()).status).toBe(403);
     const noDomain = await fetch(`${hub.url}/v1/work?ids=${T1}`, { headers: cast.wolves.alpha! });
-    expect(await noDomain.json()).toEqual({ items: [] });
+    expect(await noDomain.json()).toEqual({ items: [], next: null });
   });
 
   it("pages with limit and cursor in id order and ends with next null", async () => {

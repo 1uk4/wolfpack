@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { LINK_PROTOCOL_VERSION, findV1Route, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
+import { LINK_PROTOCOL_VERSION, commandResultOf, findV1Route, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { seedTokens } from "./testing/tokens.js";
@@ -140,7 +140,7 @@ describe("hubd command channel", () => {
     const c = mint("console");
     const r = await post("ghost", c.token, LOGS);
     expect(r.status).toBe(409);
-    expect(await r.json()).toMatchObject({ ok: false, code: "not_sent_offline" });
+    expect(commandResultOf(await r.json())).toMatchObject({ ok: false, code: "not_sent_offline" });
   });
 
   it("answers not_sent_unsupported, sending nothing, when the hello did not advertise the command", async () => {
@@ -148,7 +148,7 @@ describe("hubd command channel", () => {
     const old = await machine("old-box"); // no commands field
     const r = await post("old-box", c.token, LOGS);
     expect(r.status).toBe(409);
-    expect(await r.json()).toMatchObject({ ok: false, code: "not_sent_unsupported" });
+    expect(commandResultOf(await r.json())).toMatchObject({ ok: false, code: "not_sent_unsupported" });
     const partial = await machine("part-box", { commands: ["wolves.restart"] });
     expect((await post("part-box", c.token, LOGS)).status).toBe(409);
     await sleep(50);
@@ -177,7 +177,7 @@ describe("hubd command channel", () => {
     await machine("box", { commands: ["logs.fetch"] });
     const r = await post("box", c.token, LOGS);
     expect(r.status).toBe(504);
-    expect(await r.json()).toMatchObject({ ok: false, code: "timeout" });
+    expect(commandResultOf(await r.json())).toMatchObject({ ok: false, code: "timeout" });
   });
 
   it("resolves every pending command not_sent_offline when the link drops", async () => {
@@ -189,7 +189,7 @@ describe("hubd command channel", () => {
     m.ws.terminate();
     for (const r of await Promise.all([a, b])) {
       expect(r.status).toBe(409);
-      expect(await r.json()).toMatchObject({ code: "not_sent_offline" });
+      expect(commandResultOf(await r.json())).toMatchObject({ code: "not_sent_offline" });
     }
   });
 
@@ -280,6 +280,7 @@ describe("the /v1 route table matches the hub's command route", () => {
     expect(route.response!.safeParse(await done.json()).success).toBe(true);
     const off = await post("nobody", c.token, body);
     expect(off.status).toBe(409);
-    expect(route.response!.safeParse(await off.json()).success).toBe(true);
+    // a refused command is the v1 envelope with the result under error.details
+    expect(route.response!.safeParse(commandResultOf(await off.json())).success).toBe(true);
   });
 });

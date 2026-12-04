@@ -2,6 +2,7 @@
 // following the hidden-systems pref, and the device snapshots. Views get it through useRuntime (app.tsx).
 import { createBrowserClient, type BrowserClient } from "@wolfpack/client/browser";
 import { consoleClientId } from "./client-id";
+import { renewPairingId } from "../query/identity";
 import { createEventHub, enabledTopics, SHELL_TOPICS, type EventHub } from "../events";
 import type { SystemId, SystemManifest } from "../manifest";
 import { detectMode, type DetectedMode } from "../modes";
@@ -48,7 +49,9 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 			connection.report(hubDown(res.status) && !(await hubRelayedMachineError(res)) ? "fail" : "ok");
 			return res;
 		} catch (e) {
-			if (!(e instanceof DOMException && e.name === "AbortError")) connection.report("fail");
+			// A thread stream's own fetch failure says nothing about the hub: the thread page shows its own state for it.
+			const threadStream = /\/v1\/threads\/[^/?]+\/stream(\?|$)/.test(input instanceof Request ? input.url : String(input));
+			if (!threadStream && !(e instanceof DOMException && e.name === "AbortError")) connection.report("fail");
 			throw e;
 		}
 	};
@@ -92,7 +95,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
 	return {
 		client, mode, hub, connection, snapshots,
 		drafts: createDrafts(snapshots),
-		auth: { get: () => auth, subscribe: (fn) => { authSubs.add(fn); return () => { authSubs.delete(fn); }; }, paired: () => { setAuth({ paired: true, repair: false }); hub.resume(); } },
+		auth: { get: () => auth, subscribe: (fn) => { authSubs.add(fn); return () => { authSubs.delete(fn); }; }, paired: () => { renewPairingId(); setAuth({ paired: true, repair: false }); hub.resume(); } },
 		refresh,
 		dispose() {
 			stopProbe();

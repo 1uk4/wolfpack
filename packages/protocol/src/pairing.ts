@@ -54,6 +54,8 @@ export const DeviceSchema = z.object({
 export type Device = z.infer<typeof DeviceSchema>;
 export const DeviceListSchema = z.object({ devices: z.array(DeviceSchema) });
 export type DeviceList = z.infer<typeof DeviceListSchema>;
+/** What GET /v1/tokens answers on the wire: a v1 page (`DeviceListSchema` is the shape the SDK hands to callers). */
+export const DevicePageSchema = z.object({ items: z.array(DeviceSchema), next: z.string().nullable() }).strict();
 /** `revoked`: the id asked for; `cascaded`: the other devices revoked with it (`?cascade=1`); `self`: the caller's own token was among them. */
 export const RevokeDeviceResponseSchema = z.object({ revoked: z.string(), self: z.boolean(), cascaded: z.array(z.string()).default([]) });
 /** `scope: "machine:<id>"` mints a worker code bound to that pack machine (owner only); without it the code is a browser code. */

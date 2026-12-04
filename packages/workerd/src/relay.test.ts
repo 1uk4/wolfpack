@@ -28,11 +28,12 @@ describe("console relay through the hub", () => {
     const ok = await get("/v1/threads?wolf=alpha");
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as any).threads[0].id).toBe("alpha/home");
-    const body = JSON.stringify({ text: "héllo", pad: "x".repeat(300_000) });
-    const post = await get("/v1/threads?wolf=alpha", undefined, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    // POST /v1/threads is checked against its strict body; the hub takes `wolf` out of the body and relays the rest.
+    const rest = { kind: "feature", workItemId: "w1", firstPrompt: "héllo" + "x".repeat(300_000) };
+    const post = await get("/v1/threads", undefined, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...rest, wolf: "alpha" }) });
     expect(post.status).toBe(201);
     const j = (await post.json()) as any;
-    expect(j.echo).toBe(body);
+    expect(j.echo).toBe(JSON.stringify(rest));
     expect(j.type).toBe("application/json");
     expect(j.auth).toBeNull();
     expect((await get("/v1/threads/alpha%2Fnope")).status).toBe(404);
@@ -164,7 +165,7 @@ describe("console relay through the hub", () => {
     const t0 = Date.now();
     const a = await get("/v1/threads?wolf=alpha");
     expect(a.status).toBe(503);
-    const env = (await a.json()) as any;
+    const env = ((await a.json()) as any).error;
     expect(env.message).toContain("asleep");
     expect(env.details.presence).toBe("asleep");
     expect(Date.now() - t0).toBeLessThan(500);
@@ -172,7 +173,7 @@ describe("console relay through the hub", () => {
     await r.registerWolf("orphan"); // registered, never on a host
     const o = await get("/v1/threads?wolf=orphan");
     expect(o.status).toBe(503);
-    expect(((await o.json()) as any).details.presence).toBe("offline");
+    expect(((await o.json()) as any).error.details.presence).toBe("offline");
   });
 
   it("concurrent requests are multiplexed over the one socket", async () => {

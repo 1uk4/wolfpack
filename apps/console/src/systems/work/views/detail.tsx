@@ -3,14 +3,13 @@ import { ArrowLeft } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { LoadView } from "../../../shared/app/load-view";
-import { useAction } from "../../../shared/app/use-action";
-import { useLoad } from "../../../shared/app/use-load";
+import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { useWorkFacts } from "../../../shared/app/work-facts";
 import { Button, Chip, List, Row } from "../../../shared/ui/page";
 import { WorkIdChip } from "../../../shared/ui/work-id-chip";
 import { useSystems } from "../../../shared/shell/systems-context";
 import { kbRefs } from "../../../shared/ui/kb-refs";
-import { useApprovals, useMoveTargets, useWorkApi, useWorkDetail, type WorkDetail } from "../api";
+import { explainWorkError, useApprovals, useHoldWork, useMoveTargets, useUnholdWork, useUpdateWork, useWorkItem, useWorkWolves, type WorkDetail } from "../api";
 import { workLinks } from "../links";
 import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
 import { GraduationPanel } from "./graduation";
@@ -20,11 +19,12 @@ const SELECT = "min-h-11 min-w-0 rounded-md border border-neutral-500/30 bg-tran
 
 /** One item: `#/work?id=<full id>`. */
 export function WorkDetailView({ id }: { id: string }): ReactNode {
-	const { load, reload } = useWorkDetail(id);
+	const q = useWorkItem(id);
+	const reload = q.refresh;
 	return (
 		<section className="flex flex-col pb-6">
 			<div className="px-4 pt-3"><a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-neutral-500 hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a></div>
-			<LoadView load={load} loadingText="Loading item…" onRetry={reload}>
+			<LoadView load={loadOf(q)} loadingText="Loading item…" onRetry={reload}>
 				{(d) => <Detail id={id} d={d} reload={reload} />}
 			</LoadView>
 		</section>
@@ -57,7 +57,7 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 				{x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-500">{x.successCriteria}</p> : null}
 			</header>
 			<PendingApproval id={id} />
-			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} reload={reload} retired={retired} />
+			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} retired={retired} />
 			<Section title="Working document">
 				{d.body ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{d.body}</pre> : <p className="text-sm text-neutral-500">No working document yet.</p>}
 			</Section>
@@ -89,7 +89,7 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 
 /** A request wolves filed for this item and the owner has not decided: the item waits for it. Deciding is on the Approvals tab. */
 function PendingApproval({ id }: { id: string }): ReactNode {
-	const { load } = useApprovals();
+	const load = loadOf(useApprovals());
 	const mine = load.status === "ready" ? load.data.filter((r) => r.workId === id) : [];
 	if (mine.length === 0) return null;
 	return (
@@ -112,31 +112,23 @@ function ItemRow({ row }: { row: WorkRow }): ReactNode {
 }
 
 /** Staging, hold and release, reassign and move: each one patch. The hub gates and refuses; a refusal shows as a notice. */
-function Actions({ id, d, reload, retired }: { id: string; d: WorkDetail; reload: () => void; retired: boolean }): ReactNode {
-	const api = useWorkApi();
+function Actions({ id, d, retired }: { id: string; d: WorkDetail; retired: boolean }): ReactNode {
 	const writes = useWritesEnabled();
-	const { busy, notice, run: runPlain } = useAction(reload);
-	/** Every write carries the etag this page loaded; a stale one (412) is "Changed elsewhere" and the page reloads. Without an etag nothing is sent. */
+	const update = useNoticed(useUpdateWork(), explainWorkError);
+	const hold = useNoticed(useHoldWork(), explainWorkError);
+	const unhold = useNoticed(useUnholdWork(), explainWorkError);
+	const busy = update.busy || hold.busy || unhold.busy;
+	/** The last answer, whichever control gave it. */
+	const notice = [update, hold, unhold].map((m) => m.notice).find((n) => n !== null) ?? null;
+	/** Every write carries the etag this page loaded; a stale one (412) is "Changed elsewhere" and the item is read again (the mutation invalidates it). Without an etag nothing is sent. */
 	const noEtag = d.etag === null;
-	const opts = { ifMatch: d.etag ?? "" };
-	const run = (okText: string, fn: () => Promise<unknown>): void =>
-		runPlain(okText, async () => {
-			try {
-				await fn();
-			} catch (e) {
-				const code = (e as { code?: string } | null)?.code;
-				if (code === "precondition_failed") { reload(); throw new Error("Changed elsewhere; reloaded."); }
-				// A conflict is the hub refusing this change (not a stale page): show its own words, not the shared "pack changed" text.
-				if (code === "conflict" && e instanceof Error) throw new Error(e.message);
-				throw e;
-			}
-		});
+	const etag = d.etag ?? "";
 	const it = d.item;
 	const [stage, setStage] = useState(it.stage);
 	const [assignee, setAssignee] = useState("");
 	const [to, setTo] = useState("");
-	const wolves = useLoad("work.wolves", async () => (await api.wolves.list()).items.filter((w) => w.status !== "retired").map((w) => w.name), { snapshot: false }).load;
-	const targets = useMoveTargets(it.domain, !retired).load;
+	const wolves = loadOf(useWorkWolves());
+	const targets = loadOf(useMoveTargets(it.domain, !retired));
 	const moves = targets.status === "ready" ? moveOptions(targets.data.items, id) : [];
 	const off = !writes || busy || retired || noEtag;
 	const names = wolves.status === "ready" ? wolves.data : [];
@@ -149,16 +141,16 @@ function Actions({ id, d, reload, retired }: { id: string; d: WorkDetail; reload
 				<select aria-label="Stage" className={SELECT} value={stage} onChange={(e) => setStage(e.target.value)} disabled={off}>
 					{(STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES]).map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
 				</select>
-				<Button disabled={off || stage === it.stage} onClick={() => run(`Moved to ${stage.replace(/_/g, " ")}.`, () => api.work.update({ path: { id }, body: { stage } }, opts))}>Change stage</Button>
-				<Button disabled={off} onClick={() => run("Started.", () => api.work.hold({ path: { id } }, opts))}>Start (hold)</Button>
-				<Button disabled={off} onClick={() => run("Released.", () => api.work.unhold({ path: { id } }, opts))}>Release</Button>
+				<Button disabled={off || stage === it.stage} onClick={() => void update.run({ id, etag, body: { stage } }, `Moved to ${stage.replace(/_/g, " ")}.`)}>Change stage</Button>
+				<Button disabled={off} onClick={() => void hold.run({ id, etag }, "Started.")}>Start (hold)</Button>
+				<Button disabled={off} onClick={() => void unhold.run({ id, etag }, "Released.")}>Release</Button>
 			</div>
 			<div className="flex flex-wrap items-center gap-2">
 				<select aria-label="Assignee" className={SELECT} value={assignee} onChange={(e) => setAssignee(e.target.value)} disabled={off}>
 					<option value="">Reassign to…</option>
 					{names.map((n) => <option key={n} value={n}>{n}</option>)}
 				</select>
-				<Button disabled={off || assignee === ""} onClick={() => run(`Reassigned to ${assignee}.`, () => api.work.update({ path: { id }, body: { assignee } }, opts))}>Reassign</Button>
+				<Button disabled={off || assignee === ""} onClick={() => void update.run({ id, etag, body: { assignee } }, `Reassigned to ${assignee}.`)}>Reassign</Button>
 			</div>
 			{targets.status === "ready" && targets.data.truncated ? <p className="text-xs text-amber-700 dark:text-amber-400">Move targets are cut at {targets.data.items.length} items; some places may be missing.</p> : null}
 			{moves.length > 0 ? (
@@ -167,7 +159,7 @@ function Actions({ id, d, reload, retired }: { id: string; d: WorkDetail; reload
 						<option value="">Move to…</option>
 						{moves.map((m) => <option key={m.to ?? "none"} value={m.to ?? "none"}>{m.label}</option>)}
 					</select>
-					<Button disabled={off || to === ""} onClick={() => run("Moved.", () => api.work.update({ path: { id }, body: { moveTo: to === "none" ? null : to } }, opts))}>Move</Button>
+					<Button disabled={off || to === ""} onClick={() => void update.run({ id, etag, body: { moveTo: to === "none" ? null : to } }, "Moved.")}>Move</Button>
 				</div>
 			) : null}
 		</section>

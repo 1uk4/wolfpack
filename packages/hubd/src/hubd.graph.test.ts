@@ -95,7 +95,8 @@ describe("GET /v1/graph", () => {
     const foreign = await call("GET", "/v1/graph?workspace=beta", w1);
     const missing = await call("GET", "/v1/graph?workspace=zzz", w1);
     expect([foreign.status, missing.status]).toEqual([404, 404]);
-    expect((await foreign.text()).replace("beta", "zzz")).toBe(await missing.text());
+    const noId = (t: string) => t.replace(/"requestId":"[^"]*"/g, "");
+    expect(noId((await foreign.text()).replace("beta", "zzz"))).toBe(noId(await missing.text())); // requestId differs per answer
     expect((await call("GET", "/v1/graph?workspace=beta", OP_HEADERS)).status).toBe(200);
     expect((await call("GET", "/v1/graph?workspace=zzz", OP_HEADERS)).status).toBe(404);
   });

@@ -83,7 +83,8 @@ describe("hub KB graph", () => {
     const forbidden = await call("GET", "/v1/kb/entries/kb-beta-bbbbbbb", w1);
     const missing = await call("GET", "/v1/kb/entries/kb-nope-zzzzzzz", w1);
     expect([forbidden.status, missing.status]).toEqual([404, 404]);
-    expect(await forbidden.text()).toBe((await missing.text()).replace("kb-nope-zzzzzzz", "kb-beta-bbbbbbb")); // same body: nothing to probe
+    const noId = (t: string) => t.replace(/"requestId":"[^"]*"/g, "");
+    expect(noId(await forbidden.text())).toBe(noId((await missing.text()).replace("kb-nope-zzzzzzz", "kb-beta-bbbbbbb"))); // same body: nothing to probe
     for (const bad of ["..%2F..%2Fdomains.yaml", "%2e%2e", ".hidden", "a%2Fb"]) expect([400, 404], bad).toContain((await call("GET", `/v1/kb/entries/${bad}`, OP_HEADERS)).status);
     expect((await call("GET", "/v1/kb/entries/..%2F..%2Fdomains.yaml", OP_HEADERS)).status).not.toBe(200);
   });

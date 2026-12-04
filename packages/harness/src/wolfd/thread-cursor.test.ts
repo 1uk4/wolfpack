@@ -58,4 +58,11 @@ describe("thread stream cursor", () => {
     const again = await frames(tw.url, tw.home, after[0]!.id);
     expect(again).toEqual([]);
   });
+
+  it("an idle thread opened without a cursor gets a snapshot before [DONE]", async () => {
+    tw = await startTestWolf({ script: [] });
+    const all = await frames(tw.url, tw.home);
+    expect(all.map((f) => f.event!.type)).toEqual(["snapshot"]);
+    expect(all[0]!.id).toMatch(/^[0-9a-f]+:\d+$/);
+  });
 });

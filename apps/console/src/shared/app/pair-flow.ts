@@ -2,9 +2,16 @@
 import { PAIR_PATH } from "../shell/hash-router";
 
 /** The hash path to move to, or null to stay. Unpaired: everything goes to the pair page. Paired: the pair page goes home. */
-export function routeGate(s: { paired: boolean; path: string; /** A refused signed token: stay on the pair page to pair again for offline use. */ offlineRepair?: boolean }): string | null {
+export function routeGate(s: { paired: boolean; path: string; /** A refused signed token: stay on the pair page to pair again for offline use. */ offlineRepair?: boolean; /** A pairing link whose code has not been tried yet: stay on the pair page so the code is not lost, even when a token is stored. */ linkPending?: boolean }): string | null {
 	if (!s.paired) return s.path === PAIR_PATH ? null : PAIR_PATH;
-	return s.path === PAIR_PATH && !s.offlineRepair ? "/" : null;
+	return s.path === PAIR_PATH && !s.offlineRepair && !s.linkPending ? "/" : null;
+}
+
+/** The pairing link the page was opened with: read once when the app starts, before the router or a 401 repair can rewrite the URL, and kept across the pair page remounting. `tried` is set when the one automatic attempt starts. */
+export interface PairLink { code: string; tried: boolean; /** The attempt has finished, or there was no code to try. */ settled: boolean }
+export function readPairLink(search: string, hash: string): PairLink {
+	const code = pairPrefill(search, hash);
+	return { code, tried: false, settled: code === "" };
 }
 
 /** A pairing code from `?code=` or `?token=` in the page query or in the hash query ("#/pair?code=..."). */

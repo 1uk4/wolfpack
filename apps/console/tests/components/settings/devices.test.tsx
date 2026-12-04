@@ -107,9 +107,9 @@ describe("devices API", () => {
 			res.setHeader("Content-Type", "application/json");
 			if (req.headers.authorization === "Bearer revoked") {
 				res.statusCode = 401;
-				return void res.end(JSON.stringify({ code: "unauthorized", message: "no", retryable: false }));
+				return void res.end(JSON.stringify({ error: { code: "unauthorized", message: "no", requestId: "req-1" } }));
 			}
-			if (req.method === "GET") return void res.end(JSON.stringify({ devices: [{ id: "tok-a", label: "Phone", kind: "browser", createdAt: "x", lastUsedAt: null, self: true, addedBy: null, addedById: null }] }));
+			if (req.method === "GET") return void res.end(JSON.stringify({ next: null, items: [{ id: "tok-a", label: "Phone", kind: "browser", createdAt: "x", lastUsedAt: null, self: true, addedBy: null, addedById: null }] }));
 			if (req.method === "DELETE") return void res.end(JSON.stringify({ revoked: "tok-b", self: false }));
 			res.end(JSON.stringify({ code: "CODE", expiresAt: "2026-11-02T12:10:00Z" }));
 		});

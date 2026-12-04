@@ -176,7 +176,7 @@ describe("hub registry", () => {
     await place("w1", { domains: ["docs"] });
     const r = await call("DELETE", "/v1/registry/domains/docs");
     expect(r.status).toBe(409);
-    expect(((await r.json()) as { details?: { wolves?: string } }).details?.wolves).toBe("w1");
+    expect(((await r.json()) as { error: { details?: { wolves?: string } } }).error.details?.wolves).toBe("w1");
     await call("DELETE", "/v1/registry/subscriptions/w1:docs");
     expect((await call("DELETE", "/v1/registry/domains/docs")).status).toBe(200);
     expect(existsSync(join(hubRoots(dir).kbBase, "domains", "docs", "entries"))).toBe(true);
@@ -338,7 +338,7 @@ describe("hub registry", () => {
     await call("POST", "/v1/registry/wolves/wolf-a/retire");
     const res = await call("PUT", `/v1/work/${a}/hold`, undefined, as("wolf-a", "wolf"));
     expect(res.status).toBe(403);
-    expect(((await res.json()) as { code: string }).code).toBe("forbidden");
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("forbidden");
     expect((await call("PUT", `/v1/work/${b}/hold`, undefined, as("unregistered", "wolf"))).status).toBe(403);
     expect((await call("PUT", `/v1/work/${b}/hold`, undefined, OP)).status).toBe(403); // the operator token claims as itself: not the assignee, so the reassign gate refuses
   });

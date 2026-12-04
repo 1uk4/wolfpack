@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { hashRoute } from "../../../shared/manifest";
+import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { useHistoryLoader } from "../hooks";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
@@ -32,6 +33,7 @@ export function ActivityPage() {
 	}, [key]);
 	const [state, dispatch] = useReducer(reduceHistory, initialHistory);
 	const [attempt, setAttempt] = useState(0);
+	usePaneHeader({ status: state.status === "ready" ? <span className="text-xs text-muted-foreground">{state.rows.length} {state.rows.length === 1 ? "row" : "rows"}{state.nextCursor ? "+" : ""}</span> : undefined });
 
 	// Bumped whenever the filters or the attempt change: a Load more answer that belongs to an older request is dropped.
 	const request = useRef(0);

@@ -1,0 +1,47 @@
+/** The Activity page puts its row count in the pane header status slot (work-wolfpack-WV00jbS). */
+import { dom, setWide } from "../../helpers/dom.ts";
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+
+const loc = { hash: "#/activity" };
+const hist = { state: null as unknown, pushState() {}, replaceState() {} };
+const mem = new Map<string, string>();
+Object.assign(dom.window, { localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) }, location: loc, history: hist });
+
+const { PaneHost } = await import("../../../src/shared/panes/pane-host.tsx");
+const { PaneProvider } = await import("../../../src/shared/panes/pane-context.tsx");
+const { ActivityPage } = await import("../../../src/systems/activity/views/ActivityPage.tsx");
+const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
+
+type Systems = Parameters<typeof PaneHost>[0]["systems"];
+const systems = [{ id: "activity", nav: [], routes: [{ id: "activity", path: "/activity", title: "Activity", view: ActivityPage }] }] as unknown as Systems;
+
+let root: Root | null = null;
+const qc = createQueryClient();
+afterEach(async () => {
+	if (root) await act(async () => root!.unmount());
+	root = null;
+	qc.clear();
+	document.body.innerHTML = "";
+});
+
+describe("activity page header", () => {
+	it("shows the loaded row count in the pane header status", async () => {
+		setWide(true);
+		const rows = [1, 2, 3].map((n) => ({ id: `r${n}`, ts: Date.now() - n * 1000, verb: "wrote", actor: { kind: "wolf", wolf: "hal" }, target: { kind: "entry", id: `e${n}` } }));
+		const rt = { client: { api: { activity: { history: async () => ({ items: rows, next: null }) } } } };
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(
+			<RuntimeContext.Provider value={rt as never}>
+				<QueryClientProvider client={qc}><PaneProvider systems={systems}><PaneHost systems={systems} /></PaneProvider></QueryClientProvider>
+			</RuntimeContext.Provider>,
+		));
+		await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+		assert.equal(document.querySelector('[data-slot="status"]')?.textContent, "3 rows");
+	});
+});

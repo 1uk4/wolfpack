@@ -308,6 +308,21 @@ describe("Work approvals on a fake SDK client", () => {
 		assert.match(text(m.host), /Nothing is waiting for approval/);
 	});
 
+	it("on the item page, Approve sends the request id and the block clears; a refusal shows in the block", async () => {
+		const f = fakeApi();
+		f.state.approveError = new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.ok(m.host.querySelector('[data-testid="pending-approval"]'));
+		await click(m.host, /^approve$/i);
+		assert.match(text(m.host), /Only the owner can do that/);
+		assert.ok(m.host.querySelector('[data-testid="pending-approval"]'), "a refused approval leaves the request waiting");
+		f.state.approveError = null;
+		f.state.requests = [];
+		await click(m.host, /^approve$/i);
+		assert.deepEqual(f.calls.approve, ["r1", "r1"]);
+		assert.equal(m.host.querySelector('[data-testid="pending-approval"]'), null);
+	});
+
 	it("reject asks twice, then sends the reject", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });

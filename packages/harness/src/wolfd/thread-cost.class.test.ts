@@ -5,6 +5,7 @@
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { open } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { ThreadCosts } from "./thread-cost.js";
 
@@ -18,6 +19,40 @@ const line = (id: string, input = 1, pad = 0) =>
   }) + "\n";
 
 describe("ThreadCosts ledger reading", () => {
+  it("drops an oversize row cut at EOF and counts the next row once", async () => {
+    fresh();
+    const f = join(dir, "2026-01.jsonl");
+    writeFileSync(f, line("a"));
+    const c = new ThreadCosts(dir, { chunkBytes: 256, maxLineBytes: 1000 });
+    await c.get("t/a");
+    // the rest of the oversize row happens to parse as a row: only discardOpen keeps it out
+    appendFileSync(f, "x".repeat(2000));
+    await c.refresh();
+    appendFileSync(f, line("tail") + line("z"));
+    await c.refresh();
+    expect((await c.get("t/a")).calls).toBe(2);
+  });
+
+  it("a read that throws mid-scan does not double count after a later refresh", async () => {
+    fresh();
+    const f = join(dir, "2026-01.jsonl");
+    const L = Buffer.byteLength(line("r0"));
+    writeFileSync(f, Array.from({ length: 6 }, (_, i) => line(`r${i}`)).join(""));
+    let reads = 0;
+    let fail = true;
+    const failing = (async (...a: Parameters<typeof open>) => {
+      const fh = await open(...a);
+      const read = fh.read.bind(fh) as (...x: unknown[]) => Promise<unknown>;
+      (fh as unknown as { read: unknown }).read = (...x: unknown[]) => (fail && ++reads === 2 ? Promise.reject(new Error("EIO")) : read(...x));
+      return fh;
+    }) as typeof open;
+    const c = new ThreadCosts(dir, { chunkBytes: L * 2, open: failing });
+    await c.get("t/a").catch(() => {});
+    fail = false;
+    await c.refresh();
+    expect((await c.get("t/a")).calls).toBe(6);
+  });
+
   it("a cap below the ledger size leaves old rows out and a refresh does not add them", async () => {
     fresh();
     const rows = Array.from({ length: 40 }, (_, i) => line(`r${i}`)).join("");

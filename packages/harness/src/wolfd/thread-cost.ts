@@ -42,11 +42,14 @@ export class ThreadCosts implements ThreadCostSource {
   private readonly maxBytes: number;
   private readonly chunkBytes: number;
   private readonly maxLine: number;
+  /** Test hook: replaces fs open so a test can make a read fail. */
+  private readonly openFile: typeof open;
   /** Files whose last bytes were an oversize line still unfinished at EOF: the next read drops up to its first newline. */
   private readonly discardOpen = new Set<string>();
 
   /** `maxBytes` caps the seed read; `maxLineBytes` drops longer lines (usage rows are small); `chunkBytes` is the read size (a yield follows each chunk). Both are options so tests can use small ones. */
-  constructor(private readonly dir: string, opts: { maxBytes?: number; chunkBytes?: number; maxLineBytes?: number } = {}) {
+  constructor(private readonly dir: string, opts: { maxBytes?: number; chunkBytes?: number; maxLineBytes?: number; open?: typeof open } = {}) {
+    this.openFile = opts.open ?? open;
     this.maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
     this.chunkBytes = opts.chunkBytes ?? CHUNK;
     this.maxLine = opts.maxLineBytes ?? DEFAULT_MAX_LINE;
@@ -126,12 +129,12 @@ export class ThreadCosts implements ThreadCostSource {
    * Count the complete lines in [from, to), reading `chunkBytes` at a time and yielding between chunks so wolfd stays responsive.
    * Returns the bytes consumed from `from` through the last newline (a skipped first partial line counts), or null when the file
    * cannot be opened. `skipFirst` drops the first line only when `from` is not on a line boundary. A line longer than `maxLine` is
-   * dropped, so one bad row cannot grow memory without bound or stall later rows.
+   * dropped (only a line with no newline within the buffered window counts as longer), so one bad row cannot grow memory without bound or stall later rows. A read error ends the scan early and returns the bytes consumed so far, so offsets always match the rows already counted.
    */
   private async scan(name: string, from: number, to: number, skipFirst: boolean): Promise<number | null> {
     let fh;
     try {
-      fh = await open(join(this.dir, name), "r");
+      fh = await this.openFile(join(this.dir, name), "r");
     } catch {
       return null;
     }
@@ -149,7 +152,12 @@ export class ThreadCosts implements ThreadCostSource {
       let discarding = false;
       while (pos < to) {
         const chunk = Buffer.alloc(Math.min(this.chunkBytes, to - pos));
-        const { bytesRead } = await fh.read(chunk, 0, chunk.length, pos);
+        let bytesRead: number;
+        try {
+          bytesRead = (await fh.read(chunk, 0, chunk.length, pos)).bytesRead;
+        } catch {
+          break; // keep what was counted; the next refresh resumes at the offset
+        }
         if (bytesRead === 0) break;
         pos += bytesRead;
         await new Promise<void>((r) => setImmediate(r));

@@ -1,19 +1,47 @@
 "use client";
 // Mounts the data layer once per runtime: the QueryClient, the device cache and the event bridge. The app wraps its shell in this (shared/app/app.tsx).
+// The cache is scoped to the hub and the pairing (`identity`). When the console is not paired (an unpair, a revoked token, a 401 repair) or the
+// pairing changes, the in-memory cache and the stored copy are dropped.
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EventHub } from "../events";
 import { startEventBridge } from "./event-bridge";
 import { createQueryClient } from "./query-client";
-import { startPersist } from "./persist";
+import { idbKeyValue, startPersist, type KeyValue } from "./persist";
 import { SERVICE_EVENTS } from "./services";
 
-export function DataProvider({ hub, hubOrigin, client: given, children }: { hub: EventHub; hubOrigin: string; /** Test seam: a client the test owns. */ client?: QueryClient; children: ReactNode }): ReactNode {
+export interface DataProviderProps {
+	hub: EventHub;
+	hubOrigin: string;
+	/** The pairing id (shared/data/identity.ts); part of the cache buster. */
+	identity: string;
+	/** False while no valid pairing exists: nothing is kept, and what is held is dropped. */
+	paired: boolean;
+	children: ReactNode;
+	/** Test seams: a client the test owns, in-memory storage, a fixed event debounce and persist throttle. */
+	client?: QueryClient;
+	storage?: KeyValue;
+	debounceMs?: number;
+	throttleMs?: number;
+}
+
+export function DataProvider({ hub, hubOrigin, identity, paired, client: given, storage, debounceMs, throttleMs, children }: DataProviderProps): ReactNode {
 	const [client] = useState(() => given ?? createQueryClient());
-	useEffect(() => startEventBridge(hub, client, SERVICE_EVENTS), [hub, client]);
+	const [store] = useState(() => storage ?? idbKeyValue());
+	useEffect(() => startEventBridge(hub, client, SERVICE_EVENTS, debounceMs === undefined ? {} : { debounceMs }), [hub, client, debounceMs]);
+	const last = useRef({ identity, paired });
 	useEffect(() => {
-		const p = startPersist(client, { hubOrigin });
+		if (!paired) {
+			// Dropped on the way out of a pairing: the in-memory answers and the stored copy.
+			client.clear();
+			void startPersist(client, { hubOrigin, identity, storage: store, throttleMs: 0 }).remove();
+			last.current = { identity, paired };
+			return;
+		}
+		if (last.current.identity !== identity) client.clear();
+		last.current = { identity, paired };
+		const p = startPersist(client, { hubOrigin, identity, storage: store, ...(throttleMs === undefined ? {} : { throttleMs }) });
 		return p.stop;
-	}, [client, hubOrigin]);
+	}, [client, store, hubOrigin, identity, paired, throttleMs]);
 	return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

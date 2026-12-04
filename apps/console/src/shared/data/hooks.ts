@@ -5,10 +5,11 @@
 // Everything a hook needs comes in as a parameter (ids, filters, the SDK api), so the same system can be mounted twice at once (two panes).
 import { V1ClientError } from "@wolfpack/client";
 import { isHubUnreachable } from "@wolfpack/client/browser";
-import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { refusalText } from "../app/refusal";
 import type { Load } from "../app/use-load";
+import { PERSIST_GC_TIME } from "./persist";
 
 /** The shape LoadView draws. Views import it from here; B2 moves the definition when use-load is deleted. */
 export type { Load };
@@ -41,13 +42,16 @@ export function asClientError(e: unknown): V1ClientError {
 	return new V1ClientError("bad_response", e instanceof Error ? e.message : "The request failed.");
 }
 
+const SKIPPED: QueryKey = ["skipped"];
+
 /** `def` null: nothing to ask yet (the query stays idle). */
 export function useServiceQuery<T>(def: QueryDef<T> | null): QueryShape<T> {
+	// A persisted answer is kept in memory as long as it may live on the device (the default 5 minutes would drop it from the device too).
 	const q = useQuery({
-		queryKey: def?.queryKey ?? ["idle"],
-		queryFn: def?.queryFn ?? (() => Promise.reject(new Error("idle"))),
-		enabled: def !== null,
+		queryKey: def?.queryKey ?? SKIPPED,
+		queryFn: def?.queryFn ?? skipToken,
 		...(def?.meta ? { meta: def.meta } : {}),
+		...(def?.meta?.persist ? { gcTime: PERSIST_GC_TIME } : {}),
 	});
 	const refetch = q.refetch;
 	const refresh = useCallback(async () => { await refetch(); }, [refetch]);

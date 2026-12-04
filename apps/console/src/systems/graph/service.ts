@@ -40,7 +40,7 @@ export const mutations = {
 
 export const queries = {
 	/** The thread list (the Graduate guard reads which feature threads are running). */
-	threads: (api: Api): QueryDef<ThreadFact[]> => ({ queryKey: keys.threads(), queryFn: async ({ signal }) => (await api.threads.list(undefined, { signal })).items as ThreadFact[] }),
+	threads: (api: Api): QueryDef<ThreadFact[]> => ({ queryKey: keys.threads(), queryFn: async ({ signal }) => (await api.threads.list(undefined, { signal })).items.map((t): ThreadFact => ({ id: t.id, kind: t.kind, status: t.status, closed: t.closed, boundItem: t.boundItem, boundWorkItem: t.boundWorkItem, parentThreadId: t.parentThreadId, state: t.state })) }),
 	/** Where an item's graduation stands. Not kept on the device. */
 	graduation: (api: Api, id: string): QueryDef<GraduationView> => ({ queryKey: keys.graduation(id), queryFn: () => api.work.graduationStatus({ path: { id } }) }),
 	/** The work item the side pane shows (its plan, Record, log and children), by full id. */

@@ -2,8 +2,10 @@
  * When a node in the graph pane may graduate and why not (pure). A copy of the Work system's rule, which the graph cannot import
  * (drift risk accepted; the wolf re-checks readiness anyway). Kinds are read by role from the default workspace shape.
  *  feature     has tasks and all are complete. With the tasks unknown a shipped feature counts as ready.
- *  initiative  not standing, has features and all graduated or archived. Unknown children: no button.
- *  task/issue/spike  complete and loose (no parent, or under a container such as the Inbox).
+ *  initiative  not standing. With features: ready when every feature is graduated or archived. With no features but tasks: ready when every non-archived
+ *              task is complete. No children: shown, not ready ("no features yet"). Unknown children (null): no button.
+ *  task/issue/spike  complete and loose (no parent, or under a container such as the Inbox); anything else shows no button.
+ * tests/systems/graph/graph-graduate.test.tsx runs the same cases through both copies and expects equal answers.
  */
 import { DEFAULT_STAGE_PHASES, DEFAULT_WORKSPACE_SHAPE, isComplete, isDone, roleOfKind } from "@wolfpack/work";
 

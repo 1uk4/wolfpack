@@ -77,6 +77,16 @@ describe("Sheet", () => {
 		fire(scrim, "click");
 		assert.equal(closed, 1);
 	});
+	it("pins the footer in its own row outside the scrolling body, so it never overlaps the fields", () => {
+		mount(<App />);
+		const dlg = document.querySelector('[role="dialog"]')!;
+		const footer = document.getElementById("apply")!.parentElement!;
+		const body = document.getElementById("first")!.closest(".overflow-y-auto")!;
+		assert.ok(body && dlg.contains(body) && body !== dlg);
+		assert.equal(body.contains(footer), false);
+		assert.equal(dlg.className.includes("overflow-y-auto"), false);
+		for (const c of ["shrink-0", "bg-popover", "border-t"]) assert.equal(footer.className.includes(c), true, c);
+	});
 	it("sits at the bottom with safe-area padding on a phone and as a right panel at md+", () => {
 		mount(<App />);
 		const dlg = () => document.querySelector('[role="dialog"]')!;

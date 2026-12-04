@@ -55,18 +55,18 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps): R
 				data-layout={layout}
 				style={wide ? undefined : { paddingBottom: "max(1rem, var(--safe-bottom))" }}
 				className={cn(
-					"flex flex-col gap-3 overflow-y-auto border-border bg-popover p-4 text-foreground outline-none",
+					"flex flex-col overflow-hidden border-border bg-popover text-foreground outline-none",
 					wide ? "h-full w-96 max-w-full border-l" : "max-h-[calc(var(--dvh)*0.85)] w-full rounded-t-lg border-t",
 				)}
 			>
-				<div className="flex items-center justify-between gap-2">
+				<div className="flex shrink-0 items-center justify-between gap-2 p-4 pb-3">
 					<h2 id={titleId} className="text-base font-medium">{title}</h2>
 					<button type="button" aria-label="Close" onClick={onClose} className={cn("inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-accent", hitArea)}>
 						<X aria-hidden="true" className="size-5" />
 					</button>
 				</div>
-				<div className="min-h-0 flex-1">{children}</div>
-				{footer ? <div className="flex flex-wrap justify-end gap-2">{footer}</div> : null}
+				<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">{children}</div>
+				{footer ? <div className="flex w-full shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-popover px-4 py-3">{footer}</div> : null}
 			</div>
 		</div>,
 		document.body,

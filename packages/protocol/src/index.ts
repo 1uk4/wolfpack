@@ -21,6 +21,7 @@ export * from "./link.js";
 export * from "./command.js";
 export * from "./inventory.js";
 export * from "./presence.js";
+export * from "./models.js";
 export * from "./ledger-time.js";
 export * from "./health.js";
 export * from "./updates.js";

@@ -122,6 +122,7 @@ import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DirectGrad
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
 import { gradePackHealth } from "./pack-health.js";
+import { modelCatalog } from "./model-catalog.js";
 import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
 import { DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher, UpdateNotesQuerySchema } from "@wolfpack/protocol";
@@ -1690,6 +1691,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
           return send(res, 200, { ...snap, wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })) });
         }
+        case "hubModels":
+          return send(res, 200, modelCatalog());
         case "hubPackHealth": {
           // Cheap and async-free: grades the in-memory presence snapshot; no probe, no disk (hubd runs on one CPU under a watchdog).
           return send(res, 200, gradePackHealth(presenceStore.snapshot(health!.self()), opts.now ? opts.now() : Date.now()));

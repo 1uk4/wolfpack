@@ -221,6 +221,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PATCH /v1/pack": "direct",
   "GET /v1/presence": "direct",
   "GET /v1/pack/health": "direct",
+  "GET /v1/models": "direct",
   "PUT /v1/presence/consoles/:id": "direct",
   // kb
   "GET /v1/kb/entries/:id": "direct",

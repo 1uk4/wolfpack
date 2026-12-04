@@ -459,6 +459,14 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(await make(stub(200, { value: null })).prefs.get({ path: { key: "k" } })).toEqual({ value: null });
   });
 
+  it("models.list reads GET /v1/models and answers the catalog; a row outside the schema is refused", async () => {
+    const catalog = { models: [{ provider: "anthropic", id: "m1", label: "M One", contextWindow: 1000, default: true }], source: "builtin" };
+    const ok = stub(200, catalog);
+    expect(await make(ok).models.list()).toEqual(catalog);
+    expect(ok.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/models" });
+    await expect(make(stub(200, { models: [{ provider: "anthropic", id: "m1" }], source: "builtin" })).models.list()).rejects.toThrow();
+  });
+
   it("routes the hub does not serve yet throw unavailable naming their owner feature, without sending", async () => {
     const s = stub(200, {});
     const c = make(s);

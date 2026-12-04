@@ -14,7 +14,7 @@ import { healthTone, linkTone, pairingLink, type MachineRow, type WolfRowView } 
 export function Notice({ notice }: { notice: { ok: boolean; text: string } | null }): ReactNode {
 	if (!notice) return null;
 	return (
-		<p role={notice.ok ? "status" : "alert"} className={`px-4 pt-2 text-sm ${notice.ok ? "text-green-700 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+		<p role={notice.ok ? "status" : "alert"} className={`px-4 pt-2 text-sm ${notice.ok ? "text-foreground" : "text-destructive"}`}>
 			{notice.text}
 		</p>
 	);
@@ -87,7 +87,7 @@ function WolfList({ wolves, etag }: { wolves: WolfRowView[]; etag: string }): Re
 				</label>
 				<label className="flex min-h-11 items-center gap-2 text-sm">
 					Machine
-					<select className="min-h-11 rounded-md border border-neutral-500/30 bg-transparent px-2" value={machine} onChange={(e) => setMachine(e.target.value)}>
+					<select className="min-h-11 rounded-md border border-border bg-transparent px-2" value={machine} onChange={(e) => setMachine(e.target.value)}>
 						<option value="">All</option>
 						{machines.map((m) => <option key={m} value={m}>{m}</option>)}
 					</select>
@@ -160,13 +160,13 @@ export function DevicesSection(): ReactNode {
 			</div>
 			<Notice notice={notice} />
 			{minted && (
-				<div className="mx-4 mt-2 flex flex-col gap-1 rounded-md border border-neutral-500/30 p-3 text-sm">
+				<div className="mx-4 mt-2 flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
 					<p>Open this link on the new device (expires {new Date(minted.expiresAt).toLocaleTimeString()}):</p>
 					<code className="break-all text-xs">{minted.link}</code>
 					<div>
 						<Button onClick={() => copy(minted.link)}><Copy aria-hidden="true" className="size-4" /> Copy link</Button>
 					</div>
-					{copyFailed ? <p role="alert" className="text-xs text-red-600 dark:text-red-400">Could not copy. Select the link and copy it by hand.</p> : null}
+					{copyFailed ? <p role="alert" className="text-xs text-destructive">Could not copy. Select the link and copy it by hand.</p> : null}
 				</div>
 			)}
 			<QueryView load={loadOf(q)} loadingText="Loading devices…" onRetry={q.refresh}>
@@ -206,7 +206,7 @@ function KeyList({ machines, machine, pick }: { machines: MachineRow[]; machine:
 			<div className="px-4 pt-2">
 				<label className="flex min-h-11 items-center gap-2 text-sm">
 					Machine
-					<select className="min-h-11 rounded-md border border-neutral-500/30 bg-transparent px-2" value={machine} onChange={(e) => pick(e.target.value)}>
+					<select className="min-h-11 rounded-md border border-border bg-transparent px-2" value={machine} onChange={(e) => pick(e.target.value)}>
 						{machines.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}
 					</select>
 				</label>
@@ -259,7 +259,7 @@ function KeyRows({ machine, data }: { machine: string; data: MachineKeyList }): 
 	return (
 		<>
 			<Notice notice={notice} />
-			{block ? <p className="px-4 pt-2 text-sm text-neutral-600 dark:text-neutral-400">{block}</p> : null}
+			{block ? <p className="px-4 pt-2 text-sm text-muted-foreground">{block}</p> : null}
 			{data.machineKey?.changed ? (
 				<div className="flex flex-wrap items-center gap-2 px-4 pt-2 text-sm">
 					<span>New key fingerprint: <code className="break-all">{data.machineKey.fingerprint}</code></span>
@@ -274,7 +274,7 @@ function KeyRows({ machine, data }: { machine: string; data: MachineKeyList }): 
 						{slot === k.name && data.machineKey ? (
 							<form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(k.name, data.machineKey!.publicKey); }}>
 								{failedSlot === k.name ? <Notice notice={{ ok: false, text: "The key was not saved; enter it again." }} /> : null}
-								<input type="password" autoComplete="off" aria-label={`${k.name} key`} className="min-h-11 rounded-md border border-neutral-500/30 bg-transparent px-2" ref={field} />
+								<input type="password" autoComplete="off" aria-label={`${k.name} key`} className="min-h-11 rounded-md border border-border bg-transparent px-2" ref={field} />
 								<Button type="submit" disabled={!writes || busy}>Save key</Button>
 								<Button onClick={() => { if (field.current) field.current.value = ""; setSlot(null); setFailedSlot(null); }}>Cancel</Button>
 							</form>
@@ -284,7 +284,7 @@ function KeyRows({ machine, data }: { machine: string; data: MachineKeyList }): 
 					</Row>
 				))}
 			</List>
-			{!writes ? <p className="px-4 text-sm text-neutral-600 dark:text-neutral-400">Offline: keys can only be sent while the hub is reachable.</p> : null}
+			{!writes ? <p className="px-4 text-sm text-muted-foreground">Offline: keys can only be sent while the hub is reachable.</p> : null}
 		</>
 	);
 }

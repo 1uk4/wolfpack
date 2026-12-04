@@ -62,13 +62,13 @@ describe("default topic types", () => {
 		hub.close();
 	});
 
-	it("asks for activity frames while a pack.activity subscriber is there, with no types of its own, and stops when it leaves", async () => {
+	it("asks for activity frames while a pack.activity subscriber is there, with the one cheap type so the hub does not stream everything, and stops when it leaves", async () => {
 		const s = fakeStream();
 		const hub = createEventHub({ open: s.open });
 		const frames: unknown[] = [];
 		const off = hub.subscribe("pack.activity", (e) => frames.push(e.event));
 		assert.equal(s.opens.length, 1);
-		assert.equal(s.opens[0]!.types, "");
+		assert.equal(s.opens[0]!.types, "pack.revision"); // never empty: absent types means every event type to the hub
 		assert.equal(s.opens[0]!.activity, true);
 		s.feeds[0]!.push(undefined, { type: "pack.activity", at: "t", event: { verb: "thread-active" } });
 		s.feeds[0]!.push("b:1", { type: "graph.changed" });
@@ -80,6 +80,26 @@ describe("default topic types", () => {
 		off();
 		assert.equal(s.opens.at(-1)!.activity, false);
 		g();
+		hub.close();
+	});
+
+	it("switching activity frames on or off reopens from the last id and tells nobody to re-read when the event types stay the same", async () => {
+		const s = fakeStream();
+		const hub = createEventHub({ open: s.open });
+		let resyncs = 0;
+		hub.onResync(() => resyncs++);
+		hub.subscribe("kb.changed", () => {});
+		s.feeds[0]!.push("b:7", { type: "kb.entry" });
+		await tick();
+		const off = hub.subscribe("pack.activity", () => {});
+		assert.equal(s.opens.length, 2);
+		assert.equal(s.opens[1]!.activity, true);
+		assert.equal(s.opens[1]!.lastEventId, "b:7");
+		off();
+		assert.equal(s.opens.length, 3);
+		assert.equal(s.opens[2]!.activity, false);
+		assert.equal(s.opens[2]!.lastEventId, "b:7");
+		assert.equal(resyncs, 0);
 		hub.close();
 	});
 

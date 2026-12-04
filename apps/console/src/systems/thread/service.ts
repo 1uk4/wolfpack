@@ -7,6 +7,7 @@ import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
 import type { SubagentSummary, ThreadCost, ThreadGit } from "@wolfpack/protocol";
 import type { EventRule, ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
+import type { WorkRecordResponse } from "@wolfpack/client";
 import type { Api } from "../../shared/sdk";
 import { PREF_KEYS } from "../../shared/prefs/keys";
 import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "./api";
@@ -27,6 +28,8 @@ export const keys = {
 	children: (threadId: string): QueryKey => ["thread", "children", threadId],
 	git: (id: string): QueryKey => ["thread", id, "git"],
 	cost: (id: string): QueryKey => ["thread", id, "cost"],
+	/** One bound work item's record (feature progress). */
+	workRecord: (workId: string): QueryKey => ["thread", "work-record", workId],
 };
 
 /** The cost read once more this long after a turn ends: the usage ledger lands a moment after the turn. */
@@ -57,6 +60,13 @@ type Threads = Api["threads"];
 type BodyOf<K extends keyof Threads> = Parameters<Threads[K]>[0] extends { body?: infer B } ? NonNullable<B> : never;
 export type SaveCardPageInput = { page: number; body: BodyOf<"saveCardPage"> };
 export type BindCardTextInput = { qid: string; body: BodyOf<"bindCardText"> };
+
+/** A work record by id (null: gone). Feature progress reads the bound item, then its feature. */
+export const workRecordQuery = (api: Api, workId: string): QueryDef<WorkRecordResponse | null> => ({
+	queryKey: keys.workRecord(workId),
+	staleTime: 15_000,
+	queryFn: ({ signal }) => orGone(() => api.work.getRecord({ path: { id: workId } }, { signal })) as Promise<WorkRecordResponse | null>,
+});
 
 export const queries = {
 	/** One thread's children, read through the thread port's reader. */

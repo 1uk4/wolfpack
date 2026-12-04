@@ -4,6 +4,7 @@
 // dockStack (above the composer, below the cards), aside (right column), overlay (full-page layer, owns Esc via the overlay shell).
 import type { ComponentType, ReactNode } from "react";
 import type { ThreadApi } from "../api";
+import { FeatureProgress } from "./FeatureProgress";
 import { PanelHost } from "./PanelHost";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
 
@@ -18,7 +19,7 @@ export interface ThreadPageCtx {
 export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
 export const headerExtras: ThreadMount[] = [];
-export const strips: ThreadMount[] = [];
+export const strips: ThreadMount[] = [FeatureProgress];
 export const dockStack: ThreadMount[] = [];
 export const aside: ThreadMount[] = [PanelHost];
 export const overlay: ThreadMount[] = [];

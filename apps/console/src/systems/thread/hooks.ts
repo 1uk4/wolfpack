@@ -5,10 +5,11 @@ import type { ThreadCost, ThreadGit } from "@wolfpack/protocol";
 import { useEffect, useMemo, useRef } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
+import type { WorkRecordResponse } from "@wolfpack/client";
 import type { ThreadApi } from "./api";
 import { createBrowserEnv } from "./model/dictation";
 import { createWarmMinter } from "./model/warm-minter";
-import { COST_SETTLE_MS, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
+import { COST_SETTLE_MS, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
 import type { ComposerDeps } from "./views/ThreadPage";
 
 /** The adapter for the thread source the hub pref names; null until the pref is read. */
@@ -93,4 +94,20 @@ export function useComposerDeps(): ComposerDeps {
 			})()),
 		};
 	}, [rt]);
+}
+
+/** The bound item's record and its feature's (a task's feature is its parent). Re-read when `refreshKey` changes (a turn ended) and when a read goes stale (15 s); the hub has no work-changed event. */
+export function useFeatureRecords(boundId: string | undefined, refreshKey: unknown): { bound: WorkRecordResponse | null | undefined; feature: WorkRecordResponse | null | undefined; loading: boolean } {
+	const api = useRuntime().client.api;
+	const bound = useServiceQuery(boundId ? workRecordQuery(api, boundId) : null);
+	const parent = bound.data && bound.data.kind !== "feature" ? (bound.data.partOf ?? null) : null;
+	const feature = useServiceQuery(parent ? workRecordQuery(api, parent) : null);
+	const first = useRef(true);
+	useEffect(() => {
+		if (first.current) { first.current = false; return; }
+		if (!boundId) return;
+		void bound.refresh();
+		if (parent) void feature.refresh();
+	}, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	return { bound: bound.data, feature: bound.data?.kind === "feature" ? bound.data : feature.data, loading: bound.isLoading || feature.isLoading };
 }

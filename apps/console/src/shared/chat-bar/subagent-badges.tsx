@@ -1,7 +1,7 @@
 "use client";
 
 import { BotIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import { elapsedMs, formatChildElapsed, partitionChildren, stateLabel, type ChildThread } from "../../core";
 import { useSubagentChildren } from "../../systems/thread/model/use-subagent-children";
@@ -43,7 +43,9 @@ export function SubagentBadgesView({ items, now, onOpen }: { items: readonly Chi
 
 /** The bar's sub-agent badges for the attached thread; the elapsed time ticks each second while any is live. A badge opens the child's transcript in the thread system's modal. */
 export function SubagentBadges({ api, threadId, busy }: { api: ThreadApi; threadId: string; busy?: boolean }) {
-	const { children } = useSubagentChildren(api.listChildren ? (id) => api.listChildren!(id) : undefined, threadId, busy, busy ?? false);
+	// Stable per api: a new function each render would restart the poll (and loop) on every render.
+	const read = useMemo(() => (api.listChildren ? (id: string) => api.listChildren!(id) : undefined), [api]);
+	const { children } = useSubagentChildren(read, threadId, busy, busy ?? false);
 	const items = children as readonly (SubagentSummary & ChildThread)[];
 	const [now, setNow] = useState(() => Date.now());
 	const [opened, setOpened] = useState<SubagentSummary | null>(null);

@@ -1,7 +1,9 @@
 "use client";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { EventHubProvider } from "../events";
-import type { SystemManifest } from "../manifest";
+import type { SystemId, SystemManifest } from "../manifest";
+import { PREF_KEYS } from "../prefs/keys";
+import { SystemsProvider } from "../shell/systems-context";
 import { EmptyPage } from "../ui/empty-page";
 import { Shell } from "../shell/shell";
 import { useHashPath } from "../shell/route-seam";
@@ -44,10 +46,20 @@ function Ready({ runtime, systems }: { runtime: Runtime; systems: readonly Syste
 		if (to !== null) window.location.hash = `#${to}`;
 	}, [auth.paired, auth.offlineRepair, path]);
 	useEffect(() => { void runtime.refresh(); }, [runtime, auth.paired]);
+	// The systems switched off on this device, for views that list per-system things (the Settings sections). Re-read when the route moves.
+	const [hidden, setHidden] = useState<SystemId[]>([]);
+	useEffect(() => {
+		if (!auth.paired) return;
+		let live = true;
+		runtime.client.prefs.read<SystemId[]>(PREF_KEYS.hiddenSystems).then((r) => { if (live) setHidden(Array.isArray(r.value) ? r.value : []); }, () => {});
+		return () => { live = false; };
+	}, [runtime, auth.paired, path]);
 	return (
 		<RuntimeProvider runtime={runtime}>
 			<EventHubProvider hub={runtime.hub}>
+				<SystemsProvider systems={systems} hidden={hidden}>
 				<Shell systems={systems} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <UpdateBanner /> : null}</>} pair={<PairView runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+				</SystemsProvider>
 			</EventHubProvider>
 		</RuntimeProvider>
 	);

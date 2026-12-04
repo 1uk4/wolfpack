@@ -6,7 +6,8 @@ import { PREF_KEYS } from "../../../shared/prefs/keys";
 import { parseHash } from "../../../shared/shell/hash-router";
 import { createApiThreadApi, createSdkThreadApi, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "../api";
 import { ThreadList } from "./ThreadList";
-import { ThreadPage } from "./ThreadPage";
+import { createSettingsWriter } from "../api/settings";
+import { ThreadPage, type ComposerDeps } from "./ThreadPage";
 
 function subscribe(onChange: () => void): () => void {
 	window.addEventListener("hashchange", onChange);
@@ -14,10 +15,10 @@ function subscribe(onChange: () => void): () => void {
 }
 
 /** `#/threads` is the list; `#/threads?id=<thread>` is one thread (`?wolf=<name>` narrows the list). Pure given the api. */
-export function ThreadsRoute({ api, hash }: { api: ThreadApi; hash: string }): ReactNode {
+export function ThreadsRoute({ api, hash, composer }: { api: ThreadApi; hash: string; composer?: ComposerDeps }): ReactNode {
 	const { query } = parseHash(hash);
 	const id = query.get("id");
-	if (id) return <ThreadPage api={api} id={id} />;
+	if (id) return <ThreadPage api={api} id={id} {...(composer ? { composer } : {})} />;
 	return <ThreadList api={api} {...(query.get("wolf") ? { wolf: query.get("wolf")! } : {})} />;
 }
 
@@ -38,6 +39,16 @@ export function ThreadsPage(): ReactNode {
 		() => (source === null ? null : selectThreadApi(source, { sdk: createSdkThreadApi(rt.client.api), api: createApiThreadApi() })),
 		[rt, source],
 	);
+	const composer = useMemo<ComposerDeps>(() => {
+		const write = createSettingsWriter(rt.client.api);
+		return {
+			draftPort: {
+				read: async () => (await rt.client.prefs.read(PREF_KEYS.composerDrafts)).value,
+				write: (v) => rt.client.prefs.write(PREF_KEYS.composerDrafts, v),
+			},
+			updateSettings: (id, patch) => write(id, patch),
+		};
+	}, [rt]);
 	if (!api) return <p className="p-4 text-sm text-neutral-500">Loading.</p>;
-	return <ThreadsRoute api={api} hash={hash} />;
+	return <ThreadsRoute api={api} hash={hash} composer={composer} />;
 }

@@ -2,7 +2,7 @@
 // It grows from `reduceThread` (events fold into a ThreadView) and `runThreadWatch` (which feeds it); it replaces neither.
 // The class is plain state with no React, so it is testable against a fake ThreadApi. `useThreadSession` is the thin hook over it.
 import type { Attachment, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
@@ -358,8 +358,11 @@ export class ThreadSession {
 }
 
 /** The session of thread `id`, kept live while the page is mounted. */
-export function useThreadSession(api: ThreadApi, id: string): { session: ThreadSession; snapshot: SessionSnapshot } {
-	const session = useMemo(() => new ThreadSession({ api, id }), [api, id]);
+export function useThreadSession(api: ThreadApi, id: string, onSendFailed?: SessionOptions["onSendFailed"]): { session: ThreadSession; snapshot: SessionSnapshot } {
+	// Held in a ref: a new callback each render must not make a new session.
+	const failed = useRef(onSendFailed);
+	failed.current = onSendFailed;
+	const session = useMemo(() => new ThreadSession({ api, id, onSendFailed: (text, attachments) => failed.current?.(text, attachments) }), [api, id]);
 	useEffect(() => {
 		// Effects run twice in strict mode: undo the dispose of the first cleanup.
 		session.setDisposed(false);

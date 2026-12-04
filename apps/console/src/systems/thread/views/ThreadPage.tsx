@@ -1,11 +1,15 @@
 "use client";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
 import { useThreadSession } from "../model/session";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { threadAccent, threadCssVars } from "../model/thread-color";
+import { createDrafts, type DraftPort } from "../model/drafts";
+import { createThreadSettings, type SettingsValues } from "../model/thread-settings";
 import { CardStack } from "./CardStack";
+import { Composer } from "./Composer";
+import { ComposerControls } from "./ComposerControls";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
@@ -36,8 +40,26 @@ function useDockHeight(): [(el: HTMLElement | null) => void, number] {
  * Later rounds fill the slots: R2 transcript paging and session writes, R3 pinned strip, R4 composer in the dock,
  * R5 cards and objects, R6 find, R7 sub-agents, R10 close, colour picker and context chip.
  */
-export function ThreadPage({ api, id, wolfColor }: { api: ThreadApi; id: string; wolfColor?: string }): ReactNode {
-	const { session, snapshot } = useThreadSession(api, id);
+/** What the composer needs from outside the thread system: where drafts are kept and how a settings change is written. */
+export interface ComposerDeps {
+	draftPort: DraftPort;
+	updateSettings: (id: string, patch: Partial<SettingsValues>) => Promise<unknown>;
+}
+
+export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps }): ReactNode {
+	const restoreRef = useRef<((text: string) => void) | null>(null);
+	const { session, snapshot } = useThreadSession(api, id, (text) => restoreRef.current?.(text));
+	const drafts = useMemo(() => (composer ? createDrafts(composer.draftPort) : null), [composer]);
+	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
+	const settings = useMemo(
+		() => (composer ? createThreadSettings(serverSettings ?? { tier: "main", autoShip: false }, (patch) => composer.updateSettings(id, patch)) : null),
+		// One controller per thread: later server values come in through `adopt`.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[composer, id],
+	);
+	useEffect(() => {
+		if (settings && serverSettings) settings.adopt(serverSettings);
+	}, [settings, serverSettings?.tier, serverSettings?.autoShip]); // eslint-disable-line react-hooks/exhaustive-deps
 	// One map of expand state keyed by row key, so a row keeps its state when new rows arrive or it joins a group.
 	const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
 	const setRowOpen = (key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open }));
@@ -103,8 +125,11 @@ export function ThreadPage({ api, id, wolfColor }: { api: ThreadApi; id: string;
 		<section data-testid="thread-page" style={style} className="flex h-full min-h-0 flex-col">
 			<ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} />
 			{body}
-			{/* TODO R4: the composer dock mounts here and calls session.send / steer / abort; its measured height pads the transcript. */}
-			<div ref={dockRef} data-testid="thread-dock" className="shrink-0" />
+			<div ref={dockRef} data-testid="thread-dock" className="shrink-0">
+				{loaded && drafts && settings && (
+					<Composer session={session} status={snapshot.status} draftKey={id} drafts={drafts} restoreRef={restoreRef} controls={<ComposerControls settings={settings} />} />
+				)}
+			</div>
 		</section>
 	);
 }

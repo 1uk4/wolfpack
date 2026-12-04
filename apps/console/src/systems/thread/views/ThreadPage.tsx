@@ -57,6 +57,7 @@ import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
 import { Transcript, type ToolRenderItem } from "./Transcript";
+import { SettledAsk } from "./ask/SettledAsk";
 import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
 import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
 import { DiagramProvider } from "./cards/diagram-context";
@@ -360,6 +361,9 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const renderTool = (m: { id: string }, item: ToolRenderItem): ReactNode => {
 		const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {
 			const key = `${m.id}:${t.key}`;
+			// A closed ask is a record of what was said, not a tool row (TH-01.25, TH-12.8).
+			const settled = t.part.toolCallId ? snapshot.settled[t.part.toolCallId] : undefined;
+			if (settled) return <SettledAsk key={key} threadId={id} call={settled} />;
 			return <ToolRow key={key} entry={toolEntryOf(t.part)} open={runOpen(openRows, key)} onOpenChange={(o) => setRowOpen(key, o)} artifact={richArtifact(t.part)} />;
 		};
 		if (item.kind === "tool") return tool(item);

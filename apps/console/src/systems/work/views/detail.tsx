@@ -8,7 +8,7 @@ import { useLoad } from "../../../shared/app/use-load";
 import { useWorkFacts } from "../../../shared/app/work-facts";
 import { Button, Chip, List, Row } from "../../../shared/ui/page";
 import { WorkIdChip } from "../../../shared/ui/work-id-chip";
-import { useMoveTargets, useWorkApi, useWorkDetail, type WorkDetail } from "../api";
+import { useApprovals, useMoveTargets, useWorkApi, useWorkDetail, type WorkDetail } from "../api";
 import { workLinks } from "../links";
 import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
 import { GraduationPanel } from "./graduation";
@@ -49,6 +49,7 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 				</div>
 				{x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-500">{x.successCriteria}</p> : null}
 			</header>
+			<PendingApproval id={id} />
 			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} reload={reload} retired={retired} />
 			<Section title="Working document">
 				{d.body ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{d.body}</pre> : <p className="text-sm text-neutral-500">No working document yet.</p>}
@@ -71,6 +72,20 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 			) : null}
 			<GraduationPanel id={id} item={{ kind: it.kind, stage: it.stage, archived: x.archived || undefined, graduated: x.graduated, container: x.container }} onDone={reload} />
 		</>
+	);
+}
+
+/** A request wolves filed for this item and the owner has not decided: the item waits for it. Deciding is on the Approvals tab. */
+function PendingApproval({ id }: { id: string }): ReactNode {
+	const { load } = useApprovals();
+	const mine = load.status === "ready" ? load.data.filter((r) => r.workId === id) : [];
+	if (mine.length === 0) return null;
+	return (
+		<section aria-label="Pending approval" className="mx-4 mt-4 flex flex-col gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+			<h2 className="font-medium">Pending approval</h2>
+			{mine.map((r) => <p key={r.id}>{r.kind} requested by {r.requestedBy.wolf}{r.target ? ` (to ${r.target})` : ""}.</p>)}
+			<a href={workLinks.approvals()} className="inline-flex min-h-11 items-center underline">Decide in Approvals</a>
+		</section>
 	);
 }
 

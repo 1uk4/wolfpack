@@ -4,7 +4,7 @@ import { LoadView } from "../../../shared/app/load-view";
 import { goTo } from "../../../shared/shell/route-seam";
 import { hashRoute } from "../../../shared/manifest";
 import { Chip, Filters, StateBlock } from "../../../shared/ui/page";
-import { useWorkList, useWorkspaces } from "../api";
+import { useApprovals, useWorkList, useWorkspaces } from "../api";
 import { NO_FILTERS, activeFilters, assigneesOf, buildTree, isDeliverableKind, isRetired, stageLabel, stageTone, KINDS, STAGES, type TreeRow, type WorkFilters, type WorkRow } from "../model";
 
 const SELECT = "min-h-11 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
@@ -27,6 +27,9 @@ function Board({ workspace, options }: { workspace: string; options: { id: strin
 	const [f, setF] = useState<WorkFilters>(NO_FILTERS);
 	const set = (patch: Partial<WorkFilters>): void => setF((x) => ({ ...x, ...patch }));
 	const { load, reload } = useWorkList(workspace, f.showRetired);
+	/** Items with a request waiting for the owner (an unreadable list shows none: the Approvals tab has the truth). */
+	const approvals = useApprovals().load;
+	const awaiting = new Set(approvals.status === "ready" ? approvals.data.map((r) => r.workId) : []);
 	return (
 		<>
 			<div className="flex flex-wrap items-center gap-2 px-4 pt-3">
@@ -58,7 +61,7 @@ function Board({ workspace, options }: { workspace: string; options: { id: strin
 				</label>
 			</Filters>
 			<LoadView load={load} loadingText="Loading work…" onRetry={reload}>
-				{(d) => <Tree items={d.items} truncated={d.truncated} filters={f} workspace={workspace} />}
+				{(d) => <Tree items={d.items} truncated={d.truncated} filters={f} workspace={workspace} awaiting={awaiting} />}
 			</LoadView>
 		</>
 	);
@@ -74,7 +77,7 @@ function AssigneeSelect({ load, value, onChange }: { load: ReturnType<typeof use
 	);
 }
 
-function Tree({ items, truncated, filters, workspace }: { items: WorkRow[]; truncated: boolean; filters: WorkFilters; workspace: string }): ReactNode {
+function Tree({ items, truncated, filters, workspace, awaiting }: { items: WorkRow[]; truncated: boolean; filters: WorkFilters; workspace: string; awaiting: ReadonlySet<string> }): ReactNode {
 	const tree = buildTree(items, filters, workspace);
 	if (tree.count === 0) return <StateBlock kind="empty" text={items.length === 0 ? "No work in this workspace yet." : "Nothing matches these filters."} />;
 	return (
@@ -82,13 +85,13 @@ function Tree({ items, truncated, filters, workspace }: { items: WorkRow[]; trun
 			{truncated ? <p className="px-4 pt-2 text-xs text-amber-700 dark:text-amber-400">Showing the first {items.length} items; narrow the workspace to see the rest.</p> : null}
 			<p className="px-4 pt-2 text-xs text-neutral-500">{tree.count} {tree.count === 1 ? "item" : "items"}</p>
 			<ul aria-label="Work" className="flex flex-col pb-4">
-				{tree.groups.map((g) => <Node key={g.item.id || "inbox"} row={g} />)}
+				{tree.groups.map((g) => <Node key={g.item.id || "inbox"} row={g} awaiting={awaiting} />)}
 			</ul>
 		</>
 	);
 }
 
-function Node({ row }: { row: TreeRow }): ReactNode {
+function Node({ row, awaiting }: { row: TreeRow; awaiting: ReadonlySet<string> }): ReactNode {
 	const { item } = row;
 	const group = row.depth === 0;
 	const pad = row.depth === 2 ? "pl-10" : row.depth === 1 ? "pl-7" : "pl-4";
@@ -100,13 +103,14 @@ function Node({ row }: { row: TreeRow }): ReactNode {
 				<a href={hashRoute("/work", { id: item.id })} className={`flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 py-2 pr-4 hover:bg-neutral-500/10 ${pad} ${group ? "font-medium" : ""}`}>
 					<span className="min-w-0 flex-1 truncate text-sm">{item.title}</span>
 					{row.blockedBy.length > 0 ? <Chip tone="bad">blocked</Chip> : null}
+					{awaiting.has(item.id) ? <Chip tone="warn">awaiting approval</Chip> : null}
 					{item.stage ? <Chip tone={stageTone(item.stage)}>{stageLabel(item.stage, item.kind)}</Chip> : null}
 					{row.progress ? <span className="text-xs text-neutral-500">{row.progress}</span> : null}
 					{item.assignee && (isDeliverableKind(item.kind) || row.depth > 0) ? <span className="text-xs text-neutral-500">{item.assignee}</span> : null}
 					{isRetired(item) ? <Chip>{item.graduated !== undefined ? "graduated" : "archived"}</Chip> : null}
 				</a>
 			)}
-			{row.children.length > 0 ? <ul>{row.children.map((c) => <Node key={c.item.id} row={c} />)}</ul> : null}
+			{row.children.length > 0 ? <ul>{row.children.map((c) => <Node key={c.item.id} row={c} awaiting={awaiting} />)}</ul> : null}
 		</li>
 	);
 }

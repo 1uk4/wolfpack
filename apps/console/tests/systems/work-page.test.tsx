@@ -86,6 +86,20 @@ describe("Work list on a fake SDK client", () => {
 		assert.match(button(m.host, /filters/i)!.textContent ?? "", /\(1\)/);
 	});
 
+	it("an item with a request waiting for the owner is marked in the list and on its page", async () => {
+		const f = fakeApi();
+		const list = await mountView(<WorkPage />, { hash: "#/work", api: f.api });
+		assert.match(text(list.host), /awaiting approval/);
+		unmountView();
+		const page = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.match(text(page.host), /Pending approval/);
+		assert.match(text(page.host), /archive requested by wolf1/);
+		unmountView();
+		f.state.requests = [];
+		const clear = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.doesNotMatch(text(clear.host), /Pending approval/);
+	});
+
 	it("an empty workspace says so", async () => {
 		const f = fakeApi();
 		f.state.items = [];

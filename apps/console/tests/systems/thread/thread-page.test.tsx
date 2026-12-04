@@ -86,15 +86,13 @@ describe("ThreadPage", () => {
 		assert.match(host.textContent ?? "", /Thread not found/);
 	});
 
-	it("draws the compaction divider and loads an earlier page on request, keeping the page's messages", async () => {
+	it("opens on the newest page and reaches back to the compaction, drawing its divider and keeping the page's messages (TH-10.4)", async () => {
 		const at = "2026-12-03T09:00:00.000Z";
 		const newest = { ...detail, hasMore: true, cursor: "m2", messages: [{ id: "m2", role: "user", text: "now", at }, { id: "m3", role: "assistant", text: "hello", at }] };
 		const older = { ...detail, hasMore: false, messages: [{ id: "m1", role: "assistant", text: "", at, compaction: { summary: "We fixed the lamp.", reason: "context full" } }] };
 		const asked: unknown[] = [];
 		const host = await show(apiWith(async (_id, o) => { asked.push(o); return (o?.before ? older : newest) as never; }));
-		assert.equal(host.querySelector("[data-testid='compaction-divider']"), null);
-		await act(async () => { (host.querySelector("[data-testid='load-earlier']") as HTMLElement).click(); await tick(); });
-		assert.deepEqual(asked.at(-1), { limit: 50, before: "m2" });
+		assert.deepEqual(asked.slice(0, 2), [{ limit: 25 }, { limit: 25, before: "m2" }]);
 		assert.match(host.querySelector("[data-testid='compaction-divider']")?.textContent ?? "", /Earlier conversation was summarised \(context full\)/);
 		assert.match(host.textContent ?? "", /hello/);
 		assert.equal(host.querySelector("[data-testid='load-earlier']"), null); // nothing more

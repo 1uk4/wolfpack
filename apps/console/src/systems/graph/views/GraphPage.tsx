@@ -6,6 +6,7 @@ import { loadGraph } from "../api/load";
 import { createGraphPrefs, type PositionsPref } from "../api/prefs";
 import { EMPTY_GROUPS, type GraphGroups } from "../model/groups";
 import type { Camera, PositionMap } from "../model/graph-persistence";
+import { GraphFrame } from "./GraphFrame";
 import { GraphView } from "./GraphView";
 import { useRenderSettings } from "./use-render-settings";
 
@@ -36,10 +37,8 @@ export function GraphPage() {
 	const commitCamera = useCallback((c: Camera) => { void prefs.commitCamera(c); }, [prefs]);
 	const open = useCallback((href: string) => { window.location.hash = href; }, []);
 
-	// TODO(F17a css rename: h-viewport/--viewport-h): h-app and --dvh below take the new names when F17a lands.
-	// The shell gives a page no definite height (main scrolls): size to the viewport minus the phone tab bar (main pads 4rem + safe-bottom); the desktop sidebar sits beside main, so a full viewport.
 	return (
-		<section className="flex h-[calc(var(--dvh)-4rem-var(--safe-bottom))] min-h-0 w-full flex-col overflow-hidden md:h-app" aria-label="Graph">
+		<GraphFrame>
 			{data ? (
 				<div className="min-h-0 flex-1">
 					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onOpen={open} />
@@ -47,6 +46,6 @@ export function GraphPage() {
 			) : null}
 			{!data && !err ? <p className="p-6 text-sm text-neutral-500">Loading the graph…</p> : null}
 			{!data && err ? <p className="p-6 text-sm text-red-600 dark:text-red-400">The graph could not be loaded. It retries when the hub changes it.</p> : null}
-		</section>
+		</GraphFrame>
 	);
 }

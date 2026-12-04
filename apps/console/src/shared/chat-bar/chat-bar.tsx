@@ -98,11 +98,20 @@ export function useWide(): boolean {
 /**
  * The shortcuts the bar answers: the registry (core/ui/keyboard.ts) names them, this hands the bar the KeyboardEvent as a window event, the way the
  * old dispatcher did. Mounted once with the bar; the bar's own listeners swallow the browser's key (Cmd+J = downloads) only when they answer.
+ * Esc is not a registry binding: like the old dispatcher's fallback, a bare Esc nothing else claimed (no field, no surfaced layer: defaultPrevented)
+ * cancels the bar's live dictation run by sending `wolfpack:kbd-cancel-dictation`, which the bar listens for (the same event name as before).
  */
-function useBarShortcuts(): void {
+function useBarShortcuts(dictating: () => boolean): void {
+	const active = useRef(dictating);
+	active.current = dictating;
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.defaultPrevented) return;
+			if (e.key === "Escape" && active.current()) {
+				e.preventDefault();
+				window.dispatchEvent(new CustomEvent("wolfpack:kbd-cancel-dictation"));
+				return;
+			}
 			const action = actionForBinding(eventBinding(e));
 			if (action !== "focus-chat-bar" && action !== "chat-bar-switcher") return;
 			window.dispatchEvent(new CustomEvent(kbdEventForAction(action), { detail: { event: e } }));
@@ -128,9 +137,9 @@ export function ChatBar() {
 	// The pill is the way to type to that pane's thread, so a minimized bar still opens over it.
 	const minimized = (api?.minimized ?? false) && !swap;
 	const hidden = useBarHidden();
-	useBarShortcuts();
-
 	const live = useRef({ attached, onOwn, wide, minimized, setMinimized: api?.setMinimized });
+	const dictatingRef = useRef(false);
+	useBarShortcuts(() => dictatingRef.current);
 
 	// Dictation lives HERE, not in the composer: the bar stays mounted across navigation (and while the composer is unmounted: minimized, or on the
 	// phone), so a run keeps listening while the owner browses. The transcript goes to the composer when it is mounted, else straight into the draft.
@@ -145,6 +154,20 @@ export function ChatBar() {
 		void drafts.load(a.threadId).then((cur) => drafts.set(a.threadId, appendTranscript(cur, t)));
 	});
 
+	dictatingRef.current = dictation.active;
+	const dictation_cancel = dictation.cancel;
+	const cancelRef = useRef(dictation_cancel);
+	cancelRef.current = dictation_cancel;
+	useEffect(() => {
+		const cancel = () => cancelRef.current();
+		window.addEventListener("wolfpack:kbd-cancel-dictation", cancel);
+		return () => window.removeEventListener("wolfpack:kbd-cancel-dictation", cancel);
+	}, []);
+	// TODO(space-dictation): src/shared/chat-bar/space-dictation.ts lands with the composer worker's merge. Once it does, register the attached thread HERE (the bar is
+	// always mounted, so a Space-hold with the bar collapsed still autosends), as the old ChatBar did:
+	//   useEffect(() => { setSpaceContext(() => { const a = live.current.attached; if (!a) return null;
+	//     const field = document.querySelector<HTMLTextAreaElement>("[data-chat-composer] textarea");
+	//     return { thread: { wolf: a.wolf, threadId: a.threadId }, draft: field ? field.value : <the thread's saved draft> }; }); return () => setSpaceContext(null); }, []);
 	const paneId = useFocusedPaneId();
 	const dockSlot = useDockSlot(paneId);
 	live.current = { attached, onOwn, wide, minimized, setMinimized: api?.setMinimized };

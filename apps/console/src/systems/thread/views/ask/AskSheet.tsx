@@ -11,6 +11,7 @@ import { appendTranscript, type DictationEnv } from "../../model/dictation";
 import { MicButton } from "../MicButton";
 import { useDictation } from "../useDictation";
 import { FieldInput } from "../AskCardSimple";
+import { closeAskNote, openAskNote, setAskNote, useAskNote } from "../../../../shared/chat-bar/ask-note";
 
 const NOTE_DEBOUNCE_MS = 400;
 const errorText = (e: unknown, fallback: string): string => {
@@ -69,6 +70,11 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	// Dictated words join the latest note (read through a ref so a flush right after a keystroke loses nothing).
 	const noteRef = useRef(note);
 	noteRef.current = note;
+	// TH-14.49/.91: the bar's composer is this note while the sheet is open (shared store, keyed by thread and call id); an edit in either place shows in the other.
+	const shared = useAskNote(threadId, callId);
+	useEffect(() => { openAskNote(threadId, callId, noteRef.current); return () => closeAskNote(threadId, callId); }, [threadId, callId]);
+	useEffect(() => { setAskNote(threadId, callId, note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => { if (shared !== undefined && shared !== noteRef.current) { noteRef.current = shared; setNote(shared); } }, [shared]);
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
 	const steps = visibleSteps(card, draft);
 	const cur = Math.min(page, Math.max(0, steps.length - 1));

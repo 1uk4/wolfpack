@@ -39,6 +39,7 @@ import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { BarAsk } from "./bar-ask";
+import { setAskNote, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { CompactMeter, publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
@@ -557,6 +558,10 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const pendingCount = cards.pending.length;
 	/** A paged ask waits on the attached thread: its sheet carries the note box, so the bar's own composer steps aside (TH-14.91). */
 	const hasPaged = BAR_EXTRAS.cards && rawCards.pending.some((p) => p.card.paged);
+	// While a sheet is open (expanded) the bar's composer is its note box (TH-14.91); put away, it is the normal composer again and the reopen strip stands in.
+	const openAsk = useOpenAskCard(BAR_EXTRAS.cards ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId })) : []);
+	const askNote = useAskNote(openAsk?.threadId ?? "", openAsk?.callId ?? "");
+	const noteMode = openAsk && askNote !== undefined ? { note: askNote, onNote: (v: string) => setAskNote(openAsk.threadId, openAsk.callId, v) } : undefined;
 	useEffect(() => {
 		// Answering the last card closes a sheet that was opened for it; a sheet opened to type stays.
 		if (sheet && openedForCard.current && pendingCount === 0) {
@@ -670,11 +675,11 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const onDenSwap = () => doSwap();
 
 	const composer = (extra: { phone?: boolean }) =>
-		hasPaged ? null : api.closedReason !== undefined ? (
+		api.closedReason !== undefined ? (
 			<BarClosedNotice reason={api.closedReason} onStop={() => void session.abort()} />
 		) : (
 			<Suspense fallback={null}>
-				<BarComposer {...extra} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} />
+				<BarComposer {...extra} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
 			</Suspense>
 		);
 

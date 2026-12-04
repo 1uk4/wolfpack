@@ -200,6 +200,19 @@ describe("AskSheet", () => {
 		assert.equal((again.calls.submit[0] as { body: { note?: unknown } }).body.note, undefined);
 	});
 
+	it("the note is shared with the bar: typing shows in the shared note, an edit there shows in the field, and closing the sheet ends it (TH-14.49, .91)", async () => {
+		const { getAskNote, setAskNote } = await import("../../../src/shared/chat-bar/ask-note.ts");
+		const { host } = await show();
+		assert.equal(getAskNote("t", "c1"), "");
+		await type(host.querySelector("textarea")!, "from sheet");
+		assert.equal(getAskNote("t", "c1"), "from sheet");
+		await act(async () => setAskNote("t", "c1", "from bar"));
+		assert.equal((host.querySelector("textarea") as HTMLTextAreaElement).value, "from bar");
+		await act(async () => root!.unmount());
+		root = null;
+		assert.equal(getAskNote("t", "c1"), undefined);
+	});
+
 	it("a zero-question brief shows the headline and an OK that acknowledges it (TH-14.102)", async () => {
 		const { host, calls } = await show({ card: { tool: "brief", paged: true, fields: [], brief: { headline: "Heads up: deploy done" } } });
 		assert.match(host.textContent ?? "", /Heads up: deploy done/);

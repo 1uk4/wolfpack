@@ -2,18 +2,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
-import { useSharedThreadSession, type ThreadSession } from "../model/session";
+import { useSharedThreadSession } from "../model/session";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
 import { createThreadSettings, type SettingsValues } from "../model/thread-settings";
-import type { Attachment, PendingCard, ThreadColor } from "@wolfpack/protocol";
+import type { Attachment, ThreadColor } from "@wolfpack/protocol";
 import { toggleAllReasoning } from "../../../shared/ui/reasoning";
 import { ErrorState } from "../../../shared/ui/states";
 import { goTo } from "../../../shared/shell/route-seam";
 import { useIsWide } from "../../../shared/ui/use-media";
-import { CardBanner } from "./CardBanner";
-import { CardView } from "./CardRegistry";
+import { CardDock } from "./CardDock";
 import type { DictationEnv } from "../model/dictation";
 import { Composer } from "./Composer";
 import { ComposerControls } from "./ComposerControls";
@@ -121,33 +120,6 @@ export interface ComposerDeps {
 	updateSettings: (id: string, patch: Partial<SettingsValues>) => Promise<unknown>;
 	/** The mic, audio and socket for dictation. Absent: no mic. */
 	dictationEnv?: DictationEnv;
-}
-
-/** The cards waiting above the composer. Wide: the stack is open; phone (or collapsed): the "N cards waiting" banner. */
-function CardDock({ cards, onAnswer, onSkip }: { cards: readonly PendingCard[]; onAnswer(callId: string, answers: Parameters<ThreadSession["answerCard"]>[1]): Promise<void>; onSkip(callId: string): Promise<void> }): ReactNode {
-	const wide = useIsWide();
-	const [toggled, setToggled] = useState<boolean | null>(null);
-	const [acting, setActing] = useState<ReadonlySet<string>>(new Set());
-	const open = toggled ?? wide;
-	const run = (callId: string, act: () => Promise<void>) => {
-		setActing((a) => new Set(a).add(callId));
-		void act().finally(() => setActing((a) => { const n = new Set(a); n.delete(callId); return n; }));
-	};
-	if (cards.length === 0) return null;
-	return (
-		<div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pb-2">
-			<CardBanner count={cards.length} open={open} onToggle={() => setToggled(!open)} />
-			{open && (
-				<ul aria-label="Waiting for you" className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
-					{cards.map((c) => (
-						<li key={c.callId}>
-							<CardView pending={c} busy={acting.has(c.callId)} onAnswer={(a) => run(c.callId, () => onAnswer(c.callId, a))} onSkip={() => run(c.callId, () => onSkip(c.callId))} />
-						</li>
-					))}
-				</ul>
-			)}
-		</div>
-	);
 }
 
 export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved = leaveToList }: { api: ThreadApi; id: string; wolfColor?: string; composer?: ComposerDeps; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }): ReactNode {

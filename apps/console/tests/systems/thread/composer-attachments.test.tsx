@@ -118,3 +118,40 @@ describe("Transcript attachments", () => {
 		await act(async () => { r.unmount(); await tick(); });
 	});
 });
+
+describe("SentAttachments lazy bytes", () => {
+	const att = (id: string, mimeType = "image/png") => ({ id, name: `${id}.png`, mimeType, size: 10 });
+	async function render(items: Att[], read: (id: string) => Promise<Blob>) {
+		const { SentAttachments } = await import("../../../src/systems/thread/views/AttachmentChips.tsx");
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const r = createRoot(host);
+		const draw = () => r.render(<SentAttachments items={items} read={read} />);
+		await act(async () => { draw(); await tick(); });
+		return { host, r, redraw: async () => { await act(async () => { draw(); await tick(); }); } };
+	}
+	const kinds = (host: HTMLElement) => (Array.from(host.querySelectorAll("[data-testid='message-attachment']")) as HTMLElement[]).map((s) => s.dataset.kind);
+
+	it("shows the chip, then a thumbnail once the bytes are read, and revokes the URL on unmount", async () => {
+		let release!: (b: Blob) => void;
+		const pending = new Promise<Blob>((res) => { release = res; });
+		const t = await render([att("lazy-1")], () => pending);
+		assert.deepEqual(kinds(t.host), ["chip"]);
+		await act(async () => { release(new Blob(["x"], { type: "image/png" })); await tick(); });
+		assert.deepEqual(kinds(t.host), ["thumb"]);
+		await act(async () => { t.r.unmount(); await tick(); });
+		assert.equal(made.length, 1);
+		assert.deepEqual(revoked, made);
+	});
+
+	it("never reads a non-image, and reads each id once across re-renders", async () => {
+		const reads: string[] = [];
+		const read = async (id: string) => { reads.push(id); return new Blob(["x"], { type: "image/png" }); };
+		const t = await render([att("lazy-2"), att("doc-1", "application/pdf")], read);
+		await t.redraw();
+		await t.redraw();
+		assert.deepEqual(reads, ["lazy-2"]);
+		assert.deepEqual(kinds(t.host), ["thumb", "chip"]);
+		await act(async () => { t.r.unmount(); await tick(); });
+	});
+});

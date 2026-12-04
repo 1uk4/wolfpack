@@ -124,6 +124,7 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 	const filesRef = useRef<((files: File[]) => void) | null>(null);
 	const { session, snapshot, retry } = useThreadSession(api, id, (text, attachments) => restoreRef.current?.(text, attachments));
 	const dragging = usePageDrop((files) => filesRef.current?.(files));
+	const readAttachment = useMemo(() => (api.readAttachment ? (attId: string) => api.readAttachment!(id, attId) : undefined), [api, id]);
 	const upload = useMemo(() => (api.uploadAttachment ? (f: File) => api.uploadAttachment!(f) : undefined), [api]);
 	const drafts = useMemo(() => (composer ? createDrafts(composer.draftPort) : null), [composer]);
 	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
@@ -187,6 +188,7 @@ export function ThreadPage({ api, id, wolfColor, composer }: { api: ThreadApi; i
 				earlierCount={snapshot.earlierCount}
 				loadEarlier={() => session.loadEarlier()}
 				renderTool={renderTool}
+				readAttachment={readAttachment}
 			>
 				{snapshot.note && <p role="status" className="text-sm text-muted-foreground">{snapshot.note}</p>}
 				{snapshot.error && <p role="alert" className="text-sm text-destructive">{snapshot.error.message}</p>}

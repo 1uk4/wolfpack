@@ -32,6 +32,21 @@ export interface Chip {
 const local = new Map<string, Blob>();
 export const localBlob = (id: string): Blob | undefined => local.get(id);
 
+/** Bytes fetched from the server for older sent images, by attachment id, for this page session: at most this many, oldest evicted first. */
+export const FETCHED_MAX = 50;
+const fetched = new Map<string, Promise<Blob>>();
+
+/** The bytes of a sent image: read once per id (concurrent callers share the read); a failed read is forgotten so a later render may retry. */
+export function fetchedBlob(id: string, read: (id: string) => Promise<Blob>): Promise<Blob> {
+	const hit = fetched.get(id);
+	if (hit) return hit;
+	const p = read(id);
+	fetched.set(id, p);
+	if (fetched.size > FETCHED_MAX) fetched.delete(fetched.keys().next().value!);
+	p.catch(() => { if (fetched.get(id) === p) fetched.delete(id); });
+	return p;
+}
+
 export interface Attachments {
 	items(): readonly Chip[];
 	subscribe(fn: () => void): () => void;

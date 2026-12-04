@@ -44,6 +44,8 @@ export interface ThreadApi {
 	getThreadFocus(id: string): Promise<ThreadFocus>;
 	/** Uploads one image to the wolf; the ref goes into `submit`. Absent on a source that cannot upload. */
 	uploadAttachment?(file: File): Promise<Attachment>;
+	/** The bytes of a sent image of thread `threadId`, for thumbnails after a reload. Absent on a source that cannot serve them. */
+	readAttachment?(threadId: string, id: string): Promise<Blob>;
 }
 
 export type ThreadSource = "sdk" | "api";

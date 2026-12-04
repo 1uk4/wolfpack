@@ -1,9 +1,9 @@
 "use client";
 import { ImageIcon, Loader2Icon, XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import type { Attachment } from "@wolfpack/protocol";
-import { localBlob, type Chip } from "../model/attachments";
+import { fetchedBlob, localBlob, type Chip } from "../model/attachments";
 import { useBlobUrl } from "./useBlobUrl";
 
 function Thumb({ blob, name }: { blob: Blob | undefined; name: string }): ReactNode {
@@ -40,18 +40,26 @@ export function AttachmentChips({ items, onRemove }: { items: readonly Chip[]; o
 	);
 }
 
-/** The thumbnails of a sent message. Bytes come from this page's own uploads; older ones show the file name. */
-export function SentAttachments({ items }: { items: readonly Attachment[] }): ReactNode {
+/** The thumbnails of a sent message. Bytes come from this page's own uploads, else from `read` (once per id); until then, or without `read`, the file name. */
+export function SentAttachments({ items, read }: { items: readonly Attachment[]; read?: ((id: string) => Promise<Blob>) | undefined }): ReactNode {
 	return (
 		<div data-testid="message-attachments" className="flex flex-wrap gap-1.5">
-			{items.map((a) => <SentThumb key={a.id} attachment={a} />)}
+			{items.map((a) => <SentThumb key={a.id} attachment={a} read={read} />)}
 		</div>
 	);
 }
 
-function SentThumb({ attachment }: { attachment: Attachment }): ReactNode {
-	const blob = localBlob(attachment.id);
-	const url = useBlobUrl(blob);
+function SentThumb({ attachment, read }: { attachment: Attachment; read: ((id: string) => Promise<Blob>) | undefined }): ReactNode {
+	const local = localBlob(attachment.id);
+	const [remote, setRemote] = useState<Blob | undefined>(undefined);
+	const { id, mimeType } = attachment;
+	useEffect(() => {
+		if (local || !read || !mimeType.startsWith("image/")) return;
+		let live = true;
+		fetchedBlob(id, read).then((b) => { if (live) setRemote(b); }, () => undefined);
+		return () => { live = false; };
+	}, [id, mimeType, local, read]);
+	const url = useBlobUrl(local ?? remote);
 	if (!url) {
 		return (
 			<span data-testid="message-attachment" data-kind="chip" className="flex items-center gap-1.5 rounded-md border bg-secondary px-2 py-1 text-xs">

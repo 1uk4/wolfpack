@@ -23,6 +23,8 @@ export interface TranscriptProps {
 	earlierCount: number;
 	loadEarlier(): Promise<number>;
 	renderTool(message: ViewMessage, item: ToolRenderItem): ReactNode;
+	/** Reads the bytes of a sent image this page did not upload (after a reload); absent: such images show as file chips. */
+	readAttachment?: ((id: string) => Promise<Blob>) | undefined;
 	/** Below the messages: notes, errors, cards. */
 	children?: ReactNode;
 }
@@ -58,7 +60,7 @@ function MessageBody({ message, renderTool }: { message: ViewMessage; renderTool
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, children }: TranscriptProps): ReactNode {
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, children }: TranscriptProps): ReactNode {
 	return (
 		<Conversation className="min-h-0 flex-1">
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
@@ -86,7 +88,7 @@ export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, lo
 						<Message key={m.id} from={m.role}>
 							<MessageContent>
 								<MessageBody message={m} renderTool={renderTool} />
-								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} />}
+								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}
 							</MessageContent>
 						</Message>
 					);

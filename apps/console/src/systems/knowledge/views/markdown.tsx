@@ -1,18 +1,25 @@
 "use client";
-// TODO(F17b markdown): a stand-in renderer. Blank-line paragraphs, fenced blocks in <pre>, inline code, links and full work ids; no headings, lists or tables.
-// The props stay (`text`, `onLink`) so F17b's markdown renderer swaps in with one import. The link rules are ported from the old console's kb-markdown
-// (class c: rules only; its markdown components are not brought along).
-import { useMemo, useState, type ReactNode } from "react";
-import { isFullWorkId } from "../../../shared/ui/work-id";
+// The Knowledge body on the shared markdown renderer (MessageResponse, static): headings, lists, tables and code come from it. This file adds the KB link
+// rules (ported from the old console's kb-markdown, class c: rules only), heading ids that match [[x#Heading]] links, and the long-body cap with "Show raw".
+import { isValidElement, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+import { cn } from "../../../shared/ui/cn";
+import { markdownComponents } from "../../../shared/ui/markdown/blocks";
+import { MessageResponse } from "../../../shared/ui/message";
 import { WorkIdChip } from "../../../shared/ui/work-id-chip";
-import { UNRESOLVED_HREF, workIdFromHref } from "../model";
+import { workIdFromHref } from "../../../shared/ui/markdown/work-id-link";
+import { UNRESOLVED_HREF, headingSlug } from "../model";
 
 /** Above this many characters the body is cut and "Show raw" shows all of it as plain text. */
 export const BODY_CAP = 50_000;
 
-const INLINE = /`([^`\n]+)`|\[([^\]\n]*)\]\(([^)\s]*)\)|work-[a-z0-9][a-z0-9-]{0,38}-[0-9A-Za-z]{7}/g;
-
 const RAW_BUTTON = "inline-flex min-h-11 min-w-11 items-center rounded-md border border-neutral-500/30 px-3 text-sm text-inherit hover:bg-neutral-500/10";
+
+/** Document styling: lists with markers outside, small bold section titles, inline code with a muted background. */
+const DOC =
+	"text-sm [&_ul]:list-outside [&_ol]:list-outside [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:my-0.5 [&_p]:my-2 [&_ul_ul]:my-0.5 [&_ol_ol]:my-0.5 " +
+	"[&_h2]:mt-5 [&_h2]:mb-1.5 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:tracking-normal [&_h2]:normal-case " +
+	"[&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:mt-2 [&_h4]:mb-1 [&_h4]:font-medium " +
+	"[&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:font-mono";
 
 export interface KbMarkdownProps {
 	text: string;
@@ -22,88 +29,54 @@ export interface KbMarkdownProps {
 	onLink?: (href: string) => void;
 }
 
-/** One link by kind: work id chip, unresolved wikilink (muted), #fragment in place, /path in-tab, schemeless relative as text, else a new tab. */
-function Link({ href, label: escaped, onLink }: { href: string; label: string; onLink?: (href: string) => void }): ReactNode {
-	// rewriteWikilinks escapes label characters for markdown; the page shows them as written.
-	const label = escaped.replace(/\\([\\[\]*_`<!])/g, "$1");
-	const workId = workIdFromHref(href);
-	if (workId) return <WorkIdChip id={workId} />;
-	if (href === UNRESOLVED_HREF) {
-		return <span data-unresolved="true" title="No such entry" className="cursor-not-allowed text-neutral-500 underline decoration-dotted underline-offset-2">{label}</span>;
-	}
-	if (href.startsWith("#/")) return <a href={href} className="underline underline-offset-2">{label}</a>;
-	if (href.startsWith("#")) {
-		return (
-			<a
-				href={href}
-				className="underline underline-offset-2"
-				onClick={(e) => {
-					// A bare #fragment must not reach the hash router: scroll to the heading instead.
-					e.preventDefault();
-					document.getElementById(href.slice(1))?.scrollIntoView?.();
-				}}
-			>
-				{label}
-			</a>
-		);
-	}
-	if (href.startsWith("/") && !href.startsWith("//")) {
-		return <a href={href} className="underline underline-offset-2" onClick={(e) => { e.preventDefault(); onLink?.(href); }}>{label}</a>;
-	}
-	// Only http, https and mailto leave the app as links; javascript:, data:, vbscript: and any other scheme stay plain text.
-	if (!/^(https?|mailto):/i.test(href)) return <span>{label}</span>;
-	return <a href={href} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">{label}</a>;
-}
+const LINK = "underline underline-offset-2";
 
-function inline(text: string, onLink?: (href: string) => void): ReactNode[] {
-	const out: ReactNode[] = [];
-	let last = 0;
-	let n = 0;
-	for (const m of text.matchAll(INLINE)) {
-		if (m.index > last) out.push(text.slice(last, m.index));
-		const key = n++;
-		if (m[1] !== undefined) out.push(<code key={key} className="rounded bg-neutral-500/15 px-1 font-mono text-[0.9em]">{m[1]}</code>);
-		else if (m[3] !== undefined) out.push(<Link key={key} href={m[3]} label={m[2] ?? ""} onLink={onLink} />);
-		else if (isFullWorkId(m[0])) out.push(<WorkIdChip key={key} id={m[0]} />);
-		else out.push(m[0]);
-		last = m.index + m[0].length;
-	}
-	if (last < text.length) out.push(text.slice(last));
-	return out;
-}
-
-type Block = { kind: "p"; text: string } | { kind: "pre"; text: string };
-
-/** Fences (``` or ~~~) become code blocks; the rest splits into paragraphs on blank lines. */
-export function blocks(text: string): Block[] {
-	const out: Block[] = [];
-	let para: string[] = [];
-	let code: string[] | null = null;
-	let fence = "";
-	const flush = (): void => {
-		if (para.length > 0) out.push({ kind: "p", text: para.join("\n") });
-		para = [];
-	};
-	for (const line of text.split("\n")) {
-		if (code) {
-			if (new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}[ \\t]*$`).test(line)) { out.push({ kind: "pre", text: code.join("\n") }); code = null; } else code.push(line);
-			continue;
+/** One link by kind: work id chip, unresolved wikilink (muted), #fragment in place, /path in-tab, schemeless relative as text, http(s) and mailto in a new tab, any other scheme as text. */
+function anchorFor(onLink?: (href: string) => void) {
+	return function KbAnchor({ href, children }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }): ReactNode {
+		const workId = workIdFromHref(href);
+		if (workId) return <WorkIdChip id={workId} />;
+		if (href === UNRESOLVED_HREF) {
+			return <span data-unresolved="true" title="No such entry" className="cursor-not-allowed text-muted-foreground underline decoration-dotted underline-offset-2">{children}</span>;
 		}
-		const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-		if (open) { flush(); fence = open[1] ?? "```"; code = []; continue; }
-		if (line.trim() === "") flush(); else para.push(line);
-	}
-	if (code) out.push({ kind: "pre", text: code.join("\n") });
-	flush();
-	return out;
+		if (!href) return <span>{children}</span>;
+		if (href.startsWith("#/")) return <a href={href} className={LINK}>{children}</a>;
+		if (href.startsWith("#")) {
+			// A bare #fragment must not reach the hash router: scroll to the heading instead.
+			return <a href={href} className={LINK} onClick={(e) => { e.preventDefault(); document.getElementById(href.slice(1))?.scrollIntoView?.(); }}>{children}</a>;
+		}
+		if (href.startsWith("/") && !href.startsWith("//")) {
+			return <a href={href} className={LINK} onClick={(e) => { e.preventDefault(); onLink?.(href); }}>{children}</a>;
+		}
+		if (!/^(https?|mailto):/i.test(href)) return <span>{children}</span>;
+		return <a href={href} target="_blank" rel="noreferrer noopener" className={LINK}>{children}</a>;
+	};
 }
+
+/** Plain text of a React subtree (heading content), for slugging. */
+function nodeText(node: ReactNode): string {
+	if (node == null || typeof node === "boolean") return "";
+	if (typeof node === "string" || typeof node === "number") return String(node);
+	if (Array.isArray(node)) return node.map(nodeText).join("");
+	if (isValidElement(node)) return nodeText((node.props as { children?: ReactNode }).children);
+	return "";
+}
+
+/** Heading ids use the same slug as [[x#Heading]] links; a punctuation-only heading gets none. */
+function heading(Tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
+	const Heading = ({ children, node: _node, ...rest }: HTMLAttributes<HTMLHeadingElement> & { node?: unknown }): ReactNode => (
+		<Tag {...rest} id={headingSlug(nodeText(children)) || undefined}>{children}</Tag>
+	);
+	Heading.displayName = Tag;
+	return Heading;
+}
+
+const HEADINGS = { h1: heading("h1"), h2: heading("h2"), h3: heading("h3"), h4: heading("h4"), h5: heading("h5"), h6: heading("h6") };
 
 export function KbMarkdown({ text, raw: rawText, onLink }: KbMarkdownProps): ReactNode {
 	const [raw, setRaw] = useState(false);
 	const big = text.length > BODY_CAP || (rawText ?? "").length > BODY_CAP;
 	const shown = big ? text.slice(0, BODY_CAP) : text;
-	// Memoised per body: a re-render (a chip card opening) does not parse a long entry again.
-	const parts = useMemo(() => blocks(shown), [shown]);
 	if (raw) {
 		return (
 			<div className="flex flex-col items-start gap-1">
@@ -113,10 +86,8 @@ export function KbMarkdown({ text, raw: rawText, onLink }: KbMarkdownProps): Rea
 		);
 	}
 	return (
-		<div className="flex flex-col gap-3 text-sm leading-relaxed">
-			{parts.map((b, i) => b.kind === "pre"
-				? <pre key={i} className="overflow-x-auto rounded-md bg-neutral-500/10 p-3 font-mono text-xs">{b.text}</pre>
-				: <p key={i} className="whitespace-pre-line break-words">{inline(b.text, onLink)}</p>)}
+		<div className="flex flex-col gap-3">
+			<MessageResponse mode="static" className={cn(DOC)} components={{ ...markdownComponents, ...HEADINGS, a: anchorFor(onLink) }}>{shown}</MessageResponse>
 			{big ? (
 				<div className="flex flex-col items-start gap-1 text-xs text-neutral-500">
 					<p>This entry is long: showing the first {BODY_CAP.toLocaleString("en-US")} characters.</p>

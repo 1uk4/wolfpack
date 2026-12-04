@@ -67,7 +67,7 @@ describe("Knowledge entry page on a fake SDK client", () => {
 		assert.ok(!hrefs.includes("./x.md"));
 		assert.deepEqual([...h.querySelectorAll("[data-via]")].map((e) => e.getAttribute("data-via")), ["wikilink", "related"]);
 		assert.match(text(h), /supersedes/);
-		assert.equal(h.querySelectorAll("button").length, 0);
+		assert.deepEqual([...h.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")), ["Copy code"]);
 	});
 
 	it("says what is wrong: not found, unavailable, or an error with Retry", async () => {
@@ -105,7 +105,7 @@ describe("Knowledge entry hardening", () => {
 		const m = await mountView(<EntryPage />, { hash: "#/kb/entry?id=e", api: fakeApi({ entry: { ...ENTRY, frontmatter: {}, backlinks: [], body, wikilinks: [] } }).api });
 		const hrefs = [...m.host.querySelectorAll("article a")].map((a) => a.getAttribute("href"));
 		assert.deepEqual(hrefs, ["mailto:a@b.co", "http://example.com/p"]);
-		assert.match(text(m.host), /x\) y z m h/);
+		assert.match(text(m.host), /x \[blocked\] y \[blocked\] z \[blocked\] m h/);
 	});
 
 	it("renders an entry that has no frontmatter, wikilinks or backlinks", async () => {

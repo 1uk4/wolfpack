@@ -69,7 +69,7 @@ function ResponseBody({ className, children, ...rest }: ComponentProps<typeof St
 		<Streamdown
 			{...rest}
 			className={cn("wp-prose size-full min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}
-			components={markdownComponents}
+			components={{ ...markdownComponents, ...rest.components }}
 			plugins={markdownPlugins}
 			controls={{ code: false, table: false, mermaid: false }}
 			linkSafety={{ enabled: false }}

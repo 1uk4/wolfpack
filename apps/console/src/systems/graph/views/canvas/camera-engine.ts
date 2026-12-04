@@ -108,6 +108,7 @@ function wheelDelta(e: { deltaY: number; deltaMode: number }): number {
 
 /** A wheel tick sets (or moves) the eased target scale, anchored at the cursor. */
 export function applyWheel(s: CameraState, e: { deltaY: number; deltaMode: number }, cursor: Point): void {
+	if (!Number.isFinite(e.deltaY)) return;
 	s.autoFit = false;
 	s.flight = null;
 	s.zoomTarget = clampK((s.zoomTarget ?? s.transform.k) * Math.exp(wheelDelta(e)));

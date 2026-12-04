@@ -28,6 +28,13 @@ function recorder() {
 	return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
 }
 
+describe("planRegionBitmap degenerate input", () => {
+	test("one point with no padding still gets a finite, positive bitmap", () => {
+		const plan = planRegionBitmap([{ x: 5, y: 5 }], { dilation: 0, blur: 0, bitmap: 256 });
+		assert.ok(plan && Number.isFinite(plan.cell) && plan.cell > 0 && plan.w >= 1 && plan.h >= 1);
+	});
+});
+
 describe("planRegionBitmap", () => {
 	test("pads the extent by dilation + 2 blur and maps the longest span to the bitmap size", () => {
 		const plan = planRegionBitmap([{ x: 0, y: 0 }, { x: 100, y: 50 }], P)!;

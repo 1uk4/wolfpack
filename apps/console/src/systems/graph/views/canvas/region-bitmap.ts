@@ -12,6 +12,8 @@ import { wrapRegionLabel } from "./region-label-wrap.ts";
 const BLUR_ROUNDS = 3;
 /** While the sim runs the bitmap is rebuilt only every this many frames (and once at settle). */
 export const REGION_REBUILD_FRAMES = 6;
+/** The bitmap never covers less than this many world units per axis (a single point with no padding would divide by zero). */
+const MIN_SPAN = 1;
 
 /** Where the bitmap sits in the world and how big it is in pixels; `cell` is world units per pixel. */
 export interface RegionPlan {
@@ -46,8 +48,8 @@ export function planRegionBitmap(points: readonly Point[], tuning: Pick<RegionTu
 		maxY = Math.max(maxY, p.y);
 	}
 	const pad = tuning.dilation + 2 * tuning.blur;
-	const spanX = maxX - minX + 2 * pad;
-	const spanY = maxY - minY + 2 * pad;
+	const spanX = Math.max(maxX - minX + 2 * pad, MIN_SPAN);
+	const spanY = Math.max(maxY - minY + 2 * pad, MIN_SPAN);
 	const cell = Math.max(spanX, spanY) / tuning.bitmap;
 	const px = (span: number) => Math.max(1, Math.ceil(span / cell - 1e-9));
 	return { x: minX - pad, y: minY - pad, w: px(spanX), h: px(spanY), cell };

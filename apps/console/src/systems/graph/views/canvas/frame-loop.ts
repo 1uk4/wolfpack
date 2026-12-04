@@ -8,6 +8,7 @@ export const HOVER_FADE_MS = 180;
 /** Stand-in frame time for the very first tick, ms. */
 const FIRST_DT_MS = 16;
 const FADE_EPSILON = 1e-9;
+const MAX_FAULT_RETRIES = 3;
 
 export interface FrameHooks {
 	requestFrame: (cb: (ts: number) => void) => number;
@@ -44,6 +45,8 @@ export interface FrameState {
 	lastTickAt: number;
 	lastDrawAt: number;
 	animating: boolean;
+	/** Consecutive ticks that threw; a few are retried, then the loop waits for the next request. */
+	faults: number;
 }
 
 export interface FrameLoop {
@@ -67,6 +70,7 @@ export function createFrameLoop(hooks: FrameHooks): FrameLoop {
 		lastTickAt: 0,
 		lastDrawAt: 0,
 		animating: false,
+		faults: 0,
 	};
 
 	const schedule = (): void => {
@@ -75,6 +79,21 @@ export function createFrameLoop(hooks: FrameHooks): FrameLoop {
 	};
 
 	function tick(): void {
+		state.raf = null;
+		if (state.destroyed) return;
+		try {
+			step();
+			state.faults = 0;
+		} catch (err) {
+			// The error surfaces, but the loop is not left dead: the next draw is a full one and a few retries are queued.
+			state.dirty = true;
+			state.lastBaseAnim = true;
+			if (++state.faults <= MAX_FAULT_RETRIES) schedule();
+			throw err;
+		}
+	}
+
+	function step(): void {
 		state.raf = null;
 		if (state.destroyed) return;
 		const now = hooks.now();
@@ -107,6 +126,7 @@ export function createFrameLoop(hooks: FrameHooks): FrameLoop {
 		state.animating = baseAnim || overlayAnim || hooks.labelsNeedFrames();
 		state.overlayOnlyAnim = overlayAnim && !baseAnim;
 		if (state.animating) schedule();
+		else state.lastTickAt = 0; // idle: the first frame after the gap steps by one nominal frame, not the whole gap
 	}
 
 	return {

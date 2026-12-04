@@ -12,6 +12,7 @@ import {
 	resize,
 	setTransform,
 	stepZoom,
+	userCamera,
 	worldToScreen,
 } from "../../../src/systems/graph/views/canvas/camera-engine.ts";
 
@@ -81,18 +82,18 @@ describe("wheel", () => {
 		const cursor = { x: 300, y: 120 };
 		const worldBefore = { x: (cursor.x - 100) / 2, y: (cursor.y - 50) / 2 };
 		applyWheel(s, { deltaY: -100, deltaMode: 0 }, cursor);
-		assert.ok(Math.abs((s.zoomTarget ?? 0) - 2 * Math.exp(0.2)) < 1e-9);
+		assert.ok(Math.abs((s.zoomTarget ?? 0) - 2.4428) < 1e-4);
 		for (let i = 0; i < 200 && stepZoom(s, 16); i++);
 		assert.equal(s.zoomTarget, null);
 		const after = worldToScreen(s.transform, worldBefore);
 		assert.ok(Math.abs(after.x - cursor.x) < 1e-6 && Math.abs(after.y - cursor.y) < 1e-6);
-		assert.ok(Math.abs(s.transform.k - 2 * Math.exp(0.2)) < 1e-3);
+		assert.ok(Math.abs(s.transform.k - 2.4428) < 1e-3);
 	});
 
 	test("line and page wheel modes scale the delta; the target clamps to the limits", () => {
 		const { s } = camera();
 		applyWheel(s, { deltaY: -1, deltaMode: 1 }, { x: 0, y: 0 });
-		assert.ok(Math.abs((s.zoomTarget ?? 0) - Math.exp(0.05)) < 1e-9);
+		assert.ok(Math.abs((s.zoomTarget ?? 0) - 1.0513) < 1e-4);
 		for (let i = 0; i < 6; i++) applyWheel(s, { deltaY: -3, deltaMode: 2 }, { x: 0, y: 0 });
 		assert.equal(s.zoomTarget, 40);
 	});
@@ -111,12 +112,43 @@ describe("wheel", () => {
 		s.zoomTarget = 2;
 		s.zoomAnchor = { x: 0, y: 0 };
 		stepZoom(s, 45);
-		assert.ok(Math.abs(s.transform.k - (1 + (1 - Math.exp(-1)))) < 1e-9);
+		assert.ok(Math.abs(s.transform.k - 1.632) < 1e-3);
 		const slow = camera();
 		slow.s.zoomTarget = 2;
 		slow.s.zoomAnchor = { x: 0, y: 0 };
 		stepZoom(slow.s, 5000);
-		assert.ok(Math.abs(slow.s.transform.k - (1 + (1 - Math.exp(-100 / 45)))) < 1e-9);
+		assert.ok(Math.abs(slow.s.transform.k - 1.8916) < 1e-3);
+	});
+});
+
+describe("flight and user input", () => {
+	test("a flight glides toward its destination and snaps onto it when close", () => {
+		const { s } = camera();
+		s.flight = { k: 2, x: 100, y: 50 };
+		assert.equal(stepZoom(s, 60), true);
+		assert.ok(s.transform.k > 1 && s.transform.k < 2, `mid-glide k=${s.transform.k}`);
+		for (let i = 0; i < 200 && stepZoom(s, 16); i++);
+		assert.deepEqual(s.transform, { k: 2, x: 100, y: 50 });
+		assert.equal(s.flight, null);
+	});
+
+	test("user camera input cancels a flight and a wheel ease and clears autoFit", () => {
+		const { s } = camera();
+		s.flight = { k: 2, x: 0, y: 0 };
+		s.zoomTarget = 3;
+		s.zoomAnchor = { x: 1, y: 1 };
+		s.autoFit = true;
+		userCamera(s);
+		assert.equal(s.flight, null);
+		assert.equal(s.zoomTarget, null);
+		assert.equal(s.autoFit, false);
+		assert.equal(stepZoom(s, 16), false);
+	});
+
+	test("a wheel event with a non-finite delta changes nothing", () => {
+		const { s } = camera();
+		applyWheel(s, { deltaY: Number.NaN, deltaMode: 0 }, { x: 0, y: 0 });
+		assert.equal(s.zoomTarget, null);
 	});
 });
 

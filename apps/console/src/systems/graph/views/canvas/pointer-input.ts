@@ -118,8 +118,16 @@ export function createPointerInput(deps: PointerDeps) {
 		n.fy = null;
 	};
 
+	/** Fewer than two fingers remain: the pinch ends and the finger left over carries on as a pan, never as a click. */
+	const endPinch = (): void => {
+		pinching = null;
+		const rest = [...touches.entries()][0];
+		press = rest ? { pointerId: rest[0], pointerType: "touch", start: rest[1], last: rest[1], moved: true, node: null, overlay: null } : null;
+	};
+
 	const onPointerDown = (e: PointerLike): void => {
 		if (e.button !== 0) return; // only the primary press; right-press does nothing
+		if (pinching) return; // a further finger during a pinch is ignored: no press, no pin
 		const pos = posOf(e);
 		cancelMotion(camera);
 		camera.autoFit = false;
@@ -195,12 +203,7 @@ export function createPointerInput(deps: PointerDeps) {
 		if (e.pointerType === "touch") {
 			touches.delete(e.pointerId);
 			if (pinching) {
-				pinching = null;
-				// The finger left over carries on as a pan, never as a click.
-				const rest = [...touches.entries()][0];
-				press = rest
-					? { pointerId: rest[0], pointerType: "touch", start: rest[1], last: rest[1], moved: true, node: null, overlay: null }
-					: null;
+				if (touches.size < 2) endPinch();
 				return;
 			}
 		}
@@ -228,6 +231,24 @@ export function createPointerInput(deps: PointerDeps) {
 		}
 	};
 
+	/** The gesture was taken away (system gesture, lost capture): like a release without a click. */
+	const onPointerCancel = (e: PointerLike): void => {
+		deps.release(e.pointerId);
+		touches.delete(e.pointerId);
+		if (pinching) {
+			if (touches.size < 2) endPinch();
+			return;
+		}
+		const p = press;
+		if (!p || p.pointerId !== e.pointerId) return;
+		press = null;
+		if (p.node) {
+			unpin(p.node);
+			endDrag(sim, p.moved);
+			deps.setCursor("default");
+		}
+	};
+
 	const onPointerLeave = (_e: PointerLike): void => {
 		deps.setOverlayHover(null);
 		if (press?.node && press.moved) return; // a captured drag keeps its hover
@@ -241,11 +262,10 @@ export function createPointerInput(deps: PointerDeps) {
 
 	const onWheel = (e: WheelLike): void => {
 		e.preventDefault();
-		applyWheel(camera, e, posOf(e));
-		deps.markDirty();
+		applyWheel(camera, e, posOf(e)); // marks the frame dirty itself
 	};
 
 	const onContextMenu = (e: { preventDefault: () => void }): void => e.preventDefault();
 
-	return { onPointerDown, onPointerMove, onPointerUp, onPointerLeave, onDoubleClick, onWheel, onContextMenu };
+	return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, onDoubleClick, onWheel, onContextMenu };
 }

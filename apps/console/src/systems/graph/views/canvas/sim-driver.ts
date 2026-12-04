@@ -103,7 +103,7 @@ export function buildSim(s: SimState, input: SimInput): void {
 	sim.alpha(SETTLE_ALPHA);
 	if (s.dragging) sim.alphaTarget(DRAG_ALPHA_TARGET);
 	s.sim = sim;
-	s.active = false;
+	s.active = s.dragging; // a rebuild in the middle of a drag keeps ticking
 }
 
 /** Warm the sim up to at least `alpha` and start ticking; a waiting commit is dropped (the layout is about to move again). */
@@ -142,6 +142,14 @@ export function advanceSim(s: SimState): boolean {
 		s.commit.schedule();
 	}
 	return true;
+}
+
+/** The renderer is going: stop the sim and send a waiting rest state once. */
+export function destroySim(s: SimState): void {
+	s.sim?.stop();
+	s.active = false;
+	s.commit.flush();
+	s.commit.cancel();
 }
 
 /** Send every node's position, once, and only if something moved since the last send. */

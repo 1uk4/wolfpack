@@ -8,6 +8,7 @@ import {
 	buildSim,
 	commitNow,
 	createSimState,
+	destroySim,
 	endDrag,
 	reheat,
 	type SimInput,
@@ -153,6 +154,45 @@ describe("commit", () => {
 		beginDrag(s);
 		t.fire();
 		assert.equal(commits.length, 0);
+	});
+});
+
+describe("rebuild and teardown", () => {
+	test("a rebuild in the middle of a drag keeps ticking", () => {
+		const { s, input } = fixture();
+		buildSim(s, input);
+		beginDrag(s);
+		buildSim(s, input);
+		assert.equal(s.active, true);
+		assert.equal(s.sim!.alphaTarget(), 0.3);
+	});
+
+	test("destroying sends a waiting rest state once and stops the sim", () => {
+		const { s, input, commits, t } = fixture();
+		buildSim(s, input);
+		reheat(s, 0.006);
+		for (let i = 0; i < 100 && s.active; i++) advanceSim(s);
+		destroySim(s);
+		assert.equal(commits.length, 1);
+		t.fire();
+		assert.equal(commits.length, 1);
+		assert.equal(s.active, false);
+	});
+
+	test("a drag then settle sends one commit with the dragged node where it was dropped", () => {
+		const { s, nodes, input, commits, t } = fixture();
+		buildSim(s, input);
+		beginDrag(s);
+		nodes[0]!.fx = 500;
+		nodes[0]!.fy = 0;
+		for (let i = 0; i < 5; i++) advanceSim(s);
+		nodes[0]!.fx = null;
+		nodes[0]!.fy = null;
+		endDrag(s, true);
+		for (let i = 0; i < 300 && s.active; i++) advanceSim(s);
+		t.fire();
+		assert.equal(commits.length, 1);
+		assert.ok(commits[0]!.a!.x > 0, "the node moved toward where it was dropped");
 	});
 });
 

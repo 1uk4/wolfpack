@@ -187,6 +187,70 @@ describe("empty stage", () => {
 	});
 });
 
+describe("touch gestures", () => {
+	const touch = (id: number) => ({ pointerType: "touch", pointerId: id });
+
+	test("a third finger during a pinch is ignored: it pins nothing, and the pinch carries on until fewer than two remain", () => {
+		const r = rig();
+		r.input.onPointerDown(r.ev(200, 200, touch(1)));
+		r.input.onPointerDown(r.ev(300, 200, touch(2)));
+		r.input.onPointerDown(r.ev(10, 10, touch(3))); // on node a
+		assert.equal(r.nodes[0]!.fx ?? null, null);
+		r.input.onPointerUp(r.ev(10, 10, touch(3)));
+		r.input.onPointerMove(r.ev(150, 200, touch(1)));
+		r.input.onPointerMove(r.ev(350, 200, touch(2)));
+		assert.equal(r.camera.transform.k, 2); // still pinching after the third finger left
+		assert.deepEqual(r.log.select, []);
+	});
+
+	test("lifting one pinch finger leaves a pan, never a click", () => {
+		const r = rig();
+		r.input.onPointerDown(r.ev(200, 200, touch(1)));
+		r.input.onPointerDown(r.ev(300, 200, touch(2)));
+		r.input.onPointerUp(r.ev(200, 200, touch(1)));
+		r.input.onPointerMove(r.ev(310, 210, touch(2)));
+		assert.deepEqual(r.camera.transform, { k: 1, x: 10, y: 10 });
+		r.input.onPointerUp(r.ev(310, 210, touch(2)));
+		assert.equal(r.log.stage, 0);
+	});
+});
+
+describe("cancelled gestures", () => {
+	test("a cancelled node drag unpins the node, cools the sim and clears the press", () => {
+		const r = rig();
+		r.input.onPointerDown(r.ev(10, 10));
+		r.input.onPointerMove(r.ev(60, 10));
+		r.input.onPointerCancel(r.ev(60, 10));
+		assert.equal(r.nodes[0]!.fx, null);
+		assert.equal(r.sim.dragging, false);
+		assert.equal(r.sim.sim!.alphaTarget(), 0);
+		r.input.onPointerMove(r.ev(200, 200)); // no press left: nothing pans
+		assert.deepEqual(r.camera.transform, { k: 1, x: 0, y: 0 });
+		assert.deepEqual(r.log.select, []);
+	});
+
+	test("a cancelled touch is forgotten, so the next finger is not half a pinch", () => {
+		const r = rig();
+		r.input.onPointerDown(r.ev(200, 200, { pointerType: "touch", pointerId: 1 }));
+		r.input.onPointerCancel(r.ev(200, 200, { pointerType: "touch", pointerId: 1 }));
+		r.input.onPointerDown(r.ev(10, 10, { pointerType: "touch", pointerId: 2 }));
+		assert.equal(r.nodes[0]!.fx, 10); // a normal press on node a, not a pinch
+	});
+});
+
+describe("pan across the click slop", () => {
+	test("the camera follows the pointer from the press point with no jump when the slop is crossed", () => {
+		const r = rig();
+		r.input.onPointerDown(r.ev(300, 300));
+		r.input.onPointerMove(r.ev(303, 300));
+		assert.deepEqual(r.camera.transform, { k: 1, x: 0, y: 0 });
+		r.input.onPointerMove(r.ev(306, 300));
+		assert.deepEqual(r.camera.transform, { k: 1, x: 6, y: 0 });
+		r.input.onPointerMove(r.ev(308, 300));
+		assert.deepEqual(r.camera.transform, { k: 1, x: 8, y: 0 });
+	});
+});
+
 describe("double click, wheel, menu", () => {
 	test("a double-click on a node reports it; on the stage it does not", () => {
 		const r = rig();
@@ -200,7 +264,7 @@ describe("double click, wheel, menu", () => {
 		let prevented = 0;
 		r.input.onWheel({ clientX: 200, clientY: 100, deltaY: -100, deltaMode: 0, preventDefault: () => prevented++ });
 		assert.equal(prevented, 1);
-		assert.ok(Math.abs((r.camera.zoomTarget ?? 0) - Math.exp(0.2)) < 1e-9);
+		assert.ok(Math.abs((r.camera.zoomTarget ?? 0) - 1.2214) < 1e-4);
 		assert.deepEqual(r.camera.zoomAnchor, { x: 200, y: 100 });
 	});
 

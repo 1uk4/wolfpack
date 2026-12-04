@@ -48,6 +48,37 @@ function rig(over: Partial<FrameHooks> = {}) {
 	return { loop, queue, draws, frame, hooks };
 }
 
+describe("frame loop timing and faults", () => {
+	test("the first frame after idle steps by one nominal frame, not the whole gap", () => {
+		const dts: number[] = [];
+		const r = rig({ advanceHover: (dt) => (dts.push(dt), false) });
+		r.loop.markDirty();
+		r.frame(16);
+		r.loop.markDirty();
+		r.frame(5000);
+		assert.deepEqual(dts, [16, 16]);
+	});
+
+	test("a throwing step reports the error but the loop recovers on the next frame", () => {
+		let boom = true;
+		const r = rig({
+			draw: (force) => {
+				if (boom) {
+					boom = false;
+					throw new Error("draw failed");
+				}
+				r.draws.push(force);
+			},
+		});
+		r.loop.markDirty();
+		assert.throws(() => r.frame(), /draw failed/);
+		assert.equal(r.queue.size, 1); // a retry is queued
+		r.frame();
+		assert.equal(r.draws.length, 1);
+		assert.equal(r.queue.size, 0);
+	});
+});
+
 describe("frame loop", () => {
 	test("nothing is scheduled while idle, and an idle frame schedules nothing further", () => {
 		const r = rig();

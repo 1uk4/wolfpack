@@ -7,7 +7,6 @@ import { entryHref } from "./kb";
 import type { KbEntryDetail } from "./kb";
 
 /** href of an unresolved wikilink; the reader renders it as a muted span, not a link. */
-// (The old reader appended `#<heading slug>` to a resolved wikilink. A hash address cannot carry a second fragment, so the console drops it; heading ids come with F17b's markdown.)
 export const UNRESOLVED_HREF = "#kb-unresolved";
 
 export interface ParsedWikilink {
@@ -108,7 +107,7 @@ export function rewriteWikilinks(body: string, wikilinks: readonly { target: str
 			if (!w) return whole;
 			const label = escapeLabel(w.alias ?? (w.heading ? `${w.target} › ${w.heading}` : w.target));
 			if (!exists.get(w.target)) return `[${label}](${UNRESOLVED_HREF})`;
-			return `[${label}](${encodeParens(entryHref(w.target))})`;
+			return `[${label}](${encodeParens(entryHref(w.target, w.heading ? headingSlug(w.heading) : undefined))})`;
 		});
 	const out: string[] = [];
 	let fence: { ch: string; len: number } | null = null;

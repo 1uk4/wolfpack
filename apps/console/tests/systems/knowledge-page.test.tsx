@@ -135,3 +135,26 @@ describe("Knowledge entry hardening", () => {
 		assert.ok(button(m.host, /Show raw/));
 	});
 });
+
+describe("Knowledge heading jumps", () => {
+	const entry = { ...ENTRY, frontmatter: {}, backlinks: [], wikilinks: [], body: "Jump [there](#where-it-goes).\n\n## Where It Goes\n\nText." };
+	function trackScroll(): string[] {
+		const seen: string[] = [];
+		const proto = (globalThis.window as unknown as { Element: { prototype: Record<string, unknown> } }).Element.prototype;
+		proto.scrollIntoView = function (this: { id: string }) { seen.push(this.id); };
+		return seen;
+	}
+	it("scrolls to the heading named by h= once the body has rendered", async () => {
+		const seen = trackScroll();
+		await mountView(<EntryPage />, { hash: "#/kb/entry?id=e&h=where-it-goes", api: fakeApi({ entry }).api });
+		assert.deepEqual(seen, ["where-it-goes"]);
+	});
+	it("an in-page #fragment link scrolls inside the pane and leaves the hash route alone", async () => {
+		const seen = trackScroll();
+		const m = await mountView(<EntryPage />, { hash: "#/kb/entry?id=e", api: fakeApi({ entry }).api });
+		const link = [...m.host.querySelectorAll("article a")].find((a) => a.getAttribute("href") === "#where-it-goes") as HTMLElement;
+		await act(async () => { link.click(); await tick(); });
+		assert.deepEqual(seen, ["where-it-goes"]);
+		assert.equal(location.hash, "#/kb/entry?id=e");
+	});
+});

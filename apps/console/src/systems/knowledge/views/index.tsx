@@ -76,9 +76,10 @@ function Commits({ domain }: { domain: string | null }): ReactNode {
 	);
 }
 
-/** `#/kb/entry?id=<id>`; without an id there is nothing to show, so it falls back to the index. */
+/** `#/kb/entry?id=<id>[&h=<heading slug>]`; without an id there is nothing to show, so it falls back to the index. */
 export function EntryPage(): ReactNode {
-	const id = useHashQuery().get("id");
+	const query = useHashQuery();
+	const id = query.get("id");
 	if (!id) return <KnowledgePage />;
-	return <EntryView id={id} />;
+	return <EntryView id={id} heading={query.get("h")} />;
 }

@@ -8,7 +8,9 @@ type Streamed<O> = O extends Op<infer A, infer R> ? (...a: Rest<A>) => AsyncGene
 
 type Api<T> = { [NS in keyof T]: { [K in keyof T[NS]]: T[NS][K] extends { kind: "sse" } ? Streamed<T[NS][K]> : Bound<T[NS][K]> } };
 type KbNearest = { kb: { nearest(args: { body: KbSearchBody }, opts?: CallOptions): Promise<KbSearchResult> } };
-export type V1Api = Api<typeof ops> & KbNearest;
+/** `attachments.bytes`: the raw bytes of a thread's attachment as a Blob (GET /v1/threads/:id/attachments/:attachmentId, relayed by the hub). Throws the usual V1ClientError. */
+type AttachmentBytes = { bytes(args: { path: { id: string; attachmentId: string } }, opts?: CallOptions): Promise<Blob> };
+export type V1Api = Omit<Api<typeof ops>, "attachments"> & { attachments: Api<typeof ops>["attachments"] & AttachmentBytes } & KbNearest;
 
 /**
  * `kb.nearest`: `kb.search` on the hub, and when the hub cannot be reached (no answer, timeout, 5xx; never a 4xx) the `mirror` search the
@@ -37,5 +39,9 @@ export function createV1Client(opts: V1ClientOptions): V1Api {
         : (args?: CallArgs, extra?: CallOptions) => core.call(o.method, o.path, { ...args, ...extra });
     }
   }
+  Object.assign(api.attachments!, {
+    bytes: (args: { path: { id: string; attachmentId: string } }, o?: CallOptions) =>
+      core.bytes(`/v1/threads/${encodeURIComponent(args.path.id)}/attachments/${encodeURIComponent(args.path.attachmentId)}`, o),
+  });
   return withNearest(api as unknown as Omit<V1Api, "kb"> & { kb: Omit<V1Api["kb"], "nearest"> }, opts.mirror) as unknown as V1Api;
 }

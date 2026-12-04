@@ -175,6 +175,16 @@ export class V1Core {
   }
 
   /**
+   * GET a raw-bytes route (the thread's attachment bytes): same auth, base URL, timeout and typed errors as `call`, but the body is returned
+   * as a Blob (typed by the response's Content-Type). Not a V1_ROUTES route: the hub relays it from the wolf's legacy bytes route.
+   */
+  async bytes(path: string, args: CallOptions = {}): Promise<Blob> {
+    const route = { method: "GET", path } as V1Route;
+    const res = await this.fetchLegacy(route, { method: "GET", path }, args, false);
+    try { return await res.blob(); } catch { throw new V1ClientError("bad_response", "response body could not be read", undefined, undefined, res.status); }
+  }
+
+  /**
    * One SSE route as parsed events that survive a dropped connection: remembers the last frame id and reconnects with `Last-Event-ID`
    * (backoff, at most 8 failed attempts in a row), applies the route's frame filter, stops at `[DONE]`, a clean close with nothing
    * received, or the caller's abort. A 4xx or any non-transient typed error is thrown. A `resync` event is yielded like any other.

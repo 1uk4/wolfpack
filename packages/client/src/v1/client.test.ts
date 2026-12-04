@@ -579,3 +579,23 @@ describe("stream cleanup and write headers of a fan-out", () => {
     expect(signal?.aborted).toBe(true);
   });
 });
+
+describe("attachments.bytes", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  it("returns the served bytes as a Blob with the content type, sending auth to the thread's attachment route", async () => {
+    const sent: { url: string; headers: Record<string, string> }[] = [];
+    const f = (async (u: unknown, init?: RequestInit) => {
+      sent.push({ url: String(u), headers: init?.headers as Record<string, string> });
+      return { ok: true, status: 200, headers: { get: () => null }, blob: async () => new Blob([png], { type: "image/png" }) } as unknown as Response;
+    }) as unknown as typeof fetch;
+    const blob = await createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: f }).attachments.bytes({ path: { id: "t1", attachmentId: "a1" } });
+    expect(sent[0]!.url).toBe("http://hub/v1/threads/t1/attachments/a1");
+    expect(sent[0]!.headers.Authorization).toBe("Bearer tok");
+    expect(blob.type).toBe("image/png");
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(png);
+  });
+  it("maps a 404 to a V1ClientError not_found", async () => {
+    const s = stub(404, { error: { code: "not_found", message: "gone" } });
+    await expect(make(s).attachments.bytes({ path: { id: "t1", attachmentId: "zz" } })).rejects.toMatchObject({ code: "not_found", status: 404 });
+  });
+});

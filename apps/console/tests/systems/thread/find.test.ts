@@ -1,0 +1,62 @@
+/** Seam: src/systems/thread/model/find (pure): literal matching with UTF-16 offsets, wrap-around stepping, and the match list of a thread. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { findInMessages, findTextMatches, stepMatch } from "../../../src/systems/thread/model/find.ts";
+
+describe("findTextMatches", () => {
+	it("finds every non-overlapping occurrence in any case, with the query taken literally", () => {
+		assert.deepEqual(findTextMatches("Lamp lamp LAMPS", "lamp"), [{ start: 0, end: 4 }, { start: 5, end: 9 }, { start: 10, end: 14 }]);
+		assert.deepEqual(findTextMatches("aaaa", "aa"), [{ start: 0, end: 2 }, { start: 2, end: 4 }]);
+		assert.deepEqual(findTextMatches("a.c abc", "a.c"), [{ start: 0, end: 3 }]); // "." is not a wildcard
+		assert.deepEqual(findTextMatches("anything", ""), []);
+	});
+
+	it("keeps UTF-16 offsets of the text as written, also after a letter whose lower case is longer", () => {
+		// "İ" (1 unit) lower-cases to two code units; the match of "x" after it must still point at the original index.
+		assert.deepEqual(findTextMatches("İx", "x"), [{ start: 1, end: 2 }]);
+		// An astral character takes two UTF-16 units.
+		assert.deepEqual(findTextMatches("😀 ok", "ok"), [{ start: 3, end: 5 }]);
+	});
+});
+
+describe("stepMatch", () => {
+	it("wraps forward and backward, and answers -1 when there is nothing", () => {
+		assert.equal(stepMatch(2, 3, 1), 0);
+		assert.equal(stepMatch(0, 3, -1), 2);
+		assert.equal(stepMatch(0, 3, 1), 1);
+		assert.equal(stepMatch(0, 0, 1), -1);
+	});
+});
+
+describe("findInMessages", () => {
+	const messages = [
+		{ id: "m1", role: "user" as const, parts: [{ type: "text", text: "Where is the lamp?" }] },
+		{
+			id: "m2",
+			role: "assistant" as const,
+			parts: [
+				{ type: "reasoning", text: "the lamp is in the hall" },
+				{ type: "tool-bash", toolCallId: "c1", state: "output-available", input: { command: "ls" }, output: "lamp.txt" },
+				{ type: "tool-bash", toolCallId: "c2", state: "output-available", input: { command: "cat" }, output: "nothing" },
+				{ type: "text", text: "Found the lamp. Lamp is lit." },
+			],
+		},
+	];
+
+	it("lists matches in reading order and says which collapsed container holds each", () => {
+		const found = findInMessages(messages, "lamp");
+		assert.deepEqual(found.map((m) => [m.messageId, m.ordinal, m.container?.kind ?? null]), [
+			["m1", 0, null],
+			["m2", 0, "reasoning"],
+			["m2", 1, "tool"],
+			["m2", 2, null],
+			["m2", 3, null],
+		]);
+		const tool = found[2]!.container!;
+		assert.deepEqual(tool.kind === "tool" ? tool.keys : [], ["m2:group:c1", "m2:c1"]); // the group, then the row, as the page keys them
+	});
+
+	it("is empty for an empty query", () => {
+		assert.deepEqual(findInMessages(messages, ""), []);
+	});
+});

@@ -127,6 +127,7 @@ import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher, UpdateNotesQuerySchema } from "@wolfpack/protocol";
 import { createCommandHub, type CommandHub } from "./commands.js";
+import { createStt, type SttOptions } from "./stt.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
 import { createKbSettingsStore } from "./kb-settings.js";
@@ -178,6 +179,8 @@ export interface HubOptions {
   registrySeed?: RegistrySeed;
   /** Max time to receive a request body, ms. Default 10000. */
   bodyTimeoutMs?: number;
+  /** Speech-to-text token mint (tests inject the key file, env and the vendor fetch). */
+  stt?: SttOptions;
   /**
    * @internal TEST-ONLY seam: awaited inside the write queue before each work write runs. The queue is single-file, so a gate
    * that never resolves blocks EVERY write (and close()). Never set it in production.
@@ -449,6 +452,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const presenceTimer = setInterval(() => presenceStore.sweep(), opts.presenceSweepMs ?? 5000);
   presenceTimer.unref();
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
+  const stt = createStt(opts.stt);
   const prefs = createPrefsStore(opts.dataDir);
   const usage = createUsageStore({ usageDir: opts.usageDir ?? join(opts.dataDir, "usage"), localLedgerDir: opts.localLedgerDir, localMachine: opts.localMachine });
   const kbSettings = createKbSettingsStore(opts.dataDir, { modelsFile: opts.curator?.modelsFile });
@@ -1731,6 +1735,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const value = (body as { value: unknown }).value;
           await prefs.put(who.owner, params.key ?? "", value);
           return send(res, 200, { value });
+        }
+        case "hubSttToken": {
+          deviceCaller(identity);
+          return send(res, 200, await stt.mint());
         }
         case "hubMachineKeys": {
           deviceCaller(identity);

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../../src/shared/theme/tokens.css";
 @source "../../src";
 /* Dark when html[data-theme] says dark, or when the device is dark and data-theme is not "light" (the Settings override wins over the device). */
 @custom-variant dark {

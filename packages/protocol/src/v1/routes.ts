@@ -26,7 +26,7 @@ import {
   ConsolidateResponseSchema, CreateThreadBodyVariantsSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
-  ThreadSettingsPatchSchema, ThreadSummarySchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
+  ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schemas.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema } from "../work-approvals.js";
 import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
@@ -38,6 +38,7 @@ import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } fro
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
 import { ModelCatalogSchema } from "../models.js";
 import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "../presence.js";
+import { PackGraphSchema } from "../graph.js";
 import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
 import { RestartResponseSchema } from "../wolf-settings.js";
@@ -217,7 +218,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   // Threads (M: the hub resolves the machine)
   r("GET", "/v1/threads", { query: PageQuerySchema.extend({ wolf: z.string().optional() }), response: Items(AnyThreadSummarySchema), extra: machineErrs }),
   r("POST", "/v1/threads", { body: CreateThreadBody, response: ThreadSummarySchema, extra: [...machineErrs, ...idem] }),
-  r("GET", "/v1/threads/:id", { response: AnyThreadSummarySchema, extra: machineErrs }),
+  r("GET", "/v1/threads/:id", { query: z.object({ limit: z.coerce.number().int().positive().optional(), before: z.string().min(1).optional() }), response: ThreadDetailSchema, extra: machineErrs, note: "The thread with its transcript; `limit` caps the messages the machine returns, `before` (a message cursor, needs `limit`) pages to earlier ones." }),
   r("PATCH", "/v1/threads/:id", { body: ThreadSettingsPatchSchema.extend({ closed: z.boolean().optional() }), response: ThreadSummarySchema, extra: [...machineErrs, "thread_closed"], note: "Settings, close (closed:true) and reopen (closed:false)." }),
   r("DELETE", "/v1/threads/:id", { response: RemoveThreadResponseSchema, extra: machineErrs }),
   r("GET", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true }),
@@ -230,6 +231,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/threads/:id/cards/:callId/skip", { body: SkipCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: machineErrs, minimal: true }),
   r("GET", "/v1/threads/:id/stream", { response: null, stream: "sse", extra: machineErrs, note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1)." }),
   r("GET", "/v1/threads/:id/children", { query: ListQ, response: Items(SubagentSummarySchema), extra: machineErrs }),
+  r("GET", "/v1/threads/:id/context", { response: ThreadContextSchema, extra: machineErrs, note: "Context size against the model window, compaction thresholds and history." }),
   r("POST", "/v1/attachments", { body: obj({ name: Id, mime: Id, dataBase64: Id }), response: AttachmentSchema, minimal: true, extra: idem as unknown as V1ErrorCode[] }),
   r("GET", "/v1/attachments/:id", { response: AttachmentSchema, minimal: true, note: "Bytes route; the response schema is the metadata, bytes are served as the body." }),
 
@@ -238,6 +240,9 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/pack/health", { response: PackHealthSchema, minimal: true, note: "F17a-2: the hub, machines and wolves graded ok/degraded/down from the presence store (no probes)." }),
   r("GET", "/v1/models", { response: ModelCatalogSchema, minimal: true, note: "F17-8: the hub's model catalog (built-in list). Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited." }),
   r("PUT", "/v1/presence/consoles/:id", { body: ConsolePresenceBodySchema, response: Ok, minimal: true, extra: ["busy"], note: "F5-5: not in 06 section 3, added by decision 0017. Token-bound row; busy when the store is full." }),
+
+  // Graph (F17b, decision 0093): the pack structure snapshot the hub already serves; refetch it on the graph.changed event.
+  r("GET", "/v1/graph", { query: obj({ workspace: z.string().optional() }), response: PackGraphSchema, note: "Structure only, scoped to what the token may see; 404 for an unknown or hidden workspace." }),
 
   // KB
   r("GET", "/v1/kb/entries/:id", { response: KbEntryDetailSchema }),
@@ -283,6 +288,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PATCH", "/v1/settings", { body: HubSettingsSchema.partial(), response: HubSettingsSchema, extra: ["precondition_failed"] }),
   r("GET", "/v1/prefs/:key", { response: PrefResponseSchema }),
   r("PUT", "/v1/prefs/:key", { body: PrefBodySchema, response: PrefResponseSchema }),
+  r("POST", "/v1/stt/token", { response: obj({ token: z.string().min(1) }), minimal: true, extra: ["not_configured"], note: "Decision 0092: a short-lived speech-to-text token; 409 not_configured when the hub has no key." }),
 
   // Updates
   r("GET", "/v1/updates", { response: UpdatesViewSchema, minimal: true, note: "Decision 0071: the hub and each machine with what they run and the newer release, from presence and the release manifest." }),

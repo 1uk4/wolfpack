@@ -1,0 +1,159 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { GraphCanvasRenderer, type CanvasColors } from "./canvas/graph-canvas";
+import { GraphChrome } from "./GraphChrome";
+import { tokenHex, watchTheme } from "./token-hex";
+import { filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
+import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
+import { nodeHref } from "../model/links";
+import type { GraphRenderSettings } from "../model/render-settings";
+import type { GraphGroups } from "../model/groups";
+import type { KbGraph } from "../model/kb-types";
+import type { Position } from "../model/geometry";
+import type { PositionsPref } from "../api/prefs";
+
+export interface GraphViewProps {
+	graph: KbGraph;
+	settings: GraphRenderSettings;
+	changeSettings: (update: (cur: GraphRenderSettings) => GraphRenderSettings) => void;
+	groups: GraphGroups;
+	/** Saved positions and camera. The renderer waits for them (null = still loading); unreadable prefs arrive as an empty value. */
+	stored: PositionsPref | null;
+	commitPositions: (positions: PositionMap) => void;
+	commitCamera: (camera: Camera) => void;
+	/** The renderer once it exists, null when it goes; the live overlay attaches through this. */
+	onRenderer?: (renderer: GraphCanvasRenderer | null) => void;
+	/** A hash route for the clicked node. */
+	onOpen: (href: string) => void;
+}
+
+const CAMERA_SAVE_MS = 250;
+
+/** The theme as the renderer paints it: four tokens as hex, and the canvas background. */
+function readTheme(): { colors: CanvasColors; background: string } {
+	return {
+		colors: { node: tokenHex("--primary"), edge: tokenHex("--muted-foreground"), label: tokenHex("--foreground"), hoverText: tokenHex("--ring") },
+		background: tokenHex("--wp-canvas-bg"),
+	};
+}
+
+/** The map: a canvas the renderer owns, with the search and settings chrome on top. The renderer is built once; later data only feeds it. */
+export function GraphView(props: GraphViewProps) {
+	const { graph: rawGraph, settings, changeSettings, groups, stored, onRenderer } = props;
+	const canvasRef = useRef<HTMLCanvasElement | null>(null);
+	const rendererRef = useRef<GraphCanvasRenderer | null>(null);
+	// Callbacks and late-arriving values are read through one ref, so the renderer's own callbacks never go stale.
+	const live = useRef(props);
+	live.current = props;
+	const known = useRef<Map<string, Position>>(new Map());
+	const [renderer, setRenderer] = useState<GraphCanvasRenderer | null>(null);
+	const [theme, setTheme] = useState(() => (typeof document === "undefined" ? null : readTheme()));
+	const [query, setQuery] = useState("");
+
+	const graph = useMemo(() => filterWorkLayer(rawGraph, settings.layers), [rawGraph, settings.layers]);
+	const canvas = useMemo(() => toCanvasData(graph, { groupBy: settings.groupBy, groups }), [graph, settings.groupBy, groups]);
+	const matches = useMemo(() => visibleNodeIds(graph.nodes, query), [graph, query]);
+	const isEmpty = graph.nodes.length === 0;
+	const ready = stored !== null;
+
+	useEffect(() => {
+		setTheme(readTheme());
+		return watchTheme(() => setTheme(readTheme()));
+	}, []);
+
+	// Build the renderer once the prefs are in and there is a canvas; flush the last camera when it goes.
+	useEffect(() => {
+		const el = canvasRef.current;
+		if (!el || isEmpty || !ready) return;
+		let last: Camera | null = live.current.stored?.camera ?? null;
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		const flush = () => {
+			if (timer) clearTimeout(timer);
+			timer = null;
+			if (last) live.current.commitCamera(last);
+		};
+		for (const [id, p] of Object.entries(live.current.stored?.positions ?? {})) known.current.set(id, p);
+		const r = new GraphCanvasRenderer(
+			el,
+			{
+				onSelect: (id) => {
+					const node = live.current.graph.nodes.find((n) => n.id === id);
+					// TODO(F17a work-id-chip): a work node should show F17a's ui/work-id-chip hover card; for now a click opens its page.
+					const href = node ? nodeHref(node) : null;
+					if (href) live.current.onOpen(href);
+				},
+				onCameraMove: (c) => {
+					last = c;
+					if (timer) clearTimeout(timer);
+					timer = setTimeout(flush, CAMERA_SAVE_MS);
+				},
+				onCommit: (positions) => {
+					for (const [id, p] of Object.entries(positions)) known.current.set(id, p);
+					live.current.commitPositions({ ...positions });
+				},
+			},
+			last,
+		);
+		rendererRef.current = r;
+		setRenderer(r);
+		onRenderer?.(r);
+		return () => {
+			flush();
+			r.destroy();
+			rendererRef.current = null;
+			setRenderer(null);
+			onRenderer?.(null);
+		};
+		// Built once per canvas; the stored value and the callbacks are read through `live`.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [isEmpty, ready]);
+
+	// Data: bodies already placed keep their spot (the renderer's, then the saved ones); only new nodes are laid out and saved.
+	useEffect(() => {
+		if (!renderer || !theme) return;
+		const have = renderer.positions();
+		for (const [id, p] of known.current) if (!have.has(id)) have.set(id, p);
+		const { positions, added } = resolvePositions(canvas.nodes, canvas.edges, have, { clusters: canvas.clusters, groups: canvas.groups, depSprings: { edges: canvas.depSprings }, linkLengths: canvas.linkLengths });
+		if (added.length > 0) {
+			const fresh: PositionMap = {};
+			for (const id of added) {
+				fresh[id] = positions.get(id)!;
+				known.current.set(id, fresh[id]);
+			}
+			live.current.commitPositions(fresh);
+		}
+		renderer.setData({ ...rendererFeed(canvas, positions), colors: theme.colors });
+	}, [renderer, canvas, theme]);
+
+	useEffect(() => {
+		renderer?.setSettings(settings);
+		renderer?.setRegionTuning(settings.regions);
+		renderer?.setPhysicsTuning(settings.physics);
+	}, [renderer, settings]);
+
+	useEffect(() => {
+		renderer?.setHighlight(query.trim() ? matches : null);
+	}, [renderer, matches, query]);
+
+	return (
+		<div className="relative h-full w-full overflow-hidden bg-background">
+			{isEmpty ? (
+				<div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
+					<p className="text-lg font-medium text-foreground">Nothing to show</p>
+					<p className="text-sm text-muted-foreground">{graph.domain ? `The ${graph.domain} domain has no nodes in this view.` : "The knowledge base has no nodes yet."}</p>
+				</div>
+			) : (
+				<canvas ref={canvasRef} className="absolute inset-0 size-full touch-none" style={{ background: theme?.background }} />
+			)}
+			<GraphChrome
+				settings={settings}
+				changeSettings={changeSettings}
+				isEmpty={isEmpty}
+				query={query}
+				onQuery={setQuery}
+				noMatch={query.trim() !== "" && matches.size === 0}
+				onHome={() => rendererRef.current?.fit()}
+			/>
+		</div>
+	);
+}

@@ -25,6 +25,8 @@ export const V1_ERROR_STATUS = {
   idempotency_mismatch: 422,
   version_mismatch: 426,
   rate_limited: 429,
+  /** A feature needs a setting that is not set (the speech-to-text key). */
+  not_configured: 409,
   machine_offline: 503,
   machine_timeout: 504,
 } as const;

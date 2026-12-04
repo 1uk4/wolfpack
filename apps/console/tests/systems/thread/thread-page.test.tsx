@@ -1,0 +1,113 @@
+/** Seam: systems/thread/views ThreadPage: skeleton, transcript, error and not-found states, and the colour variables. Fake ThreadApi, in a DOM. */
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+import { parseHTML } from "linkedom";
+
+const dom = parseHTML("<html><body></body></html>");
+class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
+Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: FakeResizeObserver, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
+Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
+
+const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
+type Api = Parameters<typeof ThreadPage>[0]["api"];
+
+const tick = () => new Promise((r) => setTimeout(r, 20));
+let root: Root | null = null;
+afterEach(() => {
+	if (root) act(() => root!.unmount());
+	root = null;
+});
+
+const detail = {
+	id: "howler/f1", wolf: "howler", kind: "feature", title: "Fix the lamp", busy: false, lastEventId: 3,
+	messages: [{ id: "m1", role: "user", text: "please fix it", at: "2026-12-03T09:00:00.000Z" }],
+	pendingCards: [],
+};
+const never = async function* (_id: string, o?: { onState?: (s: "live") => void }) { o?.onState?.("live"); await new Promise(() => {}); };
+const apiWith = (getThread: Api["getThread"]): Api => ({
+	snapshotFirst: false,
+	listThreads: async () => [],
+	getThread,
+	getThreadFocus: async () => ({ workspace: null, itemId: null }),
+	submit: async () => ({ messageId: "m", disposition: "started" }) as never,
+	abort: async () => {},
+	answerCard: async () => ({}),
+	skipCard: async () => ({}),
+	watchThread: never as Api["watchThread"],
+});
+
+async function show(api: Api, wait = true): Promise<HTMLElement> {
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	await act(async () => {
+		root!.render(<ThreadPage api={api} id="howler/f1" />);
+		if (wait) await tick();
+	});
+	return host;
+}
+
+describe("ThreadPage", () => {
+	it("shows a skeleton while loading, then the title and messages", async () => {
+		let release!: (d: unknown) => void;
+		const host = await show(apiWith(() => new Promise((r) => (release = r)) as never), false);
+		assert.ok(host.querySelector("[data-testid='thread-skeleton']"));
+		await act(async () => { release(detail); await tick(); });
+		assert.equal(host.querySelector("[data-testid='thread-skeleton']"), null);
+		assert.match(host.textContent ?? "", /Fix the lamp/);
+		assert.match(host.textContent ?? "", /please fix it/);
+	});
+
+	it("shows a plain error with Retry when the thread cannot be read", async () => {
+		const host = await show(apiWith(async () => { throw new Error("hub unreachable"); }));
+		const alert = host.querySelector("[role='alert']")?.textContent ?? "";
+		assert.match(alert, /Could not load this thread/);
+		assert.match(alert, /Retry/);
+		assert.doesNotMatch(alert, /hub unreachable/);
+	});
+
+	it("says the thread was not found on a 404", async () => {
+		const host = await show(apiWith(async () => { throw Object.assign(new Error("gone"), { status: 404 }); }));
+		assert.match(host.textContent ?? "", /Thread not found/);
+	});
+
+	it("draws the compaction divider and loads an earlier page on request, keeping the page's messages", async () => {
+		const at = "2026-12-03T09:00:00.000Z";
+		const newest = { ...detail, hasMore: true, cursor: "m2", messages: [{ id: "m2", role: "user", text: "now", at }, { id: "m3", role: "assistant", text: "hello", at }] };
+		const older = { ...detail, hasMore: false, messages: [{ id: "m1", role: "assistant", text: "", at, compaction: { summary: "We fixed the lamp.", reason: "context full" } }] };
+		const asked: unknown[] = [];
+		const host = await show(apiWith(async (_id, o) => { asked.push(o); return (o?.before ? older : newest) as never; }));
+		assert.equal(host.querySelector("[data-testid='compaction-divider']"), null);
+		await act(async () => { (host.querySelector("[data-testid='load-earlier']") as HTMLElement).click(); await tick(); });
+		assert.deepEqual(asked.at(-1), { limit: 50, before: "m2" });
+		assert.match(host.querySelector("[data-testid='compaction-divider']")?.textContent ?? "", /Earlier conversation was summarised \(context full\)/);
+		assert.match(host.textContent ?? "", /hello/);
+		assert.equal(host.querySelector("[data-testid='load-earlier']"), null); // nothing more
+	});
+
+	it("follows the page's top offset when a shell banner above it appears and goes away", async () => {
+		const host = await show(apiWith(async () => detail as never));
+		const page = host.querySelector("[data-testid='thread-page']") as HTMLElement;
+		let top = 45;
+		page.getBoundingClientRect = () => ({ top }) as DOMRect;
+		await act(async () => { await tick(); await tick(); });
+		assert.equal(page.style.getPropertyValue("--thread-top"), "45px");
+		top = 0; // the banner left; body did not resize
+		await act(async () => { await tick(); await tick(); });
+		assert.equal(page.style.getPropertyValue("--thread-top"), "0px");
+	});
+
+	it("sets the colour variables on mount and clears them on unmount", async () => {
+		const host = await show(apiWith(async () => detail as never));
+		const page = host.querySelector("[data-testid='thread-page']") as HTMLElement;
+		assert.match(page.style.getPropertyValue("--thread-accent"), /^#[0-9a-f]{6}$/i);
+		assert.match(document.documentElement.style.getPropertyValue("--wp-canvas-bg"), /5%/);
+		act(() => root!.unmount());
+		root = null;
+		assert.equal(document.documentElement.style.getPropertyValue("--wp-canvas-bg"), "");
+	});
+});

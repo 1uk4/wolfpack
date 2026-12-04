@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { pairErrorMessage, pairPrefill, repairMessage, routeGate } from "../../src/shared/app/pair-flow.ts";
+import { autoPair, pairErrorMessage, pairPrefill, repairMessage, routeGate } from "../../src/shared/app/pair-flow.ts";
 
 describe("routeGate", () => {
 	it("sends an unpaired browser to the pair page from anywhere else", () => {
@@ -27,6 +27,47 @@ describe("pairPrefill", () => {
 
 	it("is empty when neither is present", () => {
 		assert.equal(pairPrefill("?x=1", "#/pair"), "");
+	});
+});
+
+describe("autoPair", () => {
+	const code = "AbC_-123AbC_-123";
+
+	it("pairs once with a valid code and drops the code from the URL", async () => {
+		const calls: string[] = [];
+		let replaced = 0;
+		const r = await autoPair(code, { pair: async (c) => void calls.push(c), isPaired: () => true, replaceUrl: () => void replaced++ });
+		assert.deepEqual(calls, [code]);
+		assert.equal(replaced, 1);
+		assert.deepEqual(r, { status: "paired" });
+	});
+
+	it("reports the inline error on failure, drops the spent code from the URL and does not retry", async () => {
+		let attempts = 0;
+		let replaced = 0;
+		const pair = async (): Promise<void> => {
+			attempts++;
+			throw Object.assign(new Error("used"), { status: 401 });
+		};
+		const r = await autoPair(code, { pair, isPaired: () => true, replaceUrl: () => void replaced++ });
+		assert.equal(attempts, 1);
+		assert.equal(replaced, 1);
+		assert.equal(r.status, "failed");
+		assert.match((r as { error: string }).error, /code was not accepted/i);
+	});
+
+	it("does not auto-submit a malformed code", async () => {
+		let attempts = 0;
+		const r = await autoPair("too-short", { pair: async () => void attempts++, isPaired: () => true, replaceUrl: () => {} });
+		assert.equal(attempts, 0);
+		assert.deepEqual(r, { status: "skipped" });
+	});
+
+	it("drops the code from the URL when the token could not be saved", async () => {
+		let replaced = 0;
+		const r = await autoPair(code, { pair: async () => {}, isPaired: () => false, replaceUrl: () => void replaced++ });
+		assert.equal(r.status, "failed");
+		assert.equal(replaced, 1);
 	});
 });
 

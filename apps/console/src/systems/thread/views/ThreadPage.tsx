@@ -24,6 +24,9 @@ import { SubagentModal } from "./SubagentModal";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { PinnedStrip, TASK_PIN_ID } from "./PinnedStrip";
 import { derivePins } from "../model/pins";
+import { useFeatureRecords } from "../hooks";
+import { featureGraphOf, featureStrip } from "../model/feature-progress";
+import { hashRoute } from "../../../shared/manifest";
 import { ClosedNotice, OWNER_CLOSED } from "./ClosedNotice";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
 import { RemoveThreadDialog } from "./RemoveThreadDialog";
@@ -176,6 +179,9 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const [taskHidden, setTaskHidden] = useState(false);
 	const pins = useMemo(() => derivePins(snapshot.messages, dismissed), [snapshot.messages, dismissed]);
 	const boundTask = (snapshot.thread as { boundItem?: string; boundWorkItem?: string } | null)?.boundItem ?? (snapshot.thread as { boundWorkItem?: string } | null)?.boundWorkItem;
+	const taskRecords = useFeatureRecords(boundTask, snapshot.status);
+	const taskModel = taskRecords.bound ? featureGraphOf(taskRecords.bound, taskRecords.feature ?? null) : null;
+	const openTask = (taskId: string) => { window.location.hash = hashRoute("/work", { id: taskId }); };
 	const dismissPin = (objectId: string) => {
 		if (objectId === TASK_PIN_ID) return setTaskHidden(true);
 		const rev = snapshot.messages.flatMap((m) => m.parts).reduce((n, p) => (p.objectId === objectId && typeof p.pinRev === "number" ? Math.max(n, p.pinRev) : n), 0);
@@ -251,7 +257,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "", onRemoved 
 	const paneId = layoutNow && paneIndex !== null ? (layoutNow.layout.panes[paneIndex]?.id ?? null) : null;
 	const dockRef = useCallback((el: HTMLElement | null) => { if (paneId) setDockSlot(paneId, el); }, [paneId]);
 	const wide = useIsWide();
-	const pinStrip = loaded ? <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} onDismiss={dismissPin} /> : null;
+	const pinStrip = loaded ? <PinnedStrip pins={pins} taskId={taskHidden ? undefined : boundTask} taskLabel={taskModel ? featureStrip(taskModel) : undefined} onTaskOpen={openTask} onDismiss={dismissPin} /> : null;
 	const stripInHeader = inPane && wide;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	usePaneHeader(

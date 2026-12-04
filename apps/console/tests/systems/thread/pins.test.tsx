@@ -92,6 +92,15 @@ describe("PinnedStrip", () => {
 		assert.equal(dismissed.length, 1);
 	});
 
+	it("labels the task chip with the feature title and progress, and a click reports the task id", async () => {
+		const opened: string[] = [];
+		const host = await show(<PinnedStrip pins={[]} taskId="work-wolfpack-abc1234" taskLabel="Lamp feature · 1/3 done" onTaskOpen={(id: string) => opened.push(id)} />);
+		const chip = host.querySelector("[data-testid='pin-chip']")!;
+		assert.match(chip.textContent ?? "", /Lamp feature · 1\/3 done/);
+		await act(async () => { (chip.querySelector("button") as HTMLElement).click(); });
+		assert.deepEqual(opened, ["work-wolfpack-abc1234"]);
+	});
+
 	it("renders nothing with no pins and no task", async () => {
 		const host = await show(<PinnedStrip pins={[]} />);
 		assert.equal(host.querySelector("[data-testid='pinned-strip']"), null);

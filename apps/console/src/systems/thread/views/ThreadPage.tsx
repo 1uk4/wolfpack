@@ -18,6 +18,7 @@ import { ComposerControls } from "./ComposerControls";
 import { FindBar } from "./FindBar";
 import { useAnchor } from "./useAnchor";
 import { useThreadFind } from "./useThreadFind";
+import { SubagentStrip } from "./SubagentStrip";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
@@ -218,6 +219,7 @@ export function ThreadPage({ api, id, wolfColor, composer, hash = "" }: { api: T
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			{body}
 			<div data-testid="thread-dock" className="shrink-0">
+				{loaded && <SubagentStrip api={api} threadId={id} turnKey={snapshot.status} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<div className="mx-auto w-full max-w-3xl">
 					{loaded && drafts && settings && (

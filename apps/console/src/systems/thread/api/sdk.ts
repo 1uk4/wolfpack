@@ -1,6 +1,6 @@
 // The thread reads over the SDK's typed /v1 client (shared/sdk). Resumes with `cursor` only: the SDK client sends it as Last-Event-ID.
 import type { V1Api } from "@wolfpack/client";
-import type { ThreadEvent } from "@wolfpack/protocol";
+import type { SubagentSummary, ThreadEvent } from "@wolfpack/protocol";
 import { backoffMs, sleep as realSleep } from "./sleep";
 import type { CardAck, ResyncSignal, ThreadApi, WatchOptions } from "./types";
 
@@ -27,6 +27,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 		answerCard: async (id, callId, answers) => ((await client.threads.answerCard({ path: { id, callId }, body: { answers } })) ?? {}) as CardAck,
 		skipCard: async (id, callId) => ((await client.threads.skipCard({ path: { id, callId } })) ?? {}) as CardAck,
 		getThreadFocus: (id) => client.threads.getFocus({ path: { id } }),
+		listChildren: async (id) => (await client.threads.children({ path: { id } })).items as SubagentSummary[],
 		...(client.attachments && typeof client.attachments.uploadToThread === "function" ? { uploadAttachment: (threadId: string, file: File) => client.attachments!.uploadToThread({ path: { id: threadId }, body: file, name: file.name, mime: file.type }) } : {}),
 		...(client.attachments && typeof client.attachments.bytes === "function" ? { readAttachment: (threadId: string, id: string) => client.attachments!.bytes({ path: { id: threadId, attachmentId: id } }) } : {}),
 		/**

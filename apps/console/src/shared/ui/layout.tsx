@@ -1,7 +1,7 @@
 "use client";
 // Page, section and row primitives. Full width by default; only long reading text is capped (`reading`, about 72ch). Rule 1, 3, 4 of the design guide.
 import { ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { cn } from "./cn";
 
 /** The outer frame of a page: fills the pane. */
@@ -15,7 +15,18 @@ export function PageBody({ reading = false, className, children }: { reading?: b
 }
 
 /** A heading plus rows. */
-export function Section({ title, actions, className, bodyClassName, children }: { title: string; actions?: ReactNode; className?: string; bodyClassName?: string; children: ReactNode }): ReactNode {
+export function Section({ title, actions, className, bodyClassName, card = false, icon: Icon, children }: { title: string; actions?: ReactNode; className?: string; bodyClassName?: string; /** The graph-panel card: hairline border, small uppercase title, optional icon. */ card?: boolean; icon?: ComponentType<{ className?: string }>; children: ReactNode }): ReactNode {
+	if (card) {
+		return (
+			<div data-section={title} className={cn("flex flex-col rounded-[10px] border border-border/60 bg-background/40 px-2.5 py-2", className)}>
+				<span className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+					{Icon && <Icon className="size-3.5" />}
+					{title}
+				</span>
+				{children}
+			</div>
+		);
+	}
 	return (
 		<section aria-label={title} className={cn("flex flex-col gap-2", className)}>
 			<div className="flex items-center justify-between gap-2">

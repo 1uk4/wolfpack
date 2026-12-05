@@ -19,6 +19,8 @@ import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { osPrefersReducedMotion, type MotionMode } from "../model/live/motion-mode";
 import { labelsOn, setLabels, softRegionsFromTuning, softRegionsToTuning, spreadFromPhysics, spreadToPhysics } from "../model/simple-settings";
 import { Brain, Gauge, Radio } from "lucide-react";
+import { Slider, Switch as UiSwitch } from "../../../shared/ui/controls";
+import { Section as UiSection } from "../../../shared/ui/layout";
 import {
 	CLUSTER_LABEL_SIZE_LADDER, EDGE_WIDTH_LADDER, LABEL_SIZE_LADDER, LABEL_ZOOM_LADDER, NODE_SIZE_LADDER,
 	DEPTH_BASE_RADIUS_RANGE, DEPTH_SPACING_RANGE, DEPTH_STRENGTH_RANGE,
@@ -33,20 +35,9 @@ import {
 type Change = (update: (cur: GraphRenderSettings) => GraphRenderSettings) => void;
 type IconType = ComponentType<{ className?: string }>;
 
-/** A short spring: overshoots a little, 200 ms. Off under prefers-reduced-motion. */
-const SPRING = "transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none";
-
 /** One titled card of the panel. */
 function Section({ title, Icon, children }: { title: string; Icon?: IconType; children: ReactNode }) {
-	return (
-		<div data-section={title} className="flex flex-col rounded-[10px] border border-border/60 bg-background/40 px-2.5 py-2">
-			<span className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-				{Icon && <Icon className="size-3.5" />}
-				{title}
-			</span>
-			{children}
-		</div>
-	);
+	return <UiSection card title={title} icon={Icon}>{children}</UiSection>;
 }
 
 /** Compact size display for the log sliders: "2", "1.6", "0.75". */
@@ -54,120 +45,13 @@ export function sizeDisplay(v: number): string {
 	return `${v >= 1 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100}`;
 }
 
-export function SettingSlider({
-	label,
-	min,
-	max,
-	step,
-	value,
-	display,
-	onChange,
-	disabled,
-	valueText,
-}: {
-	label: string;
-	min: number;
-	max: number;
-	step: number;
-	value: number;
-	/** Value display override (e.g. "1.5×" for zoom) — defaults to the raw number. */
-	display?: string;
-	onChange: (v: number) => void;
-	/** Dependency graying (user 2026-09-17): children dim + lock when
-	 *  their parent toggle/mode is off — consistently across sections. */
-	disabled?: boolean;
-	/** Screen-reader text for the value when the number alone is not meaningful. */
-	valueText?: string;
-}) {
-	return (
-		<label className={`flex flex-col gap-0.5${disabled ? " opacity-40" : ""}`}>
-			<span className="flex items-center justify-between text-[11px] text-muted-foreground">
-				{label}
-				<span className="tabular-nums">{display ?? value}</span>
-			</span>
-			<input
-				type="range"
-				min={min}
-				max={max}
-				step={step}
-				value={value}
-				disabled={disabled}
-				aria-label={label}
-				aria-valuetext={valueText}
-				onChange={(e) => onChange(Number(e.target.value))}
-				className="graph-range"
-			/>
-		</label>
-	);
+export function SettingSlider(props: { label: string; min: number; max: number; step: number; value: number; display?: string; onChange: (v: number) => void; disabled?: boolean; valueText?: string }) {
+	return <Slider dense {...props} />;
 }
 
-
-function SwitchThumb({ checked }: { checked: boolean }) {
-	return (
-		<span
-			aria-hidden
-			className={`relative h-[18px] w-[30px] shrink-0 rounded-full ring-1 ring-border/60 transition-colors motion-reduce:transition-none ${
-				checked ? "bg-primary" : "bg-muted"
-			}`}
-		>
-			<span
-				className={`absolute left-[2px] top-[2px] size-[14px] rounded-full bg-background shadow ${SPRING}`}
-				style={{ transform: `translateX(${checked ? 12 : 0}px)` }}
-			/>
-		</span>
-	);
-}
-
-/** A switch. `row` = one settings row (label left, switch right) instead of a stacked tile; `Icon` is optional on rows. */
-function Switch({
-	label,
-	Icon,
-	checked,
-	onChange,
-	row = false,
-	writes,
-}: {
-	label: string;
-	Icon?: IconType;
-	checked: boolean;
-	onChange: (on: boolean) => void;
-	row?: boolean;
-	/** Marks the settings key this switch writes (one control per key). */
-	writes?: string;
-}) {
-	if (row) {
-		return (
-			<button
-				type="button"
-				role="switch"
-				aria-checked={checked}
-				aria-label={label}
-				data-writes={writes}
-				onClick={() => onChange(!checked)}
-				className="flex min-h-11 w-full items-center gap-2 text-left md:min-h-7"
-			>
-				{Icon && <Icon className={`size-3.5 shrink-0 ${checked ? "text-foreground" : "text-muted-foreground"}`} />}
-				<span className="min-w-0 flex-1 text-[11px] leading-tight text-muted-foreground">{label}</span>
-				<SwitchThumb checked={checked} />
-			</button>
-		);
-	}
-	return (
-		<button
-			type="button"
-			role="switch"
-			aria-checked={checked}
-			aria-label={label}
-			onClick={() => onChange(!checked)}
-			className="flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[10px] border border-border/60 bg-muted/40 px-1 text-[11px] text-muted-foreground hover:bg-accent/60 md:min-h-0 md:py-1.5"
-		>
-			<span className={`flex items-center gap-1 ${checked ? "text-foreground" : ""}`}>
-				{Icon && <Icon className="size-3.5" />}
-				{label}
-			</span>
-			<SwitchThumb checked={checked} />
-		</button>
-	);
+/** A switch row: label left, switch right, optional icon. */
+function Switch({ label, Icon, checked, onChange, writes }: { label: string; Icon?: IconType; checked: boolean; onChange: (on: boolean) => void; row?: boolean; writes?: string }) {
+	return <UiSwitch dense label={label} icon={Icon} checked={checked} onCheckedChange={onChange} writes={writes} />;
 }
 
 /** A 0-100 slider: the shared row (label + value on one line, slim track below). */

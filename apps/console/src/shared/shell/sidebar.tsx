@@ -18,7 +18,7 @@ import { isVisibleThread } from "../../core/thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";
-import { readSidebarOpen, writeSidebarOpen } from "./sidebar-state";
+import { readCollapsedWolves, readSidebarOpen, writeCollapsedWolves, writeSidebarOpen } from "./sidebar-state";
 import { NotifyToggle, OrchestratorMark, RemoveThreadDialog, RowMenu, WOLF_DRAG, WolfBadge, WolfHeaderRow, WolfPrefsMenu, WolfSheet, useWolfHandle, wolfHex, type WolfMenuProps } from "./sidebar-parts";
 import { threadScore } from "./sidebar-search";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
@@ -161,6 +161,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 	const page = variant === "page";
 	const { layout, ctl } = useLayout();
 	const [open, setOpen] = useState(() => readSidebarOpen(storage()));
+	const [collapsed, setCollapsed] = useState<string[]>(() => readCollapsedWolves(storage()));
 	const [filter, setFilter] = useState("");
 	const [selected, setSelected] = useState<number | null>(null);
 	const [denShown, setDenShown] = useState(false);
@@ -308,7 +309,22 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 	const renderGroup = (g: Group): ReactNode[] => {
 		const w = wolfOf(g.wolf);
 		const hasHome = g.rows.some((r) => r.t.kind === "home");
-		return g.rows.flatMap(({ t, kids }) => {
+		const folded = !isFiltering && collapsed.includes(g.wolf);
+		const toggle = () => {
+			const next = folded ? collapsed.filter((n) => n !== g.wolf) : [...collapsed, g.wolf];
+			setCollapsed(next);
+			writeCollapsedWolves(storage(), next);
+		};
+		const head = (
+			<button key={`group-${g.wolf}`} type="button" data-testid="wolf-group-header" data-wolf={g.wolf} aria-expanded={!folded} onClick={toggle} className={cn("mb-0.5 mt-1 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-accent", w && !w.online && "opacity-50")}>
+				{folded ? <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" /> : <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
+				<OrchestratorMark hex={wolfHex(w?.color)} />
+				<span className="min-w-0 grow truncate font-prose">{g.wolf}</span>
+				{w ? <WolfBadge wolf={w} /> : null}
+			</button>
+		);
+		if (folded) return [head];
+		return [head, ...g.rows.flatMap(({ t, kids }) => {
 			const own = threadAccent(t.id, t.settings?.color).hex;
 			const row = (x: AnyThreadSummary, nested: boolean) => (
 				<Row
@@ -329,7 +345,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 				/>
 			);
 			return [row(t, false), ...kids.map((k) => row(k, true))];
-		});
+		})];
 	};
 	const header = (w: FrameWolf) => <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} menu={menuFor(w.name)} />;
 

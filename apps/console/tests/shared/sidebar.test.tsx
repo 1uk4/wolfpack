@@ -222,6 +222,24 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
 	});
 });
 
+describe("sidebar: wolf groups", () => {
+	const headers = (host: Element) => [...host.querySelectorAll("[data-testid=wolf-group-header]")];
+
+	it("each wolf has a header with its name, its threads below it and its sub-agents nested, and a fold hides them", async () => {
+		rows.push({ id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Check it", agent: "worker", status: "idle" });
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		assert.deepEqual(headers(m.host).map((h) => h.getAttribute("data-wolf")), ["luna", "rex"]);
+		assert.match(text(headers(m.host)[0]!), /luna/);
+		const titles = rowTitles(m.host);
+		assert.ok(titles.findIndex((r) => /Fix the relay/.test(r)) < titles.findIndex((r) => /Check it/.test(r)), "sub-agent follows its thread");
+		assert.ok(titles.some((r) => /Check it/.test(r)));
+		await act(async () => { (headers(m.host)[0] as HTMLElement).click(); await tick(); });
+		assert.deepEqual(rowTitles(m.host).map((r) => /Rex home/.test(r)), [true]);
+		assert.equal(headers(m.host)[0]!.getAttribute("aria-expanded"), "false");
+		assert.deepEqual(JSON.parse(mem.get("wolfpack:sidebar-collapsed-wolves")!), ["luna"]);
+	});
+});
+
 describe("reply notifier", () => {
 	it("notifies when a working thread goes idle, and stays quiet when it stops to ask the owner", async () => {
 		const sent: string[] = [];

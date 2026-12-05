@@ -33,7 +33,7 @@ import { useSharedThreadSession } from "../../systems/thread/model/session";
 import { useLayoutOptional } from "../panes/pane-context";
 import { useFrameComposerDeps, useFrameThreadApi } from "../shell/frame-data";
 import { useSystems } from "../shell/systems-context";
-import { BrailleSpinner } from "../ui/braille-spinner";
+import { WorkingShimmer } from "../ui/working-shimmer";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
 import { RuntimeContext } from "../app/app";
@@ -643,7 +643,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			<span data-testid="chat-bar-dot" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
 			<span className="truncate">{title}</span>
 			{title !== target.wolf && <span data-testid="chat-bar-chip-wolf" className="max-w-20 shrink-0 truncate text-muted-foreground">{target.wolf}</span>}
-			{working && <BrailleSpinner />}
+			{working && <WorkingShimmer size="inline" color={color} />}
 			{dictation.active && <MicIcon data-testid="chat-bar-listening" className="size-3 shrink-0 text-red-500" />}
 		</button>
 	);
@@ -771,7 +771,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 					{chip}
 					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} className="min-h-11 min-w-11" />
 					{!sheet && !vizOn && <DenStrip inline swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
-					{working && <span data-testid="chat-bar-working" className="whitespace-nowrap font-ui text-xs text-muted-foreground @max-[27rem]:sr-only">working…</span>}
+					{working && <span data-testid="chat-bar-working" data-ws-text="" className="whitespace-nowrap font-ui text-xs text-muted-foreground @max-[27rem]:sr-only">working…</span>}
 					<CompactMeter dictation={dictation} />
 					<div className="ml-auto flex shrink-0 items-center">
 						<BarSettings threadId={target.threadId} phone buttonClass={tap} extra={sheet ? undefined : (close) => (
@@ -838,7 +838,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				<div className="flex items-center gap-1 px-1.5 pt-1">
 					{chip}
 					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
-					{working && <span data-testid="chat-bar-working" className="font-ui text-xs text-muted-foreground">working…</span>}
+					{working && <span data-testid="chat-bar-working" data-ws-text="" className="font-ui text-xs text-muted-foreground">working…</span>}
 					<div className="ml-auto flex items-center gap-0.5">{compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls}</div>
 				</div>
 				{composer({})}

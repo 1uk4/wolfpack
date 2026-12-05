@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EyeIcon, HouseIcon, ListTreeIcon, MessageCircleQuestionIcon, MessageSquareIcon } from "lucide-react";
 import { useAttachedThread } from "./attached-thread";
 import { useLayoutOptional } from "../panes/pane-context";
-import { BrailleSpinner } from "../ui/braille-spinner";
+import { WorkingShimmer } from "../ui/working-shimmer";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { Hint } from "../ui/hint";
 import { useFrameBadges } from "./frame-badges";
@@ -175,7 +175,7 @@ function ThreadNode({ wolf, t, onAttach, onLeave, children }: { wolf: string; t:
 					{t.needsYou > 0 ? (
 						<span data-testid="den-thread-count" aria-label={`${t.needsYou} waiting for you`} className="rounded-full bg-amber-500/15 px-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">{t.needsYou}</span>
 					) : (
-						t.status === "busy" && <BrailleSpinner />
+						t.status === "busy" && <WorkingShimmer size="inline" color="currentColor" />
 					)}
 				</button>
 				<Hint label="Visualizations">

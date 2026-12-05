@@ -8,7 +8,7 @@ import type { ChildThread } from "../../core/thread/subagents";
 import { useSubagentChildren } from "../../systems/thread/model/use-subagent-children";
 import type { ThreadApi } from "../../systems/thread/api";
 import { SubagentModal } from "../../systems/thread/views/SubagentModal";
-import { BrailleSpinner } from "../ui/braille-spinner";
+import { WorkingShimmer } from "../ui/working-shimmer";
 import { cn } from "../ui/cn";
 
 /** How long a finished sub-agent keeps its (static) badge in the bar. */
@@ -32,7 +32,7 @@ export function SubagentBadgesView({ items, now, onOpen }: { items: readonly Chi
 						onClick={() => onOpen(c)}
 						className="flex shrink-0 items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 font-ui text-xs text-muted-foreground hover:bg-accent max-md:min-h-11"
 					>
-						{c.state === "running" ? <BrailleSpinner /> : <BotIcon className={cn("size-3 shrink-0", c.state === "failed" && "text-destructive")} />}
+						{c.state === "running" ? <WorkingShimmer size="inline" color="currentColor" /> : <BotIcon className={cn("size-3 shrink-0", c.state === "failed" && "text-destructive")} />}
 						<span className="max-w-28 truncate font-medium text-foreground">{name}</span>
 						<span data-testid="subagent-badge-elapsed" className="tabular-nums">{c.startedAt ? formatChildElapsed(elapsedMs(c, now)) : "—"}</span>
 					</button>

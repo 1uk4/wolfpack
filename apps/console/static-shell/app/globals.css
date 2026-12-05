@@ -379,8 +379,17 @@ main {
 	animation: kb-row-flash 1400ms ease-out;
 }
 
+/* Motion setting (Settings > Appearance, default on): html[data-motion] wins over the OS flag. "on" runs animations even when the OS asks for reduced motion;
+   "off" stills everything. Without the attribute (before settings load) the OS flag decides. */
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+	animation: none !important;
+	transition: none !important;
+	scroll-behavior: auto !important;
+}
 @media (prefers-reduced-motion: reduce) {
-	.braille-frame,
+	html:not([data-motion="on"]) :is(.braille-frame,
 	.graph-chrome-fade-in,
 	.wp-card-enter,
 	.wp-ask-slide,
@@ -388,11 +397,10 @@ main {
 	.wp-send-label,
 	.wp-send-label.wp-send-armed,
 	.wp-shimmer,
-	.kb-row-flash {
+	.kb-row-flash) {
 		animation: none;
 	}
-	.wp-ask-progress,
-	.wp-send-label {
+	html:not([data-motion="on"]) :is(.wp-ask-progress, .wp-send-label) {
 		transition: none;
 	}
 }

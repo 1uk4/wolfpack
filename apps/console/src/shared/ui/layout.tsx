@@ -45,7 +45,7 @@ export function ListRow({ title, detail, status, actions, className }: { title: 
 export function TreeRow({ level, header, expanded, onToggle, children }: { level: number; header: ReactNode; expanded?: boolean; onToggle?: () => void; children?: ReactNode }): ReactNode {
 	const foldable = expanded !== undefined;
 	return (
-		<div role="treeitem" aria-level={level} aria-expanded={foldable ? expanded : undefined} tabIndex={-1} className="flex flex-col">
+		<div role="treeitem" aria-level={level} aria-expanded={foldable ? expanded : undefined} aria-selected={false} tabIndex={-1} className="flex flex-col">
 			<div style={{ paddingLeft: `calc(${level} * var(--space-4))` }} className="flex min-h-(--row-h) items-center gap-2 text-sm">
 				{foldable ? (
 					<button type="button" aria-label={expanded ? "Collapse" : "Expand"} onClick={onToggle} className="inline-flex size-(--hit) items-center justify-center md:size-6">

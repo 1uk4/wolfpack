@@ -80,6 +80,9 @@ export function AppearanceSection(): ReactNode {
 			<SettingsRow label="Session names in serif" pending={saves.pending("Session names in serif")} error={saves.error("Session names in serif")}>
 				<Toggle label="Session names in serif" on={a.sessionNameSerif} disabled={off} onChange={(next) => void write("Session names in serif", "sessionNameSerif", next)} />
 			</SettingsRow>
+			<SettingsRow label="Motion" hint="Animations on. Off follows a calmer, still style." pending={saves.pending("Motion")} error={saves.error("Motion")}>
+				<Toggle label="Motion" on={a.motion} disabled={off} onChange={(next) => void write("Motion", "motion", next)} />
+			</SettingsRow>
 			<SettingsRow label="Heading weight" hint={String(a.headingWeight ?? DEFAULT_WEIGHT)} pending={saves.pending("Heading weight")} error={saves.error("Heading weight")}>
 				<CommitInput label="Heading weight" inputMode="numeric" saved={a.headingWeight === null ? "" : String(a.headingWeight)} placeholder={String(DEFAULT_WEIGHT)} disabled={off} onCommit={commit("Heading weight", "headingWeight", parseWeight)} />
 			</SettingsRow>

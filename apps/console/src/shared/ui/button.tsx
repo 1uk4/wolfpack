@@ -40,7 +40,7 @@ export function Button({ className, variant = "default", size = "default", asChi
 /** A square icon button. `label` is required: an icon alone is not a name. */
 export function IconButton({ label, className, variant = "ghost", children, ...props }: Omit<ButtonProps, "size" | "aria-label" | "asChild"> & { label: string }): ReactNode {
 	return (
-		<Button {...props} variant={variant} aria-label={label} className={cn("min-w-(--hit) px-0 md:size-(--control-h) md:min-w-0", className)}>
+		<Button {...props} variant={variant} aria-label={label} title={props.title ?? label} className={cn("min-w-(--hit) px-0 md:size-(--control-h) md:min-w-0", className)}>
 			{children}
 		</Button>
 	);

@@ -64,6 +64,16 @@ function Overlays(): ReactNode {
 	);
 }
 
+function MotionDemo(): ReactNode {
+	const [on, setOn] = useState(() => (typeof document === "undefined" ? true : document.documentElement.dataset.motion !== "off"));
+	return (
+		<Variant label="Motion (live: sets data-motion on the page, not saved)">
+			<Switch row label="Motion" checked={on} onCheckedChange={(v) => { setOn(v); document.documentElement.dataset.motion = v ? "on" : "off"; }} />
+			<LoadingState />
+		</Variant>
+	);
+}
+
 function Controls(): ReactNode {
 	const [on, setOn] = useState(true);
 	const [n, setN] = useState(40);
@@ -105,7 +115,7 @@ export function DesignCatalogue(): ReactNode {
 				))}
 				<Variant label="sizes"><div className="flex items-center gap-2"><Button size="xs">xs</Button><Button size="sm">sm</Button><Button>default</Button><Button size="lg">lg</Button></div></Variant>
 				<Variant label="disabled"><Button disabled>Disabled</Button></Variant>
-				<Variant label="IconButton"><IconButton label="Add"><Plus /></IconButton></Variant>
+				<Variant label="IconButton"><IconButton label="Add" title="Add"><Plus /></IconButton></Variant>
 				<Variant label="BusyButton busy"><BusyButton busy>Saving</BusyButton></Variant>
 				<Variant label="BusyButton idle"><BusyButton busy={false}>Save</BusyButton></Variant>
 				<Variant label="ButtonGroup"><ButtonGroup><Button variant="outline">One</Button><Button variant="outline">Two</Button><Button variant="outline">Three</Button></ButtonGroup></Variant>
@@ -120,6 +130,7 @@ export function DesignCatalogue(): ReactNode {
 				<Variant label="neutral mono"><Badge mono>stage</Badge></Variant>
 			</Spec>
 			<Spec name="EmptyPage" note="The whole-page empty state; the same file as the blocks above."><EmptyPage title="Nothing here" note="Add the first item." /></Spec>
+			<Spec name="Motion setting" note="Settings > Appearance > Motion, default on; overrides the OS reduced-motion flag."><MotionDemo /></Spec>
 		</div>
 	);
 }

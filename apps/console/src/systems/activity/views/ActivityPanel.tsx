@@ -10,6 +10,7 @@
  *   - `private` shows only "<wolf> · <verb>".
  * The relative times re-render on a 15 s timer, never per frame. Memory data: events plus ONE initial read (useMemoryReads).
  */
+import { motionEnabled } from "../../../shared/ui/motion";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIcon, InboxIcon, XIcon } from "lucide-react";
 import { useRuntime } from "../../../shared/app/app";
@@ -26,7 +27,7 @@ const TAB_LABEL: Record<ActivityTab, string> = { all: "All", kb: "KB", memory: "
 const VISIBLE = 8;
 const TOUCH_CLEAR_MS = 3000;
 
-const reducedMotion = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reducedMotion = () => !motionEnabled();
 const phoneNow = () => typeof window !== "undefined" && ((typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) || window.innerWidth < 700);
 
 /** True on a phone (coarse pointer or a narrow screen); follows the screen. */

@@ -4,6 +4,9 @@
 import type { ReactNode } from "react";
 import { ListRow, Page, PageBody, Section, TreeRow } from "../ui/layout";
 import { Plus } from "lucide-react";
+import { PageLoader } from "../ui/page-loader";
+import { ProgressRing } from "../ui/progress-ring";
+import { WorkingShimmer } from "../ui/working-shimmer";
 import { BusyButton } from "../ui/busy-button";
 import { Button, IconButton } from "../ui/button";
 import { ButtonGroup } from "../ui/button-group";
@@ -130,6 +133,22 @@ export function DesignCatalogue(): ReactNode {
 				<Variant label="neutral mono"><Badge mono>stage</Badge></Variant>
 			</Spec>
 			<Spec name="EmptyPage" note="The whole-page empty state; the same file as the blocks above."><EmptyPage title="Nothing here" note="Add the first item." /></Spec>
+			<Spec name="WorkingShimmer" note="A light band over the wolf mark (and the working text) while the wolf works; idle is a dim solid mark.">
+				<Variant label="working, avatar"><WorkingShimmer color="#60a5fa" label="working…" /></Variant>
+				<Variant label="idle, avatar"><WorkingShimmer color="#60a5fa" working={false} label="idle" /></Variant>
+				<Variant label="inline 13px"><WorkingShimmer color="#86efac" size="inline" label="working…" /></Variant>
+				<Variant label="large"><WorkingShimmer color="#86efac" size="large" /></Variant>
+			</Spec>
+			<Spec name="ProgressRing" note="Static green ring around an avatar; nothing at 0 total. Pair with WorkingShimmer inside.">
+				<Variant label="0 of 9"><ProgressRing done={0} total={9}><WorkingShimmer color="#60a5fa" working={false} /></ProgressRing></Variant>
+				<Variant label="3 of 9"><ProgressRing done={3} total={9}><WorkingShimmer color="#60a5fa" working={false} /></ProgressRing></Variant>
+				<Variant label="9 of 9"><ProgressRing done={9} total={9}><WorkingShimmer color="#60a5fa" working={false} /></ProgressRing></Variant>
+				<Variant label="3 of 9 + shimmer"><ProgressRing done={3} total={9}><WorkingShimmer color="#60a5fa" /></ProgressRing></Variant>
+			</Spec>
+			<Spec name="PageLoader" note="The logo traces itself, then fills. Page or panel with a caption; 24px inline.">
+				<Variant label="page"><PageLoader label="Loading threads" caption="Loading threads…" /></Variant>
+				<Variant label="inline"><PageLoader inline label="Loading task" caption="Loading task…" /></Variant>
+			</Spec>
 			<Spec name="Motion setting" note="Settings > Appearance > Motion, default on; overrides the OS reduced-motion flag."><MotionDemo /></Spec>
 		</div>
 	);

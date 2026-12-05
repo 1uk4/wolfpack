@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { cn } from "./cn";
+import { motionEnabled } from "./motion";
 
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const FRAME_MS = 80;
 
 function prefersReducedMotion(): boolean {
-	return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	return !motionEnabled();
 }
 
 /** Ten braille frames at about 80 ms; one still frame under reduced motion. */

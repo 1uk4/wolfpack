@@ -14,6 +14,7 @@
  * visualization mode (the bar's half is here; the page that publishes setVizActive waits for the frame pane), the frame pane (frame chips show, but opening
  * one has no pane yet), the needs-you / approvals badge (its extra is off).
  */
+import { motionEnabled } from "../ui/motion";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { ArrowLeftRightIcon, ChevronDownIcon, ChevronUpIcon, EyeIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
@@ -222,7 +223,7 @@ export function ChatBar() {
 		const from = placed.current && el ? el.getBoundingClientRect() : null;
 		placed.current = true;
 		to.appendChild(host);
-		if (!el || !from || typeof el.animate !== "function" || (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+		if (!el || !from || typeof el.animate !== "function" || !motionEnabled()) return;
 		const now = el.getBoundingClientRect();
 		const dx = from.left - now.left;
 		const dy = from.top - now.top;

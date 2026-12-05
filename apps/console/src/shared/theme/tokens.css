@@ -68,6 +68,12 @@
 	--motion-base: 180ms;
 	--motion-slow: 220ms;
 	--motion-shimmer: 2s;
+	--motion-sweep: 1.8s;
+	--motion-loader: 3.2s;
+	--motion-spring: 200ms;
+	--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+	--progress: #4ade80;
+	--progress-track: rgba(74, 222, 128, 0.35);
 	--ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 	--ease-settle: cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -169,4 +175,21 @@ html[data-theme="dark"] {
 html body {
 	background: var(--wp-canvas-bg, var(--background));
 	color: var(--foreground);
+}
+
+/* Motion off (the Settings > Appearance switch sets html[data-motion=off]) or the OS asks for less and the owner has not chosen on:
+   every token-driven transition and slide collapses to no duration. */
+html[data-motion="off"] {
+	--motion-fast: 0ms;
+	--motion-base: 0ms;
+	--motion-slow: 0ms;
+	--motion-spring: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+	html:not([data-motion="on"]) {
+		--motion-fast: 0ms;
+		--motion-base: 0ms;
+		--motion-slow: 0ms;
+		--motion-spring: 0ms;
+	}
 }

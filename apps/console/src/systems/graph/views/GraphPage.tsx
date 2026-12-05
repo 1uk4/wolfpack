@@ -1,4 +1,5 @@
 "use client";
+import { motionEnabled } from "../../../shared/ui/motion";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { GraphSlotHost } from "../../../shared/manifest";
 import { useSlotViews } from "../../../shared/slots";
@@ -106,7 +107,7 @@ export function GraphPage() {
 		// A beat for the first layout pass, so the node has a place to fly to.
 		let ring: ReturnType<typeof setTimeout> | undefined;
 		const t = setTimeout(() => {
-			const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+			const reduced = !motionEnabled();
 			if (!focusNode(renderer, focus, !reduced)) return;
 			focused.current = focus;
 			ring = setTimeout(() => renderer.setOverlayHighlight(null), FOCUS_RING_MS);
@@ -145,7 +146,7 @@ export function GraphPage() {
 		if (!threadRef || !renderer) return;
 		let tries = 0;
 		let t: ReturnType<typeof setTimeout> | undefined;
-		const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const reduced = !motionEnabled();
 		const attempt = () => {
 			const id = attachment.current?.threadNode(threadRef, (n) => renderer.nodesOnMap([n]).has(n)) ?? null;
 			if (id && renderer.focusOn([id], 3, !reduced)) {

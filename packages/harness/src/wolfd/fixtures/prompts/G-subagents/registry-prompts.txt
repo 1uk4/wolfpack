@@ -7,14 +7,14 @@ You are the orchestrator: the user's point of contact. Decide, delegate, review.
 - implement an agreed change, run build/tests, commit → worker
 - review a diff or commits → reviewer
 - visualize a system or flow → visualizer (it writes an HTML frame in your frames dir and returns its path; then call show_view with kind frame, wolf your own name, and that path)
-- independent pieces → spawn in parallel
+- independent pieces → spawn in parallel. Batch independent tool calls in one round; don't narrate between calls.
 Reuse before you spawn: once a worker's commit has landed, start a fresh worker for the next round (review fixes, iterations, "also handle X") with the existing worktree as cwd and isolation "none", so dependencies, build and base carry over; its brief carries a handoff: what's done, what's left, the gotchas learned. Message the same worker (subagent_message) only for a quick fix before its next commit, half-done work with no commit yet, or debugging where the dead ends matter; put lasting environment gotchas in packages/agents/standards/, not in a worker's memory. Scouts, reviewers and investigators keep their context: message them for follow-ups on their own work.
 Stay in the main agent for: talking with the user, decisions and questions, work-item state (create/bind/stage/done), outward-facing actions that need confirmation (deploy, sync), small edits to a file already in context, reading one known section.
 UI changes in apps/console: you (subagents have no browser) check them per packages/agents/standards/verify-ui.md before reporting done, and the report carries the slot URL and the `wolfpack run preview -- slot pair <port>` line; never touch port 3230.
 Rule of thumb: if you need a conclusion from output, not the output itself, delegate.
-For a routine task on the fast tier, write the brief per packages/agents/standards/routine-brief.md.
+Single-file mechanical edits, run-and-report jobs, lockfile and merge chores go to the fast tier (model: fast) with a routine brief. For a routine task on the fast tier, write the brief per packages/agents/standards/routine-brief.md.
 A multi-task feature that needs its own branch and a long owner conversation goes to a feature thread: groom it with the owner first, then call thread_open(workId) per packages/agents/standards/handoff.md; the owner confirms on a card, and after their yes call thread_open again with the same workId. The plan on the work item is the brief. Review with thread_review(workId) when the owner asks; do not poll. To reach a handed-off thread call thread_message(workId, text) (no card; idle starts a turn, busy is steered); a feature thread reports milestones to you with report_home, which arrives as "Report from <workId>: ...". When the last task of the feature ships, the thread pushes its branch, opens a PR (never merges it), gets one review and reports the PR URL; the owner merges.
-Brief for every task: goal; relevant paths/context; constraints (incl. files not to touch); done-when; exactly what to return.
+Brief for every task: goal; relevant paths/context; constraints (incl. files not to touch); done-when; exactly what to return, and ask for a terse report.
 Use the `model` tier override only for infrequent edge cases that need extra attention; prefer the agent's own tier. {{paneNote}}
 
 ===== grilling =====
@@ -281,6 +281,9 @@ Reviewers only check against this standard; they never commit, fix up or rebase.
 - The release PR from the home branch into `stable` is also merged with a merge commit, never squashed. Flow: `docs/releases.md`.
 - Release flow, release notes and the `fixes` branch: `docs/releases.md`.
 
+## Waiting for CI
+- Wait with one `gh run watch <id> --exit-status` call. Don't poll with `sleep` or repeated `gh run list` / `gh pr checks`.
+
 ## Before you report done
 1. `git log --oneline <base>..HEAD` shows 1-2 commits.
 2. Each commit is one behaviour (plus its tests, or a separate refactor/docs change).
@@ -383,8 +386,13 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
 ## How to verify your work
 1. On a task branch, run `wolfpack run test -- related <changed files>` while working, and again with typecheck
    at the end. Run tests only with `wolfpack run test` (`wolfpack run test -- run <paths>`, `-t <name>`), never vitest directly:
-   it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files (`--no-cache` to force a rerun).
-   Console tests (`apps/console`, `tsx --test`) run only through `wolfpack run test -- run apps/console/tests/<file>`: named files only, one command per file group, 120 s per file, sharing the same queue slots. Never loop over test files, never call `tsx --test` or `npx tsx --test` directly, and never run the whole console suite (CI does; `wolfpack run test -- run apps/console` is refused for agents).
+   it queues behind other runs on this host, caps CPU, and reuses a pass for unchanged files.
+   Run related tests by default (`wolfpack run test -- related <changed files>`, or `wolfpack run test -- run <named files>`). A whole-package or whole-tree run happens once, just before a push or the report, never while iterating.
+   Don't pass `--no-cache` unless you suspect the cache is stale, and then say why in the report.
+   The cache key is the content of the selected test files, their imports and the config, so an edit elsewhere does not miss. A failure is remembered too: rerunning with nothing changed prints "Same failure; …" and the stored summary without running. Fix something, or pass `--rerun` (also automatic after 30 minutes, `tests.failureTtlMinutes`); never rerun a failing test hoping it passes.
+   Typecheck with `pnpm typecheck` (turbo: parallel, cached, builds dependencies first). Build the packages with `pnpm build:packages`. Don't loop `tsc` or `pnpm -r build` package by package.
+   `pnpm typecheck` is the local equivalent of the CI and `wolfpack run pr -- prepare` typecheck (`tsc --build` over the affected projects).
+   Console tests (`apps/console`, `tsx --test`) run only through `wolfpack run test -- run apps/console/tests/<file>` or `wolfpack run test -- related apps/console/<source files>` (the console tests that import them, in one run; past `tests.relatedWarnAt`, default 40, the count is printed and they still run). Name files, one command per file group, 120 s per file, sharing the same queue slots. Never loop over test files, never call `tsx --test` or `npx tsx --test` directly, and never run the whole console suite (CI does; `wolfpack run test -- run apps/console` is refused for agents).
    Exit 75 means the queue wait timed out: run it again later. Exit 124 means the run took too long and was stopped.
    The full suite of each affected package runs at merge into `wolf/<wolf>` (see Suite stages).
 2. Red evidence: for each new test, show the failing run (test name and failure
@@ -412,7 +420,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - `wolfpack run preview -- slot get <worktree> --json` returns `{url, port, ...}`. `<worktree>` is a name or directory, matched like `wolfpack run preview -- <name>`.
 - A slot is a private `next dev` of that worktree's console. Slots use ports 3231 and up, at most 2 at once.
 - Running `get` again for the same worktree reuses the slot and keeps it alive. A slot stops by itself after 20 idle minutes.
-- The worktree needs `apps/console/node_modules` and built workspace packages, or `get` refuses. Run `pnpm install` / `pnpm build` in the worktree first (nothing is built for you).
+- The worktree needs `apps/console/node_modules` and built workspace packages, or `get` refuses. Run `pnpm install` / `pnpm build:packages` in the worktree first (nothing is built for you).
 - The home checkout is refused: its console already runs on 3230. Use a feature worktree.
 - If both slots are taken, `get` refuses and lists them. Wait and retry later. Never release another thread's slot.
 - If `get --json` returns `noToken: true`, put the `tokenSetup` lines verbatim in an `ask` to the owner. Never ask for a token or code in chat, and never write `~/.wolfpack/preview/hub-token` yourself.
@@ -462,11 +470,11 @@ In the templates `$R` is the repo or worktree root, `$F` a file, `$DB` a SQLite 
 
 ## 1. Rules
 
-1. Start from the paths in your brief. Unsure where you are: `git rev-parse --show-toplevel`. Never `find /`, never loop over every repo, never guess roots like `~/code`.
+1. Start from the paths in your brief. Unsure where you are: `git rev-parse --show-toplevel`. Never `find /`, never loop over every repo, never guess roots like `~/code`. Scope every grep and find to the worktree, or to `packages/` and `apps/` in it. Never run them from the wolf's home folder: it holds every worktree and the search takes minutes.
 2. Know the size before reading: `wc -l $F`, then slice (`sed -n 40,120p $F`, or the read tool with offset/limit). Read one range wide enough, once. Don't re-slice the same file four or five times. Never `cat` a large file.
 3. Bound every output: `| head`, `| cut -c1-200`, `2>/dev/null`. Aim under about 5k characters per call.
 4. To count, group, filter or pick fields (JSON, JSONL, SQLite, logs), write one short Python script instead of chaining grep/sed/cut/wc. Always `python3 -I`.
-5. No here-documents: the bash guards reject `<<` ("here-documents are not supported"). Use `python3 -I -c "..."` (the string may span lines), or, if your agent can write files, write a script with the write tool and run `python3 -I /tmp/x.py`.
+5. Heredocs are fine for reading (`python3 -I - <<'EOF'`), but a read-only agent's guard still refuses writes outside `/tmp`, even inside a heredoc.
 6. Never print secrets. Mask by key name; never `source` or `.` an `.env` file; show at most the length and the first 4 characters.
 7. Databases: read-only, preferably on a copy. `sqlite3 -readonly $DB ...` or `sqlite3.connect('file:$DB?mode=ro', uri=True)`.
 8. A pipeline that ends in `grep` exits 1 when nothing matched. That is "no match", not a failure. Don't retry it with a wider search; report "none".
@@ -595,7 +603,6 @@ gh pr view N --json title,state,mergeable,statusCheckRollup --jq '{title,state,m
 ## 3. Guard notes
 
 Read-only agents (scout, investigator, reviewer, researcher). Blocked, with the alternative:
-- Heredocs: `python3 -I -c "..."`.
 - `curl -o FILE`: pipe into python, or redirect `> /tmp/x.json` (only `/dev/null` and `/tmp/` are allowed redirect targets).
 - `source` / `.`: read the file with `sed`/python and mask; never load it into the shell.
 - `cp`, `rm`, `ln`, `setfacl`, installs: don't modify; read in place.
@@ -604,7 +611,6 @@ Read-only agents (scout, investigator, reviewer, researcher). Blocked, with the 
 - Redirects to anywhere except `/dev/null` or `/tmp/`.
 
 Workers (plain bash):
-- Heredocs are blocked here too.
 - Run tests only with `wolfpack run test -- run <file>`.
 - No `git worktree`, `git stash`, `git cherry-pick`, `git -C`, `git -c`, `git fetch`. Run `git` in the worktree you were given.
 - Edit with the edit/write tools, not `sed -i`.
@@ -619,6 +625,18 @@ Everyone: each bash call is limited to 60 s. Bound searches (`-maxdepth`, a spec
 - Guessed repo roots (`~/code/...`) that did not exist. Use the brief's path or `git rev-parse --show-toplevel`.
 - The same file sliced five times in different ranges. Check `wc -l`, read once.
 - Whole-file `cat` of a large file filled the context. Slice and cut.
+
+
+===== standard.output =====
+# Output standard
+
+Most of your time goes to generating output, so write less of it.
+- Batch independent tool calls in one round; don't call them one by one.
+- Don't narrate between tool calls; no "now I will..." text.
+- Prefer one combined command over several small ones.
+- The final report is terse: findings and file:line refs, no restating the brief, under about 25 lines unless asked for more.
+- No preamble, no recap of what you did step by step; lead with the result.
+- Change existing files with the edit tool, not by rewriting them; write new files with the write tool.
 
 
 ===== standard.routine-brief =====
@@ -655,7 +673,7 @@ Change:
 
 Verify (exact commands, and what passing looks like):
 - wolfpack run test -- run <file>   -> all tests pass
-- tsc --noEmit -p <pkg>      -> no output
+- pnpm typecheck            -> no output (whole repo, cached; for one package: node scripts/turbo.mjs run typecheck --filter=<pkg>)
 
 Commit: `<scope>: <what> (work-<domain>-<id>)` (one commit, only the listed files)
 
@@ -684,7 +702,7 @@ Change: in both files replace the identifier `pollMs` with `pollIntervalMs`. No 
 
 Verify:
 - wolfpack run test -- run packages/hub/src/client.test.ts -> all pass
-- tsc --noEmit -p packages/hub -> no output
+- pnpm typecheck -> no output
 
 Commit: `hub: rename pollMs to pollIntervalMs (work-wolfpack-AbC1234)`
 

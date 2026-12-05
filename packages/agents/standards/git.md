@@ -36,6 +36,9 @@ Reviewers only check against this standard; they never commit, fix up or rebase.
 - The release PR from the home branch into `stable` is also merged with a merge commit, never squashed. Flow: `docs/releases.md`.
 - Release flow, release notes and the `fixes` branch: `docs/releases.md`.
 
+## Waiting for CI
+- Wait with one `gh run watch <id> --exit-status` call. Don't poll with `sleep` or repeated `gh run list` / `gh pr checks`.
+
 ## Before you report done
 1. `git log --oneline <base>..HEAD` shows 1-2 commits.
 2. Each commit is one behaviour (plus its tests, or a separate refactor/docs change).

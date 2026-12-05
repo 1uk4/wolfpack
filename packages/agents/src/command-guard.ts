@@ -231,7 +231,6 @@ const ALWAYS_BLOCKED: Record<string, string> = {
 	adduser: "changes users", deluser: "changes users", chpasswd: "changes passwords",
 	umount: "unmounts filesystems", swapon: "changes swap", swapoff: "changes swap",
 	fdisk: "edits partitions", parted: "edits partitions", mkswap: "formats swap",
-	source: "runs a file that cannot be checked", ".": "runs a file that cannot be checked",
 	vi: "edits files", vim: "edits files", nano: "edits files", ed: "edits files", emacs: "edits files",
 };
 
@@ -277,8 +276,8 @@ function shown(words: Word[]): string {
 function block(what: string, words: Word[], ctx: Ctx): never {
 	throw new GuardBlock(
 		`Blocked by guarded_bash: ${what}${ctx.remote ? " (in a remote/ssh command)" : ""}. ` +
-			`Command: ${shown(words)}. This agent is read-only: do not retry a variant of this command; ` +
-			`report what you need to the orchestrator instead.`,
+			`Command: ${shown(words)}. This agent is read-only: write scratch files under /tmp, or report what you need to the orchestrator; ` +
+			`do not retry a variant of this command.`,
 	);
 }
 
@@ -297,7 +296,7 @@ function checkWords(all: Word[], ctx: Ctx): void {
 	while (words.length && ASSIGNMENT.test(words[0].text)) words = words.slice(1);
 	if (!words.length) return;
 	const head = words[0];
-	if (head.dyn) block("command name is built from an expansion and cannot be checked", words, ctx);
+	if (head.dyn) block("a command whose name is built by expansion cannot be checked", words, ctx);
 	const name = head.text.split("/").pop() ?? head.text;
 	const args = words.slice(1);
 	const argText = args.map((a) => a.text);
@@ -410,8 +409,8 @@ function checkWords(all: Word[], ctx: Ctx): void {
 					break;
 				} else if (!t.startsWith("-")) break;
 			}
-			if (cmd === undefined) return deny("without -c would run a script or stdin that cannot be checked; pass the command inline with -c");
-			checkString(cmd, deeper);
+			if (cmd === undefined) deny("without -c reads commands from stdin or a file");
+			else checkString(cmd, deeper);
 			return;
 		}
 		case "systemctl":
@@ -558,210 +557,182 @@ function checkWords(all: Word[], ctx: Ctx): void {
  * Returns a human-readable block reason for a read-only agent, or null if the
  * command may run.
  */
-export function checkReadOnlyCommand(command: string): string | null {
+export function checkReadOnlyCommand(command: string, cwd: string = process.cwd()): string | null {
+	const hard = hardBlock(command, "guarded_bash", cwd);
+	if (hard) return hard;
+	const { stripped, bodies } = splitHeredocs(command);
+	if (/\b(?:bash|sh|zsh|dash|ksh|ash)\b[^;&|\n]*<</.test(command) || /\|[ \t]*(?:\S*\/)?(?:bash|sh|zsh|dash|ksh|ash)(?=[\s;&|)]|$)/.test(command))
+		return "Blocked by guarded_bash: feeding a script to a shell through a heredoc, here-string or pipe is not allowed for a read-only agent. Write scratch files under /tmp only, or report what you need to the orchestrator; do not retry a variant of this command.";
+	for (const b of bodies) {
+		const cmd = heredocCommand(b.header);
+		const interp = /^(?:python[\d.]*|node|perl|ruby)$/.test(cmd);
+		if (!interp && cmd !== "cat" && !(cmd === "sqlite3" && /(?:^|\s)-readonly\b/.test(b.header)))
+			return "Blocked by guarded_bash: a heredoc may only feed cat (to /tmp or stdout), python, node, perl or ruby (scripts that do not write outside /tmp), or sqlite3 -readonly. Write scratch files under /tmp only, or report what you need to the orchestrator; do not retry a variant of this command.";
+		if (interp && INTERPRETER_WRITE.test(b.body))
+			return "Blocked by guarded_bash: this script writes or deletes files. A read-only agent writes under /tmp only (use open('/tmp/...')); report anything else to the orchestrator. Do not retry a variant of this command.";
+	}
 	try {
-		checkString(command, { remote: false, depth: 0 });
+		checkString(stripped, { remote: false, depth: 0 });
 		return null;
 	} catch (e) {
 		if (e instanceof GuardBlock) return e.message;
-		if (e instanceof ParseError) return `Blocked by guarded_bash: couldn't parse; simplify the command (${e.message}).`;
+		if (e instanceof ParseError) return null; // unparseable: only the hard blocks above apply
 		throw e;
 	}
 }
 
-// ── Worker shells: git and GitHub lockdown ──────────────────────────────────
-
-/** git subcommands a worker may run; everything else (push, merge, reset, checkout, tag, stash, ...) is refused. */
-const WORKER_GIT_ALLOWED = new Set([
-	"add", "commit", "status", "diff", "log", "show", "rev-parse", "merge-base", "ls-files", "blame", "grep",
-	"rebase", // only its own branch onto one ref, the fixup-squash forms, --continue/--abort/--skip; see workerGit
-	"rev-list", "cat-file", "ls-tree", "describe", "diff-tree", "shortlog", "for-each-ref", "name-rev", "show-ref", "branch",
-	"restore", "rm", "mv", "checkout", "config", "remote", // restricted forms, see workerGit
-]);
-/** Global git flags without a value. Anything that takes one (-C, --git-dir, --work-tree, --namespace, -c) is refused: a worker stays in its own worktree. */
-const WORKER_GIT_GLOBAL_FLAG = new Set(["--version", "--no-pager", "-p", "-P", "--paginate", "--no-replace-objects", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks"]);
-/** Environment variables that make git run a program or load config of the caller's choosing. */
-const WORKER_GIT_ENV = /^(GIT_(CONFIG\w*|EXEC_PATH|SSH\w*|ASKPASS|EDITOR|SEQUENCE_EDITOR|PAGER|EXTERNAL_DIFF|PROXY_COMMAND|TERMINAL_PROMPT|DIR|WORK_TREE)|SSH_ASKPASS|GH_\w+|GITHUB_\w+)=(.*)$/s;
-
-function workerBlock(what: string, words: Word[]): never {
-	throw new GuardBlock(
-		`Blocked by bash: ${what}. Command: ${shown(words)}. Workers may only run add, commit (not --amend), status, diff, log, show, rev-parse, merge-base, ` +
-			`ls-files, blame, grep and the fixup rebase (rebase -i --autosquash <base>); push, merge, reset, checkout and gh belong to the orchestrator. ` +
-			`Do not retry a variant; report what you need.`,
-		);
-}
-
-function workerGit(words: Word[], args: Word[]): void {
-	const t = args.map((a) => a.text);
-	let k = 0;
-	for (; k < t.length; k++) {
-		const a = t[k];
-		if (WORKER_GIT_GLOBAL_FLAG.has(a)) continue;
-		else if (a.startsWith("-")) workerBlock(`git option \`${a}\` is not allowed (no -C, --git-dir, --work-tree or -c: stay in your worktree)`, words);
-		else break;
-	}
-	const sub = t[k];
-	if (args[k]?.dyn) workerBlock("git subcommand is built from an expansion and cannot be checked", words);
-	if (sub === undefined) return;
-	if (!WORKER_GIT_ALLOWED.has(sub)) workerBlock(`\`git ${sub}\` is not allowed`, words);
-	const rest = t.slice(k + 1);
-	if (sub === "commit" && rest.some((a) => (a === "--amend") || (/^--am/.test(a) && "--amend".startsWith(a)))) workerBlock("git commit --amend is not allowed (use --fixup)", words);
-	if (sub === "grep" && rest.some((a) => /^-[A-Za-z0-9]*O/.test(a) || a.startsWith("--open-files-in-pager"))) workerBlock("git grep -O runs a program", words);
-	if (["log", "diff", "show"].includes(sub) && rest.some((a) => /^--ou/.test(a) && "--output".startsWith(a.split("=")[0]!))) workerBlock("--output writes a file", words);
-	if (sub === "checkout" && !(rest[0] === "--" && rest.length > 1)) workerBlock("git checkout is only allowed as `checkout -- <paths>`", words);
-	if (sub === "restore" && rest.some((a) => a === "-s" || a.startsWith("--source"))) workerBlock("git restore --source is not allowed", words);
-	if (sub === "config" && !(rest.length === 2 && rest[0] === "--get")) workerBlock("git config may only read: `config --get <key>`", words);
-	if (sub === "remote" && !(rest.length === 0 || (rest.length === 1 && (rest[0] === "-v" || rest[0] === "--verbose")))) workerBlock("git remote may only list: `remote -v`", words);
-	if (sub === "branch") {
-		const listing = rest.some((a) => /^(--list|-l|--contains|--no-contains|--merged|--no-merged|--show-current)$/.test(a));
-		if (rest.some((a) => /^(-[dDmMcCfut]|--delete|--move|--copy|--force|--set-upstream|--unset-upstream|--edit-description|--track|--no-track)/.test(a)) || (!listing && rest.some((a) => !a.startsWith("-"))))
-			workerBlock("git branch may only list branches", words);
-	}
-	if (sub === "rebase") {
-		if (rest.length === 1 && ["--abort", "--continue", "--skip"].includes(rest[0]!)) return;
-		const flags = rest.filter((a) => a.startsWith("-"));
-		const pos = rest.filter((a) => !a.startsWith("-"));
-		const plain = flags.length === 0 && pos.length === 1; // (a worker rebases its own branch onto one ref: the conflict-resolve brief)
-		if (!plain && (!flags.includes("--autosquash") || !flags.every((a) => a === "-i" || a === "--interactive" || a === "--autosquash") || pos.length > 1))
-			workerBlock("git rebase is only allowed as `rebase <ref>`, `rebase -i --autosquash <base>`, `rebase --autosquash`, `--abort`, `--continue` or `--skip`", words);
-	}
-}
-
-function workerWords(all: Word[], depth: number): void {
-	if (depth > MAX_DEPTH) throw new ParseError("nesting too deep");
-	let words = all;
-	while (words.length && ASSIGNMENT.test(words[0].text)) {
-		const m = WORKER_GIT_ENV.exec(words[0].text);
-		if (m && !(/^GIT_(SEQUENCE_)?EDITOR$/.test(m[1] ?? "") && [":", "true", ""].includes(m[3] ?? "x"))) workerBlock(`setting ${words[0].text.split("=")[0]} is not allowed`, words);
-		words = words.slice(1);
-	}
-	if (!words.length) return;
-	const head = words[0];
-	if (head.dyn) workerBlock("command name is built from an expansion and cannot be checked", words);
-	const name = head.text.split("/").pop() ?? head.text;
-	const args = words.slice(1);
-	const t = args.map((a) => a.text);
-	if (name === "gh") workerBlock("`gh` is not available to workers", words);
-	if (t.includes("--test") && (name === "tsx" || (t.includes("tsx") && /^(npx|pnpm|npm)$/.test(name)))) consoleTestBlock();
-	if (name === "node" && t.includes("--test") && t.some((a) => /(^|=)tsx$/.test(a))) consoleTestBlock();
-	if (name === "test.sh" && /(^|\/)scripts\/test\.sh$|^\.\/test\.sh$/.test(head.text)) consoleTestBlock();
-	if (name === "git") return workerGit(words, args);
-	if (HARMLESS_WRAPPERS.has(name)) {
-		let rest: Word[];
-		if (name === "env") {
-			for (let k = 0; k < t.length && t[k]!.startsWith("-"); k++) {
-				if (/^-[A-Za-z]*S|^--split-string/.test(t[k]!)) workerBlock("env -S builds a command from a string and cannot be checked", words);
-				if (t[k] === "-u" || t[k] === "-C") k++;
-			}
-			rest = skipOptions(args, ["-u", "-C"]);
-		}
-		else if (name === "nice" || name === "ionice") rest = skipOptions(args, ["-n", "-c", "-p"]);
-		else if (name === "timeout") rest = skipOptions(args, ["-s", "-k", "--signal", "--kill-after"]).slice(1);
-		else if (name === "stdbuf" || name === "command") rest = skipOptions(args);
-		else rest = args;
-		return workerWords(rest, depth + 1);
-	}
-	switch (name) {
-		case "export": case "declare": case "typeset": case "local": case "readonly":
-			return workerWords(args.filter((a) => ASSIGNMENT.test(a.text)), depth + 1);
-		case "eval":
-			return workerString(t.join(" "), depth + 1);
-		case "sudo": case "doas":
-			return workerWords(skipOptions(args, ["-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D", "-R", "-T"]), depth + 1);
-		case "su": {
-			const idx = t.findIndex((a) => a === "-c" || a === "--command" || a.startsWith("--command="));
-			if (idx >= 0) workerString(t[idx]!.startsWith("--command=") ? t[idx]!.slice(10) : (t[idx + 1] ?? ""), depth + 1);
-			return;
-		}
-		case "source": case ".":
-			return workerBlock("`source` runs a file that cannot be checked", words);
-		case "npx": case "pnpx": case "bunx":
-			return workerWords(skipOptions(args), depth + 1);
-		case "pnpm": case "npm": case "yarn": case "bun": {
-			const at = t.findIndex((a) => a === "exec" || a === "dlx");
-			if (at >= 0) workerWords(skipOptions(args.slice(at + 1)), depth + 1);
-			return;
-		}
-		case "bash": case "sh": case "zsh": case "dash": case "ksh": case "ash": {
-			// Reading the program from stdin (a pipe, <<<, a here-doc, <file) or from a file that is not a plain repo-relative path
-			// (process substitution, absolute, .., an expansion) cannot be checked: refused. `sh scripts/x.sh` stays allowed so repo scripts run;
-			// what a script itself does is a known gap, like python3 -c.
-			for (let k = 0; k < args.length; k++) {
-				const a = t[k]!;
-				if (a === "-o" || a === "+o" || a === "-O" || a === "+O") k++;
-				else if (/^-[A-Za-z]*c[A-Za-z]*$/.test(a)) return workerString(t.slice(k + 1).find((x) => !x.startsWith("-")) ?? "", depth + 1);
-				else if (!a.startsWith("-")) {
-					if (/(^|\/)scripts\/test\.sh$/.test(a)) consoleTestBlock();
-					if (args[k]!.dyn || a.startsWith("/") || a.startsWith("<") || a.startsWith("~") || a.split("/").includes("..")) workerBlock("a shell script given by an absolute, parent-relative or computed path cannot be checked", words);
-					return;
-				}
-			}
-			return workerBlock("a shell reading its program from stdin cannot be checked (use `sh -c '…'` or a repo script)", words);
-		}
-		case "ssh": {
-			let k = 0;
-			while (k < args.length) {
-				const a = t[k]!;
-				if (a === "--") { k++; break; }
-				if (!a.startsWith("-") || a === "-") break;
-				k++;
-				for (let c = 1; c < a.length; c++) if ("bcDEeFIiJLlmOopQRSWw".includes(a[c]!)) { if (c === a.length - 1) k++; break; }
-			}
-			const rest = args.slice(k + 1);
-			if (rest.length) workerString(rest.map((w) => w.text).join(" "), depth + 1);
-			return;
-		}
-		case "xargs": {
-			const rest = skipOptions(args, ["-I", "-n", "-P", "-d", "-L", "-s", "-E", "-a", "-l"]);
-			if (rest.length) workerWords(rest, depth + 1);
-			return;
-		}
-		case "find":
-			for (let k = 0; k < args.length; k++) {
-				if (/^-(exec|execdir|ok|okdir)$/.test(t[k]!)) {
-					let e = k + 1;
-					while (e < args.length && t[e] !== ";" && t[e] !== "+") e++;
-					workerWords(args.slice(k + 1, e), depth + 1);
-					k = e;
-				}
-			}
-			return;
-	}
-}
-
-// The guard is a nudge for a cooperative worker, not a sandbox: an interpreter or a script can still start tsx.
-const CONSOLE_TEST_MSG =
-	"Blocked by bash: run named files through `wolfpack run test -- run` (the shared test queue; console files: `wolfpack run test -- run apps/console/tests/<file>`). " +
-	"Never call `tsx --test` or scripts/test.sh directly and never loop over test files; CI runs the whole suite.";
-
-function consoleTestBlock(): never {
-	throw new GuardBlock(CONSOLE_TEST_MSG);
-}
-
-function workerString(src: string, depth: number): void {
-	if (depth > MAX_DEPTH) throw new ParseError("nesting too deep");
-	const { segments, subs } = parse(src);
-	// a shell loop over test files (`for f in tests/*.test.ts; do …`): for/while/until as the first word of a segment, test files mentioned
-	if (/\.test\./.test(src) && segments.some((s) => /^(for|while|until)$/.test(s.words[0]?.text ?? ""))) consoleTestBlock();
-	for (const s of subs) workerString(s, depth + 1);
-	for (const seg of segments) workerWords(seg.words, depth);
+const HEREDOC_SKIP = /^(?:[A-Za-z_]\w*=.*|do|then|else|if|while|until|!|\{|time|env|exec|command|nohup)$/;
+/** The command a heredoc feeds: the first real word of the last simple command before `<<`. */
+function heredocCommand(header: string): string {
+	const before = header.slice(0, header.indexOf("<<"));
+	const last = before.split(/[;&|]/).pop() ?? "";
+	const word = last.trim().split(/\s+/).find((w) => w && !HEREDOC_SKIP.test(w)) ?? "";
+	return word.split("/").pop() ?? word;
 }
 
 /**
- * The git and GitHub lockdown for a worker or other writing subagent's `bash`: a block reason, or null. Unlike
- * checkReadOnlyCommand it leaves everything but git and gh alone. This steers a cooperative worker; it is NOT a hard barrier:
- * an interpreter (`python3 -c`, `node -e`, a script the worker wrote) can still run git. The environment hardening in
- * the harness (no GitHub tokens, no ssh agent, a failing GIT_SSH_COMMAND) is the second layer, not a guarantee.
+ * Write or delete calls in an interpreter script. A heuristic, not a barrier: `open('/tmp/...', 'w')` is exempt (scratch
+ * space); everything else that writes, deletes, runs a process or creates a directory is refused for a read-only agent.
  */
-export function checkWorkerCommand(command: string): string | null {
-	try {
-		workerString(command, 0);
-		return null;
-	} catch (e) {
-		if (e instanceof GuardBlock) return e.message;
-		if (e instanceof ParseError) return `Blocked by bash: couldn't parse; simplify the command (${e.message}).`;
-		throw e;
+const INTERPRETER_WRITE = /open\((?!\s*['"]\/tmp\/)[^)]*,\s*(?:mode\s*=\s*)?['"][rbt]*[wax+][rwxabt+]*['"]|write_text|write_bytes|os\.remove|os\.unlink|shutil\.|unlinkSync|writeFileSync|rmSync|appendFileSync|os\.(?:system|popen|rename|replace|mkdir|makedirs|rmdir)|subprocess|rmtree|child_process|writeFile\b|mkdirSync|renameSync|createWriteStream/;
+
+/** Drop heredoc bodies (and the `<<WORD` operator) so the rest of the line is still checked; bodies get the hard-block regexes only. */
+function splitHeredocs(src: string): { stripped: string; bodies: Array<{ header: string; body: string }> } {
+	const lines = src.split("\n");
+	const out: string[] = [];
+	const bodies: Array<{ header: string; body: string }> = [];
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i]!;
+		const m = /<<-?\s*(['"]?)([A-Za-z_]\w*)\1/.exec(line);
+		if (!m || /<<</.test(line)) { out.push(line); continue; }
+		const delim = m[2]!;
+		let end = i + 1;
+		while (end < lines.length && lines[end]!.trim() !== delim) end++;
+		if (end >= lines.length) { out.push(line); continue; } // no terminator: keep the lines
+		out.push(line.replace(/<<-?\s*(['"]?)[A-Za-z_]\w*\1/, ""));
+		bodies.push({ header: line, body: lines.slice(i + 1, end).join("\n") });
+		i = end;
 	}
+	return { stripped: out.join("\n"), bodies };
+}
+
+// ── Hard blocks (workers and read-only agents) ──────────────────────────────
+
+/**
+ * Plain word-boundary regexes over the whole command text, heredoc bodies and substitutions included. No shell parsing:
+ * a match anywhere blocks, nothing else is refused. Each entry says what was blocked and what to do instead.
+ */
+/** `git` followed only by global options that are safe to skip, then the subcommand word. */
+const PRE = String.raw`\bgit(?:[ \t]+(?:--(?:git-dir|work-tree|namespace|exec-path|super-prefix|config-env)[ \t]+\S+|--[\w-]+(?:=\S+)?|-[pP]|-C[ \t]+\S+))*[ \t]+`;
+const END = String.raw`(?![-\w])`;
+const SHARED = "branches and tags are shared by every worktree; create a branch with plain `git branch <name>` and leave tags and ref rewrites to the orchestrator";
+const HARD_BLOCKS: Array<{ re: RegExp; what: string; instead: string }> = [
+	{ re: new RegExp(`${PRE}(push|merge|fetch|pull)${END}`), what: "git push, merge, fetch and pull", instead: "pushing and merging are done by the orchestrator; report the branch" },
+	{ re: new RegExp(`${PRE}stash[ \\t]+(drop|clear|pop)${END}`), what: "git stash drop, clear and pop", instead: "refs/stash is shared by every worktree; use `git stash list|show|apply|push`, or commit instead" },
+	{ re: new RegExp(`${PRE}commit\\b[^;&|\\n]*--amend`), what: "git commit --amend", instead: "use `git commit --fixup <sha>` and autosquash" },
+	{ re: new RegExp(`${PRE}remote[ \\t]+(add|remove|rm|rename|set-url|set-head|set-branches|prune|update)${END}`), what: "git remote writes", instead: "remotes are managed by the orchestrator; report what you need" },
+	{ re: new RegExp(`${PRE}worktree[ \\t]+(add|remove|move|prune|lock|unlock|repair)${END}`), what: "git worktree add/remove", instead: "worktrees are created and removed by the orchestrator" },
+	{
+		re: new RegExp(
+			[
+				`${PRE}(update-ref|filter-branch|filter-repo|replace|symbolic-ref|gc|prune)${END}`,
+				`${PRE}reflog[ \\t]+(expire|delete)${END}`,
+				`${PRE}branch\\b[^;&|\\n]*[ \\t](-[A-Za-z]*[dDfmMcCut][A-Za-z]*|--delete|--force|--move|--copy|--set-upstream-to|--edit-description|--track)${END}`,
+				`${PRE}tag\\b[^;&|\\n]*[ \\t](-[A-Za-z]*[dfams][A-Za-z]*|--delete|--force|--annotate|--message|--sign)${END}`,
+				`${PRE}tag[ \\t]+[^-\\s;&|)]`,
+				`${PRE}checkout\\b[^;&|\\n]*[ \\t]-B${END}`,
+				`${PRE}switch\\b[^;&|\\n]*[ \\t](-C|--force-create)${END}`,
+			].join("|"),
+		),
+		what: "git commands that change shared branches, tags or refs",
+		instead: SHARED,
+	},
+	{
+		re: /\bgit\b[^;&|\n]*?[ \t](?:-C|--git-dir|--work-tree)(?:=|[ \t]+)["']?(?:[/~$]|[^\s;&|]*\.\.)/,
+		what: "git -C/--git-dir/--work-tree pointing outside the worktree",
+		instead: "stay in your worktree; a relative `git -C sub/dir` is fine",
+	},
+	{
+		re: /(?<!\w)(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|SSH_COMMAND|CONFIG\w*))=/,
+		what: "setting GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_CONFIG* or GIT_SSH_COMMAND",
+		instead: "run git in your worktree with its normal environment",
+	},
+	{ re: new RegExp(`${PRE}-c(?:[ \\t]|[\\w.-]+=)`), what: "git -c", instead: "configuration is fixed; report what you need to the orchestrator" },
+	{ re: /(?<![\w-])tsx\b[^;&|\n]*--test\b|(?:^|[;&|(\n`]|(?<![\w./-])(?:bash|sh|zsh|source|\.))[ \t]*(?:\S*\/)?scripts\/test\.sh\b/, what: "running the console tests with tsx --test or scripts/test.sh", instead: "use `wolfpack run test -- run apps/console/tests/<file>` (named files only)" },
+	{ re: /(?:^|[\s;&|(`/"'])gh(?=[\s;&|)]|$)/, what: "`gh`", instead: "GitHub (PRs, CI, issues) is handled by the orchestrator; report what you need" },
+	{
+		re: /(?:~|\$HOME|\$\{HOME\}|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/\.wolfpack\b|LaunchAgents|\blaunchctl\b/,
+		what: "~/.wolfpack, ~/Library/LaunchAgents and launchctl",
+		instead: "use `wolfpack run test` and the repo files; report to the orchestrator if you need host state",
+	},
+	{ re: /(?<![\w.-])(ssh|scp|sftp)(?=[\s;&|)]|$)/, what: "ssh, scp and sftp", instead: "remote hosts are reached by the orchestrator; report what you need" },
+	{ re: /(?<![\w-])sudo(?=\s)/, what: "`sudo`", instead: "run without elevated rights or report to the orchestrator" },
+];
+
+/** Killing a process on 3230 or starting a server there (the owner's preview); heredoc bodies are file contents and not checked. */
+const PORT_3230 = /\b(?:kill|pkill|killall|lsof|fuser)\b[^\n]*\b3230\b|\bPORT=3230\b|(?:--port|-p)[= ]3230\b/;
+
+/** Any `git config` that is not a read writes a config file every worktree shares (aliases, core.hooksPath). */
+function gitConfigWrite(src: string): boolean {
+	const re = new RegExp(`${PRE}config\\b([^;&|\\n]*)`, "g");
+	for (let m = re.exec(src); m; m = re.exec(src)) {
+		const t = (m[1] ?? "").trim().split(/\s+/).filter(Boolean);
+		if (t.some((a) => /^(--get|--get-all|--get-regexp|--list|-l|--show-origin)$/.test(a))) continue;
+		if (t.length === 1 && !t[0]!.startsWith("-")) continue;
+		return true;
+	}
+	return false;
+}
+
+/** Only a rebase of the own branch is allowed: `rebase <ref>`, `rebase -i --autosquash <base>`, `--abort`, `--continue`, `--skip`. */
+function gitRebaseBad(src: string): boolean {
+	const re = new RegExp(`${PRE}rebase\\b([^;&|\\n]*)`, "g");
+	for (let m = re.exec(src); m; m = re.exec(src)) {
+		const t = (m[1] ?? "").trim().split(/\s+/).filter(Boolean);
+		if (t.length === 1 && ["--abort", "--continue", "--skip", "--autosquash"].includes(t[0]!)) continue;
+		const flags = t.filter((a) => a.startsWith("-"));
+		const pos = t.filter((a) => !a.startsWith("-"));
+		if (flags.length === 0 && pos.length === 1) continue;
+		if (flags.includes("--autosquash") && flags.every((a) => a === "-i" || a === "--interactive" || a === "--autosquash") && pos.length <= 1) continue;
+		return true;
+	}
+	return false;
+}
+
+/** rm of a path that is not relative-inside-the-worktree, under `cwd`, `$PWD` or /tmp. */
+function rmRecursiveOutside(src: string, cwd: string): boolean {
+	const re = /(?<![\w-])rm\s+([^;&|\n]*)/g;
+	for (let m = re.exec(src); m; m = re.exec(src)) {
+		const t = (m[1] ?? "").split(/\s+/).filter(Boolean);
+		for (const a0 of t.filter((a) => !a.startsWith("-"))) {
+			const a = a0.replace(/^["']|["']$/g, "");
+			if (a.split("/").includes("..")) return true;
+			const tmp = /^(\/private)?\/tmp\//.test(a);
+			const inside = /^\$(\{PWD\}|PWD)\//.test(a) || (cwd.length > 1 && a.startsWith(`${cwd}/`));
+			if (/^[/~$]/.test(a) && !tmp && !inside) return true;
+		}
+	}
+	return false;
+}
+
+function hardBlock(src: string, who: string, cwd: string): string | null {
+	const msg = (what: string, instead: string) => `Blocked by ${who}: ${what} is not allowed here. Instead: ${instead}. Do not retry a variant of this command.`;
+	for (const h of HARD_BLOCKS) if (h.re.test(src)) return msg(h.what, h.instead);
+	if (PORT_3230.test(splitHeredocs(src).stripped)) return msg("killing or binding port 3230 (the owner's preview)", "use `wolfpack preview slot get <worktree>` for your own port");
+	if (gitConfigWrite(src)) return msg("git config writes (aliases and hooks are shared by every worktree)", "only reads are allowed: `git config --get <key>`, `--list`, `--show-origin`, `git config <key>`");
+	if (gitRebaseBad(src)) return msg("this git rebase form", "only `git rebase <ref>`, `git rebase -i --autosquash <base>`, `--abort`, `--continue` and `--skip` are allowed");
+	if (rmRecursiveOutside(src, cwd)) return msg("rm outside the worktree and /tmp", "delete with a relative path inside your worktree, or under /tmp");
+	return null;
+}
+
+/**
+ * The lockdown for a worker's or other writing subagent's `bash`: a block reason, or null. Only the hard-block list
+ * applies (see HARD_BLOCKS); shell syntax (heredocs, loops, substitutions) is never refused. This steers a cooperative
+ * worker; it is NOT a hard barrier: an interpreter can still run git. The harness environment hardening is the second layer.
+ * `cwd` (default: the process's) is where `rm -r <absolute path>` is allowed.
+ */
+export function checkWorkerCommand(command: string, cwd: string = process.cwd()): string | null {
+	return hardBlock(command, "bash", cwd);
 }
 
 // ── Routing test runs through `wolfpack run test` ───────────────────────────────
@@ -935,7 +906,7 @@ export function makeSupportCheck(
 	};
 }
 
-/** Whether the `wolfpack` on PATH can run `test` (an older install cannot): `wolfpack run --help` exits 0 (works in any directory). */
+/** Whether the `wolfpack` on PATH can run `test` (an older install cannot): `wolfpack run --help` exits 0. */
 export const wolfpackSupportsTest: () => boolean = makeSupportCheck();
 
 /**

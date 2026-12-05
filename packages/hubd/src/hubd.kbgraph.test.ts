@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHubServer, type HubServer } from "./server.js";
 import { createTokenStore } from "./auth.js";
 import { OP as OP_HEADERS, seedTokens } from "./testing/tokens.js";
@@ -64,6 +64,31 @@ describe("hub KB graph", () => {
     void hub;
   });
 
+  it("archived and graduated work items, and their children, are hidden unless archivedWork is on (the Work API decides, not the KB copy's files)", async () => {
+    const { dir, call } = await setup();
+    await call("POST", "/v1/registry/domains", OP_HEADERS, { name: "alpha" });
+    const mk = async (title: string, partOf?: string) =>
+      ((await (await call("POST", "/v1/work", OP_HEADERS, { kind: partOf ? "task" : "feature", domain: "alpha", title, assignee: "wa", body: "x", ...(partOf ? { partOf } : {}) })).json()) as { id: string }).id;
+    const live = await mk("Live");
+    const arch = await mk("Archived");
+    const archKid = await mk("ArchKid", arch);
+    const grad = await mk("Graduated");
+    const gradKid = await mk("GradKid", grad);
+    const pr = await call("PATCH", `/v1/work/${arch}`, OP_HEADERS, { stage: "archived" });
+    expect(pr.status, await pr.clone().text()).toBe(200);
+    const c = [{ id: "t9", title: "T", summary: "s", body: "b", initiative: false, history: [] }];
+    expect((await call("POST", `/v1/work/${grad}/graduate-direct`, OP_HEADERS, { contributions: c, via: "work" })).status).toBe(200);
+    // The KB copy's work files are a stale export: every item reads as live there. Only the hub's ledger knows what is archived.
+    const wdir = join(dir, "kb", "base", "domains", "alpha", "work");
+    mkdirSync(wdir, { recursive: true });
+    for (const [id, partOf] of [[live], [arch], [archKid, arch], [grad], [gradKid, grad]] as [string, string?][]) {
+      writeFileSync(join(wdir, `${id}.md`), `---\nid: ${id}\nnodeType: work\ndomain: alpha\nkind: ${partOf ? "task" : "feature"}\ntitle: T ${id}\nstage: plan\nassignee: wa\ncreated: 2026-01-01\nupdated: 2026-01-01\n${partOf ? `partOf: ${partOf}\n` : ""}---\n\nBody.\n`);
+    }
+    const work = async (q: string) => ((await (await call("GET", `/v1/kb/graph?domain=alpha${q}`, OP_HEADERS)).json()) as G).nodes.filter((n) => n.kind === "work").map((n) => n.id).sort();
+    expect(await work("")).toEqual([`work:${live}`]);
+    expect(await work("&archivedWork=true")).toEqual([live, arch, archKid, grad, gradKid].map((i) => `work:${i}`).sort());
+  });
+
   it("GET /v1/kb/entries/:id: owner reads either domain; a worker gets 404 outside its grant; 401 without a token; traversal rejected", async () => {
     const { dir, call } = await setup();
     expect((await call("GET", "/v1/kb/entries/kb-alpha-aaaaaaa", {})).status).toBe(401);
@@ -102,5 +127,24 @@ describe("hub KB graph", () => {
     for (const q of variants) expect((JSON.parse(await get(q)) as W).nodes.map((n) => n.id), q).toContain(`work:${id}`);
     const after = await Promise.all(variants.map(get));
     expect(await Promise.all(variants.map(get))).toEqual(after); // cached again once the change is in
+  });
+
+  it("when the work state cannot be read it still answers from the KB copy and logs the fallback once", async () => {
+    const { dir, call } = await setup();
+    // A domain dir that is not a valid domain id makes the merged work read throw.
+    const bad = join(dir, "kb", "base", "domains", "Bad_Domain", "entries");
+    mkdirSync(bad, { recursive: true });
+    writeFileSync(join(bad, "kb-bad-ccccccc.md"), entry("Bad_Domain", "kb-bad-ccccccc"));
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      for (const q of ["?archivedWork=0", "?archivedWork=1"]) {
+        const r = await call("GET", `/v1/kb/graph${q}`, OP_HEADERS);
+        expect(r.status).toBe(200);
+        expect(((await r.json()) as G).nodes.some((n) => n.id === "ent:kb-alpha-aaaaaaa")).toBe(true);
+      }
+      expect(err.mock.calls.filter((c) => String(c[0]).includes("kb graph"))).toHaveLength(1);
+    } finally {
+      err.mockRestore();
+    }
   });
 });

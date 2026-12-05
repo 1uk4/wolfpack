@@ -174,7 +174,8 @@ export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphO
             updated: str(w.meta.updated),
           }));
     const byId = new Map(source.map((w) => [w.id, w]));
-    const retired = (w: KbWorkSource) => w.archived === true || (w.graduated !== undefined && w.graduated !== null && w.graduated !== false && w.graduated !== "");
+    const retired = (w: KbWorkSource) => w.archived === true || w.stage === "archived" || // legacy stage: file-sourced items predate the flag
+       (w.graduated !== undefined && w.graduated !== null && w.graduated !== false && w.graduated !== "");
     // Hidden when the item or any ancestor (walking partOf, stopping at a container) is archived or graduated.
     const hidden = (w: KbWorkSource) => {
       const walked = new Set<string>();

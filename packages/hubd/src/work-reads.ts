@@ -6,6 +6,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { foldWork, isLegacyInboxFile, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, readWorkRevisions, type WorkEvent, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
@@ -48,6 +49,28 @@ function assertDomain(domain: string): void {
   if (!DOMAIN_RE.test(domain)) throw new HubError("invalid_request", "domain must be lower-case letters, digits and hyphens");
 }
 
+/** One work file's parsed entry, from the cache while mtime+size match. Undefined on a read/parse error (not cached). */
+function readFileEntry(roots: KbRoots, domain: string, f: string, path: string, sig: string): { sig: string; item: Item | null; inbox?: string } | undefined {
+  let hit = fileCache.get(path);
+  if (hit && hit.sig === sig) return hit;
+  let item: Item | null = null;
+  let inbox: string | undefined;
+  try {
+    item = (resolveWorkItem(roots, domain, f.slice(0, -3))?.item as Item | undefined) ?? null;
+    if (!item) {
+      // An old Inbox container file is not an item any more (F7-4); remember its id so its children read as top level.
+      if (isLegacyInboxFile(readFileSync(path, "utf-8"))) inbox = f.slice(0, -3);
+      else warnOnce(`${path}@${sig}`, `skipping ${f}: not a work item`);
+    } else Object.freeze(item);
+  } catch (e) {
+    warnOnce(`${path}@${sig}`, `skipping ${f}: ${(e as Error).message}`);
+    return undefined;
+  }
+  hit = { sig, item, ...(inbox ? { inbox } : {}) };
+  fileCache.set(path, hit);
+  return hit;
+}
+
 /** The KB copy's work items for a domain. `cacheable` is false when the dir is absent or any file could not be read (errors are never cached). */
 function kbItems(roots: KbRoots, domain: string): { items: Item[]; sig: string; cacheable: boolean } {
   const dir = workDir(roots, domain);
@@ -68,25 +91,8 @@ function kbItems(roots: KbRoots, domain: string): { items: Item[]; sig: string; 
     if (sig === undefined) { cacheable = false; continue; } // vanished mid-scan
     seen.add(path);
     sigs.push(`${f}:${sig}`);
-    let hit = fileCache.get(path);
-    if (!hit || hit.sig !== sig) {
-      let item: Item | null = null;
-      let inbox: string | undefined;
-      try {
-        item = (resolveWorkItem(roots, domain, f.slice(0, -3))?.item as Item | undefined) ?? null;
-        if (!item) {
-          // An old Inbox container file is not an item any more (F7-4); remember its id so its children read as top level.
-          if (isLegacyInboxFile(readFileSync(path, "utf-8"))) inbox = f.slice(0, -3);
-          else warnOnce(`${path}@${sig}`, `skipping ${f}: not a work item`);
-        } else Object.freeze(item);
-      } catch (e) {
-        cacheable = false; // a read/parse error is not cached: the next call retries
-        warnOnce(`${path}@${sig}`, `skipping ${f}: ${(e as Error).message}`);
-        continue;
-      }
-      hit = { sig, item, ...(inbox ? { inbox } : {}) };
-      fileCache.set(path, hit);
-    }
+    const hit = readFileEntry(roots, domain, f, path, sig);
+    if (!hit) { cacheable = false; continue; } // a read/parse error is not cached: the next call retries
     if (hit.inbox) inboxIds.add(hit.inbox);
     if (hit.item && hit.item.domain === domain) items.push(hit.item);
   }
@@ -172,6 +178,39 @@ export function loadMergedWorkState(roots: KbRoots, domain: string): Map<string,
   }
   if (cacheable) stateCache.set(key, { sig: fullSig, state });
   return state;
+}
+
+/**
+ * `loadMergedWorkState` off the request's turn: it yields to the event loop first, so a caller reading several domains (the KB graph)
+ * lets other requests through between domains. Each domain's read is still the mtime-cached sync one; only a cold domain pays for the files.
+ */
+const inflight = new Map<string, Promise<Map<string, Item>>>();
+export function loadMergedWorkStateAsync(roots: KbRoots, domain: string): Promise<Map<string, Item>> {
+  const key = `${roots.kbBase}\0${roots.denLocal}\0${domain}`;
+  let p = inflight.get(key);
+  if (!p) {
+    p = warmThenLoad(roots, domain).finally(() => inflight.delete(key));
+    inflight.set(key, p);
+  }
+  return p;
+}
+const WARM_BATCH = 20;
+async function warmThenLoad(roots: KbRoots, domain: string): Promise<Map<string, Item>> {
+  assertDomain(domain);
+  // Cold files are parsed a batch at a time with a yield between batches (stat is async), so one cold domain never holds the loop for all its files.
+  const dir = workDir(roots, domain);
+  let names: string[] = [];
+  try { names = (await readdir(dir)).filter((f) => f.endsWith(".md")).sort(); } catch { /* absent dir: the sync read answers */ }
+  for (let i = 0; i < names.length; i += WARM_BATCH) {
+    for (const f of names.slice(i, i + WARM_BATCH)) {
+      const path = join(dir, f);
+      let sig: string;
+      try { const st = await stat(path); sig = `${st.mtimeMs}:${st.size}`; } catch { continue; }
+      readFileEntry(roots, domain, f, path, sig);
+    }
+    await new Promise<void>((r) => setImmediate(r));
+  }
+  return loadMergedWorkState(roots, domain);
 }
 
 export function listWorkItems(roots: KbRoots, domain: string, includeGraduated: boolean, keep: (i: Item) => boolean = () => true): WorkListResponse {

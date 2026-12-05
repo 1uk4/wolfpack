@@ -16,9 +16,22 @@ const render = (live: boolean) =>
 describe("GraphSettingsPanel", () => {
 	it("shows Show, Layout and Advanced, and the Live activity card only while Live is on", () => {
 		const on = render(true);
-		for (const t of ["Spread", "Soft regions", "Board", "Labels", "Live activity", "Advanced", "Live map motion"]) assert.ok(on.includes(t), t);
+		for (const t of ["Spread", "Region softness", "Work items", "Labels", "Live activity", "Advanced", "Live map motion"]) assert.ok(on.includes(t), t);
 		assert.ok(on.includes("Acme"));
 		assert.ok(!render(false).includes("Live activity"));
+	});
+
+	it("orders the sections Show, Labels, Look, Layout, Live, Groups, Advanced with one clusterLabels control and no Bitmap control", () => {
+		const html = renderToStaticMarkup(
+			<GraphSettingsPanel settings={{ ...DEFAULT_RENDER_SETTINGS, live: { ...DEFAULT_RENDER_SETTINGS.live, enabled: true } }} changeSettings={() => {}} groups={{ groups: [] }} changeGroups={() => {}} />,
+		);
+		const heads = ["Show", "Labels", "Look", "Layout", "Live activity", "Groups", "Advanced"].map((h) => html.indexOf(`data-section="${h}"`));
+		assert.ok(heads.every((i) => i >= 0), String(heads));
+		assert.deepEqual([...heads].sort((a, b) => a - b), heads);
+		const labels = html.slice(heads[1], heads[2]);
+		for (const t of ["Labels from zoom", "Section depth step", "Label size", "Region name size"]) assert.ok(labels.includes(t), t);
+		assert.equal((html.match(/data-writes="clusterLabels"/g) ?? []).length, 1);
+		assert.ok(!html.includes("Bitmap"));
 	});
 
 	it("mounts the Groups editor only when groups are supplied (GR-14)", () => {

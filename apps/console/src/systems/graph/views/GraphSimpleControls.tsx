@@ -18,8 +18,11 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { osPrefersReducedMotion, type MotionMode } from "../model/live/motion-mode";
 import { labelsOn, setLabels, softRegionsFromTuning, softRegionsToTuning, spreadFromPhysics, spreadToPhysics } from "../model/simple-settings";
-import { Blend, Brain, Expand, Ghost, Gauge, Kanban, Radio, Route, Tags } from "lucide-react";
+import { Blend, Brain, Expand, Ghost, Gauge, Radio, Route } from "lucide-react";
 import {
+	CLUSTER_LABEL_SIZE_LADDER, EDGE_WIDTH_LADDER, LABEL_SIZE_LADDER, LABEL_ZOOM_LADDER, NODE_SIZE_LADDER,
+	DEPTH_BASE_RADIUS_RANGE, DEPTH_SPACING_RANGE, DEPTH_STRENGTH_RANGE,
+	fromLadderPosition, fromSliderPosition, labelZoomDisplay, toLadderPosition, toSliderPosition,
 	formatLiveSeconds,
 	liveSecondsFromPosition,
 	liveSecondsToPosition,
@@ -36,7 +39,7 @@ const SPRING = "transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0
 /** One titled card of the panel. */
 function Section({ title, Icon, children }: { title: string; Icon?: IconType; children: ReactNode }) {
 	return (
-		<div className="flex flex-col rounded-[10px] border border-border/60 bg-background/40 px-2.5 py-2">
+		<div data-section={title} className="flex flex-col rounded-[10px] border border-border/60 bg-background/40 px-2.5 py-2">
 			<span className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
 				{Icon && <Icon className="size-3.5" />}
 				{title}
@@ -45,6 +48,54 @@ function Section({ title, Icon, children }: { title: string; Icon?: IconType; ch
 		</div>
 	);
 }
+
+/** Compact size display for the log sliders: "2", "1.6", "0.75". */
+export function sizeDisplay(v: number): string {
+	return `${v >= 1 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100}`;
+}
+
+export function SettingSlider({
+	label,
+	min,
+	max,
+	step,
+	value,
+	display,
+	onChange,
+	disabled,
+}: {
+	label: string;
+	min: number;
+	max: number;
+	step: number;
+	value: number;
+	/** Value display override (e.g. "1.5×" for zoom) — defaults to the raw number. */
+	display?: string;
+	onChange: (v: number) => void;
+	/** Dependency graying (user 2026-09-17): children dim + lock when
+	 *  their parent toggle/mode is off — consistently across sections. */
+	disabled?: boolean;
+}) {
+	return (
+		<label className={`flex flex-col gap-1${disabled ? " opacity-40" : ""}`}>
+			<span className="flex items-center justify-between text-[11px] text-muted-foreground">
+				{label}
+				<span className="tabular-nums">{display ?? value}</span>
+			</span>
+			<input
+				type="range"
+				min={min}
+				max={max}
+				step={step}
+				value={value}
+				disabled={disabled}
+				onChange={(e) => onChange(Number(e.target.value))}
+				className="h-1.5 w-full accent-primary"
+			/>
+		</label>
+	);
+}
+
 
 function SwitchThumb({ checked }: { checked: boolean }) {
 	return (
@@ -69,12 +120,15 @@ function Switch({
 	checked,
 	onChange,
 	row = false,
+	writes,
 }: {
 	label: string;
 	Icon?: IconType;
 	checked: boolean;
 	onChange: (on: boolean) => void;
 	row?: boolean;
+	/** Marks the settings key this switch writes (one control per key). */
+	writes?: string;
 }) {
 	if (row) {
 		return (
@@ -83,6 +137,7 @@ function Switch({
 				role="switch"
 				aria-checked={checked}
 				aria-label={label}
+				data-writes={writes}
 				onClick={() => onChange(!checked)}
 				className="flex min-h-11 w-full items-center gap-2 text-left md:min-h-7"
 			>
@@ -280,21 +335,80 @@ export function SimpleControls({
 						</select>
 					</label>
 				</div>
-				<div className="mt-2 flex items-stretch gap-1.5">
-					<Switch
-						label="Board"
-						Icon={Kanban}
-						checked={settings.layers.work}
-						onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, work: on } }))}
-					/>
-					<Switch label="Labels" Icon={Tags} checked={labelsOn(settings)} onChange={(on) => changeSettings((cur) => setLabels(cur, on))} />
-					<Switch
-						label="Live"
-						Icon={Radio}
-						checked={settings.live.enabled}
-						onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, enabled: on } }))}
-					/>
+				<div className="mt-1 flex flex-col">
+				<Switch row label="Work items" checked={settings.layers.work} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, work: on } }))} />
+				<Switch row label="Archived work" checked={settings.layers.archivedWork} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, archivedWork: on } }))} />
+				<Switch row label="Den topics" checked={settings.layers.denTopics} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, denTopics: on } }))} />
+				<Switch row label="Live" checked={settings.live.enabled} onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, enabled: on } }))} />
 				</div>
+			</Section>
+			<Section title="Labels">
+				<Switch row writes="clusterLabels" label="Labels" checked={labelsOn(settings)} onChange={(on) => changeSettings((cur) => setLabels(cur, on))} />
+				<SettingSlider
+					label="Labels from zoom"
+					min={0}
+					max={100}
+					step={10}
+					value={toLadderPosition(settings.labelZoom, LABEL_ZOOM_LADDER)}
+					display={labelZoomDisplay(settings.labelZoom)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, labelZoom: fromLadderPosition(p, LABEL_ZOOM_LADDER) }))}
+				/>
+				<SettingSlider
+					label="Section depth step"
+					min={1}
+					max={3}
+					step={0.1}
+					value={settings.sectionDepthStep}
+					display={`${settings.sectionDepthStep.toFixed(1)}×`}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, sectionDepthStep: p }))}
+				/>
+				<SettingSlider
+					label="Label size"
+					min={0}
+					max={100}
+					step={10}
+					value={toLadderPosition(settings.labelSize, LABEL_SIZE_LADDER)}
+					display={sizeDisplay(settings.labelSize)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, labelSize: fromLadderPosition(p, LABEL_SIZE_LADDER) }))}
+				/>
+				<SettingSlider
+					label="Region name size"
+					disabled={!settings.clusterLabels}
+					min={0}
+					max={100}
+					step={10}
+					value={toLadderPosition(settings.clusterLabelSize, CLUSTER_LABEL_SIZE_LADDER)}
+					display={sizeDisplay(settings.clusterLabelSize)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, clusterLabelSize: fromLadderPosition(p, CLUSTER_LABEL_SIZE_LADDER) }))}
+				/>
+			</Section>
+			<Section title="Look">
+				<SettingSlider
+					label="Node size"
+					min={0}
+					max={100}
+					step={10}
+					value={toLadderPosition(settings.nodeSize, NODE_SIZE_LADDER)}
+					display={sizeDisplay(settings.nodeSize)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, nodeSize: fromLadderPosition(p, NODE_SIZE_LADDER) }))}
+				/>
+				<SettingSlider
+					label="Line width"
+					min={0}
+					max={100}
+					step={10}
+					value={toLadderPosition(settings.edgeWidth, EDGE_WIDTH_LADDER)}
+					display={sizeDisplay(settings.edgeWidth)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, edgeWidth: fromLadderPosition(p, EDGE_WIDTH_LADDER) }))}
+				/>
+				<Switch row label="Dependency arrows" checked={settings.depArrows} onChange={(on) => changeSettings((cur) => ({ ...cur, depArrows: on }))} />
+				<Switch row label="Shaded regions" checked={settings.regions.enabled} onChange={(on) => changeSettings((cur) => ({ ...cur, regions: { ...cur.regions, enabled: on } }))} />
+				<SimpleSlider
+					label="Region softness"
+					Icon={Blend}
+					value={softRegionsFromTuning(settings.regions)}
+					onChange={(n) => changeSettings((cur) => ({ ...cur, regions: softRegionsToTuning(n, cur.regions) }))}
+				/>
 			</Section>
 			<Section title="Layout">
 				<SimpleSlider
@@ -303,11 +417,48 @@ export function SimpleControls({
 					value={spreadFromPhysics(settings.physics)}
 					onChange={(n) => changeSettings((cur) => ({ ...cur, physics: spreadToPhysics(n, cur.physics) }))}
 				/>
-				<SimpleSlider
-					label="Soft regions"
-					Icon={Blend}
-					value={softRegionsFromTuning(settings.regions)}
-					onChange={(n) => changeSettings((cur) => ({ ...cur, regions: softRegionsToTuning(n, cur.regions) }))}
+				<label className="flex min-h-11 items-center justify-between gap-2 text-[11px] text-muted-foreground md:min-h-7">
+					Depth anchor
+					<select
+						aria-label="Depth anchor"
+						className="rounded border bg-background px-1 py-0.5 text-xs text-foreground"
+						value={settings.physics.depthMode}
+						onChange={(e) => changeSettings((cur) => ({ ...cur, physics: { ...cur.physics, depthMode: e.target.value as GraphRenderSettings["physics"]["depthMode"] } }))}
+					>
+						<option value="off">Off</option>
+						<option value="vertical">Vertical (domains on top)</option>
+						<option value="radial">Radial (domains at center)</option>
+					</select>
+				</label>
+				<SettingSlider
+					label="Depth strength"
+					disabled={settings.physics.depthMode === "off"}
+					min={0}
+					max={100}
+					step={5}
+					value={toSliderPosition(settings.physics.depthStrength, DEPTH_STRENGTH_RANGE.min, DEPTH_STRENGTH_RANGE.max)}
+					display={sizeDisplay(settings.physics.depthStrength)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, physics: { ...cur.physics, depthStrength: fromSliderPosition(p, DEPTH_STRENGTH_RANGE.min, DEPTH_STRENGTH_RANGE.max) } }))}
+				/>
+				<SettingSlider
+					label="Depth spacing"
+					disabled={settings.physics.depthMode === "off"}
+					min={0}
+					max={100}
+					step={5}
+					value={toSliderPosition(settings.physics.depthSpacing, DEPTH_SPACING_RANGE.min, DEPTH_SPACING_RANGE.max)}
+					display={sizeDisplay(settings.physics.depthSpacing)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, physics: { ...cur.physics, depthSpacing: fromSliderPosition(p, DEPTH_SPACING_RANGE.min, DEPTH_SPACING_RANGE.max) } }))}
+				/>
+				<SettingSlider
+					label="Base ring radius"
+					disabled={settings.physics.depthMode !== "radial"}
+					min={0}
+					max={100}
+					step={5}
+					value={toSliderPosition(settings.physics.depthBaseRadius, DEPTH_BASE_RADIUS_RANGE.min, DEPTH_BASE_RADIUS_RANGE.max)}
+					display={sizeDisplay(settings.physics.depthBaseRadius)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, physics: { ...cur.physics, depthBaseRadius: fromSliderPosition(p, DEPTH_BASE_RADIUS_RANGE.min, DEPTH_BASE_RADIUS_RANGE.max) } }))}
 				/>
 			</Section>
 			{settings.live.enabled && (
@@ -328,6 +479,9 @@ export function SimpleControls({
 						value={settings.live.intensity}
 						onChange={(n) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, intensity: n } }))}
 					/>
+					<MotionControl value={settings.live.motion} onChange={(m) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, motion: m } }))} />
+					<PlainSlider label="Home pull" value={settings.live.homeSpring} onChange={(v) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, homeSpring: v } }))} />
+					<PlainSlider label="Subagent pull" value={settings.live.subPull} onChange={(v) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, subPull: v } }))} />
 					<Switch
 						row
 						label="Memory"

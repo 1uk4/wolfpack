@@ -402,6 +402,7 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
 # UI check standard
 
 Applies to every change a user can see in `apps/console`, whoever makes it.
+Design rules (width, sizes, states, motion) are in `packages/agents/standards/design.md`.
 Goal: each thread checks its own worktree in its own browser tab, and never disturbs the owner's preview or another thread.
 
 ## 1. When
@@ -420,7 +421,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 ## 3. Check it in your own tab
 - `browser_goto <url>`. Each thread has its own tab, so threads don't interfere. On a slot port the browser signs itself in. Never paste, print or ask for tokens.
 - Take screenshots with `browser_screenshot` and read `browser_console` for errors. A short burst of 401s just before sign-in completes is expected.
-- Check desktop width (the browser's default viewport is 1280x800) and mobile width, 390px.
+- Check desktop width (the browser's default viewport is 1280x800) and mobile width, 390px. Also check 1440px: a layout must fill its container on desktop. No arbitrary narrow `max-w` on list or page content (reading text excepted).
 - For 390px, call `browser_goto` with `width: 390` (height defaults to 844), then `browser_screenshot`. `browser_screenshot` also takes `width`/`height` to resize before shooting. It resizes only your thread's tab and sticks until you change it or call `browser_close`, so pass `width: 1280` to go back to desktop. The result line `Viewport: 390x844` confirms the size.
 - Look at the 390px screenshot and confirm the mobile layout shows, not just that the page loaded.
 - The wolf browser cannot stream a `fetch()` response body: every streaming `fetch()` (SSE over fetch, for example `/api/activity/stream`) fails at once with `net::ERR_FAILED` / `TypeError: Failed to fetch`, even for routes that work. `EventSource` streams work. Check a fetch-based stream with `curl -N` against the slot instead, and leave the in-browser check to the owner.

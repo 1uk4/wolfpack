@@ -1,6 +1,7 @@
 # UI check standard
 
 Applies to every change a user can see in `apps/console`, whoever makes it.
+Design rules (width, sizes, states, motion) are in `packages/agents/standards/design.md`.
 Goal: each thread checks its own worktree in its own browser tab, and never disturbs the owner's preview or another thread.
 
 ## 1. When

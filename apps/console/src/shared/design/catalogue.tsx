@@ -2,6 +2,7 @@
 // The design catalogue: every shared/ui part with its variants and states, on one full-width page (#/design). Dev and preview only (enabled.ts).
 // Add a section here in the same commit as each new primitive.
 import type { ReactNode } from "react";
+import { ListRow, Page, PageBody, Section, TreeRow } from "../ui/layout";
 import { EmptyState, ErrorState, LoadingState } from "../ui/states";
 
 /** One catalogue section: the part's name, a line on when to use it, and its variants/states laid out. */
@@ -35,6 +36,17 @@ export function DesignCatalogue(): ReactNode {
 				<Variant label="loading"><LoadingState /></Variant>
 				<Variant label="empty"><EmptyState title="Nothing here" hint="Items you add show up here." /></Variant>
 				<Variant label="error"><ErrorState message="Could not load." onRetry={() => {}} /></Variant>
+			</Spec>
+			<Spec name="Page, PageBody, Section" note="Full width; `reading` caps long text at 72ch.">
+				<Variant label="PageBody"><Page><PageBody className="border border-border p-2">Fills the width</PageBody></Page></Variant>
+				<Variant label="PageBody reading"><PageBody reading className="border border-border p-2">Reading text stops at about 72ch.</PageBody></Variant>
+				<Variant label="Section"><Section title="Machines"><ListRow title="host-a" detail="online" /></Section></Variant>
+			</Spec>
+			<Spec name="ListRow, TreeRow" note="Header plus indent; children do not repeat the parent.">
+				<Variant label="tree, expanded">
+					<TreeRow level={0} header="Feature" expanded><TreeRow level={1} header="Task one" /><ListRow title="Plain row" detail="detail" /></TreeRow>
+				</Variant>
+				<Variant label="tree, collapsed"><TreeRow level={0} header="Feature" expanded={false}><ListRow title="hidden" /></TreeRow></Variant>
 			</Spec>
 		</div>
 	);

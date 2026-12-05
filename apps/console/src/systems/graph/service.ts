@@ -7,6 +7,7 @@ import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { Answer, Api, GraduationView, WorkRecordView } from "../../shared/sdk";
 import { adaptGraph, type GraphData } from "./api/adapter";
+import { sharedGraphPrefs, type GraphPrefs, type PositionsApi, type PrefsLike } from "./api/prefs";
 import type { ThreadFact } from "./model/graduate";
 
 export type { GraphData };
@@ -66,3 +67,8 @@ export const events: ServiceEvents = {
 	topics: { "graph.changed": { keys: () => [keys.map()] } },
 };
 export const graphEvents = events;
+
+/** One GraphPrefs per runtime client: the positions are fetched once per runtime, so the page remounting reuses them. */
+export function graphPrefsFor(client: { prefs: PrefsLike; api: { graph: PositionsApi } }): GraphPrefs {
+	return sharedGraphPrefs(client, client.prefs, client.api.graph);
+}

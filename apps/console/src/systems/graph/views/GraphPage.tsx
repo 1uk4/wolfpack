@@ -4,8 +4,8 @@ import type { GraphSlotHost } from "../../../shared/manifest";
 import { useSlotViews } from "../../../shared/slots";
 import { useRuntime } from "../../../shared/app/app";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
-import { createGraphPrefs, type PositionsPref } from "../api";
-import { useGraph, useGraphGroups, usePresenceReader } from "../hooks";
+import type { PositionsPref } from "../api";
+import { graphPrefsFor, useGraph, useGraphGroups, usePresenceReader } from "../hooks";
 import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
 import { attachLiveOverlay, type LiveAttachment } from "./live-attach";
@@ -47,7 +47,7 @@ export function GraphPage() {
 	const err = data === null && map.error !== null ? map.error : null;
 	const readPresence = usePresenceReader();
 
-	const prefs = useMemo(() => createGraphPrefs(rt.client.prefs), [rt]);
+	const prefs = useMemo(() => graphPrefsFor(rt.client), [rt]);
 	const { settings, changeSettings } = useRenderSettings(prefs);
 	const { groups, changeGroups } = useGraphGroups();
 	const [stored, setStored] = useState<PositionsPref | null>(null);

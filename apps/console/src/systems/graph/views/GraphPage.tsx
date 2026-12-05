@@ -14,6 +14,10 @@ import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states"
 import { GraphView } from "./GraphView";
 import { focusNode, focusParam } from "./focus-node";
 import { FOCUS_THREAD_EVENT, parseFocusThread, type FocusThreadRef } from "../model/live/focus-thread";
+import { LiveErrorBoundary } from "./LiveErrorBoundary";
+import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
+import { talkToWolf } from "../model/live/live-talk";
+import { kbdEventForAction } from "../../../shared/graph-bridge";
 import { useRenderSettings } from "./use-render-settings";
 
 const FOCUS_RING_MS = 4000;
@@ -61,6 +65,9 @@ export function GraphPage() {
 	// The live overlay: attached while the map exists and the overlay setting is on, so pack.activity is subscribed exactly that long.
 	const [renderer, setRenderer] = useState<GraphCanvasRenderer | null>(null);
 	const latest = useRef({ data, settings, stored });
+	const attached = useAttachedThread();
+	const attachedRef = useRef(attached);
+	attachedRef.current = attached;
 	latest.current = { data, settings, stored };
 	const attachment = useRef<LiveAttachment | null>(null);
 	const liveOn = settings.live.enabled;
@@ -72,6 +79,10 @@ export function GraphPage() {
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
 			persist: (p) => { void prefs.commitPositions(p); },
 			presence: readPresence,
+			onTalk: (wolf) => {
+				const a = attachedRef.current;
+				return talkToWolf(wolf, { threads: a?.threads, attach: a ? (r) => a.attach(r) : undefined, focusComposer: () => window.dispatchEvent(new CustomEvent(kbdEventForAction("focus-chat-bar"))), navigate: (h) => goTo(h) }) !== "none";
+			},
 		});
 		attachment.current = a;
 		return () => { attachment.current = null; a.stop(); };
@@ -189,7 +200,7 @@ export function GraphPage() {
 					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} toolbar={toolbar} />
 					{overlayViews.length > 0 && (
 						<div className="pointer-events-none absolute inset-0 z-[6]">
-							{overlayViews.map((V, i) => <V key={i} host={host} />)}
+							<LiveErrorBoundary>{overlayViews.map((V, i) => <V key={i} host={host} />)}</LiveErrorBoundary>
 						</div>
 					)}
 				</div>

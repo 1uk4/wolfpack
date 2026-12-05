@@ -5,10 +5,11 @@ import type { EventHub } from "../../../shared/events";
 import type { PackThread, PackWolf } from "../api";
 import type { PositionMap } from "../model/graph-persistence";
 import { LiveOverlay, liveSettingsOf, type Pt } from "./canvas/live-overlay";
+import type { RendererCallbacks } from "./canvas/map-types";
 
 /** What the overlay needs of the renderer (the real GraphCanvasRenderer fits). */
 export interface OverlayHost {
-	setOverlay(o: LiveOverlay | null): void;
+	setOverlay(o: LiveOverlay | null, cbs?: Pick<RendererCallbacks, "onOverlayHover" | "onOverlaySelect">): void;
 	setSavedWolves(saved: ReadonlyMap<string, Pt>): void;
 	requestRedraw(): void;
 }
@@ -26,6 +27,8 @@ export interface LiveAttachInput {
 	presence?: () => Promise<PresenceSnapshot>;
 	/** The overlay saves a dropped wolf's place through this. */
 	persist: (positions: PositionMap) => void;
+	/** A mouse click on a wolf's body: talk to it (true when handled). */
+	onTalk?: (wolf: string) => boolean;
 }
 
 export interface LiveAttachment {
@@ -60,7 +63,11 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		overlay.dispatch({ type: "roster", wolves: wolves.map((w) => w.name), now });
 		overlay.dispatch({ type: "threads", threads: threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label })), now });
 	};
-	renderer.setOverlay(overlay);
+	renderer.setOverlay(overlay, {
+		onOverlaySelect: (hit, pointerType) => {
+			if (pointerType !== "touch" && hit.item.kind === "wolf") input.onTalk?.(hit.item.wolf);
+		},
+	});
 	renderer.setSavedWolves(homeAndFeature(input.stored));
 	overlay.start();
 	roster(input.wolves, input.threads);

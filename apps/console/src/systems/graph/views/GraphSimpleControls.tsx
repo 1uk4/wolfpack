@@ -18,7 +18,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { osPrefersReducedMotion, type MotionMode } from "../model/live/motion-mode";
 import { labelsOn, setLabels, softRegionsFromTuning, softRegionsToTuning, spreadFromPhysics, spreadToPhysics } from "../model/simple-settings";
-import { Blend, Brain, Expand, Ghost, Gauge, Radio, Route } from "lucide-react";
+import { Brain, Gauge, Radio } from "lucide-react";
 import {
 	CLUSTER_LABEL_SIZE_LADDER, EDGE_WIDTH_LADDER, LABEL_SIZE_LADDER, LABEL_ZOOM_LADDER, NODE_SIZE_LADDER,
 	DEPTH_BASE_RADIUS_RANGE, DEPTH_SPACING_RANGE, DEPTH_STRENGTH_RANGE,
@@ -63,6 +63,7 @@ export function SettingSlider({
 	display,
 	onChange,
 	disabled,
+	valueText,
 }: {
 	label: string;
 	min: number;
@@ -75,9 +76,11 @@ export function SettingSlider({
 	/** Dependency graying (user 2026-09-17): children dim + lock when
 	 *  their parent toggle/mode is off — consistently across sections. */
 	disabled?: boolean;
+	/** Screen-reader text for the value when the number alone is not meaningful. */
+	valueText?: string;
 }) {
 	return (
-		<label className={`flex flex-col gap-1${disabled ? " opacity-40" : ""}`}>
+		<label className={`flex flex-col gap-0.5${disabled ? " opacity-40" : ""}`}>
 			<span className="flex items-center justify-between text-[11px] text-muted-foreground">
 				{label}
 				<span className="tabular-nums">{display ?? value}</span>
@@ -89,8 +92,10 @@ export function SettingSlider({
 				step={step}
 				value={value}
 				disabled={disabled}
+				aria-label={label}
+				aria-valuetext={valueText}
 				onChange={(e) => onChange(Number(e.target.value))}
-				className="h-1.5 w-full accent-primary"
+				className="graph-range"
 			/>
 		</label>
 	);
@@ -165,57 +170,29 @@ function Switch({
 	);
 }
 
-/** A 0-100 slider with a fixed-width label on the left and the value on the right. */
-function SimpleSlider({ label, Icon, value, onChange }: { label: string; Icon: IconType; value: number; onChange: (n: number) => void }) {
-	return (
-		<label className="flex min-h-11 items-center gap-2 md:min-h-7">
-			<Icon className="size-3.5 shrink-0 text-muted-foreground" />
-			<span className="w-[76px] shrink-0 text-[11px] text-muted-foreground">{label}</span>
-			<input
-				type="range"
-				min={0}
-				max={100}
-				step={1}
-				value={Math.round(value)}
-				aria-label={label}
-				onChange={(e) => onChange(Number(e.target.value))}
-				className="h-6 min-w-0 flex-1 accent-primary md:h-1.5"
-			/>
-			<span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-foreground">{Math.round(value)}</span>
-		</label>
-	);
+/** A 0-100 slider: the shared row (label + value on one line, slim track below). */
+function SimpleSlider({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
+	return <SettingSlider label={label} min={0} max={100} step={1} value={Math.round(value)} onChange={onChange} />;
 }
 
 /** A 0.1-5 weight slider for the wolf force model (Advanced > Live tuning). */
 export function PlainSlider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-	return (
-		<label className="flex min-h-11 items-center gap-2 md:min-h-7">
-			<span className="w-24 shrink-0 text-[11px] leading-tight text-muted-foreground">{label}</span>
-			<input type="range" min={0.1} max={5} step={0.1} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} className="h-6 min-w-0 flex-1 accent-primary md:h-1.5" />
-			<span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-foreground">{value.toFixed(1)}</span>
-		</label>
-	);
+	return <SettingSlider label={label} min={0.1} max={5} step={0.1} value={value} display={value.toFixed(1)} onChange={onChange} />;
 }
 
 /** A seconds slider on the non-linear live scale (0-60 s gets most of the travel); the value shows as "15s" / "2m". */
-function SecondsSlider({ label, Icon, value, onChange }: { label: string; Icon: IconType; value: number; onChange: (sec: number) => void }) {
+function SecondsSlider({ label, value, onChange }: { label: string; value: number; onChange: (sec: number) => void }) {
 	return (
-		<label className="flex min-h-11 items-center gap-2 md:min-h-7">
-			<Icon className="size-3.5 shrink-0 text-muted-foreground" />
-			<span className="w-[62px] shrink-0 text-[11px] text-muted-foreground">{label}</span>
-			<input
-				type="range"
-				min={0}
-				max={100}
-				step={1}
-				value={Math.round(liveSecondsToPosition(value))}
-				aria-label={label}
-				aria-valuetext={formatLiveSeconds(value)}
-				onChange={(e) => onChange(liveSecondsFromPosition(Number(e.target.value)))}
-				className="h-6 min-w-0 flex-1 accent-primary md:h-1.5"
-			/>
-			<span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-foreground">{formatLiveSeconds(value)}</span>
-		</label>
+		<SettingSlider
+			label={label}
+			min={0}
+			max={100}
+			step={1}
+			value={Math.round(liveSecondsToPosition(value))}
+			display={formatLiveSeconds(value)}
+			valueText={formatLiveSeconds(value)}
+			onChange={(p) => onChange(liveSecondsFromPosition(p))}
+		/>
 	);
 }
 
@@ -405,7 +382,6 @@ export function SimpleControls({
 				<Switch row label="Shaded regions" checked={settings.regions.enabled} onChange={(on) => changeSettings((cur) => ({ ...cur, regions: { ...cur.regions, enabled: on } }))} />
 				<SimpleSlider
 					label="Region softness"
-					Icon={Blend}
 					value={softRegionsFromTuning(settings.regions)}
 					onChange={(n) => changeSettings((cur) => ({ ...cur, regions: softRegionsToTuning(n, cur.regions) }))}
 				/>
@@ -413,7 +389,6 @@ export function SimpleControls({
 			<Section title="Layout">
 				<SimpleSlider
 					label="Spread"
-					Icon={Expand}
 					value={spreadFromPhysics(settings.physics)}
 					onChange={(n) => changeSettings((cur) => ({ ...cur, physics: spreadToPhysics(n, cur.physics) }))}
 				/>
@@ -465,13 +440,11 @@ export function SimpleControls({
 				<Section title="Live activity" Icon={Radio}>
 					<SecondsSlider
 						label="Fade-out"
-						Icon={Ghost}
 						value={settings.live.subagentFadeSec}
 						onChange={(sec) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, subagentFadeSec: sec } }))}
 					/>
 					<SecondsSlider
 						label="Trails"
-						Icon={Route}
 						value={settings.live.trailSec}
 						onChange={(sec) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, trailSec: sec } }))}
 					/>

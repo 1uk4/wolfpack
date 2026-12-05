@@ -42,4 +42,12 @@ describe("GraphSettingsPanel", () => {
 		assert.ok(!bare.includes("Create group"));
 		assert.ok(withGroups.includes('aria-label="Create group"'));
 	});
+
+	it("renders every slider, Advanced included, with the one shared slim-track row", () => {
+		const html = render(true);
+		const ranges = html.match(/<input[^>]*type="range"[^>]*>/g) ?? [];
+		assert.ok(ranges.length >= 10, String(ranges.length));
+		assert.ok(ranges.every((r) => r.includes('class="graph-range"')));
+		for (const l of ["Region softness", "Spread", "Fade-out", "Home pull"]) assert.ok(new RegExp(`<input[^>]*aria-label="${l}"[^>]*type="range"|<input[^>]*type="range"[^>]*aria-label="${l}"`).test(html), l);
+	});
 });

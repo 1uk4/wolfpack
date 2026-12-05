@@ -21,12 +21,13 @@ import { bindingForAction, formatBinding } from "../../core/ui/keyboard";
 import type { AttachedRef } from "../../core/thread/chat-bar";
 import { appendTranscript } from "../../systems/thread/model/dictation";
 import { createAttachments, PICKER_ACCEPT } from "../../systems/thread/model/attachments";
-import { keyAction, mergeRestore } from "../../systems/thread/model/composer-rules";
+import { keyAction, mergeRestore, replaceHint } from "../../systems/thread/model/composer-rules";
 import type { Drafts } from "../../systems/thread/model/drafts";
 import type { ThreadSession } from "../../systems/thread/model/session";
 import { AttachmentChips } from "../../systems/thread/views/AttachmentChips";
 import { cn } from "../ui/cn";
 import { useAttachedThread } from "./attached-thread";
+import { BarControls } from "./bar-controls";
 import { useRegisterBarDrop } from "./bar-drop";
 import { DICTATION_KEYLESS, DictationBar, LiveMeter, openDeepgramKeyInPack, setDictationFocus, type BarDictation } from "./bar-dictation";
 import { DICTATION_AUTOSEND_EVENT, setSpaceContext } from "./space-dictation";
@@ -40,6 +41,8 @@ export interface ChatBarComposerProps {
 	phone?: boolean;
 	target: AttachedRef;
 	title: string;
+	/** The attached thread's open cards (paged asks included): the hint says what a typed message does to them. */
+	openCards?: readonly { card: { tool: string; paged?: boolean } }[];
 	/** A card is open: the send button reads "Reply instead". */
 	cardOpen?: boolean;
 	/** True while a send is in flight (the swap pill waits, so a failed send still has this composer to restore into). */
@@ -52,6 +55,10 @@ export interface ChatBarComposerProps {
 	registerAppend: (fn: ((t: string) => void) | null) => void;
 	/** The attached thread's shared session. */
 	session: Pick<ThreadSession, "send" | "steer" | "abort">;
+	/** Where a send the wolf refused comes back to (the shared session's onSendFailed lands here; null on unmount). */
+	registerRestore?: (fn: ((text: string, attachments?: readonly Attachment[]) => void) | null) => void;
+	/** The shared session's own send error (a refused send, "A turn is already running"): shown above the field. */
+	sendError?: string | null;
 	/** Uploads one image to the attached thread. Absent: attaching is off. */
 	upload?: (file: File) => Promise<Attachment>;
 	drafts: Drafts;
@@ -59,11 +66,11 @@ export interface ChatBarComposerProps {
 	noteMode?: { note: string; onNote(v: string): void };
 }
 
-export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
+export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, registerRestore, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
 	const busy = api.working;
-	const waiting = api.pageAttachments?.threadId === target.threadId ? api.pageAttachments.count : 0;
 	const key = target.threadId;
+	const hint = noteMode ? null : replaceHint(openCards);
 	const [draftValue, setValue] = useState("");
 	const value = noteMode ? noteMode.note : draftValue;
 	const valueRef = useRef("");
@@ -76,7 +83,15 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const chips = useMemo(() => createAttachments((f) => (upload ? upload(f) : Promise.reject(new Error("Attaching is not available.")))), [upload]);
 	useEffect(() => () => chips.clear(), [chips, key]);
 	const items = useSyncExternalStore(chips.subscribe, chips.items, chips.items);
+	const waiting = api.pageAttachments?.threadId === target.threadId && items.length === 0 ? api.pageAttachments.count : 0;
 	const text = value.trim();
+	// The count of images held (error chips excluded) is the thread's pending attachments, as the page composer published it (TH-01.35).
+	const pending = items.filter((c) => c.status !== "error").length;
+	const { setPageAttachments } = api;
+	useEffect(() => {
+		setPageAttachments(key, pending);
+		return () => setPageAttachments(key, 0);
+	}, [setPageAttachments, key, pending]);
 	const canSend = !noteMode && (text !== "" || items.length > 0);
 	const held = canSend && chips.take() === null;
 
@@ -121,6 +136,15 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	// A drop on the bar (or, docked, anywhere on the page) attaches here.
 	const addFiles = useCallback((files: File[]) => chips.add(files), [chips]);
 	useRegisterBarDrop(addFiles, docked);
+
+	// A send the wolf refused (busy, offline): the text and images come back, then whatever was typed since.
+	useEffect(() => {
+		registerRestore?.((failed, attachments) => {
+			put(mergeRestore(failed, valueRef.current));
+			if (attachments?.length) chips.restore(attachments);
+		});
+		return () => registerRestore?.(null);
+	}, [registerRestore, put, chips]);
 
 	const send = useCallback(async () => {
 		if (sending.current) return;
@@ -191,7 +215,8 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	};
 	return (
 		<>
-			{error && <p role="alert" className="px-3 pt-1 font-ui text-xs text-destructive">{error}</p>}
+			{(error ?? sendError) && <p role="alert" className="px-3 pt-1 font-ui text-xs text-destructive">{error ?? sendError}</p>}
+			{hint && <p data-testid="replace-hint" className="px-3 pt-1 font-ui text-xs text-muted-foreground">{hint}</p>}
 			{waiting > 0 && (
 				<p data-testid="chat-bar-attachments-waiting" className="px-3 pt-1 font-ui text-xs text-muted-foreground">
 					{waiting} attachment{waiting === 1 ? "" : "s"} waiting in the thread
@@ -213,6 +238,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 				className="flex flex-col gap-1.5 p-2"
 			>
 				<AttachmentChips items={items} onRemove={chips.remove} />
+				<div className="flex items-center empty:hidden"><BarControls wolf={target.wolf} threadId={target.threadId} /></div>
 				<div className={cn("flex items-end gap-1.5", phone && "items-center", phone && voiceField === "transcript" && "flex-wrap")}>
 					{phone && voiceField === "voice" && (
 						<button type="button" data-testid="voice-field" onClick={openField} className="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-xl border bg-secondary/50 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-secondary">
@@ -243,6 +269,11 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 							chips.add(files);
 						}}
 						onKeyDown={(e) => {
+							if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
+								e.preventDefault();
+								dictate();
+								return;
+							}
 							if (e.key === "Escape" && dictation.active) {
 								e.preventDefault();
 								dictation.cancel();

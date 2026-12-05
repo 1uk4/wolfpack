@@ -6,7 +6,7 @@
  * The scan takes every string/template literal that starts with `/api/`. Skipped files: tests, fixtures, and the two
  * modules that hold plain prefix lists rather than fetches (src/core/single-mac.ts, src/core/ui/hub-auth.ts).
  * `${...}` inside a template is one path segment; glued to the end of literal text (`graph${q}`) it is a query suffix.
- * Scanned: components, src/core, lib, and app (except app/api). Documented limits: only literals starting with `/api/`
+ * Scanned: src/shared, src/systems, src/core and static-shell/app. Documented limits: only literals starting with `/api/`
  * are found, and `[...slug]` catch-alls and `(group)` directories are not handled yet.
  */
 import assert from "node:assert/strict";
@@ -46,7 +46,7 @@ function segments(body: string): string[] | null {
 
 function fetchedPaths(): Map<string, string> {
 	const found = new Map<string, string>();
-	for (const dir of ["components", "src/core", "lib", "app"]) {
+	for (const dir of ["src/shared", "src/systems", "src/core", "static-shell/app"]) {
 		for (const file of walk(join(root, dir))) {
 			const rel = relative(root, file).split(sep).join("/");
 			if (rel.startsWith("app/api/")) continue;

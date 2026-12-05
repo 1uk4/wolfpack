@@ -8,7 +8,6 @@ import {
 	kbdEventForAction,
 	KEYBOARD_ACTIONS,
 } from "../../../src/core/ui/keyboard.ts";
-import { kbdEventForAction as kbdEventForActionFromUi } from "../../../components/shell/keyboard-shortcuts.tsx";
 
 /**
  * The ⌘B sidebar bug interlude (owner, 2026-09-25): ⌘B did nothing because
@@ -26,9 +25,6 @@ describe("kbdEventForAction — the one spelling for action events", () => {
 		assert.equal(kbdEventForAction("sessions-search"), "wolfpack:kbd-sessions-search");
 	});
 
-	it("the dispatcher imports the same helper (no second spelling exists)", () => {
-		assert.equal(kbdEventForActionFromUi, kbdEventForAction);
-	});
 });
 
 describe("the ⌘B chain — keypress → binding → action → event", () => {

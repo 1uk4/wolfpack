@@ -3,6 +3,7 @@ import { defineSystem, hashRoute } from "../../shared/manifest";
 import { WIDE } from "../../shared/panes/width";
 import { ThreadsPage } from "./views";
 import { AskBarSlot } from "./views/ask/AskMounts";
+import { ChatBarControls } from "./views/ChatBarControls";
 
 export default defineSystem({
 	id: "thread",
@@ -19,5 +20,5 @@ export default defineSystem({
 	],
 	topics: ["thread.events"],
 	consumes: [],
-	slots: { "chatbar.ask": AskBarSlot },
+	slots: { "chatbar.ask": AskBarSlot, "chatbar.controls": ChatBarControls },
 });

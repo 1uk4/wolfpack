@@ -15,7 +15,6 @@ Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
 const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
-type Deps = NonNullable<Parameters<typeof ThreadPage>[0]["composer"]>;
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
 let root: Root | null = null;
@@ -53,13 +52,12 @@ function fake(start: object, opts: { failUpdate?: string; failRemove?: string } 
 	};
 	return { api, calls };
 }
-const deps: Deps = { draftPort: { read: async () => null, write: async () => {} }, updateSettings: async () => ({}) };
 
 async function show(api: Api, onRemoved: () => void = () => {}): Promise<HTMLElement> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => { root!.render(<ThreadProviders><ThreadPage api={api} id="howler/f1" composer={deps} onRemoved={onRemoved} /></ThreadProviders>); await tick(); await tick(); });
+	await act(async () => { root!.render(<ThreadProviders><ThreadPage api={api} id="howler/f1" onRemoved={onRemoved} /></ThreadProviders>); await tick(); await tick(); });
 	return host;
 }
 const press = async (el: Element | null) => { assert.ok(el, "control missing"); await act(async () => { (el as HTMLElement).click(); await tick(); await tick(); }); };
@@ -101,44 +99,29 @@ describe("remove", () => {
 });
 
 describe("close and reopen", () => {
-	it("closes from the header menu: writes closed, refetches, and swaps the composer for the notice", async () => {
+	it("closes from the header menu: writes closed and refetches", async () => {
 		const { api, calls } = fake({});
 		const host = await show(api);
-		assert.ok(host.querySelector("textarea"));
 		const before = calls.get;
 		await press(byLabel(host, "Thread actions"));
 		await press(menuItem(host, "Close thread"));
 		assert.deepEqual(calls.update, [{ closed: true }]);
 		assert.ok(calls.get > before, "detail read again");
-		assert.equal(host.querySelector("textarea"), null);
-		assert.match(host.querySelector("[data-testid='closed-notice']")?.textContent ?? "", /Closed by you/);
 	});
 
-	it("reopens a thread closed by the owner and brings the composer back", async () => {
+	it("reopens a thread closed by the owner from the header menu", async () => {
 		const { api, calls } = fake({ closed: true, closedReason: "Closed by you" });
 		const host = await show(api);
-		assert.equal(host.querySelector("textarea"), null);
-		await press(Array.from(host.querySelectorAll("[data-testid='closed-notice'] button")).find((b) => b.textContent === "Reopen") ?? null);
+		await press(byLabel(host, "Thread actions"));
+		await press(menuItem(host, "Reopen"));
 		assert.deepEqual(calls.update, [{ closed: false }]);
-		assert.ok(host.querySelector("textarea"));
-		assert.equal(host.querySelector("[data-testid='closed-notice']"), null);
 	});
 
 	it("offers no Reopen on a thread closed for another reason", async () => {
 		const { api } = fake({ closed: true, closedReason: "Feature graduated" });
 		const host = await show(api);
-		const notice = host.querySelector("[data-testid='closed-notice']")?.textContent ?? "";
-		assert.match(notice, /Feature graduated/);
-		assert.doesNotMatch(notice, /Reopen/);
 		await press(byLabel(host, "Thread actions"));
 		assert.equal(menuItem(host, "Reopen"), null);
-	});
-
-	it("keeps Stop on a closed thread while a turn runs", async () => {
-		const { api, calls } = fake({ closed: true, closedReason: "Closed by you", busy: true });
-		const host = await show(api);
-		await press(Array.from(host.querySelectorAll("[data-testid='closed-notice'] button")).find((b) => /Stop/.test(b.textContent ?? "")) ?? null);
-		assert.equal(calls.abort, 1);
 	});
 
 	it("shows the failure in plain words and re-enables the menu", async () => {
@@ -147,7 +130,6 @@ describe("close and reopen", () => {
 		await press(byLabel(host, "Thread actions"));
 		await press(menuItem(host, "Close thread"));
 		assert.match(host.querySelector("[role='alert']")?.textContent ?? "", /The wolf is offline/);
-		assert.ok(host.querySelector("textarea"));
 		assert.equal((byLabel(host, "Thread actions") as HTMLButtonElement).disabled, false);
 	});
 });

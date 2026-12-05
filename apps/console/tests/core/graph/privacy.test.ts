@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { redact, redactCard, redactLines } from "../../../src/core/graph/privacy.ts";
 import { DEFAULT_RENDER_SETTINGS, sanitizeRenderSettings } from "../../../src/core/graph/render-settings.ts";
 import { formatFeed } from "../../../src/core/graph/live/feed.ts";
-import { LiveOverlay } from "../../../components/graph/live/live-overlay.ts";
+import { LiveOverlay } from "../../../src/systems/graph/views/canvas/live-overlay.ts";
 
 describe("private view redaction", () => {
 	it("redact returns nothing for a title when private (no dots), and keeps empty text empty", () => {

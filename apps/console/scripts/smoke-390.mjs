@@ -1,89 +1,55 @@
 #!/usr/bin/env node
-// 390px smoke test (work-wolfpack-HtF2p4H). Needs a built console (`pnpm build`) and a chromium
-// (`pnpm exec playwright-core install chromium`). Starts `next start` on a free port (SMOKE_PORT to pin one) with no hub,
-// loads each main route at 390x844 and fails on: horizontal overflow, a composer outside the viewport, an uncaught page error.
-// No hub or wolfd is started: the console renders from its own empty-state answers (MockConsoleClient).
-import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+// 390px smoke test (work-wolfpack-HtF2p4H, repointed at the static shell by work-wolfpack-Ys7efDY).
+// Needs a built shell (`pnpm --filter @wolfpack/console build:static`) and a chromium (`pnpm exec playwright-core install chromium`).
+// Serves static-shell/out with a tiny node http server on a free port (SMOKE_PORT to pin one), no hub: the shell renders its
+// own unpaired/offline state. Loads each main hash route at 390x844 and fails on: horizontal overflow, an uncaught page
+// error, or a missing ready marker (pane-host). No composer check: with no hub no thread is
+// attached, so the floating chat bar shows only its icon, never a composer.
+import { createServer } from "node:http";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const out = join(root, "static-shell/out");
 const W = 390;
 const H = 844;
 
-// composer: the route must show a composer, every visible one inside the viewport. ready: a testid that means the page rendered.
+// Ready marker for every route: the shell's pane host. With no hub the shell is unpaired and shows its pair screen in place of the page views, so the per-page ids never render here.
 const ROUTES = [
-	{ path: "/", composer: true },
-	{ path: "/work", composer: true },
-	{ path: "/graph", composer: false, ready: "graph-open-sidebar" },
-	{ path: "/pack", composer: false, ready: "pack-page" },
-	{ path: "/settings", composer: false, ready: "pack-page" },
-	{ path: "/chat/new", composer: true },
+	{ path: "/#/threads" },
+	{ path: "/#/work" },
+	{ path: "/#/graph" },
+	{ path: "/#/pack" },
+	{ path: "/#/settings" },
+	{ path: "/#/kb" },
+	{ path: "/#/activity" },
 ];
 
-// The long-lived streams the console opens (SSE); aborted so the load settles.
-const STREAMS = /\/api\/(events|activity\/stream|health\/stream|wolves\/[^/]+\/events|wolves\/[^/]+\/threads\/[^/]+\/stream)(\?|$)/;
-
-/** A free port: SMOKE_PORT when set, else one the OS hands out. Fails fast if the pinned one is taken. */
-function freePort() {
-	const want = process.env.SMOKE_PORT ? Number(process.env.SMOKE_PORT) : 0;
-	return new Promise((resolve, reject) => {
-		const s = createServer();
-		s.once("error", (e) => reject(new Error(`port ${want || "any"} unavailable: ${e.message}`)));
-		s.listen(want, "127.0.0.1", () => {
-			const { port } = s.address();
-			s.close(() => resolve(port));
-		});
-	});
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".txt": "text/plain", ".woff2": "font/woff2", ".ico": "image/x-icon" };
+if (!existsSync(join(out, "index.html"))) {
+	console.error("static-shell/out missing: run `pnpm --filter @wolfpack/console build:static` first");
+	process.exit(1);
 }
-
-const port = await freePort();
-const base = `http://127.0.0.1:${port}`;
-const home = mkdtempSync(join(tmpdir(), "smoke390-"));
-// Nothing may point the console at a real hub or wolf (createConsoleClient keys off these): it must fall back to the mock.
-const env = { ...process.env, HOME: home, WOLFPACK_HOME: home, NEXT_TELEMETRY_DISABLED: "1" };
-for (const k of ["WOLFPACK_API_URL", "WOLFPACK_HUB_URL", "WOLFPACK_HUB_TOKEN", "WOLFPACK_HUB_KEY", "WOLFPACK_SINGLE_MAC"]) delete env[k];
-const server = spawn(join(root, "node_modules/.bin/next"), ["start", "-p", String(port), "-H", "127.0.0.1"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
-let serverLog = "";
-server.stdout.on("data", (d) => (serverLog += d));
-server.stderr.on("data", (d) => (serverLog += d));
-const exited = new Promise((r) => server.once("exit", r));
-
-let stopping;
-/** SIGTERM, then SIGKILL after 5 s; resolves once the child is gone. */
-function stopServer() {
-	stopping ??= (async () => {
-		if (server.exitCode === null && server.signalCode === null) {
-			server.kill("SIGTERM");
-			const t = setTimeout(() => server.kill("SIGKILL"), 5000);
-			await exited;
-			clearTimeout(t);
-		}
-	})();
-	return stopping;
-}
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => void stopServer().then(() => process.exit(130)));
-process.on("exit", () => {
-	if (server.exitCode === null && server.signalCode === null) server.kill("SIGKILL");
-});
-
-async function waitUp() {
-	for (let i = 0; i < 60; i++) {
-		if (server.exitCode !== null || server.signalCode !== null) throw new Error(`next start exited before ready:\n${serverLog}`);
-		try {
-			const res = await fetch(base + "/", { signal: AbortSignal.timeout(3000) });
-			if (res.status < 500) return;
-		} catch {
-			// not up yet
-		}
-		await new Promise((r) => setTimeout(r, 500));
+const server = createServer((q, r) => {
+	let p = decodeURIComponent((q.url ?? "/").split("?")[0]);
+	if (p.endsWith("/")) p += "index.html";
+	const f = join(out, p);
+	if (f.startsWith(out) && existsSync(f) && statSync(f).isFile()) {
+		r.setHeader("content-type", TYPES[extname(f)] ?? "application/octet-stream");
+		r.end(readFileSync(f));
+	} else {
+		r.statusCode = 404;
+		r.end();
 	}
-	throw new Error(`next start not up after 30s:\n${serverLog}`);
-}
+});
+await new Promise((res, rej) => {
+	server.once("error", rej);
+	server.listen(process.env.SMOKE_PORT ? Number(process.env.SMOKE_PORT) : 0, "127.0.0.1", res);
+});
+const base = `http://127.0.0.1:${server.address().port}`;
+const stopServer = () => new Promise((r) => server.close(r));
 
 /** Runs in the page. */
 function measure() {
@@ -103,37 +69,30 @@ function measure() {
 		}
 		return true;
 	});
-	const composers = [...document.querySelectorAll('[data-testid="composer"]')].filter(rendered).map((e) => {
-		const r = e.getBoundingClientRect();
-		return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width };
-	});
 	return {
 		innerWidth: iw,
 		docW: de.scrollWidth,
 		bodyW: document.body.scrollWidth,
 		wideCount: wide.length,
 		wide: wide.slice(0, 3).map((e) => `${e.tagName.toLowerCase()}${e.dataset.testid ? `[${e.dataset.testid}]` : ""}.${String(e.className).slice(0, 60)} right=${Math.round(e.getBoundingClientRect().right)}`),
-		composers,
 	};
 }
 
 const failures = [];
 let browser;
 try {
-	await waitUp();
 	browser = await chromium.launch();
 	const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, isMobile: true });
-	await ctx.route(STREAMS, (route) => route.abort());
-	for (const { path, composer, ready } of ROUTES) {
+		for (const { path } of ROUTES) {
 		const page = await ctx.newPage();
 		const errors = [];
 		page.on("pageerror", (e) => errors.push(e.message));
 		await page.goto(base + path, { waitUntil: "load" });
 		const bad = [];
 		try {
-			await page.waitForSelector(`[data-testid="${composer ? "composer" : ready}"]`, { state: "attached", timeout: 15000 });
+			await page.waitForSelector('[data-testid="pane-host"]', { state: "attached", timeout: 15000 });
 		} catch {
-			bad.push(`ready marker ${composer ? "composer" : ready} never appeared`);
+			bad.push(`ready marker pane-host never appeared`);
 		}
 		await page.waitForTimeout(300); // short settle for layout effects after the marker
 		const m = await page.evaluate(measure);
@@ -141,12 +100,6 @@ try {
 		if (m.docW > W) bad.push(`document scrollWidth ${m.docW} > ${W}`);
 		if (m.bodyW > W) bad.push(`body scrollWidth ${m.bodyW} > ${W}`);
 		if (m.wideCount) bad.push(`${m.wideCount} element(s) past the right edge, first: ${m.wide.join("; ")}`);
-		if (composer) {
-			if (m.composers.length === 0) bad.push("no visible composer");
-			for (const c of m.composers) {
-				if (c.w === 0 || c.left < -0.5 || c.right > W + 0.5 || c.top < 0 || c.bottom > H + 0.5) bad.push(`composer outside viewport (${JSON.stringify(c)})`);
-			}
-		}
 		for (const e of errors) bad.push(`page error: ${e}`);
 		console.log(`${bad.length ? "FAIL" : "ok  "} ${path}`);
 		for (const b of bad) console.log(`     ${b}`);

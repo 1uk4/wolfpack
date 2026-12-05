@@ -34,16 +34,6 @@ export function dropTarget(s: { inlineAnswer: boolean; bar: boolean; note: boole
 	return s.note ? "note" : "composer";
 }
 
-/** TH-01.37: another thread's bar floats over this page, so the page's own composer steps aside (the bar's swap pill is the way to type here). */
-export function composerStepsAside(s: { attachedThreadId: string | null; threadId: string; barHidden: boolean }): boolean {
-	return s.attachedThreadId !== null && s.attachedThreadId !== s.threadId && !s.barHidden;
-}
-
-/** TH-01.33: send is disabled while the bound feature is graduating (its thread is about to close). */
-export function sendBlocked(s: { graduating: boolean }): boolean {
-	return s.graduating;
-}
-
 /** The text a refused send gives back: the failed text first, then anything typed since. */
 export function mergeRestore(failed: string, typedSince: string): string {
 	return typedSince === "" ? failed : `${failed}\n${typedSince}`;

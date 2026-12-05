@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { initialListOpen, isMobileWidth, listOpenAfterSelect, needsFloatingBack, storedListOpen, MOBILE_QUERY, keyboardShellHeight, keyboardShellTop, shellBottomInset, shouldAutoFocusComposer, trackTallestViewport, shouldResetPageScroll, standaloneViewportShort } from "../../../src/core/ui/mobile-layout.ts";
-import manifest from "../../../app/manifest.ts";
 
 test("breakpoint: 767 is a phone, 768 is desktop (matches Tailwind md and the CSS @media)", () => {
 	assert.equal(isMobileWidth(767), true);
@@ -107,16 +105,4 @@ test("standaloneViewportShort spots the iOS home-screen app's layout viewport th
 	assert.equal(standaloneViewportShort({ ...pwa, innerWidth: 874, innerHeight: 402, insetTop: 0 }), false);
 	assert.equal(standaloneViewportShort({ ...pwa, innerWidth: 874, innerHeight: 382, insetTop: 20 }), true);
 	assert.equal(standaloneViewportShort({ ...pwa, innerWidth: 874, innerHeight: 382, insetTop: 20, screenWidth: 874, screenHeight: 402 }), true); // rotated screen dims
-});
-
-test("manifest: installable, theme matches the console, icons exist on disk", () => {
-	const m = manifest();
-	assert.equal(m.display, "standalone");
-	assert.equal(m.start_url, "/");
-	assert.ok(m.name && m.short_name);
-	assert.equal(m.background_color, "#0f141a");
-	assert.equal(m.theme_color, "#0f141a");
-	const sizes = new Set((m.icons ?? []).map((i) => i.sizes));
-	assert.ok(sizes.has("192x192") && sizes.has("512x512"));
-	for (const i of m.icons ?? []) assert.ok(existsSync(new URL(`../../../public${i.src}`, import.meta.url)), i.src);
 });

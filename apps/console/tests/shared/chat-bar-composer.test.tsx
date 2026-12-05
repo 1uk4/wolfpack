@@ -24,6 +24,9 @@ const { PaneProvider } = await import("../../src/shared/panes/pane-context.tsx")
 const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
 const { AttachedThreadState } = await import("../../src/shared/chat-bar/attached-thread.tsx");
 const { default: ChatBarComposer } = await import("../../src/shared/chat-bar/chat-bar-composer.tsx");
+const { RuntimeContext } = await import("../../src/shared/app/app.tsx");
+const { SystemsContext } = await import("../../src/shared/slots.tsx");
+const { useAttachedThread } = await import("../../src/shared/chat-bar/attached-thread.tsx");
 const { createDrafts } = await import("../../src/systems/thread/model/drafts.ts");
 type Systems = Parameters<typeof PaneProvider>[0]["systems"];
 type Dictation = Parameters<typeof ChatBarComposer>[0]["dictation"];
@@ -37,11 +40,20 @@ const idle = (extra: Record<string, unknown> = {}): Dictation => ({
 	start() {}, finish: async () => {}, cancel() {}, toggle() {}, clearError() {}, ...extra,
 }) as unknown as Dictation;
 
+const Probe = () => { const p = useAttachedThread()!.pageAttachments; return <i data-testid="probe">{p ? `${p.threadId}:${p.count}` : "none"}</i>; };
 let root: Root | null = null;
 let host: HTMLElement;
 const sent: string[] = [];
+const steered: string[] = [];
+let aborted = 0;
+let curTarget = target;
+let releaseSend: (() => void) | null = null;
 beforeEach(() => {
 	sent.length = 0;
+	steered.length = 0;
+	aborted = 0;
+	curTarget = target;
+	releaseSend = null;
 	setWide(true);
 });
 afterEach(() => {
@@ -50,24 +62,33 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(opts: { phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void } } = {}) {
+async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void }; hold?: boolean } = {}) {
 	const store = new Map<string, unknown>();
-	const drafts = createDrafts({ read: async () => (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
-	const session = { send: async (i: { text: string }) => void sent.push(i.text), steer: async () => {}, abort: async () => {} };
+	const drafts = createDrafts({ read: async () => (store.get("v") as never) ?? (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
+	let refusal: ((text: string) => void) | null = null;
+	const session = {
+		send: async (i: { text: string }) => { sent.push(i.text); if (opts.refuse) refusal?.(i.text); if (opts.hold) await new Promise<void>((r) => { releaseSend = r; }); },
+		steer: async (t: string) => { steered.push(t); }, abort: async () => { aborted++; },
+	};
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => root!.render(
-		<SystemsProvider systems={systems} hidden={[]}>
+	const rt = { client: { prefs: { read: async () => ({ value: null }) } } };
+	const slotSystems = [{ id: "thread", required: true, slots: opts.slots ?? {} }] as never;
+	const render = () => act(async () => root!.render(
+		<RuntimeContext.Provider value={rt as never}><SystemsContext.Provider value={slotSystems}><SystemsProvider systems={systems} hidden={[]}>
 			<PaneProvider systems={systems}>
 				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
-					<ChatBarComposer {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={target} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
+					{opts.upload && <Probe />}<ChatBarComposer {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})} registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={curTarget} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
 				</AttachedThreadState>
 			</PaneProvider>
-		</SystemsProvider>,
+		</SystemsProvider></SystemsContext.Provider></RuntimeContext.Provider>,
 	));
-	return { drafts };
+	await render();
+	await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+	return { drafts, rerender: async () => { await render(); await act(async () => void (await new Promise((r) => setTimeout(r, 5)))); } };
 }
+const enter = () => act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "Enter" })));
 const field = () => host.querySelector("[data-testid=chat-bar-field]") as HTMLTextAreaElement;
 const autosend = (detail: unknown) => act(async () => {
 	window.dispatchEvent(new (dom.window as unknown as { CustomEvent: typeof CustomEvent }).CustomEvent("wolfpack:dictation-autosend", { detail }));
@@ -120,5 +141,76 @@ describe("ChatBarComposer", () => {
 		await mount({ phone: true, dictation: idle({ phase: "recording", active: true, transcript: "so far" }) });
 		assert.equal(host.querySelector("[data-testid=dictation-transcript]")!.textContent, "so far");
 		assert.equal(host.querySelector("[data-testid=voice-field]"), null);
+	});
+
+	it("renders the views the thread system puts in chatbar.controls, for the attached thread", async () => {
+		await mount({ slots: { "chatbar.controls": ({ threadId }: { threadId: string }) => <div data-testid="slot-controls">{threadId}</div> } });
+		assert.equal(host.querySelector("[data-testid=slot-controls]")?.textContent, "howler/a");
+	});
+	it("says that a message replaces the open questions, or cancels a confirmation, while cards wait", async () => {
+		await mount({ cards: [{ card: { tool: "ask", paged: true } }] });
+		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message replaces the open questions.");
+		await act(async () => root!.unmount());
+		root = null;
+		await mount({ cards: [{ card: { tool: "bash" } }] });
+		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message cancels this confirmation.");
+	});
+	it("shows no replace hint without cards", async () => {
+		await mount();
+		assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
+	});
+	it("shows the session's refusal text, and gives a refused message back to the field", async () => {
+		await mount({ sendError: "A turn is already running — try again in a moment.", refuse: true });
+		assert.equal(host.querySelector("[role=alert]")?.textContent, "A turn is already running — try again in a moment.");
+		await type("my words");
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "Enter" })));
+		await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+		assert.equal(field().value, "my words");
+	});
+	it("toggles dictation on Cmd/Ctrl+D in the field", async () => {
+		let toggled = 0;
+		await mount({ dictation: idle({ toggle: () => { toggled++; } }) });
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "d", ctrlKey: true })));
+		assert.equal(toggled, 1);
+	});
+	it("publishes how many images it holds as the thread's pending attachments, and clears it when they go", async () => {
+		await mount({ upload: true });
+		assert.equal(host.querySelector("[data-testid=probe]")!.textContent, "none");
+		const png = { type: "image/png", name: "a.png", size: 10 };
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { files: [png] } })));
+		assert.equal(host.querySelector("[data-testid=probe]")!.textContent, "howler/a:1");
+	});
+	it("sends once when Enter or the send button is pressed twice while the first send is in flight", async () => {
+		await mount({ hold: true });
+		await type("once");
+		await enter();
+		await type("once");
+		await enter();
+		(host.querySelector("[data-testid=chat-bar-send]") as HTMLElement).click();
+		assert.deepEqual([sent, steered], [["once"], []]);
+		await act(async () => void releaseSend?.());
+	});
+	it("keeps the draft per thread: it is back after switching away and returning", async () => {
+		const { rerender } = await mount();
+		await type("keep me");
+		curTarget = { wolf: "howler", threadId: "howler/b", slug: "b" };
+		await rerender();
+		assert.equal(field().value, "");
+		curTarget = target;
+		await rerender();
+		assert.equal(field().value, "keep me");
+	});
+	it("while the thread is busy, Enter with text steers and an empty Enter stops the turn", async () => {
+		await mount({ hold: true });
+		await type("first");
+		await enter(); // markSent: the thread now shows working
+		await act(async () => void releaseSend?.());
+		await type("change course");
+		await enter();
+		assert.deepEqual(steered, ["change course"]);
+		assert.equal(aborted, 0);
+		await enter();
+		assert.equal(aborted, 1);
+		assert.deepEqual(sent, ["first"]);
 	});
 });

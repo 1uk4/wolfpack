@@ -1,11 +1,9 @@
 /** Seam: src/shared/shell (hash-router.ts, old-paths.ts): hash addresses against manifests, and every old console path to its new address. */
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 import { defineSystem } from "../src/shared/manifest.ts";
 import { resolveHash } from "../src/shared/shell/hash-router.ts";
-import { OLD_PAGES, oldLocationTarget } from "../src/shared/shell/old-paths.ts";
+import { oldLocationTarget } from "../src/shared/shell/old-paths.ts";
 
 const systems = [
 	defineSystem({ id: "work", label: "Work", required: true, routes: [{ id: "work", path: "/work", title: "Work" }], links: {}, nav: [] }),
@@ -85,22 +83,5 @@ describe("oldLocationTarget", () => {
 
 	it("carries a pairing token from the old hash", () => {
 		assert.equal(oldLocationTarget("/pair", "", "#token=abc"), "/#/pair?token=abc");
-	});
-});
-
-describe("OLD_PAGES", () => {
-	it("has a redirect row for every page under app/ (a new page needs one)", () => {
-		const root = join(import.meta.dirname, "..", "app");
-		const pages: string[] = [];
-		const walk = (dir: string, rel: string) => {
-			for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
-				if (e.isDirectory()) walk(join(dir, e.name), `${rel}/${e.name}`);
-				else if (e.name === "page.tsx") pages.push(rel || "/");
-			}
-		};
-		walk("", "");
-		assert.ok(pages.length >= 17, `found ${pages.length} pages`);
-		const rows = new Set(OLD_PAGES.map((p) => p.pattern));
-		assert.deepEqual(pages.filter((p) => !rows.has(p)), []);
 	});
 });

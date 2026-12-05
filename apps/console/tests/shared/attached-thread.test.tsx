@@ -91,7 +91,7 @@ describe("AttachedThreadState", () => {
 		assert.equal(api.attached?.threadId, "howler/c");
 	});
 
-	it("docks (nothing attached) when the thread is closed, and keeps the bar with a reason while its turn still runs", async () => {
+	it("keeps the bar attached read-only to a closed thread, with its reason, and detaches only once the thread is gone", async () => {
 		const open = { howler: [row("howler/a")] } as Threads;
 		const rerender = await mount("#/threads?id=howler%2Fa", open);
 		assert.equal(api.attached?.threadId, "howler/a");
@@ -99,6 +99,9 @@ describe("AttachedThreadState", () => {
 		assert.equal(api.attached?.threadId, "howler/a");
 		assert.equal(api.closedReason, "Feature graduated");
 		await rerender({ howler: [row("howler/a", { closed: true, status: "idle" })] } as Threads);
+		assert.equal(api.attached?.threadId, "howler/a");
+		assert.equal(api.closedReason, "This thread is closed");
+		await rerender({ howler: [row("howler/b")] } as Threads);
 		assert.equal(api.attached, null);
 		assert.equal(api.closedReason, undefined);
 	});

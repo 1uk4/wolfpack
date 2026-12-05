@@ -72,7 +72,7 @@ describe("affected", () => {
     expect(r.packages).toEqual([]);
   });
   it("a console-only change builds every package console declares or imports from dist (client, protocol, harness)", () => {
-    const r = run(["apps/console/app/page.tsx"]);
+    const r = run(["apps/console/src/shared/shell/shell.tsx"]);
     expect(r.all).toBe(false);
     expect(r.consoleTests).toBe(true);
     expect(r.tsProjects).toEqual(expect.arrayContaining(["packages/client", "packages/protocol", "packages/harness"]));

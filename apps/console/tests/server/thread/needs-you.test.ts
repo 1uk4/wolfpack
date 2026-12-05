@@ -301,19 +301,6 @@ describe("live card events in a thread (foldCardEvent)", () => {
 	});
 });
 
-describe("thread transport", () => {
-	it("hands live card events to the chat and keeps them out of the message stream", async () => {
-		const { threadTransport } = await import("../../../components/thread/thread-transport.ts");
-		const heard: string[] = [];
-		const wire = threadTransport("howler", "home", (ev) => heard.push(ev.type)).createWire();
-		const base = { id: 1, threadId: HOME, at: "2026-10-26T10:00:00.000Z", actor: { id: "howler", kind: "wolf" } };
-		const pending: PendingCard = { callId: "c1", threadId: HOME, card: ask("Q"), raisedAt: base.at };
-		assert.deepEqual(wire({ ...base, type: "card-pending", card: pending }), []);
-		assert.deepEqual(wire({ ...base, id: 2, type: "card-settled", callId: "c1", outcome: "answered" }), []);
-		assert.deepEqual(heard, ["card-pending", "card-settled"]);
-	});
-});
-
 describe("wolf outage", () => {
 	const A = item({ callId: "a", card: ask("Which branch?") });
 	const away = item({ callId: "z", wolf: "other", threadId: "other/home", href: "/wolf/other/thread/home" });

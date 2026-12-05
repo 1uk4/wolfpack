@@ -2,7 +2,7 @@
  * The old console's addresses (apps/console/app/**, proxy.ts packRedirect, next.config activityRedirects) and where each goes now
  * (work-wolfpack-VM6IwVF). Dynamic pages become query routes. Pure: `oldLocationTarget` takes the browser's pathname, search and hash
  * and returns the new location, or null when it is already right. The old console keeps its own copies until F18.
- * Every page under apps/console/app needs a row in OLD_PAGES: tests/hash-router.test.ts fails when one is missing.
+ * The old pages are deleted (work-wolfpack-Ys7efDY); the rows stay so old bookmarks still land.
  */
 
 /** The Pack sections of the old console (src/core/pack/pack-sections.ts), copied because shared/ imports nothing else. */

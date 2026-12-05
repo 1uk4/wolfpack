@@ -29,7 +29,7 @@ describe("wolf icons", () => {
 
   it("keeps the shared wolf-head path (sidebar mark, live map) identical to brand/wolf-head.svg", () => {
     const brand = dOf("brand/wolf-head.svg", /<path d="([^"]+)"/);
-    const tsx = dOf("apps/console/components/shell/wolf-head-path.ts", /WOLF_HEAD_PATH = "([^"]+)"/);
+    const tsx = dOf("apps/console/src/systems/graph/views/canvas/wolf-head-path.ts", /WOLF_HEAD_PATH = "([^"]+)"/);
     expect(tsx).toBe(brand);
   });
 });

@@ -7,6 +7,7 @@ import type { RouteNavModel } from "./GraphRouteNav";
 import { rawWorkId, reconcileCursor, routeForNode, toRouteSelection } from "../model/dep-route-adapter";
 import type { RouteCursor } from "../model/work-route";
 import type { SearchRow } from "./GraphSearch";
+import { GRAPH_COLOR_TOKENS } from "../model/graph-style";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
 import { describeNode, filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
@@ -39,7 +40,7 @@ const CAMERA_SAVE_MS = 250;
 /** The theme as the renderer paints it: four tokens as hex, and the canvas background. */
 function readTheme(): { colors: CanvasColors; background: string } {
 	return {
-		colors: { node: tokenHex("--primary"), edge: tokenHex("--muted-foreground"), label: tokenHex("--foreground"), hoverText: tokenHex("--ring") },
+		colors: { node: tokenHex(GRAPH_COLOR_TOKENS.node), edge: tokenHex(GRAPH_COLOR_TOKENS.edge), label: tokenHex(GRAPH_COLOR_TOKENS.label), hoverText: tokenHex(GRAPH_COLOR_TOKENS.hoverText) },
 		// --wp-canvas-bg is set only by a mounted thread: elsewhere the page background is the canvas.
 		background: firstTokenHex(["--wp-canvas-bg", "--background"]),
 	};

@@ -12,6 +12,7 @@
  */
 import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "../../model/dep-draw-list.ts";
 import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette.ts";
+import { edgeStrokeWidth } from "../../model/graph-style.ts";
 import { edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
 import { homeClearRadius, settleAroundHome } from "../../model/home-repel.ts";
@@ -65,7 +66,6 @@ const FAINT_EDGE_ALPHA = 0.4;
 const EMPTY_TITLES: GroupTitle[] = [];
 const SIM_FIELDS = new Set(["x", "y", "vx", "vy", "fx", "fy", "index"]); // mutated by the sim; not content
 /** A drawn edge never gets thinner than this on screen, px. */
-const HAIRLINE_PX = 0.5;
 
 /** One batch of nodes that share a look: drawn with a single fill (disc) or stroke (ring). */
 interface NodeGroup {
@@ -1072,7 +1072,7 @@ class GraphCanvasRenderer {
 		// 3. Edges: plain segments from cached paths, constant width on screen (a true 0-width stroke is undefined: floor at a
 		// hairline). Faint edges draw lighter; a search or a route dims the rest.
 		ctx.strokeStyle = colors.edge;
-		ctx.lineWidth = Math.max(this.settings.edgeWidth, HAIRLINE_PX) / k;
+		ctx.lineWidth = edgeStrokeWidth(this.settings.edgeWidth, k);
 		ctx.lineCap = "round";
 		const edgeDim = this.straighten ? REST_DIM : 1;
 		ctx.save();

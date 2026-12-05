@@ -1,5 +1,5 @@
 /**
- * wolfpack test [run|related] [paths…] [-t <name>] [--no-cache]
+ * wolfpack run test -- [run|related] [paths…] [-t <name>] [--no-cache]
  * Wires the config and the repo root into runTests (test-runner.ts), which holds the behaviour.
  */
 import { execFileSync } from "node:child_process";

@@ -31,7 +31,7 @@ describe("pr verify", () => {
     expect(r.summary).toMatch(/build\+typecheck: ok.*vitest \(affected\): ok.*console tests: ok/);
   });
 
-  it("a full run is `wolfpack test run` with no paths, under npm too", () => {
+  it("a full run is `wolfpack run test -- run` with no paths, under npm too", () => {
     const h = harness({ all: true });
     h.verify("npm");
     expect(h.spawned).toEqual([`${T} run`]);

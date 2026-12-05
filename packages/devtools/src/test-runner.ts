@@ -73,7 +73,7 @@ export function isAgentRun(env: NodeJS.ProcessEnv): boolean {
 export const USAGE = "Usage: wolfpack run test -- [run|related] [paths…] [-t <name>] [--no-cache] [--rerun]";
 
 /**
- * Allow-list parsing of `wolfpack test …` (argv may still start with "test").
+ * Allow-list parsing of `wolfpack run test -- …` (argv may still start with "test").
  * With `ctx`, path arguments are taken relative to the caller's directory and rewritten relative to the repo root
  * (vitest runs from the root): every `related` file; for `run`, a word that contains `/`, ends in a file extension or names an existing path at the caller's cwd (anything
  * else is a vitest filter and stays as typed). A path outside the repo is refused.

@@ -12,7 +12,7 @@ export function ThreadsRoute({ api, hash }: { api: ThreadApi; hash: string }): R
 	const { query } = parseHash(hash);
 	const id = query.get("id");
 	if (id) return <ThreadPage api={api} id={id} hash={hash} />;
-	return <Sidebar systems={[]} variant="page" />;
+	return <Sidebar systems={[]} variant="page" onlyWolf={query.get("wolf") ?? undefined} />;
 }
 
 /** The /threads page: the adapter for the hub's thread source, from the thread hooks. */

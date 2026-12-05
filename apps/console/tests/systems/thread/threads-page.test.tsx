@@ -37,4 +37,11 @@ describe("Threads page", () => {
 		assert.equal(m.host.querySelectorAll("[data-testid=wolf-badge]").length, 2, "one header per wolf");
 		assert.ok(!titles.some((r) => /Old branch/.test(r)));
 	});
+
+	it("fills the page width instead of a narrow centred column", async () => {
+		const m = await mountView(<PaneProvider systems={systems}><ThreadsRoute api={{} as never} hash="#/threads" /></PaneProvider>, { hash: "#/threads", api });
+		const cls = m.host.querySelector("[data-testid=sidebar-page]")!.className;
+		assert.doesNotMatch(cls, /max-w-/);
+		assert.doesNotMatch(cls, /mx-auto/);
+	});
 });

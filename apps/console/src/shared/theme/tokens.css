@@ -19,6 +19,10 @@
 	--destructive: oklch(0.577 0.245 27.325);
 	--thread-accent: var(--primary);
 	--thread-accent-foreground: var(--primary-foreground);
+	/* Status colours (StatusDot, Badge): online, needs-you amber, error. Offline is --muted-foreground. */
+	--status-online: oklch(0.72 0.17 160);
+	--status-attention: oklch(0.8 0.16 80);
+	--status-error: var(--destructive);
 	/* The confidence ramp: red, orange, yellow, lime, green, emerald (answered ask cards). */
 	--confidence-0: oklch(0.637 0.237 25.3);
 	--confidence-30: oklch(0.705 0.213 47.6);
@@ -136,6 +140,9 @@ html[data-theme="dark"] {
 	--color-border: var(--border);
 	--color-input: var(--input);
 	--color-ring: var(--ring);
+	--color-status-online: var(--status-online);
+	--color-status-attention: var(--status-attention);
+	--color-status-error: var(--status-error);
 	--color-thread-accent: var(--thread-accent);
 	--color-thread-accent-foreground: var(--thread-accent-foreground);
 	--radius-sm: 4px;

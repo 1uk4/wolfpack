@@ -1,4 +1,4 @@
-// Loading, empty and error blocks for panes and lists. EmptyPage (empty-page.tsx) stays the whole-page version.
+// The one set of loading, empty and error states. Blocks (LoadingState, EmptyState, ErrorState) fit panes and lists; EmptyPage is the whole-page version (empty-page.tsx re-exports it).
 import type { ReactNode } from "react";
 import { BrailleSpinner } from "./braille-spinner";
 import { cn } from "./cn";
@@ -33,5 +33,14 @@ export function ErrorState({ message, onRetry, className }: { message: string; o
 				</button>
 			) : null}
 		</div>
+	);
+}
+
+export function EmptyPage({ title, note }: { title: string; note?: string }): ReactNode {
+	return (
+		<section className="flex flex-col gap-2 p-6">
+			<h1 className="text-lg font-medium">{title}</h1>
+			<p className="text-sm text-muted-foreground">{note ?? "Nothing here yet."}</p>
+		</section>
 	);
 }

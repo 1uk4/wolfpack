@@ -11,7 +11,12 @@ import { useState } from "react";
 import { Slider, Switch } from "../ui/controls";
 import { Input, Select } from "../ui/form";
 import { Tabs } from "../ui/tabs";
-import { EmptyState, ErrorState, LoadingState } from "../ui/states";
+import { Badge, StatusDot } from "../ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/collapsible";
+import { Separator } from "../ui/separator";
+import { SidePanel } from "../ui/side-panel";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
+import { EmptyPage, EmptyState, ErrorState, LoadingState } from "../ui/states";
 
 /** One catalogue section: the part's name, a line on when to use it, and its variants/states laid out. */
 export function Spec({ name, note, children }: { name: string; note?: string; children: ReactNode }): ReactNode {
@@ -43,6 +48,18 @@ function TabsDemo(): ReactNode {
 		<>
 			<Variant label="page"><Tabs label="Demo" items={items} value={t} onChange={setT} /></Variant>
 			<Variant label="compact"><Tabs label="Demo compact" compact items={items} value={t} onChange={setT} /></Variant>
+		</>
+	);
+}
+
+function Overlays(): ReactNode {
+	const [open, setOpen] = useState(false);
+	return (
+		<>
+			<Variant label="Collapsible"><Collapsible><CollapsibleTrigger asChild><Button variant="outline" size="sm">Toggle</Button></CollapsibleTrigger><CollapsibleContent className="pt-2 text-sm">Folded content</CollapsibleContent></Collapsible></Variant>
+			<Variant label="Tooltip"><TooltipProvider><Tooltip><TooltipTrigger asChild><Button variant="outline" size="sm">Hover or focus</Button></TooltipTrigger><TooltipContent>Opens after a short rest</TooltipContent></Tooltip></TooltipProvider></Variant>
+			<Variant label="Separator"><div className="w-40"><Separator /></div></Variant>
+			<Variant label="SidePanel / Sheet"><Button variant="outline" size="sm" onClick={() => setOpen(true)}>Open</Button><SidePanel open={open} onClose={() => setOpen(false)} title="Panel">Docked on desktop, a sheet on a phone.</SidePanel></Variant>
 		</>
 	);
 }
@@ -95,6 +112,14 @@ export function DesignCatalogue(): ReactNode {
 			</Spec>
 			<Spec name="Input, Switch, Slider, Select" note="Label and value on one line, control below. Slider: 14px thumb, 4px track, 44px hit area on touch."><Controls /></Spec>
 			<Spec name="Tabs" note="One implementation for the prompts and activity tab looks. Arrow keys move between tabs."><TabsDemo /></Spec>
+			<Spec name="Collapsible, Tooltip, Separator, SidePanel, Sheet"><Overlays /></Spec>
+			<Spec name="Badge, StatusDot" note="Status colours come from the --status-* tokens.">
+				{(["online", "offline", "attention", "error"] as const).map((t) => (
+					<Variant key={t} label={t}><div className="flex items-center gap-2"><StatusDot tone={t} /><Badge tone={t}>{t}</Badge></div></Variant>
+				))}
+				<Variant label="neutral mono"><Badge mono>stage</Badge></Variant>
+			</Spec>
+			<Spec name="EmptyPage" note="The whole-page empty state; the same file as the blocks above."><EmptyPage title="Nothing here" note="Add the first item." /></Spec>
 		</div>
 	);
 }

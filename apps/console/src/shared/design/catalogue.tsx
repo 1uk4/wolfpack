@@ -3,6 +3,10 @@
 // Add a section here in the same commit as each new primitive.
 import type { ReactNode } from "react";
 import { ListRow, Page, PageBody, Section, TreeRow } from "../ui/layout";
+import { Plus } from "lucide-react";
+import { BusyButton } from "../ui/busy-button";
+import { Button, IconButton } from "../ui/button";
+import { ButtonGroup } from "../ui/button-group";
 import { EmptyState, ErrorState, LoadingState } from "../ui/states";
 
 /** One catalogue section: the part's name, a line on when to use it, and its variants/states laid out. */
@@ -47,6 +51,17 @@ export function DesignCatalogue(): ReactNode {
 					<TreeRow level={0} header="Feature" expanded><TreeRow level={1} header="Task one" /><ListRow title="Plain row" detail="detail" /></TreeRow>
 				</Variant>
 				<Variant label="tree, collapsed"><TreeRow level={0} header="Feature" expanded={false}><ListRow title="hidden" /></TreeRow></Variant>
+			</Spec>
+			<Spec name="Button, IconButton, BusyButton, ButtonGroup" note="Compact on desktop, 44px hit area on a phone. Busy shows a spinner and disables.">
+				{(["default", "secondary", "outline", "ghost", "destructive", "link"] as const).map((v) => (
+					<Variant key={v} label={v}><Button variant={v}>Button</Button></Variant>
+				))}
+				<Variant label="sizes"><div className="flex items-center gap-2"><Button size="xs">xs</Button><Button size="sm">sm</Button><Button>default</Button><Button size="lg">lg</Button></div></Variant>
+				<Variant label="disabled"><Button disabled>Disabled</Button></Variant>
+				<Variant label="IconButton"><IconButton label="Add"><Plus /></IconButton></Variant>
+				<Variant label="BusyButton busy"><BusyButton busy>Saving</BusyButton></Variant>
+				<Variant label="BusyButton idle"><BusyButton busy={false}>Save</BusyButton></Variant>
+				<Variant label="ButtonGroup"><ButtonGroup><Button variant="outline">One</Button><Button variant="outline">Two</Button><Button variant="outline">Three</Button></ButtonGroup></Variant>
 			</Spec>
 		</div>
 	);

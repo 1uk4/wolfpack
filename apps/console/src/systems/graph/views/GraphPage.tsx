@@ -8,6 +8,8 @@ import type { PositionsPref } from "../api";
 import { graphPrefsFor, useGraph, useGraphGroups, usePresenceReader } from "../hooks";
 import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
+import { threadHref } from "../../../shared/graph-bridge";
+import { LiveCard, type ShownCard } from "./LiveCard";
 import { attachLiveOverlay, type LiveAttachment } from "./live-attach";
 import { GraphFrame } from "./GraphFrame";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
@@ -70,6 +72,7 @@ export function GraphPage() {
 	attachedRef.current = attached;
 	latest.current = { data, settings, stored };
 	const attachment = useRef<LiveAttachment | null>(null);
+	const [card, setCard] = useState<ShownCard | null>(null);
 	const liveOn = settings.live.enabled;
 	useEffect(() => {
 		if (!renderer || !liveOn) return;
@@ -79,13 +82,16 @@ export function GraphPage() {
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
 			persist: (p) => { void prefs.commitPositions(p); },
 			presence: readPresence,
+			onCard: setCard,
+			onOpenThread: (wolf, id) => goTo(threadHref(wolf, id)),
+			onAnswer: (wolf, id) => { const a = attachedRef.current; if (a) a.attach({ wolf, threadId: id }); else goTo(threadHref(wolf, id)); },
 			onTalk: (wolf) => {
 				const a = attachedRef.current;
 				return talkToWolf(wolf, { threads: a?.threads, attach: a ? (r) => a.attach(r) : undefined, focusComposer: () => window.dispatchEvent(new CustomEvent(kbdEventForAction("focus-chat-bar"))), navigate: (h) => goTo(h) }) !== "none";
 			},
 		});
 		attachment.current = a;
-		return () => { attachment.current = null; a.stop(); };
+		return () => { attachment.current = null; a.stop(); setCard(null); };
 	}, [renderer, liveOn, rt.hub, readPresence, prefs]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
@@ -182,7 +188,10 @@ export function GraphPage() {
 	const wolfNames = useMemo(() => (data?.wolves ?? []).map((w) => w.name), [data]);
 	const host = useMemo<GraphSlotHost>(() => ({
 		settings: { live: { enabled: settings.live.enabled, memory: settings.live.memory }, privateView: settings.privateView },
-		highlight: (h) => renderer?.setOverlayHighlight(h),
+		highlight: (h) => {
+			attachment.current?.setKbFocus(h && (h.topicId || h.curator) ? { topicId: h.topicId, curator: h.curator } : null);
+			renderer?.setOverlayHighlight(h && (h.wolf || h.target || h.nodeId) ? h : null);
+		},
 		flyTo: (ids, animate = true) => (renderer && ids.length > 0 ? renderer.focusOn(ids, 3, animate) : false),
 		nodesOnMap: (ids) => (renderer ? renderer.nodesOnMap(ids) : new Set<string>()),
 		wolves: wolfNames,
@@ -197,6 +206,7 @@ export function GraphPage() {
 		<GraphFrame>
 			{data ? (
 				<div className="relative min-h-0 flex-1">
+				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
 					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} toolbar={toolbar} />
 					{overlayViews.length > 0 && (
 						<div className="pointer-events-none absolute inset-0 z-[6]">

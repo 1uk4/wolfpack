@@ -6,6 +6,7 @@
 // navigates the FOCUSED pane through the pane controller. Data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
 import { ChevronDown, ChevronLeft, ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
+import { TreeHeader, treeIndentClass } from "../ui/layout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
@@ -112,7 +113,7 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 	if (nested) {
 		const taskRoute = t.taskId ? `/work?id=${encodeURIComponent(t.taskId)}` : null;
 		return (
-			<div data-testid="row-wrap" className={cn("relative mb-px ml-10 flex w-[calc(100%-2.5rem)] items-center rounded-md border-l border-border text-xs leading-5 text-muted-foreground transition-colors hover:bg-accent", offline && "opacity-50", active && "bg-accent text-foreground shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")} style={accent}>
+			<div data-testid="row-wrap" className={cn(treeIndentClass(2), "relative mb-px flex items-center rounded-md text-xs leading-5 text-muted-foreground transition-colors hover:bg-accent", offline && "opacity-50", active && "bg-accent text-foreground shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")} style={accent}>
 				<a {...common} style={undefined} data-compact="true" className="flex min-h-11 min-w-0 grow items-center gap-1.5 pl-2 pr-2">
 					{dot ? <span data-testid="thread-color-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} /> : null}
 					<span className="min-w-0 grow truncate">
@@ -137,7 +138,7 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 		: [];
 	return (
 		<div className="group/row relative" data-testid="row-wrap">
-			<a {...common} {...(handle as object)} className={cn("relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent", offline && "opacity-50", indented && "ml-4 w-[calc(100%-1rem)] rounded-l-none border-l border-border", (menuItems.length > 0 || (home && menu)) && "max-md:pr-12", active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")}>
+			<a {...common} {...(handle as object)} className={cn("relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent", offline && "opacity-50", indented && treeIndentClass(1), (menuItems.length > 0 || (home && menu)) && "max-md:pr-12", active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")}>
 				{dot && !home ? <ProgressRing done={progress?.done ?? 0} total={progress?.total ?? 0} size={8}><span data-testid="thread-color-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} /></ProgressRing> : null}
 				{t.status === "needs-you" && !active ? <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" /> : null}
 				<span className="min-w-0 grow">
@@ -319,12 +320,11 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 			writeCollapsedWolves(storage(), next);
 		};
 		const head = (
-			<button key={`group-${g.wolf}`} type="button" data-testid="wolf-group-header" data-wolf={g.wolf} aria-expanded={!folded} onClick={toggle} className={cn("mb-0.5 mt-1 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-accent", w && !w.online && "opacity-50")}>
-				{folded ? <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" /> : <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
+			<TreeHeader key={`group-${g.wolf}`} data-testid="wolf-group-header" data-wolf={g.wolf} expanded={!folded} onToggle={toggle} className={cn(w && !w.online && "opacity-50")}>
 				<OrchestratorMark hex={wolfHex(w?.color)} />
 				<span className="min-w-0 grow truncate font-prose">{g.wolf}</span>
 				{w ? <WolfBadge wolf={w} /> : null}
-			</button>
+			</TreeHeader>
 		);
 		if (folded) return [head];
 		return [head, ...g.rows.flatMap(({ t, kids }) => {

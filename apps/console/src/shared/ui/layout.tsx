@@ -1,6 +1,6 @@
 "use client";
 // Page, section and row primitives. Full width by default; only long reading text is capped (`reading`, about 72ch). Rule 1, 3, 4 of the design guide.
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { cn } from "./cn";
 
@@ -67,5 +67,21 @@ export function TreeRow({ level, header, expanded, onToggle, children }: { level
 			</div>
 			{children && (!foldable || expanded) ? <div role="group">{children}</div> : null}
 		</div>
+	);
+}
+
+/** The flat navigation tree (sidebar): rows are siblings, indented by a guide line. Level 1 is a thread under its wolf, level 2 a subagent under its thread. */
+export function treeIndentClass(level: 1 | 2): string {
+	return level === 1 ? "ml-4 w-[calc(100%-1rem)] rounded-l-none border-l border-border" : "ml-10 w-[calc(100%-2.5rem)] border-l border-border";
+}
+
+/** The foldable header of a flat tree group: chevron, then the header content. Extra props (data-testid, data-wolf) go to the button. */
+export function TreeHeader({ expanded, onToggle, className, children, ...rest }: { expanded: boolean; onToggle: () => void; className?: string; children: ReactNode; "data-testid"?: string; "data-wolf"?: string }): ReactNode {
+	const Chevron = expanded ? ChevronDown : ChevronRight;
+	return (
+		<button type="button" {...rest} aria-expanded={expanded} onClick={onToggle} className={cn("mb-0.5 mt-1 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-accent", className)}>
+			<Chevron className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+			{children}
+		</button>
 	);
 }

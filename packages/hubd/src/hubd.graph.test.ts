@@ -86,7 +86,8 @@ describe("GET /v1/graph", () => {
     expect(ids(owner)).toEqual(expect.arrayContaining(["hub", "mach:h1", "mach:h2", "ws:alpha", "ws:beta", "wolf:w1", "wolf:w2", "ent:kb-alpha-aaaaaaa", "ent:kb-beta-bbbbbbb", "dom:alpha", "dom:beta"]));
     const worker = (await (await call("GET", "/v1/graph", w1)).json()) as G;
     expect(ids(worker).filter((i) => !i.startsWith("work:")).sort()).toEqual(["dom:alpha", "ent:kb-alpha-aaaaaaa", "hub", "mach:h1", "wolf:w1", "ws:alpha"]);
-    expect(JSON.stringify(worker)).not.toMatch(/beta|w2|h2/);
+    // whole tokens only (dom:beta, wolf:w2, mach:h2, work-beta-…): a random work id such as work-alpha-4Vh2Kdr must not match
+    expect(JSON.stringify(worker)).not.toMatch(/(?<![A-Za-z0-9])(beta|w2|h2)(?![A-Za-z0-9])/);
   });
 
   it("a worker asking for a foreign workspace gets exactly the answer for one that does not exist", async () => {

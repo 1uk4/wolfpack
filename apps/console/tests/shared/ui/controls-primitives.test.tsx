@@ -50,4 +50,16 @@ describe("Slider", () => {
 		await act(async () => { input.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await Promise.resolve(); });
 		assert.deepEqual(got, [55]);
 	});
+	it("the dense look names its range, shows the display text, and passes numbers on change", async () => {
+		const got: number[] = [];
+		const host = mount(<Slider dense label="Charge" min={0} max={100} step={1} value={40} display="40%" onChange={(n) => got.push(n)} />);
+		assert.match(host.textContent ?? "", /Charge/);
+		assert.match(host.textContent ?? "", /40%/);
+		const input = host.querySelector('input[type="range"]') as HTMLInputElement;
+		assert.equal(input.getAttribute("aria-label"), "Charge");
+		assert.match(input.className, /graph-range/);
+		Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, "70");
+		await act(async () => { input.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await Promise.resolve(); });
+		assert.deepEqual(got, [70]);
+	});
 });

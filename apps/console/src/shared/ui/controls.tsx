@@ -21,14 +21,15 @@ export interface SwitchProps {
 	writes?: string;
 }
 
-const SPRING = "transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none";
+// Motion tokens: --motion-spring collapses to 0ms under data-motion=off or reduced motion (tokens.css).
+const SPRING = "transition-transform duration-(--motion-spring) ease-(--ease-spring)";
 
 function DenseSwitch({ checked, onCheckedChange, label, disabled, icon: Icon, writes }: SwitchProps): ReactNode {
 	return (
 		<button type="button" role="switch" aria-checked={checked} aria-label={label} data-writes={writes} disabled={disabled} onClick={() => onCheckedChange(!checked)} className="flex min-h-11 w-full items-center gap-2 text-left md:min-h-7">
 			{Icon && <Icon className={`size-3.5 shrink-0 ${checked ? "text-foreground" : "text-muted-foreground"}`} />}
 			<span className="min-w-0 flex-1 text-[11px] leading-tight text-muted-foreground">{label}</span>
-			<span aria-hidden className={`relative h-[18px] w-[30px] shrink-0 rounded-full ring-1 ring-border/60 transition-colors motion-reduce:transition-none ${checked ? "bg-primary" : "bg-muted"}`}>
+			<span aria-hidden className={`relative h-[18px] w-[30px] shrink-0 rounded-full ring-1 ring-border/60 transition-colors duration-(--motion-base) ${checked ? "bg-primary" : "bg-muted"}`}>
 				<span className={`absolute left-[2px] top-[2px] size-[14px] rounded-full bg-background shadow ${SPRING}`} style={{ transform: `translateX(${checked ? 12 : 0}px)` }} />
 			</span>
 		</button>
@@ -90,7 +91,7 @@ export function Slider({ label, value, min, max, step = 1, onChange, format, dis
 					{label}
 					<span className="tabular-nums">{display ?? (format ? format(value) : value)}</span>
 				</span>
-				<input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label} aria-valuetext={valueText} onChange={(e) => onChange(Number(e.target.value))} className="graph-range" />
+				<input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label} aria-valuetext={valueText} onInput={(e) => onChange(Number(e.currentTarget.value))} onChange={() => {}} className="graph-range" />
 			</label>
 		);
 	}

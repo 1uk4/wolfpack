@@ -73,3 +73,5 @@ Old console = `wolf/1uk4:apps/console/components/`. Class from `docs/provenance/
 | pack/pack-health.tsx, pack-machines.tsx, pack-keys.tsx | c | copy | `Row` lists | page.tsx `Row` |
 
 Counts: 23 copy, 13 rewrite (rows can group several files). Not found in the old console: standalone slider, switch, select, badge or status-dot files; they sit inside `settings/controls.tsx` and `work-badges.tsx`.
+
+UI guard: `pnpm --filter @wolfpack/console check:ui` (warn only, in CI) flags raw colours, raw range/select/switch, `max-w-*` and `z-[N]` outside `shared/ui`; new UI code must not add offenders (`apps/console/scripts/check-ui.allow.json` may only shrink).

@@ -1,0 +1,310 @@
+{
+	"src/core/graph/kb-graph-model.ts": {
+		"raw-colour": 5
+	},
+	"src/core/graph/live/feed.ts": {
+		"raw-colour": 2
+	},
+	"src/core/settings/settings.ts": {
+		"raw-colour": 3
+	},
+	"src/core/thread/question-core.ts": {
+		"raw-colour": 1
+	},
+	"src/core/thread/thread-color.ts": {
+		"raw-colour": 1
+	},
+	"src/core/thread/wolf-color.ts": {
+		"raw-colour": 22
+	},
+	"src/server/pack/domains-api.ts": {
+		"raw-colour": 1
+	},
+	"src/shared/activity-feed/feed.ts": {
+		"raw-colour": 2
+	},
+	"src/shared/app/boot-error.tsx": {
+		"tw-palette-colour": 2
+	},
+	"src/shared/app/connection-banner.tsx": {
+		"tw-palette-colour": 5
+	},
+	"src/shared/app/pair-view.tsx": {
+		"tw-palette-colour": 6,
+		"max-w": 1
+	},
+	"src/shared/app/update-banner.tsx": {
+		"tw-palette-colour": 2
+	},
+	"src/shared/chat-bar/bar-icon.tsx": {
+		"tw-palette-colour": 3
+	},
+	"src/shared/chat-bar/chat-bar.tsx": {
+		"max-w": 2,
+		"tw-palette-colour": 2
+	},
+	"src/shared/chat-bar/context-tree.tsx": {
+		"tw-palette-colour": 5
+	},
+	"src/shared/chat-bar/den-strip.tsx": {
+		"tw-palette-colour": 2
+	},
+	"src/shared/chat-bar/subagent-badges.tsx": {
+		"max-w": 1
+	},
+	"src/shared/panes/pane-host.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/shared/query/query-view.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/shared/shell/needs-you-bell.tsx": {
+		"tw-palette-colour": 13
+	},
+	"src/shared/shell/release-notes-dialog.tsx": {
+		"max-w": 1
+	},
+	"src/shared/shell/shell.tsx": {
+		"tw-palette-colour": 3
+	},
+	"src/shared/shell/sidebar-parts.tsx": {
+		"tw-palette-colour": 3,
+		"max-w": 1
+	},
+	"src/shared/shell/sidebar.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/shared/shell/update-notice.tsx": {
+		"tw-palette-colour": 6
+	},
+	"src/systems/activity/views/ActivityHistoryView.tsx": {
+		"max-w": 1
+	},
+	"src/systems/activity/views/ActivityPanel.tsx": {
+		"max-w": 1,
+		"z-arbitrary": 1,
+		"tw-palette-colour": 2,
+		"raw-colour": 1
+	},
+	"src/systems/graph/model/geometry.ts": {
+		"raw-colour": 2
+	},
+	"src/systems/graph/model/group-regions.ts": {
+		"raw-colour": 6
+	},
+	"src/systems/graph/model/kb-graph-model.ts": {
+		"raw-colour": 5
+	},
+	"src/systems/graph/model/label-pass.ts": {
+		"raw-colour": 1
+	},
+	"src/systems/graph/model/live/live-effects.ts": {
+		"raw-colour": 12
+	},
+	"src/systems/graph/views/GraduateButton.tsx": {
+		"max-w": 1
+	},
+	"src/systems/graph/views/GraphPage.tsx": {
+		"z-arbitrary": 1
+	},
+	"src/systems/graph/views/GraphRouteNav.tsx": {
+		"raw-select": 1
+	},
+	"src/systems/graph/views/GraphSearch.tsx": {
+		"max-w": 1,
+		"z-arbitrary": 3
+	},
+	"src/systems/graph/views/GraphSimpleControls.tsx": {
+		"raw-select": 3
+	},
+	"src/systems/graph/views/GroupsEditor.tsx": {
+		"raw-colour": 2,
+		"raw-select": 2
+	},
+	"src/systems/graph/views/LiveCard.tsx": {
+		"z-arbitrary": 1,
+		"max-w": 1,
+		"tw-palette-colour": 1
+	},
+	"src/systems/graph/views/canvas/graph-canvas.ts": {
+		"raw-colour": 1
+	},
+	"src/systems/graph/views/canvas/kb-life-draw.ts": {
+		"raw-colour": 18
+	},
+	"src/systems/graph/views/canvas/kb-orbit.ts": {
+		"raw-colour": 1
+	},
+	"src/systems/graph/views/canvas/live-overlay.ts": {
+		"raw-colour": 34
+	},
+	"src/systems/graph/views/token-hex.ts": {
+		"raw-colour": 7
+	},
+	"src/systems/knowledge/views/banner.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/knowledge/views/entry.tsx": {
+		"tw-palette-colour": 8
+	},
+	"src/systems/knowledge/views/index.tsx": {
+		"tw-palette-colour": 1,
+		"raw-select": 1
+	},
+	"src/systems/memory/views/index.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/memory/views/panel.tsx": {
+		"tw-palette-colour": 7
+	},
+	"src/systems/pack/views/health-badge.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/pack/views/machines.tsx": {
+		"raw-select": 1
+	},
+	"src/systems/pack/views/qr.tsx": {
+		"raw-colour": 2
+	},
+	"src/systems/pack/views/sections.tsx": {
+		"raw-select": 1
+	},
+	"src/systems/settings/views/appearance.tsx": {
+		"raw-colour": 1
+	},
+	"src/systems/settings/views/controls.tsx": {
+		"tw-palette-colour": 1,
+		"raw-switch": 1,
+		"raw-select": 1
+	},
+	"src/systems/settings/views/hub.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/settings/views/index.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/settings/views/models.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/settings/views/pane-widths.tsx": {
+		"tw-palette-colour": 2
+	},
+	"src/systems/settings/views/prompt-graph.tsx": {
+		"tw-palette-colour": 2,
+		"max-w": 1
+	},
+	"src/systems/settings/views/prompts.tsx": {
+		"tw-palette-colour": 4,
+		"max-w": 1
+	},
+	"src/systems/settings/views/search-menu.tsx": {
+		"max-w": 1
+	},
+	"src/systems/thread/model/thread-color.ts": {
+		"raw-colour": 1
+	},
+	"src/systems/thread/views/AskCardSimple.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/thread/views/AttachmentChips.tsx": {
+		"max-w": 3
+	},
+	"src/systems/thread/views/CardBanner.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/thread/views/CardDock.tsx": {
+		"max-w": 1
+	},
+	"src/systems/thread/views/ComposerControls.tsx": {
+		"raw-select": 1,
+		"raw-switch": 1
+	},
+	"src/systems/thread/views/ConnectionBadge.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/thread/views/ContextChip.tsx": {
+		"tw-palette-colour": 2
+	},
+	"src/systems/thread/views/FeatureProgress.tsx": {
+		"tw-palette-colour": 1,
+		"max-w": 1
+	},
+	"src/systems/thread/views/GitPopover.tsx": {
+		"max-w": 1
+	},
+	"src/systems/thread/views/PinnedStrip.tsx": {
+		"max-w": 3
+	},
+	"src/systems/thread/views/PlanGraph.tsx": {
+		"tw-palette-colour": 9
+	},
+	"src/systems/thread/views/SubagentModal.tsx": {
+		"max-w": 1
+	},
+	"src/systems/thread/views/SubagentStrip.tsx": {
+		"max-w": 3
+	},
+	"src/systems/thread/views/ThreadSkeleton.tsx": {
+		"max-w": 5
+	},
+	"src/systems/thread/views/ToolRow.tsx": {
+		"max-w": 2,
+		"tw-palette-colour": 5
+	},
+	"src/systems/thread/views/Transcript.tsx": {
+		"max-w": 1
+	},
+	"src/systems/thread/views/ask/AskMounts.tsx": {
+		"max-w": 2,
+		"tw-palette-colour": 1
+	},
+	"src/systems/thread/views/ask/AskSheet.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/thread/views/cards/HandoffCard.tsx": {
+		"max-w": 1
+	},
+	"src/systems/thread/views/cards/ObjectFrame.tsx": {
+		"max-w": 1
+	},
+	"src/systems/thread/views/cards/mermaid-render.ts": {
+		"raw-colour": 4
+	},
+	"src/systems/updates/views/index.tsx": {
+		"tw-palette-colour": 5
+	},
+	"src/systems/usage/views/usage-view.tsx": {
+		"raw-select": 3
+	},
+	"src/systems/work/model/dep-palette.ts": {
+		"raw-colour": 5
+	},
+	"src/systems/work/views/assign-move.tsx": {
+		"max-w": 1,
+		"tw-palette-colour": 1
+	},
+	"src/systems/work/views/detail.tsx": {
+		"tw-palette-colour": 5,
+		"raw-select": 3
+	},
+	"src/systems/work/views/feature-threads.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/work/views/graduate-button.tsx": {
+		"tw-palette-colour": 2
+	},
+	"src/systems/work/views/graduation.tsx": {
+		"tw-palette-colour": 6
+	},
+	"src/systems/work/views/notice.tsx": {
+		"tw-palette-colour": 1
+	},
+	"src/systems/work/views/table.tsx": {
+		"tw-palette-colour": 3,
+		"max-w": 1,
+		"raw-select": 1
+	},
+	"src/systems/work/views/task-graph.tsx": {
+		"tw-palette-colour": 6
+	}
+}

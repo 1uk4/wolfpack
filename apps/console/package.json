@@ -19,6 +19,7 @@
 		"test": "bash scripts/test.sh",
 		"test:smoke": "node scripts/smoke-390.mjs",
 		"lint": "eslint .",
+		"check:ui": "node scripts/check-ui.mjs",
 		"typecheck": "tsc --noEmit",
 		"dev:fresh": "bash scripts/dev-fresh.sh"
 	},

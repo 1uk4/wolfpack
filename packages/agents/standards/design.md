@@ -21,6 +21,7 @@ Values live in `apps/console/src/shared/theme/tokens.css`; parts live in `apps/c
 12. **Port from the old console as is**, as far as provenance allows (see the appendix). Never copy class (a) or (b) files.
 13. **Settings follow the owner's mental model.** Group by what the owner wants to do; hide debug knobs.
 14. **Motion respects the Motion setting** (Settings > General, default on, overrides the OS reduced-motion flag). Use `--motion-*` tokens and check the setting before animating in JS.
+15. **Panels and sheets attach to the edge they open from and never float.** A desktop side panel is docked: full height, flush to the right edge, the page's surface, one left border, and a header row as tall as the page header (`--header-h`) so the divider line is continuous. A phone sheet is anchored to the bottom edge: full width, rounded top corners only, a grabber, a backdrop, and it slides up on the motion tokens. No gaps, no floating boxes, no shadow cards.
 
 ## Build a screen
 

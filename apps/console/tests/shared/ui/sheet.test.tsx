@@ -95,4 +95,13 @@ describe("Sheet", () => {
 		act(() => setWide(true));
 		assert.equal(dlg().getAttribute("data-layout"), "side");
 	});
+	it("the bottom sheet has a grabber and the side panel has none; contained renders in place, not in the body portal", () => {
+		mount(<div id="frame"><Sheet open onClose={() => {}} title="T" layout="bottom" contained>x</Sheet></div>);
+		const frame = host.querySelector("#frame")!;
+		assert.equal(frame.querySelector('[role="dialog"]')?.getAttribute("data-layout"), "bottom");
+		assert.ok(frame.querySelector("[data-grabber]"), "a grabber on the bottom sheet");
+		act(() => root!.render(<div id="frame"><Sheet open onClose={() => {}} title="T" layout="side" contained>x</Sheet></div>));
+		assert.equal(frame.querySelector('[role="dialog"]')?.getAttribute("data-layout"), "side");
+		assert.equal(frame.querySelector("[data-grabber]"), null);
+	});
 });

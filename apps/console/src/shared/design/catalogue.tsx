@@ -55,14 +55,37 @@ function TabsDemo(): ReactNode {
 	);
 }
 
+/** A small page (header plus body) so a panel's attachment to the edge it opens from is visible. Desktop: docked on the right; phone: a sheet on the bottom edge. */
+function PanelFrame(): ReactNode {
+	const [open, setOpen] = useState(true);
+	const [phone, setPhone] = useState(false);
+	return (
+		<div className="flex w-full flex-col gap-2">
+			<div className="flex items-center gap-2">
+				<ButtonGroup>
+					<Button variant={phone ? "outline" : "secondary"} size="sm" onClick={() => setPhone(false)}>Desktop</Button>
+					<Button variant={phone ? "secondary" : "outline"} size="sm" onClick={() => setPhone(true)}>Phone</Button>
+				</ButtonGroup>
+				<Button variant="outline" size="sm" onClick={() => setOpen(true)} disabled={open}>Open panel</Button>
+			</div>
+			<div data-testid="panel-frame" className={`relative mx-auto flex h-80 w-full overflow-hidden rounded-md border border-border bg-background ${phone ? "max-w-[390px]" : ""}`}>
+				{/* The page header spans only the area left of a docked panel; the panel runs the full height beside it, so their bottom borders are one line. */}
+				<div className="flex min-w-0 flex-1 flex-col">
+					<div className="flex h-(--header-h) shrink-0 items-center border-b border-border px-4 text-sm font-medium">Page header</div>
+					<div className="min-h-0 flex-1 p-4 text-sm text-muted-foreground">Page body</div>
+				</div>
+				{phone ? <SidePanel open={open} onClose={() => setOpen(false)} title="Sheet" layout="bottom" contained>Anchored to the bottom edge, with a grabber and a backdrop.</SidePanel> : <SidePanel open={open} onClose={() => setOpen(false)} title="Panel" layout="side">Docked: full height, flush right, one left border.</SidePanel>}
+			</div>
+		</div>
+	);
+}
+
 function Overlays(): ReactNode {
-	const [open, setOpen] = useState(false);
 	return (
 		<>
 			<Variant label="Collapsible"><Collapsible><CollapsibleTrigger asChild><Button variant="outline" size="sm">Toggle</Button></CollapsibleTrigger><CollapsibleContent className="pt-2 text-sm">Folded content</CollapsibleContent></Collapsible></Variant>
 			<Variant label="Tooltip"><TooltipProvider><Tooltip><TooltipTrigger asChild><Button variant="outline" size="sm">Hover or focus</Button></TooltipTrigger><TooltipContent>Opens after a short rest</TooltipContent></Tooltip></TooltipProvider></Variant>
 			<Variant label="Separator"><div className="w-40"><Separator /></div></Variant>
-			<Variant label="SidePanel / Sheet"><Button variant="outline" size="sm" onClick={() => setOpen(true)}>Open</Button><SidePanel open={open} onClose={() => setOpen(false)} title="Panel">Docked on desktop, a sheet on a phone.</SidePanel></Variant>
 		</>
 	);
 }
@@ -125,7 +148,8 @@ export function DesignCatalogue(): ReactNode {
 			</Spec>
 			<Spec name="Input, Switch, Slider, Select" note="Label and value on one line, control below. Slider: 14px thumb, 4px track, 44px hit area on touch."><Controls /></Spec>
 			<Spec name="Tabs" note="One implementation for the prompts and activity tab looks. Arrow keys move between tabs."><TabsDemo /></Spec>
-			<Spec name="Collapsible, Tooltip, Separator, SidePanel, Sheet"><Overlays /></Spec>
+			<Spec name="Collapsible, Tooltip, Separator"><Overlays /></Spec>
+			<Spec name="SidePanel, Sheet" note="Panels attach to the edge they open from. Desktop: docked, full height, same surface as the page, header row as tall as the page header. Phone: a bottom sheet with rounded top corners, a grabber and a backdrop."><PanelFrame /></Spec>
 			<Spec name="Badge, StatusDot" note="Status colours come from the --status-* tokens.">
 				{(["online", "offline", "attention", "error"] as const).map((t) => (
 					<Variant key={t} label={t}><div className="flex items-center gap-2"><StatusDot tone={t} /><Badge tone={t}>{t}</Badge></div></Variant>

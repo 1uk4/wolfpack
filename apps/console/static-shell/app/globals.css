@@ -593,12 +593,12 @@ main {
 	}
 }
 
-/* Graph settings sliders: 14px thumb, 4px track; the input itself is the (transparent) 44px touch target on touch screens. */
-.graph-range { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
-@media (pointer: coarse) { .graph-range { height: 44px; } }
-.graph-range:disabled { cursor: default; }
-.graph-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--border); }
-.graph-range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--border); }
-.graph-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--primary); border: 1px solid var(--border); box-sizing: border-box; }
-.graph-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--primary); border: 1px solid var(--border); box-sizing: border-box; }
-.graph-range:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 0; border-radius: 4px; }
+/* Slider look (Slider in shared/ui/controls.tsx, and the graph settings sliders): 14px thumb, 4px track; the input itself is the (transparent) 44px touch target on touch screens. */
+.graph-range, .wp-range { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
+@media (pointer: coarse) { .graph-range, .wp-range { height: 44px; } }
+.graph-range:disabled, .wp-range:disabled { cursor: default; }
+.graph-range::-webkit-slider-runnable-track, .wp-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--border); }
+.graph-range::-moz-range-track, .wp-range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--border); }
+.graph-range::-webkit-slider-thumb, .wp-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--primary); border: 1px solid var(--border); box-sizing: border-box; }
+.graph-range::-moz-range-thumb, .wp-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--primary); border: 1px solid var(--border); box-sizing: border-box; }
+.graph-range:focus-visible, .wp-range:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 0; border-radius: 4px; }

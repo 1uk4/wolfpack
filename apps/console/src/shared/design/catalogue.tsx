@@ -7,6 +7,9 @@ import { Plus } from "lucide-react";
 import { BusyButton } from "../ui/busy-button";
 import { Button, IconButton } from "../ui/button";
 import { ButtonGroup } from "../ui/button-group";
+import { useState } from "react";
+import { Slider, Switch } from "../ui/controls";
+import { Input, Select } from "../ui/form";
 import { EmptyState, ErrorState, LoadingState } from "../ui/states";
 
 /** One catalogue section: the part's name, a line on when to use it, and its variants/states laid out. */
@@ -29,6 +32,21 @@ export function Variant({ label, children }: { label: string; children: ReactNod
 			<span className="text-xs text-muted-foreground">{label}</span>
 			{children}
 		</div>
+	);
+}
+
+function Controls(): ReactNode {
+	const [on, setOn] = useState(true);
+	const [n, setN] = useState(40);
+	return (
+		<>
+			<Variant label="Switch on/off"><Switch label="Live" checked={on} onCheckedChange={setOn} /></Variant>
+			<Variant label="Switch row"><Switch row label="Session names in serif" checked={on} onCheckedChange={setOn} /></Variant>
+			<Variant label="Switch disabled"><Switch label="Off" checked disabled onCheckedChange={() => {}} /></Variant>
+			<Variant label="Slider"><Slider label="Spread" min={0} max={100} value={n} onChange={setN} /></Variant>
+			<Variant label="Input"><Input placeholder="Type here" /></Variant>
+			<Variant label="Select"><Select defaultValue="a"><option value="a">Option A</option><option value="b">Option B</option></Select></Variant>
+		</>
 	);
 }
 
@@ -63,6 +81,7 @@ export function DesignCatalogue(): ReactNode {
 				<Variant label="BusyButton idle"><BusyButton busy={false}>Save</BusyButton></Variant>
 				<Variant label="ButtonGroup"><ButtonGroup><Button variant="outline">One</Button><Button variant="outline">Two</Button><Button variant="outline">Three</Button></ButtonGroup></Variant>
 			</Spec>
+			<Spec name="Input, Switch, Slider, Select" note="Label and value on one line, control below. Slider: 14px thumb, 4px track, 44px hit area on touch."><Controls /></Spec>
 		</div>
 	);
 }

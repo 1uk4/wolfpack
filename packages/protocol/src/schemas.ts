@@ -83,6 +83,8 @@ export const ErrorCodeSchema = z.enum([
   "not_configured",
   /** A client stalled mid-upload: the hub stopped waiting for the rest of the body (408). Retryable. */
   "request_timeout",
+  /** The hub's stored graph positions file exists but cannot be read or parsed. It is never overwritten; fix or remove the file. */
+  "positions_unreadable",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
@@ -132,6 +134,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   cost_cap_exceeded: 422,
   machine_timeout: 504,
   request_timeout: 408,
+  positions_unreadable: 500,
   not_configured: 409,
 };
 

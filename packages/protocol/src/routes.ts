@@ -84,6 +84,7 @@ import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } f
 import { UpdateNotesSchema, UpdatesViewSchema } from "./hub-updates.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "./wolf-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "./prefs.js";
+import { GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema } from "./graph-positions.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
 import { DeviceListSchema, DevicePageSchema, GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "./pairing.js";
 import { KbCommitListResponseSchema, KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
@@ -836,6 +837,9 @@ export const ROUTES = {
    */
   hubGetPref: { scope: "hub", method: "GET", path: "/v1/prefs/:key", response: { kind: "json", schema: PrefResponseSchema }, status: [200], error: err },
   hubPutPref: { scope: "hub", method: "PUT", path: "/v1/prefs/:key", body: PrefBodySchema, response: { kind: "json", schema: PrefResponseSchema }, status: [200], error: err },
+  /** Graph node positions (work-wolfpack-xvPaHx5): GET `{positions}`; PUT `{positions}` merges by node id (up to 2 MB) and answers `{stored}`, the total count. */
+  hubGetGraphPositions: { scope: "hub", method: "GET", path: "/v1/graph/positions", response: { kind: "json", schema: GraphPositionsResponseSchema }, status: [200], error: err },
+  hubPutGraphPositions: { scope: "hub", method: "PUT", path: "/v1/graph/positions", body: GraphPositionsBodySchema, response: { kind: "json", schema: GraphPositionsAckSchema }, status: [200], error: err },
   /** Speech-to-text (decision 0092): a short-lived Deepgram token minted from the key in the hub's Keys. 409 `not_configured` when no key is set (the console hides the mic); 502 `engine_error` when the vendor fails. */
   hubSttToken: { scope: "hub", method: "POST", path: "/v1/stt/token", response: { kind: "json", schema: z.object({ token: z.string() }) }, status: [200], error: err },
   /** `hubIssueToken`: owner only; a token for a scope (a wolf must be active on that machine and the machine in the pack, else 400). `hubGateToken`: owner only; a 5-minute device token carrying the gate marker. */

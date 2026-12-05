@@ -127,12 +127,13 @@ import { modelCatalog } from "./model-catalog.js";
 import { createNeedsYou } from "./needs-you.js";
 import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
-import { NeedsYouQuerySchema, findV1Route } from "@wolfpack/protocol";
+import { GraphPositionsBodySchema, NeedsYouQuerySchema, findV1Route } from "@wolfpack/protocol";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher, UpdateNotesQuerySchema } from "@wolfpack/protocol";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createStt, type SttOptions } from "./stt.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
+import { createGraphPositionsStore } from "./graph-positions.js";
 import { createKbSettingsStore } from "./kb-settings.js";
 import { KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
@@ -484,6 +485,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
   const stt = createStt(opts.stt);
   const prefs = createPrefsStore(opts.dataDir);
+  const graphPositions = createGraphPositionsStore(opts.dataDir);
   const usage = createUsageStore({ usageDir: opts.usageDir ?? join(opts.dataDir, "usage"), localLedgerDir: opts.localLedgerDir, localMachine: opts.localMachine });
   const kbSettings = createKbSettingsStore(opts.dataDir, { modelsFile: opts.curator?.modelsFile });
   await kbSettings.load();
@@ -1842,6 +1844,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const value = (body as { value: unknown }).value;
           await prefs.put(who.owner, params.key ?? "", value);
           return send(res, 200, { value });
+        }
+        case "hubGetGraphPositions": {
+          deviceCaller(identity);
+          return send(res, 200, { positions: await graphPositions.get() });
+        }
+        case "hubPutGraphPositions": {
+          deviceCaller(identity);
+          const body = parseBody(GraphPositionsBodySchema, await readBody(req));
+          return send(res, 200, { stored: await graphPositions.merge(body.positions) });
         }
         case "hubSttToken": {
           deviceCaller(identity);

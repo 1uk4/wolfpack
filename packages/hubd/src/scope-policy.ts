@@ -51,6 +51,8 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubActivityStats: DEVICE_WOLF,
   hubGetPref: DEVICE_UP,
   hubPutPref: DEVICE_UP,
+  hubGetGraphPositions: DEVICE_UP,
+  hubPutGraphPositions: DEVICE_UP,
   hubSttToken: DEVICE_UP,
   hubKbActivity: DEVICE_WOLF,
   hubKbRebuildPreview: DEVICE_UP,
@@ -128,7 +130,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
  
   // machine channel and owner console surfaces
   hubMachineCommand: "owner-only", hubMachineKeyAck: "owner-only", hubMachineKeys: "owner-only", hubMachineKeysOf: "owner-only", hubMemoryStatus: "owner-only", hubMemoryTopics: "owner-only", hubKbDomains: "owner-only", hubKbDomain: "owner-only", hubSettings: "owner-only",
-  hubGetPref: "owner-only", hubPutPref: "owner-only", hubSttToken: "owner-only", hubPutConsolePresence: "owner-only", hubActivityPresence: "owner-only",
+  hubGetPref: "owner-only", hubPutPref: "owner-only", hubGetGraphPositions: "owner-only", hubPutGraphPositions: "owner-only", hubSttToken: "owner-only", hubPutConsolePresence: "owner-only", hubActivityPresence: "owner-only",
  
   // allowed: work, contribution and graduation requests, the requests a wolf filed, reads, events, usage and activity posts
   hubListWork: "allow", hubGetWork: "allow", hubGetWorkRecord: "allow", hubCreateWork: "allow", hubPatchWork: "allow", hubPatchWorkBatch: "allow",

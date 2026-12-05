@@ -39,6 +39,7 @@ export const V1_ERROR_STATUS = {
   too_large: 413,
   cost_cap_exceeded: 422,
   request_timeout: 408,
+  positions_unreadable: 500,
 } as const;
 
 export type V1ErrorCode = keyof typeof V1_ERROR_STATUS;

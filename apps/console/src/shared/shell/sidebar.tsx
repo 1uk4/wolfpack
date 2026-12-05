@@ -14,6 +14,7 @@ import { useLayout } from "../panes/pane-context";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
 import { WolfpackMark } from "../ui/wolfpack-mark";
+import { isVisibleThread } from "../../core/thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";
@@ -154,8 +155,10 @@ function Row({ t, active, selected, nested, indented, offline, dot, wolf, menu, 
 const ROSTER_POLL_MS = 20_000;
 
 /** `variant="phone"` is the full-screen sessions list the phone opens from More: a back button instead of the collapse control, no section links (the bottom bar has them), and it closes itself once a row opens in the visible pane. */
-export function Sidebar({ systems, bell, variant = "side", onClose }: { systems: readonly SystemManifest[]; bell?: ReactNode; variant?: "side" | "phone"; onClose?: () => void }): ReactNode {
+export function Sidebar({ systems, bell, variant = "side", onClose }: { systems: readonly SystemManifest[]; bell?: ReactNode; variant?: "side" | "phone" | "page"; onClose?: () => void }): ReactNode {
 	const phone = variant === "phone";
+	/** `page`: only the session list (search, wolf groups, Den), full width, for the Threads page. */
+	const page = variant === "page";
 	const { layout, ctl } = useLayout();
 	const [open, setOpen] = useState(() => readSidebarOpen(storage()));
 	const [filter, setFilter] = useState("");
@@ -221,12 +224,12 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 		const list = all ?? [];
 		const q = filter.trim().toLowerCase();
 		const score = (t: AnyThreadSummary) => threadScore(t, q);
-		const tops = list.filter((t) => t.parentThreadId === undefined && (!t.archived || q !== ""));
+		const tops = list.filter((t) => t.parentThreadId === undefined && isVisibleThread(t));
 		const byWolf = new Map<string, AnyThreadSummary[]>();
 		for (const t of tops) byWolf.set(t.wolf, [...(byWolf.get(t.wolf) ?? []), t]);
 		const ranked = [...byWolf.entries()].map(([wolf, rows]) => {
 			const scored = [...rows.filter((t) => t.kind === "home"), ...rows.filter((t) => t.kind !== "home")].flatMap((t) => {
-				const kids = list.filter((k) => k.parentThreadId === t.id && score(k) !== null).sort((a, b) => (score(b) ?? 0) - (score(a) ?? 0));
+				const kids = list.filter((k) => k.parentThreadId === t.id && isVisibleThread(k) && score(k) !== null).sort((a, b) => (score(b) ?? 0) - (score(a) ?? 0));
 				const own = score(t);
 				const best = Math.max(own ?? -1, ...kids.map((k) => score(k) ?? -1));
 				return best >= 0 ? [{ t, kids, best }] : [];
@@ -331,7 +334,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 	const header = (w: FrameWolf) => <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} menu={menuFor(w.name)} />;
 
 	// A narrow desktop window closes the sidebar without touching the owner's choice; it comes back when the window widens.
-	const shown = phone || (open && !narrow);
+	const shown = phone || page || (open && !narrow);
 	const openSidebar = () => {
 		setOpen(true);
 		if (narrow) expandWindow();
@@ -352,8 +355,8 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 	}
 	const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0;
 	return (
-		<aside aria-label="Sessions" data-testid={phone ? "sidebar-phone" : "sidebar"} data-open="true" className={phone ? "fixed inset-0 z-40 flex h-viewport flex-col bg-background md:hidden" : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"}>
-			{phone ? (
+		<aside aria-label="Sessions" data-testid={phone ? "sidebar-phone" : page ? "sidebar-page" : "sidebar"} data-open="true" className={page ? "mx-auto flex w-full max-w-3xl flex-col" : phone ? "fixed inset-0 z-40 flex h-viewport flex-col bg-background md:hidden" : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"}>
+			{page ? null : phone ? (
 				<div className="flex items-center gap-2 border-b border-border px-2 py-1">
 					<button type="button" data-testid="sessions-back" aria-label="Back" onClick={onClose} className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm hover:bg-accent">
 						<ChevronLeft className="size-4" aria-hidden="true" />
@@ -375,7 +378,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 				</Hint>
 			</div>
 			)}
-			{phone ? null : <nav aria-label="Sections" className="mx-3 mb-2 flex flex-col gap-1.5">
+			{phone || page ? null : <nav aria-label="Sections" className="mx-3 mb-2 flex flex-col gap-1.5">
 				{bell}
 				{sections.map((n) => (
 					<a
@@ -411,7 +414,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 			</div>
 			<div
 				ref={listBox}
-				id="session-list" className="grow overflow-y-auto p-2"
+				id="session-list" className={page ? "p-2" : "grow overflow-y-auto p-2"}
 				onDragOver={(e) => { if (dragsWolf(e)) e.preventDefault(); }}
 				onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDenOver(false); }}
 				onDragEnd={() => setDenOver(false)}
@@ -499,7 +502,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 					}}
 				/>
 			) : null}
-			<div className="px-3 pb-3 pt-2">
+			{page ? null : <div className="px-3 pb-3 pt-2">
 				<UpdateNotice />
 				<NotifyToggle />
 				{settings && !phone ? (
@@ -511,7 +514,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 						</a>
 					</Hint>
 				) : null}
-			</div>
+			</div>}
 		</aside>
 	);
 }

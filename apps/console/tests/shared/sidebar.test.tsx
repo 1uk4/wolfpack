@@ -130,15 +130,12 @@ describe("sidebar", () => {
 		assert.match(rowTitles(m.host)[0]!, /Rex home/);
 	});
 
-	it("a closed feature thread is removed from its row menu after a confirmation", async () => {
+	it("closed and archived threads are not listed, even when searched for", async () => {
+		rows.push({ id: "t5", wolf: "luna", kind: "feature", title: "Old archive", status: "idle", archived: true });
 		const m = await mountView(view, { hash: "#/work", api, prefs });
-		const row = [...m.host.querySelectorAll("[data-testid=row-wrap]")].find((r) => /Old branch/.test(text(r)))!;
-		await act(async () => { (row.querySelector("[data-testid=row-actions-button]") as HTMLElement).click(); await tick(); });
-		await act(async () => { (row.querySelector("[data-testid=row-actions-remove]") as HTMLElement).click(); await tick(); });
-		assert.deepEqual(deleted, [], "nothing is removed before the owner confirms");
-		await act(async () => { (m.host.querySelector("[data-testid=remove-thread-confirm]") as HTMLElement).click(); await tick(); });
-		assert.deepEqual(deleted, ["t3"]);
-		assert.ok(!rowTitles(m.host).some((r) => /Old branch/.test(r)), "the list reloaded without it");
+		assert.ok(!rowTitles(m.host).some((r) => /Old branch|Old archive/.test(r)));
+		await type(m.host.querySelector("[data-testid=session-search]"), "old");
+		assert.ok(!rowTitles(m.host).some((r) => /Old/.test(r)));
 	});
 });
 

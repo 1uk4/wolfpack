@@ -50,12 +50,6 @@ async function show(hash: string): Promise<string> {
 }
 
 describe("thread pages", () => {
-	it("#/threads lists the threads with a link to each", async () => {
-		const text = await show("#/threads");
-		assert.match(text, /Fix the lamp/);
-		assert.match(document.querySelector("a[href^='#/threads?id=']")?.getAttribute("href") ?? "", /^#\/threads\?id=howler%2Ff1$/);
-	});
-
 	it("#/threads?id= shows the transcript, the cards-waiting banner and the live badge", async () => {
 		const text = await show("#/threads?id=howler%2Ff1");
 		assert.match(text, /please fix it/);

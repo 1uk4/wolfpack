@@ -864,7 +864,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     linkRef = link;
     link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
     link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
-    link.onPresence((h, p) => { if (p === "online") void pendingPromotes?.deliver(h); }); // F9d: a machine that comes back takes the promotes it missed
+    link.onPresence((h, p) => { if (p === "online") void pendingPromotes?.deliver(h, { force: true }); }); // F9d: a machine that comes back takes the promotes it missed
     packSummary = createPackSummary({
       hosts: () => registry.list("hosts") as { name: string }[],
       wolves: () => registry.list("wolves") as { name: string; host?: string; status?: string }[],
@@ -911,7 +911,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       console.error(`hubd: could not publish the signing key into pack.yaml: ${(e as Error).message}`);
     }
     commandHub = createCommandHub({ presence: (h) => link.presence(h), advertised: (h) => link.commands(h), epoch: (h) => link.epoch(h), send: (h, f) => link.sendToHost(h, f), timeoutMs: opts.commandTimeoutMs });
-    pendingPromotes = createPendingPromotes({ dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), run: (h, r) => commandHub.run(h, r), log: (m) => console.error(m), ...(opts.pendingPromoteRetryMs !== undefined ? { retryMs: opts.pendingPromoteRetryMs } : {}) });
+    pendingPromotes = createPendingPromotes({ dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), run: (h, r) => commandHub.run(h, r), wolvesOf: (h) => (registry.list("wolves") as { name: string; host?: string }[]).filter((w) => w.host === h).map((w) => w.name), log: (m) => console.error(m), ...(opts.pendingPromoteRetryMs !== undefined ? { retryMs: opts.pendingPromoteRetryMs } : {}) });
     await pendingPromotes.load();
     /** F9d: the item graduated. Announce it, and note the promote its holder machine owes (delivered now if the machine is up, else when it reports in; decision 0088). Never delays or fails the approval. */
     const announceGraduated = (itemId: string, contributionIds: string[], domain: string | undefined): void => {
@@ -2123,7 +2123,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             announceGraduated(params.id, preview.contributions.map((c) => c.id), done.domain);
             result = { graduated: true, entries: preview.contributions.map((c) => c.id), archived: preview.archive.map((a) => a.id), lateFolded: 0, unbound: 0, closedThreads: [] };
           } else {
-            const made = await writeWork(actor, () => approvals.create(params.id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), previewId: jobId, ...(tidy ? { tidy } : {}) } as never } as never, { wolf: actor.id }));
+            const made = await writeWork(actor, () => approvals.create(params.id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), previewId: jobId, ...(tidy ? { tidy } : {}) } } as never, { wolf: actor.id }));
             bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
             bus.requestFiled(made, itemDomain(made.workId));
             result = { graduated: false, requestId: made.id, status: "filed", entries: [], archived: [], lateFolded: 0, unbound: 0, closedThreads: [] };
@@ -2144,7 +2144,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
               if (item) requireRole(actor.id, String(item.domain), "write-items", "file an approval request");
               if (item && String(item.assignee ?? "") !== actor.id) throw new HubError("forbidden", `assigned to ${String(item.assignee ?? "nobody")}; only that wolf or the owner can ask for this`);
             }
-            return approvals.create(params.id, body, { wolf: body.wolf ?? actor.id, ...(body.thread ? { thread: body.thread } : {}) });
+            // `preview.tidy` is the hub's own (the preview job holds it): a filed request never brings one.
+            const { tidy: _drop, ...previewRest } = body.preview ?? ({} as { tidy?: unknown });
+            return approvals.create(params.id, body.preview ? { ...body, preview: previewRest as never } : body, { wolf: body.wolf ?? actor.id, ...(body.thread ? { thread: body.thread } : {}) });
           });
           bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
           bus.requestFiled(made, itemDomain(made.workId));

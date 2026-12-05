@@ -17,7 +17,7 @@ afterEach(async () => {
   hub = work = undefined;
 });
 
-async function boot(): Promise<{ w: TestWolf; calls: string[]; fail: { on: boolean }; off: () => void }> {
+async function boot(withHook = true): Promise<{ w: TestWolf; calls: string[]; archivedSeen: string[][]; fail: { on: boolean }; off: () => void; register: () => void }> {
   hub = createServer((req, res) => {
     if (!(req.url ?? "").startsWith("/v1/events")) { res.statusCode = 404; return void res.end(); }
     res.writeHead(200, { "content-type": "text/event-stream" });
@@ -27,7 +27,12 @@ async function boot(): Promise<{ w: TestWolf; calls: string[]; fail: { on: boole
   work = createServer((req, res) => {
     const id = decodeURIComponent((req.url ?? "").split("?")[0]!.split("/").pop() ?? "");
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ item: { id, stage: "build", domain: "wolfpack", title: "T" }, items: [], body: "" }));
+    // The children read (partOf=<feature>): one archived child under prom0004.
+    if ((req.url ?? "").includes("partOf=")) {
+      const parent = new URL(req.url!, "http://x").searchParams.get("partOf");
+      return void res.end(JSON.stringify({ items: parent === "work-wolfpack-prom0004" ? [{ id: "work-wolfpack-arch0001", title: "A", kind: "task", domain: "wolfpack", dependsOn: [], stage: "done", partOf: parent, archived: true }] : [] }));
+    }
+    res.end(JSON.stringify({ item: { id, stage: "build", kind: "feature", domain: "wolfpack", dependsOn: [], title: "T", graduated: null }, body: "" }));
   });
   await new Promise<void>((r) => hub!.listen(0, "127.0.0.1", r));
   await new Promise<void>((r) => work!.listen(0, "127.0.0.1", r));
@@ -42,13 +47,15 @@ async function boot(): Promise<{ w: TestWolf; calls: string[]; fail: { on: boole
   });
   stops.push(() => w.stop());
   const calls: string[] = [];
+  const archivedSeen: string[][] = [];
   const fail = { on: false };
   const actions = {
     promoteEnabled: true, isBusy: () => false, consolidate: async () => ({}), promote: () => ({ status: "already_running", jobId: "x" }),
-    onGraduationApproved: async (id: string) => { calls.push(id); if (fail.on) throw new Error("promote exploded"); },
+    onGraduationApproved: async (id: string, archived: string[]) => { calls.push(id); archivedSeen.push(archived); if (fail.on) throw new Error("promote exploded"); },
   } as unknown as MemoryActions;
-  registerMemoryActions(w.wolf.config.den, actions);
-  return { w, calls, fail, off: () => unregisterMemoryActions(w.wolf.config.den, actions) };
+  const register = () => registerMemoryActions(w.wolf.config.den, actions);
+  if (withHook) register();
+  return { w, calls, archivedSeen, fail, register, off: () => unregisterMemoryActions(w.wolf.config.den, actions) };
 }
 
 const promote = async (w: TestWolf, workId: string) => {
@@ -76,6 +83,23 @@ describe("graduation.promote on the wolf", () => {
     await vi.waitFor(() => expect(calls).toEqual(["work-wolfpack-prom0003"]), { timeout: 5000 });
     expect((await promote(w, "work-wolfpack-prom0003")).body.status).toBe("already");
     expect(calls).toHaveLength(1);
+    off();
+  });
+
+  it("answers an error while the wolf cannot promote yet, so the hub keeps the marker; the promote runs once the hook is there", async () => {
+    const { w, calls, register, off } = await boot(false);
+    expect((await promote(w, "work-wolfpack-prom0005")).status).toBe(409); // memory_unavailable: not a 200, so workerd fails the command and the hub keeps its marker
+    expect(calls).toEqual([]);
+    register();
+    expect(await promote(w, "work-wolfpack-prom0005")).toEqual({ status: 200, body: { status: "started" } });
+    await vi.waitFor(() => expect(calls).toEqual(["work-wolfpack-prom0005"]));
+    off();
+  });
+
+  it("promotes the same archived descendants when the command claims the item before the live event", async () => {
+    const { w, archivedSeen, off } = await boot();
+    await promote(w, "work-wolfpack-prom0004");
+    await vi.waitFor(() => expect(archivedSeen).toEqual([["work-wolfpack-arch0001"]]));
     off();
   });
 });

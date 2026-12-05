@@ -721,20 +721,9 @@ export class WolfServer {
   private async onApprovedRequest(r: ApprovedRequest): Promise<void> {
     if (r.kind !== "graduate" && r.kind !== "archive") return;
     const work = this.opts.work ?? {};
-    const archived: string[] = [];
     const rec = await fetchWorkItem(r.itemId, work);
     const domain = r.domain ?? (rec.kind === "ok" ? rec.item.domain : undefined);
-    if (domain) {
-      const reader = workApiReader(work);
-      let level = [r.itemId];
-      for (let depth = 0; depth < 3 && level.length; depth++) {
-        const next: string[] = [];
-        for (const id of level) {
-          for (const k of await reader.children(domain, id).catch(() => [])) if (k.archived && !archived.includes(k.id)) { archived.push(k.id); next.push(k.id); }
-        }
-        level = next;
-      }
-    }
+    const archived = await this.archivedDescendants(r.itemId, domain);
     if (this.opts.den) {
       const title = rec.kind === "ok" ? rec.item.title ?? r.itemId : r.itemId;
       try { unfocusOnGraduation(this.opts.den, { id: r.itemId, title, archived: [r.itemId, ...archived] }); } catch (e) { this.opts.onError?.(e); }
@@ -742,7 +731,23 @@ export class WolfServer {
     // A direct archive (no request: the typed work.archived frame) says so; approved requests keep the graduation text.
     this.closeFeatureThreads([r.itemId, ...archived], r.kind === "archive" && !r.requestId ? ARCHIVED_MESSAGE : GRADUATED_MESSAGE);
     if (r.kind !== "graduate") return;
-    await this.promoteOnce(r.itemId, archived);
+    try { await this.promoteOnce(r.itemId, archived); } catch (e) { this.opts.onError?.(e); }
+  }
+
+  /** The archived descendants of an item (up to three levels), as the Work API lists them. A failed read gives what was found so far. */
+  private async archivedDescendants(itemId: string, domain: string | undefined): Promise<string[]> {
+    const archived: string[] = [];
+    if (!domain) return archived;
+    const reader = workApiReader(this.opts.work ?? {});
+    let level = [itemId];
+    for (let depth = 0; depth < 3 && level.length; depth++) {
+      const next: string[] = [];
+      for (const id of level) {
+        for (const k of await reader.children(domain, id).catch(() => [])) if (k.archived && !archived.includes(k.id)) { archived.push(k.id); next.push(k.id); }
+      }
+      level = next;
+    }
+    return archived;
   }
 
   /**
@@ -750,20 +755,28 @@ export class WolfServer {
    * (F9d, decision 0088). The claim is persisted (graduation-promoted.ts), so a replay, a redelivery or a restart never runs the promote pass twice.
    * A failure of the promote is logged, never thrown, and never touches the graduation.
    */
-  private async promoteOnce(itemId: string, archived: string[]): Promise<"started" | "already" | "failed"> {
+  private async promoteOnce(itemId: string, archivedIn?: string[]): Promise<"started" | "already"> {
     const den = this.opts.den;
     const hook = den ? memoryActionsFor(den)?.onGraduationApproved : undefined;
-    if (!den || !hook) return "failed";
+    // No den or no memory hook yet (a boot race): the promote has not run, so this is an error, not an answer. The hub keeps its marker and retries (decision 0088).
+    if (!den || !hook) throw new HttpError("memory_unavailable", "this wolf's memory is not ready to promote yet");
     try {
       this.promoted ??= createPromotedLedger(den);
       if (!(await this.promoted.claim(itemId))) return "already";
     } catch (e) {
+      // The claim could not be saved: nothing ran, so keep the hub's marker rather than lose the promote.
       this.opts.onError?.(e);
-      return "failed";
+      throw new HttpError("memory_unavailable", "could not record the promote claim");
     }
+    // Both routes promote the same set: the live event passes what it found, the deferred command derives it here.
+    const archived = archivedIn ?? (await this.archivedDescendants(itemId, await this.domainOf(itemId)));
     // Fire and forget: a slow promote must not delay the close or the ack, and a failure is logged, never thrown.
     void Promise.resolve().then(() => hook(itemId, archived)).catch((e) => this.opts.onError?.(e));
     return "started";
+  }
+  private async domainOf(itemId: string): Promise<string | undefined> {
+    const rec = await fetchWorkItem(itemId, this.opts.work ?? {});
+    return rec.kind === "ok" ? rec.item.domain : undefined;
   }
   private promoted: PromotedLedger | undefined;
 
@@ -1909,8 +1922,7 @@ export class WolfServer {
         this.checkWolf(params.name);
         const pb = WolfGraduationPromoteBodySchema.safeParse(await readJson(req));
         if (!pb.success) throw new HttpError("invalid_request", "body must be {workId}");
-        const status = await this.promoteOnce(pb.data.workId, []);
-        return this.json(res, 200, { status, ...(status === "failed" ? { error: "this wolf cannot promote (no memory actions)" } : {}) });
+        return this.json(res, 200, { status: await this.promoteOnce(pb.data.workId) });
       }
       case "promoteMemory": {
         this.checkWolf(params.name);

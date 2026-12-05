@@ -26,7 +26,9 @@ export function createPromotedLedger(den: string): PromotedLedger {
     try {
       const raw = JSON.parse(await readFile(file, "utf8")) as { ids?: unknown };
       ids = Array.isArray(raw.ids) ? raw.ids.filter((x): x is string => typeof x === "string") : [];
-    } catch {
+    } catch (e) {
+      // A missing file is the first run. A corrupt one starts a fresh ledger: the worst case is one repeated promote, which the pass tolerates.
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") console.error(`[wolfd] graduation-promoted ledger unreadable, starting empty: ${(e as Error).message}`);
       ids = [];
     }
     return ids;
@@ -36,10 +38,10 @@ export function createPromotedLedger(den: string): PromotedLedger {
       const run = chain.then(async () => {
         const list = await load();
         if (list.includes(itemId)) return false;
-        list.push(itemId);
-        if (list.length > CAP) list.splice(0, list.length - CAP);
+        const next = [...list, itemId].slice(-CAP);
         await mkdir(dirname(file), { recursive: true });
-        await writeFileAtomic(file, JSON.stringify({ v: 1, ids: list }));
+        await writeFileAtomic(file, JSON.stringify({ v: 1, ids: next }));
+        ids = next; // memory follows disk: a failed write leaves the item unclaimed
         return true;
       });
       chain = run.catch(() => undefined);

@@ -470,7 +470,8 @@ export class Supervisor implements WolfRegistry {
     const url = this.children.get(name)?.url;
     if (!url) throw new Error(`wolf ${name} is not online`);
     const r = (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/work/graduation/promote`, { workId }, 10_000)) as { status?: string; error?: string };
-    const status = r.status === "already" || r.status === "failed" ? r.status : "started";
+    // An answer we do not know is not a started promote: report it as failed (the hub clears the marker; the wolf logs its own failures).
+    const status = r.status === "already" || r.status === "started" ? r.status : "failed";
     return { status, ...(r.error ? { error: r.error } : {}) };
   }
 

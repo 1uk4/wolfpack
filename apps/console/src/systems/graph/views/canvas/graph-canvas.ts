@@ -413,6 +413,12 @@ class GraphCanvasRenderer {
 		this.markDirty();
 	}
 
+	/** Warm the parked sim up so a capped first layout finishes frame by frame; the rest state goes out through onCommit. */
+	settleLayout(): void {
+		reheat(this.simState, 1);
+		this.markDirty();
+	}
+
 	/** Select (or clear) a route: swap the link set the sim runs on, add or drop the route line force, and reheat gently so the map
 	 *  relaxes into the new shape the way it does after a drag. Keyed by the route's shape: stepping the cursor changes nothing here.
 	 *  No positions are touched. */

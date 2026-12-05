@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { incrementalLayout } from "../../../src/systems/graph/model/layout.ts";
 import {
 	MAX_COORD,
 	mergePositions,
@@ -214,5 +215,17 @@ describe("sanitizePositions id namespace", () => {
 	it("only dom|sec|ent|work|den prefixes are storable", () => {
 		const out = sanitizePositions({ "foo:bar": { x: 1, y: 1 }, "ent:ok": { x: 1, y: 1 }, "den:alpha:t": { x: 2, y: 2 }, "node:1": { x: 1, y: 1 } });
 		assert.deepEqual(Object.keys(out).sort(), ["den:alpha:t", "ent:ok"]);
+	});
+
+	it("settles a large graph's first layout in 60 sync ticks, never the full 300", () => {
+		const nodes = Array.from({ length: 600 }, (_, i) => ({ id: `ent:n${i}` }));
+		const edges = nodes.slice(1).map((n, i) => ({ from: `ent:n${Math.floor(i / 2)}`, to: n.id }));
+		const { positions, added } = resolvePositions(nodes, edges, new Map());
+		assert.equal(added.length, 600);
+		assert.equal(resolvePositions(nodes, edges, new Map()).capped, true, "a capped layout is flagged: the caller must not save it as settled");
+		assert.equal(resolvePositions(nodes.slice(0, 50), [], new Map()).capped, false);
+		assert.equal(resolvePositions(nodes, edges, new Map(nodes.map((n) => [n.id, { x: 1, y: 1 }]))).capped, false);
+		const capped = incrementalLayout(nodes, edges, new Map(), { ticks: 60 });
+		for (const n of nodes) assert.deepEqual(positions.get(n.id), capped.get(n.id));
 	});
 });

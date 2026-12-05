@@ -1,4 +1,5 @@
 "use client";
+import { LoadingState } from "../../../shared/ui/states";
 import type { ReactNode } from "react";
 import { parseHash } from "../../../shared/shell/hash-router";
 import { useHashPath, useHashQuery } from "../../../shared/shell/route-seam";
@@ -21,6 +22,6 @@ export function ThreadsPage(): ReactNode {
 	const q = useHashQuery().toString();
 	const hash = `#${path}${q ? `?${q}` : ""}`;
 	const api = useThreadApi();
-	if (!api) return <p className="p-4 text-sm text-neutral-500">Loading.</p>;
+	if (!api) return <LoadingState label="Loading threads…" />;
 	return <ThreadsRoute api={api} hash={hash} />;
 }

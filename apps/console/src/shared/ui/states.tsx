@@ -1,17 +1,13 @@
 // The one set of loading, empty and error states. Blocks (LoadingState, EmptyState, ErrorState) fit panes and lists; EmptyPage is the whole-page version (empty-page.tsx re-exports it).
 import type { ReactNode } from "react";
-import { BrailleSpinner } from "./braille-spinner";
 import { cn } from "./cn";
+import { PageLoader } from "./page-loader";
 
 const BOX = "flex flex-col items-start gap-2 p-4 text-sm";
 
-export function LoadingState({ label = "Loading", className }: { label?: string; className?: string }): ReactNode {
-	return (
-		<div className={cn(BOX, "flex-row items-center text-muted-foreground", className)}>
-			<BrailleSpinner label={label} />
-			<span>{label}</span>
-		</div>
-	);
+/** The page-level wolf-logo loader with the label as its caption. `inline` is the 24px version for panels and tabs. */
+export function LoadingState({ label = "Loading", inline = false, className }: { label?: string; inline?: boolean; className?: string }): ReactNode {
+	return <PageLoader label={label} caption={label} inline={inline} className={className} />;
 }
 
 export function EmptyState({ title, hint, className }: { title: string; hint?: string; className?: string }): ReactNode {

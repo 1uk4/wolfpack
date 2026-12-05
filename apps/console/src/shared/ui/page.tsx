@@ -3,6 +3,7 @@
 // Tap targets are 44px (min-h-11); colours work in both themes (token colours, neutral alpha tints, no hard-coded white/black text).
 import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { LoadingState } from "./states";
 import type { Tone } from "./types";
 
 export function PageHeader({ title, note, actions }: { title: string; note?: ReactNode; actions?: ReactNode }): ReactNode {
@@ -18,7 +19,8 @@ export function PageHeader({ title, note, actions }: { title: string; note?: Rea
 }
 
 /** The state of a view that is not showing data yet: loading, empty or failed (with a retry). */
-export function StateBlock({ kind, text, onRetry }: { kind: "loading" | "empty" | "error"; text: string; onRetry?: () => void }): ReactNode {
+export function StateBlock({ kind, text, onRetry, inline }: { kind: "loading" | "empty" | "error"; text: string; onRetry?: () => void; inline?: boolean }): ReactNode {
+	if (kind === "loading") return <LoadingState label={text} inline={inline} className={inline ? "p-4" : undefined} />;
 	return (
 		<div role={kind === "error" ? "alert" : "status"} className="flex flex-col items-start gap-2 p-4 text-sm text-muted-foreground">
 			<p className={kind === "error" ? "text-destructive" : ""}>{text}</p>

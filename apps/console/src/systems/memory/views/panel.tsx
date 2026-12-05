@@ -51,7 +51,7 @@ export function MemoryBody({ wolf, section, setSection, node, setNode, threadId 
 	return (
 		<>
 			{threadId ? <ContextSection threadId={threadId} /> : null}
-			<QueryView load={loadOf(status)} loadingText="Loading memory status…" onRetry={refresh}>
+			<QueryView inline load={loadOf(status)} loadingText="Loading memory status…" onRetry={refresh}>
 				{(s) => (
 					<>
 						<Pool wolf={wolf} status={s} hideActions={actionsHiddenBy(keys.data)} consolidate={consolidate} promote={promote} setConsolidate={setConsolidate} setPromote={setPromote} />
@@ -105,7 +105,7 @@ function ThreadItem({ wolf, threadId }: { wolf: string; threadId: string }): Rea
 			<div role="group" aria-label="Thread view" className="grid grid-cols-2 gap-1">
 				{(["item", "feed"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} className="min-h-11 rounded-md text-sm aria-pressed:bg-foreground/10" onClick={() => pick(v)}>{v === "item" ? "Task" : "Feed"}</button>)}
 			</div>
-			{view === "feed" ? <Feed wolf={wolf} /> : !bound.data ? <p className="text-xs text-muted-foreground">This thread is not bound to a task.</p> : !shown ? <StateBlock kind={own.error ? "error" : "loading"} text={own.error ? "Could not load the task." : "Loading the task…"} onRetry={own.error ? () => void own.refresh() : undefined} /> : (
+			{view === "feed" ? <Feed wolf={wolf} /> : !bound.data ? <p className="text-xs text-muted-foreground">This thread is not bound to a task.</p> : !shown ? <StateBlock inline kind={own.error ? "error" : "loading"} text={own.error ? "Could not load the task." : "Loading the task…"} onRetry={own.error ? () => void own.refresh() : undefined} /> : (
 				<div className="flex min-w-0 flex-col gap-1 break-words">
 					<div className="flex min-w-0 items-center gap-2"><strong className="min-w-0 text-sm">{shown.title}</strong>{own.data ? <Chip>{own.data.stage}</Chip> : null}</div>
 					{shown.inheritedFrom ? <p className="text-xs text-muted-foreground">from {shown.inheritedFrom.title}</p> : null}
@@ -122,7 +122,7 @@ function Feed({ wolf }: { wolf: string }): ReactNode {
 	const tree = useMemoryTree(wolf);
 	const titles = useMemo(() => titlesOf(tree.data), [tree.data]);
 	return (
-		<QueryView load={loadOf(obs)} loadingText="Loading the feed…" onRetry={obs.refresh}>
+		<QueryView inline load={loadOf(obs)} loadingText="Loading the feed…" onRetry={obs.refresh}>
 			{(o) => {
 				const items = feedOf(o.observations, titles);
 				if (items.length === 0) return <StateBlock kind="empty" text="No observations yet." />;
@@ -189,7 +189,7 @@ function Observations({ wolf, node, setNode, status }: { wolf: string; node: str
 	const obs = useMemoryObservations(wolf);
 	if (node) return <NodeDetail wolf={wolf} id={node} back={() => setNode(null)} />;
 	return (
-		<QueryView load={loadOf(tree)} loadingText="Loading observations…" onRetry={tree.refresh}>
+		<QueryView inline load={loadOf(tree)} loadingText="Loading observations…" onRetry={tree.refresh}>
 			{(t) => {
 				const rows = buildMemoryTreeRows(t);
 				const den = denCount(t, status.pool ?? { count: 0 });
@@ -233,7 +233,7 @@ function NodeDetail({ wolf, id, back }: { wolf: string; id: string; back: () => 
 		<div className="flex flex-col gap-2 px-4">
 			<button type="button" className="inline-flex min-h-11 items-center gap-1 self-start text-sm" onClick={back}><ChevronRight className="size-4 rotate-180" aria-hidden />Back to observations</button>
 			<h3 className="text-sm font-medium">{id === "den" ? "Den" : id}</h3>
-			<QueryView load={loadOf(obs)} loadingText="Loading…" onRetry={obs.refresh}>
+			<QueryView inline load={loadOf(obs)} loadingText="Loading…" onRetry={obs.refresh}>
 				{(o) => o.pending.length === 0 ? <StateBlock kind="empty" text="Nothing pending." /> : (
 					<ul className="flex flex-col gap-2">
 						{o.pending.map((p) => <li key={p.id} className="text-sm"><span className="text-xs text-muted-foreground">{p.recordedAt ?? ""}</span><div className="whitespace-pre-wrap">{p.content}</div></li>)}
@@ -248,7 +248,7 @@ function TopicsSection({ wolf }: { wolf: string }): ReactNode {
 	const topics = useMemoryTopics(wolf);
 	const keep = useKeepLocal();
 	return (
-		<QueryView load={loadOf(topics)} loadingText="Loading topics…" onRetry={topics.refresh}>
+		<QueryView inline load={loadOf(topics)} loadingText="Loading topics…" onRetry={topics.refresh}>
 			{(m) => (
 				<>
 					<p className="px-4 pb-1 text-xs text-muted-foreground">{topicsHeader(m)}</p>

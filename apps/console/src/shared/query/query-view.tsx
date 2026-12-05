@@ -6,9 +6,9 @@ import { AsOf } from "../app/connection-banner";
 import { StateBlock } from "../ui/page";
 import type { Load } from "./hooks";
 
-export function QueryView<T>({ load, loadingText, onRetry, idleText, children }: { load: Load<T>; loadingText: string; onRetry: () => void | Promise<void>; idleText?: string; children: (data: T) => ReactNode }): ReactNode {
+export function QueryView<T>({ load, loadingText, onRetry, idleText, inline, children }: { inline?: boolean; load: Load<T>; loadingText: string; onRetry: () => void | Promise<void>; idleText?: string; children: (data: T) => ReactNode }): ReactNode {
 	if (load.status === "idle") return idleText ? <StateBlock kind="empty" text={idleText} /> : null;
-	if (load.status === "loading") return <StateBlock kind="loading" text={loadingText} />;
+	if (load.status === "loading") return <StateBlock kind="loading" text={loadingText} inline={inline} />;
 	if (load.status === "error") return <StateBlock kind="error" text={load.message} onRetry={() => void onRetry()} />;
 	return (
 		<>

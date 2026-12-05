@@ -8,9 +8,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { EmptyState, ErrorState, LoadingState } from "../../../src/shared/ui/states.tsx";
 
 describe("states", () => {
-	it("LoadingState shows the braille spinner and its label", () => {
+	it("LoadingState renders the PageLoader with its label as the caption", () => {
 		const html = renderToStaticMarkup(<LoadingState label="Loading threads" />);
-		assert.match(html, /data-testid="braille-spinner"/);
+		assert.match(html, /role="status"/);
+		assert.match(html, /data-dw-s/);
+		assert.doesNotMatch(html, /braille-spinner/);
 		assert.match(html, /Loading threads/);
 	});
 	it("EmptyState shows a title and a hint", () => {

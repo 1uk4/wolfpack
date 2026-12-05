@@ -10,6 +10,7 @@ import { ButtonGroup } from "../ui/button-group";
 import { useState } from "react";
 import { Slider, Switch } from "../ui/controls";
 import { Input, Select } from "../ui/form";
+import { Tabs } from "../ui/tabs";
 import { EmptyState, ErrorState, LoadingState } from "../ui/states";
 
 /** One catalogue section: the part's name, a line on when to use it, and its variants/states laid out. */
@@ -32,6 +33,17 @@ export function Variant({ label, children }: { label: string; children: ReactNod
 			<span className="text-xs text-muted-foreground">{label}</span>
 			{children}
 		</div>
+	);
+}
+
+function TabsDemo(): ReactNode {
+	const [t, setT] = useState("one");
+	const items = [{ id: "one", label: "Graphs" }, { id: "two", label: "Prompts" }, { id: "three", label: "Activity" }];
+	return (
+		<>
+			<Variant label="page"><Tabs label="Demo" items={items} value={t} onChange={setT} /></Variant>
+			<Variant label="compact"><Tabs label="Demo compact" compact items={items} value={t} onChange={setT} /></Variant>
+		</>
 	);
 }
 
@@ -82,6 +94,7 @@ export function DesignCatalogue(): ReactNode {
 				<Variant label="ButtonGroup"><ButtonGroup><Button variant="outline">One</Button><Button variant="outline">Two</Button><Button variant="outline">Three</Button></ButtonGroup></Variant>
 			</Spec>
 			<Spec name="Input, Switch, Slider, Select" note="Label and value on one line, control below. Slider: 14px thumb, 4px track, 44px hit area on touch."><Controls /></Spec>
+			<Spec name="Tabs" note="One implementation for the prompts and activity tab looks. Arrow keys move between tabs."><TabsDemo /></Spec>
 		</div>
 	);
 }

@@ -324,7 +324,7 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 		inPane
 			? {
 					title: snapshot.thread?.title ?? "Thread",
-					status: <ThreadStatus threadId={id} wolf={snapshot.thread?.wolf} tier={serverSettings?.tier} working={turnRunning} hex={accent.hex} state={snapshot.connection} />,
+					status: <ThreadStatus threadId={id} wolf={snapshot.thread?.wolf} tier={serverSettings?.tier} working={turnRunning} hex={accent.hex} state={snapshot.connection} progress={taskModel ? { done: taskModel.shipped, total: taskModel.total } : undefined} />,
 					actions: (
 						<>
 							{loaded && (

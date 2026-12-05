@@ -14,6 +14,9 @@ import { useLayout } from "../panes/pane-context";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
 import { WolfpackMark } from "../ui/wolfpack-mark";
+import { ProgressRing } from "../ui/progress-ring";
+import { WorkingShimmer } from "../ui/working-shimmer";
+import { useBoundProgress } from "../../systems/work/hooks";
 import { isVisibleThread } from "../../core/thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
@@ -80,6 +83,7 @@ interface RowProps {
 	indented: boolean;
 	offline: boolean;
 	dot: string | undefined;
+	progress?: { done: number; total: number } | undefined;
 	wolf: FrameWolf | undefined;
 	menu: WolfMenuProps | undefined;
 	go: (route: string, e: MouseEvent) => void;
@@ -88,7 +92,7 @@ interface RowProps {
 	reload: () => void;
 }
 
-function Row({ t, active, selected, nested, indented, offline, dot, wolf, menu, go, onRemove, actions, reload }: RowProps): ReactNode {
+function Row({ t, active, selected, nested, indented, offline, dot, progress, wolf, menu, go, onRemove, actions, reload }: RowProps): ReactNode {
 	const route = threadRoute(t.id);
 	const home = t.kind === "home";
 	const handle = useWolfHandle(home ? menu : undefined);
@@ -134,13 +138,13 @@ function Row({ t, active, selected, nested, indented, offline, dot, wolf, menu, 
 	return (
 		<div className="group/row relative" data-testid="row-wrap">
 			<a {...common} {...(handle as object)} className={cn("relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent", offline && "opacity-50", indented && "ml-4 w-[calc(100%-1rem)] rounded-l-none border-l border-border", (menuItems.length > 0 || (home && menu)) && "max-md:pr-12", active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")}>
-				{dot && !home ? <span data-testid="thread-color-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} /> : null}
+				{dot && !home ? <ProgressRing done={progress?.done ?? 0} total={progress?.total ?? 0} size={8}><span data-testid="thread-color-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} /></ProgressRing> : null}
 				{t.status === "needs-you" && !active ? <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" /> : null}
 				<span className="min-w-0 grow">
 					<span className="flex items-center gap-1.5 truncate font-prose">
 												<span className="truncate">{t.title}</span>
 					</span>
-					{meta ? <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>{meta}</span> : null}
+					{meta ? <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>{working ? <WorkingShimmer size="inline" color={dot ?? "currentColor"} label={meta} /> : meta}</span> : null}
 				</span>
 			</a>
 			{menuItems.length > 0 ? <RowMenu label="Thread actions" testid="row-actions" items={menuItems} /> : null}
@@ -303,6 +307,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 		}
 	};
 
+	const boundProgress = useBoundProgress(useMemo(() => (all ?? []).flatMap((t) => (t.boundWorkItem ? [t.boundWorkItem] : [])), [all]));
 	const wolfOf = (name: string): FrameWolf | undefined => wolfByName.get(name);
 	const renderGroup = (g: Group): ReactNode[] => {
 		const w = wolfOf(g.wolf);
@@ -334,6 +339,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 					selected={selected !== null && walk[selected]?.id === x.id}
 					offline={w ? !w.online : false}
 					dot={nested ? own : threadAccent(x.id, x.settings?.color).hex}
+					progress={x.boundWorkItem ? boundProgress.get(x.boundWorkItem) : undefined}
 					wolf={w}
 					menu={x.kind === "home" && !isFiltering ? menuFor(g.wolf) : undefined}
 					go={go}

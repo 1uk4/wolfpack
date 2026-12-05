@@ -35,6 +35,14 @@ const api = {
 		get: async (a: { path: { id: string } }) => ({ ...(rows.find((r) => r.id === a.path.id) ?? {}), messages: [{ id: "m1", role: "user", text: "do it" }, { id: "m2", role: "assistant", text: "\n  Done: shipped it\nmore detail" }] }),
 		delete: async (a: { path: { id: string } }) => { deleted.push(a.path.id); rows = rows.filter((r) => r.id !== a.path.id); return {}; },
 	},
+	work: {
+		list: async () => ({ items: [
+			{ id: "work-wolfpack-F1", kind: "feature", stage: "building" },
+			{ id: "work-wolfpack-T1", kind: "task", stage: "shipped", partOf: "work-wolfpack-F1" },
+			{ id: "work-wolfpack-T2", kind: "task", stage: "building", partOf: "work-wolfpack-F1" },
+			{ id: "work-wolfpack-T3", kind: "task", stage: "live", partOf: "work-wolfpack-F1" },
+		], next: null }),
+	},
 	wolves: { list: async () => ({ items: [{ name: "luna", state: "online" }, { name: "rex", state: "online" }] }) },
 	needsYou: { list: async () => ({ items: [], counts: { total: 0 }, stale: [], next: null }) },
 };
@@ -328,5 +336,33 @@ describe("frame-data", () => {
 		assert.deepEqual(s.t.data.map((x) => x.id), ["t1", "t2", "t3", "t4"]);
 		assert.deepEqual(s.p.data, [{ name: "luna", online: true }, { name: "rex", online: true }]);
 		assert.equal(s.n.data.counts.total, 0);
+	});
+});
+
+describe("sidebar thread cues", () => {
+	it("wraps a bound thread's avatar in a done/total ring of its feature's tasks, and an unbound one in none", async () => {
+		rows = [
+			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
+			{ id: "t2", wolf: "luna", kind: "feature", title: "Fix the relay", status: "idle", boundWorkItem: "work-wolfpack-F1" },
+			{ id: "t3", wolf: "luna", kind: "feature", title: "Loose", status: "idle" },
+		];
+		const m = await mountView(view, { hash: "#/", api });
+		await act(async () => { await tick(); await tick(); });
+		const all = [...m.host.querySelectorAll("[data-testid=session-row]")];
+		const bound = all.find((a) => /Fix the relay/.test(text(a)))!;
+		const loose = all.find((a) => /Loose/.test(text(a)))!;
+		assert.ok(bound.querySelector('[role=img][aria-label="2 of 3 tasks done"]'));
+		assert.equal(loose.querySelector('[aria-label$="tasks done"]'), null);
+	});
+	it("a working thread row shimmers and an idle one shows no sweep", async () => {
+		rows = [
+			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
+			{ id: "t2", wolf: "luna", kind: "feature", title: "Busy one", status: "busy" },
+			{ id: "t3", wolf: "luna", kind: "feature", title: "Calm one", status: "idle" },
+		];
+		const m = await mountView(view, { hash: "#/", api });
+		const all = [...m.host.querySelectorAll("[data-testid=session-row]")];
+		assert.ok(all.find((a) => /Busy one/.test(text(a)))!.querySelector("[data-ws-sweep]"));
+		assert.equal(all.find((a) => /Calm one/.test(text(a)))!.querySelector("[data-ws-sweep]"), null);
 	});
 });

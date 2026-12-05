@@ -11,7 +11,7 @@ import { Button, Chip, List, Row, StateBlock } from "../../../shared/ui/page";
 import { KbMarkdown } from "../../../shared/ui/kb-markdown";
 import { BUSY_TEXT, CONSOLIDATE_IDLE, CONSOLIDATE_POLL_MS, PROMOTE_IDLE, SECTION_INFO, bannerOf, blockedLabel, buildMemoryTreeRows, consolidateAnswerState, consolidateBusy, consolidateLine, consolidatePolling, formatTopicSize, groupObservations, parentToFetch, pendingWarning, promoteBusy, promoteLine, promoteStartedState, reconcileConsolidate, reconcilePromote, recordView, sortedTopics, sourceLabels, topicChip, topicsHeader, workApiWarning, poolSummary, type ConsolidateState, type GroupInfo, type PromoteState } from "../../../shared/memory-models";
 import { useBoundItem, useCompact, useConsolidate, useKeepLocal, useMachineKeys, useMemoryNode, useMemoryObservations, useMemoryStatus, useMemoryTopics, useMemoryTree, usePromote, useThreadContext, useWorkRecord, type Status } from "../hooks";
-import { NEEDS_KEY_NOTE, SECTIONS, actionsHiddenBy, contextReading, denCount, feedOf, poolReading, stuckNote, type Section } from "../model";
+import { NEEDS_KEY_NOTE, SECTIONS, keyNoteShown, recordText, actionsHiddenBy, contextReading, denCount, feedOf, poolReading, stuckNote, type Section } from "../model";
 
 export interface MemoryBodyProps {
 	wolf: string;
@@ -106,10 +106,10 @@ function ThreadItem({ wolf, threadId }: { wolf: string; threadId: string }): Rea
 				{(["item", "feed"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} className="min-h-11 rounded-md text-sm aria-pressed:bg-foreground/10" onClick={() => pick(v)}>{v === "item" ? "Task" : "Feed"}</button>)}
 			</div>
 			{view === "feed" ? <Feed wolf={wolf} /> : !bound.data ? <p className="text-xs text-muted-foreground">This thread is not bound to a task.</p> : !shown ? <StateBlock kind={own.error ? "error" : "loading"} text={own.error ? "Could not load the task." : "Loading the task…"} onRetry={own.error ? () => void own.refresh() : undefined} /> : (
-				<div className="flex flex-col gap-1">
-					<div className="flex items-center gap-2"><strong className="text-sm">{shown.title}</strong>{own.data ? <Chip>{own.data.stage}</Chip> : null}</div>
+				<div className="flex min-w-0 flex-col gap-1 break-words">
+					<div className="flex min-w-0 items-center gap-2"><strong className="min-w-0 text-sm">{shown.title}</strong>{own.data ? <Chip>{own.data.stage}</Chip> : null}</div>
 					{shown.inheritedFrom ? <p className="text-xs text-muted-foreground">from {shown.inheritedFrom.title}</p> : null}
-					{shown.record.trim() ? <KbMarkdown text={shown.record} onLink={(h) => goTo(hashRoute(h))} /> : <p className="text-xs text-muted-foreground">No Record yet.</p>}
+					{recordText(shown.record).trim() ? <KbMarkdown text={recordText(shown.record)} onLink={(h) => goTo(hashRoute(h))} /> : <p className="text-xs text-muted-foreground">No Record yet.</p>}
 				</div>
 			)}
 		</section>
@@ -163,7 +163,7 @@ function Pool({ wolf, status, hideActions, consolidate, promote, setConsolidate,
 			{banner ? <div role="alert" className="rounded-md bg-red-500/15 px-3 py-2 text-sm text-red-700 dark:text-red-400"><strong>{banner.title}</strong>{banner.reason ? `: ${banner.reason.replace(/^memory is (?:off|inert):\s*/i, "")}` : ""}</div> : null}
 			<div className="flex items-center justify-between gap-2">
 				<h2 className="text-sm font-medium">Pool</h2>
-				{hideActions ? <span className="text-xs text-muted-foreground">{NEEDS_KEY_NOTE}</span> : (
+				{hideActions ? (keyNoteShown(hideActions, status.pool) ? <span className="text-xs text-muted-foreground">{NEEDS_KEY_NOTE}</span> : null) : (
 					<div className="flex gap-2">
 						<Button disabled={blocked} title={promoteBusy(promote) ? BUSY_TEXT : undefined} onClick={() => { setConsolidate({ phase: "starting" }); void cons.run({ wolf }, "", (r) => setConsolidate(consolidateAnswerState(r))).then((ok) => { if (!ok) setConsolidate(CONSOLIDATE_IDLE); }); }}>{consolidateBusy(consolidate) ? "Consolidating…" : "Consolidate"}</Button>
 						<Button disabled={blocked} onClick={() => { setPromote({ phase: "starting" }); void prom.run({ wolf }, "", (r) => setPromote(promoteStartedState(r))).then((ok) => { if (!ok) setPromote(PROMOTE_IDLE); }); }}>Promote</Button>

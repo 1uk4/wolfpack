@@ -24,6 +24,16 @@ export function denCount(tree: MemoryTree | null, _pool: { count: number }): num
 
 export const NEEDS_KEY_NOTE = "Add a key in Pack → Keys to use memory";
 
+/** The add-a-key hint shows only when actions are hidden AND the pool has no reading: a reading proves memory is working. */
+export function keyNoteShown(hidden: boolean, pool: MemoryPoolStatus | null): boolean {
+	return hidden && poolReading(pool).fill === null;
+}
+
+/** A Record without its HTML comments (source markers such as `<!-- src:124c… -->`). */
+export function recordText(record: string): string {
+	return record.replace(/<!--[\s\S]*?-->/g, "");
+}
+
 /** ME-04.6: Consolidate and Promote are replaced by the note when every machine that reported its keys has no chat key set. An unreadable or empty answer never hides them. */
 export function actionsHiddenBy(machines: readonly { keys: readonly { name: string; set: boolean }[] }[] | null | undefined): boolean {
 	if (!machines || machines.length === 0) return false;

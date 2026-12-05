@@ -172,6 +172,16 @@ export function GraphSettingsPanel({
 								onChange={(p) =>
 									changeSettings((cur) => ({ ...cur, labelZoom: fromLadderPosition(p, LABEL_ZOOM_LADDER) }))}
 							/>
+							{/* 1 = every section level shows at once; higher spreads deeper sections over more zoom. */}
+							<SettingSlider
+								label="Section depth step"
+								min={1}
+								max={3}
+								step={0.1}
+								value={settings.sectionDepthStep}
+								display={`${settings.sectionDepthStep.toFixed(1)}×`}
+								onChange={(p) => changeSettings((cur) => ({ ...cur, sectionDepthStep: p }))}
+							/>
 						</div>
 							{/* Regions: the blurred cluster tints. Sliders + a fixed-set
 						    dropdown for the bitmap resolution (it's a discrete

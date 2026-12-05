@@ -36,6 +36,8 @@ export interface LabelFrame {
 	h: number;
 	/** Effective zoom (label-lod effectiveZoom). */
 	ze: number;
+	/** The sectionDepthStep setting: zoom multiplier per section level below the first. */
+	depthStep?: number;
 	/** The Labels toggle: off keeps only hover / selection labels. */
 	on: boolean;
 	/** The cluster labels toggle: off hides the level 0-1 titles (groups, domains, big sections) except hover / selection. */
@@ -80,6 +82,7 @@ function withAlpha(hex: string, a: number): string {
 
 /** What the last choice was computed for: compared field by field, so a frame that changed nothing builds no key string. */
 interface ChoiceKey {
+	depthStep: number | undefined;
 	tx: number;
 	ty: number;
 	k: number;
@@ -169,9 +172,9 @@ export class LabelPass {
 					if (!t || (f.visible && !f.visible.has(id))) continue;
 					if (!f.on && !forced.has(id)) continue;
 					const isForced = forced.has(id);
-					if (!isForced && (!eligibleAt(t.level, f.ze) || (!showTitles && t.level <= 1))) continue;
+					if (!isForced && (!eligibleAt(t.level, f.ze, t.sectionLevel, f.depthStep) || (!showTitles && t.level <= 1))) continue;
 					const m = this.measure(f, id, n.label, t.level);
-					cands.push({ id, level: t.level, size: t.childCount, sx: n.x * f.k + f.tx, sy: n.y * f.k + f.ty, below: f.radiusOf(n) * f.k + 2, widthEm: m.widthEm, ...(t.level <= 1 ? { scale: f.clusterScale } : {}), ...(t.domain ? { domain: true } : {}) });
+					cands.push({ id, level: t.level, size: t.childCount, sx: n.x * f.k + f.tx, sy: n.y * f.k + f.ty, below: f.radiusOf(n) * f.k + 2, widthEm: m.widthEm, ...(t.level <= 1 ? { scale: f.clusterScale } : {}), ...(t.domain ? { domain: true } : {}), sectionLevel: t.sectionLevel });
 				}
 				if (f.on && showTitles) {
 					for (const g of f.groups) {
@@ -181,7 +184,7 @@ export class LabelPass {
 					}
 				}
 			}
-			this.shown = chooseLabels(cands, { ze: f.ze, width: f.w, height: f.h, forced, obstacles: f.obstacleCount && f.obstacles ? f.obstacles.slice(0, f.obstacleCount) : undefined });
+			this.shown = chooseLabels(cands, { ze: f.ze, depthStep: f.depthStep, width: f.w, height: f.h, forced, obstacles: f.obstacleCount && f.obstacles ? f.obstacles.slice(0, f.obstacleCount) : undefined });
 		}
 
 		const dt = this.lastNow ? Math.min(Math.max(f.now - this.lastNow, 0), 100) : LABEL_FADE_MS;
@@ -240,14 +243,14 @@ export class LabelPass {
 		const size = f.visible ? f.visible.size : -1;
 		if (
 			c &&
-			c.tx === f.tx && c.ty === f.ty && c.k === f.k && c.w === f.w && c.h === f.h && c.ze === f.ze && c.on === f.on &&
+			c.tx === f.tx && c.ty === f.ty && c.k === f.k && c.w === f.w && c.h === f.h && c.ze === f.ze && c.depthStep === f.depthStep && c.on === f.on &&
 			c.clusterLabels === f.clusterLabels && c.clusterScale === f.clusterScale && c.geoVersion === f.geoVersion && c.obstacleSig === (f.obstacleSig ?? 0) &&
 			c.hoverId === f.hoverId && c.selectedId === f.selectedId && c.groups === f.groups && c.visible === f.visible &&
 			c.visibleSize === size && c.nodes === f.nodes && c.nodeCount === f.nodes.size && c.tree === this.tree
 		) {
 			return false;
 		}
-		this.choice = { tx: f.tx, ty: f.ty, k: f.k, w: f.w, h: f.h, ze: f.ze, on: f.on, clusterLabels: f.clusterLabels, clusterScale: f.clusterScale, geoVersion: f.geoVersion, obstacleSig: f.obstacleSig ?? 0, hoverId: f.hoverId, selectedId: f.selectedId, groups: f.groups, visible: f.visible, visibleSize: size, nodes: f.nodes, nodeCount: f.nodes.size, tree: this.tree };
+		this.choice = { tx: f.tx, ty: f.ty, k: f.k, w: f.w, h: f.h, ze: f.ze, depthStep: f.depthStep, on: f.on, clusterLabels: f.clusterLabels, clusterScale: f.clusterScale, geoVersion: f.geoVersion, obstacleSig: f.obstacleSig ?? 0, hoverId: f.hoverId, selectedId: f.selectedId, groups: f.groups, visible: f.visible, visibleSize: size, nodes: f.nodes, nodeCount: f.nodes.size, tree: this.tree };
 		return true;
 	}
 

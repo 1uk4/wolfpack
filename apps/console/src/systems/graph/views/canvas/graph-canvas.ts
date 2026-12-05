@@ -1220,6 +1220,7 @@ class GraphCanvasRenderer {
 			w: cam.w,
 			h: cam.h,
 			ze: labelZe,
+			depthStep: settings.sectionDepthStep,
 			obstacles: this.badgeObstacles,
 			obstacleCount: obs.n,
 			obstacleSig: obs.sig,

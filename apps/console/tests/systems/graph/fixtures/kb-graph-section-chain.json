@@ -1,0 +1,56 @@
+{
+ "nodes": [
+  {
+   "id": "dom:acme",
+   "kind": "domain",
+   "depth": 0,
+   "label": "acme"
+  },
+  {
+   "id": "sec:sec-acme-VUxI4E",
+   "kind": "section",
+   "depth": 1,
+   "label": "Platform Product Overview"
+  },
+  {
+   "id": "sec:sec-acme-9gb05W",
+   "kind": "section",
+   "depth": 1,
+   "label": "Game Sessions & Settlements"
+  },
+  {
+   "id": "sec:sec-acme-7v3VCu",
+   "kind": "section",
+   "depth": 1,
+   "label": "Mobile App Interface"
+  },
+  {
+   "id": "ent:kb-acme-I1Kzvp4",
+   "kind": "entry",
+   "depth": 2,
+   "label": "Spectate Live League Games \u2014 Mobile UI, Error Handling & Te\u2026"
+  }
+ ],
+ "edges": [
+  {
+   "source": "dom:acme",
+   "target": "sec:sec-acme-VUxI4E",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-acme-VUxI4E",
+   "target": "sec:sec-acme-9gb05W",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-acme-9gb05W",
+   "target": "sec:sec-acme-7v3VCu",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-acme-7v3VCu",
+   "target": "ent:kb-acme-I1Kzvp4",
+   "kind": "hierarchy"
+  }
+ ]
+}

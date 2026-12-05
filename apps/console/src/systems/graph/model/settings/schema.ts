@@ -20,6 +20,8 @@ export interface GraphRenderSettings {
 	nodeSize: number;
 	edgeWidth: number;
 	labelZoom: number;
+	/** Zoom multiplier per section level for section labels: 1 = every level together, 3 = far apart. */
+	sectionDepthStep: number;
 	labelSize: number;
 	clusterLabels: boolean;
 	clusterLabelSize: number;
@@ -44,6 +46,7 @@ export const DEFAULT_RENDER_SETTINGS: GraphRenderSettings = {
 	nodeSize: 2,
 	edgeWidth: 1,
 	labelZoom: 0.5,
+	sectionDepthStep: 1.6,
 	labelSize: 3,
 	clusterLabels: true,
 	clusterLabelSize: 14,
@@ -79,6 +82,7 @@ export function sanitizeRenderSettings(input: unknown): GraphRenderSettings {
 		nodeSize: world ? onLadder(r.nodeSize, d.nodeSize, NODE_SIZE_LADDER) : d.nodeSize,
 		edgeWidth: onLadder(r.edgeWidth, d.edgeWidth, EDGE_WIDTH_LADDER),
 		labelZoom: onLadder(r.labelZoom, d.labelZoom, LABEL_ZOOM_LADDER),
+		sectionDepthStep: typeof r.sectionDepthStep === "number" && Number.isFinite(r.sectionDepthStep) ? Math.min(3, Math.max(1, Math.round(r.sectionDepthStep * 10) / 10)) : d.sectionDepthStep,
 		labelSize: world ? onLadder(r.labelSize, d.labelSize, LABEL_SIZE_LADDER) : d.labelSize,
 		clusterLabels: flag(r.clusterLabels, d.clusterLabels),
 		clusterLabelSize: onLadder(r.clusterLabelSize, d.clusterLabelSize, CLUSTER_LABEL_SIZE_LADDER),

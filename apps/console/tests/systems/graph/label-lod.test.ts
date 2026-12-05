@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { buildLabelTree, chooseLabels, effectiveZoom, labelTop, parentChain, type LabelCandidate } from "../../../src/systems/graph/model/label-lod.ts";
 
@@ -94,5 +95,53 @@ describe("domains outrank sections (work-wolfpack-Wu0RH2z)", () => {
 		const t = buildLabelTree(["dom", "sec", "e"], [{ from: "dom", to: "sec" }, { from: "sec", to: "e" }], new Map([["dom", 0], ["sec", 1], ["e", 2]]));
 		assert.equal(t.get("dom")!.domain, true);
 		assert.equal(t.get("sec")!.domain, false);
+	});
+});
+
+describe("section labels appear by depth (sectionDepthStep)", () => {
+	const sec = (id: string, sectionLevel: number, sx: number): LabelCandidate => ({ ...cand(id, sectionLevel === 1 ? 2 : 3, sx, 100), sectionLevel });
+	const cs = [sec("s1", 1, 100), sec("s2", 2, 400), sec("s3", 3, 700)];
+	const at = (ze: number, depthStep?: number) => [...chooseLabels(cs, { ...view, ze, ...(depthStep === undefined ? {} : { depthStep }) })].sort();
+
+	it("computes the section level as the distance below the domain", () => {
+		const t = buildLabelTree(["dom", "a", "b", "e"], [{ from: "dom", to: "a" }, { from: "a", to: "b" }, { from: "b", to: "e" }], new Map([["dom", 0], ["a", 1], ["b", 2], ["e", 3]]));
+		assert.equal(t.get("a")!.sectionLevel, 1);
+		assert.equal(t.get("b")!.sectionLevel, 2);
+	});
+
+	it("shows depth-1 sections where depth-2 sections are still hidden", () => {
+		assert.deepEqual(at(1.5, 1.6), ["s1"]); // 1.4 <= 1.5 < 1.4*1.6
+	});
+
+	it("the step setting moves the threshold of deeper levels", () => {
+		assert.deepEqual(at(2.3, 1.6), ["s1", "s2"]); // 1.4*1.6 = 2.24; s3 at 3.584
+		assert.deepEqual(at(2.3, 2), ["s1"]); // s2 at 2.8
+		assert.deepEqual(at(3.7, 1.6), ["s1", "s2", "s3"]);
+	});
+
+	it("step 1 shows every section level together", () => {
+		assert.deepEqual(at(1.5, 1), ["s1", "s2", "s3"]);
+	});
+
+	it("an entry never shows before its parent section (default step)", () => {
+		const deep = [sec("s3", 3, 300), { ...cand("e3", 4, 600, 100), sectionLevel: 4 }]; // e3 is an entry of the depth-3 section
+		const shown = (ze: number) => [...chooseLabels(deep, { ...view, ze })].sort();
+		assert.deepEqual(shown(3.4), []); // s3 appears at 1.4*1.6^2 = 3.584; the entry alone would show from 3.2
+		assert.deepEqual(shown(3.7), ["s3"]); // the entry waits one more step: 5.73
+		assert.deepEqual(shown(5.8), ["e3", "s3"]);
+	});
+});
+
+describe("section levels on the real /v1/kb/graph shape", () => {
+	// Trimmed from the live payload: the hub gives EVERY section depth 1 (per kind), nesting comes only from sec -> sec hierarchy edges.
+	const g = JSON.parse(readFileSync(new URL("./fixtures/kb-graph-section-chain.json", import.meta.url), "utf8")) as {
+		nodes: { id: string; depth: number }[];
+		edges: { source: string; target: string }[];
+	};
+	it("nests sections by their hierarchy edges although the hub reports depth 1 for all", () => {
+		const t = buildLabelTree(g.nodes.map((n) => n.id), g.edges.map((e) => ({ from: e.source, to: e.target })), new Map(g.nodes.map((n) => [n.id, n.depth])));
+		assert.equal(t.get("sec:sec-acme-VUxI4E")!.sectionLevel, 1);
+		assert.equal(t.get("sec:sec-acme-9gb05W")!.sectionLevel, 2);
+		assert.equal(t.get("sec:sec-acme-7v3VCu")!.sectionLevel, 3);
 	});
 });

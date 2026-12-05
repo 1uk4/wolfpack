@@ -13,7 +13,7 @@
 import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "../../model/dep-draw-list.ts";
 import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette.ts";
 import { edgeStrokeWidth } from "../../model/graph-style.ts";
-import { edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
+import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
 import { homeClearRadius, settleAroundHome } from "../../model/home-repel.ts";
 import { effectiveZoom, type LabelObstacle } from "../../model/label-lod.ts";
@@ -82,20 +82,7 @@ function prefersReducedMotion(mode: MotionMode = "follow"): boolean {
 	return isMotionReduced(mode);
 }
 
-function bboxOf(nodes: readonly { x: number; y: number }[]): Bounds | null {
-	if (nodes.length === 0) return null;
-	let minX = Infinity;
-	let minY = Infinity;
-	let maxX = -Infinity;
-	let maxY = -Infinity;
-	for (const n of nodes) {
-		minX = Math.min(minX, n.x);
-		minY = Math.min(minY, n.y);
-		maxX = Math.max(maxX, n.x);
-		maxY = Math.max(maxY, n.y);
-	}
-	return { minX, maxX, minY, maxY };
-}
+const bboxOf = boundsOf;
 
 /** The identical-refetch signature: everything but the sim's own fields; maps and sets are listed by content. */
 function contentKey(data: CanvasData): string {

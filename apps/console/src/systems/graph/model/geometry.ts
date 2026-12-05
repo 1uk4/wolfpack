@@ -25,6 +25,25 @@ export interface CameraTransform {
 	y: number;
 }
 
+/** Coordinates beyond this are a runaway body, not part of the picture. */
+const SANE_COORD = 1e5;
+
+/** The box of the finite, sane points (null when none): one flown-off body cannot shrink the framing of the rest. */
+export function boundsOf(pts: readonly Point[]): Bounds | null {
+	let minX = Infinity;
+	let minY = Infinity;
+	let maxX = -Infinity;
+	let maxY = -Infinity;
+	for (const p of pts) {
+		if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > SANE_COORD || Math.abs(p.y) > SANE_COORD) continue;
+		minX = Math.min(minX, p.x);
+		minY = Math.min(minY, p.y);
+		maxX = Math.max(maxX, p.x);
+		maxY = Math.max(maxY, p.y);
+	}
+	return minX === Infinity ? null : { minX, maxX, minY, maxY };
+}
+
 const FIT_MARGIN = 80;
 
 /** The transform that fits `bbox` into a w×h viewport with a margin (80 px by default), centred. */

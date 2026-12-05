@@ -74,6 +74,14 @@ describe("graph prefs", () => {
 		assert.equal(Object.keys((await g.loadPositions()).positions).length, 3001);
 	});
 
+	it("never sends a runaway position and discards one already stored", async () => {
+		const route = fakeRoute({ "home:alpha": { x: -667450, y: 858122 }, "ent:a": { x: 1, y: 2 } });
+		const g = createGraphPrefs(fakePrefs().prefs, route.api);
+		assert.deepEqual(Object.keys((await g.loadPositions()).positions), ["ent:a"]);
+		await g.commitPositions({ "home:beta": { x: 8e5, y: 0 }, "ent:b": { x: 3, y: 4 } });
+		assert.deepEqual(route.puts[0], { "ent:b": { x: 3, y: 4 } });
+	});
+
 	it("takes the old pref positions over once when the route is empty, and writes them to the route", async () => {
 		const route = fakeRoute();
 		const f = fakePrefs({ "console.graph-positions": { positions: { "ent:a": { x: 1, y: 2 } }, camera: { k: 2, x: 3, y: 4 } } });

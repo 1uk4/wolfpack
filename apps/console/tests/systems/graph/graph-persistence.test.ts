@@ -13,15 +13,25 @@ import {
 } from "../../../src/systems/graph/model/graph-persistence.ts";
 
 describe("sanitizePositions", () => {
-	it("keeps finite coordinates for KB node ids, clamps absurd ones", () => {
+	it("keeps finite coordinates for KB node ids, drops runaway ones instead of clamping", () => {
 		const out = sanitizePositions({
 			"ent:a": { x: 1.5, y: -2 },
 			"work:b": { x: 1e12, y: -1e12 },
 			"dom:c": { x: 0, y: 0 },
 		});
 		assert.deepEqual(out["ent:a"], { x: 1.5, y: -2 });
-		assert.deepEqual(out["work:b"], { x: MAX_COORD, y: -MAX_COORD });
+		assert.equal("work:b" in out, false);
 		assert.ok("dom:c" in out);
+	});
+
+	it("drops a wolf anchor that ran away (beyond MAX_COORD) and keeps the sane ones", () => {
+		const out = sanitizePositions({
+			"home:alpha": { x: -667450, y: 858122 },
+			"home:beta": { x: MAX_COORD + 1, y: 0 },
+			"home:gamma": { x: -MAX_COORD, y: MAX_COORD },
+			"ent:a": { x: 1900, y: -2000 },
+		});
+		assert.deepEqual(Object.keys(out).sort(), ["ent:a", "home:gamma"]);
 	});
 
 	it("keeps Factory node positions (fac: ids) so a reload does not re-place them", () => {

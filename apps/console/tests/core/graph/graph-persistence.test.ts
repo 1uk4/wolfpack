@@ -8,7 +8,6 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
 import {
-	MAX_COORD,
 	mergePositions,
 	parseCamera,
 	resolvePositions,
@@ -29,7 +28,7 @@ describe("sanitizePositions", () => {
 			"dom:c": { x: 0, y: 0 },
 		});
 		assert.deepEqual(out["ent:a"], { x: 1.5, y: -2 });
-		assert.deepEqual(out["work:b"], { x: MAX_COORD, y: -MAX_COORD });
+		assert.equal("work:b" in out, false); // beyond MAX_COORD is dropped, not clamped
 		assert.ok("dom:c" in out);
 	});
 

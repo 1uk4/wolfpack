@@ -899,7 +899,7 @@ export class LiveOverlay {
 		this.saved.clear();
 		this.lastSaved.clear();
 		for (const [id, pt] of p) {
-			if (id.startsWith("home:")) {
+			if (id.startsWith("home:") && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Math.abs(pt.x) <= 1e5 && Math.abs(pt.y) <= 1e5) {
 				this.saved.set(id, { x: pt.x, y: pt.y });
 				this.lastSaved.set(id, { x: pt.x, y: pt.y });
 			}

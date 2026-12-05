@@ -30,7 +30,7 @@
  */
 import { isCompleteStage } from "@wolfpack/kb/client";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, loadAgent, parseCommaList, type AgentDefinition, type AgentIsolation, type DiscoverOptions } from "@wolfpack/agents";
 import { TIERS, isTier } from "@wolfpack/engine";
@@ -225,6 +225,26 @@ const CAUSE_TEXT: Record<SilenceCause, string> = { idle: "the 90 s idle timeout"
 
 /** Sent to a child whose turn was cut off after a silent stretch (bridge idle kill or stall watchdog). The killed turn may have done part of its work, so it must look first. */
 const IDLE_RESUME_TEXT = "Your previous turn was cut off after a silent stretch (no output). Check the current state (git status, git log, the files) before repeating any step, and do not repeat a commit, push or merge that already happened. Then continue where you left off.";
+
+/** Other git worktrees of the same repo in the worktree's parent folder (a `cd` there would escape the fence). */
+function siblingWorktrees(own: string, mainDir: string): string[] {
+  const parent = dirname(own);
+  try {
+    return readdirSync(parent)
+      .map((n) => join(parent, n))
+      .filter((p) => {
+        if (p === own) return false;
+        try {
+          const g = join(p, ".git");
+          return statSync(g).isFile() && readFileSync(g, "utf8").includes(join(mainDir, ".git", "worktrees"));
+        } catch {
+          return false;
+        }
+      });
+  } catch {
+    return [];
+  }
+}
 
 export class SubagentManager {
   private records: ChildRecord[];
@@ -814,7 +834,7 @@ export class SubagentManager {
     const ws = rec.workspace;
     if (!ws) return [];
     const feature = this.featureWsOf(rec)?.path;
-    return [...new Set([ws.repo.mainDir, ws.repo.toplevel, ...(feature ? [feature] : [])].filter((p) => p !== ws.path))];
+    return [...new Set([ws.repo.mainDir, ws.repo.toplevel, ...(feature ? [feature] : []), ...siblingWorktrees(ws.path, ws.repo.mainDir)].filter((p) => p !== ws.path))];
   }
 
   private async attach(rec: ChildRecord, conv: EngineConversation): Promise<ThreadRuntime> {

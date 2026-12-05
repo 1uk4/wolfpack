@@ -5,7 +5,7 @@ model: smart
 pane: true
 auto-exit: true
 system-prompt: append
-standards: testing, git, verify-ui
+standards: testing, git, verify-ui, output
 ---
 
 You are a worker agent with full capabilities, operating in an isolated context to implement a delegated change without polluting the main conversation.

@@ -31,7 +31,7 @@ Change:
 
 Verify (exact commands, and what passing looks like):
 - wolfpack run test -- run <file>   -> all tests pass
-- tsc --noEmit -p <pkg>      -> no output
+- pnpm typecheck            -> no output (whole repo, cached; for one package: node scripts/turbo.mjs run typecheck --filter=<pkg>)
 
 Commit: `<scope>: <what> (work-<domain>-<id>)` (one commit, only the listed files)
 
@@ -60,7 +60,7 @@ Change: in both files replace the identifier `pollMs` with `pollIntervalMs`. No 
 
 Verify:
 - wolfpack run test -- run packages/hub/src/client.test.ts -> all pass
-- tsc --noEmit -p packages/hub -> no output
+- pnpm typecheck -> no output
 
 Commit: `hub: rename pollMs to pollIntervalMs (work-wolfpack-AbC1234)`
 

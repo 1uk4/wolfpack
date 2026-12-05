@@ -87,7 +87,7 @@ const jitter = (ms: number) => Math.round(ms * (0.5 + Math.random()));
 /** The line a waiting agent sees: its place and which runs are going. */
 export function formatWait(st: WaitStatus, now: number): string {
   const going = st.running.length
-    ? st.running.map((r) => `${r.wolf} in ${r.cwd}: wolfpack test ${r.args.join(" ")} (${elapsed(now - (r.startedAt ?? r.enqueuedAt))})`).join("; ")
+    ? st.running.map((r) => `${r.wolf} in ${r.cwd}: wolfpack run test -- ${r.args.join(" ")} (${elapsed(now - (r.startedAt ?? r.enqueuedAt))})`).join("; ")
     : "nothing yet";
   return `Waiting for a test slot: ${ordinal(st.position)} in line (${st.ahead} ahead of you). Running now: ${going}.`;
 }

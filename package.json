@@ -10,6 +10,8 @@
   ],
   "scripts": {
     "build": "tsc --build",
+    "build:packages": "node scripts/turbo.mjs run build --filter=./packages/*",
+    "typecheck": "node scripts/turbo.mjs run typecheck",
     "typecheck:extensions": "tsc -p tsconfig.extensions.json",
     "test": "vitest --project default",
     "test:eval": "vitest run --project eval",

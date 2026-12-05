@@ -128,7 +128,7 @@ export function prepareCodingBash(execution: BashExecution, api?: { conversation
   const threadId = threadIdOfConversation(api?.conversationId);
   if (threadId) execution.env.WOLFPACK_THREAD_ID = threadId; // the CLI defaults --workspace from the spawning thread
   if (isSubagentConversation(api?.conversationId)) {
-    const blocked = checkWorkerCommand(execution.command);
+    const blocked = checkWorkerCommand(execution.command, execution.cwd);
     if (blocked) throw new Error(blocked);
     withoutGitHubCredentials(execution);
   }

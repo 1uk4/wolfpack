@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cacheKey, openCache } from "./test-cache.js";
+import { cacheKey, cacheKeyInfo, openCache } from "./test-cache.js";
 
 let repo: string;
 let store: string;
@@ -73,6 +73,48 @@ describe("test cache key", () => {
     expect(key({ args: ["related", "b.ts", "a.ts"] })).toBe(k);
     writeFileSync(join(repo, "package-lock.json"), '{"x":1}\n');
     expect(key({ args: ["related", "a.ts", "b.ts"] })).not.toBe(k);
+  });
+});
+
+describe("test cache key by content", () => {
+  const w = (f: string, s: string) => {
+    mkdirSync(join(repo, f, ".."), { recursive: true });
+    writeFileSync(join(repo, f), s);
+  };
+  const args = ["run", "src/t.test.ts"];
+  beforeEach(() => {
+    w("src/t.test.ts", 'import { mid } from "./mid.js";\nmid();\n');
+    w("src/mid.ts", 'import { leaf } from "./leaf.js";\nexport const mid = () => leaf;\n');
+    w("src/leaf.ts", "export const leaf = 1;\n");
+    w("src/unrelated.ts", "export const u = 1;\n");
+    w("vitest.config.ts", "export default {};\n");
+  });
+
+  it("ignores an edit to a file the tests do not import", () => {
+    const k = key({ args });
+    w("src/unrelated.ts", "export const u = 2;\n");
+    w("brand-new.ts", "x\n");
+    expect(key({ args })).toBe(k);
+  });
+
+  it("misses when a file two imports deep changes, or the vitest config, or the test", () => {
+    const k = key({ args });
+    w("src/leaf.ts", "export const leaf = 2;\n");
+    const k2 = key({ args });
+    expect(k2).not.toBe(k);
+    w("vitest.config.ts", "export default { test: {} };\n");
+    const k3 = key({ args });
+    expect(k3).not.toBe(k2);
+    w("src/t.test.ts", 'import { mid } from "./mid.js";\nmid(); mid();\n');
+    expect(key({ args })).not.toBe(k3);
+  });
+
+  it("falls back to the git-state key, with a reason, when an import cannot be resolved", () => {
+    w("src/mid.ts", "export const mid = async (n: string) => import(`./${n}.js`);\n");
+    const info = cacheKeyInfo({ root: repo, configDir: cfg, ...base, args });
+    expect(info.conservative).toMatch(/src\/mid\.ts: dynamic import/);
+    w("src/unrelated.ts", "export const u = 3;\n");
+    expect(cacheKey({ root: repo, configDir: cfg, ...base, args })).not.toBe(info.key);
   });
 });
 
@@ -166,16 +208,18 @@ describe("test cache store", () => {
     const c = open();
     expect(c.lookup("k1")).toBeUndefined();
     expect(c.store("k1", { status: "pass", files: ["packages/cli/src/x.test.ts"], args: ["run"] })).toBe(true);
-    expect(c.lookup("k1")).toEqual({ at: T0 });
+    expect(c.lookup("k1")).toEqual({ at: T0, status: "pass" });
     expect(readdirSync(store)).toEqual(["k1.json"]); // written whole (temp file + rename): no leftovers
     expect(c.lookup("k2")).toBeUndefined();
   });
 
-  it("refuses to store a failure", () => {
+  it("remembers a failure with its summary, and a later pass under the same key replaces it", () => {
+    // test-change: failures are now remembered (same-failure replay); they used to be refused
     const c = open();
-    expect(c.store("k1", { status: "fail", files: ["x.test.ts"], args: ["run"] })).toBe(false);
-    expect(c.lookup("k1")).toBeUndefined();
-    expect(readdirSync(store)).toEqual([]);
+    expect(c.store("k1", { status: "fail", files: ["x.test.ts"], args: ["run"], summary: "x.test.ts > adds: expected 1 to be 2" })).toBe(true);
+    expect(c.lookup("k1")).toEqual({ at: T0, status: "fail", summary: "x.test.ts > adds: expected 1 to be 2" });
+    c.store("k1", { status: "pass", files: ["x.test.ts"], args: ["run"] });
+    expect(c.lookup("k1")).toEqual({ at: T0, status: "pass" });
   });
 
   it("never stores a run that includes a test that reads the home config", () => {

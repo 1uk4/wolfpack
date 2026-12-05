@@ -1,12 +1,21 @@
 "use client";
-import { Fragment, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useRef, type ComponentType, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import type { RouteDef, SystemManifest } from "../manifest";
+import dynamic from "next/dynamic";
+import { DESIGN_CATALOGUE_ENABLED, DESIGN_PATH } from "../design/enabled";
 import { EmptyPage } from "../ui/empty-page";
 import { useIsWide } from "../ui/use-media";
 import { clampRatio } from "./layout";
 import { PaneScope, useLayout, usePane, type PaneController } from "./pane-context";
 import { PaneHeader, PaneHeaderProvider } from "./pane-header";
 import { resolvePaneRoute } from "./resolve";
+
+/** Loaded only when the flag is on (a compile-time constant), so a product build carries no catalogue chunk. */
+// The flag test is inline and literal so the bundler drops the import() (and the catalogue chunk) from a product build.
+let DesignCatalogue: ComponentType | null = null;
+if (process.env.NEXT_PUBLIC_DESIGN_CATALOGUE === "1" || process.env.NODE_ENV === "development") {
+	DesignCatalogue = dynamic(() => import("../design/catalogue").then((m) => m.DesignCatalogue));
+}
 
 /** The sizing a route asks for in a pane (px bounds), or none. */
 function limits(route: string, systems: readonly SystemManifest[]): { min: number; max: number } {
@@ -36,6 +45,7 @@ function PaneBody({ systems, pair }: { systems: readonly SystemManifest[]; pair?
 		return View ? <View /> : <EmptyPage title={found.route.title} />;
 	}
 	if (found.kind === "pair") return pair ?? <EmptyPage title="Pair this browser" />;
+	if (found.kind === "not-found" && DESIGN_CATALOGUE_ENABLED && DesignCatalogue && found.path === DESIGN_PATH) return <DesignCatalogue />;
 	if (found.kind === "not-found") return <EmptyPage title="Page not found" note={`Nothing lives at #${found.path}.`} />;
 	return <EmptyPage title="Wolfpack Console" note="Pick a section." />;
 }

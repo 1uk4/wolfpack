@@ -11,7 +11,7 @@ export interface TabItem {
 	controls?: string;
 }
 
-export function Tabs({ label, items, value, onChange, compact = false, className }: { label: string; items: readonly TabItem[]; value: string; onChange: (id: string) => void; compact?: boolean; className?: string }): ReactNode {
+export function Tabs({ label, items, value, onChange, compact = false, variant = "pills", className }: { label: string; items: readonly TabItem[]; value: string; onChange: (id: string) => void; compact?: boolean; /** `segmented`: equal-width full-row segments (side-panel section pickers). */ variant?: "pills" | "segmented"; className?: string }): ReactNode {
 	const onKey = (e: KeyboardEvent<HTMLElement>) => {
 		if (items.length === 0) return;
 		const at = Math.max(0, items.findIndex((t) => t.id === value));
@@ -25,7 +25,7 @@ export function Tabs({ label, items, value, onChange, compact = false, className
 	};
 	return (
 		// eslint-disable-next-line jsx-a11y/interactive-supports-focus -- the tabs inside are the focusable parts (roving tabindex)
-		<div role="tablist" aria-label={label} onKeyDown={onKey} className={cn("flex min-w-0 items-center gap-1 overflow-x-auto", className)}>
+		<div role="tablist" aria-label={label} onKeyDown={onKey} style={variant === "segmented" ? { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` } : undefined} className={cn(variant === "segmented" ? "grid gap-1" : "flex min-w-0 items-center gap-1 overflow-x-auto", className)}>
 			{items.map((t) => (
 				<button
 					key={t.id}
@@ -37,8 +37,8 @@ export function Tabs({ label, items, value, onChange, compact = false, className
 					onClick={() => onChange(t.id)}
 					className={cn(
 						"inline-flex shrink-0 items-center rounded-md outline-none transition-colors duration-(--motion-fast) focus-visible:border-ring",
-						compact ? "min-h-(--hit) px-1.5 text-xs md:min-h-0 md:py-0.5" : "min-h-(--hit) px-3 text-sm md:min-h-(--control-h-sm)",
-						t.id === value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+						variant === "segmented" ? "min-h-11 justify-center text-sm" : compact ? "min-h-(--hit) px-1.5 text-xs md:min-h-0 md:py-0.5" : "min-h-(--hit) px-3 text-sm md:min-h-(--control-h-sm)",
+						variant === "segmented" ? (t.id === value ? "bg-foreground/10" : "") : t.id === value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
 					)}
 				>
 					{t.label}

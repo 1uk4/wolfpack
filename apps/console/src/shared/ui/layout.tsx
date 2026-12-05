@@ -15,14 +15,14 @@ export function PageBody({ reading = false, className, children }: { reading?: b
 }
 
 /** A heading plus rows. */
-export function Section({ title, actions, className, children }: { title: string; actions?: ReactNode; className?: string; children: ReactNode }): ReactNode {
+export function Section({ title, actions, className, bodyClassName, children }: { title: string; actions?: ReactNode; className?: string; bodyClassName?: string; children: ReactNode }): ReactNode {
 	return (
 		<section aria-label={title} className={cn("flex flex-col gap-2", className)}>
 			<div className="flex items-center justify-between gap-2">
 				<h2 className="text-sm font-medium text-foreground">{title}</h2>
 				{actions}
 			</div>
-			<div className="flex flex-col">{children}</div>
+			<div className={cn("flex flex-col", bodyClassName)}>{children}</div>
 		</section>
 	);
 }

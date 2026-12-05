@@ -28,14 +28,30 @@ export interface CameraTransform {
 /** Coordinates beyond this are a runaway body, not part of the picture. */
 const SANE_COORD = 1e5;
 
-/** The box of the finite, sane points (null when none): one flown-off body cannot shrink the framing of the rest. */
+const median = (v: number[]): number => {
+	const a = [...v].sort((x, y) => x - y);
+	return a[a.length >> 1]!;
+};
+
+/**
+ * The box of the finite, sane points (null when none). One body that flew off (a sim blow-up) must not shrink the framing or drag Home's
+ * centre: with 8+ points, anything farther from the median point than 20x the median distance (at least 2000) is left out.
+ */
 export function boundsOf(pts: readonly Point[]): Bounds | null {
+	const ok = pts.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) <= SANE_COORD && Math.abs(p.y) <= SANE_COORD);
+	let keep = ok;
+	if (ok.length >= 8) {
+		const mx = median(ok.map((p) => p.x));
+		const my = median(ok.map((p) => p.y));
+		const d = ok.map((p) => Math.hypot(p.x - mx, p.y - my));
+		const limit = Math.max(2000, 20 * median(d));
+		keep = ok.filter((_, i) => d[i]! <= limit);
+	}
 	let minX = Infinity;
 	let minY = Infinity;
 	let maxX = -Infinity;
 	let maxY = -Infinity;
-	for (const p of pts) {
-		if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > SANE_COORD || Math.abs(p.y) > SANE_COORD) continue;
+	for (const p of keep) {
 		minX = Math.min(minX, p.x);
 		minY = Math.min(minY, p.y);
 		maxX = Math.max(maxX, p.x);

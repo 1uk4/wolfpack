@@ -198,4 +198,10 @@ describe("boundsOf", () => {
 		assert.deepEqual(b, { minX: -10, maxX: 40, minY: 5, maxY: 20 });
 		assert.equal(boundsOf([{ x: Infinity, y: 0 }]), null);
 	});
+
+	test("ignores a body that flew far from the crowd even when it is under the hard cap", () => {
+		const pts = Array.from({ length: 100 }, (_, i) => ({ x: (i % 10) * 100 - 450, y: Math.floor(i / 10) * 100 - 450 }));
+		const b = boundsOf([...pts, { x: 60000, y: -45000 }]);
+		assert.deepEqual(b, { minX: -450, maxX: 450, minY: -450, maxY: 450 });
+	});
 });

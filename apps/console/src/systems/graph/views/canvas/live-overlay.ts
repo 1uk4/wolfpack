@@ -127,6 +127,8 @@ interface Group extends Elastic { gx: number; gy: number; until: number; rep: Re
 /** Floating positions are saved when they moved more than this (world) and at most this often (ms). */
 const SAVE_MIN_MOVE = 2;
 const SAVE_EVERY_MS = 15000;
+/** World coordinates beyond this are a runaway, never a place (matches the positions store). */
+const SANE_COORD = 1e5;
 /** A trail's actor: followed live, with its last position as the fallback. */
 interface TrailRef { actor: "wolf" | "chat" | "sub" | "pt"; key: string; last: Pt }
 /** A sub-agent: world position (ring slot + elastic offset), its angle on the parent's ring, and the elastic stretch goal. */
@@ -230,6 +232,8 @@ export class LiveOverlay {
 	private ringCount = 1;
 	private ringKey = "";
 	private restTmp = new Map<string, Pt>();
+	/** The last Home centre that was finite and sane (see centreOf). */
+	private goodCentre: Pt = { x: 0, y: 0 };
 	private groups = new Map<string, Group>();
 	private nextGid = 0;
 	private repelList: Repeller[] = [];
@@ -568,7 +572,7 @@ export class LiveOverlay {
 		bodies.length = 0;
 		this.markWorking();
 		const wall = Date.now();
-		const den = host.center();
+		const den = this.centreOf(host);
 		const dt = Math.min(Math.max(dtSec, 0), 0.25);
 		this.layoutRing(s.wolves);
 		const T = LIVE_TUNING;
@@ -606,6 +610,21 @@ export class LiveOverlay {
 		bodies.forEach((b, i) => {
 			const w = s.wolves[b.name]!;
 			wolfStep(b.mot, wall, dt, { den, rest: goals[i]!, needsYou: w.needsYou, working: this.workingSet.has(b.name), reduced, tuning: T });
+		});
+		// A body that went non-finite or flew off the map snaps back to its goal, at rest (the wolf is never lost for good).
+		bodies.forEach((b, i) => {
+			const m0 = b.mot;
+			if (Number.isFinite(m0.x) && Number.isFinite(m0.y) && Math.abs(m0.x) <= SANE_COORD && Math.abs(m0.y) <= SANE_COORD) return;
+			const g = goals[i]!;
+			const ok = Number.isFinite(g.x) && Number.isFinite(g.y) && Math.abs(g.x) <= SANE_COORD && Math.abs(g.y) <= SANE_COORD;
+			m0.x = ok ? g.x : den.x;
+			m0.y = ok ? g.y : den.y;
+			m0.vx = 0;
+			m0.vy = 0;
+			b.rep.rx = 0;
+			b.rep.ry = 0;
+			b.rep.rvx = 0;
+			b.rep.rvy = 0;
 		});
 		// Attached things are derived from their parent's position every frame (never integrated apart from it), so nothing is left behind.
 		for (const b of bodies) {
@@ -802,7 +821,7 @@ export class LiveOverlay {
 		const nodeId = this.hubNodeId(t, host);
 		const dom = this.wolfMeta.get(t.wolf)?.dom;
 		const domPos = dom ? host.nodePos("dom:" + dom) : null;
-		const p = (nodeId ? host.nodePos(nodeId) : null) ?? domPos ?? host.center();
+		const p = (nodeId ? host.nodePos(nodeId) : null) ?? domPos ?? this.centreOf(host);
 		if (nodeId) {
 			// The hub IS its work node: exactly its position.
 			out.x = p.x;
@@ -892,6 +911,16 @@ export class LiveOverlay {
 		return balancePoint(pulls, rest);
 	}
 
+	/** Home's centre, never a runaway: the host's bbox centre can be NaN or far away while the sim rebuilds, and the wolves chase it (and get saved there). A bad one is ignored. */
+	private centreOf(host: OverlayHost): Pt {
+		const c = host.center();
+		if (Number.isFinite(c.x) && Number.isFinite(c.y) && Math.abs(c.x) <= SANE_COORD && Math.abs(c.y) <= SANE_COORD) {
+			this.goodCentre.x = c.x;
+			this.goodCentre.y = c.y;
+		}
+		return this.goodCentre;
+	}
+
 	// ── dragging and saved positions ──
 
 	/** Saved floating positions from the store (ids `home:<wolf>`, `feature:<workId>`); read when a wolf or feature first appears. */
@@ -899,7 +928,7 @@ export class LiveOverlay {
 		this.saved.clear();
 		this.lastSaved.clear();
 		for (const [id, pt] of p) {
-			if (id.startsWith("home:") && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Math.abs(pt.x) <= 1e5 && Math.abs(pt.y) <= 1e5) {
+			if (id.startsWith("home:") && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Math.abs(pt.x) <= SANE_COORD && Math.abs(pt.y) <= SANE_COORD) {
 				this.saved.set(id, { x: pt.x, y: pt.y });
 				this.lastSaved.set(id, { x: pt.x, y: pt.y });
 			}
@@ -1018,7 +1047,7 @@ export class LiveOverlay {
 			const tp = taskNode ? host.nodePos(taskNode) : null;
 			const fc = tp ?? (b.parentKey ? this.groupCentre.get(b.parentKey) : undefined);
 			const wb = this.bodies.get(b.a.wolf);
-			const c = fc ?? wb ?? host.center();
+			const c = fc ?? wb ?? this.centreOf(host);
 			const radius = subOrbitRadiusPx(this.mobileNow, T, fc ? "feature" : "home") * OVERLAY_UNIT;
 			if (b.a.finishedAt !== undefined || wall > b.until) {
 				b.gx = 0;
@@ -1344,7 +1373,7 @@ export class LiveOverlay {
 	 */
 	private drawDen(ctx: CanvasRenderingContext2D, host: OverlayHost, k: number, now: number, wall: number, m: number, reduced: boolean): void {
 		const T = LIVE_TUNING;
-		const den = host.center();
+		const den = this.centreOf(host);
 		const col = host.colors.label;
 		ctx.save();
 		ctx.lineWidth = 1.2 / k;

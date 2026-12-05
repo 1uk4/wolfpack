@@ -145,7 +145,7 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 					<span className="flex items-center gap-1.5 truncate font-prose">
 												<span className="truncate">{t.title}</span>
 					</span>
-					{meta ? <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>{working ? <WorkingShimmer size="inline" color={dot ?? "currentColor"} label={meta} /> : meta}</span> : null}
+					{meta ? <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>{working ? <WorkingShimmer size="inline" color={wolfHex(wolf?.color) ?? "currentColor"} label={meta} /> : meta}</span> : null}
 				</span>
 			</a>
 			{menuItems.length > 0 ? <RowMenu label="Thread actions" testid="row-actions" items={menuItems} /> : null}

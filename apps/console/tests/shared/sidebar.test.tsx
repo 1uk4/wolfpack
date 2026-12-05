@@ -248,6 +248,24 @@ describe("sidebar: wolf groups", () => {
 	});
 });
 
+describe("sidebar: working shimmer", () => {
+	it("a working row shimmers in its wolf's colour, not the thread accent", async () => {
+		rows = [
+			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
+			{ id: "t2", wolf: "luna", kind: "feature", title: "Busy one", status: "busy" },
+		];
+		const coloured = { ...api, wolves: { list: async () => ({ items: [{ name: "luna", state: "online", color: "blue" }] }) } };
+		const m = await mountView(view, { hash: "#/work", api: coloured, prefs });
+		const wolfMark = (m.host.querySelector("[data-wolf=luna] [data-testid=orchestrator-icon]") as HTMLElement).style.color;
+		const row = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Busy one/.test(text(a))) as HTMLElement;
+		const accent = (row.querySelector("[data-testid=thread-color-dot]") as HTMLElement).style.backgroundColor;
+		const shimmer = (row.querySelector("[data-testid=session-meta] [data-working]") as HTMLElement).style.color;
+		assert.ok(wolfMark, "the luna header mark has a colour");
+		assert.notEqual(accent, wolfMark, "test setup: the thread accent differs from the wolf colour");
+		assert.equal(shimmer, wolfMark);
+	});
+});
+
 describe("reply notifier", () => {
 	it("notifies when a working thread goes idle, and stays quiet when it stops to ask the owner", async () => {
 		const sent: string[] = [];
@@ -351,7 +369,7 @@ describe("sidebar thread cues", () => {
 		const all = [...m.host.querySelectorAll("[data-testid=session-row]")];
 		const bound = all.find((a) => /Fix the relay/.test(text(a)))!;
 		const loose = all.find((a) => /Loose/.test(text(a)))!;
-		assert.ok(bound.querySelector('[role=img][aria-label="2 of 3 tasks done"]'));
+		assert.ok(bound.querySelector('[role=group][aria-label="2 of 3 tasks done"]'));
 		assert.equal(loose.querySelector('[aria-label$="tasks done"]'), null);
 	});
 	it("a working thread row shimmers and an idle one shows no sweep", async () => {

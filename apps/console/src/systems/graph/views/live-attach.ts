@@ -82,7 +82,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		// Every wolf gets its stable palette colour (its own wolf.yaml colour is not in the pack graph), so none draws neutral.
 		overlay.setWolfColors(new Map(wolves.map((w) => [w.name, effectiveWolfColor({ name: w.name })])));
 		overlay.dispatch({ type: "roster", wolves: wolves.map((w) => w.name), now });
-		overlay.dispatch({ type: "threads", threads: threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label })), now });
+		overlay.dispatch({ type: "threads", threads: threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label, ...(t.workNode?.startsWith("work:") ? { bound: { kind: "work-item", id: t.workNode.slice(5) } } : {}) })), now });
 	};
 	let pinned = false;
 	const show = (hit: OverlayHit, isPinned: boolean) => { pinned = isPinned; input.onCard?.({ hit, card: overlay.cardFor(hit), pinned: isPinned }); };

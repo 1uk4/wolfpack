@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { backInPane, closePane, focusPane, MAX_PANES, openInOther, setFull, setRatio, singlePane, swapPanes, type Layout } from "../src/shared/panes/layout.ts";
-import { initialLayout, saveLayout } from "../src/shared/panes/store.ts";
+import { initialLayout, loadLayout, saveLayout } from "../src/shared/panes/store.ts";
 import { formatLayout, parseLayout } from "../src/shared/panes/url.ts";
 
 function mem(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
@@ -72,5 +72,16 @@ describe("initial layout", () => {
 		saveLayout(store, saved);
 		assert.deepEqual(noIds(initialLayout("#/", store, "/thread")), noIds(saved));
 		assert.deepEqual(noIds(initialLayout("#/work", store, "/thread")), noIds(singlePane("/work")));
+	});
+});
+
+describe("stored layouts and the nav regroup", () => {
+	it("redirects old routes in a stored layout and merges panes that land on the same route", () => {
+		const store = mem();
+		store.setItem("wolfpack.layout.v1", JSON.stringify({ v: 1, routes: ["/graph", "/kb", "/usage"], ratio: 0.5, full: null, focus: 2 }));
+		const l = loadLayout(store)!;
+		assert.deepEqual(l.panes.map((p) => p.route), ["/kb", "/settings?tab=usage"]);
+		assert.equal(l.focus, 1);
+		assert.equal(initialLayout("", mem(), "/memory").panes[0]!.route, "/kb?tab=memory");
 	});
 });

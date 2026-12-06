@@ -7,7 +7,7 @@ import { PaneHost } from "../panes/pane-host";
 import { PaneProvider } from "../panes/pane-context";
 import { ChatBarHost } from "../chat-bar/chat-bar";
 import { ReplyNotifier } from "./reply-notifier";
-import { Sidebar, groupOfPath, sidebarNav } from "./sidebar";
+import { Sidebar, groupOfPath, isActive, sidebarNav } from "./sidebar";
 import { WhatsNew } from "./whats-new";
 import { applyOldLocation, useRoute } from "./route-seam";
 
@@ -44,7 +44,6 @@ function ShellFrame({ systems, banner, pair, bell }: { systems: readonly SystemM
 	const [sessions, setSessions] = useState(false); // the phone's full-screen sessions list, opened from the thread page
 	const bar = sidebarNav(systems).map((i) => ({ ...i, href: `#${i.path}` }));
 	const group = groupOfPath(systems, path);
-	const current = (i: { group?: string }) => (i.group === group ? "page" : undefined);
 	return (
 		<div className="flex min-h-full flex-col md:flex-row">
 			{desktop && resolved.kind !== "pair" ? <Sidebar systems={systems} /> : null}
@@ -70,7 +69,7 @@ function ShellFrame({ systems, banner, pair, bell }: { systems: readonly SystemM
 			) : null}
 			<nav aria-label="Phone" style={{ height: "calc(3.5rem + var(--safe-bottom))", paddingBottom: "var(--safe-bottom)", paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)" }} className="fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-neutral-500/20 bg-white md:hidden dark:bg-neutral-900">
 				{bar.map((i) => (
-					<a key={i.href} href={i.href} aria-current={current(i)} className={barLink}>
+					<a key={i.href} href={i.href} aria-current={isActive(group, i.group)} className={barLink}>
 						<i.icon className="size-5" />
 						{i.label}
 					</a>

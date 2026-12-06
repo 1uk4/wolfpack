@@ -10,7 +10,7 @@ import { QueryView } from "../../../shared/query/query-view";
 import { hashRoute } from "../../../shared/manifest";
 import { goTo } from "../../../shared/shell/route-seam";
 import { Chip, List, Row, StateBlock } from "../../../shared/ui/page";
-import { Button } from "../../../shared/ui/button";
+import { Button, IconButton } from "../../../shared/ui/button";
 import { BusyButton } from "../../../shared/ui/busy-button";
 import { Section as UiSection } from "../../../shared/ui/layout";
 import { Tabs } from "../../../shared/ui/tabs";
@@ -210,13 +210,13 @@ function Observations({ feature, wolf, node, setNode, status }: { feature?: stri
 						{warns.map((w) => <p key={w} role="status" className="mx-4 mb-1 rounded-md bg-amber-500/15 px-3 py-1 text-xs text-amber-700 dark:text-amber-400">{w}</p>)}
 						{!showDen && features.length === 0 && others.length === 0 ? <StateBlock kind="empty" text="No pending observations." /> : (
 							<List label="Observations">
-								{showDen ? <Row title="Den" detail={cause("den")} status={<Chip>{den}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode("den")}>Open</Button></Row> : null}
+								{showDen ? <Row title="Den" detail={cause("den")} status={<Chip>{den}</Chip>}><IconButton label="Open Den" title="Open Den" onClick={() => setNode("den")}><ChevronRight className="size-4" /></IconButton></Row> : null}
 								{features.flatMap(({ r, tasks, notes, total }) => [
 									<Row key={`f:${r.id}`} highlight={mine(r.id)} title={r.title && r.title !== r.id ? r.title : r.id} detail={r.id} status={<Chip>{total}</Chip>} />,
-									...(notes ? [<Row key={`n:${r.id}`} highlight={mine(r.id)} title={<span className="pl-4">Feature notes</span>} detail={cause(r.id)} status={<Chip>{notes}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(r.id)}>Open</Button></Row>] : []),
-									...tasks.map((k) => <Row key={`t:${k.id}`} highlight={mine(k.id)} title={<span className="pl-4">{k.title && k.title !== k.id ? k.title : k.id}</span>} detail={<span className="pl-4">{k.id}{cause(k.id)}</span>} status={<Chip>{k.pending}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(k.id)}>Open</Button></Row>),
+									...(notes ? [<Row key={`n:${r.id}`} highlight={mine(r.id)} title={<span className="pl-4">Feature notes</span>} detail={cause(r.id)} status={<Chip>{notes}</Chip>}><IconButton label="Open feature notes" title="Open feature notes" onClick={() => setNode(r.id)}><ChevronRight className="size-4" /></IconButton></Row>] : []),
+									...tasks.map((k) => <Row key={`t:${k.id}`} highlight={mine(k.id)} title={<span className="pl-4">{k.title && k.title !== k.id ? k.title : k.id}</span>} detail={<span className="pl-4">{k.id}{cause(k.id)}</span>} status={<Chip>{k.pending}</Chip>}><IconButton label={`Open ${k.title || k.id}`} title={`Open ${k.title || k.id}`} onClick={() => setNode(k.id)}><ChevronRight className="size-4" /></IconButton></Row>),
 								])}
-								{others.map((r) => <Row key={`o:${r.id}`} title={r.id} detail={cause(r.id)} status={<Chip>{r.pending}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(r.id)}>Open</Button></Row>)}
+								{others.map((r) => <Row key={`o:${r.id}`} title={r.id} detail={cause(r.id)} status={<Chip>{r.pending}</Chip>}><IconButton label={`Open ${r.id}`} title={`Open ${r.id}`} onClick={() => setNode(r.id)}><ChevronRight className="size-4" /></IconButton></Row>)}
 							</List>
 						)}
 					</>

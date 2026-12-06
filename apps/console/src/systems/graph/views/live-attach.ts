@@ -91,6 +91,13 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	let connected = input.connected ?? true;
 	let colors = input.wolfColors ?? {};
 	let last = { wolves: input.wolves, threads: input.threads };
+	// The console's own thread rows: the "threads" action replaces the seeded set, so every send carries them with the pack's.
+	let rosterRows: readonly RosterThread[] = [];
+	const sendThreads = () => {
+		const packRows: RosterThread[] = last.threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label, ...(t.workNode?.startsWith("work:") ? { bound: { kind: "work-item", id: t.workNode.slice(5) } } : {}) }));
+		const seen = new Set(rosterRows.map((r) => `${r.wolf}\u0000${r.id}`));
+		overlay.dispatch({ type: "threads", threads: [...rosterRows, ...packRows.filter((r) => !seen.has(`${r.wolf}\u0000${r.id}`))], now: Date.now() });
+	};
 	const roster = (wolves: readonly PackWolf[], threads: readonly PackThread[]) => {
 		last = { wolves, threads };
 		const now = Date.now();
@@ -98,7 +105,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		overlay.setWolfColors(new Map(wolves.map((w) => [w.name, effectiveWolfColor({ name: w.name, color: colors[w.name] })])));
 		// Wolves wait for the hub's answer: with no hub the graph shows none.
 		if (connected) overlay.dispatch({ type: "roster", wolves: wolves.map((w) => w.name), now });
-		overlay.dispatch({ type: "threads", threads: threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label, ...(t.workNode?.startsWith("work:") ? { bound: { kind: "work-item", id: t.workNode.slice(5) } } : {}) })), now });
+		sendThreads();
 	};
 	let pinned = false;
 	const show = (hit: OverlayHit, isPinned: boolean) => { pinned = isPinned; input.onCard?.({ hit, card: overlay.cardFor(hit), pinned: isPinned }); };
@@ -151,7 +158,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		roster,
 		setConnected(c) { if (c === connected) return; connected = c; roster(last.wolves, last.threads); },
 		setWolfColors(c) { colors = c; roster(last.wolves, last.threads); },
-		rosterThreads: (rows) => overlay.dispatch({ type: "threads", threads: rows, now: Date.now() }),
+		rosterThreads: (rows) => { rosterRows = rows; sendThreads(); },
 		closeCard: () => { pinned = false; },
 		runAction(card) {
 			const a = card.action;

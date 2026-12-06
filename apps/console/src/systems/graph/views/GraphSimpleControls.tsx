@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { osPrefersReducedMotion, type MotionMode } from "../model/live/motion-mode";
+import { type MotionMode } from "../model/live/motion-mode";
 import { labelsOn, setLabels, softRegionsFromTuning, softRegionsToTuning, spreadFromPhysics, spreadToPhysics } from "../model/simple-settings";
 import { Brain, Gauge, Radio } from "lucide-react";
 import { Slider, Switch as UiSwitch } from "../../../shared/ui/controls";
@@ -80,20 +80,16 @@ function SecondsSlider({ label, value, onChange }: { label: string; value: numbe
 	);
 }
 
-/** 'Live map motion': follow the system's Reduce motion switch, or always animate (Advanced > Live tuning). */
+/** 'Motion': on (default) or off; off stops all live movement and ignores the system's Reduce motion switch. */
 export function MotionControl({ value, onChange }: { value: MotionMode; onChange: (m: MotionMode) => void }) {
-	const [osReduced, setOsReduced] = useState(false);
-	useEffect(() => {
-		setOsReduced(osPrefersReducedMotion());
-	}, []);
 	const options: { id: MotionMode; label: string }[] = [
-		{ id: "follow", label: "Follow system" },
-		{ id: "always", label: "Always animate" },
+		{ id: "on", label: "On" },
+		{ id: "off", label: "Off" },
 	];
 	return (
 		<div className="flex flex-col gap-1 py-1">
 			<div className="flex min-h-11 items-center gap-2 md:min-h-7">
-				<span className="w-24 shrink-0 text-[11px] leading-tight text-muted-foreground">Live map motion</span>
+				<span className="w-24 shrink-0 text-[11px] leading-tight text-muted-foreground">Motion</span>
 				<div role="radiogroup" aria-label="Live map motion" className="grid min-w-0 flex-1 grid-cols-2 rounded-[8px] bg-muted/70 p-0.5 ring-1 ring-border/60">
 					{options.map((o) => (
 						<button
@@ -111,9 +107,6 @@ export function MotionControl({ value, onChange }: { value: MotionMode; onChange
 					))}
 				</div>
 			</div>
-			{value === "follow" && osReduced ? (
-				<p className="text-[10px] leading-snug text-muted-foreground">Your system has Reduce motion on: wolves show state but don't move.</p>
-			) : null}
 		</div>
 	);
 }

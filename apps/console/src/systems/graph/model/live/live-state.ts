@@ -23,7 +23,7 @@ export interface LiveOptions {
 export const DEFAULT_LIVE_OPTIONS: LiveOptions = { subagentFadeSec: 15, trailSec: 15, maxTrails: 200, pulseMs: 2600 };
 
 /** One row of the console's thread roster (every wolf's threads), as far as the map needs it. */
-export interface RosterThread { wolf: string; id: string; title?: string; closed?: boolean; openerThreadId?: string }
+export interface RosterThread { wolf: string; id: string; title?: string; closed?: boolean; openerThreadId?: string; /** The work item the thread is bound to (the pack graph has no feature id in thread ids): a `feature-*` thread bound to one is that feature. */ bound?: { kind: string; id: string } }
 export interface LiveTarget { kind: string; id: string; domain?: string; title?: string }
 
 export interface LiveWolf {
@@ -412,7 +412,7 @@ export function reduceLive(s: LiveState, a: LiveAction, o: LiveOptions = DEFAULT
 			for (const r of a.threads) {
 				const k = threadKey(r.wolf, r.id);
 				if (r.closed) closed.add(k);
-				else if (featureOfThread(r.id) !== undefined) open.set(k, r);
+				else if (featureOfThread(r.id, r.bound) !== undefined) open.set(k, r);
 			}
 			let threads = s.threads;
 			let wolves = s.wolves;
@@ -429,7 +429,7 @@ export function reduceLive(s: LiveState, a: LiveAction, o: LiveOptions = DEFAULT
 					if ((r.title !== undefined && r.title !== cur.title) || opener !== cur.opener) threads = { ...threads, [k]: { ...cur, ...(r.title !== undefined ? { title: r.title } : {}), opener } };
 					continue;
 				}
-				const base: LiveThread = cur ?? { id: r.id, wolf: r.wolf, active: false, needsYou: false, idleAt: a.now, expiresAt: Infinity, feature: featureOfThread(r.id) };
+				const base: LiveThread = cur ?? { id: r.id, wolf: r.wolf, active: false, needsYou: false, idleAt: a.now, expiresAt: Infinity, feature: featureOfThread(r.id, r.bound), ...(r.bound ? { bound: r.bound as LiveTarget } : {}) };
 				threads = { ...threads, [k]: { ...base, seeded: true, expiresAt: Infinity, title: cur?.title ?? r.title, opener: r.openerThreadId ? threadKey(r.wolf, r.openerThreadId) : undefined } };
 				if (!wolves[r.wolf]) wolves = { ...wolves, [r.wolf]: wolfEntry(s, r.wolf) }; // a hub hangs off its wolf's body (offline until presence says otherwise)
 			}

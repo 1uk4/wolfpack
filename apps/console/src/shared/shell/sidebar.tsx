@@ -174,13 +174,13 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 	return (
 		<div className="group/row relative" data-testid="row-wrap">
 			<a {...common} {...(handle as object)} className={cn("relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent", offline && "opacity-50", indented && treeIndentClass(1), (menuItems.length > 0 || (home && menu)) && "max-md:pr-12", active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")}>
-				{dot && !home ? <ProgressRing done={progress?.done ?? 0} total={progress?.total ?? 0} size={8}><span data-testid="thread-color-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} /></ProgressRing> : null}
+				{!home ? <ProgressRing done={progress?.done ?? 0} total={progress?.total ?? 0} size={13}><span data-testid="thread-wolf-mark" className="grid size-[13px] shrink-0 place-items-center"><WorkingShimmer size="inline" working={working} color={wolfHex(wolf?.color) ?? "currentColor"} /></span></ProgressRing> : null}
 				{t.status === "needs-you" && !active ? <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" /> : null}
 				<span className="min-w-0 grow">
 					<span className="flex items-center gap-1.5 truncate font-prose">
 												<span className="truncate">{t.title}</span>
 					</span>
-					{meta ? <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>{working ? <WorkingShimmer size="inline" color={wolfHex(wolf?.color) ?? "currentColor"} label={meta} /> : meta}</span> : null}
+					{meta ? <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>{meta}</span> : null}
 				</span>
 			</a>
 			{menuItems.length > 0 ? <RowMenu label="Thread actions" testid="row-actions" items={menuItems} /> : null}

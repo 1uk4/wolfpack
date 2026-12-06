@@ -17,9 +17,9 @@ describe("panel selection", () => {
 
 describe("scope follows the selection", () => {
 	const threads = [
-		{ id: "hal/home", wolf: "hal", workNode: "work:Zz1" },
-		{ id: "hal/Ab12CdE", wolf: "hal", workNode: "work:Ab12CdE" },
-		{ id: "hal/Qq9", wolf: "hal", workNode: null },
+		{ id: "beta/home", wolf: "beta", workNode: "work:Zz1" },
+		{ id: "beta/Ab12CdE", wolf: "beta", workNode: "work:Ab12CdE" },
+		{ id: "beta/Qq9", wolf: "beta", workNode: null },
 	];
 	it("nothing selected, or a node that is not a wolf or thread, is All wolves", () => {
 		assert.deepEqual(scopeForNode(null, threads), {});
@@ -27,11 +27,11 @@ describe("scope follows the selection", () => {
 		assert.deepEqual(scopeForNode("thr:gone/x", threads), {});
 	});
 	it("a wolf node scopes to that wolf", () => {
-		assert.deepEqual(scopeForNode("wolf:hal", threads), { wolf: "hal" });
+		assert.deepEqual(scopeForNode("wolf:beta", threads), { wolf: "beta" });
 	});
 	it("a feature thread (bound work, not home) scopes to its wolf and feature; home and unbound threads to the wolf", () => {
-		assert.deepEqual(scopeForNode("thr:hal/Ab12CdE", threads), { wolf: "hal", feature: "Ab12CdE" });
-		assert.deepEqual(scopeForNode("thr:hal/home", threads), { wolf: "hal" });
-		assert.deepEqual(scopeForNode("thr:hal/Qq9", threads), { wolf: "hal" });
+		assert.deepEqual(scopeForNode("thr:beta/Ab12CdE", threads), { wolf: "beta", feature: "Ab12CdE" });
+		assert.deepEqual(scopeForNode("thr:beta/home", threads), { wolf: "beta" });
+		assert.deepEqual(scopeForNode("thr:beta/Qq9", threads), { wolf: "beta" });
 	});
 });

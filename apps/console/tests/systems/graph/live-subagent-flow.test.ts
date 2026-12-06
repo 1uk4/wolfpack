@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { parseActivityEvent } from "@wolfpack/protocol";
 import { LiveOverlay, type OverlayHost } from "../../../src/systems/graph/views/canvas/live-overlay.ts";
 
-const FEATURE = "1uk4/feature-work-wolfpack-8LYFQ2L";
+const FEATURE = "alpha/feature-work-wolfpack-8LYFQ2L";
 const nodes: Record<string, { x: number; y: number }> = { "work:AAAAAAA": { x: 800, y: 0 }, "work:BBBBBBB": { x: 0, y: 800 }, "work:8LYFQ2L": { x: 800, y: 0 }, "ent:kb-wolfpack-sWy65Sg": { x: -800, y: 0 } };
 const host: OverlayHost = { nodePos: (id) => nodes[id] ?? null, hasNode: (id) => id in nodes, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" } as OverlayHost;
 
@@ -13,7 +13,7 @@ const wire = (verb: string, over: Record<string, unknown>) => {
 	assert.equal(r.ok, true, `${verb} parses`);
 	return r.ok ? r.event : (undefined as never);
 };
-const subActor = { kind: "subagent", wolf: "1uk4", threadId: "1uk4/sub-9", subagent: "scout", parentThreadId: FEATURE, title: "scout", workItem: "work-wolfpack-8LYFQ2L" };
+const subActor = { kind: "subagent", wolf: "alpha", threadId: "alpha/sub-9", subagent: "scout", parentThreadId: FEATURE, title: "scout", workItem: "work-wolfpack-8LYFQ2L" };
 
 describe("a wolfd subagent on the map", () => {
 	it("hangs off its feature's work node and is pulled to the KB entry it reads", () => {
@@ -22,9 +22,9 @@ describe("a wolfd subagent on the map", () => {
 		try {
 			const o = new LiveOverlay(() => {});
 			const at = Date.now();
-			o.dispatch({ type: "roster", wolves: ["1uk4"], now: at });
-			o.dispatch({ type: "threads", threads: [{ wolf: "1uk4", id: FEATURE, title: "Graph live motion" }], now: at });
-			o.dispatch({ type: "event", event: wire("thread-active", { actor: { kind: "thread", wolf: "1uk4", threadId: FEATURE } }), now: at });
+			o.dispatch({ type: "roster", wolves: ["alpha"], now: at });
+			o.dispatch({ type: "threads", threads: [{ wolf: "alpha", id: FEATURE, title: "Graph live motion" }], now: at });
+			o.dispatch({ type: "event", event: wire("thread-active", { actor: { kind: "thread", wolf: "alpha", threadId: FEATURE } }), now: at });
 			o.dispatch({ type: "event", event: wire("subagent-spawned", { actor: subActor, target: { kind: "thread", id: FEATURE } }), now: at });
 			let t = 0;
 			const sub = () => o.items(host, 1, t).find((x) => x.kind === "subagent");
@@ -49,15 +49,15 @@ describe("the home wolf among its threads", () => {
 			const entry = (verb: string, actor: Record<string, unknown>) => ({ event: wire(verb, { actor }), expiresAt: at + 60_000 });
 			const snapshot = {
 				v: 1 as const, pack: "p", at,
-				wolves: [entry("wolf-online", { kind: "wolf", wolf: "1uk4" })],
+				wolves: [entry("wolf-online", { kind: "wolf", wolf: "alpha" })],
 				threads: [
-					entry("thread-active", { kind: "thread", wolf: "1uk4", threadId: "1uk4/home", title: "Home" }),
-					entry("thread-active", { kind: "thread", wolf: "1uk4", threadId: "1uk4/feature-work-wolfpack-AAAAAAA", title: "A" }),
-					entry("thread-active", { kind: "thread", wolf: "1uk4", threadId: "1uk4/feature-work-wolfpack-BBBBBBB", title: "B" }),
+					entry("thread-active", { kind: "thread", wolf: "alpha", threadId: "alpha/home", title: "Home" }),
+					entry("thread-active", { kind: "thread", wolf: "alpha", threadId: "alpha/feature-work-wolfpack-AAAAAAA", title: "A" }),
+					entry("thread-active", { kind: "thread", wolf: "alpha", threadId: "alpha/feature-work-wolfpack-BBBBBBB", title: "B" }),
 				],
 				subagents: [], owner: [],
 			};
-			o.dispatch({ type: "roster", wolves: ["1uk4"], now: at });
+			o.dispatch({ type: "roster", wolves: ["alpha"], now: at });
 			o.dispatch({ type: "snapshot", snapshot, now: at });
 			let t = 0;
 			for (let i = 0; i < 600; i++) { t += 16; o.step(t, 0.016, host, 1); o.items(host, 1, t); }

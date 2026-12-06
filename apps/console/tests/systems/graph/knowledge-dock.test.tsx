@@ -29,18 +29,18 @@ describe("Knowledge dock scope", () => {
 	it("follows the selected node: All wolves with nothing, the wolf for a wolf node, wolf and feature for a feature thread; wolf nodes offer Open thread only", async () => {
 		const seen: unknown[] = [];
 		const views = [{ id: "activity", label: "Activity", view: (p: { scope?: unknown }) => { seen.push(p.scope); return <p>a</p>; } }];
-		const threads = [{ id: "hal/Ab12CdE", wolf: "hal", workNode: "work:Ab12CdE" }];
+		const threads = [{ id: "beta/Ab12CdE", wolf: "beta", workNode: "work:Ab12CdE" }];
 		const dock = (sel: string | null) => <KnowledgeDock views={views} open onClose={() => {}} focusNode={sel} onFocusNode={() => {}} layout="side" threads={threads} />;
 		const m = await mountView(dock(null), { hash: "#/kb", api: {} as never });
 		assert.deepEqual(seen.at(-1), {});
 		unmountView();
-		const w = await mountView(dock("wolf:hal"), { hash: "#/kb", api: {} as never });
-		assert.deepEqual(seen.at(-1), { wolf: "hal" });
+		const w = await mountView(dock("wolf:beta"), { hash: "#/kb", api: {} as never });
+		assert.deepEqual(seen.at(-1), { wolf: "beta" });
 		assert.match(w.host.textContent ?? "", /Open thread/);
-		assert.doesNotMatch(w.host.textContent ?? "", /Show hal only/);
+		assert.doesNotMatch(w.host.textContent ?? "", /Show beta only/);
 		unmountView();
-		await mountView(dock("thr:hal/Ab12CdE"), { hash: "#/kb", api: {} as never });
-		assert.deepEqual(seen.at(-1), { wolf: "hal", feature: "Ab12CdE" });
+		await mountView(dock("thr:beta/Ab12CdE"), { hash: "#/kb", api: {} as never });
+		assert.deepEqual(seen.at(-1), { wolf: "beta", feature: "Ab12CdE" });
 		void m;
 	});
 });

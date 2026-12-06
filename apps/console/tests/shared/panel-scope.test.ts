@@ -19,8 +19,8 @@ test("observations match the feature by feature or work", () => {
 });
 
 test("Open in Knowledge names the node the scope is: the thread, the wolf, or nothing for All wolves", () => {
-	assert.equal(knowledgeHref("memory", { wolf: "hal", feature: "f1" }), "#/kb?tab=memory&focus=thr%3Ahal%2Ff1");
-	assert.equal(knowledgeHref("activity", { wolf: "hal" }), "#/kb?tab=activity&focus=wolf%3Ahal");
+	assert.equal(knowledgeHref("memory", { wolf: "beta", feature: "f1" }), "#/kb?tab=memory&focus=thr%3Abeta%2Ff1");
+	assert.equal(knowledgeHref("activity", { wolf: "beta" }), "#/kb?tab=activity&focus=wolf%3Abeta");
 	assert.equal(knowledgeHref("kb", {}), "#/kb?tab=kb");
 });
 

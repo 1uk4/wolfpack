@@ -26,7 +26,7 @@ describe("graph focus link", () => {
 		assert.deepEqual(calls, []);
 	});
 	it("dropping the focus link keeps the panel tab and other query", () => {
-		assert.equal(hashWithoutParam("#/kb?tab=memory&focus=wolf%3A1uk4", "focus"), "#/kb?tab=memory");
+		assert.equal(hashWithoutParam("#/kb?tab=memory&focus=wolf%3Aalpha", "focus"), "#/kb?tab=memory");
 		assert.equal(hashWithoutParam("#/kb?focus=x", "focus"), "#/kb");
 		assert.equal(hashWithoutParam("#/kb?focusThread=a%2Fb&tab=kb", "focusThread"), "#/kb?tab=kb");
 	});

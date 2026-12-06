@@ -13,6 +13,7 @@ import { DEFAULT_WORK_SORT, INBOX_KEY, buildWorkTable, nextWorkSort, type Chip, 
 import { useApprovals, useWorkList } from "../api";
 import { goTo } from "../../../shared/shell/route-seam";
 import { readerHash, workLinks } from "../links";
+import { IconButton } from "../../../shared/ui/button";
 import { GraduateButton } from "./graduate-button";
 import { NeedsYouSection } from "../../../shared/shell/needs-you-section";
 
@@ -125,10 +126,9 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 					<span className={`${COLS.created} text-right text-xs tabular-nums text-muted-foreground`}>{row.created}</span>
 					<span className={COLS.open}>
 						{row.id ? (
-							<a data-testid={`work-open-${row.key}`} aria-label={`Open ${row.title}`} title="Open" href={workLinks.item(row.id)} onClick={(e) => e.stopPropagation()} className="flex size-11 shrink-0 items-center justify-center gap-1 rounded-md border border-border/70 text-[11px] text-muted-foreground hover:text-foreground md:h-8 md:w-auto md:min-w-0 md:px-1.5">
+							<IconButton label={`Open ${row.title}`} title="Open" data-testid={`work-open-${row.key}`} onClick={(e) => { e.stopPropagation(); goTo(workLinks.item(row.id!)); }} className="text-muted-foreground hover:text-foreground">
 								<PanelRightOpen aria-hidden="true" className="size-3.5" />
-								<span className="max-md:hidden">Open</span>
-							</a>
+							</IconButton>
 						) : null}
 					</span>
 				</div>

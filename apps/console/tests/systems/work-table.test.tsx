@@ -58,7 +58,11 @@ describe("Work table", () => {
 		assert.ok(q(m.host, "work-row-no-initiative"), "the Inbox group sits below the initiatives");
 		await press(q(m.host, `work-toggle-${INIT}`)!);
 		assert.ok(q(m.host, `work-row-${FEAT}`));
-		assert.equal(q(m.host, `work-open-${FEAT}`)!.getAttribute("href"), `#/work?id=${FEAT}`);
+		const open = q(m.host, `work-open-${FEAT}`)!;
+		assert.equal(open.tagName, "BUTTON");
+		assert.match(open.getAttribute("aria-label")!, /^Open /);
+		assert.equal(open.getAttribute("title"), "Open");
+		assert.equal(open.textContent, "", "icon-only at every width");
 		assert.ok(q(m.host, `work-lane-${FEAT}-work-alpha-Feat002`), "a dependency between siblings is a lane in the gutter");
 	});
 

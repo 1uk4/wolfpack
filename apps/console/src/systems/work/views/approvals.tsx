@@ -77,7 +77,7 @@ function Requests({ rows, off, approve, reject }: { rows: ApprovalRow[]; off: bo
 			{rows.map((r) => (
 				<Row
 					key={r.id}
-					title={<span className="flex flex-wrap items-center gap-2"><KindBadge kind={r.kind} /><RequestTitle id={r.workId} load={facts} /></span>}
+					title={<span className="flex min-w-0 items-center gap-2"><KindBadge kind={r.kind} /><RequestTitle id={r.workId} load={facts} /></span>}
 					detail={(
 						<span className="flex min-w-0 items-center gap-1.5">
 							<span data-testid="request-by" className="flex items-center gap-1"><OrchestratorMark hex={color(r.requestedBy.wolf)} />{r.requestedBy.wolf}</span>

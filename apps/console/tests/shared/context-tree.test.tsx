@@ -79,6 +79,14 @@ describe("the chat bar's wolf chooser and thread rows", () => {
 		assert.match(wolfRows[1]!.textContent ?? "", /scout.*offline/);
 	});
 
+	it("shows the wolves as compact badges: mark, name and a presence dot, no role line", async () => {
+		await mount();
+		const chooser = q('[data-testid="wolf-chooser"]')[0]!;
+		assert.doesNotMatch(chooser.textContent ?? "", /orchestrator/);
+		assert.equal(chooser.querySelectorAll('[data-testid="session-meta"]').length, 0);
+		assert.equal(chooser.querySelectorAll('[data-testid="wolf-choice-dot"]').length, 2);
+	});
+
 	it("orders the rows home, then features, then subagents (nested)", async () => {
 		await mount();
 		assert.deepEqual(rowTitles(), ["howler/home", "howler/f1", "howler/sub1"]);

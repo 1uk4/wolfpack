@@ -16,7 +16,7 @@ import { EyeIcon, MessageCircleQuestionIcon, MessageSquareIcon } from "lucide-re
 import { useAttachedThread } from "./attached-thread";
 import { useLayoutOptional } from "../panes/pane-context";
 import { WorkingShimmer } from "../ui/working-shimmer";
-import { SubagentRow, WolfRowBody, wolfHex } from "../shell/sidebar-parts";
+import { OrchestratorMark, SubagentRow, WolfRowBody, wolfHex } from "../shell/sidebar-parts";
 import type { FrameWolf } from "../shell/frame-data";
 import { Hint } from "../ui/hint";
 import { useFrameBadges } from "./frame-badges";
@@ -138,8 +138,11 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 				}}
 				className="max-h-vp-50 min-h-0 overflow-y-auto overflow-x-hidden border-b px-1.5 py-1.5 outline-none"
 			>
-				<div data-testid="wolf-chooser" role="group" aria-label="Wolves" className="mb-1 border-b pb-1">
-					{choices.map((w) => (
+				<div data-testid="wolf-chooser" role="group" aria-label="Wolves" className="mb-1 flex flex-wrap justify-center gap-2 border-b pb-1.5 pt-0.5">
+					{choices.map((w) => {
+						const hex = wolfHex(w.color);
+						const working = strip.find((x) => x.wolf === w.name)?.working ?? api.threads[w.name]?.some((x) => x.status === "busy") ?? false;
+						return (
 						<button
 							key={w.name}
 							type="button"
@@ -148,12 +151,17 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 							data-online={w.online}
 							aria-pressed={w.name === wolf}
 							onClick={() => setWolf(w.name)}
-							className={cn("flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pl-3 pr-3 text-left transition-colors hover:bg-accent", w.name === wolf && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]", !w.online && "opacity-50")}
-							style={{ "--thread-accent": wolfHex(w.color) ?? "transparent" } as React.CSSProperties}
+							title={`${w.name}, ${w.online ? "online" : "offline"}`}
+							className={cn("flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-prose transition-colors hover:bg-accent", w.name === wolf ? "border-[var(--thread-accent)] bg-accent" : "border-border", !w.online && "opacity-50")}
+							style={{ "--thread-accent": hex ?? "var(--ring)" } as React.CSSProperties}
 						>
-							<WolfRowBody wolf={w} working={strip.find((x) => x.wolf === w.name)?.working ?? api.threads[w.name]?.some((x) => x.status === "busy") ?? false} subtitle={sheet.threads.length > 0 && w.name === wolf && sheet.needsYou > 0 ? `${sheet.needsYou} waiting for you` : undefined} />
+							{working ? <WorkingShimmer size="inline" color={hex ?? "currentColor"} /> : <OrchestratorMark hex={hex} />}
+							<span>{w.name}</span>
+							<span aria-hidden="true" data-testid="wolf-choice-dot" className={cn("size-1.5 rounded-full", w.online ? "bg-status-online" : "bg-muted-foreground/40")} />
+							<span className="sr-only">{w.online ? "online" : "offline"}</span>
 						</button>
-					))}
+						);
+					})}
 				</div>
 				<div className={guide}>
 					{sheet.threads.length === 0 && sheet.other.length === 0 && <p className="py-1 text-xs text-muted-foreground">No threads yet.</p>}

@@ -19,7 +19,6 @@ import type { DictationEnv } from "../model/dictation";
 import { FindBar } from "./FindBar";
 import { useAnchor } from "./useAnchor";
 import { useThreadFind } from "./useThreadFind";
-import { SubagentStrip } from "./SubagentStrip";
 import { SubagentModal } from "./SubagentModal";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { PinnedStrip } from "./PinnedStrip";
@@ -413,7 +412,6 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 			</div>
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>
 				{openChild && <SubagentModal api={api} child={openChild} onClose={() => setOpenChildId(null)} />}
-			{loaded && <SubagentStrip api={api} kids={kids} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<DockStack ctx={ctx} />
 				<div ref={dockRef} data-testid="thread-dock-slot" />

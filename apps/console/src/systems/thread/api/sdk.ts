@@ -43,6 +43,9 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 			}
 			return out;
 		},
+		getLedger: async (id) => {
+			try { return (await client.threads.ledger({ path: { id } })).entries; } catch (e) { if ((e as { code?: string }).code === "not_found") return null; throw e; }
+		},
 		...(client.attachments && typeof client.attachments.uploadToThread === "function" ? { uploadAttachment: (threadId: string, file: File) => client.attachments!.uploadToThread({ path: { id: threadId }, body: file, name: file.name, mime: file.type }) } : {}),
 		...(client.attachments && typeof client.attachments.bytes === "function" ? { readAttachment: (threadId: string, id: string) => client.attachments!.bytes({ path: { id: threadId, attachmentId: id } }) } : {}),
 		/**

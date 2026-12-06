@@ -93,7 +93,7 @@ describe("graph page live overlay", () => {
 		const proto = LiveOverlay.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
 		const real = proto.dispatch!;
 		const sent: Array<{ type: string; threads?: Array<{ wolf: string; id: string }> }> = [];
-		proto.dispatch = function (this: unknown, a: { type: string; threads?: Array<{ wolf: string; id: string }> }) { sent.push(a); return real.call(this, a); };
+		proto.dispatch = function (this: unknown, ...args: unknown[]) { const a = args[0] as { type: string; threads?: Array<{ wolf: string; id: string }> }; sent.push(a); return real.call(this, a); };
 		const hub = createEventHub({ open: (a) => ({ async *[Symbol.asyncIterator]() { await new Promise<void>((r) => a.signal.addEventListener("abort", () => r(), { once: true })); } }) });
 		const rt = {
 			hub,

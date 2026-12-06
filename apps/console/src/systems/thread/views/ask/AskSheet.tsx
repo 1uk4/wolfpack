@@ -10,7 +10,7 @@ import { escapeRawHtml } from "../../../../shared/ui/markdown/escape-html";
 import { useThreadApi, useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
 import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
 import { clampPage } from "../../model/ask-dock";
-import { applyTyped, multiParts, replyLabel } from "../../model/ask-fields";
+import { applyTyped, multiParts, reconcile, replyLabel } from "../../model/ask-fields";
 import { imagesOf, withImages } from "../../model/ask-images";
 import { createAttachments, fetchedBlob, localBlob, type Attachments } from "../../model/attachments";
 import { AskControl } from "./AskControl";
@@ -20,7 +20,7 @@ import { appendTranscript, type DictationEnv } from "../../model/dictation";
 import { MicButton } from "../MicButton";
 import { useBlobUrl } from "../useBlobUrl";
 import { useDictation } from "../useDictation";
-import { closeAskNote, openAskNote, setAskInline, setAskNote, useAskNote } from "../../../../shared/chat-bar/ask-note";
+import { closeAskNote, openAskNote, setAskInline, setAskInlineSink, setAskNote, useAskNote } from "../../../../shared/chat-bar/ask-note";
 
 const NOTE_DEBOUNCE_MS = 400;
 const errorText = (e: unknown, fallback: string): string => {
@@ -95,6 +95,19 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	useEffect(() => { openAskNote(threadId, callId, noteRef.current); return () => closeAskNote(threadId, callId); }, [threadId, callId]);
 	// TH-01.29: the page routes a file drop to the inline answer or the note when they are open; the sheet can't bind images yet, so it shows the attach button's label.
 	useEffect(() => { setAskInline(threadId, callId, answering !== null); }, [answering]); // eslint-disable-line react-hooks/exhaustive-deps
+	// A file dropped on the page lands in the open answer box (TH-01.29).
+	useEffect(() => {
+		if (answering === null) return;
+		setAskInlineSink(threadId, (fs) => filesFor(answering)?.add(fs));
+		return () => setAskInlineSink(threadId, null);
+	}, [answering, threadId]); // eslint-disable-line react-hooks/exhaustive-deps
+	// The answer box's mic: the finished transcript joins that question's text.
+	const answeringRef = useRef<string | null>(null);
+	answeringRef.current = answering;
+	const answerDictation = useDictation(dictationEnv, (words) => { const q = answeringRef.current; if (q) setTyped((t) => ({ ...t, [q]: appendTranscript(t[q] ?? "", words) })); });
+	// A refetch or an ask_revise brings the card again: local answers that still fit stay, the rest follow the wolf.
+	const seen = useRef(card);
+	useEffect(() => { if (seen.current !== card) { seen.current = card; setDraft((d) => reconcile(pending, d)); } }, [card, pending]);
 	useEffect(() => { setAskNote(threadId, callId, note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { if (shared !== undefined && shared !== noteRef.current) { noteRef.current = shared; setNote(shared); } }, [shared]);
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
@@ -190,7 +203,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 				const skipIt = () => { setDraft((d) => { const { [f.id]: _g, ...rest } = d; return rest; }); setTyped(({ [f.id]: _t, ...rest }) => rest); setSkippedIds((x) => new Set(x).add(f.id)); };
 				const chips = filesFor(f.id);
 				const unsent = { text: typed[f.id] ?? "", images: chips?.items().length ?? 0 };
-				const composer = answering === f.id ? <AskInlineComposer label={replyLabel(f)} text={typed[f.id] ?? ""} files={chips} error={inlineError[f.id]} busy={bind.busy} onText={(v) => setTyped((t) => ({ ...t, [f.id]: v }))} onSend={() => void sendInline(f.id)} onClose={() => setAnswering(null)} /> : null;
+				const composer = answering === f.id ? <AskInlineComposer label={replyLabel(f)} text={typed[f.id] ?? ""} files={chips} error={inlineError[f.id]} busy={bind.busy} {...(dictationEnv ? { mic: <MicButton phase={answerDictation.phase} keyMissing={answerDictation.keyMissing} onToggle={answerDictation.toggle} /> } : {})} onText={(v) => setTyped((t) => ({ ...t, [f.id]: v }))} onSend={() => void sendInline(f.id)} onClose={() => setAnswering(null)} /> : null;
 				const diagram = (f as { diagram?: string }).diagram;
 				const diagramSrc = diagram && api?.diagramUrl ? api.diagramUrl(threadId, diagram) : undefined;
 				return (
@@ -210,7 +223,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 							{diagram && (diagramSrc ? <AskDiagram src={diagramSrc} /> : <div data-testid="ask-diagram-missing" className="mb-2 rounded-xl border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">Diagram unavailable</div>)}
 							{skipped && <span data-testid="ask-skipped" className="mb-1 block font-ui text-[11px] text-muted-foreground">Skipped</span>}
 							<div data-testid="ask-choices" aria-disabled={skipped || undefined}>
-								<AskControl field={f} labelId={labelId} qn={`Q${n}`} locked={busy} composer={composer} unsent={unsent} onReply={() => { if (skipped) return unskip(); const bound = draft[f.id]; const t = f.kind === "free-text" && typeof (bound as { value?: unknown } | undefined)?.value === "string" ? ((bound as { value: string }).value) : f.kind === "single" && (bound as { other?: boolean } | undefined)?.other === true ? String((bound as { value: unknown }).value) : ""; if (t !== "" && !(typed[f.id] ?? "")) setTyped((x) => ({ ...x, [f.id]: t })); setAnswering(f.id); }} value={draft[f.id]} onChange={(a) => { if (skipped) return unskip(); setDraft({ ...picked, [f.id]: a }); }} onClear={() => { if (skipped) return unskip(); const { [f.id]: _g, ...rest } = picked; setDraft(rest); }} />
+								<AskControl field={f} labelId={labelId} qn={`Q${n}`} locked={busy} composer={composer} unsent={unsent} onReply={() => { if (skipped) return unskip(); const bound = draft[f.id]; const t = f.kind === "free-text" && typeof (bound as { value?: unknown } | undefined)?.value === "string" ? ((bound as { value: string }).value) : f.kind === "single" && (bound as { other?: boolean } | undefined)?.other === true ? String((bound as { value: unknown }).value) : ""; if (t !== "" && !(typed[f.id] ?? "")) setTyped((x) => ({ ...x, [f.id]: t })); setAnswering(f.id); }} value={draft[f.id]} onChange={(a) => { if (skipped) return unskip(); if (f.kind === "multi") { const before = multiParts(draft[f.id]).custom, now = multiParts(a); if (now.custom.length < before.length) void bind.run({ qid: f.id, body: { picked: now.picked, others: now.custom, stepsKey: key } as never }); } setDraft({ ...picked, [f.id]: a }); }} onClear={() => { if (skipped) return unskip(); const { [f.id]: _g, ...rest } = picked; setDraft(rest); }} />
 							</div>
 							{imagesOf(draft[f.id]).length > 0 && <AskImages threadId={threadId} ids={imagesOf(draft[f.id])} read={api?.readAttachment} />}
 						</div>

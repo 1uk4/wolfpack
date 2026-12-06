@@ -68,3 +68,12 @@ export function useOpenAskCard(cards: readonly { threadId: string; callId: strin
 export function useAskNote(threadId: string, callId: string): string | undefined {
 	return useSyncExternalStore(subscribeAskNote, () => getAskNote(threadId, callId), () => undefined);
 }
+
+const inlineSinks = new Map<string, (files: File[]) => void>();
+/** The open inline answer box takes dropped files (null when it closes). */
+export function setAskInlineSink(threadId: string, fn: ((files: File[]) => void) | null): void {
+	if (fn) inlineSinks.set(threadId, fn);
+	else inlineSinks.delete(threadId);
+}
+/** The open inline answer box of this thread's file handler, if one is open. */
+export const getAskInlineSink = (threadId: string): ((files: File[]) => void) | undefined => inlineSinks.get(threadId);

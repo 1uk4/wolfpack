@@ -6,7 +6,9 @@ import { PaperclipIcon, SendIcon, XIcon } from "lucide-react";
 import { PICKER_ACCEPT, type Attachments } from "../../model/attachments";
 import { AttachmentChips } from "../AttachmentChips";
 
-export function AskInlineComposer({ label, text, files, error, busy, onText, onSend, onClose }: {
+export function AskInlineComposer({ label, text, files, error, busy, mic, onText, onSend, onClose }: {
+	/** The dictation row: the mic toggle and its hint. Absent: no mic. */
+	mic?: ReactNode;
 	label: string;
 	text: string;
 	files: Attachments | undefined;
@@ -39,6 +41,7 @@ export function AskInlineComposer({ label, text, files, error, busy, onText, onS
 						<button type="button" aria-label="Attach an image" data-testid="ask-attach" onClick={() => pick.current?.click()} className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11"><PaperclipIcon aria-hidden className="size-4" /></button>
 					</>
 				) : <span />}
+				{mic}
 				<button type="button" aria-label="Send answer" data-testid="ask-inline-send" disabled={!canSend} onClick={onSend} className="flex size-9 items-center justify-center rounded-full bg-(color:--wolf-accent,var(--primary)) text-primary-foreground disabled:opacity-40 max-md:size-11"><SendIcon aria-hidden className="size-4" /></button>
 			</div>
 		</div>

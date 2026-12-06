@@ -3,8 +3,7 @@ import type { SystemManifest } from "../manifest";
 import { linkFromFocused, useLayoutOptional, usePaneIndex } from "../panes/pane-context";
 import { MULTI_PREFIX, parseLayout } from "../panes/url";
 import { parseHash, resolveHash, type Resolved } from "./hash-router";
-import { redirectHash } from "./hash-redirects";
-import { oldLocationTarget } from "./old-paths";
+import { redirectLocation } from "./hash-redirects";
 
 function subscribe(onChange: () => void): () => void {
 	window.addEventListener("hashchange", onChange);
@@ -64,14 +63,7 @@ export function goTo(hash: string): void {
 /** On load: an old console path or query ("/work/a", "/?pack=keys") is rewritten in place to its hash address. Returns whether it moved. */
 export function applyOldLocation(): boolean {
 	const { pathname, search, hash } = window.location;
-	let target = oldLocationTarget(pathname, search, hash);
-	// A single-route hash that the nav regroup moved ("#/graph" to "#/kb") is rewritten too; multi-pane hashes are redirected pane by pane in parseLayout.
-	const at = (target ?? `${pathname}${search}${hash}`).indexOf("#");
-	if (at >= 0) {
-		const full = target ?? `${pathname}${search}${hash}`;
-		const moved = redirectHash(full.slice(at));
-		if (moved !== null) target = `${full.slice(0, at)}${moved}`;
-	}
+	const target = redirectLocation(pathname, search, hash);
 	if (target === null) return false;
 	window.history.replaceState(null, "", target);
 	window.dispatchEvent(new HashChangeEvent("hashchange"));

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { ledgerSender, userMessageSenders } = await import("../../../src/systems/thread/model/ledger.ts");
+const { ledgerSender, userMessageSenders, messageSenders } = await import("../../../src/systems/thread/model/ledger.ts");
 
 const e = (id: number, from: string, to: string, text: string) => ({ id, at: "2026-12-03T10:00:00.000Z", from, to, kind: "steer", text }) as never;
 
@@ -33,5 +33,17 @@ describe("who sent each user message", () => {
 
 	it("labels an unknown party by its own name instead of failing", () => {
 		assert.equal(ledgerSender({ from: "operator", to: "child" } as never), "operator → child");
+	});
+});
+
+describe("sender of each transcript message", () => {
+	it("keys user messages by id to their sender and leaves assistant messages out", () => {
+		const msgs = [
+			{ id: "m1", role: "user", parts: [{ type: "text", text: "brief" }] },
+			{ id: "m2", role: "assistant", parts: [{ type: "text", text: "ok" }] },
+			{ id: "m3", role: "user", parts: [{ type: "text", text: "a" }, { type: "text", text: "b" }, { type: "tool" }] },
+		] as never[];
+		const entries = [e(1, "parent", "child", "brief"), e(2, "owner", "child", "a\nb")];
+		assert.deepEqual([...messageSenders(msgs, entries)], [["m1", "parent"], ["m3", "owner"]]);
 	});
 });

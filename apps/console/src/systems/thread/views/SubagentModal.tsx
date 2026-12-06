@@ -10,9 +10,10 @@ import type { ThreadApi } from "../api";
 import { useThreadSession } from "../model/session";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { childTimes, stateLabel } from "../model/children";
-import { messageHint } from "../model/strip-rows";
+import { messageHint, sendMessage } from "../model/strip-rows";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { OpenerContext, type SubagentOpener } from "../model/subagent-opener";
+import { messageSenders, speakerBlock } from "../model/ledger";
 import { LedgerPane, PaneSwitch, type SubagentPane } from "./LedgerPane";
 import type { LedgerEntry } from "@wolfpack/protocol";
 import { OverlayHeader, OverlayShell } from "./OverlayShell";
@@ -21,10 +22,11 @@ import { richArtifact } from "./tool-views";
 import { Transcript, type ToolRenderItem } from "./Transcript";
 
 /** The child's transcript, read only: the same transcript the thread page draws, with no composer. */
-function ChildTranscript({ api, id }: { api: ThreadApi; id: string }): ReactNode {
+function ChildTranscript({ api, id, entries }: { api: ThreadApi; id: string; entries: readonly LedgerEntry[] | null }): ReactNode {
 	const { session, snapshot, retry } = useThreadSession(api, id, undefined, 0); // read-only: show the detail at once, a snapshot replaces it
 	const [open, setOpen] = useState<Record<string, boolean>>({});
 	const setRowOpen = (key: string, o: boolean) => setOpen((s) => (s[key] === o ? s : { ...s, [key]: o }));
+	const senders = useMemo(() => messageSenders(snapshot.messages, entries), [snapshot.messages, entries]);
 	if (snapshot.thread === null) {
 		return snapshot.loadError
 			? <p role="alert" className="p-4 text-sm text-muted-foreground">Could not load this sub-agent. <button type="button" onClick={retry} className="min-h-11 underline">Retry</button></p>
@@ -41,7 +43,7 @@ function ChildTranscript({ api, id }: { api: ThreadApi; id: string }): ReactNode
 	};
 	return (
 		<div className="flex h-[calc(var(--dvh)*0.6)] min-h-0 flex-col" data-testid="subagent-transcript">
-			<Transcript messages={snapshot.messages} hasMore={snapshot.hasMore} loadingEarlier={snapshot.loadingEarlier} earlierCount={snapshot.earlierCount} loadEarlier={() => session.loadEarlier()} renderTool={renderTool} />
+			<Transcript messageClass={(m) => { const w = senders.get(m.id); return w ? `rounded-r pl-2 ${speakerBlock(w)}` : undefined; }} messages={snapshot.messages} hasMore={snapshot.hasMore} loadingEarlier={snapshot.loadingEarlier} earlierCount={snapshot.earlierCount} loadEarlier={() => session.loadEarlier()} renderTool={renderTool} />
 		</div>
 	);
 }
@@ -56,8 +58,8 @@ const STATE_CLASS: Record<SubagentState, string> = {
 };
 
 /** The message field under the transcript: steers a running child, resumes a finished one; Stop while it runs and the field is empty. */
-function MessageField({ api, child, busy, onSent }: { api: ThreadApi; child: SubagentSummary; busy: boolean; onSent: () => void }): ReactNode {
-	const hint = messageHint(busy ? "running" : child.state);
+function MessageField({ api, child, onSent }: { api: ThreadApi; child: SubagentSummary; onSent: () => void }): ReactNode {
+	const hint = messageHint(child.state);
 	const [text, setText] = useState("");
 	const [sendError, setSendError] = useState<string | null>(null);
 	const sending = useRef(false);
@@ -67,13 +69,8 @@ function MessageField({ api, child, busy, onSent }: { api: ThreadApi; child: Sub
 		if (!t || sending.current) return;
 		sending.current = true;
 		setSendError(null);
-		const post = (whenBusy: "steer" | "reject") => api.submit(child.id, { input: t, whenBusy });
 		try {
-			// Either guess can be stale: a 409 is retried once the other way.
-			try { await post(hint.mode === "steer" ? "steer" : "reject"); } catch (e) {
-				if (!/409|busy|running/i.test(e instanceof Error ? e.message : "")) throw e;
-				await post(hint.mode === "steer" ? "reject" : "steer");
-			}
+			await sendMessage((whenBusy) => api.submit(child.id, { input: t, whenBusy }), hint.mode);
 			setText("");
 			onSent();
 		} catch (err) {
@@ -159,8 +156,8 @@ export function SubagentModal({ api, child, onClose }: { api: ThreadApi; child: 
 			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border min-[900px]:flex-row" data-testid="subagent-columns">
 				<LedgerPane entries={entries} shown={pane === "ledger"} />
 				<section id="subagent-pane-transcript" role="tabpanel" aria-labelledby="subagent-tab-transcript" className={`${pane === "transcript" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col min-[900px]:flex`} data-testid="subagent-transcript-column" aria-label="Transcript">
-					<div className="min-h-0 flex-1 overflow-y-auto px-3 py-2"><ChildTranscript api={api} id={child.id} /></div>
-					<MessageField api={api} child={live} busy={false} onSent={loadLedger} />
+					<div className="min-h-0 flex-1 overflow-y-auto px-3 py-2"><ChildTranscript api={api} id={child.id} entries={entries} /></div>
+					<MessageField api={api} child={live} onSent={loadLedger} />
 				</section>
 			</div>
 		</OverlayShell>

@@ -44,6 +44,8 @@ export interface TranscriptProps {
 	/** The parent's children: a sub-agent delivery names its child from these, and its title opens it through `onOpenChild`. */
 	subagents?: readonly ChildThread[] | undefined;
 	onOpenChild?: ((id: string) => void) | undefined;
+	/** Extra classes for a message block (the read-only child transcript tints user messages by sender). */
+	messageClass?: ((m: ViewMessage) => string | undefined) | undefined;
 	/** Below the messages: notes, errors, cards. */
 	children?: ReactNode;
 }
@@ -92,7 +94,7 @@ function MessageBody({ message, renderTool, revealed, subagents, onOpenChild }: 
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, children }: TranscriptProps): ReactNode {
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, messageClass, children }: TranscriptProps): ReactNode {
 	return (
 		<Conversation className="min-h-0 flex-1">
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
@@ -117,7 +119,7 @@ export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, lo
 						return <CompactionDivider key={m.id} summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
 					}
 					return (
-						<Message key={m.id} from={m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className="scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent">
+						<Message key={m.id} from={m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}>
 							<MessageContent>
 								<MessageBody message={m} renderTool={renderTool} revealed={revealed} subagents={subagents} onOpenChild={onOpenChild} />
 								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}

@@ -50,8 +50,8 @@ function ChildTranscript({ api, id, entries }: { api: ThreadApi; id: string; ent
 
 const STATE_CLASS: Record<SubagentState, string> = {
 	queued: "text-muted-foreground",
-	running: "text-emerald-400",
-	waiting: "text-amber-400",
+	running: "text-status-online",
+	waiting: "text-status-attention",
 	done: "text-foreground",
 	failed: "text-destructive",
 	stopped: "text-muted-foreground",

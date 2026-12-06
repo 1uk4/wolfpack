@@ -35,7 +35,7 @@ export function SubagentStripView({ items, now, onOpen, onStop }: { items: reado
 						{c.state === "running" ? <WorkingShimmer size="inline" color="currentColor" /> : <BotIcon className="size-3 shrink-0 text-muted-foreground" />}
 						<span data-testid="subagent-agent" className="shrink-0 font-medium">{c.agent ?? "agent"}</span>
 						<span data-testid="subagent-title" className="min-w-0 flex-1 truncate font-prose">{c.title}</span>
-						{c.step && c.state === "running" && <span data-testid="subagent-step" className="max-w-40 truncate text-muted-foreground">{c.step}</span>}
+						{c.step && c.state === "running" && <span data-testid="subagent-step" className="min-w-0 shrink truncate text-muted-foreground">{c.step}</span>}
 						<span data-testid="subagent-state" className={cn("shrink-0", c.state === "failed" ? "text-destructive" : "text-muted-foreground")}>{stateLabel(c)}</span>
 						<ElapsedCell c={c} now={now} />
 						<span data-testid="subagent-tokens" className="w-12 shrink-0 text-right tabular-nums text-muted-foreground">{c.tokens === undefined ? "—" : formatTokens(c.tokens)}</span>

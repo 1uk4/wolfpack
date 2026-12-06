@@ -33,6 +33,12 @@ export interface GraphViewProps {
 	onOpen: (href: string) => void;
 	/** Buttons other systems contribute to the toolbar row (the graph.toolbar slot). */
 	toolbar?: ReactNode;
+	/** Controlled selection (the Knowledge page holds it, the docked panel shows the entry). Absent: the view keeps its own. */
+	selectedId?: string | null;
+	/** Told when the user picks or clears a node. */
+	onSelect?: (id: string | null) => void;
+	/** The page docks the selection in its own panel: the pop-up card is not drawn. */
+	docked?: boolean;
 }
 
 const CAMERA_SAVE_MS = 250;
@@ -58,7 +64,9 @@ export function GraphView(props: GraphViewProps) {
 	const [renderer, setRenderer] = useState<GraphCanvasRenderer | null>(null);
 	const [theme, setTheme] = useState(() => (typeof document === "undefined" ? null : readTheme()));
 	const [query, setQuery] = useState("");
-	const [selected, setSelected] = useState<string | null>(null);
+	const [ownSelected, setOwnSelected] = useState<string | null>(null);
+	const selected = props.selectedId !== undefined ? props.selectedId : ownSelected;
+	const setSelected = (id: string | null): void => { setOwnSelected(id); live.current.onSelect?.(id); };
 
 	const graph = useMemo(() => filterWorkLayer(rawGraph, settings.layers), [rawGraph, settings.layers]);
 	// Deferred inputs: React renders the adapt (toCanvasData) at low priority, so a large payload yields to input.
@@ -202,7 +210,7 @@ export function GraphView(props: GraphViewProps) {
 				toolbar={props.toolbar}
 			/>
 			</div>
-			{card && selected && <GraphPane key={selected} card={card} routeNav={routeNav} privateView={settings.privateView} onClose={() => setSelected(null)} onFocus={focusIds} onSelectNode={(id) => { rendererRef.current?.focusOn([id], 3, true); setSelected(id); }} onOpen={(href) => live.current.onOpen(href)} />}
+			{!props.docked && card && selected && <GraphPane key={selected} card={card} routeNav={routeNav} privateView={settings.privateView} onClose={() => setSelected(null)} onFocus={focusIds} onSelectNode={(id) => { rendererRef.current?.focusOn([id], 3, true); setSelected(id); }} onOpen={(href) => live.current.onOpen(href)} />}
 		</div>
 	);
 }

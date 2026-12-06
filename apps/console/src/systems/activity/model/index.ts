@@ -5,3 +5,5 @@ export { initialHistory, reduceHistory, type HistoryAction, type HistoryRow, typ
 export { formatFeed, relativeTime, seedFeedFromSnapshot, wolfColor, type FeedEvent, type FeedLine } from "../../../shared/activity-feed/feed";
 export { FEED_MAX, initialFeed, reduceFeed, type FeedAction, type FeedState, type MemoryEvent } from "./feed-state";
 export { curatorPending } from "./curator-pending";
+export { mergeRuns, type MergedRow } from "./merge-runs";
+export { FALLBACK_ICON, ICON_FOR_VERB, iconForVerb } from "./type-icons";

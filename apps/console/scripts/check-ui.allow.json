@@ -74,9 +74,6 @@
 	"src/shared/shell/update-notice.tsx": {
 		"tw-palette-colour": 6
 	},
-	"src/systems/activity/views/ActivityHistoryView.tsx": {
-		"max-w": 1
-	},
 	"src/systems/graph/model/geometry.ts": {
 		"raw-colour": 2
 	},

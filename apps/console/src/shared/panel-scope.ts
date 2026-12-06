@@ -17,6 +17,12 @@ export function observationInScope(o: { work?: string; feature?: string }, featu
 	return !feature || o.feature === feature || o.work === feature;
 }
 
+/** An observation belongs to the thread when a feature is in scope and it names that feature or one of its child items (`children`). Memory highlights these rows; it never hides the others. */
+export function observationInThread(o: { work?: string; feature?: string }, feature: string | undefined, children: readonly string[]): boolean {
+	if (!feature) return false;
+	return observationInScope(o, feature) || (o.work !== undefined && children.includes(o.work));
+}
+
 /** The graph node a scope is: `thr:<wolf>/<feature>` for a feature thread, `wolf:<name>` for a wolf, none for All wolves. */
 export function nodeForScope(scope: PanelScope): string | null {
 	if (!scope.wolf) return null;

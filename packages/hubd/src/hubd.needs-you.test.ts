@@ -69,6 +69,16 @@ describe("GET /v1/needs-you", () => {
     expect(body.counts).toEqual({ total: 1, card: 1, approval: 0, conflict: 0 });
   });
 
+  it("leaves out a card whose thread is closed and keeps one on an open thread, counts matching", async () => {
+    const card = (callId: string, threadId: string) => ({ callId, threadId, raisedAt: "2026-12-01T10:00:00.000Z", card: { tool: "ask", title: callId, fields: [{ id: "q", kind: "text", label: "Q" }] } });
+    const body = { cards: [card("c1", "alpha/old"), card("c2", "alpha/live")] };
+    const threads = [{ id: "alpha/old", wolf: "alpha", kind: "feature", title: "Old", closed: true }, { id: "alpha/live", wolf: "alpha", kind: "feature", title: "Live", closed: false }];
+    await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? body : { threads }));
+    const res = NeedsYouSchema.parse(await (await get("/v1/needs-you")).json());
+    expect(res.items.map((i) => i.key)).toEqual(["card:alpha:alpha/live:c2"]);
+    expect(res.counts).toEqual({ total: 1, card: 1, approval: 0, conflict: 0 });
+  });
+
   it("shows a machine token only the cards of wolves on its own host", async () => {
     await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? cardBody("alpha", "c1") : { threads: [] }));
     await machine("h-beta", "beta", (p) => (p.endsWith("/cards") ? cardBody("beta", "c9") : { threads: [] }));

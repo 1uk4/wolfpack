@@ -78,6 +78,7 @@ export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pend
       const callId = str(r?.callId);
       const raisedAt = str(r?.raisedAt);
       if (!r || !threadId || !callId || !raisedAt) continue;
+      if (threads.get(threadId)?.closed === true) continue;
       const card = asRow(r.card);
       const h = host(threadId, threads);
       out.push({

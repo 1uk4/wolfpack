@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { PanelScope } from "./panel-scope";
 
 /** The eleven systems of the new console (13-console.md §2). */
 export const SYSTEM_IDS = [
@@ -63,6 +64,8 @@ export interface NavEntry {
 
 /** What a panel view receives (the docked Knowledge panel hosts one view per plugin as a tab). */
 export interface PanelViewProps {
+	/** Which wolf (and feature thread) the panel shows; absent or `{}` is All wolves. */
+	scope?: PanelScope;
 	focusNode?: string;
 	onFocusNode?(id: string): void;
 }

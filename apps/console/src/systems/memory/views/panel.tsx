@@ -4,6 +4,7 @@
 import { ChevronRight, Info } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
+import { observationInScope } from "../../../shared/panel-scope";
 import { QueryView } from "../../../shared/query/query-view";
 import { hashRoute } from "../../../shared/manifest";
 import { goTo } from "../../../shared/shell/route-seam";
@@ -25,9 +26,11 @@ export interface MemoryBodyProps {
 	setNode: (id: string | null) => void;
 	/** Set inside a thread: adds the Context row, the bound task's Record and the feed. */
 	threadId?: string;
+	/** A feature in scope: Observations lists only that feature and its tasks (Topics stay unfiltered). */
+	feature?: string;
 }
 
-export function MemoryBody({ wolf, section, setSection, node, setNode, threadId }: MemoryBodyProps): ReactNode {
+export function MemoryBody({ wolf, section, setSection, node, setNode, threadId, feature }: MemoryBodyProps): ReactNode {
 	const status = useMemoryStatus(wolf);
 	const keys = useMachineKeys();
 	const [consolidate, setConsolidate] = useState<ConsolidateState>(CONSOLIDATE_IDLE);
@@ -61,7 +64,7 @@ export function MemoryBody({ wolf, section, setSection, node, setNode, threadId 
 						<Pool wolf={wolf} status={s} hideActions={actionsHiddenBy(keys.data)} consolidate={consolidate} promote={promote} setConsolidate={setConsolidate} setPromote={setPromote} />
 						{threadId ? <ThreadItem wolf={wolf} threadId={threadId} /> : null}
 						<Tabs variant="segmented" label="Memory section" className="px-4 py-2" value={section} onChange={(id) => setSection(id as Section)} items={SECTIONS.map((id) => ({ id, label: <span className="capitalize">{id}<span title={SECTION_INFO[id]} aria-label={`About ${id}`} className="ml-1 inline-block align-middle"><Info className="size-3.5" aria-hidden /></span></span> }))} />
-						{section === "observations" ? <Observations wolf={wolf} node={node} setNode={setNode} status={s} /> : <TopicsSection wolf={wolf} />}
+						{section === "observations" ? <Observations feature={feature} wolf={wolf} node={node} setNode={setNode} status={s} /> : <TopicsSection wolf={wolf} />}
 					</>
 				)}
 			</QueryView>
@@ -177,7 +180,7 @@ function Pool({ wolf, status, hideActions, consolidate, promote, setConsolidate,
 	);
 }
 
-function Observations({ wolf, node, setNode, status }: { wolf: string; node: string | null; setNode: (id: string | null) => void; status: Status }): ReactNode {
+function Observations({ feature, wolf, node, setNode, status }: { feature?: string; wolf: string; node: string | null; setNode: (id: string | null) => void; status: Status }): ReactNode {
 	const tree = useMemoryTree(wolf);
 	const obs = useMemoryObservations(wolf);
 	if (node) return <NodeDetail wolf={wolf} id={node} back={() => setNode(null)} />;
@@ -191,18 +194,18 @@ function Observations({ wolf, node, setNode, status }: { wolf: string; node: str
 				const blocked = new Map((obs.data ? groupObservations(obs.data.observations) : []).filter((g) => g.blocked).map((g) => [g.key, g]));
 				const cause = (id: string): ReactNode => { const g = blocked.get(id); return g ? <span className="block text-xs text-amber-700 dark:text-amber-400">{blockedLabel(g, info)}</span> : null; };
 				const features = rows.flatMap((r) => {
-					if (r.kind !== "feature" || r.itemArchived) return [];
+					if (r.kind !== "feature" || r.itemArchived || !observationInScope({ feature: r.id, work: r.id }, feature)) return [];
 					const tasks = r.tasks.filter((k) => k.pending > 0 && !k.itemArchived);
 					const notes = r.own.pending;
 					return tasks.length === 0 && notes === 0 ? [] : [{ r, tasks, notes, total: notes + tasks.reduce((n, k) => n + k.pending, 0) }];
 				});
-				const others = rows.filter((r) => r.kind === "other" && r.pending > 0);
-				const showDen = (den ?? 0) > 0;
+				const others = feature ? [] : rows.filter((r) => r.kind === "other" && r.pending > 0);
+				const showDen = !feature && (den ?? 0) > 0;
 				const warns = [workApiWarning(obs.data?.blocked), pendingWarning(obs.data?.pending)].filter((w): w is string => !!w);
 				return (
 					<>
 						{warns.map((w) => <p key={w} role="status" className="mx-4 mb-1 rounded-md bg-amber-500/15 px-3 py-1 text-xs text-amber-700 dark:text-amber-400">{w}</p>)}
-						{!showDen && features.length === 0 && others.length === 0 ? <StateBlock kind="empty" text="No pending observations." /> : (
+						{!showDen && features.length === 0 && others.length === 0 ? <StateBlock kind="empty" text={feature ? "No observations for this feature yet." : "No pending observations."} /> : (
 							<List label="Observations">
 								{showDen ? <Row title="Den" detail={cause("den")} status={<Chip>{den}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode("den")}>Open</Button></Row> : null}
 								{features.flatMap(({ r, tasks, notes, total }) => [

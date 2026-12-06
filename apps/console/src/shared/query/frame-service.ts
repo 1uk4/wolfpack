@@ -24,9 +24,15 @@ export const keys = {
 	/** One wolf's threads (every wolf's when `wolf` is empty). Under the `threads` prefix, so the thread-event rule below refreshes it too. */
 	wolfThreads: (wolf?: string): QueryKey => ["frame", "threads", "wolf", wolf ?? "*"],
 	presence: (): QueryKey => ["frame", "presence"],
+	wolfNames: (): QueryKey => ["frame", "wolf-names"],
 };
 
 export const queries = {
+	/** The names of the pack's wolves, retired ones left out: the one source for the memory picker and the panel scope chip. */
+	wolfNames: (api: Api): QueryDef<string[]> => ({
+		queryKey: keys.wolfNames(),
+		queryFn: async ({ signal }) => (await api.wolves.list(undefined, { signal })).items.filter((w) => w.status !== "retired").map((w) => w.name),
+	}),
 	/** Every thread. */
 	threads: (api: Api): QueryDef<AnyThreadSummary[]> => ({ queryKey: keys.threads(), queryFn: () => createSdkThreadApi(api).listThreads(), meta: { persist: true } }),
 	/** One wolf's threads (all wolves when omitted), following the cursor up to MAX_THREAD_PAGES pages; each row carries its `status` (idle, busy, needs-you). */

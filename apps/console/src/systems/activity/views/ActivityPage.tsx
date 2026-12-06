@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { hashRoute, type PanelViewProps } from "../../../shared/manifest";
 import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
+import { activityInScope, actorFilter } from "../../../shared/panel-scope";
+import { useWorkItem } from "../../work/hooks";
 import { useHistoryLoader } from "../hooks";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
 import { initialHistory, reduceHistory } from "../model/history-state";
@@ -18,7 +20,7 @@ const graphFocus = (nodeId: string): string => hashRoute("/kb", { focus: nodeId 
 
 const messageOf = (e: unknown, fallback: string): string => (e instanceof Error && e.message ? e.message : fallback);
 
-export function ActivityPage({ onFocusNode }: PanelViewProps = {}) {
+export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 	const loadHistory = useHistoryLoader();
 	const query = useHashQuery();
 	const key = query.toString();
@@ -29,8 +31,15 @@ export function ActivityPage({ onFocusNode }: PanelViewProps = {}) {
 			const v = q.get(k)?.trim();
 			if (v) out[k] = v;
 		}
+		const actor = actorFilter(out.actor, scope).value; // a wolf in scope is the hub's actor filter; the form shows it locked, so no typed actor competes
+		if (actor) out.actor = actor;
 		return out;
-	}, [key]);
+	}, [key, scope?.wolf]);
+	// A feature in scope keeps the rows whose target is that feature or one of its child items (from the work item's children).
+	const feature = scope?.feature;
+	const childIds = useMemo(() => [] as string[], []);
+	const detail = useWorkItem(feature ?? null).data;
+	const children = detail ? detail.children.map((c) => c.id) : childIds;
 	const [state, dispatch] = useReducer(reduceHistory, initialHistory);
 	const [attempt, setAttempt] = useState(0);
 	// Docked in the Knowledge panel (it has onFocusNode) the page header belongs to Knowledge: no row count there.
@@ -74,7 +83,9 @@ export function ActivityPage({ onFocusNode }: PanelViewProps = {}) {
 	return (
 		<ActivityHistoryView
 			status={state.status}
-			rows={state.rows}
+			rows={feature ? state.rows.filter((r) => activityInScope(r, feature, children)) : state.rows}
+			actorLocked={scope?.wolf}
+			scoped={!!feature}
 			nextCursor={state.nextCursor}
 			message={state.message}
 			loadingMore={state.loadingMore}

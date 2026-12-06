@@ -2,6 +2,7 @@
 // The paged ask sheet (TH-11, TH-14.91): one page at a time, Next saves the page as a draft, Submit sends the page on screen with the note.
 // Data goes through the thread hooks only (useSaveCardPage, useCardNote, useSubmitCard). Image bind has no control yet: gap listed in the report.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { PendingCard } from "@wolfpack/protocol";
 import { Field } from "../../../../shared/ui/form";
 import { useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
@@ -124,19 +125,28 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
 	return (
-		<section role="group" aria-label={card.title ?? "Questions waiting"} className="flex flex-col gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-			<header className="flex items-center justify-between gap-2">
-				<p className="min-w-0 truncate font-medium">{steps[cur]?.title ?? card.title ?? "Questions waiting"}</p>
-				<span className="shrink-0 text-xs text-muted-foreground">{brief ? "" : `${cur + 1} of ${steps.length} · ${progressPercent(card, draft)}%`}</span>
-				{onCollapse && <button type="button" onClick={() => { onCollapse(note); setNote(""); void noteSave.run({}); }} className="min-h-11 shrink-0 rounded-md px-2 text-xs underline md:min-h-9">Put the questions away</button>}
+		<section role="group" aria-label={card.title ?? "Questions waiting"} data-testid="ask-sheet" data-call-id={callId} data-page={cur} className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card text-sm text-card-foreground">
+			<div role="progressbar" aria-label="Progress through the questions" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(card, draft)} data-testid="ask-progress" className="h-0.5 w-full shrink-0 bg-border">
+				<div className="h-full bg-(color:--wolf-accent,var(--primary)) transition-[width]" style={{ width: `${progressPercent(card, draft)}%` }} />
+			</div>
+			<header className="flex shrink-0 items-center justify-between gap-2 border-b px-4 pb-2.5 pt-3">
+				<span className="flex min-w-0 items-center gap-1">
+					{cur > 0 && <button type="button" data-testid="ask-back" disabled={busy} onClick={() => void move(cur - 1)} className="-ml-1.5 flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-1 font-ui text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40 max-md:min-h-11 max-md:min-w-11 max-md:justify-center"><ChevronLeftIcon aria-hidden className="size-3.5" />Back</button>}
+					<span data-testid="ask-page-title" className="truncate text-sm font-semibold">{steps[cur]?.title ?? card.title ?? "Questions waiting"}</span>
+				</span>
+				<span className="flex shrink-0 items-center gap-1">
+					{queue && queue.total > 1 && (
+						<span data-testid="ask-queue" className="flex items-center gap-0.5 font-ui text-xs text-muted-foreground">
+							<button type="button" aria-label="Previous question set" onClick={queue.onPrev} className="flex size-6 items-center justify-center rounded-md hover:bg-accent max-md:min-h-11 max-md:min-w-11"><ChevronLeftIcon aria-hidden className="size-3.5" /></button>
+							<span className="max-w-[40vw] truncate">{queue.index + 1} of {queue.total} · {queue.who}</span>
+							<button type="button" aria-label="Next question set" onClick={queue.onNext} className="flex size-6 items-center justify-center rounded-md hover:bg-accent max-md:min-h-11 max-md:min-w-11"><ChevronRightIcon aria-hidden className="size-3.5" /></button>
+						</span>
+					)}
+					{!brief && <span data-testid="ask-page-count" className="font-ui text-xs text-muted-foreground">{cur + 1} of {steps.length}</span>}
+					{onCollapse && <button type="button" data-testid="ask-collapse" aria-label="Collapse the questions" onClick={() => { onCollapse(note); setNote(""); void noteSave.run({}); }} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:min-w-11"><ChevronDownIcon aria-hidden className="size-4" /></button>}
+				</span>
 			</header>
-			{queue && queue.total > 1 && (
-				<div className="flex items-center gap-2 text-xs text-muted-foreground">
-					<button type="button" aria-label="Previous question set" onClick={queue.onPrev} className="min-h-11 min-w-11 rounded-md border border-input md:min-h-9 md:min-w-9">‹</button>
-					<span>{queue.index + 1} of {queue.total} · {queue.who}</span>
-					<button type="button" aria-label="Next question set" onClick={queue.onNext} className="min-h-11 min-w-11 rounded-md border border-input md:min-h-9 md:min-w-9">›</button>
-				</div>
-			)}
+			<div data-testid="ask-body" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
 			{brief && <p className="font-medium">{brief.headline}</p>}
 			{(steps[cur]?.fields ?? []).map((f) => (
 				<Field key={f.id} label={f.label} {...(f.description ? { hint: f.description } : {})}>
@@ -144,6 +154,8 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 					<button type="button" aria-label={`Reply to ${f.label}`} onClick={() => { setReplyTo(f.id); setReply(""); }} className="min-h-11 self-start px-1 text-xs underline md:min-h-9">Reply here</button>
 				</Field>
 			))}
+			</div>
+			<div className="flex shrink-0 flex-col gap-2 border-t p-3">
 			{replyTo && <p className="flex items-center gap-1 text-xs">Replying to: {card.fields.find((f) => f.id === replyTo)?.label}<button type="button" aria-label="Remove reply target" onClick={() => { setReplyTo(null); setReply(""); }} className="min-h-11 min-w-11 md:min-h-9 md:min-w-9">×</button></p>}
 			<textarea aria-label={replyTo ? "Your answer" : "Add a note to your answers…"} placeholder={replyTo ? "Type your answer…" : "Add a note to your answers…"} value={replyTo ? reply : note} onChange={(e) => (replyTo ? setReply(e.target.value) : setNote(e.target.value))} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
 			{dictationEnv && !replyTo && <div className="flex items-center gap-2"><MicButton phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
@@ -153,10 +165,10 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			{refusals > 0 && <p role="status" data-testid="ask-drop-refused" className="text-xs text-muted-foreground">Attach an image (needs the bindCardText image op)</p>}
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 			<div className="flex gap-2">
-				{cur > 0 && <button type="button" disabled={busy} onClick={() => void move(cur - 1)} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Back</button>}
-				<button type="button" aria-label={armed ? `Send anyway? ${missingHint(missing, true)}` : label} disabled={busy || (missing.length > 0 && (required || note.trim() === ""))} onClick={() => (last ? void send() : void move(cur + 1))} className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50 md:min-h-9">{label}</button>
+				<button type="button" aria-label={armed ? `Send anyway? ${missingHint(missing, true)}` : label} disabled={busy || (missing.length > 0 && (required || note.trim() === ""))} onClick={() => (last ? void send() : void move(cur + 1))} data-testid="ask-next" className="ml-auto min-h-11 rounded-md bg-(color:--wolf-accent,var(--primary)) px-4 font-medium text-primary-foreground disabled:opacity-50 md:min-h-9">{label}</button>
 				{skipForeign && !onSkip && !required && <button type="button" disabled={busy || skipOther.busy} onClick={() => void skipOther.run().then((r) => { if (!r.ok) setError(errorText(r.error, "Could not skip.")); })} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Skip</button>}
 				{onSkip && !required && <button type="button" disabled={busy} onClick={onSkip} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Skip</button>}
+			</div>
 			</div>
 		</section>
 	);

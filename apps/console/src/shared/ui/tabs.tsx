@@ -37,11 +37,11 @@ export function Tabs({ label, items, value, onChange, compact = false, variant =
 					onClick={() => onChange(t.id)}
 					className={cn(
 						"inline-flex shrink-0 items-center rounded-md outline-none transition-colors duration-(--motion-fast) focus-visible:border-ring",
-						variant === "segmented" ? "min-h-11 justify-center text-sm" : compact ? "min-h-(--hit) px-1.5 text-xs md:min-h-0 md:py-0.5" : "min-h-(--hit) px-3 text-sm md:min-h-(--control-h-sm)",
+						variant === "segmented" ? "min-h-11 min-w-0 justify-center px-1 text-sm" : compact ? "min-h-(--hit) px-1.5 text-xs md:min-h-0 md:py-0.5" : "min-h-(--hit) px-3 text-sm md:min-h-(--control-h-sm)",
 						variant === "segmented" ? (t.id === value ? "bg-foreground/10" : "") : t.id === value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
 					)}
 				>
-					{t.label}
+					{variant === "segmented" ? <span className="truncate">{t.label}</span> : t.label}
 				</button>
 			))}
 		</div>

@@ -244,7 +244,7 @@ export function GraphPage() {
 				</div>
 			) : null}
 			</div>
-			<KnowledgeDock views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} />
+			<KnowledgeDock views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} threads={data?.threads ?? []} />
 			</div>
 		</GraphFrame>
 	);

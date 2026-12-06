@@ -10,7 +10,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 
 ## 2. Get a slot for your own worktree
 - `wolfpack run preview -- slot get <worktree> --json` returns `{url, port, ...}`. `<worktree>` is a name or directory, matched like `wolfpack run preview -- <name>`.
-- A slot is a private `next dev` of that worktree's console. Slots use ports 3231 and up, at most 2 at once.
+- A slot is a private `next dev static-shell` of that worktree's console (the static UI, rebuilt on edit), behind a small proxy on the slot port that sends `/v1` and `/healthz` to the Mac's hub (token added if the browser has none). Slots use ports 3231 and up, at most 2 at once.
 - Running `get` again for the same worktree reuses the slot and keeps it alive. A slot stops by itself after 20 idle minutes.
 - The worktree needs `apps/console/node_modules` and built workspace packages, or `get` refuses. Run `pnpm install` / `pnpm build` in the worktree first (nothing is built for you).
 - The home checkout is refused: its console already runs on 3230. Use a feature worktree.

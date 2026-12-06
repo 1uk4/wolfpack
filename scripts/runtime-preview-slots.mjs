@@ -398,6 +398,7 @@ export function createSlots({
 						...access,
 						...(tok.token ? { WOLFPACK_HUB_TOKEN: tok.token } : {}),
 						...(env.PREVIEW_SLOT_TICK_MS ? { PREVIEW_SLOT_TICK_MS: env.PREVIEW_SLOT_TICK_MS } : {}),
+						...(fs.existsSync(path.join(prep?.app ?? "", "static-shell", "app")) ? { PREVIEW_SLOT_STATIC: "1" } : {}),
 						PORT: String(port),
 						HOSTNAME: "127.0.0.1",
 						HOME: home,

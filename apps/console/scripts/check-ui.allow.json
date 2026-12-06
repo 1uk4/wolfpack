@@ -58,9 +58,6 @@
 	"src/shared/query/query-view.tsx": {
 		"tw-palette-colour": 1
 	},
-	"src/shared/shell/needs-you-bell.tsx": {
-		"tw-palette-colour": 13
-	},
 	"src/shared/shell/release-notes-dialog.tsx": {
 		"max-w": 1
 	},

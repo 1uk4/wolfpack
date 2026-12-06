@@ -37,4 +37,14 @@ describe("PanelHost", () => {
 		await act(async () => { (m.host.querySelector("#next") as HTMLElement).click(); });
 		assert.deepEqual(seen.at(-1), { wolf: "ranger", feature: undefined });
 	});
+	it("is docked beside the content when wide and a right-edge sheet over it when overlay is set, with the same tabs and close button", async () => {
+		const docked = await mountView(<PanelHost {...props} tab="memory" scope={{ wolf: "alpha" }} />, { hash: "#/", api });
+		assert.ok(docked.host.querySelector("aside[data-layout='side']"));
+		unmountView();
+		const m = await mountView(<PanelHost {...props} tab="memory" scope={{ wolf: "alpha" }} overlay />, { hash: "#/", api });
+		assert.equal(m.host.querySelector("aside"), null);
+		assert.ok(m.host.querySelector("[role='dialog'][data-layout='side']"));
+		assert.ok(m.host.querySelector("button[aria-label='Close']"));
+		assert.match(m.host.textContent ?? "", /Activity/);
+	});
 });

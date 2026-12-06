@@ -32,6 +32,8 @@ export interface PanelHostProps {
 	extra?: ReactNode;
 	/** Names the panel for assistive tech and its tab row. Default "Panel". */
 	title?: string;
+	/** Show as a right-edge sheet over the host (a narrow pane) instead of docked beside it. */
+	overlay?: boolean;
 }
 
 /** Local tab state for a page that keeps it in memory; the scope is the page's, passed through. The tab defaults to the first view and resets when the thread (wolf or feature) changes. */
@@ -48,7 +50,7 @@ export function useLocalPanelState(scope: PanelScope = {}): { tab: string | unde
 
 const FOCUS = "outline-none border border-transparent focus-visible:border-ring";
 
-export function PanelHost({ views, open, onClose, tab, onTabChange, scope, focusNode, onFocusNode, knowledgeLink, layout, extra, title = "Panel" }: PanelHostProps): ReactNode {
+export function PanelHost({ views, open, onClose, tab, onTabChange, scope, focusNode, onFocusNode, knowledgeLink, layout, extra, title = "Panel", overlay }: PanelHostProps): ReactNode {
 	if (views.length === 0) return null;
 	const active = views.find((v) => v.id === tab) ?? views[0]!;
 	const View = active.view;
@@ -61,7 +63,7 @@ export function PanelHost({ views, open, onClose, tab, onTabChange, scope, focus
 		</div>
 	);
 	return (
-		<SidePanel open={open} onClose={onClose} title={title} layout={layout} header={header}>
+		<SidePanel open={open} onClose={onClose} title={title} layout={layout} overlay={overlay} header={header}>
 			{extra ? <div className="mb-3 flex flex-wrap items-center gap-2">{extra}</div> : null}
 			<View scope={scope} focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} />
 		</SidePanel>

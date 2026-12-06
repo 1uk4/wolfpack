@@ -1,7 +1,7 @@
 "use client";
 // TH-01.11: the right column of the thread page. It hosts the shared Activity / Memory / Knowledge panel, or the viewer when one is open.
 import { Eye, PanelRight } from "lucide-react";
-import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { PanelHost as SharedPanelHost, useLocalPanelState } from "../../../shared/panel-host";
 import { usePanelViews } from "../../../shared/panels";
 import { useIsWide } from "../../../shared/ui/use-media";
@@ -75,6 +75,9 @@ export const PanelToggle: ThreadMount = ({ ctx }) => {
 	);
 };
 
+/** Below this pane width (px) the panel is a sheet over the chat, not a docked column. */
+const PANEL_DOCK_MIN = 900;
+
 /** The shared Activity / Memory / Knowledge panel scoped to this thread: the tabs and the tab content, nothing above them. */
 function ThreadPanel({ ctx, wolf }: { ctx: ThreadPageCtx; wolf: string }): ReactNode {
 	const rt = useContext(RuntimeContext)!;
@@ -82,5 +85,20 @@ function ThreadPanel({ ctx, wolf }: { ctx: ThreadPageCtx; wolf: string }): React
 	const feature = ctx.snapshot.thread?.kind === "feature" ? ctx.id.split("/")[1] : undefined;
 	const p = useLocalPanelState({ wolf, ...(feature ? { feature } : {}) });
 	const [open, setOpen] = usePanelOpen();
-	return <SharedPanelHost title="Thread panel" views={views} open={open} onClose={() => setOpen(false)} {...p} tab={p.tab ?? "activity"} knowledgeLink />;
+	const mark = useRef<HTMLSpanElement | null>(null);
+	const [narrow, setNarrow] = useState(false);
+	// The pane's own width, not the viewport's: a docked column in a narrow pane squeezes the chat to nothing.
+	useEffect(() => {
+		const el = mark.current?.closest<HTMLElement>("[data-pane]") ?? mark.current?.parentElement;
+		if (!el || typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver((e) => { const w = e[0]?.contentRect.width; if (typeof w === "number") setNarrow(w < PANEL_DOCK_MIN); });
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, []);
+	return (
+		<>
+			<span ref={mark} hidden />
+			<SharedPanelHost title="Thread panel" views={views} open={open} onClose={() => setOpen(false)} {...p} tab={p.tab ?? "activity"} knowledgeLink overlay={narrow} />
+		</>
+	);
 }

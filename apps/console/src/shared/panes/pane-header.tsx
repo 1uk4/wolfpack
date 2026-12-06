@@ -22,6 +22,8 @@ export interface PaneHeaderSlots {
 	secondRow?: ReactNode;
 	/** Replaces the route title (a thread's name, a work item's title). */
 	title?: string;
+	/** Replaces the view icon before the title (a wolf mark). `null` draws nothing. */
+	leading?: ReactNode;
 }
 
 class HeaderStore {
@@ -129,7 +131,7 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 				<button type="button" aria-label="Back" disabled={!pane.canBack} onClick={pane.back} className={iconBtn}>
 					<ArrowLeft className="size-4" />
 				</button>
-				<Icon className="size-4 shrink-0 text-muted-foreground" />
+				{"leading" in set ? set.leading : <Icon className="size-4 shrink-0 text-muted-foreground" />}
 				<h1 className="min-w-0 truncate font-title text-lg tracking-tight">{title}</h1>
 				{has(status) ? (
 					<div data-slot="status" className={`flex min-w-0 items-center gap-2 text-sm text-muted-foreground ${wide ? "flex-1 px-2" : "flex-1 overflow-hidden [&>*:not(:first-child)]:hidden"}`}>

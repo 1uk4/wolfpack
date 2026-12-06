@@ -77,8 +77,8 @@ interface NodeGroup {
 	path: Path2D;
 }
 
-/** The shared motion-mode input: 'Always animate' ignores the OS Reduce motion switch. */
-function prefersReducedMotion(mode: MotionMode = "follow"): boolean {
+/** The shared motion-mode input: only the Motion setting turns movement off (the OS Reduce motion switch is ignored). */
+function prefersReducedMotion(mode: MotionMode = "on"): boolean {
 	return isMotionReduced(mode);
 }
 

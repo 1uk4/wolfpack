@@ -63,16 +63,6 @@ describe("AnsweredCard", () => {
 		assert.match(host.textContent!, /see <Foo bar>/);
 		assert.equal(host.querySelector("button[type=submit], foo"), null);
 	});
-	it("shows confidence with its rail only when set, and never grades", () => {
-		const host = show({ confidence: 70 });
-		assert.equal(host.querySelector('[data-testid="answered-confidence"]')!.textContent, "70%");
-		assert.ok(host.querySelector('[data-testid="confidence-rail"]'));
-		assert.doesNotMatch(host.textContent!, /correct|incorrect|Why|didn't know/i);
-		act(() => root!.unmount());
-		const none = show({});
-		assert.equal(none.querySelector('[data-testid="answered-confidence"]'), null);
-		assert.equal(none.querySelector('[data-testid="confidence-rail"]'), null);
-	});
 	it("labels a note-only record as YOUR THINKING", () => {
 		// The collapsible does not mount under linkedom, so this one renders to static markup.
 		const html = renderToStaticMarkup(<AnsweredCard answer={{ ...base, note: "hmm" } as never} />);

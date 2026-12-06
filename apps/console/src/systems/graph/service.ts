@@ -8,6 +8,7 @@ import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { Answer, Api, GraduationView, WorkRecordView } from "../../shared/sdk";
 import { adaptGraph, type GraphData } from "./api/adapter";
 import { sharedGraphPrefs, type GraphPrefs, type PositionsApi, type PrefsLike } from "./api/prefs";
+import type { KbPendingItem } from "./model/live/kb-life";
 import type { ThreadFact } from "./model/graduate";
 
 export type { GraphData };
@@ -61,6 +62,12 @@ export const queries = {
 /** Reads the presence snapshot that seeds the live overlay (a plain read: the overlay owns its own retry). */
 export function readPresence(api: Api): Promise<PresenceSnapshot> {
 	return api.activity.presence();
+}
+
+/** The curator's pending queue as the Home orbit wants it: the hub's `incoming` slice of the KB activity read. */
+export async function readPending(api: Api): Promise<KbPendingItem[]> {
+	const a = await api.kb.activity({ query: { limit: 1 } });
+	return a.incoming.wolves.flatMap((w) => w.items.map((i) => ({ wolf: w.wolf, denTopicId: i.denTopicId, ...(i.domain ? { domain: i.domain } : {}) })));
 }
 
 export const events: ServiceEvents = {

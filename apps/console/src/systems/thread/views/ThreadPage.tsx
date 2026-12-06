@@ -21,7 +21,6 @@ import { FindBar } from "./FindBar";
 import { useAnchor } from "./useAnchor";
 import { useThreadFind } from "./useThreadFind";
 import { SubagentModalProvider } from "./SubagentModal";
-import { SubagentStrip } from "./SubagentStrip";
 import { useSubagentModal } from "../model/subagent-opener";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { PinnedStrip } from "./PinnedStrip";
@@ -406,7 +405,6 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<DockStack ctx={ctx} />
-				<SubagentStrip api={api} threadId={id} turnKey={snapshot.status} />
 				<div ref={dockRef} data-testid="thread-dock-slot" />
 			</div>
 				</div>

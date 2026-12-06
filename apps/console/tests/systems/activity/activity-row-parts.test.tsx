@@ -12,7 +12,7 @@ afterEach(async () => { if (root) await act(async () => root!.unmount()); root =
 
 describe("activity row", () => {
 	it("draws a typed icon, a wolf mark, a merged count, and no max-width cap", async () => {
-		const mk = (id: string, ts: number) => ({ id, source: "activity", ts, verb: "memory-observe", actor: { kind: "wolf", wolf: "alpha" } });
+		const mk = (id: string, ts: number) => ({ id, source: "activity", ts, verb: "memory-observe", actor: { kind: "wolf", wolf: "alpha" }, domain: "d1" });
 		root = createRoot(document.body.appendChild(document.createElement("div")));
 		await act(async () => root!.render(<ActivityHistoryView status="ready" rows={[mk("1", 2), mk("2", 1)] as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} />));
 		const rows = document.querySelectorAll('[data-testid="activity-row"]');

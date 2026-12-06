@@ -32,3 +32,10 @@ describe("hideHeartbeats", () => {
 		assert.deepEqual(hideHeartbeats(rows).map((x: { id: string }) => x.id), ["2", "3", "4", "5", "7"]);
 	});
 });
+
+describe("hideHeartbeats: owner actions", () => {
+	it("hides the owner's own actions (needs-you, answered, owner-viewing) from the feed", () => {
+		const rows = [r("1", 30, "needs-you"), r("2", 20, "answered"), r("3", 15, "owner-viewing"), r("4", 10, "shipped")];
+		assert.deepEqual(hideHeartbeats(rows).map((x: { id: string }) => x.id), ["4"]);
+	});
+});

@@ -87,7 +87,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, scoped, children
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
 	return (
-		<div className={`flex w-full flex-col gap-3 px-4 py-4${onFocusNode ? " -mx-4 w-auto pt-0" : ""}`} data-testid="activity-history">
+		<div className={`flex w-full flex-col gap-3 ${onFocusNode ? "pb-4" : "px-4 py-4"}`} data-testid="activity-history">
 			{inPane || onFocusNode ? null : <h1 className="text-base font-semibold max-md:pl-12">Activity</h1>}
 			{status === "loading" && <LoadingState label="Loading activity…" />}
 			{status === "error" && <ErrorState message={message ?? "Could not load activity."} onRetry={onRetry} />}

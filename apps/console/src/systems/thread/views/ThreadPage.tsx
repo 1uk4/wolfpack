@@ -309,7 +309,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	const headTitle = isHome ? (snapshot.thread?.wolf ?? wolfName ?? "Thread") : (snapshot.thread?.title ?? listed?.title ?? "Thread");
 	const working = loaded ? turnRunning || snapshot.thread?.status === "busy" : listed?.status === "busy";
 	const markHex = ownWolfHex ?? (hasWolfColor(wolfColor) ? wolfColorTokens(wolfColor).dark.accent : undefined);
-	const lead = working ? <WorkingShimmer size="inline" color={markHex ?? accent.hex} /> : isHome ? <OrchestratorMark hex={markHex} /> : null;
+	const lead = working ? <WorkingShimmer size="inline" color={markHex ?? accent.hex} /> : isHome ? <OrchestratorMark hex={markHex} /> : <span data-testid="thread-mark" className="inline-flex shrink-0"><WorkingShimmer size="inline" working={false} color={markHex ?? accent.hex} /></span>;
 	// The empty box the floating chat bar docks into (it becomes this page's composer while this pane is focused and shows its thread).
 	const layoutNow = useLayoutOptional();
 	const paneIndex = usePaneIndex();

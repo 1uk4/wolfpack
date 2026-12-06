@@ -14,7 +14,7 @@ export function ThreadHeader({ title, leading, working = false, state, onFind, f
 				<ArrowLeft className="size-5" aria-hidden="true" />
 			</a>
 			{leading}
-			<h1 className="min-w-0 truncate text-base font-medium">{title}</h1>
+			<h1 title={title} className="min-w-0 max-w-[40%] truncate text-base font-medium">{title}</h1>
 			<span data-testid="thread-working" {...(working ? { "data-ws-text": "" } : {})} className="flex-1 text-xs text-muted-foreground">{working ? "Working…" : "Idle"}</span>
 			{onFind && (
 				<button type="button" aria-label="Find in thread" aria-pressed={findOpen === true} onClick={onFind} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted">

@@ -39,7 +39,8 @@ const api: Api = {
 	getContext: async () => ({ tokens: 89300, window: 200000, compacting: false, compactions: { count: 0 } }),
 	watchThread: (async function* (_id: string, o?: { onState?: (s: "live") => void }) { o?.onState?.("live"); await new Promise(() => {}); }) as Api["watchThread"],
 } as Api;
-const View = () => <ThreadPage api={api} id="howler/home" />;
+let viewId = "howler/home";
+const View = () => <ThreadPage api={api} id={viewId} />;
 const systems = [{ id: "thread", nav: [], routes: [{ id: "chat", path: "/chat", title: "Chat", view: View }] }] as unknown as Systems;
 const runtime = { client: { api: {
 	threads: { git: async () => ({ branch: "main", dirty: false, ahead: 0, behind: 0 }), cost: async () => { throw new V1ClientError("not_found", "none"); }, list: async () => ({ items: [{ id: "howler/home", wolf: "howler", kind: "home", title: "Home", status: "busy" }] }) },
@@ -48,7 +49,7 @@ const runtime = { client: { api: {
 const queries = createQueryClient({ queries: { retry: false, gcTime: 0 } });
 let root: Root | null = null;
 let host: HTMLElement;
-beforeEach(() => { loc.hash = "#/chat"; setWide(true); });
+beforeEach(() => { loc.hash = "#/chat"; setWide(true); viewId = "howler/home"; });
 afterEach(() => {
 	queries.clear();
 	if (root) act(() => root!.unmount());
@@ -93,5 +94,19 @@ describe("main thread header", () => {
 		assert.equal(header().querySelectorAll("[data-working]").length, 0);
 		assert.equal(host.querySelector('[data-testid="context-bar"]'), null);
 		assert.doesNotMatch(host.textContent ?? "", /Home/);
+	});
+
+	it("an idle feature thread still leads with its wolf mark, in full colour", async () => {
+		loadDetail = false;
+		viewId = "howler/feature-work-acme-abc1234";
+		(runtime as any).client.api.threads.list = async () => ({ items: [{ id: viewId, wolf: "howler", kind: "feature", title: "A long feature title", status: "idle" }] });
+		await mount();
+		const h = header();
+		assert.match(h.querySelector('[data-testid="thread-working"]')?.textContent ?? "", /Idle/);
+		const mark = h.querySelector('[data-testid="thread-mark"]');
+		assert.ok(mark, "idle feature thread has a wolf mark");
+		assert.equal(mark!.querySelector("[data-working]"), null, "no shimmer while idle");
+		assert.doesNotMatch(mark!.innerHTML, /opacity="0\.\d+"/, "full colour, not shaded");
+		assert.equal(h.querySelector("h1")?.getAttribute("title"), "A long feature title", "a capped title shows in full on hover");
 	});
 });

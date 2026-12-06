@@ -12,6 +12,7 @@ export function bindKbHover(renderer: { setOverlayHighlight(h: OverlayHighlight 
 	const off = subscribeKbHover(apply);
 	return () => {
 		off();
+		attachment()?.setKbFocus(null);
 		renderer.setOverlayHighlight(null);
 	};
 }

@@ -11,12 +11,14 @@ import { ConnectionBadge } from "./ConnectionBadge";
  * The wolf mark (a shimmer while working) is the header's leading icon, so this draws none. The cost (GET /v1/threads/:id/cost)
  * is read again when the turn ends. No git row, no model tier.
  */
-export function ThreadStatus({ threadId, working, state }: { threadId: string; working: boolean; state: WatchState }): ReactNode {
+/** `timer` (the running turn's elapsed time) sits right after the Working text. */
+export function ThreadStatus({ threadId, working, state, timer }: { threadId: string; working: boolean; state: WatchState; timer?: ReactNode }): ReactNode {
 	const cost = useThreadCost(threadId).data ?? null;
 	useThreadTurnEnd(threadId, working);
 	return (
 		<span data-testid="thread-status" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
 			<span data-testid="thread-working" {...(working ? { "data-ws-text": "" } : {})}>{working ? "Working…" : "Idle"}</span>
+			{timer}
 			{cost && (
 				<span data-testid="thread-cost" title={costLabel(cost)} className="flex min-w-0 items-center gap-1">
 					<CircleDollarSign aria-hidden="true" className="size-3.5 shrink-0" />

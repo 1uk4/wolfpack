@@ -53,6 +53,7 @@ import { askDropState, getAskInlineSink, refuseAskDrop, useAskSheetOpen } from "
 import { dropTarget } from "../model/composer-rules";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadStatus } from "./ThreadStatus";
+import { TurnTimer } from "./HeaderItems";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
@@ -329,7 +330,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 			? {
 					title: headTitle,
 					leading: lead,
-					status: <ThreadStatus threadId={id} working={working} state={snapshot.connection} />,
+					status: <ThreadStatus threadId={id} working={working} state={snapshot.connection} timer={<TurnTimer ctx={ctx} />} />,
 					actions: (
 						<>
 							<HeaderExtras ctx={ctx} />
@@ -390,7 +391,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	return (
 		<DiagramProvider>
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
-			{!inPane && <ThreadHeader title={headTitle} leading={lead} working={working} state={snapshot.connection} {...(loaded ? { actions: <><HeaderExtras ctx={ctx} />{menu}</> } : {})} />}
+			{!inPane && <ThreadHeader title={headTitle} leading={lead} working={working} state={snapshot.connection} timer={<TurnTimer ctx={ctx} />} {...(loaded ? { actions: <><HeaderExtras ctx={ctx} />{menu}</> } : {})} />}
 			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}

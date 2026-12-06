@@ -33,6 +33,15 @@ function Harness({ start }: { start: boolean }) {
 	return status(w);
 }
 
+describe("ThreadStatus turn timer", () => {
+	it("puts the turn timer right after the Working text, before the cost and the badge", async () => {
+		const { api } = fakeApi();
+		const m = await mountView(<ThreadStatus threadId="alpha/t1" working={true} state={"live" as never} timer={<span data-testid="turn-timer">1m 00s</span>} />, { hash: "#/", api });
+		const w = m.host.querySelector("[data-testid=thread-working]");
+		assert.equal(w?.nextElementSibling?.getAttribute("data-testid"), "turn-timer");
+	});
+});
+
 describe("ThreadStatus cost", () => {
 	it("shows the cost in dollars with counts, and no git row", async () => {
 		const { api } = fakeApi();

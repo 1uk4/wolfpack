@@ -63,10 +63,10 @@ async function mount(): Promise<void> {
 const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
 
 describe("thread in a pane header", () => {
-	it("desktop: status shows wolf, model and idle; the pinned strip overlays the body, not the header; the title is the thread's", async () => {
+	it("desktop: status shows idle (no wolf name, tier or git); the pinned strip overlays the body, not the header; the title is the thread's", async () => {
 		await mount();
 		assert.equal(host.querySelector("h1")?.textContent, "Fix the lamp");
-		assert.match(slot("status")?.textContent ?? "", /howler.*main.*idle/);
+		assert.match(slot("status")?.textContent ?? "", /^Idle/);
 		assert.equal(slot("second-row"), null);
 		assert.ok(host.querySelector('[data-testid="thread-page"] [data-testid="pinned-column"] [data-testid="pinned-strip"]'));
 		assert.equal(host.querySelectorAll('[data-testid="pinned-strip"]').length, 1);

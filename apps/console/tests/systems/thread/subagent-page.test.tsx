@@ -59,7 +59,7 @@ describe("sub-agents on the thread page", () => {
 		assert.doesNotMatch(host.textContent ?? "", /Wire check|Paint/);
 	});
 
-	it("a delivery's title opens its child's transcript read-only in a dialog and closes it again", async () => {
+	it("a delivery's title opens its child's transcript read-only in a dialog, with a resume field for a finished child, and closes it again", async () => {
 		const delivery = { id: "m2", role: "user", text: 'Sub-agent "Wire check" completed after 7s\n\nWiring is fine.\n\n[delivery d1]', at };
 		const api = { ...apiWith([kid("howler/sub-1", "Wire check", "done", { finishedAt: at })]), getThread: (async (id: string) => (id === "howler/sub-1" ? childDetail : { ...parent, messages: [...parent.messages, delivery] })) as Api["getThread"] };
 		const host = await show(api);
@@ -68,7 +68,7 @@ describe("sub-agents on the thread page", () => {
 		const dialog = document.querySelector("[role='dialog']") as HTMLElement;
 		assert.match(dialog.textContent ?? "", /check the wiring/);
 		assert.match(dialog.textContent ?? "", /Wiring is fine\./);
-		assert.equal(dialog.querySelector("textarea"), null);
+		assert.equal(dialog.querySelector("[data-testid='subagent-hint']")?.textContent, "The subagent is not running: your message resumes it.");
 		await act(async () => { (dialog.querySelector("[aria-label='Close']") as HTMLElement).click(); await tick(); });
 		assert.equal(document.querySelector("[role='dialog']"), null);
 	});

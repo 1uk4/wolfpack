@@ -2136,6 +2136,8 @@ export const LedgerEntrySchema = z.object({
   text: z.string(),
 });
 export type LedgerEntry = z.infer<typeof LedgerEntrySchema>;
+/** GET /v1/threads/:id/ledger. */
+export const LedgerResponseSchema = z.object({ entries: z.array(LedgerEntrySchema) });
 
 /**
  * Create a thread. Idempotent for "home": if the wolf already has a home thread it is returned unchanged (never a

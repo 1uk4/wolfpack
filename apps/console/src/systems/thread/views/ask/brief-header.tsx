@@ -1,5 +1,5 @@
 // The brief at the top of a thread: a headline, a few context bullets, and a way into the thread for the longer version.
-// Self-contained so the floating bar can draw the same header. The brief has no confidence field, so no rail here.
+// Self-contained so the floating bar can draw the same header.
 import { useState, type ReactNode } from "react";
 import { cn } from "../../../../shared/ui/cn";
 import { InlineMarkdown } from "../../../../shared/ui/message";

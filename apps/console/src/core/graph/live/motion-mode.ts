@@ -1,8 +1,8 @@
 /**
  * The one motion input of the live map. The graph's Motion setting is `on` (default) or `off`. `off` stops every live movement
  * (wander, orbit, float, trails, launch); state effects (working, loading, needs-you rings) keep running as fades. The setting alone
- * decides: the OS prefers-reduced-motion switch is deliberately ignored. This is the one copy: the server settings store and the
- * graph views both import it. Legacy saved values `follow` and `always` migrate to `on`.
+ * decides: the OS prefers-reduced-motion switch is deliberately ignored. The server settings store uses the core copy and the graph system its own mirror
+ * (systems may not import core); keep them in step. Legacy saved values `follow` and `always` migrate to `on`.
  */
 
 export type MotionMode = "on" | "off";

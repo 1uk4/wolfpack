@@ -13,7 +13,7 @@ import { attachLiveOverlay, type LiveAttachment } from "./live-attach";
 import { GraphFrame } from "./GraphFrame";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { GraphView } from "./GraphView";
-import { focusNode, focusParam } from "./focus-node";
+import { focusNode, focusParam, hashWithoutParam } from "./focus-node";
 import { FOCUS_THREAD_EVENT, parseFocusThread, type FocusThreadRef } from "../model/live/focus-thread";
 import { LiveErrorBoundary } from "./LiveErrorBoundary";
 import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
@@ -41,11 +41,12 @@ function isKbUnavailable(e: { code: string; status?: number }): boolean {
 }
 
 /** Drops a link parameter from the address. replaceState fires no hashchange, so the hash-query readers are told by hand. */
-function dropParam(): void {
+function dropParam(name: string): void {
+	const next = hashWithoutParam(window.location.hash || "#/kb", name);
 	if (typeof window.history?.replaceState === "function") {
-		window.history.replaceState(null, "", "#/kb");
+		window.history.replaceState(null, "", next);
 		window.dispatchEvent(new window.Event("hashchange"));
-	} else window.location.hash = "#/kb";
+	} else window.location.hash = next;
 }
 
 const NO_STORED: PositionsPref = { positions: {}, camera: null };
@@ -171,14 +172,14 @@ export function GraphPage() {
 			const id = attachment.current?.threadNode(threadRef, (n) => renderer.nodesOnMap([n]).has(n)) ?? null;
 			if (id && renderer.focusOn([id], 3, !reduced)) {
 				setThreadRef(null);
-				if (threadParam !== null) dropParam();
+				if (threadParam !== null) dropParam("focusThread");
 				return;
 			}
 			if (++tries >= THREAD_TRIES) {
 				// The node never showed: say so like a missing `?focus=` node does, and drop the parameter.
 				setThreadRef(null);
 				setMissing(true);
-				if (threadParam !== null) dropParam();
+				if (threadParam !== null) dropParam("focusThread");
 				return;
 			}
 			t = setTimeout(attempt, THREAD_TRY_MS);
@@ -195,7 +196,7 @@ export function GraphPage() {
 		if (missed.current === focus || nodeIds.some((n) => n.id === focus)) return;
 		missed.current = focus;
 		setMissing(true);
-		dropParam();
+		dropParam("focus");
 	}, [focus, nodeIds, map.isFetching]);
 	useEffect(() => {
 		if (!missing) return;

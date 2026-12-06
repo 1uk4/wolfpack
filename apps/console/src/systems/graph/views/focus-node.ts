@@ -20,3 +20,11 @@ export function focusNode(r: FocusTarget, id: string, animate: boolean): boolean
 	r.setOverlayHighlight({ nodeId: id });
 	return true;
 }
+
+/** The hash with one query parameter removed and the rest (the panel's `tab`, other links) kept; the path stays. */
+export function hashWithoutParam(hash: string, name: string): string {
+	const [path = "", query = ""] = hash.split("?", 2);
+	const q = new URLSearchParams(query);
+	q.delete(name);
+	return q.size ? `${path}?${q.toString()}` : path;
+}

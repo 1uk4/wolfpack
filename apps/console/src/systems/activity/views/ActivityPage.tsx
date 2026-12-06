@@ -58,7 +58,8 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 			.then((r) => {
 				if (!live) return;
 				if (r.kind === "page") dispatch({ type: "loaded", rows: r.rows, nextCursor: r.nextCursor });
-				else dispatch({ type: "empty" }); // 403/404: nothing to show; 401: the shell shows the sign-in path
+				else if (r.kind === "empty") dispatch({ type: "failed", message: "Could not load activity." }); // 403/404: the hub cannot answer, which is an error to retry, not an empty list
+				else dispatch({ type: "empty" }); // 401: the shell shows the sign-in path
 			})
 			.catch((e: unknown) => live && dispatch({ type: "failed", message: messageOf(e, "Could not load activity.") }));
 		return () => {

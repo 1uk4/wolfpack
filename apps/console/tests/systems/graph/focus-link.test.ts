@@ -1,7 +1,7 @@
 /** The graph's `?focus=<node id>` link (the Activity history rows and panel link here): which node it names, and what centring it does. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { focusNode, focusParam } from "../../../src/systems/graph/views/focus-node.ts";
+import { focusNode, focusParam, hashWithoutParam } from "../../../src/systems/graph/views/focus-node.ts";
 
 describe("graph focus link", () => {
 	it("reads the node id from the hash query, decoded, and nothing when there is none", () => {
@@ -24,5 +24,10 @@ describe("graph focus link", () => {
 		calls.length = 0;
 		assert.equal(focusNode(r, "ent:missing", true), false);
 		assert.deepEqual(calls, []);
+	});
+	it("dropping the focus link keeps the panel tab and other query", () => {
+		assert.equal(hashWithoutParam("#/kb?tab=memory&focus=wolf%3A1uk4", "focus"), "#/kb?tab=memory");
+		assert.equal(hashWithoutParam("#/kb?focus=x", "focus"), "#/kb");
+		assert.equal(hashWithoutParam("#/kb?focusThread=a%2Fb&tab=kb", "focusThread"), "#/kb?tab=kb");
 	});
 });

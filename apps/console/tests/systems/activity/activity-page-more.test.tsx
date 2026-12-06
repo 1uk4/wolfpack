@@ -77,4 +77,12 @@ describe("activity page load more", () => {
 		assert.equal(document.querySelector("[data-testid=activity-more]"), null);
 		assert.equal(document.querySelector("[role=alert]"), null);
 	});
+	it("a first page that fails (404) shows the error with a Retry, not the empty state", async () => {
+		let calls = 0;
+		await mount(async () => { calls += 1; if (calls === 1) throw httpError(404); return { items: [row("a1")], next: null }; });
+		assert.equal(document.querySelector("[role=alert]")?.textContent?.includes("Could not load activity"), true);
+		assert.doesNotMatch(document.body.textContent ?? "", /No activity yet/);
+		await click("[role=alert] button");
+		assert.equal(count(), 1);
+	});
 });

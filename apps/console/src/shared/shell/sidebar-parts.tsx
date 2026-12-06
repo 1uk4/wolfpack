@@ -1,7 +1,7 @@
 "use client";
 // The pieces of the sidebar that are not the list itself: the wolf long-press sheet and prefs menu, the wolf header row, the thread row
 // menu with its remove confirmation, and the footer's notify toggle. Data comes in through props or ./frame-data.
-import { Eye, Moon } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, Moon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 import { THREAD_COLORS } from "@wolfpack/protocol";
@@ -136,19 +136,46 @@ export function WolfBadge({ wolf }: { wolf: FrameWolf }): ReactNode {
 	);
 }
 
-/** A known wolf with no home thread held: a header in the same look as the home row. */
-export function WolfHeaderRow({ wolf, menu }: { wolf: FrameWolf; menu?: WolfMenuProps }): ReactNode {
-	const handle = useWolfHandle(menu);
+/** The role line a wolf's home shows when idle. */
+export const HOME_ROLE = "orchestrator";
+
+export type WolfFold = { expanded: boolean; onToggle: () => void };
+
+/** The wolf row's content, shared by the home-thread link and the header with no thread: mark, name, subtitle, presence. */
+export function WolfRowBody({ wolf, subtitle }: { wolf: FrameWolf; subtitle?: ReactNode }): ReactNode {
 	return (
-		<div data-testid="wolf-header" data-wolf={wolf.name} className={cn("group/row relative mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-2", !wolf.online && "opacity-50")}>
-			<span className="min-w-0 flex-1" {...handle}>
+		<>
+			<span className="min-w-0 grow">
 				<span className="flex items-center gap-1.5 truncate font-prose">
 					<OrchestratorMark hex={wolfHex(wolf.color)} />
 					<span className="truncate">{wolf.name}</span>
 				</span>
-				<span className="block truncate text-xs text-muted-foreground">orchestrator</span>
+				<span data-testid="session-meta" className="block truncate text-xs text-muted-foreground">{subtitle ?? HOME_ROLE}</span>
 			</span>
 			<WolfBadge wolf={wolf} />
+		</>
+	);
+}
+
+/** The fold control at a wolf row's left edge: its own button (never navigates), 44px wide on touch. */
+export function WolfFoldButton({ wolf, fold }: { wolf: string; fold: WolfFold }): ReactNode {
+	const Chevron = fold.expanded ? ChevronDown : ChevronRight;
+	return (
+		<button type="button" data-testid="wolf-fold" data-wolf={wolf} aria-expanded={fold.expanded} aria-label={`${fold.expanded ? "Fold" : "Unfold"} ${wolf}`} onClick={fold.onToggle} className="absolute inset-y-0 left-0 z-10 flex w-8 items-center justify-center rounded-l-lg text-muted-foreground hover:text-foreground max-md:w-11">
+			<Chevron className="size-3" aria-hidden="true" />
+		</button>
+	);
+}
+
+/** A known wolf with no home thread held: a non-link row in the same look as the home row. */
+export function WolfHeaderRow({ wolf, menu, fold }: { wolf: FrameWolf; menu?: WolfMenuProps; fold?: WolfFold }): ReactNode {
+	const handle = useWolfHandle(menu);
+	return (
+		<div data-testid="wolf-header" data-wolf={wolf.name} className={cn("group/row relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pr-3", fold ? "pl-8 max-md:pl-11" : "pl-3", menu && "max-md:pr-12", !wolf.online && "opacity-50")}>
+			{fold ? <WolfFoldButton wolf={wolf.name} fold={fold} /> : null}
+			<div className="flex min-w-0 grow items-center gap-2" {...handle}>
+				<WolfRowBody wolf={wolf} />
+			</div>
 			{menu ? <WolfPrefsMenu {...menu} /> : null}
 		</div>
 	);

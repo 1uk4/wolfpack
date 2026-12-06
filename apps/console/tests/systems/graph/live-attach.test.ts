@@ -256,6 +256,28 @@ describe("live overlay attachment", () => {
 		hub.close();
 	});
 
+	it("roster feature threads stay on the map when the pack graph refetches or a colour changes (the hub lists no threads)", () => {
+		const g = globalThis as unknown as { Path2D?: unknown };
+		g.Path2D = class {};
+		const host = { nodePos: () => null, hasNode: () => false, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" };
+		const hub = createEventHub({ open: fakeStream().open });
+		const r = stubRenderer();
+		try {
+			const att = attachLiveOverlay(input(r.host, hub, { connected: true }));
+			const o = r.calls.overlay!;
+			const feats = (n: number) => { o.step(n * 16, 0.016, host, 1); return o.items(host, 1, n * 16).filter((x) => x.kind === "feature").map((x) => x.threadId); };
+			att.rosterThreads([{ wolf: "alpha", id: "alpha/feature-work-wolfpack-8LYFQ2L", title: "Graph live motion" }, { wolf: "alpha", id: "alpha/home", title: "Home" }]);
+			assert.deepEqual(feats(1), ["alpha/feature-work-wolfpack-8LYFQ2L"]);
+			att.setWolfColors({ alpha: "red" });
+			att.roster([{ name: "alpha", machine: null, workspaces: [] }], []);
+			assert.deepEqual(feats(2), ["alpha/feature-work-wolfpack-8LYFQ2L"]);
+			att.stop();
+		} finally {
+			delete g.Path2D;
+			hub.close();
+		}
+	});
+
 	it("wolves appear only once the hub has answered, in the colour the sidebar gives them (work-wolfpack-SMs6KN1)", () => {
 		const g = globalThis as unknown as { Path2D?: unknown };
 		g.Path2D = class {};

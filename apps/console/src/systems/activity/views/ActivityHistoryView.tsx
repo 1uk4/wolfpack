@@ -7,6 +7,7 @@
 import type { MergedRow } from "../model/merge-runs";
 import { mergeRuns } from "../model/merge-runs";
 import { iconForVerb } from "../model/type-icons";
+import { hideHeartbeats } from "../model/hide-heartbeats";
 import { OrchestratorMark } from "../../../shared/shell/sidebar-parts";
 import type { HistoryRow } from "../model/history-state";
 import { graphNodeIdForTarget } from "../model/history-query";
@@ -95,7 +96,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, scoped, children
 			{status === "ready" && rows.length === 0 && !(scoped && nextCursor) && <EmptyState title="No activity yet." />}
 			{rows.length > 0 && (
 				<ul className="flex flex-col" data-testid="activity-list">
-					{mergeRuns(rows).map((r) => (
+					{mergeRuns(hideHeartbeats(rows)).map((r) => (
 						<Row key={`${r.source}:${r.id}`} row={r} graphHref={graphHref} onFocusNode={onFocusNode} wolfHex={wolfHex} />
 					))}
 				</ul>

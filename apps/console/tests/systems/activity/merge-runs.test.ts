@@ -1,6 +1,7 @@
 /** Consecutive history rows of one wolf, verb and domain fold into one row with a count and the newest time. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { hideHeartbeats } from "../../../src/systems/activity/model/hide-heartbeats.ts";
 import { mergeRuns } from "../../../src/systems/activity/model/merge-runs.ts";
 import { ICON_FOR_VERB } from "../../../src/systems/activity/model/type-icons.ts";
 import { ACTIVITY_VERBS } from "@wolfpack/protocol";
@@ -21,5 +22,13 @@ describe("mergeRuns", () => {
 describe("type icons", () => {
 	it("every protocol verb has its own icon", () => {
 		for (const v of ACTIVITY_VERBS) assert.ok(ICON_FOR_VERB[v], v);
+	});
+});
+
+describe("hideHeartbeats", () => {
+	it("drops the domainless memory-observe beat and repeated wolf-online beats, keeps transitions", () => {
+		const nodom = { ...(r("b", 50, "memory-observe") as object), domain: undefined } as never;
+		const rows = [r("1", 60, "wolf-online"), nodom, r("2", 40, "wolf-online"), r("3", 30, "wolf-offline"), r("4", 20, "wolf-online"), r("5", 10, "memory-observe"), r("6", 5, "wolf-online", "beta"), r("7", 4, "wolf-online", "beta")];
+		assert.deepEqual(hideHeartbeats(rows).map((x: { id: string }) => x.id), ["2", "3", "4", "5", "7"]);
 	});
 });

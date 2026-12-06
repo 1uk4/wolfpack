@@ -20,7 +20,9 @@ import type { DictationEnv } from "../model/dictation";
 import { FindBar } from "./FindBar";
 import { useAnchor } from "./useAnchor";
 import { useThreadFind } from "./useThreadFind";
-import { SubagentModal } from "./SubagentModal";
+import { SubagentModalProvider } from "./SubagentModal";
+import { SubagentStrip } from "./SubagentStrip";
+import { useSubagentModal } from "../model/subagent-opener";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { PinnedStrip } from "./PinnedStrip";
 import { FeatureProgressPanel } from "./FeatureProgress";
@@ -143,7 +145,17 @@ export interface ComposerDeps {
 	models?: readonly ModelRow[];
 }
 
-export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToList }: { api: ThreadApi; id: string; wolfColor?: string; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }): ReactNode {
+export function ThreadPage(props: ThreadPageProps): ReactNode {
+	return (
+		<SubagentModalProvider api={props.api}>
+			<ThreadPageBody {...props} />
+		</SubagentModalProvider>
+	);
+}
+
+interface ThreadPageProps { api: ThreadApi; id: string; wolfColor?: string; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }
+
+function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList }: ThreadPageProps): ReactNode {
 	const { session, snapshot, retry } = useSharedThreadSession(api, id);
 	// TH-01.31: no fade above the dock while an ask sheet covers it.
 	const askCovers = useAskSheetOpen(id);
@@ -272,8 +284,8 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	const turnRunning = snapshot.status === "streaming" || snapshot.status === "submitted";
 	const listChildren = useMemo(() => (api.listChildren ? (cid: string) => api.listChildren!(cid) : undefined), [api]);
 	const { children: kids } = useSubagentChildren(listChildren, id, snapshot.status, turnRunning);
-	const [openChildId, setOpenChildId] = useState<string | null>(null);
-	const openChild = openChildId ? kids.find((c) => c.id === openChildId) : undefined;
+	const { openSubagent } = useSubagentModal();
+	const openChildById = (cid: string) => { const c = kids.find((k) => k.id === cid); if (c) openSubagent(c); };
 	// TH-01.10: tell the bar's switcher a paged ask waits here before the list row says needs-you; withdrawn when it clears or the page closes.
 	const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true);
 	const pendingWolf = snapshot.thread?.wolf;
@@ -372,7 +384,7 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 				revealed={find.revealed}
 				flashId={anchor.flashId}
 				subagents={kids}
-				onOpenChild={setOpenChildId}
+				onOpenChild={openChildById}
 			>
 				{anchor.notice && <p role="status" className="text-sm text-muted-foreground">{anchor.notice}</p>}
 				{snapshot.note && <p role="status" className="text-sm text-muted-foreground">{snapshot.note}</p>}
@@ -397,9 +409,9 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 				{body}
 			</div>
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>
-				{openChild && <SubagentModal api={api} child={openChild} onClose={() => setOpenChildId(null)} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<DockStack ctx={ctx} />
+				<SubagentStrip api={api} threadId={id} turnKey={snapshot.status} />
 				<div ref={dockRef} data-testid="thread-dock-slot" />
 			</div>
 				</div>

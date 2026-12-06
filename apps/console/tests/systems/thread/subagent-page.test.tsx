@@ -52,11 +52,15 @@ async function show(api: Api): Promise<HTMLElement> {
 }
 
 describe("sub-agents on the thread page", () => {
-	it("renders no sub-agent strip while children are running or queued", async () => {
+	it("shows a strip row per running or queued child above the composer, and a click on a row opens that child's dialog", async () => {
 		const host = await show(apiWith([kid("howler/sub-1", "Wire check", "running"), kid("howler/sub-2", "Paint", "queued", { queuePosition: 2 })]));
-		for (let i = 0; i < 5; i++) await act(async () => { await tick(); });
-		assert.equal(host.querySelector("[data-testid='subagent-strip']") === null && host.querySelector("[data-testid='subagent-row']") === null, true);
-		assert.doesNotMatch(host.textContent ?? "", /Wire check|Paint/);
+		for (let i = 0; i < 40 && !host.querySelector("[data-testid='subagent-strip']"); i++) await act(async () => { await tick(); });
+		const rows = host.querySelectorAll("[data-testid='subagent-row']");
+		assert.equal(rows.length, 2);
+		const dock = host.querySelector("[data-testid='thread-dock']") as HTMLElement;
+		assert.equal(dock.contains(host.querySelector("[data-testid='subagent-strip']")), true);
+		await act(async () => { (rows[0]!.querySelector("[data-testid='subagent-open']") as HTMLElement).click(); await tick(); await tick(); });
+		assert.match(document.querySelector("[role='dialog']")?.textContent ?? "", /check the wiring/);
 	});
 
 	it("a delivery's title opens its child's transcript read-only in a dialog, with a resume field for a finished child, and closes it again", async () => {

@@ -1,4 +1,5 @@
 import { clampRatio, freshPane, MAX_PANES, singlePane, type Layout } from "./layout";
+import { redirectRoute } from "../shell/hash-redirects";
 import { parseLayout } from "./url";
 
 /**
@@ -23,10 +24,13 @@ export function loadLayout(store: Store): Layout | null {
 		if (!raw) return null;
 		const d = JSON.parse(raw) as { v?: unknown; routes?: unknown; ratio?: unknown; full?: unknown; focus?: unknown };
 		if (d.v !== 1 || !Array.isArray(d.routes)) return null;
-		const routes = d.routes.filter((r): r is string => typeof r === "string" && r.startsWith("/")).slice(0, MAX_PANES);
-		if (routes.length === 0) return null;
+		const old = d.routes.filter((r): r is string => typeof r === "string" && r.startsWith("/")).map((r) => redirectRoute(r));
+		if (old.length === 0) return null;
+		// Old routes that now share one page merge into one pane; `at` maps an old pane index to its new one.
+		const routes = old.filter((r, i) => old.indexOf(r) === i).slice(0, MAX_PANES);
+		const at = old.map((r) => routes.indexOf(r)); // -1 for a pane cut by MAX_PANES
 		const n = routes.length;
-		const idx = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 0 && x < n ? x : null);
+		const idx = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 0 && x < old.length && at[x]! >= 0 ? at[x]! : null);
 		return {
 			v: 1,
 			panes: routes.map((route) => freshPane(route)),
@@ -49,5 +53,5 @@ export function resetLayout(store: Store): void {
 
 /** Precedence: a layout in the hash, then the stored one, then `defaultRoute` (chat) alone and full screen. */
 export function initialLayout(hash: string, store: Store, defaultRoute: string): Layout {
-	return parseLayout(hash) ?? loadLayout(store) ?? singlePane(defaultRoute);
+	return parseLayout(hash) ?? loadLayout(store) ?? singlePane(redirectRoute(defaultRoute));
 }

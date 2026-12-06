@@ -52,11 +52,15 @@ export function sidebarNav(systems: readonly SystemManifest[]): SidebarNavItem[]
 	});
 }
 
-/** The nav group a route path belongs to, from every nav entry's route (so /kb/entry and /memory light Knowledge). */
+/** The nav group a route path belongs to, from every nav entry's route (so /kb/entry and /memory light Knowledge). The exact path or a "/"-prefixed sub-path only: /kbx is not /kb. "/" is the home thread, so it lights Threads. */
 export function groupOfPath(systems: readonly SystemManifest[], path: string): NavGroup | undefined {
-	for (const s of systems) for (const n of s.nav) for (const r of s.routes) if (r.id === n.route && n.group && (path === r.path || path.startsWith(`${r.path}/`) || (n.group === "knowledge" && path.startsWith("/kb")))) return n.group;
+	if (path === "/") return "threads";
+	for (const s of systems) for (const n of s.nav) for (const r of s.routes) if (r.id === n.route && n.group && (path === r.path || path.startsWith(`${r.path}/`))) return n.group;
 	return undefined;
 }
+
+/** The aria-current value of a nav item of `group` while `active` is the current group. One rule for the sidebar and the phone bar. */
+export const isActive = (active: NavGroup | undefined, group: NavGroup | undefined): "page" | undefined => (group !== undefined && group === active ? "page" : undefined);
 
 function storage(): Pick<Storage, "getItem" | "setItem"> {
 	try {
@@ -434,7 +438,7 @@ export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { syst
 						key={n.path}
 						href={`#${n.path}`}
 						onClick={(e) => go(n.path, e)}
-						aria-current={n.group === activeGroup ? "page" : undefined}
+						aria-current={isActive(activeGroup, n.group)}
 						className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
 					>
 						<n.icon className="size-3" />
@@ -557,7 +561,7 @@ export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { syst
 				<NotifyToggle />
 				{settings && !phone ? (
 					<Hint label="Settings" side="right" block>
-						<a href={`#${settings.path}`} onClick={(e) => go(settings.path, e)} aria-current={activeGroup === "settings" ? "page" : undefined} className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground">
+						<a href={`#${settings.path}`} onClick={(e) => go(settings.path, e)} aria-current={isActive(activeGroup, "settings")} className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground">
 							<Settings className="size-3" aria-hidden="true" />
 							{settings.label}
 							<PackHealthBadge />

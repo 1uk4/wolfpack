@@ -14,7 +14,9 @@ const hist = {
 };
 Object.assign(window, { localStorage, history: hist });
 
-const { Sidebar } = await import("../../src/shared/shell/sidebar.tsx");
+const { Sidebar, groupOfPath } = await import("../../src/shared/shell/sidebar.tsx");
+const { defineSystem } = await import("../../src/shared/manifest.ts");
+const { redirectRoute } = await import("../../src/shared/shell/hash-redirects.ts");
 const { PaneProvider, useLayout } = await import("../../src/shared/panes/pane-context.tsx");
 const { ReplyNotifier } = await import("../../src/shared/shell/reply-notifier.tsx");
 const { UpdateNotice } = await import("../../src/shared/shell/update-notice.tsx");
@@ -476,5 +478,19 @@ describe("sidebar nav groups and Needs you", () => {
 		assert.match(text(sec), /Needs you\s*1/);
 		assert.match(text(sec), /Pick a name/);
 		assert.equal(sec.nextElementSibling === null || sec.compareDocumentPosition(m.host.querySelector("[data-testid=session-row]")!) === 4, true);
+	});
+});
+
+describe("groupOfPath", () => {
+	const sys = (id: string, path: string, group: "threads" | "knowledge" | "settings") => defineSystem({ id, label: id, required: false, routes: [{ id, path, title: id }], links: {}, nav: [{ route: id, label: id, icon: (() => null) as never, group }] } as never);
+	const systems = [sys("thread", "/threads", "threads"), sys("graph", "/kb", "knowledge"), sys("settings", "/settings", "settings")];
+	it("matches the exact path or a sub-path, never a longer name", () => {
+		assert.equal(groupOfPath(systems, "/kb"), "knowledge");
+		assert.equal(groupOfPath(systems, "/kb/entry"), "knowledge");
+		assert.equal(groupOfPath(systems, "/kbx"), undefined);
+	});
+	it("lights Threads on the home thread (/), and Settings for a redirected /pack/updates", () => {
+		assert.equal(groupOfPath(systems, "/"), "threads");
+		assert.equal(groupOfPath(systems, redirectRoute("/pack/updates").split("?")[0]!), "settings");
 	});
 });

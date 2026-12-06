@@ -1,35 +1,9 @@
 // The scope of the docked panel: which wolf (and which feature thread) its Activity, Memory and Knowledge views show. `{}` is All wolves.
-// On the Knowledge page it lives in the hash query next to `tab`. Pure helpers.
+// On the Knowledge page it follows the graph selection (graph/model/panel-selection.ts). Pure helpers.
 /** The Knowledge page's route path. */
 export const KB_PATH = "/kb";
 
 export interface PanelScope { wolf?: string; feature?: string }
-
-/** The scope in a page query. A feature names a thread of a wolf, so it is ignored without a wolf. */
-export function scopeFromQuery(q: URLSearchParams): PanelScope {
-	const wolf = q.get("wolf")?.trim();
-	if (!wolf) return {};
-	const feature = q.get("feature")?.trim();
-	return feature ? { wolf, feature } : { wolf };
-}
-
-/** A copy of `q` with the scope params set to `scope` (cleared when absent); every other param is kept. */
-export function scopeToQuery(q: URLSearchParams, scope: PanelScope): URLSearchParams {
-	const out = new URLSearchParams(q);
-	out.delete("wolf");
-	out.delete("feature");
-	if (scope.wolf) {
-		out.set("wolf", scope.wolf);
-		if (scope.feature) out.set("feature", scope.feature);
-	}
-	return out;
-}
-
-/** The chip text: "All wolves", "<wolf>", "<wolf> · <feature title or id>". */
-export function scopeLabel(scope: PanelScope, featureTitle?: string): string {
-	if (!scope.wolf) return "All wolves";
-	return scope.feature ? `${scope.wolf} · ${featureTitle || scope.feature}` : scope.wolf;
-}
 
 /** An activity row is kept when no feature is in scope, or its target is the feature or one of `children`. */
 export function activityInScope(row: { target?: { id: string } }, feature: string | undefined, children: readonly string[]): boolean {
@@ -43,9 +17,17 @@ export function observationInScope(o: { work?: string; feature?: string }, featu
 	return !feature || o.feature === feature || o.work === feature;
 }
 
-/** The panel address for a tab switch (`tab`) and/or a scope change (`scope`): the other half of the query is kept either way. */
-export function panelHref(path: string, query: URLSearchParams, change: { tab?: string; scope?: PanelScope }): string {
-	const q = change.scope ? scopeToQuery(query, change.scope) : new URLSearchParams(query);
-	if (change.tab) q.set("tab", change.tab);
-	return `#${path}?${q.toString()}`;
+/** The graph node a scope is: `thr:<wolf>/<feature>` for a feature thread, `wolf:<name>` for a wolf, none for All wolves. */
+export function nodeForScope(scope: PanelScope): string | null {
+	if (!scope.wolf) return null;
+	return scope.feature ? `thr:${scope.wolf}/${scope.feature}` : `wolf:${scope.wolf}`;
+}
+
+/** "Open in Knowledge": the Knowledge page on `tab` with the scope's node selected, so it shows the same focus. */
+export function knowledgeHref(tab: string | undefined, scope: PanelScope): string {
+	const q = new URLSearchParams();
+	if (tab) q.set("tab", tab);
+	const node = nodeForScope(scope);
+	if (node) q.set("focus", node);
+	return `#${KB_PATH}${q.size ? `?${q.toString()}` : ""}`;
 }

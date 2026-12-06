@@ -2,16 +2,14 @@
 // The shared panel host: the docked Activity / Memory / Knowledge panel any page mounts with a scope. Controlled: the page owns tab and scope.
 // The views are the panels of the knowledge nav group (usePanelViews(prefs, "knowledge")); a thread page mounts it the way a thread page does (pinned in tests/shared/panel-host.test.tsx):
 //   const p = useLocalPanelState({ wolf, feature });
-//   <PanelHost title="Thread panel" views={views} open={open} onClose={close} {...p} scopeOptions={{ wolf, feature }} knowledgeLink />
-// Layout: the tab row is the header; the body starts with one row with the scope chip, then the view.
+//   <PanelHost title="Thread panel" views={views} open={open} onClose={close} {...p} knowledgeLink />
+// Layout: the tab row is the header; the body is the page's extra controls, then the view.
 import { BookOpen } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { PanelView } from "./manifest";
-import { KB_PATH, panelHref, type PanelScope } from "./panel-scope";
+import { knowledgeHref, type PanelScope } from "./panel-scope";
 import { SidePanel } from "./ui/side-panel";
-import { ScopeChip } from "./ui/scope-chip";
 import { Tabs } from "./ui/tabs";
-import { useWolfNames } from "./wolf-names";
 
 export interface PanelHostProps {
 	views: readonly PanelView[];
@@ -19,9 +17,11 @@ export interface PanelHostProps {
 	onClose: () => void;
 	tab: string | undefined;
 	onTabChange: (id: string) => void;
+	/** What the panel shows: the page fixes it (a thread's {wolf, feature}, or the graph selection). */
 	scope: PanelScope;
-	onScopeChange: (s: PanelScope) => void;
-	/** The narrowest scope the page allows (a thread's {wolf, feature}); "Back to this thread" returns to it from any other scope. */
+	/** @deprecated The scope is fixed by the page (the thread, or the graph selection); ignored. */
+	onScopeChange?: (s: PanelScope) => void;
+	/** @deprecated Ignored: there is no scope control to return from. */
 	scopeOptions?: PanelScope;
 	focusNode?: string | null;
 	onFocusNode?: (id: string) => void;
@@ -34,48 +34,35 @@ export interface PanelHostProps {
 	title?: string;
 }
 
-/** Local tab and scope state for a page that keeps them in memory. The tab defaults to the first view. */
-export function useLocalPanelState(initialScope: PanelScope = {}): { tab: string | undefined; onTabChange: (id: string) => void; scope: PanelScope; onScopeChange: (s: PanelScope) => void } {
+/** Local tab state for a page that keeps it in memory; the scope is the page's, passed through. The tab defaults to the first view and resets when the thread (wolf or feature) changes. */
+export function useLocalPanelState(scope: PanelScope = {}): { tab: string | undefined; onTabChange: (id: string) => void; scope: PanelScope } {
 	const [tab, onTabChange] = useState<string | undefined>(undefined);
-	const [scope, onScopeChange] = useState<PanelScope>(initialScope);
-	// Another thread (a new wolf or feature) starts the panel afresh.
-	const { wolf, feature } = initialScope;
+	const { wolf, feature } = scope;
 	const [seen, setSeen] = useState({ wolf, feature });
 	if (seen.wolf !== wolf || seen.feature !== feature) {
 		setSeen({ wolf, feature });
-		onScopeChange({ wolf, feature });
 		onTabChange(undefined);
 	}
-	return { tab, onTabChange, scope, onScopeChange };
+	return { tab, onTabChange, scope };
 }
 
 const FOCUS = "outline-none border border-transparent focus-visible:border-ring";
 
-export function PanelHost({ views, open, onClose, tab, onTabChange, scope, onScopeChange, scopeOptions, focusNode, onFocusNode, knowledgeLink, layout, extra, title = "Panel" }: PanelHostProps): ReactNode {
-	const wolves = useWolfNames().data ?? [];
+export function PanelHost({ views, open, onClose, tab, onTabChange, scope, focusNode, onFocusNode, knowledgeLink, layout, extra, title = "Panel" }: PanelHostProps): ReactNode {
 	if (views.length === 0) return null;
 	const active = views.find((v) => v.id === tab) ?? views[0]!;
 	const View = active.view;
-	const away = scopeOptions !== undefined && (scope.wolf !== scopeOptions.wolf || scope.feature !== scopeOptions.feature);
 	const header = (
 		<div className="flex min-w-0 items-center gap-2">
 			<div className="min-w-0 flex-1"><Tabs label={`${title} tabs`} variant="segmented" value={active.id} onChange={onTabChange} items={views.map((v) => ({ id: v.id, label: v.label }))} /></div>
 			{knowledgeLink ? (
-				<a href={panelHref(KB_PATH, new URLSearchParams(), { tab: active.id, scope })} aria-label="Open in Knowledge" title="Open in Knowledge" className={`inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-foreground/10 ${FOCUS}`}><BookOpen className="size-4" aria-hidden /></a>
+				<a href={knowledgeHref(active.id, scope)} aria-label="Open in Knowledge" title="Open in Knowledge" className={`inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-foreground/10 ${FOCUS}`}><BookOpen className="size-4" aria-hidden /></a>
 			) : null}
 		</div>
 	);
 	return (
 		<SidePanel open={open} onClose={onClose} title={title} layout={layout} header={header}>
-			<div className="mb-3 flex min-w-0 items-start gap-2">
-				<div className="min-w-0 flex-1"><ScopeChip scope={scope} wolves={wolves} onChange={onScopeChange} /></div>
-			</div>
-			{away || extra ? (
-				<div className="mb-3 flex flex-wrap items-center gap-2">
-					{away ? <button type="button" className={`min-h-11 rounded-md px-3 text-sm hover:bg-foreground/10 ${FOCUS}`} onClick={() => onScopeChange(scopeOptions)}>Back to this thread</button> : null}
-					{extra}
-				</div>
-			) : null}
+			{extra ? <div className="mb-3 flex flex-wrap items-center gap-2">{extra}</div> : null}
 			<View scope={scope} focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} />
 		</SidePanel>
 	);

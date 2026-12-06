@@ -8,44 +8,33 @@ afterEach(unmountView);
 
 const api = { wolves: { list: async () => ({ items: [{ name: "howler", status: "active" }] }) } } as never;
 const views = [{ id: "activity", label: "Activity", view: () => <p>a</p> }, { id: "memory", label: "Memory", view: () => <p>m</p> }];
-const props = { views, open: true, onClose: () => {}, onTabChange: () => {}, onScopeChange: () => {}, layout: "side" as const };
+const props = { views, open: true, onClose: () => {}, onTabChange: () => {}, layout: "side" as const };
 
 describe("PanelHost", () => {
-	it("Open in Knowledge links to #/kb with the current tab and scope", async () => {
+	it("Open in Knowledge links to #/kb with the current tab and the scope's node selected", async () => {
 		const m = await mountView(<PanelHost {...props} tab="memory" scope={{ wolf: "howler", feature: "f1" }} knowledgeLink />, { hash: "#/", api });
-		assert.equal(m.host.querySelector("a[aria-label='Open in Knowledge']")?.getAttribute("href"), "#/kb?wolf=howler&feature=f1&tab=memory");
+		assert.equal(m.host.querySelector("a[aria-label='Open in Knowledge']")?.getAttribute("href"), "#/kb?tab=memory&focus=thr%3Ahowler%2Ff1");
 	});
-	it("shows no Knowledge link unless knowledgeLink is set", async () => {
-		const m = await mountView(<PanelHost {...props} tab="memory" scope={{}} />, { hash: "#/", api });
+	it("shows no Knowledge link unless knowledgeLink is set, and no scope control", async () => {
+		const m = await mountView(<PanelHost {...props} tab="memory" scope={{ wolf: "howler" }} />, { hash: "#/", api });
 		assert.equal(m.host.querySelector("a[aria-label='Open in Knowledge']"), null);
-	});
-	it("offers Back to this thread whenever the scope differs from the page's own", async () => {
-		const m = await mountView(<PanelHost {...props} tab="activity" scope={{ wolf: "howler" }} scopeOptions={{ wolf: "howler", feature: "f1" }} />, { hash: "#/", api });
-		assert.match(m.host.textContent ?? "", /Back to this thread/);
-	});
-	it("offers Back to this thread for a wolf-only thread only once the scope widens", async () => {
-		function Page() {
-			const [scope, setScope] = useState<{ wolf?: string }>({ wolf: "howler" });
-			return <><button type="button" id="widen" onClick={() => setScope({})} /><PanelHost {...props} tab="activity" scope={scope} scopeOptions={{ wolf: "howler" }} /></>;
-		}
-		const m = await mountView(<Page />, { hash: "#/", api });
+		assert.equal(m.host.querySelector("button[aria-label^='Scope:']"), null);
 		assert.doesNotMatch(m.host.textContent ?? "", /Back to this thread/);
-		await act(async () => { (m.host.querySelector("#widen") as HTMLElement).click(); });
-		assert.match(m.host.textContent ?? "", /Back to this thread/);
 	});
-	it("a thread page mounts it with local state that follows the thread's wolf and feature", async () => {
+	it("a thread page's local state passes the scope through and resets the tab when the thread changes", async () => {
+		const seen: unknown[] = [];
+		const tabs = [{ id: "activity", label: "Activity", view: (p: { scope?: unknown }) => { seen.push(p.scope); return <p>a</p>; } }, { id: "memory", label: "Memory", view: () => <p>m</p> }];
 		function Panel({ wolf, feature }: { wolf: string; feature?: string }) {
 			const p = useLocalPanelState({ wolf, feature });
-			return <PanelHost {...props} {...p} scopeOptions={{ wolf, feature }} />;
+			return <PanelHost {...props} views={tabs} {...p} />;
 		}
 		function Page() {
 			const [t, setT] = useState<{ wolf: string; feature?: string }>({ wolf: "howler", feature: "f1" });
 			return <><button type="button" id="next" onClick={() => setT({ wolf: "ranger" })} /><Panel {...t} /></>;
 		}
 		const m = await mountView(<Page />, { hash: "#/", api });
-		const label = () => m.host.querySelector("button[aria-label^='Scope:']")?.getAttribute("aria-label");
-		assert.equal(label(), "Scope: howler · f1");
+		assert.deepEqual(seen.at(-1), { wolf: "howler", feature: "f1" });
 		await act(async () => { (m.host.querySelector("#next") as HTMLElement).click(); });
-		assert.equal(label(), "Scope: ranger");
+		assert.deepEqual(seen.at(-1), { wolf: "ranger", feature: undefined });
 	});
 });

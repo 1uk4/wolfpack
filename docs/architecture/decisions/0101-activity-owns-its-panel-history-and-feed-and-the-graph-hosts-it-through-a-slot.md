@@ -1,6 +1,6 @@
 # 0101: Activity owns its panel, history and live feed; the graph hosts the panel through a slot
 
-Status: accepted (work-wolfpack-Oc7PlBj, F17d)
+Status: superseded by 0115 (was accepted: work-wolfpack-Oc7PlBj, F17d)
 
 ## Context
 

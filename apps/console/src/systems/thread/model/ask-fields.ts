@@ -76,3 +76,16 @@ export function reconcile(pc: { card: { fields: CardField[] }; pageAnswers?: unk
 	}
 	return out;
 }
+
+/** The sheet's per-question local state after a revised card arrived: everything keyed by a question that left goes. */
+export function pruneLocal<F>(ids: readonly string[], s: { typed: Record<string, string>; answering: string | null; skippedIds: ReadonlySet<string>; inlineError: Record<string, string>; files: ReadonlyMap<string, F> }): { typed: Record<string, string>; answering: string | null; skippedIds: Set<string>; inlineError: Record<string, string>; files: Map<string, F> } {
+	const keep = new Set(ids);
+	const rec = (r: Record<string, string>) => Object.fromEntries(Object.entries(r).filter(([k]) => keep.has(k)));
+	return {
+		typed: rec(s.typed),
+		answering: s.answering !== null && keep.has(s.answering) ? s.answering : null,
+		skippedIds: new Set([...s.skippedIds].filter((k) => keep.has(k))),
+		inlineError: rec(s.inlineError),
+		files: new Map([...s.files].filter(([k]) => keep.has(k))),
+	};
+}

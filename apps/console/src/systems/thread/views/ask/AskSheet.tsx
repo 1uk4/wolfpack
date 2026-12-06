@@ -1,6 +1,6 @@
 "use client";
 // The paged ask sheet (TH-11, TH-14.91): one page at a time, Next saves the page as a draft, Submit sends the page on screen with the note.
-// Data goes through the thread hooks only (useSaveCardPage, useCardNote, useSubmitCard). Image bind has no control yet: gap listed in the report.
+// Data goes through the thread hooks only (useSaveCardPage, useCardNote, useSubmitCard). Images in an answer box bind with that answer.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { PendingCard } from "@wolfpack/protocol";
@@ -10,7 +10,7 @@ import { escapeRawHtml } from "../../../../shared/ui/markdown/escape-html";
 import { useThreadApi, useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
 import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
 import { clampPage } from "../../model/ask-dock";
-import { applyTyped, multiParts, reconcile, replyLabel } from "../../model/ask-fields";
+import { applyTyped, multiParts, pruneLocal, reconcile, replyLabel } from "../../model/ask-fields";
 import { imagesOf, withImages } from "../../model/ask-images";
 import { createAttachments, fetchedBlob, localBlob, type Attachments } from "../../model/attachments";
 import { AskControl } from "./AskControl";
@@ -23,6 +23,7 @@ import { useDictation } from "../useDictation";
 import { closeAskNote, openAskNote, setAskInline, setAskInlineSink, setAskNote, useAskNote } from "../../../../shared/chat-bar/ask-note";
 
 const NOTE_DEBOUNCE_MS = 400;
+const heldText = (d: string | undefined): string | null => d === "queued" ? "Held until the other cards are answered. You can still change it." : d === "steered" ? "Sent into the running turn." : null;
 const errorText = (e: unknown, fallback: string): string => {
 	const x = e as { status?: number; message?: string } | null;
 	if (x?.status === 409) return "The questions changed, check your answers.";
@@ -83,6 +84,9 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	const [armed, setArmed] = useState(false);
 	const [held, setHeld] = useState<string | null>(null);
 	const sending = useRef(false);
+	// A note cleared by submit or collapse is not saved again (the card is gone or already answered).
+	const skipNoteSave = useRef(false);
+	const submitted = useRef(false);
 	// TH-11.18: the latest state is handed to the host when this card is left.
 	const latest = useRef<KeptAsk>({ draft: picked, page, note });
 	latest.current = { draft: picked, page, note };
@@ -93,21 +97,29 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	// TH-14.49/.91: the bar's composer is this note while the sheet is open (shared store, keyed by thread and call id); an edit in either place shows in the other.
 	const shared = useAskNote(threadId, callId);
 	useEffect(() => { openAskNote(threadId, callId, noteRef.current); return () => closeAskNote(threadId, callId); }, [threadId, callId]);
-	// TH-01.29: the page routes a file drop to the inline answer or the note when they are open; the sheet can't bind images yet, so it shows the attach button's label.
-	useEffect(() => { setAskInline(threadId, callId, answering !== null); }, [answering]); // eslint-disable-line react-hooks/exhaustive-deps
+	// TH-01.29: the page routes a file drop to the inline answer or the note when they are open; a drop on the note is refused (the note takes no images).
+	useEffect(() => { setAskInline(threadId, callId, answering !== null); }, [answering, threadId, callId]);
 	// A file dropped on the page lands in the open answer box (TH-01.29).
 	useEffect(() => {
 		if (answering === null) return;
-		setAskInlineSink(threadId, (fs) => filesFor(answering)?.add(fs));
-		return () => setAskInlineSink(threadId, null);
-	}, [answering, threadId]); // eslint-disable-line react-hooks/exhaustive-deps
+		setAskInlineSink(threadId, callId, (fs) => filesFor(answering)?.add(fs));
+		return () => setAskInlineSink(threadId, callId, null);
+	}, [answering, threadId, callId]); // eslint-disable-line react-hooks/exhaustive-deps
 	// The answer box's mic: the finished transcript joins that question's text.
 	const answeringRef = useRef<string | null>(null);
 	answeringRef.current = answering;
 	const answerDictation = useDictation(dictationEnv, (words) => { const q = answeringRef.current; if (q) setTyped((t) => ({ ...t, [q]: appendTranscript(t[q] ?? "", words) })); });
 	// A refetch or an ask_revise brings the card again: local answers that still fit stay, the rest follow the wolf.
 	const seen = useRef(card);
-	useEffect(() => { if (seen.current !== card) { seen.current = card; setDraft((d) => reconcile(pending, d)); } }, [card, pending]);
+	useEffect(() => {
+		if (seen.current === card) return;
+		seen.current = card;
+		setDraft((d) => reconcile(pending, d));
+		const kept = pruneLocal(card.fields.map((f) => f.id), { typed, answering, skippedIds, inlineError, files: files.current });
+		setTyped(kept.typed); setAnswering(kept.answering); setSkippedIds(kept.skippedIds); setInlineError(kept.inlineError); files.current = kept.files;
+	}, [card, pending]); // eslint-disable-line react-hooks/exhaustive-deps
+	// Dictation into an answer box ends when the box closes, the page changes or another question opens: its words must not land elsewhere.
+	useEffect(() => () => answerDictation.cancel(), [answering, page, callId]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { setAskNote(threadId, callId, note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { if (shared !== undefined && shared !== noteRef.current) { noteRef.current = shared; setNote(shared); } }, [shared]);
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
@@ -124,7 +136,8 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 
 	// The note is saved 400 ms after the last keystroke; never while a submit is in flight (wolfd has claimed the card).
 	useEffect(() => {
-		if (submit.busy) return;
+		if (submit.busy || submitted.current) return;
+		if (skipNoteSave.current) { skipNoteSave.current = false; return; }
 		const t = setTimeout(() => { void noteSave.run(note === "" ? {} : { text: note }).then((r) => { if (!r.ok) setError("Could not save the note."); }); }, NOTE_DEBOUNCE_MS);
 		return () => clearTimeout(t);
 	}, [note]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -166,7 +179,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 		sending.current = true;
 		try {
 			const r = await submit.run({ answers: draftAnswers(card, draft), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
-			if (r.ok) { setNote(""); setError(null); { const d = (r.data as { disposition?: string } | null)?.disposition; setHeld(d === "queued" ? "Held until the other cards are answered. You can still change it." : d === "steered" ? "Sent into the running turn." : null); } } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
+			if (r.ok) { submitted.current = true; skipNoteSave.current = note !== ""; setNote(""); setError(null); setHeld(heldText((r.data as { disposition?: string } | null)?.disposition)); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
 		} finally { sending.current = false; }
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
@@ -190,7 +203,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 						</span>
 					)}
 					{!brief && <span data-testid="ask-page-count" className="font-ui text-xs text-muted-foreground">{cur + 1} of {steps.length}</span>}
-					{onCollapse && <button type="button" data-testid="ask-collapse" aria-label="Collapse the questions" onClick={() => { onCollapse(note); setNote(""); void noteSave.run({}); }} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:min-w-11"><ChevronDownIcon aria-hidden className="size-4" /></button>}
+					{onCollapse && <button type="button" data-testid="ask-collapse" aria-label="Collapse the questions" onClick={() => { onCollapse(note); skipNoteSave.current = note !== ""; setNote(""); void noteSave.run({}); }} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:min-w-11"><ChevronDownIcon aria-hidden className="size-4" /></button>}
 				</span>
 			</header>
 			<div data-testid="ask-body" key={cur} className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-4 motion-safe:duration-200 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">

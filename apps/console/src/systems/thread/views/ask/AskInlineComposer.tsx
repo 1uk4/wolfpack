@@ -6,6 +6,8 @@ import { PaperclipIcon, SendIcon, XIcon } from "lucide-react";
 import { PICKER_ACCEPT, type Attachments } from "../../model/attachments";
 import { AttachmentChips } from "../AttachmentChips";
 
+const NO_CHIPS: ReturnType<Attachments["items"]> = [];
+
 export function AskInlineComposer({ label, text, files, error, busy, mic, onText, onSend, onClose }: {
 	/** The dictation row: the mic toggle and its hint. Absent: no mic. */
 	mic?: ReactNode;
@@ -18,7 +20,7 @@ export function AskInlineComposer({ label, text, files, error, busy, mic, onText
 	onSend(): void;
 	onClose(): void;
 }): ReactNode {
-	const chips = useSyncExternalStore((fn) => files?.subscribe(fn) ?? (() => {}), () => files?.items() ?? [], () => []);
+	const chips = useSyncExternalStore((fn) => files?.subscribe(fn) ?? (() => {}), () => files?.items() ?? NO_CHIPS, () => NO_CHIPS);
 	const input = useRef<HTMLTextAreaElement | null>(null);
 	const pick = useRef<HTMLInputElement | null>(null);
 	useEffect(() => { const id = requestAnimationFrame(() => input.current?.focus()); return () => cancelAnimationFrame(id); }, []);

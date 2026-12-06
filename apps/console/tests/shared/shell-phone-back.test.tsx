@@ -68,3 +68,23 @@ describe("the phone bar", () => {
 		assert.equal(bar.querySelector("button[aria-label=More]"), null);
 	});
 });
+
+describe("needs-you notifications", () => {
+	it("are raised by the shell itself, on a phone with no sidebar mounted and on the home thread", async () => {
+		const made: string[] = [];
+		class N { static permission = "granted"; constructor(title: string, o?: { body?: string }) { made.push(`${title}:${o?.body}`); } onclick: unknown = null; }
+		(globalThis as Record<string, unknown>).Notification = N;
+		Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+		const card = { key: "card:luna:t1:c1", kind: "card", raisedAt: "2026-12-01T10:00:00Z", headline: "x", wolf: "luna", threadId: "t1", callId: "c1" };
+		const state = { items: [] as unknown[] };
+		const nApi = { ...api, needsYou: { list: async () => ({ items: state.items, counts: { total: state.items.length, card: 1, approval: 0, conflict: 0 }, stale: [], next: null }) } };
+		const m = await mountView(<SystemsProvider systems={systems} hidden={[]}><Shell systems={systems} notify /></SystemsProvider>, { hash: "#/", api: nApi, prefs });
+		await settle();
+		assert.equal(document.querySelector("[data-testid=sidebar]"), null);
+		state.items = [card];
+		await act(async () => { m.hub.emit("needs-you", "needs-you.changed"); await tick(400); });
+		assert.deepEqual(made, ["Needs you:luna"]);
+		delete (globalThis as Record<string, unknown>).Notification;
+		delete (document as unknown as Record<string, unknown>).visibilityState;
+	});
+});

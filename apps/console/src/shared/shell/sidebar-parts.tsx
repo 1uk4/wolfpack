@@ -220,7 +220,7 @@ export function RemoveThreadDialog({ wolf, title, onCancel, onConfirm }: { wolf:
 	);
 }
 
-/** The footer's notification opt-in. It asks the browser for permission; the needs-you bell raises the notification once it is granted, so there is one notifier. */
+/** The footer's notification opt-in. It asks the browser for permission; the needs-you notifier raises the notification once it is granted, so there is one notifier. */
 export function NotifyToggle(): ReactNode {
 	const [perm, setPerm] = useState<NotificationPermission | "none">("none");
 	useEffect(() => setPerm(typeof Notification === "undefined" ? "none" : Notification.permission), []);

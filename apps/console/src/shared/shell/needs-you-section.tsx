@@ -1,10 +1,10 @@
 "use client";
 // The pinned "Needs you" section at the top of the Threads list (sidebar and Threads page): heading, count and the same rows the bell had.
-// Hidden when nothing waits. Desktop notifications stay in needs-you-bell.tsx.
+// Hidden when nothing waits. Notifications are in needs-you-notify.tsx.
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useWritesEnabled } from "../app/app";
-import { Item, AGE_TICK_MS } from "./needs-you-bell";
+import { Item, AGE_TICK_MS } from "./needs-you-item";
 import { useFrameNeedsYou } from "./frame-data";
 import { itemHref } from "./needs-you-model";
 import { useSystems } from "./systems-context";

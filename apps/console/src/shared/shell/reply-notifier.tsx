@@ -1,7 +1,7 @@
 "use client";
 // OS notification when a wolf answers: a thread that was working and is now idle, while the owner is away from it (the tab is hidden, or
 // another thread is open). Needs permission already granted (the sidebar's "Notify me"). A thread that stops to ask the owner something is
-// the needs-you bell's notification, not this one. The text is the old notifier's: "<wolf> · <thread title>" over the first line of the
+// the needs-you notifier, not this one. The text is the old notifier's: "<wolf> · <thread title>" over the first line of the
 // wolf's final message, read from the thread's last page.
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";

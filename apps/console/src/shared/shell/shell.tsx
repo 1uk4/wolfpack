@@ -7,6 +7,7 @@ import { PaneHost } from "../panes/pane-host";
 import { PaneProvider } from "../panes/pane-context";
 import { ChatBarHost } from "../chat-bar/chat-bar";
 import { ReplyNotifier } from "./reply-notifier";
+import { NeedsYouNotify } from "./needs-you-notify";
 import { Sidebar, groupOfPath, isActive, sidebarNav } from "./sidebar";
 import { WhatsNew } from "./whats-new";
 import { applyOldLocation, useRoute } from "./route-seam";
@@ -31,12 +32,11 @@ function useDesktop(): boolean {
 
 /**
  * The shell: desktop sidebar and phone bottom bar, both built from the manifests. Pages are empty until F17.
- * `bell` mounts the needs-you notifications once (`notify`: no UI); the list is the pinned section in the Threads list.
+ * `notify` mounts the needs-you notifications once, whatever the layout; the list is the pinned section in the Threads list.
  */
-function ShellFrame({ systems, banner, pair, bell }: { systems: readonly SystemManifest[]; /** The connection banner: pinned at the top of the content area. */ banner?: ReactNode; /** The pair page body. */ pair?: ReactNode; /** The needs-you bell, for the sidebar (`notify`: notifications only). Not shown on the pair page. */ bell?: (variant: "bar" | "side" | "notify") => ReactNode }): ReactNode {
+function ShellFrame({ systems, banner, pair, notify }: { systems: readonly SystemManifest[]; /** The connection banner: pinned at the top of the content area. */ banner?: ReactNode; /** The pair page body. */ pair?: ReactNode; /** Raise the needs-you notifications (paired only). Not on the pair page. */ notify?: boolean }): ReactNode {
 	const resolved = useRoute(systems);
 	const desktop = useDesktop();
-	const showBell = bell && resolved.kind !== "pair";
 	const path = resolved.kind === "route" ? resolved.route.path : "";
 	useEffect(() => {
 		applyOldLocation();
@@ -53,7 +53,7 @@ function ShellFrame({ systems, banner, pair, bell }: { systems: readonly SystemM
 			</main>
 			{/* The floating chat bar: once, above both panes, on every page and layout (it docks into the focused thread pane's slot). */}
 			<ChatBarHost />
-			{showBell ? bell("notify") : null}
+			{notify && resolved.kind !== "pair" ? <NeedsYouNotify /> : null}
 			{/* Phone, on a thread: the old console's floating "Back to list" (the thread page has no header toggle of its own). */}
 			{!desktop && !sessions && path === "/threads" ? (
 				<button type="button" aria-label="Back to list" data-testid="mobile-back" onClick={() => setSessions(true)} className="fixed left-2 z-20 flex size-11 items-center justify-center rounded-full border bg-card/90 text-muted-foreground shadow-lg backdrop-blur" style={{ top: "calc(var(--safe-top) + 0.5rem)" }}>

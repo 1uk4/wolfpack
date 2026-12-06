@@ -1,6 +1,5 @@
 "use client";
-// TH-01.11: the right column of the thread page. It hosts every view the enabled systems put in the "thread.aside" slot (Memory's Status panel,
-// later the viewer), one at a time, behind a "Side panels" switcher. The choice is remembered per thread; a choice that is gone falls back to the first.
+// TH-01.11: the right column of the thread page. It hosts the shared Activity / Memory / Knowledge panel, or the viewer when one is open.
 import { Eye, PanelRight } from "lucide-react";
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { PanelHost as SharedPanelHost, useLocalPanelState } from "../../../shared/panel-host";
@@ -32,7 +31,6 @@ export const PanelHost: ThreadMount = ({ ctx }) => (useContext(RuntimeContext)?.
 
 const PanelHostInner: ThreadMount = ({ ctx }) => {
 	const rt = useContext(RuntimeContext)!;
-	const views = useSlotViews(rt.client.prefs, "thread.aside");
 	const readerViews = useSlotViews(rt.client.prefs, "viewer.reader");
 	const readers = useMemo(() => {
 		const m: Record<string, ComponentType<ReaderProps>> = {};
@@ -55,7 +53,7 @@ const PanelHostInner: ThreadMount = ({ ctx }) => {
 	// One right column at a time: a shown viewer replaces the panel; closing it brings the panel back.
 	if (topView) return <ViewerPanel wolf={wolf} threadId={threadId} readers={readers} fill={viz} panelRef={setCoverEl} headerExtra={topView.kind === "frame" ? null : <VizToggle on={choice} set={setChoice} />} />;
 	if (!ctx.loaded || wolf === "") return null;
-	return <ThreadPanel ctx={ctx} wolf={wolf} thread={views} />;
+	return <ThreadPanel ctx={ctx} wolf={wolf} />;
 };
 
 /** Open state: desktop is open by default and remembered; a phone starts closed and opens the Sheet from the header button. */
@@ -77,18 +75,12 @@ export const PanelToggle: ThreadMount = ({ ctx }) => {
 	);
 };
 
-/** The shared Activity / Memory / Knowledge panel scoped to this thread. The thread-only details (context size, Compact, the bound task and its Decisions, pool, den) stay in a collapsible "This thread" block above the tab content: the old Status body, embedded. */
-function ThreadPanel({ ctx, wolf, thread }: { ctx: ThreadPageCtx; wolf: string; thread: readonly ComponentType<{ wolf: string; threadId: string; embedded?: boolean }>[] }): ReactNode {
+/** The shared Activity / Memory / Knowledge panel scoped to this thread: the tabs and the tab content, nothing above them. */
+function ThreadPanel({ ctx, wolf }: { ctx: ThreadPageCtx; wolf: string }): ReactNode {
 	const rt = useContext(RuntimeContext)!;
 	const views = usePanelViews(rt.client.prefs, "knowledge");
 	const feature = ctx.snapshot.thread?.kind === "feature" ? ctx.id.split("/")[1] : undefined;
 	const p = useLocalPanelState({ wolf, ...(feature ? { feature } : {}) });
 	const [open, setOpen] = usePanelOpen();
-	const details = thread.length === 0 ? undefined : (
-		<details data-testid="this-thread" className="w-full rounded-md border border-border">
-			<summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-medium">This thread</summary>
-			<div className="flex flex-col gap-3 px-3 pb-3">{thread.map((V, i) => <V key={i} wolf={wolf} threadId={ctx.id} embedded />)}</div>
-		</details>
-	);
-	return <SharedPanelHost title="Thread panel" views={views} open={open} onClose={() => setOpen(false)} {...p} tab={p.tab ?? "activity"} scopeOptions={{ wolf, ...(feature ? { feature } : {}) }} knowledgeLink extra={details} />;
+	return <SharedPanelHost title="Thread panel" views={views} open={open} onClose={() => setOpen(false)} {...p} tab={p.tab ?? "activity"} knowledgeLink />;
 }

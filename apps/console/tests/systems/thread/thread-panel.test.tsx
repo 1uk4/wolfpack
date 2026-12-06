@@ -15,11 +15,9 @@ afterEach(unmountView);
 
 const Activity = ({ scope }: { scope?: { wolf?: string; feature?: string } }) => <p data-testid="activity">activity {scope?.wolf}/{scope?.feature}</p>;
 const Memory = () => <p>memory</p>;
-const Aside = () => <p data-testid="this-thread">context and compact</p>;
 const systems = [
 	{ id: "activity", required: true, slots: {}, nav: [{ group: "knowledge" }], panel: { id: "activity", label: "Activity", view: Activity, order: 1 } },
 	{ id: "memory", required: true, slots: {}, nav: [{ group: "knowledge" }], panel: { id: "memory", label: "Memory", view: Memory, order: 2 } },
-	{ id: "mem-aside", required: true, nav: [], slots: { "thread.aside": Aside } },
 ] as never;
 const prefs = { read: async () => ({ value: [] }) };
 const ctx = { id: "howler/f1", loaded: true, snapshot: { thread: { wolf: "howler", kind: "feature" } } } as never;
@@ -38,11 +36,11 @@ describe("thread panel", () => {
 		await act(async () => { (m.host.querySelector("button[aria-label='Open panel']") as HTMLElement).click(); });
 		assert.ok(m.host.ownerDocument.querySelector("[data-testid=activity]"));
 	});
-	it("keeps the thread-only details reachable inside the panel", async () => {
+	it("shows only the tabs and content: no \"This thread\" block", async () => {
 		wide = true; setPanelOpen(true);
 		const m = await mount();
-		const d = m.host.querySelector("details") as HTMLElement;
-		assert.match(text(d), /This thread/);
-		assert.match(text(d), /context and compact/);
+		assert.ok(m.host.querySelector("[data-testid=activity]"));
+		assert.equal(m.host.querySelector("details"), null);
+		assert.doesNotMatch(text(m.host), /This thread/);
 	});
 });

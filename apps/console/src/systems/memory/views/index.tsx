@@ -13,7 +13,6 @@ import { useKeepLocal, useMemoryTopic, useMemoryTopics, usePromote } from "../ho
 import { sectionOf } from "../model";
 import { MemoryBody } from "./panel";
 
-export { MemoryAside } from "./aside";
 
 /** The Memory tab of the docked panel: the wolf picker and the memory body, no page header. State is local (the address belongs to the page). */
 export function MemoryPanel({ scope }: PanelViewProps = {}): ReactNode {

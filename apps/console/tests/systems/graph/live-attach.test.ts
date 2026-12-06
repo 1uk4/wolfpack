@@ -278,6 +278,24 @@ describe("live overlay attachment", () => {
 		}
 	});
 
+	it("a re-attached overlay starts with the console's idle feature threads (the page's roster effect does not re-run on re-attach)", () => {
+		const g = globalThis as unknown as { Path2D?: unknown };
+		g.Path2D = class {};
+		const host = { nodePos: () => null, hasNode: () => false, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" };
+		const hub = createEventHub({ open: fakeStream().open });
+		const r = stubRenderer();
+		try {
+			const att = attachLiveOverlay(input(r.host, hub, { connected: true, rosterThreads: [{ wolf: "alpha", id: "alpha/feature-work-wolfpack-jrDK6lI", title: "Idle one" }, { wolf: "alpha", id: "alpha/feature-work-wolfpack-O8KxSwF", title: "Idle two", closed: true }] }));
+			const o = r.calls.overlay!;
+			o.step(16, 0.016, host, 1);
+			assert.deepEqual(o.items(host, 1, 16).filter((x) => x.kind === "feature").map((x) => x.threadId), ["alpha/feature-work-wolfpack-jrDK6lI"]);
+			att.stop();
+		} finally {
+			delete g.Path2D;
+			hub.close();
+		}
+	});
+
 	it("wolves appear only once the hub has answered, in the colour the sidebar gives them (work-wolfpack-SMs6KN1)", () => {
 		const g = globalThis as unknown as { Path2D?: unknown };
 		g.Path2D = class {};

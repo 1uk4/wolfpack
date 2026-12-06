@@ -29,6 +29,8 @@ export interface LiveAttachInput {
 	presence?: () => Promise<PresenceSnapshot>;
 	/** The curator's pending queue (GET /v1/kb/activity, incoming): read on attach and every 20 s, so entries already waiting orbit Home. A failed read changes nothing. */
 	pending?: () => Promise<readonly KbPendingItem[]>;
+	/** The console's thread rows as of attaching: a re-attach starts with them instead of waiting for the roster to change. */
+	rosterThreads?: readonly RosterThread[];
 	/** Whether the hub has answered; the roster is sent only then (default true), so with no hub no wolf appears. */
 	connected?: boolean;
 	/** Each wolf's own colour key (wolf.yaml `color`, as the sidebar shows it); a wolf without one gets its stable palette colour. */
@@ -92,7 +94,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	let colors = input.wolfColors ?? {};
 	let last = { wolves: input.wolves, threads: input.threads };
 	// The console's own thread rows: the "threads" action replaces the seeded set, so every send carries them with the pack's.
-	let rosterRows: readonly RosterThread[] = [];
+	let rosterRows: readonly RosterThread[] = input.rosterThreads ?? [];
 	const sendThreads = () => {
 		const packRows: RosterThread[] = last.threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label, ...(t.workNode?.startsWith("work:") ? { bound: { kind: "work-item", id: t.workNode.slice(5) } } : {}) }));
 		const seen = new Set(rosterRows.map((r) => `${r.wolf}\u0000${r.id}`));

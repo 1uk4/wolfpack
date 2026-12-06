@@ -84,13 +84,17 @@ export function GraphPage() {
 	// Wolves wait for the hub's answer; their colours are the sidebar's (the roster's wolf.yaml keys).
 	const connected = useSyncExternalStore(rt.connection.subscribe, () => rt.connection.get().status === "connected", () => false);
 	const wolfColors = useMemo(() => Object.fromEntries((attached?.wolves ?? []).map((w) => [w.name, w.color] as const)), [attached?.wolves]);
-	const sent = useRef({ connected, wolfColors });
-	sent.current = { connected, wolfColors };
+	const rosterAll = rosterThreadsOf(attached?.threads ?? {});
+	const rosterKey = rosterAll.map((t) => `${t.wolf}\u0001${t.id}\u0001${t.closed ? 1 : 0}\u0001${t.title}\u0001${t.openerThreadId ?? ""}`).join("\u0000");
+	const rosterRows = useMemo(() => rosterAll, [rosterKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	const sent = useRef({ connected, wolfColors, rosterRows });
+	sent.current = { connected, wolfColors, rosterRows };
 	useEffect(() => {
 		if (!renderer || !liveOn) return;
 		const cur = latest.current;
 		const a = attachLiveOverlay({
 			renderer, hub: rt.hub, settings: cur.settings, privateView: cur.settings.privateView,
+			rosterThreads: sent.current.rosterRows,
 			connected: sent.current.connected, wolfColors: sent.current.wolfColors,
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
 			persist: (p) => { void prefs.commitPositions(p); },
@@ -113,9 +117,6 @@ export function GraphPage() {
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
 	// Feature threads come from the console's thread roster (the hub graph lists none); re-sent when it or the attachment changes.
 	// Keyed like the old live layer: re-sent only when a row's identity, state or title changes.
-	const rosterAll = rosterThreadsOf(attached?.threads ?? {});
-	const rosterKey = rosterAll.map((t) => `${t.wolf}\u0001${t.id}\u0001${t.closed ? 1 : 0}\u0001${t.title}\u0001${t.openerThreadId ?? ""}`).join("\u0000");
-	const rosterRows = useMemo(() => rosterAll, [rosterKey]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { attachment.current?.rosterThreads(rosterRows); }, [rosterRows, renderer, liveOn]);
 
 	// `?focus=<node id>` (Activity rows and its panel link here): centre and ring the node once the map holds it, once per link.

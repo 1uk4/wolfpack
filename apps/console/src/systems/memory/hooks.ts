@@ -1,6 +1,5 @@
 "use client";
 // Memory's hooks: the only thing the Memory views call for data.
-import { useWolfNames } from "../../shared/wolf-names";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type QueryShape } from "../../shared/query/hooks";
 import { mutations, queries, type MachineKeyState, type NodeObservations, type MemoryTree, type Observations, type Status, type ThreadContext, type Topic, type Topics, type WorkRecord } from "./service";
@@ -11,9 +10,6 @@ function useApi() {
 	return useRuntime().client.api;
 }
 
-export function useMemoryWolves(): QueryShape<string[]> {
-	return useWolfNames();
-}
 export function useMemoryStatus(wolf: string | null): QueryShape<Status> {
 	const api = useApi();
 	return useServiceQuery(wolf ? queries.status(api, wolf) : null);

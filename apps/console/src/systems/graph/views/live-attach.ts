@@ -5,6 +5,7 @@ import type { EventHub } from "../../../shared/events";
 import type { PackThread, PackWolf } from "../api";
 import type { PositionMap } from "../model/graph-persistence";
 import { LiveOverlay, liveSettingsOf, type OverlayCard, type OverlayHit, type Pt } from "./canvas/live-overlay";
+import type { RosterThread } from "../model/live/live-state";
 import type { KbPendingItem } from "../model/live/kb-life";
 import type { RendererCallbacks } from "./canvas/map-types";
 
@@ -48,6 +49,8 @@ export interface LiveAttachment {
 	configure(settings: unknown, privateView: boolean): void;
 	/** A fresh roster after the graph is refetched. */
 	roster(wolves: readonly PackWolf[], threads: readonly PackThread[]): void;
+	/** The console's feature threads (idle ones too): each becomes a hub on its feature's work node. */
+	rosterThreads(rows: readonly RosterThread[]): void;
 	/** The map node the camera flies to for a thread (its feature, else its bound task, else the wolf's domain); null when none is on the map. */
 	threadNode(ref: { wolf: string; threadId: string }, has: (nodeId: string) => boolean): string | null;
 	/** The card was closed by the owner: hovering shows cards again. */
@@ -82,7 +85,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		// Every wolf gets its stable palette colour (its own wolf.yaml colour is not in the pack graph), so none draws neutral.
 		overlay.setWolfColors(new Map(wolves.map((w) => [w.name, effectiveWolfColor({ name: w.name })])));
 		overlay.dispatch({ type: "roster", wolves: wolves.map((w) => w.name), now });
-		overlay.dispatch({ type: "threads", threads: threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label })), now });
+		overlay.dispatch({ type: "threads", threads: threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label, ...(t.workNode?.startsWith("work:") ? { bound: { kind: "work-item", id: t.workNode.slice(5) } } : {}) })), now });
 	};
 	let pinned = false;
 	const show = (hit: OverlayHit, isPinned: boolean) => { pinned = isPinned; input.onCard?.({ hit, card: overlay.cardFor(hit), pinned: isPinned }); };
@@ -133,6 +136,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			overlay.setPrivate(privateView);
 		},
 		roster,
+		rosterThreads: (rows) => overlay.dispatch({ type: "threads", threads: rows, now: Date.now() }),
 		closeCard: () => { pinned = false; },
 		runAction(card) {
 			const a = card.action;

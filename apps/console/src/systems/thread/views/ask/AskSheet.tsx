@@ -6,6 +6,7 @@ import type { PendingCard } from "@wolfpack/protocol";
 import { Field } from "../../../../shared/ui/form";
 import { useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
 import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
+import { clampPage } from "../../model/ask-dock";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
 import { appendTranscript, type DictationEnv } from "../../model/dictation";
 import { MicButton } from "../MicButton";
@@ -80,7 +81,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	useEffect(() => { if (shared !== undefined && shared !== noteRef.current) { noteRef.current = shared; setNote(shared); } }, [shared]);
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
 	const steps = visibleSteps(card, draft);
-	const cur = Math.min(page, Math.max(0, steps.length - 1));
+	const cur = clampPage(page, steps.length);
 	const missing = missingNames(card, draft, cur);
 	const last = cur >= steps.length - 1;
 	const key = stepsKeyOf(card);

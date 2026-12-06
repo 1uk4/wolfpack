@@ -39,7 +39,7 @@ const toolTurn = (callMarker: string): FauxResponseStep =>
   fauxAssistantMessage([fauxText(say(callMarker)), fauxToolCall("write", { path: "out.txt", content: "TOOLFILE" })], { stopReason: "toolUse" });
 
 /** Engine stub: every classify call is recorded (its prompt) and yields one distinct observation. */
-function stubEngine(opts: { failClassifyCall?: number } = {}) {
+function stubEngine(opts: { failClassifyCall?: number; gateFirstClassify?: Promise<void> } = {}) {
   const prompts: string[] = [];
   const steps: string[] = [];
   let classifyCalls = 0;
@@ -48,6 +48,7 @@ function stubEngine(opts: { failClassifyCall?: number } = {}) {
       steps.push(step);
       if (step === "classify") {
         if (opts.failClassifyCall === ++classifyCalls) throw new Error("boom");
+        if (classifyCalls === 1 && opts.gateFirstClassify) await opts.gateFirstClassify;
         prompts.push(args.prompt);
         return schema.parse({ observations: [{ timestamp: `2026-10-25 10:${String(prompts.length).padStart(2, "0")}`, content: `Observation number ${prompts.length} about caching` }] });
       }
@@ -154,6 +155,80 @@ describe("durable observer pauses during crawl planning", () => {
     expect(all).toContain("USER_AFTER");
     expect(all).toContain("A_AFTER");
     for (const planning of ["PLAN_CHATTER", "PLAN_DONE_CHATTER", "PLANSRC", "Plan drafted"]) expect(all).not.toContain(planning);
+  });
+});
+
+describe("crawl re-seed on a lagging observer", () => {
+  it("keeps the user turn that committed before the queued re-seed run executed", async () => {
+    const dev = await devRoot();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const stub = stubEngine({ gateFirstClassify: gate });
+    const src = tmp("PLANSRC");
+    writeFileSync(join(src, "note.md"), "# n\n");
+    tw = await startObserverWolf({
+      dev,
+      engine: stub.engine,
+      script: [
+        reply("A_BEFORE"),
+        fauxAssistantMessage([fauxToolCall("crawl_start", { path: src, draft: true })], { stopReason: "toolUse" }),
+        fauxAssistantMessage([fauxText(say("PLAN_CHATTER")), fauxToolCall("crawl_plan", { path: src })], { stopReason: "toolUse" }),
+        reply("PLAN_DONE_CHATTER"),
+        fauxAssistantMessage([fauxToolCall("crawl_cancel", {})], { stopReason: "toolUse" }),
+        reply("A_CANCELLED"),
+        reply("A_AFTER"),
+      ],
+    });
+    try {
+      await tw.submit(say("USER_BEFORE"));
+      await waitFor(() => stub.steps.includes("classify")); // the first observation is parked on the gate: every later run queues behind it
+      await tw.submit(say("USER_CRAWL"));
+      await tw.submit(say("USER_CANCEL"));
+      await tw.submit(say("USER_AFTER"));
+    } finally {
+      release(); // the queued re-seed run only executes now, with USER_AFTER already committed
+    }
+    await waitFor(() => stub.text().includes("USER_AFTER"));
+    await quiet();
+    const all = stub.text();
+    expect(all).toContain("USER_AFTER");
+    for (const planning of ["PLAN_CHATTER", "PLAN_DONE_CHATTER", "USER_CRAWL", "USER_CANCEL"]) expect(all).not.toContain(planning);
+  });
+
+  it("with identical assistant replies, re-seeds at its own reply: not an earlier or a later one", async () => {
+    const dev = await devRoot();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const stub = stubEngine({ gateFirstClassify: gate });
+    const src = tmp("PLANSRC");
+    writeFileSync(join(src, "note.md"), "# n\n");
+    tw = await startObserverWolf({
+      dev,
+      engine: stub.engine,
+      script: [
+        fauxAssistantMessage("Done."),
+        fauxAssistantMessage([fauxToolCall("crawl_start", { path: src, draft: true })], { stopReason: "toolUse" }),
+        fauxAssistantMessage([fauxText("Done."), fauxToolCall("crawl_plan", { path: src })], { stopReason: "toolUse" }),
+        fauxAssistantMessage("Done."),
+        fauxAssistantMessage([fauxToolCall("crawl_cancel", {})], { stopReason: "toolUse" }),
+        fauxAssistantMessage("Done."),
+        fauxAssistantMessage("Done."),
+      ],
+    });
+    try {
+      await tw.submit(say("USER_BEFORE"));
+      await waitFor(() => stub.steps.includes("classify")); // the first observation is parked on the gate: every later run queues behind it
+      await tw.submit(say("USER_CRAWL"));
+      await tw.submit(say("USER_CANCEL"));
+      await tw.submit(say("USER_AFTER"));
+    } finally {
+      release(); // the queued re-seed run only executes now, with USER_AFTER already committed
+    }
+    await waitFor(() => stub.text().includes("USER_AFTER"));
+    await quiet();
+    const all = stub.text();
+    expect(all).toContain("USER_AFTER");
+    for (const planning of ["USER_CRAWL", "USER_CANCEL"]) expect(all).not.toContain(planning);
   });
 });
 

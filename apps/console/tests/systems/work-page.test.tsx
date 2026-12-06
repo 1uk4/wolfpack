@@ -379,6 +379,16 @@ describe("Work item page task graph", () => {
 });
 
 describe("Work approvals on a fake SDK client", () => {
+	it("names each request by its work item's title, linking to the item", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		await tick();
+		const t = m.host.querySelector('[data-testid="request-title"]') as HTMLAnchorElement | null;
+		assert.equal(t?.textContent, "Ship the console");
+		assert.match(t!.getAttribute("href")!, /work-alpha-Feat001/);
+		assert.equal(t!.getAttribute("title"), ID, "the full id stays on hover");
+	});
+
 	it("approve sends the request id and the list refreshes", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });

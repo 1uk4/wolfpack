@@ -1,5 +1,5 @@
 "use client";
-import { type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Archive, ArrowRightLeft, CircleHelp, GitMerge, GraduationCap, type LucideIcon } from "lucide-react";
 import { APPROVAL_KINDS, type ApprovalKind } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
@@ -7,7 +7,8 @@ import { QueryView } from "../../../shared/query/query-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { useWorkFacts } from "../../../shared/app/work-facts";
 import { Button, ConfirmButton, List, Row, StateBlock } from "../../../shared/ui/page";
-import { WorkIdChip } from "../../../shared/ui/work-id-chip";
+import { shortWorkId } from "../../../shared/ui/work-id";
+import type { LoadWorkFacts } from "../../../shared/ui/work-id-chip";
 import { explainWorkError, useApprovals, useDecideRequest } from "../api";
 import { workLinks } from "../links";
 import type { ApprovalRow } from "../../../shared/sdk";
@@ -30,6 +31,17 @@ function KindBadge({ kind }: { kind: string }): ReactNode {
 	const { Icon, tone } = known ? KIND_BADGE[kind] : { Icon: CircleHelp, tone: "border-border text-muted-foreground" };
 	const label = known ? KIND_TEXT[kind] : kind;
 	return <span role="img" aria-label={label} title={label} data-kind={kind} className={`inline-flex items-center rounded-full border px-2 py-0.5 ${tone}`}><Icon aria-hidden className="size-3.5" /></span>;
+}
+
+/** The request's work item by its title (the short id until it loads, or when the hub does not know it); the full id is the hover text. */
+function RequestTitle({ id, load }: { id: string; load: LoadWorkFacts }): ReactNode {
+	const [title, setTitle] = useState<string | null>(null);
+	useEffect(() => {
+		let live = true;
+		load(id).then((f) => { if (live) setTitle(f?.title ?? null); }, () => {});
+		return () => { live = false; };
+	}, [id, load]);
+	return <a data-testid="request-title" href={workLinks.item(id)} title={id} className="min-w-0 truncate font-medium hover:underline">{title ?? shortWorkId(id)}</a>;
 }
 
 /** Pending requests wolves filed for the owner. Approve and reject are owner actions: a non-owner sees the hub's refusal. */
@@ -60,7 +72,7 @@ function Requests({ rows, off, approve, reject }: { rows: ApprovalRow[]; off: bo
 			{rows.map((r) => (
 				<Row
 					key={r.id}
-					title={<span className="flex flex-wrap items-center gap-2"><KindBadge kind={r.kind} /><WorkIdChip id={r.workId} href={workLinks.item(r.workId)} load={facts} /></span>}
+					title={<span className="flex flex-wrap items-center gap-2"><KindBadge kind={r.kind} /><RequestTitle id={r.workId} load={facts} /></span>}
 					detail={[`from ${r.requestedBy.wolf}`, r.target ? `to ${r.target}` : "", r.requestedAt.slice(0, 16).replace("T", " ")].filter(Boolean).join(" · ")}
 				>
 					<Button disabled={off} onClick={() => approve(r)}>Approve</Button>

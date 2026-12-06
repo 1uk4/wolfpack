@@ -26,7 +26,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
 	const body = (
 		<>
 			<span className="truncate text-sm font-medium">{headline}</span>
-			<span className="flex min-w-0 items-center gap-1 truncate text-xs text-neutral-500">
+			<span className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
 				{item.kind !== "card" && item.workId ? <WorkIdChip id={item.workId} inert /> : null}
 				<span className="truncate">{where}{where ? " · " : ""}{ageText(item.raisedAt, now)}</span>
 			</span>
@@ -36,7 +36,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
 	return (
 		<li className="flex flex-col gap-1 px-4 py-2">
 			<div className="flex items-start gap-2">
-				<Icon className="mt-1 size-4 shrink-0 text-neutral-500" aria-hidden="true" />
+				<Icon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 				{href ? (
 					<a href={href} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">{body}</a>
 				) : (
@@ -47,7 +47,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
 				<div className="flex flex-wrap items-center gap-2 pl-6">
 					{rejecting ? (
 						<>
-							<input aria-label="Reason (optional)" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm" />
+							<input aria-label="Reason (optional)" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-transparent px-2 text-sm" />
 							<Button danger disabled={!canAct || act.busy} onClick={() => act.run({ rid: item.requestId!, decision: "reject", reason }, "Rejected")}>Reject</Button>
 							<Button onClick={() => setRejecting(false)}>Cancel</Button>
 						</>
@@ -59,7 +59,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
 					)}
 				</div>
 			) : null}
-			{act.notice && !act.notice.ok ? <p role="alert" className="pl-6 text-xs text-red-600 dark:text-red-400">{act.notice.text}</p> : null}
+			{act.notice && !act.notice.ok ? <p role="alert" className="pl-6 text-xs text-destructive">{act.notice.text}</p> : null}
 		</li>
 	);
 }

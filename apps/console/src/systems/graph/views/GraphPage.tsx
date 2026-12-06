@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRuntime } from "../../../shared/app/app";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import type { PositionsPref } from "../api";
-import { graphPrefsFor, useGraph, useGraphGroups, usePresenceReader } from "../hooks";
+import { graphPrefsFor, useGraph, useGraphGroups, usePendingReader, usePresenceReader } from "../hooks";
 import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
 import { threadHref } from "../../../shared/graph-bridge";
@@ -55,6 +55,7 @@ export function GraphPage() {
 	const data = map.data ?? null;
 	const err = data === null && map.error !== null ? map.error : null;
 	const readPresence = usePresenceReader();
+	const readPending = usePendingReader();
 
 	const prefs = useMemo(() => graphPrefsFor(rt.client), [rt]);
 	const { settings, changeSettings } = useRenderSettings(prefs);
@@ -85,6 +86,7 @@ export function GraphPage() {
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
 			persist: (p) => { void prefs.commitPositions(p); },
 			presence: readPresence,
+			pending: readPending,
 			onCard: setCard,
 			onOpenThread: (wolf, id) => goTo(threadHref(wolf, id)),
 			onAnswer: (wolf, id) => { const a = attachedRef.current; if (a) a.attach({ wolf, threadId: id }); else goTo(threadHref(wolf, id)); },
@@ -95,7 +97,7 @@ export function GraphPage() {
 		});
 		attachment.current = a;
 		return () => { attachment.current = null; a.stop(); setCard(null); };
-	}, [renderer, liveOn, rt.hub, readPresence, prefs]);
+	}, [renderer, liveOn, rt.hub, readPresence, readPending, prefs]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
 

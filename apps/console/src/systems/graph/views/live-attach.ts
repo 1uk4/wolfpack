@@ -5,6 +5,7 @@ import type { EventHub } from "../../../shared/events";
 import type { PackThread, PackWolf } from "../api";
 import type { PositionMap } from "../model/graph-persistence";
 import { LiveOverlay, liveSettingsOf, type OverlayCard, type OverlayHit, type Pt } from "./canvas/live-overlay";
+import type { KbPendingItem } from "../model/live/kb-life";
 import type { RendererCallbacks } from "./canvas/map-types";
 
 /** What the overlay needs of the renderer (the real GraphCanvasRenderer fits). */
@@ -25,6 +26,8 @@ export interface LiveAttachInput {
 	stored: PositionMap;
 	/** The hub presence snapshot (`api.activity.presence`): read on attach and after a resync, so wolves already mid-thread show at once. A failed read is ignored: live frames still arrive. */
 	presence?: () => Promise<PresenceSnapshot>;
+	/** The curator's pending queue (GET /v1/kb/activity, incoming): read on attach and every 20 s, so entries already waiting orbit Home. A failed read changes nothing. */
+	pending?: () => Promise<readonly KbPendingItem[]>;
 	/** The overlay saves a dropped wolf's place through this. */
 	persist: (positions: PositionMap) => void;
 	/** A mouse click on a wolf's body: talk to it (true when handled). */
@@ -56,6 +59,9 @@ export interface LiveAttachment {
 	/** Detach, stop its clock and drop the pack.activity subscription, so the hub stops asking for activity frames. */
 	stop(): void;
 }
+
+/** How often the pending queue is read again (the old graph's timing). */
+const PENDING_POLL_MS = 20_000;
 
 const homeAndFeature = (p: PositionMap): Map<string, Pt> =>
 	new Map(Object.entries(p).filter(([id]) => id.startsWith("home:") || id.startsWith("feature:")).map(([id, pt]) => [id, { x: pt.x, y: pt.y }] as const));
@@ -102,6 +108,17 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	overlay.start();
 	roster(input.wolves, input.threads);
 	source?.start();
+	// The pending queue, as the old graph read it: now, then every 20 s (not while the tab is hidden).
+	let pendingTimer: ReturnType<typeof setInterval> | undefined;
+	let stopped = false;
+	if (input.pending) {
+		const read = () => {
+			if (typeof document !== "undefined" && document.hidden) return;
+			input.pending!().then((items) => { if (!stopped) overlay.syncPending(items); }, () => {});
+		};
+		read();
+		pendingTimer = setInterval(read, PENDING_POLL_MS);
+	}
 	const unsubscribe = hub.subscribe(
 		"pack.activity",
 		(e) => {
@@ -126,6 +143,8 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		setKbFocus: (f) => overlay.setKbFocus(f && (f.topicId || f.curator) ? { topicId: f.topicId, curator: f.curator } : null),
 		threadNode: (ref, has) => overlay.threadFocusId(ref, has),
 		stop() {
+			stopped = true;
+			clearInterval(pendingTimer);
 			source?.stop();
 			unsubscribe();
 			renderer.setOverlay(null);

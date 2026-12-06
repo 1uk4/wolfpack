@@ -154,6 +154,29 @@ describe("live overlay attachment", () => {
 		}
 	});
 
+	it("reads the pending KB queue on attach and every 20 s, gives it to the overlay's Home orbit, and stops reading when detached (work-wolfpack-UdenbHS)", async (ctx) => {
+		ctx.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+		const hub = createEventHub({ open: fakeStream().open });
+		const r = stubRenderer();
+		let reads = 0;
+		const queue = [{ wolf: "alpha", denTopicId: "d1", domain: "ops" }];
+		const att = attachLiveOverlay(input(r.host, hub, { pending: async () => { reads++; return queue; } }));
+		const seen: unknown[] = [];
+		const o = r.calls.overlay as unknown as { syncPending: (i: unknown) => void };
+		const orig = o.syncPending.bind(o);
+		o.syncPending = (i) => { seen.push(i); orig(i as never); };
+		await Promise.resolve(); await Promise.resolve();
+		assert.equal(reads, 1);
+		assert.deepEqual(seen, [queue]);
+		ctx.mock.timers.tick(20_000);
+		await Promise.resolve(); await Promise.resolve();
+		assert.equal(reads, 2);
+		att.stop();
+		ctx.mock.timers.tick(60_000);
+		assert.equal(reads, 2);
+		hub.close();
+	});
+
 	it("hands the saved home and feature positions to the renderer and leaves other ids out", () => {
 		const hub = createEventHub({ open: fakeStream().open });
 		const r = stubRenderer();

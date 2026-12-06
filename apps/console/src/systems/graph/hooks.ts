@@ -1,12 +1,13 @@
 "use client";
 // Graph's hooks: the only thing the graph page calls for the hub's data.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { KbPendingItem } from "./model/live/kb-life";
 import { createGraphPrefs } from "./api";
 import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
 import type { ThreadFact } from "./model/graduate";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import { graphPrefsFor, mutations, queries, readPresence, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
+import { graphPrefsFor, mutations, queries, readPending, readPresence, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
 
 export { graphPrefsFor };
 export type { GraduationView, GraphData, KbEntryView, PresenceSnapshot, WorkRecordView };
@@ -68,4 +69,10 @@ export function useGraphGroups(): { groups: GraphGroups; changeGroups: (update: 
 export function usePresenceReader(): () => Promise<PresenceSnapshot> {
 	const api = useRuntime().client.api;
 	return useCallback(() => readPresence(api), [api]);
+}
+
+/** A stable function that reads the curator's pending KB queue (the live overlay calls it on attach and every 20 s). */
+export function usePendingReader(): () => Promise<KbPendingItem[]> {
+	const api = useRuntime().client.api;
+	return useCallback(() => readPending(api), [api]);
 }

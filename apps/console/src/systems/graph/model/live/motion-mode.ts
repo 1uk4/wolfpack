@@ -1,23 +1,16 @@
-import { motionEnabled } from "../../../../shared/ui/motion-flag";
 /**
- * The one motion-mode input of the live map (work-wolfpack-B473jD5). The 'Live map motion' setting is `follow` (default: obey the
- * OS Reduce motion switch) or `always` (animate regardless). The overlay and the canvas both ask here; nothing else reads matchMedia
- * for motion. Under reduced motion nothing MOVES (no wander, orbit, float, trails, launch), but state effects (working, loading and
- * needs-you rings) keep running as fades.
+ * The one motion input of the live map. The graph's Motion setting is `on` (default) or `off`. `off` stops every live movement
+ * (wander, orbit, float, trails, launch); state effects (working, loading, needs-you rings) keep running as fades. The setting alone
+ * decides: the OS prefers-reduced-motion switch is deliberately ignored.
  */
 
-export type MotionMode = "follow" | "always";
+export type MotionMode = "on" | "off";
 
 export function sanitizeMotionMode(v: unknown): MotionMode {
-	return v === "always" ? "always" : "follow";
+	return v === "off" ? "off" : "on";
 }
 
-/** Does the OS ask for reduced motion right now? Read live; false off the browser. */
-export function osPrefersReducedMotion(): boolean {
-	return !motionEnabled();
-}
-
-/** Movement is off: the setting follows the system and the system asks for reduced motion. */
-export function isMotionReduced(mode: MotionMode, osReduced: boolean = osPrefersReducedMotion()): boolean {
-	return mode === "follow" && osReduced;
+/** Movement is off: only the owner's Motion setting turns it off. */
+export function isMotionReduced(mode: MotionMode): boolean {
+	return mode === "off";
 }

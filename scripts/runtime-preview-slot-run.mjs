@@ -6,12 +6,20 @@
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
+import { createSlotProxy } from "./runtime-preview-slot-proxy.mjs";
 
 const [home, port, next, app, idle] = process.argv.slice(2);
 const file = path.join(home, ".wolfpack", "preview", "slots.json");
 const idleMs = Number(idle) || 20 * 60_000;
-const child = spawn(process.execPath, [next, "dev", "--hostname", "127.0.0.1", "--port", port], { cwd: app, stdio: "inherit", env: process.env });
+// PREVIEW_SLOT_STATIC=1: the UI is the static shell (`next dev static-shell` on a free internal port); this process fronts it on the slot port
+// and sends /v1 and /healthz to the hub (WOLFPACK_HUB_URL, token WOLFPACK_HUB_TOKEN when set).
+const staticMode = process.env.PREVIEW_SLOT_STATIC === "1";
+const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const inner = staticMode ? await freePort() : Number(port);
+const child = spawn(process.execPath, [next, "dev", ...(staticMode ? ["static-shell"] : []), "--hostname", "127.0.0.1", "--port", String(inner)], { cwd: app, stdio: "inherit", env: process.env });
+if (staticMode) createSlotProxy({ ui: { host: "127.0.0.1", port: inner }, hub: { url: process.env.WOLFPACK_HUB_URL || `http://127.0.0.1:${process.env.STACK_PORT || 7141}`, token: process.env.WOLFPACK_HUB_TOKEN } }).listen(Number(port), "127.0.0.1");
 let stopping = false;
 const signalGroup = (sig) => {
 	try {

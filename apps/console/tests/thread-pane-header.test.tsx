@@ -63,13 +63,28 @@ async function mount(): Promise<void> {
 const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
 
 describe("thread in a pane header", () => {
-	it("desktop: status shows wolf, model and idle; the pinned strip overlays the body, not the header; the title is the thread's", async () => {
+	it("desktop: status shows idle (no wolf name, tier or git); the pinned strip overlays the body, not the header; the title is the thread's", async () => {
 		await mount();
 		assert.equal(host.querySelector("h1")?.textContent, "Fix the lamp");
-		assert.match(slot("status")?.textContent ?? "", /howler.*main.*idle/);
+		assert.match(slot("status")?.textContent ?? "", /^Idle/);
 		assert.equal(slot("second-row"), null);
 		assert.ok(host.querySelector('[data-testid="thread-page"] [data-testid="pinned-column"] [data-testid="pinned-strip"]'));
 		assert.equal(host.querySelectorAll('[data-testid="pinned-strip"]').length, 1);
+	});
+
+	it("the pinned chips sit in their own row above the transcript, never over it, and scroll sideways inside it on a phone", async () => {
+		for (const wide of [true, false]) {
+			setWide(wide);
+			await mount();
+			const col = host.querySelector('[data-testid="pinned-column"]') as HTMLElement;
+			assert.doesNotMatch(col.className, /absolute/);
+			assert.equal(col.parentElement?.querySelector('[data-testid="transcript-column"]') !== null && col.parentElement?.firstElementChild === col, true);
+			assert.match(col.className, /min-w-0/);
+			if (!wide) assert.match(host.querySelector('[data-testid="pinned-strip"]')!.className, /overflow-x-auto/);
+			act(() => root!.unmount());
+			root = null;
+			host.remove();
+		}
 	});
 
 	it("phone: the header has no second row, so the pinned strip stays in the page body", async () => {

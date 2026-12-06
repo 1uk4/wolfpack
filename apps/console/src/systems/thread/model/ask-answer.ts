@@ -13,28 +13,12 @@ export interface AskAnswerRecord {
 	thinking?: string;
 	/** Older records carry the thinking here; `thinking` wins when both are set. */
 	note?: string;
-	confidence?: number;
 	dismissed?: boolean;
 	answeredAt?: number | string;
 }
 
 export interface AskOption { label: string; value: string; description?: string }
 export interface AskDisplayInput { details?: string; options: { label: string; description?: string }[] }
-
-const STOP_VALUES = [0, 30, 50, 70, 90, 100] as const;
-/** The six values the owner can pick, lowest first. */
-export const CONFIDENCE_STOPS: readonly number[] = STOP_VALUES;
-/** Where a fresh slider rests: the middle stop, 50. */
-export const DEFAULT_CONFIDENCE_INDEX: number = STOP_VALUES.indexOf(50);
-
-/** Round to an integer and clamp to 0..100. Not a snap to a stop. */
-export function snapConfidence(v: number): number {
-	return Math.min(100, Math.max(0, Math.round(v)));
-}
-
-export function confidenceStopIndex(v: number): number {
-	return CONFIDENCE_STOPS.indexOf(v);
-}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -90,7 +74,6 @@ export function compactAnswerForModel(record: AskAnswerRecord): Record<string, u
 	if (Array.isArray(answers) && answers.length > 0) out.answers = answers.map((a: { index: number; label: string }) => ({ index: a.index, label: a.label }));
 	if (record.text) out.text = record.text;
 	if (record.other) out.other = record.other;
-	if (typeof record.confidence === "number") out.confidence = record.confidence;
 	const thinking = record.thinking || record.note;
 	if (thinking) out.thinking = thinking;
 	return out;
@@ -98,7 +81,7 @@ export function compactAnswerForModel(record: AskAnswerRecord): Record<string, u
 
 /**
  * A settled protocol card and its answers as the record `AnsweredCard` draws. The first single/multi field gives the options and picks,
- * the first free-text field the text, a slider named `confidence` the confidence; the question is the card title, else the first field's label.
+ * the first free-text field the text; the question is the card title, else the first field's label.
  */
 export function answerRecordFromCard(card: Card, answers: CardAnswers | undefined): AskAnswerRecord {
 	const fields = card.fields as unknown as { id: string; kind: string; label?: string; options?: { label: string; value: string }[] }[];
@@ -119,8 +102,6 @@ export function answerRecordFromCard(card: Card, answers: CardAnswers | undefine
 	const free = fields.find((f) => f.kind === "free-text");
 	const text = free ? got(free.id)?.value : undefined;
 	if (typeof text === "string" && text !== "") out.text = text;
-	const conf = got("confidence")?.value;
-	if (typeof conf === "number") out.confidence = conf;
 	return out;
 }
 

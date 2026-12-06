@@ -14,8 +14,6 @@ import {
 	compactAnswerForModel,
 	dismissedAnswer,
 	coerceCorrectAnswer,
-	CONFIDENCE_STOPS,
-	DEFAULT_CONFIDENCE_INDEX,
 	isCorrect,
 	normalizeOptions,
 	quizInputProblems,
@@ -435,13 +433,6 @@ function quizData(overrides?: Partial<QuestionData>): QuestionData {
 	};
 }
 
-describe("confidence stops", () => {
-	it("the owner-decided grid (2026-10-01): resolution concentrates at the top", () => {
-		assert.deepEqual(CONFIDENCE_STOPS, [0, 30, 50, 70, 90, 100]);
-		assert.equal(CONFIDENCE_STOPS[DEFAULT_CONFIDENCE_INDEX], 50, "rests at a real coin flip");
-	});
-});
-
 describe("buildAnswer", () => {
 	it("grades a correct selection", () => {
 		const ad = buildAnswer(quizData(), { values: ["mercury"] });
@@ -473,22 +464,6 @@ describe("buildAnswer", () => {
 		assert.deepEqual(ad.answers.map((a) => a.value), ["mercury"]);
 	});
 
-	// Confidence (owner, 2026-10-01): the slider's raw probability rides on
-	// real quiz answers only — never on "I don't know" (no answer, no
-	// probability), never on ask/explain. Clamped defensively.
-	it("carries confidence on quiz answers and clamps out-of-range values", () => {
-		assert.equal(buildAnswer(quizData(), { values: ["mercury"], confidence: 90 }).confidence, 90);
-		assert.equal(buildAnswer(quizData(), { values: ["mercury"], confidence: 150 }).confidence, 100);
-		assert.equal(buildAnswer(quizData(), { values: ["mercury"], confidence: -5 }).confidence, 0);
-		assert.equal(buildAnswer(quizData(), { values: ["mercury"] }).confidence, undefined);
-	});
-
-	it("drops confidence on dontKnow and on non-quiz kinds", () => {
-		assert.equal(buildAnswer(quizData(), { dontKnow: true, confidence: 70 }).confidence, undefined);
-		const ask = quizData({ kind: "ask", correctIndices: undefined, explanation: undefined });
-		assert.equal(buildAnswer(ask, { other: "x", confidence: 70 }).confidence, undefined);
-	});
-
 	it("multi-select grades as exact-set", () => {
 		const multi = quizData({
 			mode: "multi-select",
@@ -515,14 +490,13 @@ describe("buildAnswer", () => {
 // ─── compactAnswerForModel (the model-visible diet, owner 2026-10-02) ──────
 
 describe("compactAnswerForModel", () => {
-	it("quiz: the learner's selection, verdict, confidence, note — NOTHING the model authored", () => {
-		const ad = buildAnswer(quizData(), { values: ["mercury"], confidence: 70, thinking: "guessed" });
+	it("quiz: the learner's selection, verdict, note — NOTHING the model authored", () => {
+		const ad = buildAnswer(quizData(), { values: ["mercury"], thinking: "guessed" });
 		const compact = compactAnswerForModel(ad);
 		assert.deepEqual(compact, {
 			kind: "quiz",
 			answers: [{ index: 1, label: "Mercury" }],
 			correct: true,
-			confidence: 70,
 			thinking: "guessed",
 		});
 		const raw = JSON.stringify(compact);
@@ -534,7 +508,7 @@ describe("compactAnswerForModel", () => {
 		assert.ok(!("questionId" in compact), "questionId was the toolCallId restated");
 	});
 
-	it("dontKnow: the gap flag stands alone — no verdict, no confidence", () => {
+	it("dontKnow: the gap flag stands alone — no verdict", () => {
 		const compact = compactAnswerForModel(buildAnswer(quizData(), { dontKnow: true }));
 		assert.deepEqual(compact, { kind: "quiz", dontKnow: true });
 	});

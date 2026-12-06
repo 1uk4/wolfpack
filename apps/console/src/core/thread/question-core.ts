@@ -436,7 +436,6 @@ export interface QuestionAnswerData {
 	 *  replay through the same types, so it stays declared. Read via
 	 *  `thinking ?? note`. */
 	note?: string;
-	confidence?: number; // quiz only: the learner's stated probability (0-100, raw) that his selected answer is correct — never sent on "I don't know" (owner, 2026-10-01)
 	correct?: boolean; // quiz only
 	correctIndices?: number[]; // quiz only (rendering)
 	committed?: string; // explain only (rendering): the model's committed answer
@@ -462,16 +461,7 @@ export interface AnswerRequest {
 	other?: string; // ask "Other"
 	text?: string; // ask text-mode
 	thinking?: string; // the reasoning-on-the-question channel (was `note`)
-	confidence?: number; // quiz only: 0-100 raw probability — 50 is a real coin flip, always sent (owner, 2026-10-01)
 }
-
-/** The confidence slider's snap stops (owner, 2026-10-01): raw probability
- *  that the selected answer is correct, uneven on purpose — resolution
- *  concentrates at the top where the calibration signal lives (90 vs 100
- *  separates knows from mastered). 50 is a genuine coin flip and the
- *  resting default — untouched and deliberate 50 are the same number. */
-export const CONFIDENCE_STOPS: readonly number[] = [0, 30, 50, 70, 90, 100];
-export const DEFAULT_CONFIDENCE_INDEX = 2;
 
 // ─── dock selection (the client state machine, pure for tests) ─────────────
 
@@ -692,12 +682,6 @@ export function buildAnswer(qd: QuestionData, req: AnswerRequest, tool?: string)
 		base.correctIndices = qd.correctIndices ?? [];
 		base.explanation = qd.explanation;
 		base.correct = base.dontKnow ? false : isCorrect(base.answers.map((a) => a.index), qd.correctIndices ?? []);
-		// The confidence slider rides on real quiz answers only — never on
-		// "I don't know" (no answer, no probability). Clamped defensively;
-		// the dock snaps to the grid, the record accepts any integer.
-		if (!base.dontKnow && req.confidence !== undefined) {
-			base.confidence = Math.max(0, Math.min(100, Math.round(req.confidence)));
-		}
 	}
 	if (qd.kind === "explain") {
 		// No client grading — the model grades in its reply, against the
@@ -712,7 +696,7 @@ export function buildAnswer(qd: QuestionData, req: AnswerRequest, tool?: string)
  * the tool call already carries everything the model itself authored —
  * the question, every option, the correct answer, the explanation, the
  * explain commitment — so the result returns ONLY what the learner added:
- * his selection or words, the graded verdict, his stated confidence, his
+ * his selection or words, the graded verdict, his
  * note. The full graded QuestionAnswerData rides `details` for the record
  * and the UI; this is the JSON the agent actually reads.
  */
@@ -743,11 +727,10 @@ export function compactAnswerForModel(ad: QuestionAnswerData): Record<string, un
 		out.answers = ad.answers.map((a) => ({ index: a.index, label: a.label }));
 	if (ad.text) out.text = ad.text;
 	if (ad.other) out.other = ad.other;
-	// The verdict + stated confidence are the learner's PERFORMANCE — new
+	// The verdict is the learner's PERFORMANCE — new
 	// information the model needs for its next move. (dontKnow implies
-	// incorrect and carries no confidence: both stay implicit.)
+	// incorrect: it stays implicit.)
 	if (ad.correct !== undefined && !ad.dontKnow) out.correct = ad.correct;
-	if (ad.confidence !== undefined) out.confidence = ad.confidence;
 	// `note` is the pre-rename key — old records replay through here too,
 	// so both feed `thinking`.
 	const thinking = ad.thinking ?? ad.note;

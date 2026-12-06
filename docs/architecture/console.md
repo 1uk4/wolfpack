@@ -176,7 +176,8 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 - [0061](decisions/0061-static-console-second-build-target.md): the static console is a second Next project; eleven manifests, five required; the cross-system lint rule.
 - [0062](decisions/0062-direct-path-signed-token.md): the hub-signed token replaces the 24-hour bearer window on the direct path.
 - [0064](decisions/0064-hub-static-console-hosting.md): the hub serves the export at `/`.
-- [0101](decisions/0101-activity-owns-its-panel-history-and-feed-and-the-graph-hosts-it-through-a-slot.md): Activity owns its panel, history and live feed; the graph hosts the panel through the `graph.overlay` / `graph.toolbar` slots; one ref-counted `pack.activity` stream.
+- [0101](decisions/0101-activity-owns-its-panel-history-and-feed-and-the-graph-hosts-it-through-a-slot.md): Activity owns its panel, history and live feed; the graph hosts the panel through the `graph.overlay` / `graph.toolbar` slots; one ref-counted `pack.activity` stream. **Superseded by 0115.**
+- [0115](decisions/0115-console-nav-regroup.md): console nav regroup: four sidebar entries, Knowledge graph with a docked panel, Settings tabs, hash redirects; supersedes 0101.
 - [0105](decisions/0105-console-data-layer-on-react-query-with-a-service-layer.md): the data layer is React Query behind a service per system; hook shapes, the device cache and its buster, the two-pane rule, the guard tests, the transcript exclusion.
 - [0106](decisions/0106-the-hub-answers-every-error-in-the-v1-envelope-before-the-cutover.md): the hub answers every error in the v1 envelope before F18.
 - [0107](decisions/0107-a4-close-task-tools-f9d-and-the-graduate-model-call.md): A4 close: task tools on the SDK; the legacy graduate model call stays until F18.

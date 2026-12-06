@@ -33,8 +33,8 @@ export function ScopeChip({ scope, wolves, featureTitle, onChange }: { scope: Pa
 		all[(at + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
 	};
 	return (
-		<div ref={root} className="flex min-w-0 flex-col gap-1" onKeyDown={keys}>
-			<button ref={chip} type="button" aria-expanded={open} aria-label={`Scope: ${scopeLabel(scope, featureTitle)}`} className="inline-flex min-h-11 max-w-full items-center gap-2 self-start rounded-md bg-foreground/10 px-3 text-sm" onClick={() => (open ? close() : setOpen(true))}>
+		<div ref={root} className="flex min-w-0 flex-col gap-1">
+			<button ref={chip} type="button" onKeyDown={keys} aria-expanded={open} aria-label={`Scope: ${scopeLabel(scope, featureTitle)}`} className="inline-flex min-h-11 max-w-full items-center gap-2 self-start rounded-md bg-foreground/10 px-3 text-sm" onClick={() => (open ? close() : setOpen(true))}>
 				<Layers className="size-4 shrink-0" aria-hidden />
 				<span className="truncate">{scopeLabel(scope, featureTitle)}</span>
 				<ChevronDown className="size-4 shrink-0" aria-hidden />
@@ -42,7 +42,7 @@ export function ScopeChip({ scope, wolves, featureTitle, onChange }: { scope: Pa
 			{open ? (
 				<div className="flex w-full flex-col rounded-md border border-neutral-500/30 p-1">
 					{items.map((i) => (
-						<button key={i.key} type="button" data-scope-item aria-pressed={i.key === current} className="flex min-h-11 items-center gap-2 rounded px-3 text-left text-sm hover:bg-foreground/10" onClick={() => pick(i.scope)}>
+						<button key={i.key} type="button" onKeyDown={keys} data-scope-item aria-pressed={i.key === current} className="flex min-h-11 items-center gap-2 rounded px-3 text-left text-sm hover:bg-foreground/10" onClick={() => pick(i.scope)}>
 							<Check className={`size-4 shrink-0 ${i.key === current ? "" : "invisible"}`} aria-hidden />
 							<span className="truncate">{i.label}</span>
 						</button>

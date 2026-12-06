@@ -143,10 +143,6 @@ describe("ChatBarComposer", () => {
 		assert.equal(host.querySelector("[data-testid=voice-field]"), null);
 	});
 
-	it("renders the views the thread system puts in chatbar.controls, for the attached thread", async () => {
-		await mount({ slots: { "chatbar.controls": ({ threadId }: { threadId: string }) => <div data-testid="slot-controls">{threadId}</div> } });
-		assert.equal(host.querySelector("[data-testid=slot-controls]")?.textContent, "howler/a");
-	});
 	it("says that a message replaces the open questions, or cancels a confirmation, while cards wait", async () => {
 		await mount({ cards: [{ card: { tool: "ask", paged: true } }] });
 		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message replaces the open questions.");

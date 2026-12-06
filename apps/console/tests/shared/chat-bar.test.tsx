@@ -287,4 +287,48 @@ describe("the floating chat bar in the shell", () => {
 		await settle();
 		assert.deepEqual(calls, [`abort ${THREAD_A}`, `update ${THREAD_A} {"closed":false}`]);
 	});
+
+	const THREAD_HASH = `#/threads?id=${encodeURIComponent(THREAD_A)}`;
+	const q = (id: string) => document.querySelector(`[data-testid="${id}"]`);
+	const drag = (type: string, target: Element, files: boolean) => {
+		const e = new window.Event(type, { bubbles: true, cancelable: true });
+		const file = new window.File(["x"], "pic.png", { type: "image/png" });
+		Object.defineProperty(e, "dataTransfer", { value: { types: files ? ["Files"] : ["text/plain"], files: files ? [file] : [] } });
+		return act(async () => void target.dispatchEvent(e));
+	};
+
+	it("the header leads with the wolf mark (no dot) and the target sits in the right-hand group", async () => {
+		await mount(THREAD_HASH);
+		assert.ok(q("chat-bar-wolf-mark"));
+		assert.equal(q("chat-bar-dot"), null);
+		assert.ok(q("chat-bar-controls")?.querySelector('[data-testid="focus-thread"]'), "target is in the right group");
+	});
+
+	it("moves Auto-ship and the model tier from the bar into the cog popover", async () => {
+		await mount(THREAD_HASH);
+		const bar = q("chat-bar")!;
+		assert.equal(bar.querySelector('[aria-label="Model tier"]'), null);
+		assert.equal(bar.querySelector('[aria-label="Auto-ship"]'), null);
+		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
+		const menu = q("chat-bar-settings-menu")!;
+		assert.ok(menu.querySelector('[aria-label="Model tier"]'));
+		assert.ok(menu.querySelector('[aria-label="Auto-ship tasks"]'));
+	});
+
+	it("a file drag over the bar shows the drop overlay; leave and drop clear it; drop attaches; a non-file drag shows nothing", async () => {
+		await mount(THREAD_HASH);
+		const bar = q("chat-bar")!;
+		await drag("dragenter", bar, false);
+		assert.equal(q("chat-bar-drop-overlay"), null);
+		await drag("dragenter", bar, true);
+		assert.match(q("chat-bar-drop-overlay")?.textContent ?? "", /Drop to attach/);
+		await drag("dragleave", bar, true);
+		assert.equal(q("chat-bar-drop-overlay"), null);
+		await drag("dragenter", bar, true);
+		await drag("dragover", bar, true);
+		await drag("drop", bar, true);
+		await settle();
+		assert.equal(q("chat-bar-drop-overlay"), null);
+		assert.match(bar.textContent ?? "", /pic\.png/);
+	});
 });

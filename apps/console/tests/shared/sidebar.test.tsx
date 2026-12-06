@@ -306,11 +306,11 @@ describe("sidebar: working shimmer", () => {
 		const m = await mountView(view, { hash: "#/work", api: coloured, prefs });
 		const wolfMark = ([...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /luna/.test(text(a)))!.querySelector("[data-testid=orchestrator-icon]") as HTMLElement).style.color;
 		const row = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Busy one/.test(text(a))) as HTMLElement;
-		const accent = (row.querySelector("[data-testid=thread-color-dot]") as HTMLElement).style.backgroundColor;
-		const shimmer = (row.querySelector("[data-testid=session-meta] [data-working]") as HTMLElement).style.color;
+		const shimmer = (row.querySelector("[data-testid=thread-wolf-mark] [data-working]") as HTMLElement).style.color;
 		assert.ok(wolfMark, "the luna header mark has a colour");
-		assert.notEqual(accent, wolfMark, "test setup: the thread accent differs from the wolf colour");
 		assert.equal(shimmer, wolfMark);
+		assert.equal(row.querySelector("[data-testid=thread-color-dot]"), null, "no colour dot: the wolf mark is the row's one icon");
+		assert.equal(row.querySelectorAll("svg").length, 1, "one wolf icon per row: the subtitle is plain text");
 	});
 });
 

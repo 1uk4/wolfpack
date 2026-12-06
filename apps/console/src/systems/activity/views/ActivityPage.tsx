@@ -14,6 +14,8 @@ import { useHistoryLoader } from "../hooks";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
 import { wantMorePages } from "../model/scope-paging";
 import { initialHistory, reduceHistory } from "../model/history-state";
+import { useFramePresence } from "../../../shared/shell/frame-data";
+import { wolfHex } from "../../../shared/shell/sidebar-parts";
 import { ActivityHistoryView } from "./ActivityHistoryView";
 
 /** The graph's focus link (its manifest's `links.focus`, pinned in tests/systems/activity/graph-link.test.ts: a system may not import another). */
@@ -41,6 +43,8 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 	const { ids: children, truncated } = useFeatureChildIds(feature);
 	const [state, dispatch] = useReducer(reduceHistory, initialHistory);
 	const [attempt, setAttempt] = useState(0);
+	const presence = useFramePresence().load;
+	const wolfHexOf = (w: string): string | undefined => wolfHex(presence.status === "ready" ? presence.data.find((x) => x.name === w)?.color : undefined);
 	// Docked in the Knowledge panel (it has onFocusNode) the page header belongs to Knowledge: no row count there.
 	usePaneHeader(onFocusNode ? {} : { status: state.status === "ready" ? <span className="text-xs text-muted-foreground">{state.rows.length} {state.rows.length === 1 ? "row" : "rows"}{state.nextCursor ? "+" : ""}</span> : undefined });
 
@@ -95,6 +99,7 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 
 	return (
 		<ActivityHistoryView
+			wolfHex={wolfHexOf}
 			status={state.status}
 			rows={rows}
 			childrenTruncated={!!feature && truncated}

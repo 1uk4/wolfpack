@@ -1,0 +1,25 @@
+/** Consecutive history rows of one wolf, verb and domain fold into one row with a count and the newest time. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { mergeRuns } from "../../../src/systems/activity/model/merge-runs.ts";
+import { ICON_FOR_VERB } from "../../../src/systems/activity/model/type-icons.ts";
+import { ACTIVITY_VERBS } from "@wolfpack/protocol";
+
+const r = (id: string, ts: number, verb: string, wolf = "alpha", domain = "d1") => ({ id, source: "activity", ts, verb, actor: { kind: "wolf", wolf }, domain }) as never;
+
+describe("mergeRuns", () => {
+	it("merges a consecutive run into one row with ×N and the newest time; other rows break the run", () => {
+		const out = mergeRuns([r("1", 30, "memory-observe"), r("2", 20, "memory-observe"), r("3", 10, "shipped"), r("4", 5, "memory-observe"), r("5", 4, "memory-observe", "beta"), r("6", 3, "memory-observe", "beta", "d2")]);
+		assert.deepEqual(out.map((x) => [x.id, x.ts, x.count]), [["1", 30, 2], ["3", 10, 1], ["4", 5, 1], ["5", 4, 1], ["6", 3, 1]]);
+	});
+	it("takes the newest time even when the run is oldest-first", () => {
+		const out = mergeRuns([r("1", 10, "shipped"), r("2", 20, "shipped")]);
+		assert.deepEqual(out.map((x) => [x.ts, x.count]), [[20, 2]]);
+	});
+});
+
+describe("type icons", () => {
+	it("every protocol verb has its own icon", () => {
+		for (const v of ACTIVITY_VERBS) assert.ok(ICON_FOR_VERB[v], v);
+	});
+});

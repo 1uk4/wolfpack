@@ -4,6 +4,10 @@
  * The Activity page's list (work-wolfpack-vIPcNeB, ported). Presentational: ActivityPage owns the URL and the fetching. Rows wrap
  * on a phone; every control is a 44px target. A row's target links to its graph node where the map has one.
  */
+import type { MergedRow } from "../model/merge-runs";
+import { mergeRuns } from "../model/merge-runs";
+import { iconForVerb } from "../model/type-icons";
+import { OrchestratorMark } from "../../../shared/shell/sidebar-parts";
 import type { HistoryRow } from "../model/history-state";
 import { graphNodeIdForTarget } from "../model/history-query";
 import { relativeTime } from "../../../shared/activity-feed/feed";
@@ -29,6 +33,8 @@ export interface ActivityHistoryViewProps {
 	graphHref: (nodeId: string) => string;
 	/** Docked beside the graph: a node link focuses it there instead of navigating. */
 	onFocusNode?: (nodeId: string) => void;
+	/** The wolf mark colour (hex) for a wolf name; the page reads it from presence. */
+	wolfHex?: (wolf: string) => string | undefined;
 }
 
 /** "just now", "12m ago", "3h ago", then the date once a day old. The full time stays in the title. */
@@ -43,7 +49,8 @@ function actorLabel(a: HistoryRow["actor"]): string {
 	return a.wolf ?? a.subagent ?? a.title ?? a.kind;
 }
 
-function Row({ row, graphHref, onFocusNode }: { row: HistoryRow; graphHref: (nodeId: string) => string; onFocusNode?: (nodeId: string) => void }) {
+function Row({ row, graphHref, onFocusNode, wolfHex }: { row: MergedRow; graphHref: (nodeId: string) => string; onFocusNode?: (nodeId: string) => void; wolfHex?: (wolf: string) => string | undefined }) {
+	const Icon = iconForVerb(row.verb);
 	const node = row.target ? graphNodeIdForTarget(row.target) : null;
 	const label = row.target ? (row.target.title ?? row.target.id) : "";
 	// The graph rings the wolf and target this row names while it is hovered or focused.
@@ -54,8 +61,14 @@ function Row({ row, graphHref, onFocusNode }: { row: HistoryRow; graphHref: (nod
 			<time dateTime={new Date(row.ts).toISOString()} title={new Date(row.ts).toLocaleString()} className="shrink-0 text-xs text-muted-foreground">
 				{agoLabel(row.ts)}
 			</time>
-			{actorLabel(row.actor) && <span className="font-medium">{actorLabel(row.actor)}</span>}
-			<span className="rounded bg-muted px-1.5 py-0.5 text-xs">{row.verb}</span>
+			{actorLabel(row.actor) && (
+				<span className="flex items-center gap-1 font-medium">
+					{row.actor?.wolf && <OrchestratorMark hex={wolfHex?.(row.actor.wolf)} />}
+					{actorLabel(row.actor)}
+				</span>
+			)}
+			<span role="img" aria-label={row.verb} title={row.verb} className="inline-flex shrink-0 text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
+			{row.count > 1 && <span className="text-xs text-muted-foreground">×{row.count}</span>}
 			{row.target &&
 				(node ? (
 					<a href={graphHref(node)} onClick={onFocusNode ? (e) => { e.preventDefault(); onFocusNode(node); } : undefined} className="hit-area-row min-w-0 break-words underline underline-offset-2">
@@ -69,11 +82,11 @@ function Row({ row, graphHref, onFocusNode }: { row: HistoryRow; graphHref: (nod
 	);
 }
 
-export function ActivityHistoryView({ status, rows, nextCursor, scoped, childrenTruncated, message, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode }: ActivityHistoryViewProps) {
+export function ActivityHistoryView({ status, rows, nextCursor, scoped, childrenTruncated, message, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode, wolfHex }: ActivityHistoryViewProps) {
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
 	return (
-		<div className={`mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-4${onFocusNode ? " -mx-4 w-auto pt-0" : ""}`} data-testid="activity-history">
+		<div className={`flex w-full flex-col gap-3 px-4 py-4${onFocusNode ? " -mx-4 w-auto pt-0" : ""}`} data-testid="activity-history">
 			{inPane || onFocusNode ? null : <h1 className="text-base font-semibold max-md:pl-12">Activity</h1>}
 			{status === "loading" && <LoadingState label="Loading activity…" />}
 			{status === "error" && <ErrorState message={message ?? "Could not load activity."} onRetry={onRetry} />}
@@ -82,8 +95,8 @@ export function ActivityHistoryView({ status, rows, nextCursor, scoped, children
 			{status === "ready" && rows.length === 0 && !(scoped && nextCursor) && <EmptyState title="No activity yet." />}
 			{rows.length > 0 && (
 				<ul className="flex flex-col" data-testid="activity-list">
-					{rows.map((r) => (
-						<Row key={`${r.source}:${r.id}`} row={r} graphHref={graphHref} onFocusNode={onFocusNode} />
+					{mergeRuns(rows).map((r) => (
+						<Row key={`${r.source}:${r.id}`} row={r} graphHref={graphHref} onFocusNode={onFocusNode} wolfHex={wolfHex} />
 					))}
 				</ul>
 			)}

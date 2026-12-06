@@ -16,8 +16,10 @@ describe("bindKbHover", () => {
 		assert.deepEqual(kb.at(-1), { topicId: undefined, curator: true });
 		setKbHover(null);
 		assert.equal(kb.at(-1), null);
+		setKbHover({ curator: true, topicId: "t2" });
 		off();
 		assert.equal(hl.at(-1), null);
+		assert.equal(kb.at(-1), null);
 		const n = hl.length;
 		setKbHover({ wolf: "x" });
 		assert.equal(hl.length, n);

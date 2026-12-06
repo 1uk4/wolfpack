@@ -29,6 +29,10 @@ export interface LiveAttachInput {
 	presence?: () => Promise<PresenceSnapshot>;
 	/** The curator's pending queue (GET /v1/kb/activity, incoming): read on attach and every 20 s, so entries already waiting orbit Home. A failed read changes nothing. */
 	pending?: () => Promise<readonly KbPendingItem[]>;
+	/** Whether the hub has answered; the roster is sent only then (default true), so with no hub no wolf appears. */
+	connected?: boolean;
+	/** Each wolf's own colour key (wolf.yaml `color`, as the sidebar shows it); a wolf without one gets its stable palette colour. */
+	wolfColors?: Readonly<Record<string, string | undefined>>;
 	/** The overlay saves a dropped wolf's place through this. */
 	persist: (positions: PositionMap) => void;
 	/** A mouse click on a wolf's body: talk to it (true when handled). */
@@ -47,6 +51,10 @@ export interface KbFocusInput { topicId?: string; curator?: boolean }
 export interface LiveAttachment {
 	/** New settings (intensity, fade, motion, privacy); the overlay stays attached. */
 	configure(settings: unknown, privateView: boolean): void;
+	/** The hub answered (true) or is gone (false): wolves are sent only while connected. */
+	setConnected(connected: boolean): void;
+	/** The wolves' own colour keys changed. */
+	setWolfColors(colors: Readonly<Record<string, string | undefined>>): void;
 	/** A fresh roster after the graph is refetched. */
 	roster(wolves: readonly PackWolf[], threads: readonly PackThread[]): void;
 	/** The console's feature threads (idle ones too): each becomes a hub on its feature's work node. */
@@ -80,11 +88,16 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	const source = input.presence
 		? createPresenceSource({ load: input.presence, onSnapshot: (snapshot) => overlay.dispatch({ type: "snapshot", snapshot, now: Date.now() }) })
 		: null;
+	let connected = input.connected ?? true;
+	let colors = input.wolfColors ?? {};
+	let last = { wolves: input.wolves, threads: input.threads };
 	const roster = (wolves: readonly PackWolf[], threads: readonly PackThread[]) => {
+		last = { wolves, threads };
 		const now = Date.now();
-		// Every wolf gets its stable palette colour (its own wolf.yaml colour is not in the pack graph), so none draws neutral.
-		overlay.setWolfColors(new Map(wolves.map((w) => [w.name, effectiveWolfColor({ name: w.name })])));
-		overlay.dispatch({ type: "roster", wolves: wolves.map((w) => w.name), now });
+		// The sidebar's colour (the wolf's own key, else its stable palette colour), so none draws neutral.
+		overlay.setWolfColors(new Map(wolves.map((w) => [w.name, effectiveWolfColor({ name: w.name, color: colors[w.name] })])));
+		// Wolves wait for the hub's answer: with no hub the graph shows none.
+		if (connected) overlay.dispatch({ type: "roster", wolves: wolves.map((w) => w.name), now });
 		overlay.dispatch({ type: "threads", threads: threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label, ...(t.workNode?.startsWith("work:") ? { bound: { kind: "work-item", id: t.workNode.slice(5) } } : {}) })), now });
 	};
 	let pinned = false;
@@ -136,6 +149,8 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			overlay.setPrivate(privateView);
 		},
 		roster,
+		setConnected(c) { if (c === connected) return; connected = c; roster(last.wolves, last.threads); },
+		setWolfColors(c) { colors = c; roster(last.wolves, last.threads); },
 		rosterThreads: (rows) => overlay.dispatch({ type: "threads", threads: rows, now: Date.now() }),
 		closeCard: () => { pinned = false; },
 		runAction(card) {

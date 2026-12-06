@@ -79,11 +79,17 @@ export function GraphPage() {
 	const attachment = useRef<LiveAttachment | null>(null);
 	const [card, setCard] = useState<ShownCard | null>(null);
 	const liveOn = settings.live.enabled;
+	// Wolves wait for the hub's answer; their colours are the sidebar's (the roster's wolf.yaml keys).
+	const connected = useSyncExternalStore(rt.connection.subscribe, () => rt.connection.get().status === "connected", () => false);
+	const wolfColors = useMemo(() => Object.fromEntries((attached?.wolves ?? []).map((w) => [w.name, w.color] as const)), [attached?.wolves]);
+	const sent = useRef({ connected, wolfColors });
+	sent.current = { connected, wolfColors };
 	useEffect(() => {
 		if (!renderer || !liveOn) return;
 		const cur = latest.current;
 		const a = attachLiveOverlay({
 			renderer, hub: rt.hub, settings: cur.settings, privateView: cur.settings.privateView,
+			connected: sent.current.connected, wolfColors: sent.current.wolfColors,
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
 			persist: (p) => { void prefs.commitPositions(p); },
 			presence: readPresence,
@@ -99,6 +105,8 @@ export function GraphPage() {
 		attachment.current = a;
 		return () => { attachment.current = null; a.stop(); setCard(null); };
 	}, [renderer, liveOn, rt.hub, readPresence, readPending, prefs]);
+	useEffect(() => { attachment.current?.setConnected(connected); }, [connected, renderer, liveOn]);
+	useEffect(() => { attachment.current?.setWolfColors(wolfColors); }, [wolfColors, renderer, liveOn]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
 	// Feature threads come from the console's thread roster (the hub graph lists none); re-sent when it or the attachment changes.

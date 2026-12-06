@@ -255,4 +255,26 @@ describe("live overlay attachment", () => {
 		att.stop();
 		hub.close();
 	});
+
+	it("wolves appear only once the hub has answered, in the colour the sidebar gives them (work-wolfpack-SMs6KN1)", () => {
+		const g = globalThis as unknown as { Path2D?: unknown };
+		g.Path2D = class {};
+		const host = { nodePos: () => null, hasNode: () => false, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" };
+		const hub = createEventHub({ open: fakeStream().open });
+		const r = stubRenderer();
+		try {
+			const att = attachLiveOverlay(input(r.host, hub, { connected: false, wolfColors: { alpha: "red" } }));
+			const o = r.calls.overlay!;
+			const wolves = (n: number) => { o.step(n * 16, 0.016, host, 1); return o.items(host, 1, n * 16).filter((x) => x.kind === "wolf"); };
+			assert.deepEqual(wolves(1), []);
+			att.setConnected(true);
+			const after = wolves(2);
+			assert.deepEqual(after.map((w) => w.wolf), ["alpha"]);
+			assert.equal(after[0]!.color, "#c93a45");
+			att.stop();
+		} finally {
+			delete g.Path2D;
+			hub.close();
+		}
+	});
 });

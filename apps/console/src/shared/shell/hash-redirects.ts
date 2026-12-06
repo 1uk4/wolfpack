@@ -33,7 +33,7 @@ export const HASH_REDIRECTS: readonly HashRedirect[] = [
 	// Pack's own `tab` (the wolf page tab) is renamed `wolfTab`, since `tab` now picks the Settings tab.
 	{ from: "/pack", to: (q) => address("/settings", [["tab", "pack"], ...carry(q).map(([k, v]): [string, string] => [k === "tab" ? "wolfTab" : k, v])]), active: true },
 	{ from: "/usage", exact: true, to: (q) => tabbed("/settings", "usage", q), active: true },
-	{ from: "/needs-you", exact: true, to: (q) => address("/threads", carry(q)), active: false },
+	{ from: "/needs-you", exact: true, to: (q) => address("/threads", carry(q)), active: true },
 ];
 
 function split(hash: string): { path: string; query: URLSearchParams } {

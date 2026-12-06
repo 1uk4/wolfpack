@@ -1,5 +1,5 @@
 "use client";
-// The owner's left sidebar in the new frame (F17e-4): section links from the manifests, the needs-you bell, the thread list grouped by wolf
+// The owner's left sidebar in the new frame (F17e-4): section links from the manifests, the thread list grouped by wolf
 // (home row with the wolf's mark and presence, features indented under it, sub-agents compact beneath their thread), pinned wolves and the
 // Den, search that the arrow keys walk, per-thread actions, and a footer with the update notice, notify toggle and Settings. It is a flex
 // sibling of the pane host, so opening it narrows the panes; collapsed it is zero wide and a floating button opens it again. A click
@@ -10,7 +10,7 @@ import { treeIndentClass } from "../ui/layout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
-import type { NavEntry, SystemManifest } from "../manifest";
+import type { NavEntry, NavGroup, SystemManifest } from "../manifest";
 import { useLayout } from "../panes/pane-context";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
@@ -26,6 +26,7 @@ import { readCollapsedWolves, readSidebarOpen, writeCollapsedWolves, writeSideba
 import { HOME_ROLE, NotifyToggle, RemoveThreadDialog, RowMenu, WOLF_DRAG, WolfFoldButton, WolfHeaderRow, WolfPrefsMenu, WolfRowBody, type WolfFold, WolfSheet, useWolfHandle, wolfHex, type WolfMenuProps } from "./sidebar-parts";
 import { threadScore } from "./sidebar-search";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
+import { NeedsYouSection } from "./needs-you-section";
 import { UpdateNotice } from "./update-notice";
 import { hideWolf, partitionWolves, showWolf, togglePinned, toggleHidden } from "./wolf-prefs";
 
@@ -34,14 +35,27 @@ export interface SidebarNavItem extends NavEntry {
 	path: string;
 }
 
-/** The sidebar's section links, in manifest order. */
+const GROUPS: readonly { group: NavGroup; label: string; path: string }[] = [
+	{ group: "threads", label: "Threads", path: "/threads" },
+	{ group: "work", label: "Work", path: "/work" },
+	{ group: "knowledge", label: "Knowledge", path: "/kb" },
+	{ group: "settings", label: "Settings", path: "/settings" },
+];
+
+/** The sidebar's four links, one per nav group, in group order. Each takes the icon of its group's entry of the same name (else the first). */
 export function sidebarNav(systems: readonly SystemManifest[]): SidebarNavItem[] {
-	return systems.flatMap((s) =>
-		s.nav.flatMap((n) => {
-			const route = s.routes.find((r) => r.id === n.route);
-			return route ? [{ ...n, path: route.path }] : [];
-		}),
-	);
+	const all = systems.flatMap((s) => s.nav.filter((n) => n.group !== undefined && s.routes.some((r) => r.id === n.route)));
+	return GROUPS.flatMap((g) => {
+		const mine = all.filter((n) => n.group === g.group);
+		const entry = mine.find((n) => n.label === g.label) ?? mine[0];
+		return entry ? [{ ...entry, label: g.label, path: g.path }] : [];
+	});
+}
+
+/** The nav group a route path belongs to, from every nav entry's route (so /kb/entry and /memory light Knowledge). */
+export function groupOfPath(systems: readonly SystemManifest[], path: string): NavGroup | undefined {
+	for (const s of systems) for (const n of s.nav) for (const r of s.routes) if (r.id === n.route && n.group && (path === r.path || path.startsWith(`${r.path}/`) || (n.group === "knowledge" && path.startsWith("/kb")))) return n.group;
+	return undefined;
 }
 
 function storage(): Pick<Storage, "getItem" | "setItem"> {
@@ -175,7 +189,7 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 const ROSTER_POLL_MS = 20_000;
 
 /** `variant="phone"` is the full-screen sessions list the phone opens from More: a back button instead of the collapse control, no section links (the bottom bar has them), and it closes itself once a row opens in the visible pane. */
-export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: { systems: readonly SystemManifest[]; bell?: ReactNode; variant?: "side" | "phone" | "page"; onClose?: () => void; /** Threads page `?wolf=`: show just this wolf's group, expanded. */ onlyWolf?: string }): ReactNode {
+export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { systems: readonly SystemManifest[]; variant?: "side" | "phone" | "page"; onClose?: () => void; /** Threads page `?wolf=`: show just this wolf's group, expanded. */ onlyWolf?: string }): ReactNode {
 	const phone = variant === "phone";
 	/** `page`: only the session list (search, wolf groups, Den), full width, for the Threads page. */
 	const page = variant === "page";
@@ -218,8 +232,9 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 	const focused = layout.panes[layout.focus]?.route ?? "/";
 	const [focusedPath, focusedQuery = ""] = focused.split("?");
 	const focusedThread = new URLSearchParams(focusedQuery).get("id");
-	const settings = nav.find((n) => n.path === "/settings");
+	const settings = nav.find((n) => n.group === "settings");
 	const sections = nav.filter((n) => n !== settings);
+	const activeGroup = groupOfPath(systems, focusedPath ?? "");
 	const isFiltering = filter.trim() !== "";
 
 	/** A plain click navigates the focused pane. A modified click (new tab) keeps the browser's own behaviour. */
@@ -414,13 +429,12 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 			</div>
 			)}
 			{phone || page ? null : <nav aria-label="Sections" className="mx-3 mb-2 flex flex-col gap-1.5">
-				{bell}
 				{sections.map((n) => (
 					<a
 						key={n.path}
 						href={`#${n.path}`}
 						onClick={(e) => go(n.path, e)}
-						aria-current={n.path === focusedPath ? "page" : undefined}
+						aria-current={n.group === activeGroup ? "page" : undefined}
 						className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
 					>
 						<n.icon className="size-3" />
@@ -469,6 +483,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 					<p className="px-2 py-4 text-sm text-muted-foreground">{isFiltering ? "No sessions match." : "No sessions yet."}</p>
 				) : (
 					<>
+						{isFiltering ? null : <NeedsYouSection />}
 						{parts.pinned.length > 0 || pinnedHeaders.length > 0 ? (
 							<>
 								<div data-testid="pinned-label" className="px-3 py-1 text-xs uppercase tracking-widest text-muted-foreground/70">Pinned</div>
@@ -542,7 +557,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 				<NotifyToggle />
 				{settings && !phone ? (
 					<Hint label="Settings" side="right" block>
-						<a href={`#${settings.path}`} onClick={(e) => go(settings.path, e)} aria-current={settings.path === focusedPath ? "page" : undefined} className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground">
+						<a href={`#${settings.path}`} onClick={(e) => go(settings.path, e)} aria-current={activeGroup === "settings" ? "page" : undefined} className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground">
 							<Settings className="size-3" aria-hidden="true" />
 							{settings.label}
 							<PackHealthBadge />

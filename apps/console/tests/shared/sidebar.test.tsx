@@ -22,8 +22,13 @@ const { useFrameThreads, useFramePresence, useFrameNeedsYou } = await import("..
 
 const icon = () => null;
 const systems = [
-	{ id: "thread", required: true, links: {}, nav: [{ label: "Threads", icon, route: "threads" }], routes: [{ id: "threads", path: "/threads", title: "Threads" }] },
-	{ id: "work", required: false, links: {}, nav: [{ label: "Work", icon, route: "work" }], routes: [{ id: "work", path: "/work", title: "Work" }] },
+	{ id: "thread", required: true, links: {}, nav: [{ label: "Threads", icon, route: "threads", group: "threads" }], routes: [{ id: "threads", path: "/threads", title: "Threads" }] },
+	{ id: "work", required: false, links: {}, nav: [{ label: "Work", icon, route: "work", group: "work" }], routes: [{ id: "work", path: "/work", title: "Work" }] },
+	{ id: "graph", required: false, links: {}, nav: [{ label: "Graph", icon, route: "graph", group: "knowledge" }], routes: [{ id: "graph", path: "/kb", title: "Knowledge" }] },
+	{ id: "knowledge", required: false, links: {}, nav: [{ label: "Knowledge", icon, route: "knowledge", group: "knowledge" }], routes: [{ id: "knowledge", path: "/kb/list", title: "Knowledge" }, { id: "entry", path: "/kb/entry", title: "Entry" }] },
+	{ id: "memory", required: false, links: {}, nav: [{ label: "Memory", icon, route: "memory", group: "knowledge" }], routes: [{ id: "memory", path: "/memory", title: "Memory" }] },
+	{ id: "pack", required: false, links: {}, nav: [{ label: "Pack", icon, route: "pack", group: "settings" }], routes: [{ id: "pack", path: "/pack", title: "Pack" }] },
+	{ id: "settings", required: false, links: {}, nav: [{ label: "Settings", icon, route: "settings", group: "settings" }], routes: [{ id: "settings", path: "/settings", title: "Settings" }] },
 ] as never;
 
 let rows: Record<string, unknown>[] = [];
@@ -440,5 +445,36 @@ describe("sidebar thread cues", () => {
 		const all = [...m.host.querySelectorAll("[data-testid=session-row]")];
 		assert.ok(all.find((a) => /Busy one/.test(text(a)))!.querySelector("[data-ws-sweep]"));
 		assert.equal(all.find((a) => /Calm one/.test(text(a)))!.querySelector("[data-ws-sweep]"), null);
+	});
+});
+
+describe("sidebar nav groups and Needs you", () => {
+	const current = (host: Element) => [...host.querySelectorAll("[data-testid=sidebar] a[aria-current=page]")].filter((a) => /^#\/(threads|work|kb|settings)$/.test(a.getAttribute("href") ?? "")).map((a) => text(a).trim());
+	const waiting = { items: [{ key: "card:luna:t2:c1", kind: "card", raisedAt: "2026-12-01T10:00:00Z", headline: "Pick a name", wolf: "luna", threadId: "t2", threadTitle: "Naming", callId: "c1", card: { tool: "ask", fields: [] } }], counts: { total: 1 }, stale: [], next: null };
+
+	it("lists exactly Threads, Work, Knowledge and Settings", async () => {
+		const m = await mountView(view, { hash: "#/work", api });
+		const links = [...m.host.querySelectorAll("nav[aria-label=Sections] a"), m.host.querySelector("a[href=\"#/settings\"]")!].map((a) => text(a).trim());
+		assert.equal(links.join("|"), "Threads|Work|Knowledge|Settings");
+		assert.equal(m.host.querySelector("[data-testid=needs-you-section]"), null);
+	});
+
+	it("lights Knowledge on /kb/entry and Settings on a settings tab", async () => {
+		const k = await mountView(view, { hash: "#/kb/entry?id=x", api });
+		assert.deepEqual(current(k.host), ["Knowledge"]);
+		unmountView();
+		const st = await mountView(view, { hash: "#/settings?tab=usage", api });
+		assert.deepEqual(current(st.host), ["Settings"]);
+	});
+
+	it("shows a pinned Needs you section with its count above the wolves, and hides it when nothing waits", async () => {
+		const none = await mountView(view, { hash: "#/threads", api });
+		assert.equal(none.host.querySelector("[data-testid=needs-you-section]"), null);
+		unmountView();
+		const m = await mountView(view, { hash: "#/threads", api: { ...api, needsYou: { list: async () => waiting } } });
+		const sec = m.host.querySelector("[data-testid=needs-you-section]")!;
+		assert.match(text(sec), /Needs you\s*1/);
+		assert.match(text(sec), /Pick a name/);
+		assert.equal(sec.nextElementSibling === null || sec.compareDocumentPosition(m.host.querySelector("[data-testid=session-row]")!) === 4, true);
 	});
 });

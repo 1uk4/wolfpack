@@ -57,7 +57,7 @@ function Panel({ onClose, children }: { onClose: () => void; children: ReactNode
 
 const KIND_LABEL: Record<string, string> = { archive: "Archive", graduate: "Graduate", reassign: "Reassign", conflict: "Conflict" };
 
-function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: string | null; canAct: boolean; now: number }): ReactNode {
+export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: string | null; canAct: boolean; now: number }): ReactNode {
 	const act = useNeedsYouDecision();
 	const [rejecting, setRejecting] = useState(false);
 	const [reason, setReason] = useState("");
@@ -125,8 +125,8 @@ function useOsNotifications(items: readonly NeedsYouItem[] | null, stale: readon
 	}, [items, stale]);
 }
 
-/** `bar`: a phone bottom-bar item (icon over a label). `side`: a sidebar row. */
-export function NeedsYouBell({ variant = "bar" }: { variant?: "bar" | "side" }): ReactNode {
+/** `notify`: no UI, only the desktop notifications (the list itself is the pinned section in the Threads list). `bar`: a phone bottom-bar item. `side`: a sidebar row. */
+export function NeedsYouBell({ variant = "bar" }: { variant?: "bar" | "side" | "notify" }): ReactNode {
 	const { systems, hidden } = useSystems();
 	const canAct = useWritesEnabled();
 	const [open, setOpen] = useState(false);
@@ -152,6 +152,7 @@ export function NeedsYouBell({ variant = "bar" }: { variant?: "bar" | "side" }):
 	const cls = variant === "bar"
 		? "relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0 text-xs hover:bg-neutral-500/10"
 		: "relative flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"; // the sidebar's nav-row look (old console: text-xs uppercase tracking-wider)
+	if (variant === "notify") return null;
 	return (
 		<>
 			<button ref={bellRef} type="button" aria-label={count > 0 ? `Needs you, ${count} waiting` : "Needs you"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cls}>

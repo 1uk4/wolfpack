@@ -14,7 +14,7 @@ import { initialHistory, reduceHistory } from "../model/history-state";
 import { ActivityHistoryView, type HistoryFilters } from "./ActivityHistoryView";
 
 /** The graph's focus link (its manifest's `links.focus`, pinned in tests/systems/activity/graph-link.test.ts: a system may not import another). */
-const graphFocus = (nodeId: string): string => hashRoute("/graph", { focus: nodeId });
+const graphFocus = (nodeId: string): string => hashRoute("/kb", { focus: nodeId });
 
 const messageOf = (e: unknown, fallback: string): string => (e instanceof Error && e.message ? e.message : fallback);
 

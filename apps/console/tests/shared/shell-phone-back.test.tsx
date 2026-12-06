@@ -24,8 +24,8 @@ const { SystemsProvider } = await import("../../src/shared/shell/systems-context
 type Systems = Parameters<typeof Shell>[0]["systems"];
 
 const systems = [
-	{ id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <div>thread</div> }] },
-	{ id: "work", nav: [], routes: [{ id: "work", path: "/work", title: "Work", view: () => <div>work</div> }] },
+	{ id: "thread", nav: [{ label: "Threads", icon: () => null, route: "threads", group: "threads" }], routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <div>thread</div> }] },
+	{ id: "work", nav: [{ label: "Work", icon: () => null, route: "work", group: "work" }], routes: [{ id: "work", path: "/work", title: "Work", view: () => <div>work</div> }] },
 ] as unknown as Systems;
 const api = {
 	threads: { list: async () => ({ items: [] }) },
@@ -56,5 +56,15 @@ describe("the phone's Back to list", () => {
 		await mountView(view, { hash: "#/threads?id=a", api, prefs });
 		await settle();
 		assert.equal(back(), null);
+	});
+});
+
+describe("the phone bar", () => {
+	it("shows one item per nav group and no More button", async () => {
+		await mountView(view, { hash: "#/work", api, prefs });
+		await settle();
+		const bar = document.querySelector("nav[aria-label=Phone]")!;
+		assert.deepEqual([...bar.querySelectorAll("a")].map((a) => a.textContent), ["Threads", "Work"]);
+		assert.equal(bar.querySelector("button[aria-label=More]"), null);
 	});
 });

@@ -48,7 +48,7 @@ import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-head
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
 import { getDockedBarSink } from "../../../shared/chat-bar/bar-drop";
-import { askDropState, refuseAskDrop, useAskSheetOpen } from "../../../shared/chat-bar/ask-note";
+import { askDropState, getAskInlineSink, refuseAskDrop, useAskSheetOpen } from "../../../shared/chat-bar/ask-note";
 import { dropTarget } from "../model/composer-rules";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadStatus } from "./ThreadStatus";
@@ -152,7 +152,7 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 		const bar = getDockedBarSink();
 		const t = dropTarget({ ...askDropState(id), bar: bar !== null });
 		if (t === "bar") bar?.(files);
-		else if (t === "inline" || t === "note") refuseAskDrop(id);
+		else if (t === "inline") { const sink = getAskInlineSink(id); if (sink) sink(files); else refuseAskDrop(id); } else if (t === "note") refuseAskDrop(id);
 	});
 	const readAttachment = useMemo(() => (api.readAttachment ? (attId: string) => api.readAttachment!(id, attId) : undefined), [api, id]);
 	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;

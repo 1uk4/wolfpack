@@ -21,7 +21,8 @@ export function BarCardSurface({ target, cards, session }: { target: AttachedRef
 	const [busy, setBusy] = useState<string | null>(null);
 	const keyNow = useRef("");
 	keyNow.current = `${target.wolf}:${target.threadId}`;
-	const { pending, superseded, peek, error, setError } = cards;
+	const { superseded, peek, error, setError } = cards;
+	const pending = cards.pending.filter((p) => !p.card.paged); // paged asks live in the ask dock (BarAsk), not here
 	const openThread = () => open(target.threadId);
 
 	const resolve = async (callId: string, answers?: CardAnswers) => {

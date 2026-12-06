@@ -20,6 +20,7 @@ const { redirectRoute } = await import("../../src/shared/shell/hash-redirects.ts
 const { PaneProvider, useLayout } = await import("../../src/shared/panes/pane-context.tsx");
 const { ReplyNotifier } = await import("../../src/shared/shell/reply-notifier.tsx");
 const { UpdateNotice } = await import("../../src/shared/shell/update-notice.tsx");
+const { OpenerContext } = await import("../../src/shared/app/subagent-opener.ts");
 const { useFrameThreads, useFramePresence, useFrameNeedsYou } = await import("../../src/shared/shell/frame-data.ts");
 
 const icon = () => null;
@@ -234,6 +235,30 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
 		const link = m.host.querySelector("[data-testid=subagent-task-link]") as HTMLElement;
 		await act(async () => { link.click(); await tick(); });
 		assert.equal(focusRoute(m.host), "/work?id=work-wolfpack-abc1234");
+	});
+});
+
+describe("sidebar: sub-agent rows open the subagent pane", () => {
+	const opened: { id: string; title?: string; agent?: string; wolf?: string }[] = [];
+	const withOpener = <OpenerContext.Provider value={{ openSubagent: (c) => void opened.push(c), closeSubagent: () => {} }}>{view}</OpenerContext.Provider>;
+	const subRow = (host: Element) => [...host.querySelectorAll("[data-testid=session-row]")].find((a) => /Check it/.test(text(a)))! as HTMLElement;
+
+	it("a plain click opens the subagent modal for that child from a non-thread page, without changing the route", async () => {
+		opened.length = 0;
+		rows.push({ id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Check it", agent: "worker", status: "idle", state: "running" });
+		const m = await mountView(withOpener, { hash: "#/work", api, prefs });
+		await act(async () => { subRow(m.host).click(); await tick(); });
+		assert.deepEqual(opened.map((c) => [c.id, c.title, c.agent, c.wolf]), [["s1", "Check it", "worker", "luna"]]);
+		assert.equal(focusRoute(m.host), "/work");
+	});
+
+	it("a command-click leaves the modal closed and the row keeps its thread-route href", async () => {
+		opened.length = 0;
+		rows.push({ id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Check it", agent: "worker", status: "idle" });
+		const m = await mountView(withOpener, { hash: "#/work", api, prefs });
+		await act(async () => { const ev = Object.assign(new window.Event("click", { bubbles: true, cancelable: true }), { metaKey: true, button: 0 }); subRow(m.host).dispatchEvent(ev); await tick(); });
+		assert.equal(opened.length, 0);
+		assert.equal(subRow(m.host).getAttribute("href"), "#/threads?id=s1");
 	});
 });
 

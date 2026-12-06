@@ -2,6 +2,7 @@ import { MessagesSquare } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
 import { WIDE } from "../../shared/panes/width";
 import { ThreadsPage } from "./views";
+import { SubagentHost } from "./views/SubagentHost";
 import { AskBarSlot } from "./views/ask/AskMounts";
 
 export default defineSystem({
@@ -20,4 +21,5 @@ export default defineSystem({
 	topics: ["thread.events"],
 	consumes: [],
 	slots: { "chatbar.ask": AskBarSlot },
+	host: SubagentHost,
 });

@@ -9,7 +9,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, Moon, PanelLeftClose, PanelLeft
 import { treeIndentClass } from "../ui/layout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
-import type { AnyThreadSummary } from "@wolfpack/protocol";
+import type { AnyThreadSummary, SubagentSummary } from "@wolfpack/protocol";
+import { useSubagentModal } from "../app/subagent-opener";
 import type { NavEntry, NavGroup, SystemManifest } from "../manifest";
 import { useLayout } from "../panes/pane-context";
 import { cn } from "../ui/cn";
@@ -107,12 +108,15 @@ interface RowProps {
 	menu: WolfMenuProps | undefined;
 	fold?: WolfFold | undefined;
 	go: (route: string, e: MouseEvent) => void;
+	/** Runs after a subagent row opens its pane (the phone list closes itself). */
+	afterOpen?: () => void;
 	onRemove: (t: AnyThreadSummary) => void;
 	actions: ReturnType<typeof useFrameThreadActions>;
 	reload: () => void;
 }
 
-function Row({ t, active, selected, nested, indented, offline, dot, progress, wolf, menu, fold, go, onRemove, actions, reload }: RowProps): ReactNode {
+function Row({ t, active, selected, nested, indented, offline, dot, progress, wolf, menu, fold, go, afterOpen, onRemove, actions, reload }: RowProps): ReactNode {
+	const opener = useSubagentModal();
 	const route = threadRoute(t.id);
 	const home = t.kind === "home";
 	const handle = useWolfHandle(home ? menu : undefined);
@@ -132,10 +136,18 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 	if (nested) {
 		const sub = t as { state?: string };
 		const running = sub.state === "running" || t.status === "busy";
+		// A plain click opens the subagent pane over the current page; a modified click keeps the href and opens the thread route.
+		const openPane = (e: MouseEvent) => {
+			if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+			e.preventDefault();
+			opener.openSubagent({ ...t, kind: "subagent", parentThreadId: t.parentThreadId ?? "" } as SubagentSummary);
+			afterOpen?.();
+		};
+		const paneLink = { onClick: openPane, style: undefined };
 		const taskRoute = t.taskId ? `/work?id=${encodeURIComponent(t.taskId)}` : null;
 		return (
 			<div data-testid="row-wrap" className={cn(treeIndentClass(2), "relative mb-px flex items-center rounded-md text-xs leading-5 text-muted-foreground transition-colors hover:bg-accent", offline && "opacity-50", active && "bg-accent text-foreground shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")} style={accent}>
-				<a {...common} style={undefined} data-compact="true" className="flex min-h-11 min-w-0 grow items-center gap-1.5 pl-2 pr-2">
+				<a {...common} {...paneLink} data-compact="true" className="flex min-h-11 min-w-0 grow items-center gap-1.5 pl-2 pr-2">
 					<span data-testid="subagent-glyph" className={cn("inline-flex shrink-0", sub.state === "failed" && "text-destructive")}>
 						{running ? <WorkingShimmer size="inline" color={wolfHex(wolf?.color) ?? "currentColor"} /> : <WolfpackMark className={cn("size-[13px]", sub.state === "failed" ? "text-destructive" : "text-muted-foreground")} />}
 					</span>
@@ -377,6 +389,7 @@ export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { syst
 					menu={x.kind === "home" && !isFiltering ? menuFor(g.wolf) : undefined}
 					fold={x.kind === "home" ? fold : undefined}
 					go={go}
+					afterOpen={() => { if (phone) onClose?.(); }}
 					onRemove={setRemoving}
 					actions={actions}
 					reload={() => void reload()}

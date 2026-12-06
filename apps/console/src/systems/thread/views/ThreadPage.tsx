@@ -3,7 +3,7 @@ import { hasWolfColor, wolfColorTokens } from "../../../shared/wolf-color";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
 import { WorkingShimmer } from "../../../shared/ui/working-shimmer";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
 import { useSharedThreadSession } from "../model/session";
@@ -22,7 +22,7 @@ import { useAnchor } from "./useAnchor";
 import { useThreadFind } from "./useThreadFind";
 import { SubagentModalProvider } from "./SubagentModal";
 import { SubagentStrip } from "./SubagentStrip";
-import { useSubagentModal } from "../model/subagent-opener";
+import { OpenerContext, useSubagentModal } from "../model/subagent-opener";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { PinnedStrip } from "./PinnedStrip";
 import { FeatureProgressPanel } from "./FeatureProgress";
@@ -146,11 +146,9 @@ export interface ComposerDeps {
 }
 
 export function ThreadPage(props: ThreadPageProps): ReactNode {
-	return (
-		<SubagentModalProvider api={props.api}>
-			<ThreadPageBody {...props} />
-		</SubagentModalProvider>
-	);
+	// The shell's SubagentHost normally supplies the opener; a page mounted bare (a test, a standalone view) gets its own.
+	const hosted = useContext(OpenerContext) !== null;
+	return hosted ? <ThreadPageBody {...props} /> : <SubagentModalProvider api={props.api}><ThreadPageBody {...props} /></SubagentModalProvider>;
 }
 
 interface ThreadPageProps { api: ThreadApi; id: string; wolfColor?: string; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }

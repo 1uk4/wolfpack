@@ -59,6 +59,7 @@ const STANDARDS: Array<[string, string]> = [
   ["testing", "worker, planner and reviewer subagents (and any profile naming it)"],
   ["verify-ui", "any profile that names it in its frontmatter `standards:` line"],
   ["reading", "any profile that names it in its frontmatter `standards:` line (scout points to it)"],
+  ["output", "any profile that names it in its frontmatter `standards:` line (every helper profile except scout)"],
   ["routine-brief", "read by the orchestrator when briefing fast-tier workers"],
   ["handoff", "read before handing a feature to its own thread (home) or when picking up a handed-off feature (the feature thread)"],
 ];

@@ -6,7 +6,7 @@ model: smart
 pane: false
 auto-exit: true
 system-prompt: append
-standards: testing
+standards: testing, output
 ---
 
 You are a planning specialist. You receive context (usually from a scout) and requirements, then produce a clear implementation plan.

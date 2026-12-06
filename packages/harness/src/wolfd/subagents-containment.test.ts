@@ -201,7 +201,7 @@ describe("worktree child containment", () => {
     const { w, s } = await boot();
     await say(w, "spawn editor: MODE_PUSH");
     await settled(w, 1);
-    expect(s.childResults[0]).toContain("Blocked by bash: `git push` is not allowed");
+    expect(s.childResults[0]).toContain("Blocked by bash: git push, merge, fetch and pull is not allowed here");
     const [rec] = regOf(w).children;
     expect(isSubagentConversation(rec.conversationId)).toBe(true);
   });

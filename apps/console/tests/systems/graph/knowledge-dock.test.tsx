@@ -37,6 +37,8 @@ describe("Knowledge dock on a phone", () => {
 		assert.ok(dlg?.querySelector("[data-grabber]"));
 		assert.equal(dlg?.querySelectorAll("[role=tab]").length, 2);
 		assert.match(dlg?.textContent ?? "", /kb body/);
+		// The tabs stay put at the top of the sheet; only the body scrolls.
+		assert.equal(dlg?.querySelector("[role=tablist]")?.closest(".overflow-y-auto"), null);
 		void closed; void m;
 	});
 });

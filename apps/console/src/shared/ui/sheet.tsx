@@ -15,13 +15,15 @@ export interface SheetProps {
 	title: string;
 	children: ReactNode;
 	footer?: ReactNode;
+	/** A fixed row under the title (a tab row); it does not scroll. A phone sheet with one is 70dvh tall, so the page stays in view behind it. */
+	header?: ReactNode;
 	/** Force the layout (the catalogue shows both); default follows the viewport. */
 	layout?: "side" | "bottom";
 	/** Render in place, filling the nearest positioned ancestor, instead of a portal over the viewport (the catalogue's mock page). */
 	contained?: boolean;
 }
 
-export function Sheet({ open, onClose, title, children, footer, layout: forced, contained = false }: SheetProps): ReactNode {
+export function Sheet({ open, onClose, title, children, footer, header, layout: forced, contained = false }: SheetProps): ReactNode {
 	const wide = useIsWide();
 	const titleId = useId();
 	const panel = useRef<HTMLDivElement | null>(null);
@@ -62,7 +64,7 @@ export function Sheet({ open, onClose, title, children, footer, layout: forced, 
 				style={side ? undefined : { paddingBottom: "max(1rem, var(--safe-bottom))", animation: "wp-sheet-up var(--motion-slow) var(--ease-settle)" }}
 				className={cn(
 					"flex flex-col overflow-hidden border-border bg-popover text-foreground outline-none",
-					side ? "h-full w-96 max-w-full border-l" : "max-h-[calc(var(--dvh)*0.85)] w-full rounded-t-2xl border-t",
+					side ? "h-full w-96 max-w-full border-l" : header ? "h-[calc(var(--dvh)*0.7)] w-full rounded-t-2xl border-t" : "max-h-[calc(var(--dvh)*0.85)] w-full rounded-t-2xl border-t",
 				)}
 			>
 				{side ? null : <div data-grabber="" aria-hidden="true" className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-muted-foreground/40" />}
@@ -72,6 +74,7 @@ export function Sheet({ open, onClose, title, children, footer, layout: forced, 
 						<X aria-hidden="true" className="size-5" />
 					</button>
 				</div>
+				{header ? <div className="shrink-0 px-4 pb-3">{header}</div> : null}
 				<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">{children}</div>
 				{footer ? <div className="flex w-full shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-popover px-4 py-3">{footer}</div> : null}
 			</div>

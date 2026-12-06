@@ -1,12 +1,17 @@
 "use client";
 import { LoadingState } from "../../../shared/ui/states";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { SubagentSummary } from "@wolfpack/protocol";
+import { SquareIcon } from "lucide-react";
+import type { SubagentState, SubagentSummary } from "@wolfpack/protocol";
+import { formatTokens } from "../../../shared/ui/format-tokens";
+import { hashRoute } from "../../../shared/manifest";
 import type { ThreadApi } from "../api";
 import { useThreadSession } from "../model/session";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { childTimes, stateLabel } from "../model/children";
+import { messageHint } from "../model/strip-rows";
+import { useSubagentChildren } from "../model/use-subagent-children";
 import { OpenerContext, type SubagentOpener } from "../model/subagent-opener";
 import { OverlayHeader, OverlayShell } from "./OverlayShell";
 import { ToolGroup, ToolRow } from "./ToolRow";
@@ -39,32 +44,115 @@ function ChildTranscript({ api, id }: { api: ThreadApi; id: string }): ReactNode
 	);
 }
 
-/** One child's transcript, read only, in the overlay shell: a full page with the title and a close button; Esc closes it. */
-export function SubagentModal({ api, child, onClose }: { api: ThreadApi; child: SubagentSummary; onClose: () => void }): ReactNode {
-	const titleId = useId();
-	const title = `${child.title ?? child.agent ?? "Sub-agent"} · ${stateLabel(child)}`;
+const STATE_CLASS: Record<SubagentState, string> = {
+	queued: "text-muted-foreground",
+	running: "text-emerald-400",
+	waiting: "text-amber-400",
+	done: "text-foreground",
+	failed: "text-destructive",
+	stopped: "text-muted-foreground",
+};
+
+/** The message field under the transcript: steers a running child, resumes a finished one; Stop while it runs and the field is empty. */
+function MessageField({ api, child, busy }: { api: ThreadApi; child: SubagentSummary; busy: boolean }): ReactNode {
+	const hint = messageHint(busy ? "running" : child.state);
+	const [text, setText] = useState("");
+	const [sendError, setSendError] = useState<string | null>(null);
+	const sending = useRef(false);
+	const stopMode = (child.state === "running" || child.state === "queued") && !text.trim();
+	const send = async () => {
+		const t = text.trim();
+		if (!t || sending.current) return;
+		sending.current = true;
+		setSendError(null);
+		const post = (whenBusy: "steer" | "reject") => api.submit(child.id, { input: t, whenBusy });
+		try {
+			// Either guess can be stale: a 409 is retried once the other way.
+			try { await post(hint.mode === "steer" ? "steer" : "reject"); } catch (e) {
+				if (!/409|busy|running/i.test(e instanceof Error ? e.message : "")) throw e;
+				await post(hint.mode === "steer" ? "reject" : "steer");
+			}
+			setText("");
+		} catch (err) {
+			setSendError(err instanceof Error ? err.message : "Could not send the message.");
+		} finally { sending.current = false; }
+	};
+	const stop = () => { setSendError(null); api.abort(child.id).catch((err) => setSendError(err instanceof Error ? err.message : "Could not stop the subagent.")); };
 	return (
-		<OverlayShell labelledBy={titleId} testId="subagent-modal" closeTestId="subagent-modal-close" onClose={onClose} header={(close) => (
-			<OverlayHeader className="flex shrink-0 items-center gap-2 pb-3">
-				<h2 id={titleId} className="min-w-0 truncate text-base font-medium">{title}</h2>
-				<ChildMeta child={child} />
-				{close}
-			</OverlayHeader>
-		)}>
-			<div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto"><ChildTranscript api={api} id={child.id} /></div>
-		</OverlayShell>
+		<div className="flex flex-col gap-1 border-t border-border px-3 py-2 text-xs" data-testid="subagent-message">
+			<div data-testid="subagent-hint" data-mode={hint.mode} className="text-muted-foreground">{hint.text}</div>
+			{sendError && <div data-testid="subagent-send-error" role="alert" className="text-destructive">{sendError}</div>}
+			<textarea
+				data-testid="subagent-input"
+				aria-label="Message subagent"
+				className="min-h-14 w-full resize-none rounded border border-border bg-background p-1.5"
+				value={text}
+				onChange={(e) => setText(e.target.value)}
+				onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
+			/>
+			{stopMode ? (
+				<button type="button" data-testid="subagent-stop" aria-label="Stop subagent" className="flex min-h-11 min-w-[4.5rem] items-center justify-center gap-1 self-end rounded border border-border px-2 hover:bg-accent" onClick={stop}>
+					<SquareIcon className="size-3" aria-hidden="true" fill="currentColor" />
+					Stop
+				</button>
+			) : (
+				<button type="button" data-testid="subagent-send" aria-label={hint.mode === "steer" ? "Steer subagent" : "Resume subagent"} disabled={!text.trim()} className="flex min-h-11 min-w-[4.5rem] items-center justify-center self-end rounded border border-border px-2 hover:bg-accent disabled:opacity-50" onClick={() => void send()}>
+					{hint.mode === "steer" ? "Steer" : "Resume"}
+				</button>
+			)}
+		</div>
 	);
 }
 
-const fmtTokens = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`);
-
-/** Agent, elapsed (turn first after a resume) and tokens, under the title. */
-function ChildMeta({ child }: { child: SubagentSummary }): ReactNode {
-	const t = childTimes(child, Date.now());
+/** The header's facts line: agent, state, elapsed (turn first after a resume), tokens and the task link. */
+function ChildMeta({ child, now, onLeave }: { child: SubagentSummary; now: number; onLeave: () => void }): ReactNode {
+	const t = childTimes(child, now);
 	return (
-		<span data-testid="subagent-meta" className="ml-auto shrink-0 font-mono text-xs text-muted-foreground">
-			{child.agent}{t ? ` · ${t.turn ? `turn ${t.turn} · total ${t.total}` : t.total}` : ""}{child.tokens !== undefined ? ` · ${fmtTokens(child.tokens)} tokens` : ""}
-		</span>
+		<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-muted-foreground" data-testid="subagent-meta">
+			{child.agent && <span data-testid="subagent-agent">{child.agent}</span>}
+			{child.state && <span data-testid="subagent-state" data-state={child.state} className={`rounded-full border border-border px-1.5 ${STATE_CLASS[child.state]}`}>{stateLabel(child)}</span>}
+			{t && <span data-testid="subagent-elapsed">{t.turn ? `turn ${t.turn} · total ${t.total}` : t.total}</span>}
+			{child.tokens !== undefined && <span data-testid="subagent-tokens">{formatTokens(child.tokens)} tokens</span>}
+			{child.taskId && (
+				<a data-testid="subagent-task" href={hashRoute("/work", { id: child.taskId })} onClick={(e) => { e.preventDefault(); onLeave(); window.location.hash = hashRoute("/work", { id: child.taskId! }); }} className="inline-flex min-h-11 items-center underline underline-offset-2">{child.taskId}</a>
+			)}
+		</div>
+	);
+}
+
+/**
+ * One child in the overlay shell: header (title, facts, task link, close), then the columns. `panes` is where a Ledger pane
+ * slots in (a node drawn before the transcript column); the transcript column is always there.
+ */
+export function SubagentModal({ api, child, onClose, panes = null }: { api: ThreadApi; child: SubagentSummary; onClose: () => void; panes?: ReactNode }): ReactNode {
+	const titleId = useId();
+	const read = useMemo(() => (api.listChildren && child.parentThreadId ? (id: string) => api.listChildren!(id) : undefined), [api, child.parentThreadId]);
+	const { children: siblings } = useSubagentChildren(read, child.parentThreadId ?? "");
+	const live = siblings.find((c) => c.id === child.id) ?? child; // the list moves on by event; the opened summary is the fallback
+	const [now, setNow] = useState(() => Date.now());
+	const running = live.state === "running";
+	useEffect(() => {
+		setNow(Date.now());
+		if (!running) return;
+		const t = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(t);
+	}, [running]);
+	return (
+		<OverlayShell labelledBy={titleId} testId="subagent-modal" closeTestId="subagent-modal-close" onClose={onClose} header={(close) => (
+			<OverlayHeader className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="subagent-header">
+				<h2 id={titleId} className="min-w-0 shrink truncate text-base font-medium max-md:flex-1" title={live.title} data-testid="subagent-title">{live.title ?? live.agent ?? "Subagent"}</h2>
+				<div className="min-w-0 flex-1 max-md:order-last max-md:basis-full"><ChildMeta child={live} now={now} onLeave={onClose} /></div>
+				{close}
+			</OverlayHeader>
+		)}>
+			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border min-[900px]:flex-row" data-testid="subagent-columns">
+				{panes}
+				<section className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="subagent-transcript-column" aria-label="Transcript">
+					<div className="min-h-0 flex-1 overflow-y-auto px-3 py-2"><ChildTranscript api={api} id={child.id} /></div>
+					<MessageField api={api} child={live} busy={false} />
+				</section>
+			</div>
+		</OverlayShell>
 	);
 }
 

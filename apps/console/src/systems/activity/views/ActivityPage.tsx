@@ -12,6 +12,7 @@ import { activityInScope, actorFilter } from "../../../shared/panel-scope";
 import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
 import { useHistoryLoader } from "../hooks";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
+import { wantMorePages } from "../model/scope-paging";
 import { initialHistory, reduceHistory } from "../model/history-state";
 import { ActivityHistoryView, type HistoryFilters } from "./ActivityHistoryView";
 
@@ -38,7 +39,7 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 	}, [key, wolf]);
 	// A feature in scope keeps the rows whose target is that feature or one of its child items (from the work item's children).
 	const feature = scope?.feature;
-	const children = useFeatureChildIds(feature);
+	const { ids: children, truncated } = useFeatureChildIds(feature);
 	const [state, dispatch] = useReducer(reduceHistory, initialHistory);
 	const [attempt, setAttempt] = useState(0);
 	// Docked in the Knowledge panel (it has onFocusNode) the page header belongs to Knowledge: no row count there.
@@ -46,10 +47,13 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 
 	// Bumped whenever the filters or the attempt change: a Load more answer that belongs to an older request is dropped.
 	const request = useRef(0);
+	// Pages auto-loaded since the last user action (a load or a Load more click).
+	const extra = useRef(0);
 
 	useEffect(() => {
 		let live = true;
 		request.current += 1;
+		extra.current = 0;
 		dispatch({ type: "load" });
 		loadHistory(historyQueryFromParams(new URLSearchParams(filters)))
 			.then((r) => {
@@ -63,7 +67,7 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 		};
 	}, [loadHistory, filters, attempt]);
 
-	const onMore = useCallback(
+	const loadMore = useCallback(
 		(cursor: string) => {
 			const mine = request.current;
 			const stale = () => mine !== request.current;
@@ -78,11 +82,22 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 		},
 		[loadHistory, filters],
 	);
+	const onMore = useCallback((cursor: string) => { extra.current = 0; loadMore(cursor); }, [loadMore]);
+
+	const rows = useMemo(() => (feature ? state.rows.filter((r) => activityInScope(r, feature, children)) : state.rows), [state.rows, feature, children]);
+	// A feature filter runs over the loaded page only: keep fetching (bounded) while it finds few rows.
+	useEffect(() => {
+		if (state.status !== "ready" || state.loadingMore || state.moreError || !state.nextCursor) return;
+		if (!wantMorePages({ scoped: !!feature, matches: rows.length, nextCursor: state.nextCursor, extraPages: extra.current })) return;
+		extra.current += 1;
+		loadMore(state.nextCursor);
+	}, [state.status, state.loadingMore, state.moreError, state.nextCursor, feature, rows.length, loadMore]);
 
 	return (
 		<ActivityHistoryView
 			status={state.status}
-			rows={feature ? state.rows.filter((r) => activityInScope(r, feature, children)) : state.rows}
+			rows={rows}
+			childrenTruncated={!!feature && truncated}
 			actorLocked={scope?.wolf}
 			scoped={!!feature}
 			nextCursor={state.nextCursor}

@@ -1,7 +1,6 @@
 /** The Knowledge page's selection model: one node id shared by the graph and the docked panel. */
 
 import { KB_PATH } from "../../../shared/panel-scope";
-export { KB_PATH };
 
 /** The panel tab that shows a node: a KB entry opens in the Knowledge tab (`kb`); other nodes name none. */
 export function tabForNode(id: string | null): string | null {
@@ -22,13 +21,13 @@ export function selectionHref(id: string | null, query: URLSearchParams): string
 	return `#${KB_PATH}?${q.toString()}`;
 }
 
-/** What the dock offers for a selected node. A thread node (`thr:<id>`) opens its thread's route; a wolf node (`wolf:<name>`) opens its home thread and can scope the panel to that wolf. Anything else: null. */
 /** The Threads route for a thread id (`<wolf>/<thread>`). */
 export function threadAddress(id: string): string {
 	return `#/threads?id=${encodeURIComponent(id)}`;
 }
 
 export type NodeAction = { kind: "thread"; wolf: string; href: string } | { kind: "wolf"; wolf: string; href: string };
+/** What the dock offers for a selected node. A thread node (`thr:<id>`) opens its thread's route; a wolf node (`wolf:<name>`) opens its home thread and can scope the panel to that wolf. Anything else: null. */
 export function nodeAction(id: string | null, threads: readonly { id: string; wolf: string }[]): NodeAction | null {
 	if (id?.startsWith("wolf:") && id.length > 5) {
 		const wolf = id.slice(5);

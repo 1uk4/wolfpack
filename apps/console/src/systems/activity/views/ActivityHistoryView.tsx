@@ -23,6 +23,8 @@ export interface ActivityHistoryViewProps {
 	actorLocked?: string;
 	/** Rows are filtered client side (a feature in scope): a page can come up empty while more exist. */
 	scoped?: boolean;
+	/** The feature's child list hit its page cap: the filter may miss rows. */
+	childrenTruncated?: boolean;
 	message?: string;
 	/** The applied filters (the page's query params; `target` is a graph node id). */
 	filters: HistoryFilters;
@@ -76,11 +78,11 @@ function Row({ row, graphHref, onFocusNode }: { row: HistoryRow; graphHref: (nod
 	);
 }
 
-export function ActivityHistoryView({ status, rows, nextCursor, actorLocked, scoped, message, filters, onApply, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode }: ActivityHistoryViewProps) {
+export function ActivityHistoryView({ status, rows, nextCursor, actorLocked, scoped, childrenTruncated, message, filters, onApply, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode }: ActivityHistoryViewProps) {
 	// Collapsed until the owner opens it: a scope or applied filters show as a count on the button, never as an open form that fills a phone sheet.
 	const [open, setOpen] = useState(false);
 	const toolbar = usePanelToolbar();
-	const active = Object.keys(filters).length;
+	const active = Object.keys(filters).filter((k) => !(actorLocked && k === "actor")).length; // the locked actor is the scope, not a filter
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
 	function submit(e: FormEvent<HTMLFormElement>) {
@@ -148,6 +150,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, actorLocked, sco
 			)}
 			{status === "loading" && <LoadingState label="Loading activity…" />}
 			{status === "error" && <ErrorState message={message ?? "Could not load activity."} onRetry={onRetry} />}
+			{status === "ready" && childrenTruncated && <p className="text-xs text-muted-foreground">Showing activity for the first part of this feature's items only.</p>}
 			{status === "ready" && rows.length === 0 && scoped && nextCursor && <p className="text-sm text-muted-foreground" data-testid="activity-none-on-page">No matching activity on this page</p>}
 			{status === "ready" && rows.length === 0 && !(scoped && nextCursor) && <EmptyState title="No activity matches these filters." />}
 			{rows.length > 0 && (

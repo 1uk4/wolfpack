@@ -389,6 +389,18 @@ describe("Work approvals on a fake SDK client", () => {
 		assert.equal(t!.getAttribute("title"), ID, "the full id stays on hover");
 	});
 
+	it("shows who asked as the wolf mark and name, and when as a relative age", async () => {
+		const f = fakeApi();
+		f.state.requests = [pending("r1", { requestedAt: new Date(Date.now() - 2 * 3600_000).toISOString() })];
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		await tick();
+		const by = m.host.querySelector('[data-testid="request-by"]');
+		assert.ok(by?.querySelector('[data-testid="orchestrator-icon"]'), "the wolf mark");
+		assert.match(text(by!), /wolf1/);
+		assert.doesNotMatch(text(m.host), /from wolf1/);
+		assert.match(text(m.host), /2 h ago/);
+	});
+
 	it("approve sends the request id and the list refreshes", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });

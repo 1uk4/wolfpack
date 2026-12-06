@@ -14,7 +14,9 @@ import { workLinks } from "../links";
 import type { ApprovalRow } from "../../../shared/sdk";
 import { Notice } from "./notice";
 import { Item } from "../../../shared/shell/needs-you-item";
-import { useFrameNeedsYou } from "../../../shared/shell/frame-data";
+import { useFrameNeedsYou, useFramePresence } from "../../../shared/shell/frame-data";
+import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
+import { ageText } from "../../../shared/shell/needs-you-model";
 
 const KIND_TEXT: Record<ApprovalKind, string> = { graduate: "Graduate into the KB", archive: "Archive", reassign: "Reassign", conflict: "Resolve a conflict" };
 const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
@@ -67,13 +69,22 @@ export function ApprovalsView(): ReactNode {
 
 function Requests({ rows, off, approve, reject }: { rows: ApprovalRow[]; off: boolean; approve: (r: ApprovalRow) => void; reject: (r: ApprovalRow) => void }): ReactNode {
 	const facts = useWorkFacts();
+	const presence = useFramePresence().load;
+	const color = (wolf: string): string | undefined => wolfHex(presence.status === "ready" ? presence.data.find((w) => w.name === wolf)?.color : undefined);
+	const now = Date.now();
 	return (
 		<List label="Requests">
 			{rows.map((r) => (
 				<Row
 					key={r.id}
 					title={<span className="flex flex-wrap items-center gap-2"><KindBadge kind={r.kind} /><RequestTitle id={r.workId} load={facts} /></span>}
-					detail={[`from ${r.requestedBy.wolf}`, r.target ? `to ${r.target}` : "", r.requestedAt.slice(0, 16).replace("T", " ")].filter(Boolean).join(" · ")}
+					detail={(
+						<span className="flex min-w-0 items-center gap-1.5">
+							<span data-testid="request-by" className="flex items-center gap-1"><OrchestratorMark hex={color(r.requestedBy.wolf)} />{r.requestedBy.wolf}</span>
+							{r.target ? <span>· to {r.target}</span> : null}
+							<span title={r.requestedAt.slice(0, 16).replace("T", " ")}>· {ageText(r.requestedAt, now)}</span>
+						</span>
+					)}
 				>
 					<Button disabled={off} onClick={() => approve(r)}>Approve</Button>
 					<ConfirmButton label="Reject" disabled={off} onConfirm={() => reject(r)} />

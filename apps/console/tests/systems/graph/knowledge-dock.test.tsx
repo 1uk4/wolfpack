@@ -37,6 +37,10 @@ describe("Knowledge dock on a phone", () => {
 		assert.ok(dlg?.querySelector("[data-grabber]"));
 		assert.equal(dlg?.querySelectorAll("[role=tab]").length, 2);
 		assert.match(dlg?.textContent ?? "", /kb body/);
+		// The tab row is the header: no separate title, but the sheet keeps its name.
+		assert.equal(dlg?.querySelector("h2"), null);
+		assert.equal(dlg?.getAttribute("aria-label"), "Knowledge");
+		assert.equal(dlg?.querySelectorAll("button[aria-label=Close]").length, 1);
 		// The tabs stay put at the top of the sheet; only the body scrolls.
 		assert.equal(dlg?.querySelector("[role=tablist]")?.closest(".overflow-y-auto"), null);
 		void closed; void m;

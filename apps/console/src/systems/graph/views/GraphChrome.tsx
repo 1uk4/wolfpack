@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Eye, EyeOff, Home, Settings } from "lucide-react";
+import { Eye, EyeOff, Home, PanelRightOpen, Settings } from "lucide-react";
 import type { KbGraphNode } from "../model/kb-types";
 import { GraphSearch, type SearchRow } from "./GraphSearch";
 import type { GraphRenderSettings } from "../model/render-settings";
@@ -22,6 +22,8 @@ export interface GraphChromeProps {
 	extraNodes?: readonly KbGraphNode[];
 	onPick: (row: SearchRow) => void;
 	onHome: () => void;
+	/** Set while a docked panel is closed: adds its reopen button to the row. */
+	onOpenPanel?: () => void;
 }
 
 /** Phone width (under 768 px): the search collapses to an icon. */
@@ -41,7 +43,7 @@ function useNarrow(): boolean {
 const BTN = "flex size-11 items-center justify-center rounded-xl border border-border bg-card/85 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground";
 
 /** The row on top of the map. An empty graph has nothing to search, so it keeps only the gear (the settings are how an empty view gets un-emptied). */
-export function GraphChrome({ settings, changeSettings, domains, groups, changeGroups, isEmpty, query, onQuery, nodes, extraNodes, onPick, onHome }: GraphChromeProps) {
+export function GraphChrome({ settings, changeSettings, domains, groups, changeGroups, isEmpty, query, onQuery, nodes, extraNodes, onPick, onHome, onOpenPanel }: GraphChromeProps) {
 	const [open, setOpen] = useState(false);
 	const inputRef = useRef<HTMLInputElement | null>(null);
 	const narrow = useNarrow();
@@ -57,6 +59,11 @@ export function GraphChrome({ settings, changeSettings, domains, groups, changeG
 				<button type="button" aria-label="Private view" aria-pressed={settings.privateView} title="Private view" onClick={() => changeSettings((c) => ({ ...c, privateView: !c.privateView }))} className={BTN}>
 					{settings.privateView ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
 				</button>
+				{onOpenPanel && (
+					<button type="button" aria-label="Open the Knowledge panel" title="Open the Knowledge panel" onClick={onOpenPanel} className={BTN}>
+						<PanelRightOpen className="size-4" />
+					</button>
+				)}
 				<button type="button" aria-label="Graph settings" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={BTN}>
 					<Settings className="size-4" />
 				</button>

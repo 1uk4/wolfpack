@@ -24,8 +24,6 @@ import { usePanelViews } from "../../../shared/panels";
 import { KnowledgeDock } from "./KnowledgeDock";
 import { panelSelection, selectionHref } from "../model/panel-selection";
 import { useIsWide } from "../../../shared/ui/use-media";
-import { IconButton } from "../../../shared/ui/button";
-import { PanelRightOpen } from "lucide-react";
 
 const FOCUS_RING_MS = 4000;
 const MISSING_NOTICE_MS = 4000;
@@ -221,7 +219,7 @@ export function GraphPage() {
 			{data ? (
 				<div className="relative min-h-0 flex-1">
 				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
-					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked selectedId={selected} onSelect={pick} />
+					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked onOpenPanel={!panelOpen && panelViews.length > 0 ? () => setUserOpen(true) : undefined} selectedId={selected} onSelect={pick} />
 				</div>
 			) : null}
 			{!data && !err ? <LoadingState label="Loading the knowledge graph…" /> : null}
@@ -233,9 +231,6 @@ export function GraphPage() {
 					<span>Couldn't refresh the graph: {map.error.message}</span>
 					<button type="button" onClick={() => { void map.refresh(); }} className="min-h-11 min-w-11 rounded-md border border-border px-3 hover:bg-accent">Retry</button>
 				</div>
-			) : null}
-			{!panelOpen && panelViews.length > 0 ? (
-				<div className="absolute right-3 top-3 z-10"><IconButton label="Open the Knowledge panel" title="Open the Knowledge panel" onClick={() => setUserOpen(true)}><PanelRightOpen /></IconButton></div>
 			) : null}
 			</div>
 			<KnowledgeDock views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} />

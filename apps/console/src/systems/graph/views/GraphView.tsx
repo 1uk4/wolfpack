@@ -37,6 +37,8 @@ export interface GraphViewProps {
 	onSelect?: (id: string | null) => void;
 	/** The page docks the selection in its own panel: the pop-up card is not drawn. */
 	docked?: boolean;
+	/** The docked panel is closed: the toolbar offers a button to reopen it. */
+	onOpenPanel?: () => void;
 }
 
 const CAMERA_SAVE_MS = 250;
@@ -205,6 +207,7 @@ export function GraphView(props: GraphViewProps) {
 				extraNodes={hidden}
 				onPick={pick}
 				onHome={() => rendererRef.current?.fit()}
+				onOpenPanel={props.onOpenPanel}
 			/>
 			</div>
 			{!props.docked && card && selected && <GraphPane key={selected} card={card} routeNav={routeNav} privateView={settings.privateView} onClose={() => setSelected(null)} onFocus={focusIds} onSelectNode={(id) => { rendererRef.current?.focusOn([id], 3, true); setSelected(id); }} onOpen={(href) => live.current.onOpen(href)} />}

@@ -33,6 +33,13 @@ describe("graph chrome row", () => {
 		assert.match(on, /aria-label="Private view"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*aria-label="Private view"/);
 	});
 
+	it("puts the open-panel button in the same toolbar row as the gear, and only when asked", () => {
+		assert.ok(!html({}).includes("Open the Knowledge panel"));
+		const out = html({ onOpenPanel: () => {} });
+		const row = out.slice(out.indexOf("pointer-events-auto"));
+		assert.ok(row.indexOf('aria-label="Open the Knowledge panel"') > 0 && row.indexOf('aria-label="Open the Knowledge panel"') < row.indexOf('aria-label="Graph settings"'));
+	});
+
 	it("uses theme token classes, never literal colours", () => {
 		assert.ok(!/#[0-9a-f]{3,6}\b|rgb\(/i.test(html({})));
 	});

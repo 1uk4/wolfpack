@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { applyTyped, multiParts, replyLabel } from "../../../src/systems/thread/model/ask-fields";
+import { applyTyped, multiParts, pruneLocal, replyLabel } from "../../../src/systems/thread/model/ask-fields";
 
 const free = { id: "a", label: "A", kind: "free-text" } as never;
 const single = { id: "s", label: "S", kind: "single", options: [{ label: "x", value: "x" }], allowOther: true } as never;
@@ -43,5 +43,14 @@ describe("ask reconcile", () => {
 		const f = [{ id: "q1", label: "1", kind: "free-text" }, { id: "q2", label: "2", kind: "free-text" }];
 		const out = reconcile(pc(f, { pageAnswers: { q1: { value: "saved" }, q2: { value: "saved2" } } }), { q1: { value: "mine" } } as never);
 		assert.deepEqual(out, { q1: { value: "mine" }, q2: { value: "saved2" } });
+	});
+
+	it("pruneLocal drops typed text, answering, skips, errors and files of questions the revised card no longer has", () => {
+		const out = pruneLocal(["q1", "q3"], { typed: { q1: "a", q2: "b" }, answering: "q2", skippedIds: new Set(["q2", "q3"]), inlineError: { q2: "x", q3: "y" }, files: new Map([["q1", 1], ["q2", 2]]) });
+		assert.deepEqual(out.typed, { q1: "a" });
+		assert.equal(out.answering, null);
+		assert.deepEqual([...out.skippedIds], ["q3"]);
+		assert.deepEqual(out.inlineError, { q3: "y" });
+		assert.deepEqual([...out.files.keys()], ["q1"]);
 	});
 });

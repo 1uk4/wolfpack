@@ -16,7 +16,7 @@ const render = (live: boolean) =>
 describe("GraphSettingsPanel", () => {
 	it("shows Show, Layout and Advanced, and the Live activity card only while Live is on", () => {
 		const on = render(true);
-		for (const t of ["Spread", "Region softness", "Work items", "Labels", "Live activity", "Advanced", "Live map motion"]) assert.ok(on.includes(t), t);
+		for (const t of ["Spread", "Region softness", "Work items", "Labels", "Live activity", "Advanced", "Motion"]) assert.ok(on.includes(t), t);
 		assert.ok(on.includes("Acme"));
 		assert.ok(!render(false).includes("Live activity"));
 	});

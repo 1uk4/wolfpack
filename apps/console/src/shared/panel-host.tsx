@@ -1,16 +1,14 @@
 "use client";
 // The shared panel host: the docked Activity / Memory / Knowledge panel any page mounts with a scope. Controlled: the page owns tab and scope.
-// The views are the panels of the knowledge nav group (usePanelViews(prefs, "knowledge")); a thread page mounts it with ThreadPanelExample's shape:
+// The views are the panels of the knowledge nav group (usePanelViews(prefs, "knowledge")); a thread page mounts it the way a thread page does (pinned in tests/shared/panel-host.test.tsx):
 //   const p = useLocalPanelState({ wolf, feature });
 //   <PanelHost title="Thread panel" views={views} open={open} onClose={close} {...p} scopeOptions={{ wolf, feature }} knowledgeLink />
 // Layout: the tab row is the header; the body starts with one row, scope chip left and the view's toolbar (Activity's Filters) right, then the view.
 import { BookOpen } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useRuntime } from "./app/app";
 import type { PanelView } from "./manifest";
 import { KB_PATH, panelHref, type PanelScope } from "./panel-scope";
 import { PanelToolbarProvider } from "./panel-toolbar";
-import { usePanelViews } from "./panels";
 import { SidePanel } from "./ui/side-panel";
 import { ScopeChip } from "./ui/scope-chip";
 import { Tabs } from "./ui/tabs";
@@ -41,14 +39,15 @@ export interface PanelHostProps {
 export function useLocalPanelState(initialScope: PanelScope = {}): { tab: string | undefined; onTabChange: (id: string) => void; scope: PanelScope; onScopeChange: (s: PanelScope) => void } {
 	const [tab, onTabChange] = useState<string | undefined>(undefined);
 	const [scope, onScopeChange] = useState<PanelScope>(initialScope);
+	// Another thread (a new wolf or feature) starts the panel afresh.
+	const { wolf, feature } = initialScope;
+	const [seen, setSeen] = useState({ wolf, feature });
+	if (seen.wolf !== wolf || seen.feature !== feature) {
+		setSeen({ wolf, feature });
+		onScopeChange({ wolf, feature });
+		onTabChange(undefined);
+	}
 	return { tab, onTabChange, scope, onScopeChange };
-}
-
-/** How a thread page mounts the host (compile-checked): views from the runtime's prefs, state local to the page. */
-export function ThreadPanelExample({ wolf, feature, open, onClose }: { wolf: string; feature?: string; open: boolean; onClose: () => void }): ReactNode {
-	const views = usePanelViews(useRuntime().client.prefs, "knowledge");
-	const p = useLocalPanelState({ wolf, feature });
-	return <PanelHost title="Thread panel" views={views} open={open} onClose={onClose} {...p} scopeOptions={{ wolf, feature }} knowledgeLink />;
 }
 
 const FOCUS = "outline-none border border-transparent focus-visible:border-ring";

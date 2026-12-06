@@ -7,8 +7,9 @@ import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, PageHeader, StateBlock } from "../../../shared/ui/page";
 import { KbMarkdown } from "../../../shared/ui/kb-markdown";
+import { useWolfNames } from "../../../shared/wolf-names";
 import { topicFacts } from "../../../shared/memory-models";
-import { useKeepLocal, useMemoryTopic, useMemoryTopics, useMemoryWolves, usePromote } from "../hooks";
+import { useKeepLocal, useMemoryTopic, useMemoryTopics, usePromote } from "../hooks";
 import { sectionOf } from "../model";
 import { MemoryBody } from "./panel";
 
@@ -16,7 +17,7 @@ export { MemoryAside } from "./aside";
 
 /** The Memory tab of the docked panel: the wolf picker and the memory body, no page header. State is local (the address belongs to the page). */
 export function MemoryPanel({ scope }: PanelViewProps = {}): ReactNode {
-	const wolves = useMemoryWolves();
+	const wolves = useWolfNames();
 	const [picked, setPicked] = useState<string | null>(null);
 	const [section, setSection] = useState(sectionOf(saved()));
 	const [node, setNode] = useState<string | null>(null);
@@ -38,7 +39,7 @@ const SECTION_KEY = "memory-panel-section";
 /** `#/memory?wolf=<name>&section=observations|topics`: the wolf's pool, its observations by work item, and its session topics. */
 export function MemoryPage(): ReactNode {
 	const q = useHashQuery();
-	const wolves = useMemoryWolves();
+	const wolves = useWolfNames();
 	const section = sectionOf(q.get("section") ?? saved());
 	const wolf = q.get("wolf") ?? wolves.data?.[0] ?? null;
 	usePaneHeader({ status: wolf ? <span className="text-xs text-muted-foreground">{wolf}</span> : undefined });

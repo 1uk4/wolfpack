@@ -95,11 +95,11 @@ const OLD_TO_NEW: [string, string][] = [
 	["#/graph?focus=n1", "#/kb?focus=n1"],
 	["#/knowledge", "#/kb"],
 	["#/memory", "#/kb?tab=memory"],
-	["#/memory/topic?wolf=a&id=t1", "#/kb?tab=memory&wolf=a&id=t1"],
 	["#/activity?target=x&kind=y", "#/kb?tab=activity&target=x&kind=y"],
 	["#/pack", "#/settings?tab=pack"],
 	["#/pack?section=keys&wolf=h%2Fa&tab=yaml", "#/settings?tab=pack&section=keys&wolf=h%2Fa&wolfTab=yaml"],
 	["#/pack?section=domains", "#/settings?tab=workspace"],
+	["#/pack/keys?wolf=h%2Fa", "#/settings?tab=pack&section=keys&wolf=h%2Fa"],
 	["#/pack/updates", "#/settings?tab=updates"],
 	["#/updates", "#/settings?tab=updates"],
 	["#/usage", "#/settings?tab=usage"],
@@ -107,11 +107,16 @@ const OLD_TO_NEW: [string, string][] = [
 ];
 
 describe("hash redirects (nav regroup)", () => {
-	it("has the Settings and Knowledge rows on and the rest of the regroup still off", () => {
-		for (const [from, to] of OLD_TO_NEW) assert.equal(redirectHash(from), /^#\/(settings|kb)/.test(to) ? to : null, from);
+	it("ships every row on", () => {
+		for (const [from, to] of OLD_TO_NEW) assert.equal(redirectHash(from), to, from);
 	});
 	it("sends each old route to its new page and tab, carrying the query", () => {
 		for (const [from, to] of OLD_TO_NEW) assert.equal(redirectHash(from, ALL_ON), to, from);
+	});
+	it("leaves a route that has its own page alone, and does not duplicate tab", () => {
+		assert.equal(redirectHash("#/memory/topic?wolf=a&id=t1", ALL_ON), null);
+		assert.equal(redirectHash("#/activity/x", ALL_ON), null);
+		assert.equal(redirectHash("#/memory?tab=x", ALL_ON), "#/kb?tab=memory");
 	});
 	it("never loops: a target is not redirected again", () => {
 		for (const [, to] of OLD_TO_NEW) assert.equal(redirectHash(to, ALL_ON), null, to);
@@ -122,7 +127,7 @@ describe("hash redirects (nav regroup)", () => {
 		assert.equal(hit.kind === "route" && hit.route.path, "/kb");
 		assert.equal(hit.query.get("focus"), "n1");
 		assert.equal(resolveHash("#/graph", [kb]).kind, "route"); // the Knowledge rows are on in the shipped table
-		assert.equal(resolveHash("#/needs-you", [kb]).kind, "not-found"); // an inactive row does not redirect
+		assert.equal(resolveHash("#/needs-you", [kb], ALL_ON.map((r) => ({ ...r, active: false }))).kind, "not-found"); // an inactive row does not redirect
 	});
 	it("redirects the old routes inside a multi-pane hash", () => {
 		const l = parseLayout("#/~p=%2Fwork~%2Fmemory&r=0.5&o=0", ALL_ON);

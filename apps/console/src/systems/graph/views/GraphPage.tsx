@@ -17,6 +17,7 @@ import { focusNode, focusParam } from "./focus-node";
 import { FOCUS_THREAD_EVENT, parseFocusThread, type FocusThreadRef } from "../model/live/focus-thread";
 import { LiveErrorBoundary } from "./LiveErrorBoundary";
 import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
+import { rosterThreadsOf } from "../model/live/roster";
 import { talkToWolf } from "../model/live/live-talk";
 import { kbdEventForAction } from "../../../shared/graph-bridge";
 import { useRenderSettings } from "./use-render-settings";
@@ -100,6 +101,9 @@ export function GraphPage() {
 	}, [renderer, liveOn, rt.hub, readPresence, readPending, prefs]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
+	// Feature threads come from the console's thread roster (the hub graph lists none); re-sent when it or the attachment changes.
+	const rosterRows = useMemo(() => rosterThreadsOf(attached?.threads ?? {}), [attached?.threads]);
+	useEffect(() => { attachment.current?.rosterThreads(rosterRows); }, [rosterRows, renderer, liveOn]);
 
 	// `?focus=<node id>` (Activity rows and its panel link here): centre and ring the node once the map holds it, once per link.
 	const focus = focusParam(`#?${useHashQuery().toString()}`);

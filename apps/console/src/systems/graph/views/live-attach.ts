@@ -5,6 +5,7 @@ import type { EventHub } from "../../../shared/events";
 import type { PackThread, PackWolf } from "../api";
 import type { PositionMap } from "../model/graph-persistence";
 import { LiveOverlay, liveSettingsOf, type OverlayCard, type OverlayHit, type Pt } from "./canvas/live-overlay";
+import type { RosterThread } from "../model/live/live-state";
 import type { KbPendingItem } from "../model/live/kb-life";
 import type { RendererCallbacks } from "./canvas/map-types";
 
@@ -48,6 +49,8 @@ export interface LiveAttachment {
 	configure(settings: unknown, privateView: boolean): void;
 	/** A fresh roster after the graph is refetched. */
 	roster(wolves: readonly PackWolf[], threads: readonly PackThread[]): void;
+	/** The console's feature threads (idle ones too): each becomes a hub on its feature's work node. */
+	rosterThreads(rows: readonly RosterThread[]): void;
 	/** The map node the camera flies to for a thread (its feature, else its bound task, else the wolf's domain); null when none is on the map. */
 	threadNode(ref: { wolf: string; threadId: string }, has: (nodeId: string) => boolean): string | null;
 	/** The card was closed by the owner: hovering shows cards again. */
@@ -133,6 +136,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			overlay.setPrivate(privateView);
 		},
 		roster,
+		rosterThreads: (rows) => overlay.dispatch({ type: "threads", threads: rows, now: Date.now() }),
 		closeCard: () => { pinned = false; },
 		runAction(card) {
 			const a = card.action;

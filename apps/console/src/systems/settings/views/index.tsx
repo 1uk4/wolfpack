@@ -3,7 +3,7 @@ import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { hashRoute } from "../../../shared/manifest";
 import { useSystems } from "../../../shared/shell/systems-context";
-import { useHashQuery } from "../../../shared/shell/route-seam";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { PageHeader, StateBlock } from "../../../shared/ui/page";
 import { Tabs as TabRow } from "../../../shared/ui/tabs";
@@ -20,7 +20,7 @@ export function SettingsPage(): ReactNode {
 	const tab = tabs.find((t) => t.id === asked)?.id ?? GENERAL_TAB;
 	const Embedded = all.flatMap((s) => s.settingsTabs ?? []).find((t) => t.id === tab)?.view;
 	const inPane = useHasPaneHeader();
-	const go = (id: string) => { window.location.hash = hashRoute("/settings", { tab: id }); };
+	const go = (id: string) => goTo(hashRoute("/settings", { tab: id }));
 	return (
 		<section className="flex flex-col pb-6">
 			{inPane ? null : <PageHeader title="Settings" />}

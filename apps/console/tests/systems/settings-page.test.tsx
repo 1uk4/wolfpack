@@ -6,6 +6,8 @@ import { afterEach, describe, it } from "node:test";
 const { SettingsPage } = await import("../../src/systems/settings/views/index.tsx");
 const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
 const { default: settings } = await import("../../src/systems/settings/index.ts");
+const { PaneProvider } = await import("../../src/shared/panes/pane-context.tsx");
+const { location } = await import("../helpers/mount-view.tsx");
 const { defineSystem } = await import("../../src/shared/manifest.ts");
 
 afterEach(unmountView);
@@ -75,5 +77,21 @@ describe("settings tabs", () => {
 		const m = await mountTabs("#/settings?tab=usage", ["usage"]);
 		assert.doesNotMatch(text(m.host.querySelector('[role="tablist"]')!), /Usage/);
 		assert.match(text(m.host), /Appearance/);
+	});
+});
+
+describe("settings tab click inside the pane layout", () => {
+	it("opens the tab through the focused pane, not a whole-hash replace", async () => {
+		const pushed: string[] = [];
+		Object.assign(window, { history: { length: 1, state: null, pushState: (_s: unknown, _t: string, u: string) => { pushed.push(u); }, replaceState: () => {} } });
+		const systems = [settings, tabbed("memory", [{ id: "pack", label: "Pack", order: 10 }]), tabbed("usage", [{ id: "usage", label: "Usage", order: 30 }])];
+		const m = await mountView(
+			<SystemsProvider systems={systems} hidden={[]}><PaneProvider systems={systems}><SettingsPage /></PaneProvider></SystemsProvider>,
+			{ hash: "#/settings", api: {} },
+		);
+		const usage = [...m.host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === "Usage") as HTMLElement;
+		usage.click();
+		assert.notEqual(location.hash, "#/settings?tab=usage");
+		assert.equal(pushed.length > 0 || location.hash.startsWith("#/m"), true);
 	});
 });

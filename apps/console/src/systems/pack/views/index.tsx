@@ -1,8 +1,9 @@
 "use client";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { hashRoute } from "../../../shared/manifest";
-import { useHashQuery } from "../../../shared/shell/route-seam";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { PageHeader, Tabs } from "../../../shared/ui/page";
+import { Tabs as TabRow } from "../../../shared/ui/tabs";
 import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-header";
 import { useHealth } from "../hooks";
 import { healthSummary, SECTIONS, sectionOf } from "../model";
@@ -14,13 +15,17 @@ import { KeysSection } from "./keys";
 /** The Pack page: `#/pack?section=machines|wolves|devices|keys|health` (`&machine=<id>` picks the machine on Keys). Each section loads its own data and shows its own "as of" line. */
 export function PackPage({ embedded = false, section: forced }: { embedded?: boolean; section?: string } = {}): ReactNode {
 	const query = useHashQuery();
+	// Under Settings, Domains is the Workspace tab and Updates is the Updates tab: a link asking for either goes there.
+	const moved = embedded && !forced ? ({ domains: "workspace", updates: "updates" } as Record<string, string | undefined>)[query.get("section") ?? ""] : undefined;
+	useEffect(() => { if (moved) goTo(hashRoute("/settings", { tab: moved })); }, [moved]);
 	const section = forced ? sectionOf(new URLSearchParams({ section: forced })) : sectionOf(query);
 	const health = useHealth().data;
 	// In a pane the header already says "Pack"; the health line rides in its status slot, and the view draws no title of its own.
 	const inPane = useHasPaneHeader() || embedded;
 	usePaneHeader({ status: health ? <span className="text-xs text-muted-foreground">{healthSummary(health)}</span> : undefined });
-	const tabs: { id: string; label: string; href: string }[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, href: hashRoute("/pack", { section: s.id }) }));
-	tabs.push({ id: "updates", label: "Updates", href: "#/pack/updates" });
+	const own = embedded ? SECTIONS.filter((s) => s.id !== "domains") : SECTIONS;
+	const tabs: { id: string; label: string; href: string }[] = own.map((s) => ({ id: s.id, label: s.label, href: hashRoute("/pack", { section: s.id }) }));
+	if (!embedded) tabs.push({ id: "updates", label: "Updates", href: "#/pack/updates" });
 	const body = (): ReactNode => {
 		if (section === "wolves" && query.get("wolf")) return <WolfPage name={query.get("wolf")!} />;
 		if (section === "wolves") return <WolvesSection />;
@@ -34,7 +39,7 @@ export function PackPage({ embedded = false, section: forced }: { embedded?: boo
 	return (
 		<section className="flex flex-col pb-6">
 			{inPane ? null : <PageHeader title="Pack" />}
-			{forced ? null : <Tabs label="Pack sections" items={tabs} current={section} />}
+			{forced ? null : embedded ? <TabRow label="Pack sections" items={tabs} value={section} onChange={(id) => goTo(hashRoute("/settings", { tab: "pack", section: id }))} compact className="px-4 pt-2" /> : <Tabs label="Pack sections" items={tabs} current={section} />}
 			{body()}
 		</section>
 	);

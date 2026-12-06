@@ -218,3 +218,24 @@ describe("Pack arrival from the update notice (work-wolfpack-6HekjhV)", () => {
 		assert.deepEqual(f.calls.command, []);
 	});
 });
+
+describe("Pack sub-tabs under Settings", () => {
+	const tabNames = (host: Element) => [...host.querySelectorAll('[aria-label="Pack sections"] a, [aria-label="Pack sections"] [role="tab"]')].map((t) => t.textContent);
+	it("leaves out Domains and Updates when embedded, and keeps them standalone", async () => {
+		const f = fakeApi();
+		const embedded = await mountView(<PackPage embedded />, { hash: "#/settings?tab=pack", api: f.api });
+		assert.deepEqual(tabNames(embedded.host), ["Machines", "Wolves", "Devices", "Keys", "This device", "Health"]);
+		unmountView();
+		const alone = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		assert.deepEqual(tabNames(alone.host), ["Machines", "Wolves", "Devices", "Keys", "Domains", "This device", "Health", "Updates"]);
+	});
+
+	it("sends an embedded ?section=domains or updates to its own Settings tab", async () => {
+		const f = fakeApi();
+		await mountView(<PackPage embedded />, { hash: "#/settings?tab=pack&section=domains", api: f.api });
+		assert.equal(location.hash, "#/settings?tab=workspace");
+		unmountView();
+		await mountView(<PackPage embedded />, { hash: "#/settings?tab=pack&section=updates", api: f.api });
+		assert.equal(location.hash, "#/settings?tab=updates");
+	});
+});

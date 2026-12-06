@@ -108,5 +108,7 @@ describe("main thread header", () => {
 		assert.equal(mark!.querySelector("[data-working]"), null, "no shimmer while idle");
 		assert.doesNotMatch(mark!.innerHTML, /opacity="0\.\d+"/, "full colour, not shaded");
 		assert.equal(h.querySelector("h1")?.getAttribute("title"), "A long feature title", "a capped title shows in full on hover");
+		assert.equal(h.querySelector('[aria-label="Find in thread"]'), null, "no search button in the header");
+		assert.doesNotMatch(h.textContent ?? "", /From home/, "no From home link");
 	});
 });

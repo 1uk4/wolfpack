@@ -6,7 +6,7 @@ import type { ComponentType, ReactNode } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
 import { FeatureProgress } from "./FeatureProgress";
-import { FromHome, TaskPinToggle, TurnTimer } from "./HeaderItems";
+import { TaskPinToggle, TurnTimer } from "./HeaderItems";
 import { PanelHost, PanelToggle } from "./PanelHost";
 import { DiagramOverlayMount } from "./cards/mermaid-overlay";
 import { ThreadGitRow } from "./ThreadGitRow";
@@ -29,7 +29,7 @@ export interface ThreadPageCtx {
 }
 export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
-export const headerExtras: ThreadMount[] = [FromHome, TurnTimer, TaskPinToggle, PanelToggle];
+export const headerExtras: ThreadMount[] = [TurnTimer, TaskPinToggle, PanelToggle];
 export const strips: ThreadMount[] = [FeatureProgress, ThreadGitRow];
 export const dockStack: ThreadMount[] = [AskDock];
 export const aside: ThreadMount[] = [PanelHost];

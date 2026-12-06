@@ -1,18 +1,10 @@
 "use client";
-// TH-01.13: the header items between the title and the menu: the "From home" link (a home thread handed this feature thread off) and the turn timer.
+// TH-01.13: the header items between the title and the menu: the bound-task pin toggle and the turn timer.
 import { useEffect, useState } from "react";
 import { Pin } from "lucide-react";
 import type { ReactNode } from "react";
-import { hashRoute } from "../../../shared/manifest";
 import { formatElapsed } from "../model/children";
 import type { ThreadPageCtx } from "./extension-points";
-
-/** Link back to the home thread that opened this one. Nothing when the thread was not handed off. */
-export function FromHome({ ctx }: { ctx: ThreadPageCtx }): ReactNode {
-	const from = ctx.snapshot.thread?.openerThreadId;
-	if (!from) return null;
-	return <a href={hashRoute("/threads", { id: from })} className="flex min-h-11 shrink-0 items-center rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">From home</a>;
-}
 
 /** Hides or shows the pinned task chip of the bound work item. Nothing without a bound task. */
 export function TaskPinToggle({ ctx }: { ctx: ThreadPageCtx }): ReactNode {

@@ -45,7 +45,7 @@ import { OWNER_CLOSED } from "../model/thread-closed";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
 import { RemoveThreadDialog } from "./RemoveThreadDialog";
 import { useWrite } from "./useWrite";
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
@@ -333,11 +333,6 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 					status: <ThreadStatus threadId={id} working={working} state={snapshot.connection} />,
 					actions: (
 						<>
-							{loaded && (
-								<button type="button" aria-label="Find in thread" aria-pressed={find.open} onClick={find.open ? find.close : find.openFind} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted">
-									<Search className="size-5" aria-hidden="true" />
-								</button>
-							)}
 							<HeaderExtras ctx={ctx} />
 							{menu}
 						</>
@@ -396,7 +391,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	return (
 		<DiagramProvider>
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
-			{!inPane && <ThreadHeader title={headTitle} leading={lead} working={working} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded ? { actions: <><HeaderExtras ctx={ctx} />{menu}</> } : {})} />}
+			{!inPane && <ThreadHeader title={headTitle} leading={lead} working={working} state={snapshot.connection} {...(loaded ? { actions: <><HeaderExtras ctx={ctx} />{menu}</> } : {})} />}
 			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}

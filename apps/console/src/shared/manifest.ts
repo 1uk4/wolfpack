@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { PanelScope } from "./panel-scope";
 
 /** The eleven systems of the new console (13-console.md §2). */
@@ -152,6 +152,8 @@ export interface SystemManifest<L extends RouteHelpers = RouteHelpers> {
 	settings?: readonly SettingsSection[];
 	/** Tabs this system adds to the Settings page. */
 	settingsTabs?: readonly SettingsTab[];
+	/** A component that wraps the whole shell (every page, the sidebar, the bar): a system supplies a context there. Rendered for every system in manifest order. */
+	host?: ComponentType<{ children: ReactNode }>;
 	/** A tab in the docked panel of the nav group. */
 	panel?: PanelView;
 }

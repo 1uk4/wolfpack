@@ -165,14 +165,14 @@ export function SubagentModal({ api, child, onClose }: { api: ThreadApi; child: 
 }
 
 /** Supplies the opener to the strip, the bar's badges and delivery cards, and draws the one modal. */
-export function SubagentModalProvider({ api, children }: { api: ThreadApi; children: ReactNode }): ReactNode {
+export function SubagentModalProvider({ api, children }: { /** null until the shell knows its thread api: the opener is live, the modal waits. */ api: ThreadApi | null; children: ReactNode }): ReactNode {
 	const [child, setChild] = useState<SubagentSummary | null>(null);
 	const close = useCallback(() => setChild(null), []);
 	const value = useMemo<SubagentOpener>(() => ({ openSubagent: setChild, closeSubagent: close }), [close]);
 	return (
 		<OpenerContext.Provider value={value}>
 			{children}
-			{child && <SubagentModal api={api} child={child} onClose={close} />}
+			{child && api && <SubagentModal api={api} child={child} onClose={close} />}
 		</OpenerContext.Provider>
 	);
 }

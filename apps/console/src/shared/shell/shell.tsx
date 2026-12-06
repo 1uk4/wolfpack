@@ -83,7 +83,7 @@ function ShellFrame({ systems, banner, pair, notify }: { systems: readonly Syste
 export function Shell(props: Parameters<typeof ShellFrame>[0]): ReactNode {
 	return (
 		<PaneProvider systems={props.systems}>
-			<ShellFrame {...props} />
+			{props.systems.reduceRight<ReactNode>((inner, s) => (s.host ? <s.host>{inner}</s.host> : inner), <ShellFrame {...props} />)}
 		</PaneProvider>
 	);
 }

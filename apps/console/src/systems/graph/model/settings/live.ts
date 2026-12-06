@@ -20,7 +20,7 @@ export interface LiveSettings {
 	homeSpring: number;
 	subPull: number;
 }
-export const DEFAULT_LIVE_SETTINGS: LiveSettings = { enabled: true, subagentFadeSec: 15, trailSec: 15, intensity: 1, motion: "follow", memory: true, homeSpring: 1, subPull: 1 };
+export const DEFAULT_LIVE_SETTINGS: LiveSettings = { enabled: true, subagentFadeSec: 15, trailSec: 15, intensity: 1, motion: "on", memory: true, homeSpring: 1, subPull: 1 };
 
 /** Upper end of the fade and trail sliders, seconds. */
 const LIVE_SEC_MAX = 300;

@@ -50,7 +50,7 @@ export interface OverlayHost {
 	fontFamily: string;
 }
 export interface OverlaySettings { enabled: boolean; intensity: number; trailSec: number; subagentFadeSec: number; motion: MotionMode; memory: boolean; homeSpring: number; subPull: number }
-export const LIVE_DEFAULTS: OverlaySettings = { enabled: true, intensity: 1, trailSec: 15, subagentFadeSec: 15, motion: "follow", memory: true, homeSpring: 1, subPull: 1 };
+export const LIVE_DEFAULTS: OverlaySettings = { enabled: true, intensity: 1, trailSec: 15, subagentFadeSec: 15, motion: "on", memory: true, homeSpring: 1, subPull: 1 };
 
 /** `settings.live ?? defaults`, typed loosely so it works before and after the settings panel gains the field. */
 export function liveSettingsOf(settings: unknown): OverlaySettings {
@@ -61,7 +61,7 @@ export function liveSettingsOf(settings: unknown): OverlaySettings {
 		intensity: num(l.intensity, LIVE_DEFAULTS.intensity, 1, 5),
 		trailSec: num(l.trailSec, LIVE_DEFAULTS.trailSec, 0, 300),
 		subagentFadeSec: num(l.subagentFadeSec, LIVE_DEFAULTS.subagentFadeSec, 0, 300),
-		motion: l.motion === "always" ? "always" : "follow",
+		motion: l.motion === "off" ? "off" : "on",
 		memory: l.memory !== false,
 		homeSpring: num(l.homeSpring, LIVE_DEFAULTS.homeSpring, 0.1, 5),
 		subPull: num(l.subPull, LIVE_DEFAULTS.subPull, 0.1, 5),

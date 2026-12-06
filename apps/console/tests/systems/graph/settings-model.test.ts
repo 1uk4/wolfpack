@@ -247,11 +247,11 @@ describe("KB-graph view settings", () => {
 			groupBy: "section",
 			layers: { work: false, archivedWork: true, denTopics: true },
 			domain: "wolfpack",
-			live: { enabled: false, subagentFadeSec: 30, trailSec: 20, intensity: 3, motion: "always", memory: false, homeSpring: 2, subPull: 0.5 },
+			live: { enabled: false, subagentFadeSec: 30, trailSec: 20, intensity: 3, motion: "off", memory: false, homeSpring: 2, subPull: 0.5 },
 			privateView: true,
 			depArrows: true,
 		});
 		assert.deepEqual(sanitizeRenderSettings(saved), saved);
-		assert.deepEqual([saved.live.motion, saved.privateView, saved.depArrows], ["always", true, true]);
+		assert.deepEqual([saved.live.motion, saved.privateView, saved.depArrows], ["off", true, true]);
 	});
 });

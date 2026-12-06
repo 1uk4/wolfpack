@@ -18,7 +18,10 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - If `get --json` returns `noToken: true`, put the `tokenSetup` lines verbatim in an `ask` to the owner. Never ask for a token or code in chat, and never write `~/.wolfpack/preview/hub-token` yourself.
 
 ## 3. Check it in your own tab
-- `browser_goto <url>`. Each thread has its own tab, so threads don't interfere. On a slot port the browser signs itself in. Never paste, print or ask for tokens.
+- Each thread has its own tab, so threads don't interfere.
+- A static-shell slot (the new console) opens on `#/pair`. Sign your tab in with `wolfpack run preview -- slot pair <port> --print-url` and pass the URL it prints to `browser_goto`. The URL carries a browser token, so use it only there: never repeat it in a note, reply, commit or another command. Then `browser_goto <url>`.
+- An old `next dev` slot signs itself in.
+- Never paste, print or ask for tokens.
 - Take screenshots with `browser_screenshot` and read `browser_console` for errors. A short burst of 401s just before sign-in completes is expected.
 - Check desktop width (the browser's default viewport is 1280x800) and mobile width, 390px. Also check 1440px: a layout must fill its container on desktop. No arbitrary narrow `max-w` on list or page content (reading text excepted).
 - For 390px, call `browser_goto` with `width: 390` (height defaults to 844), then `browser_screenshot`. `browser_screenshot` also takes `width`/`height` to resize before shooting. It resizes only your thread's tab and sticks until you change it or call `browser_close`, so pass `width: 1280` to go back to desktop. The result line `Viewport: 390x844` confirms the size.

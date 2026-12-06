@@ -66,6 +66,7 @@ describe("graph page live overlay", () => {
 		const prefs = new Map<string, unknown>();
 		const rt = {
 			hub,
+			connection: { get: () => ({ status: "connected" }), subscribe: () => () => {} },
 			client: {
 				api: { kb: { graph: async () => kb }, graph: { get: async () => ({ nodes: [], edges: [] }) } },
 				prefs: { read: async (k: string) => ({ value: prefs.get(k) ?? null }), write: async (k: string, v: unknown) => { prefs.set(k, v); } },

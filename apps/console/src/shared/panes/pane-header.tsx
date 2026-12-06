@@ -1,6 +1,7 @@
 "use client";
 import { DESIGN_CATALOGUE_ENABLED, DESIGN_PATH } from "../design/enabled";
 import { ArrowLeft, ArrowLeftRight, Layers, Maximize2, Palette, Menu, Minimize2, X } from "lucide-react";
+import type React from "react";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import type { PaneHeaderDecl, SystemManifest } from "../manifest";
 import { useIsWide } from "../ui/use-media";
@@ -104,6 +105,26 @@ function Controls({ count, onSwitch, phone }: { count: number; onSwitch: () => v
 	);
 }
 
+/** Pane widths (px) under which the header actions, then the pane controls, move into the menu. */
+const ACTIONS_INLINE_MIN = 520;
+const CONTROLS_INLINE_MIN = 360;
+
+/** Width of the element, tracked with a ResizeObserver; null until measured or when unsupported. */
+function useWidth(ref: React.RefObject<HTMLElement | null>): number | null {
+	const [w, setW] = useState<number | null>(null);
+	useEffect(() => {
+		const el = ref.current;
+		if (!el || typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver((es) => {
+			const e = es[es.length - 1];
+			if (e) setW(e.contentRect.width);
+		});
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [ref]);
+	return w;
+}
+
 /** The header of the pane it renders in. Always shown, for every pane. */
 export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }): ReactNode {
 	const pane = usePane();
@@ -111,6 +132,8 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 	const wide = useIsWide();
 	const store = useContext(HeaderContext);
 	const [open, setOpen] = useState(false);
+	const hdr = useRef<HTMLElement | null>(null);
+	const width = useWidth(hdr);
 	useSyncExternalStore(store?.subscribe ?? (() => () => {}), store?.snapshot ?? (() => 0), () => 0);
 	const count = layout.panes.length;
 	const { title: routeTitle, Icon, decl } = viewOf(pane.route, systems);
@@ -122,12 +145,17 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 	const status = has(set.status) ? set.status : Status ? <Status /> : null;
 	const actions = has(set.actions) ? set.actions : Actions ? <Actions /> : null;
 	const second = has(set.secondRow) ? set.secondRow : Second ? <Second /> : null;
+	// Collapse by the pane's own width, not the viewport: panes split the viewport. Unmeasured: fall back to the media query.
+	const inlineActions = wide && (width === null || width >= ACTIONS_INLINE_MIN);
+	const inlineControls = wide && (width === null || width >= CONTROLS_INLINE_MIN);
+	const menuActions = has(actions) && !inlineActions;
+	const menuControls = count > 1 && !inlineControls;
 	const onSwitch = () => {
 		setOpen(false);
 		ctl.focus((pane.index + 1) % count);
 	};
 	return (
-		<header aria-label={`${title} pane`} className="sticky top-0 z-10 border-b border-border bg-background">
+		<header ref={hdr} aria-label={`${title} pane`} className="sticky top-0 z-10 min-w-0 overflow-hidden border-b border-border bg-background">
 			<div className="flex min-h-14 items-center gap-2 px-2">
 				<button type="button" aria-label="Back" disabled={!pane.canBack} onClick={pane.back} className={iconBtn}>
 					<ArrowLeft className="size-4" />
@@ -135,34 +163,31 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 				{"leading" in set ? set.leading : <Icon className="size-4 shrink-0 text-muted-foreground" />}
 				<h1 title={title} className="min-w-0 max-w-[40%] truncate font-title text-lg tracking-tight">{title}</h1>
 				{has(status) ? (
-					<div data-slot="status" className={`flex min-w-0 items-center gap-2 text-sm text-muted-foreground ${wide ? "flex-[1_0_auto] px-2 [&>*]:shrink-0" : "flex-1 overflow-hidden [&>*:not(:first-child)]:hidden"}`}>
+					<div data-slot="status" className={`flex min-w-0 items-center gap-2 text-sm text-muted-foreground ${wide && inlineActions ? "flex-[1_0_auto] px-2 [&>*]:shrink-0" : "flex-1 overflow-hidden [&>*:not(:first-child)]:hidden"}`}>
 						{status}
 					</div>
 				) : (
 					<div className="flex-1" />
 				)}
-				{wide ? (
-					<>
-						{has(actions) ? (
-							<div data-slot="actions" className="flex shrink-0 items-center gap-1">
-								{actions}
-							</div>
-						) : null}
-						{count > 1 ? (
-							<div data-slot="controls" className="flex shrink-0 items-center">
-								<Controls count={count} onSwitch={onSwitch} phone={false} />
-							</div>
-						) : null}
-					</>
-				) : count < 2 && !has(actions) ? null : (
+				{inlineActions && has(actions) ? (
+					<div data-slot="actions" className="flex shrink-0 items-center gap-1">
+						{actions}
+					</div>
+				) : null}
+				{inlineControls && count > 1 ? (
+					<div data-slot="controls" className="flex shrink-0 items-center">
+						<Controls count={count} onSwitch={onSwitch} phone={false} />
+					</div>
+				) : null}
+				{menuActions || menuControls ? (
 					<div className="relative shrink-0">
 						<button type="button" aria-label="Pane menu" aria-expanded={open} onClick={() => setOpen(!open)} className={iconBtn}>
 							<Menu className="size-4" />
 						</button>
 						{open ? (
 							<div role="menu" className="absolute right-0 top-full z-20 flex min-w-44 flex-col rounded-md border border-border bg-background p-1 shadow-lg">
-								{has(actions) ? <div className="flex items-center gap-1 border-b border-border pb-1">{actions}</div> : null}
-								{count > 1 ? (
+								{menuActions ? <div className="flex items-center gap-1 border-b border-border pb-1">{actions}</div> : null}
+								{menuControls ? (
 									<div className="flex items-center">
 										<Controls count={count} onSwitch={onSwitch} phone />
 									</div>
@@ -170,7 +195,7 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 							</div>
 						) : null}
 					</div>
-				)}
+				) : null}
 			</div>
 			{wide && has(second) ? (
 				<div data-slot="second-row" className="flex items-center gap-2 border-t border-border px-3 py-1 text-sm">

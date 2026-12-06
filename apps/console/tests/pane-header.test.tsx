@@ -136,6 +136,33 @@ describe("pane header", () => {
 		assert.ok(button("Close pane"));
 	});
 
+	it("moves actions, then pane controls, into the menu as the pane narrows", async () => {
+		const cbs: Array<(w: number) => void> = [];
+		(globalThis as Record<string, unknown>).ResizeObserver = class {
+			constructor(cb: (e: unknown[]) => void) {
+				cbs.push((w) => cb([{ contentRect: { width: w } }]));
+			}
+			observe() {}
+			disconnect() {}
+			unobserve() {}
+		};
+		try {
+			await mount("#/~p=%2Fdecl~%2Fplain&r=0.5&o=0");
+			await act(async () => cbs.forEach((f) => f(700)));
+			assert.equal(slot("actions")?.textContent, "decl-action");
+			assert.ok(button("Close pane"));
+			await act(async () => cbs.forEach((f) => f(450)));
+			assert.equal(slot("actions"), null);
+			assert.ok(button("Close pane"));
+			await click(button("Pane menu"));
+			assert.match(text(), /decl-action/);
+			await act(async () => cbs.forEach((f) => f(300)));
+			assert.equal(host.querySelector('[data-slot="controls"]'), null);
+		} finally {
+			delete (globalThis as Record<string, unknown>).ResizeObserver;
+		}
+	});
+
 	it("swapping panes keeps each view's local state", async () => {
 		await mount("#/~p=%2Fplain~%2Fplain&r=0.5&o=0");
 		const counters = () => [...host.querySelectorAll('button[aria-label="count"]')];

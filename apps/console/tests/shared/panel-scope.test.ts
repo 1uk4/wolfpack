@@ -1,25 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { actorFilter, panelHref, activityInScope, observationInScope, scopeFromQuery, scopeLabel, scopeToQuery } from "../../src/shared/panel-scope";
-
-test("no wolf param means All wolves; a feature without a wolf is ignored", () => {
-	assert.deepEqual(scopeFromQuery(new URLSearchParams("tab=kb")), {});
-	assert.deepEqual(scopeFromQuery(new URLSearchParams("feature=work-x-Abc")), {});
-	assert.deepEqual(scopeFromQuery(new URLSearchParams("wolf=hal&feature=work-x-Abc")), { wolf: "hal", feature: "work-x-Abc" });
-});
-
-test("writing a scope keeps the other params and clears the scope params when widened", () => {
-	const q = scopeToQuery(new URLSearchParams("tab=memory&wolf=hal&feature=f1"), { wolf: "jack" });
-	assert.equal(q.toString(), "tab=memory&wolf=jack");
-	assert.equal(scopeToQuery(q, {}).toString(), "tab=memory");
-});
-
-test("the chip label names the scope", () => {
-	assert.equal(scopeLabel({}), "All wolves");
-	assert.equal(scopeLabel({ wolf: "hal" }), "hal");
-	assert.equal(scopeLabel({ wolf: "hal", feature: "f1" }, "Panel"), "hal · Panel");
-	assert.equal(scopeLabel({ wolf: "hal", feature: "f1" }), "hal · f1");
-});
+import { activityInScope, knowledgeHref, observationInScope, observationInThread } from "../../src/shared/panel-scope";
 
 test("activity rows stay when the target is the feature or a listed child; no feature keeps all", () => {
 	const row = (id: string) => ({ target: { kind: "work-item", id } });
@@ -37,15 +18,16 @@ test("observations match the feature by feature or work", () => {
 	assert.equal(observationInScope({ work: "t1" }, undefined), true);
 });
 
-test("a wolf in scope sets the actor filter and locks it; without one the typed actor stands", () => {
-	assert.deepEqual(actorFilter("ranger", { wolf: "hal" }), { value: "hal", locked: true });
-	assert.deepEqual(actorFilter("ranger", {}), { value: "ranger", locked: false });
-	assert.deepEqual(actorFilter(undefined, undefined), { value: undefined, locked: false });
+test("Open in Knowledge names the node the scope is: the thread, the wolf, or nothing for All wolves", () => {
+	assert.equal(knowledgeHref("memory", { wolf: "hal", feature: "f1" }), "#/kb?tab=memory&focus=thr%3Ahal%2Ff1");
+	assert.equal(knowledgeHref("activity", { wolf: "hal" }), "#/kb?tab=activity&focus=wolf%3Ahal");
+	assert.equal(knowledgeHref("kb", {}), "#/kb?tab=kb");
 });
 
-test("a tab switch keeps the scope and a scope change keeps the tab", () => {
-	const q = new URLSearchParams("tab=memory&wolf=hal&feature=f1");
-	assert.equal(panelHref("/kb", q, { tab: "activity" }), "#/kb?tab=activity&wolf=hal&feature=f1");
-	assert.equal(panelHref("/kb", q, { scope: { wolf: "jack" } }), "#/kb?tab=memory&wolf=jack");
-	assert.equal(panelHref("/kb", q, { scope: {} }), "#/kb?tab=memory");
+test("an observation is in the thread when it names the feature or one of its child items; without a feature none is", () => {
+	assert.equal(observationInThread({ feature: "f1" }, "f1", []), true);
+	assert.equal(observationInThread({ work: "f1" }, "f1", []), true);
+	assert.equal(observationInThread({ work: "t1" }, "f1", ["t1"]), true);
+	assert.equal(observationInThread({ work: "t9" }, "f1", ["t1"]), false);
+	assert.equal(observationInThread({ work: "f1" }, undefined, ["f1"]), false);
 });

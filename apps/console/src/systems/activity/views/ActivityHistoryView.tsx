@@ -1,35 +1,25 @@
 "use client";
 
 /**
- * The Activity page's list and filters (work-wolfpack-vIPcNeB, ported). Presentational: ActivityPage owns the URL and the fetching. Rows wrap
+ * The Activity page's list (work-wolfpack-vIPcNeB, ported). Presentational: ActivityPage owns the URL and the fetching. Rows wrap
  * on a phone; every control is a 44px target. A row's target links to its graph node where the map has one.
  */
-import { useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
-import { ChevronDown, Search } from "lucide-react";
 import type { HistoryRow } from "../model/history-state";
-import { dayEndMs, graphNodeIdForTarget } from "../model/history-query";
+import { graphNodeIdForTarget } from "../model/history-query";
 import { relativeTime } from "../../../shared/activity-feed/feed";
 import { setKbHover } from "../../../shared/kb-hover";
-import { usePanelToolbar } from "../../../shared/panel-toolbar";
 import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 
-export type HistoryFilters = Record<string, string>;
 export interface ActivityHistoryViewProps {
 	status: "loading" | "ready" | "error";
 	rows: readonly HistoryRow[];
 	nextCursor?: string;
-	/** A wolf in scope: the Actor field shows it, locked. */
-	actorLocked?: string;
 	/** Rows are filtered client side (a feature in scope): a page can come up empty while more exist. */
 	scoped?: boolean;
 	/** The feature's child list hit its page cap: the filter may miss rows. */
 	childrenTruncated?: boolean;
 	message?: string;
-	/** The applied filters (the page's query params; `target` is a graph node id). */
-	filters: HistoryFilters;
-	onApply: (filters: HistoryFilters) => void;
 	onMore: (cursor: string) => void;
 	onRetry: () => void;
 	loadingMore?: boolean;
@@ -40,9 +30,6 @@ export interface ActivityHistoryViewProps {
 	/** Docked beside the graph: a node link focuses it there instead of navigating. */
 	onFocusNode?: (nodeId: string) => void;
 }
-
-const FIELD = "min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm text-foreground";
-const dayOf = (ms: string | undefined) => (ms && Number.isFinite(Number(ms)) ? new Date(Number(ms)).toISOString().slice(0, 10) : "");
 
 /** "just now", "12m ago", "3h ago", then the date once a day old. The full time stays in the title. */
 function agoLabel(ts: number, now = Date.now()): string {
@@ -82,81 +69,17 @@ function Row({ row, graphHref, onFocusNode }: { row: HistoryRow; graphHref: (nod
 	);
 }
 
-export function ActivityHistoryView({ status, rows, nextCursor, actorLocked, scoped, childrenTruncated, message, filters, onApply, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode }: ActivityHistoryViewProps) {
-	// Collapsed until the owner opens it: a scope or applied filters show as a count on the button, never as an open form that fills a phone sheet.
-	const [open, setOpen] = useState(false);
-	const toolbar = usePanelToolbar();
-	const active = Object.keys(filters).filter((k) => !(actorLocked && k === "actor")).length; // the locked actor is the scope, not a filter
+export function ActivityHistoryView({ status, rows, nextCursor, scoped, childrenTruncated, message, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode }: ActivityHistoryViewProps) {
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
-	function submit(e: FormEvent<HTMLFormElement>) {
-		e.preventDefault();
-		const form = e.currentTarget;
-		const get = (k: string): string => (form.querySelector<HTMLInputElement>(`[name="${k}"]`)?.value ?? "");
-		const out: HistoryFilters = {};
-		for (const k of actorLocked ? ["verb", "workspace", "target"] : ["verb", "actor", "workspace", "target"]) {
-			const v = get(k).trim();
-			if (v) out[k] = v;
-		}
-		const since = get("since");
-		const until = get("until");
-		if (since && Number.isFinite(Date.parse(since))) out.since = String(Date.parse(since));
-		const end = until ? dayEndMs(until) : null;
-		if (end !== null) out.until = String(end); // through the end of that UTC day
-		onApply(out);
-	}
-	const filtersButton = (
-		<button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 text-sm outline-none focus-visible:border-ring">
-			Filters
-			{active > 0 ? <span className="rounded-full bg-foreground/10 px-1.5 text-xs" aria-label={`${active} active`}>{active}</span> : null}
-			<ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
-		</button>
-	);
 	return (
 		<div className={`mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-4${onFocusNode ? " -mx-4 w-auto pt-0" : ""}`} data-testid="activity-history">
-			{toolbar ? createPortal(filtersButton, toolbar) : (
-				<div className="flex items-center justify-between gap-2 max-md:pl-12">
-					{inPane || onFocusNode ? <span /> : <h1 className="text-base font-semibold">Activity</h1>}
-					{filtersButton}
-				</div>
-			)}
-			{open && (
-				<form key={JSON.stringify(filters)} onSubmit={submit} className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="activity-filters">
-					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-						Verb
-						<input name="verb" defaultValue={filters.verb} placeholder="shipped" className={FIELD} />
-					</label>
-					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-						Actor
-						{actorLocked ? <><input name="actor" value={actorLocked} disabled readOnly className={FIELD} /><span className="text-xs">set by scope</span></> : <input name="actor" defaultValue={filters.actor} placeholder="ranger" className={FIELD} />}
-					</label>
-					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-						Workspace
-						<input name="workspace" defaultValue={filters.workspace} placeholder="acme" className={FIELD} />
-					</label>
-					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-						Target
-						<input name="target" defaultValue={filters.target} placeholder="work-demo-Abc1234, thread:t9, ent:abc" className={FIELD} />
-					</label>
-					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-						Since
-						<input type="date" name="since" defaultValue={dayOf(filters.since)} className={FIELD} />
-					</label>
-					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-						Until
-						<input type="date" name="until" defaultValue={dayOf(filters.until)} className={FIELD} />
-					</label>
-					<button type="submit" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-accent px-3 text-sm font-medium sm:col-span-2">
-						<Search className="size-4" aria-hidden />
-						Apply
-					</button>
-				</form>
-			)}
+			{inPane || onFocusNode ? null : <h1 className="text-base font-semibold max-md:pl-12">Activity</h1>}
 			{status === "loading" && <LoadingState label="Loading activity…" />}
 			{status === "error" && <ErrorState message={message ?? "Could not load activity."} onRetry={onRetry} />}
 			{status === "ready" && childrenTruncated && <p className="text-xs text-muted-foreground">Showing activity for the first part of this feature's items only.</p>}
 			{status === "ready" && rows.length === 0 && scoped && nextCursor && <p className="text-sm text-muted-foreground" data-testid="activity-none-on-page">No matching activity on this page</p>}
-			{status === "ready" && rows.length === 0 && !(scoped && nextCursor) && <EmptyState title="No activity matches these filters." />}
+			{status === "ready" && rows.length === 0 && !(scoped && nextCursor) && <EmptyState title="No activity yet." />}
 			{rows.length > 0 && (
 				<ul className="flex flex-col" data-testid="activity-list">
 					{rows.map((r) => (

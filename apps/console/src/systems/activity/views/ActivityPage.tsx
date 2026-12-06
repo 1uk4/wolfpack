@@ -1,20 +1,20 @@
 "use client";
 
 /**
- * /activity (work-wolfpack-vIPcNeB, ported): the hub's activity history, newest first. The filters are the page's hash query (so a graph node can
+ * /activity (work-wolfpack-vIPcNeB, ported): the hub's activity history, newest first. The history is narrowed by the page's hash query (so a graph node can
  * link here with `?target=<node id>`); "Load more" follows the hub's cursor. Reads through the SDK (`api.activity.history`).
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { hashRoute, type PanelViewProps } from "../../../shared/manifest";
 import { usePaneHeader } from "../../../shared/panes/pane-header";
-import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
-import { activityInScope, actorFilter } from "../../../shared/panel-scope";
+import { useHashQuery } from "../../../shared/shell/route-seam";
+import { activityInScope } from "../../../shared/panel-scope";
 import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
 import { useHistoryLoader } from "../hooks";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
 import { wantMorePages } from "../model/scope-paging";
 import { initialHistory, reduceHistory } from "../model/history-state";
-import { ActivityHistoryView, type HistoryFilters } from "./ActivityHistoryView";
+import { ActivityHistoryView } from "./ActivityHistoryView";
 
 /** The graph's focus link (its manifest's `links.focus`, pinned in tests/systems/activity/graph-link.test.ts: a system may not import another). */
 const graphFocus = (nodeId: string): string => hashRoute("/kb", { focus: nodeId });
@@ -26,15 +26,14 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 	const query = useHashQuery();
 	const key = query.toString();
 	const wolf = scope?.wolf;
-	const filters = useMemo<HistoryFilters>(() => {
-		const out: HistoryFilters = {};
+	const filters = useMemo<Record<string, string>>(() => {
+		const out: Record<string, string> = {};
 		const q = new URLSearchParams(key);
 		for (const k of HISTORY_FILTER_KEYS) {
 			const v = q.get(k)?.trim();
 			if (v) out[k] = v;
 		}
-		const actor = actorFilter(out.actor, { wolf }).value; // a wolf in scope is the hub's actor filter; the form shows it locked, so no typed actor competes
-		if (actor) out.actor = actor;
+		if (wolf) out.actor = wolf; // a wolf in scope is the hub's actor filter
 		return out;
 	}, [key, wolf]);
 	// A feature in scope keeps the rows whose target is that feature or one of its child items (from the work item's children).
@@ -59,7 +58,8 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 			.then((r) => {
 				if (!live) return;
 				if (r.kind === "page") dispatch({ type: "loaded", rows: r.rows, nextCursor: r.nextCursor });
-				else dispatch({ type: "empty" }); // 403/404: nothing to show; 401: the shell shows the sign-in path
+				else if (r.kind === "empty") dispatch({ type: "failed", message: "Could not load activity." }); // 403/404: the hub cannot answer, which is an error to retry, not an empty list
+				else dispatch({ type: "empty" }); // 401: the shell shows the sign-in path
 			})
 			.catch((e: unknown) => live && dispatch({ type: "failed", message: messageOf(e, "Could not load activity.") }));
 		return () => {
@@ -98,20 +98,15 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 			status={state.status}
 			rows={rows}
 			childrenTruncated={!!feature && truncated}
-			actorLocked={scope?.wolf}
 			scoped={!!feature}
 			nextCursor={state.nextCursor}
 			message={state.message}
 			loadingMore={state.loadingMore}
 			moreError={state.moreError}
-			filters={filters}
 			graphHref={graphFocus}
 			onFocusNode={onFocusNode}
 			onMore={onMore}
 			onRetry={() => setAttempt((n) => n + 1)}
-			onApply={(f) => {
-				goTo(hashRoute("/activity", f));
-			}}
 		/>
 	);
 }

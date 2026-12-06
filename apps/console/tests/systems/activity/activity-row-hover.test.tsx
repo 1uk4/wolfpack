@@ -20,7 +20,7 @@ describe("activity row hover", () => {
 	it("sets the KB hover focus on enter and clears it on leave", async () => {
 		const rows = [{ id: "r1", ts: Date.now(), verb: "wrote", actor: { kind: "wolf", wolf: "alpha" }, target: { kind: "entry", id: "e1" } }];
 		root = createRoot(document.body.appendChild(document.createElement("div")));
-		await act(async () => root!.render(<ActivityHistoryView status="ready" rows={rows as never} filters={{}} onApply={() => {}} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} />));
+		await act(async () => root!.render(<ActivityHistoryView status="ready" rows={rows as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} />));
 		const li = document.querySelector('[data-testid="activity-row"]')!;
 		const ev = (type: string, related: unknown) => { const e = new dom.window.Event(type, { bubbles: true }) as unknown as Record<string, unknown>; e.relatedTarget = related; return e as unknown as Event; };
 		await act(async () => { li.dispatchEvent(ev("mouseover", null)); });

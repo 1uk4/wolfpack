@@ -3,8 +3,9 @@
 // and, with a thread, its Context row, the bound task's Record and the observation feed. Theme tokens only.
 import { ChevronRight, Info } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
-import { observationInScope } from "../../../shared/panel-scope";
+import { observationInThread } from "../../../shared/panel-scope";
 import { QueryView } from "../../../shared/query/query-view";
 import { hashRoute } from "../../../shared/manifest";
 import { goTo } from "../../../shared/shell/route-seam";
@@ -26,7 +27,7 @@ export interface MemoryBodyProps {
 	setNode: (id: string | null) => void;
 	/** Set inside a thread: adds the Context row, the bound task's Record and the feed. */
 	threadId?: string;
-	/** A feature in scope: Observations lists only that feature and its tasks (Topics stay unfiltered). */
+	/** A feature in scope: Observations highlights that feature's rows and its tasks' (nothing is hidden). */
 	feature?: string;
 }
 
@@ -183,6 +184,7 @@ function Pool({ wolf, status, hideActions, consolidate, promote, setConsolidate,
 function Observations({ feature, wolf, node, setNode, status }: { feature?: string; wolf: string; node: string | null; setNode: (id: string | null) => void; status: Status }): ReactNode {
 	const tree = useMemoryTree(wolf);
 	const obs = useMemoryObservations(wolf);
+	const { ids: children } = useFeatureChildIds(feature);
 	if (node) return <NodeDetail wolf={wolf} id={node} back={() => setNode(null)} />;
 	return (
 		<QueryView inline load={loadOf(tree)} loadingText="Loading observations…" onRetry={tree.refresh}>
@@ -193,25 +195,26 @@ function Observations({ feature, wolf, node, setNode, status }: { feature?: stri
 				for (const r of rows) if (r.kind === "feature") { info[r.id] = { title: r.title || r.id }; for (const k of r.tasks) info[k.id] = { title: k.title || k.id, partOf: r.id }; }
 				const blocked = new Map((obs.data ? groupObservations(obs.data.observations) : []).filter((g) => g.blocked).map((g) => [g.key, g]));
 				const cause = (id: string): ReactNode => { const g = blocked.get(id); return g ? <span className="block text-xs text-amber-700 dark:text-amber-400">{blockedLabel(g, info)}</span> : null; };
+				const mine = (id: string): boolean => observationInThread({ work: id }, feature, children);
 				const features = rows.flatMap((r) => {
-					if (r.kind !== "feature" || r.itemArchived || !observationInScope({ feature: r.id, work: r.id }, feature)) return [];
+					if (r.kind !== "feature" || r.itemArchived) return [];
 					const tasks = r.tasks.filter((k) => k.pending > 0 && !k.itemArchived);
 					const notes = r.own.pending;
 					return tasks.length === 0 && notes === 0 ? [] : [{ r, tasks, notes, total: notes + tasks.reduce((n, k) => n + k.pending, 0) }];
 				});
-				const others = feature ? [] : rows.filter((r) => r.kind === "other" && r.pending > 0);
-				const showDen = !feature && (den ?? 0) > 0;
+				const others = rows.filter((r) => r.kind === "other" && r.pending > 0);
+				const showDen = (den ?? 0) > 0;
 				const warns = [workApiWarning(obs.data?.blocked), pendingWarning(obs.data?.pending)].filter((w): w is string => !!w);
 				return (
 					<>
 						{warns.map((w) => <p key={w} role="status" className="mx-4 mb-1 rounded-md bg-amber-500/15 px-3 py-1 text-xs text-amber-700 dark:text-amber-400">{w}</p>)}
-						{!showDen && features.length === 0 && others.length === 0 ? <StateBlock kind="empty" text={feature ? "No observations for this feature yet." : "No pending observations."} /> : (
+						{!showDen && features.length === 0 && others.length === 0 ? <StateBlock kind="empty" text="No pending observations." /> : (
 							<List label="Observations">
 								{showDen ? <Row title="Den" detail={cause("den")} status={<Chip>{den}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode("den")}>Open</Button></Row> : null}
 								{features.flatMap(({ r, tasks, notes, total }) => [
-									<Row key={`f:${r.id}`} title={r.title && r.title !== r.id ? r.title : r.id} detail={r.id} status={<Chip>{total}</Chip>} />,
-									...(notes ? [<Row key={`n:${r.id}`} title={<span className="pl-4">Feature notes</span>} detail={cause(r.id)} status={<Chip>{notes}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(r.id)}>Open</Button></Row>] : []),
-									...tasks.map((k) => <Row key={`t:${k.id}`} title={<span className="pl-4">{k.title && k.title !== k.id ? k.title : k.id}</span>} detail={<span className="pl-4">{k.id}{cause(k.id)}</span>} status={<Chip>{k.pending}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(k.id)}>Open</Button></Row>),
+									<Row key={`f:${r.id}`} highlight={mine(r.id)} title={r.title && r.title !== r.id ? r.title : r.id} detail={r.id} status={<Chip>{total}</Chip>} />,
+									...(notes ? [<Row key={`n:${r.id}`} highlight={mine(r.id)} title={<span className="pl-4">Feature notes</span>} detail={cause(r.id)} status={<Chip>{notes}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(r.id)}>Open</Button></Row>] : []),
+									...tasks.map((k) => <Row key={`t:${k.id}`} highlight={mine(k.id)} title={<span className="pl-4">{k.title && k.title !== k.id ? k.title : k.id}</span>} detail={<span className="pl-4">{k.id}{cause(k.id)}</span>} status={<Chip>{k.pending}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(k.id)}>Open</Button></Row>),
 								])}
 								{others.map((r) => <Row key={`o:${r.id}`} title={r.id} detail={cause(r.id)} status={<Chip>{r.pending}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(r.id)}>Open</Button></Row>)}
 							</List>

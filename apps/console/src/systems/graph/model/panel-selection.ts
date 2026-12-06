@@ -1,5 +1,3 @@
-import { threadHref } from "../../../core/thread/thread-adapter";
-
 /** The Knowledge page's selection model: one node id shared by the graph and the docked panel. */
 
 import { KB_PATH } from "../../../shared/panel-scope";
@@ -24,13 +22,21 @@ export function selectionHref(id: string | null, query: URLSearchParams): string
 	return `#${KB_PATH}?${q.toString()}`;
 }
 
-/** What the dock offers for a selected node. A thread node (`thr:<id>`) opens its thread's route; a wolf node (`wolf:<name>`) has no known route of its own, so it scopes the panel to that wolf. Anything else: null. */
-export type NodeAction = { kind: "thread"; wolf: string; href: string } | { kind: "wolf"; wolf: string };
+/** What the dock offers for a selected node. A thread node (`thr:<id>`) opens its thread's route; a wolf node (`wolf:<name>`) opens its home thread and can scope the panel to that wolf. Anything else: null. */
+/** The Threads route for a thread id (`<wolf>/<thread>`). */
+export function threadAddress(id: string): string {
+	return `#/threads?id=${encodeURIComponent(id)}`;
+}
+
+export type NodeAction = { kind: "thread"; wolf: string; href: string } | { kind: "wolf"; wolf: string; href: string };
 export function nodeAction(id: string | null, threads: readonly { id: string; wolf: string }[]): NodeAction | null {
-	if (id?.startsWith("wolf:") && id.length > 5) return { kind: "wolf", wolf: id.slice(5) };
+	if (id?.startsWith("wolf:") && id.length > 5) {
+		const wolf = id.slice(5);
+		return { kind: "wolf", wolf, href: threadAddress(`${wolf}/home`) };
+	}
 	if (id?.startsWith("thr:") && id.length > 4) {
 		const t = threads.find((x) => x.id === id.slice(4));
-		return t ? { kind: "thread", wolf: t.wolf, href: `#${threadHref(t.wolf, t.id)}` } : null;
+		return t ? { kind: "thread", wolf: t.wolf, href: threadAddress(id.slice(4)) } : null;
 	}
 	return null;
 }

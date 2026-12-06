@@ -21,7 +21,7 @@ import {
   ErrorEnvelopeSchema,
   KbEntryDetailSchema,
   KbGraphSchema,
-  LedgerEntrySchema,
+  LedgerResponseSchema,
   MemoryEventSchema,
   WolfEventSchema,
   HubEventSchema,
@@ -152,7 +152,6 @@ export const ListThreadsResponseSchema = z.object({
   unavailable: z.array(z.object({ wolf: z.string(), presence: z.enum(["online", "asleep", "offline"]), error: z.string().optional() })).optional(),
 });
 export const ListChildrenResponseSchema = z.object({ threads: z.array(SubagentSummarySchema) });
-export const LedgerResponseSchema = z.object({ entries: z.array(LedgerEntrySchema) });
 export const AbortResponseSchema = z.object({ ok: z.literal(true) });
 
 export interface RouteDef {

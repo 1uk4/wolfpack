@@ -203,6 +203,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/threads/:id/cards/:callId/questions/:qid/text": "direct",
   "GET /v1/threads/:id/stream": "direct",
   "GET /v1/threads/:id/children": same("GET", "/v1/threads/:id/children", { response: (d) => page(pick(d, "threads")) }),
+  "GET /v1/threads/:id/ledger": "direct",
   "GET /v1/threads/:id/context": "direct",
   "GET /v1/threads/:id/git": "direct",
   "GET /v1/threads/:id/cost": "direct",

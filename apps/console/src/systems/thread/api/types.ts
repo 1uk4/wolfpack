@@ -1,4 +1,4 @@
-import type { ThreadColor, ThreadContext, AnyThreadSummary, SubagentSummary, Attachment, AttachmentRef, CardAnswers, SubmitAck, ThreadDetail, ThreadEvent, WhenBusy } from "@wolfpack/protocol";
+import type { LedgerEntry, ThreadColor, ThreadContext, AnyThreadSummary, SubagentSummary, Attachment, AttachmentRef, CardAnswers, SubmitAck, ThreadDetail, ThreadEvent, WhenBusy } from "@wolfpack/protocol";
 
 /** What a watch yields besides ThreadEvents: the server lost the cursor, so the reader refetches the thread. */
 export interface ResyncSignal {
@@ -52,6 +52,8 @@ export interface ThreadApi {
 	getThreadFocus(id: string): Promise<ThreadFocus>;
 	/** The sub-agents of thread `id`. Absent on a source that cannot list them (the strip then does not show). */
 	listChildren?(id: string): Promise<SubagentSummary[]>;
+	/** A subagent thread's ledger, oldest first; null when the wolf has none (404). Absent on a source that cannot read it. */
+	getLedger?(id: string): Promise<LedgerEntry[] | null>;
 	/** Uploads one image to thread `threadId` as raw bytes; the ref goes into `submit`. Absent on a source that cannot upload. */
 	uploadAttachment?(threadId: string, file: File): Promise<Attachment>;
 	/** The bytes of a sent image of thread `threadId`, for thumbnails after a reload. Absent on a source that cannot serve them. */

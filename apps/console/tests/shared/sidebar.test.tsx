@@ -476,7 +476,9 @@ describe("sidebar nav groups and Needs you", () => {
 		const m = await mountView(view, { hash: "#/threads", api: { ...api, needsYou: { list: async () => waiting } } });
 		const sec = m.host.querySelector("[data-testid=needs-you-section]")!;
 		assert.match(text(sec), /Needs you\s*1/);
-		assert.match(text(sec), /Pick a name/);
+		assert.doesNotMatch(text(sec), /Pick a name/);
+		assert.equal(sec.querySelectorAll("button, li").length, 0);
+		assert.equal(sec.getAttribute("href"), "#/work?tab=approvals");
 		assert.equal(sec.nextElementSibling === null || sec.compareDocumentPosition(m.host.querySelector("[data-testid=session-row]")!) === 4, true);
 	});
 });

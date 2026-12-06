@@ -50,24 +50,12 @@ function fakeNotification(permission: string) {
 const hidden = () => Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
 
 describe("needs-you section", () => {
-	it("names the work item on an approval row, \"Archive: <title>\" with the chip's id, and falls back to the id with no title", async () => {
-		await mountView(section([threadSystem, workSystem]), { hash: "#/", api: fakeApi(answer([archiveApproval, approval])).api });
+	it("shows one count row linking to the Work needs-you list, with no rows or buttons", async () => {
+		const m = await mountView(section([threadSystem, workSystem]), { hash: "#/", api: fakeApi(answer([card, approval])).api });
 		await act(async () => { await tick(); });
-		const rows = [...document.body.querySelectorAll("li")].map((li) => text(li));
-		assert.match(rows[0]!, /Archive: Retire the old relay/);
-		assert.match(rows[0]!, /BBBBBBB/);
-		assert.match(rows[1]!, /Graduate approval/);
-		assert.match(rows[1]!, /AAAAAAA/);
-	});
-
-	it("approves a request from the list and reloads", async () => {
-		const f = fakeApi(answer([card, approval]));
-		const m = await mountView(section([threadSystem, workSystem]), { hash: "#/", api: f.api });
-		await act(async () => { await tick(); });
-		f.state.answer = answer([card]);
-		await act(async () => { button(document.body, /^Approve$/)?.click(); await tick(); });
-		assert.deepEqual(f.state.approved, [{ path: { rid: "r1" } }]);
-		assert.equal(text(m.host.querySelector("[data-testid=needs-you-count]")!), "1");
+		assert.equal(text(m.host.querySelector("[data-testid=needs-you-count]")!), "2");
+		assert.equal(m.host.querySelector("[data-testid=needs-you-section]")!.getAttribute("href"), "#/work?tab=approvals");
+		assert.equal(document.body.querySelectorAll("li, button").length, 0);
 	});
 });
 

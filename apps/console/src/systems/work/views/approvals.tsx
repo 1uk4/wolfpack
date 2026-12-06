@@ -10,6 +10,8 @@ import { explainWorkError, useApprovals, useDecideRequest } from "../api";
 import { workLinks } from "../links";
 import type { ApprovalRow } from "../../../shared/sdk";
 import { Notice } from "./notice";
+import { Item } from "../../../shared/shell/needs-you-item";
+import { useFrameNeedsYou } from "../../../shared/shell/frame-data";
 
 const KIND_TEXT: Record<string, string> = { graduate: "Graduate into the KB", archive: "Archive", reassign: "Reassign", conflict: "Resolve a conflict" };
 
@@ -22,6 +24,7 @@ export function ApprovalsView(): ReactNode {
 		<>
 			{/* Outside the list: the note stays when the settled request was the last one. */}
 			<Notice notice={notice} />
+			<WaitingCards />
 			<QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
 				{(rows) => (rows.length === 0 ? <StateBlock kind="empty" text="Nothing is waiting for approval." /> : (
 					<Requests rows={rows} off={!writes || busy}
@@ -48,5 +51,20 @@ function Requests({ rows, off, approve, reject }: { rows: ApprovalRow[]; off: bo
 				</Row>
 			))}
 		</List>
+	);
+}
+
+/** Cards wolves are waiting on: each row links to its thread (a card has no approve or reject). */
+function WaitingCards(): ReactNode {
+	const { load } = useFrameNeedsYou();
+	const cards = load.status === "ready" ? load.data.items.filter((i) => i.kind === "card") : [];
+	if (cards.length === 0) return null;
+	return (
+		<ul aria-label="Waiting cards" className="mb-3 flex flex-col divide-y divide-border/40 rounded-xl border border-border/60">
+			{cards.map((c) => {
+				const id = c.hostThreadId ?? c.threadId;
+				return <Item key={c.key} item={c} href={id ? `#/threads?id=${encodeURIComponent(id)}` : null} canAct={false} now={Date.now()} />;
+			})}
+		</ul>
 	);
 }

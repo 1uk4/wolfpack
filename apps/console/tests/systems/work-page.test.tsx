@@ -404,6 +404,15 @@ describe("Work approvals on a fake SDK client", () => {
 		assert.equal(m.host.querySelector('[data-testid="pending-approval"]'), null);
 	});
 
+	it("lists a waiting card on the approvals tab as a link to its thread", async () => {
+		const f = fakeApi();
+		const api = { ...f.api, needsYou: { list: async () => ({ items: [{ key: "card:beta:t9:c1", kind: "card", raisedAt: "2026-12-01T10:00:00Z", headline: "Abandon branch?", wolf: "beta", threadId: "t9", callId: "c1" }], counts: { total: 1 }, stale: [], next: null }) } };
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: api as never });
+		await act(async () => { await tick(); });
+		const a = [...m.host.querySelectorAll("a")].find((x) => /Abandon branch/.test(text(x)));
+		assert.equal(a?.getAttribute("href"), "#/threads?id=t9");
+	});
+
 	it("reject asks twice, then sends the reject", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });

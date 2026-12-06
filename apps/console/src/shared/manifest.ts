@@ -117,8 +117,6 @@ export type RouteHelpers = Record<string, (...args: string[]) => string>;
  * Slots a system can contribute a view to (decision 0101). Graph renders every enabled system view of its slots and never imports the contributor.
  */
 export interface SlotProps {
-	/** The thread's right-hand Status aside (Memory). The Thread page renders `useSlotViews(prefs, "thread.aside")` beside the transcript and never imports the contributor. */
-	"thread.aside": { wolf: string; threadId: string; embedded?: boolean };
 	/**
 	 * A reader body of the Thread viewer panel. Work and Knowledge contribute one each: the component declares the kind it reads with a static
 	 * `readerKind` ("work" or "kb"). It shows the item without page chrome, reports its title through `onTitle` and pushes a linked item with `onOpen`.

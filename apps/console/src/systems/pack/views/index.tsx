@@ -12,12 +12,12 @@ import { DevicesSection } from "./devices";
 import { KeysSection } from "./keys";
 
 /** The Pack page: `#/pack?section=machines|wolves|devices|keys|health` (`&machine=<id>` picks the machine on Keys). Each section loads its own data and shows its own "as of" line. */
-export function PackPage(): ReactNode {
+export function PackPage({ embedded = false, section: forced }: { embedded?: boolean; section?: string } = {}): ReactNode {
 	const query = useHashQuery();
-	const section = sectionOf(query);
+	const section = forced ? sectionOf(new URLSearchParams({ section: forced })) : sectionOf(query);
 	const health = useHealth().data;
 	// In a pane the header already says "Pack"; the health line rides in its status slot, and the view draws no title of its own.
-	const inPane = useHasPaneHeader();
+	const inPane = useHasPaneHeader() || embedded;
 	usePaneHeader({ status: health ? <span className="text-xs text-muted-foreground">{healthSummary(health)}</span> : undefined });
 	const tabs: { id: string; label: string; href: string }[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, href: hashRoute("/pack", { section: s.id }) }));
 	tabs.push({ id: "updates", label: "Updates", href: "#/pack/updates" });
@@ -34,8 +34,11 @@ export function PackPage(): ReactNode {
 	return (
 		<section className="flex flex-col pb-6">
 			{inPane ? null : <PageHeader title="Pack" />}
-			<Tabs label="Pack sections" items={tabs} current={section} />
+			{forced ? null : <Tabs label="Pack sections" items={tabs} current={section} />}
 			{body()}
 		</section>
 	);
 }
+
+/** The Settings Workspace tab: Pack's domains section on its own. */
+export const WorkspaceTab = (): ReactNode => <PackPage embedded section="domains" />;

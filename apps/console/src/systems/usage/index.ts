@@ -13,6 +13,7 @@ export default defineSystem({
 	},
 	// No phone: "bar": Usage sits in the More sheet.
 	nav: [{ label: "Usage", icon: Gauge, route: "usage", group: "settings" }],
+	settingsTabs: [{ id: "usage", label: "Usage", order: 30, view: UsageView }],
 	palette: [{ id: "open-usage", label: "Open Usage", route: "usage" }],
 	topics: [],
 	consumes: [],

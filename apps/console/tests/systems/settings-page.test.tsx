@@ -16,6 +16,19 @@ const fake = (id: "memory" | "usage", title: string, body: string) =>
 		settings: [{ id: "main", title, order: 50, view: () => <p>{body}</p> }],
 	});
 
+const tabbed = (id: "memory" | "usage", tabs: { id: string; label: string; order: number }[]) =>
+	defineSystem({
+		id, label: id, required: false, routes: [], links: {}, nav: [],
+		settingsTabs: tabs.map((t) => ({ ...t, view: ({ embedded }: { embedded?: boolean }) => <p>{t.id} view{embedded ? " embedded" : ""}</p> })),
+	});
+const mountTabs = (hash: string, hidden: ("memory" | "usage")[]) =>
+	mountView(
+		<SystemsProvider systems={[settings, tabbed("memory", [{ id: "pack", label: "Pack", order: 10 }, { id: "workspace", label: "Workspace", order: 40 }]), tabbed("usage", [{ id: "usage", label: "Usage", order: 30 }])]} hidden={hidden}>
+			<SettingsPage />
+		</SystemsProvider>,
+		{ hash, api: {} },
+	);
+
 const mount = (hash: string, hidden: ("memory" | "usage")[]) =>
 	mountView(
 		<SystemsProvider systems={[settings, fake("memory", "Memory options", "memory body"), fake("usage", "Usage options", "usage body")]} hidden={hidden}>
@@ -44,5 +57,23 @@ describe("settings page sections", () => {
 	it("does not open a hidden system's section from the address", async () => {
 		const m = await mount("#/settings?section=usage.main", ["usage"]);
 		assert.doesNotMatch(text(m.host), /usage body/);
+	});
+});
+
+describe("settings tabs", () => {
+	it("opens General when no tab is asked and keeps the tab order", async () => {
+		const m = await mountTabs("#/settings", []);
+		assert.deepEqual([...m.host.querySelectorAll('[role="tab"]')].map((t) => t.textContent), ["Pack", "Usage", "Workspace", "General"]);
+		assert.match(text(m.host), /Appearance/);
+	});
+	it("shows the tab named in ?tab= embedded, and the workspace tab", async () => {
+		assert.match(text((await mountTabs("#/settings?tab=usage", [])).host), /usage view embedded/);
+		unmountView();
+		assert.match(text((await mountTabs("#/settings?tab=workspace", [])).host), /workspace view embedded/);
+	});
+	it("hides the Usage tab and falls back to General when the system is off", async () => {
+		const m = await mountTabs("#/settings?tab=usage", ["usage"]);
+		assert.doesNotMatch(text(m.host.querySelector('[role="tablist"]')!), /Usage/);
+		assert.match(text(m.host), /Appearance/);
 	});
 });

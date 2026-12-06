@@ -100,6 +100,14 @@ export interface SettingsSection {
 	view: ComponentType;
 }
 
+/** A tab of the Settings page (`?tab=<id>`). The view draws no page title when `embedded`. Hidden with the system. */
+export interface SettingsTab {
+	id: string;
+	label: string;
+	order: number;
+	view: ComponentType<{ embedded?: boolean }>;
+}
+
 export type RouteHelpers = Record<string, (...args: string[]) => string>;
 
 /** What a ring on the map can name (the graph overlay resolves the target against the live graph). */
@@ -170,6 +178,8 @@ export interface SystemManifest<L extends RouteHelpers = RouteHelpers> {
 	slots: SlotViews;
 	/** Sections this system adds to the Settings page. Hidden with the system. */
 	settings?: readonly SettingsSection[];
+	/** Tabs this system adds to the Settings page. */
+	settingsTabs?: readonly SettingsTab[];
 	/** A tab in the docked panel of the nav group. */
 	panel?: PanelView;
 }

@@ -1,6 +1,6 @@
 /**
  * Old hash routes and where the nav regroup sends them (decision 0115, work-wolfpack-P3mYbAd). Pure, table driven.
- * Every row ships `active: false`, so nothing moves yet. A later task flips a row on by setting `active: true` once its target page exists.
+ * The Settings rows are on; the rest ship `active: false`. A later task flips a row on by setting `active: true` once its target page exists.
  */
 export interface HashRedirect {
 	/** Matches the path: "/memory" also matches "/memory/topic". */
@@ -27,12 +27,12 @@ export const HASH_REDIRECTS: readonly HashRedirect[] = [
 	{ from: "/knowledge", exact: true, to: (q) => address("/kb", carry(q)), active: false },
 	{ from: "/memory", to: (q) => tabbed("/kb", "memory", q), active: false },
 	{ from: "/activity", to: (q) => tabbed("/kb", "activity", q), active: false },
-	{ from: "/pack/updates", exact: true, to: (q) => tabbed("/settings", "updates", q), active: false },
-	{ from: "/updates", exact: true, to: (q) => tabbed("/settings", "updates", q), active: false },
-	{ from: "/pack", when: (q) => q.get("section") === "domains", to: (q) => tabbed("/settings", "workspace", new URLSearchParams(carry(q, ["section"]))), active: false },
+	{ from: "/pack/updates", exact: true, to: (q) => tabbed("/settings", "updates", q), active: true },
+	{ from: "/updates", exact: true, to: (q) => tabbed("/settings", "updates", q), active: true },
+	{ from: "/pack", when: (q) => q.get("section") === "domains", to: (q) => tabbed("/settings", "workspace", new URLSearchParams(carry(q, ["section"]))), active: true },
 	// Pack's own `tab` (the wolf page tab) is renamed `wolfTab`, since `tab` now picks the Settings tab.
-	{ from: "/pack", to: (q) => address("/settings", [["tab", "pack"], ...carry(q).map(([k, v]): [string, string] => [k === "tab" ? "wolfTab" : k, v])]), active: false },
-	{ from: "/usage", exact: true, to: (q) => tabbed("/settings", "usage", q), active: false },
+	{ from: "/pack", to: (q) => address("/settings", [["tab", "pack"], ...carry(q).map(([k, v]): [string, string] => [k === "tab" ? "wolfTab" : k, v])]), active: true },
+	{ from: "/usage", exact: true, to: (q) => tabbed("/settings", "usage", q), active: true },
 	{ from: "/needs-you", exact: true, to: (q) => address("/threads", carry(q)), active: false },
 ];
 

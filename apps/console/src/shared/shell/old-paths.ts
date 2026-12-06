@@ -40,7 +40,7 @@ const asTab = (raw: string | null | undefined): string => {
 	return WOLF_TABS.find((t) => t === raw) ?? DEFAULT_WOLF_TAB;
 };
 
-/** /pack?section=<s>[&wolf=host/name][&tab=<t>]: a wolf's page is a query too. Old ?wolf=&wolfTab= and ?view=prompt:<id> are honoured. */
+/** /pack?section=<s>[&wolf=host/name][&wolfTab=<t>]: a wolf's page is a query too. Old ?wolf=&wolfTab= and ?view=prompt:<id> are honoured. */
 function packTarget(section: string, wolf: { host: string; name: string; tab?: string } | null, q: URLSearchParams): string {
 	const known = PACK_SECTIONS.find((s) => s === section) ?? "machines";
 	const out: [string, string][] = [["section", known]];
@@ -57,7 +57,7 @@ function packTarget(section: string, wolf: { host: string; name: string; tab?: s
 			out.push(["wolf", `${host}/${name}`]);
 			const prompt = (q.get("view") ?? "").startsWith("prompt:");
 			const tab = prompt ? "prompts" : asTab(wolf?.tab ?? q.get("wolfTab"));
-			if (tab !== DEFAULT_WOLF_TAB) out.push(["tab", tab]);
+			if (tab !== DEFAULT_WOLF_TAB) out.push(["wolfTab", tab]);
 		}
 	}
 	return address("/pack", [...out, ...carry(q, ["pack", "wolf", "wolfTab"])]);

@@ -42,9 +42,9 @@ const OLD: [string, string, string][] = [
 	["/pack/keys", "", "/#/pack?section=keys"],
 	["/pack/nope", "", "/#/pack?section=machines"],
 	["/pack/updates", "", "/#/pack/updates"],
-	["/pack/wolves", "?wolf=my-hub-wolves%2Falpha&wolfTab=yaml", "/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&tab=yaml"],
+	["/pack/wolves", "?wolf=my-hub-wolves%2Falpha&wolfTab=yaml", "/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&wolfTab=yaml"],
 	["/pack/wolves/my-hub-wolves/alpha", "", "/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha"],
-	["/pack/wolves/my-hub-wolves/alpha/access", "", "/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&tab=access"],
+	["/pack/wolves/my-hub-wolves/alpha/access", "", "/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&wolfTab=access"],
 	["/pack/wolves/bad", "", "/#/pack?section=wolves"],
 	["/work", "?view=list", "/#/work?view=list"],
 	["/work/abc", "", "/#/work?id=abc"],
@@ -67,7 +67,7 @@ describe("oldLocationTarget", () => {
 		assert.equal(oldLocationTarget("/", "?pack=nope", ""), "/#/pack?section=machines&from=%2F");
 		assert.equal(
 			oldLocationTarget("/work", "?pack=wolves&wolf=my-hub-wolves%2Falpha&view=prompt%3Asystem.ending-turn", ""),
-			"/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&tab=prompts&view=prompt%3Asystem.ending-turn&from=%2Fwork",
+			"/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&wolfTab=prompts&view=prompt%3Asystem.ending-turn&from=%2Fwork",
 		);
 	});
 
@@ -107,8 +107,8 @@ const OLD_TO_NEW: [string, string][] = [
 ];
 
 describe("hash redirects (nav regroup)", () => {
-	it("ships every row inactive, so nothing moves yet", () => {
-		for (const [from] of OLD_TO_NEW) assert.equal(redirectHash(from), null);
+	it("has the Settings rows on and the rest of the regroup still off", () => {
+		for (const [from, to] of OLD_TO_NEW) assert.equal(redirectHash(from), to.startsWith("#/settings") ? to : null, from);
 	});
 	it("sends each old route to its new page and tab, carrying the query", () => {
 		for (const [from, to] of OLD_TO_NEW) assert.equal(redirectHash(from, ALL_ON), to, from);

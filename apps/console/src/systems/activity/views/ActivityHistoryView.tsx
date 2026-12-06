@@ -10,6 +10,7 @@ import { ChevronDown, Search } from "lucide-react";
 import type { HistoryRow } from "../model/history-state";
 import { dayEndMs, graphNodeIdForTarget } from "../model/history-query";
 import { relativeTime } from "../../../shared/activity-feed/feed";
+import { setKbHover } from "../../../shared/kb-hover";
 import { usePanelToolbar } from "../../../shared/panel-toolbar";
 import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
@@ -58,8 +59,11 @@ function actorLabel(a: HistoryRow["actor"]): string {
 function Row({ row, graphHref, onFocusNode }: { row: HistoryRow; graphHref: (nodeId: string) => string; onFocusNode?: (nodeId: string) => void }) {
 	const node = row.target ? graphNodeIdForTarget(row.target) : null;
 	const label = row.target ? (row.target.title ?? row.target.id) : "";
+	// The graph rings the wolf and target this row names while it is hovered or focused.
+	const enter = () => setKbHover({ wolf: row.actor?.wolf, target: row.target ? { kind: row.target.kind, id: row.target.id } : undefined });
+	const leave = () => setKbHover(null);
 	return (
-		<li data-testid="activity-row" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-1 py-3 text-sm">
+		<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-1 py-3 text-sm">
 			<time dateTime={new Date(row.ts).toISOString()} title={new Date(row.ts).toLocaleString()} className="shrink-0 text-xs text-muted-foreground">
 				{agoLabel(row.ts)}
 			</time>

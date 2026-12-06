@@ -71,6 +71,7 @@ function fakeClient(cards: unknown[] = []) {
 		wolves: { list: async () => ({ items: [{ name: "howler", state: "online" }] }) },
 		needsYou: { list: async () => ({ items: [] }) },
 		stt: { token: async () => ({ token: "t" }) },
+		models: { list: async () => ({ models: [{ id: "opus-9", label: "Opus 9", default: true }], source: "builtin" }) },
 	};
 	const prefs = { read: async () => ({ value: "sdk" }), write: async () => {} };
 	return { api, prefs, threads };
@@ -302,6 +303,30 @@ describe("the floating chat bar in the shell", () => {
 		assert.ok(q("chat-bar-wolf-mark"));
 		assert.equal(q("chat-bar-dot"), null);
 		assert.ok(q("chat-bar-controls")?.querySelector('[data-testid="focus-thread"]'), "target is in the right group");
+	});
+
+	it("a working bar has one shimmer, in the mark slot, and plain text beside \"working…\"; idle has none", async () => {
+		await mount(THREAD_HASH);
+		assert.equal(q("chat-bar-chip")!.querySelectorAll("[data-working]").length, 0);
+		assert.ok(q("chat-bar-wolf-mark"));
+		unmountView();
+		rowA = { busy: true, status: "busy" };
+		await mount(THREAD_HASH);
+		const header = q("chat-bar-chip")!.parentElement!;
+		assert.equal(header.querySelectorAll("[data-working]").length, 1, "one shimmer in the header");
+		assert.ok(q("chat-bar-chip")!.querySelector("[data-working]"), "shimmer is the chip's leading mark");
+		assert.equal(q("chat-bar-chip")!.querySelector("[data-testid=chat-bar-wolf-mark]") === null, true, "plain mark is replaced, not doubled");
+		const working = q("chat-bar-working")!;
+		assert.match(working.textContent ?? "", /working…/);
+		assert.equal(working.querySelector("svg") === null, true, "no icon next to working…");
+	});
+
+	it("the tier select names the default model on main", async () => {
+		await mount(THREAD_HASH);
+		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
+		await settle();
+		const opts = Array.from(q("chat-bar-settings-menu")!.querySelectorAll('[aria-label="Model tier"] option')).map((o) => o.textContent);
+		assert.deepEqual(opts, ["main · Opus 9", "smart", "fast"]);
 	});
 
 	it("moves Auto-ship and the model tier from the bar into the cog popover", async () => {

@@ -12,6 +12,7 @@ import { cn } from "../ui/cn";
 import { Select, Switch } from "../ui/form";
 import { Hint } from "../ui/hint";
 import { useFrameComposerDeps, useFrameThreads } from "../shell/frame-data";
+import { useModelCatalog } from "../../systems/thread/hooks";
 import { BAR_Z } from "./bar-z";
 
 export function BarSettings({ threadId, phone, buttonClass, extra }: { threadId: string; phone: boolean; buttonClass: string; /** Extra rows above the toggles (the phone's Full screen); gets the menu's close. */ extra?: (close: () => void) => ReactNode }) {
@@ -81,6 +82,7 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 	const { state, loaded, loadFailed, change } = useBarThreadSettings(threadId);
 	const dialog = useRef<HTMLDivElement | null>(null);
 	const autoShipId = useId();
+	const mainHint = useModelCatalog()?.find((m) => m.default)?.label;
 	const row = cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-sm", phone && "min-h-11");
 
 	// Focus moves in on open (the dialog itself until the switch is enabled, then the first control).
@@ -145,7 +147,7 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 					<label className={cn(row, "justify-between")}>
 						<span>Model tier</span>
 						<Select aria-label="Model tier" value={state.tier} onChange={(e) => void change({ tier: e.target.value as "main" | "smart" | "fast" })} className={cn("w-auto", phone && "min-h-11")}>
-							{["main", "smart", "fast"].map((t) => <option key={t} value={t}>{t}</option>)}
+							{["main", "smart", "fast"].map((t) => <option key={t} value={t}>{t === "main" && mainHint ? `main · ${mainHint}` : t}</option>)}
 						</Select>
 					</label>
 				)}

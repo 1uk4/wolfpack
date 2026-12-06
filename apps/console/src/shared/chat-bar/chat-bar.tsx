@@ -641,10 +641,9 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			className={cn("flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-ui text-xs hover:bg-accent", phone ? "min-h-11 min-w-24 max-w-[60vw] shrink" : "max-w-56")}
 			title={`${target.wolf} · ${title}`}
 		>
-			<WolfpackMark data-testid="chat-bar-wolf-mark" className="size-4 shrink-0" style={{ color: wolfTint ? "var(--wolf-accent)" : color }} />
+			{working ? <WorkingShimmer size="inline" color={wolfTint ? "var(--wolf-accent)" : color} className="shrink-0" /> : <WolfpackMark data-testid="chat-bar-wolf-mark" className="size-4 shrink-0" style={{ color: wolfTint ? "var(--wolf-accent)" : color }} />}
 			<span className="truncate">{title}</span>
 			{title !== target.wolf && <span data-testid="chat-bar-chip-wolf" className="max-w-20 shrink-0 truncate text-muted-foreground">{target.wolf}</span>}
-			{working && <WorkingShimmer size="inline" color={color} />}
 			{dictation.active && <MicIcon data-testid="chat-bar-listening" className="size-3 shrink-0 text-red-500" />}
 		</button>
 	);

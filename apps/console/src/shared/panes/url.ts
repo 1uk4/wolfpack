@@ -1,3 +1,4 @@
+import { redirectRoute, type HashRedirect } from "../shell/hash-redirects";
 import { clampRatio, freshPane, MAX_PANES, singlePane, type Layout } from "./layout";
 
 /**
@@ -30,10 +31,10 @@ function index(v: string | undefined, n: number): number | null {
 }
 
 /** Decodes a location hash. Null for an empty/root hash or a broken multi-pane hash (the caller falls back to the stored or default layout). */
-export function parseLayout(hash: string): Layout | null {
+export function parseLayout(hash: string, redirects?: readonly HashRedirect[]): Layout | null {
 	const raw = hash.replace(/^#/, "");
 	if (raw === "" || raw === "/") return null;
-	if (!raw.startsWith(MULTI_PREFIX)) return singlePane(raw.startsWith("/") ? raw : `/${raw}`);
+	if (!raw.startsWith(MULTI_PREFIX)) return singlePane(redirectRoute(raw.startsWith("/") ? raw : `/${raw}`, redirects));
 	const params = new Map<string, string>();
 	for (const kv of raw.slice(MULTI_PREFIX.length).split("&")) {
 		const eq = kv.indexOf("=");
@@ -47,7 +48,7 @@ export function parseLayout(hash: string): Layout | null {
 	} catch {
 		return null;
 	}
-	routes = routes.filter((r) => r.startsWith("/")).slice(0, MAX_PANES);
+	routes = routes.filter((r) => r.startsWith("/")).slice(0, MAX_PANES).map((r) => redirectRoute(r, redirects));
 	if (routes.length === 0) return null;
 	const n = routes.length;
 	return {

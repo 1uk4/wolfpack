@@ -12,7 +12,7 @@ export default defineSystem({
 		index: () => hashRoute("/usage"),
 	},
 	// No phone: "bar": Usage sits in the More sheet.
-	nav: [{ label: "Usage", icon: Gauge, route: "usage" }],
+	nav: [{ label: "Usage", icon: Gauge, route: "usage", group: "settings" }],
 	palette: [{ id: "open-usage", label: "Open Usage", route: "usage" }],
 	topics: [],
 	consumes: [],

@@ -1,0 +1,61 @@
+/**
+ * Old hash routes and where the nav regroup sends them (decision 0115, work-wolfpack-P3mYbAd). Pure, table driven.
+ * Every row ships `active: false`, so nothing moves yet. A later task flips a row on by setting `active: true` once its target page exists.
+ */
+export interface HashRedirect {
+	/** Matches the path: "/memory" also matches "/memory/topic". */
+	from: string;
+	/** Exact match only (no sub-paths). */
+	exact?: boolean;
+	/** Only when the query matches (e.g. section=domains). */
+	when?: (q: URLSearchParams) => boolean;
+	/** The new path and query, without "#". */
+	to: (q: URLSearchParams) => string;
+	active: boolean;
+}
+
+function address(path: string, entries: Iterable<[string, string]>): string {
+	const qs = new URLSearchParams([...entries]).toString();
+	return qs ? `${path}?${qs}` : path;
+}
+const carry = (q: URLSearchParams, drop: string[] = []): [string, string][] => [...q.entries()].filter(([k]) => !drop.includes(k));
+const tabbed = (path: string, tab: string, q: URLSearchParams): string => address(path, [["tab", tab], ...carry(q)]);
+
+/** Order matters: the first active row that matches wins, so specific rows come before general ones. */
+export const HASH_REDIRECTS: readonly HashRedirect[] = [
+	{ from: "/graph", exact: true, to: (q) => address("/kb", carry(q)), active: false },
+	{ from: "/knowledge", exact: true, to: (q) => address("/kb", carry(q)), active: false },
+	{ from: "/memory", to: (q) => tabbed("/kb", "memory", q), active: false },
+	{ from: "/activity", to: (q) => tabbed("/kb", "activity", q), active: false },
+	{ from: "/pack/updates", exact: true, to: (q) => tabbed("/settings", "updates", q), active: false },
+	{ from: "/updates", exact: true, to: (q) => tabbed("/settings", "updates", q), active: false },
+	{ from: "/pack", when: (q) => q.get("section") === "domains", to: (q) => tabbed("/settings", "workspace", new URLSearchParams(carry(q, ["section"]))), active: false },
+	// Pack's own `tab` (the wolf page tab) is renamed `wolfTab`, since `tab` now picks the Settings tab.
+	{ from: "/pack", to: (q) => address("/settings", [["tab", "pack"], ...carry(q).map(([k, v]): [string, string] => [k === "tab" ? "wolfTab" : k, v])]), active: false },
+	{ from: "/usage", exact: true, to: (q) => tabbed("/settings", "usage", q), active: false },
+	{ from: "/needs-you", exact: true, to: (q) => address("/threads", carry(q)), active: false },
+];
+
+function split(hash: string): { path: string; query: URLSearchParams } {
+	const raw = hash.replace(/^#/, "");
+	const cut = raw.indexOf("?");
+	const p = (cut < 0 ? raw : raw.slice(0, cut)).replace(/\/+$/, "");
+	return { path: p.startsWith("/") ? p : `/${p}`, query: new URLSearchParams(cut < 0 ? "" : raw.slice(cut + 1)) };
+}
+
+/** The new hash ("#/kb?tab=memory") for an old one, or null when no active row matches. One step: a target never matches a row. */
+export function redirectHash(hash: string, table: readonly HashRedirect[] = HASH_REDIRECTS): string | null {
+	const { path, query } = split(hash);
+	for (const r of table) {
+		if (!r.active) continue;
+		const hit = path === r.from || (!r.exact && path.startsWith(`${r.from}/`));
+		if (hit && (!r.when || r.when(query))) return `#${r.to(query)}`;
+	}
+	return null;
+}
+
+/** Same for a pane route ("/memory?x=1", no "#"). Returns the route unchanged when nothing matches. */
+export function redirectRoute(route: string, table: readonly HashRedirect[] = HASH_REDIRECTS): string {
+	const to = redirectHash(route, table);
+	return to === null ? route : to.slice(1);
+}

@@ -47,6 +47,9 @@ export interface PaneHeaderDecl {
 	secondRow?: ComponentType;
 }
 
+/** The four sidebar groups of the nav regroup (decision 0115). */
+export type NavGroup = "threads" | "work" | "knowledge" | "settings";
+
 export interface NavEntry {
 	label: string;
 	icon: ComponentType<{ className?: string }>;
@@ -54,6 +57,23 @@ export interface NavEntry {
 	route: string;
 	/** "bar": shown in the phone bottom bar. Otherwise it sits in the phone's More sheet. The desktop sidebar lists every entry. */
 	phone?: "bar";
+	/** The nav group this entry belongs to. Not rendered yet. */
+	group?: NavGroup;
+}
+
+/** What a panel view receives (the docked Knowledge panel hosts one view per plugin as a tab). */
+export interface PanelViewProps {
+	focusNode?: string;
+	onFocusNode?(id: string): void;
+}
+
+/** An optional tab a system contributes to the docked panel of its group. Not rendered yet. */
+export interface PanelView {
+	id: string;
+	label: string;
+	icon?: ComponentType<{ className?: string }>;
+	view: ComponentType<PanelViewProps>;
+	order?: number;
 }
 
 export interface PaletteEntry {
@@ -150,6 +170,8 @@ export interface SystemManifest<L extends RouteHelpers = RouteHelpers> {
 	slots: SlotViews;
 	/** Sections this system adds to the Settings page. Hidden with the system. */
 	settings?: readonly SettingsSection[];
+	/** A tab in the docked panel of the nav group. */
+	panel?: PanelView;
 }
 
 export function defineSystem<L extends RouteHelpers>(

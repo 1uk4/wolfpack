@@ -11,7 +11,7 @@ export default defineSystem({
 	links: {
 		index: () => hashRoute("/pack/updates"),
 	},
-	nav: [{ label: "Updates", icon: Download, route: "updates" }],
+	nav: [{ label: "Updates", icon: Download, route: "updates", group: "settings" }],
 	palette: [{ id: "open-updates", label: "Open Updates", route: "updates" }],
 	topics: ["updates.status"],
 	consumes: [],

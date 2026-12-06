@@ -15,7 +15,7 @@ export default defineSystem({
 		/** The history filtered to one graph node (`ent:`, `work:`, ...). */
 		target: (nodeId: string) => hashRoute("/activity", { target: nodeId }),
 	},
-	nav: [{ label: "Activity", icon: Activity, route: "activity" }],
+	nav: [{ label: "Activity", icon: Activity, route: "activity", group: "knowledge" }],
 	palette: [{ id: "open-activity", label: "Open Activity", route: "activity" }],
 	topics: [],
 	consumes: [{ system: "pack", topic: "pack.activity" }],

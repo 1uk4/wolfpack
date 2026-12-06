@@ -14,7 +14,7 @@ export default defineSystem({
 		index: () => hashRoute("/threads"),
 		item: (id: string) => hashRoute("/threads", { id }),
 	},
-	nav: [{ label: "Threads", icon: MessagesSquare, route: "threads", phone: "bar" }],
+	nav: [{ label: "Threads", icon: MessagesSquare, route: "threads", phone: "bar", group: "threads" }],
 	palette: [
 		{ id: "open-thread", label: "Open Threads", route: "threads" },
 	],

@@ -14,7 +14,7 @@ export default defineSystem({
 	links: {
 		index: () => hashRoute("/memory"),
 	},
-	nav: [{ label: "Memory", icon: Brain, route: "memory" }],
+	nav: [{ label: "Memory", icon: Brain, route: "memory", group: "knowledge" }],
 	palette: [{ id: "open-memory", label: "Open Memory", route: "memory" }],
 	// The thread's Status aside: the Thread page mounts it through the slot (decision 0101) and never imports this system.
 	slots: { "thread.aside": MemoryAside },

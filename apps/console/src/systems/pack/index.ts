@@ -13,7 +13,7 @@ export default defineSystem({
 		/** A section: machines, wolves, devices, keys or health. */
 		section: (section: string) => hashRoute("/pack", { section }),
 	},
-	nav: [{ label: "Pack", icon: Server, route: "pack" }],
+	nav: [{ label: "Pack", icon: Server, route: "pack", group: "settings" }],
 	palette: [{ id: "open-pack", label: "Open Pack", route: "pack" }],
 	topics: ["pack.activity","pack.machines"],
 	consumes: [],

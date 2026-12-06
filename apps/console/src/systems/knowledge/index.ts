@@ -19,7 +19,7 @@ export default defineSystem({
 		index: () => hashRoute("/kb"),
 		entry: (id: string) => hashRoute("/kb/entry", { id }),
 	},
-	nav: [{ label: "Knowledge", icon: BookOpen, route: "knowledge" }],
+	nav: [{ label: "Knowledge", icon: BookOpen, route: "knowledge", group: "knowledge" }],
 	palette: [{ id: "open-knowledge", label: "Open Knowledge", route: "knowledge" }],
 	topics: ["kb.changed"],
 	consumes: [],

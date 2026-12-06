@@ -132,9 +132,9 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 					<ArrowLeft className="size-4" />
 				</button>
 				{"leading" in set ? set.leading : <Icon className="size-4 shrink-0 text-muted-foreground" />}
-				<h1 className="min-w-0 truncate font-title text-lg tracking-tight">{title}</h1>
+				<h1 title={title} className="min-w-0 truncate font-title text-lg tracking-tight">{title}</h1>
 				{has(status) ? (
-					<div data-slot="status" className={`flex min-w-0 items-center gap-2 text-sm text-muted-foreground ${wide ? "flex-1 px-2" : "flex-1 overflow-hidden [&>*:not(:first-child)]:hidden"}`}>
+					<div data-slot="status" className={`flex min-w-0 items-center gap-2 text-sm text-muted-foreground ${wide ? "flex-[1_0_auto] px-2 [&>*]:shrink-0" : "flex-1 overflow-hidden [&>*:not(:first-child)]:hidden"}`}>
 						{status}
 					</div>
 				) : (

@@ -105,7 +105,7 @@ export interface LiveSettings {
 	trailSec: number;
 	/** Animation intensity, 1 (calm) to 5 (lively). */
 	intensity: number;
-	/** 'Live map motion': follow the system's Reduce motion switch (default) or always animate. */
+	/** 'Motion': on (default) or off; off stops all live movement and ignores the OS Reduce motion switch. */
 	motion: MotionMode;
 	/** Show the memory/KB life layer (observe, consolidate, promote, curator) on the map. Default on. */
 	memory: boolean;
@@ -113,7 +113,7 @@ export interface LiveSettings {
 	homeSpring: number;
 	subPull: number;
 }
-const DEFAULT_LIVE_SETTINGS: LiveSettings = { enabled: true, subagentFadeSec: 15, trailSec: 15, intensity: 1, motion: "follow", memory: true, homeSpring: 1, subPull: 1 };
+const DEFAULT_LIVE_SETTINGS: LiveSettings = { enabled: true, subagentFadeSec: 15, trailSec: 15, intensity: 1, motion: "on", memory: true, homeSpring: 1, subPull: 1 };
 
 /** Upper end of the fade and trail sliders, seconds. */
 const LIVE_SEC_MAX = 300;

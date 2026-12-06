@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ActivityEvent } from "@wolfpack/protocol";
-import { formatLiveSeconds, liveSecondsFromPosition, liveSecondsToPosition, sanitizeLiveSettings } from "../../../src/core/graph/render-settings.ts";
+import { formatLiveSeconds, liveSecondsFromPosition, liveSecondsToPosition, sanitizeLiveSettings, sanitizeRenderSettings } from "../../../src/core/graph/render-settings.ts";
 import { DEFAULT_LIVE_OPTIONS, emptyLiveState, reduceLive } from "../../../src/core/graph/live/live-state.ts";
 import { EFFECTS } from "../../../src/systems/graph/model/live/live-effects.ts";
 import { liveSettingsOf } from "../../../src/systems/graph/views/canvas/live-overlay.ts";
@@ -35,16 +35,20 @@ describe("live seconds slider scale", () => {
 
 describe("live settings sanitizer", () => {
 	it("clamps fade and trail to 0-300 s and intensity to a 1-5 integer", () => {
-		assert.deepEqual(sanitizeLiveSettings({ subagentFadeSec: 900, trailSec: -4, intensity: 9 }), { enabled: true, subagentFadeSec: 300, trailSec: 0, intensity: 5, motion: "follow", memory: true, homeSpring: 1, subPull: 1 });
+		assert.deepEqual(sanitizeLiveSettings({ subagentFadeSec: 900, trailSec: -4, intensity: 9 }), { enabled: true, subagentFadeSec: 300, trailSec: 0, intensity: 5, motion: "on", memory: true, homeSpring: 1, subPull: 1 });
 		assert.equal(sanitizeLiveSettings({ intensity: 2.6 }).intensity, 3);
 		assert.equal(sanitizeLiveSettings({ intensity: 0 }).intensity, 1);
 		assert.equal(sanitizeLiveSettings({ trailSec: 200 }).trailSec, 200);
 	});
-	it("live map motion defaults to following the system and keeps only 'always' as the other value", () => {
-		assert.equal(sanitizeLiveSettings(undefined).motion, "follow");
-		assert.equal(sanitizeLiveSettings({ motion: "always" }).motion, "always");
-		assert.equal(sanitizeLiveSettings({ motion: "bogus" as never }).motion, "follow");
-		assert.equal(liveSettingsOf({ live: { motion: "always" } }).motion, "always");
+	it("motion is on by default, keeps 'off', and migrates legacy 'follow' and 'always' to on", () => {
+		assert.equal(sanitizeLiveSettings(undefined).motion, "on");
+		assert.equal(sanitizeLiveSettings({ motion: "off" }).motion, "off");
+		assert.equal(sanitizeLiveSettings({ motion: "follow" as never }).motion, "on");
+		assert.equal(sanitizeLiveSettings({ motion: "always" as never }).motion, "on");
+		assert.equal(sanitizeLiveSettings({ motion: "bogus" as never }).motion, "on");
+		assert.equal(liveSettingsOf({ live: { motion: "off" } }).motion, "off");
+		for (const legacy of ["follow", "always"]) assert.equal(sanitizeRenderSettings({ live: { motion: legacy } }).live.motion, "on");
+		assert.equal(sanitizeRenderSettings({ live: { motion: "off" } }).live.motion, "off");
 	});
 	it("memory defaults to on; only an explicit false turns it off", () => {
 		assert.equal(sanitizeLiveSettings(undefined).memory, true);

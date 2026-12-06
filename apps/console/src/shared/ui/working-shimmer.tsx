@@ -25,7 +25,7 @@ export function WorkingShimmer({ color, size = "avatar", working = true, label, 
 	const svg = (
 		<svg width={mark} height={mark} viewBox="0 0 64 64" fill="currentColor" aria-hidden="true" className="block">
 			<defs><clipPath id={id}><path d={WOLF_HEAD_PATH} clipRule="evenodd" /></clipPath></defs>
-			<path d={WOLF_HEAD_PATH} fillRule="evenodd" opacity={working ? 0.6 : 0.45} />
+			<path d={WOLF_HEAD_PATH} fillRule="evenodd" opacity={working ? 0.6 : undefined} />
 			{working ? (
 				<g clipPath={`url(#${id})`}>
 					<path data-ws-sweep="" d="M-10 0H8L-4 64H-22Z" style={{ fill: "var(--foreground)" }} opacity="0.9" />

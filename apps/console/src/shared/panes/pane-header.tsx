@@ -82,21 +82,22 @@ function viewOf(route: string, systems: readonly SystemManifest[]): { title: str
 
 function Controls({ count, onSwitch, phone }: { count: number; onSwitch: () => void; phone: boolean }): ReactNode {
 	const pane = usePane();
-	const many = count > 1;
+	// Pane controls only exist with a second pane: a lone pane has nothing to swap, fill or close.
+	if (count < 2) return null;
 	return (
 		<>
-			{phone && many ? (
+			{phone ? (
 				<button type="button" role="menuitem" aria-label="Switch pane" onClick={onSwitch} className={`${iconBtn} w-full justify-start`}>
 					<ArrowLeftRight className="size-4" />
 				</button>
 			) : null}
-			<button type="button" role={phone ? "menuitem" : undefined} aria-label="Swap panes" disabled={!many} onClick={pane.swap} className={iconBtn}>
+			<button type="button" role={phone ? "menuitem" : undefined} aria-label="Swap panes" onClick={pane.swap} className={iconBtn}>
 				<ArrowLeftRight className="size-4" />
 			</button>
-			<button type="button" role={phone ? "menuitem" : undefined} aria-label={pane.isFull ? "Show both panes" : "Full screen"} disabled={!many} onClick={() => pane.full(!pane.isFull)} className={iconBtn}>
+			<button type="button" role={phone ? "menuitem" : undefined} aria-label={pane.isFull ? "Show both panes" : "Full screen"} onClick={() => pane.full(!pane.isFull)} className={iconBtn}>
 				{pane.isFull ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
 			</button>
-			<button type="button" role={phone ? "menuitem" : undefined} aria-label="Close pane" disabled={!many} onClick={pane.close} className={iconBtn}>
+			<button type="button" role={phone ? "menuitem" : undefined} aria-label="Close pane" onClick={pane.close} className={iconBtn}>
 				<X className="size-4" />
 			</button>
 		</>
@@ -147,11 +148,13 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 								{actions}
 							</div>
 						) : null}
-						<div data-slot="controls" className="flex shrink-0 items-center">
-							<Controls count={count} onSwitch={onSwitch} phone={false} />
-						</div>
+						{count > 1 ? (
+							<div data-slot="controls" className="flex shrink-0 items-center">
+								<Controls count={count} onSwitch={onSwitch} phone={false} />
+							</div>
+						) : null}
 					</>
-				) : (
+				) : count < 2 && !has(actions) ? null : (
 					<div className="relative shrink-0">
 						<button type="button" aria-label="Pane menu" aria-expanded={open} onClick={() => setOpen(!open)} className={iconBtn}>
 							<Menu className="size-4" />
@@ -159,9 +162,11 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 						{open ? (
 							<div role="menu" className="absolute right-0 top-full z-20 flex min-w-44 flex-col rounded-md border border-border bg-background p-1 shadow-lg">
 								{has(actions) ? <div className="flex items-center gap-1 border-b border-border pb-1">{actions}</div> : null}
-								<div className="flex items-center">
-									<Controls count={count} onSwitch={onSwitch} phone />
-								</div>
+								{count > 1 ? (
+									<div className="flex items-center">
+										<Controls count={count} onSwitch={onSwitch} phone />
+									</div>
+								) : null}
 							</div>
 						) : null}
 					</div>

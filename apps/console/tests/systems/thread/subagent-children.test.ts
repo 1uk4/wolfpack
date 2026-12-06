@@ -48,3 +48,14 @@ describe("child timers", () => {
 		assert.deepEqual(childTimes({ state: "done", startedAt: iso(0), finishedAt: iso(90) }, T0 + 9_999_000), { total: "1m 30s" });
 	});
 });
+
+describe("child pages", () => {
+	it("merges pages in order, a later copy of a child replacing the earlier one, and a child that arrived by event before the first page keeps its place", async () => {
+		const { mergeChildren } = await import("../../../src/systems/thread/model/children.ts");
+		const fromEvent = [{ id: "w/c2", state: "running" }];
+		const page1 = [{ id: "w/c1", state: "done" }, { id: "w/c2", state: "queued" }];
+		const page2 = [{ id: "w/c3", state: "running" }];
+		const out = mergeChildren(mergeChildren(fromEvent as never[], page1 as never[]), page2 as never[]);
+		assert.deepEqual(out.map((c: { id: string; state?: string }) => `${c.id}:${c.state}`), ["w/c2:queued", "w/c1:done", "w/c3:running"]);
+	});
+});

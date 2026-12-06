@@ -1,12 +1,13 @@
 "use client";
 import { LoadingState } from "../../../shared/ui/states";
-import { useId, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
 import { useThreadSession } from "../model/session";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
-import { stateLabel } from "../model/children";
+import { childTimes, stateLabel } from "../model/children";
+import { OpenerContext, type SubagentOpener } from "../model/subagent-opener";
 import { OverlayHeader, OverlayShell } from "./OverlayShell";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
@@ -46,10 +47,36 @@ export function SubagentModal({ api, child, onClose }: { api: ThreadApi; child: 
 		<OverlayShell labelledBy={titleId} testId="subagent-modal" closeTestId="subagent-modal-close" onClose={onClose} header={(close) => (
 			<OverlayHeader className="flex shrink-0 items-center gap-2 pb-3">
 				<h2 id={titleId} className="min-w-0 truncate text-base font-medium">{title}</h2>
+				<ChildMeta child={child} />
 				{close}
 			</OverlayHeader>
 		)}>
 			<div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto"><ChildTranscript api={api} id={child.id} /></div>
 		</OverlayShell>
+	);
+}
+
+const fmtTokens = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`);
+
+/** Agent, elapsed (turn first after a resume) and tokens, under the title. */
+function ChildMeta({ child }: { child: SubagentSummary }): ReactNode {
+	const t = childTimes(child, Date.now());
+	return (
+		<span data-testid="subagent-meta" className="ml-auto shrink-0 font-mono text-xs text-muted-foreground">
+			{child.agent}{t ? ` · ${t.turn ? `turn ${t.turn} · total ${t.total}` : t.total}` : ""}{child.tokens !== undefined ? ` · ${fmtTokens(child.tokens)} tokens` : ""}
+		</span>
+	);
+}
+
+/** Supplies the opener to the strip, the bar's badges and delivery cards, and draws the one modal. */
+export function SubagentModalProvider({ api, children }: { api: ThreadApi; children: ReactNode }): ReactNode {
+	const [child, setChild] = useState<SubagentSummary | null>(null);
+	const close = useCallback(() => setChild(null), []);
+	const value = useMemo<SubagentOpener>(() => ({ openSubagent: setChild, closeSubagent: close }), [close]);
+	return (
+		<OpenerContext.Provider value={value}>
+			{children}
+			{child && <SubagentModal api={api} child={child} onClose={close} />}
+		</OpenerContext.Provider>
 	);
 }

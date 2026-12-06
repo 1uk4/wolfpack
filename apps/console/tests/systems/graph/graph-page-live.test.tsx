@@ -87,4 +87,39 @@ describe("graph page live overlay", () => {
 		assert.equal(hub.activeTopics().includes("pack.activity"), false);
 		hub.close();
 	});
+
+	it("seeds an idle feature thread from the frame's thread list when no AttachedThreadProvider is above the page", async () => {
+		const { LiveOverlay } = await import("../../../src/systems/graph/views/canvas/live-overlay.ts");
+		const proto = LiveOverlay.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+		const real = proto.dispatch!;
+		const sent: Array<{ type: string; threads?: Array<{ wolf: string; id: string }> }> = [];
+		proto.dispatch = function (this: unknown, a: { type: string; threads?: Array<{ wolf: string; id: string }> }) { sent.push(a); return real.call(this, a); };
+		const hub = createEventHub({ open: (a) => ({ async *[Symbol.asyncIterator]() { await new Promise<void>((r) => a.signal.addEventListener("abort", () => r(), { once: true })); } }) });
+		const rt = {
+			hub,
+			connection: { get: () => ({ status: "connected" }), subscribe: () => () => {} },
+			client: {
+				api: {
+					kb: { graph: async () => kb }, graph: { get: async () => ({ nodes: [], edges: [] }) },
+					threads: { list: async () => ({ items: [{ id: "1uk4/feature-work-wolfpack-X", wolf: "1uk4", title: "X feature", kind: "feature", status: "idle", closed: false }] }) },
+					wolves: { list: async () => ({ items: [{ name: "1uk4", state: "online", color: "teal" }] }) },
+				},
+				prefs: { read: async () => ({ value: null }), write: async () => {} },
+			},
+		};
+		try {
+			root = createRoot(document.body.appendChild(document.createElement("div")));
+			await act(async () => root!.render(
+				<QueryClientProvider client={createQueryClient({ queries: { retry: false, gcTime: 0 } })}><RuntimeContext.Provider value={rt as never}>
+					<EventHubProvider hub={hub}><GraphPage /></EventHubProvider>
+				</RuntimeContext.Provider></QueryClientProvider>,
+			));
+			await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+			const ids = sent.filter((a) => a.type === "threads").flatMap((a) => (a.threads ?? []).map((t) => `${t.wolf}:${t.id}`));
+			assert.ok(ids.includes("1uk4:1uk4/feature-work-wolfpack-X"), `threads sent: ${JSON.stringify(ids)}`);
+		} finally {
+			proto.dispatch = real;
+			hub.close();
+		}
+	});
 });

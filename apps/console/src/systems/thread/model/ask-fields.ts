@@ -44,3 +44,35 @@ export function applyTyped(fields: readonly CardField[], draft: CardDraft, typed
 	}
 	return out;
 }
+
+/** Does a kept answer still fit its field (kind unchanged, option still there, number in range)? */
+function fits(f: CardField, a: CardFieldAnswer): boolean {
+	const v = loose(a);
+	if (!v) return false;
+	const hasImages = ((a as { attachments?: string[] }).attachments?.length ?? 0) > 0;
+	if (hasImages && (v.value === "" || (Array.isArray(v.value) && v.value.length === 0)) && (f.kind === "free-text" || f.kind === "single" || f.kind === "multi")) return true;
+	switch (f.kind) {
+		case "free-text": return typeof v.value === "string";
+		case "confirm": return typeof v.value === "boolean";
+		case "slider": return typeof v.value === "number" && v.value >= f.min && v.value <= f.max;
+		case "single": return typeof v.value === "string" && (v.other === true || f.options.some((o) => o.value === v.value));
+		case "multi": {
+			const other = Array.isArray(v.other) ? (v.other as string[]) : [];
+			return Array.isArray(v.value) && (v.value as unknown[]).every((x) => typeof x === "string" && (f.options.some((o) => o.value === x) || other.includes(x)));
+		}
+		default: return false;
+	}
+}
+
+/** The local draft after the card arrived again (a refetch or an ask_revise): answers whose question left or no longer fits go; bound text the server holds wins; saved page answers fill gaps. */
+export function reconcile(pc: { card: { fields: CardField[] }; pageAnswers?: unknown; draft?: unknown }, local: CardDraft): CardDraft {
+	const out: CardDraft = {};
+	for (const f of pc.card.fields) if (local[f.id] && fits(f, local[f.id]!)) out[f.id] = local[f.id]!;
+	const server = { ...((pc.pageAnswers ?? {}) as CardDraft), ...((pc.draft ?? {}) as CardDraft) };
+	const bound = (pc.draft ?? {}) as CardDraft;
+	for (const f of pc.card.fields) {
+		const s = server[f.id];
+		if (s && (!out[f.id] || bound[f.id])) out[f.id] = s;
+	}
+	return out;
+}

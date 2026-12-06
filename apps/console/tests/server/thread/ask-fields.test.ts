@@ -24,3 +24,24 @@ describe("ask fields", () => {
 		assert.deepEqual(multiParts(undefined), { picked: [], custom: [] });
 	});
 });
+
+import { reconcile } from "../../../src/systems/thread/model/ask-fields";
+
+describe("ask reconcile", () => {
+	const opt = (v: string) => ({ label: v, value: v });
+	const pc = (fields: unknown[], extra = {}) => ({ callId: "k", card: { tool: "ask", paged: true, fields, steps: [{ fields: (fields as { id: string }[]).map((f) => f.id) }] }, ...extra }) as never;
+	it("a revised card keeps local answers that still fit, drops the ones that no longer do, and bound text from the server wins", () => {
+		const fields = [
+			{ id: "q1", label: "1", kind: "single", options: [opt("a"), opt("b")], allowOther: false },
+			{ id: "q2", label: "2", kind: "single", options: [opt("x")], allowOther: false },
+			{ id: "q3", label: "3", kind: "free-text" },
+		];
+		const out = reconcile(pc(fields, { draft: { q3: { value: "from server" } } }), { q1: { value: "b" }, q2: { value: "gone" }, q9: { value: "old" }, q3: { value: "local" } } as never);
+		assert.deepEqual(out, { q1: { value: "b" }, q3: { value: "from server" } });
+	});
+	it("saved page answers fill gaps without overriding local ones", () => {
+		const f = [{ id: "q1", label: "1", kind: "free-text" }, { id: "q2", label: "2", kind: "free-text" }];
+		const out = reconcile(pc(f, { pageAnswers: { q1: { value: "saved" }, q2: { value: "saved2" } } }), { q1: { value: "mine" } } as never);
+		assert.deepEqual(out, { q1: { value: "mine" }, q2: { value: "saved2" } });
+	});
+});

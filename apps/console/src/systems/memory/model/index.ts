@@ -41,8 +41,6 @@ export function actionsHiddenBy(machines: readonly { keys: readonly { name: stri
 	return machines.every((m) => !m.keys.some((k) => k.set && chat.has(k.name)));
 }
 
-/** The thread aside's open state (ME-01.1, ME-07.1: default open). */
-export const ASIDE_OPEN_KEY = "wolfpack.memory-panel.open.v1";
 export const FEED_LIMIT = 100;
 
 /** ME-04.4: the pool's observations as a feed, newest first, capped; where each is headed ("Record of <title>" for a work tag, else the pool). */

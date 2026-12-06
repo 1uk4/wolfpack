@@ -6,7 +6,6 @@ import { MessageResponse } from "../../../../shared/ui/message";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "../../../../shared/ui/reasoning";
 import { escapeRawHtml } from "../../../../shared/ui/markdown/escape-html";
 import { parseAskDisplayInput, type AskAnswerRecord } from "../../model/ask-answer";
-import { ConfidenceRail } from "./confidence-rail";
 
 function Md({ children, className }: { children: string; className?: string }): ReactNode {
 	return <div className={className}><MessageResponse>{escapeRawHtml(children)}</MessageResponse></div>;
@@ -50,12 +49,6 @@ export function AnsweredCard({ answer, input }: { answer: AskAnswerRecord; input
 				</ul>
 			)}
 			{answer.text && <p className="whitespace-pre-wrap font-serif text-foreground">“{answer.text}”</p>}
-			{typeof answer.confidence === "number" && (
-				<div data-testid="answered-confidence" className="flex items-center gap-3">
-					<ConfidenceRail value={answer.confidence} />
-					<span className="w-10 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{answer.confidence}%</span>
-				</div>
-			)}
 			{thinking !== "" && (
 				<div data-testid="your-thinking">
 					<Reasoning autoClose={false} className="mb-0">

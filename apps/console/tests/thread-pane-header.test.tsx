@@ -72,6 +72,21 @@ describe("thread in a pane header", () => {
 		assert.equal(host.querySelectorAll('[data-testid="pinned-strip"]').length, 1);
 	});
 
+	it("the pinned chips sit in their own row above the transcript, never over it, and scroll sideways inside it on a phone", async () => {
+		for (const wide of [true, false]) {
+			setWide(wide);
+			await mount();
+			const col = host.querySelector('[data-testid="pinned-column"]') as HTMLElement;
+			assert.doesNotMatch(col.className, /absolute/);
+			assert.equal(col.parentElement?.querySelector('[data-testid="transcript-column"]') !== null && col.parentElement?.firstElementChild === col, true);
+			assert.match(col.className, /min-w-0/);
+			if (!wide) assert.match(host.querySelector('[data-testid="pinned-strip"]')!.className, /overflow-x-auto/);
+			act(() => root!.unmount());
+			root = null;
+			host.remove();
+		}
+	});
+
 	it("phone: the header has no second row, so the pinned strip stays in the page body", async () => {
 		setWide(false);
 		await mount();

@@ -58,7 +58,7 @@ describe("Knowledge entry page on a fake SDK client", () => {
 		assert.deepEqual([...h.querySelectorAll("[data-crumb]")].map((e) => e.textContent), ["alpha", "releases"]);
 		const hrefs = [...h.querySelectorAll("a")].map((a) => a.getAttribute("href"));
 		assert.ok(hrefs.includes("#/kb/entry?id=kb-alpha-Other001"));
-		assert.ok(hrefs.includes("#/graph?focus=ent:kb-alpha-Entry001"));
+		assert.ok(hrefs.includes("#/kb?focus=ent:kb-alpha-Entry001"));
 		assert.equal(h.querySelector("[data-unresolved]")?.getAttribute("title"), "No such entry");
 		assert.equal(h.querySelector(`[data-work-id="${WORK}"]`)?.textContent, "Task001");
 		assert.match(h.querySelector("pre")!.textContent ?? "", /\[\[kb-alpha-Other001\]\]/);

@@ -1,8 +1,6 @@
 "use client";
 import { motionEnabled } from "../../../shared/ui/motion";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import type { GraphSlotHost } from "../../../shared/manifest";
-import { useSlotViews } from "../../../shared/slots";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRuntime } from "../../../shared/app/app";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import type { PositionsPref } from "../api";
@@ -24,6 +22,7 @@ import { kbdEventForAction } from "../../../shared/graph-bridge";
 import { useRenderSettings } from "./use-render-settings";
 import { usePanelViews } from "../../../shared/panels";
 import { KnowledgeDock } from "./KnowledgeDock";
+import { panelSelection, tabForNode } from "../model/panel-selection";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { IconButton } from "../../../shared/ui/button";
 import { PanelRightOpen } from "lucide-react";
@@ -188,21 +187,6 @@ export function GraphPage() {
 		return () => clearTimeout(t);
 	}, [missing]);
 
-	// What other systems contribute to the map (decision 0101): the host API is all they see of the graph.
-	const overlayViews = useSlotViews(rt.client.prefs, "graph.overlay");
-	const toolbarViews = useSlotViews(rt.client.prefs, "graph.toolbar");
-	const wolfNames = useMemo(() => (data?.wolves ?? []).map((w) => w.name), [data]);
-	const host = useMemo<GraphSlotHost>(() => ({
-		settings: { live: { enabled: settings.live.enabled, memory: settings.live.memory }, privateView: settings.privateView },
-		highlight: (h) => {
-			attachment.current?.setKbFocus(h && (h.topicId || h.curator) ? { topicId: h.topicId, curator: h.curator } : null);
-			renderer?.setOverlayHighlight(h && (h.wolf || h.target || h.nodeId) ? h : null);
-		},
-		flyTo: (ids, animate = true) => (renderer && ids.length > 0 ? renderer.focusOn(ids, 3, animate) : false),
-		nodesOnMap: (ids) => (renderer ? renderer.nodesOnMap(ids) : new Set<string>()),
-		wolves: wolfNames,
-	}), [renderer, settings.live.enabled, settings.live.memory, settings.privateView, wolfNames]);
-	const toolbar: ReactNode = toolbarViews.length > 0 ? toolbarViews.map((V, i) => <V key={i} host={host} />) : null;
 
 	const commitPositions = useCallback((p: PositionMap) => { void prefs.commitPositions(p); }, [prefs]);
 	const commitCamera = useCallback((c: Camera) => { void prefs.commitCamera(c); }, [prefs]);
@@ -214,11 +198,20 @@ export function GraphPage() {
 	const [userOpen, setUserOpen] = useState<boolean | null>(null);
 	const panelOpen = userOpen ?? wide;
 	const [selected, setSelected] = useState<string | null>(null);
-	const pick = useCallback((id: string | null) => { setSelected(id); if (id) setUserOpen(true); }, []);
+	const hashQuery = useHashQuery();
+	// A node picked on the graph opens its entry in the Knowledge tab (switching to it); the selection lives here, so a tab switch keeps it.
+	const pick = useCallback((id: string | null) => {
+		setSelected(id);
+		if (!id) return;
+		setUserOpen(true);
+		const tab = tabForNode(id);
+		if (tab) { const q = new URLSearchParams(hashQuery); q.set("tab", tab); goTo(`#/kb?${q.toString()}`); }
+	}, [hashQuery]);
+	// An entry or Activity line picked in the panel focuses and rings its node; a node the layers hide still opens the entry (focusNode returns false).
 	const focusFromPanel = useCallback((id: string) => {
-		const next = id === "" ? null : id;
+		const next = panelSelection(id);
 		setSelected(next);
-		if (next) renderer?.focusOn([next], 3, motionEnabled());
+		if (next && renderer) focusNode(renderer, next, motionEnabled());
 	}, [renderer]);
 
 	return (
@@ -228,12 +221,7 @@ export function GraphPage() {
 			{data ? (
 				<div className="relative min-h-0 flex-1">
 				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
-					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} toolbar={toolbar} docked selectedId={selected} onSelect={pick} />
-					{overlayViews.length > 0 && (
-						<div className="pointer-events-none absolute inset-0 z-[6]">
-							<LiveErrorBoundary>{overlayViews.map((V, i) => <V key={i} host={host} />)}</LiveErrorBoundary>
-						</div>
-					)}
+					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked selectedId={selected} onSelect={pick} />
 				</div>
 			) : null}
 			{!data && !err ? <LoadingState label="Loading the knowledge graph…" /> : null}

@@ -5,7 +5,7 @@
  * link here with `?target=<node id>`); "Load more" follows the hub's cursor. Reads through the SDK (`api.activity.history`).
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { hashRoute } from "../../../shared/manifest";
+import { hashRoute, type PanelViewProps } from "../../../shared/manifest";
 import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { useHistoryLoader } from "../hooks";
@@ -18,7 +18,7 @@ const graphFocus = (nodeId: string): string => hashRoute("/kb", { focus: nodeId 
 
 const messageOf = (e: unknown, fallback: string): string => (e instanceof Error && e.message ? e.message : fallback);
 
-export function ActivityPage() {
+export function ActivityPage({ onFocusNode }: PanelViewProps = {}) {
 	const loadHistory = useHistoryLoader();
 	const query = useHashQuery();
 	const key = query.toString();
@@ -80,6 +80,7 @@ export function ActivityPage() {
 			moreError={state.moreError}
 			filters={filters}
 			graphHref={graphFocus}
+			onFocusNode={onFocusNode}
 			onMore={onMore}
 			onRetry={() => setAttempt((n) => n + 1)}
 			onApply={(f) => {

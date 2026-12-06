@@ -18,11 +18,8 @@ export function KnowledgeDock({ views, open, onClose, focusNode, onFocusNode, la
 	};
 	const View = active.view;
 	return (
-		<SidePanel open={open} onClose={onClose} title="Knowledge" layout={layout}>
-			<div className="flex flex-col gap-3">
-				<Tabs label="Knowledge panel" variant="segmented" value={active.id} onChange={choose} items={views.map((v) => ({ id: v.id, label: v.label }))} />
-				<View focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} />
-			</div>
+		<SidePanel open={open} onClose={onClose} title="Knowledge" layout={layout} header={<Tabs label="Knowledge panel" variant="segmented" value={active.id} onChange={choose} items={views.map((v) => ({ id: v.id, label: v.label }))} />}>
+			<View focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} />
 		</SidePanel>
 	);
 }

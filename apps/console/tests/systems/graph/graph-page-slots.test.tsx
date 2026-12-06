@@ -189,10 +189,10 @@ describe("graph page notices", () => {
 });
 
 describe("graph page slots", () => {
-	it("shows the Activity toolbar button while Activity is on", async () => {
+	it("draws no Activity toolbar button or feed box on the Knowledge page (the panel's Activity tab replaces them)", async () => {
 		const { hub } = await mountGraph([]);
 		assert.ok(document.querySelector("canvas"), "the map is drawn");
-		assert.ok(document.querySelector('button[aria-label="Activity"]'), "the Activity button is in the toolbar");
+		assert.equal(document.querySelector('button[aria-label="Activity"]'), null);
 		hub.close();
 	});
 

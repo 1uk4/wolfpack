@@ -28,6 +28,8 @@ export interface ActivityHistoryViewProps {
 	moreError?: string;
 	/** The graph's `links.focus`, passed in by the page (a system may not import another). */
 	graphHref: (nodeId: string) => string;
+	/** Docked beside the graph: a node link focuses it there instead of navigating. */
+	onFocusNode?: (nodeId: string) => void;
 }
 
 const FIELD = "min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm text-foreground";
@@ -45,7 +47,7 @@ function actorLabel(a: HistoryRow["actor"]): string {
 	return a.wolf ?? a.subagent ?? a.title ?? a.kind;
 }
 
-function Row({ row, graphHref }: { row: HistoryRow; graphHref: (nodeId: string) => string }) {
+function Row({ row, graphHref, onFocusNode }: { row: HistoryRow; graphHref: (nodeId: string) => string; onFocusNode?: (nodeId: string) => void }) {
 	const node = row.target ? graphNodeIdForTarget(row.target) : null;
 	const label = row.target ? (row.target.title ?? row.target.id) : "";
 	return (
@@ -57,7 +59,7 @@ function Row({ row, graphHref }: { row: HistoryRow; graphHref: (nodeId: string) 
 			<span className="rounded bg-muted px-1.5 py-0.5 text-xs">{row.verb}</span>
 			{row.target &&
 				(node ? (
-					<a href={graphHref(node)} className="hit-area-row min-w-0 break-words underline underline-offset-2">
+					<a href={graphHref(node)} onClick={onFocusNode ? (e) => { e.preventDefault(); onFocusNode(node); } : undefined} className="hit-area-row min-w-0 break-words underline underline-offset-2">
 						{label}
 					</a>
 				) : (
@@ -68,7 +70,7 @@ function Row({ row, graphHref }: { row: HistoryRow; graphHref: (nodeId: string) 
 	);
 }
 
-export function ActivityHistoryView({ status, rows, nextCursor, message, filters, onApply, onMore, onRetry, loadingMore, moreError, graphHref }: ActivityHistoryViewProps) {
+export function ActivityHistoryView({ status, rows, nextCursor, message, filters, onApply, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode }: ActivityHistoryViewProps) {
 	const [open, setOpen] = useState(Object.keys(filters).length > 0);
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
@@ -89,9 +91,9 @@ export function ActivityHistoryView({ status, rows, nextCursor, message, filters
 		onApply(out);
 	}
 	return (
-		<div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-4" data-testid="activity-history">
+		<div className={`mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-4${onFocusNode ? " -mx-4 -mt-4 w-auto" : ""}`} data-testid="activity-history">
 			<div className="flex items-center justify-between gap-2 max-md:pl-12">
-				{inPane ? <span /> : <h1 className="text-base font-semibold">Activity</h1>}
+				{inPane || onFocusNode ? <span /> : <h1 className="text-base font-semibold">Activity</h1>}
 				<button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-sm">
 					Filters
 					<ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
@@ -135,7 +137,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, message, filters
 			{rows.length > 0 && (
 				<ul className="flex flex-col" data-testid="activity-list">
 					{rows.map((r) => (
-						<Row key={`${r.source}:${r.id}`} row={r} graphHref={graphHref} />
+						<Row key={`${r.source}:${r.id}`} row={r} graphHref={graphHref} onFocusNode={onFocusNode} />
 					))}
 				</ul>
 			)}

@@ -38,10 +38,19 @@ describe("activity page", () => {
 		const more: string[] = [];
 		await mount({ nextCursor: "c2", onMore: (c: string) => more.push(c) });
 		const rowEls = [...document.querySelectorAll("[data-testid=activity-row]")];
-		assert.equal(rowEls[0]!.querySelector("a")?.getAttribute("href"), "#/graph?focus=work%3AAb12");
+		assert.equal(rowEls[0]!.querySelector("a")?.getAttribute("href"), "#/kb?focus=work%3AAb12");
 		assert.equal(rowEls[1]!.querySelector("a"), null);
 		await act(async () => { (document.querySelector("[data-testid=activity-more]") as HTMLElement).click(); });
 		assert.deepEqual(more, ["c2"]);
+	});
+	it("docked beside the graph, a row's node link focuses the node through the panel instead of navigating", async () => {
+		const focused: string[] = [];
+		await mount({ onFocusNode: (id: string) => focused.push(id) });
+		const link = document.querySelector("[data-testid=activity-row] a") as HTMLElement;
+		const ev = new dom.window.Event("click", { bubbles: true, cancelable: true });
+		await act(async () => { link.dispatchEvent(ev); });
+		assert.deepEqual(focused, ["work:Ab12"]);
+		assert.equal(ev.defaultPrevented, true);
 	});
 	it("shows the empty state, not an error, for an empty ready list", async () => {
 		await mount({ rows: [] });
@@ -57,7 +66,7 @@ describe("activity page", () => {
 		assert.equal(applied[0]?.verb, "shipped");
 	});
 	it("the graph focus link and the activity target link are the manifests' own", () => {
-		assert.equal(graph.links.focus("ent:abc"), "#/graph?focus=ent%3Aabc");
+		assert.equal(graph.links.focus("ent:abc"), "#/kb?focus=ent%3Aabc");
 		assert.equal(activity.links.target("ent:abc"), "#/activity?target=ent%3Aabc");
 		assert.equal(threadHash("howler/t1"), threads.links.item("howler/t1")); // the panel opens a thread at the Threads page address
 		assert.equal(activityParam("#/graph?activity=kb"), "kb");

@@ -22,9 +22,9 @@ export function MemoryPanel(): ReactNode {
 	const [node, setNode] = useState<string | null>(null);
 	const wolf = picked ?? wolves.data?.[0] ?? null;
 	return (
-		<div className="flex flex-col gap-2">
+		<div className="-mx-4 -mt-4 flex flex-col gap-2">
 			{wolves.data && wolves.data.length > 1 ? (
-				<div className="flex flex-wrap gap-2" role="group" aria-label="Wolf">
+				<div className="flex flex-wrap gap-2 px-4 pt-2" role="group" aria-label="Wolf">
 					{wolves.data.map((w) => <button key={w} type="button" aria-pressed={w === wolf} className="min-h-11 rounded-md px-3 text-sm aria-pressed:bg-foreground/10" onClick={() => setPicked(w)}>{w}</button>)}
 				</div>
 			) : null}

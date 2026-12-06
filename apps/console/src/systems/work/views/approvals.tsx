@@ -1,5 +1,7 @@
 "use client";
 import { type ReactNode } from "react";
+import { Archive, ArrowRightLeft, CircleHelp, GitMerge, GraduationCap, type LucideIcon } from "lucide-react";
+import { APPROVAL_KINDS, type ApprovalKind } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { QueryView } from "../../../shared/query/query-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
@@ -13,7 +15,22 @@ import { Notice } from "./notice";
 import { Item } from "../../../shared/shell/needs-you-item";
 import { useFrameNeedsYou } from "../../../shared/shell/frame-data";
 
-const KIND_TEXT: Record<string, string> = { graduate: "Graduate into the KB", archive: "Archive", reassign: "Reassign", conflict: "Resolve a conflict" };
+const KIND_TEXT: Record<ApprovalKind, string> = { graduate: "Graduate into the KB", archive: "Archive", reassign: "Reassign", conflict: "Resolve a conflict" };
+const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
+	graduate: { Icon: GraduationCap, tone: "border-status-online/40 bg-status-online/10 text-status-online" },
+	archive: { Icon: Archive, tone: "border-status-error/40 bg-status-error/10 text-status-error" },
+	reassign: { Icon: ArrowRightLeft, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
+	conflict: { Icon: GitMerge, tone: "border-status-attention/40 bg-status-attention/10 text-status-attention" },
+};
+const isKind = (k: string): k is ApprovalKind => (APPROVAL_KINDS as readonly string[]).includes(k);
+
+/** The request kind as an icon-only coloured pill; the label is its aria-label and hover text. */
+function KindBadge({ kind }: { kind: string }): ReactNode {
+	const known = isKind(kind);
+	const { Icon, tone } = known ? KIND_BADGE[kind] : { Icon: CircleHelp, tone: "border-border text-muted-foreground" };
+	const label = known ? KIND_TEXT[kind] : kind;
+	return <span role="img" aria-label={label} title={label} data-kind={kind} className={`inline-flex items-center rounded-full border px-2 py-0.5 ${tone}`}><Icon aria-hidden className="size-3.5" /></span>;
+}
 
 /** Pending requests wolves filed for the owner. Approve and reject are owner actions: a non-owner sees the hub's refusal. */
 export function ApprovalsView(): ReactNode {
@@ -43,7 +60,7 @@ function Requests({ rows, off, approve, reject }: { rows: ApprovalRow[]; off: bo
 			{rows.map((r) => (
 				<Row
 					key={r.id}
-					title={<span className="flex flex-wrap items-center gap-2">{KIND_TEXT[r.kind] ?? r.kind}<WorkIdChip id={r.workId} href={workLinks.item(r.workId)} load={facts} /></span>}
+					title={<span className="flex flex-wrap items-center gap-2"><KindBadge kind={r.kind} /><WorkIdChip id={r.workId} href={workLinks.item(r.workId)} load={facts} /></span>}
 					detail={[`from ${r.requestedBy.wolf}`, r.target ? `to ${r.target}` : "", r.requestedAt.slice(0, 16).replace("T", " ")].filter(Boolean).join(" · ")}
 				>
 					<Button disabled={off} onClick={() => approve(r)}>Approve</Button>

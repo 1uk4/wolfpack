@@ -382,7 +382,7 @@ describe("Work approvals on a fake SDK client", () => {
 	it("approve sends the request id and the list refreshes", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-		assert.match(text(m.host), /Archive/);
+		assert.equal(m.host.querySelector('[data-kind="archive"]')?.getAttribute("aria-label"), "Archive");
 		f.state.requests = [];
 		await click(m.host, /^approve$/i);
 		assert.deepEqual(f.calls.approve, ["r1"]);
@@ -454,7 +454,23 @@ describe("Work approvals on a fake SDK client", () => {
 		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
 		f.state.requests = [pending("r1"), pending("r2", { kind: "graduate" })];
 		await act(async () => { m.hub.emit("work.items", "request.created"); await tick(350); });
-		assert.match(text(m.host), /Graduate into the KB/);
+		assert.equal(m.host.querySelector('[data-kind="graduate"]')?.getAttribute("aria-label"), "Graduate into the KB");
+	});
+
+	it("each approval kind shows an icon-only badge labelled for readers, and an unknown kind a neutral one", async () => {
+		const f = fakeApi();
+		const kinds: Array<[string, string]> = [["graduate", "Graduate into the KB"], ["archive", "Archive"], ["reassign", "Reassign"], ["conflict", "Resolve a conflict"], ["mystery", "mystery"]];
+		f.state.requests = kinds.map(([k], i) => pending(`r${i}`, { kind: k }));
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		for (const [k, label] of kinds) {
+			const b = m.host.querySelector(`[data-kind="${k}"]`);
+			assert.equal(b?.getAttribute("role"), "img");
+			assert.equal(b?.getAttribute("aria-label"), label);
+			assert.equal(b?.getAttribute("title"), label);
+			assert.equal(b?.querySelectorAll("svg").length, 1);
+			assert.equal(b?.textContent, "");
+		}
+		assert.doesNotMatch(text(m.host), /Graduate into the KB|Resolve a conflict|Reassign/);
 	});
 });
 

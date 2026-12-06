@@ -1,19 +1,26 @@
 "use client";
 // The paged ask sheet (TH-11, TH-14.91): one page at a time, Next saves the page as a draft, Submit sends the page on screen with the note.
 // Data goes through the thread hooks only (useSaveCardPage, useCardNote, useSubmitCard). Image bind has no control yet: gap listed in the report.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { PendingCard } from "@wolfpack/protocol";
-import { Field } from "../../../../shared/ui/form";
-import { useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
+import { cn } from "../../../../shared/ui/cn";
+import { MessageResponse } from "../../../../shared/ui/message";
+import { escapeRawHtml } from "../../../../shared/ui/markdown/escape-html";
+import { useThreadApi, useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
 import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
 import { clampPage } from "../../model/ask-dock";
+import { applyTyped, multiParts, replyLabel } from "../../model/ask-fields";
+import { imagesOf, withImages } from "../../model/ask-images";
+import { createAttachments, fetchedBlob, localBlob, type Attachments } from "../../model/attachments";
+import { AskControl } from "./AskControl";
+import { AskInlineComposer } from "./AskInlineComposer";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
 import { appendTranscript, type DictationEnv } from "../../model/dictation";
 import { MicButton } from "../MicButton";
+import { useBlobUrl } from "../useBlobUrl";
 import { useDictation } from "../useDictation";
-import { FieldInput } from "../AskCardSimple";
-import { closeAskNote, openAskNote, setAskInline, setAskNote, useAskDropRefusals, useAskNote } from "../../../../shared/chat-bar/ask-note";
+import { closeAskNote, openAskNote, setAskInline, setAskNote, useAskNote } from "../../../../shared/chat-bar/ask-note";
 
 const NOTE_DEBOUNCE_MS = 400;
 const errorText = (e: unknown, fallback: string): string => {
@@ -52,16 +59,27 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	const skipOther = useSkipCard(threadId, callId);
 	const bind = useBindCardText(threadId, callId);
 	const [picked, setDraft] = useState<CardDraft>(() => { const server = initialDraft(card, pending.pageAnswers ?? pending.draft); if (!kept) return server; const served = pending.pageAnswers ?? pending.draft ?? {}; const own = Object.fromEntries(Object.entries(kept.draft).filter(([id]) => !(id in served))); return { ...server, ...own }; });
-	// TH-11.6 / .19: text in the inline answer composer is held for one question and counts as its answer at once.
-	const [replyTo, setReplyTo] = useState<string | null>(null);
-	const [reply, setReply] = useState("");
-	const draft: CardDraft = replyTo && reply.trim() !== "" ? { ...picked, [replyTo]: { value: reply } } : picked;
+	// Text typed in an in-place answer box counts as that question's answer at once (applyTyped); Send binds it (and its images) on the wolf.
+	const [answering, setAnswering] = useState<string | null>(null);
+	const [typed, setTyped] = useState<Record<string, string>>({});
+	const [inlineError, setInlineError] = useState<Record<string, string>>({});
+	const [skippedIds, setSkippedIds] = useState<ReadonlySet<string>>(new Set());
+	const api = useThreadApi();
+	const files = useRef(new Map<string, Attachments>());
+	const filesFor = (qid: string): Attachments | undefined => {
+		if (!api?.uploadAttachment) return undefined;
+		let a = files.current.get(qid);
+		if (!a) { a = createAttachments((f) => api.uploadAttachment!(threadId, f)); files.current.set(qid, a); }
+		return a;
+	};
+	const draft: CardDraft = useMemo(() => applyTyped(card.fields, picked, typed), [card, picked, typed]);
 	const [page, setPage] = useState(kept?.page ?? pending.pageIndex ?? 0);
 	// TH-11.21: a page the server moved (another tab, a reload) is followed; an unchanged value leaves the local page alone.
 	const serverPage = useRef(pending.pageIndex ?? 0);
 	useEffect(() => { const now = pending.pageIndex ?? 0; if (now !== serverPage.current) { serverPage.current = now; setPage(now); } }, [pending.pageIndex]);
 	const [note, setNote] = useState(kept?.note ?? "");
 	const [error, setError] = useState<string | null>(null);
+	useEffect(() => { setAnswering(null); setSkippedIds(new Set()); }, [page, callId]);
 	const [armed, setArmed] = useState(false);
 	const [held, setHeld] = useState<string | null>(null);
 	const sending = useRef(false);
@@ -76,8 +94,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	const shared = useAskNote(threadId, callId);
 	useEffect(() => { openAskNote(threadId, callId, noteRef.current); return () => closeAskNote(threadId, callId); }, [threadId, callId]);
 	// TH-01.29: the page routes a file drop to the inline answer or the note when they are open; the sheet can't bind images yet, so it shows the attach button's label.
-	useEffect(() => { setAskInline(threadId, callId, replyTo !== null); }, [replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
-	const refusals = useAskDropRefusals(threadId);
+	useEffect(() => { setAskInline(threadId, callId, answering !== null); }, [answering]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { setAskNote(threadId, callId, note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { if (shared !== undefined && shared !== noteRef.current) { noteRef.current = shared; setNote(shared); } }, [shared]);
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
@@ -103,13 +120,30 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 
 	const move = async (to: number) => {
 		const from = cur;
-		holdReply();
-		if (picked !== draft) { setDraft(draft); setReply(""); setReplyTo(null); }
+		if (picked !== draft) { setDraft(draft); setTyped({}); setAnswering(null); }
 		setPage(to);
 		const r = await save.run({ page: from, body: { answers: draftAnswers({ ...card, fields: steps[from]?.fields ?? [] }, draft), goto: to, stepsKey: key } });
 		if (!r.ok) { setPage(from); setError(errorText(r.error, `Could not save the page (${(r.error as { status?: number }).status ?? "error"}).`)); } else setError(null);
 	};
-	const holdReply = () => { if (replyTo && reply.trim() !== "") void bind.run({ qid: replyTo, body: { text: reply.trim(), stepsKey: key } }); };
+	/** Send in an answer box: the text and ready images bind to the question on the wolf; the answer shows here at once. */
+	const sendInline = async (qid: string) => {
+		const f = card.fields.find((x) => x.id === qid);
+		const chips = files.current.get(qid);
+		const text = (typed[qid] ?? "").trim();
+		const refs = chips?.take();
+		if (!f || refs === null || (text === "" && !refs?.length)) return;
+		const ids = (refs ?? []).map((r) => r.id);
+		const parts = f.kind === "multi" ? multiParts(draft[qid]) : undefined;
+		const others = parts && text !== "" && !parts.custom.includes(text) ? [...parts.custom, text] : parts?.custom;
+		const body = parts ? { picked: parts.picked, others: others ?? [], stepsKey: key, ...(ids.length ? { attachments: ids } : {}) } : { text, stepsKey: key, ...(ids.length ? { attachments: ids } : {}) };
+		const r = await bind.run({ qid, body: body as never });
+		if (!r.ok) { setInlineError((e) => ({ ...e, [qid]: errorText(r.error, "Could not save the answer.") })); return; }
+		setInlineError(({ [qid]: _x, ...rest }) => rest);
+		chips?.clear();
+		setTyped(({ [qid]: _t, ...rest }) => rest);
+		setDraft((d) => { const base = text !== "" ? applyTyped(card.fields, d, { [qid]: text })[qid] : d[qid]; const all = [...imagesOf(d[qid]), ...ids]; return base ? { ...d, [qid]: withImages(base, all) } : d; });
+		if (f.kind !== "multi") setAnswering(null);
+	};
 	const send = async () => {
 		if (sending.current) return; // one Send posts once
 		if (missing.length > 0) {
@@ -117,7 +151,6 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			if (!armed) { setArmed(true); return; }
 		}
 		sending.current = true;
-		holdReply();
 		try {
 			const r = await submit.run({ answers: draftAnswers(card, draft), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
 			if (r.ok) { setNote(""); setError(null); { const d = (r.data as { disposition?: string } | null)?.disposition; setHeld(d === "queued" ? "Held until the other cards are answered. You can still change it." : d === "steered" ? "Sent into the running turn." : null); } } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
@@ -133,6 +166,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 				<span className="flex min-w-0 items-center gap-1">
 					{cur > 0 && <button type="button" data-testid="ask-back" disabled={busy} onClick={() => void move(cur - 1)} className="-ml-1.5 flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-1 font-ui text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40 max-md:min-h-11 max-md:min-w-11 max-md:justify-center"><ChevronLeftIcon aria-hidden className="size-3.5" />Back</button>}
 					<span data-testid="ask-page-title" className="truncate text-sm font-semibold">{steps[cur]?.title ?? card.title ?? "Questions waiting"}</span>
+					{pending.source?.kind === "tool" && !(queue && queue.total >= 2) && <span data-testid="ask-source" className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{pending.source.label}</span>}
 				</span>
 				<span className="flex shrink-0 items-center gap-1">
 					{queue && queue.total > 1 && (
@@ -146,23 +180,49 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 					{onCollapse && <button type="button" data-testid="ask-collapse" aria-label="Collapse the questions" onClick={() => { onCollapse(note); setNote(""); void noteSave.run({}); }} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:min-w-11"><ChevronDownIcon aria-hidden className="size-4" /></button>}
 				</span>
 			</header>
-			<div data-testid="ask-body" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
+			<div data-testid="ask-body" key={cur} className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-4 motion-safe:duration-200 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
 			{brief && <p className="font-medium">{brief.headline}</p>}
-			{(steps[cur]?.fields ?? []).map((f) => (
-				<Field key={f.id} label={f.label} {...(f.description ? { hint: f.description } : {})}>
-					<FieldInput field={f} draft={picked} setDraft={setDraft} disabled={busy} />
-					<button type="button" aria-label={`Reply to ${f.label}`} onClick={() => { setReplyTo(f.id); setReply(""); }} className="min-h-11 self-start px-1 text-xs underline md:min-h-9">Reply here</button>
-				</Field>
-			))}
+			{(steps[cur]?.fields ?? []).map((f) => {
+				const n = card.fields.findIndex((x) => x.id === f.id) + 1;
+				const labelId = `ask-${callId}-${f.id}-label`;
+				const skipped = skippedIds.has(f.id) && !draft[f.id];
+				const unskip = () => setSkippedIds((x) => { const m = new Set(x); m.delete(f.id); return m; });
+				const skipIt = () => { setDraft((d) => { const { [f.id]: _g, ...rest } = d; return rest; }); setTyped(({ [f.id]: _t, ...rest }) => rest); setSkippedIds((x) => new Set(x).add(f.id)); };
+				const chips = filesFor(f.id);
+				const unsent = { text: typed[f.id] ?? "", images: chips?.items().length ?? 0 };
+				const composer = answering === f.id ? <AskInlineComposer label={replyLabel(f)} text={typed[f.id] ?? ""} files={chips} error={inlineError[f.id]} busy={bind.busy} onText={(v) => setTyped((t) => ({ ...t, [f.id]: v }))} onSend={() => void sendInline(f.id)} onClose={() => setAnswering(null)} /> : null;
+				const diagram = (f as { diagram?: string }).diagram;
+				const diagramSrc = diagram && api?.diagramUrl ? api.diagramUrl(threadId, diagram) : undefined;
+				return (
+					// eslint-disable-next-line jsx-a11y/click-events-have-key-events -- a skipped question brings itself back on click; the Answer button is the keyboard path
+					<section key={f.id} data-testid="ask-question" data-qid={f.id} data-skipped={skipped ? "true" : undefined} onClick={skipped && !busy ? unskip : undefined} className={cn("relative rounded-lg", skipped && "cursor-pointer", answering === f.id && "ring-1 ring-(color:--wolf-accent,var(--primary)) ring-offset-4 ring-offset-card")}>
+						<div data-testid="ask-question-header" className="mb-2 flex items-start justify-between gap-2">
+							<div id={labelId} className={cn("flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-sm font-medium [overflow-wrap:anywhere]", skipped && "opacity-50")}>
+								<MessageResponse disallowedElements={["img"]}>{escapeRawHtml(f.label)}</MessageResponse>
+								{f.optional && <span className="rounded-full bg-accent px-1.5 py-px font-ui text-[10px] font-normal uppercase tracking-wider text-muted-foreground">optional</span>}
+							</div>
+							{(skipped || f.optional) && (
+								<button type="button" disabled={busy} data-testid={skipped ? "ask-unskip" : "ask-skip"} onClick={(e) => { e.stopPropagation(); if (skipped) unskip(); else skipIt(); }} className="-mt-1 shrink-0 rounded-md px-1.5 py-1 font-ui text-xs text-muted-foreground hover:bg-accent hover:text-foreground max-md:-mt-3 max-md:flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center max-md:px-3">{skipped ? "Answer" : "Skip question"}</button>
+							)}
+						</div>
+						<div className={cn(skipped && "opacity-50")}>
+							{f.description && <div data-testid="ask-context" className="mb-2 min-w-0 max-w-full text-[13px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere] [&_table]:min-w-max [&_table]:[overflow-wrap:normal]"><MessageResponse disallowedElements={["img"]}>{escapeRawHtml(f.description)}</MessageResponse></div>}
+							{diagram && (diagramSrc ? <AskDiagram src={diagramSrc} /> : <div data-testid="ask-diagram-missing" className="mb-2 rounded-xl border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">Diagram unavailable</div>)}
+							{skipped && <span data-testid="ask-skipped" className="mb-1 block font-ui text-[11px] text-muted-foreground">Skipped</span>}
+							<div data-testid="ask-choices" aria-disabled={skipped || undefined}>
+								<AskControl field={f} labelId={labelId} qn={`Q${n}`} locked={busy} composer={composer} unsent={unsent} onReply={() => { if (skipped) return unskip(); const bound = draft[f.id]; const t = f.kind === "free-text" && typeof (bound as { value?: unknown } | undefined)?.value === "string" ? ((bound as { value: string }).value) : f.kind === "single" && (bound as { other?: boolean } | undefined)?.other === true ? String((bound as { value: unknown }).value) : ""; if (t !== "" && !(typed[f.id] ?? "")) setTyped((x) => ({ ...x, [f.id]: t })); setAnswering(f.id); }} value={draft[f.id]} onChange={(a) => { if (skipped) return unskip(); setDraft({ ...picked, [f.id]: a }); }} onClear={() => { if (skipped) return unskip(); const { [f.id]: _g, ...rest } = picked; setDraft(rest); }} />
+							</div>
+							{imagesOf(draft[f.id]).length > 0 && <AskImages threadId={threadId} ids={imagesOf(draft[f.id])} read={api?.readAttachment} />}
+						</div>
+					</section>
+				);
+			})}
 			</div>
 			<div className="flex shrink-0 flex-col gap-2 border-t p-3">
-			{replyTo && <p className="flex items-center gap-1 text-xs">Replying to: {card.fields.find((f) => f.id === replyTo)?.label}<button type="button" aria-label="Remove reply target" onClick={() => { setReplyTo(null); setReply(""); }} className="min-h-11 min-w-11 md:min-h-9 md:min-w-9">×</button></p>}
-			<textarea aria-label={replyTo ? "Your answer" : "Add a note to your answers…"} placeholder={replyTo ? "Type your answer…" : "Add a note to your answers…"} value={replyTo ? reply : note} onChange={(e) => (replyTo ? setReply(e.target.value) : setNote(e.target.value))} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
-			{dictationEnv && !replyTo && <div className="flex items-center gap-2"><MicButton phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
+			<textarea aria-label="Add a note to your answers…" placeholder="Add a note to your answers…" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
+			{dictationEnv && <div className="flex items-center gap-2"><MicButton phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
 			{missing.length > 0 && <p role="status" className="text-xs text-muted-foreground">{missingHint(missing, armed)}</p>}
 			{held && <p role="status" className="text-xs text-muted-foreground">{held}</p>}
-			<button type="button" disabled title="Needs the bindCardText op with attachments" aria-label="Attach an image (needs the bindCardText image op)" className="min-h-11 self-start rounded-md border border-input px-3 text-xs opacity-50 md:min-h-9">Attach image</button>
-			{refusals > 0 && <p role="status" data-testid="ask-drop-refused" className="text-xs text-muted-foreground">Attach an image (needs the bindCardText image op)</p>}
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 			<div className="flex gap-2">
 				<button type="button" aria-label={armed ? `Send anyway? ${missingHint(missing, true)}` : label} disabled={busy || (missing.length > 0 && (required || note.trim() === ""))} onClick={() => (last ? void send() : void move(cur + 1))} data-testid="ask-next" className="ml-auto min-h-11 rounded-md bg-(color:--wolf-accent,var(--primary)) px-4 font-medium text-primary-foreground disabled:opacity-50 md:min-h-9">{label}</button>
@@ -172,4 +232,28 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			</div>
 		</section>
 	);
+}
+
+function AskDiagram({ src }: { src: string }): ReactNode {
+	const [failed, setFailed] = useState(false);
+	if (failed) return <div data-testid="ask-diagram-missing" className="mb-2 rounded-xl border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">Diagram unavailable</div>;
+	// eslint-disable-next-line @next/next/no-img-element -- the console's relay URL
+	return <img data-testid="ask-diagram" src={src} alt="Diagram" onError={() => setFailed(true)} className="mb-2 max-h-72 w-full rounded-xl border bg-background object-contain" />;
+}
+
+/** Small thumbnails of the images bound to an answer, with an "N images" badge. */
+function AskImages({ threadId, ids, read }: { threadId: string; ids: string[]; read: ((threadId: string, id: string) => Promise<Blob>) | undefined }): ReactNode {
+	return (
+		<div data-testid="ask-images" className="mt-1.5 flex flex-wrap items-center gap-1.5">
+			<span className="rounded-full bg-accent px-2 py-0.5 font-ui text-xs text-muted-foreground">{ids.length} image{ids.length === 1 ? "" : "s"}</span>
+			{ids.map((id) => <AskThumb key={id} threadId={threadId} id={id} read={read} />)}
+		</div>
+	);
+}
+function AskThumb({ threadId, id, read }: { threadId: string; id: string; read: ((threadId: string, id: string) => Promise<Blob>) | undefined }): ReactNode {
+	const [blob, setBlob] = useState<Blob | undefined>(() => localBlob(id));
+	useEffect(() => { if (!blob && read) void fetchedBlob(id, (i) => read(threadId, i)).then(setBlob, () => {}); }, [blob, id, read, threadId]);
+	const url = useBlobUrl(blob);
+	// eslint-disable-next-line @next/next/no-img-element -- a blob: URL
+	return url ? <img src={url} alt="" className="size-8 rounded-md border object-cover" /> : <span className="size-8 rounded-md border bg-muted" />;
 }

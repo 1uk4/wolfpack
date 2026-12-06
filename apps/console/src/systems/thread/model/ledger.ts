@@ -21,6 +21,13 @@ export const userMessageSenders = (texts: readonly string[], entries: readonly L
 	});
 };
 
+/** The sender of each user message of a transcript, by message id (assistant messages are the child's and are left out). */
+export const messageSenders = (messages: readonly { id: string; role: string; parts: readonly { type: string; text?: string }[] }[], entries: readonly LedgerEntry[] | null): Map<string, Speaker> => {
+	const users = messages.filter((m) => m.role === "user");
+	const who = userMessageSenders(users.map((m) => m.parts.filter((p) => p.type === "text").map((p) => p.text ?? "").join("\n")), entries);
+	return new Map(users.map((m, i) => [m.id, who[i]!]));
+};
+
 /** One colour per speaker (literal class strings so Tailwind sees them; dark theme only). */
 export const SPEAKER: Record<Speaker, { label: string; bar: string; tint: string; text: string }> = {
 	parent: { label: "Parent", bar: "border-l-violet-500", tint: "bg-violet-500/10", text: "text-violet-400" },

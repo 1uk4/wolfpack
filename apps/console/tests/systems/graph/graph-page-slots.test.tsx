@@ -67,6 +67,7 @@ async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> 
 	const prefs = new Map<string, unknown>([["console.hidden-systems", hidden]]);
 	const rt = {
 		hub,
+		connection: { get: () => ({ status: "connected" }), subscribe: () => () => {} },
 		client: {
 			api: { kb: { graph: graphRead }, graph: { get: async () => ({ nodes: [], edges: [] }) }, activity: { presence: async () => ({ v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [] }) } },
 			prefs: { read: async (k: string) => ({ value: prefs.get(k) ?? null }), write: async (k: string, v: unknown) => { prefs.set(k, v); } },
@@ -126,7 +127,7 @@ describe("graph page focusThread link", () => {
 			const { hub } = await mountGraph([]);
 			await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
 			assert.deepEqual(focused.map((a) => a[0]), [["dom:b"]]);
-			assert.equal(loc.location.hash, "#/kb");
+			assert.equal(loc.location.hash, "#/graph");
 			hub.close();
 		});
 	});
@@ -137,7 +138,7 @@ describe("graph page focusThread link", () => {
 			// The camera tries for about four seconds; wait for the notice instead of a fixed time.
 			for (let i = 0; i < 80 && !/That item isn't in the graph\./.test(document.body.textContent ?? ""); i++) await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
 			assert.match(document.body.textContent ?? "", /That item isn't in the graph\./);
-			assert.equal(loc.location.hash, "#/kb");
+			assert.equal(loc.location.hash, "#/graph");
 			hub.close();
 		});
 	});
@@ -164,13 +165,13 @@ describe("graph page refetch", () => {
 });
 
 describe("graph page notices", () => {
-	it("a focus link to a node that is not in the map says so and the address goes back to /kb", async () => {
+	it("a focus link to a node that is not in the map says so and the address drops the parameter and keeps the graph tab", async () => {
 		const loc = window as unknown as { location: { hash: string } };
 		loc.location.hash = "#/graph?focus=ent:gone";
 		try {
 			const { hub } = await mountGraph([]);
 			assert.match(document.body.textContent ?? "", /That item isn't in the graph\./);
-			assert.equal(loc.location.hash, "#/kb");
+			assert.equal(loc.location.hash, "#/graph");
 			hub.close();
 		} finally {
 			loc.location.hash = "";

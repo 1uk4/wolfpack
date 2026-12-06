@@ -14,6 +14,7 @@ import { useApprovals, useWorkList } from "../api";
 import { goTo } from "../../../shared/shell/route-seam";
 import { readerHash, workLinks } from "../links";
 import { GraduateButton } from "./graduate-button";
+import { NeedsYouSection } from "../../../shared/shell/needs-you-section";
 
 const CHIP_CLASS: Record<Chip["state"], string> = {
 	ready: "border-emerald-400/80 ring-2 ring-emerald-400/70",
@@ -222,6 +223,7 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
 					<Search aria-hidden="true" className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
 					<input data-testid="work-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search work…" aria-label="Search work" spellCheck={false} className={`${SELECT} w-full min-w-0 pl-8 md:w-56`} />
 				</div>
+				<NeedsYouSection className="ml-auto w-44 shrink-0" />
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div role="row" className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 px-3 py-1.5 text-[11px] uppercase tracking-widest text-muted-foreground backdrop-blur">

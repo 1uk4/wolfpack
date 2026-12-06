@@ -30,6 +30,20 @@ const q = (host: Element, id: string) => host.querySelector(`[data-testid="${id}
 const press = async (el: HTMLElement) => { await act(async () => { el.click(); await tick(); }); };
 
 describe("Work table", () => {
+	it("shows the Needs you count in the toolbar, linking to the approvals list, only while something waits", async () => {
+		const waiting = { items: [{ key: "approval:r1", kind: "approval", raisedAt: "2026-12-01T11:00:00Z", headline: "graduate approval: x", requestId: "r1", workId: "work-alpha-Feat001", approvalKind: "graduate" }], counts: { total: 1, card: 0, approval: 1, conflict: 0 }, stale: [], next: null };
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: { ...api(items()), needsYou: { list: async () => waiting } } });
+		await tick();
+		const link = q(q(m.host, "work-view")!, "needs-you-section") as HTMLAnchorElement | null;
+		assert.ok(link, "the Needs you row is in the Work toolbar");
+		assert.match(link.getAttribute("href")!, /tab=approvals/);
+		assert.equal(q(link, "needs-you-count")?.textContent, "1");
+		unmountView();
+		const none = await mountView(<WorkPage />, { hash: "#/work", api: { ...api(items()), needsYou: { list: async () => ({ ...waiting, items: [], counts: { total: 0, card: 0, approval: 0, conflict: 0 } }) } } });
+		await tick();
+		assert.equal(q(none.host, "needs-you-section"), null);
+	});
+
 	it("writes the Assignee header in title case like Name, Status and Created", async () => {
 		const m = await mountView(<WorkPage />, { hash: "#/work", api: api(items()) });
 		const h = q(m.host, "work-header-assignee")!;

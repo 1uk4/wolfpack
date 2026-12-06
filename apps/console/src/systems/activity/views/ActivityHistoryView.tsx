@@ -6,7 +6,7 @@
  */
 import type { MergedRow } from "../model/merge-runs";
 import { mergeRuns } from "../model/merge-runs";
-import { iconForVerb } from "../model/type-icons";
+import { iconForVerb, labelForVerb } from "../model/type-icons";
 import { hideHeartbeats } from "../model/hide-heartbeats";
 import { OrchestratorMark } from "../../../shared/shell/sidebar-parts";
 import type { HistoryRow } from "../model/history-state";
@@ -68,7 +68,7 @@ function Row({ row, graphHref, onFocusNode, wolfHex }: { row: MergedRow; graphHr
 					{actorLabel(row.actor)}
 				</span>
 			)}
-			<span role="img" aria-label={row.verb} title={row.verb} className="inline-flex shrink-0 text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
+			<span role="img" aria-label={labelForVerb(row.verb)} title={labelForVerb(row.verb)} className="inline-flex shrink-0 text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
 			{row.count > 1 && <span className="text-xs text-muted-foreground">×{row.count}</span>}
 			{row.target &&
 				(node ? (

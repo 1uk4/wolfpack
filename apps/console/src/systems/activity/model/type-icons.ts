@@ -1,4 +1,4 @@
-import { Activity, BookPlus, BookOpen, BookMarked, CircleHelp, Eye, GitBranch, GitMerge, HandHelping, Hand, Link2, Link2Off, MessageCircleReply, PackageCheck, Play, Power, PowerOff, Send, SquareCheckBig, Layers, UserRoundCheck, Moon, PenLine, Users, type LucideIcon } from "lucide-react";
+import { Activity, BookPlus, ClipboardList, BookOpen, BookMarked, CircleHelp, Eye, GitBranch, GitMerge, HandHelping, Hand, Link2, Link2Off, MessageCircleReply, PackageCheck, Play, Power, PowerOff, SquareCheckBig, Layers, UserRoundCheck, Moon, PenLine, Users, type LucideIcon } from "lucide-react";
 import type { ActivityVerb } from "@wolfpack/protocol";
 
 /** One icon per activity type (the protocol verbs; the history list persists a subset). Unknown types fall back to CircleHelp. */
@@ -11,7 +11,7 @@ export const ICON_FOR_VERB: Record<ActivityVerb, LucideIcon> = {
 	"subagent-finished": GitMerge,
 	"kb-read": BookOpen,
 	"kb-write": PenLine,
-	contribution: Send,
+	contribution: ClipboardList,
 	shipped: PackageCheck,
 	"needs-you": Hand,
 	answered: MessageCircleReply,
@@ -30,3 +30,7 @@ export const ICON_FOR_VERB: Record<ActivityVerb, LucideIcon> = {
 
 export const FALLBACK_ICON: LucideIcon = CircleHelp;
 export const iconForVerb = (verb: string): LucideIcon => (ICON_FOR_VERB as Record<string, LucideIcon | undefined>)[verb] ?? FALLBACK_ICON;
+
+/** Display names where the protocol verb reads badly; everything else shows the verb. */
+const LABELS: Record<string, string> = { contribution: "work item" };
+export const labelForVerb = (verb: string): string => LABELS[verb] ?? verb;

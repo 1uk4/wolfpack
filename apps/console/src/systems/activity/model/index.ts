@@ -6,5 +6,5 @@ export { formatFeed, relativeTime, seedFeedFromSnapshot, wolfColor, type FeedEve
 export { FEED_MAX, initialFeed, reduceFeed, type FeedAction, type FeedState, type MemoryEvent } from "./feed-state";
 export { curatorPending } from "./curator-pending";
 export { mergeRuns, type MergedRow } from "./merge-runs";
-export { FALLBACK_ICON, ICON_FOR_VERB, iconForVerb } from "./type-icons";
+export { FALLBACK_ICON, ICON_FOR_VERB, iconForVerb, labelForVerb } from "./type-icons";
 export { hideHeartbeats } from "./hide-heartbeats";

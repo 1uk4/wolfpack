@@ -12,7 +12,7 @@ export interface LiveSettings {
 	trailSec: number;
 	/** Animation intensity, 1 (calm) to 5 (lively). */
 	intensity: number;
-	/** 'Live map motion': follow the system's Reduce motion switch (default) or always animate. */
+	/** 'Motion': on (default) or off; off stops all live movement and ignores the OS Reduce motion switch. */
 	motion: MotionMode;
 	/** Show the memory/KB life layer (observe, consolidate, promote, curator) on the map. Default on. */
 	memory: boolean;

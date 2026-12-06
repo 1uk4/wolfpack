@@ -78,7 +78,7 @@ interface NodeGroup {
 }
 
 /** The shared motion-mode input: only the Motion setting turns movement off (the OS Reduce motion switch is ignored). */
-function prefersReducedMotion(mode: MotionMode = "on"): boolean {
+function motionOff(mode: MotionMode = "on"): boolean {
 	return isMotionReduced(mode);
 }
 
@@ -348,7 +348,7 @@ class GraphCanvasRenderer {
 	 *  for a short fixed time (PULSE_REDUCED_MS) instead of fading, with no loop. Returns how many landed. */
 	pulse(ids: readonly string[], ms = PULSE_MS): number {
 		const now = globalThis.performance.now();
-		const reduce = prefersReducedMotion(this.settings.live?.motion);
+		const reduce = motionOff(this.settings.live?.motion);
 		const len = reduce ? PULSE_REDUCED_MS : ms;
 		let n = 0;
 		for (const id of ids) {
@@ -1216,7 +1216,7 @@ class GraphCanvasRenderer {
 			clusterScale: settings.clusterLabelSize / DEFAULT_RENDER_SETTINGS.clusterLabelSize,
 			hoverId: this.hover.node && this.hover.target > 0 ? this.hover.node.id : null,
 			selectedId: this.selectedId,
-			reduce: prefersReducedMotion(settings.live?.motion),
+			reduce: motionOff(settings.live?.motion),
 			privateView: settings.privateView,
 			textColor: (data.colors ?? DEFAULT_COLORS).label,
 			fontFamily: data.fontFamily ?? "sans-serif",

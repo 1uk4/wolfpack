@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { type MotionMode } from "../model/live/motion-mode";
+import type { MotionMode } from "../model/live/motion-mode";
 import { labelsOn, setLabels, softRegionsFromTuning, softRegionsToTuning, spreadFromPhysics, spreadToPhysics } from "../model/simple-settings";
 import { Brain, Gauge, Radio } from "lucide-react";
 import { Slider, Switch as UiSwitch } from "../../../shared/ui/controls";
@@ -90,7 +90,7 @@ export function MotionControl({ value, onChange }: { value: MotionMode; onChange
 		<div className="flex flex-col gap-1 py-1">
 			<div className="flex min-h-11 items-center gap-2 md:min-h-7">
 				<span className="w-24 shrink-0 text-[11px] leading-tight text-muted-foreground">Motion</span>
-				<div role="radiogroup" aria-label="Live map motion" className="grid min-w-0 flex-1 grid-cols-2 rounded-[8px] bg-muted/70 p-0.5 ring-1 ring-border/60">
+				<div role="radiogroup" aria-label="Motion" className="grid min-w-0 flex-1 grid-cols-2 rounded-[8px] bg-muted/70 p-0.5 ring-1 ring-border/60">
 					{options.map((o) => (
 						<button
 							key={o.id}

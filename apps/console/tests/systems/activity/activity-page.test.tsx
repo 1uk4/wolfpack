@@ -78,3 +78,10 @@ describe("activity filters start collapsed", () => {
 		assert.match(document.querySelector("[aria-expanded]")?.textContent ?? "", /Filters1/);
 	});
 });
+
+describe("Filters badge with a wolf in scope", () => {
+	it("does not count the locked actor", async () => {
+		await mount({ actorLocked: "howler", filters: { actor: "howler" } });
+		assert.equal(document.querySelector("[aria-label$='active']"), null);
+	});
+});

@@ -16,6 +16,9 @@ export interface FrameWolf {
 }
 
 const THREAD_PAGE = 200;
+const MAX_CHILD_PAGES = 10;
+
+export interface FeatureChildren { ids: string[]; truncated: boolean }
 /** Pages followed per list (4000 threads). */
 const MAX_THREAD_PAGES = 20;
 
@@ -29,10 +32,21 @@ export const keys = {
 };
 
 export const queries = {
-	/** The ids of a feature's child work items (for the panel scope filter), first page only. */
-	featureChildIds: (api: Api, feature: string): QueryDef<string[]> => ({
+	/** The ids of a feature's direct child work items (grandchildren are not followed), for the panel scope filter. Follows the cursor up to MAX_CHILD_PAGES pages; `truncated` is set when the cap cut the list. */
+	featureChildIds: (api: Api, feature: string): QueryDef<FeatureChildren> => ({
 		queryKey: keys.featureChildIds(feature),
-		queryFn: async ({ signal }) => (await api.work.list({ query: { partOf: feature, fields: "summary", archived: "1", limit: THREAD_PAGE } }, { signal })).items.map((r) => r.id),
+		queryFn: async ({ signal }) => {
+			const ids: string[] = [];
+			let cursor: string | undefined;
+			for (let n = 0; n < MAX_CHILD_PAGES; n++) {
+				signal.throwIfAborted();
+				const page = await api.work.list({ query: { partOf: feature, fields: "summary", archived: "1", limit: THREAD_PAGE, ...(cursor ? { cursor } : {}) } }, { signal });
+				ids.push(...page.items.map((r) => r.id));
+				if (!page.next) return { ids, truncated: false };
+				cursor = page.next;
+			}
+			return { ids, truncated: true };
+		},
 	}),
 	/** The names of the pack's wolves, retired ones left out: the one source for the memory picker and the panel scope chip. */
 	wolfNames: (api: Api): QueryDef<string[]> => ({

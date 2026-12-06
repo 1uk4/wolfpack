@@ -1,7 +1,8 @@
 "use client";
 import { hasWolfColor, wolfColorTokens } from "../../../shared/wolf-color";
-import { useFramePresence } from "../../../shared/shell/frame-data";
-import { wolfHex } from "../../../shared/shell/sidebar-parts";
+import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
+import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
+import { WorkingShimmer } from "../../../shared/ui/working-shimmer";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
@@ -41,9 +42,6 @@ import { hashRoute } from "../../../shared/manifest";
 import { OWNER_CLOSED } from "../model/thread-closed";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
 import { RemoveThreadDialog } from "./RemoveThreadDialog";
-import { ContextChip } from "./ContextChip";
-import { turnState } from "../model/thread-context";
-import { useThreadContext } from "./useThreadContext";
 import { useWrite } from "./useWrite";
 import { Search, X } from "lucide-react";
 import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-header";
@@ -282,19 +280,11 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	const canWrite = typeof api.update === "function";
 	const [removing, setRemoving] = useState(false);
 
-	// The context chip. No stream event covers it: it is read again when a turn ends or the stream reconnects, and after Compact.
 	const turnRunning = snapshot.status === "streaming" || snapshot.status === "submitted";
 	const listChildren = useMemo(() => (api.listChildren ? (cid: string) => api.listChildren!(cid) : undefined), [api]);
 	const { children: kids } = useSubagentChildren(listChildren, id, snapshot.status, turnRunning);
 	const [openChildId, setOpenChildId] = useState<string | null>(null);
 	const openChild = openChildId ? kids.find((c) => c.id === openChildId) : undefined;
-	const { context, refresh: refreshContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
-	const compactWrite = useWrite();
-	const compact = () => compactWrite.run(async () => {
-		await api.compact!(id);
-		await refreshContext();
-	}, "Could not start the compaction.");
-
 	// TH-01.10: tell the bar's switcher a paged ask waits here before the list row says needs-you; withdrawn when it clears or the page closes.
 	const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true);
 	const pendingWolf = snapshot.thread?.wolf;
@@ -311,6 +301,14 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	// In a pane the standard header carries the thread: status (wolf, model, working/idle, git), actions (find, menu) and the pinned strip as its second row.
 	// A phone header hides the second row, so there the strip stays in the page body, above the transcript, where the old phone layout had it.
 	const inPane = useHasPaneHeader();
+	// First paint: the title comes from the id and the wolf, working/idle from the thread list the sidebar reads; the transcript's own state takes over once it loads.
+	const { load: threadList } = useFrameThreads();
+	const listed = threadList.status === "ready" ? threadList.data.find((t) => t.id === id) : undefined;
+	const isHome = (snapshot.thread?.kind ?? listed?.kind) === "home" || id.endsWith("/home");
+	const headTitle = isHome ? (snapshot.thread?.wolf ?? wolfName ?? "Thread") : (snapshot.thread?.title ?? listed?.title ?? "Thread");
+	const working = loaded ? turnRunning || snapshot.thread?.status === "busy" : listed?.status === "busy";
+	const markHex = ownWolfHex ?? (hasWolfColor(wolfColor) ? wolfColorTokens(wolfColor).dark.accent : undefined);
+	const lead = working ? <WorkingShimmer size="inline" color={markHex ?? accent.hex} /> : isHome ? <OrchestratorMark hex={markHex} /> : null;
 	// The empty box the floating chat bar docks into (it becomes this page's composer while this pane is focused and shows its thread).
 	const layoutNow = useLayoutOptional();
 	const paneIndex = usePaneIndex();
@@ -329,8 +327,9 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	usePaneHeader(
 		inPane
 			? {
-					title: snapshot.thread?.title ?? "Thread",
-					status: <ThreadStatus threadId={id} wolf={snapshot.thread?.wolf} tier={serverSettings?.tier} working={turnRunning} hex={accent.hex} wolfHex={ownWolfHex ?? (hasWolfColor(wolfColor) ? wolfColorTokens(wolfColor).dark.accent : undefined)} state={snapshot.connection} progress={taskModel ? { done: taskModel.shipped, total: taskModel.total } : undefined} />,
+					title: headTitle,
+					leading: lead,
+					status: <ThreadStatus threadId={id} working={working} state={snapshot.connection} />,
 					actions: (
 						<>
 							{loaded && (
@@ -397,9 +396,8 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	return (
 		<DiagramProvider>
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
-			{!inPane && <ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded ? { actions: <><HeaderExtras ctx={ctx} />{menu}</> } : {})} />}
+			{!inPane && <ThreadHeader title={headTitle} leading={lead} working={working} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded ? { actions: <><HeaderExtras ctx={ctx} />{menu}</> } : {})} />}
 			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
-			{loaded && context && api.compact && <ContextChip context={context} state={turnState({ running: turnRunning, serverStatus: snapshot.thread?.status, pendingCards: snapshot.cards.length > 0 })} turnRunning={turnRunning} busy={compactWrite.busy} error={compactWrite.error} onCompact={() => void compact()} />}
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			<Strips ctx={ctx} />

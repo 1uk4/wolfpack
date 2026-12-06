@@ -17,7 +17,7 @@
 import { motionEnabled } from "../ui/motion";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { ArrowLeftRightIcon, ChevronDownIcon, ChevronUpIcon, EyeIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
+import { ArrowLeftRightIcon, ChevronDownIcon, UploadIcon, ChevronUpIcon, EyeIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
 import { actionForBinding, eventBinding, kbdEventForAction } from "../../core/ui/keyboard";
 import { barGeometry } from "../../core/ui/bar-geometry";
 import { BAR_EXTRAS } from "../../core/thread/chat-bar";
@@ -59,6 +59,7 @@ import { useBarCards, type BarCards } from "./chat-bar-cards";
 import { ContextTree } from "./context-tree";
 import { DenStrip, useNeedsYouItems } from "./den-strip";
 import { useDockSlot } from "./dock-slot";
+import { WolfpackMark } from "../ui/wolfpack-mark";
 import { FocusThreadButton } from "./focus-button";
 import { useFrameBadges } from "./frame-badges";
 import { usePaneAreaRect } from "./pane-area";
@@ -640,7 +641,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			className={cn("flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-ui text-xs hover:bg-accent", phone ? "min-h-11 min-w-24 max-w-[60vw] shrink" : "max-w-56")}
 			title={`${target.wolf} · ${title}`}
 		>
-			<span data-testid="chat-bar-dot" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+			<WolfpackMark data-testid="chat-bar-wolf-mark" className="size-4 shrink-0" style={{ color: wolfTint ? "var(--wolf-accent)" : color }} />
 			<span className="truncate">{title}</span>
 			{title !== target.wolf && <span data-testid="chat-bar-chip-wolf" className="max-w-20 shrink-0 truncate text-muted-foreground">{target.wolf}</span>}
 			{working && <WorkingShimmer size="inline" color={color} />}
@@ -797,6 +798,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// The header's secondary controls: inline on a wide area, inside the ⋯ menu on a narrow one (where the swap pill joins them).
 	const deskControls = (
 		<>
+			<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
 			<BarEyeButton threadId={target.threadId} wolf={target.wolf} />
 			<BarSettings threadId={target.threadId} phone={false} buttonClass="rounded-md p-1 text-muted-foreground hover:bg-accent" />
 			{!swap && (
@@ -833,16 +835,26 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{hasPaged && <BarAsk wolf={target.wolf} threadId={target.threadId} />}
 			</div>
 			<div className={cn("relative rounded-2xl border bg-card", dropping && "ring-2 ring-(color:--thread-accent)", "focus-within:ring-1 focus-within:ring-(color:--thread-accent)")} style={{ ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), borderColor: wolfTint ? "var(--wolf-accent)" : color }}>
+				{dropping && <DropOverlay />}
 				{deskTree}
 				{chipRow}
 				<div className="flex items-center gap-1 px-1.5 pt-1">
 					{chip}
-					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
 					{working && <span data-testid="chat-bar-working" data-ws-text="" className="font-ui text-xs text-muted-foreground">working…</span>}
-					<div className="ml-auto flex items-center gap-0.5">{compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls}</div>
+					<div data-testid="chat-bar-controls" className="ml-auto flex items-center gap-0.5">{compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls}</div>
 				</div>
 				{composer({})}
 			</div>
+		</div>
+	);
+}
+
+/** Full-bar drop target shown while files are dragged over the bar: dashed border in the wolf colour. */
+function DropOverlay() {
+	return (
+		<div data-testid="chat-bar-drop-overlay" className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-(color:--thread-accent) bg-card/90 font-ui text-sm text-foreground">
+			<UploadIcon aria-hidden className="size-5" />
+			<span>Drop to attach</span>
 		</div>
 	);
 }

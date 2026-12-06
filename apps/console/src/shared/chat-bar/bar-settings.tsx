@@ -9,7 +9,7 @@ import { SettingsIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createThreadSettings, type SettingsValues } from "../../systems/thread/model/thread-settings";
 import { cn } from "../ui/cn";
-import { Switch } from "../ui/form";
+import { Select, Switch } from "../ui/form";
 import { Hint } from "../ui/hint";
 import { useFrameComposerDeps, useFrameThreads } from "../shell/frame-data";
 import { BAR_Z } from "./bar-z";
@@ -139,6 +139,14 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 					<label htmlFor={autoShipId} className={cn(row, "cursor-pointer hover:bg-muted/60")}>
 						<span className="min-w-0 flex-1 truncate">Auto-ship tasks</span>
 						<Switch id={autoShipId} checked={state.autoShip} disabled={!loaded} onCheckedChange={(next) => void change({ autoShip: next })} aria-label="Auto-ship tasks" />
+					</label>
+				)}
+				{loaded && (
+					<label className={cn(row, "justify-between")}>
+						<span>Model tier</span>
+						<Select aria-label="Model tier" value={state.tier} onChange={(e) => void change({ tier: e.target.value as "main" | "smart" | "fast" })} className={cn("w-auto", phone && "min-h-11")}>
+							{["main", "smart", "fast"].map((t) => <option key={t} value={t}>{t}</option>)}
+						</Select>
 					</label>
 				)}
 				{state.error && (

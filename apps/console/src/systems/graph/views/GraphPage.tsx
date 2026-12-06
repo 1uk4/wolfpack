@@ -197,14 +197,25 @@ export function GraphPage() {
 	const panelOpen = userOpen ?? wide;
 	const [selected, setSelected] = useState<string | null>(null);
 	const hashQuery = useHashQuery();
+	const queryRef = useRef(hashQuery);
+	queryRef.current = hashQuery;
+	// `?focus=<id>` also selects the node, so a KB entry opens in the Knowledge tab (once per link).
+	const selectedFor = useRef<string | null>(null);
+	useEffect(() => {
+		if (focus === null) { selectedFor.current = null; return; }
+		if (selectedFor.current === focus) return;
+		selectedFor.current = focus;
+		setSelected(focus);
+		setUserOpen(true);
+	}, [focus]);
 	// A node picked on the graph opens its entry in the Knowledge tab (switching to it); the selection lives here, so a tab switch keeps it.
 	const pick = useCallback((id: string | null) => {
 		setSelected(id);
 		if (!id) return;
 		setUserOpen(true);
-		const href = selectionHref(id, hashQuery);
+		const href = selectionHref(id, queryRef.current);
 		if (href) goTo(href);
-	}, [hashQuery]);
+	}, []);
 	// An entry or Activity line picked in the panel focuses and rings its node; a node the layers hide still opens the entry (focusNode returns false).
 	const focusFromPanel = useCallback((id: string) => {
 		const next = panelSelection(id);

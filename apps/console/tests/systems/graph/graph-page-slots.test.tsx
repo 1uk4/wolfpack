@@ -56,7 +56,7 @@ afterEach(async () => {
 	document.body.innerHTML = "";
 });
 
-async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> = async () => kb) {
+async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> = async () => kb, extra: unknown[] = []) {
 	const opens: Array<{ activity: boolean }> = [];
 	const hub = createEventHub({
 		open: (a) => {
@@ -75,7 +75,7 @@ async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> 
 	root = createRoot(document.body.appendChild(document.createElement("div")));
 	await act(async () => root!.render(
 		<QueryClientProvider client={createQueryClient({ queries: { retry: false, gcTime: 0 } })}><RuntimeContext.Provider value={rt as never}>
-			<EventHubProvider hub={hub}><SystemsContext.Provider value={[activity]}><GraphPage /></SystemsContext.Provider></EventHubProvider>
+			<EventHubProvider hub={hub}><SystemsContext.Provider value={[activity, ...extra] as never}><GraphPage /></SystemsContext.Provider></EventHubProvider>
 		</RuntimeContext.Provider></QueryClientProvider>,
 	));
 	await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
@@ -203,5 +203,21 @@ describe("graph page slots", () => {
 		assert.equal(opens.at(-1)?.activity, true, "the overlay still asks for activity frames");
 		assert.equal(hub.activeTopics().includes("pack.activity"), true);
 		hub.close();
+	});
+});
+
+describe("graph page focus link and the panel", () => {
+	it("#/kb?focus=ent:x also selects the entry: the Knowledge tab receives it as its node", async () => {
+		const loc = window as unknown as { location: { hash: string } };
+		const seen = { view: (p: { focusNode?: string }) => <p data-testid="panel-seen">{p.focusNode ?? "none"}</p> };
+		const knowledge = { id: "knowledge", required: true, routes: [], links: {}, nav: [{ route: "x", label: "Knowledge", group: "knowledge" }], panel: { id: "kb", label: "Knowledge", order: -1, ...seen } };
+		const withEntry = { ...kb, nodes: [...kb.nodes, { id: "ent:x", kind: "entry", label: "x", depth: 1 }] };
+		loc.location.hash = "#/kb?focus=ent:x";
+		try {
+			const { hub } = await mountGraph([], async () => withEntry as never, [knowledge]);
+			await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+			assert.equal(document.body.querySelector("[data-testid=panel-seen]")?.textContent, "ent:x");
+			hub.close();
+		} finally { loc.location.hash = ""; }
 	});
 });

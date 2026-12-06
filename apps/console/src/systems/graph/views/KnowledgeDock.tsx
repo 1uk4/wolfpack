@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { PanelView } from "../../../shared/manifest";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { SidePanel } from "../../../shared/ui/side-panel";
+import { KB_PATH } from "../model/panel-selection";
 import { Tabs } from "../../../shared/ui/tabs";
 
 export function KnowledgeDock({ views, open, onClose, focusNode, onFocusNode, layout }: { layout?: "side" | "bottom"; views: readonly PanelView[]; open: boolean; onClose: () => void; focusNode: string | null; onFocusNode: (id: string) => void }): ReactNode {
@@ -14,7 +15,7 @@ export function KnowledgeDock({ views, open, onClose, focusNode, onFocusNode, la
 	const choose = (id: string): void => {
 		const q = new URLSearchParams(query);
 		q.set("tab", id);
-		goTo(`#/kb?${q.toString()}`);
+		goTo(`#${KB_PATH}?${q.toString()}`);
 	};
 	const View = active.view;
 	return (

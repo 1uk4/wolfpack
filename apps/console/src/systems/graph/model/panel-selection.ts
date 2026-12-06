@@ -1,5 +1,8 @@
 /** The Knowledge page's selection model: one node id shared by the graph and the docked panel. */
 
+/** The Knowledge page's route path (the graph system's route). */
+export const KB_PATH = "/kb";
+
 /** The panel tab that shows a node: a KB entry opens in the Knowledge tab (`kb`); other nodes name none. */
 export function tabForNode(id: string | null): string | null {
 	return id?.startsWith("ent:") ? "kb" : null;
@@ -16,5 +19,5 @@ export function selectionHref(id: string | null, query: URLSearchParams): string
 	if (!tab) return null;
 	const q = new URLSearchParams(query);
 	q.set("tab", tab);
-	return `#/kb?${q.toString()}`;
+	return `#${KB_PATH}?${q.toString()}`;
 }

@@ -2,6 +2,7 @@ import { location, mountView, unmountView } from "../../helpers/mount-view.tsx";
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { act } from "react";
 
 const { KnowledgeDock } = await import("../../../src/systems/graph/views/KnowledgeDock.tsx");
 
@@ -24,17 +25,28 @@ describe("Knowledge dock", () => {
 	});
 });
 
+describe("Knowledge dock tabs", () => {
+	it("clicking a tab navigates to #/kb?tab=<id>, keeping the rest of the query", async () => {
+		const views = [{ id: "kb", label: "Knowledge", view: () => <p>kb body</p> }, { id: "memory", label: "Memory", view: () => <p>memory body</p> }];
+		location.hash = "#/kb?focus=ent:x";
+		const m = await mountView(<KnowledgeDock views={views} open onClose={() => {}} focusNode={null} onFocusNode={() => {}} layout="side" />, { hash: "#/kb?focus=ent:x", api: {} as never });
+		const tab = [...m.host.querySelectorAll("[role=tab]")].find((t) => t.textContent === "Memory") as HTMLElement;
+		await act(async () => tab.click());
+		assert.match(location.hash, /^#\/kb\?focus=ent(:|%3A)x&tab=memory$/);
+	});
+});
+
 describe("Knowledge dock on a phone", () => {
 	it("renders nothing while closed and the bottom sheet with the tabs inside once open", async () => {
 		const { setWide } = await import("../../helpers/dom.ts");
 		setWide(false);
 		const views = [{ id: "kb", label: "Knowledge", view: () => <p>kb body</p> }, { id: "memory", label: "Memory", view: () => <p>memory body</p> }];
-		const closed = await mountView(<KnowledgeDock views={views} open={false} onClose={() => {}} focusNode={null} onFocusNode={() => {}} />, { hash: "#/kb", api: {} as never });
+		await mountView(<KnowledgeDock views={views} open={false} onClose={() => {}} focusNode={null} onFocusNode={() => {}} />, { hash: "#/kb", api: {} as never });
 		assert.equal(document.querySelector("[role=dialog]"), null);
 		unmountView();
-		const m = await mountView(<KnowledgeDock views={views} open onClose={() => {}} focusNode="ent:kb-a-1" onFocusNode={() => {}} />, { hash: "#/kb", api: {} as never });
+		await mountView(<KnowledgeDock views={views} open onClose={() => {}} focusNode="ent:kb-a-1" onFocusNode={() => {}} />, { hash: "#/kb", api: {} as never });
 		const dlg = document.querySelector("[role=dialog][data-layout=bottom]");
-		assert.ok(dlg?.querySelector("[data-grabber]"));
+		assert.equal(dlg?.querySelector("[data-grabber]")?.getAttribute("aria-hidden"), "true");
 		assert.equal(dlg?.querySelectorAll("[role=tab]").length, 2);
 		assert.match(dlg?.textContent ?? "", /kb body/);
 		// The tab row is the header: no separate title, but the sheet keeps its name.
@@ -43,6 +55,5 @@ describe("Knowledge dock on a phone", () => {
 		assert.equal(dlg?.querySelectorAll("button[aria-label=Close]").length, 1);
 		// The tabs stay put at the top of the sheet; only the body scrolls.
 		assert.equal(dlg?.querySelector("[role=tablist]")?.closest(".overflow-y-auto"), null);
-		void closed; void m;
 	});
 });

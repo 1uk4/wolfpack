@@ -71,6 +71,9 @@ export function barThreadOf(t: AnyThreadSummary): BarThread {
 		...(t.status ? { status: t.status } : {}),
 		...(t.closed || t.archived ? { closed: true } : {}),
 		...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}),
+		...(t.agent ? { agent: t.agent } : {}),
+		...((t as { state?: string }).state ? { state: (t as { state?: string }).state } : {}),
+		...(t.taskId ? { taskId: t.taskId } : {}),
 		...(t.openerThreadId ? { openerThreadId: t.openerThreadId } : {}),
 		...(t.settings && "color" in t.settings && typeof (t.settings as { color?: unknown }).color === "string" ? { settings: { color: (t.settings as { color: string }).color } } : {}),
 	};

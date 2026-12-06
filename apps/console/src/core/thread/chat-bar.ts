@@ -86,6 +86,10 @@ export interface BarThread {
 	status?: "idle" | "busy" | "needs-you";
 	closed?: boolean;
 	parentThreadId?: string;
+	/** Subagent rows: the agent name, its run state and the task it serves. */
+	agent?: string;
+	state?: string;
+	taskId?: string;
 	/** The thread that handed this one off (ThreadSummary.openerThreadId); the graph draws an edge from it. */
 	openerThreadId?: string;
 	settings?: { color?: string };

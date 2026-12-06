@@ -23,6 +23,7 @@ import { kbdEventForAction } from "../../../shared/graph-bridge";
 import { useRenderSettings } from "./use-render-settings";
 import { usePanelViews } from "../../../shared/panels";
 import { KnowledgeDock } from "./KnowledgeDock";
+import { bindKbHover } from "./kb-hover-bind";
 import { panelSelection, selectionHref } from "../model/panel-selection";
 import { useIsWide } from "../../../shared/ui/use-media";
 
@@ -130,6 +131,9 @@ export function GraphPage() {
 		}, 250);
 		return () => { clearTimeout(t); clearTimeout(ring); };
 	}, [renderer, hasData, focus]);
+
+	// The KB log's hover rings the wolf, node and section it names.
+	useEffect(() => (renderer ? bindKbHover(renderer, () => attachment.current) : undefined), [renderer]);
 
 	// Coming back to the window reads the map again (debounced); the map is otherwise kept fresh by graph.changed.
 	// React Query's refetch cancels a read in flight and starts again, so the focus read is skipped while one runs (a graph.changed read or an earlier focus read already answers it).

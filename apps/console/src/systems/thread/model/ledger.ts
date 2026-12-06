@@ -30,9 +30,9 @@ export const messageSenders = (messages: readonly { id: string; role: string; pa
 
 /** One colour per speaker (literal class strings so Tailwind sees them; dark theme only). */
 export const SPEAKER: Record<Speaker, { label: string; bar: string; tint: string; text: string }> = {
-	parent: { label: "Parent", bar: "border-l-violet-500", tint: "bg-violet-500/10", text: "text-violet-400" },
-	child: { label: "Child", bar: "border-l-sky-500", tint: "bg-sky-500/10", text: "text-sky-400" },
-	owner: { label: "You", bar: "border-l-emerald-500", tint: "bg-emerald-500/10", text: "text-emerald-400" },
+	parent: { label: "Parent", bar: "border-l-thread-accent", tint: "bg-thread-accent/10", text: "text-thread-accent" },
+	child: { label: "Child", bar: "border-l-foreground/60", tint: "bg-foreground/10", text: "text-foreground" },
+	owner: { label: "You", bar: "border-l-status-online", tint: "bg-status-online/10", text: "text-status-online" },
 	system: { label: "System", bar: "border-l-muted-foreground/50", tint: "bg-muted/40", text: "text-muted-foreground" },
 };
 

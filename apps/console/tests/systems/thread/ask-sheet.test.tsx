@@ -10,6 +10,7 @@ import { parseHTML } from "linkedom";
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
 (dom.document as unknown as Record<string, unknown>).oninput = null;
+Object.assign(globalThis, { requestAnimationFrame: (f: () => void) => setTimeout(f, 0), cancelAnimationFrame: (n: ReturnType<typeof setTimeout>) => clearTimeout(n) });
 for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node", "HTMLInputElement", "HTMLTextAreaElement"] as const) (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
 
 const { createRoot } = await import("react-dom/client");
@@ -69,15 +70,22 @@ const type = (el: Element, text: string) => act(() => {
 	el.dispatchEvent(new window.Event("input", { bubbles: true }));
 });
 const button = (host: HTMLElement, name: RegExp) => [...host.querySelectorAll("button")].find((b) => name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""))!;
+const NOTE = "textarea[aria-label^='Add a note']";
+/** The free-text question is a tap-to-answer preview; tapping opens the in-place answer box, and text typed there is the answer. */
+const answer = async (host: HTMLElement, text: string) => {
+	await act(async () => void (host.querySelector("[data-testid=ask-free]") as HTMLElement).click());
+	await type(host.querySelector("textarea[aria-label='Your answer']")!, text);
+};
+const shownQid = (host: HTMLElement) => host.querySelector("[data-testid=ask-question]")!.getAttribute("data-qid");
 const press = (host: HTMLElement, name: RegExp) => act(async () => { button(host, name).click(); });
 
 describe("AskSheet", () => {
 	it("Submit on the last page posts once even when pressed twice, with the page's answers", async () => {
 		let release: () => void = () => {};
 		const { host, calls } = await show({ submit: () => new Promise((r) => { release = () => r({}); }) });
-		await type(host.querySelector("input[type=text]")!, "Ada");
+		await answer(host, "Ada");
 		await press(host, /^Next$/);
-		await type(host.querySelector("input[type=text]")!, "because");
+		await answer(host, "because");
 		await act(async () => { button(host, /^Submit$/).click(); button(host, /^Submit$/).click(); });
 		assert.equal(calls.submit.length, 1);
 		await act(async () => release());
@@ -85,16 +93,15 @@ describe("AskSheet", () => {
 
 	it("shows 'This question set is gone.' and stays on the page when saving the page is a 404", async () => {
 		const { host } = await show({ save: async () => { throw new V1ClientError("not_found", "gone", undefined, undefined, 404); } });
-		await type(host.querySelector("input[type=text]")!, "Ada");
+		await answer(host, "Ada");
 		await press(host, /^Next$/);
 		assert.match(host.querySelector("[role=alert]")?.textContent ?? "", /This question set is gone\./);
-		assert.ok(host.querySelector("input[type=text]"));
+		assert.equal(shownQid(host), "a");
 	});
 
 	it("with a question unanswered and a note typed, the first press arms 'Send anyway?' and the second sends the note once", async () => {
 		const { host, calls } = await show();
-		await press(host, /^Next$/); // page 1 saved with Q1 blank is allowed only with a note; type one first
-		await type(host.querySelector("textarea")!, "just a note");
+		await type(host.querySelector(NOTE)!, "just a note"); // Next with Q1 blank is allowed only with a note
 		await press(host, /^Next$/);
 		await press(host, /^Submit$|Send anyway/);
 		assert.equal(calls.submit.length, 0);
@@ -106,9 +113,9 @@ describe("AskSheet", () => {
 
 	it("Replying to a question shows a chip, and the text typed there counts as that answer at once (TH-11.6, TH-11.19)", async () => {
 		const { host, calls } = await show();
-		await press(host, /^Reply to Name\?$/);
+		await act(async () => void (host.querySelector("[data-testid=ask-free]") as HTMLElement).click());
 		assert.match(host.textContent ?? "", /Replying to: Name\?/);
-		await type(host.querySelector("textarea")!, "Ada");
+		await type(host.querySelector("textarea[aria-label='Your answer']")!, "Ada");
 		await press(host, /^Next$/);
 		assert.deepEqual((calls.save[0] as { body: { answers: unknown } }).body.answers, { a: { value: "Ada" } });
 	});
@@ -116,17 +123,17 @@ describe("AskSheet", () => {
 	it("leaving a card hands its answers, page and note to the host, and reopening with them restores all three (TH-11.18)", async () => {
 		let kept: unknown;
 		let first = await show({ onKeep: (k) => { kept = k; } });
-		await type(first.host.querySelector("input[type=text]")!, "Ada");
+		await answer(first.host, "Ada");
 		await press(first.host, /^Next$/);
-		await type(first.host.querySelector("textarea")!, "my note");
+		await type(first.host.querySelector(NOTE)!, "my note");
 		await act(async () => root!.unmount());
 		root = null;
 		qc?.clear();
 		assert.equal((kept as { note: string; page: number }).note, "my note");
 		assert.equal((kept as { page: number }).page, 1);
 		const again = await show({ kept });
-		assert.equal(again.host.querySelector("input[type=text]")!.getAttribute("aria-label"), "Why?");
-		await type(again.host.querySelector("input[type=text]")!, "because");
+		assert.equal(shownQid(again.host), "b");
+		await answer(again.host, "because");
 		await press(again.host, /^Submit$/);
 		const body = (again.calls.submit[0] as { body: { answers: unknown; note: { text: string } } }).body;
 		assert.deepEqual(body.answers, { a: { value: "Ada" }, b: { value: "because" } });
@@ -145,7 +152,7 @@ describe("AskSheet", () => {
 		};
 		const tick = () => new Promise((res) => setTimeout(res, 15));
 		const { host, calls } = await show({ dictationEnv, card: { tool: "brief", paged: true, fields: [], brief: { headline: "FYI" } } });
-		await type(host.querySelector("textarea")!, "hello");
+		await type(host.querySelector(NOTE)!, "hello");
 		await act(async () => { (host.querySelector("[data-testid=mic-button]") as HTMLElement).click(); await tick(); });
 		const sk = sockets[0]!;
 		await act(async () => { sk.onopen?.(); sk.onmessage?.({ data: JSON.stringify({ type: "Results", is_final: true, channel: { alternatives: [{ transcript: "there" }] } }) }); await tick(); });
@@ -157,13 +164,13 @@ describe("AskSheet", () => {
 
 	it("the server moving the page cursor is followed, and the same value leaves the local page alone (TH-11.21)", async () => {
 		const { host, rerender } = await show();
-		await type(host.querySelector("input[type=text]")!, "Ada");
+		await answer(host, "Ada");
 		await press(host, /^Next$/);
 		await rerender(0);
-		assert.equal(host.querySelector("input[type=text]")!.getAttribute("aria-label"), "Why?");
+		assert.equal(shownQid(host), "b");
 		await rerender(1);
 		await rerender(0);
-		assert.equal(host.querySelector("input[type=text]")!.getAttribute("aria-label"), "Name?");
+		assert.equal(shownQid(host), "a");
 	});
 
 	it("a submit that was steered into the running turn says so, and a queued one says it is held", async () => {
@@ -189,8 +196,8 @@ describe("AskSheet", () => {
 		const brief = { tool: "brief", paged: true, fields: [], brief: { headline: "FYI" } };
 		let handed = "";
 		const first = await show({ card: brief, onCollapse: (n) => { handed = n; } });
-		await type(first.host.querySelector("textarea")!, "later");
-		await press(first.host, /^Put the questions away$/);
+		await type(first.host.querySelector(NOTE)!, "later");
+		await press(first.host, /^Collapse the questions$/);
 		assert.equal(handed, "later");
 		await act(async () => root!.unmount());
 		root = null;
@@ -204,24 +211,23 @@ describe("AskSheet", () => {
 		const { getAskNote, setAskNote } = await import("../../../src/shared/chat-bar/ask-note.ts");
 		const { host } = await show();
 		assert.equal(getAskNote("t", "c1"), "");
-		await type(host.querySelector("textarea")!, "from sheet");
+		await type(host.querySelector(NOTE)!, "from sheet");
 		assert.equal(getAskNote("t", "c1"), "from sheet");
 		await act(async () => setAskNote("t", "c1", "from bar"));
-		assert.equal((host.querySelector("textarea") as HTMLTextAreaElement).value, "from bar");
+		assert.equal((host.querySelector(NOTE) as HTMLTextAreaElement).value, "from bar");
 		await act(async () => root!.unmount());
 		root = null;
 		assert.equal(getAskNote("t", "c1"), undefined);
 	});
 
-	it("a file dropped on the page while the sheet is the target is refused with the disabled attach label, and the page can tell where the drop belongs (TH-01.29)", async () => {
-		const { askDropState, refuseAskDrop } = await import("../../../src/shared/chat-bar/ask-note.ts");
+	it("while the answer box is open a file dropped on the page goes to it, and the page tells where the drop belongs (TH-01.29)", async () => {
+		const { askDropState, getAskInlineSink } = await import("../../../src/shared/chat-bar/ask-note.ts");
 		const { host } = await show();
 		assert.deepEqual(askDropState("t"), { inlineAnswer: false, note: true });
-		await act(async () => void (host.querySelector("button[aria-label='Reply to Name?']") as HTMLElement).click());
+		assert.equal(getAskInlineSink("t"), undefined);
+		await act(async () => void (host.querySelector("[data-testid=ask-free]") as HTMLElement).click());
 		assert.deepEqual(askDropState("t"), { inlineAnswer: true, note: true });
-		assert.equal(host.querySelector("[data-testid=ask-drop-refused]"), null);
-		await act(async () => refuseAskDrop("t"));
-		assert.match(host.querySelector("[data-testid=ask-drop-refused]")?.textContent ?? "", /Attach an image \(needs the bindCardText image op\)/);
+		assert.equal(typeof getAskInlineSink("t"), "function");
 		await act(async () => root!.unmount());
 		root = null;
 		assert.deepEqual(askDropState("t"), { inlineAnswer: false, note: false });
@@ -237,7 +243,7 @@ describe("AskSheet", () => {
 	it("a single-confirm tool card is required: no Skip, a typed note never arms Send anyway, Submit posts the confirm (TH-14.104)", async () => {
 		const { host, calls } = await show({ onSkip: () => {}, card: { tool: "task_done", paged: true, fields: [{ id: "ship", kind: "confirm", label: "Ship X?" }] } });
 		assert.equal(button(host, /^Skip$/), undefined);
-		await type(host.querySelector("textarea")!, "not yet");
+		await type(host.querySelector(NOTE)!, "not yet");
 		assert.equal((button(host, /^Submit$/) as HTMLButtonElement).disabled, true);
 		await press(host, /^Yes$/);
 		await press(host, /^Submit$/);

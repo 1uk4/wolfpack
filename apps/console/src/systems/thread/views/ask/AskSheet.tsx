@@ -198,7 +198,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 					{queue && queue.total > 1 && (
 						<span data-testid="ask-queue" className="flex items-center gap-0.5 font-ui text-xs text-muted-foreground">
 							<button type="button" aria-label="Previous question set" onClick={queue.onPrev} className="flex size-6 items-center justify-center rounded-md hover:bg-accent max-md:min-h-11 max-md:min-w-11"><ChevronLeftIcon aria-hidden className="size-3.5" /></button>
-							<span className="max-w-[40vw] truncate">{queue.index + 1} of {queue.total} · {queue.who}</span>
+							<span className="min-w-0 truncate">{queue.index + 1} of {queue.total} · {queue.who}</span>
 							<button type="button" aria-label="Next question set" onClick={queue.onNext} className="flex size-6 items-center justify-center rounded-md hover:bg-accent max-md:min-h-11 max-md:min-w-11"><ChevronRightIcon aria-hidden className="size-3.5" /></button>
 						</span>
 					)}

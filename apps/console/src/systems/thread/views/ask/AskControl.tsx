@@ -5,10 +5,11 @@ import type { ReactNode, SyntheticEvent, KeyboardEvent } from "react";
 import { CheckIcon, PencilIcon } from "lucide-react";
 import type { CardField, CardFieldAnswer } from "@wolfpack/protocol";
 import { cn } from "../../../../shared/ui/cn";
+import { Slider } from "../../../../shared/ui/controls";
 import { multiParts } from "../../model/ask-fields";
 
 const ACCENT_BG = "bg-(color:--wolf-accent,var(--primary)) text-primary-foreground";
-const ACCENT_TINT = "border-(color:--wolf-accent,var(--primary)) bg-[color-mix(in_oklab,var(--wolf-accent,var(--primary))_12%,transparent)]";
+const ACCENT_TINT = "border-thread-accent bg-thread-accent/10";
 const FOCUS = "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 const CHOICE = cn("flex w-full items-start gap-2.5 rounded-lg border bg-background/40 px-3 py-2 text-left text-sm transition-colors hover:bg-accent/60 max-md:min-h-11", FOCUS);
 const PREVIEW = "w-full cursor-text rounded-lg border border-dashed bg-background/40 py-2 pl-8 pr-3 text-sm placeholder:text-muted-foreground/80 hover:bg-accent/40";
@@ -77,7 +78,7 @@ export function AskControl({ field, labelId, qn, locked = false, composer, unsen
 			<div role="presentation" onClick={stop} data-testid="ask-slider" data-touched={touched !== undefined || undefined}>
 				<div className="flex items-center gap-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">
 					<span data-testid="ask-slider-min">{field.minLabel ?? field.min}</span>
-					<input type="range" disabled={locked} aria-labelledby={labelId} aria-valuetext={touched === undefined ? `${shown} (default)` : String(shown)} min={field.min} max={field.max} step={field.step} value={shown} onChange={(e) => onChange({ value: Number(e.target.value) })} className="h-6 min-w-0 flex-1 cursor-pointer accent-(color:--wolf-accent,var(--primary))" data-testid="ask-slider-input" />
+					<div className="min-w-0 flex-1 [&_[data-slider-head]]:sr-only" data-testid="ask-slider-input"><Slider label="Answer" disabled={locked} valueText={touched === undefined ? `${shown} (default)` : String(shown)} min={field.min} max={field.max} step={field.step} value={shown} onChange={(v) => onChange({ value: v })} /></div>
 					<span data-testid="ask-slider-max">{field.maxLabel ?? field.max}</span>
 				</div>
 				<div className="mt-2 flex justify-center"><span data-testid="ask-slider-value" className={cn("rounded-full px-2.5 py-0.5 font-ui text-xs tabular-nums", touched === undefined ? "bg-accent text-muted-foreground" : cn(ACCENT_BG, "font-medium"))}>{shown}</span></div>

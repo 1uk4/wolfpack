@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { actorFilter, panelHref, activityInScope, observationInScope, scopeFromQuery, scopeLabel, scopeToQuery } from "../../src/shared/panel-scope";
+import { panelHref, activityInScope, observationInScope, scopeFromQuery, scopeLabel, scopeToQuery } from "../../src/shared/panel-scope";
 
 test("no wolf param means All wolves; a feature without a wolf is ignored", () => {
 	assert.deepEqual(scopeFromQuery(new URLSearchParams("tab=kb")), {});
@@ -35,12 +35,6 @@ test("observations match the feature by feature or work", () => {
 	assert.equal(observationInScope({ work: "f1" }, "f1"), true);
 	assert.equal(observationInScope({ work: "t1" }, "f1"), false);
 	assert.equal(observationInScope({ work: "t1" }, undefined), true);
-});
-
-test("a wolf in scope sets the actor filter and locks it; without one the typed actor stands", () => {
-	assert.deepEqual(actorFilter("ranger", { wolf: "hal" }), { value: "hal", locked: true });
-	assert.deepEqual(actorFilter("ranger", {}), { value: "ranger", locked: false });
-	assert.deepEqual(actorFilter(undefined, undefined), { value: undefined, locked: false });
 });
 
 test("a tab switch keeps the scope and a scope change keeps the tab", () => {

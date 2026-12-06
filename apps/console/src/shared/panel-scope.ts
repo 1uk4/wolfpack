@@ -43,11 +43,6 @@ export function observationInScope(o: { work?: string; feature?: string }, featu
 	return !feature || o.feature === feature || o.work === feature;
 }
 
-/** The activity actor filter: a wolf in scope wins and locks the field; otherwise the typed value stands. */
-export function actorFilter(typed: string | undefined, scope: PanelScope | undefined): { value: string | undefined; locked: boolean } {
-	return scope?.wolf ? { value: scope.wolf, locked: true } : { value: typed, locked: false };
-}
-
 /** The panel address for a tab switch (`tab`) and/or a scope change (`scope`): the other half of the query is kept either way. */
 export function panelHref(path: string, query: URLSearchParams, change: { tab?: string; scope?: PanelScope }): string {
 	const q = change.scope ? scopeToQuery(query, change.scope) : new URLSearchParams(query);

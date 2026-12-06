@@ -3,12 +3,11 @@
 // The views are the panels of the knowledge nav group (usePanelViews(prefs, "knowledge")); a thread page mounts it the way a thread page does (pinned in tests/shared/panel-host.test.tsx):
 //   const p = useLocalPanelState({ wolf, feature });
 //   <PanelHost title="Thread panel" views={views} open={open} onClose={close} {...p} scopeOptions={{ wolf, feature }} knowledgeLink />
-// Layout: the tab row is the header; the body starts with one row, scope chip left and the view's toolbar (Activity's Filters) right, then the view.
+// Layout: the tab row is the header; the body starts with one row with the scope chip, then the view.
 import { BookOpen } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { PanelView } from "./manifest";
 import { KB_PATH, panelHref, type PanelScope } from "./panel-scope";
-import { PanelToolbarProvider } from "./panel-toolbar";
 import { SidePanel } from "./ui/side-panel";
 import { ScopeChip } from "./ui/scope-chip";
 import { Tabs } from "./ui/tabs";
@@ -54,7 +53,6 @@ const FOCUS = "outline-none border border-transparent focus-visible:border-ring"
 
 export function PanelHost({ views, open, onClose, tab, onTabChange, scope, onScopeChange, scopeOptions, focusNode, onFocusNode, knowledgeLink, layout, extra, title = "Panel" }: PanelHostProps): ReactNode {
 	const wolves = useWolfNames().data ?? [];
-	const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
 	if (views.length === 0) return null;
 	const active = views.find((v) => v.id === tab) ?? views[0]!;
 	const View = active.view;
@@ -71,7 +69,6 @@ export function PanelHost({ views, open, onClose, tab, onTabChange, scope, onSco
 		<SidePanel open={open} onClose={onClose} title={title} layout={layout} header={header}>
 			<div className="mb-3 flex min-w-0 items-start gap-2">
 				<div className="min-w-0 flex-1"><ScopeChip scope={scope} wolves={wolves} onChange={onScopeChange} /></div>
-				<div ref={setToolbar} className="flex shrink-0 items-center" />
 			</div>
 			{away || extra ? (
 				<div className="mb-3 flex flex-wrap items-center gap-2">
@@ -79,7 +76,7 @@ export function PanelHost({ views, open, onClose, tab, onTabChange, scope, onSco
 					{extra}
 				</div>
 			) : null}
-			<PanelToolbarProvider value={toolbar}><View scope={scope} focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} /></PanelToolbarProvider>
+			<View scope={scope} focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} />
 		</SidePanel>
 	);
 }

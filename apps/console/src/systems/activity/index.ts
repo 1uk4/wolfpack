@@ -17,6 +17,7 @@ export default defineSystem({
 	},
 	nav: [{ label: "Activity", icon: Activity, route: "activity", group: "knowledge" }],
 	palette: [{ id: "open-activity", label: "Open Activity", route: "activity" }],
+	panel: { id: "activity", label: "Activity", icon: Activity, view: ActivityPage, order: 30 },
 	topics: [],
 	consumes: [{ system: "pack", topic: "pack.activity" }],
 	// The live feed panel on the graph (decision 0101): the graph renders these through its slots and never imports this system.

@@ -158,3 +158,25 @@ describe("Knowledge heading jumps", () => {
 		assert.equal(location.hash, "#/kb/entry?id=e");
 	});
 });
+
+const { KnowledgeDock } = await import("../../src/systems/graph/views/KnowledgeDock.tsx");
+const PANELS = ["kb", "memory", "activity"].map((id) => ({ id, label: id.toUpperCase(), view: () => <p data-body={id}>{id} body</p> }));
+const tabsOf = (h: Element) => [...h.querySelectorAll("[role=tab]")].map((t) => `${t.textContent}:${t.getAttribute("aria-selected")}`);
+
+describe("Knowledge page dock", () => {
+	it("opens on the Knowledge tab by default", async () => {
+		const m = await mountView(<KnowledgeDock layout="side" views={PANELS} open onClose={() => {}} focusNode={null} onFocusNode={() => {}} />, { hash: "#/kb", api: fakeApi().api });
+		assert.deepEqual(tabsOf(m.host), ["KB:true", "MEMORY:false", "ACTIVITY:false"]);
+		assert.ok(m.host.querySelector("[data-body=kb]"));
+	});
+	it("?tab=memory selects Memory, and a tab click writes the tab to the address", async () => {
+		const m = await mountView(<KnowledgeDock layout="side" views={PANELS} open onClose={() => {}} focusNode={null} onFocusNode={() => {}} />, { hash: "#/kb?tab=memory", api: fakeApi().api });
+		assert.deepEqual(tabsOf(m.host), ["KB:false", "MEMORY:true", "ACTIVITY:false"]);
+		await act(async () => { button(m.host, /ACTIVITY/)!.click(); await tick(); });
+		assert.match(location.hash, /^#\/kb\?tab=activity/);
+	});
+	it("offers only the panels it is given (a disabled system's tab is absent)", async () => {
+		const m = await mountView(<KnowledgeDock layout="side" views={PANELS.filter((p) => p.id !== "memory")} open onClose={() => {}} focusNode={null} onFocusNode={() => {}} />, { hash: "#/kb", api: fakeApi().api });
+		assert.deepEqual(tabsOf(m.host), ["KB:true", "ACTIVITY:false"]);
+	});
+});

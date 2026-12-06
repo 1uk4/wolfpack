@@ -22,6 +22,11 @@ import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
 import { talkToWolf } from "../model/live/live-talk";
 import { kbdEventForAction } from "../../../shared/graph-bridge";
 import { useRenderSettings } from "./use-render-settings";
+import { usePanelViews } from "../../../shared/panels";
+import { KnowledgeDock } from "./KnowledgeDock";
+import { useIsWide } from "../../../shared/ui/use-media";
+import { IconButton } from "../../../shared/ui/button";
+import { PanelRightOpen } from "lucide-react";
 
 const FOCUS_RING_MS = 4000;
 const MISSING_NOTICE_MS = 4000;
@@ -39,9 +44,9 @@ function isKbUnavailable(e: { code: string; status?: number }): boolean {
 /** Drops a link parameter from the address. replaceState fires no hashchange, so the hash-query readers are told by hand. */
 function dropParam(): void {
 	if (typeof window.history?.replaceState === "function") {
-		window.history.replaceState(null, "", "#/graph");
+		window.history.replaceState(null, "", "#/kb");
 		window.dispatchEvent(new window.Event("hashchange"));
-	} else window.location.hash = "#/graph";
+	} else window.location.hash = "#/kb";
 }
 
 const NO_STORED: PositionsPref = { positions: {}, camera: null };
@@ -203,12 +208,27 @@ export function GraphPage() {
 	const commitCamera = useCallback((c: Camera) => { void prefs.commitCamera(c); }, [prefs]);
 	const open = useCallback((href: string) => { goTo(href); }, []);
 
+	// The docked panel (Knowledge, Memory, Activity): open by default from md up, closable, reopened with a header button.
+	const panelViews = usePanelViews(rt.client.prefs, "knowledge");
+	const wide = useIsWide();
+	const [userOpen, setUserOpen] = useState<boolean | null>(null);
+	const panelOpen = userOpen ?? wide;
+	const [selected, setSelected] = useState<string | null>(null);
+	const pick = useCallback((id: string | null) => { setSelected(id); if (id) setUserOpen(true); }, []);
+	const focusFromPanel = useCallback((id: string) => {
+		const next = id === "" ? null : id;
+		setSelected(next);
+		if (next) renderer?.focusOn([next], 3, motionEnabled());
+	}, [renderer]);
+
 	return (
 		<GraphFrame>
+			<div className="flex min-h-0 flex-1">
+			<div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
 			{data ? (
 				<div className="relative min-h-0 flex-1">
 				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
-					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} toolbar={toolbar} />
+					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} toolbar={toolbar} docked selectedId={selected} onSelect={pick} />
 					{overlayViews.length > 0 && (
 						<div className="pointer-events-none absolute inset-0 z-[6]">
 							<LiveErrorBoundary>{overlayViews.map((V, i) => <V key={i} host={host} />)}</LiveErrorBoundary>
@@ -226,6 +246,12 @@ export function GraphPage() {
 					<button type="button" onClick={() => { void map.refresh(); }} className="min-h-11 min-w-11 rounded-md border border-border px-3 hover:bg-accent">Retry</button>
 				</div>
 			) : null}
+			{!panelOpen && panelViews.length > 0 ? (
+				<div className="absolute right-3 top-3 z-10"><IconButton label="Open the Knowledge panel" title="Open the Knowledge panel" onClick={() => setUserOpen(true)}><PanelRightOpen /></IconButton></div>
+			) : null}
+			</div>
+			<KnowledgeDock views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} />
+			</div>
 		</GraphFrame>
 	);
 }

@@ -1,6 +1,6 @@
 /**
  * Old hash routes and where the nav regroup sends them (decision 0115, work-wolfpack-P3mYbAd). Pure, table driven.
- * The Settings rows are on; the rest ship `active: false`. A later task flips a row on by setting `active: true` once its target page exists.
+ * The Settings and Knowledge rows are on; the rest ship `active: false`. A later task flips a row on by setting `active: true` once its target page exists.
  */
 export interface HashRedirect {
 	/** Matches the path: "/memory" also matches "/memory/topic". */
@@ -23,10 +23,10 @@ const tabbed = (path: string, tab: string, q: URLSearchParams): string => addres
 
 /** Order matters: the first active row that matches wins, so specific rows come before general ones. */
 export const HASH_REDIRECTS: readonly HashRedirect[] = [
-	{ from: "/graph", exact: true, to: (q) => address("/kb", carry(q)), active: false },
-	{ from: "/knowledge", exact: true, to: (q) => address("/kb", carry(q)), active: false },
-	{ from: "/memory", to: (q) => tabbed("/kb", "memory", q), active: false },
-	{ from: "/activity", to: (q) => tabbed("/kb", "activity", q), active: false },
+	{ from: "/graph", exact: true, to: (q) => address("/kb", carry(q)), active: true },
+	{ from: "/knowledge", exact: true, to: (q) => address("/kb", carry(q)), active: true },
+	{ from: "/memory", to: (q) => tabbed("/kb", "memory", q), active: true },
+	{ from: "/activity", to: (q) => tabbed("/kb", "activity", q), active: true },
 	{ from: "/pack/updates", exact: true, to: (q) => tabbed("/settings", "updates", q), active: true },
 	{ from: "/updates", exact: true, to: (q) => tabbed("/settings", "updates", q), active: true },
 	{ from: "/pack", when: (q) => q.get("section") === "domains", to: (q) => tabbed("/settings", "workspace", new URLSearchParams(carry(q, ["section"]))), active: true },

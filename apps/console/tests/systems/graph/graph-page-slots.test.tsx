@@ -126,7 +126,7 @@ describe("graph page focusThread link", () => {
 			const { hub } = await mountGraph([]);
 			await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
 			assert.deepEqual(focused.map((a) => a[0]), [["dom:b"]]);
-			assert.equal(loc.location.hash, "#/graph");
+			assert.equal(loc.location.hash, "#/kb");
 			hub.close();
 		});
 	});
@@ -137,7 +137,7 @@ describe("graph page focusThread link", () => {
 			// The camera tries for about four seconds; wait for the notice instead of a fixed time.
 			for (let i = 0; i < 80 && !/That item isn't in the graph\./.test(document.body.textContent ?? ""); i++) await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
 			assert.match(document.body.textContent ?? "", /That item isn't in the graph\./);
-			assert.equal(loc.location.hash, "#/graph");
+			assert.equal(loc.location.hash, "#/kb");
 			hub.close();
 		});
 	});
@@ -164,13 +164,13 @@ describe("graph page refetch", () => {
 });
 
 describe("graph page notices", () => {
-	it("a focus link to a node that is not in the map says so and the address goes back to /graph", async () => {
+	it("a focus link to a node that is not in the map says so and the address goes back to /kb", async () => {
 		const loc = window as unknown as { location: { hash: string } };
 		loc.location.hash = "#/graph?focus=ent:gone";
 		try {
 			const { hub } = await mountGraph([]);
 			assert.match(document.body.textContent ?? "", /That item isn't in the graph\./);
-			assert.equal(loc.location.hash, "#/graph");
+			assert.equal(loc.location.hash, "#/kb");
 			hub.close();
 		} finally {
 			loc.location.hash = "";

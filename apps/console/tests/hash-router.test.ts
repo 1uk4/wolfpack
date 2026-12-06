@@ -107,8 +107,8 @@ const OLD_TO_NEW: [string, string][] = [
 ];
 
 describe("hash redirects (nav regroup)", () => {
-	it("has the Settings rows on and the rest of the regroup still off", () => {
-		for (const [from, to] of OLD_TO_NEW) assert.equal(redirectHash(from), to.startsWith("#/settings") ? to : null, from);
+	it("has the Settings and Knowledge rows on and the rest of the regroup still off", () => {
+		for (const [from, to] of OLD_TO_NEW) assert.equal(redirectHash(from), /^#\/(settings|kb)/.test(to) ? to : null, from);
 	});
 	it("sends each old route to its new page and tab, carrying the query", () => {
 		for (const [from, to] of OLD_TO_NEW) assert.equal(redirectHash(from, ALL_ON), to, from);
@@ -121,7 +121,8 @@ describe("hash redirects (nav regroup)", () => {
 		const hit = resolveHash("#/graph?focus=n1", [kb], ALL_ON);
 		assert.equal(hit.kind === "route" && hit.route.path, "/kb");
 		assert.equal(hit.query.get("focus"), "n1");
-		assert.equal(resolveHash("#/graph", [kb]).kind, "not-found");
+		assert.equal(resolveHash("#/graph", [kb]).kind, "route"); // the Knowledge rows are on in the shipped table
+		assert.equal(resolveHash("#/needs-you", [kb]).kind, "not-found"); // an inactive row does not redirect
 	});
 	it("redirects the old routes inside a multi-pane hash", () => {
 		const l = parseLayout("#/~p=%2Fwork~%2Fmemory&r=0.5&o=0", ALL_ON);

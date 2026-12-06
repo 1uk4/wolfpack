@@ -7,7 +7,7 @@ import { afterEach, describe, it } from "node:test";
 const { AppearanceSection } = await import("../../src/systems/settings/views/appearance.tsx");
 const { AppearanceApplier } = await import("../../src/systems/settings/views/appearance-applier.tsx");
 
-afterEach(() => { unmountView(); delete document.documentElement.dataset.theme; document.documentElement.style.removeProperty("--wp-prose-size"); });
+afterEach(() => { unmountView(); delete document.documentElement.dataset.motion; delete document.documentElement.dataset.theme; document.documentElement.style.removeProperty("--wp-prose-size"); });
 
 /** A fake `client.prefs` holding one console.settings object; `writes` records every PUT. */
 function fakePrefs(initial: Record<string, unknown>) {
@@ -38,6 +38,18 @@ describe("settings appearance", () => {
 		} finally {
 			(window as unknown as Record<string, unknown>).matchMedia = real;
 		}
+	});
+
+	it("sets data-motion on the root: on by default, off once the Motion switch is turned off", async () => {
+		const prefs = fakePrefs({});
+		const m = await mountView(<><AppearanceApplier /><AppearanceSection /></>, { hash: "#/settings", api: {}, prefs });
+		assert.equal(document.documentElement.dataset.motion, "on");
+		const sw = row(m.host, "Motion").querySelector('[role="switch"]') as HTMLElement;
+		assert.equal(sw.getAttribute("aria-checked"), "true");
+		assert.match(text(row(m.host, "Motion")), /Animations on/);
+		await act(async () => { sw.click(); await tick(); });
+		assert.equal((prefs.state.writes.at(-1) as { appearance: { motion: boolean } }).appearance.motion, false);
+		assert.equal(document.documentElement.dataset.motion, "off");
 	});
 
 	it("shows Mode as a disabled Dark-only select marked Coming soon (test-change: light mode is not built, 0114)", async () => {

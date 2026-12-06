@@ -126,6 +126,21 @@ describe("node press", () => {
 		assert.deepEqual(r.log.select, []);
 	});
 
+	test("a node drag wakes the frame loop on press, on every move and on release", () => {
+		const r = rig();
+		r.input.onPointerDown(r.ev(10, 10));
+		const afterDown = r.log.dirty;
+		assert.ok(afterDown >= 1, "press wakes the loop");
+		r.input.onPointerMove(r.ev(30, 10));
+		const afterFirst = r.log.dirty;
+		assert.ok(afterFirst > afterDown, "drag start wakes the loop");
+		r.input.onPointerMove(r.ev(40, 10));
+		assert.ok(r.log.dirty > afterFirst, "each drag move wakes the loop");
+		const beforeUp = r.log.dirty;
+		r.input.onPointerUp(r.ev(40, 10));
+		assert.ok(r.log.dirty > beforeUp, "release wakes the loop");
+	});
+
 	test("a right press does nothing", () => {
 		const r = rig();
 		r.input.onPointerDown(r.ev(10, 10, { button: 2 }));

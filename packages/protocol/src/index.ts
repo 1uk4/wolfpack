@@ -16,6 +16,7 @@ export * from "./kb-settings.js";
 export * from "./kb-manage.js";
 export * from "./prompts.js";
 export * from "./prefs.js";
+export * from "./graph-positions.js";
 export * from "./wolf-settings.js";
 export * from "./link.js";
 export * from "./command.js";

@@ -64,3 +64,8 @@ export function startVisibleTimer(tick: () => void, ms: number, doc: TickDoc): (
 		doc.removeEventListener("visibilitychange", run);
 	};
 }
+
+/** The one filter for every thread list (sidebar and Threads page): archived and closed threads are not listed. Opening one by link still works. */
+export function isVisibleThread(t: { archived?: boolean; closed?: boolean; status?: string }): boolean {
+	return t.archived !== true && t.closed !== true;
+}

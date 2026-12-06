@@ -79,3 +79,25 @@ describe("ThreadStatus git row and cost", () => {
 		assert.deepEqual(calls, { git: 2, cost: 3 });
 	});
 });
+
+describe("ThreadStatus working cue and progress ring", () => {
+	const withProps = (working: boolean, progress?: { done: number; total: number }) => <ThreadStatus threadId="alpha/t1" wolf="alpha" working={working} hex="#fff" state={"live" as never} {...(progress ? { progress } : {})} />;
+	it("shimmers while working and shows the still mark when idle", async () => {
+		const { api } = fakeApi();
+		const busy = await mountView(withProps(true), { hash: "#/", api });
+		assert.ok(busy.host.querySelector("[data-testid=thread-working] [data-working]"));
+		assert.ok(busy.host.querySelector("[data-ws-sweep]"));
+		unmountView();
+		const idle = await mountView(withProps(false), { hash: "#/", api });
+		assert.equal(idle.host.querySelector("[data-ws-sweep]"), null);
+		assert.match(text(idle.host), /idle/);
+	});
+	it("wraps the wolf mark in a done/total ring for a bound thread, and none when unbound", async () => {
+		const { api } = fakeApi();
+		const bound = await mountView(withProps(false, { done: 2, total: 5 }), { hash: "#/", api });
+		assert.ok(bound.host.querySelector('[role=group][aria-label="2 of 5 tasks done"]'));
+		unmountView();
+		const free = await mountView(withProps(false), { hash: "#/", api });
+		assert.equal(free.host.querySelector('[aria-label$="tasks done"]'), null);
+	});
+});

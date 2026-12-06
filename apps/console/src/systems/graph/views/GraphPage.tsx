@@ -1,19 +1,26 @@
 "use client";
+import { motionEnabled } from "../../../shared/ui/motion";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { GraphSlotHost } from "../../../shared/manifest";
 import { useSlotViews } from "../../../shared/slots";
 import { useRuntime } from "../../../shared/app/app";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
-import { createGraphPrefs, type PositionsPref } from "../api";
-import { useGraph, useGraphGroups, usePresenceReader } from "../hooks";
+import type { PositionsPref } from "../api";
+import { graphPrefsFor, useGraph, useGraphGroups, usePresenceReader } from "../hooks";
 import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
+import { threadHref } from "../../../shared/graph-bridge";
+import { LiveCard, type ShownCard } from "./LiveCard";
 import { attachLiveOverlay, type LiveAttachment } from "./live-attach";
 import { GraphFrame } from "./GraphFrame";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { GraphView } from "./GraphView";
 import { focusNode, focusParam } from "./focus-node";
 import { FOCUS_THREAD_EVENT, parseFocusThread, type FocusThreadRef } from "../model/live/focus-thread";
+import { LiveErrorBoundary } from "./LiveErrorBoundary";
+import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
+import { talkToWolf } from "../model/live/live-talk";
+import { kbdEventForAction } from "../../../shared/graph-bridge";
 import { useRenderSettings } from "./use-render-settings";
 
 const FOCUS_RING_MS = 4000;
@@ -47,7 +54,7 @@ export function GraphPage() {
 	const err = data === null && map.error !== null ? map.error : null;
 	const readPresence = usePresenceReader();
 
-	const prefs = useMemo(() => createGraphPrefs(rt.client.prefs), [rt]);
+	const prefs = useMemo(() => graphPrefsFor(rt.client), [rt]);
 	const { settings, changeSettings } = useRenderSettings(prefs);
 	const { groups, changeGroups } = useGraphGroups();
 	const [stored, setStored] = useState<PositionsPref | null>(null);
@@ -61,8 +68,12 @@ export function GraphPage() {
 	// The live overlay: attached while the map exists and the overlay setting is on, so pack.activity is subscribed exactly that long.
 	const [renderer, setRenderer] = useState<GraphCanvasRenderer | null>(null);
 	const latest = useRef({ data, settings, stored });
+	const attached = useAttachedThread();
+	const attachedRef = useRef(attached);
+	attachedRef.current = attached;
 	latest.current = { data, settings, stored };
 	const attachment = useRef<LiveAttachment | null>(null);
+	const [card, setCard] = useState<ShownCard | null>(null);
 	const liveOn = settings.live.enabled;
 	useEffect(() => {
 		if (!renderer || !liveOn) return;
@@ -72,9 +83,16 @@ export function GraphPage() {
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
 			persist: (p) => { void prefs.commitPositions(p); },
 			presence: readPresence,
+			onCard: setCard,
+			onOpenThread: (wolf, id) => goTo(threadHref(wolf, id)),
+			onAnswer: (wolf, id) => { const a = attachedRef.current; if (a) a.attach({ wolf, threadId: id }); else goTo(threadHref(wolf, id)); },
+			onTalk: (wolf) => {
+				const a = attachedRef.current;
+				return talkToWolf(wolf, { threads: a?.threads, attach: a ? (r) => a.attach(r) : undefined, focusComposer: () => window.dispatchEvent(new CustomEvent(kbdEventForAction("focus-chat-bar"))), navigate: (h) => goTo(h) }) !== "none";
+			},
 		});
 		attachment.current = a;
-		return () => { attachment.current = null; a.stop(); };
+		return () => { attachment.current = null; a.stop(); setCard(null); };
 	}, [renderer, liveOn, rt.hub, readPresence, prefs]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
@@ -89,7 +107,7 @@ export function GraphPage() {
 		// A beat for the first layout pass, so the node has a place to fly to.
 		let ring: ReturnType<typeof setTimeout> | undefined;
 		const t = setTimeout(() => {
-			const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+			const reduced = !motionEnabled();
 			if (!focusNode(renderer, focus, !reduced)) return;
 			focused.current = focus;
 			ring = setTimeout(() => renderer.setOverlayHighlight(null), FOCUS_RING_MS);
@@ -128,7 +146,7 @@ export function GraphPage() {
 		if (!threadRef || !renderer) return;
 		let tries = 0;
 		let t: ReturnType<typeof setTimeout> | undefined;
-		const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const reduced = !motionEnabled();
 		const attempt = () => {
 			const id = attachment.current?.threadNode(threadRef, (n) => renderer.nodesOnMap([n]).has(n)) ?? null;
 			if (id && renderer.focusOn([id], 3, !reduced)) {
@@ -171,7 +189,10 @@ export function GraphPage() {
 	const wolfNames = useMemo(() => (data?.wolves ?? []).map((w) => w.name), [data]);
 	const host = useMemo<GraphSlotHost>(() => ({
 		settings: { live: { enabled: settings.live.enabled, memory: settings.live.memory }, privateView: settings.privateView },
-		highlight: (h) => renderer?.setOverlayHighlight(h),
+		highlight: (h) => {
+			attachment.current?.setKbFocus(h && (h.topicId || h.curator) ? { topicId: h.topicId, curator: h.curator } : null);
+			renderer?.setOverlayHighlight(h && (h.wolf || h.target || h.nodeId) ? h : null);
+		},
 		flyTo: (ids, animate = true) => (renderer && ids.length > 0 ? renderer.focusOn(ids, 3, animate) : false),
 		nodesOnMap: (ids) => (renderer ? renderer.nodesOnMap(ids) : new Set<string>()),
 		wolves: wolfNames,
@@ -186,10 +207,11 @@ export function GraphPage() {
 		<GraphFrame>
 			{data ? (
 				<div className="relative min-h-0 flex-1">
+				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
 					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} toolbar={toolbar} />
 					{overlayViews.length > 0 && (
 						<div className="pointer-events-none absolute inset-0 z-[6]">
-							{overlayViews.map((V, i) => <V key={i} host={host} />)}
+							<LiveErrorBoundary>{overlayViews.map((V, i) => <V key={i} host={host} />)}</LiveErrorBoundary>
 						</div>
 					)}
 				</div>

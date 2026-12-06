@@ -15,9 +15,13 @@ export interface SheetProps {
 	title: string;
 	children: ReactNode;
 	footer?: ReactNode;
+	/** Force the layout (the catalogue shows both); default follows the viewport. */
+	layout?: "side" | "bottom";
+	/** Render in place, filling the nearest positioned ancestor, instead of a portal over the viewport (the catalogue's mock page). */
+	contained?: boolean;
 }
 
-export function Sheet({ open, onClose, title, children, footer }: SheetProps): ReactNode {
+export function Sheet({ open, onClose, title, children, footer, layout: forced, contained = false }: SheetProps): ReactNode {
 	const wide = useIsWide();
 	const titleId = useId();
 	const panel = useRef<HTMLDivElement | null>(null);
@@ -38,13 +42,15 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps): R
 	}, [open]);
 
 	if (!open || typeof document === "undefined") return null;
-	const layout = wide ? "side" : "bottom";
-	return createPortal(
+	const layout = forced ?? (wide ? "side" : "bottom");
+	const side = layout === "side";
+	const node = (
 		<div
 			data-sheet-scrim=""
 			aria-hidden={undefined}
 			{...scrim.current}
-			className={cn("fixed inset-0 bg-black/40", zClass.sheet, wide ? "flex justify-end" : "flex items-end")}
+			style={{ animation: "wp-sheet-fade var(--motion-base) linear" }}
+			className={cn("bg-black/40", contained ? "absolute inset-0 z-10" : cn("fixed inset-0", zClass.sheet), side ? "flex justify-end" : "flex items-end")}
 		>
 			<div
 				ref={panel}
@@ -53,13 +59,14 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps): R
 				aria-labelledby={titleId}
 				tabIndex={-1}
 				data-layout={layout}
-				style={wide ? undefined : { paddingBottom: "max(1rem, var(--safe-bottom))" }}
+				style={side ? undefined : { paddingBottom: "max(1rem, var(--safe-bottom))", animation: "wp-sheet-up var(--motion-slow) var(--ease-settle)" }}
 				className={cn(
 					"flex flex-col overflow-hidden border-border bg-popover text-foreground outline-none",
-					wide ? "h-full w-96 max-w-full border-l" : "max-h-[calc(var(--dvh)*0.85)] w-full rounded-t-lg border-t",
+					side ? "h-full w-96 max-w-full border-l" : "max-h-[calc(var(--dvh)*0.85)] w-full rounded-t-2xl border-t",
 				)}
 			>
-				<div className="flex shrink-0 items-center justify-between gap-2 p-4 pb-3">
+				{side ? null : <div data-grabber="" aria-hidden="true" className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-muted-foreground/40" />}
+				<div className={cn("flex shrink-0 items-center justify-between gap-2", side ? "h-(--header-h) border-b border-border px-4" : "p-4 pb-3")}>
 					<h2 id={titleId} className="text-base font-medium">{title}</h2>
 					<button type="button" aria-label="Close" onClick={onClose} className={cn("inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-accent", hitArea)}>
 						<X aria-hidden="true" className="size-5" />
@@ -68,7 +75,7 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps): R
 				<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">{children}</div>
 				{footer ? <div className="flex w-full shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-popover px-4 py-3">{footer}</div> : null}
 			</div>
-		</div>,
-		document.body,
+		</div>
 	);
+	return contained ? node : createPortal(node, document.body);
 }

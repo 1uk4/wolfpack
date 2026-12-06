@@ -1,4 +1,5 @@
 "use client";
+import { LoadingState } from "../../../shared/ui/states";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
@@ -19,7 +20,7 @@ function ChildTranscript({ api, id }: { api: ThreadApi; id: string }): ReactNode
 	if (snapshot.thread === null) {
 		return snapshot.loadError
 			? <p role="alert" className="p-4 text-sm text-muted-foreground">Could not load this sub-agent. <button type="button" onClick={retry} className="min-h-11 underline">Retry</button></p>
-			: <p role="status" className="p-4 text-sm text-muted-foreground">Loading…</p>;
+			: <LoadingState label="Loading…" />;
 	}
 	const renderTool = (m: { id: string }, item: ToolRenderItem): ReactNode => {
 		const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {

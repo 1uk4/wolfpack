@@ -4,11 +4,12 @@ import { createPresenceSource } from "../../../shared/activity-feed/presence-sou
 import type { EventHub } from "../../../shared/events";
 import type { PackThread, PackWolf } from "../api";
 import type { PositionMap } from "../model/graph-persistence";
-import { LiveOverlay, liveSettingsOf, type Pt } from "./canvas/live-overlay";
+import { LiveOverlay, liveSettingsOf, type OverlayCard, type OverlayHit, type Pt } from "./canvas/live-overlay";
+import type { RendererCallbacks } from "./canvas/map-types";
 
 /** What the overlay needs of the renderer (the real GraphCanvasRenderer fits). */
 export interface OverlayHost {
-	setOverlay(o: LiveOverlay | null): void;
+	setOverlay(o: LiveOverlay | null, cbs?: Pick<RendererCallbacks, "onOverlayHover" | "onOverlaySelect">): void;
 	setSavedWolves(saved: ReadonlyMap<string, Pt>): void;
 	requestRedraw(): void;
 }
@@ -26,7 +27,18 @@ export interface LiveAttachInput {
 	presence?: () => Promise<PresenceSnapshot>;
 	/** The overlay saves a dropped wolf's place through this. */
 	persist: (positions: PositionMap) => void;
+	/** A mouse click on a wolf's body: talk to it (true when handled). */
+	onTalk?: (wolf: string) => boolean;
+	/** The hover / tap card to show (null hides it). `pinned` cards stay until closed. */
+	onCard?: (shown: { hit: OverlayHit; card: OverlayCard; pinned: boolean } | null) => void;
+	/** A click on a thread, feature or subagent body, or a card's open button: open that thread's page. */
+	onOpenThread?: (wolf: string, threadId: string) => void;
+	/** A click on an amber ring (or an answer button): attach the chat to that thread. */
+	onAnswer?: (wolf: string, threadId: string) => void;
 }
+
+/** What the KB activity log's hover names: a flying topic and / or the curator. */
+export interface KbFocusInput { topicId?: string; curator?: boolean }
 
 export interface LiveAttachment {
 	/** New settings (intensity, fade, motion, privacy); the overlay stays attached. */
@@ -35,6 +47,12 @@ export interface LiveAttachment {
 	roster(wolves: readonly PackWolf[], threads: readonly PackThread[]): void;
 	/** The map node the camera flies to for a thread (its feature, else its bound task, else the wolf's domain); null when none is on the map. */
 	threadNode(ref: { wolf: string; threadId: string }, has: (nodeId: string) => boolean): string | null;
+	/** The card was closed by the owner: hovering shows cards again. */
+	closeCard(): void;
+	/** Run a card's button (answer attaches the chat, open-thread navigates). */
+	runAction(card: OverlayCard): void;
+	/** The KB log's hover: ring the flying topic / curator it names (null clears). */
+	setKbFocus(f: KbFocusInput | null): void;
 	/** Detach, stop its clock and drop the pack.activity subscription, so the hub stops asking for activity frames. */
 	stop(): void;
 }
@@ -60,7 +78,26 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		overlay.dispatch({ type: "roster", wolves: wolves.map((w) => w.name), now });
 		overlay.dispatch({ type: "threads", threads: threads.map((t) => ({ wolf: t.wolf, id: t.id, title: t.label })), now });
 	};
-	renderer.setOverlay(overlay);
+	let pinned = false;
+	const show = (hit: OverlayHit, isPinned: boolean) => { pinned = isPinned; input.onCard?.({ hit, card: overlay.cardFor(hit), pinned: isPinned }); };
+	const hide = () => { pinned = false; input.onCard?.(null); };
+	renderer.setOverlay(overlay, {
+		onOverlayHover: (hit) => {
+			if (pinned) return;
+			if (hit) show(hit, false); else hide();
+		},
+		onOverlaySelect: (hit, pointerType) => {
+			const touch = pointerType === "touch";
+			if (hit.item.kind === "kb") return show(hit, false); // a filed entry's summary: a tap shows it, nothing to pin
+			if (hit.ring) {
+				const t = overlay.needsYouThread(hit.item.wolf, hit.item.threadId);
+				if (t) return input.onAnswer?.(t.wolf, t.threadId);
+			}
+			if (!touch && hit.item.kind === "wolf" && input.onTalk?.(hit.item.wolf)) return;
+			if (!touch && (hit.item.kind === "thread" || hit.item.kind === "feature" || hit.item.kind === "subagent") && hit.item.threadId) return input.onOpenThread?.(hit.item.wolf, hit.item.threadId);
+			show(hit, true);
+		},
+	});
 	renderer.setSavedWolves(homeAndFeature(input.stored));
 	overlay.start();
 	roster(input.wolves, input.threads);
@@ -79,6 +116,14 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			overlay.setPrivate(privateView);
 		},
 		roster,
+		closeCard: () => { pinned = false; },
+		runAction(card) {
+			const a = card.action;
+			if (!a?.threadId) return;
+			if (a.kind === "answer") input.onAnswer?.(a.wolf, a.threadId);
+			else input.onOpenThread?.(a.wolf, a.threadId);
+		},
+		setKbFocus: (f) => overlay.setKbFocus(f && (f.topicId || f.curator) ? { topicId: f.topicId, curator: f.curator } : null),
 		threadNode: (ref, has) => overlay.threadFocusId(ref, has),
 		stop() {
 			source?.stop();

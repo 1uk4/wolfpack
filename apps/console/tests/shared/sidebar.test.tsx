@@ -35,6 +35,14 @@ const api = {
 		get: async (a: { path: { id: string } }) => ({ ...(rows.find((r) => r.id === a.path.id) ?? {}), messages: [{ id: "m1", role: "user", text: "do it" }, { id: "m2", role: "assistant", text: "\n  Done: shipped it\nmore detail" }] }),
 		delete: async (a: { path: { id: string } }) => { deleted.push(a.path.id); rows = rows.filter((r) => r.id !== a.path.id); return {}; },
 	},
+	work: {
+		list: async () => ({ items: [
+			{ id: "work-wolfpack-F1", kind: "feature", stage: "building" },
+			{ id: "work-wolfpack-T1", kind: "task", stage: "shipped", partOf: "work-wolfpack-F1" },
+			{ id: "work-wolfpack-T2", kind: "task", stage: "building", partOf: "work-wolfpack-F1" },
+			{ id: "work-wolfpack-T3", kind: "task", stage: "live", partOf: "work-wolfpack-F1" },
+		], next: null }),
+	},
 	wolves: { list: async () => ({ items: [{ name: "luna", state: "online" }, { name: "rex", state: "online" }] }) },
 	needsYou: { list: async () => ({ items: [], counts: { total: 0 }, stale: [], next: null }) },
 };
@@ -130,15 +138,12 @@ describe("sidebar", () => {
 		assert.match(rowTitles(m.host)[0]!, /Rex home/);
 	});
 
-	it("a closed feature thread is removed from its row menu after a confirmation", async () => {
+	it("closed and archived threads are not listed, even when searched for", async () => {
+		rows.push({ id: "t5", wolf: "luna", kind: "feature", title: "Old archive", status: "idle", archived: true });
 		const m = await mountView(view, { hash: "#/work", api, prefs });
-		const row = [...m.host.querySelectorAll("[data-testid=row-wrap]")].find((r) => /Old branch/.test(text(r)))!;
-		await act(async () => { (row.querySelector("[data-testid=row-actions-button]") as HTMLElement).click(); await tick(); });
-		await act(async () => { (row.querySelector("[data-testid=row-actions-remove]") as HTMLElement).click(); await tick(); });
-		assert.deepEqual(deleted, [], "nothing is removed before the owner confirms");
-		await act(async () => { (m.host.querySelector("[data-testid=remove-thread-confirm]") as HTMLElement).click(); await tick(); });
-		assert.deepEqual(deleted, ["t3"]);
-		assert.ok(!rowTitles(m.host).some((r) => /Old branch/.test(r)), "the list reloaded without it");
+		assert.ok(!rowTitles(m.host).some((r) => /Old branch|Old archive/.test(r)));
+		await type(m.host.querySelector("[data-testid=session-search]"), "old");
+		assert.ok(!rowTitles(m.host).some((r) => /Old/.test(r)));
 	});
 });
 
@@ -222,6 +227,42 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
 		const link = m.host.querySelector("[data-testid=subagent-task-link]") as HTMLElement;
 		await act(async () => { link.click(); await tick(); });
 		assert.equal(focusRoute(m.host), "/work?id=work-wolfpack-abc1234");
+	});
+});
+
+describe("sidebar: wolf groups", () => {
+	const headers = (host: Element) => [...host.querySelectorAll("[data-testid=wolf-group-header]")];
+
+	it("each wolf has a header with its name, its threads below it and its sub-agents nested, and a fold hides them", async () => {
+		rows.push({ id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Check it", agent: "worker", status: "idle" });
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		assert.deepEqual(headers(m.host).map((h) => h.getAttribute("data-wolf")), ["luna", "rex"]);
+		assert.match(text(headers(m.host)[0]!), /luna/);
+		const titles = rowTitles(m.host);
+		assert.ok(titles.findIndex((r) => /Fix the relay/.test(r)) < titles.findIndex((r) => /Check it/.test(r)), "sub-agent follows its thread");
+		assert.ok(titles.some((r) => /Check it/.test(r)));
+		await act(async () => { (headers(m.host)[0] as HTMLElement).click(); await tick(); });
+		assert.deepEqual(rowTitles(m.host).map((r) => /Rex home/.test(r)), [true]);
+		assert.equal(headers(m.host)[0]!.getAttribute("aria-expanded"), "false");
+		assert.deepEqual(JSON.parse(mem.get("wolfpack:sidebar-collapsed-wolves")!), ["luna"]);
+	});
+});
+
+describe("sidebar: working shimmer", () => {
+	it("a working row shimmers in its wolf's colour, not the thread accent", async () => {
+		rows = [
+			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
+			{ id: "t2", wolf: "luna", kind: "feature", title: "Busy one", status: "busy" },
+		];
+		const coloured = { ...api, wolves: { list: async () => ({ items: [{ name: "luna", state: "online", color: "blue" }] }) } };
+		const m = await mountView(view, { hash: "#/work", api: coloured, prefs });
+		const wolfMark = (m.host.querySelector("[data-wolf=luna] [data-testid=orchestrator-icon]") as HTMLElement).style.color;
+		const row = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Busy one/.test(text(a))) as HTMLElement;
+		const accent = (row.querySelector("[data-testid=thread-color-dot]") as HTMLElement).style.backgroundColor;
+		const shimmer = (row.querySelector("[data-testid=session-meta] [data-working]") as HTMLElement).style.color;
+		assert.ok(wolfMark, "the luna header mark has a colour");
+		assert.notEqual(accent, wolfMark, "test setup: the thread accent differs from the wolf colour");
+		assert.equal(shimmer, wolfMark);
 	});
 });
 
@@ -313,5 +354,33 @@ describe("frame-data", () => {
 		assert.deepEqual(s.t.data.map((x) => x.id), ["t1", "t2", "t3", "t4"]);
 		assert.deepEqual(s.p.data, [{ name: "luna", online: true }, { name: "rex", online: true }]);
 		assert.equal(s.n.data.counts.total, 0);
+	});
+});
+
+describe("sidebar thread cues", () => {
+	it("wraps a bound thread's avatar in a done/total ring of its feature's tasks, and an unbound one in none", async () => {
+		rows = [
+			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
+			{ id: "t2", wolf: "luna", kind: "feature", title: "Fix the relay", status: "idle", boundWorkItem: "work-wolfpack-F1" },
+			{ id: "t3", wolf: "luna", kind: "feature", title: "Loose", status: "idle" },
+		];
+		const m = await mountView(view, { hash: "#/", api });
+		await act(async () => { await tick(); await tick(); });
+		const all = [...m.host.querySelectorAll("[data-testid=session-row]")];
+		const bound = all.find((a) => /Fix the relay/.test(text(a)))!;
+		const loose = all.find((a) => /Loose/.test(text(a)))!;
+		assert.ok(bound.querySelector('[role=group][aria-label="2 of 3 tasks done"]'));
+		assert.equal(loose.querySelector('[aria-label$="tasks done"]'), null);
+	});
+	it("a working thread row shimmers and an idle one shows no sweep", async () => {
+		rows = [
+			{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
+			{ id: "t2", wolf: "luna", kind: "feature", title: "Busy one", status: "busy" },
+			{ id: "t3", wolf: "luna", kind: "feature", title: "Calm one", status: "idle" },
+		];
+		const m = await mountView(view, { hash: "#/", api });
+		const all = [...m.host.querySelectorAll("[data-testid=session-row]")];
+		assert.ok(all.find((a) => /Busy one/.test(text(a)))!.querySelector("[data-ws-sweep]"));
+		assert.equal(all.find((a) => /Calm one/.test(text(a)))!.querySelector("[data-ws-sweep]"), null);
 	});
 });

@@ -15,7 +15,8 @@ const consoleVersion = (JSON.parse(readFileSync(path.join(repoRoot, "apps/consol
 
 const nextConfig: NextConfig = {
 	output: "export",
-	...(consoleVersion ? { env: { NEXT_PUBLIC_CONSOLE_VERSION: consoleVersion } } : {}),
+	// Always defined, so the bundler folds the design-catalogue flag to a constant and a product build carries no catalogue chunk.
+	env: { NEXT_PUBLIC_DESIGN_CATALOGUE: process.env.NEXT_PUBLIC_DESIGN_CATALOGUE === "1" ? "1" : "0", ...(consoleVersion ? { NEXT_PUBLIC_CONSOLE_VERSION: consoleVersion } : {}) },
 	images: { unoptimized: true },
 	turbopack: { root: repoRoot },
 };

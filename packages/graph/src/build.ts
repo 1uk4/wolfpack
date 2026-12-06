@@ -1,4 +1,4 @@
-import { PACK_GRAPH_VERSION, type PackGraph, type PackGraphEdge, type PackGraphNode } from "@wolfpack/protocol";
+import { GRAPH_LABEL_MAX, PACK_GRAPH_VERSION, type PackGraph, type PackGraphEdge, type PackGraphNode } from "@wolfpack/protocol";
 
 /**
  * Plain-data input for buildGraph. No I/O, no content: titles and labels only, counts for the rest.
@@ -26,7 +26,8 @@ const edgeKey = (e: PackGraphEdge) => `${e.from}\u0000${e.to}\u0000${e.kind}`;
 export function buildGraph(input: GraphInput): PackGraph {
   const nodes = new Map<string, PackGraphNode>();
   const edges = new Map<string, PackGraphEdge>();
-  const addNode = (n: PackGraphNode) => nodes.set(n.id, n);
+  // The wire schema caps a label at 120 chars; one long work title made the client reject the whole graph (no wolves, no Home drawn).
+  const addNode = (n: PackGraphNode) => nodes.set(n.id, n.label.length > GRAPH_LABEL_MAX ? { ...n, label: `${n.label.slice(0, GRAPH_LABEL_MAX - 1)}…` } : n);
   const addEdge = (from: string, to: string, kind: PackGraphEdge["kind"]) => edges.set(edgeKey({ from, to, kind }), { from, to, kind });
 
   addNode({ id: "hub", kind: "hub", label: "hub" });

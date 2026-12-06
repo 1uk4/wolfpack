@@ -28,9 +28,9 @@ function fakeStream() {
 }
 
 function stubRenderer() {
-	const calls = { redraws: 0, overlay: undefined as LiveOverlay | null | undefined, saved: undefined as ReadonlyMap<string, { x: number; y: number }> | undefined };
+	const calls = { redraws: 0, overlay: undefined as LiveOverlay | null | undefined, saved: undefined as ReadonlyMap<string, { x: number; y: number }> | undefined, cbs: undefined as Parameters<OverlayHost["setOverlay"]>[1] };
 	const host: OverlayHost = {
-		setOverlay: (o) => { calls.overlay = o; },
+		setOverlay: (o, cbs) => { calls.overlay = o; calls.cbs = cbs; },
 		// Like the renderer: the saved places go on to the attached overlay.
 		setSavedWolves: (m) => { calls.saved = m; calls.overlay?.setSavedPositions(m); },
 		requestRedraw: () => { calls.redraws++; },
@@ -159,6 +159,76 @@ describe("live overlay attachment", () => {
 		const r = stubRenderer();
 		const att = attachLiveOverlay(input(r.host, hub, { stored: { "home:alpha": { x: 1, y: 2 }, "ent:x": { x: 9, y: 9 }, "feature:f1": { x: 3, y: 4 } } }));
 		assert.deepEqual([...r.calls.saved!.entries()].sort(), [["feature:f1", { x: 3, y: 4 }], ["home:alpha", { x: 1, y: 2 }]]);
+		att.stop();
+		hub.close();
+	});
+
+	describe("overlay hover and select (the old live layer's card and clicks)", () => {
+		const item = (kind: string, over: object = {}) => ({ kind, key: `${kind}:alpha/t1`, wolf: "alpha", threadId: "t1", x: 0, y: 0, r: 5, alpha: 1, needsYou: false, online: true, color: "#fff", label: "Fix the bug", ...over }) as never;
+		const hit = (it: never, ring = false) => ({ item: it, ring, sx: 10, sy: 20 });
+		const setup = (over: Partial<Parameters<typeof attachLiveOverlay>[0]> = {}) => {
+			const hub = createEventHub({ open: fakeStream().open });
+			const r = stubRenderer();
+			const cards: Array<{ title: string; pinned: boolean; action?: string } | null> = [];
+			const opened: string[] = [];
+			const att = attachLiveOverlay(input(r.host, hub, { onCard: (c: { card: { title: string; action?: { kind: string } }; pinned: boolean } | null) => cards.push(c && { title: c.card.title, pinned: c.pinned, action: c.card.action?.kind }), onOpenThread: (w: string, t: string) => opened.push(`open ${w}/${t}`), onAnswer: (w: string, t: string) => opened.push(`answer ${w}/${t}`), ...over } as never));
+			return { r, cards, opened, att, done: () => { att.stop(); hub.close(); } };
+		};
+
+		it("hovering shows an unpinned card and leaving clears it; a pinned card is not replaced by a hover", () => {
+			const t = setup();
+			t.r.calls.cbs!.onOverlayHover!(hit(item("thread")));
+			t.r.calls.cbs!.onOverlayHover!(null);
+			t.r.calls.cbs!.onOverlaySelect!(hit(item("thread")), "touch");
+			t.r.calls.cbs!.onOverlayHover!(null);
+			assert.deepEqual(t.cards, [{ title: "Fix the bug", pinned: false, action: "open-thread" }, null, { title: "Fix the bug", pinned: true, action: "open-thread" }]);
+			t.done();
+		});
+
+		it("a mouse click on a thread, feature or subagent opens its thread; a touch tap pins its card instead", () => {
+			const t = setup();
+			for (const k of ["thread", "feature", "subagent"]) t.r.calls.cbs!.onOverlaySelect!(hit(item(k)), "mouse");
+			assert.deepEqual(t.opened, ["open alpha/t1", "open alpha/t1", "open alpha/t1"]);
+			assert.deepEqual(t.cards, []);
+			t.r.calls.cbs!.onOverlaySelect!(hit(item("feature")), "touch");
+			assert.equal(t.cards.length, 1);
+			t.done();
+		});
+
+		it("a click on an amber ring answers the thread waiting for the owner", () => {
+			const t = setup();
+			t.r.calls.overlay!.dispatch({ type: "event", event: { ...frame("needs-you").event, actor: { kind: "thread", wolf: "alpha", threadId: "t1" } } as never, now: Date.now() });
+			t.r.calls.cbs!.onOverlaySelect!(hit(item("thread"), true), "mouse");
+			assert.deepEqual(t.opened, ["answer alpha/t1"]);
+			t.done();
+		});
+
+		it("a tap on a filed KB entry shows its summary unpinned", () => {
+			const t = setup();
+			t.r.calls.cbs!.onOverlaySelect!(hit(item("kb", { label: "Entry summary" })), "mouse");
+			assert.deepEqual(t.cards, [{ title: "Entry summary", pinned: false, action: undefined }]);
+			t.done();
+		});
+
+		it("the card's action runs: answer attaches, open-thread navigates", () => {
+			const t = setup();
+			t.att.runAction({ title: "", lines: [], action: { kind: "answer", label: "x", wolf: "alpha", threadId: "t9" } });
+			t.att.runAction({ title: "", lines: [], action: { kind: "open-thread", label: "x", wolf: "beta", threadId: "t2" } });
+			assert.deepEqual(t.opened, ["answer alpha/t9", "open beta/t2"]);
+			t.done();
+		});
+	});
+
+	it("the KB log's hover rings the flying topic or curator it names", () => {
+		const hub = createEventHub({ open: fakeStream().open });
+		const r = stubRenderer();
+		const att = attachLiveOverlay(input(r.host, hub));
+		const seen: unknown[] = [];
+		(r.calls.overlay as unknown as { setKbFocus: (f: unknown) => void }).setKbFocus = (f) => seen.push(f);
+		att.setKbFocus({ topicId: "tp1" });
+		att.setKbFocus({ curator: true });
+		att.setKbFocus({});
+		assert.deepEqual(seen, [{ topicId: "tp1", curator: undefined }, { topicId: undefined, curator: true }, null]);
 		att.stop();
 		hub.close();
 	});

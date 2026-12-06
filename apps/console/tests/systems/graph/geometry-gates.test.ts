@@ -1,7 +1,7 @@
 /** Pure geometry, zoom gates and the commit scheduler of the graph map (no DOM). */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { cameraFramesWorld, edgeGeometry, fitTransform, pickNearest, rgbaFromHex } from "../../../src/systems/graph/model/geometry.ts";
+import { boundsOf, cameraFramesWorld, edgeGeometry, fitTransform, pickNearest, rgbaFromHex } from "../../../src/systems/graph/model/geometry.ts";
 import { clamp01, labelAlpha, sectionAlpha, zoomRatioOf } from "../../../src/systems/graph/model/zoom-gates.ts";
 import { createCommitScheduler } from "../../../src/systems/graph/model/commit-scheduler.ts";
 
@@ -189,5 +189,19 @@ describe("createCommitScheduler (flush on replace / destroy)", () => {
 		s.cancel();
 		s.flush();
 		assert.equal(runs, 0);
+	});
+});
+
+describe("boundsOf", () => {
+	test("ignores non-finite and runaway points so one bad body cannot shrink the framing", () => {
+		const b = boundsOf([{ x: -10, y: 5 }, { x: 40, y: 20 }, { x: -667450, y: 858122 }, { x: Number.NaN, y: 0 }]);
+		assert.deepEqual(b, { minX: -10, maxX: 40, minY: 5, maxY: 20 });
+		assert.equal(boundsOf([{ x: Infinity, y: 0 }]), null);
+	});
+
+	test("ignores a body that flew far from the crowd even when it is under the hard cap", () => {
+		const pts = Array.from({ length: 100 }, (_, i) => ({ x: (i % 10) * 100 - 450, y: Math.floor(i / 10) * 100 - 450 }));
+		const b = boundsOf([...pts, { x: 60000, y: -45000 }]);
+		assert.deepEqual(b, { minX: -450, maxX: 450, minY: -450, maxY: 450 });
 	});
 });

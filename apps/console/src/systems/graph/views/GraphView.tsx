@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GraphCanvasRenderer, type CanvasColors } from "./canvas/graph-canvas";
 import { GraphChrome } from "./GraphChrome";
 import { GraphPane } from "./GraphPane";
@@ -7,6 +7,7 @@ import type { RouteNavModel } from "./GraphRouteNav";
 import { rawWorkId, reconcileCursor, routeForNode, toRouteSelection } from "../model/dep-route-adapter";
 import type { RouteCursor } from "../model/work-route";
 import type { SearchRow } from "./GraphSearch";
+import { GRAPH_COLOR_TOKENS } from "../model/graph-style";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
 import { describeNode, filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
@@ -39,7 +40,7 @@ const CAMERA_SAVE_MS = 250;
 /** The theme as the renderer paints it: four tokens as hex, and the canvas background. */
 function readTheme(): { colors: CanvasColors; background: string } {
 	return {
-		colors: { node: tokenHex("--primary"), edge: tokenHex("--muted-foreground"), label: tokenHex("--foreground"), hoverText: tokenHex("--ring") },
+		colors: { node: tokenHex(GRAPH_COLOR_TOKENS.node), edge: tokenHex(GRAPH_COLOR_TOKENS.edge), label: tokenHex(GRAPH_COLOR_TOKENS.label), hoverText: tokenHex(GRAPH_COLOR_TOKENS.hoverText) },
 		// --wp-canvas-bg is set only by a mounted thread: elsewhere the page background is the canvas.
 		background: firstTokenHex(["--wp-canvas-bg", "--background"]),
 	};
@@ -60,7 +61,10 @@ export function GraphView(props: GraphViewProps) {
 	const [selected, setSelected] = useState<string | null>(null);
 
 	const graph = useMemo(() => filterWorkLayer(rawGraph, settings.layers), [rawGraph, settings.layers]);
-	const canvas = useMemo(() => toCanvasData(graph, { groupBy: settings.groupBy, groups }), [graph, settings.groupBy, groups]);
+	// Deferred inputs: React renders the adapt (toCanvasData) at low priority, so a large payload yields to input.
+	const adaptInput = useMemo(() => ({ graph, groupBy: settings.groupBy, groups }), [graph, settings.groupBy, groups]);
+	const deferred = useDeferredValue(adaptInput);
+	const canvas = useMemo(() => toCanvasData(deferred.graph, { groupBy: deferred.groupBy, groups: deferred.groups }), [deferred]);
 	const matches = useMemo(() => visibleNodeIds(graph.nodes, query), [graph, query]);
 	const isEmpty = graph.nodes.length === 0;
 	const hidden = useMemo(() => {
@@ -143,8 +147,8 @@ export function GraphView(props: GraphViewProps) {
 		if (!renderer || !theme) return;
 		const have = renderer.positions();
 		for (const [id, p] of known.current) if (!have.has(id)) have.set(id, p);
-		const { positions, added } = resolvePositions(canvas.nodes, canvas.edges, have, { clusters: canvas.clusters, groups: canvas.groups, depSprings: { edges: canvas.depSprings }, linkLengths: canvas.linkLengths });
-		if (added.length > 0) {
+		const { positions, added, capped } = resolvePositions(canvas.nodes, canvas.edges, have, { clusters: canvas.clusters, groups: canvas.groups, depSprings: { edges: canvas.depSprings }, linkLengths: canvas.linkLengths });
+		if (added.length > 0 && !capped) {
 			const fresh: PositionMap = {};
 			for (const id of added) {
 				fresh[id] = positions.get(id)!;
@@ -153,6 +157,8 @@ export function GraphView(props: GraphViewProps) {
 			live.current.commitPositions(fresh);
 		}
 		renderer.setData({ ...rendererFeed(canvas, positions), colors: theme.colors });
+		// A capped first layout is not saved as it is: the live sim (parked after setData) is warmed up, settles it a frame at a time, and its rest state is committed.
+		if (capped) renderer.settleLayout();
 	}, [renderer, canvas, theme]);
 
 	useEffect(() => {

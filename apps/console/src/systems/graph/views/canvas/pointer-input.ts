@@ -154,6 +154,7 @@ export function createPointerInput(deps: PointerDeps) {
 			node.fx = node.x;
 			node.fy = node.y;
 			deps.setCursor("grabbing");
+			deps.markDirty();
 		}
 		deps.capture(e.pointerId);
 	};
@@ -177,6 +178,7 @@ export function createPointerInput(deps: PointerDeps) {
 				const w = screenToWorld(camera.transform, pos);
 				p.node.fx = w.x;
 				p.node.fy = w.y;
+				deps.markDirty(); // the sim only ticks inside a frame: a drag move must wake an idle loop
 			} else {
 				const from = wasMoved ? p.last : p.start;
 				panBy(camera, pos.x - from.x, pos.y - from.y);
@@ -213,6 +215,7 @@ export function createPointerInput(deps: PointerDeps) {
 		if (p.node) {
 			unpin(p.node);
 			endDrag(sim, p.moved);
+			deps.markDirty();
 			if (e.pointerType !== "touch") cursorAt(pos);
 			if (!p.moved) deps.callbacks.onSelect(p.node.id, worldToScreen(camera.transform, p.node));
 			return;
@@ -245,6 +248,7 @@ export function createPointerInput(deps: PointerDeps) {
 		if (p.node) {
 			unpin(p.node);
 			endDrag(sim, p.moved);
+			deps.markDirty();
 			deps.setCursor("default");
 		}
 	};

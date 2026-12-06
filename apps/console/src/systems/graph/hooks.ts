@@ -6,8 +6,9 @@ import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
 import type { ThreadFact } from "./model/graduate";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import { mutations, queries, readPresence, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
+import { graphPrefsFor, mutations, queries, readPresence, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
 
+export { graphPrefsFor };
 export type { GraduationView, GraphData, KbEntryView, PresenceSnapshot, WorkRecordView };
 
 /** Where the item's graduation stands (null: nothing to ask). */

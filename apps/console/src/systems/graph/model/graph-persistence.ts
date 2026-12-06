@@ -15,8 +15,8 @@
 import type { Position } from "./geometry.ts";
 import { incrementalLayout } from "./layout.ts";
 
-/** Max |x| or |y| accepted — NaN/Infinity are rejected, absurd values clamp. */
-export const MAX_COORD = 1e6;
+/** Max |x| or |y| accepted: NaN, Infinity and anything beyond are DROPPED (a runaway body must never be saved or reloaded). */
+export const MAX_COORD = 1e5;
 /** Upper bound on remembered nodes (a runaway client can't grow the file). */
 const MAX_STORED_POSITIONS = 20000;
 const MAX_ID_LENGTH = 512;
@@ -38,7 +38,7 @@ function isStorableId(id: string): boolean {
 
 /**
  * Whatever came off disk or the network → a clean position map: string ids in
- * the KB namespace, finite coordinates (clamped to ±MAX_COORD), nothing else.
+ * the KB namespace, finite coordinates (within ±MAX_COORD), nothing else.
  * Tolerates the `{ positions: {...} }` envelope. Never throws.
  */
 export function sanitizePositions(input: unknown): PositionMap {
@@ -51,8 +51,8 @@ export function sanitizePositions(input: unknown): PositionMap {
 	for (const [id, value] of Object.entries(raw)) {
 		if (!isStorableId(id) || typeof value !== "object" || value === null) continue;
 		const { x, y } = value as Record<string, unknown>;
-		if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) continue;
-		out[id] = { x: Math.min(Math.max(x, -MAX_COORD), MAX_COORD), y: Math.min(Math.max(y, -MAX_COORD), MAX_COORD) };
+		if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > MAX_COORD || Math.abs(y) > MAX_COORD) continue;
+		out[id] = { x, y };
 		if (++count >= MAX_STORED_POSITIONS) break;
 	}
 	return { ...out };
@@ -82,6 +82,10 @@ export function mergePositions(stored: PositionMap, incoming: PositionMap, max =
  * the freshly placed ids — the caller commits them so the layout is
  * remembered. Deterministic for a given input.
  */
+/** Past this many nodes the synchronous settle is cut to FIRST_SETTLE_TICKS and the result is flagged `capped`: the caller shows it, then lets the live simulation finish it frame by frame and saves only the settled rest state. */
+export const LARGE_GRAPH_NODES = 500;
+export const FIRST_SETTLE_TICKS = 60;
+
 export function resolvePositions(
 	nodes: readonly { id: string }[],
 	edges: readonly { from: string; to: string }[],
@@ -92,7 +96,7 @@ export function resolvePositions(
 		depSprings?: { edges: ReadonlyArray<{ from: string; to: string }> };
 		linkLengths?: ReadonlyMap<string, number>;
 	} = {},
-): { positions: Map<string, Position>; added: string[] } {
+): { positions: Map<string, Position>; added: string[]; capped: boolean } {
 	const positions = new Map<string, Position>();
 	const missing: string[] = [];
 	for (const n of nodes) {
@@ -100,10 +104,11 @@ export function resolvePositions(
 		if (p) positions.set(n.id, { x: p.x, y: p.y });
 		else missing.push(n.id);
 	}
-	if (missing.length === 0) return { positions, added: [] };
-	const laid = incrementalLayout(nodes, edges, new Map(positions), { clusters: opts.clusters, groups: opts.groups, depSprings: opts.depSprings, linkLengths: opts.linkLengths });
+	if (missing.length === 0) return { positions, added: [], capped: false };
+	const capped = nodes.length > LARGE_GRAPH_NODES;
+	const laid = incrementalLayout(nodes, edges, new Map(positions), { ticks: capped ? FIRST_SETTLE_TICKS : undefined, clusters: opts.clusters, groups: opts.groups, depSprings: opts.depSprings, linkLengths: opts.linkLengths });
 	for (const id of missing) positions.set(id, laid.get(id) ?? { x: 0, y: 0 });
-	return { positions, added: missing };
+	return { positions, added: missing, capped };
 }
 
 export interface Camera {

@@ -44,10 +44,16 @@ export function effectiveZoom(zoomMultiple: number, labelZoom: number): number {
 	return (zoomMultiple * labelZoom) / LABEL_ZOOM_REFERENCE;
 }
 
-/** Which levels are eligible at this effective zoom. */
-export function eligibleAt(level: LabelLevel, ze: number): boolean {
+/** Default growth of the label zoom per section level below the first (the sectionDepthStep setting). */
+export const DEFAULT_SECTION_DEPTH_STEP = 1.6;
+
+/** Which levels are eligible at this effective zoom. A section (level 2-3) with a `sectionLevel` appears at the level-2 zoom times `depthStep` per level below the first. */
+export function eligibleAt(level: LabelLevel, ze: number, sectionLevel?: number, depthStep: number = DEFAULT_SECTION_DEPTH_STEP): boolean {
 	const s = LABEL_LEVELS[level]!;
-	return ze >= s.minZoom && ze < s.maxZoom;
+	const byDepth = sectionLevel !== undefined ? LABEL_LEVELS[2]!.minZoom * Math.pow(depthStep, sectionLevel - 1) : 0;
+	// An entry sits one level below its parent section, so its depth gate is one step after the section's; it keeps its own floor too.
+	const min = level === 2 || level === 3 ? (sectionLevel !== undefined ? byDepth : s.minZoom) : Math.max(s.minZoom, level === 4 ? byDepth : 0);
+	return ze >= min && ze < s.maxZoom;
 }
 
 export interface LabelTreeNode {
@@ -56,6 +62,8 @@ export interface LabelTreeNode {
 	level: LabelLevel;
 	childCount: number;
 	parent: string | null;
+	/** Distance below the domain along the parent chain (1 = a child of the domain; 0 for a domain). */
+	sectionLevel: number;
 }
 
 /**
@@ -68,12 +76,15 @@ export function buildLabelTree(
 	depths: ReadonlyMap<string, number>,
 ): Map<string, LabelTreeNode> {
 	const out = new Map<string, LabelTreeNode>();
-	for (const id of ids) out.set(id, { domain: (depths.get(id) ?? 2) === 0, level: 4, childCount: 0, parent: null });
+	for (const id of ids) out.set(id, { domain: (depths.get(id) ?? 2) === 0, level: 4, childCount: 0, parent: null, sectionLevel: 0 });
 	for (const e of edges) {
 		const p = out.get(e.from);
 		const c = out.get(e.to);
 		if (!p || !c || e.from === e.to) continue;
-		if ((depths.get(e.from) ?? 0) >= (depths.get(e.to) ?? 0)) continue; // only downward links form the chain
+		const df = depths.get(e.from) ?? 0;
+		const dt = depths.get(e.to) ?? 0;
+		// Only downward links form the chain. The hub gives every section depth 1 (per kind), so a section under a section is an equal-depth link: allow it at depth 1.
+		if (df > dt || (df === dt && df !== 1)) continue;
 		p.childCount++;
 		if (c.parent === null) c.parent = e.from;
 	}
@@ -83,6 +94,19 @@ export function buildLabelTree(
 		else if (n.childCount === 0) n.level = 4;
 		else n.level = d === 1 ? 2 : 3;
 	}
+	const levelOf = (id: string): number => {
+		let n = 0;
+		let cur = out.get(id)!;
+		const seen = new Set<string>([id]);
+		while (cur.parent !== null && !cur.domain && n < 64) {
+			if (seen.has(cur.parent)) break;
+			seen.add(cur.parent);
+			cur = out.get(cur.parent)!;
+			n++;
+		}
+		return cur.domain ? n : Math.max(n, 1);
+	};
+	for (const [id, n] of out) if (!n.domain) n.sectionLevel = levelOf(id);
 	return out;
 }
 
@@ -115,6 +139,8 @@ export interface LabelCandidate {
 	scale?: number;
 	/** A domain label: outranks a section at the same level whatever the sizes. */
 	domain?: boolean;
+	/** Section nesting level under its domain (1 = top section); sets its zoom gate with the depth step. */
+	sectionLevel?: number;
 }
 
 interface Rect {
@@ -165,13 +191,13 @@ function hitsObstacle(r: Rect, obstacles: readonly LabelObstacle[] | undefined):
  */
 export function chooseLabels(
 	candidates: readonly LabelCandidate[],
-	opts: { ze: number; width: number; height: number; forced?: ReadonlySet<string>; obstacles?: readonly LabelObstacle[] },
+	opts: { ze: number; depthStep?: number; width: number; height: number; forced?: ReadonlySet<string>; obstacles?: readonly LabelObstacle[] },
 ): Set<string> {
 	const forced = opts.forced ?? new Set<string>();
 	const margin = 40;
 	const pool = candidates.filter((c) => {
 		if (forced.has(c.id)) return true;
-		if (!eligibleAt(c.level, opts.ze)) return false;
+		if (!eligibleAt(c.level, opts.ze, c.sectionLevel, opts.depthStep)) return false;
 		return c.sx > -margin && c.sx < opts.width + margin && c.sy > -margin && c.sy < opts.height + margin;
 	});
 	pool.sort((a, b) => {

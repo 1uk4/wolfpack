@@ -1,5 +1,6 @@
 "use client";
-import { ArrowLeft, ArrowLeftRight, Layers, Maximize2, Menu, Minimize2, X } from "lucide-react";
+import { DESIGN_CATALOGUE_ENABLED, DESIGN_PATH } from "../design/enabled";
+import { ArrowLeft, ArrowLeftRight, Layers, Maximize2, Palette, Menu, Minimize2, X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import type { PaneHeaderDecl, SystemManifest } from "../manifest";
 import { useIsWide } from "../ui/use-media";
@@ -70,6 +71,7 @@ const iconBtn = "grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md t
 
 function viewOf(route: string, systems: readonly SystemManifest[]): { title: string; Icon: ComponentType<{ className?: string }>; decl: PaneHeaderDecl } {
 	const r = resolvePaneRoute(route, systems);
+	if (r.kind === "not-found" && DESIGN_CATALOGUE_ENABLED && r.path === DESIGN_PATH) return { title: "Design", Icon: Palette, decl: {} };
 	if (r.kind !== "route") return { title: r.kind === "pair" ? "Pair" : "Console", Icon: Layers, decl: {} };
 	const sys = systems.find((s) => s.id === r.system);
 	const nav = sys?.nav.find((n) => n.route === r.route.id);

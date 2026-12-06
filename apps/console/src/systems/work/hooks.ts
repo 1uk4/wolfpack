@@ -8,7 +8,9 @@ import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShap
 import type { ApprovalRow, DirectGraduateBody, DirectGraduateView, GraduationView } from "../../shared/sdk";
 import { useWolfThreads } from "../../shared/query/frame-hooks";
 import type { ThreadFact } from "./model/threads";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { domainOfWorkId, tasksByParent, type Tally } from "./model/thread-progress";
 import { keys, mutations, queries, type WriteResult, type UpdateVars, type WorkDetail, type WorkList, type WorkspaceOption } from "./service";
 
 export type { WorkDetail, WorkList, WorkspaceOption, UpdateVars, WriteResult };
@@ -104,4 +106,29 @@ export function explainWorkError(e: V1ClientError): string {
 	if (e.code === "conflict") return e.message;
 	if (e.code === "preview_stale") return "The preview changed, review it again.";
 	return refusalText(e);
+}
+
+/** Every row of the loaded lists. As the `combine` of useQueries its result keeps its identity while the data is unchanged. */
+const allItems = (results: readonly { data?: unknown }[]) => results.flatMap((l) => (l.data as WorkList | undefined)?.items ?? []);
+
+/**
+ * Task progress for threads bound to a work item, by bound id: the item's own tasks, or its parent feature's when it is a task.
+ * One cached live-list query per workspace (shared with the Work page), not one per thread.
+ */
+export function useBoundProgress(boundIds: readonly string[]): Map<string, Tally> {
+	const api = useApi();
+	const domains = [...new Set(boundIds.flatMap((id) => domainOfWorkId(id) ?? []))].sort();
+	const items = useQueries({ combine: allItems, queries: domains.map((d) => { const q = queries.list(api, d, { retired: true }); return { queryKey: q.queryKey, queryFn: q.queryFn, ...(q.meta ? { meta: q.meta } : {}) }; }) });
+	const idsKey = boundIds.join(",");
+	return useMemo(() => {
+		const out = new Map<string, Tally>();
+		if (items.length === 0) return out;
+		const tallies = tasksByParent(items);
+		const parentOf = new Map(items.map((i) => [i.id, i.partOf] as const));
+		for (const id of idsKey === "" ? [] : idsKey.split(",")) {
+			const t = tallies.get(id) ?? (parentOf.get(id) ? tallies.get(parentOf.get(id)!) : undefined);
+			if (t) out.set(id, t);
+		}
+		return out;
+	}, [items, idsKey]);
 }

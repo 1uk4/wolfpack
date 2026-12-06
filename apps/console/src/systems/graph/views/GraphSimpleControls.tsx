@@ -18,8 +18,13 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { osPrefersReducedMotion, type MotionMode } from "../model/live/motion-mode";
 import { labelsOn, setLabels, softRegionsFromTuning, softRegionsToTuning, spreadFromPhysics, spreadToPhysics } from "../model/simple-settings";
-import { Blend, Brain, Expand, Ghost, Gauge, Kanban, Radio, Route, Tags } from "lucide-react";
+import { Brain, Gauge, Radio } from "lucide-react";
+import { Slider, Switch as UiSwitch } from "../../../shared/ui/controls";
+import { Section as UiSection } from "../../../shared/ui/layout";
 import {
+	CLUSTER_LABEL_SIZE_LADDER, EDGE_WIDTH_LADDER, LABEL_SIZE_LADDER, LABEL_ZOOM_LADDER, NODE_SIZE_LADDER,
+	DEPTH_BASE_RADIUS_RANGE, DEPTH_SPACING_RANGE, DEPTH_STRENGTH_RANGE,
+	fromLadderPosition, fromSliderPosition, labelZoomDisplay, toLadderPosition, toSliderPosition,
 	formatLiveSeconds,
 	liveSecondsFromPosition,
 	liveSecondsToPosition,
@@ -30,137 +35,48 @@ import {
 type Change = (update: (cur: GraphRenderSettings) => GraphRenderSettings) => void;
 type IconType = ComponentType<{ className?: string }>;
 
-/** A short spring: overshoots a little, 200 ms. Off under prefers-reduced-motion. */
-const SPRING = "transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none";
-
 /** One titled card of the panel. */
 function Section({ title, Icon, children }: { title: string; Icon?: IconType; children: ReactNode }) {
-	return (
-		<div className="flex flex-col rounded-[10px] border border-border/60 bg-background/40 px-2.5 py-2">
-			<span className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-				{Icon && <Icon className="size-3.5" />}
-				{title}
-			</span>
-			{children}
-		</div>
-	);
+	return <UiSection card title={title} icon={Icon}>{children}</UiSection>;
 }
 
-function SwitchThumb({ checked }: { checked: boolean }) {
-	return (
-		<span
-			aria-hidden
-			className={`relative h-[18px] w-[30px] shrink-0 rounded-full ring-1 ring-border/60 transition-colors motion-reduce:transition-none ${
-				checked ? "bg-primary" : "bg-muted"
-			}`}
-		>
-			<span
-				className={`absolute left-[2px] top-[2px] size-[14px] rounded-full bg-background shadow ${SPRING}`}
-				style={{ transform: `translateX(${checked ? 12 : 0}px)` }}
-			/>
-		</span>
-	);
+/** Compact size display for the log sliders: "2", "1.6", "0.75". */
+export function sizeDisplay(v: number): string {
+	return `${v >= 1 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100}`;
 }
 
-/** A switch. `row` = one settings row (label left, switch right) instead of a stacked tile; `Icon` is optional on rows. */
-function Switch({
-	label,
-	Icon,
-	checked,
-	onChange,
-	row = false,
-}: {
-	label: string;
-	Icon?: IconType;
-	checked: boolean;
-	onChange: (on: boolean) => void;
-	row?: boolean;
-}) {
-	if (row) {
-		return (
-			<button
-				type="button"
-				role="switch"
-				aria-checked={checked}
-				aria-label={label}
-				onClick={() => onChange(!checked)}
-				className="flex min-h-11 w-full items-center gap-2 text-left md:min-h-7"
-			>
-				{Icon && <Icon className={`size-3.5 shrink-0 ${checked ? "text-foreground" : "text-muted-foreground"}`} />}
-				<span className="min-w-0 flex-1 text-[11px] leading-tight text-muted-foreground">{label}</span>
-				<SwitchThumb checked={checked} />
-			</button>
-		);
-	}
-	return (
-		<button
-			type="button"
-			role="switch"
-			aria-checked={checked}
-			aria-label={label}
-			onClick={() => onChange(!checked)}
-			className="flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[10px] border border-border/60 bg-muted/40 px-1 text-[11px] text-muted-foreground hover:bg-accent/60 md:min-h-0 md:py-1.5"
-		>
-			<span className={`flex items-center gap-1 ${checked ? "text-foreground" : ""}`}>
-				{Icon && <Icon className="size-3.5" />}
-				{label}
-			</span>
-			<SwitchThumb checked={checked} />
-		</button>
-	);
+export function SettingSlider(props: { label: string; min: number; max: number; step: number; value: number; display?: string; onChange: (v: number) => void; disabled?: boolean; valueText?: string }) {
+	return <Slider dense {...props} />;
 }
 
-/** A 0-100 slider with a fixed-width label on the left and the value on the right. */
-function SimpleSlider({ label, Icon, value, onChange }: { label: string; Icon: IconType; value: number; onChange: (n: number) => void }) {
-	return (
-		<label className="flex min-h-11 items-center gap-2 md:min-h-7">
-			<Icon className="size-3.5 shrink-0 text-muted-foreground" />
-			<span className="w-[76px] shrink-0 text-[11px] text-muted-foreground">{label}</span>
-			<input
-				type="range"
-				min={0}
-				max={100}
-				step={1}
-				value={Math.round(value)}
-				aria-label={label}
-				onChange={(e) => onChange(Number(e.target.value))}
-				className="h-6 min-w-0 flex-1 accent-primary md:h-1.5"
-			/>
-			<span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-foreground">{Math.round(value)}</span>
-		</label>
-	);
+/** A switch row: label left, switch right, optional icon. */
+function Switch({ label, Icon, checked, onChange, writes }: { label: string; Icon?: IconType; checked: boolean; onChange: (on: boolean) => void; row?: boolean; writes?: string }) {
+	return <UiSwitch dense label={label} icon={Icon} checked={checked} onCheckedChange={onChange} writes={writes} />;
+}
+
+/** A 0-100 slider: the shared row (label + value on one line, slim track below). */
+function SimpleSlider({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
+	return <SettingSlider label={label} min={0} max={100} step={1} value={Math.round(value)} onChange={onChange} />;
 }
 
 /** A 0.1-5 weight slider for the wolf force model (Advanced > Live tuning). */
 export function PlainSlider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-	return (
-		<label className="flex min-h-11 items-center gap-2 md:min-h-7">
-			<span className="w-24 shrink-0 text-[11px] leading-tight text-muted-foreground">{label}</span>
-			<input type="range" min={0.1} max={5} step={0.1} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} className="h-6 min-w-0 flex-1 accent-primary md:h-1.5" />
-			<span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-foreground">{value.toFixed(1)}</span>
-		</label>
-	);
+	return <SettingSlider label={label} min={0.1} max={5} step={0.1} value={value} display={value.toFixed(1)} onChange={onChange} />;
 }
 
 /** A seconds slider on the non-linear live scale (0-60 s gets most of the travel); the value shows as "15s" / "2m". */
-function SecondsSlider({ label, Icon, value, onChange }: { label: string; Icon: IconType; value: number; onChange: (sec: number) => void }) {
+function SecondsSlider({ label, value, onChange }: { label: string; value: number; onChange: (sec: number) => void }) {
 	return (
-		<label className="flex min-h-11 items-center gap-2 md:min-h-7">
-			<Icon className="size-3.5 shrink-0 text-muted-foreground" />
-			<span className="w-[62px] shrink-0 text-[11px] text-muted-foreground">{label}</span>
-			<input
-				type="range"
-				min={0}
-				max={100}
-				step={1}
-				value={Math.round(liveSecondsToPosition(value))}
-				aria-label={label}
-				aria-valuetext={formatLiveSeconds(value)}
-				onChange={(e) => onChange(liveSecondsFromPosition(Number(e.target.value)))}
-				className="h-6 min-w-0 flex-1 accent-primary md:h-1.5"
-			/>
-			<span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-foreground">{formatLiveSeconds(value)}</span>
-		</label>
+		<SettingSlider
+			label={label}
+			min={0}
+			max={100}
+			step={1}
+			value={Math.round(liveSecondsToPosition(value))}
+			display={formatLiveSeconds(value)}
+			valueText={formatLiveSeconds(value)}
+			onChange={(p) => onChange(liveSecondsFromPosition(p))}
+		/>
 	);
 }
 
@@ -280,47 +196,139 @@ export function SimpleControls({
 						</select>
 					</label>
 				</div>
-				<div className="mt-2 flex items-stretch gap-1.5">
-					<Switch
-						label="Board"
-						Icon={Kanban}
-						checked={settings.layers.work}
-						onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, work: on } }))}
-					/>
-					<Switch label="Labels" Icon={Tags} checked={labelsOn(settings)} onChange={(on) => changeSettings((cur) => setLabels(cur, on))} />
-					<Switch
-						label="Live"
-						Icon={Radio}
-						checked={settings.live.enabled}
-						onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, enabled: on } }))}
-					/>
+				<div className="mt-1 flex flex-col">
+				<Switch row label="Work items" checked={settings.layers.work} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, work: on } }))} />
+				<Switch row label="Archived work" checked={settings.layers.archivedWork} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, archivedWork: on } }))} />
+				<Switch row label="Den topics" checked={settings.layers.denTopics} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, denTopics: on } }))} />
+				<Switch row label="Live" checked={settings.live.enabled} onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, enabled: on } }))} />
 				</div>
+			</Section>
+			<Section title="Labels">
+				<Switch row writes="clusterLabels" label="Labels" checked={labelsOn(settings)} onChange={(on) => changeSettings((cur) => setLabels(cur, on))} />
+				<SettingSlider
+					label="Labels from zoom"
+					min={0}
+					max={100}
+					step={10}
+					value={toLadderPosition(settings.labelZoom, LABEL_ZOOM_LADDER)}
+					display={labelZoomDisplay(settings.labelZoom)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, labelZoom: fromLadderPosition(p, LABEL_ZOOM_LADDER) }))}
+				/>
+				<SettingSlider
+					label="Section depth step"
+					min={1}
+					max={3}
+					step={0.1}
+					value={settings.sectionDepthStep}
+					display={`${settings.sectionDepthStep.toFixed(1)}×`}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, sectionDepthStep: p }))}
+				/>
+				<SettingSlider
+					label="Label size"
+					min={0}
+					max={100}
+					step={10}
+					value={toLadderPosition(settings.labelSize, LABEL_SIZE_LADDER)}
+					display={sizeDisplay(settings.labelSize)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, labelSize: fromLadderPosition(p, LABEL_SIZE_LADDER) }))}
+				/>
+				<SettingSlider
+					label="Region name size"
+					disabled={!settings.clusterLabels}
+					min={0}
+					max={100}
+					step={10}
+					value={toLadderPosition(settings.clusterLabelSize, CLUSTER_LABEL_SIZE_LADDER)}
+					display={sizeDisplay(settings.clusterLabelSize)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, clusterLabelSize: fromLadderPosition(p, CLUSTER_LABEL_SIZE_LADDER) }))}
+				/>
+			</Section>
+			<Section title="Look">
+				<SettingSlider
+					label="Node size"
+					min={0}
+					max={100}
+					step={10}
+					value={toLadderPosition(settings.nodeSize, NODE_SIZE_LADDER)}
+					display={sizeDisplay(settings.nodeSize)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, nodeSize: fromLadderPosition(p, NODE_SIZE_LADDER) }))}
+				/>
+				<SettingSlider
+					label="Line width"
+					min={0}
+					max={100}
+					step={10}
+					value={toLadderPosition(settings.edgeWidth, EDGE_WIDTH_LADDER)}
+					display={sizeDisplay(settings.edgeWidth)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, edgeWidth: fromLadderPosition(p, EDGE_WIDTH_LADDER) }))}
+				/>
+				<Switch row label="Dependency arrows" checked={settings.depArrows} onChange={(on) => changeSettings((cur) => ({ ...cur, depArrows: on }))} />
+				<Switch row label="Shaded regions" checked={settings.regions.enabled} onChange={(on) => changeSettings((cur) => ({ ...cur, regions: { ...cur.regions, enabled: on } }))} />
+				<SimpleSlider
+					label="Region softness"
+					value={softRegionsFromTuning(settings.regions)}
+					onChange={(n) => changeSettings((cur) => ({ ...cur, regions: softRegionsToTuning(n, cur.regions) }))}
+				/>
 			</Section>
 			<Section title="Layout">
 				<SimpleSlider
 					label="Spread"
-					Icon={Expand}
 					value={spreadFromPhysics(settings.physics)}
 					onChange={(n) => changeSettings((cur) => ({ ...cur, physics: spreadToPhysics(n, cur.physics) }))}
 				/>
-				<SimpleSlider
-					label="Soft regions"
-					Icon={Blend}
-					value={softRegionsFromTuning(settings.regions)}
-					onChange={(n) => changeSettings((cur) => ({ ...cur, regions: softRegionsToTuning(n, cur.regions) }))}
+				<label className="flex min-h-11 items-center justify-between gap-2 text-[11px] text-muted-foreground md:min-h-7">
+					Depth anchor
+					<select
+						aria-label="Depth anchor"
+						className="rounded border bg-background px-1 py-0.5 text-xs text-foreground"
+						value={settings.physics.depthMode}
+						onChange={(e) => changeSettings((cur) => ({ ...cur, physics: { ...cur.physics, depthMode: e.target.value as GraphRenderSettings["physics"]["depthMode"] } }))}
+					>
+						<option value="off">Off</option>
+						<option value="vertical">Vertical (domains on top)</option>
+						<option value="radial">Radial (domains at center)</option>
+					</select>
+				</label>
+				<SettingSlider
+					label="Depth strength"
+					disabled={settings.physics.depthMode === "off"}
+					min={0}
+					max={100}
+					step={5}
+					value={toSliderPosition(settings.physics.depthStrength, DEPTH_STRENGTH_RANGE.min, DEPTH_STRENGTH_RANGE.max)}
+					display={sizeDisplay(settings.physics.depthStrength)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, physics: { ...cur.physics, depthStrength: fromSliderPosition(p, DEPTH_STRENGTH_RANGE.min, DEPTH_STRENGTH_RANGE.max) } }))}
+				/>
+				<SettingSlider
+					label="Depth spacing"
+					disabled={settings.physics.depthMode === "off"}
+					min={0}
+					max={100}
+					step={5}
+					value={toSliderPosition(settings.physics.depthSpacing, DEPTH_SPACING_RANGE.min, DEPTH_SPACING_RANGE.max)}
+					display={sizeDisplay(settings.physics.depthSpacing)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, physics: { ...cur.physics, depthSpacing: fromSliderPosition(p, DEPTH_SPACING_RANGE.min, DEPTH_SPACING_RANGE.max) } }))}
+				/>
+				<SettingSlider
+					label="Base ring radius"
+					disabled={settings.physics.depthMode !== "radial"}
+					min={0}
+					max={100}
+					step={5}
+					value={toSliderPosition(settings.physics.depthBaseRadius, DEPTH_BASE_RADIUS_RANGE.min, DEPTH_BASE_RADIUS_RANGE.max)}
+					display={sizeDisplay(settings.physics.depthBaseRadius)}
+					onChange={(p) => changeSettings((cur) => ({ ...cur, physics: { ...cur.physics, depthBaseRadius: fromSliderPosition(p, DEPTH_BASE_RADIUS_RANGE.min, DEPTH_BASE_RADIUS_RANGE.max) } }))}
 				/>
 			</Section>
 			{settings.live.enabled && (
 				<Section title="Live activity" Icon={Radio}>
 					<SecondsSlider
 						label="Fade-out"
-						Icon={Ghost}
 						value={settings.live.subagentFadeSec}
 						onChange={(sec) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, subagentFadeSec: sec } }))}
 					/>
 					<SecondsSlider
 						label="Trails"
-						Icon={Route}
 						value={settings.live.trailSec}
 						onChange={(sec) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, trailSec: sec } }))}
 					/>
@@ -328,6 +336,9 @@ export function SimpleControls({
 						value={settings.live.intensity}
 						onChange={(n) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, intensity: n } }))}
 					/>
+					<MotionControl value={settings.live.motion} onChange={(m) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, motion: m } }))} />
+					<PlainSlider label="Home pull" value={settings.live.homeSpring} onChange={(v) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, homeSpring: v } }))} />
+					<PlainSlider label="Subagent pull" value={settings.live.subPull} onChange={(v) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, subPull: v } }))} />
 					<Switch
 						row
 						label="Memory"

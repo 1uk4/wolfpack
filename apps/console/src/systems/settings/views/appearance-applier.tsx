@@ -15,6 +15,7 @@ export function AppearanceApplier(): null {
 	useEffect(() => {
 		const paint = (settings: ConsoleSettings) => {
 			const a = readAppearance(settings);
+			document.documentElement.dataset.motion = a.motion ? "on" : "off"; // CSS in globals.css reads it; it overrides prefers-reduced-motion
 			applyThemePreference("dark"); // dark only until light mode ships (decision 0114)
 			applied.current = applyVars(document.documentElement.style, applied.current, appearanceVars(a, true));
 		};

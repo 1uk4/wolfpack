@@ -110,7 +110,7 @@ import { loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
 import { cachedWorkState } from "./work-state.js";
 import { buildGraph } from "@wolfpack/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES, type GraphRouteSettings } from "./graph-snapshot.js";
-import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
+import { UnknownDomainError, buildKbGraph, type KbWorkSource, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type Collection, type RegistrySeed } from "./registry.js";
 import { createPackRoutes, noLocal, type PackReply } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
@@ -127,19 +127,20 @@ import { modelCatalog } from "./model-catalog.js";
 import { createNeedsYou } from "./needs-you.js";
 import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
-import { NeedsYouQuerySchema, findV1Route } from "@wolfpack/protocol";
+import { GraphPositionsBodySchema, NeedsYouQuerySchema, findV1Route } from "@wolfpack/protocol";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher, UpdateNotesQuerySchema } from "@wolfpack/protocol";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createStt, type SttOptions } from "./stt.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
+import { createGraphPositionsStore } from "./graph-positions.js";
 import { createKbSettingsStore } from "./kb-settings.js";
 import { KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./relay.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
 import { isStaticPublicPath } from "./scope-policy.js";
-import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";
+import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, loadMergedWorkStateAsync, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, legacyScopeOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
 
@@ -484,6 +485,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
   const stt = createStt(opts.stt);
   const prefs = createPrefsStore(opts.dataDir);
+  const graphPositions = createGraphPositionsStore(opts.dataDir);
   const usage = createUsageStore({ usageDir: opts.usageDir ?? join(opts.dataDir, "usage"), localLedgerDir: opts.localLedgerDir, localMachine: opts.localMachine });
   const kbSettings = createKbSettingsStore(opts.dataDir, { modelsFile: opts.curator?.modelsFile });
   await kbSettings.load();
@@ -1124,13 +1126,38 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
      * The graph of the hub's read-only KB copy for `domains`, cached on the per-domain KB revisions AND the work revision
      * (bumped on every work write; work files are not KB revisions, so without it a changed work item stayed stale), for at most 30 s.
      */
-    function kbGraphBody(domains: string[], domain: string | undefined, archivedWork: boolean): string {
+    let kbGraphFallbackLogged = false;
+    const kbGraphInflight = new Map<string, Promise<string>>();
+    function kbGraphBody(domains: string[], domain: string | undefined, archivedWork: boolean): Promise<string> {
+      const rev0 = domains.map((d) => { try { const h = revisions.head(d); return `${d}:${h.epoch}:${h.revision}`; } catch { return d; } }).join(",");
+      const k0 = JSON.stringify([domains, domain ?? null, archivedWork, rev0, workRevision]);
+      let p = kbGraphInflight.get(k0); // concurrent misses for one key share one build
+      if (!p) { p = kbGraphBodyBuild(domains, domain, archivedWork).finally(() => kbGraphInflight.delete(k0)); kbGraphInflight.set(k0, p); }
+      return p;
+    }
+    async function kbGraphBodyBuild(domains: string[], domain: string | undefined, archivedWork: boolean): Promise<string> {
       const rev = domains.map((d) => { try { const h = revisions.head(d); return `${d}:${h.epoch}:${h.revision}`; } catch { return d; } }).join(",");
       const key = JSON.stringify([domains, domain ?? null, archivedWork, rev, workRevision]);
       const now = (opts.now ?? Date.now)();
       const hit = kbGraphCache.get(key);
       if (hit !== undefined && now - hit.at < KB_GRAPH_TTL_MS) return hit.body;
-      const body = JSON.stringify(buildKbGraph(roots, { onlyDomains: domains, ...(domain ? { domain } : {}), archivedWork }));
+      // The work comes from the hub's merged work state (KB files plus the ledger), not the KB copy's files: those are a stale export
+      // that never carries the archived or graduated flags. The reads are mtime-cached, and a failed read falls back to the files.
+      let work: KbWorkSource[] | undefined;
+      try {
+        work = [];
+        for (const d of domain ? [domain] : domains) {
+          for (const i of (await loadMergedWorkStateAsync(roots, d)).values()) work.push({
+            id: i.id as string, domain: d, title: i.title, kind: i.kind as string, stage: i.stage as string,
+            archived: i.archived === true, graduated: i.graduated ?? null,
+            partOf: (i.partOf as string | null) ?? null, dependsOn: (i.dependsOn ?? []) as string[], assignee: i.assignee as string, updated: i.updated as string,
+          });
+        }
+      } catch (e) {
+        work = undefined;
+        if (!kbGraphFallbackLogged) { kbGraphFallbackLogged = true; console.error(`hubd: kb graph: work state unreadable, falling back to the KB copy's work files: ${(e as Error).message}`); }
+      }
+      const body = JSON.stringify(buildKbGraph(roots, { onlyDomains: domains, ...(domain ? { domain } : {}), archivedWork, ...(work ? { work } : {}) }));
       if (kbGraphCache.size >= 16) kbGraphCache.delete(kbGraphCache.keys().next().value as string);
       kbGraphCache.set(key, { at: now, body });
       return body;
@@ -1843,6 +1870,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           await prefs.put(who.owner, params.key ?? "", value);
           return send(res, 200, { value });
         }
+        case "hubGetGraphPositions": {
+          deviceCaller(identity);
+          return send(res, 200, { positions: await graphPositions.get() });
+        }
+        case "hubPutGraphPositions": {
+          deviceCaller(identity);
+          const body = parseBody(GraphPositionsBodySchema, await readBody(req));
+          return send(res, 200, { stored: await graphPositions.merge(body.positions) });
+        }
         case "hubSttToken": {
           deviceCaller(identity);
           return send(res, 200, await stt.mint());
@@ -1926,7 +1962,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             if (!listDomainDirs(roots.kbBase).includes(domain)) throw new HubError("not_found", `domain ${domain.slice(0, 60)}`);
           }
           try {
-            const body = kbGraphBody(readable, domain, aw === "true" || aw === "1");
+            const body = await kbGraphBody(readable, domain, aw === "true" || aw === "1");
             res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
             return void res.end(body);
           } catch (e) {

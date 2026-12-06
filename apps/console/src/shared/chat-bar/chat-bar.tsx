@@ -64,6 +64,7 @@ import { FocusThreadButton } from "./focus-button";
 import { useFrameBadges } from "./frame-badges";
 import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
+import { zClass } from "../ui/z-layers";
 import { useEyeOpen } from "./use-bar-eye";
 import { useKeyboardInset } from "./use-keyboard-inset";
 
@@ -851,7 +852,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 /** Full-bar drop target shown while files are dragged over the bar: dashed border in the wolf colour. */
 function DropOverlay() {
 	return (
-		<div data-testid="chat-bar-drop-overlay" className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-(color:--thread-accent) bg-card/90 font-ui text-sm text-foreground">
+		<div data-testid="chat-bar-drop-overlay" className={`pointer-events-none absolute inset-0 ${zClass.base} flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-(color:--thread-accent) bg-card/90 font-ui text-sm text-foreground`}>
 			<UploadIcon aria-hidden className="size-5" />
 			<span>Drop to attach</span>
 		</div>

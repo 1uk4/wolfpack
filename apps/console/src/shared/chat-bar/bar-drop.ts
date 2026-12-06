@@ -5,7 +5,7 @@
  * (`registerBarDropSink`); the bar's outer box takes drag and drop through `useBarDrop`, and a docked bar also hands the thread page
  * its sink (`getDockedBarSink`) so a drop anywhere on the page attaches to the bar instead of the page's hidden composer.
  */
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 
 type Sink = (files: File[]) => void;
 interface FileTransferLike {
@@ -34,32 +34,52 @@ export const getDockedBarSink = (): Sink | null => (sink?.docked ? sink.fn : nul
 export function useBarDrop(docked: boolean) {
 	const [over, setOver] = useState(false);
 	const [pageDrag, setPageDrag] = useState(false);
+	// Enter/leave depth counters: a child fires its own enter before the parent's leave, so over stays up until depth is back to 0 (Safari sends no relatedTarget).
+	const barDepth = useRef(0);
+	const pageDepth = useRef(0);
 	useEffect(() => {
 		if (!docked) return;
-		const enter = (e: globalThis.DragEvent) => void (dragHasFiles(e.dataTransfer) && setPageDrag(true));
-		const end = (e: globalThis.DragEvent) => void ((e.type !== "dragleave" || !e.relatedTarget) && setPageDrag(false));
+		const enter = (e: globalThis.DragEvent) => {
+			if (!dragHasFiles(e.dataTransfer)) return;
+			pageDepth.current += 1;
+			setPageDrag(true);
+		};
+		const leave = () => {
+			pageDepth.current = Math.max(0, pageDepth.current - 1);
+			if (pageDepth.current === 0) setPageDrag(false);
+		};
+		const end = () => {
+			pageDepth.current = 0;
+			setPageDrag(false);
+		};
 		window.addEventListener("dragenter", enter);
-		window.addEventListener("dragleave", end);
+		window.addEventListener("dragleave", leave);
 		window.addEventListener("drop", end);
 		window.addEventListener("dragend", end);
 		return () => {
 			window.removeEventListener("dragenter", enter);
-			window.removeEventListener("dragleave", end);
+			window.removeEventListener("dragleave", leave);
 			window.removeEventListener("drop", end);
 			window.removeEventListener("dragend", end);
 			setPageDrag(false);
 		};
 	}, [docked]);
 	const props = {
+		onDragEnter: (e: DragEvent) => {
+			if (sink && dragHasFiles(e.dataTransfer)) barDepth.current += 1;
+		},
 		onDragOver: (e: DragEvent) => {
 			if (!sink || !dragHasFiles(e.dataTransfer)) return;
 			e.preventDefault();
 			setOver(true);
 		},
-		onDragLeave: (e: DragEvent) => {
-			if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+		onDragLeave: () => {
+			barDepth.current = Math.max(0, barDepth.current - 1);
+			if (barDepth.current === 0) setOver(false);
 		},
 		onDrop: (e: DragEvent) => {
+			barDepth.current = 0;
+			pageDepth.current = 0;
 			setOver(false);
 			setPageDrag(false);
 			if (!sink || !dragHasFiles(e.dataTransfer)) return;

@@ -140,7 +140,7 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 				{fold ? <WolfFoldButton wolf={wolf.name} fold={fold} /> : null}
 				<a {...common} {...(handle as object)} className={cn("relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pr-3 text-left transition-colors hover:bg-accent", fold ? "pl-8 max-md:pl-11" : "pl-3", menu && "max-md:pr-12", active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")}>
 					{t.status === "needs-you" && !active ? <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" /> : null}
-					<WolfRowBody wolf={wolf} subtitle={meta === HOME_ROLE || !meta ? undefined : working ? <WorkingShimmer size="inline" color={wolfHex(wolf.color) ?? "currentColor"} label={meta} /> : meta} />
+					<WolfRowBody wolf={wolf} working={working} subtitle={meta === HOME_ROLE || !meta ? undefined : meta} />
 				</a>
 				{menu ? <WolfPrefsMenu {...menu} /> : null}
 			</div>

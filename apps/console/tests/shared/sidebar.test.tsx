@@ -307,6 +307,23 @@ describe("sidebar: working shimmer", () => {
 	});
 });
 
+describe("sidebar: one icon on the home wolf row", () => {
+	const homeRow = (m: { host: Element }) => [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /luna/.test(text(a)))!;
+	it("a working home row has its one shimmer in the mark slot and plain text in the subtitle; an idle one has none", async () => {
+		rows = [{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "busy" }];
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const row = homeRow(m);
+		assert.equal(row.querySelectorAll("[data-working]").length, 1);
+		assert.equal(row.querySelectorAll("[data-testid=session-meta] [data-working]").length, 0);
+		assert.match(text(row.querySelector("[data-testid=session-meta]")!), /Working/);
+		unmountView();
+		rows = [{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" }];
+		const idle = await mountView(view, { hash: "#/work", api, prefs });
+		assert.equal(homeRow(idle).querySelectorAll("[data-working]").length, 0);
+		assert.ok(homeRow(idle).querySelector("[data-testid=orchestrator-icon]"));
+	});
+});
+
 describe("reply notifier", () => {
 	it("notifies when a working thread goes idle, and stays quiet when it stops to ask the owner", async () => {
 		const sent: string[] = [];

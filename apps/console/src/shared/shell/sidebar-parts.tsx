@@ -1,6 +1,7 @@
 "use client";
 // The pieces of the sidebar that are not the list itself: the wolf long-press sheet and prefs menu, the wolf header row, the thread row
 // menu with its remove confirmation, and the footer's notify toggle. Data comes in through props or ./frame-data.
+import { WorkingShimmer } from "../ui/working-shimmer";
 import { ChevronDown, ChevronRight, Eye, Moon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
@@ -141,13 +142,13 @@ export const HOME_ROLE = "orchestrator";
 
 export type WolfFold = { expanded: boolean; onToggle: () => void };
 
-/** The wolf row's content, shared by the home-thread link and the header with no thread: mark, name, subtitle, presence. */
-export function WolfRowBody({ wolf, subtitle }: { wolf: FrameWolf; subtitle?: ReactNode }): ReactNode {
+/** The wolf row's content, shared by the home-thread link and the header with no thread: mark, name, subtitle, presence. While `working` the mark itself is the shimmer, so the subtitle carries text only. */
+export function WolfRowBody({ wolf, subtitle, working = false }: { wolf: FrameWolf; subtitle?: ReactNode; working?: boolean }): ReactNode {
 	return (
 		<>
 			<span className="min-w-0 grow">
 				<span className="flex items-center gap-1.5 truncate font-prose">
-					<OrchestratorMark hex={wolfHex(wolf.color)} />
+					{working ? <WorkingShimmer size="inline" color={wolfHex(wolf.color) ?? "currentColor"} /> : <OrchestratorMark hex={wolfHex(wolf.color)} />}
 					<span className="truncate">{wolf.name}</span>
 				</span>
 				<span data-testid="session-meta" className="block truncate text-xs text-muted-foreground">{subtitle ?? HOME_ROLE}</span>

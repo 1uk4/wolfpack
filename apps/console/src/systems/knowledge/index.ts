@@ -25,5 +25,5 @@ export default defineSystem({
 	topics: ["kb.changed"],
 	consumes: [],
 	slots: { "viewer.reader": KbViewerReader },
-	panel: { id: "kb", label: "Knowledge", icon: BookOpen, view: KnowledgePanel, order: 10 },
+	panel: { id: "kb", label: "Knowledge", icon: BookOpen, view: KnowledgePanel, order: 30 },
 });

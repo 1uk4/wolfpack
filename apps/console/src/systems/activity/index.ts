@@ -17,7 +17,7 @@ export default defineSystem({
 	},
 	nav: [{ label: "Activity", icon: Activity, route: "activity", group: "knowledge" }],
 	palette: [{ id: "open-activity", label: "Open Activity", route: "activity" }],
-	panel: { id: "activity", label: "Activity", icon: Activity, view: ActivityPage, order: 30 },
+	panel: { id: "activity", label: "Activity", icon: Activity, view: ActivityPage, order: 10 },
 	topics: [],
 	consumes: [{ system: "pack", topic: "pack.activity" }],
 });

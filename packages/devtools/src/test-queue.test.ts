@@ -93,7 +93,7 @@ describe("test queue", () => {
     const c = await q.enqueue(run("c"));
     expect(c.seq).toBeGreaterThan(b.seq);
     expect(formatWait(q.status(c), clock)).toBe(
-      "Waiting for a test slot: 2nd in line (1 ahead of you). Running now: howler in /w/x: wolfpack test related a.ts (3m12s).",
+      "Waiting for a test slot: 2nd in line (1 ahead of you). Running now: howler in /w/x: wolfpack run test -- related a.ts (3m12s).",
     );
   });
 });

@@ -19,7 +19,8 @@ function configDefinesProjects(root: string): boolean {
   }
   return false;
 }
-import { openCache, cacheKey } from "./test-cache.js";
+import { openCache, cacheKeyInfo } from "./test-cache.js";
+import { consoleTestFiles, openResolver, relatedTests, type Resolver } from "./test-closure.js";
 import { formatWait, openQueue, QueueCancelled, QUEUE_TIMEOUT_MS, type Ticket } from "./test-queue.js";
 
 export const EXIT_QUEUE_TIMEOUT = 75;
@@ -35,7 +36,13 @@ const SIGNUM: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
 export interface TestSettings {
   slots: number;
   workersPerRun: number;
+  /** A stored failure older than this is rerun instead of replayed (it may have been flaky). */
+  failureTtlMs?: number;
+  /** A console related run that selects more files than this prints the count (it still runs, in one queued run). */
+  relatedWarnAt?: number;
 }
+export const DEFAULT_FAILURE_TTL_MS = 30 * 60_000;
+export const DEFAULT_RELATED_WARN_AT = 40;
 
 function positiveInt(name: string, v: unknown): number {
   const n = typeof v === "string" ? (/^\d+$/.test(v.trim()) ? Number(v) : NaN) : v;
@@ -44,10 +51,17 @@ function positiveInt(name: string, v: unknown): number {
 }
 
 /** tests.slots / tests.workersPerRun from ~/.wolfpack/config.yaml, overridden by WOLFPACK_TEST_SLOTS / WOLFPACK_TEST_WORKERS. */
-export function testSettings(cfg: { tests?: { slots?: unknown; workersPerRun?: unknown } }, env: NodeJS.ProcessEnv): TestSettings {
+export function testSettings(cfg: { tests?: { slots?: unknown; workersPerRun?: unknown; failureTtlMinutes?: unknown; relatedWarnAt?: unknown } }, env: NodeJS.ProcessEnv): TestSettings {
   const slots = env.WOLFPACK_TEST_SLOTS ?? cfg.tests?.slots ?? 2;
   const workers = env.WOLFPACK_TEST_WORKERS ?? cfg.tests?.workersPerRun ?? 2;
-  return { slots: positiveInt("tests.slots", slots), workersPerRun: positiveInt("tests.workersPerRun", workers) };
+  const ttl = cfg.tests?.failureTtlMinutes;
+  const warnAt = cfg.tests?.relatedWarnAt;
+  return {
+    slots: positiveInt("tests.slots", slots),
+    workersPerRun: positiveInt("tests.workersPerRun", workers),
+    failureTtlMs: ttl === undefined ? DEFAULT_FAILURE_TTL_MS : positiveInt("tests.failureTtlMinutes", ttl) * 60_000,
+    relatedWarnAt: warnAt === undefined ? DEFAULT_RELATED_WARN_AT : positiveInt("tests.relatedWarnAt", warnAt),
+  };
 }
 
 /** Agent shells carry WOLFPACK_AGENT_RUN=1 or are subagent children; WOLFPACK_TEST_BYPASS is the escape hatch. */
@@ -56,21 +70,23 @@ export function isAgentRun(env: NodeJS.ProcessEnv): boolean {
   return env.WOLFPACK_AGENT_RUN === "1" || Boolean(env.PI_SUBAGENT_AGENT);
 }
 
-export const USAGE = "Usage: wolfpack run test -- [run|related] [paths…] [-t <name>] [--no-cache]";
+export const USAGE = "Usage: wolfpack run test -- [run|related] [paths…] [-t <name>] [--no-cache] [--rerun]";
 
 /**
- * Allow-list parsing of `wolfpack test …` (argv may still start with "test").
+ * Allow-list parsing of `wolfpack run test -- …` (argv may still start with "test").
  * With `ctx`, path arguments are taken relative to the caller's directory and rewritten relative to the repo root
  * (vitest runs from the root): every `related` file; for `run`, a word that contains `/`, ends in a file extension or names an existing path at the caller's cwd (anything
  * else is a vitest filter and stays as typed). A path outside the repo is refused.
  */
-export function parseTestArgs(argv: string[], ctx?: { cwd: string; root: string }): { args: string[]; noCache: boolean } {
+export function parseTestArgs(argv: string[], ctx?: { cwd: string; root: string }): { args: string[]; noCache: boolean; rerun: boolean } {
   const rest = argv[0] === "test" ? argv.slice(1) : [...argv];
   let noCache = false;
+  let rerun = false;
   const words: Array<{ text: string; value: boolean }> = [];
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]!;
     if (a === "--no-cache") noCache = true;
+    else if (a === "--rerun") rerun = true;
     else if (a === "-t" || a === "--testNamePattern") {
       const v = rest[++i];
       if (v === undefined) throw new Error(`${a} needs a value. ${USAGE}`);
@@ -90,7 +106,7 @@ export function parseTestArgs(argv: string[], ctx?: { cwd: string; root: string 
     if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw new Error(`"${w.text}" is outside the repo (${ctx.root}). ${USAGE}`);
     return rel || ".";
   });
-  return { args: mode === "related" ? ["related", ...out, "--run"] : [mode, ...out], noCache };
+  return { args: mode === "related" ? ["related", ...out, "--run"] : [mode, ...out], noCache, rerun };
 }
 
 export interface RunOptions {
@@ -99,6 +115,8 @@ export interface RunOptions {
   /** vitest arguments (`run …` or `related … --run`). */
   args: string[];
   noCache?: boolean;
+  /** Run again even if the same failure is stored. */
+  rerun?: boolean;
   env?: NodeJS.ProcessEnv;
   settings: TestSettings;
   queueDir?: string;
@@ -126,7 +144,7 @@ const CONSOLE = "apps/console";
 const isConsolePath = (p: string) => p === CONSOLE || p.startsWith(`${CONSOLE}/`);
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 
-type Plan = { kind: "vitest" } | { kind: "mixed" } | { kind: "refused"; why: string } | { kind: "console"; files: string[]; whole: boolean; namePattern?: string };
+type Plan = { kind: "vitest" } | { kind: "mixed" } | { kind: "refused"; why: string } | { kind: "none" } | { kind: "console"; files: string[]; whole: boolean; namePattern?: string };
 
 /** The most console files one agent run may name (an unquoted shell glob that expands to the whole suite is refused). */
 export const MAX_AGENT_CONSOLE_FILES = 5;
@@ -134,7 +152,7 @@ export const MAX_AGENT_CONSOLE_FILES = 5;
 const DRAIN_MS = 500;
 
 /** Which runner the (root-relative) arguments belong to. A console run with no named test file is a whole-suite run. */
-function planFor(args: string[], root: string, agent: boolean): Plan {
+function planFor(args: string[], root: string, agent: boolean, resolver: Resolver): Plan {
   const paths: string[] = [];
   let namePattern: string | undefined;
   for (let i = 1; i < args.length; i++) {
@@ -143,8 +161,12 @@ function planFor(args: string[], root: string, agent: boolean): Plan {
     else if (!a.startsWith("-")) paths.push(a);
   }
   if (!paths.some(isConsolePath)) return { kind: "vitest" };
-  if (args[0] === "related") return { kind: "refused", why: "console tests have no related mode; name the test files: wolfpack run test -- run apps/console/tests/<file>" };
   if (!paths.every(isConsolePath)) return { kind: "mixed" };
+  if (args[0] === "related") {
+    // the console tests whose import closure holds one of the files, run in one queued run (no per-agent file limit)
+    const tests = relatedTests(root, paths, consoleTestFiles(root), resolver).tests;
+    return tests.length ? { kind: "console", files: tests, whole: false } : { kind: "none" };
+  }
   for (const p of paths) {
     if (/[*?[\]{}]/.test(p)) return { kind: "refused", why: `${p}: glob characters are not allowed in console paths; name each file` };
   }
@@ -154,6 +176,17 @@ function planFor(args: string[], root: string, agent: boolean): Plan {
   for (const f of files) if (!existsSync(join(root, f))) return { kind: "refused", why: `${f} does not exist` };
   if (agent && files.length > MAX_AGENT_CONSOLE_FILES) return { kind: "refused", why: `at most ${MAX_AGENT_CONSOLE_FILES} console test files per agent run; run fewer files or let CI run them` };
   return { kind: "console", files, whole: files.length === 0, ...(namePattern !== undefined ? { namePattern } : {}) };
+}
+
+/** `related a.ts --flag` → `run <selected tests> --flag`: vitest runs exactly the files the cache key covers. */
+function vitestRunArgs(args: string[], tests: string[]): string[] {
+  const flags: string[] = [];
+  for (let k = 1; k < args.length; k++) {
+    const a = args[k]!;
+    if (a === "-t" || a === "--testNamePattern") flags.push(a, args[++k] ?? "");
+    else if (a.startsWith("-")) flags.push(a);
+  }
+  return ["run", ...tests, ...flags];
 }
 
 function resolveTsx(root: string): { bin: string; version: string } {
@@ -172,6 +205,26 @@ function resolveVitest(root: string): { bin: string; version: string } {
   return { bin: resolve(dirname(pkgPath), rel), version: pkg.version };
 }
 
+type VitestReport = { testResults?: Array<{ name: string; message?: string; assertionResults?: Array<{ fullName?: string; status?: string; failureMessages?: string[] }> }> };
+function readReport(file: string): VitestReport {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as VitestReport;
+  } catch {
+    return {};
+  }
+}
+const readFailedFiles = (file: string) => (readReport(file).testResults ?? []).map((r) => r.name);
+/** The failing tests of a vitest json report, one line each (first line of the message), at most 20. */
+function failureSummary(file: string): string {
+  const lines: string[] = [];
+  for (const r of readReport(file).testResults ?? []) {
+    const failed = (r.assertionResults ?? []).filter((a) => a.status === "failed");
+    for (const a of failed) lines.push(`FAIL ${r.name} > ${a.fullName ?? ""}: ${(a.failureMessages?.[0] ?? "").split("\n")[0]}`);
+    if (!failed.length && r.message) lines.push(`FAIL ${r.name}: ${r.message.split("\n")[0]}`);
+  }
+  return lines.slice(0, 20).join("\n");
+}
+
 /** Run the tests; resolves to the process exit code. */
 export async function runTests(o: RunOptions): Promise<number> {
   const env = o.env ?? process.env;
@@ -179,10 +232,18 @@ export async function runTests(o: RunOptions): Promise<number> {
   const signals = o.signals ?? process;
   const now = o.now ?? Date.now;
   const grace = o.killGraceMs ?? KILL_GRACE_MS;
-  const plan = planFor(o.args, o.root, isAgentRun(env));
+  const resolver = openResolver(o.root);
+  const plan = planFor(o.args, o.root, isAgentRun(env), resolver);
   if (plan.kind === "refused") {
     log(`wolfpack test: ${plan.why}`);
     return EXIT_REFUSED;
+  }
+  if (plan.kind === "none") {
+    log("wolfpack test: no console test imports these files, so there is nothing to run. Name test files with: wolfpack run test -- run apps/console/tests/<file>");
+    return 0;
+  }
+  if (plan.kind === "console" && o.args[0] === "related" && plan.files.length > (o.settings.relatedWarnAt ?? DEFAULT_RELATED_WARN_AT)) {
+    log(`wolfpack test: ${plan.files.length} console test files selected (more than ${o.settings.relatedWarnAt ?? DEFAULT_RELATED_WARN_AT}); running them in one queued run`);
   }
   if (plan.kind === "mixed") {
     log("wolfpack test: console tests (apps/console) and package tests run separately. Run them in two commands.");
@@ -230,16 +291,31 @@ export async function runTests(o: RunOptions): Promise<number> {
 
   // 1. The cache: a pass for the same files, command and environment needs no slot and no child.
   const cache = o.noCache ? undefined : openCache({ ...(o.cacheDir ? { dir: o.cacheDir } : {}), now });
-  const keyNow = () => {
+  let said = false;
+  let selected: string[] | undefined;
+  const keyNow = (first = false) => {
     try {
-      return cacheKey({ root: o.root, args: o.args, vitestVersion: resolved.version, env });
+      const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env, resolver });
+      if (first) selected = info.tests;
+      if (info.conservative && !said) {
+        said = true;
+        log(`wolfpack test: cache key covers the whole git state, not just these tests (${info.conservative})`);
+      }
+      return info.key;
     } catch {
       return undefined; // not a git checkout: no cache
     }
   };
-  const key = cache ? keyNow() : undefined;
+  const key = cache ? keyNow(true) : undefined;
   const hit = cache && key ? cache.lookup(key) : undefined;
-  if (hit) {
+  if (hit?.status === "fail" && !o.rerun && now() - hit.at <= (o.settings.failureTtlMs ?? DEFAULT_FAILURE_TTL_MS)) {
+    cleanupHandlers();
+    const left = Math.max(1, Math.ceil((hit.at + (o.settings.failureTtlMs ?? DEFAULT_FAILURE_TTL_MS) - now()) / 60_000));
+    log(`Same failure; nothing in these tests or their imports changed since the last run (${new Date(hit.at).toISOString()}). Fix something, or pass --rerun to run again (it reruns by itself in ${left} min).`);
+    if (hit.summary) log(hit.summary);
+    return 1;
+  }
+  if (hit?.status === "pass") {
     cleanupHandlers();
     log(`PASS (cached: same files, command and environment passed on this host at ${new Date(hit.at).toISOString()})`);
     return 0;
@@ -299,7 +375,7 @@ export async function runTests(o: RunOptions): Promise<number> {
             ...(plan.namePattern !== undefined ? [`--test-name-pattern=${plan.namePattern}`] : []),
             ...consoleFiles.map((f) => relative(CONSOLE, f)),
           ]
-        : [resolved.bin, ...o.args, ...(configDefinesProjects(o.root) ? ["--project", "default"] : []), `--maxWorkers=${o.settings.workersPerRun}`, ...(cache ? ["--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`] : [])];
+        : [resolved.bin, ...(selected && o.args[0] === "related" ? vitestRunArgs(o.args, selected) : o.args), ...(configDefinesProjects(o.root) ? ["--project", "default"] : []), `--maxWorkers=${o.settings.workersPerRun}`, ...(cache ? ["--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`] : [])];
     const child =
       plan.kind === "console"
         ? spawn(process.execPath, args, { cwd: join(o.root, CONSOLE), env: { ...env, NODE_ENV: "test" }, stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"], detached: true })
@@ -316,12 +392,14 @@ export async function runTests(o: RunOptions): Promise<number> {
     // Scanned line by line (only a partial-line remainder is kept): a failing top-level `not ok N - <file>` followed by a
     // testTimeoutFailure names a file that ran out of time.
     const timedOutFiles: string[] = [];
+    const tapFailures: string[] = [];
     let partial = "";
     let lastNotOk: string | undefined;
     child.stdout?.on("data", (d: Buffer) => {
       const lines = (partial + d.toString()).split("\n");
       partial = lines.pop() ?? "";
       for (const line of lines) {
+        if (/^\s*not ok \d+ /.test(line)) tapFailures.push(line.trim());
         const m = /^not ok \d+ - (\S+\.test\.\w+)\s*$/.exec(line);
         if (m) lastNotOk = m[1];
         else if (/^(not )?ok \d+ /.test(line)) lastNotOk = undefined;
@@ -396,6 +474,10 @@ export async function runTests(o: RunOptions): Promise<number> {
       } catch {
         /* no report: nothing to remember */
       }
+    }
+    if (cache && key && code !== 0 && keyNow() === key) {
+      const files = plan.kind === "console" ? consoleFiles : readFailedFiles(reportFile);
+      cache.store(key, { status: "fail", files, args: o.args, summary: plan.kind === "console" ? tapFailures.slice(0, 20).join("\n") : failureSummary(reportFile) });
     }
     return code;
   } finally {

@@ -654,7 +654,7 @@ export default function createMemoryExtension(
    * fork); task-owned conversations (subagents) capture nothing. Unbound talk lands in the pool and consolidates to
    * den topics. The binding is the conversation's lineage binding, re-read each chunk.
    */
-  async function observeConversation(message: AssistantMessage, ctx: HookContext, opts: { flush?: boolean; planning?: boolean; final?: boolean } = {}): Promise<void> {
+  async function observeConversation(message: AssistantMessage, ctx: HookContext, opts: { flush?: boolean; planning?: boolean; final?: boolean; anchor?: Promise<number | undefined> } = {}): Promise<void> {
     if (!settings.observe.value) return; // memory.observe: false skips the observer (default true)
     const reads = ctx.conversation;
     if (!reads) {
@@ -694,8 +694,22 @@ export default function createMemoryExtension(
     if (mode === "reseed" && crawlMode.takeReseed(ctx.wolfDen, ctx.conversationId)) {
       // Planning just ended: everything committed so far is planning chatter (and this run's own message may be part
       // of it); skip it all and observe from the next response on.
-      const committed = await reads.messagesSince(0);
-      await writeWatermark(ctx.wolfDen, ctx.conversationId, { lastEntryId: committed.reduce((m, c) => Math.max(m, c.entryId), 0) });
+      // Stop at this run's own response: runs queue, so newer entries (the user's next turn) may already be committed
+      // and belong to the conversation after planning. Only when the response never commits does it fall back to the newest.
+      // Match by position: the first same-text assistant entry newer than `opts.anchor` (the newest entry when the hook
+      // fired, before this response committed), so earlier or later identical replies are never taken. An empty
+      // fingerprint (no text/tool-call content) or a missing anchor matches nothing and falls back to the newest entry.
+      const fp = fingerprint(message.content);
+      const anchor = fp ? await opts.anchor : undefined;
+      let upTo: number | undefined;
+      for (let attempt = 0; upTo === undefined; attempt++) {
+        const committed = await reads.messagesSince(0);
+        const own = anchor === undefined ? undefined : committed.find((c) => c.entryId > anchor && c.message.role === "assistant" && fingerprint(c.message.content) === fp);
+        if (own) upTo = own.entryId;
+        else if (anchor === undefined || attempt >= COMMIT_WAITS_MS.length) upTo = committed.reduce((m, c) => Math.max(m, c.entryId), 0);
+        else await new Promise((r) => setTimeout(r, COMMIT_WAITS_MS[attempt]));
+      }
+      await writeWatermark(ctx.wolfDen, ctx.conversationId, { lastEntryId: upTo });
       return;
     }
 
@@ -1342,8 +1356,21 @@ export default function createMemoryExtension(
         } catch (e) {
           console.error("[memory] crawl planning check failed:", e instanceof Error ? e.message : e);
         }
+        // While crawl planning is active or awaiting its re-seed, note the newest committed entry now: the re-seed run
+        // (queued, maybe late) looks for this response's own entry after it. If this response already committed, step before it.
+        let anchor: Promise<number | undefined> | undefined;
+        try {
+          if (ctx.conversation && crawlMode.pending(ctx.wolfDen, ctx.conversationId)) {
+            const fp = fingerprint(message.content);
+            anchor = ctx.conversation.messagesSince(0).then((cs) => {
+              const max = cs.reduce((m, c) => Math.max(m, c.entryId), 0);
+              const last = [...cs].reverse().find((c) => c.message.role === "assistant");
+              return fp && last && fingerprint(last.message.content) === fp ? last.entryId - 1 : max;
+            }).catch(() => undefined);
+          }
+        } catch { /* no anchor: the re-seed falls back to the newest entry */ }
         const prev = observing.get(ctx.conversationId) ?? Promise.resolve();
-        const run = Promise.all([prev, stamped]).then(() => observeConversation(message, ctx, { planning, final: !message.content.some((b) => b.type === "toolCall") })).catch((err) => {
+        const run = Promise.all([prev, stamped]).then(() => observeConversation(message, ctx, { planning, anchor, final: !message.content.some((b) => b.type === "toolCall") })).catch((err) => {
           if (swallowNoKey(err)) return;
           console.error("[memory] observation error:", err instanceof Error ? err.message : err);
         });

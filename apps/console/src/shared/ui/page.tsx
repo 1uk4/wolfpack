@@ -1,8 +1,9 @@
 "use client";
 // Small page pieces every system view uses: header, load/empty/error states, rows, buttons and a phone "Filters" button.
-// Tap targets are 44px (min-h-11); colours work in both themes (neutral-500 alpha tints, no hard-coded white/black text).
+// Tap targets are 44px (min-h-11); colours work in both themes (token colours, neutral alpha tints, no hard-coded white/black text).
 import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { LoadingState } from "./states";
 import type { Tone } from "./types";
 
 export function PageHeader({ title, note, actions }: { title: string; note?: ReactNode; actions?: ReactNode }): ReactNode {
@@ -10,7 +11,7 @@ export function PageHeader({ title, note, actions }: { title: string; note?: Rea
 		<header className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
 			<div className="min-w-0">
 				<h1 className="text-lg font-medium">{title}</h1>
-				{note ? <div className="text-xs text-neutral-500">{note}</div> : null}
+				{note ? <div className="text-xs text-muted-foreground">{note}</div> : null}
 			</div>
 			{actions}
 		</header>
@@ -18,10 +19,11 @@ export function PageHeader({ title, note, actions }: { title: string; note?: Rea
 }
 
 /** The state of a view that is not showing data yet: loading, empty or failed (with a retry). */
-export function StateBlock({ kind, text, onRetry }: { kind: "loading" | "empty" | "error"; text: string; onRetry?: () => void }): ReactNode {
+export function StateBlock({ kind, text, onRetry, inline }: { kind: "loading" | "empty" | "error"; text: string; onRetry?: () => void; inline?: boolean }): ReactNode {
+	if (kind === "loading") return <LoadingState label={text} inline={inline} className={inline ? "p-4" : undefined} />;
 	return (
-		<div role={kind === "error" ? "alert" : "status"} className="flex flex-col items-start gap-2 p-4 text-sm text-neutral-500">
-			<p className={kind === "error" ? "text-red-600 dark:text-red-400" : ""}>{text}</p>
+		<div role={kind === "error" ? "alert" : "status"} className="flex flex-col items-start gap-2 p-4 text-sm text-muted-foreground">
+			<p className={kind === "error" ? "text-destructive" : ""}>{text}</p>
 			{kind === "error" && onRetry ? (
 				<Button onClick={onRetry}>Retry</Button>
 			) : null}
@@ -46,7 +48,7 @@ export function Row({ title, detail, status, children }: { title: ReactNode; det
 					<span className="truncate">{title}</span>
 					{status}
 				</div>
-				{detail ? <div className="text-xs text-neutral-500">{detail}</div> : null}
+				{detail ? <div className="text-xs text-muted-foreground">{detail}</div> : null}
 			</div>
 			{children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
 		</li>

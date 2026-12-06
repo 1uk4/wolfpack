@@ -214,6 +214,14 @@ describe("id consistency and edge cases", () => {
     // an empty API answer means no work (not the files)
     expect(ids(buildKbGraph({ kbBase: kb }, { work: [] }), "factory")).toEqual([]);
   });
+  it("a legacy stage of archived (file-sourced items carry no archived flag) hides the item and its children", () => {
+    const work = [
+      { id: "old", domain: "alpha", kind: "feature", stage: "archived" },
+      { id: "old-kid", domain: "alpha", kind: "task", stage: "shipped", partOf: "old" },
+      { id: "now", domain: "alpha", kind: "task", stage: "plan" },
+    ];
+    expect(ids(buildKbGraph({ kbBase: makeFixtureKb() }, { work }), "work")).toEqual(["work:now"]);
+  });
   describe("children of an archived or graduated parent", () => {
     const work = [
       { id: "inbox", domain: "alpha", kind: "feature", container: true, stage: "in_build" },

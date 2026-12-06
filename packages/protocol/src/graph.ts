@@ -2,6 +2,7 @@
  * F11 graph contract (11-graph.md, decisions 0050-0051). Shape and counts only; nothing builds a graph yet (`@wolfpack/graph`, F11 task 4).
  */
 import { z } from "zod";
+import { GRAPH_LABEL_MAX } from "./graph-positions.js";
 import type { ActivityTarget } from "./activity.js";
 
 export const PACK_GRAPH_NODE_STATUSES = ["active", "idle", "queued", "offline", "needs-you"] as const;
@@ -25,7 +26,7 @@ export const PackGraphNodeSchema = z
   .object({
     id: z.string().min(1),
     kind: PackGraphNodeKindSchema,
-    label: z.string().max(120),
+    label: z.string().max(GRAPH_LABEL_MAX),
     status: PackGraphNodeStatusSchema.optional(),
     workspace: z.string().min(1).optional(),
     /** Counts only, e.g. { waiting: 2, entries: 14 }. Never content. */

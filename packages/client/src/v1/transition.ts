@@ -285,6 +285,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/settings": "direct",
   "GET /v1/prefs/:key": "direct",
   "PUT /v1/prefs/:key": "direct",
+  "GET /v1/graph/positions": "direct",
+  "PUT /v1/graph/positions": "direct",
   "POST /v1/stt/token": "direct",
   "GET /v1/updates": "direct",
   "GET /v1/updates/notes": "direct",

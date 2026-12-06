@@ -87,6 +87,9 @@ export interface GraphHighlight {
 	nodeId?: string;
 	target?: { kind: string; id: string; domain?: string };
 	wolf?: string;
+	/** The KB log's hover: a flying topic and / or the curator to ring. */
+	topicId?: string;
+	curator?: boolean;
 }
 
 /** The small host API the graph hands to a view a system contributes to one of its slots. A system never imports graph code: this is the whole contract. */

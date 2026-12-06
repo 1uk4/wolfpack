@@ -1,4 +1,7 @@
 "use client";
+import { hasWolfColor, wolfColorTokens } from "../../../shared/wolf-color";
+import { useFramePresence } from "../../../shared/shell/frame-data";
+import { wolfHex } from "../../../shared/shell/sidebar-parts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
@@ -167,6 +170,10 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	const setColor = (serverSettings as { color?: ThreadColor } | undefined)?.color;
 	const accent = useMemo(() => threadAccent(id, setColor ?? wolfColor), [id, setColor, wolfColor]);
 	const vars = useMemo(() => threadCssVars(accent), [accent]);
+	// The working shimmer wears the wolf's own colour (from the cached wolves list), not the thread accent.
+	const { load: presence } = useFramePresence();
+	const wolfName = id.split("/")[0];
+	const ownWolfHex = presence.status === "ready" ? wolfHex(presence.data.find((w) => w.name === wolfName)?.color) : undefined;
 	// The accent lives on the page root. The canvas tint must reach the document (it paints the strip behind the page),
 	// so it goes on <html> and is removed on unmount: leaving the page must not leave its tint behind.
 	useLayoutEffect(() => {
@@ -324,7 +331,7 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 		inPane
 			? {
 					title: snapshot.thread?.title ?? "Thread",
-					status: <ThreadStatus threadId={id} wolf={snapshot.thread?.wolf} tier={serverSettings?.tier} working={turnRunning} hex={accent.hex} state={snapshot.connection} />,
+					status: <ThreadStatus threadId={id} wolf={snapshot.thread?.wolf} tier={serverSettings?.tier} working={turnRunning} hex={accent.hex} wolfHex={ownWolfHex ?? (hasWolfColor(wolfColor) ? wolfColorTokens(wolfColor).dark.accent : undefined)} state={snapshot.connection} progress={taskModel ? { done: taskModel.shipped, total: taskModel.total } : undefined} />,
 					actions: (
 						<>
 							{loaded && (

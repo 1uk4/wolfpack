@@ -6,6 +6,7 @@
 // navigates the FOCUSED pane through the pane controller. Data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
 import { ChevronDown, ChevronLeft, ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
+import { TreeHeader, treeIndentClass } from "../ui/layout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
@@ -14,10 +15,14 @@ import { useLayout } from "../panes/pane-context";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
 import { WolfpackMark } from "../ui/wolfpack-mark";
+import { ProgressRing } from "../ui/progress-ring";
+import { WorkingShimmer } from "../ui/working-shimmer";
+import { useBoundProgress } from "../../systems/work/hooks";
+import { isVisibleThread } from "../../core/thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";
-import { readSidebarOpen, writeSidebarOpen } from "./sidebar-state";
+import { readCollapsedWolves, readSidebarOpen, writeCollapsedWolves, writeSidebarOpen } from "./sidebar-state";
 import { NotifyToggle, OrchestratorMark, RemoveThreadDialog, RowMenu, WOLF_DRAG, WolfBadge, WolfHeaderRow, WolfPrefsMenu, WolfSheet, useWolfHandle, wolfHex, type WolfMenuProps } from "./sidebar-parts";
 import { threadScore } from "./sidebar-search";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
@@ -79,6 +84,7 @@ interface RowProps {
 	indented: boolean;
 	offline: boolean;
 	dot: string | undefined;
+	progress?: { done: number; total: number } | undefined;
 	wolf: FrameWolf | undefined;
 	menu: WolfMenuProps | undefined;
 	go: (route: string, e: MouseEvent) => void;
@@ -87,7 +93,7 @@ interface RowProps {
 	reload: () => void;
 }
 
-function Row({ t, active, selected, nested, indented, offline, dot, wolf, menu, go, onRemove, actions, reload }: RowProps): ReactNode {
+function Row({ t, active, selected, nested, indented, offline, dot, progress, wolf, menu, go, onRemove, actions, reload }: RowProps): ReactNode {
 	const route = threadRoute(t.id);
 	const home = t.kind === "home";
 	const handle = useWolfHandle(home ? menu : undefined);
@@ -107,7 +113,7 @@ function Row({ t, active, selected, nested, indented, offline, dot, wolf, menu, 
 	if (nested) {
 		const taskRoute = t.taskId ? `/work?id=${encodeURIComponent(t.taskId)}` : null;
 		return (
-			<div data-testid="row-wrap" className={cn("relative mb-px ml-8 flex w-[calc(100%-2rem)] items-center rounded-md border-l border-border text-xs leading-5 text-muted-foreground transition-colors hover:bg-accent", offline && "opacity-50", active && "bg-accent text-foreground shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")} style={accent}>
+			<div data-testid="row-wrap" className={cn(treeIndentClass(2), "relative mb-px flex items-center rounded-md text-xs leading-5 text-muted-foreground transition-colors hover:bg-accent", offline && "opacity-50", active && "bg-accent text-foreground shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")} style={accent}>
 				<a {...common} style={undefined} data-compact="true" className="flex min-h-11 min-w-0 grow items-center gap-1.5 pl-2 pr-2">
 					{dot ? <span data-testid="thread-color-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} /> : null}
 					<span className="min-w-0 grow truncate">
@@ -132,17 +138,15 @@ function Row({ t, active, selected, nested, indented, offline, dot, wolf, menu, 
 		: [];
 	return (
 		<div className="group/row relative" data-testid="row-wrap">
-			<a {...common} {...(handle as object)} className={cn("relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent", offline && "opacity-50", indented && "ml-4 w-[calc(100%-1rem)] rounded-l-none border-l border-border", (menuItems.length > 0 || (home && menu)) && "max-md:pr-12", active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")}>
-				{dot && !home ? <span data-testid="thread-color-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} /> : null}
+			<a {...common} {...(handle as object)} className={cn("relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent", offline && "opacity-50", indented && treeIndentClass(1), (menuItems.length > 0 || (home && menu)) && "max-md:pr-12", active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")}>
+				{dot && !home ? <ProgressRing done={progress?.done ?? 0} total={progress?.total ?? 0} size={8}><span data-testid="thread-color-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} /></ProgressRing> : null}
 				{t.status === "needs-you" && !active ? <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" /> : null}
 				<span className="min-w-0 grow">
 					<span className="flex items-center gap-1.5 truncate font-prose">
-						{home ? <OrchestratorMark hex={wolfHex(wolf?.color) ?? dot} /> : null}
-						<span className="truncate">{t.title}</span>
+												<span className="truncate">{t.title}</span>
 					</span>
-					{meta ? <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>{meta}</span> : null}
+					{meta ? <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>{working ? <WorkingShimmer size="inline" color={wolfHex(wolf?.color) ?? "currentColor"} label={meta} /> : meta}</span> : null}
 				</span>
-				{home && wolf ? <WolfBadge wolf={wolf} /> : null}
 			</a>
 			{menuItems.length > 0 ? <RowMenu label="Thread actions" testid="row-actions" items={menuItems} /> : null}
 			{home && menu ? <WolfPrefsMenu {...menu} /> : null}
@@ -154,10 +158,13 @@ function Row({ t, active, selected, nested, indented, offline, dot, wolf, menu, 
 const ROSTER_POLL_MS = 20_000;
 
 /** `variant="phone"` is the full-screen sessions list the phone opens from More: a back button instead of the collapse control, no section links (the bottom bar has them), and it closes itself once a row opens in the visible pane. */
-export function Sidebar({ systems, bell, variant = "side", onClose }: { systems: readonly SystemManifest[]; bell?: ReactNode; variant?: "side" | "phone"; onClose?: () => void }): ReactNode {
+export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: { systems: readonly SystemManifest[]; bell?: ReactNode; variant?: "side" | "phone" | "page"; onClose?: () => void; /** Threads page `?wolf=`: show just this wolf's group, expanded. */ onlyWolf?: string }): ReactNode {
 	const phone = variant === "phone";
+	/** `page`: only the session list (search, wolf groups, Den), full width, for the Threads page. */
+	const page = variant === "page";
 	const { layout, ctl } = useLayout();
 	const [open, setOpen] = useState(() => readSidebarOpen(storage()));
+	const [collapsed, setCollapsed] = useState<string[]>(() => readCollapsedWolves(storage()));
 	const [filter, setFilter] = useState("");
 	const [selected, setSelected] = useState<number | null>(null);
 	const [denShown, setDenShown] = useState(false);
@@ -221,12 +228,12 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 		const list = all ?? [];
 		const q = filter.trim().toLowerCase();
 		const score = (t: AnyThreadSummary) => threadScore(t, q);
-		const tops = list.filter((t) => t.parentThreadId === undefined && (!t.archived || q !== ""));
+		const tops = list.filter((t) => t.parentThreadId === undefined && isVisibleThread(t) && (!onlyWolf || t.wolf === onlyWolf));
 		const byWolf = new Map<string, AnyThreadSummary[]>();
 		for (const t of tops) byWolf.set(t.wolf, [...(byWolf.get(t.wolf) ?? []), t]);
 		const ranked = [...byWolf.entries()].map(([wolf, rows]) => {
 			const scored = [...rows.filter((t) => t.kind === "home"), ...rows.filter((t) => t.kind !== "home")].flatMap((t) => {
-				const kids = list.filter((k) => k.parentThreadId === t.id && score(k) !== null).sort((a, b) => (score(b) ?? 0) - (score(a) ?? 0));
+				const kids = list.filter((k) => k.parentThreadId === t.id && isVisibleThread(k) && score(k) !== null).sort((a, b) => (score(b) ?? 0) - (score(a) ?? 0));
 				const own = score(t);
 				const best = Math.max(own ?? -1, ...kids.map((k) => score(k) ?? -1));
 				return best >= 0 ? [{ t, kids, best }] : [];
@@ -236,11 +243,11 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 			return { wolf, rows: sorted.map(({ t, kids }) => ({ t, kids })), best: Math.max(-1, ...sorted.map((r) => r.best)) };
 		}).filter((g) => g.rows.length > 0);
 		return q === "" ? ranked : ranked.map((g, i) => ({ g, i })).sort((a, b) => b.g.best - a.g.best || a.i - b.i).map((x) => x.g);
-	}, [all, filter]);
+	}, [all, filter, onlyWolf]);
 
-	const parts = useMemo(() => (isFiltering ? { pinned: [], main: groups, hidden: [] } : partitionWolves(groups, prefs)), [groups, prefs, isFiltering]);
+	const parts = useMemo(() => (isFiltering || onlyWolf ? { pinned: [], main: groups, hidden: [] } : partitionWolves(groups, prefs)), [groups, prefs, isFiltering, onlyWolf]);
 	const grouped = new Set(groups.map((g) => g.wolf));
-	const headers = isFiltering ? [] : wolves.filter((w) => !grouped.has(w.name));
+	const headers = isFiltering || onlyWolf ? [] : wolves.filter((w) => !grouped.has(w.name));
 	const pinnedHeaders = headers.filter((w) => prefs.pinned.includes(w.name));
 	const mainHeaders = headers.filter((w) => !prefs.pinned.includes(w.name) && !prefs.hidden.includes(w.name));
 	const denHeaders = headers.filter((w) => prefs.hidden.includes(w.name));
@@ -301,22 +308,38 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 		}
 	};
 
+	const boundProgress = useBoundProgress(useMemo(() => (all ?? []).flatMap((t) => (t.boundWorkItem ? [t.boundWorkItem] : [])), [all]));
 	const wolfOf = (name: string): FrameWolf | undefined => wolfByName.get(name);
 	const renderGroup = (g: Group): ReactNode[] => {
 		const w = wolfOf(g.wolf);
 		const hasHome = g.rows.some((r) => r.t.kind === "home");
-		return g.rows.flatMap(({ t, kids }) => {
+		const folded = !isFiltering && !onlyWolf && collapsed.includes(g.wolf);
+		const toggle = () => {
+			const next = folded ? collapsed.filter((n) => n !== g.wolf) : [...collapsed, g.wolf];
+			setCollapsed(next);
+			writeCollapsedWolves(storage(), next);
+		};
+		const head = (
+			<TreeHeader key={`group-${g.wolf}`} data-testid="wolf-group-header" data-wolf={g.wolf} expanded={!folded} onToggle={toggle} className={cn(w && !w.online && "opacity-50")}>
+				<OrchestratorMark hex={wolfHex(w?.color)} />
+				<span className="min-w-0 grow truncate font-prose">{g.wolf}</span>
+				{w ? <WolfBadge wolf={w} /> : null}
+			</TreeHeader>
+		);
+		if (folded) return [head];
+		return [head, ...g.rows.flatMap(({ t, kids }) => {
 			const own = threadAccent(t.id, t.settings?.color).hex;
 			const row = (x: AnyThreadSummary, nested: boolean) => (
 				<Row
 					key={x.id}
 					t={x}
 					nested={nested}
-					indented={!nested && x.kind !== "home" && hasHome}
+					indented={!nested}
 					active={focusedPath === THREADS_PATH && focusedThread === x.id}
 					selected={selected !== null && walk[selected]?.id === x.id}
 					offline={w ? !w.online : false}
 					dot={nested ? own : threadAccent(x.id, x.settings?.color).hex}
+					progress={x.boundWorkItem ? boundProgress.get(x.boundWorkItem) : undefined}
 					wolf={w}
 					menu={x.kind === "home" && !isFiltering ? menuFor(g.wolf) : undefined}
 					go={go}
@@ -326,12 +349,12 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 				/>
 			);
 			return [row(t, false), ...kids.map((k) => row(k, true))];
-		});
+		})];
 	};
 	const header = (w: FrameWolf) => <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} menu={menuFor(w.name)} />;
 
 	// A narrow desktop window closes the sidebar without touching the owner's choice; it comes back when the window widens.
-	const shown = phone || (open && !narrow);
+	const shown = phone || page || (open && !narrow);
 	const openSidebar = () => {
 		setOpen(true);
 		if (narrow) expandWindow();
@@ -352,8 +375,8 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 	}
 	const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0;
 	return (
-		<aside aria-label="Sessions" data-testid={phone ? "sidebar-phone" : "sidebar"} data-open="true" className={phone ? "fixed inset-0 z-40 flex h-viewport flex-col bg-background md:hidden" : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"}>
-			{phone ? (
+		<aside aria-label="Sessions" data-testid={phone ? "sidebar-phone" : page ? "sidebar-page" : "sidebar"} data-open="true" className={page ? "flex w-full min-w-0 flex-col" : phone ? "fixed inset-0 z-40 flex h-viewport flex-col bg-background md:hidden" : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"}>
+			{page ? null : phone ? (
 				<div className="flex items-center gap-2 border-b border-border px-2 py-1">
 					<button type="button" data-testid="sessions-back" aria-label="Back" onClick={onClose} className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm hover:bg-accent">
 						<ChevronLeft className="size-4" aria-hidden="true" />
@@ -375,7 +398,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 				</Hint>
 			</div>
 			)}
-			{phone ? null : <nav aria-label="Sections" className="mx-3 mb-2 flex flex-col gap-1.5">
+			{phone || page ? null : <nav aria-label="Sections" className="mx-3 mb-2 flex flex-col gap-1.5">
 				{bell}
 				{sections.map((n) => (
 					<a
@@ -411,7 +434,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 			</div>
 			<div
 				ref={listBox}
-				id="session-list" className="grow overflow-y-auto p-2"
+				id="session-list" className={page ? "p-2" : "grow overflow-y-auto p-2"}
 				onDragOver={(e) => { if (dragsWolf(e)) e.preventDefault(); }}
 				onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDenOver(false); }}
 				onDragEnd={() => setDenOver(false)}
@@ -499,7 +522,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 					}}
 				/>
 			) : null}
-			<div className="px-3 pb-3 pt-2">
+			{page ? null : <div className="shrink-0 px-3 pb-3 pt-2">
 				<UpdateNotice />
 				<NotifyToggle />
 				{settings && !phone ? (
@@ -511,7 +534,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose }: { systems:
 						</a>
 					</Hint>
 				) : null}
-			</div>
+			</div>}
 		</aside>
 	);
 }

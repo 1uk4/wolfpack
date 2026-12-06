@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { actionsHiddenBy, contextReading, denCount, feedOf, poolReading, stuckNote } from "../../src/systems/memory/model";
+import { recordText, keyNoteShown, actionsHiddenBy, contextReading, denCount, feedOf, poolReading, stuckNote } from "../../src/systems/memory/model";
 
 test("BUG-09: a status with no pool says so instead of a bare dash with no bar", () => {
 	assert.deepEqual(poolReading(null), { text: "No pool reading yet", fill: null });
@@ -40,4 +40,19 @@ test("ME-01.4: a refusal that names an assignee reads not allowed", () => {
 test("ME-01.1: the Context row reads tokens against the window and the compactions", () => {
 	const r = contextReading({ tokens: 312000, window: 1000000, startAt: 300000, compactions: { count: 0 } });
 	assert.deepEqual([r.label, r.fill, r.due, r.detail], ["312k / 1M", 0.312, true, null]);
+});
+
+test("a Record line shows no HTML comment, such as a src marker", () => {
+	assert.equal(recordText("Decided X <!-- src:124c62ade9 -->\nNext <!--\nmulti\n--> line"), "Decided X \nNext  line");
+});
+
+test("an unterminated HTML comment is kept as text, not swallowed", () => {
+	assert.equal(recordText("Keep <!-- never closed"), "Keep <!-- never closed");
+});
+
+test("the add-a-key hint hides while the pool has a reading", () => {
+	const pool = { count: 22, tokens: 10100, consolidateAtTokens: 40000, poolTarget: 10000, trigger: "hybrid" } as const;
+	assert.equal(keyNoteShown(true, pool), false);
+	assert.equal(keyNoteShown(true, null), true);
+	assert.equal(keyNoteShown(false, null), false);
 });

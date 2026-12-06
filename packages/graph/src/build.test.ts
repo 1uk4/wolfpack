@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PackGraphSchema } from "@wolfpack/protocol";
 import { buildGraph, type GraphInput } from "./build.js";
 
 const input: GraphInput = {
@@ -72,5 +73,12 @@ describe("buildGraph", () => {
     const g = buildGraph({ pack: "demo", at: 1, machines: [], workspaces: [], wolves: [], threads: [], kbEntries: [] });
     expect(g.nodes).toEqual([{ id: "hub", kind: "hub", label: "hub" }]);
     expect(g.edges).toEqual([]);
+  });
+
+  it("clamps a long title so the graph still passes the wire schema (a 188-char work title hid every wolf on the map)", () => {
+    const long = "T".repeat(188);
+    const g = buildGraph({ ...input, workItems: [{ id: "work-acme-A1", domain: "acme", title: long, open: true, partOf: null, dependsOn: [] }] });
+    expect(PackGraphSchema.safeParse(g).success).toBe(true);
+    expect(g.nodes.find((n) => n.id === "work:work-acme-A1")?.label).toBe("T".repeat(119) + "…");
   });
 });

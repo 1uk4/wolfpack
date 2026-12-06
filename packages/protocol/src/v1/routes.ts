@@ -36,6 +36,7 @@ import { HubSettingsSchema } from "../hub-settings.js";
 import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "../kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
+import { GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema } from "../graph-positions.js";
 import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../activity-record.js";
 import { PresenceSnapshotSchema } from "../activity.js";
 import { ModelCatalogSchema } from "../models.js";
@@ -304,6 +305,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/settings", { response: HubSettingsSchema }),
   r("GET", "/v1/prefs/:key", { response: PrefResponseSchema }),
   r("PUT", "/v1/prefs/:key", { body: PrefBodySchema, response: PrefResponseSchema }),
+  r("GET", "/v1/graph/positions", { response: GraphPositionsResponseSchema, note: "Console graph node positions, no cap (the 32 KB pref could not hold them)." }),
+  r("PUT", "/v1/graph/positions", { body: GraphPositionsBodySchema, response: GraphPositionsAckSchema, note: "Merges by node id." }),
   r("POST", "/v1/stt/token", { response: obj({ token: z.string().min(1) }), minimal: true, extra: ["not_configured"], note: "Decision 0092: a short-lived speech-to-text token; 409 not_configured when the hub has no key." }),
 
   // Updates

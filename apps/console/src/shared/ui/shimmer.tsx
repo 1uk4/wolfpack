@@ -14,7 +14,7 @@ export function Shimmer({ children, className, duration = 2, as: Tag = "span" }:
 	};
 	return (
 		<>
-			<style href="wp-shimmer" precedence="default">{"@keyframes wp-shimmer{from{background-position:100% 0,0 0}to{background-position:0 0,0 0}}@media (prefers-reduced-motion:reduce){[data-shimmer]{animation:none!important;-webkit-text-fill-color:currentColor!important}}"}</style>
+			<style href="wp-shimmer" precedence="default">{"@keyframes wp-shimmer{from{background-position:100% 0,0 0}to{background-position:0 0,0 0}}@media (prefers-reduced-motion:reduce){html:not([data-motion=on]) [data-shimmer]{animation:none!important;-webkit-text-fill-color:currentColor!important}}html[data-motion=off] [data-shimmer]{animation:none!important;-webkit-text-fill-color:currentColor!important}"}</style>
 			<Tag data-shimmer="" className={cn("inline-block text-muted-foreground", className)} style={style}>
 				{children}
 			</Tag>

@@ -12,7 +12,8 @@
  */
 import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "../../model/dep-draw-list.ts";
 import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette.ts";
-import { edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
+import { edgeStrokeWidth } from "../../model/graph-style.ts";
+import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
 import { homeClearRadius, settleAroundHome } from "../../model/home-repel.ts";
 import { effectiveZoom, type LabelObstacle } from "../../model/label-lod.ts";
@@ -65,7 +66,6 @@ const FAINT_EDGE_ALPHA = 0.4;
 const EMPTY_TITLES: GroupTitle[] = [];
 const SIM_FIELDS = new Set(["x", "y", "vx", "vy", "fx", "fy", "index"]); // mutated by the sim; not content
 /** A drawn edge never gets thinner than this on screen, px. */
-const HAIRLINE_PX = 0.5;
 
 /** One batch of nodes that share a look: drawn with a single fill (disc) or stroke (ring). */
 interface NodeGroup {
@@ -82,20 +82,7 @@ function prefersReducedMotion(mode: MotionMode = "follow"): boolean {
 	return isMotionReduced(mode);
 }
 
-function bboxOf(nodes: readonly { x: number; y: number }[]): Bounds | null {
-	if (nodes.length === 0) return null;
-	let minX = Infinity;
-	let minY = Infinity;
-	let maxX = -Infinity;
-	let maxY = -Infinity;
-	for (const n of nodes) {
-		minX = Math.min(minX, n.x);
-		minY = Math.min(minY, n.y);
-		maxX = Math.max(maxX, n.x);
-		maxY = Math.max(maxY, n.y);
-	}
-	return { minX, maxX, minY, maxY };
-}
+const bboxOf = boundsOf;
 
 /** The identical-refetch signature: everything but the sim's own fields; maps and sets are listed by content. */
 function contentKey(data: CanvasData): string {
@@ -410,6 +397,12 @@ class GraphCanvasRenderer {
 		this.route = route;
 		this.refreshVisible();
 		this.applyStraighten(route);
+		this.markDirty();
+	}
+
+	/** Warm the parked sim up so a capped first layout finishes frame by frame; the rest state goes out through onCommit. */
+	settleLayout(): void {
+		reheat(this.simState, 1);
 		this.markDirty();
 	}
 
@@ -1066,7 +1059,7 @@ class GraphCanvasRenderer {
 		// 3. Edges: plain segments from cached paths, constant width on screen (a true 0-width stroke is undefined: floor at a
 		// hairline). Faint edges draw lighter; a search or a route dims the rest.
 		ctx.strokeStyle = colors.edge;
-		ctx.lineWidth = Math.max(this.settings.edgeWidth, HAIRLINE_PX) / k;
+		ctx.lineWidth = edgeStrokeWidth(this.settings.edgeWidth, k);
 		ctx.lineCap = "round";
 		const edgeDim = this.straighten ? REST_DIM : 1;
 		ctx.save();
@@ -1214,6 +1207,7 @@ class GraphCanvasRenderer {
 			w: cam.w,
 			h: cam.h,
 			ze: labelZe,
+			depthStep: settings.sectionDepthStep,
 			obstacles: this.badgeObstacles,
 			obstacleCount: obs.n,
 			obstacleSig: obs.sig,

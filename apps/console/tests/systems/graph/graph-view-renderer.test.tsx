@@ -108,11 +108,9 @@ describe("GraphView over the renderer", () => {
 		}
 		root = createRoot(document.body.appendChild(document.createElement("div")));
 		await act(async () => root!.render(<Harness />));
-		const label = [...document.querySelectorAll("label")].find((l) => l.textContent?.trim() === "Dependency arrows");
-		const box = label?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+		const box = document.querySelector('button[role="switch"][aria-label="Dependency arrows"]') as HTMLButtonElement;
 		assert.ok(box, "the panel shows the Dependency arrows switch");
 		assert.equal(DEFAULT_RENDER_SETTINGS.depArrows, false);
-		box.checked = true; // linkedom click() does not flip a checkbox the way a browser does
 		await act(async () => { box.click(); });
 		assert.equal(fed.at(-1), true, "the renderer was handed depArrows on");
 	});

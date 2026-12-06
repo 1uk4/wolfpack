@@ -113,6 +113,10 @@ jobs:
         id: lint
         continue-on-error: true
         run: pnpm --filter @wolfpack/console lint
+      - name: UI guard (console, warn only)
+        # ADR 0116: never fails CI; new offenders beyond apps/console/scripts/check-ui.allow.json print as warnings
+        continue-on-error: true
+        run: pnpm --filter @wolfpack/console check:ui
       - name: tsc --build (affected projects)
         id: tsc
         continue-on-error: true

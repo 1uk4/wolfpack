@@ -1,7 +1,7 @@
 /** Sidebar thread folding: the needs-you dot follows the thread status (appears for a pending card, clears when idle, survives one bad wolf); handed-off feature rows carry their opener and word their status; roster and visibility-timer checks. */
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { checkRoster, foldWolfRoster, startVisibleTimer, foldWolfThreads as fold, threadListItem, handoffStatusWord } from "../../../src/core/index.ts";
+import { checkRoster, foldWolfRoster, startVisibleTimer, foldWolfThreads as fold, threadListItem, handoffStatusWord, isVisibleThread } from "../../../src/core/index.ts";
 
 type Row = ReturnType<typeof threadListItem>;
 const foldWolfThreads = (prev: Row[] | null, r: Parameters<typeof fold>[1]) => fold<Row>(prev, r) as Row[];
@@ -167,5 +167,14 @@ describe("startVisibleTimer", () => {
 		} finally {
 			mock.timers.reset();
 		}
+	});
+});
+
+describe("isVisibleThread", () => {
+	it("hides archived and closed threads; idle, waiting and working threads show", () => {
+		assert.equal(isVisibleThread({ archived: true }), false);
+		assert.equal(isVisibleThread({ closed: true }), false);
+		for (const status of ["idle", "needs-you", "busy"] as const) assert.equal(isVisibleThread({ status }), true);
+		assert.equal(isVisibleThread({}), true);
 	});
 });

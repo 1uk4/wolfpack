@@ -8,6 +8,8 @@ export interface Appearance {
 	fontFamily: string | null;
 	proseFontSize: number | null;
 	sessionNameSerif: boolean;
+	/** Animations on (default). Off follows a calmer, still style; either way it overrides the OS reduced-motion flag. */
+	motion: boolean;
 	headingWeight: number | null;
 	boldColor: string | null;
 	italicColor: string | null;
@@ -49,6 +51,7 @@ export function readAppearance(s: ConsoleSettings): Appearance {
 		fontFamily: typeof raw.fontFamily === "string" && raw.fontFamily.trim() !== "" ? raw.fontFamily : null,
 		proseFontSize: numberOf(raw.proseFontSize, parseSize),
 		sessionNameSerif: typeof raw.sessionNameSerif === "boolean" ? raw.sessionNameSerif : true,
+		motion: typeof raw.motion === "boolean" ? raw.motion : true,
 		headingWeight: numberOf(raw.headingWeight, parseWeight),
 		boldColor: colourOf(raw.boldColor),
 		italicColor: colourOf(raw.italicColor),

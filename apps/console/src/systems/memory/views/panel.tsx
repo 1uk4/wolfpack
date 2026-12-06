@@ -7,11 +7,15 @@ import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { hashRoute } from "../../../shared/manifest";
 import { goTo } from "../../../shared/shell/route-seam";
-import { Button, Chip, List, Row, StateBlock } from "../../../shared/ui/page";
+import { Chip, List, Row, StateBlock } from "../../../shared/ui/page";
+import { Button } from "../../../shared/ui/button";
+import { BusyButton } from "../../../shared/ui/busy-button";
+import { Section as UiSection } from "../../../shared/ui/layout";
+import { Tabs } from "../../../shared/ui/tabs";
 import { KbMarkdown } from "../../../shared/ui/kb-markdown";
 import { BUSY_TEXT, CONSOLIDATE_IDLE, CONSOLIDATE_POLL_MS, PROMOTE_IDLE, SECTION_INFO, bannerOf, blockedLabel, buildMemoryTreeRows, consolidateAnswerState, consolidateBusy, consolidateLine, consolidatePolling, formatTopicSize, groupObservations, parentToFetch, pendingWarning, promoteBusy, promoteLine, promoteStartedState, reconcileConsolidate, reconcilePromote, recordView, sortedTopics, sourceLabels, topicChip, topicsHeader, workApiWarning, poolSummary, type ConsolidateState, type GroupInfo, type PromoteState } from "../../../shared/memory-models";
 import { useBoundItem, useCompact, useConsolidate, useKeepLocal, useMachineKeys, useMemoryNode, useMemoryObservations, useMemoryStatus, useMemoryTopics, useMemoryTree, usePromote, useThreadContext, useWorkRecord, type Status } from "../hooks";
-import { NEEDS_KEY_NOTE, SECTIONS, actionsHiddenBy, contextReading, denCount, feedOf, poolReading, stuckNote, type Section } from "../model";
+import { NEEDS_KEY_NOTE, SECTIONS, keyNoteShown, recordText, actionsHiddenBy, contextReading, denCount, feedOf, poolReading, stuckNote, type Section } from "../model";
 
 export interface MemoryBodyProps {
 	wolf: string;
@@ -51,19 +55,12 @@ export function MemoryBody({ wolf, section, setSection, node, setNode, threadId 
 	return (
 		<>
 			{threadId ? <ContextSection threadId={threadId} /> : null}
-			<QueryView load={loadOf(status)} loadingText="Loading memory status…" onRetry={refresh}>
+			<QueryView inline load={loadOf(status)} loadingText="Loading memory status…" onRetry={refresh}>
 				{(s) => (
 					<>
 						<Pool wolf={wolf} status={s} hideActions={actionsHiddenBy(keys.data)} consolidate={consolidate} promote={promote} setConsolidate={setConsolidate} setPromote={setPromote} />
 						{threadId ? <ThreadItem wolf={wolf} threadId={threadId} /> : null}
-						<div role="group" aria-label="Memory section" className="grid grid-cols-2 gap-1 px-4 py-2">
-							{SECTIONS.map((id) => (
-								<button key={id} type="button" aria-pressed={section === id} className="min-h-11 rounded-md text-sm capitalize aria-pressed:bg-foreground/10" onClick={() => setSection(id)}>
-									{id}
-									<span title={SECTION_INFO[id]} aria-label={`About ${id}`} className="ml-1 inline-block align-middle"><Info className="size-3.5" aria-hidden /></span>
-								</button>
-							))}
-						</div>
+						<Tabs variant="segmented" label="Memory section" className="px-4 py-2" value={section} onChange={(id) => setSection(id as Section)} items={SECTIONS.map((id) => ({ id, label: <span className="capitalize">{id}<span title={SECTION_INFO[id]} aria-label={`About ${id}`} className="ml-1 inline-block align-middle"><Info className="size-3.5" aria-hidden /></span></span> }))} />
 						{section === "observations" ? <Observations wolf={wolf} node={node} setNode={setNode} status={s} /> : <TopicsSection wolf={wolf} />}
 					</>
 				)}
@@ -83,7 +80,7 @@ export function ContextSection({ threadId }: { threadId: string }): ReactNode {
 			<div className="flex items-center gap-2">
 				<span className={`shrink-0 font-mono text-xs ${r.due ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>{r.label}</span>
 				<div className="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-foreground/10">{r.fill !== null ? <div className="h-full bg-foreground/60" style={{ width: `${r.fill * 100}%` }} /> : null}</div>
-				<Button disabled={compact.busy || ctx.data.compacting === true} onClick={() => { void compact.run({ threadId }, "").then(() => ctx.refresh()); }}>Compact</Button>
+				<BusyButton variant="outline" size="sm" busy={compact.busy} disabled={ctx.data.compacting === true} onClick={() => { void compact.run({ threadId }, "").then(() => ctx.refresh()); }}>Compact</BusyButton>
 			</div>
 			{ctx.data.compacting ? <p className="text-xs text-muted-foreground">Summarising…</p> : r.detail ? <p className="text-xs text-muted-foreground">{r.detail}</p> : null}
 			{compact.notice && !compact.notice.ok ? <p role="alert" className="text-xs text-red-700 dark:text-red-400">{compact.notice.text}</p> : null}
@@ -102,14 +99,12 @@ function ThreadItem({ wolf, threadId }: { wolf: string; threadId: string }): Rea
 	const shown = own.data ? recordView(own.data, parent.data ?? null) : null;
 	return (
 		<section className="flex flex-col gap-2 px-4 pt-2" aria-label="Thread task">
-			<div role="group" aria-label="Thread view" className="grid grid-cols-2 gap-1">
-				{(["item", "feed"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} className="min-h-11 rounded-md text-sm aria-pressed:bg-foreground/10" onClick={() => pick(v)}>{v === "item" ? "Task" : "Feed"}</button>)}
-			</div>
-			{view === "feed" ? <Feed wolf={wolf} /> : !bound.data ? <p className="text-xs text-muted-foreground">This thread is not bound to a task.</p> : !shown ? <StateBlock kind={own.error ? "error" : "loading"} text={own.error ? "Could not load the task." : "Loading the task…"} onRetry={own.error ? () => void own.refresh() : undefined} /> : (
-				<div className="flex flex-col gap-1">
-					<div className="flex items-center gap-2"><strong className="text-sm">{shown.title}</strong>{own.data ? <Chip>{own.data.stage}</Chip> : null}</div>
+			<Tabs variant="segmented" label="Thread view" value={view} onChange={(id) => pick(id as "item" | "feed")} items={[{ id: "item", label: "Task" }, { id: "feed", label: "Feed" }]} />
+			{view === "feed" ? <Feed wolf={wolf} /> : !bound.data ? <p className="text-xs text-muted-foreground">This thread is not bound to a task.</p> : !shown ? <StateBlock inline kind={own.error ? "error" : "loading"} text={own.error ? "Could not load the task." : "Loading the task…"} onRetry={own.error ? () => void own.refresh() : undefined} /> : (
+				<div className="flex min-w-0 flex-col gap-1 break-words">
+					<div className="flex min-w-0 items-center gap-2"><strong className="min-w-0 text-sm">{shown.title}</strong>{own.data ? <Chip>{own.data.stage}</Chip> : null}</div>
 					{shown.inheritedFrom ? <p className="text-xs text-muted-foreground">from {shown.inheritedFrom.title}</p> : null}
-					{shown.record.trim() ? <KbMarkdown text={shown.record} onLink={(h) => goTo(hashRoute(h))} /> : <p className="text-xs text-muted-foreground">No Record yet.</p>}
+					{recordText(shown.record).trim() ? <KbMarkdown text={recordText(shown.record)} onLink={(h) => goTo(hashRoute(h))} /> : <p className="text-xs text-muted-foreground">No Record yet.</p>}
 				</div>
 			)}
 		</section>
@@ -122,7 +117,7 @@ function Feed({ wolf }: { wolf: string }): ReactNode {
 	const tree = useMemoryTree(wolf);
 	const titles = useMemo(() => titlesOf(tree.data), [tree.data]);
 	return (
-		<QueryView load={loadOf(obs)} loadingText="Loading the feed…" onRetry={obs.refresh}>
+		<QueryView inline load={loadOf(obs)} loadingText="Loading the feed…" onRetry={obs.refresh}>
 			{(o) => {
 				const items = feedOf(o.observations, titles);
 				if (items.length === 0) return <StateBlock kind="empty" text="No observations yet." />;
@@ -159,17 +154,14 @@ function Pool({ wolf, status, hideActions, consolidate, promote, setConsolidate,
 	const pline = promoteLine(promote);
 	const note = cons.notice ?? prom.notice;
 	return (
-		<div className="flex flex-col gap-2 px-4">
+		<div className="px-4">
+			<UiSection title="Pool" className="gap-2" bodyClassName="gap-2" actions={hideActions ? (keyNoteShown(hideActions, status.pool) ? <span className="text-xs text-muted-foreground">{NEEDS_KEY_NOTE}</span> : null) : (
+				<div className="flex gap-2">
+					<BusyButton variant="outline" size="sm" busy={consolidateBusy(consolidate)} disabled={blocked} title={promoteBusy(promote) ? BUSY_TEXT : undefined} onClick={() => { setConsolidate({ phase: "starting" }); void cons.run({ wolf }, "", (r) => setConsolidate(consolidateAnswerState(r))).then((ok) => { if (!ok) setConsolidate(CONSOLIDATE_IDLE); }); }}>{consolidateBusy(consolidate) ? "Consolidating…" : "Consolidate"}</BusyButton>
+						<Button variant="outline" size="sm" disabled={blocked} onClick={() => { setPromote({ phase: "starting" }); void prom.run({ wolf }, "", (r) => setPromote(promoteStartedState(r))).then((ok) => { if (!ok) setPromote(PROMOTE_IDLE); }); }}>Promote</Button>
+				</div>
+			)}>
 			{banner ? <div role="alert" className="rounded-md bg-red-500/15 px-3 py-2 text-sm text-red-700 dark:text-red-400"><strong>{banner.title}</strong>{banner.reason ? `: ${banner.reason.replace(/^memory is (?:off|inert):\s*/i, "")}` : ""}</div> : null}
-			<div className="flex items-center justify-between gap-2">
-				<h2 className="text-sm font-medium">Pool</h2>
-				{hideActions ? <span className="text-xs text-muted-foreground">{NEEDS_KEY_NOTE}</span> : (
-					<div className="flex gap-2">
-						<Button disabled={blocked} title={promoteBusy(promote) ? BUSY_TEXT : undefined} onClick={() => { setConsolidate({ phase: "starting" }); void cons.run({ wolf }, "", (r) => setConsolidate(consolidateAnswerState(r))).then((ok) => { if (!ok) setConsolidate(CONSOLIDATE_IDLE); }); }}>{consolidateBusy(consolidate) ? "Consolidating…" : "Consolidate"}</Button>
-						<Button disabled={blocked} onClick={() => { setPromote({ phase: "starting" }); void prom.run({ wolf }, "", (r) => setPromote(promoteStartedState(r))).then((ok) => { if (!ok) setPromote(PROMOTE_IDLE); }); }}>Promote</Button>
-					</div>
-				)}
-			</div>
 			{reading.fill !== null ? (
 				<div role="progressbar" aria-label="Pool" aria-valuenow={Math.round(reading.fill * 100)} aria-valuemin={0} aria-valuemax={100} title={pool ? `Consolidation ${pool.triggerText}` : undefined} className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
 					<div className="h-full bg-foreground/60" style={{ width: `${reading.fill * 100}%` }} />
@@ -180,6 +172,7 @@ function Pool({ wolf, status, hideActions, consolidate, promote, setConsolidate,
 			{line ? <p className="text-xs text-muted-foreground">{line}</p> : null}
 			{note && !note.ok ? <p role="alert" className="text-xs text-red-700 dark:text-red-400">{note.text}</p> : null}
 			{status.pending ? <p className="text-xs text-amber-700 dark:text-amber-400">{stuckNote(status.pending)}</p> : null}
+			</UiSection>
 		</div>
 	);
 }
@@ -189,7 +182,7 @@ function Observations({ wolf, node, setNode, status }: { wolf: string; node: str
 	const obs = useMemoryObservations(wolf);
 	if (node) return <NodeDetail wolf={wolf} id={node} back={() => setNode(null)} />;
 	return (
-		<QueryView load={loadOf(tree)} loadingText="Loading observations…" onRetry={tree.refresh}>
+		<QueryView inline load={loadOf(tree)} loadingText="Loading observations…" onRetry={tree.refresh}>
 			{(t) => {
 				const rows = buildMemoryTreeRows(t);
 				const den = denCount(t, status.pool ?? { count: 0 });
@@ -211,13 +204,13 @@ function Observations({ wolf, node, setNode, status }: { wolf: string; node: str
 						{warns.map((w) => <p key={w} role="status" className="mx-4 mb-1 rounded-md bg-amber-500/15 px-3 py-1 text-xs text-amber-700 dark:text-amber-400">{w}</p>)}
 						{!showDen && features.length === 0 && others.length === 0 ? <StateBlock kind="empty" text="No pending observations." /> : (
 							<List label="Observations">
-								{showDen ? <Row title="Den" detail={cause("den")} status={<Chip>{den}</Chip>}><Button onClick={() => setNode("den")}>Open</Button></Row> : null}
+								{showDen ? <Row title="Den" detail={cause("den")} status={<Chip>{den}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode("den")}>Open</Button></Row> : null}
 								{features.flatMap(({ r, tasks, notes, total }) => [
 									<Row key={`f:${r.id}`} title={r.title && r.title !== r.id ? r.title : r.id} detail={r.id} status={<Chip>{total}</Chip>} />,
-									...(notes ? [<Row key={`n:${r.id}`} title={<span className="pl-4">Feature notes</span>} detail={cause(r.id)} status={<Chip>{notes}</Chip>}><Button onClick={() => setNode(r.id)}>Open</Button></Row>] : []),
-									...tasks.map((k) => <Row key={`t:${k.id}`} title={<span className="pl-4">{k.title && k.title !== k.id ? k.title : k.id}</span>} detail={<span className="pl-4">{k.id}{cause(k.id)}</span>} status={<Chip>{k.pending}</Chip>}><Button onClick={() => setNode(k.id)}>Open</Button></Row>),
+									...(notes ? [<Row key={`n:${r.id}`} title={<span className="pl-4">Feature notes</span>} detail={cause(r.id)} status={<Chip>{notes}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(r.id)}>Open</Button></Row>] : []),
+									...tasks.map((k) => <Row key={`t:${k.id}`} title={<span className="pl-4">{k.title && k.title !== k.id ? k.title : k.id}</span>} detail={<span className="pl-4">{k.id}{cause(k.id)}</span>} status={<Chip>{k.pending}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(k.id)}>Open</Button></Row>),
 								])}
-								{others.map((r) => <Row key={`o:${r.id}`} title={r.id} detail={cause(r.id)} status={<Chip>{r.pending}</Chip>}><Button onClick={() => setNode(r.id)}>Open</Button></Row>)}
+								{others.map((r) => <Row key={`o:${r.id}`} title={r.id} detail={cause(r.id)} status={<Chip>{r.pending}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(r.id)}>Open</Button></Row>)}
 							</List>
 						)}
 					</>
@@ -233,7 +226,7 @@ function NodeDetail({ wolf, id, back }: { wolf: string; id: string; back: () => 
 		<div className="flex flex-col gap-2 px-4">
 			<button type="button" className="inline-flex min-h-11 items-center gap-1 self-start text-sm" onClick={back}><ChevronRight className="size-4 rotate-180" aria-hidden />Back to observations</button>
 			<h3 className="text-sm font-medium">{id === "den" ? "Den" : id}</h3>
-			<QueryView load={loadOf(obs)} loadingText="Loading…" onRetry={obs.refresh}>
+			<QueryView inline load={loadOf(obs)} loadingText="Loading…" onRetry={obs.refresh}>
 				{(o) => o.pending.length === 0 ? <StateBlock kind="empty" text="Nothing pending." /> : (
 					<ul className="flex flex-col gap-2">
 						{o.pending.map((p) => <li key={p.id} className="text-sm"><span className="text-xs text-muted-foreground">{p.recordedAt ?? ""}</span><div className="whitespace-pre-wrap">{p.content}</div></li>)}
@@ -248,7 +241,7 @@ function TopicsSection({ wolf }: { wolf: string }): ReactNode {
 	const topics = useMemoryTopics(wolf);
 	const keep = useKeepLocal();
 	return (
-		<QueryView load={loadOf(topics)} loadingText="Loading topics…" onRetry={topics.refresh}>
+		<QueryView inline load={loadOf(topics)} loadingText="Loading topics…" onRetry={topics.refresh}>
 			{(m) => (
 				<>
 					<p className="px-4 pb-1 text-xs text-muted-foreground">{topicsHeader(m)}</p>

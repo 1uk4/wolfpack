@@ -1,0 +1,78 @@
+# Console design guide
+
+Applies to every screen in `apps/console`. Keep it short; the owner edits it.
+Goal: agents stop repeating the same UX mistakes. **Every new owner UI correction is added here as a rule, in the same commit that fixes it.**
+
+Values live in `apps/console/src/shared/theme/tokens.css`; parts live in `apps/console/src/shared/ui`. The look is the old console's (git ref `wolf/1uk4`). Port it, don't redesign it.
+
+## Rules
+
+1. **Width.** Fill the container on desktop. Only long reading text is capped at about 72ch. Check every screen at 390 and 1440.
+2. **Touch targets.** 44px on a phone (`--hit`), but the visible control stays compact: slider thumb 14px, track 4px. Use the hit-area trick, not bigger controls.
+3. **One row style per control type.** Label and value on one line, the control below.
+4. **Hierarchy** is a header plus indent. Children don't repeat the parent's identity. Show names, not icons alone.
+5. **Lists show active items only.** Archived and done items go behind an explicit toggle.
+6. **Never swallow a failed load.** Show an error state with Retry (`StateBlock`).
+7. **Busy means motion.** Anything busy shows `WorkingShimmer` (a light band over the logo and the "working…" text). A static "working" is a bug. The graph is the exception and keeps its own cue.
+8. **Pages and panels load with `PageLoader`** (the logo draws itself, then fills).
+9. **An icon inside a container is centred at about 60%** of its diameter. Wolf marks use the wolf's colour.
+10. **Progress on a thread** is a ring like the graph's `drawProgressRing`.
+11. **Dark only, tokens only, lucide only.** No hard-coded colours (`text-neutral-500`, `text-red-600`), sizes, z-index or durations: use the tokens.
+12. **Port from the old console as is**, as far as provenance allows (see the appendix). Never copy class (a) or (b) files.
+13. **Settings follow the owner's mental model.** Group by what the owner wants to do; hide debug knobs.
+14. **Motion respects the Motion setting** (Settings > General, default on, overrides the OS reduced-motion flag). Use `--motion-*` tokens and check the setting before animating in JS.
+15. **Panels and sheets attach to the edge they open from and never float.** A desktop side panel is docked: full height, flush to the right edge, the page's surface, one left border, and a header row as tall as the page header (`--header-h`) so the divider line is continuous. A phone sheet is anchored to the bottom edge: full width, rounded top corners only, a grabber, a backdrop, and it slides up on the motion tokens. No gaps, no floating boxes, no shadow cards.
+
+## Build a screen
+
+| Need | Use (`shared/ui`) |
+|---|---|
+| Page | `PageHeader`, then sections; `Tabs` for sub-sections; `Filters` on a phone |
+| Section | a heading plus indented rows, `List` |
+| Row | `Row` (title, detail, status, actions); label and value on a line, control below |
+| Controls | `Button`, `ConfirmButton` for destructive actions, `Chip` for status; sliders/switches/selects from the port map |
+| Panel / sheet | `sheet.tsx`, `filter-sheet.tsx`; z from `Z` / `--z-*` |
+| States | `PageLoader` (loading), `empty-page` (empty), `StateBlock` with Retry (error) |
+| Busy | `WorkingShimmer`; progress ring for threads |
+| Sizing | spacing, type, row and control tokens only |
+
+## Tokens (tokens.css)
+
+Spacing `--space-1..8` (4px steps); type `--text-xs..3xl` with line heights; `--row-h`, `--control-h*`, `--hit`; `--z-*` mirror `z-layers.ts`; `--motion-*` and `--ease-*`.
+
+## Appendix: port map
+
+Old console = `wolf/1uk4:apps/console/components/`. Class from `docs/provenance/learnharness.md`: (a) copied unchanged, (b) copied modified, (c) ours, MIT = shadcn registry source. **Copy** = class (c), unlisted or MIT. **Rewrite** = class (a)/(b), never copy.
+
+| Old path | Class | Do | Target `shared/ui` | Replaces in new console |
+|---|---|---|---|---|
+| ui/button.tsx, button-group.tsx | MIT | copy | button, button-group | `Button` in page.tsx |
+| ui/input.tsx, separator.tsx, collapsible.tsx | MIT | copy | input, separator, collapsible | ad hoc inputs in form.tsx |
+| ui/tooltip.tsx | MIT | copy | tooltip | hint.tsx title attrs |
+| ui/busy-button.tsx, use-busy-action.ts | c | copy | busy-button | ad hoc disabled-while-saving buttons |
+| ui/long-press.ts | c | copy | long-press (exists) | none |
+| ui/hint.tsx, glyph-mark.tsx | a | rewrite | hint, glyph-mark | hint.tsx |
+| states/states.tsx | c | copy | states (loading, empty, error) | `StateBlock` |
+| ai-elements/shimmer.tsx | a | rewrite | working-shimmer | static "working" labels |
+| shell/braille-spinner.tsx | b | rewrite | page-loader (draw-on) | braille-spinner.tsx |
+| shell/wolfpack-mark.tsx | c | copy | wolfpack-mark (exists) | none |
+| thread/thread-skeleton.tsx | c | copy | skeleton | loading text |
+| shell/panel-host.tsx | c (the provenance file lists it as (c); the brief said rewrite, so confirm with the owner) | copy | panel | panels built per page |
+| shell/overlay-shell.tsx | c | copy | overlay | ad hoc overlays |
+| shell/menu-shell.tsx, top-bar.tsx | a | rewrite | menu, top-bar | ad hoc menus |
+| settings/controls.tsx (rows, switch, slider, select) | a | rewrite | setting-row, switch, slider, select | one row style per control |
+| settings/model-menu.tsx, appearance.tsx | a | rewrite | select / settings sections | none |
+| settings/thread-color-picker.tsx | c | copy | colour-picker | none |
+| chat-bar/bar-settings.tsx | c | copy | settings sheet pattern | filter-sheet.tsx partly |
+| work/work-badges.tsx | c | copy | badge, status-dot | `Chip` tones |
+| work/work-id-chip.tsx | c | copy | work-id-chip (exists) | none |
+| thread/turn-timer.tsx, tool-row.tsx | c | copy | timer, tool-row | none |
+| thread/subagent-strip.tsx, feature-progress.tsx | c | copy | progress ring, strip | none |
+| thread/thinking-block.tsx, update-banner | a | rewrite | collapsible block, banner | none |
+| ai-elements/message.tsx, reasoning.tsx, shell/sidebar.tsx | b | rewrite | already in `shared/ui` or the shell | none |
+| ask/card-fields/* | c | copy | form fields | form.tsx |
+| pack/pack-health.tsx, pack-machines.tsx, pack-keys.tsx | c | copy | `Row` lists | page.tsx `Row` |
+
+Counts: 23 copy, 13 rewrite (rows can group several files). Not found in the old console: standalone slider, switch, select, badge or status-dot files; they sit inside `settings/controls.tsx` and `work-badges.tsx`.
+
+UI guard: `pnpm --filter @wolfpack/console check:ui` (warn only, in CI) flags raw colours, raw range/select/switch, `max-w-*` and `z-[N]` outside `shared/ui`; new UI code must not add offenders (`apps/console/scripts/check-ui.allow.json` may only shrink).

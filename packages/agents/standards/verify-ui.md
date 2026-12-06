@@ -19,7 +19,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 
 ## 3. Check it in your own tab
 - Each thread has its own tab, so threads don't interfere.
-- A static-shell slot (the new console) opens on `#/pair`. Sign your tab in with `wolfpack run preview -- slot pair <port> --print-url` and pass the URL it prints to `browser_goto`. The URL carries a browser token, so use it only there: never repeat it in a note, reply, commit or another command. Then `browser_goto <url>`.
+- A static-shell slot (the new console) opens on `#/pair`. Sign your tab in with `wolfpack run preview -- slot pair <port> --print-url` and pass the URL it prints (`http://127.0.0.1:<port>/#/pair?code=...`) to `browser_goto`. The code is single-use and the page redeems it itself; still use the URL only there, and never repeat it in a note, reply, commit or another command.
 - An old `next dev` slot signs itself in.
 - Never paste, print or ask for tokens.
 - Take screenshots with `browser_screenshot` and read `browser_console` for errors. A short burst of 401s just before sign-in completes is expected.

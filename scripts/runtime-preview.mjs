@@ -695,7 +695,8 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 				// Sign a browser in to a slot: the console keeps its hub token in the browser (localStorage, per origin), so the env token
 				// does not sign a page in. Mint a browser code with a token this Mac holds, redeem it, and open /pair#token=... on the slot.
 				const port = /^\d+$/.test(key) ? Number(key) : NaN;
-				if (port === 3230 || !(await slots.list()).some((x) => x.port === port)) return fail(`${key} is not a running slot (see \`wolfpack run preview -- slot list\`); the 3230 preview is paired by \`wolfpack run preview\` itself`);
+				const slotRec = (await slots.list()).find((x) => x.port === port);
+				if (port === 3230 || !slotRec) return fail(`${key} is not a running slot (see \`wolfpack run preview -- slot list\`); the 3230 preview is paired by \`wolfpack run preview\` itself`);
 				const hub = resolveHub({ home, env });
 				if (!hub) return fail("this Mac is not paired with a hub (no ~/.wolfpack/workerd/hub.json), so there is nothing to sign a browser in with");
 				// Order: the hub-token file first, then WOLFPACK_HUB_TOKEN, so a wolf shell's worker token (which the hub refuses to mint with)
@@ -707,16 +708,38 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 				} catch {}
 				const fromEnv = env.WOLFPACK_HUB_TOKEN?.trim();
 				if (fromEnv && !tokens.includes(fromEnv)) tokens.push(fromEnv);
-				const label = `preview slot ${port} ${os.hostname()}`.slice(0, 64);
+				const isStatic = slotRec.static === true;
+				// A static-shell slot redeems the code itself, so no token id is known here: its label (per port and kind) finds the old tokens instead.
+				const kindForLabel = argv.includes("--print-url") ? "agent" : "owner";
+				const label = (isStatic ? `preview slot ${port} ${kindForLabel} ${os.hostname()}` : `preview slot ${port} ${os.hostname()}`).slice(0, 64);
 				// --print-url is the wolf browser (kind "agent"); otherwise the owner's. Each kind revokes only its own previous token, so they do not sign each other out.
 				const kind = argv.includes("--print-url") ? "agent" : "owner";
-				await slots.revokeToken(port, kind); // a failure only warns, so the hub keeps one live token per port and kind
+				if (isStatic) {
+					for (const token of tokens) {
+						let cursor;
+						let listed = false;
+						do {
+							const page = await st.hubFetch(`${hub.url}/v1/tokens?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { method: "GET", headers: { Authorization: `Bearer ${token}` } });
+							if (page.status !== 200 || !Array.isArray(page.json?.items)) break;
+							listed = true;
+							for (const d of page.json.items) {
+								if (d.label === label && d.kind === "browser" && typeof d.id === "string") await st.hubFetch(`${hub.url}/v1/tokens/${encodeURIComponent(d.id)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+							}
+							cursor = page.json.next ?? undefined;
+						} while (cursor);
+						if (listed) break;
+					}
+				} else await slots.revokeToken(port, kind); // a failure only warns, so the hub keeps one live token per port and kind
 				let paired;
 				let redeemFailed;
 				for (const token of tokens) {
 					const mint = await st.hubFetch(`${hub.url}/v1/tokens/pairing-codes`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ label }) });
 					const code = mint.status === 200 ? mint.json?.code : undefined;
 					if (!code) continue;
+					if (isStatic) {
+						paired = { code }; // not redeemed: the console's pair flow redeems it through the slot proxy
+						break;
+					}
 					const r = await st.hubFetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label }) }); // no kind, as `token` does: a code from /v1/tokens/pairing-codes is a browser code and redeems as one
 					if (r.status === 200 && typeof r.json?.token === "string" && r.json.token) {
 						paired = r.json;
@@ -738,8 +761,8 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 						return fail("could not record the new slot token, so it was revoked; run the command again");
 					}
 				}
-				const target = `http://127.0.0.1:${port}/pair#token=${encodeURIComponent(paired.token)}`;
-				const done = `signed in your browser on :${port} (token id ${paired.tokenId ?? "unknown"})`;
+				const target = isStatic ? `http://127.0.0.1:${port}/#/pair?code=${encodeURIComponent(paired.code)}` : `http://127.0.0.1:${port}/pair#token=${encodeURIComponent(paired.token)}`;
+				const done = isStatic ? `pairing link ready for :${port}` : `signed in your browser on :${port} (token id ${paired.tokenId ?? "unknown"})`;
 				if (argv.includes("--print-url")) {
 					warn(done.replace("signed in your browser", "token ready for a browser")); // stderr: stdout is only the URL
 					log(target);

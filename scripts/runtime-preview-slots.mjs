@@ -407,7 +407,7 @@ export function createSlots({
 					};
 					const pid = spawn({ home, port, worktree, env: childEnv, logFile: logOf(port), idleMs, prep });
 					const t = now();
-					const rec = { port, worktree, pid, startedAt: t, lastUsed: t };
+					const rec = { port, worktree, pid, startedAt: t, lastUsed: t, ...(childEnv.PREVIEW_SLOT_STATIC ? { static: true } : {}) };
 					slots.push(rec);
 					write(slots);
 					return { ...rec, reused: false };

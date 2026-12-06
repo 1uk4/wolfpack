@@ -17,6 +17,10 @@ export interface ActivityHistoryViewProps {
 	status: "loading" | "ready" | "error";
 	rows: readonly HistoryRow[];
 	nextCursor?: string;
+	/** A wolf in scope: the Actor field shows it, locked. */
+	actorLocked?: string;
+	/** Rows are filtered client side (a feature in scope): a page can come up empty while more exist. */
+	scoped?: boolean;
 	message?: string;
 	/** The applied filters (the page's query params; `target` is a graph node id). */
 	filters: HistoryFilters;
@@ -70,7 +74,7 @@ function Row({ row, graphHref, onFocusNode }: { row: HistoryRow; graphHref: (nod
 	);
 }
 
-export function ActivityHistoryView({ status, rows, nextCursor, message, filters, onApply, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode }: ActivityHistoryViewProps) {
+export function ActivityHistoryView({ status, rows, nextCursor, actorLocked, scoped, message, filters, onApply, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode }: ActivityHistoryViewProps) {
 	const [open, setOpen] = useState(Object.keys(filters).length > 0);
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
@@ -79,7 +83,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, message, filters
 		const form = e.currentTarget;
 		const get = (k: string): string => (form.querySelector<HTMLInputElement>(`[name="${k}"]`)?.value ?? "");
 		const out: HistoryFilters = {};
-		for (const k of ["verb", "actor", "workspace", "target"]) {
+		for (const k of actorLocked ? ["verb", "workspace", "target"] : ["verb", "actor", "workspace", "target"]) {
 			const v = get(k).trim();
 			if (v) out[k] = v;
 		}
@@ -107,7 +111,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, message, filters
 					</label>
 					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
 						Actor
-						<input name="actor" defaultValue={filters.actor} placeholder="ranger" className={FIELD} />
+						{actorLocked ? <><input name="actor" value={actorLocked} disabled readOnly className={FIELD} /><span className="text-xs">set by scope</span></> : <input name="actor" defaultValue={filters.actor} placeholder="ranger" className={FIELD} />}
 					</label>
 					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
 						Workspace
@@ -133,7 +137,8 @@ export function ActivityHistoryView({ status, rows, nextCursor, message, filters
 			)}
 			{status === "loading" && <LoadingState label="Loading activity…" />}
 			{status === "error" && <ErrorState message={message ?? "Could not load activity."} onRetry={onRetry} />}
-			{status === "ready" && rows.length === 0 && <EmptyState title="No activity matches these filters." />}
+			{status === "ready" && rows.length === 0 && scoped && nextCursor && <p className="text-sm text-muted-foreground" data-testid="activity-none-on-page">No matching activity on this page</p>}
+			{status === "ready" && rows.length === 0 && !(scoped && nextCursor) && <EmptyState title="No activity matches these filters." />}
 			{rows.length > 0 && (
 				<ul className="flex flex-col" data-testid="activity-list">
 					{rows.map((r) => (
@@ -141,7 +146,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, message, filters
 					))}
 				</ul>
 			)}
-			{rows.length > 0 && nextCursor && moreError && !loadingMore && (
+			{(rows.length > 0 || (scoped && nextCursor)) && nextCursor && moreError && !loadingMore && (
 				<div className="flex flex-wrap items-center gap-2 text-sm" data-testid="activity-more-error">
 					<span className="text-destructive">Could not load more</span>
 					<button type="button" data-testid="activity-more-retry" onClick={() => onMore(nextCursor)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border px-3 hover:bg-accent">
@@ -149,7 +154,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, message, filters
 					</button>
 				</div>
 			)}
-			{rows.length > 0 && nextCursor && !moreError && (
+			{(rows.length > 0 || (scoped && nextCursor)) && nextCursor && !moreError && (
 				<button type="button" data-testid="activity-more" disabled={loadingMore} onClick={() => onMore(nextCursor)} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-3 text-sm font-medium disabled:opacity-40">
 					{loadingMore ? "Loading…" : "Load more"}
 				</button>

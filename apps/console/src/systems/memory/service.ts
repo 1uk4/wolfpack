@@ -30,7 +30,6 @@ export const keys = {
 	topics: (wolf: string): QueryKey => ["memory", wolf, "topics"],
 	topic: (wolf: string, id: string): QueryKey => ["memory", wolf, "topic", id],
 	node: (wolf: string, id: string): QueryKey => ["memory", "tree", wolf, id],
-	wolves: (): QueryKey => ["memory", "wolves"],
 	observations: (wolf: string): QueryKey => ["memory", wolf, "observations"],
 	record: (id: string): QueryKey => ["memory", "record", id],
 	bound: (threadId: string): QueryKey => ["memory", "bound", threadId],
@@ -51,10 +50,6 @@ function treeQuery(api: Api, wolf: string, workId?: string): QueryDef<MemoryTree
 }
 
 export const queries = {
-	wolves: (api: Api): QueryDef<string[]> => ({
-		queryKey: keys.wolves(),
-		queryFn: async ({ signal }) => (await api.wolves.list(undefined, { signal })).items.filter((w) => w.status !== "retired").map((w) => w.name),
-	}),
 	status: (api: Api, wolf: string): QueryDef<Status> => ({ queryKey: keys.status(wolf), queryFn: ({ signal }) => api.memory.status({ path: { name: wolf } }, { signal }) }),
 	tree: treeQuery,
 	topics: (api: Api, wolf: string): QueryDef<Topics> => ({ queryKey: keys.topics(wolf), queryFn: ({ signal }) => api.memory.topics({ path: { name: wolf } }, { signal }) }),

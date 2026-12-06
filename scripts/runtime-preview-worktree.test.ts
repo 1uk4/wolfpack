@@ -1036,7 +1036,7 @@ describe("agent slots through `wolfpack run preview -- slot`", () => {
 
 	describe("slot pair", () => {
 		const tokenFile = () => path.join(home, ".wolfpack", "preview", "hub-token");
-		const pair = async (argv: string[], o: { mintStatus?: number; redeemStatus?: number; openStatus?: number; env?: Record<string, string>; fileToken?: string | null } = {}) => {
+		const pair = async (argv: string[], o: { mintStatus?: number; redeemStatus?: number; openStatus?: number; env?: Record<string, string>; fileToken?: string | null; listItems?: { id: string; label: string; kind: string }[] } = {}) => {
 			fs.mkdirSync(path.join(home, ".wolfpack", "workerd"), { recursive: true });
 			fs.writeFileSync(path.join(home, ".wolfpack", "workerd", "hub.json"), JSON.stringify({ hubUrl: "http://100.64.0.9:3150", token: "WORKER-SECRET" }));
 			if (o.fileToken !== null) {
@@ -1047,6 +1047,7 @@ describe("agent slots through `wolfpack run preview -- slot`", () => {
 			const err: string[] = [];
 			const opened: string[] = [];
 			const calls: { url: string; auth?: string; body: Record<string, unknown> }[] = [];
+			const reqs: string[] = [];
 			const r = await runPreview({
 				argv: ["slot", "pair", ...argv],
 				env: { HOME: home, ...(o.env ?? {}) },
@@ -1054,8 +1055,11 @@ describe("agent slots through `wolfpack run preview -- slot`", () => {
 				steps: {
 					slots: fakeSlots,
 					open: (u: string) => (opened.push(u), o.openStatus ?? 0),
-					hubFetch: async (url: string, init: { headers?: Record<string, string>; body?: string }) => {
+					hubFetch: async (url: string, init: { method?: string; headers?: Record<string, string>; body?: string }) => {
 						calls.push({ url, auth: init.headers?.Authorization, body: JSON.parse(init.body ?? "{}") });
+						reqs.push(`${init.method ?? "GET"} ${url}`);
+						if (url.includes("/v1/tokens?") || url.endsWith("/v1/tokens")) return { status: 200, json: { items: o.listItems ?? [], next: null } };
+						if (init.method === "DELETE") return { status: 200, json: {} };
 						if (url.endsWith("/v1/tokens/pairing-codes")) return { status: o.mintStatus ?? 200, json: o.mintStatus && o.mintStatus !== 200 ? {} : { code: "BROWSER-CODE" } };
 						if (o.redeemStatus && o.redeemStatus !== 200) return { status: o.redeemStatus, json: {} };
 						return { status: 200, json: { token: "SLOT-BROWSER-TOKEN", tokenId: "tok_b7", kind: "browser" } };
@@ -1064,7 +1068,7 @@ describe("agent slots through `wolfpack run preview -- slot`", () => {
 				log: (m: string) => out.push(m),
 				warn: (m: string) => err.push(m),
 			});
-			return { code: r.exitCode, out, err, opened, calls };
+			return { code: r.exitCode, out, err, opened, calls, reqs };
 		};
 
 		/** Both tokens present; the hub refuses the first and accepts the second, so the order is observable. */
@@ -1093,6 +1097,17 @@ describe("agent slots through `wolfpack run preview -- slot`", () => {
 			});
 			return { code: r.exitCode };
 		};
+
+		it("on a static-shell slot it opens /#/pair?code= with an unredeemed code, first revoking the port's earlier tokens found by label", async () => {
+			await slot("get", "wt-a");
+			const recs = JSON.parse(fs.readFileSync(slotsFile(), "utf8"));
+			fs.writeFileSync(slotsFile(), JSON.stringify({ slots: recs.slots.map((x: object) => ({ ...x, static: true })) }));
+			const label = `preview slot 3231 owner ${os.hostname()}`.slice(0, 64);
+			const r = await pair(["3231"], { listItems: [{ id: "tok_old", label, kind: "browser" }, { id: "tok_other", label: "someone else", kind: "browser" }] });
+			expect(r.code).toBe(0);
+			expect(r.reqs).toEqual(["GET http://100.64.0.9:3150/v1/tokens?limit=100", "DELETE http://100.64.0.9:3150/v1/tokens/tok_old", "POST http://100.64.0.9:3150/v1/tokens/pairing-codes"]);
+			expect(r.opened).toEqual(["http://127.0.0.1:3231/#/pair?code=BROWSER-CODE"]);
+		});
 
 		it("mints a browser code with the hub-token file, redeems it as a browser token, opens /pair#token= on the slot port, and prints only the id", async () => {
 			await slot("get", "wt-a"); // slot 3231

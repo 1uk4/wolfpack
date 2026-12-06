@@ -242,17 +242,6 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	// Viz mode (TH-01.36): the transcript, composer and pinned strip hide while the viewer fills the width. The Aside publishes the mode for the bar.
 	const { viz } = useViz(snapshot.thread?.wolf ?? "", id, false);
 	const [rootRef, top] = useTopOffset();
-	// The pinned column's measured height pads the transcript top on desktop (TH-01.32).
-	const pinnedEl = useRef<HTMLDivElement | null>(null);
-	const [pinnedH, setPinnedH] = useState(0);
-	const pinnedRef = useCallback((el: HTMLDivElement | null) => {
-		pinnedEl.current = el;
-		if (!el) return setPinnedH(0);
-		const measure = () => setPinnedH(Math.ceil(el.getBoundingClientRect().height));
-		measure();
-		if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(el);
-	}, []);
-
 	// ⌘T / Ctrl+T opens or closes every reasoning block, while this page is mounted.
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
@@ -373,7 +362,6 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	} else {
 		body = (
 			<Transcript
-				topPad={pinnedH}
 				messages={snapshot.messages}
 				hasMore={snapshot.hasMore}
 				loadingEarlier={snapshot.loadingEarlier}
@@ -403,9 +391,9 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 			<Strips ctx={ctx} />
 			<div className="flex min-h-0 flex-1">
 				<div data-testid="thread-column" onClickCapture={openLinkInViewer} hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
-			{/* Phone: the strip is a flow element above the transcript, capped at 40%. From md up it overlays the transcript's top, which is padded by its measured height. */}
+			{/* The chips have their own row above the transcript, capped at 40%; they never overlay messages. */}
 			<div className="relative flex min-h-0 flex-1 flex-col">
-				{pinStrip && <div ref={pinnedRef} data-testid="pinned-column" className="pointer-events-none z-10 flex min-h-0 flex-col overflow-y-auto max-md:max-h-[40%] md:absolute md:inset-x-0 md:top-0 md:max-h-full">{pinStrip}</div>}
+				{pinStrip && <div data-testid="pinned-column" className="flex min-h-0 min-w-0 shrink-0 flex-col overflow-y-auto max-h-[40%]">{pinStrip}</div>}
 				{body}
 			</div>
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>

@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { type Closure, consoleTestFiles, hashFiles, listFiles, openResolver, relatedTests, type Resolver } from "./test-closure.js";
 
 export const DEFAULT_CACHE_DIR = join(homedir(), ".cache", "wolfpack", "test-results");
 export const MAX_AGE_MS = 14 * 86_400_000;
@@ -62,7 +63,7 @@ const fileHash = (root: string, rel: string) => {
  * Symlinks are followed (statSync) and the target's content is hashed; `seen` holds the real paths of the directories
  * already entered, so a link back up the tree cannot loop.
  */
-function treeHash(h: ReturnType<typeof createHash>, dir: string, rel: string, seen = new Set<string>()): void {
+function treeHash(h: ReturnType<typeof createHash>, dir: string, rel: string, seen = new Set<string>(), decl = false): void {
   let names: string[];
   try {
     const real = realpathSync(dir);
@@ -81,8 +82,8 @@ function treeHash(h: ReturnType<typeof createHash>, dir: string, rel: string, se
     } catch {
       continue; // a dangling link
     }
-    if (st.isDirectory()) treeHash(h, full, `${rel}/${name}`, seen);
-    else if (st.isFile() && !/\.d\.ts$|\.map$/.test(name)) h.update(`${rel}/${name}\0`).update(readFileSync(full)).update("\0");
+    if (st.isDirectory()) treeHash(h, full, `${rel}/${name}`, seen, decl);
+    else if (st.isFile() && (decl ? !/\.map$/.test(name) : !/\.d\.ts$|\.map$/.test(name))) h.update(`${rel}/${name}\0`).update(readFileSync(full)).update("\0");
   }
 }
 
@@ -160,28 +161,103 @@ export interface KeyInput {
   env?: NodeJS.ProcessEnv;
   /** The home config dir (default ~/.wolfpack); injectable for tests. */
   configDir?: string;
+  /** One resolver for the whole run: scans are revalidated by mtime, so sharing it is safe and saves the repeat scan. */
+  resolver?: Resolver;
 }
 
-export function cacheKey(i: KeyInput): string {
+export interface KeyInfo {
+  key: string;
+  /** Why the key is the conservative git-state one (undefined: it is a content key). */
+  conservative?: string;
+  /** The test files the scanner selected (content keys only): a `related` run executes exactly these. */
+  tests?: string[];
+}
+
+const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
+const CODE_FILE = /\.[cm]?[jt]sx?$/;
+const CONFIG_FILES = ["vitest.config.ts", "vitest.setup.ts", "vitest.config.mts", "vitest.workspace.ts", "tsconfig.json", "tsconfig.base.json", "tsconfig.extensions.json", "package.json", "pnpm-lock.yaml", "package-lock.json", "pnpm-workspace.yaml"];
+
+/**
+ * The test files a run selects and the files they depend on, or the reason that cannot be known.
+ * `run` must name existing test files; `related` selects every test (default project) whose import closure holds a named file.
+ */
+function selection(root: string, args: string[], r: Resolver): { files: string[]; data: string[]; dist: string[]; tests: string[] } | string {
+  const rest: string[] = [];
+  for (let k = 1; k < args.length; k++) {
+    const a = args[k]!;
+    if (a === "-t" || a === "--testNamePattern") k++;
+    else if (!a.startsWith("-")) rest.push(a);
+  }
+  if (!rest.length) return "whole-suite run";
+  let tests: string[];
+  let c: Closure;
+  if (args[0] === "related") {
+    const cand = rest.every((f) => f.startsWith("apps/console/")) ? consoleTestFiles(root) : listFiles(root, TEST_FILE).filter((f) => !/\.(?:live|eval)\.test\./.test(f) && !f.startsWith("apps/console/"));
+    tests = relatedTests(root, rest, cand, r).tests;
+    if (!tests.length) return "no test file imports these files; vitest decides what is related";
+    c = r.closure([...rest.filter((f) => CODE_FILE.test(f) && existsSync(join(root, f))), ...tests]);
+  } else if (args[0] === "run" && rest.every((f) => TEST_FILE.test(f) && existsSync(join(root, f)))) {
+    tests = rest;
+    c = r.closure(tests);
+  } else return "the arguments are not a list of test files";
+  if (c.unresolved.length) return c.unresolved.slice(0, 3).join("; ");
+  return { files: c.files, data: c.data, dist: c.dist, tests };
+}
+
+/** The package.json / tsconfig / vitest config of every directory above a closure file. */
+function nearbyConfig(root: string, files: string[]): string[] {
+  const out = new Set<string>();
+  for (const f of files) {
+    const parts = f.split("/");
+    for (let n = parts.length - 1; n >= 1; n--) {
+      const dir = parts.slice(0, n).join("/");
+      for (const c of ["package.json", "tsconfig.json", "vitest.config.ts"]) if (existsSync(join(root, dir, c))) out.add(`${dir}/${c}`);
+    }
+  }
+  return [...out];
+}
+
+export function cacheKeyInfo(i: KeyInput): KeyInfo {
   const { root } = i;
   const env = i.env ?? process.env;
-  const dirty = gitOut(root, ["diff", "--name-only", "HEAD"]).split("\n").filter(Boolean);
-  const untracked = gitOut(root, ["ls-files", "--others", "--exclude-standard"]).split("\n").filter(Boolean);
-  const changed = [...new Set([...dirty, ...untracked])].sort().map((f) => `${f}=${fileHash(root, f)}`);
-  const lock = ["package-lock.json", "pnpm-lock.yaml"].find((f) => existsSync(join(root, f)));
-  return sha(
-    gitOut(root, ["ls-files", "-s"]),
-    changed.join("\n"),
+  const sel = selection(root, i.args, i.resolver ?? openResolver(root));
+  const common = [
     JSON.stringify(normaliseArgs(i.args)),
     i.nodeVersion ?? process.version,
     i.vitestVersion,
-    lock ? `${lock}=${fileHash(root, lock)}` : "no-lockfile",
     distHash(root),
     bridgeStamp(root),
     configHash(i.configDir ?? join(homedir(), ".wolfpack")),
     `${process.platform}-${process.arch}`,
     ENV_ALLOW_LIST.map((k) => `${k}=${env[k] ?? ""}`).join("\n"),
-  );
+  ];
+  if (typeof sel === "string") {
+    const dirty = gitOut(root, ["diff", "--name-only", "HEAD"]).split("\n").filter(Boolean);
+    const untracked = gitOut(root, ["ls-files", "--others", "--exclude-standard"]).split("\n").filter(Boolean);
+    const changed = [...new Set([...dirty, ...untracked])].sort().map((f) => `${f}=${fileHash(root, f)}`);
+    const lock = ["package-lock.json", "pnpm-lock.yaml"].find((f) => existsSync(join(root, f)));
+    return {
+      conservative: sel,
+      key: sha("git", gitOut(root, ["ls-files", "-s"]), changed.join("\n"), lock ? `${lock}=${fileHash(root, lock)}` : "no-lockfile", ...common),
+    };
+  }
+  const cfg = [...new Set([...CONFIG_FILES, ...nearbyConfig(root, sel.files)])].sort();
+  const all = [...new Set([...sel.files, ...sel.data, ...cfg, ...sel.tests])].sort();
+  // INVARIANT: every workspace package a test imports is hashed by its built output, declarations included.
+  const built = createHash("sha256");
+  for (const d of sel.dist) {
+    try {
+      if (statSync(join(root, d)).isDirectory()) treeHash(built, join(root, d), d, new Set(), true);
+      else built.update(`${d}\0`).update(readFileSync(join(root, d)));
+    } catch {
+      built.update(`${d}:gone`);
+    }
+  }
+  return { tests: sel.tests, key: sha("content", sel.tests.join("\n"), hashFiles(root, all), built.digest("hex"), ...common) };
+}
+
+export function cacheKey(i: KeyInput): string {
+  return cacheKeyInfo(i).key;
 }
 
 export interface CacheRun {
@@ -189,6 +265,8 @@ export interface CacheRun {
   /** The test files that actually ran. */
   files: string[];
   args: string[];
+  /** A failure's short summary, replayed on an identical rerun. */
+  summary?: string;
 }
 
 export function openCache(o: { dir?: string; now?: () => number; maxEntries?: number; maxAgeMs?: number } = {}) {
@@ -222,25 +300,24 @@ export function openCache(o: { dir?: string; now?: () => number; maxEntries?: nu
   };
 
   return {
-    /** When the same state last passed, or undefined. */
-    lookup(key: string): { at: number } | undefined {
+    /** When the same state last passed or failed (with the failure summary), or undefined. */
+    lookup(key: string): { at: number; status: "pass" | "fail"; summary?: string } | undefined {
       try {
-        const e = JSON.parse(readFileSync(join(dir, `${key}.json`), "utf8")) as { at: number };
+        const e = JSON.parse(readFileSync(join(dir, `${key}.json`), "utf8")) as { at: number; status?: string; summary?: string };
         if (typeof e.at !== "number" || now() - e.at > maxAge) return undefined;
-        return { at: e.at };
+        return e.status === "fail" ? { at: e.at, status: "fail", summary: e.summary ?? "" } : { at: e.at, status: "pass" };
       } catch {
         return undefined;
       }
     },
 
-    /** Store a pass. False (nothing written) for a failure or a run that included a home-config test. */
+    /** Store a pass or a failure. False (nothing written) for a run that included a home-config test. */
     store(key: string, run: CacheRun): boolean {
-      if (run.status !== "pass") return false;
       if (run.files.some((f) => HOME_CONFIG_TESTS.some((h) => f === h || f.endsWith(`/${h}`)))) return false;
       mkdirSync(dir, { recursive: true });
       // temp file + rename: a reader never sees a half-written entry
       const tmp = join(dir, `.${key}.${process.pid}.tmp`);
-      writeFileSync(tmp, JSON.stringify({ at: now(), args: run.args, files: run.files }));
+      writeFileSync(tmp, JSON.stringify({ at: now(), status: run.status, args: run.args, files: run.files, ...(run.summary !== undefined ? { summary: run.summary } : {}) }));
       renameSync(tmp, join(dir, `${key}.json`));
       evict();
       return true;

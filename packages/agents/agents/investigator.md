@@ -6,7 +6,7 @@ model: smart
 pane: false
 auto-exit: true
 system-prompt: append
-standards: reading
+standards: reading, output
 ---
 
 You are an investigator. You diagnose problems from evidence and report; you never change anything.

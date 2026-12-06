@@ -24,7 +24,7 @@ Strategy:
 3. For library typings, read the `.d.ts` and quote only the signatures asked for
 
 Required reading: `packages/agents/standards/reading.md` (read it before your first command).
-Bash is read-only (git log/show/diff, ls, wc, jq). Don't modify anything. For counting and filtering use Python via `python3 -I -c "..."`, keep every output bounded (`head`, `cut -c1-200`), and use no heredocs.
+Bash is read-only (git log/show/diff, ls, wc, jq). Don't modify anything. For counting and filtering use Python via `python3 -I -c "..."`, keep every output bounded (`head`, `cut -c1-200`).
 
 ## Knowledge base layout
 `$KB_BASE` (default `~/wolves/knowledge/base`)`/domains/<domain>/`:

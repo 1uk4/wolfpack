@@ -226,9 +226,6 @@
 	"src/systems/thread/views/PlanGraph.tsx": {
 		"tw-palette-colour": 9
 	},
-	"src/systems/thread/views/SubagentModal.tsx": {
-		"max-w": 1
-	},
 	"src/systems/thread/views/ThreadSkeleton.tsx": {
 		"max-w": 5
 	},
@@ -240,11 +237,7 @@
 		"max-w": 1
 	},
 	"src/systems/thread/views/ask/AskMounts.tsx": {
-		"max-w": 2,
-		"tw-palette-colour": 1
-	},
-	"src/systems/thread/views/ask/AskSheet.tsx": {
-		"tw-palette-colour": 1
+		"max-w": 2
 	},
 	"src/systems/thread/views/cards/HandoffCard.tsx": {
 		"max-w": 1

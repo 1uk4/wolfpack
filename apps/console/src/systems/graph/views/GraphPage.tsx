@@ -16,7 +16,8 @@ import { GraphView } from "./GraphView";
 import { focusNode, focusParam, hashWithoutParam } from "./focus-node";
 import { FOCUS_THREAD_EVENT, parseFocusThread, type FocusThreadRef } from "../model/live/focus-thread";
 import { LiveErrorBoundary } from "./LiveErrorBoundary";
-import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
+import { threadsByWolf, useAttachedThread } from "../../../shared/chat-bar/attached-thread";
+import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { rosterThreadsOf } from "../model/live/roster";
 import { talkToWolf } from "../model/live/live-talk";
 import { kbdEventForAction } from "../../../shared/graph-bridge";
@@ -83,8 +84,13 @@ export function GraphPage() {
 	const liveOn = settings.live.enabled;
 	// Wolves wait for the hub's answer; their colours are the sidebar's (the roster's wolf.yaml keys).
 	const connected = useSyncExternalStore(rt.connection.subscribe, () => rt.connection.get().status === "connected", () => false);
-	const wolfColors = useMemo(() => Object.fromEntries((attached?.wolves ?? []).map((w) => [w.name, w.color] as const)), [attached?.wolves]);
-	const rosterAll = rosterThreadsOf(attached?.threads ?? {});
+	// The roster and colours come from the frame's data: no AttachedThreadProvider sits above this page (only the chat bar has one).
+	const frameThreads = useFrameThreads().load;
+	const framePresence = useFramePresence().load;
+	const frameWolves = useMemo(() => (framePresence.status === "ready" ? framePresence.data : []), [framePresence]);
+	const wolfColors = useMemo(() => Object.fromEntries(frameWolves.map((w) => [w.name, w.color] as const)), [frameWolves]);
+	const frameRoster = useMemo(() => (frameThreads.status === "ready" ? threadsByWolf(frameThreads.data, frameWolves.map((w) => ({ name: w.name, status: w.online ? "online" as const : "offline" as const }))) : {}), [frameThreads, frameWolves]);
+	const rosterAll = rosterThreadsOf(frameRoster);
 	const rosterKey = rosterAll.map((t) => `${t.wolf}\u0001${t.id}\u0001${t.closed ? 1 : 0}\u0001${t.title}\u0001${t.openerThreadId ?? ""}`).join("\u0000");
 	const rosterRows = useMemo(() => rosterAll, [rosterKey]); // eslint-disable-line react-hooks/exhaustive-deps
 	const sent = useRef({ connected, wolfColors, rosterRows });

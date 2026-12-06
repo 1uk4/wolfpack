@@ -32,7 +32,7 @@ describe("activity pulse with Motion off", () => {
 			arc() {}
 			lineTo() {}
 		};
-		g.window = { devicePixelRatio: 1, matchMedia: () => ({ matches: true }), addEventListener() {} };
+		g.window = { devicePixelRatio: 1, matchMedia: () => ({ matches: true }), addEventListener() {} }; // the OS asks for reduced motion in every test: only the Motion setting counts
 		g.ResizeObserver = class {
 			observe() {}
 			disconnect() {}
@@ -58,7 +58,7 @@ describe("activity pulse with Motion off", () => {
 		r.destroy();
 	});
 
-	it("an animated pulse keeps the loop running while it fades", () => {
+	it("with Motion on the pulse keeps animating even though the OS asks for reduced motion", () => {
 		reduced = false;
 		const r = new GraphCanvasRenderer(fakeCanvas(), { onCameraMove() {}, onCommit() {} } as never);
 		load(r);

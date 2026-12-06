@@ -297,7 +297,7 @@ export class LiveOverlay {
 	get mobile(): boolean {
 		return this.mobileNow;
 	}
-	/** Movement is off: the OS asks for reduced motion and the setting follows it. State effects (rings, glows) still run, as fades. Read live. */
+	/** Movement is off: the Motion setting is off (the OS switch is ignored). State effects (rings, glows) still run, as fades. */
 	get reduced(): boolean {
 		return isMotionReduced(this.settings.motion);
 	}

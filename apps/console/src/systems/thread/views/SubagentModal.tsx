@@ -13,6 +13,8 @@ import { childTimes, stateLabel } from "../model/children";
 import { messageHint } from "../model/strip-rows";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { OpenerContext, type SubagentOpener } from "../model/subagent-opener";
+import { LedgerPane, PaneSwitch, type SubagentPane } from "./LedgerPane";
+import type { LedgerEntry } from "@wolfpack/protocol";
 import { OverlayHeader, OverlayShell } from "./OverlayShell";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
@@ -54,7 +56,7 @@ const STATE_CLASS: Record<SubagentState, string> = {
 };
 
 /** The message field under the transcript: steers a running child, resumes a finished one; Stop while it runs and the field is empty. */
-function MessageField({ api, child, busy }: { api: ThreadApi; child: SubagentSummary; busy: boolean }): ReactNode {
+function MessageField({ api, child, busy, onSent }: { api: ThreadApi; child: SubagentSummary; busy: boolean; onSent: () => void }): ReactNode {
 	const hint = messageHint(busy ? "running" : child.state);
 	const [text, setText] = useState("");
 	const [sendError, setSendError] = useState<string | null>(null);
@@ -73,6 +75,7 @@ function MessageField({ api, child, busy }: { api: ThreadApi; child: SubagentSum
 				await post(hint.mode === "steer" ? "reject" : "steer");
 			}
 			setText("");
+			onSent();
 		} catch (err) {
 			setSendError(err instanceof Error ? err.message : "Could not send the message.");
 		} finally { sending.current = false; }
@@ -122,13 +125,20 @@ function ChildMeta({ child, now, onLeave }: { child: SubagentSummary; now: numbe
 
 /**
  * One child in the overlay shell: header (title, facts, task link, close), then the columns. `panes` is where a Ledger pane
- * slots in (a node drawn before the transcript column); the transcript column is always there.
+ * is the ledger column; the transcript column is always there.
  */
-export function SubagentModal({ api, child, onClose, panes = null }: { api: ThreadApi; child: SubagentSummary; onClose: () => void; panes?: ReactNode }): ReactNode {
+export function SubagentModal({ api, child, onClose }: { api: ThreadApi; child: SubagentSummary; onClose: () => void }): ReactNode {
 	const titleId = useId();
 	const read = useMemo(() => (api.listChildren && child.parentThreadId ? (id: string) => api.listChildren!(id) : undefined), [api, child.parentThreadId]);
 	const { children: siblings } = useSubagentChildren(read, child.parentThreadId ?? "");
 	const live = siblings.find((c) => c.id === child.id) ?? child; // the list moves on by event; the opened summary is the fallback
+	const [entries, setEntries] = useState<LedgerEntry[] | null>([]);
+	const [pane, setPane] = useState<SubagentPane>("transcript");
+	const loadLedger = useCallback(() => {
+		if (!api.getLedger) return setEntries(null);
+		api.getLedger(child.id).then(setEntries, () => { /* the next state change reads it again */ });
+	}, [api, child.id]);
+	useEffect(loadLedger, [loadLedger, live.state]); // a state change is a hand-off (result, error, stop, resume)
 	const [now, setNow] = useState(() => Date.now());
 	const running = live.state === "running";
 	useEffect(() => {
@@ -143,13 +153,14 @@ export function SubagentModal({ api, child, onClose, panes = null }: { api: Thre
 				<h2 id={titleId} className="min-w-0 shrink truncate text-base font-medium max-md:flex-1" title={live.title} data-testid="subagent-title">{live.title ?? live.agent ?? "Subagent"}</h2>
 				<div className="min-w-0 flex-1 max-md:order-last max-md:basis-full"><ChildMeta child={live} now={now} onLeave={onClose} /></div>
 				{close}
+				<PaneSwitch value={pane} onChange={setPane} />
 			</OverlayHeader>
 		)}>
 			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border min-[900px]:flex-row" data-testid="subagent-columns">
-				{panes}
-				<section className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="subagent-transcript-column" aria-label="Transcript">
+				<LedgerPane entries={entries} shown={pane === "ledger"} />
+				<section id="subagent-pane-transcript" role="tabpanel" aria-labelledby="subagent-tab-transcript" className={`${pane === "transcript" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col min-[900px]:flex`} data-testid="subagent-transcript-column" aria-label="Transcript">
 					<div className="min-h-0 flex-1 overflow-y-auto px-3 py-2"><ChildTranscript api={api} id={child.id} /></div>
-					<MessageField api={api} child={live} busy={false} />
+					<MessageField api={api} child={live} busy={false} onSent={loadLedger} />
 				</section>
 			</div>
 		</OverlayShell>

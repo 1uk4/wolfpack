@@ -13,7 +13,7 @@ describe("feature threads from the console thread roster", () => {
 				{ id: "1uk4/chat-1", title: "chat", kind: "chat" },
 			],
 		});
-		assert.deepEqual(rows.map((r) => r.id), ["1uk4/feature-work-wolfpack-8LYFQ2L"]);
+		assert.deepEqual(rows.map((r) => r.id), ["1uk4/feature-work-wolfpack-8LYFQ2L", "1uk4/home", "1uk4/chat-1"]);
 		const s = reduceLive(emptyLiveState(), { type: "threads", threads: rows, now: 1 });
 		const t = s.threads["1uk4/feature-work-wolfpack-8LYFQ2L"]!;
 		assert.equal(hubWorkNodeId(t, (n) => n === "work:8LYFQ2L", "wolfpack"), "work:8LYFQ2L");

@@ -111,7 +111,10 @@ export function GraphPage() {
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
 	// Feature threads come from the console's thread roster (the hub graph lists none); re-sent when it or the attachment changes.
-	const rosterRows = useMemo(() => rosterThreadsOf(attached?.threads ?? {}), [attached?.threads]);
+	// Keyed like the old live layer: re-sent only when a row's identity, state or title changes.
+	const rosterAll = rosterThreadsOf(attached?.threads ?? {});
+	const rosterKey = rosterAll.map((t) => `${t.wolf}\u0001${t.id}\u0001${t.closed ? 1 : 0}\u0001${t.title}\u0001${t.openerThreadId ?? ""}`).join("\u0000");
+	const rosterRows = useMemo(() => rosterAll, [rosterKey]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { attachment.current?.rosterThreads(rosterRows); }, [rosterRows, renderer, liveOn]);
 
 	// `?focus=<node id>` (Activity rows and its panel link here): centre and ring the node once the map holds it, once per link.

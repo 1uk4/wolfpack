@@ -5,10 +5,12 @@
  * on a phone; every control is a 44px target. A row's target links to its graph node where the map has one.
  */
 import { useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Search } from "lucide-react";
 import type { HistoryRow } from "../model/history-state";
 import { dayEndMs, graphNodeIdForTarget } from "../model/history-query";
 import { relativeTime } from "../../../shared/activity-feed/feed";
+import { usePanelToolbar } from "../../../shared/panel-toolbar";
 import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 
@@ -75,7 +77,10 @@ function Row({ row, graphHref, onFocusNode }: { row: HistoryRow; graphHref: (nod
 }
 
 export function ActivityHistoryView({ status, rows, nextCursor, actorLocked, scoped, message, filters, onApply, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode }: ActivityHistoryViewProps) {
-	const [open, setOpen] = useState(Object.keys(filters).length > 0);
+	// Collapsed until the owner opens it: a scope or applied filters show as a count on the button, never as an open form that fills a phone sheet.
+	const [open, setOpen] = useState(false);
+	const toolbar = usePanelToolbar();
+	const active = Object.keys(filters).length;
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
 	function submit(e: FormEvent<HTMLFormElement>) {
@@ -94,15 +99,21 @@ export function ActivityHistoryView({ status, rows, nextCursor, actorLocked, sco
 		if (end !== null) out.until = String(end); // through the end of that UTC day
 		onApply(out);
 	}
+	const filtersButton = (
+		<button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 text-sm outline-none focus-visible:border-ring">
+			Filters
+			{active > 0 ? <span className="rounded-full bg-foreground/10 px-1.5 text-xs" aria-label={`${active} active`}>{active}</span> : null}
+			<ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+		</button>
+	);
 	return (
-		<div className={`mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-4${onFocusNode ? " -mx-4 -mt-4 w-auto" : ""}`} data-testid="activity-history">
-			<div className="flex items-center justify-between gap-2 max-md:pl-12">
-				{inPane || onFocusNode ? <span /> : <h1 className="text-base font-semibold">Activity</h1>}
-				<button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-sm">
-					Filters
-					<ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
-				</button>
-			</div>
+		<div className={`mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-4${onFocusNode ? " -mx-4 w-auto pt-0" : ""}`} data-testid="activity-history">
+			{toolbar ? createPortal(filtersButton, toolbar) : (
+				<div className="flex items-center justify-between gap-2 max-md:pl-12">
+					{inPane || onFocusNode ? <span /> : <h1 className="text-base font-semibold">Activity</h1>}
+					{filtersButton}
+				</div>
+			)}
 			{open && (
 				<form key={JSON.stringify(filters)} onSubmit={submit} className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="activity-filters">
 					<label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">

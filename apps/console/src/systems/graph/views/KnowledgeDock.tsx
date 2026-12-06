@@ -1,28 +1,21 @@
 "use client";
-// The docked panel of the Knowledge page: the Tabs of the views the enabled knowledge, memory and activity systems contribute (`?tab=`, default the first).
-// It receives the views as a prop: the page collects them through usePanelViews and never imports a contributing system.
+// The Knowledge page's dock: maps the #/kb hash (`?tab`, `?wolf`, `?feature`) onto the shared PanelHost. The page collects the views through usePanelViews.
 import type { ReactNode } from "react";
 import type { PanelView } from "../../../shared/manifest";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
-import { SidePanel } from "../../../shared/ui/side-panel";
-import { KB_PATH } from "../model/panel-selection";
-import { panelHref, scopeFromQuery } from "../../../shared/panel-scope";
-import { ScopeChip } from "../../../shared/ui/scope-chip";
-import { useWolfNames } from "../../../shared/wolf-names";
-import { Tabs } from "../../../shared/ui/tabs";
+import { PanelHost } from "../../../shared/panel-host";
+import { KB_PATH, panelHref, scopeFromQuery } from "../../../shared/panel-scope";
+import { nodeAction } from "../model/panel-selection";
 
-export function KnowledgeDock({ views, open, onClose, focusNode, onFocusNode, layout }: { layout?: "side" | "bottom"; views: readonly PanelView[]; open: boolean; onClose: () => void; focusNode: string | null; onFocusNode: (id: string) => void }): ReactNode {
+export function KnowledgeDock({ views, open, onClose, focusNode, onFocusNode, layout, threads = [] }: { layout?: "side" | "bottom"; views: readonly PanelView[]; open: boolean; onClose: () => void; focusNode: string | null; onFocusNode: (id: string) => void; threads?: readonly { id: string; wolf: string }[] }): ReactNode {
 	const query = useHashQuery();
-	const wolves = useWolfNames().data ?? [];
-	if (views.length === 0) return null;
 	const scope = scopeFromQuery(query);
-	const active = views.find((v) => v.id === query.get("tab")) ?? views[0]!;
-	const choose = (id: string): void => goTo(panelHref(KB_PATH, query, { tab: id }));
-	const View = active.view;
-	return (
-		<SidePanel open={open} onClose={onClose} title="Knowledge" layout={layout} header={<Tabs label="Knowledge panel" variant="segmented" value={active.id} onChange={choose} items={views.map((v) => ({ id: v.id, label: v.label }))} />}>
-			<div className="mb-3"><ScopeChip scope={scope} wolves={wolves} onChange={(next) => goTo(panelHref(KB_PATH, query, { scope: next }))} /></div>
-			<View scope={scope} focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} />
-		</SidePanel>
-	);
+	const found = nodeAction(focusNode, threads);
+	const action = found?.kind === "wolf" && scope.wolf === found.wolf ? null : found;
+	const extra = action ? (
+		<button type="button" className="min-h-11 rounded-md border border-transparent bg-foreground/10 px-3 text-sm outline-none focus-visible:border-ring" onClick={() => goTo(action.kind === "thread" ? action.href : panelHref(KB_PATH, query, { scope: { wolf: action.wolf } }))}>
+			{action.kind === "thread" ? "Open thread" : `Show ${action.wolf} only`}
+		</button>
+	) : null;
+	return <PanelHost title="Knowledge" views={views} open={open} onClose={onClose} layout={layout} tab={query.get("tab") ?? undefined} onTabChange={(id) => goTo(panelHref(KB_PATH, query, { tab: id }))} scope={scope} onScopeChange={(s) => goTo(panelHref(KB_PATH, query, { scope: s }))} focusNode={focusNode} onFocusNode={onFocusNode} extra={extra} />;
 }

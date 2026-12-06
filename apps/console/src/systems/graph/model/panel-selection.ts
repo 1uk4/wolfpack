@@ -9,3 +9,12 @@ export function tabForNode(id: string | null): string | null {
 export function panelSelection(id: string): string | null {
 	return id === "" ? null : id;
 }
+
+/** The address a picked node opens in the panel (its tab, other query kept), or null when no tab shows it. The canvas click and the search box both go through this. */
+export function selectionHref(id: string | null, query: URLSearchParams): string | null {
+	const tab = tabForNode(id);
+	if (!tab) return null;
+	const q = new URLSearchParams(query);
+	q.set("tab", tab);
+	return `#/kb?${q.toString()}`;
+}

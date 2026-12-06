@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 
-const loc = { hash: "#/activity" };
+// A path other than /activity: the shell redirects #/activity into the Knowledge panel (nav regroup), which this pane test does not mount.
+const loc = { hash: "#/feed" };
 const hist = { state: null as unknown, pushState() {}, replaceState() {} };
 const mem = new Map<string, string>();
 Object.assign(dom.window, { localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) }, location: loc, history: hist });
@@ -19,7 +20,7 @@ const { QueryClientProvider } = await import("@tanstack/react-query");
 const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
 
 type Systems = Parameters<typeof PaneHost>[0]["systems"];
-const systems = [{ id: "activity", nav: [], routes: [{ id: "activity", path: "/activity", title: "Activity", view: ActivityPage }] }] as unknown as Systems;
+const systems = [{ id: "activity", nav: [], routes: [{ id: "activity", path: "/feed", title: "Activity", view: ActivityPage }] }] as unknown as Systems;
 
 let root: Root | null = null;
 const qc = createQueryClient();
@@ -45,5 +46,19 @@ describe("activity page header", () => {
 		assert.equal(document.querySelector('[data-slot="status"]')?.textContent, "3 rows");
 		// The pane header carries the title: the page does not draw a second "Activity" heading.
 		assert.equal(document.querySelectorAll("h1").length, 1);
+	});
+	it("docked in the Knowledge panel it sets no page header", async () => {
+		setWide(true);
+		const rows = [1, 2].map((n) => ({ id: `r${n}`, ts: Date.now() - n * 1000, verb: "wrote", actor: { kind: "wolf", wolf: "alpha" }, target: { kind: "entry", id: `e${n}` } }));
+		const rt = { client: { api: { activity: { history: async () => ({ items: rows, next: 5 }) } } } };
+		const docked = [{ id: "activity", nav: [], routes: [{ id: "activity", path: "/feed", title: "Activity", view: () => <ActivityPage onFocusNode={() => {}} /> }] }] as unknown as Systems;
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(
+			<RuntimeContext.Provider value={rt as never}>
+				<QueryClientProvider client={qc}><PaneProvider systems={docked}><PaneHost systems={docked} /></PaneProvider></QueryClientProvider>
+			</RuntimeContext.Provider>,
+		));
+		await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+		assert.equal(document.querySelector('[data-slot="status"]'), null);
 	});
 });

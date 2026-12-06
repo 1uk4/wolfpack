@@ -31,8 +31,6 @@ export interface GraphViewProps {
 	onRenderer?: (renderer: GraphCanvasRenderer | null) => void;
 	/** A hash route for the clicked node. */
 	onOpen: (href: string) => void;
-	/** Buttons other systems contribute to the toolbar row (the graph.toolbar slot). */
-	toolbar?: ReactNode;
 	/** Controlled selection (the Knowledge page holds it, the docked panel shows the entry). Absent: the view keeps its own. */
 	selectedId?: string | null;
 	/** Told when the user picks or clears a node. */
@@ -207,7 +205,6 @@ export function GraphView(props: GraphViewProps) {
 				extraNodes={hidden}
 				onPick={pick}
 				onHome={() => rendererRef.current?.fit()}
-				toolbar={props.toolbar}
 			/>
 			</div>
 			{!props.docked && card && selected && <GraphPane key={selected} card={card} routeNav={routeNav} privateView={settings.privateView} onClose={() => setSelected(null)} onFocus={focusIds} onSelectNode={(id) => { rendererRef.current?.focusOn([id], 3, true); setSelected(id); }} onOpen={(href) => live.current.onOpen(href)} />}

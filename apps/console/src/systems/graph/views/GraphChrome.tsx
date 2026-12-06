@@ -22,8 +22,6 @@ export interface GraphChromeProps {
 	extraNodes?: readonly KbGraphNode[];
 	onPick: (row: SearchRow) => void;
 	onHome: () => void;
-	/** Buttons other systems contribute (the graph.toolbar slot), shown before the settings gear. */
-	toolbar?: ReactNode;
 }
 
 /** Phone width (under 768 px): the search collapses to an icon. */
@@ -43,7 +41,7 @@ function useNarrow(): boolean {
 const BTN = "flex size-11 items-center justify-center rounded-xl border border-border bg-card/85 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground";
 
 /** The row on top of the map. An empty graph has nothing to search, so it keeps only the gear (the settings are how an empty view gets un-emptied). */
-export function GraphChrome({ settings, changeSettings, domains, groups, changeGroups, isEmpty, query, onQuery, nodes, extraNodes, onPick, onHome, toolbar }: GraphChromeProps) {
+export function GraphChrome({ settings, changeSettings, domains, groups, changeGroups, isEmpty, query, onQuery, nodes, extraNodes, onPick, onHome }: GraphChromeProps) {
 	const [open, setOpen] = useState(false);
 	const inputRef = useRef<HTMLInputElement | null>(null);
 	const narrow = useNarrow();
@@ -59,7 +57,6 @@ export function GraphChrome({ settings, changeSettings, domains, groups, changeG
 				<button type="button" aria-label="Private view" aria-pressed={settings.privateView} title="Private view" onClick={() => changeSettings((c) => ({ ...c, privateView: !c.privateView }))} className={BTN}>
 					{settings.privateView ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
 				</button>
-				{toolbar}
 				<button type="button" aria-label="Graph settings" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={BTN}>
 					<Settings className="size-4" />
 				</button>

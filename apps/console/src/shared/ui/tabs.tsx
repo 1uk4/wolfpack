@@ -21,7 +21,7 @@ export function Tabs({ label, items, value, onChange, compact = false, variant =
 		onChange(items[to]!.id);
 		// Focus follows the selection (roving tabindex): the new tab is focused as soon as it is the tabbable one.
 		const tabs = e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]');
-		tabs[to]?.focus();
+		tabs[to]?.focus({ preventScroll: true });
 	};
 	return (
 		// eslint-disable-next-line jsx-a11y/interactive-supports-focus -- the tabs inside are the focusable parts (roving tabindex)

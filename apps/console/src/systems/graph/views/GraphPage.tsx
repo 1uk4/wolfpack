@@ -22,7 +22,7 @@ import { kbdEventForAction } from "../../../shared/graph-bridge";
 import { useRenderSettings } from "./use-render-settings";
 import { usePanelViews } from "../../../shared/panels";
 import { KnowledgeDock } from "./KnowledgeDock";
-import { panelSelection, tabForNode } from "../model/panel-selection";
+import { panelSelection, selectionHref } from "../model/panel-selection";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { IconButton } from "../../../shared/ui/button";
 import { PanelRightOpen } from "lucide-react";
@@ -204,8 +204,8 @@ export function GraphPage() {
 		setSelected(id);
 		if (!id) return;
 		setUserOpen(true);
-		const tab = tabForNode(id);
-		if (tab) { const q = new URLSearchParams(hashQuery); q.set("tab", tab); goTo(`#/kb?${q.toString()}`); }
+		const href = selectionHref(id, hashQuery);
+		if (href) goTo(href);
 	}, [hashQuery]);
 	// An entry or Activity line picked in the panel focuses and rings its node; a node the layers hide still opens the entry (focusNode returns false).
 	const focusFromPanel = useCallback((id: string) => {

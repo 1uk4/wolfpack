@@ -65,7 +65,7 @@
 		"max-w": 1
 	},
 	"src/shared/shell/shell.tsx": {
-		"tw-palette-colour": 3
+		"tw-palette-colour": 2
 	},
 	"src/shared/shell/sidebar-parts.tsx": {
 		"tw-palette-colour": 3,
@@ -79,12 +79,6 @@
 	},
 	"src/systems/activity/views/ActivityHistoryView.tsx": {
 		"max-w": 1
-	},
-	"src/systems/activity/views/ActivityPanel.tsx": {
-		"max-w": 1,
-		"z-arbitrary": 1,
-		"tw-palette-colour": 2,
-		"raw-colour": 1
 	},
 	"src/systems/graph/model/geometry.ts": {
 		"raw-colour": 2
@@ -103,9 +97,6 @@
 	},
 	"src/systems/graph/views/GraduateButton.tsx": {
 		"max-w": 1
-	},
-	"src/systems/graph/views/GraphPage.tsx": {
-		"z-arbitrary": 1
 	},
 	"src/systems/graph/views/GraphRouteNav.tsx": {
 		"raw-select": 1
@@ -240,9 +231,6 @@
 	},
 	"src/systems/thread/views/SubagentModal.tsx": {
 		"max-w": 1
-	},
-	"src/systems/thread/views/SubagentStrip.tsx": {
-		"max-w": 3
 	},
 	"src/systems/thread/views/ThreadSkeleton.tsx": {
 		"max-w": 5

@@ -23,3 +23,20 @@ describe("Knowledge dock", () => {
 		assert.equal(seen.at(-1), "ent:kb-a-1");
 	});
 });
+
+describe("Knowledge dock on a phone", () => {
+	it("renders nothing while closed and the bottom sheet with the tabs inside once open", async () => {
+		const { setWide } = await import("../../helpers/dom.ts");
+		setWide(false);
+		const views = [{ id: "kb", label: "Knowledge", view: () => <p>kb body</p> }, { id: "memory", label: "Memory", view: () => <p>memory body</p> }];
+		const closed = await mountView(<KnowledgeDock views={views} open={false} onClose={() => {}} focusNode={null} onFocusNode={() => {}} />, { hash: "#/kb", api: {} as never });
+		assert.equal(document.querySelector("[role=dialog]"), null);
+		unmountView();
+		const m = await mountView(<KnowledgeDock views={views} open onClose={() => {}} focusNode="ent:kb-a-1" onFocusNode={() => {}} />, { hash: "#/kb", api: {} as never });
+		const dlg = document.querySelector("[role=dialog][data-layout=bottom]");
+		assert.ok(dlg?.querySelector("[data-grabber]"));
+		assert.equal(dlg?.querySelectorAll("[role=tab]").length, 2);
+		assert.match(dlg?.textContent ?? "", /kb body/);
+		void closed; void m;
+	});
+});

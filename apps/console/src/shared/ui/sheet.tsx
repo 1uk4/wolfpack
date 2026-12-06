@@ -33,7 +33,7 @@ export function Sheet({ open, onClose, title, children, footer, layout: forced, 
 	useEffect(() => {
 		if (!open) return;
 		const opener = document.activeElement as HTMLElement | null;
-		panel.current?.focus();
+		panel.current?.focus({ preventScroll: true });
 		const pop = pushEscLayer(() => latest.current());
 		return () => {
 			pop();

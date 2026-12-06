@@ -33,7 +33,8 @@ export function ActivityPage({ onFocusNode }: PanelViewProps = {}) {
 	}, [key]);
 	const [state, dispatch] = useReducer(reduceHistory, initialHistory);
 	const [attempt, setAttempt] = useState(0);
-	usePaneHeader({ status: state.status === "ready" ? <span className="text-xs text-muted-foreground">{state.rows.length} {state.rows.length === 1 ? "row" : "rows"}{state.nextCursor ? "+" : ""}</span> : undefined });
+	// Docked in the Knowledge panel (it has onFocusNode) the page header belongs to Knowledge: no row count there.
+	usePaneHeader(onFocusNode ? {} : { status: state.status === "ready" ? <span className="text-xs text-muted-foreground">{state.rows.length} {state.rows.length === 1 ? "row" : "rows"}{state.nextCursor ? "+" : ""}</span> : undefined });
 
 	// Bumped whenever the filters or the attempt change: a Load more answer that belongs to an older request is dropped.
 	const request = useRef(0);

@@ -110,37 +110,10 @@ export interface SettingsTab {
 
 export type RouteHelpers = Record<string, (...args: string[]) => string>;
 
-/** What a ring on the map can name (the graph overlay resolves the target against the live graph). */
-export interface GraphHighlight {
-	nodeId?: string;
-	target?: { kind: string; id: string; domain?: string };
-	wolf?: string;
-	/** The KB log's hover: a flying topic and / or the curator to ring. */
-	topicId?: string;
-	curator?: boolean;
-}
-
-/** The small host API the graph hands to a view a system contributes to one of its slots. A system never imports graph code: this is the whole contract. */
-export interface GraphSlotHost {
-	/** The live overlay settings of this device (Activity: the Live and Memory switches, the private view). */
-	settings: { live: { enabled: boolean; memory: boolean }; privateView: boolean };
-	/** Ring a node, a target or a wolf on the map; null clears it. */
-	highlight(h: GraphHighlight | null): void;
-	/** Fly the camera to nodes (ids as drawn). False when none of them is on the map. */
-	flyTo(ids: readonly string[], animate?: boolean): boolean;
-	/** Which of these node ids are on the map now. */
-	nodesOnMap(ids: readonly string[]): Set<string>;
-	/** The wolf names of the pack graph. */
-	wolves: readonly string[];
-}
-
 /**
  * Slots a system can contribute a view to (decision 0101). Graph renders every enabled system view of its slots and never imports the contributor.
- * "graph.overlay": a layer over the map; "graph.toolbar": a button in the map toolbar row.
  */
 export interface SlotProps {
-	"graph.overlay": { host: GraphSlotHost };
-	"graph.toolbar": { host: GraphSlotHost };
 	/** The thread's right-hand Status aside (Memory). The Thread page renders `useSlotViews(prefs, "thread.aside")` beside the transcript and never imports the contributor. */
 	"thread.aside": { wolf: string; threadId: string; embedded?: boolean };
 	/**

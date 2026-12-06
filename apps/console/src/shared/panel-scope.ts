@@ -1,5 +1,8 @@
 // The scope of the docked panel: which wolf (and which feature thread) its Activity, Memory and Knowledge views show. `{}` is All wolves.
 // On the Knowledge page it lives in the hash query next to `tab`. Pure helpers.
+/** The Knowledge page's route path. */
+export const KB_PATH = "/kb";
+
 export interface PanelScope { wolf?: string; feature?: string }
 
 /** The scope in a page query. A feature names a thread of a wolf, so it is ignored without a wolf. */

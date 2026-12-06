@@ -58,6 +58,7 @@ describe("activity page", () => {
 	it("Apply sends `until` as the end of that UTC day", async () => {
 		const applied: Record<string, string>[] = [];
 		await mount({ filters: { verb: "shipped" }, onApply: (f: Record<string, string>) => applied.push(f) });
+		await act(async () => (document.querySelector("[aria-expanded]") as HTMLElement).click());
 		(document.querySelector("input[name=until]") as HTMLInputElement).value = "2026-11-03";
 		await act(async () => { document.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })); });
 		assert.equal(applied[0]?.until, String(Date.UTC(2026, 10, 3, 23, 59, 59, 999)));
@@ -66,5 +67,14 @@ describe("activity page", () => {
 	it("the graph focus link and the activity target link are the manifests' own", () => {
 		assert.equal(graph.links.focus("ent:abc"), "#/kb?focus=ent%3Aabc");
 		assert.equal(activity.links.target("ent:abc"), "#/activity?target=ent%3Aabc");
+	});
+});
+
+describe("activity filters start collapsed", () => {
+	it("a scope (locked actor) and applied filters show a count, not an open form", async () => {
+		await mount({ filters: { verb: "shipped" }, actorLocked: "howler" });
+		assert.equal(document.querySelector("[data-testid=activity-filters]"), null);
+		assert.equal(document.querySelector("[aria-expanded]")?.getAttribute("aria-expanded"), "false");
+		assert.match(document.querySelector("[aria-expanded]")?.textContent ?? "", /Filters1/);
 	});
 });

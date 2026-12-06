@@ -105,7 +105,7 @@ export function KnowledgePanel({ focusNode, onFocusNode, scope }: PanelViewProps
 		);
 	}
 	return (
-		<div className="-mx-4 -mt-4 flex flex-col pb-6" onClick={open} role="presentation">
+		<div className="-mx-4 flex flex-col pb-6" onClick={open} role="presentation">
 			{scope?.wolf || scope?.feature ? <p className="px-4 pt-2 text-xs text-muted-foreground">Knowledge is shared across wolves</p> : null}
 			<form className="flex items-center gap-2 px-4 pt-3" role="search" onSubmit={(e) => { e.preventDefault(); setSubmitted(field.current?.value.trim() ?? ""); }}>
 				<input ref={field} aria-label="Search the knowledge base" placeholder="Search" className={`${FIELD} flex-1`} />

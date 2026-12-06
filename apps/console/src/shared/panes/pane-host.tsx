@@ -125,7 +125,7 @@ export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]
 				if (!p) return null;
 				const lim = limits(p.route, systems);
 				const style = split
-					? { flex: `0 0 auto`, width: `${(i === 0 ? layout.ratio : 1 - layout.ratio) * 100}%`, minWidth: lim.min || undefined, maxWidth: Number.isFinite(lim.max) ? lim.max : undefined }
+					? { flex: `${i === 0 ? layout.ratio : 1 - layout.ratio} 1 0%`, minWidth: lim.min || undefined, maxWidth: Number.isFinite(lim.max) ? lim.max : undefined }
 					: undefined;
 				return (
 					<Fragment key={p.id}>

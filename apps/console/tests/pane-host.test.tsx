@@ -122,4 +122,13 @@ describe("pane host", () => {
 		assert.match(text(), /work:7/);
 		assert.doesNotMatch(text(), /thread:a/);
 	});
+	it("two panes share the width beside the divider: flex shares sum to one, with no percentage widths that overflow by the divider", async () => {
+		await mount("#/~p=%2Fthreads%3Fid%3Dalpha~%2Fwork%3Fid%3Dbeta&r=0.7&o=0");
+		const panes = [...host.querySelectorAll<HTMLElement>("section[data-pane]")];
+		assert.equal(panes.length, 2);
+		assert.deepEqual(panes.map((p) => p.style.width), ["", ""]);
+		const grow = panes.map((p) => Number.parseFloat(/flex:\s*([\d.]+) 1 0%/.exec(p.getAttribute("style") ?? "")?.[1] ?? "x"));
+		assert.ok(Math.abs(grow[0]! + grow[1]! - 1) < 1e-9);
+		assert.ok(Math.abs(grow[0]! - 0.7) < 1e-9);
+	});
 });

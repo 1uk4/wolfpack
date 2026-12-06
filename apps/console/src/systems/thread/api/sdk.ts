@@ -1,4 +1,5 @@
 // The thread reads over the SDK's typed /v1 client (shared/sdk). Resumes with `cursor` only: the SDK client sends it as Last-Event-ID.
+import { mergeChildren } from "../model/children";
 import type { V1Api } from "@wolfpack/client";
 import type { SubagentSummary, ThreadEvent } from "@wolfpack/protocol";
 import { backoffMs, sleep as realSleep } from "./sleep";
@@ -31,7 +32,17 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 		answerCard: async (id, callId, answers) => ((await client.threads.answerCard({ path: { id, callId }, body: { answers } })) ?? {}) as CardAck,
 		skipCard: async (id, callId) => ((await client.threads.skipCard({ path: { id, callId } })) ?? {}) as CardAck,
 		getThreadFocus: (id) => client.threads.getFocus({ path: { id } }),
-		listChildren: async (id) => (await client.threads.children({ path: { id } })).items as SubagentSummary[],
+		listChildren: async (id) => {
+			let out: SubagentSummary[] = [];
+			let cursor: string | undefined;
+			for (let n = 0; n < 50; n++) { // every page, bounded
+				const page = await client.threads.children({ path: { id }, ...(cursor ? { query: { cursor } } : {}) });
+				out = mergeChildren(out, page.items as SubagentSummary[]);
+				if (!page.next) break;
+				cursor = page.next;
+			}
+			return out;
+		},
 		...(client.attachments && typeof client.attachments.uploadToThread === "function" ? { uploadAttachment: (threadId: string, file: File) => client.attachments!.uploadToThread({ path: { id: threadId }, body: file, name: file.name, mime: file.type }) } : {}),
 		...(client.attachments && typeof client.attachments.bytes === "function" ? { readAttachment: (threadId: string, id: string) => client.attachments!.bytes({ path: { id: threadId, attachmentId: id } }) } : {}),
 		/**

@@ -38,3 +38,13 @@ export function childTimes(c: Pick<SubagentSummary, "state" | "startedAt" | "run
 
 /** What the strip shows: unsettled children, in the order the server gave them. */
 export const activeChildren = (children: readonly SubagentSummary[]): SubagentSummary[] => children.filter((c) => !isSettled(c));
+
+/** Lay `incoming` over `base` by id: a known child is replaced in place, a new one is appended. Pages and events both go through this. */
+export function mergeChildren(base: readonly SubagentSummary[], incoming: readonly SubagentSummary[]): SubagentSummary[] {
+	const out = [...base];
+	for (const c of incoming) {
+		const i = out.findIndex((x) => x.id === c.id);
+		if (i < 0) out.push(c); else out[i] = c;
+	}
+	return out;
+}

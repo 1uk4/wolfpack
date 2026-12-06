@@ -133,6 +133,7 @@ describe("the floating chat bar in the shell", () => {
 	it("mounts once above two panes and survives navigation and layout changes", async () => {
 		await mount(TWO_THREADS);
 		assert.equal(bars().length, 1);
+		assert.equal(document.querySelector('[data-testid="den-strip"]'), null, "no wolf circles above the bar");
 		const first = bars()[0];
 		await act(async () => ctl.navigate(1, "/work"));
 		await settle();

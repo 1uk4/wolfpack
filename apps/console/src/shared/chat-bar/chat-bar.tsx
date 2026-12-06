@@ -57,7 +57,7 @@ import { BAR_Z } from "./bar-z";
 import { onOwnThreadPage, swapTarget } from "./chat-bar-io";
 import { useBarCards, type BarCards } from "./chat-bar-cards";
 import { ContextTree } from "./context-tree";
-import { DenStrip, useNeedsYouItems } from "./den-strip";
+import { useNeedsYouItems } from "./needs-you-items";
 import { useDockSlot } from "./dock-slot";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { FocusThreadButton } from "./focus-button";
@@ -675,9 +675,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const tree = (isPhone: boolean) => (BAR_EXTRAS.switcher && switcher && !vizOn ? <ContextTree key={switcher} wolf={switcher} items={treeItems} phone={isPhone} onClose={closeSwitcher} onLeave={leave} /> : null);
 	const phoneTree = tree(true);
 	const deskTree = tree(false);
-	const denSwap = swap ? { wolf: target.wolf, label: swapLabel, needsYou: swapNeedsYou, busy: sending } : null;
 	const doSwap = () => void (swap && !sending && dictation.finish().then(() => api.attach({ wolf: swap.wolf, threadId: swap.threadId, slug: swap.slug })));
-	const onDenSwap = () => doSwap();
 
 	const composer = (extra: { phone?: boolean }) =>
 		api.closedReason !== undefined ? (
@@ -771,7 +769,6 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				<div className="@container relative flex items-center gap-1 px-1.5">
 					{chip}
 					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} className="min-h-11 min-w-11" />
-					{!sheet && !vizOn && <DenStrip inline swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
 					{working && <span data-testid="chat-bar-working" data-ws-text="" className="whitespace-nowrap font-ui text-xs text-muted-foreground @max-[27rem]:sr-only">working…</span>}
 					<CompactMeter dictation={dictation} />
 					<div className="ml-auto flex shrink-0 items-center">
@@ -828,7 +825,6 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 
 	return (
 		<div ref={wrapRef} data-testid="chat-bar" data-state="open" data-dropping={dropping ? "true" : undefined} {...dropProps} data-compact={compact ? "true" : undefined} data-docked={docked ? "true" : undefined} data-wolf-color={wolfTint ? wolfKey : undefined} className={cn("flex max-h-[calc(var(--dvh)-1.5rem)] flex-col [&>*:not([data-testid=chat-bar-card-surface])]:shrink-0", docked ? "relative max-h-full min-h-0 w-full" : `fixed bottom-3 ${BAR_Z.chatBar} -translate-x-1/2`)} style={{ ...(docked ? {} : { left: geo.left, width: geo.width }), ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey) } : {}) } as CSSProperties}>
-			{!vizOn && <DenStrip swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
 			{/* Card surface slot: the thread's pending question cards and the last-reply peek mount here, above the input. */}
 			<div data-slot="chat-bar-card-surface" data-testid="chat-bar-card-surface" className="mb-2 flex min-h-0 shrink-0 flex-col empty:hidden">
 				{hasSurface && <BarCardSurface key={`${target.wolf}:${target.threadId}`} target={target} cards={cards} session={session} />}

@@ -44,10 +44,7 @@
 		"tw-palette-colour": 2
 	},
 	"src/shared/chat-bar/context-tree.tsx": {
-		"tw-palette-colour": 5
-	},
-	"src/shared/chat-bar/den-strip.tsx": {
-		"tw-palette-colour": 2
+		"tw-palette-colour": 3
 	},
 	"src/shared/chat-bar/subagent-badges.tsx": {
 		"max-w": 1

@@ -4,7 +4,10 @@
 import { WorkingShimmer } from "../ui/working-shimmer";
 import { ChevronDown, ChevronRight, Eye, Moon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
+import type { SubagentSummary } from "@wolfpack/protocol";
+import { useSubagentModal } from "../app/subagent-opener";
+import { treeIndentClass } from "../ui/layout";
 import { THREAD_COLORS } from "@wolfpack/protocol";
 import { cn } from "../ui/cn";
 import { pushEscLayer } from "../ui/dismiss";
@@ -239,6 +242,52 @@ export function NotifyToggle(): ReactNode {
 				{on ? "Notifications on" : "Notify me"}
 			</button>
 			{perm === "denied" ? <p data-testid="needs-you-notify-denied" className="px-2 pb-1 text-xs normal-case text-muted-foreground">Notifications are blocked in your browser settings. Allow them for this site, then try again.</p> : null}
+		</div>
+	);
+}
+
+/** What a nested subagent row reads from a thread (a sidebar summary or the chat bar's BarThread). */
+export type SubagentRowThread = { id: string; title: string; status?: string; agent?: string; state?: string; taskId?: string; parentThreadId?: string };
+
+/** A subagent's compact, indented row: "title · agent", the shimmer while it runs. A plain click opens its pane over the current page; a modified click keeps the thread route. Shared by the sidebar and the chat bar's rows. */
+export function SubagentRow({ t, route, active, selected = false, offline = false, dot, wolf, go, afterOpen, testid = "session-row" }: {
+	t: SubagentRowThread;
+	route: string;
+	active: boolean;
+	selected?: boolean;
+	offline?: boolean;
+	dot: string | undefined;
+	wolf: { color?: string | undefined } | undefined;
+	go: (route: string, e: MouseEvent) => void;
+	afterOpen?: () => void;
+	testid?: string;
+}): ReactNode {
+	const opener = useSubagentModal();
+	const running = t.state === "running" || t.status === "busy";
+	const openPane = (e: MouseEvent) => {
+		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		opener.openSubagent({ ...t, kind: "subagent", parentThreadId: t.parentThreadId ?? "" } as unknown as SubagentSummary);
+		afterOpen?.();
+	};
+	const taskRoute = t.taskId ? `/work?id=${encodeURIComponent(t.taskId)}` : null;
+	const accent = { "--thread-accent": dot ?? "transparent" } as CSSProperties;
+	return (
+		<div data-testid="row-wrap" className={cn(treeIndentClass(2), "relative mb-px flex items-center rounded-md text-xs leading-5 text-muted-foreground transition-colors hover:bg-accent", offline && "opacity-50", active && "bg-accent text-foreground shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")} style={accent}>
+			<a href={`#${route}`} onClick={openPane} aria-current={active ? "page" : undefined} data-testid={testid} data-thread={t.id} data-selected={selected || undefined} data-offline={offline || undefined} title={offline ? "offline" : undefined} data-compact="true" className="flex min-h-11 min-w-0 grow items-center gap-1.5 pl-2 pr-2">
+				<span data-testid="subagent-glyph" className={cn("inline-flex shrink-0", t.state === "failed" && "text-destructive")}>
+					{running ? <WorkingShimmer size="inline" color={wolfHex(wolf?.color) ?? "currentColor"} /> : <WolfpackMark className={cn("size-[13px]", t.state === "failed" ? "text-destructive" : "text-muted-foreground")} />}
+				</span>
+				<span className="min-w-0 grow truncate">
+					<span className="font-prose">{t.title}</span>
+					<span> · {t.agent ?? "agent"}</span>
+				</span>
+			</a>
+			{taskRoute ? (
+				<a href={`#${taskRoute}`} onClick={(e) => go(taskRoute, e)} data-testid="subagent-task-link" aria-label={`Open task for ${t.title}`} title="Open the task this serves" className="flex min-h-11 shrink-0 items-center pr-2 underline-offset-2 hover:underline">
+					task
+				</a>
+			) : null}
 		</div>
 	);
 }

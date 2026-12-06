@@ -2,6 +2,8 @@
  * Old hash routes and where the nav regroup sends them (decision 0115, work-wolfpack-P3mYbAd). Pure, table driven.
  * Every row is active. A row's `active: false` switches it off (tests use it).
  */
+import { oldLocationTarget } from "./old-paths";
+
 export interface HashRedirect {
 	/** Matches the path: "/memory" also matches "/memory/topic". */
 	from: string;
@@ -52,6 +54,18 @@ export function redirectHash(hash: string, table: readonly HashRedirect[] = HASH
 		if (hit && (!r.when || r.when(query))) return `#${r.to(query, path.slice(r.from.length).replace(/^\//, ""))}`;
 	}
 	return null;
+}
+
+/**
+ * The address the page should show on load, or null to leave it: an old console path ("/work/a", "/?pack=keys") becomes its hash address,
+ * and a moved hash ("#/graph") is rewritten. Both at once ("/memory") give the final one. Multi-pane hashes are redirected pane by pane in parseLayout.
+ */
+export function redirectLocation(pathname: string, search: string, hash: string): string | null {
+	const old = oldLocationTarget(pathname, search, hash);
+	const full = old ?? `${pathname}${search}${hash}`;
+	const at = full.indexOf("#");
+	const moved = at >= 0 ? redirectHash(full.slice(at)) : null;
+	return moved !== null ? `${full.slice(0, at)}${moved}` : old;
 }
 
 /** Same for a pane route ("/memory?x=1", no "#"). Returns the route unchanged when nothing matches. */

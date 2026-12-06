@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { defineSystem } from "../src/shared/manifest.ts";
 import { parseLayout } from "../src/shared/panes/url.ts";
 import { resolveHash } from "../src/shared/shell/hash-router.ts";
-import { HASH_REDIRECTS, redirectHash } from "../src/shared/shell/hash-redirects.ts";
+import { HASH_REDIRECTS, redirectHash, redirectLocation } from "../src/shared/shell/hash-redirects.ts";
 import { oldLocationTarget } from "../src/shared/shell/old-paths.ts";
 
 const systems = [
@@ -132,5 +132,14 @@ describe("hash redirects (nav regroup)", () => {
 	it("redirects the old routes inside a multi-pane hash", () => {
 		const l = parseLayout("#/~p=%2Fwork~%2Fmemory&r=0.5&o=0", ALL_ON);
 		assert.deepEqual(l?.panes.map((p) => p.route), ["/work", "/kb?tab=memory"]);
+	});
+});
+
+describe("redirectLocation (the address bar on load)", () => {
+	it("rewrites a moved hash in place, an old path to its hash address, and an old path whose target hash also moved", () => {
+		assert.equal(redirectLocation("/", "", "#/graph?focus=n1"), "/#/kb?focus=n1");
+		assert.equal(redirectLocation("/work/a", "", ""), "/#/work?id=a");
+		assert.equal(redirectLocation("/memory", "", ""), "/#/kb?tab=memory");
+		assert.equal(redirectLocation("/", "", "#/work"), null);
 	});
 });

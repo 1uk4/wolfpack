@@ -24,10 +24,16 @@ export const keys = {
 	/** One wolf's threads (every wolf's when `wolf` is empty). Under the `threads` prefix, so the thread-event rule below refreshes it too. */
 	wolfThreads: (wolf?: string): QueryKey => ["frame", "threads", "wolf", wolf ?? "*"],
 	presence: (): QueryKey => ["frame", "presence"],
+	featureChildIds: (feature: string): QueryKey => ["frame", "feature-children", feature],
 	wolfNames: (): QueryKey => ["frame", "wolf-names"],
 };
 
 export const queries = {
+	/** The ids of a feature's child work items (for the panel scope filter), first page only. */
+	featureChildIds: (api: Api, feature: string): QueryDef<string[]> => ({
+		queryKey: keys.featureChildIds(feature),
+		queryFn: async ({ signal }) => (await api.work.list({ query: { partOf: feature, fields: "summary", archived: "1", limit: THREAD_PAGE } }, { signal })).items.map((r) => r.id),
+	}),
 	/** The names of the pack's wolves, retired ones left out: the one source for the memory picker and the panel scope chip. */
 	wolfNames: (api: Api): QueryDef<string[]> => ({
 		queryKey: keys.wolfNames(),

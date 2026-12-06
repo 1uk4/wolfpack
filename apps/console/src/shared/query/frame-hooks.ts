@@ -9,3 +9,10 @@ import { useServiceQuery, type QueryShape } from "./hooks";
 export function useWolfThreads(wolf?: string): QueryShape<AnyThreadSummary[]> {
 	return useServiceQuery(queries.wolfThreads(useRuntime().client.api, wolf));
 }
+
+/** The ids of a feature's child work items; empty until loaded or with no feature. */
+export function useFeatureChildIds(feature?: string): string[] {
+	const q = useServiceQuery(feature ? queries.featureChildIds(useRuntime().client.api, feature) : null);
+	return q.data ?? NONE;
+}
+const NONE: string[] = [];

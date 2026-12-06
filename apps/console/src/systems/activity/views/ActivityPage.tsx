@@ -9,7 +9,7 @@ import { hashRoute, type PanelViewProps } from "../../../shared/manifest";
 import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { activityInScope, actorFilter } from "../../../shared/panel-scope";
-import { useWorkItem } from "../../work/hooks";
+import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
 import { useHistoryLoader } from "../hooks";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
 import { initialHistory, reduceHistory } from "../model/history-state";
@@ -24,6 +24,7 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 	const loadHistory = useHistoryLoader();
 	const query = useHashQuery();
 	const key = query.toString();
+	const wolf = scope?.wolf;
 	const filters = useMemo<HistoryFilters>(() => {
 		const out: HistoryFilters = {};
 		const q = new URLSearchParams(key);
@@ -31,15 +32,13 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 			const v = q.get(k)?.trim();
 			if (v) out[k] = v;
 		}
-		const actor = actorFilter(out.actor, scope).value; // a wolf in scope is the hub's actor filter; the form shows it locked, so no typed actor competes
+		const actor = actorFilter(out.actor, { wolf }).value; // a wolf in scope is the hub's actor filter; the form shows it locked, so no typed actor competes
 		if (actor) out.actor = actor;
 		return out;
-	}, [key, scope?.wolf]);
+	}, [key, wolf]);
 	// A feature in scope keeps the rows whose target is that feature or one of its child items (from the work item's children).
 	const feature = scope?.feature;
-	const childIds = useMemo(() => [] as string[], []);
-	const detail = useWorkItem(feature ?? null).data;
-	const children = detail ? detail.children.map((c) => c.id) : childIds;
+	const children = useFeatureChildIds(feature);
 	const [state, dispatch] = useReducer(reduceHistory, initialHistory);
 	const [attempt, setAttempt] = useState(0);
 	// Docked in the Knowledge panel (it has onFocusNode) the page header belongs to Knowledge: no row count there.

@@ -58,16 +58,16 @@ function fakeApi() {
 	return { api, calls, state };
 }
 
-const trigger = (host: Element, which: "stage" | "actions") => host.querySelector(`button[data-testid="work-${which}-trigger"]`) as HTMLButtonElement;
+const trigger = (host: Element, which: "wolf" | "stage" | "actions") => host.querySelector(`button[data-testid="work-${which}-trigger"]`) as HTMLButtonElement;
 /** Opens a dropdown (Enter on the trigger; the menu is portalled to the body, outside the pane). */
-const openMenu = async (host: Element, which: "stage" | "actions") => act(async () => {
+const openMenu = async (host: Element, which: "wolf" | "stage" | "actions") => act(async () => {
 	const e = new window.Event("keydown", { bubbles: true, cancelable: true });
 	Object.assign(e, { key: "Enter" });
 	trigger(host, which).dispatchEvent(e);
 	await tick();
 });
 /** Opens a dropdown and clicks the menu item whose text matches. */
-async function choose(host: Element, which: "stage" | "actions", item: RegExp): Promise<void> {
+async function choose(host: Element, which: "wolf" | "stage" | "actions", item: RegExp): Promise<void> {
 	if (!document.body.querySelector('[role="menu"]')) await openMenu(host, which);
 	const el = [...document.body.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((e) => item.test(e.textContent ?? "")) as HTMLElement;
 	assert.ok(el, `menu item ${item}`);
@@ -111,16 +111,29 @@ describe("Work detail on a fake SDK client", () => {
 		assert.equal(off.host.querySelector('section[aria-label="Knowledge"]'), null);
 	});
 
-	it("has no Actions section; two dropdowns sit in the top row, and the Actions menu offers start, release, reassign and move", async () => {
+	it("has no Actions section; three dropdowns sit in the top row (Wolf first), and the Actions menu offers start, release and move but no reassign", async () => {
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api });
 		assert.equal(m.host.querySelector('section[aria-label="Actions"]'), null);
 		assert.equal(m.host.querySelector("select"), null);
 		const row = trigger(m.host, "stage").parentElement!.parentElement!.parentElement!;
 		assert.ok(row.contains(trigger(m.host, "actions")));
 		assert.ok(row.textContent!.includes("All work"));
+		assert.ok(trigger(m.host, "wolf").compareDocumentPosition(trigger(m.host, "stage")) & 4, "Wolf comes before Stage");
 		await openMenu(m.host, "actions");
 		const items = [...document.body.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((e) => e.textContent);
-		for (const re of [/start \(hold\)/i, /^release$/i, /reassign to/i, /move to/i]) assert.ok(items.some((t) => re.test(t ?? "")), String(re));
+		for (const re of [/start \(hold\)/i, /^release$/i, /move to/i]) assert.ok(items.some((t) => re.test(t ?? "")), String(re));
+		assert.equal(items.some((t) => /reassign/i.test(t ?? "")), false);
+	});
+
+	it("the Wolf dropdown shows the assignee, lists every wolf with the current one checked, and picking one sends the assignee", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.match(trigger(m.host, "wolf").textContent ?? "", /wolf1/);
+		await openMenu(m.host, "wolf");
+		const radios = [...document.body.querySelectorAll('[role="menuitemradio"]')];
+		assert.deepEqual(radios.map((e) => [e.textContent, e.getAttribute("aria-checked")]), [["wolf1", "true"], ["wolf2", "false"]]);
+		await act(async () => { (radios[1] as HTMLElement).click(); await tick(); });
+		assert.deepEqual(f.calls.update, [{ path: { id: ID }, body: { assignee: "wolf2" } }]);
 	});
 
 	it("a stage change sends one patch with the stage", async () => {
@@ -147,8 +160,7 @@ describe("Work detail on a fake SDK client", () => {
 		const f = fakeApi();
 		f.state.items = [...ITEMS().slice(0, 2), row({ id: "work-alpha-Init002", title: "Second initiative", kind: "initiative", stage: "plan" })];
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		await choose(m.host, "actions", /reassign to/i);
-		await choose(m.host, "actions", /^wolf2$/);
+		await choose(m.host, "wolf", /^wolf2$/);
 		await choose(m.host, "actions", /move to/i);
 		await choose(m.host, "actions", /Second initiative/);
 		await choose(m.host, "actions", /start \(hold\)/i);

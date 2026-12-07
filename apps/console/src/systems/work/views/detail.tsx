@@ -1,11 +1,15 @@
 "use client";
 import { ArrowLeft, ChevronDown } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { cn } from "../../../shared/ui/cn";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { QueryView } from "../../../shared/query/query-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { useWorkFacts } from "../../../shared/app/work-facts";
+import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
+import { wolfHex } from "../../../shared/shell/sidebar-parts";
+import { useFramePresence } from "../../../shared/shell/frame-data";
 import { Button, Chip, List, Row } from "../../../shared/ui/page";
 import { WorkIdChip } from "../../../shared/ui/work-id-chip";
 import { useSystems } from "../../../shared/shell/systems-context";
@@ -137,6 +141,16 @@ function TopRow({ embedded }: { embedded: boolean }): ReactNode {
 	return embedded ? null : <div className="px-4 pt-3"><BackLink embedded={false} /></div>;
 }
 
+/** A wolf's mark in its colour (muted when it has none), then its name. */
+function WolfFace({ name, hex }: { name: string; hex: string | undefined }): ReactNode {
+	return (
+		<span className="inline-flex min-w-0 items-center gap-1.5">
+			<span aria-hidden="true" className={cn("inline-flex size-[1em] shrink-0", !hex && "text-muted-foreground")} style={hex ? { color: hex } : undefined}><WolfpackMark className="size-full" /></span>
+			<span className="truncate">{name}</span>
+		</span>
+	);
+}
+
 /** A dropdown: a trigger and a portalled, viewport-aware menu (shared primitive) that closes on choice, outside press or Esc. */
 function Dropdown({ id, label, shown, off, reason, children }: { id: string; label: string; shown: ReactNode; off: boolean; reason: string; children: ReactNode }): ReactNode {
 	return (
@@ -162,20 +176,27 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
 	const noEtag = d.etag === null;
 	const etag = d.etag ?? "";
 	const it = d.item;
-	const [group, setGroup] = useState<"" | "assign" | "move">("");
+	const [group, setGroup] = useState<"" | "move">("");
 	const wolves = loadOf(useWorkWolves());
 	const targets = loadOf(useMoveTargets(it.domain, !retired));
 	const moves = targets.status === "ready" ? moveOptions(targets.data.items, id) : [];
 	const off = !writes || busy || retired || noEtag;
 	const reason = !writes ? "Offline: changes are off until the hub answers" : retired ? "Archived/graduated items can't change" : noEtag ? "Reload to edit" : "";
+	const presence = useFramePresence().load;
+	const hexes = new Map((presence.status === "ready" ? presence.data : []).map((w) => [w.name, wolfHex(w.color)] as const));
 	const names = wolves.status === "ready" ? wolves.data : [];
 	const stages = STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES];
 	const pretty = (s: string) => s.replace(/_/g, " ");
 	return (
 		<div className="flex flex-col gap-1 px-4 pt-3">
-			<div className="flex items-center justify-between gap-2">
+			<div className="flex flex-wrap items-center justify-between gap-2">
 				<BackLink embedded={embedded} />
-				<div className="flex items-center gap-2">
+				<div className="ml-auto flex items-center gap-2">
+					<Dropdown id="wolf" label="Wolf" shown={it.assignee ? <WolfFace name={it.assignee} hex={hexes.get(it.assignee)} /> : "Unassigned"} off={off} reason={reason}>
+						<DropdownMenuRadioGroup value={it.assignee ?? ""} onValueChange={(n) => { if (n !== it.assignee) void update.run({ id, etag, body: { assignee: n } }, `Reassigned to ${n}.`); }}>
+							{names.map((n) => <DropdownMenuRadioItem key={n} value={n}><WolfFace name={n} hex={hexes.get(n)} /></DropdownMenuRadioItem>)}
+						</DropdownMenuRadioGroup>
+					</Dropdown>
 					<Dropdown id="stage" label="Stage" shown={pretty(it.stage)} off={off} reason={reason}>
 						<DropdownMenuRadioGroup value={it.stage} onValueChange={(s) => { if (s !== it.stage) void update.run({ id, etag, body: { stage: s } }, `Moved to ${pretty(s)}.`); }}>
 							{stages.map((s) => <DropdownMenuRadioItem key={s} value={s}>{pretty(s)}</DropdownMenuRadioItem>)}
@@ -184,8 +205,6 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
 					<Dropdown id="actions" label="Actions" shown="Actions" off={off} reason={reason}>
 						<DropdownMenuItem onSelect={() => void hold.run({ id, etag }, "Started.")}>Start (hold)</DropdownMenuItem>
 						<DropdownMenuItem onSelect={() => void unhold.run({ id, etag }, "Released.")}>Release</DropdownMenuItem>
-						<DropdownMenuItem aria-expanded={group === "assign"} className="justify-between" onSelect={(e) => { e.preventDefault(); setGroup(group === "assign" ? "" : "assign"); }}>Reassign to<ChevronDown aria-hidden="true" className="size-4" /></DropdownMenuItem>
-						{group === "assign" ? names.map((n) => <DropdownMenuItem key={n} className="pl-8" onSelect={() => void update.run({ id, etag, body: { assignee: n } }, `Reassigned to ${n}.`)}>{n}</DropdownMenuItem>) : null}
 						{moves.length > 0 ? <DropdownMenuItem aria-expanded={group === "move"} className="justify-between" onSelect={(e) => { e.preventDefault(); setGroup(group === "move" ? "" : "move"); }}>Move to<ChevronDown aria-hidden="true" className="size-4" /></DropdownMenuItem> : null}
 						{group === "move" ? (
 							<>

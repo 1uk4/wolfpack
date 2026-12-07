@@ -18,7 +18,7 @@ describe("activity row", () => {
 		const rows = document.querySelectorAll('[data-testid="activity-row"]');
 		assert.equal(rows.length, 1);
 		const icon = rows[0]!.querySelector("button[aria-label]")!;
-		assert.equal(icon.getAttribute("title"), "memory-observe: Memory observation: the wolf noted something from this conversation into its pool.");
+		assert.equal(icon.getAttribute("aria-label"), "memory-observe: Memory observation: the wolf noted something from this conversation into its pool.");
 		assert.ok(rows[0]!.querySelector('[data-testid="orchestrator-icon"]'));
 		assert.match(rows[0]!.textContent ?? "", /×2/);
 		assert.doesNotMatch(document.querySelector('[data-testid="activity-history"]')!.className, /max-w-/);
@@ -68,6 +68,10 @@ describe("subagent row bot icon", () => {
 describe("work item row title", () => {
 	it("shows the resolved title for a work target without one, the id until then", async () => {
 		const { WorkChipProvider } = await import("../../../src/shared/ui/work-id-chip.tsx");
+		// Radix's presence and popper need these; the shared test DOM leaves them out.
+		const g = globalThis as Record<string, unknown>;
+		g.getComputedStyle ??= () => ({ animationName: "none", display: "block", getPropertyValue: () => "" });
+		g.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 		const row = { id: "t1", source: "activity", ts: 1, verb: "shipped", actor: { kind: "wolf", wolf: "alpha" }, target: { kind: "work-item", id: "work-acme-abc1234" } };
 		const load = async () => ({ title: "Ship the gamma report", kind: "task", stage: "done" });
 		root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -75,5 +79,12 @@ describe("work item row title", () => {
 		await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 		const link = document.querySelector('[data-testid="activity-open-work"]')!;
 		assert.equal(link.textContent, "Ship the gamma report");
+	});
+	it("the type icon has no native title: it would double the tooltip on hover (the tap-to-open is checked in a browser; Radix's popper needs a real layout)", async () => {
+		const row = { id: "t1", source: "activity", ts: 1, verb: "shipped", actor: { kind: "wolf", wolf: "alpha" }, domain: "d1" };
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(<ActivityHistoryView status="ready" rows={[row] as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} />));
+		const icon = document.querySelector('[data-testid="activity-row"] button[aria-label]') as HTMLElement;
+		assert.equal(icon.getAttribute("title"), null);
 	});
 });

@@ -4,7 +4,7 @@
  * The Activity page's list (work-wolfpack-vIPcNeB, ported). Presentational: ActivityPage owns the URL and the fetching. Rows are two compact lines: the type icon, then wolf over target, with domain over time on the right
  * on a phone; every control is a 44px target. A row's target links to its graph node where the map has one.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bot } from "lucide-react";
 import { useSubagentModal } from "../../../shared/app/subagent-opener";
 import type { MergedRow } from "../model/merge-runs";
@@ -88,14 +88,16 @@ function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { r
 	// The graph rings the wolf and target this row names while it is hovered or focused.
 	const enter = () => setKbHover({ wolf: row.actor?.wolf, target: row.target ? { kind: row.target.kind, id: row.target.id } : undefined });
 	const leave = () => setKbHover(null);
+	// Controlled so a tap opens it too: phones have no hover, and Radix tooltips open on hover and focus only.
+	const [tipOpen, setTipOpen] = useState(false);
 	return (
 		<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex items-center gap-3 border-b border-border px-4 py-2 text-sm">
 			<TooltipProvider>
-				<Tooltip>
+				<Tooltip open={tipOpen} onOpenChange={setTipOpen}>
 					<TooltipTrigger asChild>
-						<button type="button" aria-label={tip} title={tip} className="hit-area-row inline-flex shrink-0 items-center justify-center text-muted-foreground"><Icon className="size-5" aria-hidden /></button>
+						<button type="button" aria-label={tip} onClick={() => setTipOpen((o) => !o)} className="hit-area-row inline-flex shrink-0 items-center justify-center text-muted-foreground"><Icon className="size-5" aria-hidden /></button>
 					</TooltipTrigger>
-					<TooltipContent>{tip}</TooltipContent>
+					<TooltipContent>{describeVerb(row.verb) || labelForVerb(row.verb)}</TooltipContent>
 				</Tooltip>
 			</TooltipProvider>
 			<div className="flex min-w-0 flex-1 flex-col gap-0.5">

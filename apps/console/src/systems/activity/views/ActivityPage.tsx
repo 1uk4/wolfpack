@@ -10,7 +10,9 @@ import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { activityInScope } from "../../../shared/panel-scope";
 import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
+import { useQueries } from "@tanstack/react-query";
 import { useHistoryLoader } from "../hooks";
+import { queries } from "../service";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
 import { wantAutoFill } from "../model/auto-fill";
 import { hideHeartbeats } from "../model/hide-heartbeats";
@@ -21,7 +23,7 @@ import { useFramePresence } from "../../../shared/shell/frame-data";
 import { wolfHex } from "../../../shared/shell/sidebar-parts";
 import { useRuntime } from "../../../shared/app/app";
 import { ActivityHistoryView } from "./ActivityHistoryView";
-import { EntryLookupContext, type EntryLookup } from "./entry-title";
+import { DecisionsContext, EntryLookupContext, type EntryLookup } from "./entry-title";
 
 /** The graph's focus link (its manifest's `links.focus`, pinned in tests/systems/activity/graph-link.test.ts: a system may not import another). */
 const graphFocus = (nodeId: string): string => hashRoute("/kb", { focus: nodeId });
@@ -102,6 +104,9 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
 	const onMore = useCallback((cursor: string) => { extra.current = 0; loadMore(cursor); }, [loadMore]);
 
 	const rows = useMemo(() => (feature ? state.rows.filter((r) => activityInScope(r, feature, children)) : state.rows), [state.rows, feature, children]);
+	// One cached read of the curator's decisions per domain with a promote row on screen.
+	const promoteDomains = useMemo(() => [...new Set(rows.filter((r) => r.verb === "memory-promote" && r.domain && r.data?.kind !== "work").map((r) => r.domain!))], [rows]);
+	const decisions = useQueries({ queries: promoteDomains.map((d) => queries.kbDecisions(api, d)) }).flatMap((q) => q.data ?? []);
 	const visibleCount = useMemo(() => mergeRuns(hideHeartbeats(rows)).length, [rows]);
 	// A feature filter runs over the loaded page only: keep fetching (bounded) while it finds few rows.
 	useEffect(() => {
@@ -115,6 +120,7 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
 
 	return (
 		<EntryLookupContext.Provider value={entryLookup}>
+		<DecisionsContext.Provider value={decisions}>
 		<ActivityHistoryView
 			wolfHex={wolfHexOf}
 			status={state.status}
@@ -133,6 +139,7 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
 			onMore={onMore}
 			onRetry={() => setAttempt((n) => n + 1)}
 		/>
+		</DecisionsContext.Provider>
 		</EntryLookupContext.Provider>
 	);
 }

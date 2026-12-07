@@ -20,7 +20,7 @@ import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useWorkTitle } from "../../../shared/ui/work-id-chip";
 import { outcomeFor, outcomeOf, outcomeText, promoteLine, WAITING_TEXT, type Outcome } from "../model/memory-outcome";
-import { EntryLookupContext, useEntryTitle } from "./entry-title";
+import { DecisionsContext, EntryLookupContext, useEntryTitle } from "./entry-title";
 import { Badge } from "../../../shared/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../../shared/ui/tooltip";
 
@@ -77,14 +77,15 @@ function actorLabel(a: HistoryRow["actor"]): string {
 /** "merged into <entry> · Section": the entry is a link to the KB entry when the page gave a lookup, else its title or id. */
 function OutcomeText({ o }: { o: Outcome }) {
 	const lookup = useContext(EntryLookupContext);
-	const title = useEntryTitle(o.entryId);
-	const entry = o.entryId ? (title ?? o.entryId) : undefined;
+	const title = useEntryTitle(o.entryId && !o.entryTitle ? o.entryId : undefined);
+	const entry = o.entryId ? (o.entryTitle ?? title ?? o.entryId) : undefined;
 	return (
-		<>
+		<span title={o.reason}>
 			{o.lead}
+			{o.parts?.map((p, i) => <span key={i}>{i ? " · " : " "}<OutcomeText o={p} /></span>)}
 			{entry && <>{" "}{lookup && o.entryId ? <a href={lookup.href(o.entryId)} data-testid="activity-open-entry" className="underline underline-offset-2">{entry}</a> : entry}</>}
 			{o.section ? ` · ${o.section}` : ""}
-		</>
+		</span>
 	);
 }
 
@@ -104,9 +105,12 @@ function Row({ all, row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }
 	const isDone = row.verb === "curate-done";
 	const promoteWorkTitle = useWorkTitle(isPromote ? row.data?.workItem : undefined);
 	const promoted = isPromote ? promoteLine(row, promoteWorkTitle) : undefined;
-	const outcome = isPromote ? outcomeFor(row, all) : isDone ? outcomeOf(row) : undefined;
+	const decisions = useContext(DecisionsContext);
+	// Work records go straight to the work item's Record, never through the curator: no outcome and no waiting text.
+	const isWork = isPromote && row.data?.kind === "work";
+	const outcome = isWork ? undefined : isPromote ? outcomeFor(row, all, decisions) : isDone ? outcomeOf(row) : undefined;
 	const doneTitle = useEntryTitle(isDone ? outcome?.entryId : undefined);
-	const memoryLabel = promoted ? (outcome ? `${promoted.title} · ${outcomeText(outcome, undefined)}` : `${promoted.title} · ${WAITING_TEXT}`) : outcome ? outcomeText(outcome, doneTitle) : undefined;
+	const memoryLabel = promoted ? (isWork ? promoted.title : outcome ? `${promoted.title} · ${outcomeText(outcome, undefined)}${outcome.reason ? ` (${outcome.reason})` : ""}` : `${promoted.title} · ${WAITING_TEXT}`) : outcome ? outcomeText(outcome, doneTitle) : undefined;
 	const label = sub ?? (row.target ? (workTitle ?? row.target.id) : "");
 	// The graph rings the wolf and target this row names while it is hovered or focused.
 	const enter = () => setKbHover({ wolf: row.actor?.wolf, target: row.target ? { kind: row.target.kind, id: row.target.id } : undefined });
@@ -142,8 +146,8 @@ function Row({ all, row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }
 						</a>
 					) : memoryLabel !== undefined ? (
 						<span data-testid="activity-memory-target" title={memoryLabel} className="min-w-0 flex-1 truncate">
-							{promoted && <>{promoted.text} · </>}
-							{outcome ? <OutcomeText o={outcome} /> : WAITING_TEXT}
+							{promoted && <>{promoted.text}{isWork ? "" : " · "}</>}
+							{isWork ? null : outcome ? <OutcomeText o={outcome} /> : WAITING_TEXT}
 						</span>
 					) : row.target &&
 						(work && onOpenWork ? (

@@ -38,3 +38,22 @@ describe("outcomeFor", () => {
 		assert.equal(WAITING_TEXT, "waiting for the curator");
 	});
 });
+
+describe("outcomeFor with hub decisions", () => {
+	const mine = { id: "p", source: "activity", ts: 4, verb: "memory-promote", actor: { kind: "wolf", wolf: "alpha" }, domain: "acme", data: { ref: "c", topicIds: ["topic-a"] } } as never;
+	const dec = (denTopicId: string, outcome: string, extra: object = {}) => ({ from: "alpha", denTopicId, outcome, ...extra });
+	it("resolves a promote from the decision of the same wolf and topic, with the entry title and the router's reason", () => {
+		const o = outcomeFor(mine, [], [dec("topic-a", "merge", { entryId: "kb-acme-y", title: "Deploys", routing: { subject: { reason: "same subject" } } }), { ...dec("topic-a", "create", { entryId: "kb-acme-z", title: "Other" }), from: "beta" }]);
+		assert.equal(outcomeText(o!, undefined), "merged into Deploys");
+		assert.equal(o!.reason, "same subject");
+	});
+	it("reads a split topic as one outcome per part, and titles a split id by the part before the tilde", () => {
+		const o = outcomeFor(mine, [], [dec("topic-a~part-two", "merge", { entryId: "kb-acme-y", title: "Y" }), dec("topic-a~part-one", "create", { entryId: "kb-acme-x", title: "X" }), dec("topic-ab", "create", { entryId: "kb-acme-q", title: "Q" })]);
+		assert.equal(outcomeText(o!, undefined), "split in 2: merged into Y · new entry X");
+		assert.equal(topicTitle("console-design~console-polish"), "Console design");
+	});
+	it("shows an unfiled decision as its outcome word and falls back to curate-done when no decision matches", () => {
+		assert.equal(outcomeText(outcomeFor(mine, [], [dec("topic-a", "parked")])!, undefined), "parked");
+		assert.equal(outcomeText(outcomeFor(mine, [done("d", "topic-a", { outcome: "create" })], [dec("other", "merge")])!, undefined), "new entry kb-acme-x1");
+	});
+});

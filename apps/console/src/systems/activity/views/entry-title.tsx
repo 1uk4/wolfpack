@@ -1,4 +1,5 @@
 "use client";
+import type { Decision } from "../model/memory-outcome";
 import { createContext, useContext, useEffect, useState } from "react";
 
 /** How a row finds a KB entry: its title (the page reads it through the SDK) and its address. Without a provider the entry id shows and is not a link. */
@@ -17,3 +18,6 @@ export function useEntryTitle(id: string | undefined): string | undefined {
 	}, [id, load]);
 	return title;
 }
+
+/** The hub's curator decisions for the domains shown (GET /v1/kb/activity); the promote rows read their outcome here. */
+export const DecisionsContext = createContext<readonly Decision[]>([]);

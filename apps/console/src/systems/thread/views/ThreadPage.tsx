@@ -78,20 +78,27 @@ function usePageDrop(onFiles: (files: File[]) => void): boolean {
 		const enter = (e: DragEvent) => { if (hasFiles(e) && depth++ === 0) setOver(true); };
 		const leave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setOver(false); } };
 		const overFn = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
+		// Capture phase: runs before any handler can stop the event (the bar's drop does), and no dragleave follows a drop.
+		const reset = () => { depth = 0; setOver(false); };
+		const leftWindow = (e: DragEvent) => { if (e.relatedTarget === null) reset(); };
 		const drop = (e: DragEvent) => {
 			if (!hasFiles(e)) return;
 			// A handler below (the bar's drop) already took these files: one drop, one owner.
 			const taken = e.defaultPrevented;
 			e.preventDefault();
-			depth = 0;
-			setOver(false);
 			if (!taken) sink.current(Array.from(e.dataTransfer?.files ?? []));
 		};
 		document.addEventListener("dragenter", enter);
 		document.addEventListener("dragleave", leave);
 		document.addEventListener("dragover", overFn);
 		document.addEventListener("drop", drop);
+		document.addEventListener("drop", reset, true);
+		document.addEventListener("dragend", reset, true);
+		document.addEventListener("dragleave", leftWindow, true);
 		return () => {
+			document.removeEventListener("drop", reset, true);
+			document.removeEventListener("dragend", reset, true);
+			document.removeEventListener("dragleave", leftWindow, true);
 			document.removeEventListener("dragenter", enter);
 			document.removeEventListener("dragleave", leave);
 			document.removeEventListener("dragover", overFn);

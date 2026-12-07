@@ -90,6 +90,17 @@ describe("pane host", () => {
 		assert.doesNotMatch(text(), /work:7/);
 	});
 
+	it("on desktop the host and every pane are height-bounded so each pane scrolls itself, not the page", async () => {
+		for (const hash of ["#/threads?id=a", "#/~p=%2Fthreads%3Fid%3Da~%2Fwork%3Fid%3D7&r=0.5&o=0"]) {
+			await mount(hash);
+			assert.match(host.querySelector('[data-testid="pane-host"]')!.className, /\bmd:min-h-0\b/);
+			for (const pane of host.querySelectorAll("section[data-pane]")) assert.match(pane.className, /\bmd:min-h-0\b.*\boverflow-y-auto\b/);
+			act(() => root!.unmount());
+			root = null;
+			host.remove();
+		}
+	});
+
 	it("restores both panes, the split and the focus from the hash after a reload", async () => {
 		await mount("#/~p=%2Fthreads%3Fid%3Da~%2Fwork%3Fid%3D7&r=0.7&o=0");
 		assert.match(text(), /thread:a/);

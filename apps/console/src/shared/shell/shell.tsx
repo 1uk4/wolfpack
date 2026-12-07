@@ -45,9 +45,9 @@ function ShellFrame({ systems, banner, pair, notify }: { systems: readonly Syste
 	const bar = sidebarNav(systems).map((i) => ({ ...i, href: `#${i.path}` }));
 	const group = groupOfPath(systems, path);
 	return (
-		<div className="flex min-h-full flex-col md:flex-row">
+		<div className="flex h-app flex-col overflow-hidden md:flex-row">
 			{desktop && resolved.kind !== "pair" ? <Sidebar systems={systems} /> : null}
-			<main className="relative flex min-w-0 flex-1 flex-col md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
+			<main className="relative flex min-h-0 min-w-0 flex-1 flex-col md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
 				{banner}
 				<PaneHost systems={systems} pair={pair} />
 			</main>

@@ -119,7 +119,7 @@ export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]
 	const first = layout.panes[0]?.route ?? "/";
 	const second = layout.panes[1]?.route ?? "/";
 	return (
-		<div className="flex min-h-full min-w-0 flex-1" data-testid="pane-host">
+		<div className="flex min-h-full min-w-0 flex-1 md:min-h-0" data-testid="pane-host">
 			{shown.map((i, k) => {
 				const p = layout.panes[i];
 				if (!p) return null;
@@ -136,7 +136,7 @@ export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]
 							data-pane={i}
 							data-focused={layout.focus === i ? "true" : undefined}
 							style={style}
-							className={`relative min-w-0 data-bar-reserve:pb-(--chat-bar-reserve) ${split ? "overflow-y-auto overflow-x-hidden" : "flex-1"}`}
+							className={`relative min-w-0 md:min-h-0 data-bar-reserve:pb-(--chat-bar-reserve) ${split ? "overflow-y-auto overflow-x-hidden" : "flex-1 md:overflow-y-auto md:overflow-x-hidden"}`}
 							onPointerDownCapture={() => ctl.focus(i)}
 							onFocusCapture={() => ctl.focus(i)}
 							onClick={(e) => onLinkClick(e, i, ctl)}

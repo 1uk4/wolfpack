@@ -2,6 +2,7 @@
 // The Work table's two owner writes (work-wolfpack-PPGoE9B): the assignee menu (WK-04) and drag-to-move with its Undo toast (WK-05).
 // Written from the parity checklist, not copied: data only through the work hooks. No optimistic update: the hub answers, then the list is read again.
 import { ChevronDown } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
 import { zClass } from "../../../shared/ui/z-layers";
@@ -160,30 +161,6 @@ export function useWorkWrites(items: Items | null, reload: () => Promise<boolean
 
 /** The assignee column: wolf and name (or a muted "—"); on an assignable row a button opening a menu of the other wolves. */
 export function AssigneeCell({ row, ctx, cls, locked }: { row: TableRow; ctx: MoveCtx | undefined; cls: string; locked: boolean }): ReactNode {
-	const [open, setOpen] = useState(false);
-	const btn = useRef<HTMLButtonElement>(null);
-	const menu = useRef<HTMLSpanElement>(null);
-	useEffect(() => {
-		if (!open) return;
-		const down = (e: PointerEvent) => {
-			const t = e.target as Node;
-			if (btn.current?.contains(t) || menu.current?.contains(t)) return;
-			setOpen(false);
-			btn.current?.focus();
-		};
-		const key = (e: KeyboardEvent) => {
-			if (e.key === "Escape") { e.stopPropagation(); setOpen(false); btn.current?.focus(); return; }
-			if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-			const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-			if (items.length === 0) return;
-			e.preventDefault();
-			const at = items.indexOf(document.activeElement as HTMLElement);
-			items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]!.focus();
-		};
-		document.addEventListener("pointerdown", down);
-		document.addEventListener("keydown", key, true);
-		return () => { document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key, true); };
-	}, [open]);
 	const face = row.assignee ? (
 		<><span className="inline-flex size-3 shrink-0"><WolfpackMark className="size-full" /></span><span className="truncate">{row.assignee}</span></>
 	) : <span aria-label="unassigned">—</span>;
@@ -192,21 +169,21 @@ export function AssigneeCell({ row, ctx, cls, locked }: { row: TableRow; ctx: Mo
 	}
 	const id = row.id;
 	return (
-		<span role="presentation" className={`${cls} relative flex min-w-0 items-center`} onClick={(e) => e.stopPropagation()}>
-			<button ref={btn} type="button" data-testid={`work-assignee-${row.key}`} aria-haspopup="menu" aria-expanded={open} aria-label={`Assignee of ${row.title}: ${row.assignee || "none"}`} disabled={ctx.assignBusy.has(id)} onClick={() => setOpen((o) => !o)} className="flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded px-1 py-0.5 text-[11px] text-primary hover:bg-accent hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:text-muted-foreground disabled:opacity-50 md:min-h-0">
-				{face}
-				<ChevronDown data-testid={`work-assignee-chevron-${row.key}`} aria-hidden="true" className="size-3 shrink-0" />
-			</button>
-			{open ? (
-				<span ref={menu} data-testid={`work-assignee-menu-${row.key}`} role="menu" className={`absolute left-0 top-full ${zClass.dropdown} mt-1 flex w-48 flex-col gap-0.5 rounded-xl border bg-card p-1.5 text-xs shadow-xl`}>
-					{ctx.wolvesError !== null ? <span role="alert" className="px-2 py-1 text-destructive">can't load wolves: {ctx.wolvesError}</span> : ctx.wolves.filter((w) => w !== row.assignee).map((w) => (
-						<button key={w} type="button" role="menuitem" data-testid={`work-assignee-option-${row.key}-${w}`} onClick={() => { setOpen(false); btn.current?.focus(); ctx.onAssign(id, w); }} className="flex min-h-11 items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-muted focus:bg-muted focus:outline-none md:min-h-0">
+		<span role="presentation" className={`${cls} flex min-w-0 items-center`} onClick={(e) => e.stopPropagation()}>
+			<DropdownMenu>
+				<DropdownMenuTrigger data-testid={`work-assignee-${row.key}`} aria-label={`Assignee of ${row.title}: ${row.assignee || "none"}`} disabled={ctx.assignBusy.has(id)} className="flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded px-1 py-0.5 text-[11px] text-primary hover:bg-accent hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:text-muted-foreground disabled:opacity-50 md:min-h-0">
+					{face}
+					<ChevronDown data-testid={`work-assignee-chevron-${row.key}`} aria-hidden="true" className="size-3 shrink-0" />
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="start" data-testid={`work-assignee-menu-${row.key}`} className="w-48 text-xs">
+					{ctx.wolvesError !== null ? <span role="alert" className="block px-3 py-2 text-destructive">can't load wolves: {ctx.wolvesError}</span> : ctx.wolves.filter((w) => w !== row.assignee).map((w) => (
+						<DropdownMenuItem key={w} data-testid={`work-assignee-option-${row.key}-${w}`} onSelect={() => ctx.onAssign(id, w)}>
 							<span className="inline-flex size-3 shrink-0"><WolfpackMark className="size-full" /></span>
 							<span className="truncate">{w}</span>
-						</button>
+						</DropdownMenuItem>
 					))}
-				</span>
-			) : null}
+				</DropdownMenuContent>
+			</DropdownMenu>
 		</span>
 	);
 }

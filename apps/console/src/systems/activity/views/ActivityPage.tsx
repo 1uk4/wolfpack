@@ -12,6 +12,9 @@ import { activityInScope } from "../../../shared/panel-scope";
 import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
 import { useHistoryLoader } from "../hooks";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
+import { wantAutoFill } from "../model/auto-fill";
+import { hideHeartbeats } from "../model/hide-heartbeats";
+import { mergeRuns } from "../model/merge-runs";
 import { wantMorePages } from "../model/scope-paging";
 import { initialHistory, reduceHistory } from "../model/history-state";
 import { useFramePresence } from "../../../shared/shell/frame-data";
@@ -89,13 +92,16 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 	const onMore = useCallback((cursor: string) => { extra.current = 0; loadMore(cursor); }, [loadMore]);
 
 	const rows = useMemo(() => (feature ? state.rows.filter((r) => activityInScope(r, feature, children)) : state.rows), [state.rows, feature, children]);
+	const visibleCount = useMemo(() => mergeRuns(hideHeartbeats(rows)).length, [rows]);
 	// A feature filter runs over the loaded page only: keep fetching (bounded) while it finds few rows.
 	useEffect(() => {
 		if (state.status !== "ready" || state.loadingMore || state.moreError || !state.nextCursor) return;
-		if (!wantMorePages({ scoped: !!feature, matches: rows.length, nextCursor: state.nextCursor, extraPages: extra.current })) return;
+		const scoped = wantMorePages({ scoped: !!feature, matches: rows.length, nextCursor: state.nextCursor, extraPages: extra.current });
+		const thin = wantAutoFill({ visible: visibleCount, nextCursor: state.nextCursor, loading: state.loadingMore, failed: !!state.moreError, extraPages: extra.current });
+		if (!scoped && !thin) return;
 		extra.current += 1;
 		loadMore(state.nextCursor);
-	}, [state.status, state.loadingMore, state.moreError, state.nextCursor, feature, rows.length, loadMore]);
+	}, [state.status, state.loadingMore, state.moreError, state.nextCursor, feature, rows.length, visibleCount, loadMore]);
 
 	return (
 		<ActivityHistoryView

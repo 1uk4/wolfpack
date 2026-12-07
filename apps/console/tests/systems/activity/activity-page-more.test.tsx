@@ -25,7 +25,9 @@ afterEach(async () => {
 	(win.location as { hash: string }).hash = "";
 });
 
-const row = (id: string) => ({ id, source: "activity", ts: Date.now() - 5000, verb: "shipped", actor: { kind: "wolf", wolf: "howler" } });
+const row = (id: string, wolf = "howler") => ({ id, source: "activity", ts: Date.now() - 5000, verb: "shipped", actor: { kind: "wolf", wolf } });
+/** A full visible page: 20 rows of distinct actors, so nothing merges and the page never auto-loads on. */
+const fullPage = () => Array.from({ length: 20 }, (_, i) => row(`p${i}`, `wolf${i}`));
 type Q = Record<string, string>;
 const httpError = (status: number) => Object.assign(new Error(`http ${status}`), { status });
 const tick = () => new Promise((r) => setTimeout(r, 10));
@@ -59,20 +61,20 @@ describe("activity page load more", () => {
 		let fail: number | null = 500;
 		const history = async ({ query }: { query: Q }) => {
 			cursors.push(query.cursor);
-			if (!query.cursor) return { items: [row("a1")], next: "c2" };
+			if (!query.cursor) return { items: fullPage(), next: "c2" };
 			if (fail === 500) throw httpError(500);
 			if (fail === 404) throw httpError(404);
 			return { items: [row("a2")], next: null };
 		};
 		await mount(history);
 		await click("[data-testid=activity-more]");
-		assert.equal(count(), 1);
+		assert.equal(count(), 20);
 		assert.match(document.body.textContent ?? "", /Could not load more/);
 		await click("[data-testid=activity-more-retry]");
 		assert.deepEqual(cursors, [undefined, "c2", "c2"]);
 		fail = 404;
 		await click("[data-testid=activity-more-retry]");
-		assert.equal(count(), 1);
+		assert.equal(count(), 20);
 		assert.equal(document.querySelector("[data-testid=activity-more-retry]"), null);
 		assert.equal(document.querySelector("[data-testid=activity-more]"), null);
 		assert.equal(document.querySelector("[role=alert]"), null);

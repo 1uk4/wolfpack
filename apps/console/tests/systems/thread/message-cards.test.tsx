@@ -40,6 +40,24 @@ async function draw(text: string, api?: Record<string, unknown>): Promise<HTMLEl
 }
 const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid='${id}']`);
 
+describe("transcript column", () => {
+	it("fills the pane width with gutters and no max-width, for the thread page and the subagent modal alike", async () => {
+		for (const messageClass of [undefined, () => "pl-2"]) {
+			const host = document.createElement("div");
+			document.body.appendChild(host);
+			root = createRoot(host);
+			await act(async () => { root!.render(<ThreadProviders><Transcript messages={[] as never} hasMore={false} loadingEarlier={false} earlierCount={0} loadEarlier={async () => 0} renderTool={() => null} messageClass={messageClass} /></ThreadProviders>); await tick(); });
+			const col = q(host, "transcript-column")!.className;
+			assert.doesNotMatch(col, /max-w-/);
+			assert.match(col, /\bw-full\b/);
+			assert.match(col, /\bpx-4\b/);
+			assert.match(col, /\bmd:px-6\b/);
+			act(() => root!.unmount());
+			root = null;
+		}
+	});
+});
+
 describe("delivery cards", () => {
 	it("draws a sub-agent result collapsed to its summary and expands to the body", async () => {
 		const host = await draw("Sub-agent \"scout\" completed after 7s.\n\nFound three leaks.\n\n[delivery d1]");

@@ -227,9 +227,6 @@
 		"max-w": 2,
 		"tw-palette-colour": 5
 	},
-	"src/systems/thread/views/Transcript.tsx": {
-		"max-w": 1
-	},
 	"src/systems/thread/views/ask/AskMounts.tsx": {
 		"max-w": 2
 	},

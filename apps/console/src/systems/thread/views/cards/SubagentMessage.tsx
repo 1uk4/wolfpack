@@ -14,13 +14,13 @@ export function SubagentMessage({ origin, children = [], onOpenChild }: { origin
 	return (
 		<div data-testid="subagent-message" data-event={origin.event} className="my-2 w-full">
 			<div className="flex min-w-0 items-center gap-2 font-ui text-xs text-muted-foreground">
-				<span data-testid="subagent-message-label" className="shrink-0 font-medium uppercase tracking-wide">Subagent</span>
+				<span data-testid="subagent-message-label" className="shrink-0 whitespace-nowrap font-medium uppercase tracking-wide">Subagent</span>
 				{child && onOpenChild ? (
-					<button type="button" data-testid="subagent-message-title" onClick={() => onOpenChild(child.id)} className="min-w-0 truncate font-mono hover:underline max-md:min-h-11">{name}</button>
+					<button type="button" data-testid="subagent-message-title" onClick={() => onOpenChild(child.id)} className="min-w-0 flex-1 truncate text-left font-mono hover:underline max-md:min-h-11">{name}</button>
 				) : (
-					<span data-testid="subagent-message-title" className="min-w-0 truncate font-mono">{name}</span>
+					<span data-testid="subagent-message-title" className="min-w-0 flex-1 truncate font-mono">{name}</span>
 				)}
-				<span data-testid="subagent-message-status" className={cn("min-w-0 truncate", STATUS[origin.event])}>{status}</span>
+				<span data-testid="subagent-message-status" className={cn("shrink-0 whitespace-nowrap", STATUS[origin.event])}>{status}</span>
 			</div>
 			<div data-testid="subagent-message-body" className="wp-prose text-foreground">
 				<MessageResponse>{origin.body}</MessageResponse>

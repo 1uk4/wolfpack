@@ -1,6 +1,9 @@
 "use client";
-import { ArrowLeft } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ArrowLeft, Check, ChevronDown } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { cn } from "../../../shared/ui/cn";
+import { pushEscLayer } from "../../../shared/ui/dismiss";
+import { zClass } from "../../../shared/ui/z-layers";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { QueryView } from "../../../shared/query/query-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
@@ -20,23 +23,21 @@ import { ProgressBar, TaskGraph } from "./task-graph";
 import { Notice } from "./notice";
 import { FeatureThreadButtons, NodeProgress } from "./feature-threads";
 
-const SELECT = "min-h-11 min-w-0 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
-
 /** One item: `#/work?id=<full id>`. */
 export function WorkDetailView({ id, embedded = false }: { id: string; embedded?: boolean }): ReactNode {
 	const q = useWorkItem(id);
 	const reload = q.refresh;
 	return (
 		<section className="flex flex-col pb-6">
-			{embedded ? null : <div className="px-4 pt-3"><a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a></div>}
+			{loadOf(q).status === "ready" ? null : <TopRow embedded={embedded} />}
 			<QueryView load={loadOf(q)} loadingText="Loading item…" onRetry={reload}>
-				{(d) => <Detail id={id} d={d} reload={reload} />}
+				{(d) => <Detail id={id} d={d} reload={reload} embedded={embedded} />}
 			</QueryView>
 		</section>
 	);
 }
 
-function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => void }): ReactNode {
+function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload: () => void; embedded: boolean }): ReactNode {
 	const facts = useWorkFacts();
 	const x = itemFields(d.item);
 	const it = d.item;
@@ -49,6 +50,7 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 	const refs = entryLink ? kbRefs(`${d.body ?? ""}\n${record}`) : [];
 	return (
 		<>
+			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} retired={retired} embedded={embedded} />
 			<header className="px-4 pt-2">
 				<h1 className="text-lg font-medium">{it.title}</h1>
 				<div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
@@ -62,7 +64,6 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 				{x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{x.successCriteria}</p> : null}
 			</header>
 			<PendingApproval id={id} />
-			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} retired={retired} />
 			{it.kind === "feature" && !x.container && !retired ? <FeatureThreadButtons featureId={id} /> : null}
 			<TasksSection d={d} />
 			<Section title="Working document">
@@ -128,8 +129,42 @@ function ItemRow({ row }: { row: WorkRow }): ReactNode {
 	);
 }
 
-/** Staging, hold and release, reassign and move: each one patch. The hub gates and refuses; a refusal shows as a notice. */
-function Actions({ id, d, retired }: { id: string; d: WorkDetail; retired: boolean }): ReactNode {
+/** The "← All work" link, unless the item sits in the docked panel. */
+function BackLink({ embedded }: { embedded: boolean }): ReactNode {
+	return embedded ? <span /> : <a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a>;
+}
+
+/** The row shown while the item loads or fails: the link alone. */
+function TopRow({ embedded }: { embedded: boolean }): ReactNode {
+	return embedded ? null : <div className="px-4 pt-3"><BackLink embedded={false} /></div>;
+}
+
+/** A hand-built dropdown: a trigger and a right-anchored menu that closes on choice, outside press or Esc. */
+function Dropdown({ id, label, shown, off, reason, children }: { id: string; label: string; shown: ReactNode; off: boolean; reason: string; children: (close: () => void) => ReactNode }): ReactNode {
+	const [open, setOpen] = useState(false);
+	const wrap = useRef<HTMLDivElement | null>(null);
+	useEffect(() => {
+		if (!open) return;
+		const close = () => setOpen(false);
+		const onDown = (e: Event) => { if (!wrap.current?.contains(e.target as Node)) close(); };
+		document.addEventListener("pointerdown", onDown);
+		const pop = pushEscLayer(close);
+		return () => { document.removeEventListener("pointerdown", onDown); pop(); };
+	}, [open]);
+	return (
+		<div ref={wrap} className="relative shrink-0">
+			<button type="button" data-testid={`work-${id}-trigger`} aria-haspopup="menu" aria-expanded={open && !off} aria-label={off && reason ? `${label}: ${reason}` : label} title={off ? reason || undefined : undefined} disabled={off} onClick={() => setOpen(!open)} className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border px-3 text-sm hover:bg-muted disabled:opacity-50">
+				{shown}<ChevronDown aria-hidden="true" className="size-4" />
+			</button>
+			{open && !off ? <div role="menu" aria-label={label} className={cn("absolute right-0 top-full mt-1 w-72 max-h-vp-60 overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground shadow-md", zClass.dropdown)}>{children(() => setOpen(false))}</div> : null}
+		</div>
+	);
+}
+
+const ITEM = "flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm hover:bg-muted";
+
+/** The top row: back link on the left; Stage and Actions dropdowns on the right. The hub gates and refuses; an answer shows as a notice under the row. */
+function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; retired: boolean; embedded: boolean }): ReactNode {
 	const writes = useWritesEnabled();
 	const update = useNoticed(useUpdateWork(), explainWorkError);
 	const hold = useNoticed(useHoldWork(), explainWorkError);
@@ -137,49 +172,52 @@ function Actions({ id, d, retired }: { id: string; d: WorkDetail; retired: boole
 	const busy = update.busy || hold.busy || unhold.busy;
 	/** The last answer, whichever control gave it. */
 	const notice = [update, hold, unhold].map((m) => m.notice).find((n) => n !== null) ?? null;
-	/** Every write carries the etag this page loaded; a stale one (412) is "Changed elsewhere" and the item is read again (the mutation invalidates it). Without an etag nothing is sent. */
+	/** Every write carries the etag this page loaded; a stale one (412) is "Changed elsewhere" and the item is read again. Without an etag nothing is sent. */
 	const noEtag = d.etag === null;
 	const etag = d.etag ?? "";
 	const it = d.item;
-	const [stage, setStage] = useState(it.stage);
-	const [assignee, setAssignee] = useState("");
-	const [to, setTo] = useState("");
+	const [group, setGroup] = useState<"" | "assign" | "move">("");
 	const wolves = loadOf(useWorkWolves());
 	const targets = loadOf(useMoveTargets(it.domain, !retired));
 	const moves = targets.status === "ready" ? moveOptions(targets.data.items, id) : [];
 	const off = !writes || busy || retired || noEtag;
+	const reason = !writes ? "Offline: changes are off until the hub answers" : retired ? "Archived/graduated items can't change" : noEtag ? "Reload to edit" : "";
 	const names = wolves.status === "ready" ? wolves.data : [];
+	const stages = STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES];
+	const pretty = (s: string) => s.replace(/_/g, " ");
 	return (
-		<section aria-label="Actions" className="flex flex-col gap-3 px-4 pt-4">
-			<h2 className="text-sm font-medium">Actions</h2>
-			<Notice notice={notice} />
-			{!writes ? <p className="text-xs text-muted-foreground">Offline: changes are off until the hub answers.</p> : noEtag && !retired ? <p className="text-xs text-muted-foreground">Reload to edit.</p> : null}
-			<div className="flex flex-wrap items-center gap-2">
-				<select aria-label="Stage" className={SELECT} value={stage} onChange={(e) => setStage(e.target.value)} disabled={off}>
-					{(STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES]).map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
-				</select>
-				<Button disabled={off || stage === it.stage} onClick={() => void update.run({ id, etag, body: { stage } }, `Moved to ${stage.replace(/_/g, " ")}.`)}>Change stage</Button>
-				<Button disabled={off} onClick={() => void hold.run({ id, etag }, "Started.")}>Start (hold)</Button>
-				<Button disabled={off} onClick={() => void unhold.run({ id, etag }, "Released.")}>Release</Button>
-			</div>
-			<div className="flex flex-wrap items-center gap-2">
-				<select aria-label="Assignee" className={SELECT} value={assignee} onChange={(e) => setAssignee(e.target.value)} disabled={off}>
-					<option value="">Reassign to…</option>
-					{names.map((n) => <option key={n} value={n}>{n}</option>)}
-				</select>
-				<Button disabled={off || assignee === ""} onClick={() => void update.run({ id, etag, body: { assignee } }, `Reassigned to ${assignee}.`)}>Reassign</Button>
-			</div>
-			{targets.status === "ready" && targets.data.truncated ? <p className="text-xs text-amber-700 dark:text-amber-400">Move targets are cut at {targets.data.items.length} items; some places may be missing.</p> : null}
-			{moves.length > 0 ? (
-				<div className="flex flex-wrap items-center gap-2">
-					<select aria-label="Move to" className={SELECT} value={to} onChange={(e) => setTo(e.target.value)} disabled={off}>
-						<option value="">Move to…</option>
-						{moves.map((m) => <option key={m.to ?? "none"} value={m.to ?? "none"}>{m.label}</option>)}
-					</select>
-					<Button disabled={off || to === ""} onClick={() => void update.run({ id, etag, body: { moveTo: to === "none" ? null : to } }, "Moved.")}>Move</Button>
+		<div className="flex flex-col gap-1 px-4 pt-3">
+			<div className="flex items-center justify-between gap-2">
+				<BackLink embedded={embedded} />
+				<div className="flex items-center gap-2">
+					<Dropdown id="stage" label="Stage" shown={pretty(it.stage)} off={off} reason={reason}>
+						{(close) => stages.map((s) => (
+							<button key={s} type="button" role="menuitemradio" aria-checked={s === it.stage} className={ITEM} onClick={() => { close(); if (s !== it.stage) void update.run({ id, etag, body: { stage: s } }, `Moved to ${pretty(s)}.`); }}>
+								<Check aria-hidden="true" className={cn("size-4", s === it.stage ? "" : "invisible")} />{pretty(s)}
+							</button>
+						))}
+					</Dropdown>
+					<Dropdown id="actions" label="Actions" shown="Actions" off={off} reason={reason}>
+						{(close) => (
+							<>
+								<button type="button" role="menuitem" className={ITEM} onClick={() => { close(); void hold.run({ id, etag }, "Started."); }}>Start (hold)</button>
+								<button type="button" role="menuitem" className={ITEM} onClick={() => { close(); void unhold.run({ id, etag }, "Released."); }}>Release</button>
+								<button type="button" role="menuitem" aria-expanded={group === "assign"} className={cn(ITEM, "justify-between")} onClick={() => setGroup(group === "assign" ? "" : "assign")}>Reassign to<ChevronDown aria-hidden="true" className="size-4" /></button>
+								{group === "assign" ? names.map((n) => <button key={n} type="button" role="menuitem" className={cn(ITEM, "pl-8")} onClick={() => { close(); void update.run({ id, etag, body: { assignee: n } }, `Reassigned to ${n}.`); }}>{n}</button>) : null}
+								{moves.length > 0 ? <button type="button" role="menuitem" aria-expanded={group === "move"} className={cn(ITEM, "justify-between")} onClick={() => setGroup(group === "move" ? "" : "move")}>Move to<ChevronDown aria-hidden="true" className="size-4" /></button> : null}
+								{group === "move" ? (
+									<>
+										{targets.status === "ready" && targets.data.truncated ? <p className="px-3 py-1 text-xs text-amber-700 dark:text-amber-400">Move targets are cut at {targets.data.items.length} items; some places may be missing.</p> : null}
+										{moves.map((m) => <button key={m.to ?? "none"} type="button" role="menuitem" title={m.label} className={cn(ITEM, "pl-8")} onClick={() => { close(); void update.run({ id, etag, body: { moveTo: m.to ?? null } }, "Moved."); }}><span className="min-w-0 truncate">{m.label}</span></button>)}
+									</>
+								) : null}
+							</>
+						)}
+					</Dropdown>
 				</div>
-			) : null}
-		</section>
+			</div>
+			<Notice notice={notice} />
+		</div>
 	);
 }
 

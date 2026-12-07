@@ -58,10 +58,13 @@ function fakeApi() {
 	return { api, calls, state };
 }
 
-/** Sets a select's value the way a user picks it. */
-async function pick(host: Element, label: string, value: string): Promise<void> {
-	const el = host.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
-	await act(async () => { for (const o of [...el.querySelectorAll("option")]) { if (o.getAttribute("value") === value) o.setAttribute("selected", ""); else o.removeAttribute("selected"); } el.dispatchEvent(new (globalThis.window as unknown as { Event: typeof Event }).Event("change", { bubbles: true })); await tick(); });
+const trigger = (host: Element, which: "stage" | "actions") => host.querySelector(`button[data-testid="work-${which}-trigger"]`) as HTMLButtonElement;
+/** Opens a dropdown and clicks the menu item whose text matches. */
+async function choose(host: Element, which: "stage" | "actions", item: RegExp): Promise<void> {
+	if (!host.querySelector('[role="menu"]')) await act(async () => { trigger(host, which).click(); await tick(); });
+	const el = [...host.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((e) => item.test(e.textContent ?? "")) as HTMLElement;
+	assert.ok(el, `menu item ${item}`);
+	await act(async () => { el.click(); await tick(); });
 }
 const click = async (host: Element, re: RegExp) => { await act(async () => { button(host, re)!.click(); await tick(); }); };
 
@@ -101,11 +104,22 @@ describe("Work detail on a fake SDK client", () => {
 		assert.equal(off.host.querySelector('section[aria-label="Knowledge"]'), null);
 	});
 
+	it("has no Actions section; two dropdowns sit in the top row, and the Actions menu offers start, release, reassign and move", async () => {
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api });
+		assert.equal(m.host.querySelector('section[aria-label="Actions"]'), null);
+		assert.equal(m.host.querySelector("select"), null);
+		const row = trigger(m.host, "stage").parentElement!.parentElement!.parentElement!;
+		assert.ok(row.contains(trigger(m.host, "actions")));
+		assert.ok(row.textContent!.includes("All work"));
+		await act(async () => { trigger(m.host, "actions").click(); await tick(); });
+		const items = [...m.host.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((e) => e.textContent);
+		for (const re of [/start \(hold\)/i, /^release$/i, /reassign to/i, /move to/i]) assert.ok(items.some((t) => re.test(t ?? "")), String(re));
+	});
+
 	it("a stage change sends one patch with the stage", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		await pick(m.host, "Stage", "shipped");
-		await click(m.host, /change stage/i);
+		await choose(m.host, "stage", /shipped/);
 		assert.deepEqual(f.calls.update, [{ path: { id: ID }, body: { stage: "shipped" } }]);
 		assert.match(text(m.host), /Moved to shipped/);
 	});
@@ -113,13 +127,12 @@ describe("Work detail on a fake SDK client", () => {
 	it("a stage change sends the loaded etag as If-Match, and a stale one says so and reloads", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		await pick(m.host, "Stage", "shipped");
 		f.state.updateError = new V1ClientError("precondition_failed", "stale", undefined, undefined, 412);
-		await click(m.host, /change stage/i);
+		await choose(m.host, "stage", /shipped/);
 		assert.deepEqual(f.calls.opts, [{ ifMatch: "1.1" }]);
 		assert.match(text(m.host), /Changed elsewhere; reloaded\./);
 		assert.equal(f.calls.getCount, 2);
-		await click(m.host, /^release$/i);
+		await choose(m.host, "actions", /^release$/i);
 		assert.deepEqual(f.calls.holds, [{ ifMatch: "1.2" }]);
 	});
 
@@ -127,11 +140,11 @@ describe("Work detail on a fake SDK client", () => {
 		const f = fakeApi();
 		f.state.items = [...ITEMS().slice(0, 2), row({ id: "work-alpha-Init002", title: "Second initiative", kind: "initiative", stage: "plan" })];
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		await pick(m.host, "Assignee", "wolf2");
-		await click(m.host, /^reassign$/i);
-		await pick(m.host, "Move to", "work-alpha-Init002");
-		await click(m.host, /^move$/i);
-		await click(m.host, /start \(hold\)/i);
+		await choose(m.host, "actions", /reassign to/i);
+		await choose(m.host, "actions", /^wolf2$/);
+		await choose(m.host, "actions", /move to/i);
+		await choose(m.host, "actions", /Second initiative/);
+		await choose(m.host, "actions", /start \(hold\)/i);
 		assert.equal(f.calls.opts.length, 2);
 		for (const o of [...f.calls.opts, ...f.calls.starts]) assert.match((o as { ifMatch: string }).ifMatch, /^1\.\d+$/);
 		assert.equal(f.calls.starts.length, 1);
@@ -141,18 +154,17 @@ describe("Work detail on a fake SDK client", () => {
 		const f = fakeApi();
 		f.state.noEtag = true;
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		assert.match(text(m.host), /Reload to edit/);
-		assert.equal(button(m.host, /^release$/i)!.disabled, true);
-		assert.equal(button(m.host, /^reassign$/i)!.disabled, true);
-		assert.equal(button(m.host, /start \(hold\)/i)!.disabled, true);
+		for (const w of ["stage", "actions"] as const) {
+			assert.equal(trigger(m.host, w).disabled, true);
+			assert.match(trigger(m.host, w).getAttribute("title") ?? "", /Reload to edit/);
+		}
 	});
 
 	it("a conflict on a write shows the hub's message, not the stale-page text", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		await pick(m.host, "Stage", "shipped");
 		f.state.updateError = new V1ClientError("conflict", "item is on hold by wolf2", undefined, undefined, 409);
-		await click(m.host, /change stage/i);
+		await choose(m.host, "stage", /shipped/);
 		assert.match(text(m.host), /item is on hold by wolf2/);
 		assert.doesNotMatch(text(m.host), /Changed elsewhere/);
 	});
@@ -174,7 +186,8 @@ describe("Work detail on a fake SDK client", () => {
 		f.state.items = [...ITEMS().slice(0, 2), row({ id: "work-alpha-Init002", title: "Second initiative", kind: "initiative", stage: "plan" })];
 		f.state.paged = true;
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		assert.match(m.host.querySelector('select[aria-label="Move to"]')?.textContent ?? "", /Second initiative/);
+		await choose(m.host, "actions", /move to/i);
+		assert.match(m.host.querySelector('[role="menu"]')?.textContent ?? "", /Second initiative/);
 	});
 
 	it("a stage change made elsewhere shows after a work.* event, with no reload", async () => {
@@ -294,8 +307,8 @@ describe("Work detail on a fake SDK client", () => {
 		const connection = createConnectionStore();
 		connection.report("fail");
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api, connection });
-		assert.equal(button(m.host, /^release$/i)!.disabled, true);
-		assert.equal(button(m.host, /^reassign$/i)!.disabled, true);
+		assert.equal(trigger(m.host, "actions").disabled, true);
+		assert.match(trigger(m.host, "actions").title, /Offline/);
 		assert.equal(button(m.host, /preview graduation/i)!.disabled, true);
 	});
 });

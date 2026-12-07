@@ -262,8 +262,7 @@
 		"tw-palette-colour": 1
 	},
 	"src/systems/work/views/detail.tsx": {
-		"tw-palette-colour": 5,
-		"raw-select": 3
+		"tw-palette-colour": 4
 	},
 	"src/systems/work/views/feature-threads.tsx": {
 		"tw-palette-colour": 1

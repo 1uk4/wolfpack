@@ -1,9 +1,7 @@
 "use client";
-import { ArrowLeft, Check, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { cn } from "../../../shared/ui/cn";
-import { pushEscLayer } from "../../../shared/ui/dismiss";
-import { zClass } from "../../../shared/ui/z-layers";
+import { ArrowLeft, ChevronDown } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { QueryView } from "../../../shared/query/query-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
@@ -139,29 +137,17 @@ function TopRow({ embedded }: { embedded: boolean }): ReactNode {
 	return embedded ? null : <div className="px-4 pt-3"><BackLink embedded={false} /></div>;
 }
 
-/** A hand-built dropdown: a trigger and a right-anchored menu that closes on choice, outside press or Esc. */
-function Dropdown({ id, label, shown, off, reason, children }: { id: string; label: string; shown: ReactNode; off: boolean; reason: string; children: (close: () => void) => ReactNode }): ReactNode {
-	const [open, setOpen] = useState(false);
-	const wrap = useRef<HTMLDivElement | null>(null);
-	useEffect(() => {
-		if (!open) return;
-		const close = () => setOpen(false);
-		const onDown = (e: Event) => { if (!wrap.current?.contains(e.target as Node)) close(); };
-		document.addEventListener("pointerdown", onDown);
-		const pop = pushEscLayer(close);
-		return () => { document.removeEventListener("pointerdown", onDown); pop(); };
-	}, [open]);
+/** A dropdown: a trigger and a portalled, viewport-aware menu (shared primitive) that closes on choice, outside press or Esc. */
+function Dropdown({ id, label, shown, off, reason, children }: { id: string; label: string; shown: ReactNode; off: boolean; reason: string; children: ReactNode }): ReactNode {
 	return (
-		<div ref={wrap} className="relative shrink-0">
-			<button type="button" data-testid={`work-${id}-trigger`} aria-haspopup="menu" aria-expanded={open && !off} aria-label={off && reason ? `${label}: ${reason}` : label} title={off ? reason || undefined : undefined} disabled={off} onClick={() => setOpen(!open)} className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border px-3 text-sm hover:bg-muted disabled:opacity-50">
+		<DropdownMenu>
+			<DropdownMenuTrigger data-testid={`work-${id}-trigger`} aria-label={off && reason ? `${label}: ${reason}` : label} title={off ? reason || undefined : undefined} disabled={off} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-border px-3 text-sm hover:bg-muted disabled:opacity-50">
 				{shown}<ChevronDown aria-hidden="true" className="size-4" />
-			</button>
-			{open && !off ? <div role="menu" aria-label={label} className={cn("absolute right-0 top-full mt-1 w-72 max-h-vp-60 overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground shadow-md", zClass.dropdown)}>{children(() => setOpen(false))}</div> : null}
-		</div>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent aria-label={label} className="w-72">{children}</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
-
-const ITEM = "flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm hover:bg-muted";
 
 /** The top row: back link on the left; Stage and Actions dropdowns on the right. The hub gates and refuses; an answer shows as a notice under the row. */
 function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; retired: boolean; embedded: boolean }): ReactNode {
@@ -191,28 +177,22 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
 				<BackLink embedded={embedded} />
 				<div className="flex items-center gap-2">
 					<Dropdown id="stage" label="Stage" shown={pretty(it.stage)} off={off} reason={reason}>
-						{(close) => stages.map((s) => (
-							<button key={s} type="button" role="menuitemradio" aria-checked={s === it.stage} className={ITEM} onClick={() => { close(); if (s !== it.stage) void update.run({ id, etag, body: { stage: s } }, `Moved to ${pretty(s)}.`); }}>
-								<Check aria-hidden="true" className={cn("size-4", s === it.stage ? "" : "invisible")} />{pretty(s)}
-							</button>
-						))}
+						<DropdownMenuRadioGroup value={it.stage} onValueChange={(s) => { if (s !== it.stage) void update.run({ id, etag, body: { stage: s } }, `Moved to ${pretty(s)}.`); }}>
+							{stages.map((s) => <DropdownMenuRadioItem key={s} value={s}>{pretty(s)}</DropdownMenuRadioItem>)}
+						</DropdownMenuRadioGroup>
 					</Dropdown>
 					<Dropdown id="actions" label="Actions" shown="Actions" off={off} reason={reason}>
-						{(close) => (
+						<DropdownMenuItem onSelect={() => void hold.run({ id, etag }, "Started.")}>Start (hold)</DropdownMenuItem>
+						<DropdownMenuItem onSelect={() => void unhold.run({ id, etag }, "Released.")}>Release</DropdownMenuItem>
+						<DropdownMenuItem aria-expanded={group === "assign"} className="justify-between" onSelect={(e) => { e.preventDefault(); setGroup(group === "assign" ? "" : "assign"); }}>Reassign to<ChevronDown aria-hidden="true" className="size-4" /></DropdownMenuItem>
+						{group === "assign" ? names.map((n) => <DropdownMenuItem key={n} className="pl-8" onSelect={() => void update.run({ id, etag, body: { assignee: n } }, `Reassigned to ${n}.`)}>{n}</DropdownMenuItem>) : null}
+						{moves.length > 0 ? <DropdownMenuItem aria-expanded={group === "move"} className="justify-between" onSelect={(e) => { e.preventDefault(); setGroup(group === "move" ? "" : "move"); }}>Move to<ChevronDown aria-hidden="true" className="size-4" /></DropdownMenuItem> : null}
+						{group === "move" ? (
 							<>
-								<button type="button" role="menuitem" className={ITEM} onClick={() => { close(); void hold.run({ id, etag }, "Started."); }}>Start (hold)</button>
-								<button type="button" role="menuitem" className={ITEM} onClick={() => { close(); void unhold.run({ id, etag }, "Released."); }}>Release</button>
-								<button type="button" role="menuitem" aria-expanded={group === "assign"} className={cn(ITEM, "justify-between")} onClick={() => setGroup(group === "assign" ? "" : "assign")}>Reassign to<ChevronDown aria-hidden="true" className="size-4" /></button>
-								{group === "assign" ? names.map((n) => <button key={n} type="button" role="menuitem" className={cn(ITEM, "pl-8")} onClick={() => { close(); void update.run({ id, etag, body: { assignee: n } }, `Reassigned to ${n}.`); }}>{n}</button>) : null}
-								{moves.length > 0 ? <button type="button" role="menuitem" aria-expanded={group === "move"} className={cn(ITEM, "justify-between")} onClick={() => setGroup(group === "move" ? "" : "move")}>Move to<ChevronDown aria-hidden="true" className="size-4" /></button> : null}
-								{group === "move" ? (
-									<>
-										{targets.status === "ready" && targets.data.truncated ? <p className="px-3 py-1 text-xs text-amber-700 dark:text-amber-400">Move targets are cut at {targets.data.items.length} items; some places may be missing.</p> : null}
-										{moves.map((m) => <button key={m.to ?? "none"} type="button" role="menuitem" title={m.label} className={cn(ITEM, "pl-8")} onClick={() => { close(); void update.run({ id, etag, body: { moveTo: m.to ?? null } }, "Moved."); }}><span className="min-w-0 truncate">{m.label}</span></button>)}
-									</>
-								) : null}
+								{targets.status === "ready" && targets.data.truncated ? <p className="px-3 py-1 text-xs text-amber-700 dark:text-amber-400">Move targets are cut at {targets.data.items.length} items; some places may be missing.</p> : null}
+								{moves.map((m) => <DropdownMenuItem key={m.to ?? "none"} title={m.label} className="pl-8" onSelect={() => void update.run({ id, etag, body: { moveTo: m.to ?? null } }, "Moved.")}><span className="min-w-0 truncate">{m.label}</span></DropdownMenuItem>)}
 							</>
-						)}
+						) : null}
 					</Dropdown>
 				</div>
 			</div>

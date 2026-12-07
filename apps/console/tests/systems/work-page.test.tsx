@@ -59,10 +59,17 @@ function fakeApi() {
 }
 
 const trigger = (host: Element, which: "stage" | "actions") => host.querySelector(`button[data-testid="work-${which}-trigger"]`) as HTMLButtonElement;
+/** Opens a dropdown (Enter on the trigger; the menu is portalled to the body, outside the pane). */
+const openMenu = async (host: Element, which: "stage" | "actions") => act(async () => {
+	const e = new window.Event("keydown", { bubbles: true, cancelable: true });
+	Object.assign(e, { key: "Enter" });
+	trigger(host, which).dispatchEvent(e);
+	await tick();
+});
 /** Opens a dropdown and clicks the menu item whose text matches. */
 async function choose(host: Element, which: "stage" | "actions", item: RegExp): Promise<void> {
-	if (!host.querySelector('[role="menu"]')) await act(async () => { trigger(host, which).click(); await tick(); });
-	const el = [...host.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((e) => item.test(e.textContent ?? "")) as HTMLElement;
+	if (!document.body.querySelector('[role="menu"]')) await openMenu(host, which);
+	const el = [...document.body.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((e) => item.test(e.textContent ?? "")) as HTMLElement;
 	assert.ok(el, `menu item ${item}`);
 	await act(async () => { el.click(); await tick(); });
 }
@@ -111,8 +118,8 @@ describe("Work detail on a fake SDK client", () => {
 		const row = trigger(m.host, "stage").parentElement!.parentElement!.parentElement!;
 		assert.ok(row.contains(trigger(m.host, "actions")));
 		assert.ok(row.textContent!.includes("All work"));
-		await act(async () => { trigger(m.host, "actions").click(); await tick(); });
-		const items = [...m.host.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((e) => e.textContent);
+		await openMenu(m.host, "actions");
+		const items = [...document.body.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((e) => e.textContent);
 		for (const re of [/start \(hold\)/i, /^release$/i, /reassign to/i, /move to/i]) assert.ok(items.some((t) => re.test(t ?? "")), String(re));
 	});
 
@@ -187,7 +194,7 @@ describe("Work detail on a fake SDK client", () => {
 		f.state.paged = true;
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
 		await choose(m.host, "actions", /move to/i);
-		assert.match(m.host.querySelector('[role="menu"]')?.textContent ?? "", /Second initiative/);
+		assert.match(document.body.querySelector('[role="menu"]')?.textContent ?? "", /Second initiative/);
 	});
 
 	it("a stage change made elsewhere shows after a work.* event, with no reload", async () => {

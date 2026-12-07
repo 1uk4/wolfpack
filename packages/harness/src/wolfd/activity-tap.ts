@@ -142,15 +142,17 @@ export class ActivityTap {
     // subagents
     if (t.kind === "subagent" && t.parentThreadId) {
       const target = { kind: "thread" as const, id: t.parentThreadId };
+      const wi = /^work-([^-]+)-/.exec(t.taskId ?? t.boundWorkItem ?? "");
+      const dom = wi ? { domain: wi[1]! } : {};
       if (!this.seenChild.has(t.id)) {
         this.seenChild.add(t.id);
         if (t.state === "done" || t.state === "failed" || t.state === "stopped") this.finishedChild.add(t.id); // restored finished child: no event
-        else this.pub.emit({ verb: "subagent-spawned", actor: this.actor(t, t.id), target });
+        else this.pub.emit({ verb: "subagent-spawned", actor: this.actor(t, t.id), target, ...dom });
       } else if ((t.state === "done" || t.state === "failed" || t.state === "stopped") && !this.finishedChild.has(t.id)) {
         this.finishedChild.add(t.id);
-        this.pub.emit({ verb: "subagent-finished", actor: this.actor(t, t.id), target });
+        this.pub.emit({ verb: "subagent-finished", actor: this.actor(t, t.id), target, ...dom });
       } else if (t.state === "running" || t.state === "queued") {
-        if (this.finishedChild.delete(t.id)) this.pub.emit({ verb: "subagent-resumed", actor: this.actor(t, t.id), target }); // resumed: its next finish counts again
+        if (this.finishedChild.delete(t.id)) this.pub.emit({ verb: "subagent-resumed", actor: this.actor(t, t.id), target, ...dom }); // resumed: its next finish counts again
       }
     }
   }

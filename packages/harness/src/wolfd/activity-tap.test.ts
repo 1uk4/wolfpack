@@ -109,8 +109,8 @@ describe("ActivityTap", () => {
     tap.onWolfEvent({ type: "thread-updated", thread: { ...c, state: "running" } });
     tap.onWolfEvent({ type: "thread-updated", thread: { ...c, state: "running" } });
     tap.onWolfEvent({ type: "thread-updated", thread: { ...c, state: "done" } });
-    expect(emitted.map((e) => [e.verb, "x"])).toEqual([
-      ["subagent-spawned", "x"], ["subagent-finished", "x"], ["subagent-resumed", "x"], ["subagent-finished", "x"],
+    expect(emitted.map((e) => [e.verb, (e as { domain?: string }).domain])).toEqual([
+      ["subagent-spawned", "acme"], ["subagent-finished", "acme"], ["subagent-resumed", "acme"], ["subagent-finished", "acme"],
     ]);
     expect(emitted[2]).toMatchObject({ actor: { kind: "subagent", subagent: "wolfd-Abc" }, target: { kind: "thread", id: "t1" } });
   });

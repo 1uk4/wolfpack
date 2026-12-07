@@ -23,4 +23,12 @@ describe("activity row", () => {
 		assert.match(rows[0]!.textContent ?? "", /×2/);
 		assert.doesNotMatch(document.querySelector('[data-testid="activity-history"]')!.className, /max-w-/);
 	});
+	it("a subagent row names the subagent, not the parent thread", async () => {
+		const row = { id: "s1", source: "activity", ts: 1, verb: "subagent-spawned", actor: { kind: "subagent", wolf: "alpha", threadId: "alpha/sub-1", subagent: "scout-x", parentThreadId: "alpha/home" }, target: { kind: "thread", id: "alpha/home" } };
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(<ActivityHistoryView status="ready" rows={[row] as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} />));
+		const text = document.querySelector('[data-testid="activity-row"]')!.textContent ?? "";
+		assert.match(text, /scout-x/);
+		assert.doesNotMatch(text, /alpha\/home/);
+	});
 });

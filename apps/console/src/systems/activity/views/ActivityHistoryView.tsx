@@ -53,12 +53,14 @@ function actorLabel(a: HistoryRow["actor"]): string {
 function Row({ row, graphHref, onFocusNode, wolfHex }: { row: MergedRow; graphHref: (nodeId: string) => string; onFocusNode?: (nodeId: string) => void; wolfHex?: (wolf: string) => string | undefined }) {
 	const Icon = iconForVerb(row.verb);
 	const node = row.target ? graphNodeIdForTarget(row.target) : null;
-	const label = row.target ? (row.target.title ?? row.target.id) : "";
+	// A subagent row names the subagent; its target is only the parent thread.
+	const sub = row.verb.startsWith("subagent-") ? row.actor?.subagent : undefined;
+	const label = sub ?? (row.target ? (row.target.title ?? row.target.id) : "");
 	// The graph rings the wolf and target this row names while it is hovered or focused.
 	const enter = () => setKbHover({ wolf: row.actor?.wolf, target: row.target ? { kind: row.target.kind, id: row.target.id } : undefined });
 	const leave = () => setKbHover(null);
 	return (
-		<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-1 py-3 text-sm">
+		<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-3 text-sm">
 			<time dateTime={new Date(row.ts).toISOString()} title={new Date(row.ts).toLocaleString()} className="shrink-0 text-xs text-muted-foreground">
 				{agoLabel(row.ts)}
 			</time>
@@ -87,7 +89,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, scoped, children
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
 	return (
-		<div className={`flex w-full flex-col gap-3 ${onFocusNode ? "pb-4" : "px-4 py-4"}`} data-testid="activity-history">
+		<div className={`flex flex-col gap-3 [&>*:not(ul)]:mx-4 ${onFocusNode ? "-mx-4 w-[calc(100%+2rem)] pb-4" : "w-full py-4"}`} data-testid="activity-history">
 			{inPane || onFocusNode ? null : <h1 className="text-base font-semibold max-md:pl-12">Activity</h1>}
 			{status === "loading" && <LoadingState label="Loading activity…" />}
 			{status === "error" && <ErrorState message={message ?? "Could not load activity."} onRetry={onRetry} />}

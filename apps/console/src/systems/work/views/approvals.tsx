@@ -28,7 +28,7 @@ const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
 const isKind = (k: string): k is ApprovalKind => (APPROVAL_KINDS as readonly string[]).includes(k);
 
 /** The request kind as an icon-only coloured pill; the label is its aria-label and hover text. */
-function KindBadge({ kind }: { kind: string }): ReactNode {
+export function KindBadge({ kind }: { kind: string }): ReactNode {
 	const known = isKind(kind);
 	const { Icon, tone } = known ? KIND_BADGE[kind] : { Icon: CircleHelp, tone: "border-border text-muted-foreground" };
 	const label = known ? KIND_TEXT[kind] : kind;

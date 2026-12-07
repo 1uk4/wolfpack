@@ -460,6 +460,13 @@ describe("Work approvals on a fake SDK client", () => {
 		assert.match(text(m.host), /Nothing is waiting for approval/);
 	});
 
+	it("on the item page, each pending request carries the same coloured kind badge as the approvals tab", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		const row = m.host.querySelector('[data-testid="pending-approval"]');
+		assert.equal(row?.querySelector('[data-kind="archive"]')?.getAttribute("aria-label"), "Archive");
+	});
+
 	it("on the item page, Approve sends the request id and the block clears; a refusal shows in the block", async () => {
 		const f = fakeApi();
 		f.state.approveError = new V1ClientError("forbidden", "owner only", undefined, undefined, 403);

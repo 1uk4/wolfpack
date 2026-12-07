@@ -1,5 +1,6 @@
 "use client";
 import { ArrowLeft, ChevronDown, Loader2 } from "lucide-react";
+import { KindBadge } from "./approvals";
 import { useState, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
@@ -110,7 +111,7 @@ function PendingApproval({ id }: { id: string }): ReactNode {
 			<Notice notice={notice} />
 			{mine.map((r) => (
 				<div key={r.id} data-testid="pending-approval" className="flex flex-col gap-2">
-					<p>{r.kind} requested by {r.requestedBy.wolf}{r.target ? ` (to ${r.target})` : ""}.</p>
+					<p className="flex flex-wrap items-center gap-2"><KindBadge kind={r.kind} /><span>{r.kind} requested by {r.requestedBy.wolf}{r.target ? ` (to ${r.target})` : ""}.</span></p>
 					<div className="flex flex-wrap gap-2">
 						<Button disabled={!writes || busy} onClick={() => void run({ rid: r.id, decision: "approve" }, "Approved.")}>Approve</Button>
 						<Button danger disabled={!writes || busy} onClick={() => void run({ rid: r.id, decision: "reject" }, "Rejected.")}>Reject</Button>

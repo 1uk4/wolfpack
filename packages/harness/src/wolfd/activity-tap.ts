@@ -150,7 +150,7 @@ export class ActivityTap {
         this.finishedChild.add(t.id);
         this.pub.emit({ verb: "subagent-finished", actor: this.actor(t, t.id), target });
       } else if (t.state === "running" || t.state === "queued") {
-        this.finishedChild.delete(t.id); // resumed: its next finish counts again
+        if (this.finishedChild.delete(t.id)) this.pub.emit({ verb: "subagent-resumed", actor: this.actor(t, t.id), target }); // resumed: its next finish counts again
       }
     }
   }

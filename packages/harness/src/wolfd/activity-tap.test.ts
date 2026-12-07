@@ -101,6 +101,26 @@ describe("ActivityTap", () => {
     expect(emitted[0]).toMatchObject({ actor: { kind: "subagent", subagent: "wolfd-Abc", parentThreadId: "t1" }, target: { kind: "thread", id: "t1" } });
   });
 
+  it("a finished subagent that runs again logs subagent-resumed, and subagent events carry the work item's domain", () => {
+    const { tap, emitted } = setup();
+    const c = { ...threads.c1, taskId: "work-acme-abc1234" };
+    tap.onWolfEvent({ type: "thread-updated", thread: { ...c } });
+    tap.onWolfEvent({ type: "thread-updated", thread: { ...c, state: "done" } });
+    tap.onWolfEvent({ type: "thread-updated", thread: { ...c, state: "running" } });
+    tap.onWolfEvent({ type: "thread-updated", thread: { ...c, state: "running" } });
+    tap.onWolfEvent({ type: "thread-updated", thread: { ...c, state: "done" } });
+    expect(emitted.map((e) => [e.verb, "x"])).toEqual([
+      ["subagent-spawned", "x"], ["subagent-finished", "x"], ["subagent-resumed", "x"], ["subagent-finished", "x"],
+    ]);
+    expect(emitted[2]).toMatchObject({ actor: { kind: "subagent", subagent: "wolfd-Abc" }, target: { kind: "thread", id: "t1" } });
+  });
+
+  it("a subagent without a work item emits no domain", () => {
+    const { tap, emitted } = setup();
+    tap.onWolfEvent({ type: "thread-updated", thread: { ...threads.c1 } });
+    expect("domain" in emitted[0]!).toBe(false);
+  });
+
   it("a subagent's actor carries the work item it serves (its taskId)", () => {
     const { tap, emitted } = setup();
     tap.onWolfEvent({ type: "thread-updated", thread: { ...threads.c1, taskId: "work-wolfpack-zzz" } });

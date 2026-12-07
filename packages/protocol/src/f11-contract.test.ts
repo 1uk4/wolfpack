@@ -43,7 +43,7 @@ describe("F11 contract", () => {
 
   it("persists state changes only", () => {
     expect([...ACTIVITY_PERSISTED_VERBS]).toEqual([
-      "bound", "unbound", "subagent-spawned", "subagent-finished", "contribution", "shipped", "needs-you", "answered",
+      "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed", "contribution", "shipped", "needs-you", "answered",
       "work-handoff", "work-reviewed", "memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done",
     ]);
     for (const v of ["thread-active", "thread-idle", "kb-read", "owner-viewing"]) expect(isPersistedActivityVerb(v)).toBe(false);

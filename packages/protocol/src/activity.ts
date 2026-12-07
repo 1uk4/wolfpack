@@ -15,7 +15,7 @@ export const ACTIVITY_TTL_MAX_MS = 60 * 60 * 1000;
 export const ACTIVITY_BATCH_MAX = 100;
 
 export const ACTIVITY_VERBS = [
-  "thread-active", "thread-idle", "bound", "unbound", "subagent-spawned", "subagent-finished",
+  "thread-active", "thread-idle", "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed",
   "kb-read", "kb-write", "contribution", "shipped", "needs-you", "answered", "owner-viewing",
   // wolf-level presence (idle or busy): a heartbeat every ~60 s, and a best-effort wolf-offline on clean shutdown. Added later: an older hub drops them per event.
   "wolf-online", "wolf-offline",

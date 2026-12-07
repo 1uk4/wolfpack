@@ -22,6 +22,7 @@ export const ACTIVITY_DEFAULT_TTL_MS: Record<string, number> = {
   unbound: 60_000,
   "subagent-spawned": 60 * 60_000,
   "subagent-finished": 60_000,
+  "subagent-resumed": 60_000,
   "kb-read": 5 * 60_000,
   "wolf-online": 180_000, // 3x the 60 s wolf heartbeat
   "memory-observe": 20 * 60_000, // 4x the 5 min pool beat; the hub keeps the last one per wolf for the console's bars

@@ -100,6 +100,7 @@ export function formatFeed(events: readonly FeedEvent[], opts: { private?: boole
 			if (!opts.private && e.actor.title) name = e.actor.title;
 		} else if (e.verb === "thread-idle") phrase = "idle";
 		else if (e.verb === "subagent-spawned") phrase = `started ${sa ?? "subagent"}`;
+		else if (e.verb === "subagent-resumed") phrase = `${sa ?? "subagent"} resumed`;
 		else if (e.verb === "subagent-finished") phrase = `${sa ?? "subagent"} finished`;
 		else {
 			const p = hub && e.verb === "kb-write" ? "updated" : PHRASE[e.verb];

@@ -68,6 +68,12 @@ describe("sub-agents on the thread page", () => {
 		const dialog = document.querySelector("[role='dialog']") as HTMLElement;
 		assert.match(dialog.textContent ?? "", /check the wiring/);
 		assert.match(dialog.textContent ?? "", /Wiring is fine\./);
+		// The transcript takes the column's full height: no fixed share of the viewport, every wrapper a growing flex column.
+		const box = dialog.querySelector("[data-testid='subagent-transcript']") as HTMLElement;
+		assert.doesNotMatch(box.className, /\bh-\[/);
+		assert.match(box.className, /\bflex-1\b/);
+		assert.match((box.parentElement as HTMLElement).className, /\bflex\b.*\bflex-col\b|\bflex-col\b.*\bflex\b/);
+		assert.match((box.parentElement as HTMLElement).className, /\bflex-1\b/);
 		assert.equal(dialog.querySelector("[data-testid='subagent-hint']")?.textContent, "The subagent is not running: your message resumes it.");
 		await act(async () => { (dialog.querySelector("[aria-label='Close']") as HTMLElement).click(); await tick(); });
 		assert.equal(document.querySelector("[role='dialog']"), null);

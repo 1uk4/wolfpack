@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown, Loader2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
@@ -152,11 +152,11 @@ function WolfFace({ name, hex }: { name: string; hex: string | undefined }): Rea
 }
 
 /** A dropdown: a trigger and a portalled, viewport-aware menu (shared primitive) that closes on choice, outside press or Esc. */
-function Dropdown({ id, label, shown, off, reason, children }: { id: string; label: string; shown: ReactNode; off: boolean; reason: string; children: ReactNode }): ReactNode {
+function Dropdown({ id, label, shown, off, reason, busy, children }: { id: string; label: string; shown: ReactNode; off: boolean; reason: string; busy: boolean; children: ReactNode }): ReactNode {
 	return (
 		<DropdownMenu>
-			<DropdownMenuTrigger data-testid={`work-${id}-trigger`} aria-label={off && reason ? `${label}: ${reason}` : label} title={off ? reason || undefined : undefined} disabled={off} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-border px-3 text-sm hover:bg-muted disabled:opacity-50">
-				{shown}<ChevronDown aria-hidden="true" className="size-4" />
+			<DropdownMenuTrigger data-testid={`work-${id}-trigger`} aria-label={off && reason ? `${label}: ${reason}` : label} title={off ? reason || undefined : undefined} disabled={off || busy} aria-busy={busy || undefined} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-border px-3 text-sm hover:bg-muted disabled:opacity-50">
+				{shown}{busy ? <Loader2 data-testid={`work-${id}-spinner`} aria-hidden="true" className="size-4 animate-spin" /> : <ChevronDown aria-hidden="true" className="size-4" />}
 			</DropdownMenuTrigger>
 			<DropdownMenuContent aria-label={label} className="w-72">{children}</DropdownMenuContent>
 		</DropdownMenu>
@@ -184,6 +184,9 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
 	const reason = !writes ? "Offline: changes are off until the hub answers" : retired ? "Archived/graduated items can't change" : noEtag ? "Reload to edit" : "";
 	const presence = useFramePresence().load;
 	const hexes = new Map((presence.status === "ready" ? presence.data : []).map((w) => [w.name, wolfHex(w.color)] as const));
+	/** The control whose write is in flight, with the value it moves to: its trigger spins and shows that value until the hub answers (a refusal brings the real one back). */
+	const [pending, setPending] = useState<{ control: "wolf" | "stage" | "actions"; shown: ReactNode } | null>(null);
+	const track = (control: "wolf" | "stage" | "actions", shown: ReactNode, p: Promise<boolean>): void => { setPending({ control, shown }); void p.finally(() => setPending(null)); };
 	const names = wolves.status === "ready" ? wolves.data : [];
 	const stages = STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES];
 	const pretty = (s: string) => s.replace(/_/g, " ");
@@ -192,24 +195,24 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<BackLink embedded={embedded} />
 				<div className="ml-auto flex items-center gap-2">
-					<Dropdown id="wolf" label="Wolf" shown={it.assignee ? <WolfFace name={it.assignee} hex={hexes.get(it.assignee)} /> : "Unassigned"} off={off} reason={reason}>
-						<DropdownMenuRadioGroup value={it.assignee ?? ""} onValueChange={(n) => { if (n !== it.assignee) void update.run({ id, etag, body: { assignee: n } }, `Reassigned to ${n}.`); }}>
+					<Dropdown id="wolf" label="Wolf" busy={pending?.control === "wolf"} shown={pending?.control === "wolf" ? pending.shown : it.assignee ? <WolfFace name={it.assignee} hex={hexes.get(it.assignee)} /> : "Unassigned"} off={off} reason={reason}>
+						<DropdownMenuRadioGroup value={it.assignee ?? ""} onValueChange={(n) => { if (n !== it.assignee) track("wolf", <WolfFace name={n} hex={hexes.get(n)} />, update.run({ id, etag, body: { assignee: n } }, `Reassigned to ${n}.`)); }}>
 							{names.map((n) => <DropdownMenuRadioItem key={n} value={n}><WolfFace name={n} hex={hexes.get(n)} /></DropdownMenuRadioItem>)}
 						</DropdownMenuRadioGroup>
 					</Dropdown>
-					<Dropdown id="stage" label="Stage" shown={pretty(it.stage)} off={off} reason={reason}>
-						<DropdownMenuRadioGroup value={it.stage} onValueChange={(s) => { if (s !== it.stage) void update.run({ id, etag, body: { stage: s } }, `Moved to ${pretty(s)}.`); }}>
+					<Dropdown id="stage" label="Stage" busy={pending?.control === "stage"} shown={pending?.control === "stage" ? pending.shown : pretty(it.stage)} off={off} reason={reason}>
+						<DropdownMenuRadioGroup value={it.stage} onValueChange={(s) => { if (s !== it.stage) track("stage", pretty(s), update.run({ id, etag, body: { stage: s } }, `Moved to ${pretty(s)}.`)); }}>
 							{stages.map((s) => <DropdownMenuRadioItem key={s} value={s}>{pretty(s)}</DropdownMenuRadioItem>)}
 						</DropdownMenuRadioGroup>
 					</Dropdown>
-					<Dropdown id="actions" label="Actions" shown="Actions" off={off} reason={reason}>
-						<DropdownMenuItem onSelect={() => void hold.run({ id, etag }, "Started.")}>Start (hold)</DropdownMenuItem>
-						<DropdownMenuItem onSelect={() => void unhold.run({ id, etag }, "Released.")}>Release</DropdownMenuItem>
+					<Dropdown id="actions" label="Actions" busy={pending?.control === "actions"} shown="Actions" off={off} reason={reason}>
+						<DropdownMenuItem onSelect={() => track("actions", "Actions", hold.run({ id, etag }, "Started."))}>Start (hold)</DropdownMenuItem>
+						<DropdownMenuItem onSelect={() => track("actions", "Actions", unhold.run({ id, etag }, "Released."))}>Release</DropdownMenuItem>
 						{moves.length > 0 ? <DropdownMenuItem aria-expanded={group === "move"} className="justify-between" onSelect={(e) => { e.preventDefault(); setGroup(group === "move" ? "" : "move"); }}>Move to<ChevronDown aria-hidden="true" className="size-4" /></DropdownMenuItem> : null}
 						{group === "move" ? (
 							<>
 								{targets.status === "ready" && targets.data.truncated ? <p className="px-3 py-1 text-xs text-amber-700 dark:text-amber-400">Move targets are cut at {targets.data.items.length} items; some places may be missing.</p> : null}
-								{moves.map((m) => <DropdownMenuItem key={m.to ?? "none"} title={m.label} className="pl-8" onSelect={() => void update.run({ id, etag, body: { moveTo: m.to ?? null } }, "Moved.")}><span className="min-w-0 truncate">{m.label}</span></DropdownMenuItem>)}
+								{moves.map((m) => <DropdownMenuItem key={m.to ?? "none"} title={m.label} className="pl-8" onSelect={() => track("actions", "Actions", update.run({ id, etag, body: { moveTo: m.to ?? null } }, "Moved."))}><span className="min-w-0 truncate">{m.label}</span></DropdownMenuItem>)}
 							</>
 						) : null}
 					</Dropdown>

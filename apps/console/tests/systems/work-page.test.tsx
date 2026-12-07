@@ -25,7 +25,7 @@ const pending = (id: string, extra: Record<string, unknown> = {}) => ({ id, work
 /** A fake `/v1` client. Tests change `state` to simulate the hub changing, and read `calls` for what the console sent. */
 function fakeApi() {
 	const calls = { update: [] as unknown[], opts: [] as unknown[], holds: [] as unknown[], getCount: 0, approve: [] as string[], reject: [] as unknown[], preview: [] as unknown[], confirm: [] as unknown[], listed: 0, starts: [] as unknown[] };
-	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", noEtag: false, approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, previewExtra: {} as Record<string, unknown>, paged: false, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
+	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", noEtag: false, approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, previewExtra: {} as Record<string, unknown>, paged: false, updateGate: null as Promise<void> | null, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
 	const api = {
 		workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
 		wolves: { list: async () => ({ items: [{ id: "wolf1", name: "wolf1", status: "online" }, { id: "wolf2", name: "wolf2", status: "online" }], next: null }) },
@@ -44,7 +44,7 @@ function fakeApi() {
 			},
 			get: async () => { calls.getCount++; return { item: { ...state.items[1], stage: state.stage, successCriteria: "It ships." }, body: "## Plan\nDo the thing.", etag: state.noEtag ? undefined : `1.${calls.getCount}` }; },
 			getRecord: async () => state.recordError ? Promise.reject(state.recordError) : ({ id: ID, title: "Ship the console", kind: "feature", stage: state.stage, plan: "", record: "- decided on hashes", log: [] }),
-			update: async (a: unknown, o?: unknown) => { calls.update.push(a); calls.opts.push(o); if (state.updateError) throw state.updateError; return { item: state.items[1] }; },
+			update: async (a: unknown, o?: unknown) => { calls.update.push(a); calls.opts.push(o); if (state.updateGate) await state.updateGate; if (state.updateError) throw state.updateError; return { item: state.items[1] }; },
 			hold: async (_a: unknown, o?: unknown) => { calls.starts.push(o); return { item: state.items[1] }; },
 			unhold: async (_a: unknown, o?: unknown) => { calls.holds.push(o); return { item: state.items[1] }; },
 			listRequests: async () => ({ requests: state.requests }),
@@ -134,6 +134,23 @@ describe("Work detail on a fake SDK client", () => {
 		assert.deepEqual(radios.map((e) => [e.textContent, e.getAttribute("aria-checked")]), [["wolf1", "true"], ["wolf2", "false"]]);
 		await act(async () => { (radios[1] as HTMLElement).click(); await tick(); });
 		assert.deepEqual(f.calls.update, [{ path: { id: ID }, body: { assignee: "wolf2" } }]);
+	});
+
+	it("while a stage change is in flight the Stage trigger spins, shows the new stage and is busy; both go when the hub answers", async () => {
+		const f = fakeApi();
+		let release!: () => void;
+		f.state.updateGate = new Promise<void>((r) => { release = r; });
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.equal(m.host.querySelector('[data-testid="work-stage-spinner"]'), null);
+		await choose(m.host, "stage", /shipped/);
+		assert.equal(trigger(m.host, "stage").getAttribute("aria-busy"), "true");
+		assert.equal(trigger(m.host, "stage").disabled, true);
+		assert.ok(m.host.querySelector('[data-testid="work-stage-spinner"]'));
+		assert.match(trigger(m.host, "stage").textContent ?? "", /shipped/);
+		release();
+		await act(async () => { await tick(); });
+		assert.equal(trigger(m.host, "stage").getAttribute("aria-busy"), null);
+		assert.equal(m.host.querySelector('[data-testid="work-stage-spinner"]'), null);
 	});
 
 	it("a stage change sends one patch with the stage", async () => {

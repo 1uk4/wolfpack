@@ -6,6 +6,7 @@ import type { PackThread, PackWolf } from "../api";
 import type { PositionMap } from "../model/graph-persistence";
 import { LiveOverlay, liveSettingsOf, type OverlayCard, type OverlayHit, type Pt } from "./canvas/live-overlay";
 import type { RosterThread } from "../model/live/live-state";
+import type { Decision } from "../../../shared/kb/decisions";
 import type { KbPendingItem } from "../model/live/kb-life";
 import type { RendererCallbacks } from "./canvas/map-types";
 
@@ -29,6 +30,8 @@ export interface LiveAttachInput {
 	presence?: () => Promise<PresenceSnapshot>;
 	/** The curator's pending queue (GET /v1/kb/activity, incoming): read on attach and every 20 s, so entries already waiting orbit Home. A failed read changes nothing. */
 	pending?: () => Promise<readonly KbPendingItem[]>;
+	/** The curator's decisions for a domain (the shared kbDecisions query): read for the domains of waiting flights on each memory-promote and on the pending poll, so a decision flies its flight on. A failed read changes nothing. */
+	decisions?: (domain: string) => Promise<readonly Decision[]>;
 	/** The console's thread rows as of attaching: a re-attach starts with them instead of waiting for the roster to change. */
 	rosterThreads?: readonly RosterThread[];
 	/** Whether the hub has answered; the roster is sent only then (default true), so with no hub no wolf appears. */
@@ -136,10 +139,14 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	// The pending queue, as the old graph read it: now, then every 20 s (not while the tab is hidden).
 	let pendingTimer: ReturnType<typeof setInterval> | undefined;
 	let stopped = false;
+	const readDecisions = () => {
+		if (!input.decisions) return;
+		for (const d of overlay.waitingDomains()) input.decisions(d).then((items) => { if (!stopped) overlay.applyDecisions(items); }, () => {});
+	};
 	if (input.pending) {
 		const read = () => {
 			if (typeof document !== "undefined" && document.hidden) return;
-			input.pending!().then((items) => { if (!stopped) overlay.syncPending(items); }, () => {});
+			input.pending!().then((items) => { if (!stopped) overlay.syncPending(items); }, () => {}).then(readDecisions);
 		};
 		read();
 		pendingTimer = setInterval(read, PENDING_POLL_MS);
@@ -148,7 +155,9 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		"pack.activity",
 		(e) => {
 			const r = parseActivityEvent((e as { event?: unknown }).event);
-			if (r.ok) overlay.dispatch({ type: "event", event: r.event, now: Date.now() });
+			if (!r.ok) return;
+			overlay.dispatch({ type: "event", event: r.event, now: Date.now() });
+			if (r.event.verb === "memory-promote") readDecisions();
 		},
 		{ onResync: () => { overlay.dispatch({ type: "resync", now: Date.now() }); source?.refresh(); } },
 	);

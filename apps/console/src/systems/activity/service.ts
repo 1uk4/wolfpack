@@ -7,7 +7,7 @@ import type { ActivityHistoryQuery } from "@wolfpack/protocol";
 import type { QueryDef } from "../../shared/query/hooks";
 import type { Answer, Api } from "../../shared/sdk";
 import { classifyFailure } from "../../shared/activity-feed/classify-failure";
-import type { Decision } from "./model/memory-outcome";
+import { kbDecisionsKey, kbDecisionsQuery, type Decision } from "../../shared/kb/decisions";
 import type { HistoryRow } from "./model/history-state";
 
 export type HistoryLoad =
@@ -24,7 +24,7 @@ export type CurationPlan = Answer<Api["kb"]["curationPlan"]>;
 export const keys = {
 	all: ["activity"] as const,
 	history: (query: Record<string, string>): QueryKey => ["activity", "history", query],
-	kbDecisions: (domain: string): QueryKey => ["activity", "kb-decisions", domain],
+	kbDecisions: (domain: string): QueryKey => kbDecisionsKey(domain),
 	presence: (): QueryKey => ["activity", "presence"],
 	memoryStatus: (wolf: string): QueryKey => ["activity", "memory-status", wolf],
 	curationPlan: (): QueryKey => ["activity", "curation-plan"],
@@ -35,11 +35,7 @@ interface HistoryPage { items: readonly HistoryRow[]; next: string | null }
 
 export const queries = {
 	/** The curator's recent decisions for one domain (GET /v1/kb/activity): where a promote row reads what became of its topic. */
-	kbDecisions: (api: Api, domain: string): QueryDef<Decision[]> => ({
-		queryKey: keys.kbDecisions(domain),
-		queryFn: async ({ signal }) => (((await api.kb.activity({ query: { domain, limit: 200 } } as never, { signal } as never)) as unknown as { decisions?: { items?: Decision[] } }).decisions?.items ?? []),
-		staleTime: 60_000,
-	}),
+	kbDecisions: (api: Api, domain: string): QueryDef<Decision[]> => kbDecisionsQuery(api, domain),
 	/** One page of GET /v1/activity/history (`query` is the hub query from historyQueryFromParams, plus `cursor` for later pages). */
 	history: (api: Api, query: Record<string, string>): QueryDef<HistoryLoad> => ({
 		queryKey: keys.history(query),

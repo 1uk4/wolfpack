@@ -111,7 +111,7 @@ describe("memory-promote rows", () => {
 		const rows = [{ ...base, id: "w", data: { kind: "work", workItem: "work-acme-Q1", ref: "c" } }, { ...base, id: "t", data: { ref: "c2", topicIds: ["topic-a"] } }];
 		const { DecisionsContext } = await import("../../../src/systems/activity/views/entry-title.tsx");
 		root = createRoot(document.body.appendChild(document.createElement("div")));
-		await act(async () => root!.render(<DecisionsContext.Provider value={[{ from: "alpha", denTopicId: "topic-a", outcome: "create", entryId: "kb-acme-x", title: "Fresh entry" }]}><ActivityHistoryView status="ready" rows={rows as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} /></DecisionsContext.Provider>));
+		await act(async () => root!.render(<DecisionsContext.Provider value={[{ from: "alpha", denTopicId: "topic-a", outcome: "create", entryId: "kb-acme-x", title: "Fresh entry" } as never]}><ActivityHistoryView status="ready" rows={rows as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} /></DecisionsContext.Provider>));
 		const [work, topic] = [...document.querySelectorAll('[data-testid="activity-memory-target"]')].map((e) => e.textContent);
 		assert.equal(work, "work-acme-Q1 · work record");
 		assert.equal(topic, "Topic a · new entry Fresh entry");

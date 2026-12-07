@@ -14,7 +14,8 @@ import { threadFocusNode } from "../../model/live/focus-thread";
 import { LABEL_LEVELS, type LabelObstacle } from "../../model/label-lod";
 import { progressShare } from "../../model/feature-progress";
 import { redact } from "../../model/privacy";
-import { emptyKbLife, isKbVerb, kbLifeRate, reduceKbLife, stepKbLife, syncPendingKb, type KbPendingItem } from "../../model/live/kb-life";
+import type { Decision } from "../../../../shared/kb/decisions";
+import { applyKbDecisions, kbWaitingDomains, emptyKbLife, isKbVerb, kbLifeRate, reduceKbLife, stepKbLife, syncPendingKb, type KbPendingItem } from "../../model/live/kb-life";
 import { isMotionReduced, type MotionMode } from "../../model/live/motion-mode";
 import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "./wolf-head-path";
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "../../model/live/live-effects";
@@ -412,6 +413,18 @@ export class LiveOverlay {
 	syncPending(items: readonly KbPendingItem[]): void {
 		if (!this.settings.enabled || !this.settings.memory) return;
 		const next = syncPendingKb({ ...this.kb, reduced: this.reduced }, items, Date.now());
+		if (next === this.kb) return;
+		this.kb = next;
+		this.requestFrame();
+	}
+
+	/** Domains of the flights still waiting at Home for the curator. */
+	waitingDomains(): string[] { return kbWaitingDomains(this.kb); }
+
+	/** The hub's decisions: a waiting flight whose topic has one flies on to its result. */
+	applyDecisions(decisions: readonly Decision[]): void {
+		if (!this.settings.enabled || !this.settings.memory) return;
+		const next = applyKbDecisions({ ...this.kb, reduced: this.reduced }, decisions, Date.now());
 		if (next === this.kb) return;
 		this.kb = next;
 		this.requestFrame();

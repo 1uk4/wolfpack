@@ -78,3 +78,36 @@ test("a real consolidation (5 work-record promotes then a consolidate, no curate
 		assert.equal(kb().topics.length, 2, "the consolidate leaves its two topic dots beside the wolf");
 	} finally { Date.now = realNow; att.stop(); }
 });
+
+test("a den-topic promote waiting at Home flies on to the entry when the hub's decision for the topic (or a split part) appears", async () => {
+	let overlay: LiveOverlay | null = null;
+	let push: (e: unknown) => void = () => {};
+	const hub = { subscribe: (_t: string, cb: (e: unknown) => void) => { push = cb; return () => {}; } };
+	const renderer: AttachHost = { setOverlay: (o) => { overlay = o; }, setSavedWolves: () => {}, requestRedraw: () => {} };
+	const realNow = Date.now;
+	const base = realNow();
+	Date.now = () => base;
+	const asked: string[] = [];
+	const decisions = async (domain: string) => { asked.push(domain); return [{ from: "alpha", denTopicId: "t1~a", outcome: "create", entryId: "kb-x", title: "X", at: new Date(base + 1000).toISOString() }] as never; };
+	const att = attachLiveOverlay({ renderer, hub: hub as never, settings: DEFAULT_RENDER_SETTINGS, privateView: false, wolves: [{ name: "alpha" } as never], threads: [], stored: {}, persist: () => {}, decisions });
+	const o = overlay as unknown as LiveOverlay;
+	try {
+		const host: OverlayHost = { nodePos: (id) => (id === "ent:kb-x" ? { x: 900, y: 100 } : null), hasNode: (id) => id === "ent:kb-x", nodeColor: () => undefined, center: () => ({ x: 500, y: 400 }), extentRadius: () => 1000, colors: { node: "#888888", edge: "#444444", label: "#cccccc", hoverText: "#ffffff" }, fontFamily: "sans-serif" };
+		const paint = (ms: number) => {
+			Date.now = () => base + ms;
+			const arcs: number[][] = [];
+			const ctx = new Proxy({}, { get: (_t, p: string) => (p === "arc" ? (...a: number[]) => { arcs.push(a); } : p === "measureText" ? () => ({ width: 10 }) : p === "createRadialGradient" || p === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
+			o.step(ms, 0.016, host, 0.5);
+			o.draw(ctx, host, 0.5, ms);
+			return arcs;
+		};
+		push(frame("memory-promote", { target: { kind: "domain", id: "wolfpack" }, detail: { ref: "c-1", topicIds: ["t1"] } }));
+		for (let ms = 0; ms < 6000; ms += 100) paint(ms); // flies to Home and waits
+		await new Promise((r) => setTimeout(r, 0));
+		assert.deepEqual(asked.slice(0, 1), ["wolfpack"]);
+		const near = (arcs: number[][]) => arcs.some(([x, y, r]) => r! > 2 && r! < 10 && Math.hypot(x! - 900, y! - 100) < 5);
+		let seen = false;
+		for (let ms = 6000; ms < 17000; ms += 100) seen = near(paint(ms)) || seen;
+		assert.ok(seen, "the orb reaches the entry node");
+	} finally { Date.now = realNow; att.stop(); }
+});

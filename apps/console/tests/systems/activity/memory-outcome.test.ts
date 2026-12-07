@@ -1,6 +1,7 @@
 /** The KB rows name their topic and what the curator did with it; the join key is the den topic id. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { Decision } from "../../../src/shared/kb/decisions.ts";
 import { outcomeFor, outcomeText, promoteLine, topicTitle, WAITING_TEXT } from "../../../src/systems/activity/model/memory-outcome.ts";
 
 const done = (id: string, ref: string, data: object, target: object | undefined = { kind: "kb-entry", id: "kb-acme-x1", domain: "acme" }) => ({ id, source: "activity", ts: 5, verb: "curate-done", target, data: { ref, topicIds: [ref], ...data } }) as never;
@@ -41,7 +42,7 @@ describe("outcomeFor", () => {
 
 describe("outcomeFor with hub decisions", () => {
 	const mine = { id: "p", source: "activity", ts: 4, verb: "memory-promote", actor: { kind: "wolf", wolf: "alpha" }, domain: "acme", data: { ref: "c", topicIds: ["topic-a"] } } as never;
-	const dec = (denTopicId: string, outcome: string, extra: object = {}) => ({ from: "alpha", denTopicId, outcome, ...extra });
+	const dec = (denTopicId: string, outcome: string, extra: object = {}) => ({ from: "alpha", denTopicId, outcome, ...extra }) as unknown as Decision;
 	it("resolves a promote from the decision of the same wolf and topic, with the entry title and the router's reason", () => {
 		const o = outcomeFor(mine, [], [dec("topic-a", "merge", { entryId: "kb-acme-y", title: "Deploys", routing: { subject: { reason: "same subject" } } }), { ...dec("topic-a", "create", { entryId: "kb-acme-z", title: "Other" }), from: "beta" }]);
 		assert.equal(outcomeText(o!, undefined), "merged into Deploys");

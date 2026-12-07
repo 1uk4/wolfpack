@@ -86,21 +86,47 @@ describe("owner messages", () => {
 	});
 });
 
-describe("delivery cards", () => {
-	it("draws a sub-agent result collapsed to its summary and expands to the body", async () => {
-		const host = await draw("Sub-agent \"scout\" completed after 7s.\n\nFound three leaks.\n\n[delivery d1]");
-		assert.equal(q(host, "subagent-message")?.getAttribute("data-event"), "result");
-		assert.equal(q(host, "subagent-message-status")?.textContent, "completed in 7s");
-		assert.equal(q(host, "subagent-message-summary")?.textContent, "Found three leaks.");
-		assert.equal(q(host, "subagent-message-body"), null);
-		await act(async () => { (q(host, "subagent-message-toggle") as HTMLElement).click(); await tick(); });
-		assert.equal(q(host, "subagent-message-body")?.textContent?.includes("Found three leaks."), true);
+describe("delivery blocks", () => {
+	const flat = (el: HTMLElement | null) => {
+		assert.ok(el);
+		assert.match(el.className, /\bw-full\b/);
+		assert.doesNotMatch(el.className, /\b(border|rounded[\w-]*|bg-card|ml-auto)\b/);
+		assert.equal(el.closest(".is-user"), null); // not inside the owner bubble (ml-auto, bg-secondary)
+	};
+
+	for (const [name, text, event, label] of [
+		["result", "Sub-agent \"scout\" completed after 7s.\n\nFound three leaks.\n\n[delivery d1]", "result", "completed in 7s"],
+		["steer question", "Sub-agent \"scout\" asks:\n\nWhich branch?\n\n[delivery d2]", "question", "question"],
+	] as const) {
+		it(`draws a sub-agent ${name} as a flush-left block: uppercase label over the full body, no card`, async () => {
+			const host = await draw(text);
+			const block = q(host, "subagent-message") as HTMLElement;
+			flat(block);
+			assert.equal(block.getAttribute("data-event"), event);
+			assert.equal(q(host, "subagent-message-title")?.textContent, "scout");
+			assert.match(q(host, "subagent-message-label")!.className, /\buppercase\b/);
+			assert.equal(q(host, "subagent-message-label")?.textContent, "Subagent");
+			assert.equal(q(host, "subagent-message-status")?.textContent, label);
+			assert.match(q(host, "subagent-message-body")?.textContent ?? "", name === "result" ? /Found three leaks\./ : /Which branch\?/);
+			assert.equal(q(host, "subagent-message-toggle"), null);
+		});
+	}
+
+	it("draws a thread-to-thread report as the same block, labelled with its direction", async () => {
+		const host = await draw("Report from work-wolfpack-AbCdEfG1: # Done\nAll shipped.\n\n[thread-message from=work-wolfpack-AbCdEfG1 to=home]");
+		const block = q(host, "thread-message") as HTMLElement;
+		flat(block);
+		assert.equal(block.getAttribute("data-direction"), "to-home");
+		assert.match(q(host, "thread-message-label")!.className, /\buppercase\b/);
+		assert.equal(q(host, "thread-message-label")?.textContent, "Thread");
+		assert.equal(q(host, "thread-message-status")?.textContent, "report");
+		assert.match(q(host, "thread-message-body")?.textContent ?? "", /All shipped\./);
 	});
 
-	it("draws a thread-to-thread report with its direction and first line", async () => {
-		const host = await draw("Report from work-wolfpack-AbCdEfG1: # Done\nAll shipped.\n\n[thread-message from=work-wolfpack-AbCdEfG1 to=home]");
-		assert.equal(q(host, "thread-message")?.getAttribute("data-direction"), "to-home");
-		assert.equal(q(host, "thread-message-summary")?.textContent, "Done");
+	it("a home-to-feature steer is the same block", async () => {
+		const host = await draw(`Please also add tests.\n\n[thread-message from=home to=${WF}]`);
+		flat(q(host, "thread-message") as HTMLElement);
+		assert.equal(q(host, "thread-message")?.getAttribute("data-direction"), "to-feature");
 	});
 
 	it("a feature report names its feature and links to the feature thread", async () => {

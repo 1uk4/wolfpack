@@ -146,8 +146,9 @@ export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, lo
 							</Message>
 						);
 					}
+					// Deliveries are blocks, not the owner's bubble: drawn as a speaker other than the owner so no right-aligned user styling applies.
 					return (
-						<Message key={m.id} from={m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}>
+						<Message key={m.id} from={m.role === "user" ? "assistant" : m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}>
 							<MessageContent>
 								<MessageBody message={m} renderTool={renderTool} revealed={revealed} subagents={subagents} onOpenChild={onOpenChild} />
 								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}

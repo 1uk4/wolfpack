@@ -1,4 +1,4 @@
-/** The Activity page: rows link to their graph node, Load more hands over the cursor, and the graph focus link matches the graph manifest. */
+/** The Activity page: rows link to their graph node, the sentinel coming into view hands over the cursor, and the graph focus link matches the graph manifest. */
 import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 
@@ -13,6 +13,16 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, Element:
 const { ActivityHistoryView } = await import("../../../src/systems/activity/views/ActivityHistoryView.tsx");
 const { default: graph } = await import("../../../src/systems/graph/index.ts");
 const { default: activity } = await import("../../../src/systems/activity/index.ts");
+
+/** The test DOM has no IntersectionObserver: a stand-in whose live observers fire when the test scrolls the sentinel into view. */
+const observers = new Set<(entries: { isIntersecting: boolean }[]) => void>();
+(globalThis as Record<string, unknown>).IntersectionObserver = class {
+	cb: (entries: { isIntersecting: boolean }[]) => void;
+	constructor(cb: (entries: { isIntersecting: boolean }[]) => void) { this.cb = cb; }
+	observe() { observers.add(this.cb); }
+	disconnect() { observers.delete(this.cb); }
+};
+const scrollToEnd = async () => { await act(async () => { for (const cb of [...observers]) cb([{ isIntersecting: true }]); await new Promise((r) => setTimeout(r, 10)); }); };
 
 let root: Root | null = null;
 afterEach(async () => {
@@ -38,8 +48,9 @@ describe("activity page", () => {
 		const rowEls = [...document.querySelectorAll("[data-testid=activity-row]")];
 		assert.equal(rowEls[0]!.querySelector("a")?.getAttribute("href"), "#/kb?focus=work%3AAb12");
 		assert.equal(rowEls[1]!.querySelector("a"), null);
-		await act(async () => { (document.querySelector("[data-testid=activity-more]") as HTMLElement).click(); });
+		await scrollToEnd();
 		assert.deepEqual(more, ["c2"]);
+		assert.equal(document.querySelector("[data-testid=activity-more]"), null);
 	});
 	it("docked beside the graph, a row's node link focuses the node through the panel instead of navigating", async () => {
 		const focused: string[] = [];

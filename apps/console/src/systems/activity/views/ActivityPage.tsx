@@ -32,7 +32,7 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 	const key = query.toString();
 	const wolf = scope?.wolf;
 	const filters = useMemo<Record<string, string>>(() => {
-		const out: Record<string, string> = {};
+		const out: Record<string, string> = { limit: "200" }; // the hub's largest page: hidden rows thin a small one
 		const q = new URLSearchParams(key);
 		for (const k of HISTORY_FILTER_KEYS) {
 			const v = q.get(k)?.trim();

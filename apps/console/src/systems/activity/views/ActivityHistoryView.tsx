@@ -4,6 +4,7 @@
  * The Activity page's list (work-wolfpack-vIPcNeB, ported). Presentational: ActivityPage owns the URL and the fetching. Rows wrap
  * on a phone; every control is a 44px target. A row's target links to its graph node where the map has one.
  */
+import { useEffect, useRef } from "react";
 import type { MergedRow } from "../model/merge-runs";
 import { mergeRuns } from "../model/merge-runs";
 import { iconForVerb, labelForVerb } from "../model/type-icons";
@@ -36,6 +37,17 @@ export interface ActivityHistoryViewProps {
 	onFocusNode?: (nodeId: string) => void;
 	/** The wolf mark colour (hex) for a wolf name; the page reads it from presence. */
 	wolfHex?: (wolf: string) => string | undefined;
+}
+
+/** The nearest ancestor that scrolls (the panel or page body); null falls back to the viewport. */
+function scrollParent(el: HTMLElement): HTMLElement | null {
+	try {
+		for (let p = el.parentElement; p; p = p.parentElement) {
+			const y = getComputedStyle(p).overflowY;
+			if (y === "auto" || y === "scroll") return p;
+		}
+	} catch { /* no layout engine */ }
+	return null;
 }
 
 /** "just now", "12m ago", "3h ago", then the date once a day old. The full time stays in the title. */
@@ -88,6 +100,17 @@ function Row({ row, graphHref, onFocusNode, wolfHex }: { row: MergedRow; graphHr
 export function ActivityHistoryView({ status, rows, nextCursor, scoped, childrenTruncated, message, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode, wolfHex }: ActivityHistoryViewProps) {
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
+	const sentinel = useRef<HTMLDivElement>(null);
+	const showMore = (rows.length > 0 || (scoped && !!nextCursor)) && !!nextCursor && !moreError;
+	// Infinite scroll: the sentinel under the list loads the next page when it comes into view. The observer is made again after each load, so a sentinel
+	// that is still in view asks for the next page (its first callback reports the current state).
+	useEffect(() => {
+		const el = sentinel.current;
+		if (!el || !showMore || loadingMore || !nextCursor || typeof IntersectionObserver === "undefined") return;
+		const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) onMore(nextCursor); }, { root: scrollParent(el) });
+		io.observe(el);
+		return () => io.disconnect();
+	}, [showMore, loadingMore, nextCursor, rows.length, onMore]);
 	return (
 		<div className={`flex flex-col gap-3 [&>*:not(ul)]:mx-4 ${onFocusNode ? "-mx-4 w-[calc(100%+2rem)] pb-4" : "w-full py-4"}`} data-testid="activity-history">
 			{inPane || onFocusNode ? null : <h1 className="text-base font-semibold max-md:pl-12">Activity</h1>}
@@ -111,10 +134,10 @@ export function ActivityHistoryView({ status, rows, nextCursor, scoped, children
 					</button>
 				</div>
 			)}
-			{(rows.length > 0 || (scoped && nextCursor)) && nextCursor && !moreError && (
-				<button type="button" data-testid="activity-more" disabled={loadingMore} onClick={() => onMore(nextCursor)} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-3 text-sm font-medium disabled:opacity-40">
-					{loadingMore ? "Loading…" : "Load more"}
-				</button>
+			{showMore && (
+				<div ref={sentinel} data-testid="activity-sentinel" className="min-h-4 text-center text-xs text-muted-foreground">
+					{loadingMore ? "Loading…" : null}
+				</div>
 			)}
 		</div>
 	);

@@ -60,7 +60,9 @@ function SentThumb({ attachment, read }: { attachment: Attachment; read: ((id: s
 		return () => { live = false; };
 	}, [id, mimeType, local, read]);
 	const url = useBlobUrl(local ?? remote);
-	if (!url) {
+	// Bytes the browser cannot decode (corrupt or mislabelled) fall back to the file chip rather than a broken image.
+	const [broken, setBroken] = useState<string | null>(null);
+	if (!url || broken === url) {
 		return (
 			<span data-testid="message-attachment" data-kind="chip" className="flex items-center gap-1.5 rounded-md border bg-secondary px-2 py-1 text-xs">
 				<ImageIcon className="size-4 shrink-0" aria-hidden />
@@ -69,5 +71,5 @@ function SentThumb({ attachment, read }: { attachment: Attachment; read: ((id: s
 		);
 	}
 	// eslint-disable-next-line @next/next/no-img-element -- a local blob: URL
-	return <img data-testid="message-attachment" data-kind="thumb" src={url} alt={attachment.name} className="max-h-40 max-w-48 rounded-md border object-cover" />;
+	return <img data-testid="message-attachment" data-kind="thumb" src={url} alt={attachment.name} onError={() => setBroken(url)} className="max-h-40 max-w-48 rounded-md border object-cover" />;
 }

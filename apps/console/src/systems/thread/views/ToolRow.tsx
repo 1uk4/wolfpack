@@ -61,16 +61,16 @@ export function ToolRow({
 			onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
 			className="group my-1 w-full min-w-0 max-w-2xl select-none"
 		>
-			<summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
+			<summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{entry.status === "running" && <BrailleSpinner label={`${entry.name} — running`} />}
 				{entry.status === "running" ? (
-					<Shimmer duration={1} className="text-xs font-medium uppercase tracking-wide">
+					<Shimmer duration={1} className="shrink-0 whitespace-nowrap text-xs font-medium uppercase tracking-wide">
 						{label}
 					</Shimmer>
 				) : (
-					<span className={`font-medium uppercase tracking-wide ${failed ? "text-red-600 dark:text-red-400" : ""}`}>{label}</span>
+					<span className={`shrink-0 whitespace-nowrap font-medium uppercase tracking-wide ${failed ? "text-red-600 dark:text-red-400" : ""}`}>{label}</span>
 				)}
-				{entry.summary && <span className="min-w-0 truncate font-mono text-[11px]">{entry.summary}</span>}
+				{entry.summary && <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{entry.summary}</span>}
 				<span data-testid="tool-row-status" className={`ml-auto shrink-0 ${failed ? "text-red-600 dark:text-red-400" : "opacity-60"}`}>
 					{STATUS_LABEL[entry.status]}
 				</span>
@@ -135,12 +135,12 @@ export function ToolGroup({
 			onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
 			className="group my-1 w-full min-w-0 max-w-2xl select-none"
 		>
-			<summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
+			<summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{status === "running" && <BrailleSpinner label="tools — running" />}
-				<span data-testid="tool-group-counts" className={`shrink-0 font-medium uppercase tracking-wide ${failed ? "text-red-600 dark:text-red-400" : ""}`}>
+				<span data-testid="tool-group-counts" className={`shrink-0 whitespace-nowrap font-medium uppercase tracking-wide ${failed ? "text-red-600 dark:text-red-400" : ""}`}>
 					{counts.map((c) => (c.count > 1 ? `${c.name} ×${c.count}` : c.name)).join(" · ")}
 				</span>
-				{latest.summary && <span className="min-w-0 truncate font-mono text-[11px]">{latest.summary}</span>}
+				{latest.summary && <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{latest.summary}</span>}
 				<span data-testid="tool-group-status" className={`ml-auto shrink-0 ${failed ? "text-red-600 dark:text-red-400" : "opacity-60"}`}>
 					{STATUS_LABEL[status]}
 					{errors > 0 && status !== "error" && ` · ${errors} error`}

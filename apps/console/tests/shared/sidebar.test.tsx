@@ -14,6 +14,9 @@ const hist = {
 };
 Object.assign(window, { localStorage, history: hist });
 
+/** Radix opens a menu on Enter at its trigger; the menu is portalled to the body. */
+const openMenu = (el: HTMLElement) => act(async () => { const e = new window.Event("keydown", { bubbles: true, cancelable: true }); Object.assign(e, { key: "Enter" }); el.dispatchEvent(e); await tick(); });
+
 const { Sidebar, groupOfPath } = await import("../../src/shared/shell/sidebar.tsx");
 const { defineSystem } = await import("../../src/shared/manifest.ts");
 const { redirectRoute } = await import("../../src/shared/shell/hash-redirects.ts");
@@ -128,8 +131,8 @@ describe("sidebar", () => {
 		const m = await mountView(view, { hash: "#/work", api, prefs });
 		assert.ok(rowTitles(m.host).some((r) => /rex/.test(r)));
 		const menus = [...m.host.querySelectorAll("[data-testid=wolf-menu-button]")];
-		await act(async () => { (menus[1] as HTMLElement).click(); await tick(); });
-		await act(async () => { (m.host.querySelector("[data-testid=wolf-menu-hide]") as HTMLElement).click(); await tick(); });
+		await openMenu(menus[1] as HTMLElement);
+		await act(async () => { (document.body.querySelector("[data-testid=wolf-menu-hide]") as HTMLElement).click(); await tick(); });
 		assert.ok(!rowTitles(m.host).some((r) => /rex/.test(r)), "Rex left the list");
 		assert.equal(text(m.host.querySelector("[data-testid=den-count]")!).replace(/\D+.*/, ""), "1");
 		assert.deepEqual((store.get("console.sidebar") as { wolfPrefs: unknown }).wolfPrefs, { pinned: [], hidden: ["rex"] });
@@ -140,8 +143,8 @@ describe("sidebar", () => {
 	it("pinning a wolf lists it first under Pinned", async () => {
 		const m = await mountView(view, { hash: "#/work", api, prefs });
 		const menus = [...m.host.querySelectorAll("[data-testid=wolf-menu-button]")];
-		await act(async () => { (menus[1] as HTMLElement).click(); await tick(); });
-		await act(async () => { (m.host.querySelector("[data-testid=wolf-menu-pin]") as HTMLElement).click(); await tick(); });
+		await openMenu(menus[1] as HTMLElement);
+		await act(async () => { (document.body.querySelector("[data-testid=wolf-menu-pin]") as HTMLElement).click(); await tick(); });
 		assert.ok(m.host.querySelector("[data-testid=pinned-label]"));
 		assert.match(rowTitles(m.host)[0]!, /rex/);
 	});

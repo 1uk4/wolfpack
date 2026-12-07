@@ -13,6 +13,7 @@ import { cn } from "../ui/cn";
 import { pushEscLayer } from "../ui/dismiss";
 import { createLongPress } from "../ui/long-press";
 import { WolfpackMark } from "../ui/wolfpack-mark";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import type { FrameWolf } from "./frame-data";
 
 export type WolfMenuProps = { wolf: string; pinned: boolean; hidden: boolean; onPin: () => void; onHide: () => void; onSheet: () => void };
@@ -97,24 +98,16 @@ export function WolfSheet({ wolf, inDen, onToggle, onClose }: { wolf: string; in
 
 /** A small ⋯ menu pinned at a row's right edge: hover-revealed on desktop, always visible on a phone (no hover there). */
 export function RowMenu({ label, testid, items }: { label: string; testid: string; items: { id: string; label: string; onPick: () => void }[] }): ReactNode {
-	const [open, setOpen] = useState(false);
-	useEffect(() => (open ? pushEscLayer(() => setOpen(false)) : undefined), [open]);
 	return (
-		<span role="presentation" className="absolute right-1 top-1 inline-flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 max-md:opacity-100" onClick={(e) => e.stopPropagation()}>
-			<span className="relative inline-flex">
-				<button type="button" data-testid={`${testid}-button`} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11">
+		<span role="presentation" className="absolute right-1 top-1 inline-flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 max-md:opacity-100 has-[[aria-expanded=true]]:opacity-100" onClick={(e) => e.stopPropagation()}>
+			<DropdownMenu>
+				<DropdownMenuTrigger data-testid={`${testid}-button`} aria-label={label} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11">
 					⋯
-				</button>
-				{open ? (
-					<div role="menu" data-testid={`${testid}-menu`} className="absolute right-0 top-full z-30 mt-1 min-w-36 rounded-md border border-border bg-card p-1 shadow-lg">
-						{items.map((i) => (
-							<button key={i.id} type="button" role="menuitem" data-testid={`${testid}-${i.id}`} onClick={() => { setOpen(false); i.onPick(); }} className="block w-full rounded-sm px-3 py-2 text-left text-sm hover:bg-accent max-md:min-h-11">
-								{i.label}
-							</button>
-						))}
-					</div>
-				) : null}
-			</span>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent data-testid={`${testid}-menu`} className="min-w-36">
+					{items.map((i) => <DropdownMenuItem key={i.id} data-testid={`${testid}-${i.id}`} onSelect={i.onPick}>{i.label}</DropdownMenuItem>)}
+				</DropdownMenuContent>
+			</DropdownMenu>
 		</span>
 	);
 }

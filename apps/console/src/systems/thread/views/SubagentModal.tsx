@@ -2,7 +2,7 @@
 import { LoadingState } from "../../../shared/ui/states";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { SquareIcon } from "lucide-react";
+import { Bot, SquareIcon } from "lucide-react";
 import type { SubagentState, SubagentSummary } from "@wolfpack/protocol";
 import { formatTokens } from "../../../shared/ui/format-tokens";
 import { hashRoute } from "../../../shared/manifest";
@@ -146,7 +146,9 @@ export function SubagentModal({ api, child, onClose }: { api: ThreadApi; child: 
 	}, [running]);
 	return (
 		<OverlayShell labelledBy={titleId} testId="subagent-modal" closeTestId="subagent-modal-close" onClose={onClose} header={(close) => (
-			<OverlayHeader className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="subagent-header">
+			<OverlayHeader className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 pl-4" data-testid="subagent-header">
+				{/* pl-4: OverlayHeader pulls itself to the window edge (-ml-4, for the traffic-light gutter); this lines the text up with the body. */}
+				<Bot className="size-4 shrink-0 text-muted-foreground" aria-hidden data-testid="subagent-title-icon" />
 				<h2 id={titleId} className="min-w-0 shrink truncate text-base font-medium max-md:flex-1" title={live.title} data-testid="subagent-title">{live.title ?? live.agent ?? "Subagent"}</h2>
 				<div className="min-w-0 flex-1 max-md:order-last max-md:basis-full"><ChildMeta child={live} now={now} onLeave={onClose} /></div>
 				{close}

@@ -74,27 +74,27 @@ function Row({ row, graphHref, onFocusNode, wolfHex }: { row: MergedRow; graphHr
 	const enter = () => setKbHover({ wolf: row.actor?.wolf, target: row.target ? { kind: row.target.kind, id: row.target.id } : undefined });
 	const leave = () => setKbHover(null);
 	return (
-		<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-3 text-sm">
+		<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex items-baseline gap-x-3 border-b border-border px-4 py-3 text-sm">
 			<time dateTime={new Date(row.ts).toISOString()} title={new Date(row.ts).toLocaleString()} className="shrink-0 text-xs text-muted-foreground">
 				{agoLabel(row.ts)}
 			</time>
 			{actorLabel(row.actor) && (
-				<span className="flex items-center gap-1 font-medium">
+				<span className="flex shrink-0 items-center gap-1 font-medium">
 					{row.actor?.wolf && <OrchestratorMark hex={wolfHex?.(row.actor.wolf)} />}
 					{actorLabel(row.actor)}
 				</span>
 			)}
 			<span role="img" aria-label={labelForVerb(row.verb)} title={labelForVerb(row.verb)} className="inline-flex shrink-0 text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
-			{row.count > 1 && <span className="text-xs text-muted-foreground">×{row.count}</span>}
+			{row.count > 1 && <span className="shrink-0 text-xs text-muted-foreground">×{row.count}</span>}
 			{row.target &&
 				(node ? (
-					<a href={graphHref(node)} onClick={onFocusNode ? (e) => { e.preventDefault(); onFocusNode(node); } : undefined} className="hit-area-row min-w-0 break-words underline underline-offset-2">
+					<a href={graphHref(node)} title={label} onClick={onFocusNode ? (e) => { e.preventDefault(); onFocusNode(node); } : undefined} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
 						{label}
 					</a>
 				) : (
-					<span className="min-w-0 break-words">{label}</span>
+					<span title={label} className="min-w-0 flex-1 truncate">{label}</span>
 				))}
-			{row.workspace && <span className="text-xs text-muted-foreground">{row.workspace}</span>}
+			{row.workspace && <span className="shrink-0 text-xs text-muted-foreground">{row.workspace}</span>}
 		</li>
 	);
 }

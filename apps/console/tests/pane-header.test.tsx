@@ -80,10 +80,11 @@ async function mount(hash: string): Promise<void> {
 		);
 	});
 }
-const click = (el: Element) => act(async () => void el.dispatchEvent(Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
-const text = () => host.textContent ?? "";
+/** A Radix menu trigger opens on Enter; anything else is clicked. The menu is portalled to the body, so queries look there. */
+const click = (el: Element) => act(async () => void el.dispatchEvent(el.getAttribute("aria-haspopup") === "menu" ? Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Enter" }) : Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
+const text = () => document.body.textContent ?? "";
 const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
-const button = (label: string) => host.querySelector(`button[aria-label="${label}"]`)!;
+const button = (label: string) => document.body.querySelector(`button[aria-label="${label}"]`)!;
 
 describe("pane header", () => {
 	it("fills status, actions and the second row from the manifest decl, with the route title and icon", async () => {

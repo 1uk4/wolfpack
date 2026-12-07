@@ -1,5 +1,6 @@
 "use client";
 import { DESIGN_CATALOGUE_ENABLED, DESIGN_PATH } from "../design/enabled";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { ArrowLeft, ArrowLeftRight, Layers, Maximize2, Palette, Menu, Minimize2, X } from "lucide-react";
 import type React from "react";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
@@ -180,21 +181,19 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 					</div>
 				) : null}
 				{menuActions || menuControls ? (
-					<div className="relative shrink-0">
-						<button type="button" aria-label="Pane menu" aria-expanded={open} onClick={() => setOpen(!open)} className={iconBtn}>
+					<DropdownMenu open={open} onOpenChange={setOpen}>
+						<DropdownMenuTrigger aria-label="Pane menu" className={`${iconBtn} shrink-0`}>
 							<Menu className="size-4" />
-						</button>
-						{open ? (
-							<div role="menu" className="absolute right-0 top-full z-20 flex min-w-44 flex-col rounded-md border border-border bg-background p-1 shadow-lg">
-								{menuActions ? <div className="flex items-center gap-1 border-b border-border pb-1">{actions}</div> : null}
-								{menuControls ? (
-									<div className="flex items-center">
-										<Controls count={count} onSwitch={onSwitch} phone />
-									</div>
-								) : null}
-							</div>
-						) : null}
-					</div>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent className="flex flex-col p-1">
+							{menuActions ? <div className="flex items-center gap-1 border-b border-border pb-1">{actions}</div> : null}
+							{menuControls ? (
+								<div className="flex items-center">
+									<Controls count={count} onSwitch={onSwitch} phone />
+								</div>
+							) : null}
+						</DropdownMenuContent>
+					</DropdownMenu>
 				) : null}
 			</div>
 			{wide && has(second) ? (

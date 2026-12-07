@@ -72,9 +72,10 @@ async function mount(hash: string): Promise<void> {
 }
 /** linkedom has no MouseEvent/KeyboardEvent: a plain Event with the fields React and the host read. */
 const fire = (el: Element, type: string, extra: Record<string, unknown>) => act(async () => void el.dispatchEvent(Object.assign(new dom.window.Event(type, { bubbles: true, cancelable: true }), extra)));
-const click = (el: Element) => fire(el, "click", { button: 0 });
-const text = () => host.textContent ?? "";
-const button = (label: string) => host.querySelector(`button[aria-label="${label}"]`)!;
+/** A Radix menu trigger opens on Enter; anything else is clicked. The menu is portalled to the body, so queries look there. */
+const click = (el: Element) => (el.getAttribute("aria-haspopup") === "menu" ? fire(el, "keydown", { key: "Enter" }) : fire(el, "click", { button: 0 }));
+const text = () => document.body.textContent ?? "";
+const button = (label: string) => document.body.querySelector(`button[aria-label="${label}"]`)!;
 
 describe("pane host", () => {
 	it("a link to another system opens in a new pane beside it, a same-system link stays in its pane", async () => {

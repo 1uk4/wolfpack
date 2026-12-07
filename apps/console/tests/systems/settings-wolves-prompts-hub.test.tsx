@@ -37,7 +37,7 @@ describe("settings wolves", () => {
 		const m = await mountView(<WolvesSection />, { hash: "#/settings", api });
 		assert.match(btn(m.host, /Memory model/).textContent!, /Claude Sonnet 5\.5/);
 		await click(btn(m.host, /Memory model/));
-		await click([...m.host.querySelectorAll("li button")].find((b) => /Opus/.test(b.textContent ?? ""))!);
+		await click([...document.body.querySelectorAll("li button")].find((b) => /Opus/.test(b.textContent ?? ""))!);
 		assert.deepEqual(calls, [[{ path: { name: "alpha" }, body: { runtime: { memory: { model: "claude-opus-5-5" } } } }, { ifMatch: '"e3"' }]]);
 		unmountView();
 		const connection = createConnectionStore();

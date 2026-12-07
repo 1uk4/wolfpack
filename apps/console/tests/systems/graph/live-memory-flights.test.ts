@@ -1,0 +1,44 @@
+/** A real-shaped old-hub consolidate then promote, through live-attach, makes a memory orb fly from the wolf's Home. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { attachLiveOverlay, type OverlayHost as AttachHost } from "../../../src/systems/graph/views/live-attach.ts";
+import type { LiveOverlay, OverlayHost } from "../../../src/systems/graph/views/canvas/live-overlay.ts";
+import { DEFAULT_RENDER_SETTINGS } from "../../../src/systems/graph/model/render-settings.ts";
+
+(globalThis as { Path2D?: unknown }).Path2D ??= class {};
+
+const frame = (verb: string, extra: object) => ({ type: "pack.activity", at: "2026-12-07T17:51:25.167Z", event: { v: 1, id: `id-${verb}`, pack: "default", ts: Date.now(), ttlMs: 90000, actor: { kind: "wolf", wolf: "alpha" }, verb, domain: "wolfpack", ...extra } });
+
+test("a consolidate then a promote in the old hub's shape fly an orb out of the wolf's Home", () => {
+	let overlay: LiveOverlay | null = null;
+	let push: (e: unknown) => void = () => {};
+	const hub = { subscribe: (_t: string, cb: (e: unknown) => void) => { push = cb; return () => {}; } };
+	const renderer: AttachHost = { setOverlay: (o) => { overlay = o; }, setSavedWolves: () => {}, requestRedraw: () => {} };
+	const att = attachLiveOverlay({ renderer, hub: hub as never, settings: DEFAULT_RENDER_SETTINGS, privateView: false, wolves: [{ name: "alpha" } as never], threads: [], stored: {}, persist: () => {} });
+	const o = overlay as unknown as LiveOverlay;
+	try {
+		const host: OverlayHost = { nodePos: (id) => (id === "dom:wolfpack" ? { x: 900, y: 100 } : null), hasNode: (id) => id === "dom:wolfpack", nodeColor: () => undefined, center: () => ({ x: 500, y: 400 }), extentRadius: () => 1000, colors: { node: "#888888", edge: "#444444", label: "#cccccc", hoverText: "#ffffff" }, fontFamily: "sans-serif" };
+		push(frame("memory-consolidate", { detail: { count: 7, topicIds: ["t1"] } }));
+		push(frame("memory-promote", { target: { kind: "domain", id: "wolfpack" }, detail: { ref: "c-1", topicIds: ["t1"] } }));
+		const t = 0;
+		for (let i = 0; i < 5; i++) o.step(t + i * 16, 0.016, host, 0.5);
+		const paint = (at: number) => {
+			const arcs: number[][] = [];
+			const ctx = new Proxy({}, { get: (_t, p: string) => (p === "arc" ? (...a: number[]) => { arcs.push(a); } : p === "measureText" ? () => ({ width: 10 }) : p === "createRadialGradient" || p === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
+			o.step(at, 0.016, host, 0.5);
+			o.draw(ctx, host, 0.5, at);
+			return arcs;
+		};
+		// in the air: an orb of orb size is painted away from Home
+		assert.ok(paint(t).some(([x, y, r]) => Math.hypot(x! - 500, y! - 400) > 20 && r! < 10 && r! > 2), "orb in flight away from Home");
+		// the curator files it: the orb travels on to the domain node
+		push(frame("curate-done", { actor: { kind: "hub", title: "curator" }, target: { kind: "kb-entry", id: "kb-x", domain: "wolfpack" }, detail: { ref: "t1", topicIds: ["t1"], outcome: "create" } }));
+		const realNow = Date.now;
+		Date.now = () => realNow() + 5000;
+		paint(0);
+		Date.now = () => realNow() + 5000 + 2900;
+		const late = paint(0);
+		Date.now = realNow;
+		assert.ok(late.some(([x, y]) => Math.hypot(x! - 900, y! - 100) < 40), "orb arrives at the domain node");
+	} finally { att.stop(); }
+});

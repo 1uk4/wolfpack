@@ -4,7 +4,7 @@
  * The Activity page's list (work-wolfpack-vIPcNeB, ported). Presentational: ActivityPage owns the URL and the fetching. Rows are two compact lines: the type icon, then wolf over target, with domain over time on the right
  * on a phone; every control is a 44px target. A row's target links to its graph node where the map has one.
  */
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Bot } from "lucide-react";
 import { useSubagentModal } from "../../../shared/app/subagent-opener";
 import type { MergedRow } from "../model/merge-runs";
@@ -19,6 +19,8 @@ import { setKbHover } from "../../../shared/kb-hover";
 import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useWorkTitle } from "../../../shared/ui/work-id-chip";
+import { outcomeFor, outcomeOf, outcomeText, promoteLine, WAITING_TEXT, type Outcome } from "../model/memory-outcome";
+import { EntryLookupContext, useEntryTitle } from "./entry-title";
 import { Badge } from "../../../shared/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../../shared/ui/tooltip";
 
@@ -72,7 +74,21 @@ function actorLabel(a: HistoryRow["actor"]): string {
 	return a.wolf ?? a.subagent ?? a.title ?? a.kind;
 }
 
-function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { row: MergedRow; graphHref: (nodeId: string) => string; onFocusNode?: (nodeId: string) => void; onOpenWork?: (id: string) => void; workHref?: (id: string) => string; wolfHex?: (wolf: string) => string | undefined }) {
+/** "merged into <entry> · Section": the entry is a link to the KB entry when the page gave a lookup, else its title or id. */
+function OutcomeText({ o }: { o: Outcome }) {
+	const lookup = useContext(EntryLookupContext);
+	const title = useEntryTitle(o.entryId);
+	const entry = o.entryId ? (title ?? o.entryId) : undefined;
+	return (
+		<>
+			{o.lead}
+			{entry && <>{" "}{lookup && o.entryId ? <a href={lookup.href(o.entryId)} data-testid="activity-open-entry" className="underline underline-offset-2">{entry}</a> : entry}</>}
+			{o.section ? ` · ${o.section}` : ""}
+		</>
+	);
+}
+
+function Row({ all, row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { all: readonly HistoryRow[]; row: MergedRow; graphHref: (nodeId: string) => string; onFocusNode?: (nodeId: string) => void; onOpenWork?: (id: string) => void; workHref?: (id: string) => string; wolfHex?: (wolf: string) => string | undefined }) {
 	const Icon = iconForVerb(row.verb);
 	const tip = describeVerb(row.verb) ? `${labelForVerb(row.verb)}: ${describeVerb(row.verb)}` : labelForVerb(row.verb);
 	const work = row.target?.kind === "work-item" ? row.target.id : null;
@@ -84,6 +100,13 @@ function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { r
 	const sub = row.verb.startsWith("subagent-") ? row.actor?.subagent : undefined;
 	// A work target the hub sent without a title is resolved through the chip lookup (cached per id); the id shows until then.
 	const workTitle = useWorkTitle(work ?? undefined, row.target?.title);
+	const isPromote = row.verb === "memory-promote";
+	const isDone = row.verb === "curate-done";
+	const promoteWorkTitle = useWorkTitle(isPromote ? row.data?.workItem : undefined);
+	const promoted = isPromote ? promoteLine(row, promoteWorkTitle) : undefined;
+	const outcome = isPromote ? outcomeFor(row, all) : isDone ? outcomeOf(row) : undefined;
+	const doneTitle = useEntryTitle(isDone ? outcome?.entryId : undefined);
+	const memoryLabel = promoted ? (outcome ? `${promoted.title} · ${outcomeText(outcome, undefined)}` : `${promoted.title} · ${WAITING_TEXT}`) : outcome ? outcomeText(outcome, doneTitle) : undefined;
 	const label = sub ?? (row.target ? (workTitle ?? row.target.id) : "");
 	// The graph rings the wolf and target this row names while it is hovered or focused.
 	const enter = () => setKbHover({ wolf: row.actor?.wolf, target: row.target ? { kind: row.target.kind, id: row.target.id } : undefined });
@@ -109,7 +132,7 @@ function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { r
 						</span>
 					)}
 					{row.count > 1 && <span className="shrink-0 text-xs text-muted-foreground">×{row.count}</span>}
-					{row.workspace && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{row.workspace}</span>}
+					{(row.workspace ?? row.domain) && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{row.workspace ?? row.domain}</span>}
 				</div>
 				<div data-testid="activity-row-bottom" className="flex min-w-0 items-center gap-2">
 					{childId && <Bot className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
@@ -117,6 +140,11 @@ function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { r
 						<a href={`#/thread?id=${encodeURIComponent(childId)}`} data-testid="activity-open-subagent" title={label} onClick={(e) => { e.preventDefault(); opener.openSubagent({ id: childId, title: label, kind: "subagent", parentThreadId: row.actor?.parentThreadId ?? "" } as unknown as Parameters<typeof opener.openSubagent>[0]); }} className="hit-area-row min-w-0 truncate underline underline-offset-2">
 							{label}
 						</a>
+					) : memoryLabel !== undefined ? (
+						<span data-testid="activity-memory-target" title={memoryLabel} className="min-w-0 flex-1 truncate">
+							{promoted && <>{promoted.text} · </>}
+							{outcome ? <OutcomeText o={outcome} /> : WAITING_TEXT}
+						</span>
 					) : row.target &&
 						(work && onOpenWork ? (
 							<a href={workHref?.(work) ?? "#"} data-testid="activity-open-work" title={label} onClick={(e) => { e.preventDefault(); onOpenWork(work); }} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
@@ -164,7 +192,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, scoped, children
 			{rows.length > 0 && (
 				<ul className="flex flex-col" data-testid="activity-list">
 					{mergeRuns(hideHeartbeats(rows)).map((r) => (
-						<Row key={`${r.source}:${r.id}`} row={r} graphHref={graphHref} onFocusNode={onFocusNode} onOpenWork={onOpenWork} workHref={workHref} wolfHex={wolfHex} />
+						<Row all={rows} key={`${r.source}:${r.id}`} row={r} graphHref={graphHref} onFocusNode={onFocusNode} onOpenWork={onOpenWork} workHref={workHref} wolfHex={wolfHex} />
 					))}
 				</ul>
 			)}

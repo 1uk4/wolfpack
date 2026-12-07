@@ -19,7 +19,9 @@ import { wantMorePages } from "../model/scope-paging";
 import { initialHistory, reduceHistory } from "../model/history-state";
 import { useFramePresence } from "../../../shared/shell/frame-data";
 import { wolfHex } from "../../../shared/shell/sidebar-parts";
+import { useRuntime } from "../../../shared/app/app";
 import { ActivityHistoryView } from "./ActivityHistoryView";
+import { EntryLookupContext, type EntryLookup } from "./entry-title";
 
 /** The graph's focus link (its manifest's `links.focus`, pinned in tests/systems/activity/graph-link.test.ts: a system may not import another). */
 const graphFocus = (nodeId: string): string => hashRoute("/kb", { focus: nodeId });
@@ -27,10 +29,15 @@ const graphFocus = (nodeId: string): string => hashRoute("/kb", { focus: nodeId 
 /** Work's item address (its manifest's `links.item`): a system may not import another, so the page builds the same hash. */
 const workItem = (id: string): string => hashRoute("/work", { id });
 
+/** Knowledge's entry address (its manifest's `links.entry`): a system may not import another, so the page builds the same hash. */
+const entryHref = (id: string): string => hashRoute("/kb/entry", { id });
+
 const messageOf = (e: unknown, fallback: string): string => (e instanceof Error && e.message ? e.message : fallback);
 
 export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}) {
 	const loadHistory = useHistoryLoader();
+	const api = useRuntime().client.api;
+	const entryLookup = useMemo<EntryLookup>(() => ({ title: async (id) => (await api.kb.getEntry({ path: { id } })).title, href: entryHref }), [api]);
 	const query = useHashQuery();
 	const key = query.toString();
 	const wolf = scope?.wolf;
@@ -107,6 +114,7 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
 	}, [state.status, state.loadingMore, state.moreError, state.nextCursor, feature, rows.length, visibleCount, loadMore]);
 
 	return (
+		<EntryLookupContext.Provider value={entryLookup}>
 		<ActivityHistoryView
 			wolfHex={wolfHexOf}
 			status={state.status}
@@ -125,5 +133,6 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
 			onMore={onMore}
 			onRetry={() => setAttempt((n) => n + 1)}
 		/>
+		</EntryLookupContext.Provider>
 	);
 }

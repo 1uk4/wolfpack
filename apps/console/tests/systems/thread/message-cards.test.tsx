@@ -52,6 +52,8 @@ describe("transcript column", () => {
 			assert.match(col, /\bw-full\b/);
 			assert.match(col, /\bpx-4\b/);
 			assert.match(col, /\bmd:px-6\b/);
+			// Room under the last message: it sits a little above the bottom edge, docked bar or floating.
+			assert.match(col, /\bpb-10\b/);
 			act(() => root!.unmount());
 			root = null;
 		}

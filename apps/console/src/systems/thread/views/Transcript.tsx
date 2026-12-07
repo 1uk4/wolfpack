@@ -25,6 +25,7 @@ import { parseThreadMessage } from "../model/thread-message";
 import { CompactionDivider } from "./CompactionDivider";
 import { useEarlierScroll } from "./EarlierScroll";
 import { cn } from "../../../shared/ui/cn";
+import { MESSAGE_BLOCK } from "./message-block";
 
 /** A tool row or a group of them: the page draws these (it owns their expand state). */
 export type ToolRenderItem = Extract<RenderItem, { kind: "tool" | "group" }>;
@@ -71,7 +72,7 @@ const ownerText = (m: ViewMessage): string | null => {
 };
 
 /** The old console's owner block (thread-chat.tsx user-message): full width, a left bar, "You" over the text, the sent images beneath. */
-const USER_BLOCK = "my-2 w-full border-l-[calc(3ch-14px)] border-muted-foreground/30 bg-card py-1 pl-[14px] pr-4 font-ui text-xs";
+const USER_BLOCK = MESSAGE_BLOCK;
 
 const sentAttachments = (m: ViewMessage): Attachment[] | null => {
 	const data = m.parts.find((p) => p.type === ATTACHMENTS_PART)?.data;

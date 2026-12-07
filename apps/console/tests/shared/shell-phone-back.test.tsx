@@ -21,6 +21,7 @@ Object.assign(globalThis, { ResizeObserver: FakeResizeObserver, matchMedia, getC
 
 const { Shell } = await import("../../src/shared/shell/shell.tsx");
 const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
+const { ConnectionBanner } = await import("../../src/shared/app/connection-banner.tsx");
 type Systems = Parameters<typeof Shell>[0]["systems"];
 
 const systems = [
@@ -56,6 +57,25 @@ describe("the phone's Back to list", () => {
 		await mountView(view, { hash: "#/threads?id=a", api, prefs });
 		await settle();
 		assert.equal(back(), null);
+	});
+});
+
+describe("the phone's Back to list under the connection banner", () => {
+	it("sits below the banner while it shows and returns to the top when it goes", async () => {
+		const proto = HTMLElement.prototype as unknown as { getBoundingClientRect: () => { height: number } };
+		const real = proto.getBoundingClientRect;
+		proto.getBoundingClientRect = () => ({ height: 48 });
+		const banner = <ConnectionBanner state={{ status: "reconnecting" } as never} />;
+		const shell = (b: React.ReactNode) => <SystemsProvider systems={systems} hidden={[]}><Shell systems={systems} banner={b} /></SystemsProvider>;
+		try {
+			await mountView(shell(banner), { hash: "#/threads?id=a", api, prefs });
+			await settle();
+			assert.ok(document.body.textContent?.includes("Reconnecting to the hub"));
+			assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "48px");
+			assert.match(back()!.style.top, /var\(--banner-h/);
+			unmountView();
+			assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "0px");
+		} finally { proto.getBoundingClientRect = real; }
 	});
 });
 

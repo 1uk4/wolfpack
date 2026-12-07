@@ -56,7 +56,7 @@ function ShellFrame({ systems, banner, pair, notify }: { systems: readonly Syste
 			{notify && resolved.kind !== "pair" ? <NeedsYouNotify /> : null}
 			{/* Phone, on a thread: the old console's floating "Back to list" (the thread page has no header toggle of its own). */}
 			{!desktop && !sessions && path === "/threads" ? (
-				<button type="button" aria-label="Back to list" data-testid="mobile-back" onClick={() => setSessions(true)} className="fixed left-2 z-20 flex size-11 items-center justify-center rounded-full border bg-card/90 text-muted-foreground shadow-lg backdrop-blur" style={{ top: "calc(var(--safe-top) + 0.5rem)" }}>
+				<button type="button" aria-label="Back to list" data-testid="mobile-back" onClick={() => setSessions(true)} className="fixed left-2 z-20 flex size-11 items-center justify-center rounded-full border bg-card/90 text-muted-foreground shadow-lg backdrop-blur" style={{ top: "calc(max(var(--safe-top), var(--banner-h, 0px)) + 0.5rem)" }}>
 					<ArrowLeft className="size-5" aria-hidden="true" />
 				</button>
 			) : null}

@@ -30,4 +30,23 @@ describe("dropdown menu primitive", () => {
 		assert.equal(picked, 1);
 		assert.equal(document.body.querySelector('[role="menu"]'), null);
 	});
+
+	it("Esc closes only the menu: a pane or sheet layer behind it does not hear it", async () => {
+		const { pushEscLayer } = await import("../../src/shared/ui/dismiss.ts");
+		let behind = 0;
+		const m = await mountView(
+			<DropdownMenu>
+				<DropdownMenuTrigger data-testid="t">Menu</DropdownMenuTrigger>
+				<DropdownMenuContent><DropdownMenuItem>One</DropdownMenuItem></DropdownMenuContent>
+			</DropdownMenu>,
+			{ hash: "#/", api: {} },
+		);
+		await act(async () => { key(m.host.querySelector('[data-testid="t"]')!, "Enter"); await tick(); });
+		// Radix listens in the capture phase (before any bubble listener); linkedom ignores phases, so register the layer after the menu opened to get the same order.
+		const pop = pushEscLayer(() => { behind++; });
+		await act(async () => { key(document.body.querySelector('[role="menuitem"]')!, "Escape"); await tick(); });
+		pop();
+		assert.equal(document.body.querySelector('[role="menu"]'), null);
+		assert.equal(behind, 0);
+	});
 });

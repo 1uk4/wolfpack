@@ -6,6 +6,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
 import { zClass } from "./z-layers";
 
+/** Esc closes the menu alone: the keydown stops here so a pane or sheet behind it (shared/ui/dismiss) does not also close. */
 export const DropdownMenu = MenuPrimitive.Root;
 export const DropdownMenuGroup = MenuPrimitive.Group;
 export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
@@ -15,10 +16,10 @@ export function DropdownMenuTrigger(props: ComponentProps<typeof MenuPrimitive.T
 	return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
 
-export function DropdownMenuContent({ className, sideOffset = 4, collisionPadding = 8, align = "end", ...props }: ComponentProps<typeof MenuPrimitive.Content>): ReactNode {
+export function DropdownMenuContent({ className, sideOffset = 4, collisionPadding = 8, align = "end", onEscapeKeyDown, ...props }: ComponentProps<typeof MenuPrimitive.Content>): ReactNode {
 	return (
 		<MenuPrimitive.Portal>
-			<MenuPrimitive.Content data-slot="dropdown-menu-content" sideOffset={sideOffset} collisionPadding={collisionPadding} align={align} style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)" }} className={cn(zClass.dropdown, "min-w-44 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground shadow-md", className)} {...props} />
+			<MenuPrimitive.Content data-slot="dropdown-menu-content" sideOffset={sideOffset} collisionPadding={collisionPadding} align={align} onEscapeKeyDown={(e) => { e.stopImmediatePropagation(); onEscapeKeyDown?.(e); }} style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)" }} className={cn(zClass.dropdown, "min-w-44 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground shadow-md", className)} {...props} />
 		</MenuPrimitive.Portal>
 	);
 }

@@ -9,7 +9,7 @@ import { Bot } from "lucide-react";
 import { useSubagentModal } from "../../../shared/app/subagent-opener";
 import type { MergedRow } from "../model/merge-runs";
 import { mergeRuns } from "../model/merge-runs";
-import { iconForVerb, labelForVerb } from "../model/type-icons";
+import { describeVerb, iconForVerb, labelForVerb } from "../model/type-icons";
 import { hideHeartbeats } from "../model/hide-heartbeats";
 import { OrchestratorMark } from "../../../shared/shell/sidebar-parts";
 import type { HistoryRow } from "../model/history-state";
@@ -19,6 +19,7 @@ import { setKbHover } from "../../../shared/kb-hover";
 import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { Badge } from "../../../shared/ui/badge";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../../shared/ui/tooltip";
 
 export interface ActivityHistoryViewProps {
 	status: "loading" | "ready" | "error";
@@ -72,6 +73,7 @@ function actorLabel(a: HistoryRow["actor"]): string {
 
 function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { row: MergedRow; graphHref: (nodeId: string) => string; onFocusNode?: (nodeId: string) => void; onOpenWork?: (id: string) => void; workHref?: (id: string) => string; wolfHex?: (wolf: string) => string | undefined }) {
 	const Icon = iconForVerb(row.verb);
+	const tip = describeVerb(row.verb) ? `${labelForVerb(row.verb)}: ${describeVerb(row.verb)}` : labelForVerb(row.verb);
 	const work = row.target?.kind === "work-item" ? row.target.id : null;
 	// A subagent row's name opens the subagent panel, the same modal the sidebar's SubagentRow opens (shared/app/subagent-opener).
 	const opener = useSubagentModal();
@@ -85,7 +87,14 @@ function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { r
 	const leave = () => setKbHover(null);
 	return (
 		<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex items-center gap-3 border-b border-border px-4 py-2 text-sm">
-			<span role="img" aria-label={labelForVerb(row.verb)} title={labelForVerb(row.verb)} className="inline-flex shrink-0 text-muted-foreground"><Icon className="size-5" aria-hidden /></span>
+			<TooltipProvider>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<button type="button" aria-label={tip} title={tip} className="hit-area-row inline-flex shrink-0 items-center justify-center text-muted-foreground"><Icon className="size-5" aria-hidden /></button>
+					</TooltipTrigger>
+					<TooltipContent>{tip}</TooltipContent>
+				</Tooltip>
+			</TooltipProvider>
 			<div className="flex min-w-0 flex-1 flex-col gap-0.5">
 				<div data-testid="activity-row-top" className="flex min-w-0 items-center gap-2">
 					{actorLabel(row.actor) && (

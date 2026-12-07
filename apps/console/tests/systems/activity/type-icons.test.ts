@@ -11,3 +11,11 @@ describe("labelForVerb", () => {
 		assert.equal(labelForVerb("shipped"), "shipped");
 	});
 });
+
+describe("DESCRIPTION_FOR_VERB", () => {
+	it("explains every protocol verb in a sentence", async () => {
+		const { ACTIVITY_VERBS } = await import("@wolfpack/protocol");
+		const { DESCRIPTION_FOR_VERB } = await import("../../../src/systems/activity/model/type-icons.ts");
+		for (const v of ACTIVITY_VERBS) assert.match(DESCRIPTION_FOR_VERB[v] ?? "", /\S.*\.$/, v);
+	});
+});

@@ -35,3 +35,32 @@ export const iconForVerb = (verb: string): LucideIcon => (ICON_FOR_VERB as Recor
 /** Display names where the protocol verb reads badly; everything else shows the verb. */
 const LABELS: Record<string, string> = { contribution: "work item edited", "subagent-resumed": "subagent resumed" };
 export const labelForVerb = (verb: string): string => LABELS[verb] ?? verb;
+
+/** One plain sentence per activity type, for the icon's tooltip. */
+export const DESCRIPTION_FOR_VERB: Record<ActivityVerb, string> = {
+	"thread-active": "Thread active: a conversation started working.",
+	"thread-idle": "Thread idle: a conversation went quiet.",
+	bound: "Bound: a thread took on a work item.",
+	unbound: "Unbound: a thread let go of a work item.",
+	"subagent-spawned": "A helper agent started.",
+	"subagent-resumed": "A helper agent was resumed.",
+	"subagent-finished": "A helper agent finished.",
+	"kb-read": "Knowledge read: the wolf looked something up in the shared knowledge base.",
+	"kb-write": "Knowledge written: an entry in the shared knowledge base changed.",
+	contribution: "Work item edited: created, moved to a new stage or given a note.",
+	shipped: "Shipped: a work item was completed.",
+	"needs-you": "Needs you: the wolf is waiting for your answer or approval.",
+	answered: "Answered: you replied to a question from the wolf.",
+	"owner-viewing": "You were looking at this thread.",
+	"wolf-online": "Wolf online: the wolf came online.",
+	"wolf-offline": "Wolf offline: the wolf went offline.",
+	"work-touch": "Work touched: a work item was opened or changed by someone.",
+	"work-handoff": "Work handed off: a work item moved to another wolf.",
+	"work-reviewed": "Work reviewed: a work item was looked over.",
+	"memory-observe": "Memory observation: the wolf noted something from this conversation into its pool.",
+	"memory-consolidate": "Consolidated: observations were folded into memory topics.",
+	"memory-promote": "Promoted: a memory topic was sent to the shared knowledge base.",
+	"curate-start": "Curation started: the knowledge base began a tidy-up pass.",
+	"curate-done": "Curation done: the knowledge base tidy-up pass finished.",
+};
+export const describeVerb = (verb: string): string => (DESCRIPTION_FOR_VERB as Record<string, string | undefined>)[verb] ?? "";

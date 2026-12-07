@@ -17,8 +17,8 @@ describe("activity row", () => {
 		await act(async () => root!.render(<ActivityHistoryView status="ready" rows={[mk("1", 2), mk("2", 1)] as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} />));
 		const rows = document.querySelectorAll('[data-testid="activity-row"]');
 		assert.equal(rows.length, 1);
-		const icon = rows[0]!.querySelector('[aria-label="memory-observe"]')!;
-		assert.equal(icon.getAttribute("title"), "memory-observe");
+		const icon = rows[0]!.querySelector("button[aria-label]")!;
+		assert.equal(icon.getAttribute("title"), "memory-observe: Memory observation: the wolf noted something from this conversation into its pool.");
 		assert.ok(rows[0]!.querySelector('[data-testid="orchestrator-icon"]'));
 		assert.match(rows[0]!.textContent ?? "", /×2/);
 		assert.doesNotMatch(document.querySelector('[data-testid="activity-history"]')!.className, /max-w-/);
@@ -36,7 +36,7 @@ describe("activity row", () => {
 		root = createRoot(document.body.appendChild(document.createElement("div")));
 		await act(async () => root!.render(<ActivityHistoryView status="ready" rows={[row] as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} />));
 		const li = document.querySelector('[data-testid="activity-row"]')!;
-		assert.ok(li.firstElementChild!.matches('[role="img"]'), "the type icon comes first");
+		assert.ok(li.firstElementChild!.matches("button[aria-label]"), "the type icon comes first");
 		const top = li.querySelector('[data-testid="activity-row-top"]')!;
 		const bottom = li.querySelector('[data-testid="activity-row-bottom"]')!;
 		assert.match(top.textContent ?? "", /alpha/);

@@ -5,6 +5,7 @@ import React, { act, type ReactNode } from "react";
 
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
+import { installRadixDom } from "./radix-dom.ts";
 
 const dom = parseHTML("<html><body></body></html>");
 export const location = { hash: "#/", origin: "https://hub.example" };
@@ -12,13 +13,7 @@ Object.assign(globalThis, { window: Object.assign(dom.window, { location }), doc
 // linkedom has no layout: React Flow (the task graph) only needs the observers to exist.
 class NoopObserver { observe(): void {} unobserve(): void {} disconnect(): void {} }
 const g = globalThis as Record<string, unknown>;
-// Radix menus (portal, popper, scroll lock) read computed style and rects; linkedom has no layout.
-const win = dom.window as unknown as Record<string, unknown>;
-if (!win.getComputedStyle) win.getComputedStyle = () => ({ getPropertyValue: () => "", paddingRight: "0px", marginRight: "0px", marginLeft: "0px", paddingLeft: "0px", marginTop: "0px", paddingTop: "0px", display: "block", animationName: "none" });
-if (!g.DOMRect) g.DOMRect = class { x = 0; y = 0; width = 0; height = 0; top = 0; left = 0; right = 0; bottom = 0; };
-// Radix dispatches custom events through the document; Node's own Event has no linkedom event path, so use linkedom's.
-for (const k of ["Element", "KeyboardEvent", "CustomEvent", "Event", "MouseEvent", "HTMLElement", "Node", "Document"]) if (win[k]) g[k] = win[k];
-if (!g.MutationObserver) g.MutationObserver = NoopObserver;
+installRadixDom(dom);
 if (!g.ResizeObserver) g.ResizeObserver = NoopObserver;
 if (!g.requestAnimationFrame) g.requestAnimationFrame = (fn: () => void) => setTimeout(fn, 0);
 if (!g.cancelAnimationFrame) g.cancelAnimationFrame = (h: ReturnType<typeof setTimeout>) => clearTimeout(h);

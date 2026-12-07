@@ -19,7 +19,7 @@ export function DropdownMenuTrigger(props: ComponentProps<typeof MenuPrimitive.T
 export function DropdownMenuContent({ className, sideOffset = 4, collisionPadding = 8, align = "end", onEscapeKeyDown, ...props }: ComponentProps<typeof MenuPrimitive.Content>): ReactNode {
 	return (
 		<MenuPrimitive.Portal>
-			<MenuPrimitive.Content data-slot="dropdown-menu-content" sideOffset={sideOffset} collisionPadding={collisionPadding} align={align} onEscapeKeyDown={(e) => { e.stopImmediatePropagation(); onEscapeKeyDown?.(e); }} style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)" }} className={cn(zClass.dropdown, "min-w-44 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground shadow-md", className)} {...props} />
+			<MenuPrimitive.Content data-slot="dropdown-menu-content" sideOffset={sideOffset} collisionPadding={collisionPadding} align={align} onEscapeKeyDown={(e) => { e.stopImmediatePropagation(); onEscapeKeyDown?.(e); }} style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)" }} className={cn(zClass.popover, "min-w-44 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground shadow-md", className)} {...props} />
 		</MenuPrimitive.Portal>
 	);
 }
@@ -62,7 +62,7 @@ export function DropdownMenuSubTrigger({ className, ...props }: ComponentProps<t
 export function DropdownMenuSubContent({ className, collisionPadding = 8, ...props }: ComponentProps<typeof MenuPrimitive.SubContent>): ReactNode {
 	return (
 		<MenuPrimitive.Portal>
-			<MenuPrimitive.SubContent data-slot="dropdown-menu-sub-content" collisionPadding={collisionPadding} style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)" }} className={cn(zClass.dropdown, "min-w-44 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground shadow-md", className)} {...props} />
+			<MenuPrimitive.SubContent data-slot="dropdown-menu-sub-content" collisionPadding={collisionPadding} style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)" }} className={cn(zClass.popover, "min-w-44 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground shadow-md", className)} {...props} />
 		</MenuPrimitive.Portal>
 	);
 }

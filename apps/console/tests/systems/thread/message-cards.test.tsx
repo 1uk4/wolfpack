@@ -58,6 +58,34 @@ describe("transcript column", () => {
 	});
 });
 
+describe("owner messages", () => {
+	it("renders the owner's message as the old full-width block headed You, not a right-aligned bubble", async () => {
+		const host = await draw("Testing\nsecond line");
+		const block = q(host, "user-message") as HTMLElement;
+		assert.ok(block);
+		assert.match(block.className, /\bw-full\b/);
+		assert.match(block.className, /\bborder-l-\[calc\(3ch-14px\)\]/);
+		assert.match(block.className, /\bbg-card\b/);
+		assert.equal(block.firstElementChild?.textContent, "You");
+		assert.equal(q(host, "user-message-text")?.textContent, "Testing\nsecond line");
+		assert.match(q(host, "user-message-text")!.className, /\bwhitespace-pre-wrap\b/);
+		assert.equal(host.querySelector(".group-\\[\\.is-user\\]\\:ml-auto"), null);
+	});
+
+	it("takes another speaker's label and colours when the transcript names one (the subagent modal's parent brief)", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const messages = [{ id: "m1", role: "user" as const, parts: [{ type: "text", id: "m1-t0", text: "check the wiring" }] }] as never;
+		await act(async () => { root!.render(<ThreadProviders><Transcript messages={messages} hasMore={false} loadingEarlier={false} earlierCount={0} loadEarlier={async () => 0} renderTool={() => null} userBlock={() => ({ label: "Parent", className: "border-l-thread-accent bg-thread-accent/10" })} /></ThreadProviders>); await tick(); await tick(); });
+		const block = q(host, "user-message") as HTMLElement;
+		assert.equal(block.firstElementChild?.textContent, "Parent");
+		assert.match(block.className, /\bborder-l-thread-accent\b/);
+		assert.match(block.className, /\bbg-thread-accent\/10\b/);
+		assert.doesNotMatch(block.className, /\bbg-card\b/);
+	});
+});
+
 describe("delivery cards", () => {
 	it("draws a sub-agent result collapsed to its summary and expands to the body", async () => {
 		const host = await draw("Sub-agent \"scout\" completed after 7s.\n\nFound three leaks.\n\n[delivery d1]");

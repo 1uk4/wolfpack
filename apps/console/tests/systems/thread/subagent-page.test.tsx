@@ -68,6 +68,8 @@ describe("sub-agents on the thread page", () => {
 		const dialog = document.querySelector("[role='dialog']") as HTMLElement;
 		assert.match(dialog.textContent ?? "", /check the wiring/);
 		assert.match(dialog.textContent ?? "", /Wiring is fine\./);
+		// The brief came from the parent (no ledger entry says otherwise): its block is headed Parent, not You.
+		assert.equal(dialog.querySelector("[data-testid='user-message']")?.firstElementChild?.textContent, "Parent");
 		// The transcript takes the column's full height: no fixed share of the viewport, every wrapper a growing flex column.
 		const box = dialog.querySelector("[data-testid='subagent-transcript']") as HTMLElement;
 		assert.doesNotMatch(box.className, /\bh-\[/);

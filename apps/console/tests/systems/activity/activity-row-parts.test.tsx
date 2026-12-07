@@ -31,4 +31,17 @@ describe("activity row", () => {
 		assert.match(text, /scout-x/);
 		assert.doesNotMatch(text, /alpha\/home/);
 	});
+	it("lays a row out in two compact lines: icon on the left, wolf over title, domain over time on the right", async () => {
+		const row = { id: "w1", source: "activity", ts: Date.now() - 60_000, verb: "contribution", actor: { kind: "wolf", wolf: "alpha" }, target: { kind: "work-item", id: "work-acme-x", title: "A long title" }, workspace: "acme" };
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(<ActivityHistoryView status="ready" rows={[row] as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} />));
+		const li = document.querySelector('[data-testid="activity-row"]')!;
+		assert.ok(li.firstElementChild!.matches('[role="img"]'), "the type icon comes first");
+		const top = li.querySelector('[data-testid="activity-row-top"]')!;
+		const bottom = li.querySelector('[data-testid="activity-row-bottom"]')!;
+		assert.match(top.textContent ?? "", /alpha/);
+		assert.match(top.textContent ?? "", /acme/);
+		assert.match(bottom.textContent ?? "", /A long title/);
+		assert.ok(bottom.querySelector("time"), "the time sits on the second line");
+	});
 });

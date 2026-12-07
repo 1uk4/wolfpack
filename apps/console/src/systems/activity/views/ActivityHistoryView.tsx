@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The Activity page's list (work-wolfpack-vIPcNeB, ported). Presentational: ActivityPage owns the URL and the fetching. Rows stay on one line
+ * The Activity page's list (work-wolfpack-vIPcNeB, ported). Presentational: ActivityPage owns the URL and the fetching. Rows are two compact lines: the type icon, then wolf over target, with domain over time on the right
  * on a phone; every control is a 44px target. A row's target links to its graph node where the map has one.
  */
 import { useEffect, useRef } from "react";
@@ -82,35 +82,41 @@ function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { r
 	const enter = () => setKbHover({ wolf: row.actor?.wolf, target: row.target ? { kind: row.target.kind, id: row.target.id } : undefined });
 	const leave = () => setKbHover(null);
 	return (
-		<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex items-baseline gap-x-3 border-b border-border px-4 py-3 text-sm">
-			<time dateTime={new Date(row.ts).toISOString()} title={new Date(row.ts).toLocaleString()} className="shrink-0 text-xs text-muted-foreground">
-				{agoLabel(row.ts)}
-			</time>
-			{actorLabel(row.actor) && (
-				<span className="flex shrink-0 items-center gap-1 font-medium">
-					{row.actor?.wolf && <OrchestratorMark hex={wolfHex?.(row.actor.wolf)} />}
-					{actorLabel(row.actor)}
-				</span>
-			)}
-			<span role="img" aria-label={labelForVerb(row.verb)} title={labelForVerb(row.verb)} className="inline-flex shrink-0 text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
-			{row.count > 1 && <span className="shrink-0 text-xs text-muted-foreground">×{row.count}</span>}
-			{childId ? (
-				<a href={`#/thread?id=${encodeURIComponent(childId)}`} data-testid="activity-open-subagent" title={label} onClick={(e) => { e.preventDefault(); opener.openSubagent({ id: childId, title: label, kind: "subagent", parentThreadId: row.actor?.parentThreadId ?? "" } as unknown as Parameters<typeof opener.openSubagent>[0]); }} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
-					{label}
-				</a>
-			) : row.target &&
-				(work && onOpenWork ? (
-					<a href={workHref?.(work) ?? "#"} data-testid="activity-open-work" title={label} onClick={(e) => { e.preventDefault(); onOpenWork(work); }} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
-						{label}
-					</a>
-				) : node ? (
-					<a href={graphHref(node)} title={label} onClick={onFocusNode ? (e) => { e.preventDefault(); onFocusNode(node); } : undefined} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
-						{label}
-					</a>
-				) : (
-					<span title={label} className="min-w-0 flex-1 truncate">{label}</span>
-				))}
-			{row.workspace && <span className="shrink-0 text-xs text-muted-foreground">{row.workspace}</span>}
+		<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex items-center gap-3 border-b border-border px-4 py-2 text-sm">
+			<span role="img" aria-label={labelForVerb(row.verb)} title={labelForVerb(row.verb)} className="inline-flex shrink-0 text-muted-foreground"><Icon className="size-5" aria-hidden /></span>
+			<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+				<div data-testid="activity-row-top" className="flex min-w-0 items-center gap-2">
+					{actorLabel(row.actor) && (
+						<span className="flex min-w-0 items-center gap-1 truncate font-medium">
+							{row.actor?.wolf && <OrchestratorMark hex={wolfHex?.(row.actor.wolf)} />}
+							{actorLabel(row.actor)}
+						</span>
+					)}
+					{row.count > 1 && <span className="shrink-0 text-xs text-muted-foreground">×{row.count}</span>}
+					{row.workspace && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{row.workspace}</span>}
+				</div>
+				<div data-testid="activity-row-bottom" className="flex min-w-0 items-center gap-2">
+					{childId ? (
+						<a href={`#/thread?id=${encodeURIComponent(childId)}`} data-testid="activity-open-subagent" title={label} onClick={(e) => { e.preventDefault(); opener.openSubagent({ id: childId, title: label, kind: "subagent", parentThreadId: row.actor?.parentThreadId ?? "" } as unknown as Parameters<typeof opener.openSubagent>[0]); }} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
+							{label}
+						</a>
+					) : row.target &&
+						(work && onOpenWork ? (
+							<a href={workHref?.(work) ?? "#"} data-testid="activity-open-work" title={label} onClick={(e) => { e.preventDefault(); onOpenWork(work); }} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
+								{label}
+							</a>
+						) : node ? (
+							<a href={graphHref(node)} title={label} onClick={onFocusNode ? (e) => { e.preventDefault(); onFocusNode(node); } : undefined} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
+								{label}
+							</a>
+						) : (
+							<span title={label} className="min-w-0 flex-1 truncate">{label}</span>
+						))}
+					<time dateTime={new Date(row.ts).toISOString()} title={new Date(row.ts).toLocaleString()} className="ml-auto shrink-0 text-xs text-muted-foreground">
+						{agoLabel(row.ts)}
+					</time>
+				</div>
+			</div>
 		</li>
 	);
 }

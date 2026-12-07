@@ -6,6 +6,8 @@ import { cn } from "./cn";
 import { zClass } from "./z-layers";
 
 export const Popover = PopoverPrimitive.Root;
+/** Positions the content on an element that is not a Popover.Trigger (a button with its own click logic). */
+export const PopoverAnchor = PopoverPrimitive.Anchor;
 
 export function PopoverTrigger(props: ComponentProps<typeof PopoverPrimitive.Trigger>): ReactNode {
 	return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;

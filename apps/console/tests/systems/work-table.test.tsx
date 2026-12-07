@@ -106,11 +106,11 @@ describe("Graduate button on a table row", () => {
 		assert.equal(q(m.host, `work-graduate-${DONE}`)!.textContent, "Review");
 		// The popover opens by itself when the preview this click started turns ready; the owner still confirms.
 		assert.equal(g.calls.confirm.length, 0);
-		const pop = m.host.querySelector('[role="dialog"]')!;
+		const pop = document.body.querySelector('[role="dialog"]')!;
 		assert.match(pop.textContent ?? "", /One KB entry will be written\./);
 		await press(pop.querySelector("button[data-confirm]") as HTMLElement);
 		assert.deepEqual(g.calls.confirm, [{ path: { id: DONE }, body: { token: "tok-1" } }]);
-		assert.equal(m.host.querySelector('[role="dialog"]'), null, "the popover closes once graduated");
+		assert.equal(document.body.querySelector('[role="dialog"]'), null, "the popover closes once graduated");
 	});
 
 	it("a stale preview says the preview changed and keeps the popover open", async () => {
@@ -120,8 +120,8 @@ describe("Graduate button on a table row", () => {
 		const m = await mountView(<WorkPage />, { hash: "#/work", api: g.a });
 		await press(q(m.host, `work-toggle-${INIT}`)!);
 		await press(q(m.host, `work-graduate-${DONE}`)!);
-		await press(m.host.querySelector('[role="dialog"] button[data-confirm]') as HTMLElement);
-		assert.match(text(m.host), /The preview changed, review it again/);
-		assert.ok(m.host.querySelector('[role="dialog"]'));
+		await press(document.body.querySelector('[role="dialog"] button[data-confirm]') as HTMLElement);
+		assert.match(text(document.body), /The preview changed, review it again/);
+		assert.ok(document.body.querySelector('[role="dialog"]'));
 	});
 });

@@ -44,4 +44,11 @@ describe("activity row", () => {
 		assert.match(bottom.textContent ?? "", /A long title/);
 		assert.ok(bottom.querySelector("time"), "the time sits on the second line");
 	});
+	it("a resumed subagent row keeps the subagent name and adds a resumed badge", async () => {
+		const row = { id: "r1", source: "activity", ts: 1, verb: "subagent-resumed", actor: { kind: "subagent", wolf: "alpha", threadId: "alpha/sub-1", subagent: "scout-x", parentThreadId: "alpha/home" }, target: { kind: "thread", id: "alpha/home" } };
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(<ActivityHistoryView status="ready" rows={[row] as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} />));
+		assert.equal(document.querySelector('[data-testid="activity-open-subagent"]')!.textContent, "scout-x");
+		assert.equal(document.querySelector('[data-testid="activity-resumed-badge"]')?.textContent, "resumed");
+	});
 });

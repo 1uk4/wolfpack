@@ -17,6 +17,7 @@ import { relativeTime } from "../../../shared/activity-feed/feed";
 import { setKbHover } from "../../../shared/kb-hover";
 import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
+import { Badge } from "../../../shared/ui/badge";
 
 export interface ActivityHistoryViewProps {
 	status: "loading" | "ready" | "error";
@@ -97,7 +98,7 @@ function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { r
 				</div>
 				<div data-testid="activity-row-bottom" className="flex min-w-0 items-center gap-2">
 					{childId ? (
-						<a href={`#/thread?id=${encodeURIComponent(childId)}`} data-testid="activity-open-subagent" title={label} onClick={(e) => { e.preventDefault(); opener.openSubagent({ id: childId, title: label, kind: "subagent", parentThreadId: row.actor?.parentThreadId ?? "" } as unknown as Parameters<typeof opener.openSubagent>[0]); }} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
+						<a href={`#/thread?id=${encodeURIComponent(childId)}`} data-testid="activity-open-subagent" title={label} onClick={(e) => { e.preventDefault(); opener.openSubagent({ id: childId, title: label, kind: "subagent", parentThreadId: row.actor?.parentThreadId ?? "" } as unknown as Parameters<typeof opener.openSubagent>[0]); }} className="hit-area-row min-w-0 truncate underline underline-offset-2">
 							{label}
 						</a>
 					) : row.target &&
@@ -112,6 +113,7 @@ function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { r
 						) : (
 							<span title={label} className="min-w-0 flex-1 truncate">{label}</span>
 						))}
+					{row.verb === "subagent-resumed" && <span data-testid="activity-resumed-badge" className="shrink-0"><Badge>resumed</Badge></span>}
 					<time dateTime={new Date(row.ts).toISOString()} title={new Date(row.ts).toLocaleString()} className="ml-auto shrink-0 text-xs text-muted-foreground">
 						{agoLabel(row.ts)}
 					</time>

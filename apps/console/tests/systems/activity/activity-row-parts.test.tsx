@@ -52,3 +52,15 @@ describe("activity row", () => {
 		assert.equal(document.querySelector('[data-testid="activity-resumed-badge"]')?.textContent, "resumed");
 	});
 });
+
+describe("subagent row bot icon", () => {
+	it("puts a Bot icon right before the subagent name", async () => {
+		const row = { id: "b1", source: "activity", ts: 1, verb: "subagent-spawned", actor: { kind: "subagent", wolf: "alpha", threadId: "alpha/sub-1", subagent: "scout-x", parentThreadId: "alpha/home" }, target: { kind: "thread", id: "alpha/home" } };
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(<ActivityHistoryView status="ready" rows={[row] as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} />));
+		const link = document.querySelector('[data-testid="activity-open-subagent"]')!;
+		const bot = link.previousElementSibling!;
+		assert.ok(bot.matches("svg.lucide-bot"), "a Bot icon sits before the name");
+		assert.equal(bot.getAttribute("aria-hidden"), "true");
+	});
+});

@@ -5,6 +5,7 @@
  * on a phone; every control is a 44px target. A row's target links to its graph node where the map has one.
  */
 import { useEffect, useRef } from "react";
+import { Bot } from "lucide-react";
 import { useSubagentModal } from "../../../shared/app/subagent-opener";
 import type { MergedRow } from "../model/merge-runs";
 import { mergeRuns } from "../model/merge-runs";
@@ -97,6 +98,7 @@ function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { r
 					{row.workspace && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{row.workspace}</span>}
 				</div>
 				<div data-testid="activity-row-bottom" className="flex min-w-0 items-center gap-2">
+					{childId && <Bot className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
 					{childId ? (
 						<a href={`#/thread?id=${encodeURIComponent(childId)}`} data-testid="activity-open-subagent" title={label} onClick={(e) => { e.preventDefault(); opener.openSubagent({ id: childId, title: label, kind: "subagent", parentThreadId: row.actor?.parentThreadId ?? "" } as unknown as Parameters<typeof opener.openSubagent>[0]); }} className="hit-area-row min-w-0 truncate underline underline-offset-2">
 							{label}

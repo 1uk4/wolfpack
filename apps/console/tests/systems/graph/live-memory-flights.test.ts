@@ -1,4 +1,5 @@
 /** A real-shaped old-hub consolidate then promote, through live-attach, makes a memory orb fly from the wolf's Home. */
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { attachLiveOverlay, type OverlayHost as AttachHost } from "../../../src/systems/graph/views/live-attach.ts";
@@ -41,4 +42,39 @@ test("a consolidate then a promote in the old hub's shape fly an orb out of the 
 		Date.now = realNow;
 		assert.ok(late.some(([x, y]) => Math.hypot(x! - 900, y! - 100) < 40), "orb arrives at the domain node");
 	} finally { att.stop(); }
+});
+
+
+test("a real consolidation (5 work-record promotes then a consolidate, no curate-done) flies orbs to the work node, leaves none waiting at Home, and keeps the topic dots", () => {
+	const frames = JSON.parse(readFileSync(new URL("./fixtures/real-consolidation-frames.json", import.meta.url), "utf8")) as unknown[];
+	let overlay: LiveOverlay | null = null;
+	let push: (e: unknown) => void = () => {};
+	const hub = { subscribe: (_t: string, cb: (e: unknown) => void) => { push = cb; return () => {}; } };
+	const renderer: AttachHost = { setOverlay: (o) => { overlay = o; }, setSavedWolves: () => {}, requestRedraw: () => {} };
+	const att = attachLiveOverlay({ renderer, hub: hub as never, settings: DEFAULT_RENDER_SETTINGS, privateView: false, wolves: [{ name: "1uk4" } as never], threads: [], stored: {}, persist: () => {} });
+	const o = overlay as unknown as LiveOverlay;
+	const realNow = Date.now;
+	try {
+		const host: OverlayHost = { nodePos: (id) => (id === "work:sDDOPbi" ? { x: 900, y: 100 } : null), hasNode: (id) => id === "work:sDDOPbi", nodeColor: () => undefined, center: () => ({ x: 500, y: 400 }), extentRadius: () => 1000, colors: { node: "#888888", edge: "#444444", label: "#cccccc", hoverText: "#ffffff" }, fontFamily: "sans-serif" };
+		const base = realNow();
+		const paint = (ms: number) => {
+			Date.now = () => base + ms;
+			const arcs: number[][] = [];
+			const ctx = new Proxy({}, { get: (_t, p: string) => (p === "arc" ? (...a: number[]) => { arcs.push(a); } : p === "measureText" ? () => ({ width: 10 }) : p === "createRadialGradient" || p === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
+			o.step(ms, 0.016, host, 0.5);
+			o.draw(ctx, host, 0.5, ms);
+			return arcs;
+		};
+		Date.now = () => base;
+		for (const f of frames) push(f);
+		const orbAt = (arcs: number[][], x: number, y: number, d: number) => arcs.some(([ax, ay, r]) => r! > 2 && r! < 10 && Math.hypot(ax! - x, ay! - y) < d);
+		for (let ms = 0; ms < 3000; ms += 100) paint(ms); // the frame loop: one queued flight starts per step, 900 ms apart
+		const mid = paint(3000);
+		assert.ok(orbAt(mid, 900, 100, 450) && !orbAt(mid, 900, 100, 5), "mid-flight: between the wolf and the work node");
+		assert.ok(orbAt(paint(5600), 900, 100, 5), "an orb reaches the work node");
+		const kb = () => (o as unknown as { kb: { flights: unknown[]; topics: unknown[] } }).kb;
+		for (let ms = 5700; ms <= 20000; ms += 100) paint(ms);
+		assert.equal(kb().flights.length, 0, "no work flight waits at Home for a curate-done");
+		assert.equal(kb().topics.length, 2, "the consolidate leaves its two topic dots beside the wolf");
+	} finally { Date.now = realNow; att.stop(); }
 });

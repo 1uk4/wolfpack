@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { hashRoute, type PanelViewProps } from "../../../shared/manifest";
 import { usePaneHeader } from "../../../shared/panes/pane-header";
-import { useHashQuery } from "../../../shared/shell/route-seam";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { activityInScope } from "../../../shared/panel-scope";
 import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
 import { useHistoryLoader } from "../hooks";
@@ -23,6 +23,9 @@ import { ActivityHistoryView } from "./ActivityHistoryView";
 
 /** The graph's focus link (its manifest's `links.focus`, pinned in tests/systems/activity/graph-link.test.ts: a system may not import another). */
 const graphFocus = (nodeId: string): string => hashRoute("/kb", { focus: nodeId });
+
+/** Work's item address (its manifest's `links.item`): a system may not import another, so the page builds the same hash. */
+const workItem = (id: string): string => hashRoute("/work", { id });
 
 const messageOf = (e: unknown, fallback: string): string => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -117,6 +120,8 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
 			graphHref={graphFocus}
 			onFocusNode={onFocusNode}
 			docked={docked}
+			workHref={workItem}
+			onOpenWork={(id) => goTo(workItem(id))}
 			onMore={onMore}
 			onRetry={() => setAttempt((n) => n + 1)}
 		/>

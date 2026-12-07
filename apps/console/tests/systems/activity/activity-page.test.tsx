@@ -11,6 +11,7 @@ const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
 const { ActivityHistoryView } = await import("../../../src/systems/activity/views/ActivityHistoryView.tsx");
+const { OpenerContext } = await import("../../../src/shared/app/subagent-opener.ts");
 const { default: graph } = await import("../../../src/systems/graph/index.ts");
 const { default: activity } = await import("../../../src/systems/activity/index.ts");
 
@@ -60,6 +61,24 @@ describe("activity page", () => {
 		await act(async () => { link.dispatchEvent(ev); });
 		assert.deepEqual(focused, ["work:Ab12"]);
 		assert.equal(ev.defaultPrevented, true);
+	});
+	it("a work-item row's title opens that work item through the opener, not the graph", async () => {
+		const opened: string[] = [];
+		await mount({ rows: [{ id: "w", source: "activity", ts: Date.now() - 5000, verb: "shipped", actor: { kind: "wolf", wolf: "alpha" }, target: { kind: "work-item", id: "work-demo-Abc1234", title: "Beta gamma" } }], onOpenWork: (id: string) => opened.push(id), workHref: (id: string) => `#/work?id=${id}` });
+		const link = document.querySelector("[data-testid=activity-open-work]") as HTMLElement;
+		await act(async () => { link.dispatchEvent(new dom.window.Event("click", { bubbles: true, cancelable: true })); });
+		assert.deepEqual(opened, ["work-demo-Abc1234"]);
+	});
+	it("a subagent row's name opens the subagent panel with the child thread id", async () => {
+		const opened: { id: string; title: string }[] = [];
+		const opener = { openSubagent: (c: { id: string; title: string }) => opened.push({ id: c.id, title: c.title }), closeSubagent: () => {} };
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		const sub = { id: "s", source: "activity", ts: Date.now() - 5000, verb: "subagent-spawned", actor: { kind: "subagent", wolf: "alpha", subagent: "gamma", threadId: "alpha/beta/gamma", parentThreadId: "alpha/beta" }, target: { kind: "thread", id: "alpha/beta" } };
+		await act(async () => root!.render(<OpenerContext.Provider value={opener as never}><ActivityHistoryView status="ready" rows={[sub] as never} graphHref={graph.links.focus} onMore={() => {}} onRetry={() => {}} /></OpenerContext.Provider>));
+		await act(async () => { (document.querySelector("[data-testid=activity-open-subagent]") as HTMLElement).dispatchEvent(new dom.window.Event("click", { bubbles: true, cancelable: true })); });
+		// The subagent name is the link; the wolf name is plain text.
+		assert.equal(document.querySelector("[data-testid=activity-open-subagent]")!.textContent, "gamma");
+		assert.deepEqual(opened, [{ id: "alpha/beta/gamma", title: "gamma" }]);
 	});
 	it("shows the empty state, not an error, for an empty ready list", async () => {
 		await mount({ rows: [] });

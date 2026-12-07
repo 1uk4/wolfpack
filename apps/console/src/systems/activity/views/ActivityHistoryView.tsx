@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * The Activity page's list (work-wolfpack-vIPcNeB, ported). Presentational: ActivityPage owns the URL and the fetching. Rows wrap
+ * The Activity page's list (work-wolfpack-vIPcNeB, ported). Presentational: ActivityPage owns the URL and the fetching. Rows stay on one line
  * on a phone; every control is a 44px target. A row's target links to its graph node where the map has one.
  */
 import { useEffect, useRef } from "react";
+import { useSubagentModal } from "../../../shared/app/subagent-opener";
 import type { MergedRow } from "../model/merge-runs";
 import { mergeRuns } from "../model/merge-runs";
 import { iconForVerb, labelForVerb } from "../model/type-icons";
@@ -35,6 +36,9 @@ export interface ActivityHistoryViewProps {
 	graphHref: (nodeId: string) => string;
 	/** Docked beside the graph: a node link focuses it there instead of navigating. */
 	onFocusNode?: (nodeId: string) => void;
+	/** A work-item target opens that item's work page (the page passes Work's opener; a system may not import another). */
+	onOpenWork?: (workId: string) => void;
+	workHref?: (workId: string) => string;
 	/** In a docked side panel or sheet: the rows run edge to edge through the host's padding. */
 	docked?: boolean;
 	/** The wolf mark colour (hex) for a wolf name; the page reads it from presence. */
@@ -64,8 +68,12 @@ function actorLabel(a: HistoryRow["actor"]): string {
 	return a.wolf ?? a.subagent ?? a.title ?? a.kind;
 }
 
-function Row({ row, graphHref, onFocusNode, wolfHex }: { row: MergedRow; graphHref: (nodeId: string) => string; onFocusNode?: (nodeId: string) => void; wolfHex?: (wolf: string) => string | undefined }) {
+function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { row: MergedRow; graphHref: (nodeId: string) => string; onFocusNode?: (nodeId: string) => void; onOpenWork?: (id: string) => void; workHref?: (id: string) => string; wolfHex?: (wolf: string) => string | undefined }) {
 	const Icon = iconForVerb(row.verb);
+	const work = row.target?.kind === "work-item" ? row.target.id : null;
+	// A subagent row's name opens the subagent panel, the same modal the sidebar's SubagentRow opens (shared/app/subagent-opener).
+	const opener = useSubagentModal();
+	const childId = row.verb.startsWith("subagent-") ? row.actor?.threadId : undefined;
 	const node = row.target ? graphNodeIdForTarget(row.target) : null;
 	// A subagent row names the subagent; its target is only the parent thread.
 	const sub = row.verb.startsWith("subagent-") ? row.actor?.subagent : undefined;
@@ -86,8 +94,16 @@ function Row({ row, graphHref, onFocusNode, wolfHex }: { row: MergedRow; graphHr
 			)}
 			<span role="img" aria-label={labelForVerb(row.verb)} title={labelForVerb(row.verb)} className="inline-flex shrink-0 text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
 			{row.count > 1 && <span className="shrink-0 text-xs text-muted-foreground">×{row.count}</span>}
-			{row.target &&
-				(node ? (
+			{childId ? (
+				<a href={`#/thread?id=${encodeURIComponent(childId)}`} data-testid="activity-open-subagent" title={label} onClick={(e) => { e.preventDefault(); opener.openSubagent({ id: childId, title: label, kind: "subagent", parentThreadId: row.actor?.parentThreadId ?? "" } as unknown as Parameters<typeof opener.openSubagent>[0]); }} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
+					{label}
+				</a>
+			) : row.target &&
+				(work && onOpenWork ? (
+					<a href={workHref?.(work) ?? "#"} data-testid="activity-open-work" title={label} onClick={(e) => { e.preventDefault(); onOpenWork(work); }} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
+						{label}
+					</a>
+				) : node ? (
 					<a href={graphHref(node)} title={label} onClick={onFocusNode ? (e) => { e.preventDefault(); onFocusNode(node); } : undefined} className="hit-area-row min-w-0 flex-1 truncate underline underline-offset-2">
 						{label}
 					</a>
@@ -99,7 +115,7 @@ function Row({ row, graphHref, onFocusNode, wolfHex }: { row: MergedRow; graphHr
 	);
 }
 
-export function ActivityHistoryView({ status, rows, nextCursor, scoped, childrenTruncated, message, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode, docked, wolfHex }: ActivityHistoryViewProps) {
+export function ActivityHistoryView({ status, rows, nextCursor, scoped, childrenTruncated, message, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode, onOpenWork, workHref, docked, wolfHex }: ActivityHistoryViewProps) {
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
 	const sentinel = useRef<HTMLDivElement>(null);
@@ -124,7 +140,7 @@ export function ActivityHistoryView({ status, rows, nextCursor, scoped, children
 			{rows.length > 0 && (
 				<ul className="flex flex-col" data-testid="activity-list">
 					{mergeRuns(hideHeartbeats(rows)).map((r) => (
-						<Row key={`${r.source}:${r.id}`} row={r} graphHref={graphHref} onFocusNode={onFocusNode} wolfHex={wolfHex} />
+						<Row key={`${r.source}:${r.id}`} row={r} graphHref={graphHref} onFocusNode={onFocusNode} onOpenWork={onOpenWork} workHref={workHref} wolfHex={wolfHex} />
 					))}
 				</ul>
 			)}

@@ -74,6 +74,28 @@ describe("SentAttachments lazy bytes", () => {
 		assert.deepEqual(revoked, made);
 	});
 
+	it("keeps the file chip when the read returns an error body instead of image bytes (a JSON or HTML answer), and reads it again later", async () => {
+		const reads: string[] = [];
+		const bodies = [new Blob(['{"code":"not_found"}'], { type: "application/json" }), new Blob(["<!doctype html>"], { type: "text/html" })];
+		const t = await render([att("bad-1")], async (id) => { reads.push(id); return bodies[reads.length - 1]!; });
+		assert.deepEqual(kinds(t.host), ["chip"]);
+		assert.equal(made.length, 0);
+		await act(async () => { t.r.unmount(); await tick(); });
+		const again = await render([att("bad-1")], async (id) => { reads.push(id); return bodies[reads.length - 1]!; });
+		assert.deepEqual(reads, ["bad-1", "bad-1"]);
+		assert.deepEqual(kinds(again.host), ["chip"]);
+		await act(async () => { again.r.unmount(); await tick(); });
+	});
+
+	it("falls back to the file chip when the browser cannot decode the bytes", async () => {
+		const t = await render([att("corrupt-1")], async () => new Blob(["\uFFFD\uFFFDPNG"], { type: "image/png" }));
+		assert.deepEqual(kinds(t.host), ["thumb"]);
+		const img = t.host.querySelector("img") as HTMLElement;
+		await act(async () => { img.dispatchEvent(new Event("error")); await tick(); });
+		assert.deepEqual(kinds(t.host), ["chip"]);
+		await act(async () => { t.r.unmount(); await tick(); });
+	});
+
 	it("never reads a non-image, and reads each id once across re-renders", async () => {
 		const reads: string[] = [];
 		const read = async (id: string) => { reads.push(id); return new Blob(["x"], { type: "image/png" }); };

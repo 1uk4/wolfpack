@@ -110,6 +110,18 @@ describe("ToolRow", () => {
 		assert.equal(truncateResult("short").truncated, false);
 	});
 
+	it("keeps the header on one line: label never wraps, only the summary truncates (single and group)", () => {
+		const e = { callId: "c", name: "bash", summary: "npm run build --workspaces", status: "done" as const, result: "ok" };
+		const single = renderToStaticMarkup(<ToolRow entry={e} />);
+		const group = renderToStaticMarkup(<ToolGroup entries={[e, { ...e, callId: "d" }]}>x</ToolGroup>);
+		for (const html of [single, group]) {
+			assert.match(html, /<summary class="[^"]*\bflex\b[^"]*\bmin-w-0\b/);
+			assert.doesNotMatch(html, /<summary class="[^"]*flex-wrap/);
+			assert.match(html, /<span class="[^"]*\bshrink-0\b[^"]*\bwhitespace-nowrap\b[^"]*">(BASH|bash)[^<]*<\/span>|data-testid="tool-group-counts" class="[^"]*\bshrink-0\b[^"]*\bwhitespace-nowrap\b/);
+			assert.match(html, /<span class="min-w-0 flex-1 truncate font-mono[^"]*">npm run build/);
+		}
+	});
+
 	it("marks an error and shows the spinner while running", () => {
 		const err = renderToStaticMarkup(<ToolRow entry={{ callId: "c", name: "read", summary: "/x", status: "error", result: "ENOENT" }} />);
 		assert.match(err, /text-red-600 dark:text-red-400/);

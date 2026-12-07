@@ -17,7 +17,7 @@ import { Tabs } from "../../../shared/ui/tabs";
 import { KbMarkdown } from "../../../shared/ui/kb-markdown";
 import { BUSY_TEXT, CONSOLIDATE_IDLE, CONSOLIDATE_POLL_MS, PROMOTE_IDLE, SECTION_INFO, bannerOf, blockedLabel, buildMemoryTreeRows, consolidateAnswerState, consolidateBusy, consolidateLine, consolidatePolling, formatTopicSize, groupObservations, parentToFetch, pendingWarning, promoteBusy, promoteLine, promoteStartedState, reconcileConsolidate, reconcilePromote, recordView, sortedTopics, sourceLabels, topicChip, topicsHeader, workApiWarning, poolSummary, type ConsolidateState, type GroupInfo, type PromoteState } from "../../../shared/memory-models";
 import { useBoundItem, useCompact, useConsolidate, useKeepLocal, useMachineKeys, useMemoryNode, useMemoryObservations, useMemoryStatus, useMemoryTopics, useMemoryTree, usePromote, useThreadContext, useWorkRecord, type Status } from "../hooks";
-import { NEEDS_KEY_NOTE, SECTIONS, keyNoteShown, recordText, actionsHiddenBy, contextReading, denCount, feedOf, poolReading, stuckNote, type Section } from "../model";
+import { NEEDS_KEY_NOTE, SECTIONS, keyNoteShown, recordText, memoryActionsHidden, contextReading, denCount, feedOf, poolReading, stuckNote, type Section } from "../model";
 
 export interface MemoryBodyProps {
 	wolf: string;
@@ -62,7 +62,7 @@ export function MemoryBody({ wolf, section, setSection, node, setNode, threadId,
 			<QueryView inline load={loadOf(status)} loadingText="Loading memory status…" onRetry={refresh}>
 				{(s) => (
 					<>
-						<Pool wolf={wolf} status={s} hideActions={actionsHiddenBy(keys.data)} consolidate={consolidate} promote={promote} setConsolidate={setConsolidate} setPromote={setPromote} />
+						<Pool wolf={wolf} status={s} hideActions={memoryActionsHidden(keys.data, s.pool)} consolidate={consolidate} promote={promote} setConsolidate={setConsolidate} setPromote={setPromote} />
 						{threadId ? <ThreadItem wolf={wolf} threadId={threadId} /> : null}
 						<Tabs variant="segmented" label="Memory section" className="px-4 py-2" value={section} onChange={(id) => setSection(id as Section)} items={SECTIONS.map((id) => ({ id, label: <span className="capitalize">{id}<span title={SECTION_INFO[id]} aria-label={`About ${id}`} className="ml-1 inline-block align-middle"><Info className="size-3.5" aria-hidden /></span></span> }))} />
 						{section === "observations" ? <Observations feature={feature} wolf={wolf} node={node} setNode={setNode} status={s} /> : <TopicsSection wolf={wolf} />}

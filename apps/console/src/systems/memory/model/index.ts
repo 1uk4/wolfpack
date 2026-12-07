@@ -41,6 +41,11 @@ export function actionsHiddenBy(machines: readonly { keys: readonly { name: stri
 	return machines.every((m) => !m.keys.some((k) => k.set && chat.has(k.name)));
 }
 
+/** Consolidate and Promote hide only when no machine has a chat key AND the pool has no reading: a reading proves memory works (e.g. a subscription wolf with no API key). */
+export function memoryActionsHidden(machines: Parameters<typeof actionsHiddenBy>[0], pool: MemoryPoolStatus | null): boolean {
+	return actionsHiddenBy(machines) && poolReading(pool).fill === null;
+}
+
 export const FEED_LIMIT = 100;
 
 /** ME-04.4: the pool's observations as a feed, newest first, capped; where each is headed ("Record of <title>" for a work tag, else the pool). */

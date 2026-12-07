@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { recordText, keyNoteShown, actionsHiddenBy, contextReading, denCount, feedOf, poolReading, stuckNote } from "../../src/systems/memory/model";
+import { recordText, keyNoteShown, actionsHiddenBy, memoryActionsHidden, contextReading, denCount, feedOf, poolReading, stuckNote } from "../../src/systems/memory/model";
 
 test("BUG-09: a status with no pool says so instead of a bare dash with no bar", () => {
 	assert.deepEqual(poolReading(null), { text: "No pool reading yet", fill: null });
@@ -55,4 +55,12 @@ test("the add-a-key hint hides while the pool has a reading", () => {
 	assert.equal(keyNoteShown(true, pool), false);
 	assert.equal(keyNoteShown(true, null), true);
 	assert.equal(keyNoteShown(false, null), false);
+});
+
+test("Consolidate and Promote stay visible while the pool has a reading, even with no chat key (a subscription wolf)", () => {
+	const noKey = [{ keys: [{ name: "anthropic", set: false }] }];
+	const pool = { count: 22, tokens: 10100, consolidateAtTokens: 40000, poolTarget: 10000, trigger: "hybrid" } as const;
+	assert.equal(memoryActionsHidden(noKey, pool), false);
+	assert.equal(memoryActionsHidden(noKey, null), true);
+	assert.equal(memoryActionsHidden([], null), false);
 });

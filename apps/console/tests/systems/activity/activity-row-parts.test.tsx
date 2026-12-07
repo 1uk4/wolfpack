@@ -88,3 +88,32 @@ describe("work item row title", () => {
 		assert.equal(icon.getAttribute("title"), null);
 	});
 });
+
+describe("memory rows name the topic and the outcome", () => {
+	const promote = { id: "p1", source: "activity", ts: 4, verb: "memory-promote", actor: { kind: "wolf", wolf: "alpha" }, target: { kind: "domain", id: "acme" }, domain: "acme", data: { ref: "c1", topicIds: ["release-procedure-and-deploy"] } };
+	const done = { id: "d1", source: "activity", ts: 5, verb: "curate-done", actor: { kind: "hub-curator" }, target: { kind: "kb-entry", id: "kb-acme-x1", domain: "acme" }, domain: "acme", data: { ref: "release-procedure-and-deploy", topicIds: ["release-procedure-and-deploy"], outcome: "merge", sectionTitle: "Deploys" } };
+	const render = async (rows: unknown[]) => {
+		const { EntryLookupContext } = await import("../../../src/systems/activity/views/entry-title.tsx");
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(<EntryLookupContext.Provider value={{ title: async () => "Release guide", href: (id) => `#/kb/entry?id=${id}` }}><ActivityHistoryView status="ready" rows={rows as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} /></EntryLookupContext.Provider>));
+	};
+	it("a promote row shows the topic and where the curator put it, linking the entry; both rows stay separate", async () => {
+		await render([done, promote, { ...promote, id: "p2", ts: 3, data: { ref: "c0", topicIds: ["other-topic"] } }]);
+		const lines = [...document.querySelectorAll('[data-testid="activity-row-bottom"]')].map((n) => n.querySelector("[data-testid=activity-memory-target]")!.textContent);
+		assert.deepEqual(lines, ["merged into Release guide · Deploys", "Release procedure and deploy · merged into Release guide · Deploys", "Other topic · waiting for the curator"]);
+		assert.equal(document.querySelector('[data-testid="activity-open-entry"]')!.getAttribute("href"), "#/kb/entry?id=kb-acme-x1");
+	});
+});
+
+describe("memory-promote rows", () => {
+	it("a work record reads '<work title> · work record' with no curator text, while a promote with a decision shows the entry", async () => {
+		const base = { source: "activity", ts: 1, verb: "memory-promote", actor: { kind: "wolf", wolf: "alpha" }, domain: "acme" };
+		const rows = [{ ...base, id: "w", data: { kind: "work", workItem: "work-acme-Q1", ref: "c" } }, { ...base, id: "t", data: { ref: "c2", topicIds: ["topic-a"] } }];
+		const { DecisionsContext } = await import("../../../src/systems/activity/views/entry-title.tsx");
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(<DecisionsContext.Provider value={[{ from: "alpha", denTopicId: "topic-a", outcome: "create", entryId: "kb-acme-x", title: "Fresh entry" }]}><ActivityHistoryView status="ready" rows={rows as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} /></DecisionsContext.Provider>));
+		const [work, topic] = [...document.querySelectorAll('[data-testid="activity-memory-target"]')].map((e) => e.textContent);
+		assert.equal(work, "work-acme-Q1 · work record");
+		assert.equal(topic, "Topic a · new entry Fresh entry");
+	});
+});

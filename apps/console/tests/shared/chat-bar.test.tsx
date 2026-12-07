@@ -358,6 +358,16 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal((bar.textContent ?? "").split("pic.png").length - 1, 1, "one dropped image is one chip");
 	});
 
+	it("one file dropped on the page area outside the bar is one chip, not two", async () => {
+		await mount(THREAD_HASH);
+		const bar = q("chat-bar")!;
+		await drag("dragenter", document.body, true);
+		await drag("dragover", document.body, true);
+		await drag("drop", document.body, true);
+		await settle();
+		assert.equal((bar.textContent ?? "").split("pic.png").length - 1, 1);
+	});
+
 	it("crossing a child inside the bar keeps the drop overlay (leave events carry no relatedTarget in Safari)", async () => {
 		await mount(THREAD_HASH);
 		const bar = q("chat-bar")!;

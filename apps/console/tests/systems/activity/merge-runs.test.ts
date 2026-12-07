@@ -19,6 +19,15 @@ describe("mergeRuns", () => {
 	});
 });
 
+describe("mergeRuns: KB rows", () => {
+	it("never folds the KB pipeline verbs into a run; each stays its own row", () => {
+		for (const v of ["memory-promote", "memory-consolidate", "curate-start", "curate-done", "kb-write", "kb-read"]) {
+			const out = mergeRuns([r("1", 30, v), r("2", 20, v)]);
+			assert.deepEqual(out.map((x) => [x.id, x.count]), [["1", 1], ["2", 1]], v);
+		}
+	});
+});
+
 describe("type icons", () => {
 	it("every protocol verb has its own icon", () => {
 		for (const v of ACTIVITY_VERBS) assert.ok(ICON_FOR_VERB[v], v);

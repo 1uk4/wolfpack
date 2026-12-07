@@ -8,3 +8,4 @@ export { curatorPending } from "./curator-pending";
 export { mergeRuns, type MergedRow } from "./merge-runs";
 export { FALLBACK_ICON, ICON_FOR_VERB, iconForVerb, labelForVerb } from "./type-icons";
 export { hideHeartbeats } from "./hide-heartbeats";
+export { WAITING_TEXT, outcomeFor, outcomeOf, outcomeText, promoteLine, topicTitle, type Outcome } from "./memory-outcome";

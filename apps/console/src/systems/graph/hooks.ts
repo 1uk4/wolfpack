@@ -1,6 +1,8 @@
 "use client";
 // Graph's hooks: the only thing the graph page calls for the hub's data.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { kbDecisionsQuery, type Decision } from "../../shared/kb/decisions";
 import type { KbPendingItem } from "./model/live/kb-life";
 import { createGraphPrefs } from "./api";
 import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
@@ -75,4 +77,11 @@ export function usePresenceReader(): () => Promise<PresenceSnapshot> {
 export function usePendingReader(): () => Promise<KbPendingItem[]> {
 	const api = useRuntime().client.api;
 	return useCallback(() => readPending(api), [api]);
+}
+
+/** A stable function that reads the curator's decisions for a domain through the shared kbDecisions query (one cache with Activity); a read within 15 s of the last reuses it. */
+export function useDecisionsReader(): (domain: string) => Promise<readonly Decision[]> {
+	const api = useRuntime().client.api;
+	const qc = useQueryClient();
+	return useCallback((domain) => qc.fetchQuery({ ...kbDecisionsQuery(api, domain), staleTime: 15_000 }), [api, qc]);
 }

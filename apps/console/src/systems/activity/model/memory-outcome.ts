@@ -1,3 +1,4 @@
+import { decisionMatchesTopic, type Decision } from "../../../shared/kb/decisions";
 import type { HistoryRow } from "./history-state";
 
 /** Shown on a promote row until the curator's curate-done for its topic is in the feed. */
@@ -5,9 +6,6 @@ export const WAITING_TEXT = "waiting for the curator";
 
 /** What the curator did with a topic: the words before the entry, the entry it landed in (when filed) and the section. */
 export interface Outcome { lead: string; entryId?: string; entryTitle?: string; section?: string; reason?: string; parts?: Outcome[] }
-
-/** One curator decision from the hub's KB activity (GET /v1/kb/activity decisions.items), the fields the feed reads. */
-export interface Decision { from: string; denTopicId: string; outcome: string; entryId?: string; title?: string; routing?: { subject?: { reason?: string } } }
 
 /** A den topic id is a slug: "release-procedure-and-deploy" reads "Release procedure and deploy". */
 export function topicTitle(slug: string): string {
@@ -51,7 +49,7 @@ export function outcomeFor(promote: HistoryRow, rows: readonly HistoryRow[], dec
 	const topic = promote.data?.topicIds?.[0];
 	if (!topic) return undefined;
 	const wolf = promote.actor?.wolf;
-	const hits = decisions.filter((d) => (!wolf || d.from === wolf) && (d.denTopicId === topic || d.denTopicId.startsWith(`${topic}~`)));
+	const hits = decisions.filter((d) => (!wolf || d.from === wolf) && decisionMatchesTopic(d.denTopicId, topic));
 	if (hits.length === 1) return outcomeOfDecision(hits[0]!);
 	if (hits.length > 1) return { lead: `split in ${hits.length}:`, parts: hits.map(outcomeOfDecision) };
 	const done = rows.find((r) => r.verb === "curate-done" && r.data?.ref === topic);

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRuntime } from "../../../shared/app/app";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import type { PositionsPref } from "../api";
-import { graphPrefsFor, useGraph, useGraphGroups, usePendingReader, usePresenceReader } from "../hooks";
+import { graphPrefsFor, useGraph, useGraphGroups, useDecisionsReader, usePendingReader, usePresenceReader } from "../hooks";
 import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
 import { threadHref } from "../../../shared/graph-bridge";
@@ -60,6 +60,7 @@ export function GraphPage() {
 	const err = data === null && map.error !== null ? map.error : null;
 	const readPresence = usePresenceReader();
 	const readPending = usePendingReader();
+	const readDecisions = useDecisionsReader();
 
 	const prefs = useMemo(() => graphPrefsFor(rt.client), [rt]);
 	const { settings, changeSettings } = useRenderSettings(prefs);
@@ -106,6 +107,7 @@ export function GraphPage() {
 			persist: (p) => { void prefs.commitPositions(p); },
 			presence: readPresence,
 			pending: readPending,
+			decisions: readDecisions,
 			onCard: setCard,
 			onOpenThread: (wolf, id) => goTo(threadHref(wolf, id)),
 			onAnswer: (wolf, id) => { const a = attachedRef.current; if (a) a.attach({ wolf, threadId: id }); else goTo(threadHref(wolf, id)); },
@@ -116,7 +118,7 @@ export function GraphPage() {
 		});
 		attachment.current = a;
 		return () => { attachment.current = null; a.stop(); setCard(null); };
-	}, [renderer, liveOn, rt.hub, readPresence, readPending, prefs]);
+	}, [renderer, liveOn, rt.hub, readPresence, readPending, readDecisions, prefs]);
 	useEffect(() => { attachment.current?.setConnected(connected); }, [connected, renderer, liveOn]);
 	useEffect(() => { attachment.current?.setWolfColors(wolfColors); }, [wolfColors, renderer, liveOn]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);

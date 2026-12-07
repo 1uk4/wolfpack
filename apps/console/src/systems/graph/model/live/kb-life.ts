@@ -9,6 +9,7 @@
  * Reduced motion: flights take no time (the topic is at the curator at once, the result lands at once); only the fades and pulses stay.
  */
 import type { ActivityEvent } from "@wolfpack/protocol";
+import { decisionMatchesTopic, type Decision } from "../../../../shared/kb/decisions";
 
 const KB_VERBS: ReadonlySet<string> = new Set(["memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done"]);
 export const isKbVerb = (verb: string): boolean => KB_VERBS.has(verb);
@@ -314,3 +315,22 @@ export function syncPendingKb(s: KbLife, items: readonly KbPendingItem[], now: n
 
 /** The wolf's gathered topics in slot order (for drawing them beside it). */
 export const topicsOf = (s: KbLife, wolf: string): KbTopic[] => s.topics.filter((t) => t.wolf === wolf);
+
+/** Domains of den-topic flights still waiting for the curator (the decisions worth reading). */
+export const kbWaitingDomains = (s: KbLife): string[] => [...new Set(s.flights.filter((f) => f.kind !== "work" && !f.synthetic && !f.result && f.domain).map((f) => f.domain!))];
+
+/**
+ * The real hub sends no curate-done: its decision for a flight's topic (or a split part, `topic~x`) from the same wolf, newer than the flight's start,
+ * answers the flight the way a curate-done would (entry, else the domain). Returns `s` when nothing matched.
+ */
+export function applyKbDecisions(s: KbLife, decisions: readonly Decision[], now: number): KbLife {
+	let next = s;
+	for (const f of s.flights) {
+		if (f.kind === "work" || f.synthetic || f.result || !f.domain) continue;
+		const d = decisions.find((x) => (!f.wolf || x.from === f.wolf) && decisionMatchesTopic(x.denTopicId, f.id) && Date.parse(x.at) > f.queuedAt);
+		if (!d) continue;
+		const filed = !!d.entryId && (d.outcome === "create" || d.outcome === "merge");
+		next = reduceKbLife(next, { v: 1, id: `decision-${f.id}`, pack: "default", ts: now, ttlMs: 90_000, actor: { kind: "hub", title: "curator" }, verb: "curate-done", domain: f.domain, ...(filed ? { target: { kind: "kb-entry", id: d.entryId, ...(d.title ? { title: d.title } : {}), domain: f.domain } } : {}), detail: { ref: f.id, topicIds: [f.id], outcome: d.outcome } } as ActivityEvent, now);
+	}
+	return next;
+}

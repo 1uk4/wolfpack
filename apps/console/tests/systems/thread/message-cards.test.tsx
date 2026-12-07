@@ -89,10 +89,11 @@ describe("owner messages", () => {
 });
 
 describe("delivery blocks", () => {
+	// The owner's own "You" block, label line on top: the same left bar, card background and padding.
 	const flat = (el: HTMLElement | null) => {
 		assert.ok(el);
-		assert.match(el.className, /\bw-full\b/);
-		assert.doesNotMatch(el.className, /\b(border|rounded[\w-]*|bg-card|ml-auto)\b/);
+		for (const c of ["my-2", "w-full", "border-l-[calc(3ch-14px)]", "border-muted-foreground/30", "bg-card", "py-1", "pl-[14px]", "pr-4"]) assert.ok(el.classList.contains(c), c);
+		assert.doesNotMatch(el.className, /\b(rounded[\w-]*|ml-auto)\b/);
 		assert.equal(el.closest(".is-user"), null); // not inside the owner bubble (ml-auto, bg-secondary)
 	};
 

@@ -1,4 +1,5 @@
 "use client";
+import { MESSAGE_BLOCK } from "../message-block";
 import type { ReactNode } from "react";
 import { MessageResponse } from "../../../../shared/ui/message";
 import { cn } from "../../../../shared/ui/cn";
@@ -12,7 +13,7 @@ export function SubagentMessage({ origin, children = [], onOpenChild }: { origin
 	const name = child?.title ?? origin.name ?? "sub-agent";
 	const status = origin.duration ? `${EVENT_LABEL[origin.event]} in ${origin.duration}` : EVENT_LABEL[origin.event];
 	return (
-		<div data-testid="subagent-message" data-event={origin.event} className="my-2 w-full">
+		<div data-testid="subagent-message" data-event={origin.event} className={MESSAGE_BLOCK}>
 			<div className="flex min-w-0 items-center gap-2 font-ui text-xs text-muted-foreground">
 				<span data-testid="subagent-message-label" className="shrink-0 whitespace-nowrap font-medium uppercase tracking-wide">Subagent</span>
 				{child && onOpenChild ? (

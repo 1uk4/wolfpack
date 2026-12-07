@@ -1,4 +1,5 @@
 "use client";
+import { MESSAGE_BLOCK } from "../message-block";
 import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { hashRoute } from "../../../../shared/manifest";
@@ -16,7 +17,7 @@ export function ThreadMessage({ origin }: { origin: ThreadMessageOrigin }): Reac
 	// The THREAD label says what it is: the title is the feature's own name.
 	const feature = title ?? "feature";
 	return (
-		<div data-testid="thread-message" data-direction={toHome ? "to-home" : "to-feature"} className="my-2 w-full">
+		<div data-testid="thread-message" data-direction={toHome ? "to-home" : "to-feature"} className={MESSAGE_BLOCK}>
 			<div className="flex min-w-0 items-center gap-2 font-ui text-xs text-muted-foreground">
 				<span data-testid="thread-message-label" className="shrink-0 whitespace-nowrap font-medium uppercase tracking-wide">Thread</span>
 				<span data-testid="thread-message-title" className="min-w-0 flex-1 truncate font-mono">{toHome ? feature : "home"}</span>

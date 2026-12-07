@@ -42,7 +42,7 @@ function ChildTranscript({ api, id, entries }: { api: ThreadApi; id: string; ent
 		return <ToolGroup key={key} entries={item.entries} open={runOpen(open, key, `${m.id}:${item.items[0]!.key}`)} onOpenChange={(o) => setRowOpen(key, o)}>{item.items.map(tool)}</ToolGroup>;
 	};
 	return (
-		<div className="flex h-[calc(var(--dvh)*0.6)] min-h-0 flex-col" data-testid="subagent-transcript">
+		<div className="flex min-h-0 flex-1 flex-col" data-testid="subagent-transcript">
 			<Transcript messageClass={(m) => { const w = senders.get(m.id); return w ? `rounded-r pl-2 ${speakerBlock(w)}` : undefined; }} messages={snapshot.messages} hasMore={snapshot.hasMore} loadingEarlier={snapshot.loadingEarlier} earlierCount={snapshot.earlierCount} loadEarlier={() => session.loadEarlier()} renderTool={renderTool} />
 		</div>
 	);
@@ -156,7 +156,8 @@ export function SubagentModal({ api, child, onClose }: { api: ThreadApi; child: 
 			<div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border min-[900px]:flex-row" data-testid="subagent-columns">
 				<LedgerPane entries={entries} shown={pane === "ledger"} />
 				<section id="subagent-pane-transcript" role="tabpanel" aria-labelledby="subagent-tab-transcript" className={`${pane === "transcript" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col min-[900px]:flex`} data-testid="subagent-transcript-column" aria-label="Transcript">
-					<div className="min-h-0 flex-1 overflow-y-auto px-3 py-2"><ChildTranscript api={api} id={child.id} entries={entries} /></div>
+					{/* The transcript scrolls itself (Conversation); this only hands it the column's full height. */}
+					<div className="flex min-h-0 flex-1 flex-col px-3 py-2"><ChildTranscript api={api} id={child.id} entries={entries} /></div>
 					<MessageField api={api} child={live} onSent={loadLedger} />
 				</section>
 			</div>

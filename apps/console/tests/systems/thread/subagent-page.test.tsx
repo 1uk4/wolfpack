@@ -68,6 +68,12 @@ describe("sub-agents on the thread page", () => {
 		const dialog = document.querySelector("[role='dialog']") as HTMLElement;
 		assert.match(dialog.textContent ?? "", /check the wiring/);
 		assert.match(dialog.textContent ?? "", /Wiring is fine\./);
+		// The header is indented like the body (OverlayHeader pulls itself to the window edge with -ml-4), and a Bot icon leads the name.
+		const header = dialog.querySelector("[data-testid='subagent-header']") as HTMLElement;
+		assert.match(header.className, /\bpl-4\b/);
+		const icon = dialog.querySelector("[data-testid='subagent-title-icon']") as Element;
+		assert.match(icon?.getAttribute("class") ?? "", /\blucide-bot\b/);
+		assert.equal(icon.nextElementSibling?.getAttribute("data-testid"), "subagent-title");
 		// The brief came from the parent (no ledger entry says otherwise): its block is headed Parent, not You.
 		assert.equal(dialog.querySelector("[data-testid='user-message']")?.firstElementChild?.textContent, "Parent");
 		// The transcript takes the column's full height: no fixed share of the viewport, every wrapper a growing flex column.

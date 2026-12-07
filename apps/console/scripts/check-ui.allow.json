@@ -89,9 +89,6 @@
 	"src/systems/graph/model/live/live-effects.ts": {
 		"raw-colour": 12
 	},
-	"src/systems/graph/views/GraduateButton.tsx": {
-		"max-w": 1
-	},
 	"src/systems/graph/views/GraphRouteNav.tsx": {
 		"raw-select": 1
 	},
@@ -212,9 +209,6 @@
 	},
 	"src/systems/thread/views/FeatureProgress.tsx": {
 		"tw-palette-colour": 1,
-		"max-w": 1
-	},
-	"src/systems/thread/views/GitPopover.tsx": {
 		"max-w": 1
 	},
 	"src/systems/thread/views/PinnedStrip.tsx": {

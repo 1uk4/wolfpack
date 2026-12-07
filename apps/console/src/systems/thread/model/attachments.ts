@@ -78,7 +78,9 @@ export function createAttachments(upload: (file: File) => Promise<Attachment>): 
 		subscribe: (fn) => { subs.add(fn); return () => { subs.delete(fn); }; },
 		add(input) {
 			// The same file listed twice in one event (clipboard items and files, a drop seen by two listeners) is one chip.
-			const files = input.filter((f, i) => input.findIndex((g) => g === f || (g.name === f.name && g.size === f.size && g.type === f.type && (g as File).lastModified === (f as File).lastModified)) === i);
+			const same = (g: Blob & { name?: string }, f: File) => g === f || (g.name === f.name && g.size === f.size && g.type === f.type && (g as File).lastModified === f.lastModified);
+			// Also skips a file that already has a chip here (a drop or paste seen twice in separate calls).
+			const files = input.filter((f, i) => input.findIndex((g) => same(g, f)) === i && !chips.some((c) => c.blob && same(c.blob, f)));
 			let held = chips.filter((c) => c.status !== "error").length;
 			const added: Chip[] = [];
 			const starts: Array<[string, File]> = [];

@@ -80,10 +80,12 @@ function usePageDrop(onFiles: (files: File[]) => void): boolean {
 		const overFn = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
 		const drop = (e: DragEvent) => {
 			if (!hasFiles(e)) return;
+			// A handler below (the bar's drop) already took these files: one drop, one owner.
+			const taken = e.defaultPrevented;
 			e.preventDefault();
 			depth = 0;
 			setOver(false);
-			sink.current(Array.from(e.dataTransfer?.files ?? []));
+			if (!taken) sink.current(Array.from(e.dataTransfer?.files ?? []));
 		};
 		document.addEventListener("dragenter", enter);
 		document.addEventListener("dragleave", leave);

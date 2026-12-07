@@ -84,6 +84,8 @@ export function useBarDrop(docked: boolean) {
 			setPageDrag(false);
 			if (!sink || !dragHasFiles(e.dataTransfer)) return;
 			e.preventDefault();
+			// The thread page also listens for drops on the document; without this the same files are attached twice.
+			e.stopPropagation();
 			sink.fn(droppedFiles(e.dataTransfer));
 		},
 	};

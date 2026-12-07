@@ -36,6 +36,15 @@ describe("attachment chips", () => {
 		assert.equal(localBlob(`id-f${LOCAL_MAX}`)?.size, 10);
 	});
 
+	it("one image listed twice in one add is one chip; two different images with the same name are two", async () => {
+		const c = createAttachments(async (f) => att(f));
+		const shot = file("image.png", "image/png", 10);
+		c.add([shot, shot]);
+		assert.equal(c.items().length, 1);
+		c.add([file("image.png", "image/png", 20), file("image.png", "image/png", 30)]);
+		assert.equal(c.items().length, 3);
+	});
+
 	it("an empty or non-image file becomes an error chip and is never uploaded", async () => {
 		const uploaded: string[] = [];
 		const c = createAttachments(async (f) => { uploaded.push(f.name); return att(f); });

@@ -36,6 +36,19 @@ export function WorkChipProvider({ href, load, children }: ChipSource & { childr
 	return <ChipContext.Provider value={value}>{children}</ChipContext.Provider>;
 }
 
+/** The title of a work item through the provider's lookup (the one the chip card uses); undefined while loading, unknown, failed or with no provider. */
+export function useWorkTitle(id: string | undefined, known?: string): string | undefined {
+	const load = useContext(ChipContext)?.load;
+	const [title, setTitle] = useState<string | undefined>(undefined);
+	useEffect(() => {
+		if (known || !id || !load || !isFullWorkId(id)) return;
+		let live = true;
+		load(id).then((f) => { if (live && f?.title) setTitle(f.title); }, () => {});
+		return () => { live = false; };
+	}, [id, known, load]);
+	return known || title;
+}
+
 export interface WorkIdChipProps {
 	id: string;
 	/** Where Open goes. Without it the provider's `href(id)` is used. */

@@ -18,6 +18,7 @@ import { relativeTime } from "../../../shared/activity-feed/feed";
 import { setKbHover } from "../../../shared/kb-hover";
 import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
+import { useWorkTitle } from "../../../shared/ui/work-id-chip";
 import { Badge } from "../../../shared/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../../shared/ui/tooltip";
 
@@ -81,7 +82,9 @@ function Row({ row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }: { r
 	const node = row.target ? graphNodeIdForTarget(row.target) : null;
 	// A subagent row names the subagent; its target is only the parent thread.
 	const sub = row.verb.startsWith("subagent-") ? row.actor?.subagent : undefined;
-	const label = sub ?? (row.target ? (row.target.title ?? row.target.id) : "");
+	// A work target the hub sent without a title is resolved through the chip lookup (cached per id); the id shows until then.
+	const workTitle = useWorkTitle(work ?? undefined, row.target?.title);
+	const label = sub ?? (row.target ? (workTitle ?? row.target.id) : "");
 	// The graph rings the wolf and target this row names while it is hovered or focused.
 	const enter = () => setKbHover({ wolf: row.actor?.wolf, target: row.target ? { kind: row.target.kind, id: row.target.id } : undefined });
 	const leave = () => setKbHover(null);

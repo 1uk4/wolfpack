@@ -64,3 +64,16 @@ describe("subagent row bot icon", () => {
 		assert.equal(bot.getAttribute("aria-hidden"), "true");
 	});
 });
+
+describe("work item row title", () => {
+	it("shows the resolved title for a work target without one, the id until then", async () => {
+		const { WorkChipProvider } = await import("../../../src/shared/ui/work-id-chip.tsx");
+		const row = { id: "t1", source: "activity", ts: 1, verb: "shipped", actor: { kind: "wolf", wolf: "alpha" }, target: { kind: "work-item", id: "work-acme-abc1234" } };
+		const load = async () => ({ title: "Ship the gamma report", kind: "task", stage: "done" });
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await act(async () => root!.render(<WorkChipProvider href={(i) => `#${i}`} load={load}><ActivityHistoryView status="ready" rows={[row] as never} onMore={() => {}} onRetry={() => {}} graphHref={(n) => `#${n}`} onOpenWork={() => {}} /></WorkChipProvider>));
+		await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+		const link = document.querySelector('[data-testid="activity-open-work"]')!;
+		assert.equal(link.textContent, "Ship the gamma report");
+	});
+});

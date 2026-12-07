@@ -90,6 +90,15 @@ describe("owner messages", () => {
 
 describe("delivery blocks", () => {
 	// The owner's own "You" block, label line on top: the same left bar, card background and padding.
+	const click = async (el: Element | null) => { assert.ok(el); await act(async () => { (el as HTMLElement).click(); await tick(); }); };
+	// Collapsed by default: only the label line, its chevron says collapsed, and no body.
+	const collapsed = (host: HTMLElement, kind: string) => {
+		const toggle = q(host, `${kind}-toggle`) as HTMLElement;
+		assert.ok(toggle, `${kind}-toggle`);
+		assert.equal(toggle.getAttribute("aria-expanded"), "false");
+		assert.match(toggle.className, /\bhit-area\b/); // 44px target
+		assert.equal(q(host, `${kind}-body`), null);
+	};
 	const flat = (el: HTMLElement | null) => {
 		assert.ok(el);
 		for (const c of ["my-2", "w-full", "border-l-[calc(3ch-14px)]", "border-muted-foreground/30", "bg-card", "py-1", "pl-[14px]", "pr-4"]) assert.ok(el.classList.contains(c), c);
@@ -101,7 +110,7 @@ describe("delivery blocks", () => {
 		["result", "Sub-agent \"scout\" completed after 7s.\n\nFound three leaks.\n\n[delivery d1]", "result", "completed in 7s"],
 		["steer question", "Sub-agent \"scout\" asks:\n\nWhich branch?\n\n[delivery d2]", "question", "question"],
 	] as const) {
-		it(`draws a sub-agent ${name} as a flush-left block: uppercase label over the full body, no card`, async () => {
+		it(`draws a sub-agent ${name} as a collapsed You block: the label line only, the chevron or the line opens the full body`, async () => {
 			const host = await draw(text);
 			const block = q(host, "subagent-message") as HTMLElement;
 			flat(block);
@@ -110,8 +119,14 @@ describe("delivery blocks", () => {
 			assert.match(q(host, "subagent-message-label")!.className, /\buppercase\b/);
 			assert.equal(q(host, "subagent-message-label")?.textContent, "Subagent");
 			assert.equal(q(host, "subagent-message-status")?.textContent, label);
+			collapsed(host, "subagent-message");
+			await click(q(host, "subagent-message-toggle"));
+			assert.equal(q(host, "subagent-message-toggle")?.getAttribute("aria-expanded"), "true");
+			assert.equal(q(host, "subagent-message-toggle")?.getAttribute("aria-controls"), q(host, "subagent-message-body")?.id);
 			assert.match(q(host, "subagent-message-body")?.textContent ?? "", name === "result" ? /Found three leaks\./ : /Which branch\?/);
-			assert.equal(q(host, "subagent-message-toggle"), null);
+			// A click anywhere else on the label line toggles too.
+			await click(q(host, "subagent-message-label"));
+			collapsed(host, "subagent-message");
 			// One row: only the name gives way.
 			assert.match(q(host, "subagent-message-title")!.className, /\bmin-w-0\b.*\bflex-1\b.*\btruncate\b/);
 			for (const id of ["subagent-message-label", "subagent-message-status"]) assert.match(q(host, id)!.className, /\bshrink-0\b.*\bwhitespace-nowrap\b|\bwhitespace-nowrap\b.*\bshrink-0\b/, id);
@@ -126,6 +141,9 @@ describe("delivery blocks", () => {
 		assert.match(q(host, "thread-message-label")!.className, /\buppercase\b/);
 		assert.equal(q(host, "thread-message-label")?.textContent, "Thread");
 		assert.equal(q(host, "thread-message-status")?.textContent, "report");
+		collapsed(host, "thread-message");
+		await click(q(host, "thread-message-status"));
+		assert.equal(q(host, "thread-message-toggle")?.getAttribute("aria-expanded"), "true");
 		assert.match(q(host, "thread-message-body")?.textContent ?? "", /All shipped\./);
 	});
 
@@ -148,6 +166,10 @@ describe("delivery blocks", () => {
 			assert.match(q(host, id)!.className, /\bwhitespace-nowrap\b/, id);
 		}
 		assert.match(q(host, "thread-message-chip")?.textContent ?? "", /AbCdEfG1/);
+		// The chip and Open thread stay links of their own: clicking them does not toggle the block.
+		await click(q(host, "thread-message-chip")!.querySelector("button, a, span"));
+		await click(q(host, "thread-message-open"));
+		collapsed(host, "thread-message");
 	});
 
 	it("leaves an owner's own text alone", async () => {

@@ -3,11 +3,11 @@
 import { BotIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
-import { elapsedMs, formatChildElapsed, partitionChildren, stateLabel } from "../../core/thread/subagents";
+import { elapsedMs, formatChildElapsed, partitionChildren } from "../../core/thread/subagents";
 import type { ChildThread } from "../../core/thread/subagents";
 import { useSubagentChildren } from "../../systems/thread/model/use-subagent-children";
 import type { ThreadApi } from "../../systems/thread/api";
-import { SubagentModal } from "../../systems/thread/views/SubagentModal";
+import { useSubagentModal } from "../app/subagent-opener";
 import { WorkingShimmer } from "../ui/working-shimmer";
 import { cn } from "../ui/cn";
 
@@ -27,7 +27,7 @@ export function SubagentBadgesView({ items, now, onOpen }: { items: readonly Chi
 						type="button"
 						data-testid="subagent-badge"
 						data-state={c.state ?? ""}
-						aria-label={`${name}, ${stateLabel(c)}`}
+						aria-label={`Open subagent ${name}`}
 						title={name}
 						onClick={() => onOpen(c)}
 						className="flex shrink-0 items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 font-ui text-xs text-muted-foreground hover:bg-accent max-md:min-h-11"
@@ -49,7 +49,7 @@ export function SubagentBadges({ api, threadId, busy }: { api: ThreadApi; thread
 	const { children } = useSubagentChildren(read, threadId, busy, busy ?? false);
 	const items = children as readonly (SubagentSummary & ChildThread)[];
 	const [now, setNow] = useState(() => Date.now());
-	const [opened, setOpened] = useState<SubagentSummary | null>(null);
+	const opener = useSubagentModal();
 	const live = items.some((c) => c.state === "running" || c.state === "waiting" || !!c.finishedAt);
 	useEffect(() => {
 		if (!live) return;
@@ -59,8 +59,7 @@ export function SubagentBadges({ api, threadId, busy }: { api: ThreadApi; thread
 	}, [live]);
 	return (
 		<>
-			<SubagentBadgesView items={items} now={now} onOpen={(c) => setOpened(items.find((x) => x.id === c.id) ?? null)} />
-			{opened && <SubagentModal api={api} child={opened} onClose={() => setOpened(null)} />}
+			<SubagentBadgesView items={items} now={now} onOpen={(c) => { const full = items.find((x) => x.id === c.id); if (full) opener.openSubagent(full); }} />
 		</>
 	);
 }

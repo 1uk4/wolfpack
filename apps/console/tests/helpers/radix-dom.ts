@@ -8,6 +8,7 @@ export function installRadixDom(dom: { window: unknown }): void {
 	if (!g.DOMRect) g.DOMRect = class { x = 0; y = 0; width = 0; height = 0; top = 0; left = 0; right = 0; bottom = 0; };
 	// Radix dispatches custom events through the document; Node's own Event has no linkedom event path, so use linkedom's.
 	for (const k of ["Element", "KeyboardEvent", "CustomEvent", "Event", "MouseEvent", "HTMLElement", "Node", "Document"]) if (win[k]) g[k] = win[k];
+	if (!g.NodeFilter) g.NodeFilter = win.NodeFilter ?? { FILTER_ACCEPT: 1, FILTER_REJECT: 2, FILTER_SKIP: 3, SHOW_ELEMENT: 1 };
 	if (!g.MutationObserver) g.MutationObserver = Noop;
 	if (!g.ResizeObserver) g.ResizeObserver = Noop;
 }

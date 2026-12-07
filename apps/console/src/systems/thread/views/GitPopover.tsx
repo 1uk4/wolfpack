@@ -4,8 +4,7 @@ import { Check, Copy } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { pushEscLayer } from "../../../shared/ui/dismiss";
-import { zClass } from "../../../shared/ui/z-layers";
+import { PopoverContent } from "../../../shared/ui/popover";
 import { gitLabel } from "../model/thread-meta";
 import { gitTreeLabel } from "../model/git-label";
 import { BranchGraph } from "./BranchGraph";
@@ -46,8 +45,8 @@ export function GitPopover({ git, title }: { git: GitRow; title: string }): Reac
 	const [full, setFull] = useState(false);
 	const titleId = useId();
 	return (
-		<div className={`absolute inset-x-0 top-full mt-1 px-3 ${zClass.dropdown}`}>
-			<div role="group" aria-label="Git popover" data-testid="thread-git-popover" className="mx-auto flex w-full max-w-[46rem] flex-col gap-2 rounded-lg border border-border bg-popover p-3 text-xs text-popover-foreground shadow-lg">
+		<PopoverContent role="group" aria-label="Git popover" data-testid="thread-git-popover" onEscapeKeyDown={(e) => { if (full) e.preventDefault(); }} onInteractOutside={(e) => { if (full) e.preventDefault(); }} className="flex flex-col gap-2 p-3 text-xs">
+			<div className="contents">
 				<div className="flex items-center gap-1.5">
 					<span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
 					<button type="button" data-testid="thread-git-copy" aria-label="Copy branch" onClick={() => copy(git.branch)} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:size-7">
@@ -78,6 +77,6 @@ export function GitPopover({ git, title }: { git: GitRow; title: string }): Reac
 				</OverlayShell>,
 				document.body,
 			)}
-		</div>
+		</PopoverContent>
 	);
 }

@@ -10,7 +10,7 @@ afterEach(() => { mock.timers.reset(); unmountView(); });
 const GIT = { branch: "feat/alpha-lamp", base: "wolf/wolf2", ahead: 2, behind: 1, dirty: true, changed: 3, head: { sha: "abc1234", subject: "Fix the lamp" } };
 const ctx = { id: "alpha/t1" } as never;
 const row = (git: unknown) => ({ threads: { git: async () => git } });
-const q = (host: Element, id: string) => host.querySelector(`[data-testid=${id}]`);
+const q = (_host: Element, id: string) => document.body.querySelector(`[data-testid=${id}]`);
 
 describe("ThreadGitRow", () => {
 	it("shows base → branch, worktree badge and the counts in a 28px row", async () => {
@@ -37,7 +37,7 @@ describe("ThreadGitRow", () => {
 		await act(async () => { (q(m.host, "thread-git-copy") as HTMLElement).click(); await tick(); });
 		assert.equal(copied, "feat/alpha-lamp");
 		assert.match(text(q(m.host, "thread-git-popover")!), /Copied/);
-		const gap = m.host.querySelector("button[aria-label='Branch history']") as HTMLButtonElement;
+		const gap = document.body.querySelector("button[aria-label='Branch history']") as HTMLButtonElement;
 		assert.equal(gap.disabled, true);
 	});
 	it("opens the Git workspace details dialog from the popover", async () => {

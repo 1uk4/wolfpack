@@ -13,7 +13,7 @@ import { childTimes, stateLabel } from "../model/children";
 import { messageHint, sendMessage } from "../model/strip-rows";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { OpenerContext, type SubagentOpener } from "../model/subagent-opener";
-import { messageSenders, speakerBlock } from "../model/ledger";
+import { messageSenders, SPEAKER } from "../model/ledger";
 import { LedgerPane, PaneSwitch, type SubagentPane } from "./LedgerPane";
 import type { LedgerEntry } from "@wolfpack/protocol";
 import { OverlayHeader, OverlayShell } from "./OverlayShell";
@@ -43,7 +43,7 @@ function ChildTranscript({ api, id, entries }: { api: ThreadApi; id: string; ent
 	};
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-testid="subagent-transcript">
-			<Transcript messageClass={(m) => { const w = senders.get(m.id); return w ? `rounded-r pl-2 ${speakerBlock(w)}` : undefined; }} messages={snapshot.messages} hasMore={snapshot.hasMore} loadingEarlier={snapshot.loadingEarlier} earlierCount={snapshot.earlierCount} loadEarlier={() => session.loadEarlier()} renderTool={renderTool} />
+			<Transcript userBlock={(m) => { const w = senders.get(m.id); const sp = w ? (SPEAKER[w] ?? SPEAKER.system) : undefined; return sp ? { label: sp.label, className: `${sp.bar} ${sp.tint}` } : undefined; }} messages={snapshot.messages} hasMore={snapshot.hasMore} loadingEarlier={snapshot.loadingEarlier} earlierCount={snapshot.earlierCount} loadEarlier={() => session.loadEarlier()} renderTool={renderTool} />
 		</div>
 	);
 }

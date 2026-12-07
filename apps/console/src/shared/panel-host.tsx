@@ -65,7 +65,7 @@ export function PanelHost({ views, open, onClose, tab, onTabChange, scope, focus
 	return (
 		<SidePanel open={open} onClose={onClose} title={title} layout={layout} overlay={overlay} header={header}>
 			{extra ? <div className="mb-3 flex flex-wrap items-center gap-2">{extra}</div> : null}
-			<View scope={scope} focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} />
+			<View docked scope={scope} focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} />
 		</SidePanel>
 	);
 }

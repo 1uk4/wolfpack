@@ -26,7 +26,7 @@ const graphFocus = (nodeId: string): string => hashRoute("/kb", { focus: nodeId 
 
 const messageOf = (e: unknown, fallback: string): string => (e instanceof Error && e.message ? e.message : fallback);
 
-export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
+export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}) {
 	const loadHistory = useHistoryLoader();
 	const query = useHashQuery();
 	const key = query.toString();
@@ -116,6 +116,7 @@ export function ActivityPage({ onFocusNode, scope }: PanelViewProps = {}) {
 			moreError={state.moreError}
 			graphHref={graphFocus}
 			onFocusNode={onFocusNode}
+			docked={docked}
 			onMore={onMore}
 			onRetry={() => setAttempt((n) => n + 1)}
 		/>

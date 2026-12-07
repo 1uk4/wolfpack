@@ -68,6 +68,8 @@ export interface PanelViewProps {
 	scope?: PanelScope;
 	focusNode?: string;
 	onFocusNode?(id: string): void;
+	/** Rendered inside a docked side panel or sheet (which pads its content 1rem a side), not a pane. */
+	docked?: boolean;
 }
 
 /** An optional tab a system contributes to the docked panel of its group. Not rendered yet. */

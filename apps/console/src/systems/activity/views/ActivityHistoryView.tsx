@@ -35,6 +35,8 @@ export interface ActivityHistoryViewProps {
 	graphHref: (nodeId: string) => string;
 	/** Docked beside the graph: a node link focuses it there instead of navigating. */
 	onFocusNode?: (nodeId: string) => void;
+	/** In a docked side panel or sheet: the rows run edge to edge through the host's padding. */
+	docked?: boolean;
 	/** The wolf mark colour (hex) for a wolf name; the page reads it from presence. */
 	wolfHex?: (wolf: string) => string | undefined;
 }
@@ -97,7 +99,7 @@ function Row({ row, graphHref, onFocusNode, wolfHex }: { row: MergedRow; graphHr
 	);
 }
 
-export function ActivityHistoryView({ status, rows, nextCursor, scoped, childrenTruncated, message, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode, wolfHex }: ActivityHistoryViewProps) {
+export function ActivityHistoryView({ status, rows, nextCursor, scoped, childrenTruncated, message, onMore, onRetry, loadingMore, moreError, graphHref, onFocusNode, docked, wolfHex }: ActivityHistoryViewProps) {
 	// In a pane the title lives in the pane header; outside one the view draws it.
 	const inPane = useHasPaneHeader();
 	const sentinel = useRef<HTMLDivElement>(null);
@@ -112,8 +114,8 @@ export function ActivityHistoryView({ status, rows, nextCursor, scoped, children
 		return () => io.disconnect();
 	}, [showMore, loadingMore, nextCursor, rows.length, onMore]);
 	return (
-		<div className={`flex flex-col gap-3 [&>*:not(ul)]:mx-4 ${onFocusNode ? "-mx-4 w-[calc(100%+2rem)] pb-4" : "w-full py-4"}`} data-testid="activity-history">
-			{inPane || onFocusNode ? null : <h1 className="text-base font-semibold max-md:pl-12">Activity</h1>}
+		<div className={`flex flex-col gap-3 [&>*:not(ul)]:mx-4 ${docked || onFocusNode ? "-mx-4 w-[calc(100%+2rem)] pb-4" : "w-full py-4"}`} data-testid="activity-history">
+			{inPane || docked || onFocusNode ? null : <h1 className="text-base font-semibold max-md:pl-12">Activity</h1>}
 			{status === "loading" && <LoadingState label="Loading activity…" />}
 			{status === "error" && <ErrorState message={message ?? "Could not load activity."} onRetry={onRetry} />}
 			{status === "ready" && childrenTruncated && <p className="text-xs text-muted-foreground">Showing activity for the first part of this feature's items only.</p>}

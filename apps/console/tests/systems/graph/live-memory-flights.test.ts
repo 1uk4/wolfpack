@@ -51,7 +51,7 @@ test("a real consolidation (5 work-record promotes then a consolidate, no curate
 	let push: (e: unknown) => void = () => {};
 	const hub = { subscribe: (_t: string, cb: (e: unknown) => void) => { push = cb; return () => {}; } };
 	const renderer: AttachHost = { setOverlay: (o) => { overlay = o; }, setSavedWolves: () => {}, requestRedraw: () => {} };
-	const att = attachLiveOverlay({ renderer, hub: hub as never, settings: DEFAULT_RENDER_SETTINGS, privateView: false, wolves: [{ name: "1uk4" } as never], threads: [], stored: {}, persist: () => {} });
+	const att = attachLiveOverlay({ renderer, hub: hub as never, settings: DEFAULT_RENDER_SETTINGS, privateView: false, wolves: [{ name: "alpha" } as never], threads: [], stored: {}, persist: () => {} });
 	const o = overlay as unknown as LiveOverlay;
 	const realNow = Date.now;
 	try {

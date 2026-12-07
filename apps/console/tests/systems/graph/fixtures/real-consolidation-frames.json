@@ -10,7 +10,7 @@
    "ttlMs": 1200000,
    "actor": {
     "kind": "wolf",
-    "wolf": "1uk4"
+    "wolf": "alpha"
    },
    "verb": "memory-promote",
    "domain": "wolfpack",
@@ -36,7 +36,7 @@
    "ttlMs": 1200000,
    "actor": {
     "kind": "wolf",
-    "wolf": "1uk4"
+    "wolf": "alpha"
    },
    "verb": "memory-promote",
    "domain": "wolfpack",
@@ -62,7 +62,7 @@
    "ttlMs": 1200000,
    "actor": {
     "kind": "wolf",
-    "wolf": "1uk4"
+    "wolf": "alpha"
    },
    "verb": "memory-promote",
    "domain": "wolfpack",
@@ -88,7 +88,7 @@
    "ttlMs": 1200000,
    "actor": {
     "kind": "wolf",
-    "wolf": "1uk4"
+    "wolf": "alpha"
    },
    "verb": "memory-promote",
    "domain": "wolfpack",
@@ -114,7 +114,7 @@
    "ttlMs": 1200000,
    "actor": {
     "kind": "wolf",
-    "wolf": "1uk4"
+    "wolf": "alpha"
    },
    "verb": "memory-promote",
    "domain": "wolfpack",
@@ -140,7 +140,7 @@
    "ttlMs": 1200000,
    "actor": {
     "kind": "wolf",
-    "wolf": "1uk4"
+    "wolf": "alpha"
    },
    "verb": "memory-consolidate",
    "domain": "wolfpack",

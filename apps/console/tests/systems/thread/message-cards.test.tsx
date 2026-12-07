@@ -109,6 +109,9 @@ describe("delivery blocks", () => {
 			assert.equal(q(host, "subagent-message-status")?.textContent, label);
 			assert.match(q(host, "subagent-message-body")?.textContent ?? "", name === "result" ? /Found three leaks\./ : /Which branch\?/);
 			assert.equal(q(host, "subagent-message-toggle"), null);
+			// One row: only the name gives way.
+			assert.match(q(host, "subagent-message-title")!.className, /\bmin-w-0\b.*\bflex-1\b.*\btruncate\b/);
+			for (const id of ["subagent-message-label", "subagent-message-status"]) assert.match(q(host, id)!.className, /\bshrink-0\b.*\bwhitespace-nowrap\b|\bwhitespace-nowrap\b.*\bshrink-0\b/, id);
 		});
 	}
 
@@ -132,8 +135,16 @@ describe("delivery blocks", () => {
 	it("a feature report names its feature and links to the feature thread", async () => {
 		const host = await draw(`Report from ${WF}: # Done\nAll shipped.\n\n[thread-message from=${WF} to=home]`, workApi);
 		for (let i = 0; i < 40 && !q(host, "thread-message-open"); i++) await act(async () => { await tick(); });
-		assert.match(q(host, "thread-message-title")?.textContent ?? host.innerHTML, /Feature thread Lamp rewiring/);
+		// The THREAD label already says it: the title is the feature's own name, no "Feature thread" prefix.
+		assert.equal(q(host, "thread-message-title")?.textContent, "Lamp rewiring");
 		assert.equal(q(host, "thread-message-open")?.getAttribute("href"), "#/threads?id=howler%2Ff9");
+		// One row at any width: only the title gives way; the label, status, chip and Open thread never shrink or wrap.
+		assert.match(q(host, "thread-message-title")!.className, /\bmin-w-0\b.*\bflex-1\b.*\btruncate\b/);
+		for (const id of ["thread-message-label", "thread-message-status", "thread-message-chip", "thread-message-open"]) {
+			assert.match(q(host, id)!.className, /\bshrink-0\b/, id);
+			assert.match(q(host, id)!.className, /\bwhitespace-nowrap\b/, id);
+		}
+		assert.match(q(host, "thread-message-chip")?.textContent ?? "", /AbCdEfG1/);
 	});
 
 	it("leaves an owner's own text alone", async () => {

@@ -142,6 +142,36 @@ describe("ThreadSession status", () => {
 	});
 });
 
+describe("ThreadSession busy fallback", () => {
+	const busy = () => Object.assign(new Error("busy"), { status: 409, code: "busy" });
+	it("retries once as a steer when the hub refuses a ready send as busy, with no error", async () => {
+		const f = fake();
+		f.submit = async (b) => { if (b.whenBusy === "reject") throw busy(); return { messageId: "m-ack", disposition: "steered" }; };
+		const s = session(f);
+		s.applyDetail(detail([]));
+		await s.send({ text: "x" });
+		assert.deepEqual(f.submits.map((b) => b.whenBusy), ["reject", "steer"]);
+		assert.equal(s.getSnapshot().error, null);
+	});
+	it("surfaces a second busy refusal and does not retry a third time", async () => {
+		const f = fake();
+		f.submit = async () => { throw busy(); };
+		const s = session(f);
+		s.applyDetail(detail([]));
+		await s.send({ text: "x" });
+		assert.equal(f.submits.length, 2);
+		assert.equal(s.getSnapshot().error?.message, "A turn is already running — try again in a moment.");
+	});
+	it("does not retry other errors", async () => {
+		const f = fake();
+		f.submit = async () => { throw new Error("thread closed"); };
+		const s = session(f);
+		s.applyDetail(detail([]));
+		await s.send({ text: "x" });
+		assert.equal(f.submits.length, 1);
+	});
+});
+
 describe("ThreadSession steer and abort", () => {
 	it("steers with whenBusy steer, trims, and ignores an empty steer", async () => {
 		const f = fake();

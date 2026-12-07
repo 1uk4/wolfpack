@@ -54,6 +54,8 @@ export interface ChatBarComposerProps {
 	registerAppend: (fn: ((t: string) => void) | null) => void;
 	/** The attached thread's shared session. */
 	session: Pick<ThreadSession, "send" | "steer" | "abort">;
+	/** The session's own turn is running (streaming or submitted): the bar steers even when the thread list still reads idle. */
+	running?: boolean;
 	/** Where a send the wolf refused comes back to (the shared session's onSendFailed lands here; null on unmount). */
 	registerRestore?: (fn: ((text: string, attachments?: readonly Attachment[]) => void) | null) => void;
 	/** The shared session's own send error (a refused send, "A turn is already running"): shown above the field. */
@@ -65,9 +67,9 @@ export interface ChatBarComposerProps {
 	noteMode?: { note: string; onNote(v: string): void };
 }
 
-export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, registerRestore, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
+export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, registerRestore, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
-	const busy = api.working;
+	const busy = api.working || running;
 	const key = target.threadId;
 	const hint = noteMode ? null : replaceHint(openCards);
 	const [draftValue, setValue] = useState("");

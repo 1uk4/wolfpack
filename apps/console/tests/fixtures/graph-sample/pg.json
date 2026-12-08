@@ -232,9 +232,9 @@
    "workspace": "gamma"
   },
   {
-   "id": "wolf:hal",
+   "id": "wolf:beta",
    "kind": "wolf",
-   "label": "hal"
+   "label": "beta"
   }
  ],
  "edges": [
@@ -379,22 +379,22 @@
    "kind": "in"
   },
   {
-   "from": "wolf:hal",
+   "from": "wolf:beta",
    "to": "ws:acme",
    "kind": "in"
   },
   {
-   "from": "wolf:hal",
+   "from": "wolf:beta",
    "to": "ws:alpha",
    "kind": "in"
   },
   {
-   "from": "wolf:hal",
+   "from": "wolf:beta",
    "to": "ws:beta",
    "kind": "in"
   },
   {
-   "from": "wolf:hal",
+   "from": "wolf:beta",
    "to": "ws:gamma",
    "kind": "in"
   }

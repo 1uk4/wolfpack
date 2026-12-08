@@ -56,7 +56,7 @@
    "domain": "acme",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -67,7 +67,7 @@
    "domain": "acme",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -78,7 +78,7 @@
    "domain": "acme",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -89,7 +89,7 @@
    "domain": "acme",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -149,7 +149,7 @@
    "domain": "alpha",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -160,7 +160,7 @@
    "domain": "alpha",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -171,7 +171,7 @@
    "domain": "alpha",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -182,7 +182,7 @@
    "domain": "alpha",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -242,7 +242,7 @@
    "domain": "beta",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -253,7 +253,7 @@
    "domain": "beta",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -264,7 +264,7 @@
    "domain": "beta",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -275,7 +275,7 @@
    "domain": "beta",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -335,7 +335,7 @@
    "domain": "gamma",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -346,7 +346,7 @@
    "domain": "gamma",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -357,7 +357,7 @@
    "domain": "gamma",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   },
@@ -368,7 +368,7 @@
    "domain": "gamma",
    "workKind": "task",
    "stage": "plan",
-   "assignee": "hal",
+   "assignee": "beta",
    "updated": "2026-01-01",
    "depth": 3
   }

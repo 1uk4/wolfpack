@@ -11,7 +11,7 @@ afterEach(unmountView);
 const meta = (name: string, revision: number, t: string, by = "owner") => ({ name, revision, text: t, updatedAt: "2026-12-08", updatedBy: by, deleted: false, bytes: t.length });
 
 /** A fake hub holding one instructions doc and a `git` standard. `staleOnce` makes the next PUT answer 409 after another device wrote r3. */
-function fakeApi(opts: { owner?: boolean } = {}) {
+function fakeApi(opts: { owner?: boolean; putFails?: { code: "conflict" | "engine_error"; status: number } } = {}) {
 	const s = { doc: meta("instructions", 2, "rules v2"), standards: [meta("git", 1, "git rules")], puts: [] as { name: string; text: string; basedOnRevision: number }[], deletes: [] as unknown[], lists: 0 };
 	const api = {
 		workspaces: {
@@ -21,6 +21,7 @@ function fakeApi(opts: { owner?: boolean } = {}) {
 			instructionsRevisions: async () => ({ items: [meta("instructions", 1, "rules v1"), s.doc] }),
 			instructionsPut: async (a: { path: { name: string }; body: { text: string; basedOnRevision: number } }) => {
 				if (opts.owner === false) throw new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
+				if (opts.putFails) throw new V1ClientError(opts.putFails.code, "boom", undefined, undefined, opts.putFails.status);
 				s.puts.push({ name: a.path.name, ...a.body });
 				if (a.body.basedOnRevision !== s.doc.revision) throw new V1ClientError("conflict", "stale", undefined, undefined, 409);
 				s.doc = meta("instructions", s.doc.revision + 1, a.body.text);
@@ -79,6 +80,20 @@ describe("workspace instructions editor (work-wolfpack-orDZqda)", () => {
 		assert.match(text(m.host), /Only the owner/);
 		assert.equal(button(m.host, /^save$/i)!.disabled, true);
 		assert.equal(button(m.host, /add standard/i)!.disabled, true);
+	});
+
+	it("a failed Add standard that is not a refusal shows an inline error and leaves the panel editable", async () => {
+		for (const putFails of [{ code: "conflict", status: 409 }, { code: "engine_error", status: 500 }] as const) {
+			const f = fakeApi({ putFails });
+			const m = await mountView(<InstructionsPanel workspace="wolfpack" />, { hash: "#/pack?section=domains", api: f.api });
+			await type(m.host.querySelector('input[aria-label="Standard name"]')!, "newstd");
+			await act(async () => { const form = m.host.querySelector("form")!; form.dispatchEvent(new (form.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("submit", { bubbles: true, cancelable: true })); await tick(); });
+			assert.match(text(m.host), /boom/);
+			assert.doesNotMatch(text(m.host), /Only the owner/);
+			await type(m.host.querySelector("textarea")!, "edit");
+			assert.equal(button(m.host, /^save$/i)!.disabled, false);
+			await unmountView();
+		}
 	});
 
 	it("deleting a standard sends its revision, and an instructions-changed event re-reads the manifest", async () => {

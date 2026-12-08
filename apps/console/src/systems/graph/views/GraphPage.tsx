@@ -26,7 +26,7 @@ import { usePanelViews } from "../../../shared/panels";
 import { KnowledgeDock } from "./KnowledgeDock";
 import { bindKbHover } from "./kb-hover-bind";
 import { panelSelection, selectionHref, threadAddress } from "../model/panel-selection";
-import { branchNodeTarget } from "../model/branch-canvas";
+import { branchNodeTarget, workSuffix } from "../model/branch-canvas";
 import { useIsWide } from "../../../shared/ui/use-media";
 
 const FOCUS_RING_MS = 4000;
@@ -252,7 +252,7 @@ export function GraphPage() {
 		if (id.startsWith("br:")) {
 			// A branch node: its live thread, else its work item's entry; the branch itself has no card.
 			if (hit && "thread" in hit) goTo(threadAddress(hit.thread));
-			else if (hit) { setUserOpen(true); const h = selectionHref(`work:${hit.work.replace(/^work-[a-z0-9]+-/i, "")}`, queryRef.current); if (h) goTo(h); }
+			else if (hit) { setUserOpen(true); const h = selectionHref(`work:${workSuffix(hit.work)}`, queryRef.current); if (h) goTo(h); }
 			return;
 		}
 		setUserOpen(true);

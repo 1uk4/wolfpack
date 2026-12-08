@@ -288,4 +288,29 @@ describe("workspace branch tree route", () => {
     const own = await fetch(url + buildPath("getWorkspaceBranches", { id: "mine" }));
     expect(own.status).toBe(200);
   });
+
+  it("builds a feature branch's workId from the wolf's single domain, and omits it when the domain is not exactly one", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = mkdtempSync(join(tmpdir(), "ws-branches-"));
+    const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir, stdio: "ignore" });
+    git("init", "-b", "main");
+    writeFileSync(join(dir, "f"), "x");
+    git("add", "f");
+    git("commit", "-m", "init");
+    git("branch", "feat/aBcDeFg-thing");
+    const workIds = async (domains?: string[]) => {
+      const server = new WolfServer({ name: "w", conversation: new ScriptedEngine(), workspace: dir, workspaceId: "my-ws", ...(domains ? { domains } : {}) });
+      servers.push(server);
+      await server.attach();
+      const url = await server.listen();
+      const body = (await (await fetch(url + buildPath("getWorkspaceBranches", { id: "my-ws" }))).json()) as { branches: { name: string; workId?: string }[] };
+      return body.branches.find((b) => b.name === "feat/aBcDeFg-thing")?.workId;
+    };
+    expect(await workIds(["snap-jack"])).toBe("work-snap-jack-aBcDeFg");
+    expect(await workIds(["a", "b"])).toBeUndefined();
+    expect(await workIds()).toBeUndefined();
+  });
 });

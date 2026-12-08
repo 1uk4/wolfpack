@@ -27,9 +27,43 @@ describe("WorkspaceInstructions", () => {
   it("serves the disk cache as stale when the hub is unreachable, and survives a restart", async () => {
     const dir = mkdtempSync(join(tmpdir(), "wi-"));
     await setup(stub(() => ({ instructions: doc("instructions", 1, "I"), standards: [] })), dir).wi.refresh("ranger");
-    expect(readdirSync(dir)).toEqual(["ranger.json"]);
+    expect(readdirSync(dir)).toEqual([expect.stringMatching(/^ranger-[0-9a-f]{8}\.json$/)]);
     const down = setup(stub(() => { throw new Error("down"); }), dir);
     expect(await down.wi.refresh("ranger")).toEqual({ instructions: { text: "I", revision: 1 }, standards: {}, stale: true, source: "cache" });
+  });
+
+  it("keeps ids that differ only in unsafe characters in separate cache files", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wi-"));
+    await setup(stub(() => ({ instructions: doc("instructions", 1, "A"), standards: [] })), dir).wi.refresh("a/b");
+    await setup(stub(() => ({ instructions: doc("instructions", 1, "B"), standards: [] })), dir).wi.refresh("a_b");
+    const down = stub(() => { throw new Error("down"); });
+    expect((await setup(down, dir).wi.refresh("a/b")).instructions?.text).toBe("A");
+    expect((await setup(down, dir).wi.refresh("a_b")).instructions?.text).toBe("B");
+  });
+
+  it("drops the disk cache and serves nothing when the hub says the workspace is gone", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wi-"));
+    await setup(stub(() => ({ instructions: doc("instructions", 1, "I"), standards: [] })), dir).wi.refresh("ranger");
+    const gone = setup(stub(() => { throw Object.assign(new Error("nope"), { code: "not_found" }); }), dir);
+    expect((await gone.wi.refresh("ranger")).source).toBe("none");
+    expect(readdirSync(dir)).toEqual([]);
+    expect((await setup(stub(() => { throw new Error("down"); }), dir).wi.refresh("ranger")).source).toBe("none");
+  });
+
+  it("keeps the previous instructionsSource when only the workspace view fails", async () => {
+    let fail = false;
+    const client: InstructionsClient = {
+      workspaces: {
+        instructionsList: async () => ({ instructions: doc("instructions", 1, "I"), standards: [] }) as never,
+        get: async () => { if (fail) throw new Error("blip"); return { instructionsSource: "hub" as const }; },
+      },
+    };
+    const dir = mkdtempSync(join(tmpdir(), "wi-"));
+    const { wi } = setup(client, dir);
+    await wi.refresh("ranger");
+    fail = true;
+    expect((await wi.refresh("ranger")).instructionsSource).toBe("hub");
+    expect((await setup(client, dir).wi.refresh("ranger")).instructionsSource).toBe("hub");
   });
 
   it("returns none with one warning per workspace when there is no hub and no cache", async () => {

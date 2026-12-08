@@ -42,6 +42,20 @@ const real = (p: string): string => {
   }
 };
 
+/** Map `items` with at most `limit` calls in flight, keeping order. */
+async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 export class GitInfo {
   private readonly cache = new Map<string, { at: number; value: Promise<unknown> }>();
 
@@ -148,8 +162,10 @@ export class GitInfo {
       });
       const names = new Set(all.map((r) => r.name));
       const rows = [...all.filter((r) => r.name === home), ...all.filter((r) => r.name !== home).slice(0, MAX_BRANCHES)];
-      const out: WorkspaceBranch[] = await Promise.all(
-        rows.map(async (r) => {
+      const out: WorkspaceBranch[] = await pool(
+        rows,
+        6,
+        async (r) => {
           const isHome = r.name === home;
           const task = isHome ? null : TASK_BRANCH.exec(r.name);
           const kind = isHome ? "home" : task ? "task" : "feature";
@@ -161,7 +177,7 @@ export class GitInfo {
             if (c.code === 0) [behind = 0, ahead = 0] = c.stdout.trim().split(/\s+/).map((n) => Number(n) || 0);
           }
           return { name: r.name, kind, parent, path: paths.get(r.name) ?? null, ahead, behind, merged: !isHome && mergedSet.has(r.name), tip: r.tip, ...(r.subject ? { subject: r.subject } : {}) } satisfies WorkspaceBranch;
-        }),
+        },
       );
       return { workspace, home, branches: out };
     });

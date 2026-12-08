@@ -2276,10 +2276,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // A worker token must not reach into any host's wolves; console/browser tokens may.
           let wolf = wolfForRoute(params, url.searchParams);
           if (!wolf && m.name === "getWorkspaceBranches") {
-            // The branch tree is read on the wolf that hosts the workspace's checkout: the first live wolf subscribed to it.
+            // The branch tree is read on the wolf that hosts the workspace's checkout: the first subscribed wolf whose host is online.
             const ws = params.id!;
-            const hosting = (registry.list("wolves") as { name: string; domains?: string[] }[]).find((w) => w.domains?.includes(ws) && !registry.isRetired(w.name));
-            if (!hosting) throw new HubError("not_found", `no wolf hosts workspace ${JSON.stringify(ws).slice(0, 60)}`);
+            const subscribed = (registry.list("wolves") as { name: string; domains?: string[] }[]).filter((w) => w.domains?.includes(ws) && !registry.isRetired(w.name));
+            if (!subscribed.length) throw new HubError("not_found", `no wolf hosts workspace ${JSON.stringify(ws).slice(0, 60)}`);
+            // None online: route to the first anyway, so the relay answers its usual 503 machine_offline.
+            const hosting = subscribed.find((w) => { const h = hostOf(w.name); return h !== undefined && link.presence(h) === "online"; }) ?? subscribed[0]!;
             wolf = hosting.name;
           }
           const isThread = m.route.path.startsWith("/v1/threads");

@@ -184,6 +184,8 @@ export interface WolfServerOptions {
   workspace?: string;
   /** The hub id of this wolf's workspace (workspace.yaml name, folder id or directory name); the branch tree is served for this id only. */
   workspaceId?: string;
+  /** The work domains this wolf serves; branch work ids use the domain only when there is exactly one. */
+  domains?: string[];
   /** How long git answers behind `workspace` stay cached. Default 5000. */
   gitCacheMs?: number;
   /** Adapter capabilities of the wolf's workspace. `status: false` (folder adapter): no thread reports git state. Unset: git. */
@@ -1559,12 +1561,13 @@ export class WolfServer {
           const b = (await this.workspaceOf(t).catch(() => undefined))?.branch;
           if (b && (!live.has(b) || t.threadSummary().kind !== "subagent")) live.set(b, t.summary.id);
         }
+        const workDomain = this.opts.domains?.length === 1 ? this.opts.domains[0] : undefined;
         return this.json(res, 200, {
           ...tree,
           branches: tree.branches.map((b) => {
             const w = b.kind === "feature" ? /^feat\/([A-Za-z0-9]{7})-/.exec(b.name) : null;
             const thread = live.get(b.name);
-            return { ...b, ...(thread ? { thread } : {}), ...(w ? { workId: `work-${params.id}-${w[1]}` } : {}) };
+            return { ...b, ...(thread ? { thread } : {}), ...(w && workDomain ? { workId: `work-${workDomain}-${w[1]}` } : {}) };
           }),
         });
       }

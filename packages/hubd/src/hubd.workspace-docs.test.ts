@@ -133,6 +133,15 @@ describe("workspace instructions", () => {
     expect((await put("git", "back", 2)).status).toBe(409);
   });
 
+  it("re-creates a deleted doc with base 0 (a tombstone means absent) as latest+1, while a live doc with base 0 is still a 409", async () => {
+    await put("git", "g", 0);
+    expect((await put("git", "again", 0)).status).toBe(409);
+    await call("DELETE", `${base}/git?basedOnRevision=1`);
+    expect(await json(await put("git", "back", 0))).toEqual({ revision: 3 });
+    expect(await json(await call("GET", `${base}/git`))).toMatchObject({ deleted: false, text: "back", revision: 3 });
+    expect((await put("git", "again", 0)).status).toBe(409);
+  });
+
   it("keeps the last 20 revisions, newest first", async () => {
     for (let i = 0; i < 22; i++) await put("instructions", `v${i + 1}`, i);
     const { items } = await json(await call("GET", `${base}/instructions/revisions`));

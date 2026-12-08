@@ -20,7 +20,10 @@ export const BRANCH_STATUS_TOKEN: Record<BranchStatus, string> = {
 const BRANCH_STYLE: NodeStyle = { radius: 0.8, shape: "disc", ring: 0, dim: false, labelGate: 1.4, blocked: false };
 const BRANCH_DEPTH = 3;
 /** The KB graph names a work node `work:<id>`; a branch row carries the full id `work-<domain>-<id>`. */
-const mapNode = (id: string): string => (id.startsWith("work:work-") ? `work:${id.slice("work:work-".length).replace(/^[a-z0-9]+-/i, "")}` : id);
+const mapNode = (id: string): string => (id.startsWith("work:work-") ? `work:${workSuffix(id)}` : id);
+
+/** The 7-character id at the end of a full work id (`work-<domain>-<id>`); the domain may hold `-` or `_`. Anything else comes back unchanged. */
+export const workSuffix = (id: string): string => /-([A-Za-z0-9]{7})$/.exec(id)?.[1] ?? id;
 
 /** `trees` maps a workspace node id ("ws:acme") to its branch rows; null (a folder workspace, no wolf online) draws nothing. */
 export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<string, readonly WorkspaceBranch[] | null | undefined>>): KbCanvasData {

@@ -61,3 +61,8 @@ export function workspaceShapeFile(dataDir: string, name: string): string {
 export function workspaceShapesDir(dataDir: string): string {
   return join(dataDir, "workspaces");
 }
+
+/** A workspace's hub-held instructions and standards: `<dataDir>/workspaces/<name>/docs/` (decision 0119). */
+export function workspaceDocsDir(dataDir: string, name: string): string {
+  return join(dataDir, "workspaces", name, "docs");
+}

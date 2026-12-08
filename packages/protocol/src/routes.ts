@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ContributionBodySchema } from "./contribution.js";
 import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "./contribution-receipt.js";
-import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
+import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
 import { pageSchema } from "./v1/pagination.js";
 import { PackGraphSchema } from "./graph.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
@@ -785,6 +785,12 @@ export const ROUTES = {
   hubPatchWorkspace: { scope: "hub", method: "PATCH", path: "/v1/workspaces/:id", body: WorkspaceUpdateBodySchema, response: { kind: "json", schema: WorkspaceViewSchema }, status: [200], error: err },
   hubDeleteWorkspace: { scope: "hub", method: "DELETE", path: "/v1/workspaces/:id", response: { kind: "json", schema: WorkspaceDeleteResponseSchema }, status: [200], error: err },
   hubPutWorkspaceShape: { scope: "hub", method: "PUT", path: "/v1/workspaces/:id/shape", body: WorkspaceShapePutBodySchema, response: { kind: "json", schema: WorkspaceShapePutResponseSchema }, status: [200], error: err },
+  /** Workspace instructions and standards (0119): hub-held revisioned docs. `:name` is `instructions` or a lower-case standard name. Reads: paired tokens; PUT/DELETE owner only (DELETE takes `?basedOnRevision=N`, see V1_ROUTES). Stale base is 409 with the current revision; text over 64 KB is 400. */
+  hubGetWorkspaceInstructions: { scope: "hub", method: "GET", path: "/v1/workspaces/:id/instructions", response: { kind: "json", schema: WorkspaceInstructionsManifestSchema }, status: [200], error: err },
+  hubGetWorkspaceDoc: { scope: "hub", method: "GET", path: "/v1/workspaces/:id/instructions/:name", response: { kind: "json", schema: WorkspaceDocSchema }, status: [200], error: err },
+  hubPutWorkspaceDoc: { scope: "hub", method: "PUT", path: "/v1/workspaces/:id/instructions/:name", body: WorkspaceDocPutBodySchema, response: { kind: "json", schema: WorkspaceDocPutResponseSchema }, status: [200], error: err },
+  hubDeleteWorkspaceDoc: { scope: "hub", method: "DELETE", path: "/v1/workspaces/:id/instructions/:name", response: { kind: "json", schema: WorkspaceDocPutResponseSchema }, status: [200], error: err },
+  hubListWorkspaceDocRevisions: { scope: "hub", method: "GET", path: "/v1/workspaces/:id/instructions/:name/revisions", response: { kind: "json", schema: WorkspaceDocRevisionsSchema }, status: [200], error: err },
   hubKbHistory: { scope: "hub", method: "GET", path: "/v1/kb/entries/:id/history", response: { kind: "json", schema: KbHistoryResponseSchema }, status: [200], error: err },
   /** Change KB settings (a partial). Owner device only (403 otherwise); 400 `invalid_request` when the result breaks low < nearMiss < high. */
   hubKbSettingsPatch: { scope: "hub", method: "PATCH", path: "/v1/kb/settings", body: KbSettingsPatchSchema, response: { kind: "json", schema: KbSettingsViewSchema }, status: [200], error: err },

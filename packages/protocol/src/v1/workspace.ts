@@ -28,6 +28,7 @@ const LimitsSchema = z.object({ lineMax: Limit.optional(), linesPerCall: Limit.o
 /** Record caps (02 section 3): workspace-wide limits plus a per-kind override. Set by workspace.yaml and by PATCH settings. */
 export const RecordSettingsSchema = LimitsSchema.extend({ kinds: z.record(Name, LimitsSchema).optional() }).strict();
 
+export const InstructionsSourceSchema = z.enum(["hub", "repo"]);
 const AdapterShapeSchema = z.object({ kind: z.enum(ADAPTER_KINDS), capabilities: CapabilitiesSchema }).strict();
 const PlacementSchema = z.object({ maxDeliverableDepth: z.number().int().min(1).max(10) }).strict();
 
@@ -47,7 +48,7 @@ function semantic(s: WorkspaceShape, ctx: z.RefinementCtx): void {
 
 /** The shape the hub holds and serves: carries the hub-owned revision and the derived roles map (wolf -> role). */
 export const WorkspaceShapeSchema = z
-  .object({ ...shapeFields, revision: z.number().int().nonnegative(), roles: z.record(Name, z.enum(WOLF_ROLES)).default({}) })
+  .object({ ...shapeFields, instructionsSource: InstructionsSourceSchema.optional(), revision: z.number().int().nonnegative(), roles: z.record(Name, z.enum(WOLF_ROLES)).default({}) })
   .strict()
   .superRefine((s, ctx) => semantic(s as WorkspaceShape, ctx));
 
@@ -67,6 +68,8 @@ export const WorkspaceSummarySchema = z
     color: z.string().optional(),
     created: z.string().optional(),
     revision: z.number().int().nonnegative().nullable(),
+    /** Effective instructions source (0119); absent when no shape is stored. */
+    instructionsSource: InstructionsSourceSchema.optional(),
   })
   .strict();
 
@@ -86,6 +89,7 @@ export const WorkspaceSettingsSchema = z
     color: z.string().optional(),
     gates: GatesSchema.optional(),
     record: RecordSettingsSchema.optional(),
+    instructionsSource: InstructionsSourceSchema.optional(),
   })
   .strict();
 export const WorkspaceUpdateBodySchema = z.object({ settings: WorkspaceSettingsSchema }).strict();
@@ -105,6 +109,29 @@ export type WorkspaceShapePutResponse = z.infer<typeof WorkspaceShapePutResponse
 
 export type WorkspaceShapeWire = z.infer<typeof WorkspaceShapeSchema>;
 export type WorkspaceShapePush = z.infer<typeof WorkspaceShapePushSchema>;
+
+// Workspace instructions and standards (decision 0119): hub-held, revisioned markdown documents.
+export const INSTRUCTIONS_MAX_BYTES = 65536;
+export const INSTRUCTIONS_MAX_REVISIONS = 20;
+/** `instructions` or a standard name (lower-case only). */
+export const InstructionsNameSchema = z.union([z.literal("instructions"), z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]*$/)]);
+const Rev = z.number().int().nonnegative();
+export const WorkspaceDocMetaSchema = z
+  .object({ name: InstructionsNameSchema, revision: Rev, updatedAt: z.string(), updatedBy: z.string(), deleted: z.boolean(), bytes: Rev })
+  .strict();
+export const WorkspaceDocSchema = WorkspaceDocMetaSchema.extend({ text: z.string() }).strict();
+const DocMaybeText = WorkspaceDocMetaSchema.extend({ text: z.string().optional() }).strict();
+/** `GET .../instructions`: a manifest; text only with `?text=1`. */
+export const WorkspaceInstructionsManifestSchema = z.object({ instructions: DocMaybeText.nullable(), standards: z.array(DocMaybeText) }).strict();
+const DocText = z.string().refine((t) => new TextEncoder().encode(t).length <= INSTRUCTIONS_MAX_BYTES, { message: `text over ${INSTRUCTIONS_MAX_BYTES} bytes` });
+export const WorkspaceDocPutBodySchema = z.object({ text: DocText, basedOnRevision: Rev }).strict();
+export const WorkspaceDocDeleteQuerySchema = z.object({ basedOnRevision: z.coerce.number().int().nonnegative() }).strict();
+export const WorkspaceDocPutResponseSchema = z.object({ revision: Rev }).strict();
+export const WorkspaceDocRevisionsSchema = z.object({ items: z.array(WorkspaceDocSchema) }).strict();
+export type WorkspaceDocMeta = z.infer<typeof WorkspaceDocMetaSchema>;
+export type WorkspaceDoc = z.infer<typeof WorkspaceDocSchema>;
+export type WorkspaceInstructionsManifest = z.infer<typeof WorkspaceInstructionsManifestSchema>;
+export type WorkspaceDocPutBody = z.infer<typeof WorkspaceDocPutBodySchema>;
 
 // Re-exported so consumers that depend on the protocol (hubd, the SDK) need no second dependency.
 export {

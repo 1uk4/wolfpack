@@ -131,7 +131,7 @@ export async function pushWorkspaceShape(
 export async function updateHubOwnedShape(
   dataDir: string,
   name: string,
-  patch: Partial<Pick<WorkspaceShape, "gates" | "record">>,
+  patch: Partial<Pick<WorkspaceShape, "gates" | "record" | "instructionsSource">>,
 ): Promise<{ shape: WorkspaceShape; previous: number }> {
   const current = await readWorkspaceShape(dataDir, name);
   if (!current) throw new HubError("not_found", `workspace "${name}" has no shape`);

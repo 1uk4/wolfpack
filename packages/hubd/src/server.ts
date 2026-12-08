@@ -89,7 +89,8 @@ import { createPendingPromotes, type PendingPromotes } from "./pending-promotes.
 import { GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult } from "@wolfpack/protocol";
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { gateAssignee, gateRole } from "./work-write-gate.js";
-import { IssueTokenRequestSchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
+import { deleteDoc, getDoc, listDocRevisions, listDocs, putDoc } from "./workspace-docs.js";
+import { IssueTokenRequestSchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
 import { createWorkspaceRoutes } from "./workspace-routes.js";
@@ -1810,6 +1811,34 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubPutWorkspaceShape": {
           ownerCaller(identity);
           return send(res, 200, await workspaceRoutes.pushShape(params.id!, await readBody(req)));
+        }
+        case "hubGetWorkspaceInstructions":
+          await workspaceRoutes.get(params.id!); // 404 for an unknown workspace
+          return send(res, 200, await listDocs(opts.dataDir, params.id!, url.searchParams.get("text") === "1"));
+        case "hubGetWorkspaceDoc": {
+          await workspaceRoutes.get(params.id!);
+          const doc = await getDoc(opts.dataDir, params.id!, params.name!);
+          if (!doc) throw new HubError("not_found", `no document "${params.name}"`);
+          return send(res, 200, doc);
+        }
+        case "hubListWorkspaceDocRevisions": {
+          await workspaceRoutes.get(params.id!);
+          return send(res, 200, { items: await listDocRevisions(opts.dataDir, params.id!, params.name!) });
+        }
+        case "hubPutWorkspaceDoc":
+        case "hubDeleteWorkspaceDoc": {
+          const caller = ownerCaller(identity);
+          await workspaceRoutes.get(params.id!);
+          const by = writerActor.getStore()?.actor?.id ?? caller.tokenId;
+          const doc =
+            m.name === "hubPutWorkspaceDoc"
+              ? await (async () => {
+                  const b = parseBody(WorkspaceDocPutBodySchema, await readBody(req));
+                  return putDoc(opts.dataDir, params.id!, params.name!, b.text, b.basedOnRevision, by);
+                })()
+              : await deleteDoc(opts.dataDir, params.id!, params.name!, parseBody(WorkspaceDocDeleteQuerySchema, Object.fromEntries(url.searchParams)).basedOnRevision, by);
+          bus.emitV1("workspace.instructions-changed", { workspace: params.id!, name: doc.name, revision: doc.revision, deleted: doc.deleted }, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, params.id!);
+          return send(res, 200, { revision: doc.revision });
         }
         case "hubPresence": {
           // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.

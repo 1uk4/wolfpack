@@ -13,6 +13,9 @@
 import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "../../model/dep-draw-list.ts";
 import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette.ts";
 import { edgeStrokeWidth } from "../../model/graph-style.ts";
+import { LIVE_TUNING } from "../../model/live/live-tuning.ts";
+import { easeOffset, workspaceGoals, type WsRest } from "../../model/live/workspace-pull.ts";
+import type { CanvasNode } from "./map-types.ts";
 import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
 import { homeClearRadius, settleAroundHome } from "../../model/home-repel.ts";
@@ -1164,7 +1167,59 @@ class GraphCanvasRenderer {
 		}
 	}
 
+	/** The workspace bubble pull (work-wolfpack-a2jRuOS): live offsets, eased per frame, applied to the members' positions for one draw only and restored after, so nothing saved ever sees them. */
+	private wsOff = new Map<string, Pt>();
+	private wsLastMs = 0;
+	private wsDirty = false;
+	private wsDisplaced: { n: CanvasNode; dx: number; dy: number }[] = [];
+
+	private applyWsPull(): void {
+		const groups = (this.data?.groups ?? []).filter((g) => g.id.startsWith("ws:"));
+		const now = globalThis.performance.now();
+		const dt = this.wsLastMs ? (now - this.wsLastMs) / 1000 : 0;
+		this.wsLastMs = now;
+		if (groups.length === 0) return;
+		const reduce = motionOff(this.settings.live?.motion);
+		const mem = (id: string): CanvasNode[] => {
+			const g = groups.find((x) => x.id === id);
+			const ids = new Set(g?.members ?? []);
+			ids.add(`dom:${id.slice(3)}`);
+			return [...ids].map((m) => this.nodeById.get(m)).filter((n): n is CanvasNode => !!n);
+		};
+		const rest: WsRest[] = [];
+		for (const g of groups) {
+			const ns = mem(g.id);
+			if (ns.length) rest.push({ id: g.id, centre: { x: ns.reduce((s, n) => s + n.x, 0) / ns.length, y: ns.reduce((s, n) => s + n.y, 0) / ns.length } });
+		}
+		const goals = this.overlay && !this.overlayBroken && !reduce ? workspaceGoals(rest, this.overlay.workingWolves(), LIVE_TUNING, false) : new Map<string, Pt>();
+		const ids = new Set([...goals.keys(), ...this.wsOff.keys()]);
+		for (const id of ids) {
+			const next = easeOffset(this.wsOff.get(id) ?? { x: 0, y: 0 }, goals.get(id) ?? { x: 0, y: 0 }, dt, LIVE_TUNING);
+			if (!goals.has(id) && Math.hypot(next.x, next.y) < 0.2) this.wsOff.delete(id);
+			else this.wsOff.set(id, next);
+		}
+		this.wsDisplaced = [];
+		for (const [id, o] of this.wsOff) for (const n of mem(id)) { n.x += o.x; n.y += o.y; this.wsDisplaced.push({ n, dx: o.x, dy: o.y }); }
+		if (this.wsDisplaced.length > 0 || this.wsDirty) this.bumpGeometry();
+	}
+
+	private restoreWsPull(): void {
+		for (const d of this.wsDisplaced) { d.n.x -= d.dx; d.n.y -= d.dy; }
+		this.wsDirty = this.wsDisplaced.length > 0;
+		this.wsDisplaced = [];
+		if (this.wsOff.size > 0) this.markDirty();
+	}
+
 	private draw(forceBase = false): void {
+		this.applyWsPull();
+		try {
+			this.drawFrame(forceBase);
+		} finally {
+			this.restoreWsPull();
+		}
+	}
+
+	private drawFrame(forceBase = false): void {
 		const baseStale = this.frame.beginDraw(forceBase);
 		const data = this.data;
 		if (!data) return;

@@ -108,6 +108,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		const now = Date.now();
 		// The sidebar's colour (the wolf's own key, else its stable palette colour), so none draws neutral.
 		overlay.setWolfColors(new Map(wolves.map((w) => [w.name, effectiveWolfColor({ name: w.name, color: colors[w.name] })])));
+		overlay.setWolfWorkspaces(new Map(wolves.map((w) => [w.name, w.workspaces] as const)));
 		// Wolves wait for the hub's answer: with no hub the graph shows none.
 		if (connected) overlay.dispatch({ type: "roster", wolves: wolves.map((w) => w.name), now });
 		sendThreads();

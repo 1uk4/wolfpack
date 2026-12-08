@@ -24,6 +24,7 @@ import { LIVE_TUNING } from "../../model/live/live-tuning";
 import { badgeLook, badgeRadiusPx, badgeRing, directTrip, isLightHex, parkingSpot, stateRingRadiusPx, subOrbitRadiusPx, subRadiusPx } from "../../model/live/live-badge";
 import { balancePoint, keepApart, keepClear, pullWeight, releaseDrag, wolfSaveId, type Pull } from "../../model/live/live-wolf-float";
 import { newMotion, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "../../model/live/live-den";
+import type { WorkingWolf } from "../../model/live/workspace-pull";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "../../model/live/live-rings";
 import { newRepeller, repelStep, setRep, type Repeller } from "../../model/live/live-repel";
 import { drawKbLife, type KbFocus, type KbHoverTarget } from "./kb-life-draw";
@@ -228,6 +229,7 @@ interface WolfMeta { w: LiveWolf; dom: string | undefined; ang: number }
 export class LiveOverlay {
 	private state: LiveState = emptyLiveState(Date.now());
 	private bodies = new Map<string, Body>();
+	private wolfWorkspaces = new Map<string, readonly string[]>();
 	/** Resting slot index per wolf (name order) and the count, recomputed only when the set of wolf names changes. */
 	private ringIdx = new Map<string, number>();
 	private ringCount = 1;
@@ -344,6 +346,24 @@ export class LiveOverlay {
 	setPrivate(on: boolean): void {
 		this.privateView = on;
 		this.requestFrame();
+	}
+
+	/** The workspaces each wolf works in (the pack graph's wolf-to-workspace `in` edges), from the roster. */
+	setWolfWorkspaces(map: ReadonlyMap<string, readonly string[]>): void {
+		this.wolfWorkspaces = new Map(map);
+	}
+
+	/** Wolves with an active thread now, with where their badge is drawn: what a workspace bubble drifts toward (work-wolfpack-a2jRuOS). */
+	workingWolves(): WorkingWolf[] {
+		const out: WorkingWolf[] = [];
+		const active = new Set<string>();
+		for (const t of Object.values(this.state.threads)) if (t.active) active.add(t.wolf);
+		for (const name of active) {
+			const b = this.bodies.get(name);
+			const ws = this.wolfWorkspaces.get(name);
+			if (b && b.placed && ws && ws.length > 0) out.push({ workspaces: ws, pos: { x: b.x, y: b.y } });
+		}
+		return out;
 	}
 
 	/** The wolves' colour keys from the console roster (wolf.yaml `color`); a wolf without one gets its automatic colour. */

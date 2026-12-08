@@ -67,7 +67,7 @@ function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { 
 	}
 	// The bar hosts the questionnaire on a wide screen (old chat-bar look: ask on top, composer below, one wolf-colour frame).
 	if (inBar && wide) {
-		return <div data-testid="ask-sheet-host" className="flex min-h-0 flex-1 basis-auto flex-col overflow-hidden rounded-t-2xl border border-b-0 bg-card" style={{ borderColor: "var(--bar-frame, var(--border))", maxHeight: "calc(var(--dvh) * 0.55)" }}>{sheet}</div>;
+		return <div data-testid="ask-sheet-host" className="flex min-h-0 flex-1 basis-auto flex-col overflow-hidden bg-card" style={{ maxHeight: "calc(var(--dvh) * 0.55)" }}>{sheet}</div>;
 	}
 	if (!wide && !collapsed) {
 		return createPortal(

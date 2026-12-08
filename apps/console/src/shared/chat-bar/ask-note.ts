@@ -7,6 +7,9 @@ const subs = new Set<() => void>();
 const keyOf = (threadId: string, callId: string) => `${threadId}\u0000${callId}`;
 const emit = () => subs.forEach((f) => f());
 const inline = new Set<string>();
+/** What the bar's send button does while the sheet is open: the old chat bar's labelled Next / Submit. */
+export interface AskAction { label: string; ariaLabel: string; disabled: boolean; busy: boolean; press(): void }
+const actions = new Map<string, AskAction>();
 const inlineSinks = new Map<string, (files: File[]) => void>();
 
 /** The sheet is open for this card (note mode starts); `note` seeds the value. */
@@ -16,6 +19,7 @@ export function openAskNote(threadId: string, callId: string, note: string): voi
 }
 /** The sheet is closed (put away, answered, unmounted): the bar's composer is a normal one again. */
 export function closeAskNote(threadId: string, callId: string): void {
+	if (actions.delete(keyOf(threadId, callId))) emit();
 	inline.delete(keyOf(threadId, callId));
 	inlineSinks.delete(keyOf(threadId, callId));
 	if (notes.delete(keyOf(threadId, callId))) emit();
@@ -93,4 +97,15 @@ export function publishBarAskHost(threadId: string | null): void {
 }
 export function useBarAskHost(): string | null {
 	return useSyncExternalStore(subscribeAskNote, () => barAskHost, () => null);
+}
+
+/** The open sheet publishes its Next / Submit for the bar's composer (null when it closes). */
+export function setAskAction(threadId: string, callId: string, a: AskAction | null): void {
+	if (a) actions.set(keyOf(threadId, callId), a);
+	else actions.delete(keyOf(threadId, callId));
+	emit();
+}
+export const getAskAction = (threadId: string, callId: string): AskAction | undefined => actions.get(keyOf(threadId, callId));
+export function useAskAction(threadId: string, callId: string): AskAction | undefined {
+	return useSyncExternalStore(subscribeAskNote, () => actions.get(keyOf(threadId, callId)), () => undefined);
 }

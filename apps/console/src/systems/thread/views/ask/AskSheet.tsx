@@ -20,7 +20,7 @@ import { appendTranscript, type DictationEnv } from "../../model/dictation";
 import { MicButton } from "../MicButton";
 import { useBlobUrl } from "../useBlobUrl";
 import { useDictation } from "../useDictation";
-import { closeAskNote, openAskNote, setAskInline, setAskInlineSink, setAskNote, useAskNote } from "../../../../shared/chat-bar/ask-note";
+import { closeAskNote, openAskNote, setAskAction, setAskInline, setAskInlineSink, setAskNote, useAskNote } from "../../../../shared/chat-bar/ask-note";
 
 const NOTE_DEBOUNCE_MS = 400;
 const heldText = (d: string | undefined): string | null => d === "queued" ? "Held until the other cards are answered. You can still change it." : d === "steered" ? "Sent into the running turn." : null;
@@ -185,6 +185,16 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 		} finally { sending.current = false; }
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
+	const ariaLabel = armed ? `Send anyway? ${missingHint(missing, true)}` : label;
+	const disabled = busy || (missing.length > 0 && (required || note.trim() === ""));
+	// In the bar the composer is the note box and its send button is this Next / Submit (old chat bar).
+	const press = useRef<() => void>(() => {});
+	press.current = () => (last ? void send() : void move(cur + 1));
+	useEffect(() => {
+		if (!bare) return;
+		setAskAction(threadId, callId, { label, ariaLabel, disabled, busy, press: () => press.current() });
+	}, [bare, threadId, callId, label, ariaLabel, disabled, busy]);
+	useEffect(() => () => setAskAction(threadId, callId, null), [threadId, callId]);
 	return (
 		<section role="group" aria-label={card.title ?? "Questions waiting"} data-testid="ask-sheet" data-call-id={callId} data-page={cur} className={cn("flex min-h-0 flex-col overflow-hidden bg-card text-sm text-card-foreground", !bare && "rounded-xl border")}>
 			<div role="progressbar" aria-label="Progress through the questions" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(card, draft)} data-testid="ask-progress" className="h-0.5 w-full shrink-0 bg-border">
@@ -246,6 +256,13 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 				);
 			})}
 			</div>
+			{bare ? (error || held || missing.length > 0) && (
+				<div className="flex shrink-0 flex-col gap-1 px-4 pb-3">
+					{missing.length > 0 && <p role="status" className="text-xs text-muted-foreground">{missingHint(missing, armed)}</p>}
+					{held && <p role="status" className="text-xs text-muted-foreground">{held}</p>}
+					{error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+				</div>
+			) : (
 			<div className="flex shrink-0 flex-col gap-2 border-t p-3">
 			<textarea aria-label="Add a note to your answers…" placeholder="Add a note to your answers…" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
 			{dictationEnv && <div className="flex items-center gap-2"><MicButton phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
@@ -258,6 +275,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 				{onSkip && !required && <button type="button" disabled={busy} onClick={onSkip} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Skip</button>}
 			</div>
 			</div>
+			)}
 		</section>
 	);
 }

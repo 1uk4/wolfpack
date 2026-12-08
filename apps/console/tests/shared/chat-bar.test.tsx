@@ -63,6 +63,8 @@ function fakeClient(cards: unknown[] = []) {
 			});
 		},
 		children: async () => ({ items: [] }),
+		saveCardPage: async () => ({}),
+		putCardNote: async () => ({}),
 		submit: async () => ({ messageId: "m", disposition: "started" }),
 		abort: async ({ path }: { path: { id: string } }) => void calls.push(`abort ${path.id}`),
 		update: async ({ path, body }: { path: { id: string }; body: unknown }) => void calls.push(`update ${path.id} ${JSON.stringify(body)}`),
@@ -282,22 +284,55 @@ describe("the floating chat bar in the shell", () => {
 		assert.match(layoutNow.panes[1]!.route, /threads\?id=howler%2Fa/);
 	});
 
-	it("an open ask on the thread page sits inside the bar's frame above a joined composer, not as a card above the bar", async () => {
-		BAR_EXTRAS.cards = true;
+	it("an open ask on the thread page, the bar row and the composer all sit in ONE bordered frame; the composer is the note box and its send button is Next/Submit", async () => {
+		BAR_EXTRAS.cards = false; // the shipped default: paged asks show in the bar through `ask`
 		setWide(true);
-		const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+		const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }, { id: "b", kind: "free-text", label: "Why?" }], steps: [{ fields: ["a"] }, { fields: ["b"] }] } };
 		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
 		const bar = document.querySelector('[data-testid="chat-bar"]')!;
-		const host = bar.querySelector('[data-testid="ask-sheet-host"]');
-		assert.ok(host, "the ask host is inside the bar");
-		assert.match(host!.className, /rounded-t-2xl border border-b-0/);
-		assert.equal(document.querySelectorAll('[data-testid="ask-sheet"]').length, 1, "one sheet, none floating above the bar");
-		const composer = host!.parentElement!.nextElementSibling as HTMLElement;
-		assert.match(composer.className, /rounded-t-none border-t-0/);
-		// One frame colour: the bar root carries it, the composer and the host both draw it.
+		const frame = bar.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
+		assert.match(frame.className, /rounded-2xl border/);
+		assert.equal(frame.style.borderColor, "var(--bar-frame)");
 		assert.equal((bar as HTMLElement).style.getPropertyValue("--bar-frame"), "var(--wolf-accent)");
-		assert.equal(composer.style.borderColor, "var(--bar-frame)");
-		assert.match((host as HTMLElement).style.borderColor, /^var\(--bar-frame/);
+		const sheet = frame.querySelector('[data-testid="ask-sheet"]')!;
+		assert.doesNotMatch(sheet.className, /border|rounded/, "the ask draws no frame of its own");
+		const order = Array.from(frame.querySelectorAll("*"));
+		const at = (el: Element | null) => order.indexOf(el!);
+		const progress = frame.querySelector('[data-testid="ask-progress"]');
+		const controls = frame.querySelector('[data-testid="chat-bar-controls"]');
+		const field = frame.querySelector('[data-testid="chat-bar-field"]');
+		assert.ok(at(progress) >= 0 && at(progress) < at(sheet.querySelector('[data-testid="ask-body"]')) && at(sheet) < at(controls) && at(controls) < at(field), "progress, ask, bar row, composer in order");
+		assert.equal(document.querySelectorAll('[data-testid="ask-sheet"]').length, 1, "none floating above the bar");
+		assert.equal(sheet.querySelectorAll("textarea[aria-label^='Add a note']").length, 0, "no note box inside the ask");
+		assert.equal(frame.querySelector('[data-testid="replace-hint"]')?.textContent ?? null, null);
+		const send = frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement;
+		assert.equal(send.textContent, "Next");
+		const lower = frame.querySelector('[data-testid="chat-bar-lower"]')!;
+		assert.doesNotMatch(lower.className, /rounded|border-x|border-b/);
+		// Typing in the bar's composer sets the ask's note.
+		const f = field as HTMLTextAreaElement;
+		await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, "a note"); f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await tick(10); });
+		await settle();
+		const { getAskNote } = await import("../../src/shared/chat-bar/ask-note.ts");
+		assert.equal(getAskNote(THREAD_A, "c2"), "a note");
+		await act(async () => void send.click());
+		await settle();
+		assert.equal((frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).textContent, "Submit");
+	});
+
+	it("on a wide feature thread with the side panel open and the shipped bar defaults (cards off), the one ask sits inside the docked bar's frame, with no replace hint", async () => {
+		BAR_EXTRAS.cards = false;
+		BAR_EXTRAS.ask = true;
+		setWide(true);
+		// THREAD_A is a feature thread (row kind "feature"); the viewer column is open beside it.
+		const { setPanelOpen } = await import("../../src/systems/thread/model/panel-host.ts");
+		setPanelOpen(true);
+		const paged = { callId: "c9", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		const asks = document.querySelectorAll('[data-testid="ask-sheet"]');
+		assert.equal(asks.length, 1, "exactly one ask");
+		assert.ok(document.querySelector('[data-testid="chat-bar-frame"] [data-testid="ask-sheet"]'), "inside the bar's frame");
+		assert.equal(document.querySelector('[data-testid="replace-hint"]')?.textContent ?? null, null);
 	});
 
 	it("an ask put away leaves the composer a full rounded box with the reopen strip above", async () => {
@@ -311,7 +346,7 @@ describe("the floating chat bar in the shell", () => {
 		const bar = document.querySelector('[data-testid="chat-bar"]')!;
 		assert.ok(bar.querySelector('[data-testid="ask-reopen"]'));
 		assert.equal(bar.querySelector('[data-testid="ask-sheet-host"]'), null);
-		const composer = Array.from(bar.querySelectorAll("div")).find((d) => /relative rounded-2xl border bg-card/.test(d.className))!;
+		const composer = Array.from(bar.querySelectorAll("div")).find((d) => /relative shrink-0 rounded-2xl border bg-card/.test(d.className))!;
 		assert.doesNotMatch(composer.className, /rounded-t-none/);
 		assert.match(composer.parentElement!.firstElementChild!.className, /mb-2/);
 	});

@@ -138,6 +138,8 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		start.set(n.id, { x, y });
 		// Only an isolated rim node is held at its seed; one with links must be free to move as its neighbours settle.
 		if (hasCore && placed.length === 0 && ownLinks.length === 0) anchors.set(n.id, { x, y });
+		// A branch node seeded inside its group is held there too: left free, the repulsion of the crowded group ejects the whole tree.
+		if (kin.length > 0) anchors.set(n.id, { x, y });
 	}
 
 	const bodies: LayoutNode[] = nodes.map((n) => {

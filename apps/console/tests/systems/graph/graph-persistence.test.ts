@@ -254,3 +254,17 @@ describe("incrementalLayout seeding of branch nodes", () => {
 		assert.deepEqual(out.get("work:a"), { x: 2000, y: 1000 });
 	});
 });
+
+describe("incrementalLayout keeps a branch tree inside a crowded group", () => {
+	it("does not let the crowd's repulsion eject new br: nodes over a full settle", () => {
+		const crowd = Array.from({ length: 300 }, (_, i) => ({ id: `work:w${i}`, p: { x: -380 + (i % 20) * 40, y: -300 + Math.floor(i / 20) * 40 } }));
+		const br = ["main", "feat/a", "feat/b", "feat/c"].map((n) => `br:ws:acme:${n}`);
+		const known = new Map(crowd.map((c) => [c.id, c.p]));
+		const nodes = [...crowd.map((c) => ({ id: c.id })), ...br.map((id) => ({ id }))];
+		const edges = br.slice(1).map((id) => ({ from: id, to: br[0]! }));
+		const out = incrementalLayout(nodes, edges, known, { ticks: 60, groups: [{ members: nodes.map((n) => n.id) }] });
+		const mx = br.reduce((s, id) => s + out.get(id)!.x, 0) / br.length;
+		const my = br.reduce((s, id) => s + out.get(id)!.y, 0) / br.length;
+		assert.ok(Math.hypot(mx, my) < 300, `tree at ${Math.round(mx)},${Math.round(my)}`);
+	});
+});

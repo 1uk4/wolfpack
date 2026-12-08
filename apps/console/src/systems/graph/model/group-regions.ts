@@ -42,12 +42,15 @@ export function computeGroupShapes(
 		const parts: GroupShape["parts"] = [];
 		let size = 0;
 		for (const ids of g.parts) {
-			const pts = ids.filter((id) => !visible || visible.has(id)).map(pos).filter((p): p is { x: number; y: number } => !!p);
+			const shown = ids.filter((id) => !visible || visible.has(id));
+			const pts = shown.map(pos).filter((p): p is { x: number; y: number } => !!p);
 			if (pts.length === 0) continue;
 			const x = pts.reduce((s, p) => s + p.x, 0) / pts.length;
 			const y = pts.reduce((s, p) => s + p.y, 0) / pts.length;
 			const dist = pts.map((p) => Math.hypot(p.x - x, p.y - y)).sort((a, b) => a - b);
-			const r = dist[Math.max(0, Math.ceil(dist.length * RADIUS_QUANTILE) - 1)]! + GROUP_PAD;
+			// Branch nodes are never outliers: the bubble always encloses the workspace's tree.
+			const tree = shown.filter((id) => id.startsWith("br:")).flatMap((id) => { const p = pos(id); return p ? [Math.hypot(p.x - x, p.y - y)] : []; });
+			const r = Math.max(dist[Math.max(0, Math.ceil(dist.length * RADIUS_QUANTILE) - 1)]!, ...tree) + GROUP_PAD;
 			parts.push({ x, y, r });
 			size += pts.length;
 		}

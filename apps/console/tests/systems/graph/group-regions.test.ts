@@ -41,6 +41,13 @@ describe("bubble radius (work-wolfpack-Bl5y0M6)", () => {
 		assert.ok(s!.parts[0]!.r < 250, `r=${s!.parts[0]!.r}`);
 	});
 
+	it("always encloses the group's branch nodes, even when they sit far from the rest", () => {
+		const points: Record<string, { x: number; y: number }> = { ...ring(0, 20), "br:ws:acme:main": { x: 600, y: 0 }, "br:ws:acme:feat/a": { x: 620, y: 0 } };
+		const [s] = computeGroupShapes([{ id: "ws:acme", label: "acme", color: "#112233", parts: [[...ids(0, 20), "br:ws:acme:main", "br:ws:acme:feat/a"]] }], (id) => points[id], null);
+		const p = s!.parts[0]!;
+		for (const id of ["br:ws:acme:main", "br:ws:acme:feat/a"]) assert.ok(Math.hypot(points[id]!.x - p.x, points[id]!.y - p.y) <= p.r, `${id} outside r=${p.r}`);
+	});
+
 	it("shrinks two nearby workspace bubbles until they no longer overlap, leaving user groups alone", () => {
 		const points: Record<string, { x: number; y: number }> = { ...ring(0, 6), ...ring(150, 6), ...ring(160, 6) };
 		const shapes = computeGroupShapes(

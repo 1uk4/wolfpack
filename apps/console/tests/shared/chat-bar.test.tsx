@@ -28,8 +28,10 @@ Object.assign(globalThis, { ResizeObserver: FakeResizeObserver, matchMedia: win.
 
 const { Shell } = await import("../../src/shared/shell/shell.tsx");
 const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
+const { SystemsContext: SlotSystems } = await import("../../src/shared/slots.tsx");
 const { useLayout } = await import("../../src/shared/panes/pane-context.tsx");
 const { ThreadPage } = await import("../../src/systems/thread/views/index.ts");
+const { AskBarSlot } = await import("../../src/systems/thread/views/ask/AskMounts.tsx");
 const { createSdkThreadApi } = await import("../../src/systems/thread/api/sdk.ts");
 const { useHashQuery } = await import("../../src/shared/shell/route-seam.ts");
 const { BAR_EXTRAS } = await import("../../src/core/index.ts");
@@ -99,9 +101,11 @@ function Probe() {
 }
 // The Shell mounts the PaneProvider itself; the probe rides in through the `banner` slot, which sits inside it.
 const view = (
-	<SystemsProvider systems={systems} hidden={[]}>
-		<Shell systems={systems} banner={<Probe />} />
-	</SystemsProvider>
+	<SlotSystems.Provider value={[{ id: "thread", slots: { "chatbar.ask": AskBarSlot } }] as never}>
+		<SystemsProvider systems={systems} hidden={[]}>
+			<Shell systems={systems} banner={<Probe />} />
+		</SystemsProvider>
+	</SlotSystems.Provider>
 );
 
 const bars = () => document.querySelectorAll('[data-testid="chat-bar"]');
@@ -276,6 +280,54 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(layoutNow.panes.length, 2);
 		assert.equal(layoutNow.panes[0]!.route, "/work");
 		assert.match(layoutNow.panes[1]!.route, /threads\?id=howler%2Fa/);
+	});
+
+	it("an open ask on the thread page sits inside the bar's frame above a joined composer, not as a card above the bar", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(true);
+		const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		const bar = document.querySelector('[data-testid="chat-bar"]')!;
+		const host = bar.querySelector('[data-testid="ask-sheet-host"]');
+		assert.ok(host, "the ask host is inside the bar");
+		assert.match(host!.className, /rounded-t-2xl border border-b-0/);
+		assert.equal(document.querySelectorAll('[data-testid="ask-sheet"]').length, 1, "one sheet, none floating above the bar");
+		const composer = host!.parentElement!.nextElementSibling as HTMLElement;
+		assert.match(composer.className, /rounded-t-none border-t-0/);
+		// One frame colour: the bar root carries it, the composer and the host both draw it.
+		assert.equal((bar as HTMLElement).style.getPropertyValue("--bar-frame"), "var(--wolf-accent)");
+		assert.equal(composer.style.borderColor, "var(--bar-frame)");
+		assert.match((host as HTMLElement).style.borderColor, /^var\(--bar-frame/);
+	});
+
+	it("an ask put away leaves the composer a full rounded box with the reopen strip above", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(true);
+		const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		const away = document.querySelector('[aria-label="Collapse the questions"]') as HTMLElement;
+		await act(async () => away.click());
+		await settle();
+		const bar = document.querySelector('[data-testid="chat-bar"]')!;
+		assert.ok(bar.querySelector('[data-testid="ask-reopen"]'));
+		assert.equal(bar.querySelector('[data-testid="ask-sheet-host"]'), null);
+		const composer = Array.from(bar.querySelectorAll("div")).find((d) => /relative rounded-2xl border bg-card/.test(d.className))!;
+		assert.doesNotMatch(composer.className, /rounded-t-none/);
+		assert.match(composer.parentElement!.firstElementChild!.className, /mb-2/);
+	});
+
+	it("on a phone the bar's composer is never joined to an ask", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(false);
+		const wideQuery = win.matchMedia;
+		win.matchMedia = (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });
+		globalThis.matchMedia = win.matchMedia as never;
+		try {
+			const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+			await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+			assert.equal(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet-host"]'), null);
+			assert.equal(Array.from(document.querySelectorAll('[data-testid="chat-bar"] div')).some((d) => /rounded-t-none/.test(d.className)), false);
+		} finally { win.matchMedia = wideQuery; globalThis.matchMedia = wideQuery as never; setWide(true); }
 	});
 
 	it("a closed thread keeps the bar read-only with the reason; Stop aborts the running turn and Reopen reopens it", async () => {

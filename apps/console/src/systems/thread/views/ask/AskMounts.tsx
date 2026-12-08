@@ -12,12 +12,13 @@ import { appendTranscript } from "../../model/dictation";
 import { useSharedThreadSession } from "../../model/session";
 import type { ThreadMount } from "../extension-points";
 import { AskSheet, type KeptAsk } from "./AskSheet";
+import { useBarAskHost } from "../../../../shared/chat-bar/ask-note";
 import { dockIndex } from "../../model/ask-dock";
 
 /** The oldest paged card waiting on the thread (wolfd order); the cursor is the call id, so a refetch never jumps to another card. */
 export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged);
 
-function Sheet({ threadId, cards, onSkip, collapsed = false }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void; /** The bar dock: a card shows as a chip until the owner taps it, then the bar expands into the question. */ collapsed?: boolean }): ReactNode {
+function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void; /** Rendered by the floating or docked bar: on a wide screen the sheet opens expanded in the bar's own frame. */ inBar?: boolean; /** The bar dock: a card shows as a chip until the owner taps it, then the bar expands into the question. */ collapsed?: boolean }): ReactNode {
 	const paged = cards.filter((c) => c.card.paged);
 	// The cursor is the call id, so a refetch or a settle elsewhere never jumps to another card.
 	const [cursor, setCursor] = useState<string | null>(null);
@@ -55,13 +56,18 @@ function Sheet({ threadId, cards, onSkip, collapsed = false }: { threadId: strin
 	const go = (d: number) => setCursor(paged[(at + d + paged.length) % paged.length]!.callId);
 	const own = !p.threadId || p.threadId === threadId;
 	const putAway = () => { setAway((a) => new Set(a).add(p.callId)); setOpened((o) => { const n = new Set(o); n.delete(p.callId); return n; }); };
-	const sheet = <AskSheet key={p.callId} threadId={p.threadId || threadId} pending={p} {...(dictationEnv ? { dictationEnv } : {})} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : { skipForeign: true })} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
-	if (collapsed ? !opened.has(p.callId) : away.has(p.callId)) {
+	const sheet = <AskSheet key={p.callId} {...(inBar && wide ? { bare: true } : {})} threadId={p.threadId || threadId} pending={p} {...(dictationEnv ? { dictationEnv } : {})} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : { skipForeign: true })} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
+	const chip = collapsed && !(inBar && wide);
+	if (chip ? !opened.has(p.callId) : away.has(p.callId)) {
 		return (
 			<div className="mx-auto w-full max-w-3xl px-3 pb-2">
 				<button type="button" data-testid="ask-reopen" onClick={() => { setAway((a) => { const n = new Set(a); n.delete(p.callId); return n; }); setOpened((o) => new Set(o).add(p.callId)); }} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-(color:--wolf-accent,theme(colors.amber.500))/40 bg-card px-3 text-left font-ui text-sm"><span className="min-w-0 truncate">{p.card.title ?? "Questions waiting"}{paged.length > 1 ? ` · ${at + 1} of ${paged.length}` : ""}</span><span className="shrink-0 text-xs text-muted-foreground">Tap to answer</span></button>
 			</div>
 		);
+	}
+	// The bar hosts the questionnaire on a wide screen (old chat-bar look: ask on top, composer below, one wolf-colour frame).
+	if (inBar && wide) {
+		return <div data-testid="ask-sheet-host" className="flex min-h-0 flex-1 basis-auto flex-col overflow-hidden rounded-t-2xl border border-b-0 bg-card" style={{ borderColor: "var(--bar-frame, var(--border))", maxHeight: "calc(var(--dvh) * 0.55)" }}>{sheet}</div>;
 	}
 	if (!wide && !collapsed) {
 		return createPortal(
@@ -76,7 +82,13 @@ function Sheet({ threadId, cards, onSkip, collapsed = false }: { threadId: strin
 }
 
 /** The Thread page mount: one line in `dockStack`. */
-export const AskDock: ThreadMount = ({ ctx }) => <Sheet threadId={ctx.id} cards={ctx.snapshot.cards} onSkip={(c) => void ctx.session.skipCard(c)} />;
+export const AskDock: ThreadMount = ({ ctx }) => {
+	// A wide screen whose expanded bar already draws this thread's ask hosts it; otherwise (bar on another thread, minimized, hidden) the page keeps the dock sheet.
+	const wide = useIsWide();
+	const hostedByBar = useBarAskHost() === ctx.id;
+	if (wide && hostedByBar) return null;
+	return <Sheet threadId={ctx.id} cards={ctx.snapshot.cards} onSkip={(c) => void ctx.session.skipCard(c)} />;
+};
 
 function BarInner({ threadId }: { threadId: string }): ReactNode {
 	const api = useThreadApi();
@@ -85,7 +97,7 @@ function BarInner({ threadId }: { threadId: string }): ReactNode {
 }
 function BarBound({ api, threadId }: { api: NonNullable<ReturnType<typeof useThreadApi>>; threadId: string }): ReactNode {
 	const { session, snapshot } = useSharedThreadSession(api, threadId);
-	return <Sheet collapsed threadId={threadId} cards={snapshot.cards} onSkip={(c) => void session.skipCard(c)} />;
+	return <Sheet collapsed inBar threadId={threadId} cards={snapshot.cards} onSkip={(c) => void session.skipCard(c)} />;
 }
 
 /** The floating bar's slot view ("chatbar.ask"): the sheet for the attached thread. */

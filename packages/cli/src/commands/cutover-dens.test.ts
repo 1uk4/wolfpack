@@ -28,11 +28,12 @@ describe("cutover dens", () => {
     const yaml = readFileSync(join(f.wolf, "wolf.yaml"), "utf8");
     expect(yaml).toContain("legacyKey: keep");
     expect(yaml).toContain("models:");
-    expect(readFileSync(join(f.wolf, ".env"), "utf8")).toBe("KB_BASE=/kb/base\nKB_OPS=/kb/ops\n");
+    expect(readFileSync(join(f.wolf, "den", ".pre-cutover", "memory", "topics", "notes.md"), "utf8")).toBe("---\nid: notes\n---\nhello\n");
+    expect(readFileSync(join(f.backup, "checklist.d", "dens-alpha.md"), "utf8")).toContain("memory: { live: true }");
+    expect(existsSync(join(f.wolf, ".env"))).toBe(false);
     const logs: string[] = [];
     await densCutover({ ...opts(f, "apply"), log: (m) => logs.push(m) });
     expect(logs.filter((l) => l.includes("skipped")).length).toBe(3);
-    expect(readFileSync(join(f.wolf, ".env"), "utf8")).toBe("KB_BASE=/kb/base\nKB_OPS=/kb/ops\n");
     await densCutover(opts(f, "verify"));
   });
 

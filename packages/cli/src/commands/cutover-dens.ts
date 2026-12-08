@@ -3,12 +3,12 @@
  * -wal/-shm included, sha256 manifest), then the focus-layout den migration (`wolfpack memory migrate`), then the wolf.yaml `models:`
  * block and the KB roots. Runs on the machine that owns the dens, never while the wolf runs. Built on hubd's cutover framework.
  *
- * KB roots are not a wolf.yaml key: wolfd reads KB_BASE and KB_OPS from the wolf's environment, so they go into `<wolf>/.env`
- * (only when missing). Legacy wolf.yaml keys are never removed.
- * The first-start memory tidy-up guard: this command never sets `memory.live`; without it the new wolfd does not write the live
- * roots, so it cannot rewrite old data. Set `memory.live: true` at switch time.
+ * Nothing is deleted: the migrator removes each old topic file once its copy is verified, so before it runs the old
+ * `memory/topics` tree is copied to `<den>/.pre-cutover/memory/topics` (a dot-name is never read as a workspace place).
+ * KB_BASE/KB_OPS: wolfd reads them from its process env only (nothing loads `<wolf>/.env`; workerd never opens it), and
+ * `memory.live` is a deliberate owner step (fail-closed gate): both go to `<backup>/checklist.d/dens-<wolf>.md`.
  */
-import { existsSync, readFileSync, readdirSync, writeFileSync, appendFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { loadWolfConfig } from "@wolfpack/engine";
 import { cutover, type cutover as _c } from "@wolfpack/hubd";
@@ -56,6 +56,9 @@ function steps(o: DensOptions): Step[] {
     },
     run: async (c) => {
       const { applyMigration, workspaceOfWorkId } = await mem();
+      const old = join(denOf(c.hubData), "memory", "topics");
+      const keep = join(denOf(c.hubData), ".pre-cutover", "memory", "topics");
+      if (existsSync(old) && !existsSync(keep)) cpSync(old, keep, { recursive: true });
       const r = await applyMigration(denOf(c.hubData), { resolveWorkspace: workspaceOfWorkId, isLive: () => Promise.resolve(false) });
       c.log(`  ${r.plan.topics.length} topic(s) filed, ${r.plan.poolLinesToStamp} pool line(s) stamped`);
     },
@@ -73,17 +76,21 @@ function steps(o: DensOptions): Step[] {
       writeFileSync(yamlPath(c.hubData), String(doc));
     },
   };
-  const wanted = (): string[] => [o.kbBase ? `KB_BASE=${o.kbBase}` : "", o.kbOps ? `KB_OPS=${o.kbOps}` : ""].filter(Boolean);
-  const missing = (wolf: string) => {
-    const f = join(wolf, ".env");
-    const text = existsSync(f) ? readFileSync(f, "utf8") : "";
-    return wanted().filter((l) => !new RegExp(`^${l.split("=")[0]}=`, "m").test(text));
-  };
+  const checklistFile = (wolf: string) => join(o.backupDir, "checklist.d", `dens-${basename(wolf)}.md`);
   const kbStep: Step = {
-    name: "kb-roots",
-    check: (c) => ({ state: missing(c.hubData).length ? "pending" : "done" }),
-    plan: (c) => [`add ${missing(c.hubData).map((l) => l.split("=")[0]).join(", ")} to .env`],
-    run: (c) => appendFileSync(join(c.hubData, ".env"), missing(c.hubData).join("\n") + "\n"),
+    name: "den-checklist",
+    check: (c) => ({ state: existsSync(checklistFile(c.hubData)) ? "done" : "pending" }),
+    plan: (c) => [`write ${checklistFile(c.hubData)} (memory.live, KB roots)`],
+    run: (c) => {
+      const name = basename(c.hubData);
+      const env = [o.kbBase ? `KB_BASE=${o.kbBase}` : "", o.kbOps ? `KB_OPS=${o.kbOps}` : ""].filter(Boolean);
+      mkdirSync(join(o.backupDir, "checklist.d"), { recursive: true });
+      writeFileSync(checklistFile(c.hubData), [
+        `- [ ] ${name}: after the first clean start of the new wolfd, set \`memory: { live: true }\` in wolf.yaml (durable memory is gated off without it).`,
+        `- [ ] ${name}: give wolfd the KB roots in its process env (service environment; \`<wolf>/.env\` is not read)${env.length ? `: ${env.join(", ")}` : ""}, or run hub-KB mode (WOLFPACK_HUB_KB=1).`,
+        `- [ ] ${name}: old topic files are kept in \`.pre-cutover/memory/topics\` until the old layout is retired.`,
+      ].join("\n") + "\n");
+    },
   };
   return [migrate, yamlStep, kbStep];
 }

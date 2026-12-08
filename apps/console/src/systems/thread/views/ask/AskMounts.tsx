@@ -45,7 +45,8 @@ function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { 
 		const onFocus = (e: Event) => {
 			const t = e.target as Element | null;
 			const id = openId.current;
-			if (id && t?.closest?.('[data-chat-composer], [data-testid="composer-field"]')) { setAway((a) => new Set(a).add(id)); setOpened((o) => { const n = new Set(o); n.delete(id); return n; }); }
+			// The bar's composer in note mode IS this ask's note box and Next/Submit: focusing it (a pointer press on Send) must not fold the ask.
+			if (id && !t?.closest?.("[data-ask-note]") && t?.closest?.('[data-chat-composer], [data-testid="composer-field"]')) { setAway((a) => new Set(a).add(id)); setOpened((o) => { const n = new Set(o); n.delete(id); return n; }); }
 		};
 		document.addEventListener("focusin", onFocus);
 		return () => document.removeEventListener("focusin", onFocus);

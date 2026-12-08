@@ -65,6 +65,7 @@ function fakeClient(cards: unknown[] = []) {
 		children: async () => ({ items: [] }),
 		saveCardPage: async () => ({}),
 		putCardNote: async () => ({}),
+		submitCard: async ({ path, body }: { path: { callId: string }; body: unknown }) => void calls.push(`submitCard ${path.callId} ${JSON.stringify(body)}`),
 		submit: async () => ({ messageId: "m", disposition: "started" }),
 		abort: async ({ path }: { path: { id: string } }) => void calls.push(`abort ${path.id}`),
 		update: async ({ path, body }: { path: { id: string }; body: unknown }) => void calls.push(`update ${path.id} ${JSON.stringify(body)}`),
@@ -333,6 +334,40 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(asks.length, 1, "exactly one ask");
 		assert.ok(document.querySelector('[data-testid="chat-bar-frame"] [data-testid="ask-sheet"]'), "inside the bar's frame");
 		assert.equal(document.querySelector('[data-testid="replace-hint"]')?.textContent ?? null, null);
+	});
+
+	it("with the shipped defaults the bar's composer drives a paged ask: one Next, Next/Back/Skip work after the pointer focuses the composer, and Submit sends the typed note", async () => {
+		BAR_EXTRAS.cards = false;
+		BAR_EXTRAS.ask = true;
+		setWide(true);
+		const paged = { callId: "c3", threadId: THREAD_A, card: { title: "Lamp", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", optional: true, label: "One?" }, { id: "b", kind: "free-text", optional: true, label: "Two?" }, { id: "c", kind: "free-text", optional: true, label: "Three?" }], steps: [{ title: "P1", fields: ["a"] }, { title: "P2", fields: ["b"] }, { title: "P3", fields: ["c"] }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		const frame = document.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
+		const title = () => frame.querySelector('[data-testid="ask-page-title"]')?.textContent;
+		const send = () => frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement;
+		// A real pointer press focuses the control first; that must not fold the ask.
+		const press = async (el: Element) => { await act(async () => { el.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("focusin", { bubbles: true })); (el as HTMLElement).click(); await tick(10); }); await settle(); };
+		assert.equal(Array.from(frame.querySelectorAll("button")).filter((b) => b.textContent === "Next").length, 1, "one Next");
+		assert.equal(title(), "P1");
+		const skip = () => press(frame.querySelector('[data-testid="ask-skip"]')!);
+		await skip(); // Skip question marks the page's question done so Next is enabled
+		await press(send());
+		assert.equal(title(), "P2");
+		await press(frame.querySelector('[data-testid="ask-back"]')!);
+		assert.equal(title(), "P1");
+		await press(send());
+		await skip();
+		await press(send());
+		assert.equal(title(), "P3");
+		await skip();
+		assert.equal(send().textContent, "Submit");
+		const f = frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement;
+		await act(async () => { f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("focusin", { bubbles: true })); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, "my note"); f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await tick(10); });
+		await settle();
+		await press(send());
+		const sub = calls.find((c) => c.startsWith("submitCard c3"));
+		assert.ok(sub, "submitted");
+		assert.match(sub!, /my note/);
 	});
 
 	it("an ask put away leaves the composer a full rounded box with the reopen strip above", async () => {

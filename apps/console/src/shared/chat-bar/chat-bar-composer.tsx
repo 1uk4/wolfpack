@@ -229,6 +229,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 			{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
 			<form
 				data-chat-composer=""
+				data-ask-note={noteMode ? "" : undefined}
 				data-field={phone ? voiceField : undefined}
 				onSubmit={(e) => e.preventDefault()}
 				onKeyDown={(e) => {
@@ -242,7 +243,6 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 				className="flex flex-col gap-1.5 p-2"
 			>
 				<AttachmentChips items={items} onRemove={chips.remove} />
-				{noteMode?.action && <button type="button" data-testid="ask-next-link" disabled={noteMode.action.disabled} onClick={noteMode.action.press} className="-mb-0.5 flex min-h-11 items-center self-end rounded-md px-2 font-ui text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 md:min-h-7">{noteMode.action.label}</button>}
 				<div className={cn("flex items-end gap-1.5", phone && "items-center", phone && voiceField === "transcript" && "flex-wrap")}>
 					{phone && voiceField === "voice" && (
 						<button type="button" data-testid="voice-field" onClick={openField} className="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-xl border bg-secondary/50 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-secondary">

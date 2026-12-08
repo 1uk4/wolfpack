@@ -43,6 +43,11 @@ describe("buildWorkTable: grouping", () => {
 		assert.deepEqual(ids(t.groups[0]!.children), ["x"]);
 		assert.equal(t.groups[0]!.children[0]!.kind, "task");
 	});
+	it("a task whose parent the hub left out (graduated or archived) is hidden with it, not dropped in Inbox", () => {
+		const list = [item("x", "task", { partOf: "inbox" }), item("inbox", "feature", { container: true }), item("gone", "task", { partOf: "retired-feature", stage: "shipped" })];
+		assert.deepEqual(buildWorkTable(list).groups.flatMap((g) => ids(g.children)), ["x"]);
+		assert.ok(buildWorkTable(list, { showGraduated: true }).groups.flatMap((g) => ids(g.children)).includes("gone"));
+	});
 });
 
 describe("buildWorkTable: progress, stage label, columns", () => {

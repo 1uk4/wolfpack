@@ -35,7 +35,7 @@ One mechanism: vitest projects in the root `vitest.config.ts`.
 House rules (ours, not cited): when not to test; seams listed in the plan and the
 reviewer seam check; red evidence; no "known failing"; no retries for flakes.
 
-The git commit standard lives in [`packages/agents/standards/git.md`](../packages/agents/standards/git.md). The loader always appends it to `worker` and `reviewer` (not the planner), after `testing`.
+The git commit standard lives in [`packages/agents/standards/git.md`](../packages/agents/standards/git.md). The loader appends it to `worker` and `reviewer` (not the planner), after `testing`, unless the workspace's `standards.needs` rules it out: a folder workspace has no `status` or `history`, so it gets no git standard. The standard's text comes from the workspace's hub copy first ([architecture/instructions.md](architecture/instructions.md)).
 
 ## CI by event
 | Event | What `ci` runs |

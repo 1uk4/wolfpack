@@ -77,6 +77,10 @@ List routes take `PageQuerySchema` (`limit` default 100, max 500, `cursor`) and 
 
 `PATCH /v1/work`: 1 to 50 ops, each a `PatchWorkOp` plus its item `id` and `if_match`. All or nothing: `checkBatchPreconditions` returns the first failing op in request order, and the batch fails with 412 `precondition_failed` (`details`: `index`, `id`, current `etag`) or 404 `not_found` for a missing item. Nothing is applied on failure. The hub applies it in F7.
 
+## Workspace instructions
+
+Five routes under `/v1/workspaces/:id/instructions` (list, get, put, delete, revisions) join `V1_ROUTES`. A stale `basedOnRevision` on PUT or DELETE is 409 `conflict`; over 64 KB is 400. Event `workspace.instructions-changed {workspace, name, revision}`. `GET /v1/workspaces/:id/branches` (the branch tree, relayed to a wolf) is a wolfd route. See [instructions.md](instructions.md).
+
 ## Events
 
 `V1EventSchema` is a discriminated union on `type` (envelope: id, type, ts, actor, workspace, data). `EventsQuerySchema` filters by type or group and workspace (`matchesEventFilter`). Per-scope rule: `EVENT_SCOPE_ALLOW` lists which type groups each scope (`owner`, `device`, `wolf`, `machine`) may see; `eventVisibleToScope` applies it.

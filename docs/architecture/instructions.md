@@ -38,7 +38,7 @@ SDK (`packages/client/src/v1/ops.ts`): `workspaces.instructionsList/instructions
 - **Refresh.** Before each turn, before each subagent spawn, and when the event marks the workspace dirty. A new revision applies on the next turn, not mid-turn.
 - **Hub down.** wolfd serves the cached copy and marks it stale. With no cache it falls back to the repo files for a git workspace and to nothing for a folder workspace, with one warning. A thread never fails to start because of instructions.
 - **Instructions precedence.** The wolf identity file (`agent/AGENTS.md`) always loads first. A hub instructions doc then replaces the root `AGENTS.md`. Nested `AGENTS.md` files in subfolders still load. With no hub doc, `instructionsSource: repo` keeps the repo root file; `hub` reads no repo rules.
-- **Standards order, first hit wins:** hub standard, project `.pi/standards`, wolf `agent/standards`, shipped `packages/agents/standards`. `instructionsSource: hub` skips the two middle ones.
+- **Standards order, first hit wins:** hub standard, project `.pi/standards`, wolf `agent/standards`, shipped `packages/agents/standards`. `instructionsSource` does not change this order (`readStandard` in `packages/agents/src/discover.ts` always tries the project and wolf folders after the hub).
 - **`standards.needs`** still filters. A standard whose needed capabilities are off (default `git: [status, history]`) is stored but not sent. A folder workspace never gets the git standard.
 - **Subagents.** The workspace id goes with the spawn and wolfd refreshes first, so the child resolves standards itself. The parent need not paste them.
 

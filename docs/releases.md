@@ -3,7 +3,7 @@
 Agents never merge a PR and never push `stable`. They open a PR that explains itself, and the owner merges it on GitHub. (`prepare` pushes only the `wolf/<wolf>` branch, without force.)
 
 ## The flow
-1. **Task**: a worker finishes a task on its `feat/...` branch (see the [git standard](../packages/agents/standards/git.md)).
+1. **Task**: in a git-adapter workspace, a worker finishes a task on its `feat/...` branch (a folder workspace has no branches; its tasks end with `task_done` and no merge) (see the [git standard](../packages/agents/standards/git.md)).
 2. **Auto-merge** into `wolf/<wolf>` when the task is done. This is the integration branch.
 3. **`wolfpack run pr -- prepare`**, run from the `wolf/<wolf>` worktree. It checks that the tree is clean and `gh` is authenticated, looks up an open PR for the branch, merges `origin/stable` into the wolf branch (a merge commit, aborted on conflict), builds and tests it, then pushes the wolf branch (no force) and opens or updates the PR into `stable`.
 4. **The owner merges** the PR on GitHub with a **merge commit**. The release keeps its history, so it is not squashed.

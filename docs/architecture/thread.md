@@ -25,6 +25,10 @@ A thread's focus is `{workspace, itemId?, featureId?, since}`, kept per thread a
 
 The wolf activity stream carries `thread.focus-changed {threadId, focus|null, previousItemId?}` and `thread.closed {threadId, reason, itemId?}` (once, from the single close path). Health thread rows carry `focus`, which workerd forwards as presence focus. A `work.archived` event from the hub closes the feature thread with an archive reason.
 
+## Prompt rules
+
+At each turn wolfd refreshes the thread's workspace instructions and composes the context: the wolf identity file, then the hub instructions (replacing the workspace-root `AGENTS.md`; nested ones still load), labelled `Workspace instructions (<ws>, r<revision>)` (`packages/harness/src/wolfd/context.ts`). Thread cwd is the workspace folder for a folder workspace. See [instructions.md](instructions.md).
+
 ## Cursor
 
 Thread stream SSE ids are `<boot>:<seq>`. A `Last-Event-ID` or `?from=` from another boot, or a malformed one, opens with a `snapshot` instead of replaying. The SDK `watch` stores the last frame id and sends it on reconnect.

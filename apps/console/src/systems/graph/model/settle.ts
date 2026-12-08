@@ -3,6 +3,7 @@ import type { Position } from "./geometry.ts";
 import { settleAroundHome } from "./home-repel.ts";
 import { BOOTSTRAP_GRAVITY, CLUSTER_PULL_STRENGTH, GROUP_PULL_STRENGTH, HOME_CLEAR_RADIUS, INCREMENTAL_GRAVITY, RIM_SPACING, type LayoutEdge, type LayoutNode } from "./layout-constants.ts";
 import { seededRandom } from "./seeded-random.ts";
+import { clearWorkspaceTrees, domainIds, KB_MARGIN, LABEL_ROOM, OUTLINE_PAD } from "./ws-clearance.ts";
 
 type Members = ReadonlyArray<{ members: ReadonlyArray<string> }>;
 
@@ -60,11 +61,6 @@ function rimRadiusOf(anchors: ReadonlyMap<string, Position>, neighbours: Readonl
 	return Math.min(radius, RIM_SPACING * Math.sqrt(count) + 100) + 4;
 }
 
-/** Outline pad round a tree (group-regions GROUP_PAD), label room above the rim, and a gap kept between outline and KB. */
-const OUTLINE_PAD = 90;
-const LABEL_ROOM = 24;
-const KB_MARGIN = 30;
-
 /** Scatter of a seeded tree round its seed point: grows with the node count, so the outline radius (tree extent + pad) can be known up front. */
 const treeSpread = (count: number): number => 60 + 6 * Math.sqrt(count);
 
@@ -76,26 +72,7 @@ function treeSeed(id: string, options: IncrementalLayoutOptions, edges: Readonly
 	const domId = `dom:${group.id.slice(3)}`;
 	const dom = anchors.get(domId);
 	if (!dom) return null;
-	// The domain's whole KB: every placed node reachable from dom:<ws> over edges without crossing a branch, workspace or other domain node
-	// (clusters alone can hold just its direct children when sections are clustered apart), plus any cluster that holds dom:<ws>.
-	const reach = new Set<string>([domId]);
-	for (const c of options.clusters ?? []) if (c.members.includes(domId)) for (const m of c.members) reach.add(m);
-	const next = new Map<string, string[]>();
-	for (const e of edges) {
-		(next.get(e.from) ?? next.set(e.from, []).get(e.from)!).push(e.to);
-		(next.get(e.to) ?? next.set(e.to, []).get(e.to)!).push(e.from);
-	}
-	const walk = [domId];
-	for (const at of walk) {
-		for (const m of next.get(at) ?? []) {
-			if (reach.has(m) || /^(br|dom|ws|home|mach|wolf):/.test(m)) continue;
-			reach.add(m);
-			walk.push(m);
-		}
-	}
-	// Work items hang off no KB edge: their ids carry the domain (`work:work-<ws>-<id>`, `ent:kb-<ws>-<id>`).
-	const own = new RegExp(`^(work:work|ent:kb)-${group.id.slice(3).replace(/[^\\w]/g, "\\$&")}-`);
-	for (const m of anchors.keys()) if (own.test(m)) reach.add(m);
+	const reach = domainIds(group.id.slice(3), anchors.keys(), edges, options.clusters);
 	let kbExtent = 0;
 	for (const m of reach) {
 		const p = m.startsWith("br:") ? undefined : anchors.get(m);
@@ -199,6 +176,8 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		depthAnchor: levels,
 	});
 
+	const byId = new Map(bodies.map((n) => [n.id, n]));
+	const clearTrees = () => clearWorkspaceTrees(byId, options.groups, edges, options.clusters, anchors);
 	const depthMode = levels?.mode ?? "off";
 	const tugBack = hasCore && retention < 1;
 	const blend = (from: number, to: number) => from + (to - from) * retention;
@@ -227,6 +206,7 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 	}
 	// The pull-back may have dragged nodes onto home again, so finish with one smooth outward push.
 	settleAroundHome(bodies, ORIGIN, HOME_CLEAR_RADIUS);
+	clearTrees();
 	const result = new Map<string, Position>();
 	for (const n of bodies) result.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
 	return result;

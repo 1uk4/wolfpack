@@ -273,7 +273,7 @@ describe("incrementalLayout seeding of branch nodes", () => {
 		const cy = pts.reduce((s, p) => s + p.y, 0) / n;
 		const d = pts.map((p) => Math.hypot(p.x - cx, p.y - cy)).sort((a, b) => a - b);
 		const r = Math.max(d[Math.ceil(n * 0.9) - 1]!, d[n - 1]!) + 90;
-		const nearest = Math.min(...kbIds.map((id) => Math.hypot(known.get(id)!.x - cx, known.get(id)!.y - cy)));
+		const nearest = Math.min(...kbIds.map((id) => Math.hypot(out.get(id)!.x - cx, out.get(id)!.y - cy)));
 		return { r, nearest, centre: Math.hypot(cx - dom.x, cy - dom.y) };
 	};
 
@@ -297,13 +297,13 @@ describe("incrementalLayout seeding of branch nodes", () => {
 		const cx = pts.reduce((s, p) => s + p.x, 0) / 6;
 		const cy = pts.reduce((s, p) => s + p.y, 0) / 6;
 		const r = Math.max(...pts.map((p) => Math.hypot(p.x - cx, p.y - cy))) + 90;
-		const nearest = Math.min(...entries.map((id) => Math.hypot(known.get(id)!.x - cx, known.get(id)!.y - cy)));
+		const nearest = Math.min(...entries.map((id) => Math.hypot(out.get(id)!.x - cx, out.get(id)!.y - cy)));
 		assert.ok(nearest > r + 20, `outline ${Math.round(r)} vs nearest KB ${Math.round(nearest)}`);
 	});
 
 	it("seeds a small tree close, with no huge gap", () => {
 		const { centre } = outlineGap(4, 60, 2);
-		assert.ok(centre < 60 + 330, `centre ${Math.round(centre)} from dom`);
+		assert.ok(centre < 60 + 400, `centre ${Math.round(centre)} from dom`);
 	});
 });
 

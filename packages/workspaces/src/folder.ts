@@ -10,10 +10,15 @@ export interface FolderWorkspace {
   created: boolean;
 }
 
+/** Where a folder workspace lives. Rejects ids that could escape the workspaces folder. */
+export function folderWorkspacePath(root: string, id: string): string {
+  if (!NAME_RE.test(id)) throw new Error(`invalid workspace id "${id}": lower-alnum and hyphens only`);
+  return join(root, "workspaces", id);
+}
+
 /** Create `<root>/workspaces/<id>/` and its `.wolfpack/workspace.json` marker. Idempotent; never touches existing files. */
 export function ensureFolderWorkspace(root: string, id: string): FolderWorkspace {
-  if (!NAME_RE.test(id)) throw new Error(`invalid workspace id "${id}": lower-alnum and hyphens only`);
-  const path = join(root, "workspaces", id);
+  const path = folderWorkspacePath(root, id);
   const created = !existsSync(path);
   mkdirSync(join(path, ".wolfpack"), { recursive: true });
   const marker = join(path, ".wolfpack", "workspace.json");

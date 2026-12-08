@@ -490,7 +490,7 @@ USAGE
       ls -1dt "$o"/releases/* 2>/dev/null </dev/null | tail -n +6 | while read -r old; do [ "$old" = "$cur" ] || [ "$old" = "$prev" ] || rm -rf "$old"; done
     }
 
-    unit_port_ok() { # <i>: the unit's env-file port accepts a connection (retried ~5s); hubd must additionally answer HTTP 401 to an unauthenticated /v1/wolves
+    unit_port_ok() { # <i>: the unit's env-file port accepts a connection (retried ~5s); hubd must additionally answer HTTP 200 to GET /healthz
       local f=${U_ENV[$1]} pf=${U_PFX[$1]} h p code="" tries=0 up=0
       if [ ! -r "$f" ]; then log "note: $f not readable; listening check skipped"; return 0; fi
       h=$(sed -n "s/^${pf}_HOST=//p" "$f" </dev/null | tail -n1); p=$(sed -n "s/^${pf}_PORT=//p" "$f" </dev/null | tail -n1)
@@ -503,16 +503,15 @@ USAGE
       done
       [ $up = 1 ] || { log "nothing is listening on $h:$p"; return 1; }
       if [ "$COMP" = hubd ]; then
-        # hubd has no health route; every route but POST /v1/pair answers 401 before 404, so an unauthenticated GET proves the HTTP app is up.
-        # (A 401 here is not counted by hubd's failed-pairing limiter, which only watches POST /v1/pair, and writes no ledger/audit entry.)
+        # hubd serves GET /healthz with no auth (200 + small JSON), like workerd and wolfd.
         command -v curl >/dev/null 2>&1 || { log "note: curl is missing; hubd HTTP probe skipped (port check only)"; return 0; }
         tries=0
         while ((tries < 5)); do
-          code=$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' "http://$h:$p/v1/wolves" </dev/null 9>&- 2>/dev/null || true)
-          [ "$code" = 401 ] && return 0
+          code=$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' "http://$h:$p/healthz" </dev/null 9>&- 2>/dev/null || true)
+          [ "$code" = 200 ] && return 0
           tries=$((tries + 1)); sleep 1
         done
-        log "hubd on $h:$p answered HTTP '${code:-none}' to an unauthenticated /v1/wolves (expected 401)"; return 1
+        log "hubd on $h:$p answered HTTP '${code:-none}' to /healthz (expected 200)"; return 1
       fi
       if [ "$COMP" = console ]; then
         # The console serves /api/health (200 when its hub link is healthy, else 502/503) and the shell at / (200, no hub needed). Either 200 proves the Next server is up.

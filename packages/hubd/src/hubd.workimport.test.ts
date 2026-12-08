@@ -185,6 +185,12 @@ describe("hubd work-import", () => {
     expect(rep.skippedFiles).toEqual([]);
     expect(rep.inboxContainers).toEqual(["wolfpack/work-wolfpack-IIIIIII.md"]);
     expect(rep.filesToAdd).not.toContain("work-wolfpack-IIIIIII");
+    // the same container sitting in the hub's own work dir is recognised by the seed step too, never "not seeded"
+    writeFileSync(r.H("work-wolfpack-JJJJJJJ.md"), inbox("work-wolfpack-JJJJJJJ"));
+    const rep2 = importWork({ ...r.opts, dryRun: true, ...quiet });
+    expect(rep2.seedSkipped).toEqual([]);
+    expect(rep2.skippedFiles).toEqual([]);
+    expect(rep2.inboxContainers.sort()).toEqual(["wolfpack/work-wolfpack-IIIIIII.md", "wolfpack/work-wolfpack-JJJJJJJ.md"]);
   });
 
   it("seed: malformed files are skipped with a warning and counted; an unreadable file is an error; ids already in the ledger are never seeded", () => {

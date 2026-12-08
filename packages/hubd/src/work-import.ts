@@ -309,6 +309,7 @@ export function importWork(opts: ImportOptions): ImportReport {
         const target = join(dst, f);
         const hf = existsSync(target) ? readWorkFile(target) : undefined;
         if (!hf) {
+          if (existsSync(target) && isLegacyInboxFile(readFileSync(target, "utf-8"))) { const k = `${d}/${f}`; if (!report.inboxContainers.includes(k)) report.inboxContainers.push(k); continue; }
           if (existsSync(target)) { report.skippedFiles.push(`${d}/${f} (hubd copy malformed; kept)`); warn(`hubd copy of ${d}/${f} is malformed; kept as is`); continue; }
           report.filesToAdd.push(lf.id);
           writes.push({ target, data: lf.raw, mode: 0o664, like: undefined });
@@ -347,6 +348,7 @@ export function importWork(opts: ImportOptions): ImportReport {
         const raw = planned.get(path) ?? readFileSync(path); // unreadable => throws
         const r = parseWorkFile(raw.toString("utf-8"), path);
         const id = f.slice(0, -3);
+        if (!r && isLegacyInboxFile(raw.toString("utf-8"))) { const k = `${d}/${f}`; if (!report.inboxContainers.includes(k)) report.inboxContainers.push(k); continue; }
         if (!r || r.item.id !== id || r.item.domain !== d) { report.seedSkipped.push(`${d}/${f}`); warn(`not seeding ${d}/${f}: not a valid work item`); continue; }
         if (mentioned.has(id)) continue;
         items.push({ it: r.item, name: f });

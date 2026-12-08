@@ -126,15 +126,22 @@ describe("work-import + kb-backfill steps", () => {
     expect((await workImport.check(ctx)).state).toBe("done");
   });
 
-  it("finds the legacy copy inside the hub data dir by default", async () => {
+  it("imports in place from the old hub layout by default, leaving the files and a second run adding nothing", async () => {
     const { root, ctx } = rig();
     const l = legacy(root, false);
-    mkdirSync(join(ctx.hubData, "legacy"), { recursive: true });
-    cpSync(l.domains, join(ctx.hubData, "legacy", "domains"), { recursive: true });
-    cpSync(l.ledger, join(ctx.hubData, "legacy", "ledger.jsonl"));
+    const itemFile = join(ctx.hubData, "kb", "base", "domains", "wolfpack", "work", "work-wolfpack-CCCCCCC.md");
+    mkdirSync(join(ctx.hubData, "kb", "base", "domains", "wolfpack", "work"), { recursive: true });
+    mkdirSync(join(ctx.hubData, "ledger"), { recursive: true });
+    writeFileSync(itemFile, ["---", "id: work-wolfpack-CCCCCCC", "nodeType: work", "kind: task", "domain: wolfpack", 'title: "t"', "stage: plan", "assignee: howler", "created: 2026-10-01", "updated: 2026-10-01", "---", "", "# t", ""].join("\n"));
+    cpSync(l.ledger, join(ctx.hubData, "ledger", "events.jsonl")); // the older ledger name is accepted
+    const before = readFileSync(itemFile, "utf8");
     expect((await workImport.check(ctx)).state).toBe("pending");
     await workImport.run(ctx);
-    expect(JSON.parse(readFileSync(join(ctx.backupDir, "work-import.json"), "utf8")).eventsAppended).toBe(1);
+    expect(readFileSync(itemFile, "utf8")).toBe(before);
+    const ledger = readFileSync(join(ctx.hubData, "ledger", "work-events.jsonl"), "utf8");
+    expect(ledger).toContain("work-wolfpack-AAAAAAA");
+    expect(ledger).toContain("work-wolfpack-CCCCCCC"); // seeded from the file-only item
+    expect((await workImport.check(ctx)).state).toBe("done");
   });
 
   it("refuses without a legacy source unless --skip-work-import", async () => {

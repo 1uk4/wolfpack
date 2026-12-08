@@ -12,13 +12,17 @@ const epochOf = (c: CutoverContext) => {
     return null;
   }
 };
-/** Flags, else the legacy copy kept inside the hub data dir: `<hubData>/legacy/domains` and `<hubData>/legacy/ledger.jsonl`. */
+/**
+ * Flags, else the old hub's own layout, in place: `<hubData>/kb/base/domains` and `<hubData>/ledger/work-events.jsonl` (older name:
+ * `events.jsonl`). With source == target, files are byte-equal (untouched), the ledger merge appends nothing, and the seed step adds
+ * events for file-only items; a rerun adds nothing.
+ */
 const source = (c: CutoverContext) => {
   const o = c.options ?? {};
   if (o.workFromDomains && o.workFromLedger) return { fromDomains: o.workFromDomains, fromLedger: o.workFromLedger };
-  const d = join(c.hubData, "legacy", "domains");
-  const l = join(c.hubData, "legacy", "ledger.jsonl");
-  return existsSync(d) && existsSync(l) ? { fromDomains: d, fromLedger: l } : undefined;
+  const d = join(c.hubData, "kb", "base", "domains");
+  const l = [join(c.hubData, "ledger", "work-events.jsonl"), join(c.hubData, "ledger", "events.jsonl")].find((f) => existsSync(f));
+  return existsSync(d) && l ? { fromDomains: d, fromLedger: l } : undefined;
 };
 /** Same format and place as workEpoch() in work-reads.ts: 8 hex chars in <dataDir>/work-epoch. A new one, never equal to the old. */
 function regenerateEpoch(c: CutoverContext, old: string | null): string {
@@ -36,7 +40,7 @@ export const workImport: CutoverStep = {
     if (existsSync(marker(ctx))) return { state: "done", detail: "import marker present" };
     if (!source(ctx)) {
       if (ctx.options?.skipWorkImport) return { state: "done", detail: "skipped (--skip-work-import)" };
-      throw new Error("no legacy work source: pass --work-from-domains and --work-from-ledger, put it in <hub-data>/legacy/{domains,ledger.jsonl}, or pass --skip-work-import");
+      throw new Error("no legacy work source: pass --work-from-domains and --work-from-ledger, expected the old layout in <hub-data> (kb/base/domains and ledger/work-events.jsonl), or pass --skip-work-import");
     }
     return { state: "pending" };
   },
@@ -53,6 +57,6 @@ export const workImport: CutoverStep = {
     const before = epochOf(ctx);
     const r = importWork({ ...s, dataDir: ctx.hubData, ...domains });
     const after = regenerateEpoch(ctx, before);
-    writeFileSync(marker(ctx), JSON.stringify({ at: new Date().toISOString(), epochBefore: before, epochAfter: after, eventsAppended: r.eventsToAppend, filesAdded: r.filesToAdd.length, filesUpdated: r.filesToUpdate.length }, null, 2) + "\n", { flag: "wx" });
+    writeFileSync(marker(ctx), JSON.stringify({ at: new Date().toISOString(), epochBefore: before, epochAfter: after, eventsAppended: r.eventsToAppend, seedEvents: r.seedEvents, filesAdded: r.filesToAdd.length, filesUpdated: r.filesToUpdate.length }, null, 2) + "\n", { flag: "wx" });
   },
 };

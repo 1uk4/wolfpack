@@ -7,6 +7,7 @@
 // `entries` and `den` ids agree. Nothing here slices a prefix by length.
 import type { PackGraph } from "@wolfpack/protocol";
 import type { KbGraph } from "../model/kb-types";
+import { workspaceGroups, type WorkspaceGroup } from "../model/workspace-groups";
 
 export interface PackWolf {
 	name: string;
@@ -27,6 +28,8 @@ export interface GraphData {
 	kb: KbGraph;
 	wolves: PackWolf[];
 	threads: PackThread[];
+	/** Workspace bubbles: members already named by map node id (a work member the map lacks is dropped). */
+	workspaces: WorkspaceGroup[];
 }
 
 // A full work id is work-<domain>-<id>. The domain part matches [a-z0-9]+, so a hyphenated domain (work-my-domain-abc) would split wrongly:
@@ -76,5 +79,10 @@ export function packThreads(pack: PackGraph | null, has: (nodeId: string) => boo
 
 export function adaptGraph(kb: KbGraph, pack: PackGraph | null): GraphData {
 	const ids = new Set(kb.nodes.map((n) => n.id));
-	return { kb, wolves: packWolves(pack), threads: packThreads(pack, (id) => ids.has(id)) };
+	const has = (id: string) => ids.has(id);
+	const workspaces = (pack ? workspaceGroups(pack) : []).map((g) => ({
+		...g,
+		members: { ...g.members, work: g.members.work.map((w) => mapNodeId(w, has)).filter((w): w is string => w !== null) },
+	}));
+	return { kb, wolves: packWolves(pack), threads: packThreads(pack, has), workspaces };
 }

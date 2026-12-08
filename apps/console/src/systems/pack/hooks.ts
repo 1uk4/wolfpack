@@ -6,7 +6,7 @@ import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { UpdatesView } from "../../shared/sdk";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
-import { keyMutations, keyQueries, machineMutations, mutations, queries, wolfMutations, wolfQueries, type MachineKeyList, type PromptRow, type WolfEntry, type WorkspaceRow } from "./service";
+import { keyMutations, keyQueries, machineMutations, mutations, queries, wolfMutations, wolfQueries, type DocRevisions, type InstructionsData, type MachineKeyList, type PromptRow, type WolfEntry, type WorkspaceRow } from "./service";
 
 export type { MachineKeyList, PromptRow, WolfEntry, WorkspaceRow };
 
@@ -145,4 +145,22 @@ export function useUpdateWolf() {
 }
 export function useRetireWolfTo() {
 	return useServiceMutation(wolfMutations.retireWolf(useApi()));
+}
+
+export function useInstructions(workspace: string): QueryShape<InstructionsData> {
+	return useServiceQuery(queries.instructions(useApi(), workspace));
+}
+/** `name` null: no document open, nothing to ask. */
+export function useDocRevisions(workspace: string, name: string | null): QueryShape<DocRevisions> {
+	const api = useApi();
+	return useServiceQuery(name ? queries.docRevisions(api, workspace, name) : null);
+}
+export function usePutDoc() {
+	return useServiceMutation(mutations.putDoc(useApi()));
+}
+export function useDeleteDoc() {
+	return useServiceMutation(mutations.deleteDoc(useApi()));
+}
+export function useSetInstructionsSource() {
+	return useServiceMutation(mutations.setInstructionsSource(useApi()));
 }

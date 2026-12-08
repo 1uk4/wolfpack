@@ -32,6 +32,11 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding
   hubListWorkspaces: READERS,
   hubGetWorkspace: READERS,
+  hubGetWorkspaceInstructions: READERS, // 0119: hub-held instructions and standards, readable like the shape
+  hubGetWorkspaceDoc: READERS,
+  hubListWorkspaceDocRevisions: READERS,
+  hubPutWorkspaceDoc: OWNER, // owner only (the handler also needs an owner device)
+  hubDeleteWorkspaceDoc: OWNER,
   hubCreateWorkspace: OWNER, // F6-4: the handler also needs an owner device
   hubPatchWorkspace: OWNER, // label, color and the hub-owned gates (roles are derived from pack.yaml, not settable)
   hubDeleteWorkspace: OWNER,
@@ -93,7 +98,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   registryCreateSubscription: DEVICE_UP,
   registryDeleteSubscription: DEVICE_UP,
   // F15 thread relay (/v1/threads/*, served through the link): reads (a wolf token may read), then writes (console and browser tokens only)
-  listThreads: DEVICE_WOLF, listChildren: DEVICE_WOLF, getLedger: DEVICE_WOLF, getWorkspaceStatus: DEVICE_WOLF, getThreadGit: DEVICE_WOLF, getThreadCost: DEVICE_WOLF, getThread: DEVICE_WOLF,
+  listThreads: DEVICE_WOLF, listChildren: DEVICE_WOLF, getLedger: DEVICE_WOLF, getWorkspaceStatus: DEVICE_WOLF, getWorkspaceBranches: DEVICE_WOLF, getThreadGit: DEVICE_WOLF, getThreadCost: DEVICE_WOLF, getThread: DEVICE_WOLF,
   getAttachment: DEVICE_WOLF, getDiagram: DEVICE_WOLF, getThreadSettings: DEVICE_WOLF, getThreadContext: DEVICE_WOLF, getThreadFocus: DEVICE_WOLF, getCard: DEVICE_WOLF,
   streamThread: DEVICE_WOLF,
   createThread: DEVICE_UP, submit: DEVICE_UP, uploadAttachment: DEVICE_UP, answerCard: DEVICE_UP, skipCard: DEVICE_UP, saveCardPage: DEVICE_UP,
@@ -121,7 +126,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   registryUpdateWolf: "owner-only", registryDeleteWolf: "owner-only", registryRetireWolf: "owner-only", registryCreateSubscription: "owner-only",
   registryDeleteSubscription: "owner-only", registryCreateDomain: "owner-only", registryUpdateDomain: "owner-only", registryDeleteDomain: "owner-only",
   // workspace writes, observation flush
-  hubCreateWorkspace: "owner-only", hubPatchWorkspace: "owner-only", hubDeleteWorkspace: "owner-only", hubPutWorkspaceShape: "owner-only",
+  hubCreateWorkspace: "owner-only", hubPatchWorkspace: "owner-only", hubDeleteWorkspace: "owner-only", hubPutWorkspaceShape: "owner-only", hubPutWorkspaceDoc: "owner-only", hubDeleteWorkspaceDoc: "owner-only",
   hubFlushWorkObservations: "owner-only",
   // KB direct writes and management
   hubKbCommit: "owner-only", hubKbRemoveSection: "owner-only", hubKbRebuildPreview: "owner-only", hubKbRebuildApply: "owner-only",
@@ -142,7 +147,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubKbSearch: "allow", hubKbMatch: "allow", hubKbCommitList: "allow", hubKbChanges: "allow", hubKbGraph: "allow", hubGraph: "allow", hubKbEntry: "allow",
   hubKbManifest: "allow", hubKbManifestDiff: "allow",
   hubGetPack: "allow", hubListMachines: "allow", hubGetMachine: "allow", hubGetWolf: "allow", hubPresence: "allow", hubPackHealth: "allow", hubModels: "allow", hubNeedsYou: "allow", hubUpdates: "allow", hubUpdateNotes: "allow",
-  hubListWorkspaces: "allow", hubGetWorkspace: "allow",
+  hubListWorkspaces: "allow", hubGetWorkspace: "allow", hubGetWorkspaceInstructions: "allow", hubGetWorkspaceDoc: "allow", hubListWorkspaceDocRevisions: "allow",
   hubEvents: "allow", hubActivityIngest: "allow", hubActivityHistory: "allow", hubUsagePost: "allow",
   hubUsage: "allow", hubUsageStats: "allow", hubKbHistory: "allow", hubKbActivity: "allow", hubActivityStats: "allow", // pure reads the CLI exposes (usage, usage stats, kb activity)
   registryListHosts: "allow", registryGetHost: "allow", registryListWolves: "allow", registryGetWolf: "allow", registryListDomains: "allow",

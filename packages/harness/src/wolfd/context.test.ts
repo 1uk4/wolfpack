@@ -88,6 +88,49 @@ describe("composeProjectContext", () => {
     });
   });
 
+  describe("workspace instructions", () => {
+    const wolfHome = () => join(home, "wolf");
+    const base = () => ({ name: "w", cwd: join(home, "ws/pkg"), den: join(home, "den"), home, wolfHome: wolfHome() });
+    const hubWs = () => ({ id: "ranger", root: join(home, "ws"), source: "hub" as const, instructions: { text: "Hub says hi", revision: 4 } });
+
+    it("a hub doc replaces the root AGENTS.md, keeps nested ones, and sits after the orchestrator rules, before the nested ones", () => {
+      put("wolf/agent/AGENTS.md", "I am the owner");
+      put("ws/AGENTS.md", "repo root rules");
+      put("ws/pkg/AGENTS.md", "nested rules");
+      const ins = composeProjectContext({ ...base(), workspace: hubWs() }).instructions;
+      expect(ins).toContain("# Workspace instructions (ranger, r4)\n\nHub says hi");
+      expect(ins).not.toContain("repo root rules");
+      expect(ins).toContain("nested rules");
+      const at = (t: string) => ins.indexOf(t);
+      expect(at("I am the owner")).toBeLessThan(at("Orchestrator rules"));
+      expect(at("Orchestrator rules")).toBeLessThan(at("Workspace instructions (ranger"));
+      expect(at("Workspace instructions (ranger")).toBeLessThan(at("nested rules"));
+    });
+
+    it("a sibling feature worktree: the hub doc replaces the worktree's own root AGENTS.md, nested ones still load", () => {
+      put("wt/feat/AGENTS.md", "worktree root rules");
+      put("wt/feat/pkg/AGENTS.md", "worktree nested rules");
+      const root = join(home, "wt/feat");
+      const atRoot = composeProjectContext({ ...base(), cwd: root, workspace: { ...hubWs(), root } }).instructions;
+      expect(atRoot).toContain("Hub says hi");
+      expect(atRoot).not.toContain("worktree root rules");
+      const nested = composeProjectContext({ ...base(), cwd: join(root, "pkg"), workspace: { ...hubWs(), root } }).instructions;
+      expect(nested).toContain("worktree nested rules");
+      expect(nested).not.toContain("worktree root rules");
+    });
+
+    it("a hub workspace without a doc loads no root AGENTS.md and warns; a repo workspace keeps today's behaviour", () => {
+      put("ws/AGENTS.md", "repo root rules");
+      const logs: string[] = [];
+      const none = composeProjectContext({ ...base(), log: (l) => logs.push(l), workspace: { id: "ranger", root: join(home, "ws"), source: "hub" } }).instructions;
+      expect(none).not.toContain("repo root rules");
+      expect(logs.join("\n")).toContain("ranger");
+      const repo = composeProjectContext({ ...base(), workspace: { id: "ranger", root: join(home, "ws"), source: "repo" } }).instructions;
+      expect(repo).toContain("repo root rules");
+      expect(repo).not.toContain("Workspace instructions");
+    });
+  });
+
   describe("identity and orchestrator rules", () => {
     const wolfHome = () => join(home, "wolf");
     const base = () => ({ name: "w", cwd: join(home, "ws"), den: join(home, "den"), home, wolfHome: wolfHome() });

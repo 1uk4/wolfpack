@@ -16,6 +16,7 @@
  *   - parseFocusParam: the `/?focus=<nodeId>` URL contract.
  */
 
+import { canvasWorkspaceGroups, type WorkspaceGroup } from "./workspace-groups.ts";
 import { isActiveStage, isDeliverableKind, plannedStage } from "./roles.ts";
 import { entryHref, workHref } from "./kb-types.ts";
 import type { KbGraph, KbGraphNode, KbNodeKind } from "./kb-types.ts";
@@ -445,7 +446,7 @@ function workLinkLengths(
  *  topics): `partOf` mirrors it and `dependsOn` is a cross-link, shown on the
  *  detail card instead. Edges to missing endpoints and duplicates are
  *  dropped; edge direction is irrelevant on the canvas (no arrowheads). */
-export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: GraphGroups }): KbCanvasData {
+export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: GraphGroups; workspaces?: readonly WorkspaceGroup[] }): KbCanvasData {
 	const colors = domainColors(graph);
 	const blocked = blockedWorkIds(graph);
 	const ids = new Set<string>();
@@ -486,7 +487,7 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: 
 		clusters: groupClusters(graph, opts.groupBy, colors),
 		subClusters,
 		depths,
-		groups: opts.groups ? canvasGroups(graph, opts.groups, colors) : [],
+		groups: [...(opts.groups ? canvasGroups(graph, opts.groups, colors) : []), ...canvasWorkspaceGroups(opts.workspaces ?? [], graph.nodes, NEUTRAL_NODE_COLOR)],
 		featureProgress: featureProgress(graph.nodes, graph.edges),
 	};
 }

@@ -172,6 +172,24 @@ describe("standards", () => {
     expect(loadAgent("worker", { ...folder, standardNeeds: { extra: ["review"] } })?.body).not.toContain("# Extra standard");
   });
 
+  it("a hub standard wins over project, wolf and shipped standards (case-insensitive name), and never reaches a folder workspace for git", () => {
+    const standardsDir = fixtureStandards();
+    const agentDir = tmp();
+    const cwd = tmp();
+    put(join(agentDir, "agents"), "worker.md", "---\nname: worker\nstandards: testing, git\n---\nmy worker");
+    put(join(cwd, ".pi", "standards"), "testing.md", "# Project testing\n");
+    put(join(agentDir, "standards"), "testing.md", "# Wolf testing\n");
+    const hubStandards = { testing: "# Hub testing\n", git: "# Hub git\n" };
+    const body = loadAgent("worker", { cwd, agentDir, standardsDir, hubStandards })?.body;
+    expect(body).toContain("# Hub testing");
+    expect(body).not.toContain("# Project testing");
+    expect(body).not.toContain("# Wolf testing");
+    // Without a hub doc the project override still wins over the wolf's.
+    expect(loadAgent("worker", { cwd, agentDir, standardsDir })?.body).toContain("# Project testing");
+    const folder = { cwd, agentDir, standardsDir, hubStandards, capabilities: { isolate: false, status: false, history: false, review: false } };
+    expect(loadAgent("worker", folder)?.body).not.toContain("# Hub git");
+  });
+
   it("a wolf's standards override wins over the shipped one and is read fresh on every load (no cache); another wolf keeps the default", () => {
     const standardsDir = fixtureStandards();
     const agentDir = tmp();

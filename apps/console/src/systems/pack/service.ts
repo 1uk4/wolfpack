@@ -23,11 +23,32 @@ export const keys = {
 	workspaces: (): QueryKey => ["pack", "workspaces"],
 	updates: (): QueryKey => ["pack", "updates"],
 	machineKeys: (machine: string): QueryKey => ["pack", "keys", machine],
+	instructions: (workspace: string): QueryKey => ["pack", "instructions", workspace],
+	docRevisions: (workspace: string, name: string): QueryKey => ["pack", "instructions", workspace, "revisions", name],
 };
+
+type Wsp = Api["workspaces"];
+export type InstructionsManifest = Awaited<ReturnType<Wsp["instructionsList"]>>;
+export type DocRevisions = Awaited<ReturnType<Wsp["instructionsRevisions"]>>;
+/** The manifest (with text) and the effective source of a workspace's instructions. */
+export interface InstructionsData { manifest: InstructionsManifest; source: "hub" | "repo" | null }
 
 export interface WorkspaceRow { id: string; name: string; label?: string; description?: string }
 
 export const queries = {
+	/** Instructions and standards of one workspace, with text, and its `instructionsSource` (hub or repo). */
+	instructions: (api: Api, workspace: string): QueryDef<InstructionsData> => ({
+		queryKey: keys.instructions(workspace),
+		queryFn: async ({ signal }) => {
+			const [manifest, ws] = await Promise.all([api.workspaces.instructionsList({ path: { id: workspace }, query: { text: "1" } }, { signal }), api.workspaces.get({ path: { id: workspace } }, { signal })]);
+			return { manifest, source: ws.instructionsSource ?? null };
+		},
+	}),
+	/** Past revisions of one document (the hub keeps the last 20). */
+	docRevisions: (api: Api, workspace: string, name: string): QueryDef<DocRevisions> => ({
+		queryKey: keys.docRevisions(workspace, name),
+		queryFn: ({ signal }) => api.workspaces.instructionsRevisions({ path: { id: workspace, name } }, { signal }),
+	}),
 	/** The hub's updates view: what each machine runs, the newer release and the host updater stage. Reading it again makes the hub re-read the release manifest. */
 	updates: (api: Api): QueryDef<UpdatesView> => ({ queryKey: keys.updates(), queryFn: ({ signal }) => api.updates.get(undefined, { signal }) }),
 	/** The hub's workspaces (the old domains). */
@@ -73,6 +94,20 @@ export const queries = {
 };
 
 export const mutations = {
+	/** Save a document on the revision it was read at; a stale base is a 409 the view turns into "changed elsewhere". */
+	putDoc: (api: Api): MutationDef<{ workspace: string; name: string; text: string; basedOnRevision: number }, { revision: number }> => ({
+		mutationFn: (v) => api.workspaces.instructionsPut({ path: { id: v.workspace, name: v.name }, body: { text: v.text, basedOnRevision: v.basedOnRevision } }),
+		invalidate: (v) => [keys.instructions(v.workspace)],
+	}),
+	deleteDoc: (api: Api): MutationDef<{ workspace: string; name: string; basedOnRevision: number }, { revision: number }> => ({
+		mutationFn: (v) => api.workspaces.instructionsDelete({ path: { id: v.workspace, name: v.name }, query: { basedOnRevision: v.basedOnRevision } }),
+		invalidate: (v) => [keys.instructions(v.workspace)],
+		invalidateOnError: (v, e) => (e.code === "conflict" ? [keys.instructions(v.workspace)] : []),
+	}),
+	setInstructionsSource: (api: Api): MutationDef<{ workspace: string; source: "hub" | "repo" }, unknown> => ({
+		mutationFn: (v) => api.workspaces.update({ path: { id: v.workspace }, body: { settings: { instructionsSource: v.source } } }),
+		invalidate: (v) => [keys.instructions(v.workspace)],
+	}),
 	createWorkspace: (api: Api): MutationDef<{ name: string; label?: string; description?: string }, unknown> => ({
 		mutationFn: (v) => api.workspaces.create({ body: v }),
 		invalidate: () => [keys.workspaces()],
@@ -131,7 +166,11 @@ export const mutations = {
 
 /** `pack.machines` (the hub emits it when a machine, a wolf or the pack changes) reads the three lists again. Devices and key names change only by the owner's own writes. */
 export const events: ServiceEvents = {
-	topics: { "pack.machines": { keys: () => [keys.machines(), keys.wolves(), keys.health()] } },
+	topics: {
+		"pack.machines": { keys: () => [keys.machines(), keys.wolves(), keys.health()] },
+		// Any instructions change (or a resync) re-reads the manifests and revision lists that are open; closed ones are not loaded, so this is cheap.
+		"workspace.instructions": { keys: () => [["pack", "instructions"]] },
+	},
 };
 export const packEvents = events;
 

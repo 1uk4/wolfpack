@@ -66,6 +66,8 @@ const DATA = {
   "workspace.shape-changed": z
     .object({ workspace: Id, revision: z.number().int().nonnegative(), previous: z.number().int().nonnegative().nullable() })
     .strict(),
+  // 0119: a workspace instructions/standard doc was written or deleted (tombstoned). Content-light: consumers refetch.
+  "workspace.instructions-changed": z.object({ workspace: Id, name: Id, revision: z.number().int().nonnegative(), deleted: z.boolean() }).strict(),
   // kb
   "kb.committed": z.object({ domain: Id, commit: Id }).strict(),
   "kb.curated": z.object({ domain: Id }).strict(),

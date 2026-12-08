@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { WorkspaceBranch } from "@wolfpack/protocol";
+import { branchNodeTarget, withBranchTrees } from "../../../src/systems/graph/model/branch-canvas.ts";
+import type { KbCanvasData } from "../../../src/systems/graph/model/kb-graph-model.ts";
+
+const row = (o: Partial<WorkspaceBranch> & { name: string }): WorkspaceBranch => ({ kind: "feature", parent: "main", path: null, ahead: 0, behind: 0, merged: false, tip: "abc", ...o });
+const canvas = (): KbCanvasData => ({
+	nodes: [{ id: "work:W1", label: "w", color: "#fff", radius: 1, shape: "disc", ring: 0, dim: false, labelGate: 1, blocked: false }],
+	edges: [], depEdges: [], depSprings: [], clusters: [], subClusters: [], depths: new Map(), linkLengths: new Map(), featureProgress: new Map(),
+	groups: [{ id: "ws:acme", label: "acme", color: "#999", icon: null, members: ["work:W1"], parts: [["work:W1"]] }],
+});
+const rows = [
+	row({ name: "main", kind: "home", parent: null }),
+	row({ name: "feat/W1-x", ahead: 2, behind: 1, workId: "work-acme-W1", thread: "t1" }),
+	row({ name: "feat/old", merged: true }),
+];
+
+describe("withBranchTrees", () => {
+	it("adds status-coloured branch nodes to the workspace group, linked to the tree and the work node", () => {
+		const out = withBranchTrees(canvas(), { "ws:acme": rows, "ws:docs": null });
+		const f = out.nodes.find((n) => n.id === "br:ws:acme:feat/W1-x")!;
+		assert.equal(f.label, "feat/W1-x +2/-1");
+		assert.equal(f.color, "#e07a3a");
+		const old = out.nodes.find((n) => n.id === "br:ws:acme:feat/old")!;
+		assert.equal(old.shape, "ring");
+		assert.equal(old.dim, true);
+		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/W1-x" && e.to === "br:ws:acme:main"));
+		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/W1-x" && e.to === "work:W1"));
+		for (const id of ["work:W1", "br:ws:acme:main", "br:ws:acme:feat/old"]) assert.ok(out.groups[0]!.members.includes(id));
+		assert.equal(out.nodes.length, 4);
+	});
+});
+
+describe("branchNodeTarget", () => {
+	it("opens the thread when live, else the work item, else nothing", () => {
+		const t = { "ws:acme": rows };
+		assert.deepEqual(branchNodeTarget("br:ws:acme:feat/W1-x", t), { thread: "t1" });
+		assert.equal(branchNodeTarget("br:ws:acme:feat/old", t), null);
+		assert.equal(branchNodeTarget("work:W1", t), null);
+	});
+});

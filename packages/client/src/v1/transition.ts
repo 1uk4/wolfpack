@@ -131,6 +131,12 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PATCH /v1/workspaces/:id": "direct",
   "DELETE /v1/workspaces/:id": "direct",
   "PUT /v1/workspaces/:id/shape": "direct",
+  "GET /v1/workspaces/:id/branches": "direct",
+  "GET /v1/workspaces/:id/instructions": "direct",
+  "GET /v1/workspaces/:id/instructions/:name": "direct",
+  "PUT /v1/workspaces/:id/instructions/:name": "direct",
+  "DELETE /v1/workspaces/:id/instructions/:name": "direct",
+  "GET /v1/workspaces/:id/instructions/:name/revisions": "direct",
   // work list. The hub takes `workspace` and `domain` alike and pages (`limit`, `cursor`, answers `{items, next}`), but an older hub only knows `domain`
   // and answers `{items}` without paging: send `domain`, and slice the answer here only when the reply carries no `next` (an unpaged hub).
   "GET /v1/work": (a) => {

@@ -54,11 +54,13 @@ export function standardsFor(declared: readonly string[] = []): string[] {
 }
 
 /**
- * One standard's text, read fresh each time. Precedence, highest first: the project's `<cwd>/.pi/standards/<name>.md`, the wolf's
+ * One standard's text, read fresh each time. Precedence, highest first: the workspace's hub standard (`hubStandards`), the project's `<cwd>/.pi/standards/<name>.md`, the wolf's
  * `<agentDir>/standards/<name>.md`, the shipped default. Undefined (with a loud error naming the agent, standard and path) when
  * the shipped default cannot be read either.
  */
 function readStandard(agent: string, name: string, opts: DiscoverOptions): string | undefined {
+  const hub = opts.hubStandards?.[name.toLowerCase()];
+  if (hub !== undefined) return hub.trim();
   for (const dir of [join(opts.cwd, ".pi", "standards"), join(opts.agentDir, "standards")]) {
     try {
       return readFileSync(join(dir, `${name}.md`), "utf8").trim();
@@ -102,6 +104,8 @@ export interface DiscoverOptions {
   capabilities?: Readonly<Record<string, boolean>>;
   /** Per-standard needed capabilities from workspace.yaml `standards.needs`; replaces the default for the names it lists. */
   standardNeeds?: Readonly<Record<string, readonly string[]>>;
+  /** The workspace's standards already fetched from the hub, by lower-case name. A hub standard always wins over the project, wolf and shipped ones; `capabilities` still filters first. */
+  hubStandards?: Readonly<Record<string, string>>;
 }
 
 /** Directories in precedence order, lowest first. */

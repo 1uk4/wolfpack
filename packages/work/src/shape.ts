@@ -53,6 +53,8 @@ export interface WorkspaceShape {
   /** Record caps (design 02 section 3): workspace-wide limits plus a per-kind override. Absent = the role defaults. */
   record?: RecordSettings;
   adapter: { kind: AdapterKind; capabilities: Capabilities };
+  /** Hub-owned (0119): where instructions come from when the hub has none. Absent = "repo" ("hub" for the folder adapter). Never changed by a shape push. */
+  instructionsSource?: "hub" | "repo";
   /** Wolf roles, derived from pack.yaml and written by the hub only; never taken from a pushed file (01). */
   roles: Readonly<Record<string, WolfRole>>;
 }
@@ -174,7 +176,7 @@ export function assertValidShape(shape: WorkspaceShape): void {
 }
 
 /** A pushed shape (from `workspace.yaml`): no hub-owned fields, and the revision it was based on. */
-export type PushedShape = Omit<WorkspaceShape, "revision" | "roles">;
+export type PushedShape = Omit<WorkspaceShape, "revision" | "roles" | "instructionsSource">;
 
 export class StaleRevisionError extends Error {
   constructor(readonly current: number, readonly based: number) {
@@ -194,6 +196,7 @@ export function mergeShapePush(hub: WorkspaceShape, file: PushedShape, basedOnRe
     version: SHAPE_VERSION,
     revision: hub.revision + 1,
     gates: hub.gates,
+    ...(hub.instructionsSource ? { instructionsSource: hub.instructionsSource } : {}),
     // Record caps are settable from the file and from the hub settings: the file wins when it has them, else the hub's stay.
     ...(file.record ?? hub.record ? { record: file.record ?? hub.record } : {}),
     roles: hub.roles,

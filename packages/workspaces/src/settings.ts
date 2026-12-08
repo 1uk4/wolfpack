@@ -4,6 +4,7 @@
  * wolf.yaml is a fallback for one release: used only when the file is absent, with one warning per load.
  */
 import { ADAPTER_CAPABILITIES, type AdapterKind, type Capabilities, type Capability } from "@wolfpack/work";
+import { folderWorkspacePath } from "./folder.js";
 import { findWorkspaceFile, readWorkspaceFile, WorkspaceFileError, type MergeStyle, type WorkspaceFile } from "./workspace-file.js";
 import { resolveAutosquash, resolveWorkspacesRoot, type WorkspacesConfig } from "./workspaces.js";
 
@@ -16,6 +17,8 @@ export interface WorkspaceSettings {
   merge: MergeStyle;
   adapter: AdapterKind;
   capabilities: Capabilities;
+  /** Folder adapter only: the workspace folder threads work in (path only; the caller ensures it exists with ensureFolderWorkspace). */
+  cwd?: string;
   /** The parsed file when one was read. */
   file?: WorkspaceFile;
   /** Path of the file when one was found, valid or not. */
@@ -61,6 +64,7 @@ export function loadWorkspaceSettings(opts: LoadSettingsOptions): WorkspaceSetti
         merge: c.merge ?? "rebase-ff",
         adapter: file.adapter.kind,
         capabilities: capabilitiesOf(file.adapter.kind),
+        ...(file.adapter.kind === "folder" ? { cwd: folderWorkspacePath(opts.wolfHome, file.name) } : {}),
         file,
         filePath,
         warnings,

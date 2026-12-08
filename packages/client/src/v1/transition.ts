@@ -297,6 +297,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/stt/token": "direct",
   "GET /v1/updates": "direct",
   "GET /v1/updates/notes": "direct",
+  "POST /v1/hub/maintenance/kb-retire": "direct",
+  "POST /v1/hub/maintenance/rebuild": "direct",
 };
 
 /** Resolve a route to what to send. A route with no LEGACY entry is a bug in this table, not "unavailable". */

@@ -39,7 +39,6 @@ describe("Factory weight", () => {
 		assert.ok(m.facW > m.facS + 40, `Work Items stands further out than the Workspace: fac→facw ${Math.round(m.facW)}, fac→facs ${Math.round(m.facS)}`);
 		assert.ok(m.facW < 480, `fac→facw ${Math.round(m.facW)}`);
 		assert.ok(m.facS < 480, `fac→facs ${Math.round(m.facS)}`);
-		console.log("M", JSON.stringify(m));
 		const ratio = m.domFac / m.domSec;
 		assert.ok(ratio > 0.75 && ratio < 1.33, `dom→fac ${Math.round(m.domFac)} weighs like a first-level section, dom→sec ${Math.round(m.domSec)}`);
 	});

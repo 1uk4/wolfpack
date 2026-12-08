@@ -109,11 +109,41 @@ describe("workspace on summaries", () => {
   });
 });
 
+describe("branch tree", () => {
+  it("lists home, a feature with its live thread and work item, its task branch, an ahead branch and a merged one", async () => {
+    let open!: () => void;
+    const w = await boot(true, new Promise<void>((r) => (open = r)));
+    const feature = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" })).id;
+    await say(w, "spawn writer: SLOW", feature);
+    const fbranch = "feat/eat0001-work-wolfpack-feat0001";
+    const fws = (await w.client.getThread(feature)).workspace!;
+    repo!.commitFile("a.txt", "one\n", "add a", fws.path);
+    repo!.git(["branch", "feat/Merged1-done"]);
+    repo!.git(["branch", "feat/Ahead01-more"]);
+    repo!.git(["worktree", "add", "-q", join(repo!.base, "ahead"), "feat/Ahead01-more"]);
+    repo!.commitFile("b.txt", "two\n", "add b", join(repo!.base, "ahead"));
+    repo!.commitFile("c.txt", "three\n", "home moves");
+
+    const tree = await w.client.getWorkspaceBranches!("wolfpack");
+    expect(tree).toMatchObject({ workspace: "wolfpack", home: "main" });
+    const by = Object.fromEntries(tree.branches.map((b) => [b.name, b]));
+    expect(by["main"]).toMatchObject({ kind: "home", parent: null, merged: false });
+    expect(by[fbranch]).toMatchObject({ kind: "feature", parent: "main", ahead: 1, behind: 1, merged: false, path: fws.path, thread: feature });
+    const task = tree.branches.find((b) => b.kind === "task")!;
+    expect(task).toMatchObject({ parent: fbranch, ahead: 0, behind: 1 });
+    expect(task.name).toMatch(/^feat\/eat0001-work-wolfpack-feat0001--writer/);
+    expect(by["feat/Merged1-done"]).toMatchObject({ kind: "feature", parent: "main", ahead: 0, behind: 1, merged: true, path: null, workId: "work-wolfpack-Merged1" });
+    expect(by["feat/Ahead01-more"]).toMatchObject({ ahead: 1, merged: false, workId: "work-wolfpack-Ahead01" });
+    open();
+  });
+});
+
 describe("no git", () => {
   it("a folder-adapter workspace.yaml hides the git state even inside a repo", async () => {
     const w = await boot(true, undefined, "version: 1\nname: alpha\nadapter: { kind: folder }\nkinds:\n  - { name: chore, role: unit }\nstages:\n  - { name: todo, phase: open }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n");
     expect((await w.client.getThread(w.home)).workspace).toBeUndefined();
     await expect(w.client.getWorkspaceStatus!(w.home)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(w.client.getWorkspaceBranches!("alpha")).rejects.toBeInstanceOf(NotFoundError);
   });
   it("a wolf outside a repo reports no workspace and the status route is not_found", async () => {
     const w = await boot(false);

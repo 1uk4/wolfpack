@@ -1543,6 +1543,28 @@ export class WolfServer {
         if (!ws) throw new HttpError("not_found", `thread ${t.summary.id} has no git workspace`);
         return this.json(res, 200, await this.gitInfo.status(ws, this.subagents?.liveWorktrees(t.summary.id) ?? []));
       }
+      case "getWorkspaceBranches": {
+        const dir = this.opts.workspace;
+        if (!dir || this.opts.capabilities?.status === false) throw new HttpError("not_found", `workspace ${params.id} has no git status`);
+        const home = await this.gitInfo.mainBranch(dir);
+        if (!home) throw new HttpError("not_found", `workspace ${params.id} is not a git checkout`);
+        const tree = await this.gitInfo.branches(dir, home, params.id!);
+        // Live threads by branch (a parent thread wins over its subagent), work items by the `feat/<id>-` name.
+        const live = new Map<string, string>();
+        for (const t of [...this.threads.values()]) {
+          if (t.threadSummary().archived) continue;
+          const b = (await this.workspaceOf(t).catch(() => undefined))?.branch;
+          if (b && (!live.has(b) || t.threadSummary().kind !== "subagent")) live.set(b, t.summary.id);
+        }
+        return this.json(res, 200, {
+          ...tree,
+          branches: tree.branches.map((b) => {
+            const w = b.kind === "feature" ? /^feat\/([A-Za-z0-9]{7})-/.exec(b.name) : null;
+            const thread = live.get(b.name);
+            return { ...b, ...(thread ? { thread } : {}), ...(w ? { workId: `work-${params.id}-${w[1]}` } : {}) };
+          }),
+        });
+      }
       case "getThreadCost": {
         const t = this.checkThread(params.id);
         return this.json(res, 200, (await this.opts.threadCosts?.get(t.summary.id)) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: true });

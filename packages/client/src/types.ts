@@ -2,7 +2,7 @@
  * Wire types are owned by @wolfpack/protocol; re-exported here so SDK
  * consumers keep a single import site. SDK-level types stay local.
  */
-import type { Actor, AnyThreadSummary, SessionSizes, PutThreadFocusBody, ThreadFocus, ThreadPatch, ThreadContext, ThreadSettings, ThreadSettingsResponse, CreateThreadBody, LedgerEntry, CardAnswers, PendingCard, Attachment, AttachmentRef, ConsolidateResponse, ConsolidateAnswer, ErrorCode, KbEntryDetail, KbGraph, MemoryEvent, MemoryStatus, MemoryObservations, MemoryTopics, KeepLocalResponse, MemoryTree, MemoryNodeObservations, WolfEvent, HubEvent, MemoryTopic, PromoteResponse, SubmitAck, ThreadDetail, ThreadEvent as ProtocolThreadEvent, ThreadSummary, SubagentSummary, WhenBusy, WolfSummary, WorkRecordResponse, WorkListResponse, WorkItemResponse, WorkspaceStatus, ThreadGit, ThreadCost, KbActivityResponse, GraduationJob, GraduationObservations, GraduationStatus, DeviceList, MintPairingCodeResponse, PromptView, HubSettings, WolfSettingsView, RevealResponse, RestartResponse, CommandKind, CommandResponse } from "@wolfpack/protocol";
+import type { Actor, AnyThreadSummary, SessionSizes, PutThreadFocusBody, ThreadFocus, ThreadPatch, ThreadContext, ThreadSettings, ThreadSettingsResponse, CreateThreadBody, LedgerEntry, CardAnswers, PendingCard, Attachment, AttachmentRef, ConsolidateResponse, ConsolidateAnswer, ErrorCode, KbEntryDetail, KbGraph, MemoryEvent, MemoryStatus, MemoryObservations, MemoryTopics, KeepLocalResponse, MemoryTree, MemoryNodeObservations, WolfEvent, HubEvent, MemoryTopic, PromoteResponse, SubmitAck, ThreadDetail, ThreadEvent as ProtocolThreadEvent, ThreadSummary, SubagentSummary, WhenBusy, WolfSummary, WorkRecordResponse, WorkListResponse, WorkItemResponse, WorkspaceStatus, WorkspaceBranches, ThreadGit, ThreadCost, KbActivityResponse, GraduationJob, GraduationObservations, GraduationStatus, DeviceList, MintPairingCodeResponse, PromptView, HubSettings, WolfSettingsView, RevealResponse, RestartResponse, CommandKind, CommandResponse } from "@wolfpack/protocol";
 export type { Device, DeviceList, MintPairingCodeResponse } from "@wolfpack/protocol";
 
 export type {
@@ -25,6 +25,7 @@ export type {
   WhenBusy,
   WolfSummary,
   WorkspaceStatus,
+  WorkspaceBranches,
   ThreadGit,
   ThreadCost,
 } from "@wolfpack/protocol";
@@ -134,6 +135,7 @@ export interface ConsoleClient {
   getLedger?(threadId: string): Promise<LedgerEntry[]>;
   // ---- header git tree ----
   /** Live git state of the thread's workspace (header popover). Rejects NotFoundError for an unknown thread or one without a git workspace. Optional: the mock has no git. */
+  getWorkspaceBranches?(workspaceId: string): Promise<WorkspaceBranches>;
   getWorkspaceStatus?(threadId: string): Promise<WorkspaceStatus>;
   /** The lean git row of the thread page; `{worktree: null}` without a git workspace. Rejects NotFoundError for an unknown thread. Optional: the mock has no git. */
   getThreadGit?(threadId: string): Promise<ThreadGit>;

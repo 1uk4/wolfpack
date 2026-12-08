@@ -54,6 +54,6 @@ describe("thread pages", () => {
 		const text = await show("#/threads?id=howler%2Ff1");
 		assert.match(text, /please fix it/);
 		assert.match(text, /1 card waiting/);
-		assert.match(text, /Live/);
+		assert.ok(document.querySelector('[role="status"][aria-label="Live"]'), "live badge (icon-only, labelled Live)");
 	});
 });

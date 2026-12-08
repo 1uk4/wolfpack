@@ -3,6 +3,7 @@
  * disk so an outage serves the last known text (stale), and held in memory for the synchronous prompt composers.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 interface DocLike {
@@ -101,7 +102,9 @@ export class WorkspaceInstructions {
   }
 
   private file(ws: string): string {
-    return join(this.opts.cacheDir, `${ws.replace(/[^A-Za-z0-9_.-]/g, "_")}.json`);
+    // Readable prefix plus a hash of the exact id, so two ids never share a file. Files from the old scheme are ignored.
+    const hash = createHash("sha256").update(ws).digest("hex").slice(0, 8);
+    return join(this.opts.cacheDir, `${ws.replace(/[^A-Za-z0-9_.-]/g, "_")}-${hash}.json`);
   }
 
   private writeCache(ws: string, s: WorkspaceInstructionsState): void {

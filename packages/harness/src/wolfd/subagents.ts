@@ -1871,6 +1871,7 @@ ${text}`;
   async ensureFeatureThreadWorkspace(threadId: string, baseRef?: string): Promise<{ ws: Workspace; created: boolean } | undefined> {
     const t = this.port.thread(threadId);
     if (!t || t.summary.kind !== "feature") return undefined;
+    if (this.opts.capabilities?.isolate === false) return undefined; // folder adapter: feature threads share the folder
     const base = this.opts.workspace;
     if (!base || !insideGit(base)) return undefined;
     const repo = await repoOf(base).catch(() => null);

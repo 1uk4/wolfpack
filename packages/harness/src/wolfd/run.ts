@@ -35,7 +35,7 @@ import {
 } from "../engine/index.js";
 import type { ThreadTier } from "@wolfpack/protocol";
 import { runDir } from "@wolfpack/protocol/runtime-home";
-import { loadWorkspaceSettings } from "@wolfpack/workspaces";
+import { ensureFolderWorkspace, loadWorkspaceSettings } from "@wolfpack/workspaces";
 import { parse as parseYaml } from "yaml";
 import { adaptToDurable } from "../adapters/durable.js";
 import { AskBridge, createAskExtension } from "../extensions/ask.js";
@@ -262,12 +262,14 @@ async function startConfigured(
   const readonlyExt = readOnlyToolsExcluding(taken, (m) => log(`warning: ${m}`));
   const ownReadonly = new Set((readonlyExt?.tools ?? []).map((t) => t.name));
   const extensions = [...(readonlyExt ? [readonlyExt] : []), ...others];
-  const cwd = config.capability.workspace;
+  // workspace.yaml (adapter.config, adapter kind) with the wolf.yaml fallback; read once, so each warning is logged once per load.
+  const wsSettings = loadWorkspaceSettings({ workspaceDir: config.capability.workspace, wolfHome: dirname(config.file), wolfConfig: readWorkspacesConfig(config.file) });
+  // A folder workspace (ADR 0119 §5) works in its own folder under the wolf root, created here on first use.
+  const folderId = wsSettings.cwd ? basename(wsSettings.cwd) : undefined;
+  const cwd = wsSettings.cwd && folderId ? ensureFolderWorkspace(dirname(config.file), folderId).path : config.capability.workspace;
   // `prompts?.` is defensive: a stale engine dist predates the field and would crash wolfd boot.
   const contextFor = (at: string) => composeProjectContext({ name: config.identity.name, domains: config.identity.domains, cwd: at, den: config.den, home: opts.home, wolfHome: dirname(config.file), ...(config.identity.file ? { identityFile: config.identity.file } : {}), log, ...(config.prompts?.structuredOutput !== undefined ? { structuredOutput: config.prompts?.structuredOutput } : {}) });
   const context = contextFor(cwd);
-  // workspace.yaml (adapter.config, adapter kind) with the wolf.yaml fallback; read once, so each warning is logged once per load.
-  const wsSettings = loadWorkspaceSettings({ workspaceDir: cwd, wolfHome: dirname(config.file), wolfConfig: readWorkspacesConfig(config.file) });
   for (const w of wsSettings.warnings) log(`warning: ${w}`);
 
   // Refuse before touching the store: a second wolfd on a live wolf's den would double-open its sqlite.

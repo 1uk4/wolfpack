@@ -53,6 +53,15 @@ describe("label pass", () => {
 		assert.deepEqual(s.shown({ ze: 4 }), ["Domain", "Leaf one", "Leaf two"]);
 	});
 
+	it("titles a user group but not a workspace group, whose rim already carries its name", () => {
+		const s = setup();
+		const groups = [
+			{ id: "ws:acme", label: "acme", color: "#112233", x: 200, y: 200, size: 5 },
+			{ id: "grp-1", label: "alpha", color: "#445566", x: 400, y: 200, size: 5 },
+		];
+		assert.deepEqual(s.shown({ ze: 1, groups }), ["Domain", "alpha"]);
+	});
+
 	it("with Labels off only the hovered and selected labels (and their parent chain) show", () => {
 		const s = setup();
 		assert.deepEqual(s.shown({ ze: 4, on: false }), []);

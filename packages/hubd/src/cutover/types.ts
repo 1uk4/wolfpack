@@ -8,6 +8,24 @@ export interface CutoverContext {
   log: (line: string) => void;
   /** Optional: the old console's data dir (holds graph/positions.json); only the carryover step reads it. */
   oldConsoleData?: string;
+  /** Optional inputs from CLI flags; every step must work without them. */
+  options?: CutoverOptions;
+}
+
+export interface CutoverOptions {
+  packId?: string;
+  packName?: string;
+  owner?: string;
+  /** YAML file whose top-level `models:` block (or the whole file) becomes pack.yaml models. */
+  modelsFrom?: string;
+  /** Legacy work source for work-import: the domains dir and the ledger file. */
+  workFromDomains?: string;
+  workFromLedger?: string;
+  workDomains?: string[];
+  /** kb-backfill inputs; the step runs only when both are given. */
+  kbReceipts?: string;
+  kbInbox?: string;
+  kbLibrarianLedger?: string;
 }
 
 export interface StepCheck {

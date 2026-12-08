@@ -4,7 +4,7 @@ import { outboxPreflight } from "./preflight.js";
 import { probeLive } from "./probe.js";
 import { verifySnapshot } from "./snapshot.js";
 import { STEPS } from "./steps/index.js";
-import type { CutoverContext, CutoverStep } from "./types.js";
+import type { CutoverContext, CutoverOptions, CutoverStep } from "./types.js";
 
 export const STATE_NAME = "cutover-state.json";
 
@@ -20,6 +20,7 @@ export interface RunOptions {
   oldConsoleData?: string;
   steps?: CutoverStep[];
   log?: (line: string) => void;
+  options?: CutoverOptions;
 }
 
 interface State {
@@ -35,7 +36,7 @@ const readState = (backupDir: string): State => {
 export async function runCutover(o: RunOptions): Promise<void> {
   const log = o.log ?? console.log;
   const steps = o.steps ?? STEPS;
-  const ctx: CutoverContext = { hubData: o.hubData, backupDir: o.backupDir, log, oldConsoleData: o.oldConsoleData };
+  const ctx: CutoverContext = { hubData: o.hubData, backupDir: o.backupDir, log, oldConsoleData: o.oldConsoleData, ...(o.options ? { options: o.options } : {}) };
   const apply = o.mode === "apply";
 
   const v = await verifySnapshot(o.backupDir);

@@ -7,5 +7,6 @@ import { carryover } from "./carryover.js";
 import { checklist } from "./checklist.js";
 import { verifyStep } from "./verify.js";
 
-/** Apply order. To add a step: create steps/<name>.ts exporting a CutoverStep and add one import and one line here. */
-export const STEPS: CutoverStep[] = [packIdentity, packImport, workImport, kbBackfill, carryover, checklist, verifyStep];
+/** Apply order. pack-import runs BEFORE pack-identity: the importer creates pack.yaml only when none exists, so identity (models, owner) fills the file afterwards. Both run before the hub's first start.
+ * To add a step: create steps/<name>.ts exporting a CutoverStep and add one import and one line here. */
+export const STEPS: CutoverStep[] = [packImport, packIdentity, workImport, kbBackfill, carryover, checklist, verifyStep];

@@ -31,3 +31,24 @@ export function easeOffset(cur: Pt, goal: Pt, dtSec: number, t: Pick<LiveTuning,
 	const a = 1 - Math.exp(-dt / Math.max(t.wsEaseSec, 0.05));
 	return { x: cur.x + (goal.x - cur.x) * a, y: cur.y + (goal.y - cur.y) * a };
 }
+
+export interface ActiveThread { id: string; wolf: string; /** The workspace the activity event itself carried. */ eventWs?: string }
+/**
+ * One entry per active thread whose workspace is known: focus-changed beats the event's own `workspace`, which beats the pack graph's
+ * thread `in` edge; a thread with none falls back to its wolf's workspace only when the wolf is in exactly one. `pos` is the wolf's badge.
+ */
+export function workingThreads(
+	active: readonly ActiveThread[],
+	src: { packWs: ReadonlyMap<string, string>; focusWs: ReadonlyMap<string, string>; wolfWs: ReadonlyMap<string, readonly string[]>; pos: (wolf: string) => Pt | null },
+): WorkingWolf[] {
+	const out: WorkingWolf[] = [];
+	for (const t of active) {
+		const pos = src.pos(t.wolf);
+		if (!pos) continue;
+		const own = src.focusWs.get(t.id) ?? t.eventWs ?? src.packWs.get(t.id);
+		const fallback = src.wolfWs.get(t.wolf);
+		const ws = own ?? (fallback?.length === 1 ? fallback[0] : undefined);
+		if (ws) out.push({ workspaces: [ws], pos });
+	}
+	return out;
+}

@@ -22,6 +22,8 @@ export interface PackThread {
 	label: string;
 	/** The map node of the work item the thread is bound to; null when it is not on the map. */
 	workNode: string | null;
+	/** The workspace (no `ws:` prefix) of the thread's `in` edge, else its node's `workspace`; null when unknown. */
+	workspace: string | null;
 }
 
 export interface GraphData {
@@ -72,7 +74,8 @@ export function packThreads(pack: PackGraph | null, has: (nodeId: string) => boo
 		const wolf = runner ? after(runner.from, "wolf:") : null;
 		if (!wolf) continue;
 		const bound = pack.edges.find((e) => e.kind === "bound-to" && e.from === n.id);
-		out.push({ id, wolf, label: n.label, workNode: bound ? mapNodeId(bound.to, has) : null });
+		const inWs = pack.edges.find((e) => e.kind === "in" && e.from === n.id && e.to.startsWith("ws:"));
+		out.push({ id, wolf, label: n.label, workNode: bound ? mapNodeId(bound.to, has) : null, workspace: (inWs ? after(inWs.to, "ws:") : null) ?? (n.workspace ?? null) });
 	}
 	return out;
 }

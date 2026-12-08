@@ -24,7 +24,7 @@ import { LIVE_TUNING } from "../../model/live/live-tuning";
 import { badgeLook, badgeRadiusPx, badgeRing, directTrip, isLightHex, parkingSpot, stateRingRadiusPx, subOrbitRadiusPx, subRadiusPx } from "../../model/live/live-badge";
 import { balancePoint, keepApart, keepClear, pullWeight, releaseDrag, wolfSaveId, type Pull } from "../../model/live/live-wolf-float";
 import { newMotion, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "../../model/live/live-den";
-import type { WorkingWolf } from "../../model/live/workspace-pull";
+import { workingThreads, type ActiveThread, type WorkingWolf } from "../../model/live/workspace-pull";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "../../model/live/live-rings";
 import { newRepeller, repelStep, setRep, type Repeller } from "../../model/live/live-repel";
 import { drawKbLife, type KbFocus, type KbHoverTarget } from "./kb-life-draw";
@@ -230,6 +230,8 @@ export class LiveOverlay {
 	private state: LiveState = emptyLiveState(Date.now());
 	private bodies = new Map<string, Body>();
 	private wolfWorkspaces = new Map<string, readonly string[]>();
+	private threadWs = new Map<string, string>();
+	private focusWs = new Map<string, string>();
 	/** Resting slot index per wolf (name order) and the count, recomputed only when the set of wolf names changes. */
 	private ringIdx = new Map<string, number>();
 	private ringCount = 1;
@@ -353,17 +355,15 @@ export class LiveOverlay {
 		this.wolfWorkspaces = new Map(map);
 	}
 
-	/** Wolves with an active thread now, with where their badge is drawn: what a workspace bubble drifts toward (work-wolfpack-a2jRuOS). */
+	/** Each pack thread's workspace (its `in` edge) and the latest thread.focus-changed per thread (it overrides everything else). */
+	setThreadWorkspaces(map: ReadonlyMap<string, string>): void { this.threadWs = new Map(map); }
+	setFocusWorkspace(threadId: string, workspace: string): void { this.focusWs.set(threadId, workspace); this.requestFrame(); }
+
+	/** Active threads with their workspace and their wolf's badge: what a workspace bubble drifts toward (work-wolfpack-a2jRuOS). */
 	workingWolves(): WorkingWolf[] {
-		const out: WorkingWolf[] = [];
-		const active = new Set<string>();
-		for (const t of Object.values(this.state.threads)) if (t.active) active.add(t.wolf);
-		for (const name of active) {
-			const b = this.bodies.get(name);
-			const ws = this.wolfWorkspaces.get(name);
-			if (b && b.placed && ws && ws.length > 0) out.push({ workspaces: ws, pos: { x: b.x, y: b.y } });
-		}
-		return out;
+		const active: ActiveThread[] = [];
+		for (const t of Object.values(this.state.threads)) if (t.active) active.push({ id: t.id, wolf: t.wolf, eventWs: t.workspace });
+		return workingThreads(active, { packWs: this.threadWs, focusWs: this.focusWs, wolfWs: this.wolfWorkspaces, pos: (w) => { const b = this.bodies.get(w); return b && b.placed ? { x: b.x, y: b.y } : null; } });
 	}
 
 	/** The wolves' colour keys from the console roster (wolf.yaml `color`); a wolf without one gets its automatic colour. */

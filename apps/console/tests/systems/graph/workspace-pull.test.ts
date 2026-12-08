@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { LIVE_TUNING } from "../../../src/systems/graph/model/live/live-tuning.ts";
-import { easeOffset, workspaceGoals } from "../../../src/systems/graph/model/live/workspace-pull.ts";
+import { easeOffset, workingThreads, workspaceGoals } from "../../../src/systems/graph/model/live/workspace-pull.ts";
 
 const T = { ...LIVE_TUNING, wsPull: 0.5, wsEaseSec: 1 };
 const rest = [{ id: "ws:wolfpack", centre: { x: 0, y: 0 } }, { id: "ws:spot", centre: { x: 1000, y: 0 } }];
@@ -24,5 +24,24 @@ describe("workspace bubble pull", () => {
 		assert.ok(Math.abs(o.x - 50) < 0.5 && o.y === 0);
 		for (let i = 0; i < 300; i++) o = easeOffset(o, { x: 0, y: 0 }, 0.016, T);
 		assert.ok(Math.abs(o.x) < 0.5);
+	});
+});
+
+describe("which workspace a working thread pulls", () => {
+	const wolfWs = new Map([["owner", ["alpha", "beta", "gamma"]], ["solo", ["alpha"]]]);
+	const pos = { x: 10, y: 10 };
+	it("a wolf in 3 workspaces with one active thread in beta pulls only beta", () => {
+		const w = workingThreads([{ id: "t1", wolf: "owner", eventWs: undefined }], { packWs: new Map([["t1", "beta"]]), focusWs: new Map(), wolfWs, pos: () => pos });
+		assert.deepEqual(w, [{ workspaces: ["beta"], pos }]);
+	});
+	it("focus-changed overrides the event, which overrides the pack edge", () => {
+		const base = { packWs: new Map([["t1", "gamma"]]), wolfWs, pos: () => pos };
+		assert.deepEqual(workingThreads([{ id: "t1", wolf: "owner", eventWs: "alpha" }], { ...base, focusWs: new Map() })[0]!.workspaces, ["alpha"]);
+		assert.deepEqual(workingThreads([{ id: "t1", wolf: "owner", eventWs: "alpha" }], { ...base, focusWs: new Map([["t1", "beta"]]) })[0]!.workspaces, ["beta"]);
+	});
+	it("an unknown thread falls back to the wolf's workspace only when it has exactly one", () => {
+		const o = { packWs: new Map<string, string>(), focusWs: new Map<string, string>(), wolfWs, pos: () => pos };
+		assert.deepEqual(workingThreads([{ id: "x", wolf: "solo" }], o)[0]!.workspaces, ["alpha"]);
+		assert.deepEqual(workingThreads([{ id: "x", wolf: "owner" }], o), []);
 	});
 });

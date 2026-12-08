@@ -52,6 +52,8 @@ export interface LiveThread {
 	expiresAt: number;
 	/** The full work id (`work-<domain>-<id>`) when this thread is a feature thread: it is drawn as a badge at that work item, not as a dot. */
 	feature?: string;
+	/** The workspace the last activity event of this thread named (thread-active may carry it). */
+	workspace?: string;
 	/** Seeded from the console's thread roster: stays (dimmed) until the roster drops or archives the thread, whatever the presence says. */
 	seeded?: true;
 	/** Thread key of the thread that handed this feature thread off (from the roster's openerThreadId). */
@@ -295,7 +297,7 @@ function applyEvent(s: LiveState, e: ActivityEvent, now: number, o: LiveOptions,
 			return withWolfNeeds(st);
 		case "thread-active":
 			if (tKey) {
-				putThread({ ...mkThread(), active: true, idleAt: undefined });
+				putThread({ ...mkThread(), active: true, idleAt: undefined, ...(e.workspace ? { workspace: e.workspace } : {}) });
 				wolf = { ...wolf, activeThreadId: threadId };
 			}
 			break;

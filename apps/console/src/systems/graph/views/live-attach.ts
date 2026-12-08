@@ -105,6 +105,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	};
 	const roster = (wolves: readonly PackWolf[], threads: readonly PackThread[]) => {
 		last = { wolves, threads };
+		overlay.setThreadWorkspaces(new Map(threads.flatMap((t) => (t.workspace ? [[t.id, t.workspace] as const] : []))));
 		const now = Date.now();
 		// The sidebar's colour (the wolf's own key, else its stable palette colour), so none draws neutral.
 		overlay.setWolfColors(new Map(wolves.map((w) => [w.name, effectiveWolfColor({ name: w.name, color: colors[w.name] })])));
@@ -162,6 +163,11 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		},
 		{ onResync: () => { overlay.dispatch({ type: "resync", now: Date.now() }); source?.refresh(); } },
 	);
+	// thread.focus-changed overrides every other source of a thread's workspace. Payload read defensively (flat or under `event`/`data`).
+	const unfocus = hub.subscribe("thread.focus-changed", (e) => {
+		const o = ((e as { event?: unknown; data?: unknown }).event ?? (e as { data?: unknown }).data ?? e) as { threadId?: unknown; workspace?: unknown };
+		if (typeof o.threadId === "string" && typeof o.workspace === "string") overlay.setFocusWorkspace(o.threadId, o.workspace);
+	});
 	return {
 		configure(settings, privateView) {
 			overlay.configure(liveSettingsOf(settings));
@@ -185,6 +191,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			clearInterval(pendingTimer);
 			source?.stop();
 			unsubscribe();
+			unfocus();
 			renderer.setOverlay(null);
 			overlay.stop();
 		},

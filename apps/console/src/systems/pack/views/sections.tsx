@@ -1,6 +1,6 @@
 "use client";
 import { Copy, KeyRound, Plus, RefreshCw } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { seal, supportsX25519 } from "@wolfpack/protocol/seal";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
@@ -11,6 +11,7 @@ import { useHashQuery } from "../../../shared/shell/route-seam";
 import { hashRoute } from "../../../shared/manifest";
 import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useCreateWorkspace, useDeleteWorkspace, useUpdateWorkspace, useWorkspaces, useDevices, useUpdatesView, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
 
+import { InstructionsPanel } from "./instructions";
 import { MachineCards } from "./machines";
 import { Notice } from "./notice";
 import { healthTone, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
@@ -124,6 +125,7 @@ export function DomainsSection(): ReactNode {
 	const del = useNoticed(useDeleteWorkspace(), (e) => e.message);
 	const name = useRef<HTMLInputElement | null>(null);
 	const [editing, setEditing] = useState<string | null>(null);
+	const [rules, setRules] = useState<string | null>(null);
 	const label = useRef<HTMLInputElement | null>(null);
 	const field = "min-h-11 rounded-md border border-border bg-transparent px-2";
 	return (
@@ -144,7 +146,8 @@ export function DomainsSection(): ReactNode {
 					</form>
 					<List label="Domains">
 						{rows.map((w) => (
-							<Row key={w.id} title={w.label ?? w.name} detail={w.label ? w.name : w.description}>
+							<Fragment key={w.id}>
+							<Row title={w.label ?? w.name} detail={w.label ? w.name : w.description}>
 								{editing === w.id ? (
 									<>
 										<input aria-label={`${w.name} label`} defaultValue={w.label ?? ""} className={field} ref={label} />
@@ -153,8 +156,11 @@ export function DomainsSection(): ReactNode {
 								) : (
 									<Button disabled={!writes} onClick={() => setEditing(w.id)}>Edit</Button>
 								)}
+								<Button label={`Instructions of ${w.name}`} onClick={() => setRules(rules === w.id ? null : w.id)}>{rules === w.id ? "Hide instructions" : "Instructions"}</Button>
 								<ConfirmButton label={`Delete ${w.name}`} disabled={!writes || del.busy} onConfirm={() => void del.run({ id: w.id }, `Domain ${w.name} deleted.`)} />
 							</Row>
+							{rules === w.id ? <li className="list-none"><InstructionsPanel workspace={w.id} /></li> : null}
+							</Fragment>
 						))}
 					</List>
 					<p className="px-4 pt-2 text-xs text-muted-foreground">Which wolves read a domain is set in each wolf's settings. Deleting a domain keeps its knowledge files.</p>

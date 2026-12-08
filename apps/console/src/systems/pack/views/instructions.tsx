@@ -16,7 +16,7 @@ const field = "min-h-11 rounded-md border border-border bg-transparent px-2";
 export function InstructionsPanel({ workspace }: { workspace: string }): ReactNode {
 	const q = useInstructions(workspace);
 	return (
-		<section aria-label={`Instructions of ${workspace}`} className="border-t border-neutral-500/15 bg-neutral-500/5 pb-3">
+		<section aria-label={`Instructions of ${workspace}`} className="border-t border-border bg-muted pb-3">
 			<QueryView load={loadOf(q)} loadingText="Loading instructions…" onRetry={q.refresh}>
 				{(d) => <PanelBody workspace={workspace} instructions={d.manifest.instructions} standards={d.manifest.standards} source={d.source} />}
 			</QueryView>
@@ -154,7 +154,7 @@ function DocEditor({ workspace, name, doc, canWrite, onForbidden }: { workspace:
 				<div role="alert" className="flex flex-col gap-2 rounded-md border border-border p-3">
 					<p className="font-medium">Changed elsewhere</p>
 					<p className="text-xs text-muted-foreground">{conflict.updatedBy} saved r{conflict.revision} while you were editing. The hub now holds:</p>
-					<pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-500/10 p-2 font-mono text-xs">{conflict.text}</pre>
+					<pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-xs">{conflict.text}</pre>
 					<div className="flex flex-wrap gap-2">
 						<Button onClick={() => { put0(conflict.text); setConflict(null); }}>Reload theirs</Button>
 						<Button danger disabled={!canWrite || put.busy || counter.over} onClick={() => void send(draft, conflict.revision)}>Overwrite with mine</Button>
@@ -183,7 +183,7 @@ function History({ workspace, name }: { workspace: string; name: string }): Reac
 								</Row>
 							))}
 						</List>
-						{open ? <pre aria-label={`Text of r${open.revision}`} className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-500/10 p-2 font-mono text-xs">{open.text}</pre> : null}
+						{open ? <pre aria-label={`Text of r${open.revision}`} className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-xs">{open.text}</pre> : null}
 					</>
 				);
 			}}

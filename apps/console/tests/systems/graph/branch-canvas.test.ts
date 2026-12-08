@@ -21,7 +21,7 @@ describe("withBranchTrees", () => {
 		const out = withBranchTrees(canvas(), { "ws:acme": rows, "ws:docs": null });
 		const f = out.nodes.find((n) => n.id === "br:ws:acme:feat/W1-x")!;
 		assert.equal(f.label, "feat/W1-x +2/-1");
-		assert.equal(f.color, "#e07a3a");
+		assert.equal(f.color, "#888888"); // no theme to read in tests: tokenHex falls back to grey
 		const old = out.nodes.find((n) => n.id === "br:ws:acme:feat/old")!;
 		assert.equal(old.shape, "ring");
 		assert.equal(old.dim, true);

@@ -90,7 +90,7 @@ export async function readPending(api: Api): Promise<KbPendingItem[]> {
 }
 
 export const events: ServiceEvents = {
-	topics: { "graph.changed": { keys: () => [keys.map(), ["graph", "branches"]] } },
+	topics: { "graph.changed": { keys: () => [keys.map()] } },
 };
 export const graphEvents = events;
 

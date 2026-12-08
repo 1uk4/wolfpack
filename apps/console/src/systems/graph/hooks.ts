@@ -45,7 +45,7 @@ export function useGraph(): QueryShape<GraphData> {
 	return useServiceQuery(queries.map(useRuntime().client.api));
 }
 
-/** The branch trees of the map's workspaces: read again on graph.changed and every 30 s while the page is visible (a stale answer is dropped by the query's own latest-wins). */
+/** The branch trees of the map's workspaces: read again every 30 s while the page is visible (a stale answer is dropped by the query's own latest-wins). */
 export function useBranchTrees(wsIds: readonly string[]): QueryShape<BranchTrees> {
 	const q = useServiceQuery(wsIds.length === 0 ? null : queries.branches(useRuntime().client.api, wsIds));
 	const refresh = q.refresh;

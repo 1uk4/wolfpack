@@ -14,7 +14,8 @@ import { parseTokenScope, type Actor, type ParsedTokenScope, type TokenKind } fr
 import { HubError } from "./errors.js";
 import { tokensFile } from "./layout.js";
 import { loadOrCreateSigningKey, publicHalf, readSigningKey } from "./signing-key.js";
-import { SIGNED_TOKEN_TTL_MS, looksSigned, scopeOfKind, signToken, verifyToken } from "./signed-token.js";
+import { SIGNED_TOKEN_TTL_MS, looksSigned, scopeOfKind, signToken } from "./signed-token.js";
+import { verifySignedToken } from "@wolfpack/protocol/signed-token";
 
 /** Who a request is (always a verified device token). */
 export interface AuthIdentity {
@@ -325,7 +326,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
     try {
       const k = peekKey();
       if (!k) return undefined; // no key yet: no signed token can be ours; never create one here
-      const r = verifyToken({ ...publicHalf(k), iss: issuer }, token, now());
+      const r = verifySignedToken({ iss: issuer, kid: publicHalf(k).kid, publicKey: publicHalf(k).publicKeyPem }, token, now());
       if (!r.ok) return undefined;
       const rec = readTokens().find((t) => t.id === r.claims.sub);
       return rec ? { rec, ...(r.claims.gate ? { gate: true } : {}) } : undefined;

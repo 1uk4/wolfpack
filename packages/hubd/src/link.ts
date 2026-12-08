@@ -201,7 +201,7 @@ export function createLink(opts: LinkOptions): Link {
   const send = (c: Conn, f: LinkFrame, flushed?: () => void) => {
     if (c.ws.readyState === c.ws.OPEN) c.ws.send(encodeLinkFrame(f), flushed ? () => flushed() : undefined);
   };
-  const sendError = (c: Conn, code: LinkErrorCode, message?: string) => send(c, { t: "error", code, ...(message ? { message } : {}) });
+  const sendError = (c: Conn, code: LinkErrorCode, message?: string, details?: Record<string, string | number>) => send(c, { t: "error", code, ...(message ? { message } : {}), ...(details ? { details } : {}) });
   const clearTimers = (c: Conn) => {
     clearTimeout(c.helloTimer);
     clearInterval(c.pingTimer);
@@ -299,7 +299,7 @@ export function createLink(opts: LinkOptions): Link {
 
   function versionMismatch(c: Conn, v: unknown) {
     clearTimeout(c.helloTimer);
-    sendError(c, "version_mismatch", `hub speaks link protocol ${LINK_PROTOCOL_VERSION}, worker sent ${String(v).slice(0, 12)}`);
+    sendError(c, "version_mismatch", `hub speaks link protocol ${LINK_PROTOCOL_VERSION}, worker sent ${String(v).slice(0, 12)}`, { supported: LINK_PROTOCOL_VERSION });
     hubClose(c, LINK_CLOSE.incompatible, "incompatible");
   }
 

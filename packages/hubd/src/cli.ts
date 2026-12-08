@@ -117,6 +117,8 @@ const USAGE = `usage:
   hubd tokens owner --token-file <file> --data-dir <dir>      make the token whose secret is in <file> (JSON {"token":...}) an owner; found by hash, never by label. Prints promoted or already
   hubd tokens revoke <id> --data-dir <dir>                    revoke a token; a running hubd honours it at once and closes its event streams
 env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; default 7)
+     HUBD_REFUSE_LEGACY_TOKENS=1 (refuse host-scoped worker tokens with a re-pair message; default off)
+     HUBD_MIN_CLIENT_VERSION (semver floor for X-Wolfpack-Client; older = 426; default none)
      HUBD_CURATOR=0 turns the hub KB sweep off (default on; a hub with custom HUBD_INBOX_ROOT/HUBD_RECEIPTS_ROOT stays off unless set to 1) / HUBD_CURATOR_POLL_MS (default 60000) / HUBD_CURATOR_MODELS (models.json path) / HUBD_EMBED_URL / HUBD_EMBED_MODEL
      HUBD_STATIC_DIR (serve the console's static export at / with no token; unset = nothing hosted)
      HUBD_SOCKET / HUBD_SOCKET_MODE (serve over a unix socket instead of TCP; not together with --port/--host)
@@ -388,7 +390,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   const curator = args.command === "dev" && !env.HUBD_CURATOR?.trim() ? { enabled: false } : curatorFromEnv(env); // dev: a snapshot never sweeps unless asked (and asking is refused below)
   const windowMax = curatorWindowMax(env); // parsed before the port is bound: a bad value must fail the start
   if (curator.enabled && args.command === "dev") throw new Error("HUBD_CURATOR is not allowed in dev mode (a snapshot must never run the sweep)");
-  const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, idempotencyKeepMs: idempotencyKeepMs(env), staticDir: env.HUBD_STATIC_DIR?.trim() || undefined, usageDir: env.HUBD_USAGE_DIR?.trim() || undefined, localLedgerDir: env.HUBD_LOCAL_LEDGER_DIR?.trim() || undefined, localMachine: env.HUBD_LOCAL_MACHINE?.trim() || undefined, registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
+  const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, idempotencyKeepMs: idempotencyKeepMs(env), refuseLegacyTokens: /^(1|true|yes|on)$/i.test(env.HUBD_REFUSE_LEGACY_TOKENS?.trim() ?? ""), minClientVersion: env.HUBD_MIN_CLIENT_VERSION?.trim() || undefined, staticDir: env.HUBD_STATIC_DIR?.trim() || undefined, usageDir: env.HUBD_USAGE_DIR?.trim() || undefined, localLedgerDir: env.HUBD_LOCAL_LEDGER_DIR?.trim() || undefined, localMachine: env.HUBD_LOCAL_MACHINE?.trim() || undefined, registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
   if (args.command === "dev") log("hubd dev: DEV MODE. Writes are local-only to this snapshot and are NEVER pushed back to the source host.");
   log(`hubd listening on ${hub.url} (data dir ${dataDir})`);
   const notifier = startSdNotify({ env }); // systemd READY=1 + watchdog pings (work-wolfpack-94pN3co); no-op without NOTIFY_SOCKET

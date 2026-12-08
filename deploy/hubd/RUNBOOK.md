@@ -372,3 +372,12 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default on; 0 = off), `HUBD_CURATOR_PO
 ## Retired entries migration (F8-9, work-wolfpack-U94V704)
 
 Before the first deploy that carries `retired/`, entries retired earlier exist only in `versions/`. Run the migration by hand on the hub host (hub stopped, or under the KB writer lock): dry run first with `migrateRetiredFromVersions(roots, domain, { dryRun: true })` from `@wolfpack/kb/librarian`, check the list, then run it for real per domain and restart the hub. It is safe to repeat. Snapshots whose anchor a live entry holds are skipped and listed (`skipped`); decide those by hand. If a crash leaves `RETIRED.md` stale, re-run the same `kb-retire` (it rebuilds the index for the domain even when the ids are gone) or call `rebuildRetiredIndex(roots, domain)`; `retired/` is the truth. The operator command is `hubd kb-migrate-retired --data-dir <dir> [--dry-run]` (hub stopped; the dry run lists what would be indexed). Details: `docs/architecture/knowledge.md`, ADR 0010.
+
+## Cutover switches (tokens and client versions)
+
+Both are hub environment settings and both default to off, so nothing changes until you set them.
+
+- `HUBD_REFUSE_LEGACY_TOKENS=1`: refuse a legacy host-scoped worker token (one issued without a `scope`) with 401 `unauthorized`, `details.reason: "repair_required"` and a message telling the user to re-pair the machine. Turn it on only after every machine is re-paired with a scoped token. Unset or `0`: legacy tokens keep working.
+- `HUBD_MIN_CLIENT_VERSION=<semver>`: clients that send `X-Wolfpack-Client: name/semver` below this version get 426 `version_mismatch`. Unset: no floor (the client header is not checked at all).
+
+An old protocol version (HTTP `X-Protocol-Version`, or a link `hello.v`) always gets `version_mismatch` with `details.supported`. The link version is the single `LINK_PROTOCOL_VERSION` in `@wolfpack/protocol` (bump it only for a change an older peer cannot ignore).

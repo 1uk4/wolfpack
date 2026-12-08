@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { generateHubKeyPair, signToken, verifyToken } from "./signed-token.js";
+import { verifySignedToken } from "@wolfpack/protocol/signed-token";
+import { generateHubKeyPair, signToken } from "./signed-token.js";
+
+const verifyToken = (k: { kid: string; publicKeyPem: string; iss: string }, token: string, now: number) => verifySignedToken({ iss: k.iss, kid: k.kid, publicKey: k.publicKeyPem }, token, now);
 
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 11, 1);
@@ -36,9 +39,9 @@ describe("signed device tokens, offline", () => {
     expect(verifyToken(cached, "not-a-token", T0)).toEqual({ ok: false, reason: "malformed" });
   });
 
-  it("honours the 72 hour expiry with a small skew on exp", () => {
+  it("honours the 72 hour expiry (strict on exp, as the shared verifier)", () => {
     expect(verifyToken(cached, token, T0 + 72 * HOUR - 1000).ok).toBe(true);
-    expect(verifyToken(cached, token, T0 + 72 * HOUR + 30_000).ok).toBe(true); // within skew
+    expect(verifyToken(cached, token, T0 + 72 * HOUR + 30_000)).toEqual({ ok: false, reason: "expired" });
     expect(verifyToken(cached, token, T0 + 72 * HOUR + 5 * 60_000)).toEqual({ ok: false, reason: "expired" });
   });
 

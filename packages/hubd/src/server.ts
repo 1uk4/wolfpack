@@ -81,7 +81,7 @@ import {
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
-import { LINK_RELAY_MAX_BODY, REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
+import { CLIENT_HEADER, checkVersionGate, LINK_RELAY_MAX_BODY, REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
 import { graduationHolders } from "./graduation-holders.js";
@@ -270,6 +270,13 @@ export interface HubOptions {
   linkSeenMax?: number;
   /** How long an Idempotency-Key is remembered, ms (default 7 days). cli: env HUBD_IDEMPOTENCY_KEEP_DAYS. */
   idempotencyKeepMs?: number;
+  /**
+   * Refuse a legacy host-scoped worker token (no `scope`) with 401 and a re-pair message. Default false: legacy tokens keep working until
+   * every machine is re-paired. cli: env HUBD_REFUSE_LEGACY_TOKENS=1.
+   */
+  refuseLegacyTokens?: boolean;
+  /** Minimum `X-Wolfpack-Client` version (semver); an older client gets 426 version_mismatch. Default unset = no floor. cli: env HUBD_MIN_CLIENT_VERSION. */
+  minClientVersion?: string;
 }
 
 /** Fired after a write appended to the work ledger (inside the write queue, in ledger order). The events ticket subscribes here. */
@@ -318,6 +325,10 @@ function callerIsOwner(all: readonly { id: string; isOwner?: boolean }[], tokenI
   return all.some((t) => t.id === tokenId && !!t.isOwner);
 }
 const PAIR_LIMITER_MAX_KEYS = 10_000;
+/** Requests whose bearer was a legacy host-scoped worker token refused by `refuseLegacyTokens`. */
+const LEGACY_REFUSED = new WeakSet<IncomingMessage>();
+const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";
+
 /** Requests authenticated with a bearer token -> the actor the token maps to. */
 const TOKEN_ACTOR = new WeakMap<object, Actor>();
 /** The token behind a token-derived actor object (same object reaches the work writer), for attribution. */
@@ -811,6 +822,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const verified = tokens.verifyFull(h.slice(7).trim());
         if (!verified) return null;
         const rec = verified.rec;
+        if (opts.refuseLegacyTokens && rec.kind === "worker" && !rec.scope) {
+          LEGACY_REFUSED.add(req);
+          return null;
+        }
         const scope = parsedScopeOf(rec);
         const actor = actorOf(rec);
         TOKEN_ACTOR.set(req, actor);
@@ -1262,6 +1277,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       let identity: AuthIdentity | undefined;
       if (!isPublic) {
         const id = authenticate(req); // 401 before 404/405/body reads
+        if (!id && LEGACY_REFUSED.has(req)) throw new HubError("unauthorized", LEGACY_TOKEN_MESSAGE, { reason: "repair_required" });
         if (!id) throw new HubError("unauthorized", "missing or invalid bearer token");
         tokenId = id.tokenId;
         identity = id;
@@ -1282,11 +1298,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       }
       if (m === undefined) throw new HubError("not_found", `no route ${url.pathname}`);
       if (m === "method") throw new HubError("invalid_request", `method ${req.method} not allowed`);
-      const v = req.headers[PROTOCOL_VERSION_HEADER.toLowerCase()];
-      if (typeof v === "string") {
-        if (!/^\d+$/.test(v.trim())) throw new HubError("invalid_request", `bad ${PROTOCOL_VERSION_HEADER}`);
-        if (Number(v) !== PROTOCOL_VERSION) throw new HubError("version_mismatch", `server speaks protocol ${PROTOCOL_VERSION}, client sent ${v}`);
-      }
+      const hdr = (n: string) => { const x = req.headers[n.toLowerCase()]; return typeof x === "string" ? x.trim() : undefined; };
+      // The client header is only judged when a floor is set: without one a malformed header must not start failing on switch day.
+      const gate = checkVersionGate({ protocolVersion: hdr(PROTOCOL_VERSION_HEADER), ...(opts.minClientVersion ? { client: hdr(CLIENT_HEADER), minClientVersion: opts.minClientVersion } : {}) });
+      if (!gate.ok) throw new HubError(gate.code, gate.message, gate.details);
       if (identity) requireRouteScope(identity, m.name); // the one scope check (default deny); handlers keep their own finer checks
       readActor(req); // validated for every request; write routes call writeActor() and record the token identity on the ledger event
       const { params } = m;
@@ -1731,7 +1746,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
                   requestId = filed.id;
                 } catch (f) {
                   if (!(f instanceof HubError)) throw f;
-                  if (f.code === "request_pending") requestId = f.details?.requestId;
+                  if (f.code === "request_pending") requestId = f.details?.requestId === undefined ? undefined : String(f.details.requestId);
                 }
                 throw new HubError("forbidden", e.message, { code: NOT_ASSIGNEE, ...(requestId ? { requestId } : {}) });
               }

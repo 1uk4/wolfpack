@@ -36,3 +36,23 @@ describe("clearWorkspaceTrees", () => {
 		assert.ok(dist(nodes.get("br:ws:acme:main")!, nodes.get("br:ws:beta:main")!) > 180);
 	});
 });
+
+describe("clearWorkspaceTrees against a lopsided cluster", () => {
+	it("ends clear of every KB node, label included, when a bulge points at the tree", () => {
+		// 30 nodes close round dom, plus a 3-node bulge toward the tree: a p90 circle round dom ignores the bulge.
+		const list: Array<[string, number, number]> = [["dom:acme", 800, 0], ["br:ws:acme:main", 1000, 0], ["br:ws:acme:feat", 1020, 10]];
+		const edges2: Array<{ from: string; to: string }> = [];
+		for (let i = 0; i < 30; i++) { list.push([`ent:k${i}`, 800 - 60 * Math.cos(i), 60 * Math.sin(i)]); edges2.push({ from: "dom:acme", to: `ent:k${i}` }); }
+		for (const [i, p] of [[0, [1060, 0]], [1, [1100, 40]], [2, [1100, -40]]] as const) { list.push([`ent:b${i}`, p[0], p[1]]); edges2.push({ from: "dom:acme", to: `ent:b${i}` }); }
+		const nodes = mk(list);
+		clearWorkspaceTrees(nodes, groups, edges2, []);
+		const a = nodes.get("br:ws:acme:main")!, b = nodes.get("br:ws:acme:feat")!;
+		const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+		const rim = Math.max(Math.hypot(a.x - cx, a.y - cy), Math.hypot(b.x - cx, b.y - cy)) + 90;
+		for (const [id, n] of nodes) {
+			if (id.startsWith("br:")) continue;
+			assert.ok(Math.hypot(n.x - cx, n.y - cy) >= rim + 24, `${id} inside the outline`);
+			assert.ok(Math.hypot(n.x - cx, n.y - (cy - rim - 12)) >= 60, `${id} under the label`);
+		}
+	});
+});

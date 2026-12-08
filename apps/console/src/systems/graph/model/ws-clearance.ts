@@ -13,8 +13,10 @@ type Edges = ReadonlyArray<{ from: string; to: string }>;
 export const OUTLINE_PAD = 90;
 export const LABEL_ROOM = 24;
 export const KB_MARGIN = 30;
-/** The domain region reaches this share of its nodes (p90 radius, as group-regions): a few far work items don't blow it up. */
-const REGION_QUANTILE = 0.9;
+/** Work nodes: the farthest tenth from dom: are outliers and are not obstacles. KB nodes (dom/sec/ent) are all obstacles. */
+const WORK_KEEP = 0.9;
+/** The rim label is treated as a circle of this radius centred 12 above the rim top (about half a label width). */
+const LABEL_RADIUS = 60;
 const NON_KB = /^(br|dom|ws|home|mach|wolf):/;
 
 /** Every id of workspace `ws`'s domain: dom:<ws>, whatever reaches it over edges without crossing a branch/workspace/other domain node, its clusters, and ids carrying the workspace. */
@@ -39,6 +41,36 @@ export function domainIds(ws: string, ids: Iterable<string>, edges: Edges, clust
 	for (const m of ids) if (own.test(m)) reach.add(m);
 	for (const m of [...reach]) if (m.startsWith("br:")) reach.delete(m);
 	return reach;
+}
+
+/** The domain's actual nodes: every non-work one, plus the nearest 90% of its work: nodes by distance from dom:. */
+function obstaclesOf(ws: string, dom: Position, nodes: ReadonlyMap<string, ClearNode>, edges: Edges, clusters: Members | undefined): Position[] {
+	const kb: Position[] = [];
+	const work: Array<{ p: Position; d: number }> = [];
+	for (const id of domainIds(ws, nodes.keys(), edges, clusters)) {
+		const n = nodes.get(id);
+		if (!n || n.x === undefined || n.y === undefined) continue;
+		const p = { x: n.x, y: n.y };
+		if (id.startsWith("work:")) work.push({ p, d: Math.hypot(p.x - dom.x, p.y - dom.y) });
+		else kb.push(p);
+	}
+	work.sort((a, b) => a.d - b.d);
+	return [...kb, ...work.slice(0, Math.ceil(work.length * WORK_KEEP)).map((w) => w.p)];
+}
+
+/** Closed form: how far a circle (centre `c`, radius `rho`) must slide along unit `u` to leave every obstacle behind it; 0 when none is inside. */
+function clearDistance(obstacles: ReadonlyArray<Position>, c: Position, u: Position, rho: number): number {
+	let move = 0;
+	for (const o of obstacles) {
+		const wx = o.x - c.x;
+		const wy = o.y - c.y;
+		const along = wx * u.x + wy * u.y;
+		const perp2 = wx * wx + wy * wy - along * along;
+		if (perp2 >= rho * rho) continue;
+		const end = along + Math.sqrt(rho * rho - perp2);
+		if (end > 1e-6) move = Math.max(move, end);
+	}
+	return move;
 }
 
 interface Disc { x: number; y: number; r: number }
@@ -91,12 +123,15 @@ export function clearWorkspaceTrees(nodes: ReadonlyMap<string, ClearNode>, group
 		const t = tree(g);
 		const dom = pos(`dom:${g.id!.slice(3)}`);
 		if (!t || !dom) continue;
-		const kb = [...domainIds(g.id!.slice(3), nodes.keys(), edges, clusters)].flatMap((m) => pos(m) ?? []);
-		// Centred on dom:<ws> (the ray the tree was seeded along), reaching the p90 distance of the domain's nodes from it.
-		const d = kb.map((p) => Math.hypot(p.x - dom.x, p.y - dom.y)).sort((a, b) => a - b);
-		const region: Disc = { x: dom.x, y: dom.y, r: d.length ? d[Math.max(0, Math.ceil(d.length * REGION_QUANTILE) - 1)]! : 0 };
-		const len = Math.hypot(dom.x, dom.y);
-		push(t.ids, region, t.c, region.r + t.c.r + KB_MARGIN, len > 1 ? { x: dom.x / len, y: dom.y / len } : { x: 1, y: 0 });
+		const obstacles = obstaclesOf(g.id!.slice(3), dom, nodes, edges, clusters);
+		const len = Math.hypot(t.c.x - dom.x, t.c.y - dom.y);
+		const u = len > 1e-6 ? { x: (t.c.x - dom.x) / len, y: (t.c.y - dom.y) / len } : { x: 1, y: 0 };
+		const rim = t.c.r - LABEL_ROOM;
+		// Two circles ride with the tree: the outline (+ label room + margin) and the label (a circle round the rim top).
+		const s1 = clearDistance(obstacles, t.c, u, t.c.r + KB_MARGIN);
+		const s2 = clearDistance(obstacles, { x: t.c.x, y: t.c.y - rim - 12 }, u, LABEL_RADIUS);
+		const move = Math.max(s1, s2);
+		if (move > 0) shift(t.ids, u.x * move, u.y * move);
 	}
 	for (let pass = 0; pass < 3; pass++) {
 		for (let i = 0; i < ws.length; i++) {

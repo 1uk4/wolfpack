@@ -41,7 +41,7 @@ import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { BarAsk } from "./bar-ask";
 import { useIsWide as usePageWide } from "../ui/use-media";
-import { publishBarAskHost, setAskNote, useAskNote, useOpenAskCard } from "./ask-note";
+import { publishBarAskHost, setAskNote, useAskAction, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { CompactMeter, publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
@@ -564,9 +564,9 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const openedForCard = useRef(false);
 	const pendingCount = cards.pending.length;
 	/** A paged ask waits on the attached thread: its sheet carries the note box, so the bar's own composer steps aside (TH-14.91). */
-	const hasPaged = BAR_EXTRAS.cards && rawCards.pending.some((p) => p.card.paged);
+	const hasPaged = (BAR_EXTRAS.cards || BAR_EXTRAS.ask) && rawCards.pending.some((p) => p.card.paged);
 	// While a sheet is open (expanded) the bar's composer is its note box (TH-14.91); put away, it is the normal composer again and the reopen strip stands in.
-	const openAsk = useOpenAskCard(BAR_EXTRAS.cards ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId })) : []);
+	const openAsk = useOpenAskCard(BAR_EXTRAS.cards || BAR_EXTRAS.ask ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId })) : []);
 	// The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise).
 	const barWide = useWide();
 	// The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
@@ -577,7 +577,8 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 		return () => publishBarAskHost(null);
 	}, [hostsAsk, target.threadId]);
 	const askNote = useAskNote(openAsk?.threadId ?? "", openAsk?.callId ?? "");
-	const noteMode = openAsk && askNote !== undefined ? { note: askNote, onNote: (v: string) => setAskNote(openAsk.threadId, openAsk.callId, v) } : undefined;
+	const askAction = useAskAction(openAsk?.threadId ?? "", openAsk?.callId ?? "");
+	const noteMode = openAsk && askNote !== undefined ? { note: askNote, onNote: (v: string) => setAskNote(openAsk.threadId, openAsk.callId, v), ...(askAction ? { action: askAction } : {}) } : undefined;
 	useEffect(() => {
 		// Answering the last card closes a sheet that was opened for it; a sheet opened to type stays.
 		if (sheet && openedForCard.current && pendingCount === 0) {
@@ -835,13 +836,15 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	);
 
 	return (
-		<div ref={wrapRef} data-testid="chat-bar" data-state="open" data-dropping={dropping ? "true" : undefined} {...dropProps} data-compact={compact ? "true" : undefined} data-docked={docked ? "true" : undefined} data-wolf-color={wolfTint ? wolfKey : undefined} className={cn("flex max-h-[calc(var(--dvh)-1.5rem)] flex-col [&>*:not([data-testid=chat-bar-card-surface])]:shrink-0", docked ? "relative max-h-full min-h-0 w-full" : `fixed bottom-3 ${BAR_Z.chatBar} -translate-x-1/2`)} style={{ ...(docked ? {} : { left: geo.left, width: geo.width }), "--bar-frame": wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey) } : {}) } as CSSProperties}>
+		<div ref={wrapRef} data-testid="chat-bar" data-state="open" data-dropping={dropping ? "true" : undefined} {...dropProps} data-compact={compact ? "true" : undefined} data-docked={docked ? "true" : undefined} data-wolf-color={wolfTint ? wolfKey : undefined} className={cn("flex max-h-[calc(var(--dvh)-1.5rem)] flex-col [&>*:not([data-testid=chat-bar-frame])]:shrink-0", docked ? "relative max-h-full min-h-0 w-full" : `fixed bottom-3 ${BAR_Z.chatBar} -translate-x-1/2`)} style={{ ...(docked ? {} : { left: geo.left, width: geo.width }), "--bar-frame": wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey) } : {}) } as CSSProperties}>
 			{/* Card surface slot: the thread's pending question cards and the last-reply peek mount here, above the input. */}
-			<div data-slot="chat-bar-card-surface" data-testid="chat-bar-card-surface" className={cn("flex min-h-0 shrink-0 flex-col empty:hidden", !openAsk && "mb-2")}>
+			{/* ONE frame while an ask is open (old chat bar): the wolf-colour border, rounding and progress edge belong to this wrapper; the ask and the bar below draw none of their own. */}
+			<div data-testid="chat-bar-frame" data-asking={openAsk ? "true" : undefined} className={cn(openAsk ? "flex min-h-0 shrink flex-col overflow-hidden rounded-2xl border bg-card" : "contents")} style={openAsk ? { borderColor: "var(--bar-frame)" } : undefined}>
+			<div data-slot="chat-bar-card-surface" data-testid="chat-bar-card-surface" className={cn("flex min-h-0 flex-col empty:hidden", openAsk ? "shrink" : "mb-2 shrink-0")}>
 				{hasSurface && <BarCardSurface key={`${target.wolf}:${target.threadId}`} target={target} cards={cards} session={session} />}
 				{hasPaged && <BarAsk wolf={target.wolf} threadId={target.threadId} />}
 			</div>
-			<div className={cn("relative rounded-2xl border bg-card", openAsk && "rounded-t-none border-t-0", dropping && "ring-2 ring-(color:--thread-accent)", "focus-within:ring-1 focus-within:ring-(color:--thread-accent)")} style={{ ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), borderColor: "var(--bar-frame)" }}>
+			<div data-testid="chat-bar-lower" className={cn("relative shrink-0", openAsk ? "border-t bg-muted/30" : "rounded-2xl border bg-card", dropping && "ring-2 ring-(color:--thread-accent)", "focus-within:ring-1 focus-within:ring-(color:--thread-accent)")} style={{ ...(wolfTint && !openAsk ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), borderColor: "var(--bar-frame)" }}>
 				{dropping && <DropOverlay />}
 				{deskTree}
 				{chipRow}
@@ -851,6 +854,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 					<div data-testid="chat-bar-controls" className="ml-auto flex items-center gap-0.5">{compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls}</div>
 				</div>
 				{composer({})}
+			</div>
 			</div>
 		</div>
 	);

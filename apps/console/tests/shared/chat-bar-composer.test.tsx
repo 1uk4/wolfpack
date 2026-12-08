@@ -62,7 +62,7 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void }; hold?: boolean; running?: boolean } = {}) {
+async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void; action?: { label: string; ariaLabel: string; disabled: boolean; busy: boolean; press(): void } }; hold?: boolean; running?: boolean } = {}) {
 	const store = new Map<string, unknown>();
 	const drafts = createDrafts({ read: async () => (store.get("v") as never) ?? (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
 	let refusal: ((text: string) => void) | null = null;
@@ -125,6 +125,17 @@ describe("ChatBarComposer", () => {
 		assert.deepEqual(notes, ["first thought"]);
 		assert.deepEqual(sent, []);
 		assert.equal(await drafts.load("howler:howler/a"), "");
+	});
+
+	it("in note mode with an ask action the send button is the labelled Next and clicking it presses the action; a small Next link sits above", async () => {
+		let pressed = 0;
+		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Next", ariaLabel: "Next", disabled: false, busy: false, press: () => void pressed++ } } });
+		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLElement;
+		assert.equal(send.textContent, "Next");
+		await act(async () => void send.click());
+		await act(async () => void (host.querySelector("[data-testid=ask-next-link]") as HTMLElement).click());
+		assert.equal(pressed, 2);
+		assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
 	});
 
 	it("is voice-first on the phone: a tap-to-type button and the mic as the send button until there is text", async () => {

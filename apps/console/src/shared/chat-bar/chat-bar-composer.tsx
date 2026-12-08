@@ -27,6 +27,7 @@ import type { ThreadSession } from "../../systems/thread/model/session";
 import { AttachmentChips } from "../../systems/thread/views/AttachmentChips";
 import { cn } from "../ui/cn";
 import { useAttachedThread } from "./attached-thread";
+import type { AskAction } from "./ask-note";
 import { useRegisterBarDrop } from "./bar-drop";
 import { DICTATION_KEYLESS, DictationBar, LiveMeter, openDeepgramKeyInPack, setDictationFocus, type BarDictation } from "./bar-dictation";
 import { DICTATION_AUTOSEND_EVENT, setSpaceContext } from "./space-dictation";
@@ -64,7 +65,7 @@ export interface ChatBarComposerProps {
 	upload?: (file: File) => Promise<Attachment>;
 	drafts: Drafts;
 	/** A paged ask waits (TH-14.25, .49, .112): the field writes the ask's note instead of the draft, and nothing is sent from here. */
-	noteMode?: { note: string; onNote(v: string): void };
+	noteMode?: { note: string; onNote(v: string): void; /** The open sheet's Next / Submit: the send button turns into it (old chat bar). */ action?: AskAction };
 }
 
 export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, registerRestore, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
@@ -75,6 +76,8 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const [draftValue, setValue] = useState("");
 	const value = noteMode ? noteMode.note : draftValue;
 	const valueRef = useRef("");
+	const noteRef = useRef(noteMode);
+	noteRef.current = noteMode;
 	const fieldRef = useRef<HTMLTextAreaElement | null>(null);
 	const picker = useRef<HTMLInputElement | null>(null);
 	const sending = useRef(false);
@@ -121,7 +124,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	// Dictation: the transcript lands here while mounted; starting a run moves the caret into the field.
 	useEffect(() => {
-		registerAppend((words) => put(appendTranscript(valueRef.current, words)));
+		registerAppend((words) => { const n = noteRef.current; if (n) n.onNote(appendTranscript(n.note, words)); else put(appendTranscript(valueRef.current, words)); });
 		return () => registerAppend(null);
 	}, [registerAppend, put]);
 	useEffect(() => {
@@ -239,6 +242,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 				className="flex flex-col gap-1.5 p-2"
 			>
 				<AttachmentChips items={items} onRemove={chips.remove} />
+				{noteMode?.action && <button type="button" data-testid="ask-next-link" disabled={noteMode.action.disabled} onClick={noteMode.action.press} className="-mb-0.5 flex min-h-11 items-center self-end rounded-md px-2 font-ui text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 md:min-h-7">{noteMode.action.label}</button>}
 				<div className={cn("flex items-end gap-1.5", phone && "items-center", phone && voiceField === "transcript" && "flex-wrap")}>
 					{phone && voiceField === "voice" && (
 						<button type="button" data-testid="voice-field" onClick={openField} className="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-xl border bg-secondary/50 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-secondary">
@@ -293,6 +297,9 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 							</button>
 						</>
 					)}
+					{noteMode?.action ? (
+						<button type="button" data-testid="chat-bar-send" data-mode="ask" aria-label={noteMode.action.ariaLabel} disabled={noteMode.action.disabled} onClick={noteMode.action.press} className="flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[var(--thread-accent,var(--primary))] px-5 font-medium text-[var(--thread-accent-foreground,var(--primary-foreground))] hover:opacity-90 disabled:opacity-40 md:min-h-10">{noteMode.action.label}</button>
+					) : (
 					<button
 						type="button"
 						data-testid="chat-bar-send"
@@ -304,6 +311,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 					>
 						{dictation.phase === "stopping" ? <Loader2Icon className="size-5 animate-spin" /> : micMode ? <MicIcon className="size-6" /> : dictation.active && phone ? <MicIcon className="size-6 motion-safe:animate-pulse" /> : stopMode ? <SquareIcon className="size-4" /> : <ArrowUpIcon className="size-5" />}
 					</button>
+					)}
 				</div>
 			</form>
 			{!phone && (

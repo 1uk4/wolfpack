@@ -41,7 +41,7 @@ const card = {
 const pending = { callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card } as never;
 
 interface Calls { save: unknown[]; submit: unknown[]; bind: unknown[]; skip: unknown[] }
-async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void; dictationEnv?: unknown; skipForeign?: boolean; onCollapse?: (note: string) => void } = {}): Promise<{ host: HTMLElement; calls: Calls; rerender(pageIndex: number): Promise<void> }> {
+async function show(opts: { bare?: boolean; save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void; dictationEnv?: unknown; skipForeign?: boolean; onCollapse?: (note: string) => void } = {}): Promise<{ host: HTMLElement; calls: Calls; rerender(pageIndex: number): Promise<void> }> {
 	const calls: Calls = { save: [], submit: [], bind: [], skip: [] };
 	const shown = opts.card ? ({ callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card: opts.card } as never) : pending;
 	const threads = {
@@ -57,7 +57,7 @@ async function show(opts: { save?: () => Promise<unknown>; submit?: () => Promis
 	document.body.appendChild(host);
 	root = createRoot(host);
 	await act(async () => root!.render(
-		<RuntimeContext.Provider value={rt}><QueryClientProvider client={(qc = createQueryClient())}><AskSheet threadId="t" pending={shown} {...(opts.onSkip ? { onSkip: opts.onSkip } : {})} {...(opts.kept ? { kept: opts.kept as never } : {})} {...(opts.onCollapse ? { onCollapse: opts.onCollapse } : {})} {...(opts.skipForeign ? { skipForeign: true } : {})} {...(opts.dictationEnv ? { dictationEnv: opts.dictationEnv as never } : {})} {...(opts.onKeep ? { onKeep: opts.onKeep as never } : {})} /></QueryClientProvider></RuntimeContext.Provider>,
+		<RuntimeContext.Provider value={rt}><QueryClientProvider client={(qc = createQueryClient())}><AskSheet threadId="t" pending={shown} {...(opts.bare ? { bare: true } : {})} {...(opts.onSkip ? { onSkip: opts.onSkip } : {})} {...(opts.kept ? { kept: opts.kept as never } : {})} {...(opts.onCollapse ? { onCollapse: opts.onCollapse } : {})} {...(opts.skipForeign ? { skipForeign: true } : {})} {...(opts.dictationEnv ? { dictationEnv: opts.dictationEnv as never } : {})} {...(opts.onKeep ? { onKeep: opts.onKeep as never } : {})} /></QueryClientProvider></RuntimeContext.Provider>,
 	));
 	const rerender = (pageIndex: number) => act(async () => root!.render(
 		<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc!}><AskSheet threadId="t" pending={{ ...(shown as object), pageIndex } as never} /></QueryClientProvider></RuntimeContext.Provider>,
@@ -256,5 +256,18 @@ describe("AskSheet", () => {
 		await press(host, /^Run two$/);
 		await press(host, /^Submit$/);
 		assert.deepEqual((calls.submit[0] as { body: { answers: unknown } }).body.answers, { run: { value: "r2" } });
+	});
+
+	it("in the bar the sheet has no note box, mic or Next/Skip; Next and Submit are published for the bar composer's send button (old chat bar)", async () => {
+		const { getAskAction } = await import("../../../src/shared/chat-bar/ask-note.ts");
+		const { host, calls } = await show({ bare: true, onSkip: () => {}, dictationEnv: { available: true } });
+		assert.equal(host.querySelector(NOTE), null);
+		assert.equal(host.querySelector('[data-testid="ask-next"]'), null);
+		assert.equal(host.querySelector("button[aria-label*='ictat']"), null);
+		assert.doesNotMatch(host.querySelector("section")!.className, /border|rounded/);
+		assert.equal(getAskAction("t", "c1")!.label, "Next");
+		await act(async () => getAskAction("t", "c1")!.press());
+		assert.equal((calls.save[0] as { body: { goto: number } }).body.goto, 1);
+		assert.equal(getAskAction("t", "c1")!.label, "Submit");
 	});
 });

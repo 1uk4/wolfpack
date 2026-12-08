@@ -41,6 +41,31 @@ describe("WorkspaceInstructions", () => {
     expect((await setup(down, dir).wi.refresh("a_b")).instructions?.text).toBe("B");
   });
 
+  it("drops the disk cache and serves nothing when the hub says the workspace is gone", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wi-"));
+    await setup(stub(() => ({ instructions: doc("instructions", 1, "I"), standards: [] })), dir).wi.refresh("ranger");
+    const gone = setup(stub(() => { throw Object.assign(new Error("nope"), { code: "not_found" }); }), dir);
+    expect((await gone.wi.refresh("ranger")).source).toBe("none");
+    expect(readdirSync(dir)).toEqual([]);
+    expect((await setup(stub(() => { throw new Error("down"); }), dir).wi.refresh("ranger")).source).toBe("none");
+  });
+
+  it("keeps the previous instructionsSource when only the workspace view fails", async () => {
+    let fail = false;
+    const client: InstructionsClient = {
+      workspaces: {
+        instructionsList: async () => ({ instructions: doc("instructions", 1, "I"), standards: [] }) as never,
+        get: async () => { if (fail) throw new Error("blip"); return { instructionsSource: "hub" as const }; },
+      },
+    };
+    const dir = mkdtempSync(join(tmpdir(), "wi-"));
+    const { wi } = setup(client, dir);
+    await wi.refresh("ranger");
+    fail = true;
+    expect((await wi.refresh("ranger")).instructionsSource).toBe("hub");
+    expect((await setup(client, dir).wi.refresh("ranger")).instructionsSource).toBe("hub");
+  });
+
   it("returns none with one warning per workspace when there is no hub and no cache", async () => {
     const { wi, logs } = setup(stub(() => { throw new Error("down"); }));
     expect((await wi.refresh("ranger")).source).toBe("none");

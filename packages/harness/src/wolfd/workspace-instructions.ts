@@ -2,7 +2,7 @@
  * The workspace's hub-held instructions and standards (decision 0119) as wolfd uses them: fetched from the hub, cached on
  * disk so an outage serves the last known text (stale), and held in memory for the synchronous prompt composers.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
@@ -69,10 +69,14 @@ export class WorkspaceInstructions {
       try {
         const [list, view] = await Promise.all([
           this.opts.client.workspaces.instructionsList({ path: { id: ws }, query: { text: "1" } }, { signal: ctl.signal }),
-          Promise.resolve(this.opts.client.workspaces.get?.({ path: { id: ws } }, { signal: ctl.signal })).catch(() => undefined),
+          Promise.resolve(this.opts.client.workspaces.get?.({ path: { id: ws } }, { signal: ctl.signal })).catch((e: unknown) => {
+            if ((e as { code?: string } | null)?.code === "not_found") throw e;
+            return "failed" as const;
+          }),
         ]);
         m = list;
-        src = view?.instructionsSource;
+        // A transient failure of the workspace view keeps what we knew; only a real answer replaces it.
+        src = view === "failed" ? (this.state.get(ws)?.instructionsSource ?? this.readCache(ws)?.instructionsSource) : view?.instructionsSource;
       } finally {
         clearTimeout(timer);
       }
@@ -83,14 +87,19 @@ export class WorkspaceInstructions {
       this.writeCache(ws, next);
       this.warned.delete(ws);
     } catch (err) {
-      const cached = this.readCache(ws);
-      if (cached) next = { ...cached, stale: true, source: "cache" };
+      const gone = (err as { code?: string } | null)?.code === "not_found";
+      if (gone) {
+        try { rmSync(this.file(ws), { force: true }); } catch { /* best effort */ }
+      }
+      const cached = gone ? undefined : this.readCache(ws);
+      if (gone) {
+        next = { standards: {}, stale: false, source: "none" };
+        // Every refresh, not once: the wolf is using an id the hub does not know, so its instructions will never load.
+        this.opts.log?.(`error: workspace ${ws}: the hub has no workspace with this id (404); no instructions or standards load. Name the workspace in workspace.yaml \`name:\` to match.`);
+      } else if (cached) next = { ...cached, stale: true, source: "cache" };
       else {
         next = this.state.get(ws) ?? { standards: {}, stale: false, source: "none" };
-        if ((err as { code?: string } | null)?.code === "not_found") {
-          // Every refresh, not once: the wolf is using an id the hub does not know, so its instructions will never load.
-          this.opts.log?.(`error: workspace ${ws}: the hub has no workspace with this id (404); no instructions or standards load. Name the workspace in workspace.yaml \`name:\` to match.`);
-        } else if (!this.warned.has(ws)) {
+        if (!this.warned.has(ws)) {
           this.warned.add(ws);
           this.opts.log?.(`warn: workspace ${ws}: instructions unavailable from the hub and no cache (${err instanceof Error ? err.message : String(err)})`);
         }

@@ -89,7 +89,9 @@ async function commit(dataDir: string, ws: string, name: string, based: number, 
     const cur = await load(dataDir, ws, name);
     const rev = cur?.current.revision ?? 0;
     if (deleted && (!cur || cur.current.deleted)) throw new HubError("not_found", `no document "${name}"`);
-    if (based !== rev) throw new HubError("conflict", `stale write: ${name} is at revision ${rev}, the write was based on ${based}`, { revision: String(rev) });
+    // A tombstone means the doc is absent, so a create (base 0) on top of one is fine; the revision still continues from the tombstone.
+    const createOverTombstone = !deleted && based === 0 && cur?.current.deleted === true;
+    if (based !== rev && !createOverTombstone) throw new HubError("conflict", `stale write: ${name} is at revision ${rev}, the write was based on ${based}`, { revision: String(rev) });
     const next: WorkspaceDoc = { name, revision: rev + 1, updatedAt: new Date().toISOString(), updatedBy: actor, deleted, bytes: new TextEncoder().encode(text).length, text };
     const history = [...(cur?.history ?? []), next].slice(-INSTRUCTIONS_MAX_REVISIONS);
     await mkdir(workspaceDocsDir(dataDir, ws), { recursive: true });

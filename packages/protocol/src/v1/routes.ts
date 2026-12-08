@@ -31,7 +31,7 @@ import {
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "../work-approvals.js";
 import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
 import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
-import { WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./workspace.js";
+import { WorkspaceBranchesSchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./workspace.js";
 import { HubSettingsSchema } from "../hub-settings.js";
 import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "../kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
@@ -193,6 +193,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PATCH", "/v1/workspaces/:id", { body: WorkspaceUpdateBodySchema, response: WorkspaceViewSchema, extra: ["precondition_failed"], note: "Owner. label, description, color, and the hub-owned gates and roles." }),
   r("DELETE", "/v1/workspaces/:id", { response: WorkspaceDeleteResponseSchema, extra: ["conflict"], note: "F6-13: owner; 409 while a wolf still subscribes. The KB folder stays. Replaces DELETE /v1/registry/domains/:name." }),
   r("PUT", "/v1/workspaces/:id/shape", { body: WorkspaceShapePutBodySchema, response: WorkspaceShapePutResponseSchema, extra: ["precondition_failed", "conflict"], note: "Owner. A push from workspace.yaml: 409 conflict when basedOnRevision is stale, 400 when the shape is invalid." }),
+  r("GET", "/v1/workspaces/:id/branches", { response: WorkspaceBranchesSchema, extra: machineErrs, note: "The branch tree of a git workspace (home, feature branches, task worktrees), relayed to the wolf hosting it. 404 for a folder workspace." }),
   r("GET", "/v1/workspaces/:id/instructions", { response: WorkspaceInstructionsManifestSchema, note: "0119: the hub-held instructions and standards (no tombstones). ?text=1 includes the text." }),
   r("GET", "/v1/workspaces/:id/instructions/:name", { response: WorkspaceDocSchema, note: "0119: one document; 404 when never written." }),
   r("PUT", "/v1/workspaces/:id/instructions/:name", { body: WorkspaceDocPutBodySchema, response: WorkspaceDocPutResponseSchema, extra: ["conflict"], note: "Owner. 409 conflict (with the current revision) when basedOnRevision is stale; 400 over 64 KB." }),

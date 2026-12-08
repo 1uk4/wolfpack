@@ -673,3 +673,11 @@ describe("cross-wolf thread list (decision 0106)", () => {
     expect(await make(stub(200, { items: [], next: null })).threads.list({})).toEqual({ items: [], next: null });
   });
 });
+
+describe("workspaces.branches", () => {
+  it("sends GET /v1/workspaces/:id/branches through the real request path", async () => {
+    const s = stub(200, { workspace: "acme", home: "wolf/alpha", branches: [] });
+    expect(await make(s).workspaces.branches({ path: { id: "acme" } })).toEqual({ workspace: "acme", home: "wolf/alpha", branches: [] });
+    expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/workspaces/acme/branches" });
+  });
+});

@@ -24,7 +24,7 @@ import { LIVE_TUNING } from "../../model/live/live-tuning";
 import { badgeLook, badgeRadiusPx, badgeRing, directTrip, isLightHex, parkingSpot, stateRingRadiusPx, subOrbitRadiusPx, subRadiusPx } from "../../model/live/live-badge";
 import { balancePoint, keepApart, keepClear, pullWeight, releaseDrag, wolfSaveId, type Pull } from "../../model/live/live-wolf-float";
 import { newMotion, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "../../model/live/live-den";
-import { workingThreads, type ActiveThread, type WorkingWolf } from "../../model/live/workspace-pull";
+import type { WorkingThread } from "../../model/live/workspace-pull";
 import { subagentDotColor } from "../../model/live/subagent-color";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "../../model/live/live-rings";
 import { newRepeller, repelStep, setRep, type Repeller } from "../../model/live/live-repel";
@@ -362,12 +362,32 @@ export class LiveOverlay {
 	setThreadWorkspaces(map: ReadonlyMap<string, string>): void { this.threadWs = new Map(map); }
 	setFocusWorkspace(threadId: string, workspace: string): void { this.focusWs.set(threadId, workspace); this.requestFrame(); }
 
-	/** Active threads with their workspace and their wolf's badge: what a workspace bubble drifts toward (work-wolfpack-a2jRuOS). */
-	workingWolves(): WorkingWolf[] {
-		const active: ActiveThread[] = [];
-		for (const t of Object.values(this.state.threads)) if (t.active) active.push({ id: t.id, wolf: t.wolf, eventWs: t.workspace });
-		return workingThreads(active, { packWs: this.threadWs, focusWs: this.focusWs, wolfWs: this.wolfWorkspaces, pos: (w) => { const b = this.bodies.get(w); return b && b.placed ? { x: b.x, y: b.y } : null; } });
+	/**
+	 * Threads and subagents that work now, with where their badge is drawn (work-wolfpack-YP16nuz). The workspace is the focus event's, else the
+	 * activity event's, else the pack graph's; none (the old hub) leaves it open and the branch match decides.
+	 */
+	workingThreads(): WorkingThread[] {
+		const out: WorkingThread[] = [];
+		const s = this.state;
+		for (const t of Object.values(s.threads)) {
+			if (!t.active) continue;
+			const it = this.threadItems.get(threadKey(t.wolf, t.id));
+			if (!it || it.anchor) continue;
+			out.push({ key: it.key, id: t.id, workItem: t.feature, ws: this.focusWs.get(t.id) ?? t.workspace ?? this.threadWs.get(t.id), pos: { x: it.x, y: it.y } });
+		}
+		for (const a of Object.values(s.subagents)) {
+			if (a.finishedAt !== undefined) continue;
+			const it = this.subItems.get(a.key);
+			if (!it) continue;
+			const parent = a.parentThreadId ? s.threads[threadKey(a.wolf, a.parentThreadId)] : undefined;
+			out.push({ key: a.key, id: a.ownThreadId ?? a.key, workItem: parent?.feature ?? a.workItem, subagent: a.name, parentThreadId: a.parentThreadId, ws: a.workspace, pos: { x: it.x, y: it.y } });
+		}
+		return out;
 	}
+
+	/** Working thread/subagent key -> the branch node it works on (set each frame by the canvas); a faint live line joins them. */
+	private branchLinks: { key: string; node: string }[] = [];
+	setBranchLinks(l: { key: string; node: string }[]): void { this.branchLinks = l; }
 
 	/** The wolves' colour keys from the console roster (wolf.yaml `color`); a wolf without one gets its automatic colour. */
 	setWolfColors(colors: ReadonlyMap<string, string>): void {
@@ -1288,6 +1308,18 @@ export class LiveOverlay {
 					ctx.lineWidth = 1.2 / k;
 				}
 			}
+		}
+		// Working agent -> its branch node: a subtle live line, only while it works.
+		for (const l of this.branchLinks) {
+			const it = this.featureItems.get(l.key) ?? this.subItems.get(l.key) ?? this.threadItems.get(l.key);
+			const to = host.nodePos(l.node);
+			if (!it || !to) continue;
+			ctx.lineWidth = 1 / k;
+			ctx.save();
+			ctx.globalAlpha *= 0.4 * it.alpha;
+			this.line(ctx, it, to, it.color);
+			ctx.restore();
+			ctx.lineWidth = 1.2 / k;
 		}
 		// Handoff edges: home thread -> the feature thread it handed off, a faint solid spring line that stays while both are on the map.
 		for (const e of handoffEdges(s)) {

@@ -43,7 +43,7 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 	const edges = [...canvas.edges];
 	const depths = new Map(canvas.depths);
 	const glyphs: KbCanvasGlyph[] = [];
-	const wsTrees: { id: string; members: string[] }[] = [];
+	const wsTrees: NonNullable<KbCanvasData["wsTrees"]> = [];
 	const wsHome: NonNullable<KbCanvasData["wsHome"]> = {};
 	const subClusters = canvas.subClusters.map((c) => ({ ...c, members: [...c.members] }));
 	const info = new Map(workspaces.map((w) => [w.id, w] as const));
@@ -69,6 +69,7 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 		const icon = meta?.kind === "folder" ? "folder" : meta?.kind === "git" || hasBranches ? "git-branch" : null;
 		if (icon) glyphs.push({ node: wsNode, icon, color: colour });
 		const members = [wsNode];
+		const refs: { node: string; branch: string; parent: string | null; thread: string | null }[] = [];
 		if (listed && meta?.kind !== "folder") {
 			// The home branch IS the Workspace node (its name, status and click target ride on `wsHome`); a checkout on a detached HEAD lists no home row, and every parent "HEAD" falls back to it.
 			const homeRow = listed.find((r) => r.kind === "home");
@@ -86,6 +87,7 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 				nodes.push({ id: n.id, label: n.label, color: tokenHex(BRANCH_STATUS_TOKEN[n.status]), ...(n.merged ? { ...BRANCH_STYLE, ...MERGED_STYLE } : BRANCH_STYLE) });
 				depths.set(n.id, BRANCH_DEPTH);
 				members.push(n.id);
+				refs.push({ node: n.id, branch: n.branch, parent: null, thread: n.thread });
 			}
 			// Every link is parent -> child like the other hierarchy links, so the label tree sees the branches under the Workspace node; the home branch's own bindings (thread, work) leave the Workspace node.
 			for (const e of tree.edges) {
@@ -94,10 +96,12 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 				if (e.kind === "child-of") {
 					if (e.from === homeId || !ids.has(from) || !ids.has(to)) continue;
 					edges.push({ from: to, to: from });
+					const ref = refs.find((r) => r.node === from);
+					if (ref) ref.parent = to;
 				} else if (ids.has(from) && ids.has(to)) edges.push({ from, to });
 			}
 		}
-		wsTrees.push({ id: ws, members });
+		wsTrees.push({ id: ws, members, branches: refs });
 	}
 	return { ...canvas, nodes, edges, depths, subClusters, glyphs, wsTrees, wsHome };
 }

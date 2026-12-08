@@ -1,33 +1,99 @@
 /**
- * WORKSPACE PULL (pure): the workspace is malleable. While a wolf works in a workspace, that workspace's node and its branch tree (the Factory link stretches) drifts toward the wolf; with several wolves, toward their centroid. A live visual offset only: it is
- * never saved to positions. work-wolfpack-a2jRuOS.
+ * BRANCH PULL (pure): a branch subtree drifts toward the feature thread working on that branch, and the Workspace node floats between its
+ * subtrees like the home wolf floats between its feature wolves (balancePoint, live-wolf-float.ts). Live visual offsets only, never saved.
+ * Matching works on the old hub's presence (no `workspace`, no focus events): thread field, then work id in the branch name, then subagents.
+ * work-wolfpack-YP16nuz (replaces the whole-workspace lean of work-wolfpack-a2jRuOS).
  */
-import type { Pt } from "./live-rings";
+import { balancePoint, type Pt } from "./live-wolf-float";
 import type { LiveTuning } from "./live-tuning";
 
-export interface WsRest { id: string; centre: Pt }
-/** A wolf that is working now: the workspaces it works in (names, no `ws:` prefix) and where its badge is drawn (world). */
-export interface WorkingWolf { workspaces: readonly string[]; pos: Pt }
+/** A branch node of a workspace tree: its node id, branch name, parent node (a branch node or the Workspace node) and live thread. */
+export interface WsBranchRef { node: string; branch: string; parent: string | null; thread: string | null }
+export interface WsTreeRef { id: string; members: readonly string[]; branches?: readonly WsBranchRef[] }
+/** A thread or subagent that works now. `workItem` is the full work id when known; `ws` the workspace name when an event said so. */
+export interface WorkingThread { key: string; id: string; workItem?: string; subagent?: string; parentThreadId?: string; ws?: string; pos: Pt }
+export interface BranchMatch { key: string; node: string; ws: string; pos: Pt }
 
-/** The offset each pulled workspace is drawn at (share `wsPull` of the way to the centroid of its working wolves). Absent = at rest; motion off = none. */
-export function workspaceGoals(groups: readonly WsRest[], working: readonly WorkingWolf[], t: Pick<LiveTuning, "wsPull">, reduced: boolean): Map<string, Pt> {
-	const out = new Map<string, Pt>();
-	if (reduced) return out;
-	for (const g of groups) {
-		const name = g.id.replace(/^ws:/, "");
-		const here = working.filter((w) => w.workspaces.includes(name));
-		if (here.length === 0) continue;
-		const cx = here.reduce((s, w) => s + w.pos.x, 0) / here.length;
-		const cy = here.reduce((s, w) => s + w.pos.y, 0) / here.length;
-		out.set(g.id, { x: (cx - g.centre.x) * t.wsPull, y: (cy - g.centre.y) * t.wsPull });
+const shortOf = (id: string, workItem?: string): string | null => /-([A-Za-z0-9]+)$/.exec(workItem ?? "")?.[1] ?? /feature-work-[^-/]+-([A-Za-z0-9]+)$/.exec(id)?.[1] ?? null;
+
+function baseBranch(rows: readonly { branch: string; thread: string | null }[], id: string, workItem?: string): string | null {
+	const byThread = rows.find((r) => r.thread === id);
+	if (byThread) return byThread.branch;
+	const s = shortOf(id, workItem);
+	if (!s) return null;
+	return rows.find((r) => new RegExp(`^(feat|fix)/${s}(-|$)`).test(r.branch))?.branch ?? null;
+}
+
+/** The branch a working thread is on: its `thread` row, else its work id in `feat|fix/<id>-…`; a subagent: `<parent branch>--<name>-<hash>`, else the parent's branch. */
+export function matchBranch(t: Pick<WorkingThread, "id" | "workItem" | "subagent" | "parentThreadId">, rows: readonly { branch: string; thread: string | null }[]): string | null {
+	if (!t.subagent) return baseBranch(rows, t.id, t.workItem);
+	const parent = t.parentThreadId ? baseBranch(rows, t.parentThreadId, t.workItem) : null;
+	if (!parent) return null;
+	return rows.find((r) => r.branch.startsWith(`${parent}--${t.subagent}-`))?.branch ?? parent;
+}
+
+/** Each working thread's branch node. A thread naming its workspace is matched there only; otherwise every tree is tried (first hit wins). */
+export function matchWorking(trees: readonly WsTreeRef[], working: readonly WorkingThread[]): BranchMatch[] {
+	const out: BranchMatch[] = [];
+	for (const w of working) {
+		for (const tr of trees) {
+			const name = tr.id.replace(/^ws:/, "");
+			if (w.ws && w.ws !== name) continue;
+			const rows = tr.branches ?? [];
+			const b = matchBranch(w, rows);
+			const node = b ? rows.find((r) => r.branch === b)?.node : undefined;
+			if (node) { out.push({ key: w.key, node, ws: name, pos: w.pos }); break; }
+		}
 	}
 	return out;
 }
 
-/** The nodes a workspace pull moves: the Workspace node and its branch nodes (there is no trunk node). The Factory link stretches; work, KB and the dom: node stay put. */
-export function pulledNodes(tree: { members: readonly string[] } | undefined, drawn: readonly string[]): string[] {
-	const have = new Set(drawn);
-	return (tree?.members ?? []).filter((m) => (m.startsWith("br:") || m.startsWith("facs:")) && have.has(m));
+/** The offset goal of each matched branch node: `wsPull` of the way to its working threads' centroid. */
+export function branchGoals(matches: readonly BranchMatch[], rest: (node: string) => Pt | null, t: Pick<LiveTuning, "wsPull">, reduced: boolean): Map<string, Pt> {
+	const out = new Map<string, Pt>();
+	if (reduced) return out;
+	const by = new Map<string, Pt[]>();
+	for (const m of matches) by.set(m.node, [...(by.get(m.node) ?? []), m.pos]);
+	for (const [node, ps] of by) {
+		const r = rest(node);
+		if (!r) continue;
+		const cx = ps.reduce((s, p) => s + p.x, 0) / ps.length;
+		const cy = ps.reduce((s, p) => s + p.y, 0) / ps.length;
+		out.set(node, { x: (cx - r.x) * t.wsPull, y: (cy - r.y) * t.wsPull });
+	}
+	return out;
+}
+
+/**
+ * How far each node of a tree is drawn from rest: a branch node moves with every pulled ancestor-or-self (its subtree rides along), and the
+ * Workspace node `facs:<name>` sits at the balance point of itself and its direct subtrees (each one weighs the same, like a feature wolf).
+ */
+export function treeDisplacements(tree: WsTreeRef, off: ReadonlyMap<string, Pt>, rest: (node: string) => Pt | null): Map<string, Pt> {
+	const out = new Map<string, Pt>();
+	const branches = tree.branches ?? [];
+	const parentOf = new Map(branches.map((b) => [b.node, b.parent] as const));
+	for (const b of branches) {
+		let x = 0;
+		let y = 0;
+		for (let n: string | null | undefined = b.node, i = 0; n && i < 64; n = parentOf.get(n), i++) { const o = off.get(n); if (o) { x += o.x; y += o.y; } }
+		if (x !== 0 || y !== 0) out.set(b.node, { x, y });
+	}
+	const wsNode = tree.members.find((m) => m.startsWith("facs:"));
+	const wr = wsNode ? rest(wsNode) : null;
+	if (wsNode && wr) {
+		const kids = branches.filter((b) => b.parent === wsNode);
+		const pulls = [{ x: wr.x, y: wr.y, w: 1 }];
+		let any = false;
+		for (const k of kids) {
+			const r = rest(k.node);
+			if (!r) continue;
+			const d = out.get(k.node);
+			if (d) any = true;
+			pulls.push({ x: r.x + (d?.x ?? 0), y: r.y + (d?.y ?? 0), w: 1 });
+		}
+		if (any) { const p = balancePoint(pulls, wr); out.set(wsNode, { x: p.x - wr.x, y: p.y - wr.y }); }
+	}
+	return out;
 }
 
 /** One frame of the ease: an exponential approach with time constant `wsEaseSec` (dt clamped like the other springs). */
@@ -35,25 +101,4 @@ export function easeOffset(cur: Pt, goal: Pt, dtSec: number, t: Pick<LiveTuning,
 	const dt = Math.min(Math.max(dtSec, 0), 0.05);
 	const a = 1 - Math.exp(-dt / Math.max(t.wsEaseSec, 0.05));
 	return { x: cur.x + (goal.x - cur.x) * a, y: cur.y + (goal.y - cur.y) * a };
-}
-
-export interface ActiveThread { id: string; wolf: string; /** The workspace the activity event itself carried. */ eventWs?: string }
-/**
- * One entry per active thread whose workspace is known: focus-changed beats the event's own `workspace`, which beats the pack graph's
- * thread `in` edge; a thread with none falls back to its wolf's workspace only when the wolf is in exactly one. `pos` is the wolf's badge.
- */
-export function workingThreads(
-	active: readonly ActiveThread[],
-	src: { packWs: ReadonlyMap<string, string>; focusWs: ReadonlyMap<string, string>; wolfWs: ReadonlyMap<string, readonly string[]>; pos: (wolf: string) => Pt | null },
-): WorkingWolf[] {
-	const out: WorkingWolf[] = [];
-	for (const t of active) {
-		const pos = src.pos(t.wolf);
-		if (!pos) continue;
-		const own = src.focusWs.get(t.id) ?? t.eventWs ?? src.packWs.get(t.id);
-		const fallback = src.wolfWs.get(t.wolf);
-		const ws = own ?? (fallback?.length === 1 ? fallback[0] : undefined);
-		if (ws) out.push({ workspaces: [ws], pos });
-	}
-	return out;
 }

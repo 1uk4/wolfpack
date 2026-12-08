@@ -14,7 +14,7 @@ import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "../../m
 import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette.ts";
 import { edgeStrokeWidth } from "../../model/graph-style.ts";
 import { LIVE_TUNING } from "../../model/live/live-tuning.ts";
-import { easeOffset, pulledNodes, workspaceGoals, type WsRest } from "../../model/live/workspace-pull.ts";
+import { branchGoals, easeOffset, matchWorking, treeDisplacements } from "../../model/live/workspace-pull.ts";
 import type { CanvasNode } from "./map-types.ts";
 import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
@@ -1169,7 +1169,7 @@ class GraphCanvasRenderer {
 		}
 	}
 
-	/** The workspace bubble pull (work-wolfpack-a2jRuOS): live offsets, eased per frame, applied to the members' positions for one draw only and restored after, so nothing saved ever sees them. */
+	/** The branch pull (work-wolfpack-YP16nuz): live offsets per pulled branch root, eased per frame, applied to the nodes' positions for one draw only and restored after, so nothing saved ever sees them. */
 	private wsOff = new Map<string, Pt>();
 	private wsLastMs = 0;
 	private wsDirty = false;
@@ -1182,16 +1182,12 @@ class GraphCanvasRenderer {
 		this.wsLastMs = now;
 		if (groups.length === 0) return;
 		const reduce = motionOff(this.settings.live?.motion);
-		const mem = (id: string): CanvasNode[] => {
-			const g = groups.find((x) => x.id === id);
-			return pulledNodes(g, [...this.nodeById.keys()]).map((m) => this.nodeById.get(m)).filter((n): n is CanvasNode => !!n);
-		};
-		const rest: WsRest[] = [];
-		for (const g of groups) {
-			const ns = mem(g.id);
-			if (ns.length) rest.push({ id: g.id, centre: { x: ns.reduce((s, n) => s + n.x, 0) / ns.length, y: ns.reduce((s, n) => s + n.y, 0) / ns.length } });
-		}
-		const goals = this.overlay && !this.overlayBroken && !reduce ? workspaceGoals(rest, this.overlay.workingWolves(), LIVE_TUNING, false) : new Map<string, Pt>();
+		const live = !!this.overlay && !this.overlayBroken && !reduce;
+		const rest = (id: string): Pt | null => { const n = this.nodeById.get(id); return n ? { x: n.x, y: n.y } : null; };
+		// A working thread with no matching branch pulls nothing (no whole-tree lean).
+		const matches = live ? matchWorking(groups, this.overlay!.workingThreads()) : [];
+		this.overlay?.setBranchLinks(live ? matches.map((m) => ({ key: m.key, node: m.node })) : []);
+		const goals = branchGoals(matches, rest, LIVE_TUNING, false);
 		const ids = new Set([...goals.keys(), ...this.wsOff.keys()]);
 		for (const id of ids) {
 			const next = easeOffset(this.wsOff.get(id) ?? { x: 0, y: 0 }, goals.get(id) ?? { x: 0, y: 0 }, dt, LIVE_TUNING);
@@ -1199,7 +1195,14 @@ class GraphCanvasRenderer {
 			else this.wsOff.set(id, next);
 		}
 		this.wsDisplaced = [];
-		for (const [id, o] of this.wsOff) for (const n of mem(id)) { n.x += o.x; n.y += o.y; this.wsDisplaced.push({ n, dx: o.x, dy: o.y }); }
+		if (this.wsOff.size > 0) {
+			for (const g of groups) {
+				for (const [id, o] of treeDisplacements(g, this.wsOff, rest)) {
+					const n = this.nodeById.get(id);
+					if (n) { n.x += o.x; n.y += o.y; this.wsDisplaced.push({ n, dx: o.x, dy: o.y }); }
+				}
+			}
+		}
 		if (this.wsDisplaced.length > 0 || this.wsDirty) this.bumpGeometry();
 	}
 

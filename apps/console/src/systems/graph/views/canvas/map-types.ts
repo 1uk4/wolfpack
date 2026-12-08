@@ -82,7 +82,7 @@ export type CanvasData = {
 	/** Workspace glyphs: git-branch or folder on a Workspace (`facs:`) node. Drawn in place of the node disc. */
 	glyphs?: { node: string; icon: "git-branch" | "folder"; color: string }[];
 	/** Workspace trees for the live lean: the Workspace node plus its branch nodes, per `ws:<name>`. */
-	wsTrees?: { id: string; members: string[] }[];
+	wsTrees?: { id: string; members: string[]; branches?: { node: string; branch: string; parent: string | null; thread: string | null }[] }[];
 };
 
 export type RendererCallbacks = {

@@ -373,7 +373,7 @@ export interface KbCanvasData {
 	/** Workspace glyphs (work-wolfpack-LRhR3IS), added by withBranchTrees: git-branch on a git workspace's Workspace node, folder on a folder workspace's dom: node. */
 	glyphs?: KbCanvasGlyph[];
 	/** Workspace trees (work-wolfpack-31ef7Ct): per workspace `ws:<name>`, its Workspace node plus every branch node. The live lean moves exactly these; never saved. */
-	wsTrees?: { id: string; members: string[] }[];
+	wsTrees?: { id: string; members: string[]; branches?: { node: string; branch: string; parent: string | null; thread: string | null }[] }[];
 	/** What the home branch carried, now on the Workspace node (`facs:<d>`): its name and status and where a click goes. */
 	wsHome?: Record<string, { branch: string; status: string; thread: string | null; workId: string | null }>;
 }

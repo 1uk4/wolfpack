@@ -1,4 +1,4 @@
-import { createGraphSimulation, type DepthAnchor, type SimOptions } from "./force-sim.ts";
+import { createGraphSimulation, FACTORY_CHILD_APART, type DepthAnchor, type SimOptions } from "./force-sim.ts";
 import type { Position } from "./geometry.ts";
 import { settleAroundHome } from "./home-repel.ts";
 import { BOOTSTRAP_GRAVITY, CLUSTER_PULL_STRENGTH, GROUP_PULL_STRENGTH, HOME_CLEAR_RADIUS, INCREMENTAL_GRAVITY, RIM_SPACING, type LayoutEdge, type LayoutNode } from "./layout-constants.ts";
@@ -110,7 +110,13 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		});
 		let x: number;
 		let y: number;
-		if (placed.length > 0) {
+		const side = n.id.startsWith("facw:") ? 1 : n.id.startsWith("facs:") ? -1 : 0;
+		if (placed.length > 0 && side !== 0) {
+			// A Factory's two children start on opposite sides of it.
+			const theta = seededRandom(`fac-axis:${n.id.slice(n.id.indexOf(":") + 1)}`)() * FULL_TURN;
+			x = meanOf(placed, (p) => p.x) + side * (FACTORY_CHILD_APART / 2) * Math.cos(theta);
+			y = meanOf(placed, (p) => p.y) + side * (FACTORY_CHILD_APART / 2) * Math.sin(theta);
+		} else if (placed.length > 0) {
 			x = meanOf(placed, (p) => p.x) + (rand() - 0.5) * 8;
 			y = meanOf(placed, (p) => p.y) + (rand() - 0.5) * 8;
 		} else if (hasCore) {

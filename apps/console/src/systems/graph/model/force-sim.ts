@@ -31,6 +31,9 @@ export interface DepthAnchor {
 	baseRadius?: number;
 }
 
+/** World units the Factory's two children keep between them (see the factoryApart force). */
+export const FACTORY_CHILD_APART = 160;
+
 export interface SimOptions {
 	linkDistance?: number;
 	/** Rest length per link, looked up as `from|to` in the edge's own direction; anything unlisted falls back to linkDistance. */
@@ -222,6 +225,28 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 				const push = (ringBase + target - dist) * gain;
 				kick(n, dirX! * push, dirY! * push);
 			});
+		});
+	}
+
+	// The two children of a Factory (Work Items `facw:<d>`, Workspace `facs:<d>`) never sit on each other: a hard minimum distance, so both stay readable.
+	const apart: Array<[LayoutNode, LayoutNode]> = [];
+	for (const w of nodes) {
+		if (!w.id.startsWith("facw:")) continue;
+		const sib = nodes.find((n) => n.id === `facs:${w.id.slice(5)}`);
+		if (sib) apart.push([w, sib]);
+	}
+	if (apart.length > 0) {
+		sim.force("factoryApart", () => {
+			for (const [p, q] of apart) {
+				const dx = (q.x ?? 0) - (p.x ?? 0);
+				const dy = (q.y ?? 0) - (p.y ?? 0);
+				const len = Math.hypot(dx, dy);
+				if (len >= FACTORY_CHILD_APART) continue;
+				const [ux, uy] = len < 1e-6 ? [1, 0] : [dx / len, dy / len];
+				const push = (FACTORY_CHILD_APART - len) * 0.1;
+				kick(p, -ux * push, -uy * push);
+				kick(q, ux * push, uy * push);
+			}
 		});
 	}
 

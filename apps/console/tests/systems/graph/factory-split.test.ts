@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceBranch } from "@wolfpack/protocol";
 import { withBranchTrees } from "../../../src/systems/graph/model/branch-canvas.ts";
+import { createGraphSimulation } from "../../../src/systems/graph/model/force-sim.ts";
+import { incrementalLayout } from "../../../src/systems/graph/model/settle.ts";
 import { resolvePositions } from "../../../src/systems/graph/model/graph-persistence.ts";
 import { buildLabelTree } from "../../../src/systems/graph/model/label-lod.ts";
 import { toCanvasData } from "../../../src/systems/graph/model/kb-graph-model.ts";
@@ -100,5 +102,37 @@ describe("positions across the split", () => {
 		near("facw:acme", saved.get("fac:acme")!, 400);
 		near("facs:acme", saved.get("fac:acme")!, 400);
 		near("br:ws:acme:main", out.get("facs:acme")!, 400);
+	});
+});
+
+describe("Factory children stay apart", () => {
+	it("settles Work Items and Workspace at least 150 apart, with the branch tree beside the Workspace node", () => {
+		const g = graph();
+		for (let i = 0; i < 30; i++) {
+			g.nodes.push(node({ id: `work:w${i}`, kind: "work", stage: "doing" }));
+			g.edges.push({ source: "fac:acme", target: `work:w${i}`, kind: "hierarchy" });
+		}
+		const c = withBranchTrees(toCanvasData(g, { groupBy: "domain" }), { "ws:acme": rows }, [{ id: "ws:acme", label: "Acme", kind: "git" }]);
+		const saved = new Map([["dom:acme", { x: 0, y: 0 }], ["fac:acme", { x: 500, y: 300 }], ["work:alpha01", { x: 560, y: 340 }], ["work:beta002", { x: 600, y: 380 }]]);
+		const out = incrementalLayout(c.nodes, c.edges, saved, { clusters: c.clusters, linkLengths: c.linkLengths, depSprings: { edges: c.depSprings }, depthAnchor: { mode: "radial", strength: 0.1, spacing: 200, depths: c.depths } });
+		const d = (a: string, b: string) => Math.hypot(out.get(a)!.x - out.get(b)!.x, out.get(a)!.y - out.get(b)!.y);
+		assert.ok(d("facw:acme", "facs:acme") >= 150, `apart by ${Math.round(d("facw:acme", "facs:acme"))}`);
+		assert.ok(d("br:ws:acme:main", "facs:acme") < d("br:ws:acme:main", "facw:acme"));
+	});
+});
+
+describe("Factory children stay apart in the live sim", () => {
+	it("holds Work Items and Workspace 150 apart when links pull them together and nothing else repels them", () => {
+		const nodes = [{ id: "fac:acme", x: 0, y: 0 }, { id: "facw:acme", x: 3, y: 0 }, { id: "facs:acme", x: -3, y: 0 }, ...Array.from({ length: 40 }, (_, i) => ({ id: `work:w${i}`, x: 2, y: i % 3 }))];
+		const edges = [{ from: "fac:acme", to: "facw:acme" }, { from: "fac:acme", to: "facs:acme" }, ...nodes.slice(3).map((n) => ({ from: "facw:acme", to: n.id })), ...nodes.slice(3, 10).map((n) => ({ from: "facs:acme", to: n.id })), ...nodes.slice(3, 10).map((n) => ({ from: "facs:acme", to: n.id }))];
+		// Work nodes bound to both children (a branch bound to a work item) drag them together.
+		edges.push(...nodes.slice(3, 12).flatMap((n) => [{ from: n.id, to: "facw:acme" }, { from: n.id, to: "facs:acme" }]));
+		const sim = createGraphSimulation(nodes, edges, { chargeStrength: 0, linkStrength: 1, linkLengths: new Map(edges.map((e) => [`${e.from}|${e.to}`, 5])), clusterPull: { clusters: [{ members: nodes.map((n) => n.id) }], strength: 0.3 }, depthAnchor: { mode: "radial", strength: 0.2, spacing: 120, depths: new Map(nodes.map((n) => [n.id, n.id.startsWith("work:") ? 2 : 1])), center: { x: 0, y: 0 } } });
+		sim.alpha(1);
+		for (let i = 0; i < 300; i++) sim.tick();
+		const a = nodes[1]!;
+		const b = nodes[2]!;
+		const d = Math.hypot(a.x! - b.x!, a.y! - b.y!);
+		assert.ok(d >= 150, `apart by ${Math.round(d)}`);
 	});
 });

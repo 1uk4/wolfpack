@@ -3,7 +3,7 @@
  * (home, feature, subagent), the status route reports dirty / ahead / commits / children, and a non-git wolf has none.
  */
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "@wolfpack/client";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
@@ -124,16 +124,18 @@ describe("branch tree", () => {
     repo!.commitFile("b.txt", "two\n", "add b", join(repo!.base, "ahead"));
     repo!.commitFile("c.txt", "three\n", "home moves");
 
-    const tree = await w.client.getWorkspaceBranches!("wolfpack");
-    expect(tree).toMatchObject({ workspace: "wolfpack", home: "main" });
+    const id = basename(repo!.dir); // the wolf's workspace id: the directory name when no workspace.yaml names it
+    await expect(w.client.getWorkspaceBranches!("someone-else")).rejects.toBeInstanceOf(NotFoundError);
+    const tree = await w.client.getWorkspaceBranches!(id);
+    expect(tree).toMatchObject({ workspace: id, home: "main" });
     const by = Object.fromEntries(tree.branches.map((b) => [b.name, b]));
     expect(by["main"]).toMatchObject({ kind: "home", parent: null, merged: false });
     expect(by[fbranch]).toMatchObject({ kind: "feature", parent: "main", ahead: 1, behind: 1, merged: false, path: fws.path, thread: feature });
     const task = tree.branches.find((b) => b.kind === "task")!;
     expect(task).toMatchObject({ parent: fbranch, ahead: 0, behind: 1 });
     expect(task.name).toMatch(/^feat\/eat0001-work-wolfpack-feat0001--writer/);
-    expect(by["feat/Merged1-done"]).toMatchObject({ kind: "feature", parent: "main", ahead: 0, behind: 1, merged: true, path: null, workId: "work-wolfpack-Merged1" });
-    expect(by["feat/Ahead01-more"]).toMatchObject({ ahead: 1, merged: false, workId: "work-wolfpack-Ahead01" });
+    expect(by["feat/Merged1-done"]).toMatchObject({ kind: "feature", parent: "main", ahead: 0, behind: 1, merged: true, path: null, workId: `work-${id}-Merged1` });
+    expect(by["feat/Ahead01-more"]).toMatchObject({ ahead: 1, merged: false, workId: `work-${id}-Ahead01` });
     open();
   });
 });

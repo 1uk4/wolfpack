@@ -225,3 +225,32 @@ describe("thread cards", () => {
 		assert.equal(settled.calls.c2!.closed, "skipped");
 	});
 });
+
+describe("a settled ask in a run of tool calls", () => {
+	const messages = [
+		{
+			id: "entry-3", role: "assistant", text: "", at,
+			tools: [
+				{ callId: "b1", name: "bash", args: { command: "ls" }, result: "ok", isError: false },
+				{ callId: "a1", name: "ask", args: {}, result: "x", isError: false },
+				{ callId: "a2", name: "ask", args: {}, result: "y", isError: false },
+				{ callId: "t1", name: "task_done", args: {}, result: "done", isError: false },
+				{ callId: "b2", name: "bash", args: { command: "pwd" }, result: "ok", isError: false },
+			],
+		},
+	] as never;
+	const parts = projectMessages({ ...emptyThreadView, messages, live: null })[0]!.parts;
+
+	it("stands alone between two groups instead of folding into one (answered, skipped or replaced asks)", () => {
+		const items = renderItems(parts, false, new Set(["a1", "a2"]));
+		assert.deepEqual(items.map((i) => i.kind), ["tool", "tool", "tool", "group"]);
+		assert.deepEqual(items.map((i) => (i.kind === "tool" ? i.entry.callId : "g")), ["b1", "a1", "a2", "g"]);
+		const group = items[3]!;
+		assert.deepEqual(group.kind === "group" && group.entries.map((e) => e.name), ["task_done", "bash"]);
+	});
+
+	it("still folds an ask that has no record (still open)", () => {
+		const items = renderItems(parts, false);
+		assert.deepEqual(items.map((i) => i.kind), ["group"]);
+	});
+});

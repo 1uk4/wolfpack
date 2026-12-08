@@ -59,7 +59,7 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 		const colour = canvas.nodes.find((n) => n.id === `dom:${name}`)?.color ?? tokenHex("--muted-foreground");
 		if (!ids.has(wsNode)) {
 			ids.add(wsNode);
-			nodes.push({ id: wsNode, label: meta?.label ?? name, color: colour, ...WORKSPACE_STYLE });
+			nodes.push({ id: wsNode, label: meta?.label || name || "Workspace", color: colour, ...WORKSPACE_STYLE });
 			depths.set(wsNode, FACTORY_CHILD_DEPTH);
 			edges.push({ from: parent, to: wsNode });
 			subClusters.find((c) => c.id === factory)?.members.push(wsNode);
@@ -83,7 +83,8 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 			// The trunk's edge to the `ws:` id lands on the Workspace node.
 			for (const e of tree.edges) {
 				const to = e.to === ws ? wsNode : mapNode(e.to);
-				if (ids.has(e.from) && ids.has(to)) edges.push({ from: e.from, to });
+				// The trunk link points parent -> child (Workspace node -> trunk) like the other hierarchy links, so the label tree sees the branches under it.
+				if (ids.has(e.from) && ids.has(to)) edges.push(e.to === ws ? { from: wsNode, to: e.from } : { from: e.from, to });
 			}
 		}
 		wsTrees.push({ id: ws, members });

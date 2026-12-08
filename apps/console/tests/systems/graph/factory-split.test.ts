@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import type { WorkspaceBranch } from "@wolfpack/protocol";
 import { withBranchTrees } from "../../../src/systems/graph/model/branch-canvas.ts";
 import { resolvePositions } from "../../../src/systems/graph/model/graph-persistence.ts";
+import { buildLabelTree } from "../../../src/systems/graph/model/label-lod.ts";
 import { toCanvasData } from "../../../src/systems/graph/model/kb-graph-model.ts";
 import type { KbGraph, KbGraphNode } from "../../../src/systems/graph/model/kb-types.ts";
 
@@ -39,7 +40,7 @@ describe("Factory split", () => {
 		assert.deepEqual(kids, ["facs:acme", "facw:acme"]);
 		assert.ok(has(c, "facw:acme", "work:alpha01") && !has(c, "fac:acme", "work:alpha01"));
 		assert.ok(has(c, "work:alpha01", "work:beta002"));
-		assert.ok(has(c, "br:ws:acme:main", "facs:acme") && has(c, "br:ws:acme:feat/x", "br:ws:acme:main"));
+		assert.ok(has(c, "facs:acme", "br:ws:acme:main") && has(c, "br:ws:acme:feat/x", "br:ws:acme:main"));
 		assert.deepEqual(c.depEdges, [{ from: "work:alpha01", to: "work:beta002" }]);
 	});
 
@@ -66,6 +67,23 @@ describe("Factory split", () => {
 		const t = build("git", rows).wsTrees ?? [];
 		assert.deepEqual(t.map((w) => w.id), ["ws:acme"]);
 		assert.deepEqual([...t[0]!.members].sort(), ["br:ws:acme:feat/x", "br:ws:acme:main", "facs:acme"]);
+	});
+});
+
+describe("Factory split labels", () => {
+	it("labels Work Items and the workspace at the Factory's label level, with the workspace's own name", () => {
+		const c = build("git", rows);
+		const label = (id: string) => c.nodes.find((n) => n.id === id)!.label;
+		assert.equal(label("facw:acme"), "Work Items");
+		assert.equal(label("facs:acme"), "Acme");
+		const tree = buildLabelTree(c.nodes.map((n) => n.id), c.edges, c.depths);
+		assert.equal(tree.get("facw:acme")!.level, tree.get("fac:acme")!.level);
+		assert.equal(tree.get("facs:acme")!.level, tree.get("fac:acme")!.level);
+	});
+
+	it("falls back to the workspace name when the hub gave no label", () => {
+		const c = withBranchTrees(toCanvasData(graph(), { groupBy: "domain" }), { "ws:acme": rows }, [{ id: "ws:acme", label: "", kind: "git" }]);
+		assert.equal(c.nodes.find((n) => n.id === "facs:acme")!.label, "acme");
 	});
 });
 

@@ -407,7 +407,7 @@ function canvasGroups(graph: Pick<KbGraph, "nodes" | "domains">, state: GraphGro
 export const WORK_ITEMS_PREFIX = "facw:";
 export const WORKSPACE_PREFIX = "facs:";
 const FACTORY_CHILD_STYLE: NodeStyle = { radius: 1.9, shape: "disc", ring: 0, dim: false, labelGate: 0.8, blocked: false };
-export const FACTORY_CHILD_DEPTH = 2;
+export const FACTORY_CHILD_DEPTH = 1; // the Factory's depth: same label level and zoom gate as fac:
 
 /** Work depth along the hierarchy from the Factory (factory 1, top-level work 2, …).
  *  Only work nodes are returned; unreachable ones (cycles, orphans) are absent. */

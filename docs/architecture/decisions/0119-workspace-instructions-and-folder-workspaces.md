@@ -115,3 +115,9 @@ New docs: an owner and developer guide on workspaces (git, folder, instructions,
 5. Editing instructions and standards: owner only.
 6. Git is a plugin (section 9). Folder to git is an adapter switch; conversion tooling is out of scope.
 7. Moving the wolf identity (`agent/AGENTS.md`) to the hub: not decided, a later question.
+
+## Graph implementation notes
+
+- The branch tree of a git workspace is read through `GET /v1/workspaces/:id/branches`: a wolfd route (`GitInfo.branches`, cached 5 s, at most 40 branches), relayed by the hub to the first live wolf subscribed to the workspace. It sits outside the cached `/v1/graph` snapshot, so the snapshot stays small and the tree is as fresh as git. A folder workspace has no status capability and answers 404.
+- `work → ws` `in` edges are new relative to `11-graph.md`; the console reads them as workspace bubbles (`workspace-groups.ts`).
+- `br:<ws>:<branch>` node ids are console-local: the hub graph never carries them, and nothing persists or addresses them.

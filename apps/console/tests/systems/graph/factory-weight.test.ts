@@ -31,5 +31,6 @@ describe("Factory weight", () => {
 		assert.ok(m.facW < 180, `fac→facw ${Math.round(m.facW)}`);
 		assert.ok(m.facS < 180, `fac→facs ${Math.round(m.facS)}`);
 		assert.ok(m.domFac < 180, `dom→fac ${Math.round(m.domFac)}`);
+		assert.ok(m.domFac > 85, `dom→fac stands clear of the domain node: ${Math.round(m.domFac)}`);
 	});
 });

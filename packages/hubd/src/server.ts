@@ -2275,6 +2275,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
           // A worker token must not reach into any host's wolves; console/browser tokens may.
           let wolf = wolfForRoute(params, url.searchParams);
+          if (!wolf && m.name === "getWorkspaceBranches") {
+            // The branch tree is read on the wolf that hosts the workspace's checkout: the first live wolf subscribed to it.
+            const ws = params.id!;
+            const hosting = (registry.list("wolves") as { name: string; domains?: string[] }[]).find((w) => w.domains?.includes(ws) && !registry.isRetired(w.name));
+            if (!hosting) throw new HubError("not_found", `no wolf hosts workspace ${JSON.stringify(ws).slice(0, 60)}`);
+            wolf = hosting.name;
+          }
           const isThread = m.route.path.startsWith("/v1/threads");
           const createsThread = m.name === "createThread";
           if (!wolf && !createsThread && !(isThread && m.name === "listThreads")) throw new HubError("not_found", `no wolf in ${url.pathname}`);

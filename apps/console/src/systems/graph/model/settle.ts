@@ -60,18 +60,33 @@ function rimRadiusOf(anchors: ReadonlyMap<string, Position>, neighbours: Readonl
 	return Math.min(radius, RIM_SPACING * Math.sqrt(count) + 100) + 4;
 }
 
-/** How far outside its `dom:<ws>` node (away from the origin) a workspace's branch tree is seeded, so it clears the KB cluster. */
-export const TREE_OFFSET = 260;
+/** Outline pad round a tree (group-regions GROUP_PAD), label room above the rim, and a gap kept between outline and KB. */
+const OUTLINE_PAD = 90;
+const LABEL_ROOM = 24;
+const KB_MARGIN = 30;
 
-/** Where a branch node of a workspace group is seeded: beside the workspace's `dom:<ws>` node, pushed out from the origin (empty when the group or the dom node is not placed). */
-function groupAnchors(id: string, groups: ReadonlyArray<{ id?: string; members: ReadonlyArray<string> }> | undefined, anchors: ReadonlyMap<string, Position>): Position[] {
+/** Scatter of a seeded tree round its seed point: grows with the node count, so the outline radius (tree extent + pad) can be known up front. */
+const treeSpread = (count: number): number => 60 + 6 * Math.sqrt(count);
+
+/** Where a branch tree of a workspace group is seeded (centre, plus its scatter): beyond the domain's KB cluster along the ray from the origin through `dom:<ws>`, far enough that the outline plus its label clears every KB node. Null when the group or dom node is not placed. */
+function treeSeed(id: string, options: IncrementalLayoutOptions, anchors: ReadonlyMap<string, Position>): { center: Position; spread: number } | null {
+	const groups = options.groups;
 	const group = groups?.find((g) => g.members.includes(id));
-	if (!group?.id?.startsWith("ws:")) return [];
-	const dom = anchors.get(`dom:${group.id.slice(3)}`);
-	if (!dom) return [];
+	if (!group?.id?.startsWith("ws:")) return null;
+	const domId = `dom:${group.id.slice(3)}`;
+	const dom = anchors.get(domId);
+	if (!dom) return null;
+	const kb = (options.clusters ?? groups?.filter((g) => !g.id?.startsWith("ws:")) ?? []).find((c) => c.members.includes(domId));
+	let kbExtent = 0;
+	for (const m of kb?.members ?? []) {
+		const p = m.startsWith("br:") ? undefined : anchors.get(m);
+		if (p) kbExtent = Math.max(kbExtent, Math.hypot(p.x - dom.x, p.y - dom.y));
+	}
+	const spread = treeSpread(group.members.filter((m) => m.startsWith("br:")).length);
+	const dist = kbExtent + (20 + spread + OUTLINE_PAD) + LABEL_ROOM + KB_MARGIN;
 	const len = Math.hypot(dom.x, dom.y);
 	const [ux, uy] = len > 1 ? [dom.x / len, dom.y / len] : [1, 0];
-	return [{ x: dom.x + ux * TREE_OFFSET, y: dom.y + uy * TREE_OFFSET }];
+	return { center: { x: dom.x + ux * dist, y: dom.y + uy * dist }, spread };
 }
 
 /** Signed angular difference a - b, wrapped into (-π, π]. */
@@ -123,16 +138,16 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		});
 		let x: number;
 		let y: number;
-		const kin = placed.length === 0 && n.id.startsWith("br:") ? groupAnchors(n.id, options.groups, anchors) : [];
+		const kin = placed.length === 0 && n.id.startsWith("br:") ? treeSeed(n.id, options, anchors) : null;
 		if (placed.length > 0) {
 			x = meanOf(placed, (p) => p.x) + (rand() - 0.5) * 8;
 			y = meanOf(placed, (p) => p.y) + (rand() - 0.5) * 8;
-		} else if (kin.length > 0) {
+		} else if (kin) {
 			// A branch node of a workspace starts inside its group, fanned round the spot beside its workspace's dom: node, so the group pull has little to do.
 			const theta = rand() * FULL_TURN;
-			const dist = 20 + rand() * 60;
-			x = meanOf(kin, (p) => p.x) + dist * Math.cos(theta);
-			y = meanOf(kin, (p) => p.y) + dist * Math.sin(theta);
+			const dist = 20 + rand() * kin.spread;
+			x = kin.center.x + dist * Math.cos(theta);
+			y = kin.center.y + dist * Math.sin(theta);
 		} else if (hasCore) {
 			const theta = rand() * FULL_TURN;
 			const dist = rim + rand() * 8;
@@ -147,7 +162,7 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		// Only an isolated rim node is held at its seed; one with links must be free to move as its neighbours settle.
 		if (hasCore && placed.length === 0 && ownLinks.length === 0) anchors.set(n.id, { x, y });
 		// A branch node seeded inside its group is held there too: left free, the repulsion of the crowded group ejects the whole tree.
-		if (kin.length > 0) anchors.set(n.id, { x, y });
+		if (kin) anchors.set(n.id, { x, y });
 	}
 
 	const bodies: LayoutNode[] = nodes.map((n) => {

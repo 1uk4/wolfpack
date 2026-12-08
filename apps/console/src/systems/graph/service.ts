@@ -10,6 +10,7 @@ import { adaptGraph, type GraphData } from "./api/adapter";
 import { sharedGraphPrefs, type GraphPrefs, type PositionsApi, type PrefsLike } from "./api/prefs";
 import type { KbPendingItem } from "./model/live/kb-life";
 import type { ThreadFact } from "./model/graduate";
+import type { WorkspaceBranch } from "@wolfpack/protocol";
 
 export type { GraphData };
 export type KbEntryView = Answer<Api["kb"]["getEntry"]>;
@@ -23,6 +24,7 @@ export const keys = {
 	graduation: (id: string): QueryKey => ["graph", "graduation", id],
 	entry: (id: string): QueryKey => ["graph", "entry", id],
 	threads: (): QueryKey => ["graph", "threads"],
+	branches: (ids: readonly string[]): QueryKey => ["graph", "branches", ...ids],
 };
 
 export type { GraduationView };
@@ -40,7 +42,24 @@ export const mutations = {
 	}),
 };
 
+/** Branch rows by workspace node id ("ws:acme"); null for a workspace the hub has no tree for (a folder workspace, no wolf online). */
+export type BranchTrees = Record<string, WorkspaceBranch[] | null>;
+const MAX_TREES = 12;
+
 export const queries = {
+	/** The branch tree of each git workspace on the map (one read each; a failed or 404 read is null, never an error). */
+	branches: (api: Api, wsIds: readonly string[]): QueryDef<BranchTrees> => {
+		const ids = wsIds.slice(0, MAX_TREES);
+		return {
+			queryKey: keys.branches(ids),
+			queryFn: async ({ signal }) => {
+				const rows = await Promise.all(ids.map(async (ws): Promise<[string, WorkspaceBranch[] | null]> => {
+					try { return [ws, (await api.workspaces.branches({ path: { id: ws.replace(/^ws:/, "") } }, { signal })).branches]; } catch { return [ws, null]; }
+				}));
+				return Object.fromEntries(rows);
+			},
+		};
+	},
 	/** The thread list (the Graduate guard reads which feature threads are running). */
 	threads: (api: Api): QueryDef<ThreadFact[]> => ({ queryKey: keys.threads(), queryFn: async ({ signal }) => (await api.threads.list(undefined, { signal })).items.map((t): ThreadFact => ({ id: t.id, kind: t.kind, status: t.status, closed: t.closed, boundItem: t.boundItem, boundWorkItem: t.boundWorkItem, parentThreadId: t.parentThreadId, state: t.state })) }),
 	/** Where an item's graduation stands. Not kept on the device. */
@@ -71,7 +90,7 @@ export async function readPending(api: Api): Promise<KbPendingItem[]> {
 }
 
 export const events: ServiceEvents = {
-	topics: { "graph.changed": { keys: () => [keys.map()] } },
+	topics: { "graph.changed": { keys: () => [keys.map(), ["graph", "branches"]] } },
 };
 export const graphEvents = events;
 

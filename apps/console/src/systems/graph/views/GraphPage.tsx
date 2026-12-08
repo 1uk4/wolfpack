@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRuntime } from "../../../shared/app/app";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import type { PositionsPref } from "../api";
-import { graphPrefsFor, useGraph, useGraphGroups, useDecisionsReader, usePendingReader, usePresenceReader } from "../hooks";
+import { graphPrefsFor, useBranchTrees, useGraph, useGraphGroups, useDecisionsReader, usePendingReader, usePresenceReader } from "../hooks";
 import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
 import { threadHref } from "../../../shared/graph-bridge";
@@ -25,7 +25,8 @@ import { useRenderSettings } from "./use-render-settings";
 import { usePanelViews } from "../../../shared/panels";
 import { KnowledgeDock } from "./KnowledgeDock";
 import { bindKbHover } from "./kb-hover-bind";
-import { panelSelection, selectionHref } from "../model/panel-selection";
+import { panelSelection, selectionHref, threadAddress } from "../model/panel-selection";
+import { branchNodeTarget } from "../model/branch-canvas";
 import { useIsWide } from "../../../shared/ui/use-media";
 
 const FOCUS_RING_MS = 4000;
@@ -57,6 +58,10 @@ export function GraphPage() {
 	const rt = useRuntime();
 	const map = useGraph();
 	const data = map.data ?? null;
+	const wsIds = useMemo(() => (data?.workspaces ?? []).map((w) => w.id), [data?.workspaces]);
+	const branches = useBranchTrees(wsIds.length === 0 ? [] : wsIds).data;
+	const branchesRef = useRef(branches);
+	branchesRef.current = branches;
 	const err = data === null && map.error !== null ? map.error : null;
 	const readPresence = usePresenceReader();
 	const readPending = usePendingReader();
@@ -243,6 +248,13 @@ export function GraphPage() {
 	const pick = useCallback((id: string | null) => {
 		setSelected(id);
 		if (!id) return;
+		const hit = branchNodeTarget(id, branchesRef.current ?? {});
+		if (id.startsWith("br:")) {
+			// A branch node: its live thread, else its work item's entry; the branch itself has no card.
+			if (hit && "thread" in hit) goTo(threadAddress(hit.thread));
+			else if (hit) { setUserOpen(true); const h = selectionHref(`work:${hit.work.replace(/^work-[a-z0-9]+-/i, "")}`, queryRef.current); if (h) goTo(h); }
+			return;
+		}
 		setUserOpen(true);
 		const href = selectionHref(id, queryRef.current);
 		if (href) goTo(href);
@@ -261,7 +273,7 @@ export function GraphPage() {
 			{data ? (
 				<div className="relative min-h-0 flex-1">
 				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
-					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} workspaces={data.workspaces} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked onOpenPanel={!panelOpen && panelViews.length > 0 ? () => setUserOpen(true) : undefined} selectedId={selected} onSelect={pick} />
+					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} workspaces={data.workspaces} branches={branches} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked onOpenPanel={!panelOpen && panelViews.length > 0 ? () => setUserOpen(true) : undefined} selectedId={selected} onSelect={pick} />
 				</div>
 			) : null}
 			{!data && !err ? <LoadingState label="Loading the knowledge graph…" /> : null}

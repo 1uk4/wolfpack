@@ -9,10 +9,10 @@ import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
 import type { ThreadFact } from "./model/graduate";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import { graphPrefsFor, mutations, queries, readPending, readPresence, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
+import { graphPrefsFor, mutations, queries, readPending, readPresence, type BranchTrees, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
 
 export { graphPrefsFor };
-export type { GraduationView, GraphData, KbEntryView, PresenceSnapshot, WorkRecordView };
+export type { BranchTrees, GraduationView, GraphData, KbEntryView, PresenceSnapshot, WorkRecordView };
 
 /** Where the item's graduation stands (null: nothing to ask). */
 export function useGraduation(id: string | null): QueryShape<GraduationView> {
@@ -43,6 +43,18 @@ export function useKbEntry(id: string | null): QueryShape<KbEntryView> {
 /** The map, kept fresh by `graph.changed`. */
 export function useGraph(): QueryShape<GraphData> {
 	return useServiceQuery(queries.map(useRuntime().client.api));
+}
+
+/** The branch trees of the map's workspaces: read again on graph.changed and every 30 s while the page is visible (a stale answer is dropped by the query's own latest-wins). */
+export function useBranchTrees(wsIds: readonly string[]): QueryShape<BranchTrees> {
+	const q = useServiceQuery(wsIds.length === 0 ? null : queries.branches(useRuntime().client.api, wsIds));
+	const refresh = q.refresh;
+	useEffect(() => {
+		if (wsIds.length === 0) return;
+		const t = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 30_000);
+		return () => clearInterval(t);
+	}, [wsIds.length, refresh]);
+	return q;
 }
 
 /** The threads, for the Graduate guard (WK-16.6). */

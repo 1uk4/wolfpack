@@ -116,6 +116,13 @@ describe("live overlay reducer", () => {
 		assert.equal(Object.values(s.subagents)[0]!.finishedAt, 31_000);
 	});
 
+	it("a subagent carries its parent thread's workspace, from the event or the parent thread", () => {
+		let s = feed(emptyLiveState(), ev("subagent-spawned", { actor: sub, workspace: "wolfpack" }), 0);
+		assert.equal(Object.values(s.subagents)[0]!.workspace, "wolfpack");
+		s = feed(s, ev("subagent-finished", { actor: sub, workspace: "wolfpack" }), 1000);
+		assert.equal(Object.values(s.subagents)[0]!.workspace, "wolfpack");
+	});
+
 	it("keeps a finished subagent for the fade window, then drops it", () => {
 		let s = feed(emptyLiveState(), ev("subagent-spawned", { actor: sub }), 0);
 		s = feed(s, ev("subagent-finished", { actor: sub }), 1000);

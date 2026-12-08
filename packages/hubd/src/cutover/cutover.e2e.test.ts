@@ -63,6 +63,7 @@ describe("hub cutover end to end", () => {
     await runCutover({ ...f.base, mode: "plan", log: (l) => planLog.push(l) });
     expect(hashes(f.hubData)).toEqual(before);
     for (const s of ["pack-import", "pack-identity", "work-import", "carryover", "checklist", "verify"]) expect(planLog.some((l) => l.startsWith(`${s}: would`))).toBe(true);
+    expect(planLog).toContain("work-import: would domains [acme,demo] (all source domains); work files: acme 4, demo 2; file-only items to seed: 3; events to append: 0; skipped files: 0; Inbox containers: 1");
     expect(planLog.filter((l) => l.includes(": skipped (already") && !l.startsWith("kb-backfill"))).toEqual([]);
 
     // 5 (first half): corrupt tokens after work-import -> carryover refuses; pack steps need tokens, so corrupt approvals instead

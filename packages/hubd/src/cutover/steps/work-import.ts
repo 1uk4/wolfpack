@@ -30,6 +30,15 @@ const domainOpt = (c: CutoverContext, fromDomains: string): { domains?: string[]
   const found = readdirSync(fromDomains).filter((d) => !d.startsWith(".") && existsSync(join(fromDomains, d, "work"))).sort();
   return found.length ? { domains: found } : {};
 };
+/** One line: chosen domains with work-file counts, then the dry-run counts that matter (files to seed, events to append, skipped, Inbox containers). */
+function summary(fromDomains: string, domains: string[] | undefined, r: ReturnType<typeof importWork>): string {
+  const per = r.domains.map((d) => {
+    const dir = join(fromDomains, d, "work");
+    return `${d} ${existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")).length : 0}`;
+  });
+  const seed = Object.values(r.seedItems).reduce((a, b) => a + b, 0);
+  return `domains [${r.domains.join(",")}]${domains ? "" : " (all source domains)"}; work files: ${per.join(", ")}; file-only items to seed: ${seed}; events to append: ${r.eventsToAppend}; skipped files: ${r.skippedFiles.length}; Inbox containers: ${r.inboxContainers.length}`;
+}
 /** Same format and place as workEpoch() in work-reads.ts: 8 hex chars in <dataDir>/work-epoch. A new one, never equal to the old. */
 function regenerateEpoch(c: CutoverContext, old: string | null): string {
   let e: string;
@@ -53,12 +62,13 @@ export const workImport: CutoverStep = {
   plan: (ctx) => {
     const s = source(ctx)!;
     const r = importWork({ ...s, dataDir: ctx.hubData, dryRun: true, ...domainOpt(ctx, s.fromDomains), warn: () => {} });
-    return formatReport(r);
+    return [summary(s.fromDomains, ctx.options?.workDomains, r), ...formatReport(r)];
   },
   run: async (ctx) => {
     const s = source(ctx)!;
     const domains = domainOpt(ctx, s.fromDomains);
     const dry = importWork({ ...s, dataDir: ctx.hubData, dryRun: true, ...domains, warn: () => {} });
+    ctx.log(`work-import: ${summary(s.fromDomains, ctx.options?.workDomains, dry)}`);
     if (dry.skippedFiles.length) throw new Error(`work-import dry run skipped ${dry.skippedFiles.length} file(s): ${dry.skippedFiles.slice(0, 5).join(", ")}; fix them first`);
     const before = epochOf(ctx);
     const r = importWork({ ...s, dataDir: ctx.hubData, ...domains });

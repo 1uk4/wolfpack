@@ -59,4 +59,19 @@ describe("findInMessages", () => {
 	it("is empty for an empty query", () => {
 		assert.deepEqual(findInMessages(messages, ""), []);
 	});
+
+	it("keys a hit after a settled ask by the group the page renders (the ask splits the run)", () => {
+		const msgs = [{
+			id: "m3",
+			role: "assistant" as const,
+			parts: [
+				{ type: "tool-bash", toolCallId: "c1", state: "output-available", input: { command: "ls" }, output: "x" },
+				{ type: "tool-ask", toolCallId: "a1", state: "output-available", input: {}, output: "y" },
+				{ type: "tool-bash", toolCallId: "c3", state: "output-available", input: { command: "cat" }, output: "needle" },
+				{ type: "tool-bash", toolCallId: "c4", state: "output-available", input: { command: "pwd" }, output: "z" },
+			],
+		}];
+		const hit = findInMessages(msgs, "needle", new Set(["a1"]))[0]!.container!;
+		assert.deepEqual(hit.kind === "tool" ? hit.keys : [], ["m3:group:c3", "m3:c3"]);
+	});
 });

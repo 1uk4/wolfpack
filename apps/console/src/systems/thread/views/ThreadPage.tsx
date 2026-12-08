@@ -179,7 +179,9 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
 	const setRowOpen = (key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open }));
 
-	const find = useThreadFind(snapshot.messages, (key) => setRowOpen(key, true));
+	// A settled ask is its own transcript item, never folded into a tool group.
+	const standalone = useMemo(() => new Set(Object.keys(snapshot.settled)), [snapshot.settled]);
+	const find = useThreadFind(snapshot.messages, (key) => setRowOpen(key, true), standalone);
 	const anchor = useAnchor(session, snapshot.thread !== null, hash);
 
 	// The colour set on the thread wins; the wolf's colour is the fallback, then the one derived from the id.
@@ -348,8 +350,6 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 			: {},
 	);
 
-	// A settled ask is its own transcript item, never folded into a tool group.
-	const standalone = useMemo(() => new Set(Object.keys(snapshot.settled)), [snapshot.settled]);
 	// The page draws the tool rows: it owns their expand state (R3).
 	const renderTool = (m: { id: string }, item: ToolRenderItem): ReactNode => {
 		const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {

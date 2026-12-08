@@ -15,7 +15,7 @@ import type {
   PackGraph, MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
   MemoryStatusSchema, MemoryTopicsSchema, GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
-  WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceDocPutBody, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
+  WorkspaceBranchesSchema, WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceDocPutBody, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   ActivityHistoryPageSchema, ActivityHistoryQuery, PresenceSnapshotSchema,
   CommandResponseSchema, AbortResponseSchema, ApprovalListResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
@@ -80,6 +80,8 @@ export const ops = {
     delete: op<{ path: Id }, I<typeof WorkspaceDeleteResponseSchema>>("DELETE", "/v1/workspaces/:id"),
     /** A `workspace push`: 409 `conflict` when `basedOnRevision` is stale, `invalid_request` when the shape is invalid. */
     putShape: op<{ path: Id; body: WorkspaceShapePutBody }, I<typeof WorkspaceShapePutResponseSchema>>("PUT", "/v1/workspaces/:id/shape"),
+    /** The branch tree of a git workspace (home, feature branches, task worktrees), relayed to the wolf hosting it. 404 for a folder workspace. */
+    branches: op<{ path: Id }, I<typeof WorkspaceBranchesSchema>>("GET", "/v1/workspaces/:id/branches"),
     /** Hub-held instructions and standards (0119). `name` is `instructions` or a lower-case standard name. Writes are owner only; a stale `basedOnRevision` is 409 `conflict`. */
     instructionsList: op<{ path: Id; query?: { text?: "1" } }, I<typeof WorkspaceInstructionsManifestSchema>>("GET", "/v1/workspaces/:id/instructions"),
     instructionsGet: op<{ path: Id & { name: string } }, I<typeof WorkspaceDocSchema>>("GET", "/v1/workspaces/:id/instructions/:name"),

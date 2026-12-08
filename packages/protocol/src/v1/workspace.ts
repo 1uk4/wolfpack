@@ -159,3 +159,30 @@ export {
   type ShapeIssue,
   type WorkspaceShape,
 } from "@wolfpack/work";
+
+// ---- branch tree (graph, 0119 implementation notes) --------------------------------------------------------------
+export const WorkspaceBranchKindSchema = z.enum(["home", "feature", "task"]);
+export const WorkspaceBranchSchema = z.object({
+  name: z.string(),
+  kind: WorkspaceBranchKindSchema,
+  /** The branch it hangs off in the tree: null for the home branch. */
+  parent: z.string().nullable(),
+  /** The worktree directory holding it, null when no worktree has it checked out. */
+  path: z.string().nullable(),
+  ahead: z.number().int().nonnegative(),
+  behind: z.number().int().nonnegative(),
+  merged: z.boolean(),
+  tip: z.string(),
+  subject: z.string().optional(),
+  /** The live thread working in this branch's worktree. */
+  thread: z.string().optional(),
+  /** The work item named by a `feat/<id>-` branch. */
+  workId: z.string().optional(),
+});
+export const WorkspaceBranchesSchema = z.object({
+  workspace: z.string(),
+  home: z.string(),
+  branches: z.array(WorkspaceBranchSchema),
+});
+export type WorkspaceBranch = z.infer<typeof WorkspaceBranchSchema>;
+export type WorkspaceBranches = z.infer<typeof WorkspaceBranchesSchema>;

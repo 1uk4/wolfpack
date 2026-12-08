@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ContributionBodySchema } from "./contribution.js";
 import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "./contribution-receipt.js";
-import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
+import { WorkspaceBranchesSchema, WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
 import { pageSchema } from "./v1/pagination.js";
 import { PackGraphSchema } from "./graph.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
@@ -211,6 +211,8 @@ export const ROUTES = {
    * The thread page's git row: branch, base, ahead/behind, dirty + changed count, last commit; `{worktree: null}` for a thread without a git workspace.
    * Read-only, async git under a timeout, cached a few seconds. 404 `not_found` for an unknown thread.
    */
+  /** The workspace's branch tree (home, feature branches, task worktrees) with ahead/behind and merged state. 404 `not_found` for an unknown workspace or one without git status (folder). */
+  getWorkspaceBranches: { method: "GET", path: "/v1/workspaces/:id/branches", response: { kind: "json", schema: WorkspaceBranchesSchema }, status: [200], error: err },
   getThreadGit: { method: "GET", path: "/v1/threads/:id/git", response: { kind: "json", schema: ThreadGitSchema }, status: [200], error: err },
   /**
    * The thread's token and cost totals from the usage ledger, in memory on the wolf (O(1) read, seeded by one capped async scan).

@@ -36,7 +36,8 @@ describe("Factory weight", () => {
 		const out = incrementalLayout(c.nodes, c.edges, new Map(), { clusters: c.clusters, linkLengths: c.linkLengths, depSprings: { edges: c.depSprings }, depthAnchor: { mode: "radial", strength: 0.1, spacing: 200, depths: c.depths } });
 		const d = (a: string, b: string) => Math.hypot(out.get(a)!.x - out.get(b)!.x, out.get(a)!.y - out.get(b)!.y);
 		const m = { domSec: d("dom:acme", "sec:acme-s"), domFac: d("dom:acme", "fac:acme"), facW: d("fac:acme", "facw:acme"), facS: d("fac:acme", "facs:acme"), sBr: d("facs:acme", "br:ws:acme:feat/g0") };
-		assert.ok(m.facW < 180, `fac→facw ${Math.round(m.facW)}`);
+		assert.ok(m.facW > m.facS + 40, `Work Items stands further out than the Workspace: fac→facw ${Math.round(m.facW)}, fac→facs ${Math.round(m.facS)}`);
+		assert.ok(m.facW < 320, `fac→facw ${Math.round(m.facW)}`);
 		assert.ok(m.facS < 180, `fac→facs ${Math.round(m.facS)}`);
 		const ratio = m.domFac / m.domSec;
 		assert.ok(ratio > 0.75 && ratio < 1.33, `dom→fac ${Math.round(m.domFac)} weighs like a first-level section, dom→sec ${Math.round(m.domSec)}`);

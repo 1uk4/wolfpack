@@ -36,6 +36,10 @@ export const FACTORY_CHILD_APART = 160;
 
 /** Rest length of the Factory's links to its two children: short, so the Factory holds them (and their subtrees) close like a heavy hub. */
 export const FACTORY_HUB_LINK = 90;
+/** Rest length of the Factory → Work Items link: twice the hub link, so Work Items weighs less and stands further out than the Workspace (owner, work-wolfpack-31ef7Ct). */
+export const FACTORY_WORK_LINK = 180;
+/** The Factory's rest length to one child: Work Items stands further out than the Workspace. */
+const factoryRest = (a: string, b: string): number => (a.startsWith("facw:") || b.startsWith("facw:") ? FACTORY_WORK_LINK : FACTORY_HUB_LINK);
 /** A Factory hub link (fac→facw, fac→facs) keeps full strength: degree-splitting would let a big work tree stretch it.
  *  The domain → Factory link is NOT one: it weighs the same as a first-level section's link (owner, work-wolfpack-31ef7Ct). */
 const isHubLink = (a: string, b: string): boolean => {
@@ -135,7 +139,7 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	const linkForce = forceLink<LayoutNode, SimLink>(linkData).id((n) => n.id);
 	linkForce.distance((l) => {
 		const [a, b] = [endId(l.source), endId(l.target)];
-		if (isHubLink(a, b)) return FACTORY_HUB_LINK;
+		if (isHubLink(a, b)) return factoryRest(a, b);
 		return perLink?.get(a + "|" + b) ?? baseLength;
 	});
 	linkForce.strength((l) => {
@@ -278,8 +282,9 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 				const dx = (child.x ?? 0) - (hub.x ?? 0);
 				const dy = (child.y ?? 0) - (hub.y ?? 0);
 				const len = Math.hypot(dx, dy);
-				if (len <= FACTORY_HUB_LINK * 1.5) continue;
-				const pull = (len - FACTORY_HUB_LINK * 1.5) * 0.3;
+				const reach = factoryRest(hub.id, child.id) * 1.5;
+				if (len <= reach) continue;
+				const pull = (len - reach) * (child.id.startsWith("facw:") ? 0.15 : 0.3);
 				kick(child, (-dx / len) * pull, (-dy / len) * pull);
 				kick(hub, (dx / len) * pull * 0.5, (dy / len) * pull * 0.5);
 			}

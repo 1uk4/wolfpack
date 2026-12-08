@@ -30,7 +30,8 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 - `GET|PUT|DELETE /v1/workspaces/:id/instructions/:name`, where `:name` is `instructions` or a standard name. PUT body `{ text, basedOnRevision }` answers `{ revision }`. `GET .../:name/revisions` lists history.
 - Permission: read for paired scopes and wolf scopes of that workspace; write owner-only (like `PUT .../shape`, 0026). Auth is `ROUTE_SCOPES` (reads: the readers set; writes: owner only) plus `ownerCaller` in the handler, the same as the shape push; there is no `ROLE_PERMISSIONS` entry. Document names are lower-case (`/^[a-z0-9][a-z0-9_-]*$/`).
 - Event `workspace.instructions-changed {workspace, name, revision}`, in the same group as `workspace.shape-changed`.
-- SDK: `workspaces.instructions.list/get/put/delete/revisions`. CLI: `workspace instructions pull|push|seed` (see 7). All routes join `V1_ROUTES` and strict conformance.
+- SDK names are flat: `workspaces.instructionsList`, `instructionsGet`, `instructionsPut`, `instructionsDelete`, `instructionsRevisions`, and `workspaces.branches` (not `workspaces.instructions.*`). The hub instructions routes are in `ROUTES` (`packages/protocol/src/routes.ts`, scope `hub`) and the client ops; strict conformance applies.
+- CLI: `workspace instructions pull|push|seed` (see 7). `pull` writes `.wolfpack/instructions/<ws>/` by default (`instructions.md`, `standards/<name>.md`) with a `.state.json` of revisions. `push` and `seed` mirror `adapter.config.instructions` in `workspace.yaml` to `instructionsSource` on the hub.
 - Console: an Instructions tab on the workspace page with editor, revision list and the 409 diff.
 
 ### 3. Injection into a thread's prompt
@@ -74,7 +75,7 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 ### 8. Graph data
 
 - A workspace node groups its work items, threads and KB entries (the data `GET /v1/graph` already carries by domain). `workspace` becomes a node kind with edges to those groups; no new store.
-- For git workspaces, a branch tree: home branch, feature branches, task branches and worktrees, each with ahead/behind/merged and links to the owning thread and work item. Source: the existing read-only git routes (`GET /v1/threads/:id/git`, and the console's `workspaceGraph` in `apps/console/src/server/thread/branch-graph.ts`), aggregated per workspace rather than per thread. Needs one new read, `GET /v1/workspaces/:id/branches`, answered by wolfd from `git for-each-ref`, with the thread and work item found from the `feat/<id>-` and task branch naming.
+- For git workspaces, a branch tree: home branch, feature branches, task branches and worktrees, each with ahead/behind/merged and links to the owning thread and work item. Source: the existing read-only git routes (`GET /v1/threads/:id/git`, and the console's `workspaceGraph` in `apps/console/src/server/thread/branch-graph.ts`), aggregated per workspace rather than per thread. Needs one new read, `GET /v1/workspaces/:id/branches`, answered by wolfd from `git for-each-ref`, with the thread and work item found from the `feat/<id>-` and task branch naming. The route is in `ROUTES` and the client ops, not `V1_ROUTES`, because the hub relays it to wolfd. wolfd answers only for its own workspace id (the `workspace.yaml` name, then folder id, then directory name) and returns 404 for any other.
 - Folder workspaces show the node and its items but no branch tree (capability off).
 
 ### 9. Adapters are plugins; git is the first

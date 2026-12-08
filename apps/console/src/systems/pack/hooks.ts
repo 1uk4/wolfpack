@@ -158,6 +158,9 @@ export function useDocRevisions(workspace: string, name: string | null): QuerySh
 export function usePutDoc() {
 	return useServiceMutation(mutations.putDoc(useApi()));
 }
+export function useReadDoc() {
+	return useServiceMutation(mutations.readDoc(useApi()));
+}
 export function useDeleteDoc() {
 	return useServiceMutation(mutations.deleteDoc(useApi()));
 }

@@ -2,11 +2,11 @@
 // A workspace's Instructions (decision 0119): the instructions document and its standards, edited as plain markdown. Reads are open to every paired
 // device; writes are owner only, so a 403 turns the panel read-only. A save sends the revision it read; a 409 shows what the hub holds now.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useRuntime, useWritesEnabled } from "../../../shared/app/app";
+import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, List, Row, StateBlock } from "../../../shared/ui/page";
-import { useDeleteDoc, useDocRevisions, useInstructions, usePutDoc, useSetInstructionsSource } from "../hooks";
+import { useDeleteDoc, useDocRevisions, useInstructions, usePutDoc, useReadDoc, useSetInstructionsSource } from "../hooks";
 import { byteCounter, standardNameError } from "../model/instructions";
 import { Notice } from "./notice";
 
@@ -98,7 +98,7 @@ function AddStandard({ workspace, all, live, canWrite, onAdded, onForbidden }: {
 type Conflict = { revision: number; text: string; updatedBy: string };
 
 function DocEditor({ workspace, name, doc, canWrite, onForbidden }: { workspace: string; name: string; doc: Meta | null; canWrite: boolean; onForbidden: () => void }): ReactNode {
-	const api = useRuntime().client.api;
+	const read = useReadDoc();
 	const saved = doc?.text ?? "";
 	const base = doc?.revision ?? 0;
 	// Uncontrolled field (the console's other editors do the same): the box holds the text, `draft` follows it for the counter and the dirty check.
@@ -122,10 +122,9 @@ function DocEditor({ workspace, name, doc, canWrite, onForbidden }: { workspace:
 		const r = await put.run({ workspace, name, text, basedOnRevision });
 		if (r.ok) { setConflict(null); return; }
 		if (r.error.code === "conflict") {
-			try {
-				const now = await api.workspaces.instructionsGet({ path: { id: workspace, name } });
-				setConflict({ revision: now.revision, text: now.text, updatedBy: now.updatedBy });
-			} catch { setError("Changed elsewhere, and the new text could not be read. Reload and try again."); }
+			const now = await read.run({ workspace, name });
+			if (now.ok) setConflict({ revision: now.data.revision, text: now.data.text, updatedBy: now.data.updatedBy });
+			else setError("Changed elsewhere, and the new text could not be read. Reload and try again.");
 			return;
 		}
 		if (r.error.code === "forbidden") onForbidden();

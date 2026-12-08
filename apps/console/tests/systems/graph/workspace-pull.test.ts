@@ -34,6 +34,27 @@ describe("matching a working thread to its branch (old hub: no workspace field)"
 		assert.equal(matchBranch({ id: "s", subagent: "docs", parentThreadId: parent }, rows), "feat/aB3dEf9-login");
 		assert.equal(matchBranch({ id: "s", subagent: "docs" }, rows), null);
 	});
+	it("never matches a work id inside a longer id", () => {
+		const r = [{ branch: "feat/abcd-x", thread: null }, { branch: "feat/abc", thread: null }];
+		assert.equal(matchBranch({ id: "t", workItem: "work-acme-abc" }, r), "feat/abc");
+		assert.equal(matchBranch({ id: "t", workItem: "work-acme-abc" }, [r[0]!]), null);
+	});
+	it("prefers the thread row, then an unmerged branch over a merged one", () => {
+		const r = [
+			{ branch: "feat/Mm1-old", thread: null, merged: true },
+			{ branch: "feat/Mm1-new", thread: null, merged: false },
+			{ branch: "feat/Other-1", thread: "host-a/feature-work-acme-Mm1", merged: true },
+		];
+		assert.equal(matchBranch({ id: "host-a/feature-work-acme-Mm1" }, r), "feat/Other-1");
+		assert.equal(matchBranch({ id: "t", workItem: "work-acme-Mm1" }, r), "feat/Mm1-new");
+	});
+	it("finds a subagent by its own --name- branch when the parent has no branch or no id", () => {
+		const r = [{ branch: "feat/aB3dEf9-login--lint-1a2b", thread: null }, { branch: "feat/Zz9-x--lint-3c4d", thread: null }];
+		assert.equal(matchBranch({ id: "s", subagent: "lint", workItem: "work-acme-aB3dEf9", parentThreadId: "gone" }, r), "feat/aB3dEf9-login--lint-1a2b");
+		assert.equal(matchBranch({ id: "s", subagent: "lint", workItem: "work-acme-aB3dEf9" }, r), "feat/aB3dEf9-login--lint-1a2b");
+		assert.equal(matchBranch({ id: "s", subagent: "lint" }, r), null); // two candidates, no work id: no guess
+		assert.equal(matchBranch({ id: "s", subagent: "lint", workItem: "work-acme-nope" }, r), null);
+	});
 	it("searches only the named workspace, every tree when none is named", () => {
 		const w = { key: "k", id: "host-a/feature-work-acme-aB3dEf9", pos: { x: 0, y: 0 } };
 		assert.equal(matchWorking([tree], [w]).length, 1);

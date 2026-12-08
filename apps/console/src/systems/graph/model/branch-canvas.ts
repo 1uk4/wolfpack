@@ -69,7 +69,7 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 		const icon = meta?.kind === "folder" ? "folder" : meta?.kind === "git" || hasBranches ? "git-branch" : null;
 		if (icon) glyphs.push({ node: wsNode, icon, color: colour });
 		const members = [wsNode];
-		const refs: { node: string; branch: string; parent: string | null; thread: string | null }[] = [];
+		const refs: { node: string; branch: string; parent: string | null; thread: string | null; merged?: boolean }[] = [];
 		if (listed && meta?.kind !== "folder") {
 			// The home branch IS the Workspace node (its name, status and click target ride on `wsHome`); a checkout on a detached HEAD lists no home row, and every parent "HEAD" falls back to it.
 			const homeRow = listed.find((r) => r.kind === "home");
@@ -87,7 +87,7 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 				nodes.push({ id: n.id, label: n.label, color: tokenHex(BRANCH_STATUS_TOKEN[n.status]), ...(n.merged ? { ...BRANCH_STYLE, ...MERGED_STYLE } : BRANCH_STYLE) });
 				depths.set(n.id, BRANCH_DEPTH);
 				members.push(n.id);
-				refs.push({ node: n.id, branch: n.branch, parent: null, thread: n.thread });
+				refs.push({ node: n.id, branch: n.branch, parent: null, thread: n.thread, merged: n.merged });
 			}
 			// Every link is parent -> child like the other hierarchy links, so the label tree sees the branches under the Workspace node; the home branch's own bindings (thread, work) leave the Workspace node.
 			for (const e of tree.edges) {

@@ -43,6 +43,8 @@ export interface PointerDeps {
 	/** Effective visibility (route-hidden nodes are not pickable); null = all. */
 	visible: () => ReadonlySet<string> | null;
 	radiusOf: (n: PinNode) => number;
+	/** How far a node is DRAWN from its rest x/y right now (live branch pull); picking uses the drawn spot, a drag still writes rest. */
+	shiftOf?: (id: string) => { x: number; y: number } | undefined;
 	callbacks: RendererCallbacks;
 	/** The overlay thing under a screen point (touch gets a bigger pad inside), or null. */
 	overlayHit: (pos: Point, pointerType: string) => OverlayHit | null;
@@ -68,6 +70,7 @@ export function pickNode(
 	t: CameraTransform,
 	px: number,
 	py: number,
+	shiftOf?: (id: string) => { x: number; y: number } | undefined,
 ): PinNode | null {
 	const wx = (px - t.x) / t.k;
 	const wy = (py - t.y) / t.k;
@@ -75,7 +78,8 @@ export function pickNode(
 	let bestScore = PICK_PAD;
 	for (const n of nodes) {
 		if (visible && !visible.has(n.id)) continue;
-		const score = Math.max((Math.hypot(n.x - wx, n.y - wy) - radiusOf(n)) * t.k, 0);
+		const sh = shiftOf?.(n.id);
+		const score = Math.max((Math.hypot(n.x + (sh?.x ?? 0) - wx, n.y + (sh?.y ?? 0) - wy) - radiusOf(n)) * t.k, 0);
 		if (score < bestScore) {
 			bestScore = score;
 			best = n;
@@ -105,7 +109,7 @@ export function createPointerInput(deps: PointerDeps) {
 		const r = deps.rect();
 		return { x: e.clientX - r.left, y: e.clientY - r.top };
 	};
-	const pickAt = (p: Point): PinNode | null => pickNode(deps.nodes(), deps.visible(), deps.radiusOf, camera.transform, p.x, p.y);
+	const pickAt = (p: Point): PinNode | null => pickNode(deps.nodes(), deps.visible(), deps.radiusOf, camera.transform, p.x, p.y, deps.shiftOf);
 	const cursorAt = (p: Point): void => deps.setCursor(pickAt(p) ? "pointer" : "default");
 
 	const measure = (): { mid: Point; dist: number } => {
@@ -176,8 +180,9 @@ export function createPointerInput(deps: PointerDeps) {
 			if (p.node) {
 				if (!wasMoved) beginDrag(sim);
 				const w = screenToWorld(camera.transform, pos);
-				p.node.fx = w.x;
-				p.node.fy = w.y;
+				const sh = deps.shiftOf?.(p.node.id); // the pointer is where the node is drawn; the pin is its rest spot
+				p.node.fx = w.x - (sh?.x ?? 0);
+				p.node.fy = w.y - (sh?.y ?? 0);
 				deps.markDirty(); // the sim only ticks inside a frame: a drag move must wake an idle loop
 			} else {
 				const from = wasMoved ? p.last : p.start;

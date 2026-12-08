@@ -1314,12 +1314,11 @@ export class LiveOverlay {
 			const it = this.featureItems.get(l.key) ?? this.subItems.get(l.key) ?? this.threadItems.get(l.key);
 			const to = host.nodePos(l.node);
 			if (!it || !to) continue;
-			ctx.lineWidth = 1 / k;
 			ctx.save();
+			ctx.lineWidth = 1 / k;
 			ctx.globalAlpha *= 0.4 * it.alpha;
 			this.line(ctx, it, to, it.color);
 			ctx.restore();
-			ctx.lineWidth = 1.2 / k;
 		}
 		// Handoff edges: home thread -> the feature thread it handed off, a faint solid spring line that stays while both are on the map.
 		for (const e of handoffEdges(s)) {

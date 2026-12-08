@@ -221,6 +221,7 @@ class GraphCanvasRenderer {
 			nodes: () => (this.data?.nodes ?? []) as PinNode[],
 			visible: () => this.visible,
 			radiusOf: (n) => this.radiusOf(n),
+			shiftOf: (id) => this.wsShift.get(id),
 			get callbacks() {
 				return self.callbacks;
 			},
@@ -1173,7 +1174,9 @@ class GraphCanvasRenderer {
 	private wsOff = new Map<string, Pt>();
 	private wsLastMs = 0;
 	private wsDirty = false;
-	private wsDisplaced: { n: CanvasNode; dx: number; dy: number }[] = [];
+	private wsDisplaced: { n: CanvasNode; x: number; y: number }[] = [];
+	/** The displacement each node is drawn with, kept between frames for picking (empty when nothing is pulled). */
+	private wsShift = new Map<string, Pt>();
 
 	private applyWsPull(): void {
 		const groups = this.data?.wsTrees ?? [];
@@ -1186,28 +1189,42 @@ class GraphCanvasRenderer {
 		const rest = (id: string): Pt | null => { const n = this.nodeById.get(id); return n ? { x: n.x, y: n.y } : null; };
 		// A working thread with no matching branch pulls nothing (no whole-tree lean).
 		const matches = live ? matchWorking(groups, this.overlay!.workingThreads()) : [];
-		this.overlay?.setBranchLinks(live ? matches.map((m) => ({ key: m.key, node: m.node })) : []);
-		const goals = branchGoals(matches, rest, LIVE_TUNING, false);
-		const ids = new Set([...goals.keys(), ...this.wsOff.keys()]);
-		for (const id of ids) {
-			const next = easeOffset(this.wsOff.get(id) ?? { x: 0, y: 0 }, goals.get(id) ?? { x: 0, y: 0 }, dt, LIVE_TUNING);
-			if (!goals.has(id) && Math.hypot(next.x, next.y) < 0.2) this.wsOff.delete(id);
-			else this.wsOff.set(id, next);
+		if (matches.length > 0 || this.wsLinked) {
+			this.overlay?.setBranchLinks(matches.map((m) => ({ key: m.key, node: m.node })));
+			this.wsLinked = matches.length > 0;
+		}
+		const goals = matches.length > 0 ? branchGoals(matches, rest, LIVE_TUNING, false) : null;
+		if (goals || this.wsOff.size > 0) {
+			const ids = new Set([...(goals?.keys() ?? []), ...this.wsOff.keys()]);
+			for (const id of ids) {
+				const goal = goals?.get(id);
+				const next = easeOffset(this.wsOff.get(id) ?? { x: 0, y: 0 }, goal ?? { x: 0, y: 0 }, dt, LIVE_TUNING);
+				if (!goal && Math.hypot(next.x, next.y) < 0.2) this.wsOff.delete(id);
+				else this.wsOff.set(id, next);
+			}
 		}
 		this.wsDisplaced = [];
+		this.wsShift.clear();
 		if (this.wsOff.size > 0) {
 			for (const g of groups) {
+				if (!(g.branches ?? []).some((b) => this.wsOff.has(b.node))) continue;
 				for (const [id, o] of treeDisplacements(g, this.wsOff, rest)) {
 					const n = this.nodeById.get(id);
-					if (n) { n.x += o.x; n.y += o.y; this.wsDisplaced.push({ n, dx: o.x, dy: o.y }); }
+					if (!n) continue;
+					this.wsDisplaced.push({ n, x: n.x, y: n.y });
+					this.wsShift.set(id, o);
+					n.x += o.x;
+					n.y += o.y;
 				}
 			}
 		}
 		if (this.wsDisplaced.length > 0 || this.wsDirty) this.bumpGeometry();
 	}
 
+	private wsLinked = false;
+
 	private restoreWsPull(): void {
-		for (const d of this.wsDisplaced) { d.n.x -= d.dx; d.n.y -= d.dy; }
+		for (const d of this.wsDisplaced) { d.n.x = d.x; d.n.y = d.y; }
 		this.wsDirty = this.wsDisplaced.length > 0;
 		this.wsDisplaced = [];
 		if (this.wsOff.size > 0) this.markDirty();

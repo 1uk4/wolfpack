@@ -17,6 +17,7 @@ export interface RunOptions {
   ledgerFreshMs?: number;
   /** Visible workerd data dirs whose outbox must be empty before apply. */
   workerdData?: string[];
+  oldConsoleData?: string;
   steps?: CutoverStep[];
   log?: (line: string) => void;
 }
@@ -34,7 +35,7 @@ const readState = (backupDir: string): State => {
 export async function runCutover(o: RunOptions): Promise<void> {
   const log = o.log ?? console.log;
   const steps = o.steps ?? STEPS;
-  const ctx: CutoverContext = { hubData: o.hubData, backupDir: o.backupDir, log };
+  const ctx: CutoverContext = { hubData: o.hubData, backupDir: o.backupDir, log, oldConsoleData: o.oldConsoleData };
   const apply = o.mode === "apply";
 
   const v = await verifySnapshot(o.backupDir);

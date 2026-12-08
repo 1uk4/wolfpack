@@ -6,6 +6,8 @@ export interface CutoverContext {
   /** Where the snapshot, manifest, state file and checklist live. */
   backupDir: string;
   log: (line: string) => void;
+  /** Optional: the old console's data dir (holds graph/positions.json); only the carryover step reads it. */
+  oldConsoleData?: string;
 }
 
 export interface StepCheck {

@@ -2,7 +2,7 @@ import { verifyCutover } from "./verify.js";
 import { runCutover } from "./run.js";
 import { snapshotHub } from "./snapshot.js";
 
-export const CUTOVER_USAGE = `hubd cutover snapshot|plan|apply|verify --hub-data <dir> --backup-dir <dir> [--hub-host <h>] [--hub-port <n>] [--ledger-fresh-seconds <n>] [--workerd-data <dir>]... [--boot-check]
+export const CUTOVER_USAGE = `hubd cutover snapshot|plan|apply|verify --hub-data <dir> --backup-dir <dir> [--hub-host <h>] [--hub-port <n>] [--ledger-fresh-seconds <n>] [--workerd-data <dir>]... [--boot-check] [--old-console-data <dir>]
   snapshot  tar the hub data dir into the backup dir with a sha256 manifest
   plan      what apply would do (writes nothing)
   apply     preflight (verified backup, source stopped), then the steps in order; a second run is a no-op
@@ -45,6 +45,7 @@ export async function cutoverMain(argv: string[], log: (m: string) => void = con
     hubPort: f["hub-port"] ? Number(f["hub-port"]) : undefined,
     ledgerFreshMs: f["ledger-fresh-seconds"] ? Number(f["ledger-fresh-seconds"]) * 1000 : undefined,
     workerdData,
+    oldConsoleData: f["old-console-data"],
     log,
   });
 }

@@ -25,7 +25,7 @@ describe("workspace nodes on a real-shape graph", () => {
 			for (const t of canvas.wsTrees ?? []) {
 				const d = t.id.slice(3);
 				assert.ok(canvas.edges.some((e) => e.from === `fac:${d}` && e.to === `facs:${d}`), t.id);
-				assert.ok(canvas.edges.some((e) => e.from === `facs:${d}` && e.to === `br:${t.id}:main`), t.id);
+				assert.ok(canvas.edges.some((e) => e.from === `facs:${d}` && e.to === `br:${t.id}:feat/x`), t.id);
 				assert.ok(t.members.includes(`br:${t.id}:feat/x`), t.id);
 			}
 		});

@@ -26,9 +26,9 @@ describe("withBranchTrees", () => {
 		const old = out.nodes.find((n) => n.id === "br:ws:acme:feat/old")!;
 		assert.equal(old.shape, "ring");
 		assert.equal(old.dim, true);
-		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/aBcDeF1-x" && e.to === "br:ws:acme:main"));
+		assert.ok(out.edges.some((e) => e.from === "facs:acme" && e.to === "br:ws:acme:feat/aBcDeF1-x"));
 		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/aBcDeF1-x" && e.to === "work:aBcDeF1"));
-		assert.equal(out.nodes.length, 6); // work, factory, Workspace node, main, feat, old
+		assert.equal(out.nodes.length, 5); // work, factory, Workspace node, feat, old (the home branch is the Workspace node)
 	});
 });
 
@@ -52,11 +52,10 @@ describe("branchNodeTarget", () => {
 });
 
 describe("withBranchTrees readability", () => {
-	it("draws home larger than open branches, open larger than merged, and shows at most 8 merged branches", () => {
+	it("draws open branches larger than merged, and shows at most 8 merged branches", () => {
 		const merged = Array.from({ length: 12 }, (_, i) => row({ name: `feat/m${i}`, merged: true }));
 		const out = withBranchTrees(canvas(), { "ws:acme": [row({ name: "main", kind: "home", parent: null }), row({ name: "feat/open", ahead: 1 }), ...merged] });
 		const by = (n: string) => out.nodes.find((x) => x.id === `br:ws:acme:${n}`)!;
-		assert.ok(by("main").radius >= 2 && by("main").labelGate <= 0.6);
 		assert.ok(by("feat/open").radius >= 1.2 && by("feat/open").labelGate <= 1);
 		assert.ok(by("feat/m0").radius < by("feat/open").radius);
 		assert.equal(out.nodes.filter((n) => /^br:ws:acme:feat\/m/.test(n.id)).length, 8);
@@ -65,11 +64,10 @@ describe("withBranchTrees readability", () => {
 });
 
 describe("withBranchTrees on a detached HEAD", () => {
-	it("hangs branches whose parent is HEAD off a trunk node when no home row is listed", () => {
+	it("hangs branches whose parent is HEAD directly off the Workspace node when no home row is listed", () => {
 		const out = withBranchTrees(canvas(), { "ws:acme": [row({ name: "feat/alpha", parent: "HEAD", ahead: 1 }), row({ name: "feat/alpha-t1", kind: "task", parent: "feat/alpha" })] });
-		const trunk = out.nodes.find((n) => n.id === "br:ws:acme:acme")!;
-		assert.equal(trunk.radius, 2.6);
-		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/alpha" && e.to === "br:ws:acme:acme"));
-		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/alpha-t1" && e.to === "br:ws:acme:feat/alpha"));
+		assert.equal(out.nodes.some((n) => n.id === "br:ws:acme:acme"), false);
+		assert.ok(out.edges.some((e) => e.from === "facs:acme" && e.to === "br:ws:acme:feat/alpha"));
+		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/alpha" && e.to === "br:ws:acme:feat/alpha-t1"));
 	});
 });

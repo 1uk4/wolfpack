@@ -249,8 +249,8 @@ export function GraphPage() {
 		setSelected(id);
 		if (!id) return;
 		const hit = branchNodeTarget(id, branchesRef.current ?? {});
-		if (id.startsWith("br:")) {
-			// A branch node: its live thread, else its work item's entry; the branch itself has no card.
+		if (id.startsWith("br:") || id.startsWith("facs:")) {
+			// A branch node, or the Workspace node standing for the home branch: its live thread, else its work item's entry; the branch itself has no card.
 			if (hit && "thread" in hit) goTo(threadAddress(hit.thread));
 			else if (hit) { setUserOpen(true); const h = selectionHref(`work:${workSuffix(hit.work)}`, queryRef.current); if (h) goTo(h); }
 			return;

@@ -24,7 +24,7 @@ export function workspaceGoals(groups: readonly WsRest[], working: readonly Work
 	return out;
 }
 
-/** The nodes a workspace pull moves: the Workspace node and its branch nodes (the trunk is one). The Factory link stretches; work, KB and the dom: node stay put. */
+/** The nodes a workspace pull moves: the Workspace node and its branch nodes (there is no trunk node). The Factory link stretches; work, KB and the dom: node stay put. */
 export function pulledNodes(tree: { members: readonly string[] } | undefined, drawn: readonly string[]): string[] {
 	const have = new Set(drawn);
 	return (tree?.members ?? []).filter((m) => (m.startsWith("br:") || m.startsWith("facs:")) && have.has(m));

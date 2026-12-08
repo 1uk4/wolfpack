@@ -370,10 +370,12 @@ export interface KbCanvasData {
 	groups: KbCanvasGroup[];
 	/** Work node id -> completed share of its child work items (see feature-progress.ts); the live layer draws the feature wolf's green ring from it. */
 	featureProgress: Map<string, FeatureProgress>;
-	/** Workspace glyphs (work-wolfpack-LRhR3IS), added by withBranchTrees: git-branch on a git workspace's trunk, folder on a folder workspace's dom: node. */
+	/** Workspace glyphs (work-wolfpack-LRhR3IS), added by withBranchTrees: git-branch on a git workspace's Workspace node, folder on a folder workspace's dom: node. */
 	glyphs?: KbCanvasGlyph[];
 	/** Workspace trees (work-wolfpack-31ef7Ct): per workspace `ws:<name>`, its Workspace node plus every branch node. The live lean moves exactly these; never saved. */
 	wsTrees?: { id: string; members: string[] }[];
+	/** What the home branch carried, now on the Workspace node (`facs:<d>`): its name and status and where a click goes. */
+	wsHome?: Record<string, { branch: string; status: string; thread: string | null; workId: string | null }>;
 }
 
 export interface KbCanvasGlyph {
@@ -539,6 +541,7 @@ export function rendererFeed(data: KbCanvasData, positions: ReadonlyMap<string, 
 		groups: data.groups,
 		glyphs: data.glyphs,
 		wsTrees: data.wsTrees,
+		wsHome: data.wsHome,
 		depths: data.depths,
 		featureProgress: data.featureProgress,
 	};

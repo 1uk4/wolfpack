@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceBranch } from "@wolfpack/protocol";
-import { withBranchTrees } from "../../../src/systems/graph/model/branch-canvas.ts";
+import { branchNodeTarget, withBranchTrees } from "../../../src/systems/graph/model/branch-canvas.ts";
 import { createGraphSimulation } from "../../../src/systems/graph/model/force-sim.ts";
 import { incrementalLayout } from "../../../src/systems/graph/model/settle.ts";
 import { resolvePositions } from "../../../src/systems/graph/model/graph-persistence.ts";
@@ -36,13 +36,14 @@ const build = (kind: "git" | "folder" | "unknown", tree: readonly WorkspaceBranc
 const has = (c: { edges: { from: string; to: string }[] }, a: string, b: string) => c.edges.some((e) => e.from === a && e.to === b);
 
 describe("Factory split", () => {
-	it("fac has two children; work hangs off Work Items, the trunk off Workspace", () => {
+	it("fac has two children; work hangs off Work Items, the branches directly off Workspace (no trunk node)", () => {
 		const c = build("git", rows);
 		const kids = c.edges.filter((e) => e.from === "fac:acme").map((e) => e.to).sort();
 		assert.deepEqual(kids, ["facs:acme", "facw:acme"]);
 		assert.ok(has(c, "facw:acme", "work:alpha01") && !has(c, "fac:acme", "work:alpha01"));
 		assert.ok(has(c, "work:alpha01", "work:beta002"));
-		assert.ok(has(c, "facs:acme", "br:ws:acme:main") && has(c, "br:ws:acme:feat/x", "br:ws:acme:main"));
+		assert.ok(has(c, "facs:acme", "br:ws:acme:feat/x"));
+		assert.equal(c.nodes.some((n) => n.id === "br:ws:acme:main"), false);
 		assert.deepEqual(c.depEdges, [{ from: "work:alpha01", to: "work:beta002" }]);
 	});
 
@@ -61,6 +62,19 @@ describe("Factory split", () => {
 		assert.ok(plain.nodes.some((n) => n.id === "facs:acme"));
 	});
 
+	it("carries the home branch on the Workspace node: its name, status and click target", () => {
+		const home = [row({ name: "main", kind: "home", parent: null, ahead: 2, thread: "t1" }), row({ name: "feat/x" })];
+		const c = withBranchTrees(toCanvasData(graph(), { groupBy: "domain" }), { "ws:acme": home }, [{ id: "ws:acme", label: "Acme", kind: "git" }]);
+		assert.deepEqual(c.wsHome?.["facs:acme"], { branch: "main", status: "ahead", thread: "t1", workId: null });
+		assert.deepEqual(branchNodeTarget("facs:acme", { "ws:acme": home }), { thread: "t1" });
+		assert.equal(branchNodeTarget("facs:acme", { "ws:acme": rows }), null);
+	});
+
+	it("an unknown workspace whose only row is the trunk has no branches, so it stays a plain disc", () => {
+		const c = build("unknown", [row({ name: "main", kind: "home", parent: null })]);
+		assert.equal(c.glyphs?.some((g) => g.node === "facs:acme"), false);
+	});
+
 	it("emits no ws outline group", () => {
 		assert.equal(build("git", rows).groups.some((g) => g.id.startsWith("ws:")), false);
 	});
@@ -68,7 +82,7 @@ describe("Factory split", () => {
 	it("lists the workspace tree (Workspace node plus branches) for the live lean", () => {
 		const t = build("git", rows).wsTrees ?? [];
 		assert.deepEqual(t.map((w) => w.id), ["ws:acme"]);
-		assert.deepEqual([...t[0]!.members].sort(), ["br:ws:acme:feat/x", "br:ws:acme:main", "facs:acme"]);
+		assert.deepEqual([...t[0]!.members].sort(), ["br:ws:acme:feat/x", "facs:acme"]);
 	});
 });
 
@@ -114,7 +128,7 @@ describe("positions across the split", () => {
 		};
 		near("facw:acme", saved.get("fac:acme")!, 400);
 		near("facs:acme", saved.get("fac:acme")!, 400);
-		near("br:ws:acme:main", out.get("facs:acme")!, 400);
+		near("br:ws:acme:feat/x", out.get("facs:acme")!, 400);
 	});
 });
 
@@ -130,7 +144,7 @@ describe("Factory children stay apart", () => {
 		const out = incrementalLayout(c.nodes, c.edges, saved, { clusters: c.clusters, linkLengths: c.linkLengths, depSprings: { edges: c.depSprings }, depthAnchor: { mode: "radial", strength: 0.1, spacing: 200, depths: c.depths } });
 		const d = (a: string, b: string) => Math.hypot(out.get(a)!.x - out.get(b)!.x, out.get(a)!.y - out.get(b)!.y);
 		assert.ok(d("facw:acme", "facs:acme") >= 150, `apart by ${Math.round(d("facw:acme", "facs:acme"))}`);
-		assert.ok(d("br:ws:acme:main", "facs:acme") < d("br:ws:acme:main", "facw:acme"));
+		assert.ok(d("br:ws:acme:feat/x", "facs:acme") < d("br:ws:acme:feat/x", "facw:acme"));
 	});
 });
 

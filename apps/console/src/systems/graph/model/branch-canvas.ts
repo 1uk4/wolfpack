@@ -17,9 +17,8 @@ export const BRANCH_STATUS_TOKEN: Record<BranchStatus, string> = {
 	even: "--primary",
 };
 
-/** Open branches read at normal zoom; the home branch is the tree's trunk, so it is larger and labelled earlier. Merged ones stay small and dim. */
+/** Open branches read at normal zoom; the home branch is the Workspace node itself. Merged ones stay small and dim. */
 const BRANCH_STYLE: NodeStyle = { radius: 1.3, shape: "disc", ring: 0, dim: false, labelGate: 0.9, blocked: false };
-const HOME_STYLE: NodeStyle = { radius: 2.6, shape: "disc", ring: 0, dim: false, labelGate: 0.5, blocked: false };
 const MERGED_STYLE = { radius: 0.7, shape: "ring" as const, ring: 0.3, dim: true, labelGate: 1.6 };
 /** The rows carry no date, so "most recent" is the order the hub returns them in. */
 const MERGED_CAP = 8;
@@ -45,6 +44,7 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 	const depths = new Map(canvas.depths);
 	const glyphs: KbCanvasGlyph[] = [];
 	const wsTrees: { id: string; members: string[] }[] = [];
+	const wsHome: NonNullable<KbCanvasData["wsHome"]> = {};
 	const subClusters = canvas.subClusters.map((c) => ({ ...c, members: [...c.members] }));
 	const info = new Map(workspaces.map((w) => [w.id, w] as const));
 	const wsIds = [...new Set([...workspaces.map((w) => w.id), ...Object.keys(trees)])].sort();
@@ -64,36 +64,51 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 			edges.push({ from: parent, to: wsNode });
 			subClusters.find((c) => c.id === factory)?.members.push(wsNode);
 		}
-		const icon = meta?.kind === "folder" ? "folder" : meta?.kind === "git" || listed ? "git-branch" : null;
+		// "Has branch rows" never counts the home branch: it is the Workspace node.
+		const hasBranches = !!listed && listed.some((r) => r.kind !== "home");
+		const icon = meta?.kind === "folder" ? "folder" : meta?.kind === "git" || hasBranches ? "git-branch" : null;
 		if (icon) glyphs.push({ node: wsNode, icon, color: colour });
 		const members = [wsNode];
 		if (listed && meta?.kind !== "folder") {
-			// A checkout on a detached HEAD lists no home row and every parent as "HEAD": add the trunk so the rest hang off it.
-			const rows = listed.some((r) => r.kind === "home") ? listed : [{ name, kind: "home" as const, parent: null, path: null, ahead: 0, behind: 0, merged: false, tip: "" }, ...listed];
+			// The home branch IS the Workspace node (its name, status and click target ride on `wsHome`); a checkout on a detached HEAD lists no home row, and every parent "HEAD" falls back to it.
+			const homeRow = listed.find((r) => r.kind === "home");
+			const rows = homeRow ? listed : [{ name, kind: "home" as const, parent: null, path: null, ahead: 0, behind: 0, merged: false, tip: "" }, ...listed];
 			const tree = branchTreeNodes(ws, rows, (id) => ids.has(mapNode(id)));
+			const homeNode = tree.nodes.find((n) => n.branchKind === "home");
+			const homeId = homeNode?.id;
+			if (homeNode && homeRow) wsHome[wsNode] = { branch: homeNode.branch, status: homeNode.status, thread: homeNode.thread, workId: homeNode.workId };
+			const target = (id: string): string => (id === homeId || id === ws ? wsNode : mapNode(id));
 			let mergedShown = 0;
 			for (const n of tree.nodes) {
-				if (ids.has(n.id)) continue;
-				if (n.merged && n.branchKind !== "home" && ++mergedShown > MERGED_CAP) continue;
+				if (n.id === homeId || ids.has(n.id)) continue;
+				if (n.merged && ++mergedShown > MERGED_CAP) continue;
 				ids.add(n.id);
-				nodes.push({ id: n.id, label: n.label, color: tokenHex(BRANCH_STATUS_TOKEN[n.status]), ...(n.branchKind === "home" ? HOME_STYLE : n.merged ? { ...BRANCH_STYLE, ...MERGED_STYLE } : BRANCH_STYLE) });
+				nodes.push({ id: n.id, label: n.label, color: tokenHex(BRANCH_STATUS_TOKEN[n.status]), ...(n.merged ? { ...BRANCH_STYLE, ...MERGED_STYLE } : BRANCH_STYLE) });
 				depths.set(n.id, BRANCH_DEPTH);
 				members.push(n.id);
 			}
-			// The trunk's edge to the `ws:` id lands on the Workspace node.
+			// Every link is parent -> child like the other hierarchy links, so the label tree sees the branches under the Workspace node; the home branch's own bindings (thread, work) leave the Workspace node.
 			for (const e of tree.edges) {
-				const to = e.to === ws ? wsNode : mapNode(e.to);
-				// The trunk link points parent -> child (Workspace node -> trunk) like the other hierarchy links, so the label tree sees the branches under it.
-				if (ids.has(e.from) && ids.has(to)) edges.push(e.to === ws ? { from: wsNode, to: e.from } : { from: e.from, to });
+				const from = target(e.from);
+				const to = target(e.to);
+				if (e.kind === "child-of") {
+					if (e.from === homeId || !ids.has(from) || !ids.has(to)) continue;
+					edges.push({ from: to, to: from });
+				} else if (ids.has(from) && ids.has(to)) edges.push({ from, to });
 			}
 		}
 		wsTrees.push({ id: ws, members });
 	}
-	return { ...canvas, nodes, edges, depths, subClusters, glyphs, wsTrees };
+	return { ...canvas, nodes, edges, depths, subClusters, glyphs, wsTrees, wsHome };
 }
 
 /** The `#/` href a click on a branch node opens: its live thread, else its work item; null for anything that is not a branch node or has neither. */
 export function branchNodeTarget(id: string, trees: Readonly<Record<string, readonly WorkspaceBranch[] | null | undefined>>): ReturnType<typeof branchClickTarget> {
+	// The Workspace node stands for the home branch.
+	if (id.startsWith(WORKSPACE_PREFIX)) {
+		const home = trees[`ws:${id.slice(WORKSPACE_PREFIX.length)}`]?.find((r) => r.kind === "home");
+		return home ? branchClickTarget({ thread: home.thread ?? null, workId: home.workId ?? null }) : null;
+	}
 	if (!id.startsWith("br:")) return null;
 	for (const [ws, rows] of Object.entries(trees)) {
 		const prefix = `br:${ws}:`;

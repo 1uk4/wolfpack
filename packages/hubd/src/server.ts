@@ -2275,6 +2275,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
           // A worker token must not reach into any host's wolves; console/browser tokens may.
           let wolf = wolfForRoute(params, url.searchParams);
+          let hostedWolfQuery: string | undefined;
           if (!wolf && m.name === "getWorkspaceBranches") {
             // The branch tree is read on the wolf that hosts the workspace's checkout: the first subscribed wolf whose host is online.
             const ws = params.id!;
@@ -2283,12 +2284,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             // None online: route to the first anyway, so the relay answers its usual 503 machine_offline.
             const hosting = subscribed.find((w) => { const h = hostOf(w.name); return h !== undefined && link.presence(h) === "online"; }) ?? subscribed[0]!;
             wolf = hosting.name;
+            hostedWolfQuery = hosting.name;
           }
           const isThread = m.route.path.startsWith("/v1/threads");
           const createsThread = m.name === "createThread";
           if (!wolf && !createsThread && !(isThread && m.name === "listThreads")) throw new HubError("not_found", `no wolf in ${url.pathname}`);
           if (identity && identity.kind === "worker") throw new HubError("forbidden", "a worker token cannot use the console relay");
           let relayPath = url.pathname + url.search; // the routed URL, never raw req.url
+          // The branch tree path names no wolf; the machine's workerd routes by the `wolf` query, so name the hosting wolf there.
+          if (hostedWolfQuery) relayPath += `${url.search ? "&" : "?"}wolf=${encodeURIComponent(hostedWolfQuery)}`;
           // The v1 memory reads are served at their v1 path; the wolf host still answers them at the older path.
           if (m.name === "hubMemoryStatus" || m.name === "hubMemoryTopics") relayPath = `/v1/wolves/${encodeURIComponent(params.name!)}/memory${m.name === "hubMemoryTopics" ? "/session-topics" : ""}${url.search}`;
           // A JSON write is checked against its v1 body schema BEFORE it is relayed, so a bad body is 400 whether or not the machine is up. The body is read here and handed to the relay.

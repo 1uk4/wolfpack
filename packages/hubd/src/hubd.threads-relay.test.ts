@@ -353,7 +353,8 @@ describe("hub thread relay", () => {
     const r = await get("/v1/workspaces/ranger/branches");
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual(tree);
-    expect(m.reqs()[0]!.path).toContain("/v1/workspaces/ranger/branches");
+    // The machine's workerd routes by the wolf query: the path alone names no wolf.
+    expect(m.reqs()[0]!.path).toBe("/v1/workspaces/ranger/branches?wolf=alpha");
     expect((await get("/v1/workspaces/empty/branches")).status).toBe(404);
     expect((await get("/v1/workspaces/ranger/branches", { Authorization: `Bearer ${mint("worker", "box")}` })).status).toBe(403);
   });

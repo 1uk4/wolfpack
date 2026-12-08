@@ -20,8 +20,8 @@ let root: Root | null = null;
 afterEach(() => { if (root) act(() => root!.unmount()); root = null; document.body.innerHTML = ""; });
 
 const settled = () => {
-	const s = new ThreadSession({ api: { snapshotFirst: true } as never, id: "1uk4/f" });
-	s.applyDetail({ id: "1uk4/f", wolf: "1uk4", kind: "feature", title: "F", messages: [{ id: "m1", role: "assistant", text: "", at, tools: calls }], busy: false, lastEventId: 1, pendingCards: [] } as never);
+	const s = new ThreadSession({ api: { snapshotFirst: true } as never, id: "alpha/f" });
+	s.applyDetail({ id: "alpha/f", wolf: "alpha", kind: "feature", title: "F", messages: [{ id: "m1", role: "assistant", text: "", at, tools: calls }], busy: false, lastEventId: 1, pendingCards: [] } as never);
 	return s.getSnapshot().settled;
 };
 const render = (id: string): HTMLElement => {

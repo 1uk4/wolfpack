@@ -101,8 +101,8 @@ describe("graph page live overlay", () => {
 			client: {
 				api: {
 					kb: { graph: async () => kb }, graph: { get: async () => ({ nodes: [], edges: [] }) },
-					threads: { list: async () => ({ items: [{ id: "1uk4/feature-work-wolfpack-X", wolf: "1uk4", title: "X feature", kind: "feature", status: "idle", closed: false }] }) },
-					wolves: { list: async () => ({ items: [{ name: "1uk4", state: "online", color: "teal" }] }) },
+					threads: { list: async () => ({ items: [{ id: "alpha/feature-work-wolfpack-X", wolf: "alpha", title: "X feature", kind: "feature", status: "idle", closed: false }] }) },
+					wolves: { list: async () => ({ items: [{ name: "alpha", state: "online", color: "teal" }] }) },
 				},
 				prefs: { read: async () => ({ value: null }), write: async () => {} },
 			},
@@ -116,7 +116,7 @@ describe("graph page live overlay", () => {
 			));
 			await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
 			const ids = sent.filter((a) => a.type === "threads").flatMap((a) => (a.threads ?? []).map((t) => `${t.wolf}:${t.id}`));
-			assert.ok(ids.includes("1uk4:1uk4/feature-work-wolfpack-X"), `threads sent: ${JSON.stringify(ids)}`);
+			assert.ok(ids.includes("alpha:alpha/feature-work-wolfpack-X"), `threads sent: ${JSON.stringify(ids)}`);
 		} finally {
 			proto.dispatch = real;
 			hub.close();

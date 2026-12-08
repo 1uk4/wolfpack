@@ -20,6 +20,7 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 - The hub stores them beside the shape (`packages/hubd/src/workspace-shapes.ts` is the model): `{ name, text, revision, updatedAt, updatedBy }`. `name` is `instructions` or `standard/<name>`.
 - Each document has its own integer revision, bumped on every write. A write carries `basedOnRevision`; a stale base is 409 `conflict` with the current document, as for shapes (reliability.md). Last-writer-wins is never silent; the console shows a diff and lets the owner re-apply.
 - Deleting a standard writes a tombstone revision, so a stale client cannot resurrect it.
+- DELETE carries `?basedOnRevision=N` and a stale base is 409, as for PUT. Deleting and recreating a workspace restarts its document revisions at 0.
 - Size cap per document (proposed 64 KB). Docs are plain text; the hub does not parse them.
 - The hub keeps the last 20 revisions per document for history and revert. Revert is a new revision.
 
@@ -27,7 +28,7 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 
 - `GET /v1/workspaces/:id/instructions` answers `{ instructions: Doc | null, standards: Doc[] }` with revisions and no text (a manifest), or with text via `?text=1`.
 - `GET|PUT|DELETE /v1/workspaces/:id/instructions/:name`, where `:name` is `instructions` or a standard name. PUT body `{ text, basedOnRevision }` answers `{ revision }`. `GET .../:name/revisions` lists history.
-- Permission: read for paired scopes and wolf scopes of that workspace; write owner-only (like `PUT .../shape`, 0026). A new permission `workspace.instructions` joins `ROLE_PERMISSIONS`.
+- Permission: read for paired scopes and wolf scopes of that workspace; write owner-only (like `PUT .../shape`, 0026). Auth is `ROUTE_SCOPES` (reads: the readers set; writes: owner only) plus `ownerCaller` in the handler, the same as the shape push; there is no `ROLE_PERMISSIONS` entry. Document names are lower-case (`/^[a-z0-9][a-z0-9_-]*$/`).
 - Event `workspace.instructions-changed {workspace, name, revision}`, in the same group as `workspace.shape-changed`.
 - SDK: `workspaces.instructions.list/get/put/delete/revisions`. CLI: `workspace instructions pull|push|seed` (see 7). All routes join `V1_ROUTES` and strict conformance.
 - Console: an Instructions tab on the workspace page with editor, revision list and the 409 diff.
@@ -60,7 +61,7 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 ### 6. Git opt-out
 
 - New field in `workspace.yaml` under `adapter.config`: `instructions: hub | repo` (default `repo` for existing workspaces so nothing changes silently). `hub` means: repo `AGENTS.md` and `.pi/standards` are not read for this workspace; the hub documents are the only source.
-- Because the hub never sees `adapter.config`, the choice is also mirrored as a hub-side flag `instructionsSource` on the workspace record (`PATCH /v1/workspaces/:id`), the one place wolfd and the console read. `workspace doctor` reports a mismatch with the file.
+- Because the hub never sees `adapter.config`, the choice is also mirrored as a hub-owned optional field `instructionsSource` on the stored shape (set through `PATCH /v1/workspaces/:id` settings, carried across a shape push like `gates`, `SHAPE_VERSION` unchanged; absent means `repo`, `hub` for the folder adapter), the one place wolfd and the console read. `workspace doctor` reports a mismatch with the file.
 - `repo` mode with hub docs present still lets the hub docs win (section 3), so `instructionsSource` only decides whether the repo files are also read when hub docs are missing. Folder workspaces are always `hub`.
 
 ### 7. Migration

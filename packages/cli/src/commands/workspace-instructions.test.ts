@@ -1,0 +1,95 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { V1ClientError, type V1Api } from "@wolfpack/client";
+import { instructionsPull, instructionsPush, instructionsSeed } from "./workspace-instructions.js";
+import type { SdkDeps } from "./sdk-groups.js";
+
+const io = { json: false, yes: false };
+const tmp = () => mkdtempSync(join(tmpdir(), "wsinstr-"));
+
+/** A fake hub holding docs by name; puts check basedOnRevision like the real route (409 conflict when stale). */
+function hub(docs: Record<string, { text: string; revision: number }>, source = "repo") {
+  const puts: { name: string; based: number }[] = [];
+  const updates: unknown[] = [];
+  const meta = (name: string, withText: boolean) => ({ name, revision: docs[name]!.revision, updatedAt: "", updatedBy: "o", deleted: false, bytes: 1, ...(withText ? { text: docs[name]!.text } : {}) });
+  const client = {
+    workspaces: {
+      get: async () => ({ instructionsSource: source }),
+      update: async (a: unknown) => { updates.push(a); return {}; },
+      instructionsList: async (a: { query?: { text?: string } }) => ({
+        instructions: docs.instructions ? meta("instructions", !!a.query?.text) : null,
+        standards: Object.keys(docs).filter((n) => n !== "instructions").map((n) => meta(n, !!a.query?.text)),
+      }),
+      instructionsGet: async (a: { path: { name: string } }) => meta(a.path.name, true),
+      instructionsPut: async (a: { path: { name: string }; body: { text: string; basedOnRevision: number } }) => {
+        const n = a.path.name, cur = docs[n]?.revision ?? 0;
+        puts.push({ name: n, based: a.body.basedOnRevision });
+        if (a.body.basedOnRevision !== cur) throw new V1ClientError("conflict", "stale", { revision: cur }, undefined, 409);
+        docs[n] = { text: a.body.text, revision: cur + 1 };
+        return { revision: cur + 1 };
+      },
+    },
+  } as unknown as V1Api;
+  const out: string[] = [];
+  const d = { client, ops: {} as never, hub: { baseUrl: "http://h" }, write: (s: string) => out.push(s), confirm: async () => true } as SdkDeps;
+  return { d, out, puts, updates };
+}
+
+describe("workspace instructions", () => {
+  it("pull writes instructions.md, standards and a state file of revisions", async () => {
+    const { d } = hub({ instructions: { text: "I", revision: 3 }, testing: { text: "T", revision: 2 } });
+    const dir = tmp();
+    await instructionsPull(d, io, "ws", dir);
+    expect(readFileSync(join(dir, "instructions.md"), "utf8")).toBe("I");
+    expect(readFileSync(join(dir, "standards", "testing.md"), "utf8")).toBe("T");
+    expect(JSON.parse(readFileSync(join(dir, ".state.json"), "utf8"))).toEqual({ instructions: 3, testing: 2 });
+  });
+
+  it("push on a 409 prints a hub-vs-local diff, skips that doc and keeps its recorded revision", async () => {
+    const { d, out } = hub({ testing: { text: "hub line", revision: 5 } });
+    const dir = tmp();
+    mkdirSync(join(dir, "standards"));
+    writeFileSync(join(dir, "standards", "testing.md"), "local line");
+    writeFileSync(join(dir, ".state.json"), JSON.stringify({ testing: 4 }));
+    await instructionsPush(d, io, "ws", dir);
+    expect(out.join("")).toContain("- hub line");
+    expect(out.join("")).toContain("+ local line");
+    expect(JSON.parse(readFileSync(join(dir, ".state.json"), "utf8"))).toEqual({ testing: 4 });
+  });
+
+  it("push lower-cases standard file names and sends a new doc with revision 0", async () => {
+    const { d, puts } = hub({});
+    const dir = tmp();
+    mkdirSync(join(dir, "standards"));
+    writeFileSync(join(dir, "standards", "Git.md"), "g");
+    await instructionsPush(d, io, "ws", dir);
+    expect(puts).toEqual([{ name: "git", based: 0 }]);
+    expect(JSON.parse(readFileSync(join(dir, ".state.json"), "utf8"))).toEqual({ git: 1 });
+  });
+
+  it("seed puts only docs missing on the hub, lower-casing standard names, and reports the rest as skipped", async () => {
+    const { d, puts, out } = hub({ testing: { text: "keep", revision: 1 } });
+    const root = tmp();
+    mkdirSync(join(root, "packages", "agents", "standards"), { recursive: true });
+    writeFileSync(join(root, "AGENTS.md"), "A");
+    writeFileSync(join(root, "packages", "agents", "standards", "testing.md"), "new");
+    writeFileSync(join(root, "packages", "agents", "standards", "GIT.md"), "g");
+    await instructionsSeed(d, io, "ws", root);
+    expect(puts).toEqual([{ name: "instructions", based: 0 }, { name: "git", based: 0 }]);
+    expect(out.join("")).toContain("testing: already on the hub, skipped");
+  });
+
+  it("push mirrors a folder workspace.yaml to instructionsSource hub", async () => {
+    const { d, updates } = hub({}, "repo");
+    const root = tmp();
+    writeFileSync(join(root, "workspace.yaml"), "version: 1\nname: ws\nadapter: { kind: folder, config: { instructions: hub } }\nkinds:\n  - { name: epic, role: deliverable }\n  - { name: chore, role: unit, parents: [epic], needsCriteria: true }\nstages:\n  - { name: todo, phase: open }\n  - { name: doing, phase: active }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n");
+    const dir = join(root, "x");
+    mkdirSync(dir);
+    const cwd = process.cwd();
+    process.chdir(root);
+    try { await instructionsPush(d, io, "ws", dir); } finally { process.chdir(cwd); }
+    expect(updates).toEqual([{ path: { id: "ws" }, body: { settings: { instructionsSource: "hub" } } }]);
+  });
+});

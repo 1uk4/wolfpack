@@ -19,6 +19,6 @@ export default defineSystem({
 		{ id: "workspace", label: "Workspace", order: 40, view: WorkspaceTab },
 	],
 	palette: [{ id: "open-pack", label: "Open Pack", route: "pack" }],
-	topics: ["pack.activity","pack.machines"],
+	topics: ["pack.activity","pack.machines","workspace.instructions"],
 	consumes: [],
 });

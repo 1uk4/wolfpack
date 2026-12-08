@@ -43,8 +43,9 @@ A second channel for trying work before it reaches `stable`. Tags are `<componen
 ## Desktop feed and switch day (work-wolfpack-0OfXCfQ)
 The installed Mac app updates from the rolling GitHub release `desktop-latest` (`latest-mac.yml` for stable, `main-mac.yml` for main), refreshed by `desktop.yml`. The app carries its own console, so a new console reaches it only through a desktop release. Publish it BEFORE switch day:
 1. Merge the release PR into `stable`. `release-stable.yml` tags, then calls `desktop.yml`, which signs, notarises and publishes `desktop/vX.Y.Z` and refreshes `desktop-latest` (binaries first, `latest-mac.yml` last). It needs the `desktop-release` environment approved.
-2. For a pre-check on the main channel: Actions > desktop > Run workflow, channel `main`, ref `wolf/1uk4` (publishes a pre-release and refreshes `main-mac.yml`).
+2. For a pre-check on the main channel: Actions > desktop > Run workflow, channel `main`, ref `restructure` (the branch that carries the new console; `wolf/1uk4` is the old code) (publishes a pre-release and refreshes `main-mac.yml`).
 3. Check the `desktop` run is green and that `latest-mac.yml` on `desktop-latest` shows the new version. Then switch hubs.
+Risk: once `desktop-latest` publishes, the installed Mac app updates itself to the new console, which expects the new hub. Publish it in the switch-day window (merge, desktop run, hub switch done) before relying on the Mac app. The old console stays reachable as the fallback.
 Ordering: desktop-latest published and verified, then the switch. Agents never run these steps.
 CI: the `release-smoke` job builds the wolfd linux-x64 bundle (Docker on the ubuntu runner), unpacks it, starts it without a hub and checks `/v1/wolves` and `/healthz`. It runs on every release run and on changes to `deploy/release/`, `infra/release/`, `scripts/*release*` or the harness.
 

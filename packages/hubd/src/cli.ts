@@ -15,6 +15,7 @@ import { exportHub, importHub } from "./export.js";
 import { normalizeConsoleUrl } from "./pair-page.js";
 import { hubdPort } from "@wolfpack/protocol/runtime-home";
 import { createHubServer } from "./server.js";
+import { cutoverMain } from "./cutover/cli.js";
 import { parseRebuildArgs, runRebuildCli, type RebuildCliArgs } from "./rebuild-cli.js";
 import { DEFAULT_CURATOR_POLL_MS, type CuratorOptions } from "./curator.js";
 import { assertSocketPath, parseSocketMode } from "./socket.js";
@@ -22,7 +23,9 @@ import { startSdNotify } from "./sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";
 
 export interface CliArgs {
-  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "kb-migrate-retired" | "work-migrate-archived" | "work-compact" | "rebuild";
+  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "kb-migrate-retired" | "work-migrate-archived" | "work-compact" | "rebuild" | "cutover";
+  /** cutover: the verb and flags, parsed in cutover/cli.ts. */
+  cutover?: string[];
   /** rebuild: the parsed sub-command (see rebuild-cli.ts). */
   rebuild?: RebuildCliArgs;
   fromDomains?: string;
@@ -110,6 +113,7 @@ const USAGE = `usage:
   hubd kb-migrate-retired --data-dir <dir> [--dry-run]   (hub stopped: index entries retired before retired/ existed)
   hubd kb-retire --data-dir <dir> --id <entryId> ... [--dry-run] [--force] [--port 3142] [--host 127.0.0.1]
                                                               retire KB entries and remove the sections that empties, with hubd running or stopped. Stopped: takes the KB writer lock and writes (entry_retired + section_removed). Running: goes through the hub's own operator routes (its lock and queue; kb.changed is emitted). --dry-run lists what would go and writes nothing. Anchored entries are refused unless --force. An unknown id is an error and nothing is written.
+  hubd cutover snapshot|plan|apply|verify --hub-data <dir> --backup-dir <dir>   migrate a legacy hub into the new layout; plan writes nothing, apply needs a verified backup and a stopped hub
   hubd rebuild preview|apply|restore|list ... --data-dir <dir> [--port 3142] [--host 127.0.0.1]
                                                               KB section rebuild through the RUNNING hub (no stop needed): preview writes a plan file, apply commits exactly that plan under the hub's KB lock, restore undoes an apply. See the RUNBOOK for the flags.
   hubd tokens list --data-dir <dir>                           list device tokens (never the secrets)
@@ -127,6 +131,7 @@ env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; defau
 
 export function parseArgs(argv: string[]): CliArgs {
   const [command, ...rest0] = argv;
+  if (command === "cutover") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], cutover: rest0 };
   if (command === "rebuild") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
   if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "work-import" && command !== "kb-backfill" && command !== "kb-retire" && command !== "kb-migrate-retired" && command !== "work-migrate-archived" && command !== "work-compact") throw new Error(USAGE);
   let rest = rest0;
@@ -251,6 +256,7 @@ export function parseArgs(argv: string[]): CliArgs {
 
 export async function main(argv: string[], env = process.env, log: (m: string) => void = console.log) {
   const args = parseArgs(argv);
+  if (args.command === "cutover") return cutoverMain(args.cutover!, log);
   if (args.command === "rebuild") return runRebuildCli(args.rebuild!, log);
   if (args.command === "export") {
     const { manifest, skipped } = exportHub({ dataDir: args.dataDir!, out: args.out! });

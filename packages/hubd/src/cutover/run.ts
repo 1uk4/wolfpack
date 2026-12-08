@@ -1,0 +1,64 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { probeLive } from "./probe.js";
+import { verifySnapshot } from "./snapshot.js";
+import { STEPS } from "./steps/index.js";
+import type { CutoverContext, CutoverStep } from "./types.js";
+
+export const STATE_NAME = "cutover-state.json";
+
+export interface RunOptions {
+  mode: "plan" | "apply";
+  hubData: string;
+  backupDir: string;
+  hubHost?: string;
+  hubPort?: number;
+  ledgerFreshMs?: number;
+  steps?: CutoverStep[];
+  log?: (line: string) => void;
+}
+
+interface State {
+  steps: Record<string, { doneAt: string }>;
+}
+
+const readState = (backupDir: string): State => {
+  const f = join(backupDir, STATE_NAME);
+  return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as State) : { steps: {} };
+};
+
+/** plan = apply --dry-run: reads and prints, writes nothing. apply: preflight (verified backup, quiet source), then each step in order. */
+export async function runCutover(o: RunOptions): Promise<void> {
+  const log = o.log ?? console.log;
+  const steps = o.steps ?? STEPS;
+  const ctx: CutoverContext = { hubData: o.hubData, backupDir: o.backupDir, log };
+  const apply = o.mode === "apply";
+
+  const v = await verifySnapshot(o.backupDir);
+  const live = await probeLive({ hubData: o.hubData, hubHost: o.hubHost, hubPort: o.hubPort, ledgerFreshMs: o.ledgerFreshMs });
+  if (apply) {
+    if (!v.ok) throw new Error(`no verified backup in ${o.backupDir}: ${v.problems.join("; ")}`);
+    if (live.length) throw new Error(`the source hub looks live: ${live.join("; ")}. Stop it first.`);
+  } else {
+    if (!v.ok) log(`warning: no verified backup (${v.problems.join("; ")}); apply would refuse`);
+    for (const l of live) log(`warning: source looks live: ${l}; apply would refuse`);
+  }
+  log(`preflight: backup ${v.ok ? "verified" : "NOT verified"}, source ${live.length ? "live" : "quiet"}`);
+
+  for (const step of steps) {
+    const c = await step.check(ctx);
+    if (c.state === "done") {
+      log(`${step.name}: skipped (already applied)${c.detail ? ` - ${c.detail}` : ""}`);
+      continue;
+    }
+    if (!apply) {
+      for (const l of await step.plan(ctx)) log(`${step.name}: would ${l}`);
+      continue;
+    }
+    await step.run(ctx);
+    const state = readState(o.backupDir);
+    state.steps[step.name] = { doneAt: new Date().toISOString() };
+    writeFileSync(join(o.backupDir, STATE_NAME), JSON.stringify(state, null, 2) + "\n");
+    log(`${step.name}: done`);
+  }
+}

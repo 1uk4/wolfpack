@@ -1,0 +1,105 @@
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { runCutover, snapshotHub, verifySnapshot } from "./index.js";
+import type { CutoverStep } from "./types.js";
+
+function walk(dir: string, base = dir): string[] {
+  return readdirSync(dir).sort().flatMap((n) => {
+    const p = join(dir, n);
+    return statSync(p).isDirectory() ? walk(p, base) : [p.slice(base.length + 1)];
+  });
+}
+const treeHash = (dir: string) => {
+  const h = createHash("sha256");
+  for (const f of walk(dir)) h.update(f).update(readFileSync(join(dir, f)));
+  return h.digest("hex");
+};
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), "cutover-"));
+  const hubData = join(root, "hub");
+  const backupDir = join(root, "backup");
+  mkdirSync(join(hubData, "ledger"), { recursive: true });
+  writeFileSync(join(hubData, "ledger", "work-events.jsonl"), '{"n":1}\n');
+  writeFileSync(join(hubData, "registry.json"), "{}");
+  return { root, hubData, backupDir };
+}
+const marker: CutoverStep = {
+  name: "marker",
+  check: (c) => ({ state: existsSync(join(c.hubData, "pack.yaml")) ? "done" : "pending" }),
+  plan: () => ["write pack.yaml"],
+  run: (c) => writeFileSync(join(c.hubData, "pack.yaml"), "id: alpha\n"),
+};
+const base = (f: ReturnType<typeof fixture>, extra: object = {}) => ({ hubData: f.hubData, backupDir: f.backupDir, steps: [marker], log: () => {}, ledgerFreshMs: 0, ...extra });
+
+describe("cutover", () => {
+  it("apply refuses without a verified backup", async () => {
+    const f = fixture();
+    await expect(runCutover({ ...base(f), mode: "apply" })).rejects.toThrow(/backup/i);
+    expect(existsSync(join(f.hubData, "pack.yaml"))).toBe(false);
+  });
+
+  it("a tampered tar fails verify", async () => {
+    const f = fixture();
+    await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    expect((await verifySnapshot(f.backupDir)).ok).toBe(true);
+    appendFileSync(join(f.backupDir, "snapshot.tar"), "x");
+    expect((await verifySnapshot(f.backupDir)).ok).toBe(false);
+  });
+
+  it("apply refuses while a listener answers on the hub port", async () => {
+    const f = fixture();
+    await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    const srv = createServer().listen(0, "127.0.0.1");
+    await new Promise((r) => srv.once("listening", r));
+    const port = (srv.address() as { port: number }).port;
+    try {
+      await expect(runCutover({ ...base(f), mode: "apply", hubHost: "127.0.0.1", hubPort: port })).rejects.toThrow(/live.*listener|listening/i);
+    } finally {
+      srv.close();
+    }
+  });
+
+  it("apply refuses while the pid file names a live process", async () => {
+    const f = fixture();
+    mkdirSync(join(f.hubData, "run"));
+    writeFileSync(join(f.hubData, "run", "hubd.pid"), String(process.pid));
+    await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    await expect(runCutover({ ...base(f), mode: "apply" })).rejects.toThrow(/pid/i);
+  });
+
+  it("apply refuses while the ledger was written recently", async () => {
+    const f = fixture();
+    await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    await expect(runCutover({ ...base(f, { ledgerFreshMs: 60_000 }), mode: "apply" })).rejects.toThrow(/ledger/i);
+  });
+
+  it("plan writes nothing", async () => {
+    const f = fixture();
+    await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    const before = [treeHash(f.hubData), treeHash(f.backupDir)];
+    const lines: string[] = [];
+    await runCutover({ ...base(f, { log: (l: string) => lines.push(l) }), mode: "plan" });
+    expect([treeHash(f.hubData), treeHash(f.backupDir)]).toEqual(before);
+    expect(lines.join("\n")).toContain("write pack.yaml");
+  });
+
+  it("a second apply is a no-op and the originals are kept", async () => {
+    const f = fixture();
+    const originals = new Map(walk(f.hubData).map((p) => [p, readFileSync(join(f.hubData, p), "utf8")]));
+    await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    const first: string[] = [];
+    await runCutover({ ...base(f, { log: (l: string) => first.push(l) }), mode: "apply" });
+    expect(first.join("\n")).toMatch(/marker: done/);
+    const after = [treeHash(f.hubData), treeHash(f.backupDir)];
+    const second: string[] = [];
+    await runCutover({ ...base(f, { log: (l: string) => second.push(l) }), mode: "apply" });
+    expect(second.join("\n")).toMatch(/marker: skipped/);
+    expect([treeHash(f.hubData), treeHash(f.backupDir)]).toEqual(after);
+    for (const [p, body] of originals) expect(readFileSync(join(f.hubData, p), "utf8")).toBe(body);
+  });
+});

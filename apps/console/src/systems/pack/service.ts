@@ -94,6 +94,10 @@ export const queries = {
 };
 
 export const mutations = {
+	/** Read one document now (the text the hub holds), for the "changed elsewhere" view after a 409. Nothing to refresh. */
+	readDoc: (api: Api): MutationDef<{ workspace: string; name: string }, { revision: number; text: string; updatedBy: string }> => ({
+		mutationFn: (v) => api.workspaces.instructionsGet({ path: { id: v.workspace, name: v.name } }),
+	}),
 	/** Save a document on the revision it was read at; a stale base is a 409 the view turns into "changed elsewhere". */
 	putDoc: (api: Api): MutationDef<{ workspace: string; name: string; text: string; basedOnRevision: number }, { revision: number }> => ({
 		mutationFn: (v) => api.workspaces.instructionsPut({ path: { id: v.workspace, name: v.name }, body: { text: v.text, basedOnRevision: v.basedOnRevision } }),

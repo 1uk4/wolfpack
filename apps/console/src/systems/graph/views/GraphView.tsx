@@ -10,7 +10,7 @@ import type { SearchRow } from "./GraphSearch";
 import { GRAPH_COLOR_TOKENS } from "../model/graph-style";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
 import { withBranchTrees } from "../model/branch-canvas";
-import type { BranchTrees } from "../service";
+import type { BranchTrees } from "../hooks";
 import { describeNode, filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
 import type { GraphRenderSettings } from "../model/render-settings";

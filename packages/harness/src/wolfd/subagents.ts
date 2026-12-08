@@ -64,6 +64,8 @@ export interface SubagentOptions {
   instructionsFor?(cwd: string): string;
   /** The workspace's hub standards (lower-case name to text), read at each child start. */
   hubStandards?(): Readonly<Record<string, string>>;
+  /** Refreshes the hub standards before a spawn (bounded by the caller), so a child gets the current snapshot. Never fails a spawn. */
+  beforeSpawn?(): Promise<void>;
   /** Where worktrees go (wolf.yaml `workspaces.root`). Default `<wolfHome>/workspaces`. */
   workspacesRoot?: string;
   /** wolf.yaml `workspaces.autosquash`: fold a task branch's fixup! commits at merge. Default false. */
@@ -447,6 +449,7 @@ export class SubagentManager {
     // Depth 1: only home and feature threads spawn. (A child is not even offered the tool.)
     if (parent.summary.kind === "subagent") return fail("Sub-agents cannot spawn sub-agents. Do the work yourself, or ask your parent via ask.");
 
+    try { await this.opts.beforeSpawn?.(); } catch { /* the cached snapshot is used */ }
     const roster = discoverAgents(this.roster());
     const permitted = roster.map((a) => a.name).join(", ") || "(none)";
     if (!params.agent) return fail(`You must specify which agent to spawn via the "agent" field. Available agents: ${permitted}.`);

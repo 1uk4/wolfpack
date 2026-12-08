@@ -107,6 +107,18 @@ describe("composeProjectContext", () => {
       expect(at("Workspace instructions (ranger")).toBeLessThan(at("nested rules"));
     });
 
+    it("a sibling feature worktree: the hub doc replaces the worktree's own root AGENTS.md, nested ones still load", () => {
+      put("wt/feat/AGENTS.md", "worktree root rules");
+      put("wt/feat/pkg/AGENTS.md", "worktree nested rules");
+      const root = join(home, "wt/feat");
+      const atRoot = composeProjectContext({ ...base(), cwd: root, workspace: { ...hubWs(), root } }).instructions;
+      expect(atRoot).toContain("Hub says hi");
+      expect(atRoot).not.toContain("worktree root rules");
+      const nested = composeProjectContext({ ...base(), cwd: join(root, "pkg"), workspace: { ...hubWs(), root } }).instructions;
+      expect(nested).toContain("worktree nested rules");
+      expect(nested).not.toContain("worktree root rules");
+    });
+
     it("a hub workspace without a doc loads no root AGENTS.md and warns; a repo workspace keeps today's behaviour", () => {
       put("ws/AGENTS.md", "repo root rules");
       const logs: string[] = [];

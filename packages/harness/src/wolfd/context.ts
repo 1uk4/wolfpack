@@ -213,7 +213,8 @@ export function composeProjectContext(input: ProjectContextInput): ProjectContex
   const ws = input.workspace;
   const hubOwns = !!ws && (ws.source === "hub" || !!ws.instructions);
   if (ws?.source === "hub" && !ws.instructions) input.log?.(`warn: workspace ${ws.id}: instructions source is the hub but no instructions doc is available; the repo AGENTS.md is not loaded`);
-  const inside = ws ? resolve(input.cwd) === resolve(ws.root ?? input.cwd) || resolve(input.cwd).startsWith(resolve(ws.root ?? input.cwd) + "/") : false;
+  const rootDir = resolve(ws?.root ?? input.cwd);
+  const inside = ws ? resolve(input.cwd) === rootDir || resolve(input.cwd).startsWith(rootDir === "/" ? "/" : rootDir + "/") : false;
   const walked: FoundFile[] = ws && inside ? agentsFiles(input, hubOwns) : (() => { const f = findUp("AGENTS.md", input.cwd, input.home); return f ? [f] : []; })();
   const kept = walked.filter((f) => !(identity && sameFile(f.path, identity.path)));
   const agents = kept[0];

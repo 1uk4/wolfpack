@@ -16,6 +16,7 @@
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fenceRoot, safeReadRoots } from "../engine/fence.js";
@@ -274,17 +275,32 @@ async function startConfigured(
   // `prompts?.` is defensive: a stale engine dist predates the field and would crash wolfd boot.
   // Hub-held workspace instructions and standards (ADR 0119): fetched at boot (short timeout), refreshed at each owner turn.
   const hubTarget = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
-  const wsId = folderId ?? basename(config.capability.workspace);
+  // The hub's workspace id: workspace.yaml `name` when present (it is what `workspace push` registers), else the folder id, else the directory name.
+  const wsId = wsSettings.file?.name ?? folderId ?? basename(config.capability.workspace);
+  log(`workspace id ${wsId} (${wsSettings.file?.name ? "workspace.yaml name" : folderId ? "folder id" : "directory name"})`);
   const wi = hubTarget
     ? new WorkspaceInstructions({ client: createV1Client({ baseUrl: hubTarget.url.replace(/\/$/, ""), token: hubTarget.token, client: "wolfd/1.0.0" }) as never, cacheDir: join(config.den, "cache", "instructions"), log })
     : undefined;
   const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((r) => setTimeout(r, ms))]);
   if (wi) await withTimeout(wi.refresh(wsId), 3000);
-  const workspaceFor = () => {
-    const snap = wi?.snapshot(wsId);
-    return { id: wsId, root: cwd, source: (folderId ? "hub" : "repo") as "hub" | "repo", ...(snap?.instructions ? { instructions: snap.instructions } : {}), ...(snap?.stale ? { stale: true } : {}) };
+  /** Last refresh time: a thread turn refreshes when the hub event marked the workspace dirty or this is older than a minute (a cheap revision check that also covers a missed event). */
+  let lastRefresh = Date.now();
+  const refreshNow = async (ms: number) => {
+    const r = await withTimeout(wi!.refresh(wsId), ms);
+    lastRefresh = Date.now();
+    return r;
   };
-  const contextFor = (at: string) => composeProjectContext({ workspace: workspaceFor(), name: config.identity.name, domains: config.identity.domains, cwd: at, den: config.den, home: opts.home, wolfHome: dirname(config.file), ...(config.identity.file ? { identityFile: config.identity.file } : {}), log, ...(config.prompts?.structuredOutput !== undefined ? { structuredOutput: config.prompts?.structuredOutput } : {}) });
+  /** The root whose AGENTS.md the hub doc replaces: the home workspace, or for a sibling worktree its own git top. */
+  const rootFor = (at: string): string => {
+    if (at === cwd || at.startsWith(cwd === "/" ? "/" : `${cwd}/`)) return cwd;
+    try { return execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: at, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || at; } catch { return at; }
+  };
+  const workspaceFor = (at: string) => {
+    const snap = wi?.snapshot(wsId);
+    // Where the instructions live: what the hub says; else a folder workspace is hub-held and a git workspace may use repo files.
+    return { id: wsId, root: rootFor(at), source: (snap?.instructionsSource ?? (folderId ? "hub" : "repo")) as "hub" | "repo", ...(snap?.instructions ? { instructions: snap.instructions } : {}), ...(snap?.stale ? { stale: true } : {}) };
+  };
+  const contextFor = (at: string) => composeProjectContext({ workspace: workspaceFor(at), name: config.identity.name, domains: config.identity.domains, cwd: at, den: config.den, home: opts.home, wolfHome: dirname(config.file), ...(config.identity.file ? { identityFile: config.identity.file } : {}), log, ...(config.prompts?.structuredOutput !== undefined ? { structuredOutput: config.prompts?.structuredOutput } : {}) });
   const context = contextFor(cwd);
   for (const w of wsSettings.warnings) log(`warning: ${w}`);
 
@@ -360,24 +376,24 @@ async function startConfigured(
     const classifierModel = opts.classifierModel ?? (opts.models ? undefined : buildClassifierModel(table));
     // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
     const convs: ThreadConversations = {
-    create: () => engine.conversations.create(desired),
-    get: async (id) => {
-      const conv = await engine.conversations.get(id);
-      // A feature thread whose workspace was created keeps its cwd there (home's would move it back).
-      const saved = loadThreads(config.den).find((t) => t.conversationId === id);
-      if (folderId) ensureFolderWorkspace(dirname(config.file), folderId); // a folder workspace deleted meanwhile is re-created, never swapped for git
-      let workspace = saved?.workspace;
-      if (saved && workspace && !existsSync(workspace.path)) {
-        // The worktree was removed behind our back: back to the wolf's workspace, and say so.
-        log(`server error: thread ${saved.id}: feature workspace ${workspace.path} is gone; its cwd falls back to ${cwd}`);
-        setThreadWorkspace(config.den, saved.id, undefined);
-        workspace = undefined;
-      }
-      const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : desired;
-      if (conv) await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main"), dropProviderSession(conv));
-      return conv;
-    },
-    setTier: (conv, tier) => conv.configure(modelFor(tier)),
+      create: () => engine.conversations.create(desired),
+      get: async (id) => {
+        const conv = await engine.conversations.get(id);
+        // A feature thread whose workspace was created keeps its cwd there (home's would move it back).
+        const saved = loadThreads(config.den).find((t) => t.conversationId === id);
+        if (folderId) ensureFolderWorkspace(dirname(config.file), folderId); // a folder workspace deleted meanwhile is re-created, never swapped for git
+        let workspace = saved?.workspace;
+        if (saved && workspace && !existsSync(workspace.path)) {
+          // The worktree was removed behind our back: back to the wolf's workspace, and say so.
+          log(`server error: thread ${saved.id}: feature workspace ${workspace.path} is gone; its cwd falls back to ${cwd}`);
+          setThreadWorkspace(config.den, saved.id, undefined);
+          workspace = undefined;
+        }
+        const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : desired;
+        if (conv) await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main"), dropProviderSession(conv));
+        return conv;
+      },
+      setTier: (conv, tier) => conv.configure(modelFor(tier)),
     };
     const server = new WolfServer({
       threadCosts,
@@ -412,7 +428,7 @@ async function startConfigured(
         wolfHome: dirname(config.file),
         workspace: cwd,
         instructionsFor: (at) => contextFor(at).instructions,
-        ...(wi ? { hubStandards: () => wi.snapshot(wsId).standards } : {}),
+        ...(wi ? { hubStandards: () => wi.snapshot(wsId).standards, beforeSpawn: async () => { if (wi.isDirty(wsId) || Date.now() - lastRefresh > 60_000) await refreshNow(1500); } } : {}),
         workspacesRoot: wsSettings.root,
         mergeStyle: wsSettings.merge,
         capabilities: wsSettings.capabilities,
@@ -449,11 +465,13 @@ async function startConfigured(
       ...hubEventsOpt(env),
       ...(wi
         ? {
+            onInstructionsChanged: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => { if (ev.workspace === wsId) wi.onChanged(ev); },
             beforeSubmit: async (threadId: string) => {
-              const before = wi.snapshot(wsId).instructions?.revision;
-              const snap = await withTimeout(wi.refresh(wsId), 2000);
-              if (!snap || snap.instructions?.revision === before) return;
-              desired.instructions = contextFor(cwd).instructions;
+              if (!wi.isDirty(wsId) && Date.now() - lastRefresh < 60_000) return;
+              const snap = await refreshNow(2000);
+              const next = contextFor(cwd).instructions;
+              if (!snap || next === desired.instructions) return;
+              desired.instructions = next;
               log(`workspace ${wsId}: instructions now r${snap.instructions?.revision ?? "none"}; applied to the next turn`);
               if (threadId === conversation.id) await reconcile(conversation, withTier(desired, homeTier), dropProviderSession(conversation));
               else await convs.get(threadId);
@@ -596,7 +614,7 @@ async function reconcile(conv: EngineConversation, want: ConfigureOptions, onIns
     (have.thinkingLevel ?? undefined) === (want.thinkingLevel ?? undefined) &&
     sameTools;
   if (!same) await conv.configure(want);
-  // A recorded (snapshotted) Claude system prompt would outlive the edit: drop the provider session so the next round rebuilds it.
+  // A recorded (snapshotted) Claude system prompt would outlive the edit, and the engine has no way to reconfigure it in place: drop the provider session so the next round rebuilds it (only on a real change; conversation history lives in the engine and is kept).
   if (have.instructions !== want.instructions) await onInstructionsChanged?.();
 }
 

@@ -50,4 +50,31 @@ describe("WorkspaceInstructions", () => {
     expect((await wi.refresh("ranger")).instructions?.revision).toBe(2);
     expect(wi.isDirty("ranger")).toBe(false);
   });
+
+  it("a change event marks the workspace dirty; the next refresh serves the new revision and the hub's instructionsSource", async () => {
+    let rev = 1;
+    const client: InstructionsClient = {
+      workspaces: {
+        instructionsList: async () => ({ instructions: doc("instructions", rev, `v${rev}`), standards: [doc("testing", rev, `T${rev}`)] }) as never,
+        get: async () => ({ instructionsSource: "hub" as const }),
+      },
+    };
+    const { wi } = setup(client);
+    expect((await wi.refresh("ranger")).instructionsSource).toBe("hub");
+    expect(wi.isDirty("ranger")).toBe(false);
+    rev = 2;
+    wi.onChanged({ workspace: "ranger", name: "instructions", revision: 2, deleted: false });
+    expect(wi.isDirty("ranger")).toBe(true);
+    await wi.refresh("ranger");
+    expect(wi.snapshot("ranger").instructions).toEqual({ text: "v2", revision: 2 });
+    expect(wi.snapshot("ranger").standards).toEqual({ testing: "T2" });
+    expect(wi.isDirty("ranger")).toBe(false);
+  });
+
+  it("logs a clear error on every refresh when the hub has no workspace with that id", async () => {
+    const { wi, logs } = setup(stub(() => { throw Object.assign(new Error("nope"), { code: "not_found" }); }));
+    await wi.refresh("ghost");
+    await wi.refresh("ghost");
+    expect(logs.filter((l) => l.startsWith("error:") && l.includes("ghost"))).toHaveLength(2);
+  });
 });

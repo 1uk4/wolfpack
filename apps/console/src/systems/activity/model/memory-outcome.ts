@@ -1,4 +1,4 @@
-import { decisionMatchesTopic, type Decision } from "../../../shared/kb/decisions";
+import { decisionMatchesTopic, type Decision } from "../../../shared/query/kb-decisions";
 import type { HistoryRow } from "./history-state";
 
 /** Shown on a promote row until the curator's curate-done for its topic is in the feed. */

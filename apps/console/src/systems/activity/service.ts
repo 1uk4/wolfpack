@@ -7,7 +7,7 @@ import type { ActivityHistoryQuery } from "@wolfpack/protocol";
 import type { QueryDef } from "../../shared/query/hooks";
 import type { Answer, Api } from "../../shared/sdk";
 import { classifyFailure } from "../../shared/activity-feed/classify-failure";
-import { kbDecisionsKey, kbDecisionsQuery, type Decision } from "../../shared/kb/decisions";
+import { kbDecisionsKey, kbDecisionsQuery, type Decision } from "../../shared/query/kb-decisions";
 import type { HistoryRow } from "./model/history-state";
 
 export type HistoryLoad =

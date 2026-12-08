@@ -1,9 +1,10 @@
 "use client";
 // Activity's hooks: the only thing Activity's views call for data. The history page and the Memory tab read on demand and hold their own cursor and
 // once-per-wolf bookkeeping, so these hooks give them loaders (a function that reads through the query cache, fresh each time) instead of a value.
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { useRuntime } from "../../shared/app/app";
+import type { Decision } from "../../shared/query/kb-decisions";
 import { queries, type CurationPlan, type HistoryLoad, type MemoryStatus, type PresenceSnapshot } from "./service";
 
 export type { CurationPlan, HistoryLoad, MemoryStatus, PresenceSnapshot };
@@ -35,4 +36,16 @@ export function useMemoryLoaders(): MemoryLoaders {
 		curationPlan: () => qc.fetchQuery({ ...queries.curationPlan(api), staleTime: 0 }),
 		memoryStatus: (wolf) => qc.fetchQuery({ ...queries.memoryStatus(api, wolf), staleTime: 0 }),
 	}), [api, qc]);
+}
+
+/** The curator's decisions for the given domains, one cached read per domain (shared with the graph). */
+export function useKbDecisions(domains: readonly string[]): Decision[] {
+	const api = useRuntime().client.api;
+	return useQueries({ queries: domains.map((d) => queries.kbDecisions(api, d)) }).flatMap((q) => q.data ?? []);
+}
+
+/** Looks up an entry's title by id (a function, so a row asks only when it renders). */
+export function useEntryTitle(): (id: string) => Promise<string> {
+	const api = useRuntime().client.api;
+	return useCallback(async (id) => (await api.kb.getEntry({ path: { id } })).title, [api]);
 }

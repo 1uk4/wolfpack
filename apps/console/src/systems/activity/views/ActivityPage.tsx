@@ -10,9 +10,7 @@ import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { activityInScope } from "../../../shared/panel-scope";
 import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
-import { useQueries } from "@tanstack/react-query";
-import { useHistoryLoader } from "../hooks";
-import { queries } from "../service";
+import { useEntryTitle, useHistoryLoader, useKbDecisions } from "../hooks";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
 import { wantAutoFill } from "../model/auto-fill";
 import { hideHeartbeats } from "../model/hide-heartbeats";
@@ -21,7 +19,6 @@ import { wantMorePages } from "../model/scope-paging";
 import { initialHistory, reduceHistory } from "../model/history-state";
 import { useFramePresence } from "../../../shared/shell/frame-data";
 import { wolfHex } from "../../../shared/shell/sidebar-parts";
-import { useRuntime } from "../../../shared/app/app";
 import { ActivityHistoryView } from "./ActivityHistoryView";
 import { DecisionsContext, EntryLookupContext, type EntryLookup } from "./entry-title";
 
@@ -38,8 +35,8 @@ const messageOf = (e: unknown, fallback: string): string => (e instanceof Error 
 
 export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}) {
 	const loadHistory = useHistoryLoader();
-	const api = useRuntime().client.api;
-	const entryLookup = useMemo<EntryLookup>(() => ({ title: async (id) => (await api.kb.getEntry({ path: { id } })).title, href: entryHref }), [api]);
+	const entryTitle = useEntryTitle();
+	const entryLookup = useMemo<EntryLookup>(() => ({ title: entryTitle, href: entryHref }), [entryTitle]);
 	const query = useHashQuery();
 	const key = query.toString();
 	const wolf = scope?.wolf;
@@ -106,7 +103,7 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
 	const rows = useMemo(() => (feature ? state.rows.filter((r) => activityInScope(r, feature, children)) : state.rows), [state.rows, feature, children]);
 	// One cached read of the curator's decisions per domain with a promote row on screen.
 	const promoteDomains = useMemo(() => [...new Set(rows.filter((r) => r.verb === "memory-promote" && r.domain && r.data?.kind !== "work").map((r) => r.domain!))], [rows]);
-	const decisions = useQueries({ queries: promoteDomains.map((d) => queries.kbDecisions(api, d)) }).flatMap((q) => q.data ?? []);
+	const decisions = useKbDecisions(promoteDomains);
 	const visibleCount = useMemo(() => mergeRuns(hideHeartbeats(rows)).length, [rows]);
 	// A feature filter runs over the loaded page only: keep fetching (bounded) while it finds few rows.
 	useEffect(() => {

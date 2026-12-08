@@ -9,7 +9,7 @@
  * Reduced motion: flights take no time (the topic is at the curator at once, the result lands at once); only the fades and pulses stay.
  */
 import type { ActivityEvent } from "@wolfpack/protocol";
-import { decisionMatchesTopic, type Decision } from "../../../../shared/kb/decisions";
+import { decisionMatchesTopic, type Decision } from "../../../../shared/query/kb-decisions";
 
 const KB_VERBS: ReadonlySet<string> = new Set(["memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done"]);
 export const isKbVerb = (verb: string): boolean => KB_VERBS.has(verb);

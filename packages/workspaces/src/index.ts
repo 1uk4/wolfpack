@@ -6,3 +6,4 @@ export { makeTempRepo, type TempRepo } from "./temp-repo.js";
 export * from "./install.js";
 export * from "./workspace-file.js";
 export * from "./settings.js";
+export * from "./folder.js";

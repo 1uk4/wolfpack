@@ -54,6 +54,14 @@ describe("parseWorkspaceFile", () => {
 });
 
 describe("loadWorkspaceSettings", () => {
+  it("a folder adapter gets no git capabilities and its own folder as cwd", () => {
+    const d = workspace(file("adapter: { kind: folder }"));
+    const home = "/home/w";
+    const s = loadWorkspaceSettings({ workspaceDir: d, wolfHome: home });
+    expect(s.capabilities).toEqual({ isolate: false, status: false, history: false, review: false });
+    expect(s.cwd).toBe(join(home, "workspaces", "alpha"));
+  });
+
   it("takes root, autosquash and merge style from workspace.yaml, ignoring wolf.yaml", () => {
     const d = workspace(file("adapter: { kind: git, config: { worktrees: /data/trees, autosquash: true, merge: merge-commit } }"));
     const s = loadWorkspaceSettings({ workspaceDir: d, wolfHome: "/home/w", wolfConfig: { workspaces: { root: "/old", autosquash: false } } });

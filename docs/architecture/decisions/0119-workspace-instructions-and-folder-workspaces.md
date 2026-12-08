@@ -56,6 +56,7 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 - Parallel threads in one folder are allowed. When another thread is active in the same folder, the wolf gets a warning in its context and the console shows one on the thread (owner decision 4). No serialisation.
 - Threads run with cwd at the folder. No worktree per task (subagent worktree creation checks `isolate`, `harness/wolfd/subagents.ts`): a task thread and its subagents share the folder, so the brief says so and the planner serialises tasks that touch the same files. Subagents run in place; shipping a task is `task_done` with no merge step and no ship confirmation card for branches.
 - Instructions and standards are still hub-held, so the folder holds only the user's own files. A `.wolfpack/` marker inside the folder holds the workspace id (for `workspace doctor`).
+- The folder is ensured lazily by wolfd on first use and on thread resume (`ensureFolderWorkspace`), not at workspace creation: the hub cannot create folders on the wolf's machine.
 - Personal is the first folder workspace. Its folder is created empty; moving it to git later means switching its adapter plugin (section 9); conversion tooling is out of scope.
 
 ### 6. Git opt-out

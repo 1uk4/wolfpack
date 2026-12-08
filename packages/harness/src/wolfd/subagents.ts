@@ -596,6 +596,7 @@ export class SubagentManager {
         `Do NOT generate or assume any results — you have no idea what the sub-agent will do or produce. ` +
         `The results will be delivered to you automatically as a steer message when the sub-agent finishes. ` +
         `Until then, move on to other work or tell the user you're waiting.` +
+        (this.opts.capabilities?.isolate === false ? ` Tasks in this workspace share the folder; avoid editing the same files concurrently.` : "") +
         (plan.workspace ? ` Briefs are rewritten automatically; don't send path corrections. When the child's task is shipped (task_done), its branch is merged into the feature branch automatically. Don't merge by hand; use subagent_merge only after a merge conflict or when asked.` : ""),
     };
   }
@@ -1871,6 +1872,7 @@ ${text}`;
   async ensureFeatureThreadWorkspace(threadId: string, baseRef?: string): Promise<{ ws: Workspace; created: boolean } | undefined> {
     const t = this.port.thread(threadId);
     if (!t || t.summary.kind !== "feature") return undefined;
+    if (this.opts.capabilities?.isolate === false) return undefined; // folder adapter: feature threads share the folder
     const base = this.opts.workspace;
     if (!base || !insideGit(base)) return undefined;
     const repo = await repoOf(base).catch(() => null);

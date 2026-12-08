@@ -291,9 +291,15 @@ async function startConfigured(
     return r;
   };
   /** The root whose AGENTS.md the hub doc replaces: the home workspace, or for a sibling worktree its own git top. */
+  const rootCache = new Map<string, string>();
   const rootFor = (at: string): string => {
     if (at === cwd || at.startsWith(cwd === "/" ? "/" : `${cwd}/`)) return cwd;
-    try { return execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: at, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || at; } catch { return at; }
+    const hit = rootCache.get(at);
+    if (hit !== undefined) return hit;
+    let root = at;
+    try { root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: at, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || at; } catch { /* not a git dir: the path itself */ }
+    rootCache.set(at, root);
+    return root;
   };
   const workspaceFor = (at: string) => {
     const snap = wi?.snapshot(wsId);

@@ -182,6 +182,8 @@ export interface WolfServerOptions {
   toolInfos?: readonly ToolInfo[];
   /** The wolf's workspace (the home thread's cwd): its git state is the home thread's `workspace`. Unset: home reports none. */
   workspace?: string;
+  /** The hub id of this wolf's workspace (workspace.yaml name, folder id or directory name); the branch tree is served for this id only. */
+  workspaceId?: string;
   /** How long git answers behind `workspace` stay cached. Default 5000. */
   gitCacheMs?: number;
   /** Adapter capabilities of the wolf's workspace. `status: false` (folder adapter): no thread reports git state. Unset: git. */
@@ -1545,6 +1547,7 @@ export class WolfServer {
       }
       case "getWorkspaceBranches": {
         const dir = this.opts.workspace;
+        if (this.opts.workspaceId && params.id !== this.opts.workspaceId) throw new HttpError("not_found", `workspace ${params.id} is not served by this wolf`);
         if (!dir || this.opts.capabilities?.status === false) throw new HttpError("not_found", `workspace ${params.id} has no git status`);
         const home = await this.gitInfo.mainBranch(dir);
         if (!home) throw new HttpError("not_found", `workspace ${params.id} is not a git checkout`);

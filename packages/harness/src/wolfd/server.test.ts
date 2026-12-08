@@ -276,3 +276,16 @@ describe("messagesFromEntries", () => {
     expect(a.tools![1].resultTruncated).toBeUndefined();
   });
 });
+
+describe("workspace branch tree route", () => {
+  it("404s for a workspace id other than the one this wolf serves", async () => {
+    const server = new WolfServer({ name: "w", conversation: new ScriptedEngine(), workspace: process.cwd(), workspaceId: "mine" });
+    servers.push(server);
+    await server.attach();
+    const url = await server.listen();
+    const res = await fetch(url + buildPath("getWorkspaceBranches", { id: "other" }));
+    expect(res.status).toBe(404);
+    const own = await fetch(url + buildPath("getWorkspaceBranches", { id: "mine" }));
+    expect(own.status).toBe(200);
+  });
+});

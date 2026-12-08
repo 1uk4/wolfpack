@@ -414,6 +414,7 @@ async function startConfigured(
       ...(opts.restart ? { restart: opts.restart } : {}),
       ...(env.WOLFPACK_STALL_TIMEOUT_MS !== undefined && Number.isFinite(stallEnv) && stallEnv >= 0 ? { stallTimeoutMs: stallEnv } : {}),
       workspace: cwd, // header git tree: the home thread's git workspace
+      workspaceId: wsId,
       capabilities: wsSettings.capabilities,
       conversation,
       conversations: convs,

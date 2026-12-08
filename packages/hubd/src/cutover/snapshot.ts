@@ -1,6 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { isLegacyInboxFile, loadWorkState, parseWorkFile } from "@wolfpack/kb/client";
+import { listDomainDirs, listEntryIds } from "@wolfpack/kb/store";
+import { workDir } from "@wolfpack/kb/shared";
+import { hubRoots } from "../layout.js";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 export const TAR_NAME = "snapshot.tar";
@@ -18,22 +22,34 @@ export interface SnapshotManifest {
 }
 
 export interface HubCounts {
+  /** Legacy work files (each domain work dir) that parse as items; legacy Inbox containers are not counted. */
   work: number;
+  /** Items in the folded work ledger (what hubd serves work from). */
+  ledger: number;
+  /** KB entries: each domain entries dir under <hubData>/kb/base, listed with the kb store's listEntryIds. */
   kb: number;
   /** The work ETag epoch file content, or null when the hub has none yet. */
   epoch: string | null;
 }
 
-const mdIn = (dir: string): number => (existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith(".md") && !n.startsWith(".")).length : 0);
-
-/** Work items (work/ dirs of each domain), KB entries (entries/ dirs) and the work epoch of a hub data dir. */
+/** Counts read with the hub's own readers (kb client work parser and ledger fold, kb store entry listing). */
 export function countHub(hubData: string): HubCounts {
-  const base = join(hubData, "kb", "base", "domains");
+  const roots = hubRoots(hubData);
   let work = 0;
   let kb = 0;
-  if (existsSync(base)) for (const d of readdirSync(base)) { work += mdIn(join(base, d, "work")); kb += mdIn(join(base, d, "entries")); }
+  for (const d of listDomainDirs(roots)) {
+    kb += listEntryIds(roots, d, { skipDotFiles: true }).length;
+    const wd = workDir(roots, d);
+    if (!existsSync(wd)) continue;
+    for (const f of readdirSync(wd)) {
+      if (!f.endsWith(".md") || f.startsWith(".")) continue;
+      const raw = readFileSync(join(wd, f), "utf8");
+      if (isLegacyInboxFile(raw)) continue;
+      if (parseWorkFile(raw, join(wd, f))) work++;
+    }
+  }
   const ef = join(hubData, "work-epoch");
-  return { work, kb, epoch: existsSync(ef) ? readFileSync(ef, "utf8").trim() : null };
+  return { work, ledger: loadWorkState(roots).size, kb, epoch: existsSync(ef) ? readFileSync(ef, "utf8").trim() : null };
 }
 
 export function sha256File(file: string): Promise<string> {

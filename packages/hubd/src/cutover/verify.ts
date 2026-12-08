@@ -52,7 +52,7 @@ export async function verifyCutover(o: { hubData: string; backupDir: string; boo
   const after = countHub(o.hubData);
   if (!before) problems.push("manifest has no recorded counts (snapshot predates verify)");
   else {
-    if (after.work < before.work) problems.push(`work items: ${after.work} after apply, ${before.work} before`);
+    if (after.ledger < before.work) problems.push(`work items: ${after.ledger} in the ledger after apply, ${before.work} legacy files before`);
     if (after.kb < before.kb) problems.push(`KB entries: ${after.kb} after apply, ${before.kb} before`);
     const sf = join(o.backupDir, STATE_NAME);
     const ran = existsSync(sf) && Boolean((JSON.parse(readFileSync(sf, "utf8")) as { steps: Record<string, unknown> }).steps["work-import"]);

@@ -2,7 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, append
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { packFile } from "../layout.js";
+import { createWork } from "@wolfpack/kb/client";
+import { workLedgerFile } from "@wolfpack/kb/shared";
+import { hubRoots, packFile } from "../layout.js";
 import { runCutover, snapshotHub } from "./index.js";
 import { checklist } from "./steps/checklist.js";
 import { verifyCutover } from "./verify.js";
@@ -15,7 +17,7 @@ function fx() {
   const d = join(hubData, "kb", "base", "domains", "alpha");
   mkdirSync(join(d, "work"), { recursive: true });
   mkdirSync(join(d, "entries"), { recursive: true });
-  writeFileSync(join(d, "work", "w1.md"), "x");
+  createWork(hubRoots(hubData), { kind: "task", title: "T", domain: "alpha", assignee: "alpha", stage: "shipped", successCriteria: "it ships" } as never);
   writeFileSync(join(d, "entries", "e1.md"), "x");
   writeFileSync(join(hubData, "work-epoch"), "aaaaaaaa");
   return { root, hubData, backupDir, d };
@@ -61,9 +63,13 @@ describe("cutover verify", () => {
     await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
     packYaml(f.hubData);
     expect(await verifyCutover(f)).toEqual([]);
-    rmSync(join(f.d, "work", "w1.md"));
-    expect((await verifyCutover(f)).join()).toMatch(/work items: 0 after apply, 1 before/);
-    writeFileSync(join(f.d, "work", "w1.md"), "x");
+    // legacy files stay in place, so only the ledger can show a failed import
+    const ledger = workLedgerFile(hubRoots(f.hubData));
+    const saved = readFileSync(ledger);
+    rmSync(ledger);
+    expect((await verifyCutover(f)).join()).toMatch(/work items: 0 in the ledger after apply, 1 legacy files before/);
+    writeFileSync(ledger, saved);
+    expect(await verifyCutover(f)).toEqual([]);
     appendFileSync(join(f.backupDir, "snapshot.tar"), "x");
     expect((await verifyCutover(f)).join()).toMatch(/snapshot:/);
   });
@@ -83,7 +89,8 @@ describe("cutover verify", () => {
     await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
     packYaml(f.hubData);
     const built = existsSync(new URL("../cli.js", import.meta.url).pathname);
-    if (built) return; // a built hubd would be started for real; covered by the live cutover run
-    expect((await verifyCutover({ ...f, bootCheck: true })).join()).toMatch(/hubd build/);
+    const problems = await verifyCutover({ ...f, bootCheck: true });
+    if (built) expect(problems).toEqual([]); // a built hubd is started for real
+    else expect(problems.join()).toMatch(/hubd build/);
   });
 });

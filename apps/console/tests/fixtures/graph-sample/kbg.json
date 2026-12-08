@@ -1,0 +1,601 @@
+{
+ "nodes": [
+  {
+   "id": "dom:acme",
+   "kind": "domain",
+   "label": "Acme",
+   "domain": "acme",
+   "depth": 0
+  },
+  {
+   "id": "fac:acme",
+   "kind": "factory",
+   "label": "Factory",
+   "domain": "acme",
+   "depth": 1
+  },
+  {
+   "id": "sec:sec-acme-s0",
+   "kind": "section",
+   "label": "Section 0",
+   "domain": "acme",
+   "depth": 1
+  },
+  {
+   "id": "sec:sec-acme-s1",
+   "kind": "section",
+   "label": "Section 1",
+   "domain": "acme",
+   "depth": 1
+  },
+  {
+   "id": "ent:kb-acme-e0",
+   "kind": "entry",
+   "label": "Entry 0",
+   "domain": "acme",
+   "depth": 2
+  },
+  {
+   "id": "ent:kb-acme-e1",
+   "kind": "entry",
+   "label": "Entry 1",
+   "domain": "acme",
+   "depth": 2
+  },
+  {
+   "id": "ent:kb-acme-e2",
+   "kind": "entry",
+   "label": "Entry 2",
+   "domain": "acme",
+   "depth": 2
+  },
+  {
+   "id": "work:work-acme-W0abcde",
+   "kind": "work",
+   "label": "Task 0",
+   "domain": "acme",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-acme-W1abcde",
+   "kind": "work",
+   "label": "Task 1",
+   "domain": "acme",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-acme-W2abcde",
+   "kind": "work",
+   "label": "Task 2",
+   "domain": "acme",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-acme-W3abcde",
+   "kind": "work",
+   "label": "Task 3",
+   "domain": "acme",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "dom:alpha",
+   "kind": "domain",
+   "label": "Alpha",
+   "domain": "alpha",
+   "depth": 0
+  },
+  {
+   "id": "fac:alpha",
+   "kind": "factory",
+   "label": "Factory",
+   "domain": "alpha",
+   "depth": 1
+  },
+  {
+   "id": "sec:sec-alpha-s0",
+   "kind": "section",
+   "label": "Section 0",
+   "domain": "alpha",
+   "depth": 1
+  },
+  {
+   "id": "sec:sec-alpha-s1",
+   "kind": "section",
+   "label": "Section 1",
+   "domain": "alpha",
+   "depth": 1
+  },
+  {
+   "id": "ent:kb-alpha-e0",
+   "kind": "entry",
+   "label": "Entry 0",
+   "domain": "alpha",
+   "depth": 2
+  },
+  {
+   "id": "ent:kb-alpha-e1",
+   "kind": "entry",
+   "label": "Entry 1",
+   "domain": "alpha",
+   "depth": 2
+  },
+  {
+   "id": "ent:kb-alpha-e2",
+   "kind": "entry",
+   "label": "Entry 2",
+   "domain": "alpha",
+   "depth": 2
+  },
+  {
+   "id": "work:work-alpha-W0abcde",
+   "kind": "work",
+   "label": "Task 0",
+   "domain": "alpha",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-alpha-W1abcde",
+   "kind": "work",
+   "label": "Task 1",
+   "domain": "alpha",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-alpha-W2abcde",
+   "kind": "work",
+   "label": "Task 2",
+   "domain": "alpha",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-alpha-W3abcde",
+   "kind": "work",
+   "label": "Task 3",
+   "domain": "alpha",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "dom:beta",
+   "kind": "domain",
+   "label": "Beta",
+   "domain": "beta",
+   "depth": 0
+  },
+  {
+   "id": "fac:beta",
+   "kind": "factory",
+   "label": "Factory",
+   "domain": "beta",
+   "depth": 1
+  },
+  {
+   "id": "sec:sec-beta-s0",
+   "kind": "section",
+   "label": "Section 0",
+   "domain": "beta",
+   "depth": 1
+  },
+  {
+   "id": "sec:sec-beta-s1",
+   "kind": "section",
+   "label": "Section 1",
+   "domain": "beta",
+   "depth": 1
+  },
+  {
+   "id": "ent:kb-beta-e0",
+   "kind": "entry",
+   "label": "Entry 0",
+   "domain": "beta",
+   "depth": 2
+  },
+  {
+   "id": "ent:kb-beta-e1",
+   "kind": "entry",
+   "label": "Entry 1",
+   "domain": "beta",
+   "depth": 2
+  },
+  {
+   "id": "ent:kb-beta-e2",
+   "kind": "entry",
+   "label": "Entry 2",
+   "domain": "beta",
+   "depth": 2
+  },
+  {
+   "id": "work:work-beta-W0abcde",
+   "kind": "work",
+   "label": "Task 0",
+   "domain": "beta",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-beta-W1abcde",
+   "kind": "work",
+   "label": "Task 1",
+   "domain": "beta",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-beta-W2abcde",
+   "kind": "work",
+   "label": "Task 2",
+   "domain": "beta",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-beta-W3abcde",
+   "kind": "work",
+   "label": "Task 3",
+   "domain": "beta",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "dom:gamma",
+   "kind": "domain",
+   "label": "Gamma",
+   "domain": "gamma",
+   "depth": 0
+  },
+  {
+   "id": "fac:gamma",
+   "kind": "factory",
+   "label": "Factory",
+   "domain": "gamma",
+   "depth": 1
+  },
+  {
+   "id": "sec:sec-gamma-s0",
+   "kind": "section",
+   "label": "Section 0",
+   "domain": "gamma",
+   "depth": 1
+  },
+  {
+   "id": "sec:sec-gamma-s1",
+   "kind": "section",
+   "label": "Section 1",
+   "domain": "gamma",
+   "depth": 1
+  },
+  {
+   "id": "ent:kb-gamma-e0",
+   "kind": "entry",
+   "label": "Entry 0",
+   "domain": "gamma",
+   "depth": 2
+  },
+  {
+   "id": "ent:kb-gamma-e1",
+   "kind": "entry",
+   "label": "Entry 1",
+   "domain": "gamma",
+   "depth": 2
+  },
+  {
+   "id": "ent:kb-gamma-e2",
+   "kind": "entry",
+   "label": "Entry 2",
+   "domain": "gamma",
+   "depth": 2
+  },
+  {
+   "id": "work:work-gamma-W0abcde",
+   "kind": "work",
+   "label": "Task 0",
+   "domain": "gamma",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-gamma-W1abcde",
+   "kind": "work",
+   "label": "Task 1",
+   "domain": "gamma",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-gamma-W2abcde",
+   "kind": "work",
+   "label": "Task 2",
+   "domain": "gamma",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  },
+  {
+   "id": "work:work-gamma-W3abcde",
+   "kind": "work",
+   "label": "Task 3",
+   "domain": "gamma",
+   "workKind": "task",
+   "stage": "plan",
+   "assignee": "hal",
+   "updated": "2026-01-01",
+   "depth": 3
+  }
+ ],
+ "edges": [
+  {
+   "source": "dom:acme",
+   "target": "fac:acme",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:acme",
+   "target": "sec:sec-acme-s0",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:acme",
+   "target": "sec:sec-acme-s1",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-acme-s0",
+   "target": "ent:kb-acme-e0",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-acme-s1",
+   "target": "ent:kb-acme-e1",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-acme-s0",
+   "target": "ent:kb-acme-e2",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:acme",
+   "target": "work:work-acme-W0abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:acme",
+   "target": "work:work-acme-W1abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:acme",
+   "target": "work:work-acme-W2abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:acme",
+   "target": "work:work-acme-W3abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:alpha",
+   "target": "fac:alpha",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:alpha",
+   "target": "sec:sec-alpha-s0",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:alpha",
+   "target": "sec:sec-alpha-s1",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-alpha-s0",
+   "target": "ent:kb-alpha-e0",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-alpha-s1",
+   "target": "ent:kb-alpha-e1",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-alpha-s0",
+   "target": "ent:kb-alpha-e2",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:alpha",
+   "target": "work:work-alpha-W0abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:alpha",
+   "target": "work:work-alpha-W1abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:alpha",
+   "target": "work:work-alpha-W2abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:alpha",
+   "target": "work:work-alpha-W3abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:beta",
+   "target": "fac:beta",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:beta",
+   "target": "sec:sec-beta-s0",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:beta",
+   "target": "sec:sec-beta-s1",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-beta-s0",
+   "target": "ent:kb-beta-e0",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-beta-s1",
+   "target": "ent:kb-beta-e1",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-beta-s0",
+   "target": "ent:kb-beta-e2",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:beta",
+   "target": "work:work-beta-W0abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:beta",
+   "target": "work:work-beta-W1abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:beta",
+   "target": "work:work-beta-W2abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:beta",
+   "target": "work:work-beta-W3abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:gamma",
+   "target": "fac:gamma",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:gamma",
+   "target": "sec:sec-gamma-s0",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "dom:gamma",
+   "target": "sec:sec-gamma-s1",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-gamma-s0",
+   "target": "ent:kb-gamma-e0",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-gamma-s1",
+   "target": "ent:kb-gamma-e1",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-gamma-s0",
+   "target": "ent:kb-gamma-e2",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:gamma",
+   "target": "work:work-gamma-W0abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:gamma",
+   "target": "work:work-gamma-W1abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:gamma",
+   "target": "work:work-gamma-W2abcde",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "fac:gamma",
+   "target": "work:work-gamma-W3abcde",
+   "kind": "hierarchy"
+  }
+ ],
+ "layers": {
+  "archivedWork": false,
+  "denTopics": false
+ },
+ "domain": null,
+ "domains": [
+  {
+   "name": "acme",
+   "label": "Acme"
+  },
+  {
+   "name": "alpha",
+   "label": "Alpha"
+  },
+  {
+   "name": "beta",
+   "label": "Beta"
+  },
+  {
+   "name": "gamma",
+   "label": "Gamma"
+  }
+ ]
+}

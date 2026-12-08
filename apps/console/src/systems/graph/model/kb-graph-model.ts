@@ -487,7 +487,7 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: 
 		clusters: groupClusters(graph, opts.groupBy, colors),
 		subClusters,
 		depths,
-		groups: [...(opts.groups ? canvasGroups(graph, opts.groups, colors) : []), ...canvasWorkspaceGroups(opts.workspaces ?? [], graph.nodes, NEUTRAL_NODE_COLOR)],
+		groups: [...(opts.groups ? canvasGroups(graph, opts.groups, colors) : []), ...canvasWorkspaceGroups(opts.workspaces ?? [], graph.nodes, NEUTRAL_NODE_COLOR).map((g) => ({ ...g, color: colors.get(g.id.replace(/^ws:/, "")) ?? g.color }))],
 		featureProgress: featureProgress(graph.nodes, graph.edges),
 	};
 }

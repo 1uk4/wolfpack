@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { outboxPreflight } from "./preflight.js";
 import { probeLive } from "./probe.js";
 import { verifySnapshot } from "./snapshot.js";
 import { STEPS } from "./steps/index.js";
@@ -14,6 +15,8 @@ export interface RunOptions {
   hubHost?: string;
   hubPort?: number;
   ledgerFreshMs?: number;
+  /** Visible workerd data dirs whose outbox must be empty before apply. */
+  workerdData?: string[];
   steps?: CutoverStep[];
   log?: (line: string) => void;
 }
@@ -42,6 +45,13 @@ export async function runCutover(o: RunOptions): Promise<void> {
   } else {
     if (!v.ok) log(`warning: no verified backup (${v.problems.join("; ")}); apply would refuse`);
     for (const l of live) log(`warning: source looks live: ${l}; apply would refuse`);
+  }
+  const ob = outboxPreflight(o.workerdData ?? []);
+  if (apply && ob.refusals.length) throw new Error(`machine outbox not drained: ${ob.refusals.join("; ")}`);
+  for (const r of ob.refusals) log(`warning: ${r}; apply would refuse`);
+  if (apply) {
+    mkdirSync(join(o.backupDir, "checklist.d"), { recursive: true });
+    writeFileSync(join(o.backupDir, "checklist.d", "00-outbox.md"), ob.checklist);
   }
   log(`preflight: backup ${v.ok ? "verified" : "NOT verified"}, source ${live.length ? "live" : "quiet"}`);
 

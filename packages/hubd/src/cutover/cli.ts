@@ -1,7 +1,8 @@
+import { verifyCutover } from "./verify.js";
 import { runCutover } from "./run.js";
-import { snapshotHub, verifySnapshot } from "./snapshot.js";
+import { snapshotHub } from "./snapshot.js";
 
-export const CUTOVER_USAGE = `hubd cutover snapshot|plan|apply|verify --hub-data <dir> --backup-dir <dir> [--hub-host <h>] [--hub-port <n>] [--ledger-fresh-seconds <n>]
+export const CUTOVER_USAGE = `hubd cutover snapshot|plan|apply|verify --hub-data <dir> --backup-dir <dir> [--hub-host <h>] [--hub-port <n>] [--ledger-fresh-seconds <n>] [--workerd-data <dir>]... [--boot-check]
   snapshot  tar the hub data dir into the backup dir with a sha256 manifest
   plan      what apply would do (writes nothing)
   apply     preflight (verified backup, source stopped), then the steps in order; a second run is a no-op
@@ -12,11 +13,15 @@ export async function cutoverMain(argv: string[], log: (m: string) => void = con
   const [verb, ...rest] = argv;
   if (verb !== "snapshot" && verb !== "plan" && verb !== "apply" && verb !== "verify") throw new Error(CUTOVER_USAGE);
   const f: Record<string, string> = {};
-  for (let i = 0; i < rest.length; i += 2) {
-    const k = rest[i]!;
-    const v = rest[i + 1];
+  const workerdData: string[] = [];
+  const bootCheck = rest.includes("--boot-check");
+  const args = rest.filter((a) => a !== "--boot-check");
+  for (let i = 0; i < args.length; i += 2) {
+    const k = args[i]!;
+    const v = args[i + 1];
     if (!k.startsWith("--") || v === undefined || v.startsWith("--")) throw new Error(`${k} needs a value\n${CUTOVER_USAGE}`);
-    f[k.slice(2)] = v;
+    if (k === "--workerd-data") workerdData.push(v);
+    else f[k.slice(2)] = v;
   }
   const hubData = f["hub-data"];
   const backupDir = f["backup-dir"];
@@ -27,9 +32,9 @@ export async function cutoverMain(argv: string[], log: (m: string) => void = con
     return;
   }
   if (verb === "verify") {
-    const v = await verifySnapshot(backupDir);
-    if (!v.ok) throw new Error(`backup NOT verified: ${v.problems.join("; ")}`);
-    log(`verify: backup intact (${v.manifest!.files.length} files, sha256 ${v.manifest!.sha256})`);
+    const p = await verifyCutover({ hubData, backupDir, bootCheck });
+    if (p.length) throw new Error(`verify failed: ${p.join("; ")}`);
+    log("verify: snapshot intact, pack.yaml loads, counts and epoch consistent");
     return;
   }
   await runCutover({
@@ -39,6 +44,7 @@ export async function cutoverMain(argv: string[], log: (m: string) => void = con
     hubHost: f["hub-host"],
     hubPort: f["hub-port"] ? Number(f["hub-port"]) : undefined,
     ledgerFreshMs: f["ledger-fresh-seconds"] ? Number(f["ledger-fresh-seconds"]) * 1000 : undefined,
+    workerdData,
     log,
   });
 }

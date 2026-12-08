@@ -3,6 +3,8 @@
  * testing (tap to zoom) and the box to zoom to. Pure maths plus one draw helper; the canvas calls these with the live node positions.
  */
 
+import { rgbaFromHex } from "./geometry.ts";
+
 export interface GroupInput {
 	id: string;
 	label: string;
@@ -69,19 +71,12 @@ export function groupAt(shapes: readonly GroupShape[], wx: number, wy: number): 
 	return best;
 }
 
-function rgba(hex: string, a: number): string {
-	const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-	if (!m) return hex;
-	const n = parseInt(m[1]!, 16);
-	return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
-
 /** Soft bubbles in world coordinates: one radial wash per domain plus a wide faint band joining the domains to the group centre. */
-export function drawGroupShapes(ctx: CanvasRenderingContext2D, shapes: readonly GroupShape[]): void {
+export function drawGroupShapes(ctx: CanvasRenderingContext2D, shapes: readonly GroupShape[], k = 1, fontFamily = "sans-serif"): void {
 	for (const s of shapes) {
 		if (s.parts.length > 1) {
 			ctx.save();
-			ctx.strokeStyle = rgba(s.color, 0.07);
+			ctx.strokeStyle = rgbaFromHex(s.color, 0.07);
 			ctx.lineCap = "round";
 			ctx.lineWidth = Math.min(...s.parts.map((p) => p.r)) * 1.2;
 			ctx.beginPath();
@@ -94,13 +89,47 @@ export function drawGroupShapes(ctx: CanvasRenderingContext2D, shapes: readonly 
 		}
 		for (const p of s.parts) {
 			const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
-			grad.addColorStop(0, rgba(s.color, 0.16));
-			grad.addColorStop(0.7, rgba(s.color, 0.1));
-			grad.addColorStop(1, rgba(s.color, 0));
+			grad.addColorStop(0, rgbaFromHex(s.color, 0.16));
+			grad.addColorStop(0.7, rgbaFromHex(s.color, 0.1));
+			grad.addColorStop(1, rgbaFromHex(s.color, 0));
 			ctx.fillStyle = grad;
 			ctx.beginPath();
 			ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
 			ctx.fill();
 		}
 	}
+	drawWorkspaceRims(ctx, shapes, k, fontFamily);
+}
+
+/** On-screen width of a workspace rim, and the label size, in CSS pixels (divided by the camera scale when drawn in world units). */
+const RIM_PX = 3;
+const RIM_LABEL_PX = 13;
+
+export interface WorkspaceRim { x: number; y: number; r: number; color: string; label: string; lineWidth: number; labelY: number }
+
+/** One rim per domain bubble of every workspace (`ws:`) group: stroked at the bubble radius, label at its top. Other groups get none. */
+export function workspaceRims(shapes: readonly GroupShape[], k: number): WorkspaceRim[] {
+	const out: WorkspaceRim[] = [];
+	for (const s of shapes) {
+		if (!s.id.startsWith("ws:")) continue;
+		for (const p of s.parts) out.push({ x: p.x, y: p.y, r: p.r, color: s.color, label: s.label, lineWidth: RIM_PX / k, labelY: p.y - p.r });
+	}
+	return out;
+}
+
+function drawWorkspaceRims(ctx: CanvasRenderingContext2D, shapes: readonly GroupShape[], k: number, fontFamily: string): void {
+	ctx.save();
+	ctx.textAlign = "center";
+	ctx.textBaseline = "bottom";
+	ctx.font = `600 ${RIM_LABEL_PX / k}px ${fontFamily}`;
+	for (const r of workspaceRims(shapes, k)) {
+		ctx.strokeStyle = rgbaFromHex(r.color, 0.45);
+		ctx.lineWidth = r.lineWidth;
+		ctx.beginPath();
+		ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+		ctx.stroke();
+		ctx.fillStyle = rgbaFromHex(r.color, 0.9);
+		ctx.fillText(r.label, r.x, r.labelY - 4 / k);
+	}
+	ctx.restore();
 }

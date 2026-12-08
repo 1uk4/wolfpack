@@ -1049,7 +1049,7 @@ class GraphCanvasRenderer {
 	private paintBase(ctx: CanvasRenderingContext2D, data: CanvasData, ratio: number, k: number, regionAlpha: number, now: number): void {
 		const colors = data.colors ?? DEFAULT_COLORS;
 		// 0. Group bubbles: large soft regions behind the domain regions (few shapes, cheap).
-		if (data.groups?.length) drawGroupShapes(ctx, this.shapesNow());
+		if (data.groups?.length) drawGroupShapes(ctx, this.shapesNow(), k, data.fontFamily);
 
 		// 1. Region bitmap: the blurred cluster tint, fading in as the camera zooms into a section.
 		if (this.regionBitmap && regionAlpha > 0.01) {

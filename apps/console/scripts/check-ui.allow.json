@@ -77,9 +77,6 @@
 	"src/systems/graph/model/geometry.ts": {
 		"raw-colour": 2
 	},
-	"src/systems/graph/model/group-regions.ts": {
-		"raw-colour": 6
-	},
 	"src/systems/graph/model/kb-graph-model.ts": {
 		"raw-colour": 5
 	},

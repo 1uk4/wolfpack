@@ -1,5 +1,5 @@
 "use client";
-import type { Decision } from "../../../shared/kb/decisions";
+import type { Decision } from "../../../shared/query/kb-decisions";
 import { createContext, useContext, useEffect, useState } from "react";
 
 /** How a row finds a KB entry: its title (the page reads it through the SDK) and its address. Without a provider the entry id shows and is not a link. */

@@ -2,7 +2,7 @@
 // Graph's hooks: the only thing the graph page calls for the hub's data.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { kbDecisionsQuery, type Decision } from "../../shared/kb/decisions";
+import { kbDecisionsQuery, type Decision } from "../../shared/query/kb-decisions";
 import type { KbPendingItem } from "./model/live/kb-life";
 import { createGraphPrefs } from "./api";
 import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";

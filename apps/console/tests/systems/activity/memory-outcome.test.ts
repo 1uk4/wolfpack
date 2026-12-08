@@ -1,7 +1,7 @@
 /** The KB rows name their topic and what the curator did with it; the join key is the den topic id. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Decision } from "../../../src/shared/kb/decisions.ts";
+import type { Decision } from "../../../src/shared/query/kb-decisions.ts";
 import { outcomeFor, outcomeText, promoteLine, topicTitle, WAITING_TEXT } from "../../../src/systems/activity/model/memory-outcome.ts";
 
 const done = (id: string, ref: string, data: object, target: object | undefined = { kind: "kb-entry", id: "kb-acme-x1", domain: "acme" }) => ({ id, source: "activity", ts: 5, verb: "curate-done", target, data: { ref, topicIds: [ref], ...data } }) as never;

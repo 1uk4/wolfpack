@@ -6,7 +6,7 @@ import type { PackThread, PackWolf } from "../api";
 import type { PositionMap } from "../model/graph-persistence";
 import { LiveOverlay, liveSettingsOf, type OverlayCard, type OverlayHit, type Pt } from "./canvas/live-overlay";
 import type { RosterThread } from "../model/live/live-state";
-import type { Decision } from "../../../shared/kb/decisions";
+import type { Decision } from "../../../shared/query/kb-decisions";
 import type { KbPendingItem } from "../model/live/kb-life";
 import type { RendererCallbacks } from "./canvas/map-types";
 

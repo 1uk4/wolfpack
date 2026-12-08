@@ -16,7 +16,7 @@ export interface IncrementalLayoutOptions {
 	clusters?: Members;
 	clusterPullStrength?: number;
 	/** Visual domain groups, drawn together softly (see SimOptions.groupPull). */
-	groups?: Members;
+	groups?: ReadonlyArray<{ id?: string; members: ReadonlyArray<string> }>;
 	groupPullStrength?: number;
 	/** Hierarchy-depth anchoring; `center` is the origin unless given. */
 	depthAnchor?: DepthAnchor;
@@ -60,10 +60,18 @@ function rimRadiusOf(anchors: ReadonlyMap<string, Position>, neighbours: Readonl
 	return Math.min(radius, RIM_SPACING * Math.sqrt(count) + 100) + 4;
 }
 
-/** The stored positions of the other members of the group holding `id` (empty when it is in no group or none is placed). */
-function groupAnchors(id: string, groups: Members | undefined, anchors: ReadonlyMap<string, Position>): Position[] {
+/** How far outside its `dom:<ws>` node (away from the origin) a workspace's branch tree is seeded, so it clears the KB cluster. */
+export const TREE_OFFSET = 260;
+
+/** Where a branch node of a workspace group is seeded: beside the workspace's `dom:<ws>` node, pushed out from the origin (empty when the group or the dom node is not placed). */
+function groupAnchors(id: string, groups: ReadonlyArray<{ id?: string; members: ReadonlyArray<string> }> | undefined, anchors: ReadonlyMap<string, Position>): Position[] {
 	const group = groups?.find((g) => g.members.includes(id));
-	return group ? group.members.flatMap((m) => (anchors.get(m) && !m.startsWith("br:") ? [anchors.get(m)!] : [])) : [];
+	if (!group?.id?.startsWith("ws:")) return [];
+	const dom = anchors.get(`dom:${group.id.slice(3)}`);
+	if (!dom) return [];
+	const len = Math.hypot(dom.x, dom.y);
+	const [ux, uy] = len > 1 ? [dom.x / len, dom.y / len] : [1, 0];
+	return [{ x: dom.x + ux * TREE_OFFSET, y: dom.y + uy * TREE_OFFSET }];
 }
 
 /** Signed angular difference a - b, wrapped into (-π, π]. */
@@ -120,7 +128,7 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 			x = meanOf(placed, (p) => p.x) + (rand() - 0.5) * 8;
 			y = meanOf(placed, (p) => p.y) + (rand() - 0.5) * 8;
 		} else if (kin.length > 0) {
-			// A branch node of a workspace starts inside its group, fanned round the placed members' centroid, so the group pull has little to do.
+			// A branch node of a workspace starts inside its group, fanned round the spot beside its workspace's dom: node, so the group pull has little to do.
 			const theta = rand() * FULL_TURN;
 			const dist = 20 + rand() * 60;
 			x = meanOf(kin, (p) => p.x) + dist * Math.cos(theta);

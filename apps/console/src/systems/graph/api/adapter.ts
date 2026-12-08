@@ -83,9 +83,6 @@ export function packThreads(pack: PackGraph | null, has: (nodeId: string) => boo
 export function adaptGraph(kb: KbGraph, pack: PackGraph | null): GraphData {
 	const ids = new Set(kb.nodes.map((n) => n.id));
 	const has = (id: string) => ids.has(id);
-	const workspaces = (pack ? workspaceGroups(pack) : []).map((g) => ({
-		...g,
-		members: { ...g.members, work: g.members.work.map((w) => mapNodeId(w, has)).filter((w): w is string => w !== null) },
-	}));
+	const workspaces = pack ? workspaceGroups(pack) : [];
 	return { kb, wolves: packWolves(pack), threads: packThreads(pack, has), workspaces };
 }

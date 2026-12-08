@@ -8,7 +8,7 @@ const row = (o: Partial<WorkspaceBranch> & { name: string }): WorkspaceBranch =>
 const canvas = (): KbCanvasData => ({
 	nodes: [{ id: "work:aBcDeF1", label: "w", color: "#fff", radius: 1, shape: "disc", ring: 0, dim: false, labelGate: 1, blocked: false }],
 	edges: [], depEdges: [], depSprings: [], clusters: [], subClusters: [], depths: new Map(), linkLengths: new Map(), featureProgress: new Map(),
-	groups: [{ id: "ws:acme", label: "acme", color: "#999", icon: null, members: ["work:aBcDeF1"], parts: [["work:aBcDeF1"]] }],
+	groups: [],
 });
 const rows = [
 	row({ name: "main", kind: "home", parent: null }),
@@ -16,9 +16,30 @@ const rows = [
 	row({ name: "feat/old", merged: true }),
 ];
 
+const acme = [{ id: "ws:acme", label: "Acme", kind: "git" as const }];
+describe("withBranchTrees outline", () => {
+	it("a ws group holds only the branch nodes and the trunk; a folder workspace or one with no rows gets none", () => {
+		const ws = [...acme, { id: "ws:docs", label: "Docs", kind: "folder" as const }, { id: "ws:bare", label: "Bare", kind: "git" as const }];
+		const out = withBranchTrees(canvas(), { "ws:acme": rows, "ws:docs": rows, "ws:bare": [] }, ws);
+		assert.deepEqual(out.groups.map((g) => g.id), ["ws:acme"]);
+		const g = out.groups[0]!;
+		assert.equal(g.members.length, 3);
+		assert.ok(g.members.every((m) => m.startsWith("br:ws:acme:")));
+		assert.deepEqual(g.parts, [g.members]);
+	});
+
+	it("draws the git glyph on the trunk and the folder glyph on the dom: node", () => {
+		const c = canvas();
+		c.nodes.push({ ...c.nodes[0]!, id: "dom:docs" }, { ...c.nodes[0]!, id: "dom:acme" });
+		const ws = [...acme, { id: "ws:docs", label: "Docs", kind: "folder" as const }];
+		const out = withBranchTrees(c, { "ws:acme": rows }, ws);
+		assert.deepEqual((out.glyphs ?? []).map((g) => [g.node, g.icon]).sort(), [["br:ws:acme:main", "git-branch"], ["dom:docs", "folder"]]);
+	});
+});
+
 describe("withBranchTrees", () => {
-	it("adds status-coloured branch nodes to the workspace group, linked to the tree and the work node", () => {
-		const out = withBranchTrees(canvas(), { "ws:acme": rows, "ws:docs": null });
+	it("adds status-coloured branch nodes, linked to the tree and the work node", () => {
+		const out = withBranchTrees(canvas(), { "ws:acme": rows, "ws:docs": null }, acme);
 		const f = out.nodes.find((n) => n.id === "br:ws:acme:feat/aBcDeF1-x")!;
 		assert.equal(f.label, "feat/aBcDeF1-x +2/-1");
 		assert.equal(f.color, "#888888"); // no theme to read in tests: tokenHex falls back to grey
@@ -27,7 +48,6 @@ describe("withBranchTrees", () => {
 		assert.equal(old.dim, true);
 		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/aBcDeF1-x" && e.to === "br:ws:acme:main"));
 		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/aBcDeF1-x" && e.to === "work:aBcDeF1"));
-		for (const id of ["work:aBcDeF1", "br:ws:acme:main", "br:ws:acme:feat/old"]) assert.ok(out.groups[0]!.members.includes(id));
 		assert.equal(out.nodes.length, 4);
 	});
 });

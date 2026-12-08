@@ -14,7 +14,7 @@ import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "../../m
 import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette.ts";
 import { edgeStrokeWidth } from "../../model/graph-style.ts";
 import { LIVE_TUNING } from "../../model/live/live-tuning.ts";
-import { easeOffset, workspaceGoals, type WsRest } from "../../model/live/workspace-pull.ts";
+import { easeOffset, pulledNodes, workspaceGoals, type WsRest } from "../../model/live/workspace-pull.ts";
 import type { CanvasNode } from "./map-types.ts";
 import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
@@ -1148,16 +1148,16 @@ class GraphCanvasRenderer {
 		}
 	}
 
-	/** The workspace centre glyph (lucide git-branch or folder, in the workspace colour) on the bubble's dom: node. */
+	/** The workspace glyph (lucide git-branch on a git trunk, folder on a folder workspace's dom: node), drawn just above the node so its label stays readable. */
 	private drawWorkspaceGlyphs(ctx: CanvasRenderingContext2D, data: CanvasData, k: number): void {
-		for (const g of data.groups ?? []) {
-			if (!g.id.startsWith("ws:") || (g.icon !== "git-branch" && g.icon !== "folder")) continue;
-			const n = this.nodeById.get(`dom:${g.id.slice(3)}`);
+		for (const g of data.glyphs ?? []) {
+			const n = this.nodeById.get(g.node);
 			if (!n || (this.visible && !this.visible.has(n.id))) continue;
 			const size = Math.max(this.radiusOf(n) * 2.2, 18 / k);
 			const gs = size / 24;
+			const lift = this.radiusOf(n) + size / 2 + 2 / k;
 			ctx.save();
-			ctx.translate(n.x - 12 * gs, n.y - 12 * gs);
+			ctx.translate(n.x - 12 * gs, n.y - lift - 12 * gs);
 			ctx.scale(gs, gs);
 			ctx.lineWidth = 2;
 			ctx.lineCap = "round";
@@ -1183,9 +1183,7 @@ class GraphCanvasRenderer {
 		const reduce = motionOff(this.settings.live?.motion);
 		const mem = (id: string): CanvasNode[] => {
 			const g = groups.find((x) => x.id === id);
-			const ids = new Set(g?.members ?? []);
-			ids.add(`dom:${id.slice(3)}`);
-			return [...ids].map((m) => this.nodeById.get(m)).filter((n): n is CanvasNode => !!n);
+			return pulledNodes(g, [...this.nodeById.keys()]).map((m) => this.nodeById.get(m)).filter((n): n is CanvasNode => !!n);
 		};
 		const rest: WsRest[] = [];
 		for (const g of groups) {

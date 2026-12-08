@@ -125,6 +125,8 @@ export function drawGroupShapes(ctx: CanvasRenderingContext2D, shapes: readonly 
 			ctx.stroke();
 			ctx.restore();
 		}
+		// A workspace is only an outline round its branch tree: no wash.
+		if (s.id.startsWith("ws:")) continue;
 		for (const p of s.parts) {
 			const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
 			grad.addColorStop(0, rgbaFromHex(s.color, 0.16));

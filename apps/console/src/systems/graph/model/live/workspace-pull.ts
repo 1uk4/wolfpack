@@ -25,6 +25,12 @@ export function workspaceGoals(groups: readonly WsRest[], working: readonly Work
 	return out;
 }
 
+/** The nodes a workspace pull moves: the group's br: nodes only (the trunk is one). Work, KB and the dom: node stay put. */
+export function pulledNodes(group: { members: readonly string[] } | undefined, drawn: readonly string[]): string[] {
+	const have = new Set(drawn);
+	return (group?.members ?? []).filter((m) => m.startsWith("br:") && have.has(m));
+}
+
 /** One frame of the ease: an exponential approach with time constant `wsEaseSec` (dt clamped like the other springs). */
 export function easeOffset(cur: Pt, goal: Pt, dtSec: number, t: Pick<LiveTuning, "wsEaseSec">): Pt {
 	const dt = Math.min(Math.max(dtSec, 0), 0.05);

@@ -79,7 +79,7 @@ export function GraphView(props: GraphViewProps) {
 	// Deferred inputs: React renders the adapt (toCanvasData) at low priority, so a large payload yields to input.
 	const adaptInput = useMemo(() => ({ graph, groupBy: settings.groupBy, groups, workspaces, branches }), [graph, settings.groupBy, groups, workspaces, branches]);
 	const deferred = useDeferredValue(adaptInput);
-	const canvas = useMemo(() => withBranchTrees(toCanvasData(deferred.graph, { groupBy: deferred.groupBy, groups: deferred.groups, workspaces: deferred.workspaces }), deferred.branches ?? {}), [deferred]);
+	const canvas = useMemo(() => withBranchTrees(toCanvasData(deferred.graph, { groupBy: deferred.groupBy, groups: deferred.groups }), deferred.branches ?? {}, deferred.workspaces ?? []), [deferred]);
 	const matches = useMemo(() => visibleNodeIds(graph.nodes, query), [graph, query]);
 	const isEmpty = graph.nodes.length === 0;
 	const hidden = useMemo(() => {

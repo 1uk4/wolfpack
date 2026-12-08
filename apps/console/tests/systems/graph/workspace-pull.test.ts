@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { LIVE_TUNING } from "../../../src/systems/graph/model/live/live-tuning.ts";
-import { easeOffset, workingThreads, workspaceGoals } from "../../../src/systems/graph/model/live/workspace-pull.ts";
+import { easeOffset, pulledNodes, workingThreads, workspaceGoals } from "../../../src/systems/graph/model/live/workspace-pull.ts";
 
 const T = { ...LIVE_TUNING, wsPull: 0.5, wsEaseSec: 1 };
 const rest = [{ id: "ws:wolfpack", centre: { x: 0, y: 0 } }, { id: "ws:spot", centre: { x: 1000, y: 0 } }];
@@ -24,6 +24,14 @@ describe("workspace bubble pull", () => {
 		assert.ok(Math.abs(o.x - 50) < 0.5 && o.y === 0);
 		for (let i = 0; i < 300; i++) o = easeOffset(o, { x: 0, y: 0 }, 0.016, T);
 		assert.ok(Math.abs(o.x) < 0.5);
+	});
+});
+
+describe("what a workspace pull moves", () => {
+	it("moves only the branch nodes, never work, KB or the dom: node", () => {
+		const group = { id: "ws:acme", members: ["br:ws:acme:main", "br:ws:acme:feat/x"] };
+		assert.deepEqual(pulledNodes(group, ["work:A1", "dom:acme", "br:ws:acme:main", "br:ws:acme:feat/x", "br:ws:other:main"]), ["br:ws:acme:main", "br:ws:acme:feat/x"]);
+		assert.deepEqual(pulledNodes(undefined, ["br:ws:acme:main"]), []);
 	});
 });
 

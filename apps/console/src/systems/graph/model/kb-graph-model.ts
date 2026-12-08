@@ -16,7 +16,6 @@
  *   - parseFocusParam: the `/?focus=<nodeId>` URL contract.
  */
 
-import { canvasWorkspaceGroups, type WorkspaceGroup } from "./workspace-groups.ts";
 import { isActiveStage, isDeliverableKind, plannedStage } from "./roles.ts";
 import { entryHref, workHref } from "./kb-types.ts";
 import type { KbGraph, KbGraphNode, KbNodeKind } from "./kb-types.ts";
@@ -371,6 +370,14 @@ export interface KbCanvasData {
 	groups: KbCanvasGroup[];
 	/** Work node id -> completed share of its child work items (see feature-progress.ts); the live layer draws the feature wolf's green ring from it. */
 	featureProgress: Map<string, FeatureProgress>;
+	/** Workspace glyphs (work-wolfpack-LRhR3IS), added by withBranchTrees: git-branch on a git workspace's trunk, folder on a folder workspace's dom: node. */
+	glyphs?: KbCanvasGlyph[];
+}
+
+export interface KbCanvasGlyph {
+	node: string;
+	icon: "git-branch" | "folder";
+	color: string;
 }
 
 interface KbCanvasGroup {
@@ -446,7 +453,7 @@ function workLinkLengths(
  *  topics): `partOf` mirrors it and `dependsOn` is a cross-link, shown on the
  *  detail card instead. Edges to missing endpoints and duplicates are
  *  dropped; edge direction is irrelevant on the canvas (no arrowheads). */
-export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: GraphGroups; workspaces?: readonly WorkspaceGroup[] }): KbCanvasData {
+export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: GraphGroups }): KbCanvasData {
 	const colors = domainColors(graph);
 	const blocked = blockedWorkIds(graph);
 	const ids = new Set<string>();
@@ -487,7 +494,7 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: 
 		clusters: groupClusters(graph, opts.groupBy, colors),
 		subClusters,
 		depths,
-		groups: [...(opts.groups ? canvasGroups(graph, opts.groups, colors) : []), ...canvasWorkspaceGroups(opts.workspaces ?? [], graph.nodes, NEUTRAL_NODE_COLOR).map((g) => ({ ...g, color: colors.get(g.id.replace(/^ws:/, "")) ?? g.color }))],
+		groups: opts.groups ? canvasGroups(graph, opts.groups, colors) : [],
 		featureProgress: featureProgress(graph.nodes, graph.edges),
 	};
 }
@@ -506,6 +513,7 @@ export function rendererFeed(data: KbCanvasData, positions: ReadonlyMap<string, 
 		clusters: data.clusters,
 		subClusters: data.subClusters,
 		groups: data.groups,
+		glyphs: data.glyphs,
 		depths: data.depths,
 		featureProgress: data.featureProgress,
 	};

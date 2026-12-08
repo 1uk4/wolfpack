@@ -261,7 +261,7 @@ export function GraphPage() {
 			{data ? (
 				<div className="relative min-h-0 flex-1">
 				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
-					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked onOpenPanel={!panelOpen && panelViews.length > 0 ? () => setUserOpen(true) : undefined} selectedId={selected} onSelect={pick} />
+					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} workspaces={data.workspaces} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked onOpenPanel={!panelOpen && panelViews.length > 0 ? () => setUserOpen(true) : undefined} selectedId={selected} onSelect={pick} />
 				</div>
 			) : null}
 			{!data && !err ? <LoadingState label="Loading the knowledge graph…" /> : null}

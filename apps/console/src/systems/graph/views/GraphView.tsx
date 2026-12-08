@@ -13,6 +13,7 @@ import { describeNode, filterWorkLayer, rendererFeed, toCanvasData, visibleNodeI
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
 import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
+import type { WorkspaceGroup } from "../model/workspace-groups";
 import type { KbGraph } from "../model/kb-types";
 import type { Position } from "../model/geometry";
 import type { PositionsPref } from "../api";
@@ -22,6 +23,8 @@ export interface GraphViewProps {
 	settings: GraphRenderSettings;
 	changeSettings: (update: (cur: GraphRenderSettings) => GraphRenderSettings) => void;
 	groups: GraphGroups;
+	/** Workspace bubbles from the pack graph (not stored; separate from the user groups). */
+	workspaces?: WorkspaceGroup[];
 	changeGroups?: (update: (cur: GraphGroups) => GraphGroups) => void;
 	/** Saved positions and camera. The renderer waits for them (null = still loading); unreadable prefs arrive as an empty value. */
 	stored: PositionsPref | null;
@@ -54,7 +57,7 @@ function readTheme(): { colors: CanvasColors; background: string } {
 
 /** The map: a canvas the renderer owns, with the search and settings chrome on top. The renderer is built once; later data only feeds it. */
 export function GraphView(props: GraphViewProps) {
-	const { graph: rawGraph, settings, changeSettings, groups, stored, onRenderer } = props;
+	const { graph: rawGraph, settings, changeSettings, groups, workspaces, stored, onRenderer } = props;
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 	const rendererRef = useRef<GraphCanvasRenderer | null>(null);
 	// Callbacks and late-arriving values are read through one ref, so the renderer's own callbacks never go stale.
@@ -70,9 +73,9 @@ export function GraphView(props: GraphViewProps) {
 
 	const graph = useMemo(() => filterWorkLayer(rawGraph, settings.layers), [rawGraph, settings.layers]);
 	// Deferred inputs: React renders the adapt (toCanvasData) at low priority, so a large payload yields to input.
-	const adaptInput = useMemo(() => ({ graph, groupBy: settings.groupBy, groups }), [graph, settings.groupBy, groups]);
+	const adaptInput = useMemo(() => ({ graph, groupBy: settings.groupBy, groups, workspaces }), [graph, settings.groupBy, groups, workspaces]);
 	const deferred = useDeferredValue(adaptInput);
-	const canvas = useMemo(() => toCanvasData(deferred.graph, { groupBy: deferred.groupBy, groups: deferred.groups }), [deferred]);
+	const canvas = useMemo(() => toCanvasData(deferred.graph, { groupBy: deferred.groupBy, groups: deferred.groups, workspaces: deferred.workspaces }), [deferred]);
 	const matches = useMemo(() => visibleNodeIds(graph.nodes, query), [graph, query]);
 	const isEmpty = graph.nodes.length === 0;
 	const hidden = useMemo(() => {

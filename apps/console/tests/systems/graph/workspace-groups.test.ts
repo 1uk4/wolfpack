@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { adaptGraph } from "../../../src/systems/graph/api/adapter.ts";
+import { toCanvasData } from "../../../src/systems/graph/model/kb-graph-model.ts";
 import { canvasWorkspaceGroups, workspaceGroups } from "../../../src/systems/graph/model/workspace-groups.ts";
 
 const graph = {
@@ -28,5 +30,13 @@ describe("workspaceGroups", () => {
 	it("keeps only drawn members and adds KB nodes of the workspace's domain", () => {
 		const out = canvasWorkspaceGroups(workspaceGroups(graph), [{ id: "work:work-acme-A1" }, { id: "kb1", domain: "acme" }, { id: "other", domain: "globex" }], "#888888");
 		assert.deepEqual(out, [{ id: "ws:acme", label: "Acme", color: "#888888", icon: null, members: ["work:work-acme-A1", "kb1"], parts: [["work:work-acme-A1", "kb1"]] }]);
+	});
+
+	it("reaches the canvas as a group whose work member is the map's node id", () => {
+		const kb = { nodes: [{ id: "work:A1", kind: "work", label: "Ship", domain: "acme" }], edges: [], domains: [] } as never;
+		const pack = { v: 1, pack: "p", at: 1, ...graph } as never;
+		const data = adaptGraph(kb, pack);
+		const canvas = toCanvasData(kb, { groupBy: "domain", workspaces: data.workspaces });
+		assert.deepEqual(canvas.groups.map((g) => [g.id, g.label, g.members]), [["ws:acme", "Acme", ["work:A1"]]]);
 	});
 });

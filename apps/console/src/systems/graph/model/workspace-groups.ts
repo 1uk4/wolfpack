@@ -9,13 +9,13 @@ export interface WorkspaceGroup {
 	/** The ws: node id, e.g. "ws:acme". */
 	id: string;
 	label: string;
-	/** "git" when the pack graph's workspace node carries counts.git, else "folder". */
-	kind: "git" | "folder";
+	/** "git" when the ws: node carries counts.git, "folder" only when it carries counts.folder, else "unknown" (the hub said nothing). */
+	kind: "git" | "folder" | "unknown";
 }
 
 export function workspaceGroups(graph: Pick<PackGraph, "nodes">): WorkspaceGroup[] {
 	return graph.nodes
 		.filter((n) => n.kind === "workspace")
-		.map((n): WorkspaceGroup => ({ id: n.id, label: n.label, kind: n.counts?.git ? "git" : "folder" }))
+		.map((n): WorkspaceGroup => ({ id: n.id, label: n.label, kind: n.counts?.git ? "git" : n.counts?.folder ? "folder" : "unknown" }))
 		.sort((a, b) => (a.id < b.id ? -1 : 1));
 }

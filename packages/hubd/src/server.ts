@@ -119,7 +119,7 @@ import { createLinkContributions, type LinkContributions } from "./link-contribu
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest, type WorkspacePermission } from "@wolfpack/protocol";
-import { readWorkspaceShape, recordLimitsOf, shapeOfSync } from "./workspace-shapes.js";
+import { readWorkspaceShape, recordLimitsOf, shapeOfSync, storedAdapterKindSync } from "./workspace-shapes.js";
 import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, PackWolfSchema, V1_ROUTES, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
@@ -1169,6 +1169,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
      * The pack structure snapshot for GET /v1/graph. `workspace` narrows to one workspace; a worker token sees only the workspaces its host's
      * wolves subscribe to, the wolves on its own host, and that host. A workspace the caller may not see answers exactly like one that does not exist.
      */
+    /** counts.git / counts.folder only for an explicit adapter: a workspace with no stored shape says nothing. */
+    const adapterMarks = (kind: string | undefined): { git?: true; folder?: true } => (kind === "git" ? { git: true } : kind === "folder" ? { folder: true } : {});
     async function graphBody(id: AuthIdentity | undefined, workspace: string | undefined): Promise<string> {
       const pack = await registry.readPack();
       const worker = id?.kind === "worker";
@@ -1195,7 +1197,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           pack: pack?.pack.id ?? "pack",
           at: (opts.now ?? Date.now)(),
           machines: [...machineIds].sort().map((m) => ({ id: m })),
-          workspaces: [...shown].sort().map((w) => ({ id: w, ...(shapeOfSync(opts.dataDir, w).adapter.kind === "git" ? { git: true } : {}), ...(pack?.workspaces?.[w]?.label ? { label: pack.workspaces[w]!.label } : {}) })),
+          workspaces: [...shown].sort().map((w) => ({ id: w, ...adapterMarks(storedAdapterKindSync(opts.dataDir, w)), ...(pack?.workspaces?.[w]?.label ? { label: pack.workspaces[w]!.label } : {}) })),
           wolves: wolves.map((w) => ({ name: w.name, machine: w.host as string, workspaces: (w.domains ?? []).filter((d) => shown.has(d)) })),
           threads: [], // the hub keeps no thread inventory; thread nodes arrive from the client's live layer
           kbEntries: graphKbEntries(entries, opts.graph?.maxEntries ?? DEFAULT_GRAPH_MAX_ENTRIES),

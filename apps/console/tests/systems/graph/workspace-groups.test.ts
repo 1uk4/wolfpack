@@ -7,8 +7,9 @@ import { workspaceGroups } from "../../../src/systems/graph/model/workspace-grou
 
 const graph = {
 	nodes: [
-		{ id: "ws:acme", kind: "workspace" as const, label: "Acme", counts: { git: 1 } },
+		{ id: "ws:acme", kind: "workspace" as const, label: "Acme", counts: { git: 1 } as Record<string, number> },
 		{ id: "ws:empty", kind: "workspace" as const, label: "Empty" },
+		{ id: "ws:notes", kind: "workspace" as const, label: "Notes", counts: { folder: 1 } as Record<string, number> },
 		{ id: "work:work-acme-A1", kind: "work-item" as const, label: "Ship" },
 		{ id: "thr:t1", kind: "thread" as const, label: "t1" },
 		{ id: "ent:e1", kind: "kb-entry" as const, label: "Pricing" },
@@ -24,10 +25,11 @@ const graph = {
 };
 
 describe("workspaceGroups", () => {
-	it("lists every workspace with its label and kind: git when the hub counts a repo, else folder", () => {
+	it("lists every workspace with its label and kind: git when the hub counts a repo, folder only when it says so, else unknown", () => {
 		assert.deepEqual(workspaceGroups(graph), [
 			{ id: "ws:acme", label: "Acme", kind: "git" },
-			{ id: "ws:empty", label: "Empty", kind: "folder" },
+			{ id: "ws:empty", label: "Empty", kind: "unknown" },
+			{ id: "ws:notes", label: "Notes", kind: "folder" },
 		]);
 	});
 

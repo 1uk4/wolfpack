@@ -1148,16 +1148,16 @@ class GraphCanvasRenderer {
 		}
 	}
 
-	/** The workspace glyph (lucide git-branch on a git trunk, folder on a folder workspace's dom: node), drawn just above the node so its label stays readable. */
+	/** The workspace glyph (lucide git-branch on a git trunk, folder on a folder workspace's dom: node), drawn just left of the node: its label sits below and a group title above the rim, so neither is touched at any radius. */
 	private drawWorkspaceGlyphs(ctx: CanvasRenderingContext2D, data: CanvasData, k: number): void {
 		for (const g of data.glyphs ?? []) {
 			const n = this.nodeById.get(g.node);
 			if (!n || (this.visible && !this.visible.has(n.id))) continue;
 			const size = Math.max(this.radiusOf(n) * 2.2, 18 / k);
 			const gs = size / 24;
-			const lift = this.radiusOf(n) + size / 2 + 2 / k;
+			const gap = this.radiusOf(n) + size / 2 + 2 / k;
 			ctx.save();
-			ctx.translate(n.x - 12 * gs, n.y - lift - 12 * gs);
+			ctx.translate(n.x - gap - 12 * gs, n.y - 12 * gs);
 			ctx.scale(gs, gs);
 			ctx.lineWidth = 2;
 			ctx.lineCap = "round";

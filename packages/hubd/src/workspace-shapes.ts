@@ -62,6 +62,17 @@ export function shapeOfSync(dataDir: string, name: string): WorkspaceShape {
   return DEFAULT_WORKSPACE_SHAPE;
 }
 
+/** The adapter kind a workspace's stored shape names, or undefined when it has no valid shape file (unlike shapeOfSync, no default). */
+export function storedAdapterKindSync(dataDir: string, name: string): string | undefined {
+  try {
+    if (!NAME_RE.test(name)) return undefined;
+    const r = WorkspaceShapeSchema.safeParse(JSON.parse(readFileSync(workspaceShapeFile(dataDir, name), "utf8")));
+    return r.success ? r.data.adapter.kind : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The Record limits of a kind in a workspace (per-kind override, workspace setting, role default). */
 export function recordLimitsOf(dataDir: string, name: string, kind: string): RecordLimits {
   return recordLimits(shapeOfSync(dataDir, name), kind);

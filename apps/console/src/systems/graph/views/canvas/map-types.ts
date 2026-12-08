@@ -79,7 +79,7 @@ export type CanvasData = {
 	subClusters?: CanvasCluster[];
 	/** Visual groups of domains: a big soft bubble behind the domain regions, a title, a gentle layout pull. */
 	groups?: CanvasGroup[];
-	/** Workspace glyphs: git-branch on a trunk node, folder on a dom: node. Drawn above the node so its label stays readable. */
+	/** Workspace glyphs: git-branch on a trunk node, folder on a dom: node. Drawn left of the node. */
 	glyphs?: { node: string; icon: "git-branch" | "folder"; color: string }[];
 };
 

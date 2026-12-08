@@ -93,3 +93,20 @@ describe("withBranchTrees on a detached HEAD", () => {
 		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/alpha-t1" && e.to === "br:ws:acme:feat/alpha"));
 	});
 });
+
+describe("withBranchTrees glyphs by what the hub said", () => {
+	const glyphs = (ws: { id: string; label: string; kind: "git" | "folder" | "unknown" }[], trees: Record<string, typeof rows>) => {
+		const c = canvas();
+		c.nodes.push({ ...c.nodes[0]!, id: "dom:acme" }, { ...c.nodes[0]!, id: "dom:docs" });
+		return (withBranchTrees(c, trees, ws).glyphs ?? []).map((g) => [g.node, g.icon]);
+	};
+	it("an unknown workspace with branch rows gets the git glyph and an outline on its trunk", () => {
+		assert.deepEqual(glyphs([{ id: "ws:acme", label: "Acme", kind: "unknown" }], { "ws:acme": rows }), [["br:ws:acme:main", "git-branch"]]);
+	});
+	it("an unknown workspace with no rows, and an explicit git one with no rows, get no glyph", () => {
+		assert.deepEqual(glyphs([{ id: "ws:acme", label: "Acme", kind: "unknown" }, { id: "ws:docs", label: "Docs", kind: "git" }], {}), []);
+	});
+	it("only an explicit folder workspace gets the folder glyph, on dom:", () => {
+		assert.deepEqual(glyphs([{ id: "ws:docs", label: "Docs", kind: "folder" }], {}), [["dom:docs", "folder"]]);
+	});
+});

@@ -9,8 +9,8 @@ export interface GraphInput {
   /** ms epoch stamped on the result. */
   at: number;
   machines: { id: string; name?: string }[];
-  /** `git` marks a git-backed workspace (emitted as counts.git: 1); absent means a plain folder. */
-  workspaces: { id: string; label?: string; git?: boolean }[];
+  /** `git` marks a git-backed workspace (emitted as counts.git: 1); `folder` marks an explicit folder workspace (counts.folder: 1); neither means the hub did not say. */
+  workspaces: { id: string; label?: string; git?: boolean; folder?: boolean }[];
   wolves: { name: string; machine: string; /** Workspaces the wolf works in. */ workspaces?: string[] }[];
   threads: { id: string; wolf: string; label?: string; workspace?: string; /** Full id of the bound work item. */ task?: string }[];
   /** Only "open" and "touched" entries are drawn; "idle" ones are dropped. */
@@ -86,7 +86,7 @@ export function buildGraph(input: GraphInput): PackGraph {
     const workItems = openWork.filter((i) => i.domain === w.id).length;
     const threads = input.threads.filter((t) => t.workspace === w.id).length;
     const kbEntries = input.kbEntries.filter((e) => e.state !== "idle" && e.domain === w.id).length;
-    nodes.set(n.id, { ...n, counts: { workItems, threads, kbEntries, ...(w.git ? { git: 1 } : {}) } });
+    nodes.set(n.id, { ...n, counts: { workItems, threads, kbEntries, ...(w.git ? { git: 1 } : {}), ...(w.folder ? { folder: 1 } : {}) } });
   }
 
   const sortedEdges = [...edges.values()].sort((a, b) => (edgeKey(a) < edgeKey(b) ? -1 : edgeKey(a) > edgeKey(b) ? 1 : 0));

@@ -46,7 +46,7 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 		const tree = branchTreeNodes(ws, rows, (id) => ids.has(mapNode(id)));
 		// Only a git workspace is outlined, and only round its branch nodes (the trunk is one of them).
 		const meta = info.get(ws);
-		if (meta && meta.kind !== "git") continue;
+		if (meta?.kind === "folder") continue;
 		const colour = canvas.nodes.find((n) => n.id === `dom:${ws.replace(/^ws:/, "")}`)?.color ?? tokenHex("--muted-foreground");
 		const group = { id: ws, label: meta?.label ?? ws.replace(/^ws:/, ""), color: colour, icon: "git-branch", members: [] as string[], parts: [[]] as string[][] };
 		let mergedShown = 0;

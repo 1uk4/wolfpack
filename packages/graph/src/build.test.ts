@@ -93,5 +93,13 @@ describe("buildGraph", () => {
     const g = buildGraph({ ...input, workspaces: [{ id: "acme", git: true }, { id: "notes" }] });
     expect(g.nodes.find((n) => n.id === "ws:acme")?.counts?.git).toBe(1);
     expect(g.nodes.find((n) => n.id === "ws:notes")?.counts?.git).toBeUndefined();
+    expect(g.nodes.find((n) => n.id === "ws:notes")?.counts?.folder).toBeUndefined();
+  });
+
+  it("marks only an explicit folder workspace with counts.folder", () => {
+    const g = buildGraph({ ...input, workspaces: [{ id: "acme", git: true }, { id: "notes", folder: true }, { id: "bare" }] });
+    expect(g.nodes.find((n) => n.id === "ws:notes")?.counts?.folder).toBe(1);
+    expect(g.nodes.find((n) => n.id === "ws:acme")?.counts?.folder).toBeUndefined();
+    expect(g.nodes.find((n) => n.id === "ws:bare")?.counts?.folder).toBeUndefined();
   });
 });

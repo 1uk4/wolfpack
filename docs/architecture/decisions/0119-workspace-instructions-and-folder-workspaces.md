@@ -1,0 +1,90 @@
+# 0119: Workspace instructions held by Wolfpack, and the folder workspace
+
+Status: proposed (work-wolfpack-1RE977G, feature work-wolfpack-54jbZ5M). Adds to [workspace.md](../workspace.md) (F6) and 0025, 0026, 0029. Design docs 01 to 14 stay frozen; this records additions.
+
+## Context
+
+- A workspace today is a registry domain plus a versioned shape on the hub. Git details live in `workspace.yaml` (`adapter`, `standards.needs`), which the hub never sees (`packages/workspaces/src/workspace-file.ts`; workspace.md "Adapters and capabilities").
+- Instructions today are files. `packages/harness/src/wolfd/context.ts` loads the wolf identity (`<wolf-home>/agent/AGENTS.md`), then the nearest `AGENTS.md` walking up from the cwd. Standards are `packages/agents/standards/*.md` (design, git, handoff, output, provenance, reading, routine-brief, testing, verify-ui). A profile in `packages/agents/agents/*.md` names its standards in a `standards:` line (worker: `testing, git, verify-ui, output`). `loadStandard` (`packages/agents/src/discover.ts`) reads fresh each time: `<cwd>/.pi/standards`, then `<wolf-home>/agent/standards`, then the shipped default. `DEFAULT_STANDARD_NEEDS` drops `git` when the adapter lacks `status` and `history`.
+- So instructions need a repo (or a wolf-home override), and a workspace that is not a git repo (Personal) has nowhere to keep them or its files.
+
+## Decision
+
+A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing requires GitHub.
+
+### 1. Storage: hub-held, revisioned documents
+
+- Each workspace has one **instructions** document and a set of **standards**, each a named markdown document (`testing`, `git`, `verify-ui`, `reading`, `routine-brief`, and any name matching `/^[A-Za-z0-9][A-Za-z0-9_-]*$/`, the rule `discover.ts` already uses).
+- The hub stores them beside the shape (`packages/hubd/src/workspace-shapes.ts` is the model): `{ name, text, revision, updatedAt, updatedBy }`. `name` is `instructions` or `standard/<name>`.
+- Each document has its own integer revision, bumped on every write. A write carries `basedOnRevision`; a stale base is 409 `conflict` with the current document, as for shapes (reliability.md). Last-writer-wins is never silent; the console shows a diff and lets the owner re-apply.
+- Deleting a standard writes a tombstone revision, so a stale client cannot resurrect it.
+- Size cap per document (proposed 64 KB). Docs are plain text; the hub does not parse them.
+- The hub keeps the last 20 revisions per document for history and revert. Revert is a new revision.
+
+### 2. Routes and SDK (sketch)
+
+- `GET /v1/workspaces/:id/instructions` answers `{ instructions: Doc | null, standards: Doc[] }` with revisions and no text (a manifest), or with text via `?text=1`.
+- `GET|PUT|DELETE /v1/workspaces/:id/instructions/:name`, where `:name` is `instructions` or a standard name. PUT body `{ text, basedOnRevision }` answers `{ revision }`. `GET .../:name/revisions` lists history.
+- Permission: read for paired scopes and wolf scopes of that workspace; write owner-only (like `PUT .../shape`, 0026). A new permission `workspace.instructions` joins `ROLE_PERMISSIONS`.
+- Event `workspace.instructions-changed {workspace, name, revision}`, in the same group as `workspace.shape-changed`.
+- SDK: `workspaces.instructions.list/get/put/delete/revisions`. CLI: `workspace instructions pull|push|seed` (see 7). All routes join `V1_ROUTES` and strict conformance.
+- Console: an Instructions tab on the workspace page with editor, revision list and the 409 diff.
+
+### 3. Injection into a thread's prompt
+
+- At thread start wolfd resolves the thread's workspace and fetches the manifest. It loads the instructions text and appends it to the context files `context.ts` builds, labelled `Workspace instructions (<workspace>, r<revision>)`.
+- Precedence, highest first: (a) workspace instructions from the hub; (b) the repo `AGENTS.md` found by the walk, only when the workspace has not opted out (section 6) and no hub instructions exist; (c) the wolf identity file, which always loads first and is about the wolf, not the workspace.
+- When the hub doc exists, repo `AGENTS.md` is not loaded for that workspace's threads. Two sources of rules for one job is how they drift. Nested `AGENTS.md` in subfolders still load for git workspaces that have not opted out (open question 2).
+- Caching: wolfd keeps the manifest per workspace and revalidates with `ETag`/revision at each turn start (one cheap GET), and refreshes on `workspace.instructions-changed`. A new revision applies on the thread's next turn, not mid-turn. The loaded revision is recorded in the thread's activity so a transcript says which rules applied.
+- Hub unreachable: use the last fetched copy (kept on disk under the wolf home), flagged stale; with no copy, fall back to repo files for git workspaces and to nothing for folder workspaces, with one warning. A thread never fails to start because of instructions.
+
+### 4. Standards per job type
+
+- Profiles keep naming standards in frontmatter (`standards: testing, git, ...`). This is the map from agent type to standards: worker gets testing, git, verify-ui, output; reviewer, scout, planner and the others get what their profile names. No change to profile files.
+- Resolution of one standard name for a spawn: project `.pi/standards` (git workspaces that have not opted out), then workspace standard from the hub, then wolf `agent/standards`, then the shipped default. The hub doc beats the wolf and shipped copies but a project `.pi` override stays the nearest and wins, so a repo can still pin its own.
+- `standards.needs` keeps filtering. It stays in `workspace.yaml` for git workspaces and becomes part of the adapter kind's defaults for `folder` (`git` needs `status`, `history`, so the git standard is never sent to a folder workspace even if a doc of that name exists). The hub copy of a standard whose needs are unmet is still stored, just not injected.
+- A new standard added by the owner reaches a profile only if the profile names it. The console profile editor lists the workspace's standards as choices.
+- Subagent briefs: wolfd passes the workspace id with the spawn; the resolution above runs in the child, so the parent never has to paste standards.
+
+### 5. The folder adapter
+
+- New `adapter.kind: "folder"`. Files live in `<wolf root>/workspaces/<workspace>/` on the machine the wolf runs on (the same root wolf.yaml `workspaces.root` points at today). The folder is created when the workspace is created. Nothing syncs; moving machines means copying the folder.
+- Capabilities (`ADAPTER_CAPABILITIES`): `status` off, `history` off, `worktrees` off. Consequences already built into workspace.md: no git row, popover or branch graph for its threads, and the two git routes answer 404.
+- Threads run with cwd at the folder. No worktree per task: a task thread and its subagents share the folder, so the brief says so and the planner serialises tasks that touch the same files. Subagents run in place; shipping a task is `task_done` with no merge step and no ship confirmation card for branches.
+- Instructions and standards are still hub-held, so the folder holds only the user's own files. A `.wolfpack/` marker inside the folder holds the workspace id (for `workspace doctor`).
+- Personal is the first folder workspace. Its folder is created empty; the owner can `git init` it later and switch kind (open question 4).
+
+### 6. Git opt-out
+
+- New field in `workspace.yaml` under `adapter.config`: `instructions: hub | repo` (default `repo` for existing workspaces so nothing changes silently). `hub` means: repo `AGENTS.md` and `.pi/standards` are not read for this workspace; the hub documents are the only source.
+- Because the hub never sees `adapter.config`, the choice is also mirrored as a hub-side flag `instructionsSource` on the workspace record (`PATCH /v1/workspaces/:id`), the one place wolfd and the console read. `workspace doctor` reports a mismatch with the file.
+- `repo` mode with hub docs present still lets the hub docs win (section 3), so `instructionsSource` only decides whether the repo files are also read when hub docs are missing. Folder workspaces are always `hub`.
+
+### 7. Migration
+
+- `workspace instructions seed <workspace>` reads `AGENTS.md` and `packages/agents/standards/*.md` from the repo and PUTs them as revision 1, once, skipping names that already exist.
+- Seed the wolfpack workspace first, then flip `instructions: hub` and delete or shrink the repo `AGENTS.md` to a pointer ("rules live in Wolfpack: workspace instructions").
+- The shipped standards in `packages/agents/standards` remain the defaults for workspaces with no hub copy, so a new workspace works with no setup.
+
+### 8. Graph data
+
+- A workspace node groups its work items, threads and KB entries (the data `GET /v1/graph` already carries by domain). `workspace` becomes a node kind with edges to those groups; no new store.
+- For git workspaces, a branch tree: home branch, feature branches, task branches and worktrees, each with ahead/behind/merged and links to the owning thread and work item. Source: the existing read-only git routes (`GET /v1/threads/:id/git`, and the console's `workspaceGraph` in `apps/console/src/server/thread/branch-graph.ts`), aggregated per workspace rather than per thread. Needs one new read, `GET /v1/workspaces/:id/branches`, answered by wolfd from `git for-each-ref`, with the thread and work item found from the `feat/<id>-` and task branch naming.
+- Folder workspaces show the node and its items but no branch tree (capability off).
+
+## Consequences
+
+- Instructions are edited and versioned in one place, with history, and no repo is needed to have rules.
+- One extra GET per turn; mitigated by ETag.
+- Repo `AGENTS.md` stops applying once a workspace opts in, so teammates reading the repo see only a pointer.
+- Folder workspaces have no isolation or undo; the owner accepts that for personal files.
+
+## Open questions for the owner
+
+1. Revision history depth (20) and document size cap (64 KB): enough?
+2. With hub instructions in place, should nested `AGENTS.md` in subfolders still load, or is the one hub document the only source?
+3. Should a project `.pi/standards` file still beat a hub standard (as proposed), or should the hub always win?
+4. Can a folder workspace later become a git workspace (kind switch plus `git init`), or is that a new workspace and a copy?
+5. Should the wolf identity (`agent/AGENTS.md`) also move to the hub, per wolf, in a later step?
+6. Folder workspaces and parallel tasks: serialise tasks per folder, or allow overlap with a warning?
+7. Who may edit instructions: owner only (proposed), or also a workspace role such as maintainer?

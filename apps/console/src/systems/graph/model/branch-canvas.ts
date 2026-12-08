@@ -5,14 +5,16 @@
  */
 import type { WorkspaceBranch } from "@wolfpack/protocol";
 import { branchClickTarget, branchTreeNodes, type BranchNode, type BranchStatus } from "./branch-tree";
+import { tokenHex } from "../views/token-hex";
 import type { KbCanvasData, NodeStyle } from "./kb-graph-model";
 
-export const BRANCH_STATUS_COLOR: Record<BranchStatus, string> = {
-	merged: "#8b93a1",
-	ahead: "#3fb27f",
-	behind: "#e0a43a",
-	"ahead+behind": "#e07a3a",
-	even: "#5b8def",
+/** Theme tokens, read at draw time (tokenHex) so the tree follows the light/dark theme. */
+export const BRANCH_STATUS_TOKEN: Record<BranchStatus, string> = {
+	merged: "--muted-foreground",
+	ahead: "--status-online",
+	behind: "--status-attention",
+	"ahead+behind": "--status-error",
+	even: "--primary",
 };
 
 const BRANCH_STYLE: NodeStyle = { radius: 0.8, shape: "disc", ring: 0, dim: false, labelGate: 1.4, blocked: false };
@@ -35,7 +37,7 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 			if (ids.has(n.id)) continue;
 			ids.add(n.id);
 			const merged = n.merged;
-			nodes.push({ id: n.id, label: n.label, color: BRANCH_STATUS_COLOR[n.status], ...BRANCH_STYLE, ...(merged ? { shape: "ring" as const, ring: 0.3, dim: true } : {}) });
+			nodes.push({ id: n.id, label: n.label, color: tokenHex(BRANCH_STATUS_TOKEN[n.status]), ...BRANCH_STYLE, ...(merged ? { shape: "ring" as const, ring: 0.3, dim: true } : {}) });
 			depths.set(n.id, BRANCH_DEPTH);
 			if (group) {
 				group.members = [...group.members, n.id];

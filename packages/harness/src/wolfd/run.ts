@@ -10,6 +10,8 @@
  * Listener precedence here (library): socket option > port option > serve.port > ephemeral TCP. (The wolfd bin
  * resolves flags + config into these options; see bin/wolfd.ts.)
  * Agent state is only rewritten when it differs from what config + context say (configure appends a history entry).
+ * The context is composed at boot and again at the start of a turn when the workspace's hub instructions changed revision
+ * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit); the next turn then runs with the new text.
  * Tiers: each thread has a saved model tier (main/smart/fast; composer controls, see threads.ts). A thread's conversation is
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
@@ -42,9 +44,11 @@ import { AskBridge, createAskExtension } from "../extensions/ask.js";
 import { diagramProblem } from "../diagrams.js";
 import { loadExtensions, reportLoad, withoutProvided } from "../loader.js";
 import { composeProjectContext } from "./context.js";
+import { WorkspaceInstructions } from "./workspace-instructions.js";
+import { createV1Client } from "@wolfpack/client";
 import { loadPlugins } from "../plugins.js";
 import { buildWolfModels, storedProviderIds } from "./models.js";
-import { WolfServer } from "./server.js";
+import { WolfServer, type ThreadConversations } from "./server.js";
 import { buildClassifierModel } from "./classifier-model.js";
 import { ThreadBridge, createThreadToolsExtension } from "./thread-tools.js";
 import { SubagentBridge, createSubagentExtension } from "./subagent-tools.js";
@@ -268,7 +272,19 @@ async function startConfigured(
   const folderId = wsSettings.cwd ? basename(wsSettings.cwd) : undefined;
   const cwd = wsSettings.cwd && folderId ? ensureFolderWorkspace(dirname(config.file), folderId).path : config.capability.workspace;
   // `prompts?.` is defensive: a stale engine dist predates the field and would crash wolfd boot.
-  const contextFor = (at: string) => composeProjectContext({ name: config.identity.name, domains: config.identity.domains, cwd: at, den: config.den, home: opts.home, wolfHome: dirname(config.file), ...(config.identity.file ? { identityFile: config.identity.file } : {}), log, ...(config.prompts?.structuredOutput !== undefined ? { structuredOutput: config.prompts?.structuredOutput } : {}) });
+  // Hub-held workspace instructions and standards (ADR 0119): fetched at boot (short timeout), refreshed at each owner turn.
+  const hubTarget = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
+  const wsId = folderId ?? basename(config.capability.workspace);
+  const wi = hubTarget
+    ? new WorkspaceInstructions({ client: createV1Client({ baseUrl: hubTarget.url.replace(/\/$/, ""), token: hubTarget.token, client: "wolfd/1.0.0" }) as never, cacheDir: join(config.den, "cache", "instructions"), log })
+    : undefined;
+  const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((r) => setTimeout(r, ms))]);
+  if (wi) await withTimeout(wi.refresh(wsId), 3000);
+  const workspaceFor = () => {
+    const snap = wi?.snapshot(wsId);
+    return { id: wsId, root: cwd, source: (folderId ? "hub" : "repo") as "hub" | "repo", ...(snap?.instructions ? { instructions: snap.instructions } : {}), ...(snap?.stale ? { stale: true } : {}) };
+  };
+  const contextFor = (at: string) => composeProjectContext({ workspace: workspaceFor(), name: config.identity.name, domains: config.identity.domains, cwd: at, den: config.den, home: opts.home, wolfHome: dirname(config.file), ...(config.identity.file ? { identityFile: config.identity.file } : {}), log, ...(config.prompts?.structuredOutput !== undefined ? { structuredOutput: config.prompts?.structuredOutput } : {}) });
   const context = contextFor(cwd);
   for (const w of wsSettings.warnings) log(`warning: ${w}`);
 
@@ -342,6 +358,27 @@ async function startConfigured(
     ingester.start();
     // The classifier's fast-tier call (classifier-model.ts). A scripted `models` registry has no real provider: none then.
     const classifierModel = opts.classifierModel ?? (opts.models ? undefined : buildClassifierModel(table));
+    // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
+    const convs: ThreadConversations = {
+    create: () => engine.conversations.create(desired),
+    get: async (id) => {
+      const conv = await engine.conversations.get(id);
+      // A feature thread whose workspace was created keeps its cwd there (home's would move it back).
+      const saved = loadThreads(config.den).find((t) => t.conversationId === id);
+      if (folderId) ensureFolderWorkspace(dirname(config.file), folderId); // a folder workspace deleted meanwhile is re-created, never swapped for git
+      let workspace = saved?.workspace;
+      if (saved && workspace && !existsSync(workspace.path)) {
+        // The worktree was removed behind our back: back to the wolf's workspace, and say so.
+        log(`server error: thread ${saved.id}: feature workspace ${workspace.path} is gone; its cwd falls back to ${cwd}`);
+        setThreadWorkspace(config.den, saved.id, undefined);
+        workspace = undefined;
+      }
+      const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : desired;
+      if (conv) await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main"), dropProviderSession(conv));
+      return conv;
+    },
+    setTier: (conv, tier) => conv.configure(modelFor(tier)),
+    };
     const server = new WolfServer({
       threadCosts,
       ...(classifierModel ? { classifierModel } : {}),
@@ -363,27 +400,7 @@ async function startConfigured(
       workspace: cwd, // header git tree: the home thread's git workspace
       capabilities: wsSettings.capabilities,
       conversation,
-      // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
-      conversations: {
-        create: () => engine.conversations.create(desired),
-        get: async (id) => {
-          const conv = await engine.conversations.get(id);
-          // A feature thread whose workspace was created keeps its cwd there (home's would move it back).
-          const saved = loadThreads(config.den).find((t) => t.conversationId === id);
-          if (folderId) ensureFolderWorkspace(dirname(config.file), folderId); // a folder workspace deleted meanwhile is re-created, never swapped for git
-          let workspace = saved?.workspace;
-          if (saved && workspace && !existsSync(workspace.path)) {
-            // The worktree was removed behind our back: back to the wolf's workspace, and say so.
-            log(`server error: thread ${saved.id}: feature workspace ${workspace.path} is gone; its cwd falls back to ${cwd}`);
-            setThreadWorkspace(config.den, saved.id, undefined);
-            workspace = undefined;
-          }
-          const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : desired;
-          if (conv) await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main"), dropProviderSession(conv));
-          return conv;
-        },
-        setTier: (conv, tier) => conv.configure(modelFor(tier)),
-      },
+      conversations: convs,
       den: config.den,
       tierModels: Object.fromEntries((["main", "smart", "fast"] as const).map((t) => [t, resolveWolfModel(config, t, table).modelId])),
       tierProviders: Object.fromEntries((["main", "smart", "fast"] as const).map((t) => [t, resolveWolfModel(config, t, table).provider])),
@@ -395,6 +412,7 @@ async function startConfigured(
         wolfHome: dirname(config.file),
         workspace: cwd,
         instructionsFor: (at) => contextFor(at).instructions,
+        ...(wi ? { hubStandards: () => wi.snapshot(wsId).standards } : {}),
         workspacesRoot: wsSettings.root,
         mergeStyle: wsSettings.merge,
         capabilities: wsSettings.capabilities,
@@ -429,6 +447,19 @@ async function startConfigured(
       },
       work: { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token, perWolf: wolfToken(env)?.perWolf },
       ...hubEventsOpt(env),
+      ...(wi
+        ? {
+            beforeSubmit: async (threadId: string) => {
+              const before = wi.snapshot(wsId).instructions?.revision;
+              const snap = await withTimeout(wi.refresh(wsId), 2000);
+              if (!snap || snap.instructions?.revision === before) return;
+              desired.instructions = contextFor(cwd).instructions;
+              log(`workspace ${wsId}: instructions now r${snap.instructions?.revision ?? "none"}; applied to the next turn`);
+              if (threadId === conversation.id) await reconcile(conversation, withTier(desired, homeTier), dropProviderSession(conversation));
+              else await convs.get(threadId);
+            },
+          }
+        : {}),
       ...activityOpt(env, config.identity.name, config.file, log),
       onError: (e) => log(`server error: ${String(e)}`),
     });

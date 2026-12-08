@@ -118,6 +118,8 @@ export interface WolfServerOptions {
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */
   name: string;
   /** @internal test seam: runs just before a handoff records the opener on a thread; a throw fails that save (and only that save). */
+  /** Runs before an owner message reaches a thread (wolfd: refresh the workspace instructions and reconfigure when their revision changed). Never fails the submit. */
+  beforeSubmit?: (threadId: string) => void | Promise<void>;
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
   host?: string;
   /** The home conversation. */
@@ -1561,6 +1563,7 @@ export class WolfServer {
         // A subagent's messages from the operator go through its manager: ledger, resume, state.
         if (t.isChild && this.subagents) return this.json(res, 200, await this.subagents.submitFromOwner(t.summary.id, body.data.input, body.data.whenBusy, refs));
         // Folder workspace: threads share one folder, parallel turns are allowed but each is told (ADR 0119 §5).
+        try { await this.opts.beforeSubmit?.(params.id); } catch (e) { this.opts.onError?.(e); }
         const parallel = this.opts.capabilities?.isolate === false && t.status() !== "busy" ? await this.parallelFolderNotice(t) : "";
         const ack = await t.submit(parallel + body.data.input, body.data.whenBusy, refs);
         if (this.classifier && !t.isChild && t.summary.kind !== "process") this.classifier.ownerMessage(t.summary.id, body.data.input); // only a message that was accepted

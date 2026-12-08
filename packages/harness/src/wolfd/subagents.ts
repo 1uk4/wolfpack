@@ -62,6 +62,8 @@ export interface SubagentOptions {
   workspace: string;
   /** The home system prompt for a cwd (its "Your workspace is …" line): a feature thread that moves gets it from the next turn. */
   instructionsFor?(cwd: string): string;
+  /** The workspace's hub standards (lower-case name to text), read at each child start. */
+  hubStandards?(): Readonly<Record<string, string>>;
   /** Where worktrees go (wolf.yaml `workspaces.root`). Default `<wolfHome>/workspaces`. */
   workspacesRoot?: string;
   /** wolf.yaml `workspaces.autosquash`: fold a task branch's fixup! commits at merge. Default false. */
@@ -411,7 +413,7 @@ export class SubagentManager {
   }
 
   private roster(): DiscoverOptions {
-    return { cwd: this.opts.workspace, agentDir: join(this.opts.wolfHome, "agent"), ...(this.opts.capabilities ? { capabilities: this.opts.capabilities as Record<string, boolean> } : {}), ...(this.opts.standardNeeds ? { standardNeeds: this.opts.standardNeeds } : {}) };
+    return { cwd: this.opts.workspace, agentDir: join(this.opts.wolfHome, "agent"), ...(this.opts.capabilities ? { capabilities: this.opts.capabilities as Record<string, boolean> } : {}), ...(this.opts.standardNeeds ? { standardNeeds: this.opts.standardNeeds } : {}), ...(this.opts.hubStandards ? { hubStandards: this.opts.hubStandards() } : {}) };
   }
 
   // ------------------------------------------------------------ tools

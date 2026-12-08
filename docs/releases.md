@@ -49,7 +49,7 @@ The installed Mac app updates from the rolling GitHub release `desktop-latest` (
 3. Check the `desktop` run is green and that `latest-mac.yml` on `desktop-latest` shows the new version. Then switch hubs.
 Risk: once `desktop-latest` publishes, the installed Mac app updates itself to the new console, which expects the new hub. Publish it in the switch-day window (merge, desktop run, hub switch done) before relying on the Mac app. The old console stays reachable as the fallback.
 Ordering: desktop-latest published and verified, then the switch. Agents never run these steps.
-CI: the `release-smoke` job builds the wolfd linux-x64 bundle (Docker on the ubuntu runner), unpacks it, starts it without a hub and checks `/v1/wolves` and `/healthz`. It runs on every release run and on changes to `deploy/release/`, `infra/release/`, `scripts/*release*` or the harness.
+CI: the `release-smoke` job builds the wolfd linux-x64 bundle (Docker on the ubuntu runner), unpacks it, starts it without a hub and checks `/v1/wolves` and `/healthz`. It runs on every release run and on changes to `deploy/release/`, the release recipe directory, `scripts/*release*` or the harness.
 
 ## The `## Release notes` format
 Put this in the feature document. `prepare` reads it to fill the Decide header; the notes also stay in the document.

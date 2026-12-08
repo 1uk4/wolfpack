@@ -1195,7 +1195,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           pack: pack?.pack.id ?? "pack",
           at: (opts.now ?? Date.now)(),
           machines: [...machineIds].sort().map((m) => ({ id: m })),
-          workspaces: [...shown].sort().map((w) => ({ id: w, ...(pack?.workspaces?.[w]?.label ? { label: pack.workspaces[w]!.label } : {}) })),
+          workspaces: [...shown].sort().map((w) => ({ id: w, ...(shapeOfSync(opts.dataDir, w).adapter.kind === "git" ? { git: true } : {}), ...(pack?.workspaces?.[w]?.label ? { label: pack.workspaces[w]!.label } : {}) })),
           wolves: wolves.map((w) => ({ name: w.name, machine: w.host as string, workspaces: (w.domains ?? []).filter((d) => shown.has(d)) })),
           threads: [], // the hub keeps no thread inventory; thread nodes arrive from the client's live layer
           kbEntries: graphKbEntries(entries, opts.graph?.maxEntries ?? DEFAULT_GRAPH_MAX_ENTRIES),

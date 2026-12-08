@@ -88,4 +88,10 @@ describe("buildGraph", () => {
     expect(PackGraphSchema.safeParse(g).success).toBe(true);
     expect(g.nodes.find((n) => n.id === "work:work-acme-A1")?.label).toBe("T".repeat(119) + "…");
   });
+
+  it("marks a git workspace node with counts.git and leaves a folder workspace unmarked", () => {
+    const g = buildGraph({ ...input, workspaces: [{ id: "acme", git: true }, { id: "notes" }] });
+    expect(g.nodes.find((n) => n.id === "ws:acme")?.counts?.git).toBe(1);
+    expect(g.nodes.find((n) => n.id === "ws:notes")?.counts?.git).toBeUndefined();
+  });
 });

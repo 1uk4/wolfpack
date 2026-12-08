@@ -9,7 +9,8 @@ export interface GraphInput {
   /** ms epoch stamped on the result. */
   at: number;
   machines: { id: string; name?: string }[];
-  workspaces: { id: string; label?: string }[];
+  /** `git` marks a git-backed workspace (emitted as counts.git: 1); absent means a plain folder. */
+  workspaces: { id: string; label?: string; git?: boolean }[];
   wolves: { name: string; machine: string; /** Workspaces the wolf works in. */ workspaces?: string[] }[];
   threads: { id: string; wolf: string; label?: string; workspace?: string; /** Full id of the bound work item. */ task?: string }[];
   /** Only "open" and "touched" entries are drawn; "idle" ones are dropped. */
@@ -85,7 +86,7 @@ export function buildGraph(input: GraphInput): PackGraph {
     const workItems = openWork.filter((i) => i.domain === w.id).length;
     const threads = input.threads.filter((t) => t.workspace === w.id).length;
     const kbEntries = input.kbEntries.filter((e) => e.state !== "idle" && e.domain === w.id).length;
-    nodes.set(n.id, { ...n, counts: { workItems, threads, kbEntries } });
+    nodes.set(n.id, { ...n, counts: { workItems, threads, kbEntries, ...(w.git ? { git: 1 } : {}) } });
   }
 
   const sortedEdges = [...edges.values()].sort((a, b) => (edgeKey(a) < edgeKey(b) ? -1 : edgeKey(a) > edgeKey(b) ? 1 : 0));

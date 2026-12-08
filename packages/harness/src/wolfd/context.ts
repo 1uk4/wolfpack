@@ -11,8 +11,10 @@
  *   missing file is skipped (debug log). The walk's AGENTS.md follows, unless it is the same file.
  * - Orchestrator rules + roster (the same text the terminal pi extension injects) follow the identity. Home and
  *   feature threads get both; subagent threads use their own profile instructions and never come through here.
- * - Read once, when the conversation is configured at process start. Editing these files takes effect on the next
- *   wolfd start (the agent state is compared and only reconfigured when it differs).
+ * - Workspace instructions (0119): a hub doc (`workspace`) replaces the workspace-root AGENTS.md; nested AGENTS.md between
+ *   cwd and the root still load (outermost first). Hub source without a doc loads no root AGENTS.md and warns.
+ * - Composed at process start and again when the hub doc's revision changes (wolfd refreshes at turn start and
+ *   reconfigures for the next turn); file edits still take effect on the next wolfd start.
  * - No .pi/ project config, NOTES.md, or telegram rules: those stay with the legacy harness.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -37,6 +39,16 @@ export interface ProjectContextInput {
   identityFile?: string;
   /** The wolf's home (holds wolf.yaml and agent/); also where the roster's global agents live. Omit to skip identity and orchestrator sections. */
   wolfHome?: string;
+  /** The thread's workspace (0119). A hub instructions doc replaces the workspace-root AGENTS.md; nested ones still load. */
+  workspace?: {
+    id: string;
+    /** Workspace root: the AGENTS.md here is the one the hub doc replaces. Default: `cwd`. */
+    root?: string;
+    instructions?: { text: string; revision: number };
+    /** "hub": instructions live on the hub, never the repo's root AGENTS.md. "repo": a git workspace may fall back to repo files. */
+    source: "hub" | "repo";
+    stale?: boolean;
+  };
   log?: (line: string) => void;
 }
 
@@ -176,10 +188,35 @@ function sameFile(a: string, b: string): boolean {
   }
 }
 
+/** Every AGENTS.md from `cwd` up to `root` (inclusive), nearest first, minus the root one when `dropRoot`. Falls back to the nearest-only walk when cwd is outside root. */
+function agentsFiles(input: ProjectContextInput, dropRoot: boolean): FoundFile[] {
+  const root = resolve(input.workspace?.root ?? input.cwd);
+  const files: FoundFile[] = [];
+  let dir = resolve(input.cwd);
+  for (;;) {
+    const isRoot = dir === root;
+    if (!(isRoot && dropRoot)) {
+      try {
+        files.push({ path: join(dir, "AGENTS.md"), text: readFileSync(join(dir, "AGENTS.md"), "utf8") });
+      } catch {
+        // not here
+      }
+    }
+    const parent = dirname(dir);
+    if (isRoot || parent === dir) return files;
+    dir = parent;
+  }
+}
+
 export function composeProjectContext(input: ProjectContextInput): ProjectContext {
   const identity = loadIdentity(input);
-  const found = findUp("AGENTS.md", input.cwd, input.home);
-  const agents = found && identity && sameFile(found.path, identity.path) ? undefined : found;
+  const ws = input.workspace;
+  const hubOwns = !!ws && (ws.source === "hub" || !!ws.instructions);
+  if (ws?.source === "hub" && !ws.instructions) input.log?.(`warn: workspace ${ws.id}: instructions source is the hub but no instructions doc is available; the repo AGENTS.md is not loaded`);
+  const inside = ws ? resolve(input.cwd) === resolve(ws.root ?? input.cwd) || resolve(input.cwd).startsWith(resolve(ws.root ?? input.cwd) + "/") : false;
+  const walked: FoundFile[] = ws && inside ? agentsFiles(input, hubOwns) : (() => { const f = findUp("AGENTS.md", input.cwd, input.home); return f ? [f] : []; })();
+  const kept = walked.filter((f) => !(identity && sameFile(f.path, identity.path)));
+  const agents = kept[0];
   const claude = findUp("CLAUDE.md", input.cwd, input.home);
   const skills = loadSkills(input.den);
 
@@ -193,7 +230,8 @@ export function composeProjectContext(input: ProjectContextInput): ProjectContex
     const rules = orchestratorRules({ opsRef: opsRef(), surface: "wolfd", wolfHome: input.wolfHome });
     add("orchestrator", "Orchestrator rules and subagent roster", "packages/agents/prompts/orchestrator-rules.md (override: <wolf-home>/agent/prompts/orchestrator-rules.md); roster from <wolf-home>/agent/agents", `# Orchestrator rules\n\n${rules}\n\nSubagent roster:\n${roster.length ? roster.join("\n") : "No subagent definitions found."}`);
   }
-  if (agents) add("agents-md", "Project AGENTS.md", agents.path, `# AGENTS.md (${agents.path})\n\n${agents.text.trim()}`);
+  if (ws?.instructions) add("workspace-instructions", "Workspace instructions", `hub: workspace ${ws.id} instructions r${ws.instructions.revision}${ws.stale ? " (cached, hub unreachable)" : ""}`, `# Workspace instructions (${ws.id}, r${ws.instructions.revision})\n\n${ws.instructions.text.trim()}`);
+  for (const f of kept.reverse()) add("agents-md", "Project AGENTS.md", f.path, `# AGENTS.md (${f.path})\n\n${f.text.trim()}`);
   if (claude) add("claude-md", "Project CLAUDE.md", claude.path, `# CLAUDE.md (${claude.path})\n\n${claude.text.trim()}`);
   if (skills.length) {
     const list = skills.map((s) => `- ${s.name}${s.description ? `: ${s.description}` : ""} (${s.path})`).join("\n");

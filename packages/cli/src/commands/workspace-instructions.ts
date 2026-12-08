@@ -32,18 +32,20 @@ const sha = (t: string) => crypto.createHash("sha256").update(t).digest("hex");
 const readPulled = (dir: string): Record<string, string> => {
   try { return JSON.parse(fs.readFileSync(path.join(dir, PULLED), "utf8")) as Record<string, string>; } catch { return {}; }
 };
+const isLink = (f: string) => { try { return fs.lstatSync(f).isSymbolicLink(); } catch { return false; } };
 const say = (d: SdkDeps, io: Io, data: unknown, lines: string[]) => emit(io, d.write, { data, human: lines.join("\n") });
 
 /** Local docs: instructions.md and standards/*.md (names lower-cased on the way up; a name that is still invalid is an error). */
-function localDocs(dir: string): Map<string, string> {
+function localDocs(dir: string, warn: string[]): Map<string, string> {
   const out = new Map<string, string>();
   const add = (name: string, file: string) => {
+    if (fs.lstatSync(file).isSymbolicLink()) { warn.push(`! ${file} skipped: symlinks are not uploaded`); return; }
     const n = name.toLowerCase();
     if (n !== "instructions" && !NAME_RE.test(n)) throw new CliError("invalid", `${file}: "${name}" is not a valid standard name (a-z, 0-9, _ and -)`, { exitCode: 2 });
     out.set(n, fs.readFileSync(file, "utf8"));
   };
   const top = path.join(dir, "instructions.md");
-  if (fs.existsSync(top)) add("instructions", top);
+  if (fs.existsSync(top) || isLink(top)) add("instructions", top);
   const sd = path.join(dir, "standards");
   if (fs.existsSync(sd)) for (const f of fs.readdirSync(sd).sort()) if (f.endsWith(".md")) add(f.slice(0, -3), path.join(sd, f));
   return out;
@@ -118,7 +120,7 @@ export async function instructionsPush(d: SdkDeps, io: Io, ws: string, dirFlag?:
     result[name] = "deleted";
   } else {
     if (!fs.existsSync(dir)) throw new CliError("not_found", `no directory ${dir}: run pull or pass --dir`);
-    for (const [name, text] of localDocs(dir)) {
+    for (const [name, text] of localDocs(dir, lines)) {
       try {
         const r = await d.client.workspaces.instructionsPut({ path: { id: ws, name }, body: { text, basedOnRevision: state[name] ?? 0 } });
         state[name] = r.revision;
@@ -142,18 +144,22 @@ export async function instructionsSeed(d: SdkDeps, io: Io, ws: string, from?: st
   const root = path.resolve(from ?? process.cwd());
   const src = new Map<string, string>();
   const agents = path.join(root, "AGENTS.md");
-  if (fs.existsSync(agents)) src.set("instructions", fs.readFileSync(agents, "utf8"));
+  const lines: string[] = [];
+  const read = (f: string) => { if (isLink(f)) { lines.push(`! ${f} skipped: symlinks are not uploaded`); return undefined; } return fs.readFileSync(f, "utf8"); };
+  if (fs.existsSync(agents)) { const t = read(agents); if (t !== undefined) src.set("instructions", t); }
   const sd = path.join(root, "packages", "agents", "standards");
-  if (fs.existsSync(sd)) for (const f of fs.readdirSync(sd).sort()) if (f.endsWith(".md")) src.set(f.slice(0, -3).toLowerCase(), fs.readFileSync(path.join(sd, f), "utf8"));
+  if (fs.existsSync(sd)) for (const f of fs.readdirSync(sd).sort()) if (f.endsWith(".md")) { const t = read(path.join(sd, f)); if (t !== undefined) src.set(f.slice(0, -3).toLowerCase(), t); }
   if (!src.size) throw new UsageError(`nothing to seed under ${root} (AGENTS.md, packages/agents/standards/*.md)`);
   const m = await d.client.workspaces.instructionsList({ path: { id: ws } });
   const existing = new Set([...(m.instructions && !m.instructions.deleted ? ["instructions"] : []), ...m.standards.filter((s) => !s.deleted).map((s) => s.name)]);
-  const lines: string[] = [];
   const result: Record<string, string> = {};
   for (const [name, text] of src) {
     if (existing.has(name)) { result[name] = "skipped"; lines.push(`- ${name}: already on the hub, skipped`); continue; }
     if (name !== "instructions" && !NAME_RE.test(name)) { result[name] = "invalid"; lines.push(`! ${name}: not a valid name, skipped`); continue; }
-    await d.client.workspaces.instructionsPut({ path: { id: ws, name }, body: { text, basedOnRevision: 0 } });
+    try { await d.client.workspaces.instructionsPut({ path: { id: ws, name }, body: { text, basedOnRevision: 0 } }); } catch (e) {
+      if (!(e instanceof V1ClientError) || e.code !== "conflict") throw e;
+      result[name] = "skipped"; lines.push(`- ${name}: skipped (exists on hub)`); continue;
+    }
     result[name] = "seeded";
     lines.push(c.green(`✓ ${name} seeded`));
   }

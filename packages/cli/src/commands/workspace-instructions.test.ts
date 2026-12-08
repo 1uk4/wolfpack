@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { symlinkSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -110,6 +110,35 @@ describe("workspace instructions", () => {
     await instructionsSeed(d, io, "ws", root);
     expect(puts).toEqual([{ name: "instructions", based: 0 }, { name: "git", based: 0 }]);
     expect(out.join("")).toContain("testing: already on the hub, skipped");
+  });
+
+  it("push skips symlinked docs with a warning", async () => {
+    const { d, puts, out } = hub({});
+    const dir = tmp();
+    const outside = join(tmp(), "secret.md");
+    writeFileSync(outside, "secret");
+    writeFileSync(join(dir, "instructions.md"), "ok");
+    mkdirSync(join(dir, "standards"));
+    symlinkSync(outside, join(dir, "standards", "leak.md"));
+    await instructionsPush(d, io, "ws", dir);
+    expect(puts).toEqual([{ name: "instructions", based: 0 }]);
+    expect(out.join("")).toContain("leak.md");
+  });
+
+  it("seed reports a 409 on a doc as skipped and continues", async () => {
+    const h = hub({});
+    const put = h.d.client.workspaces.instructionsPut as (a: { path: { name: string } }) => Promise<unknown>;
+    (h.d.client.workspaces as { instructionsPut: unknown }).instructionsPut = async (a: { path: { name: string } }) => {
+      if (a.path.name === "instructions") throw new V1ClientError("conflict", "exists", {}, undefined, 409);
+      return put(a);
+    };
+    const root = tmp();
+    mkdirSync(join(root, "packages", "agents", "standards"), { recursive: true });
+    writeFileSync(join(root, "AGENTS.md"), "A");
+    writeFileSync(join(root, "packages", "agents", "standards", "git.md"), "g");
+    await instructionsSeed(h.d, io, "ws", root);
+    expect(h.out.join("")).toContain("instructions: skipped (exists on hub)");
+    expect(h.puts).toEqual([{ name: "git", based: 0 }]);
   });
 
   it("push mirrors a folder workspace.yaml to instructionsSource hub", async () => {

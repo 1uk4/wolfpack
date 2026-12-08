@@ -97,12 +97,15 @@ export function buildLabelTree(
 	const levelOf = (id: string): number => {
 		let n = 0;
 		let cur = out.get(id)!;
+		let curId = id;
 		const seen = new Set<string>([id]);
 		while (cur.parent !== null && !cur.domain && n < 64) {
 			if (seen.has(cur.parent)) break;
 			seen.add(cur.parent);
+			// The Factory's two children (Work Items `facw:`, Workspace `facs:`) are one tier with the Factory: a hop out of one is not a nesting step.
+			if (!/^fac[ws]:/.test(curId)) n++;
+			curId = cur.parent;
 			cur = out.get(cur.parent)!;
-			n++;
 		}
 		return cur.domain ? n : Math.max(n, 1);
 	};

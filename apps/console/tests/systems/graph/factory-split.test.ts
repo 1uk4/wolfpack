@@ -9,7 +9,7 @@ import { withBranchTrees } from "../../../src/systems/graph/model/branch-canvas.
 import { createGraphSimulation } from "../../../src/systems/graph/model/force-sim.ts";
 import { incrementalLayout } from "../../../src/systems/graph/model/settle.ts";
 import { resolvePositions } from "../../../src/systems/graph/model/graph-persistence.ts";
-import { buildLabelTree } from "../../../src/systems/graph/model/label-lod.ts";
+import { buildLabelTree, eligibleAt } from "../../../src/systems/graph/model/label-lod.ts";
 import { toCanvasData } from "../../../src/systems/graph/model/kb-graph-model.ts";
 import type { KbGraph, KbGraphNode } from "../../../src/systems/graph/model/kb-types.ts";
 
@@ -81,6 +81,19 @@ describe("Factory split labels", () => {
 		const tree = buildLabelTree(c.nodes.map((n) => n.id), c.edges, c.depths);
 		assert.equal(tree.get("facw:acme")!.level, tree.get("fac:acme")!.level);
 		assert.equal(tree.get("facs:acme")!.level, tree.get("fac:acme")!.level);
+	});
+
+	it("shows both labels at the zoom where the Factory's own label shows, and leaves work labels' gate as before", () => {
+		const c = build("git", rows);
+		const tree = buildLabelTree(c.nodes.map((n) => n.id), c.edges, c.depths);
+		const ze = 1.5; // above the Factory's gate (1.4), below one more nesting step (1.4 x 1.6)
+		for (const id of ["fac:acme", "facw:acme", "facs:acme"]) {
+			const t = tree.get(id)!;
+			assert.equal(eligibleAt(t.level, ze, t.sectionLevel), true, id);
+		}
+		// top-level work sat one nesting step under the Factory before the split, and still does
+		assert.equal(tree.get("work:alpha01")!.sectionLevel, 2);
+		assert.equal(tree.get("work:beta002")!.sectionLevel, 3);
 	});
 
 	it("falls back to the workspace name when the hub gave no label", () => {

@@ -1,0 +1,379 @@
+[
+ {
+  "callId": "toolu_01HzGNTF6x1R8m9r8rfZqW8E",
+  "name": "ask",
+  "args": {},
+  "textOffset": 426,
+  "result": "Subagent and thread messages start collapsed (work-wolfpack-lI3f5C1), \"Subagent panel header: indented, robot icon before the name (work-wolfpack-i28XE9n)\", \"Subagent and thread messages use the \\\"You\\\" block look (work-wolfpack-iAw7cOV)\", More room under the last message (work-wolfpack-DFZu77o), Clicking the subagent badge opens its panel (work-wolfpack-sDDOPbi), One dragged screenshot gives one chip (work-wolfpack-lfUJkDV), \"Sending while home shows \\\"Working\u2026\\\" steers the turn (work-wolfpack-muPMos3)\"",
+  "isError": false,
+  "card": {
+   "tool": "ask",
+   "fields": [
+    {
+     "id": "ship_ok",
+     "label": "Which of these work for you in v122?",
+     "description": "I'll ship each one you tick. Anything left unticked stays open; tell me what's wrong with it in the note.",
+     "optional": true,
+     "kind": "multi",
+     "options": [
+      {
+       "label": "Subagent and thread messages start collapsed",
+       "value": "work-wolfpack-lI3f5C1",
+       "tradeoff": "Home checked it at both widths."
+      },
+      {
+       "label": "Subagent panel header: indented, robot icon before the name",
+       "value": "work-wolfpack-i28XE9n",
+       "tradeoff": "Home checked it at both widths."
+      },
+      {
+       "label": "Subagent and thread messages use the \"You\" block look",
+       "value": "work-wolfpack-iAw7cOV",
+       "tradeoff": "Home checked it at both widths."
+      },
+      {
+       "label": "More room under the last message",
+       "value": "work-wolfpack-DFZu77o",
+       "tradeoff": "Leave it unticked if it should sit higher still."
+      },
+      {
+       "label": "Clicking the subagent badge opens its panel",
+       "value": "work-wolfpack-sDDOPbi",
+       "tradeoff": "Tick it only if you've tried it."
+      },
+      {
+       "label": "One dragged screenshot gives one chip",
+       "value": "work-wolfpack-lfUJkDV",
+       "tradeoff": "Tick it only if you've tried it."
+      },
+      {
+       "label": "Sending while home shows \"Working\u2026\" steers the turn",
+       "value": "work-wolfpack-muPMos3",
+       "tradeoff": "Tick it only if you've tried it."
+      }
+     ],
+     "allowOther": true
+    }
+   ],
+   "steps": [
+    {
+     "title": "Ready to ship",
+     "fields": [
+      "ship_ok"
+     ]
+    }
+   ],
+   "paged": true
+  },
+  "answer": {
+   "ship_ok": {
+    "value": [
+     "work-wolfpack-lI3f5C1",
+     "work-wolfpack-i28XE9n",
+     "work-wolfpack-iAw7cOV",
+     "work-wolfpack-DFZu77o",
+     "work-wolfpack-sDDOPbi",
+     "work-wolfpack-lfUJkDV",
+     "work-wolfpack-muPMos3"
+    ]
+   }
+  },
+  "closed": "answered"
+ },
+ {
+  "callId": "toolu_017M2RRhHmSi4g2h6zr1FvTL",
+  "name": "ask",
+  "args": {},
+  "textOffset": 1001,
+  "result": "Questionnaire delivered (1 page, one question each). This turn is over. The owner fills in the pages at their own pace, going back and forth, and submits ONCE: you then get one message with every page's answers and an optional note from the owner. Nothing arrives before that. `ask_revise` can still replace the pages the owner has not moved past yet. A plain chat message from the owner replaces the whole set and arrives with whatever was already answered.",
+  "isError": false,
+  "card": {
+   "tool": "ask",
+   "fields": [
+    {
+     "id": "record_seen",
+     "label": "After you submit a questionnaire, what does the thread show where the questions were?",
+     "description": "This tells me which of the three problems to fix. A screenshot pasted into the Other box helps most.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Nothing, or just a collapsed \"ask\" row",
+       "value": "tool_row",
+       "tradeoff": "I fix it so the record shows reliably after you submit."
+      },
+      {
+       "label": "A \"Questions answered\" record, but the answers read wrong or unclear",
+       "value": "labels",
+       "tradeoff": "I make it show the option labels you clicked, not their internal values."
+      },
+      {
+       "label": "The record is fine, but I want it to look like something else",
+       "value": "look",
+       "tradeoff": "Describe or paste the look in the Other box; it's a design change, not a fix."
+      }
+     ],
+     "allowOther": true
+    }
+   ],
+   "steps": [
+    {
+     "title": "Answers in the thread",
+     "fields": [
+      "record_seen"
+     ]
+    }
+   ],
+   "paged": true
+  },
+  "dismissed": true,
+  "closed": "superseded"
+ },
+ {
+  "callId": "toolu_01B5NDT4UVmCbNrYYYnNQkxV",
+  "name": "ask",
+  "args": {},
+  "textOffset": 0,
+  "result": "Before the cutover (before); Honestly, the font size is just too big. This feature is just too big, and it's it's... Yeah. Also, the memory feature is turned off. Or it's not working for some reason. Yeah. And it just doesn't look consolidated enough.; For the header, the it should be the the back arrow and then it should be the title. But in this case, for home, it should just have my my wolf icon. And then the the title of the... So then my net... You know, the wolf's name. The reconnecting is fine, but... And the workings or idle needs to be next to the title. The git the git stuff, that's... We can remove that for now. It's not necessary.; other: \"Well, I just realized the actual main thing that I need to complete is the thread. I need to fix that because that's not really usable right now. The questionnaire is not how my current version does it. My current version is very good. Where my answer... It expands my floating chat. And it asks my floating chat. And then it expands that. The the whole experience of my floating chat right now with the with the questionnaire is exactly... Almost exactly how I want it.\"",
+  "isError": false,
+  "card": {
+   "tool": "ask",
+   "fields": [
+    {
+     "id": "graph_anim_timing",
+     "label": "When should the missing graph animations be done?",
+     "description": "The scouts are listing which animations the old graph had and which ones the new graph is missing. Some were driven by live events, such as wolves working or entries changing.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Before the cutover",
+       "value": "before",
+       "tradeoff": "The new console feels finished on day one, but the cutover moves back by a feature."
+      },
+      {
+       "label": "After the cutover",
+       "value": "after",
+       "tradeoff": "The cutover comes sooner, but the graph feels flat until then."
+      },
+      {
+       "label": "Only the live ones before",
+       "value": "live_before",
+       "tradeoff": "Wolf-working and entry-change motion come back first, and the visual extras wait. That's a middle path."
+      }
+     ],
+     "allowOther": true
+    },
+    {
+     "id": "status_panel",
+     "label": "What should change in the status panel?",
+     "description": "The status drawer on the thread page. Tell me what's missing, wrong or in the way. If you'd rather say 'match the old one', the scout is comparing them now.",
+     "optional": true,
+     "kind": "free-text"
+    },
+    {
+     "id": "thread_header",
+     "label": "What should the thread page header show, and in what order?",
+     "description": "Today it uses 'home' for the main wolf. Say what you want, or skip this and I'll propose a layout from the old console's header.",
+     "optional": true,
+     "kind": "free-text"
+    },
+    {
+     "id": "usability_pass",
+     "label": "How do you want to do the usability pass?",
+     "description": "The goal is that you can build the rest of the console from the new one.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Use 3391 for real work now",
+       "value": "use_now",
+       "tradeoff": "You find the real problems fastest, but 3391 is a preview and you may hit rough edges mid-task."
+      },
+      {
+       "label": "Fix items 1\u20134 first, then use it",
+       "value": "fix_first",
+       "tradeoff": "It's smoother when you start, but you find the remaining problems later."
+      },
+      {
+       "label": "I write a checklist of flows to test",
+       "value": "checklist",
+       "tradeoff": "It's thorough and repeatable, but it costs you time up front."
+      }
+     ],
+     "allowOther": true
+    }
+   ],
+   "steps": [
+    {
+     "title": "Graph animations",
+     "fields": [
+      "graph_anim_timing"
+     ]
+    },
+    {
+     "title": "Status panel",
+     "fields": [
+      "status_panel"
+     ]
+    },
+    {
+     "title": "Thread header",
+     "fields": [
+      "thread_header"
+     ]
+    },
+    {
+     "title": "Usability pass",
+     "fields": [
+      "usability_pass"
+     ]
+    }
+   ],
+   "paged": true
+  },
+  "answer": {
+   "graph_anim_timing": {
+    "value": "before"
+   },
+   "status_panel": {
+    "value": "Honestly, the font size is just too big. This feature is just too big, and it's it's... Yeah. Also, the memory feature is turned off. Or it's not working for some reason. Yeah. And it just doesn't look consolidated enough."
+   },
+   "thread_header": {
+    "value": "For the header, the it should be the the back arrow and then it should be the title. But in this case, for home, it should just have my my wolf icon. And then the the title of the... So then my net... You know, the wolf's name. The reconnecting is fine, but... And the workings or idle needs to be next to the title. The git the git stuff, that's... We can remove that for now. It's not necessary."
+   },
+   "usability_pass": {
+    "value": "Well, I just realized the actual main thing that I need to complete is the thread. I need to fix that because that's not really usable right now. The questionnaire is not how my current version does it. My current version is very good. Where my answer... It expands my floating chat. And it asks my floating chat. And then it expands that. The the whole experience of my floating chat right now with the with the questionnaire is exactly... Almost exactly how I want it.",
+    "other": true
+   }
+  },
+  "closed": "answered"
+ },
+ {
+  "callId": "toolu_015M4P4K9sXZwmJA75zZPTa3",
+  "name": "ask",
+  "args": {},
+  "textOffset": 2461,
+  "result": "Ship all 8 and graduate the feature (ship_all); Build Q\u2192A before the switch (build); yes (Yes); \"Ship the 8, archive the preview task, graduate (ship)\"",
+  "isError": false,
+  "card": {
+   "tool": "ask",
+   "fields": [
+    {
+     "id": "ws_close",
+     "label": "How do I close the 8 open workspace tasks?",
+     "description": "Three can only be seen live after the switch: the instructions editor, the subagent dots and the agent-to-branch pull.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Ship all 8 and graduate the feature",
+       "value": "ship_all",
+       "tradeoff": "Clean board now; anything wrong after the switch becomes a new fix task."
+      },
+      {
+       "label": "Ship 5; move the 3 to a post-switch check",
+       "value": "split",
+       "tradeoff": "Honest about what's unseen; the feature graduates now, and the 3 live under F18 until checked."
+      }
+     ],
+     "allowOther": true
+    },
+    {
+     "id": "chat_close",
+     "label": "What about the unbuilt Q\u2192A record and the phone questionnaire?",
+     "description": "Q\u2192A means questionnaire answers shown in the thread, as in the old console. The desktop questionnaire is done.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Build Q\u2192A before the switch",
+       "value": "build",
+       "tradeoff": "Same as the old console on day one; delays the switch about half a day."
+      },
+      {
+       "label": "Ship the questionnaire task; move Q\u2192A and phone to after launch",
+       "value": "later",
+       "tradeoff": "Switch sooner; for a while, answers don't show in the thread and the phone keeps the popup."
+      },
+      {
+       "label": "Drop Q\u2192A",
+       "value": "drop",
+       "tradeoff": "Less work; you lose that record for good."
+      }
+     ],
+     "allowOther": true
+    },
+    {
+     "id": "soft_close",
+     "label": "Archive the /tmp-move task and graduate soft cutover?",
+     "description": "You dropped the move. The proxy keeps running until the switch, then gets retired.",
+     "optional": true,
+     "kind": "confirm"
+    },
+    {
+     "id": "polish_close",
+     "label": "How do I close the 9 open console polish tasks?",
+     "description": "8 have commits and are on 3391; the read-only preview (ICr2gPn) was replaced by 3391.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Ship the 8, archive the preview task, graduate",
+       "value": "ship",
+       "tradeoff": "Clean board; any graph issue you still see becomes a new task."
+      },
+      {
+       "label": "Ship the 8, archive the preview task, keep the feature open",
+       "value": "keep_open",
+       "tradeoff": "Home keeps a place for more polish before the switch; one more open feature."
+      }
+     ],
+     "allowOther": true
+    }
+   ],
+   "steps": [
+    {
+     "title": "Workspaces",
+     "fields": [
+      "ws_close"
+     ]
+    },
+    {
+     "title": "Thread chat",
+     "fields": [
+      "chat_close"
+     ]
+    },
+    {
+     "title": "Soft cutover",
+     "fields": [
+      "soft_close"
+     ]
+    },
+    {
+     "title": "Console polish",
+     "fields": [
+      "polish_close"
+     ]
+    }
+   ],
+   "paged": true
+  },
+  "answer": {
+   "ws_close": {
+    "value": "ship_all"
+   },
+   "chat_close": {
+    "value": "build"
+   },
+   "soft_close": {
+    "value": true
+   },
+   "polish_close": {
+    "value": "ship"
+   }
+  },
+  "closed": "answered"
+ }
+]

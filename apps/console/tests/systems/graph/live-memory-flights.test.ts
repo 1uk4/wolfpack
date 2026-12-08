@@ -13,7 +13,7 @@ const frame = (verb: string, extra: object) => ({ type: "pack.activity", at: "20
 test("a consolidate then a promote in the old hub's shape fly an orb out of the wolf's Home", () => {
 	let overlay: LiveOverlay | null = null;
 	let push: (e: unknown) => void = () => {};
-	const hub = { subscribe: (_t: string, cb: (e: unknown) => void) => { push = cb; return () => {}; } };
+	const hub = { subscribe: (t: string, cb: (e: unknown) => void) => { if (t === "pack.activity") push = cb; return () => {}; } };
 	const renderer: AttachHost = { setOverlay: (o) => { overlay = o; }, setSavedWolves: () => {}, requestRedraw: () => {} };
 	const att = attachLiveOverlay({ renderer, hub: hub as never, settings: DEFAULT_RENDER_SETTINGS, privateView: false, wolves: [{ name: "alpha" } as never], threads: [], stored: {}, persist: () => {} });
 	const o = overlay as unknown as LiveOverlay;
@@ -49,7 +49,7 @@ test("a real consolidation (5 work-record promotes then a consolidate, no curate
 	const frames = JSON.parse(readFileSync(new URL("./fixtures/real-consolidation-frames.json", import.meta.url), "utf8")) as unknown[];
 	let overlay: LiveOverlay | null = null;
 	let push: (e: unknown) => void = () => {};
-	const hub = { subscribe: (_t: string, cb: (e: unknown) => void) => { push = cb; return () => {}; } };
+	const hub = { subscribe: (t: string, cb: (e: unknown) => void) => { if (t === "pack.activity") push = cb; return () => {}; } };
 	const renderer: AttachHost = { setOverlay: (o) => { overlay = o; }, setSavedWolves: () => {}, requestRedraw: () => {} };
 	const att = attachLiveOverlay({ renderer, hub: hub as never, settings: DEFAULT_RENDER_SETTINGS, privateView: false, wolves: [{ name: "alpha" } as never], threads: [], stored: {}, persist: () => {} });
 	const o = overlay as unknown as LiveOverlay;
@@ -82,7 +82,7 @@ test("a real consolidation (5 work-record promotes then a consolidate, no curate
 test("a den-topic promote waiting at Home flies on to the entry when the hub's decision for the topic (or a split part) appears", async () => {
 	let overlay: LiveOverlay | null = null;
 	let push: (e: unknown) => void = () => {};
-	const hub = { subscribe: (_t: string, cb: (e: unknown) => void) => { push = cb; return () => {}; } };
+	const hub = { subscribe: (t: string, cb: (e: unknown) => void) => { if (t === "pack.activity") push = cb; return () => {}; } };
 	const renderer: AttachHost = { setOverlay: (o) => { overlay = o; }, setSavedWolves: () => {}, requestRedraw: () => {} };
 	const realNow = Date.now;
 	const base = realNow();

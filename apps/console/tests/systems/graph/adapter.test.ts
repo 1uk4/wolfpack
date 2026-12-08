@@ -49,8 +49,8 @@ describe("graph adapter", () => {
 		const d = adaptGraph(kb, pack);
 		assert.deepEqual(d.wolves, [{ name: "howler", machine: "the-mac", workspaces: ["wolfpack"] }]);
 		assert.deepEqual(d.threads, [
-			{ id: "howler/chat-1", wolf: "howler", label: "graph port", workNode: "work:P6KUdPl" },
-			{ id: "howler/chat-2", wolf: "howler", label: "gone", workNode: null },
+			{ id: "howler/chat-1", wolf: "howler", label: "graph port", workNode: "work:P6KUdPl", workspace: null },
+			{ id: "howler/chat-2", wolf: "howler", label: "gone", workNode: null, workspace: null },
 		]);
 	});
 

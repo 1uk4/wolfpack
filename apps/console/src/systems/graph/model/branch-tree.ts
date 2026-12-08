@@ -48,10 +48,11 @@ export function branchTreeNodes(ws: string, rows: readonly WorkspaceBranch[], ha
 	const nodes: BranchNode[] = [];
 	const edges: BranchEdge[] = [];
 	const names = new Set(rows.map((r) => r.name));
+	const home = rows.find((r) => r.kind === "home")?.name;
 	for (const r of rows) {
 		const id = branchNodeId(ws, r.name);
 		nodes.push({ id, kind: "branch", label: branchLabel(r), branch: r.name, branchKind: r.kind, status: branchStatus(r), merged: r.merged, thread: r.thread ?? null, workId: r.workId ?? null });
-		edges.push({ from: id, to: r.parent !== null && names.has(r.parent) ? branchNodeId(ws, r.parent) : ws, kind: "child-of" });
+		edges.push({ from: id, to: r.parent !== null && names.has(r.parent) ? branchNodeId(ws, r.parent) : r.kind !== "home" && home !== undefined && home !== r.name ? branchNodeId(ws, home) : ws, kind: "child-of" });
 		if (r.thread && has(`thr:${r.thread}`)) edges.push({ from: id, to: `thr:${r.thread}`, kind: "bound-to" });
 		if (r.workId && has(`work:${r.workId}`)) edges.push({ from: id, to: `work:${r.workId}`, kind: "bound-to" });
 	}

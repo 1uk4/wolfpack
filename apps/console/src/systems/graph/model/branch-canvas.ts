@@ -37,8 +37,10 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 	const edges = [...canvas.edges];
 	const depths = new Map(canvas.depths);
 	const groups = canvas.groups.map((g) => ({ ...g }));
-	for (const [ws, rows] of Object.entries(trees)) {
-		if (!rows || rows.length === 0) continue;
+	for (const [ws, listed] of Object.entries(trees)) {
+		if (!listed || listed.length === 0) continue;
+		// A checkout on a detached HEAD lists no home row and every parent as "HEAD": add the trunk so the rest hang off it.
+		const rows = listed.some((r) => r.kind === "home") ? listed : [{ name: ws.replace(/^ws:/, ""), kind: "home" as const, parent: null, path: null, ahead: 0, behind: 0, merged: false, tip: "" }, ...listed];
 		const tree = branchTreeNodes(ws, rows, (id) => ids.has(mapNode(id)));
 		const group = groups.find((g) => g.id === ws);
 		let mergedShown = 0;

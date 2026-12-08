@@ -63,3 +63,13 @@ describe("withBranchTrees readability", () => {
 		assert.ok(by("feat/open"));
 	});
 });
+
+describe("withBranchTrees on a detached HEAD", () => {
+	it("hangs branches whose parent is HEAD off a trunk node when no home row is listed", () => {
+		const out = withBranchTrees(canvas(), { "ws:acme": [row({ name: "feat/alpha", parent: "HEAD", ahead: 1 }), row({ name: "feat/alpha-t1", kind: "task", parent: "feat/alpha" })] });
+		const trunk = out.nodes.find((n) => n.id === "br:ws:acme:acme")!;
+		assert.equal(trunk.radius, 2.6);
+		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/alpha" && e.to === "br:ws:acme:acme"));
+		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/alpha-t1" && e.to === "br:ws:acme:feat/alpha"));
+	});
+});

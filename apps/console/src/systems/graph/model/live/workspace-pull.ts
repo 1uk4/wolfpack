@@ -97,37 +97,64 @@ export function branchGoals(matches: readonly BranchMatch[], rest: (node: string
 }
 
 /**
- * How far each node of a tree is drawn from rest: a branch node moves with every pulled ancestor-or-self (its subtree rides along), and the
- * Workspace node `facs:<name>` sits at the balance point of itself and its direct subtrees (each one weighs the same, like a feature wolf).
+ * How far each node of a tree is drawn from rest. A pulled branch carries its whole subtree (ride = sum of the pulls on it and its ancestors).
+ * Every parent (a branch with child branches, and the Workspace node `facs:<name>`) floats at the balance point of itself and its children's
+ * final positions, each weighing the same, like the home wolf between its feature wolves: it does not drag its other children.
  */
-const parents = new WeakMap<WsTreeRef, Map<string, string | null>>();
+interface TreeShape { order: WsBranchRef[]; kids: Map<string, WsBranchRef[]>; parentOf: Map<string, string | null> }
+const shapes = new WeakMap<WsTreeRef, TreeShape>();
+
+function shapeOf(tree: WsTreeRef): TreeShape {
+	let sh = shapes.get(tree);
+	if (sh) return sh;
+	const branches = tree.branches ?? [];
+	const parentOf = new Map(branches.map((b) => [b.node, b.parent] as const));
+	const kids = new Map<string, WsBranchRef[]>();
+	for (const b of branches) {
+		if (!b.parent) continue;
+		const l = kids.get(b.parent);
+		if (l) l.push(b);
+		else kids.set(b.parent, [b]);
+	}
+	const depth = (n: string): number => { let d = 0; for (let p = parentOf.get(n); p && d < 64; p = parentOf.get(p)) d++; return d; };
+	const deep = new Map(branches.map((b) => [b.node, depth(b.node)] as const));
+	sh = { order: [...branches].sort((a, b) => deep.get(b.node)! - deep.get(a.node)!), kids, parentOf };
+	shapes.set(tree, sh);
+	return sh;
+}
 
 export function treeDisplacements(tree: WsTreeRef, off: ReadonlyMap<string, Pt>, rest: (node: string) => Pt | null): Map<string, Pt> {
 	const out = new Map<string, Pt>();
-	const branches = tree.branches ?? [];
-	let parentOf = parents.get(tree);
-	if (!parentOf) { parentOf = new Map(branches.map((b) => [b.node, b.parent] as const)); parents.set(tree, parentOf); }
-	for (const b of branches) {
+	const { order, kids, parentOf } = shapeOf(tree);
+	/** The float of a parent whose own ride is (rx, ry): balance of itself and its children's final spots, only when something moved. */
+	const float = (node: string, rx: number, ry: number): Pt | null => {
+		const r = rest(node);
+		const ks = kids.get(node);
+		if (!r || !ks) return null;
+		const pulls = [{ x: r.x + rx, y: r.y + ry, w: 1 }];
+		let any = rx !== 0 || ry !== 0;
+		for (const k of ks) {
+			const kr = rest(k.node);
+			if (!kr) continue;
+			const d = out.get(k.node);
+			if (d) any = true;
+			pulls.push({ x: kr.x + (d?.x ?? 0), y: kr.y + (d?.y ?? 0), w: 1 });
+		}
+		if (!any) return null;
+		const p = balancePoint(pulls, r);
+		return { x: p.x - r.x, y: p.y - r.y };
+	};
+	for (const b of order) { // deepest first: a parent reads its children's final displacement
 		let x = 0;
 		let y = 0;
 		for (let n: string | null | undefined = b.node, i = 0; n && i < 64; n = parentOf.get(n), i++) { const o = off.get(n); if (o) { x += o.x; y += o.y; } }
-		if (x !== 0 || y !== 0) out.set(b.node, { x, y });
+		const f = float(b.node, x, y);
+		const d = f ?? { x, y };
+		if (d.x !== 0 || d.y !== 0) out.set(b.node, d);
 	}
 	const wsNode = tree.members.find((m) => m.startsWith("facs:"));
-	const wr = wsNode ? rest(wsNode) : null;
-	if (wsNode && wr) {
-		const kids = branches.filter((b) => b.parent === wsNode);
-		const pulls = [{ x: wr.x, y: wr.y, w: 1 }];
-		let any = false;
-		for (const k of kids) {
-			const r = rest(k.node);
-			if (!r) continue;
-			const d = out.get(k.node);
-			if (d) any = true;
-			pulls.push({ x: r.x + (d?.x ?? 0), y: r.y + (d?.y ?? 0), w: 1 });
-		}
-		if (any) { const p = balancePoint(pulls, wr); out.set(wsNode, { x: p.x - wr.x, y: p.y - wr.y }); }
-	}
+	const f = wsNode ? float(wsNode, 0, 0) : null;
+	if (wsNode && f) out.set(wsNode, f);
 	return out;
 }
 

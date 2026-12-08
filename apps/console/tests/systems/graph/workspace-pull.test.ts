@@ -76,8 +76,35 @@ describe("branch pull", () => {
 		const d = treeDisplacements(tree, new Map([["br:ws:acme:feat/aB3dEf9-login", { x: 0, y: 90 }]]), rest);
 		assert.deepEqual(d.get("br:ws:acme:feat/aB3dEf9-login--lint-1a2b"), { x: 0, y: 90 });
 		assert.equal(d.has("br:ws:acme:fix/Zz9Yy8x-crash"), false);
-		assert.deepEqual(d.get("facs:acme"), { x: 0, y: 30 });
+		// The pulled branch is a parent too: it floats toward its child (x 100 -> 150); the Workspace node floats from the final spots.
+		assert.deepEqual(d.get("br:ws:acme:feat/aB3dEf9-login"), { x: 50, y: 90 });
+		assert.deepEqual(d.get("facs:acme"), { x: 50 / 3, y: 30 });
 		assert.equal(treeDisplacements(tree, new Map(), rest).size, 0);
+	});
+	it("floats every parent branch at the balance point of itself and its children, from their final positions", () => {
+		const P = "br:ws:t:p", A = "br:ws:t:a", B = "br:ws:t:b";
+		const pos: Record<string, { x: number; y: number }> = { "facs:t": { x: 0, y: 200 }, [P]: { x: 0, y: 200 }, [A]: { x: 100, y: 200 }, [B]: { x: -100, y: 200 } };
+		const r = (n: string) => pos[n] ?? null;
+		const nested: WsTreeRef = {
+			id: "ws:t",
+			members: ["facs:t", P, A, B],
+			branches: [
+				{ node: P, branch: "feat/p", parent: "facs:t", thread: null },
+				{ node: A, branch: "feat/p--a-1", parent: P, thread: null },
+				{ node: B, branch: "feat/p--b-2", parent: P, thread: null },
+			],
+		};
+		// A pulled: its parent moves a third of the way, the idle sibling stays, the Workspace node floats from the parent's final spot.
+		const d = treeDisplacements(nested, new Map([[A, { x: 0, y: 90 }]]), r);
+		assert.deepEqual(d.get(A), { x: 0, y: 90 });
+		assert.deepEqual(d.get(P), { x: 0, y: 30 });
+		assert.equal(d.has(B), false);
+		assert.deepEqual(d.get("facs:t"), { x: 0, y: 15 });
+		// P pulled: its children ride along with it.
+		const e = treeDisplacements(nested, new Map([[P, { x: 0, y: 90 }]]), r);
+		assert.deepEqual([e.get(P), e.get(A), e.get(B)], [{ x: 0, y: 90 }, { x: 0, y: 90 }, { x: 0, y: 90 }]);
+		assert.deepEqual(e.get("facs:t"), { x: 0, y: 45 });
+		assert.equal(treeDisplacements(nested, new Map(), r).size, 0);
 	});
 	it("eases to the goal and back to zero", () => {
 		let o = { x: 0, y: 0 };

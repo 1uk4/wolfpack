@@ -10,8 +10,8 @@ Release component `console` (`console/vX.Y.Z` tag, asset `console-vX.Y.Z-linux-x
 - Rollback: `bash /opt/wolfpack-console/setup.sh rollback` (swaps `current` and `previous`).
 
 ## hubd side (owner step, by hand on switch day)
-Install the console first: hubd refuses to start when `HUBD_STATIC_DIR` has no `index.html`. Then set `HUBD_STATIC_DIR=/opt/wolfpack-console/current` (the updated `deploy/hubd/hubd.service` sets it; or put it in `/etc/wolfpack/hubd.env`) and `systemctl daemon-reload && systemctl restart hubd`. Check: `curl -s http://<HUBD_HOST>:<HUBD_PORT>/` returns the html shell (200).
+hubd starts without an `index.html` there (warns, API up, `/` answers 503 until the files appear). Set `HUBD_STATIC_DIR=/opt/wolfpack-console/current` (the updated `deploy/hubd/hubd.service` sets it; or put it in `/etc/wolfpack/hubd.env`) and `systemctl daemon-reload && systemctl restart hubd`. Check: `curl -s http://<HUBD_HOST>:<HUBD_PORT>/` returns the html shell (200).
 Pairing: `hubd pair --kind browser --url <base>` prints `<base>/#/pair?code=...` once the console is hosted.
 
 ## Retiring the old Node console
-The old `console.service` (Next standalone) is not touched by this release. After the switch: `systemctl disable --now console` and drop its `tailscale serve` route to port 3200.
+The old `console.service` (Next standalone) runs from the SAME `/opt/wolfpack-console/current`: installing this bundle replaces what it runs, so stop it first (`systemctl disable --now console`); rolling back to it = `setup.sh rollback` (while the Node release is `previous`) then `systemctl start console`. This release does not touch the unit. After the switch: `systemctl disable --now console` and drop its `tailscale serve` route to port 3200.

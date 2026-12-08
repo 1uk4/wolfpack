@@ -61,3 +61,12 @@ describe("Knowledge model: Esc", () => {
 		assert.equal(shouldGoBackOnEscape(key({ target: { tagName: "INPUT", closest: () => null } }), doc(false), false), false);
 	});
 });
+
+import { changeKind } from "../../src/systems/knowledge/model/index.ts";
+describe("changeKind", () => {
+	it("names a change by its file ops: all creates are new, any delete is removed, else merged", () => {
+		assert.deepEqual(changeKind([{ path: "a", op: "create" }]), { kind: "new", label: "New entry" });
+		assert.deepEqual(changeKind([{ path: "a", op: "create" }, { path: "b", op: "delete" }]), { kind: "removed", label: "Removed" });
+		assert.deepEqual(changeKind([{ path: "a", op: "create" }, { path: "b", op: "update" }]), { kind: "merged", label: "Merged into an entry" });
+	});
+});

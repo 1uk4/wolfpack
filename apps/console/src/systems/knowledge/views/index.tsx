@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Search } from "lucide-react";
+import { ArrowLeft, Combine, FilePlus2, FileX, Search } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
@@ -8,7 +8,7 @@ import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-head
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, Chip, Filters, List, PageHeader, Row, StateBlock } from "../../../shared/ui/page";
 import { useKbCommits, useKbDomains, useKbSearch, useReadingLocalCopy } from "../hooks";
-import { entryHref, kbRelativeTime } from "../model";
+import { changeKind, entryHref, kbRelativeTime, type ChangeKind } from "../model";
 import { LocalCopyBanner } from "./banner";
 import { EntryView } from "./entry";
 
@@ -64,6 +64,13 @@ function Hits({ query, domain }: { query: string; domain: string | null }): Reac
 	);
 }
 
+const KIND_ICONS = { new: FilePlus2, removed: FileX, merged: Combine } as const;
+
+function KindIcon({ kind, label }: ChangeKind): ReactNode {
+	const Icon = KIND_ICONS[kind];
+	return <span role="img" aria-label={label} title={label} className="flex shrink-0 items-center"><Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" /></span>;
+}
+
 function Commits({ domain }: { domain: string | null }): ReactNode {
 	const q = useKbCommits(domain);
 	return (
@@ -73,7 +80,7 @@ function Commits({ domain }: { domain: string | null }): ReactNode {
 				{(commits) => commits.length === 0 ? <StateBlock kind="empty" text="No changes yet." /> : (
 					<List label="Recent changes">
 						{commits.map((c) => (
-							<Row key={c.commit} title={c.message} detail={`${kbRelativeTime(c.at)} · ${c.files.length} ${c.files.length === 1 ? "file" : "files"}${c.actor ? ` · ${c.actor}` : ""}`} status={<Chip>{c.domain}</Chip>} />
+							<Row key={c.commit} leading={<KindIcon {...changeKind(c.files)} />} title={c.message} detail={`${kbRelativeTime(c.at)} · ${c.files.length} ${c.files.length === 1 ? "file" : "files"}${c.actor ? ` · ${c.actor}` : ""}`} status={<Chip>{c.domain}</Chip>} />
 						))}
 					</List>
 				)}

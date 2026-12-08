@@ -41,9 +41,10 @@ export function List({ label, children }: { label: string; children: ReactNode }
 
 /** One list row: title and detail on the left, status and actions on the right (wraps on a phone). */
 /** `highlight` marks a row that belongs to the thread in view: an accent edge and background, the row stays in place. */
-export function Row({ title, detail, status, children, highlight }: { title: ReactNode; detail?: ReactNode; status?: ReactNode; children?: ReactNode; highlight?: boolean }): ReactNode {
+export function Row({ title, detail, status, children, highlight, leading }: { leading?: ReactNode; title: ReactNode; detail?: ReactNode; status?: ReactNode; children?: ReactNode; highlight?: boolean }): ReactNode {
 	return (
 		<li data-highlight={highlight ? "true" : undefined} className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3${highlight ? " border-l-2 border-ring bg-accent" : ""}`}>
+			{leading ? <span className="flex shrink-0 items-center">{leading}</span> : null}
 			<div className="min-w-0 flex-1">
 				<div className="flex items-center gap-2 text-sm font-medium">
 					<span className="truncate">{title}</span>

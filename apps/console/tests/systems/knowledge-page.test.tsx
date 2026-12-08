@@ -21,12 +21,12 @@ const ENTRY = {
 };
 const COMMITS = [{ commit: "alpha:7", domain: "alpha", at: new Date().toISOString(), message: "curated two entries", revisions: { from: 7, to: 8 }, files: [{ path: "a.md", op: "update" }], actor: "curator1" }];
 
-function fakeApi(o: { entry?: unknown; entryError?: Error } = {}) {
+function fakeApi(o: { entry?: unknown; entryError?: Error; commits?: unknown[] } = {}) {
 	const calls = { entry: 0, search: [] as unknown[], commits: [] as unknown[] };
 	const api = {
 		kb: {
 			listDomains: async () => ({ items: [{ id: "alpha" }, { id: "beta", name: "Beta" }], next: null }),
-			listCommits: async (a?: unknown) => { calls.commits.push(a); return { items: COMMITS, next: null }; },
+			listCommits: async (a?: unknown) => { calls.commits.push(a); return { items: o.commits ?? COMMITS, next: null }; },
 			search: async (a: unknown) => { calls.search.push(a); return { hits: [{ id: ENTRY.id, workspace: "alpha", title: ENTRY.title, summary: "About releases", score: 0.9 }], source: "hub" }; },
 			getEntry: async () => { calls.entry++; if (o.entryError) throw o.entryError; return o.entry ?? ENTRY; },
 		},
@@ -46,6 +46,17 @@ describe("Knowledge index on a fake SDK client", () => {
 		await act(async () => { m.host.querySelector("form")!.dispatchEvent(new (globalThis.window as unknown as { Event: typeof Event }).Event("submit", { bubbles: true, cancelable: true })); await tick(); });
 		assert.deepEqual((f.calls.search[0] as { body: unknown }).body, { query: "releases", limit: 20, workspace: "beta" });
 		assert.ok([...m.host.querySelectorAll("a")].some((a) => a.getAttribute("href") === "#/kb/entry?id=kb-alpha-Entry001"));
+	});
+});
+
+describe("Recent changes rows", () => {
+	it("lead with an icon labelled by the kind of change", async () => {
+		const row = (commit: string, message: string, files: { path: string; op: string }[]) => ({ commit, domain: "alpha", at: new Date().toISOString(), message, revisions: { from: 1, to: 2 }, files, actor: "curator1" });
+		const f = fakeApi({ commits: [row("a:1", "Fresh title", [{ path: "a.md", op: "create" }]), row("a:2", "Folded title", [{ path: "b.md", op: "update" }, { path: "c.md", op: "create" }])] });
+		const m = await mountView(<KnowledgePage />, { hash: "#/kb", api: f.api });
+		const rows = [...m.host.querySelectorAll("ul[aria-label='Recent changes'] li")];
+		assert.deepEqual(rows.map((r) => r.querySelector("[role=img]")?.getAttribute("aria-label")), ["New entry", "Merged into an entry"]);
+		assert.equal(rows[0]!.querySelector("[role=img]")?.getAttribute("title"), "New entry");
 	});
 });
 

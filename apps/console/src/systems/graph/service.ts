@@ -10,6 +10,7 @@ import { adaptGraph, type GraphData } from "./api/adapter";
 import { sharedGraphPrefs, type GraphPrefs, type PositionsApi, type PrefsLike } from "./api/prefs";
 import type { KbPendingItem } from "./model/live/kb-life";
 import type { ThreadFact } from "./model/graduate";
+import { V1ClientError } from "@wolfpack/client";
 import type { WorkspaceBranch } from "@wolfpack/protocol";
 
 export type { GraphData };
@@ -47,14 +48,14 @@ export type BranchTrees = Record<string, WorkspaceBranch[] | null>;
 const MAX_TREES = 12;
 
 export const queries = {
-	/** The branch tree of each git workspace on the map (one read each; a failed or 404 read is null, never an error). */
+	/** The branch tree of each git workspace on the map (one read each; a 404 is null, any other failure is a query error the map ignores). */
 	branches: (api: Api, wsIds: readonly string[]): QueryDef<BranchTrees> => {
 		const ids = wsIds.slice(0, MAX_TREES);
 		return {
 			queryKey: keys.branches(ids),
 			queryFn: async ({ signal }) => {
 				const rows = await Promise.all(ids.map(async (ws): Promise<[string, WorkspaceBranch[] | null]> => {
-					try { return [ws, (await api.workspaces.branches({ path: { id: ws.replace(/^ws:/, "") } }, { signal })).branches]; } catch { return [ws, null]; }
+					try { return [ws, (await api.workspaces.branches({ path: { id: ws.replace(/^ws:/, "") } }, { signal })).branches]; } catch (e) { if (e instanceof V1ClientError && e.code === "not_found") return [ws, null]; throw e; }
 				}));
 				return Object.fromEntries(rows);
 			},

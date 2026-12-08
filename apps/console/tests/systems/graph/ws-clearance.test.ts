@@ -56,3 +56,27 @@ describe("clearWorkspaceTrees against a lopsided cluster", () => {
 		}
 	});
 });
+
+describe("a tree that arrives after the graph has settled (real id shapes)", () => {
+	it("lands clear of every node, including another domain's cluster that sits on its ray", async () => {
+		const { incrementalLayout } = await import("../../../src/systems/graph/model/layout.ts");
+		const known = new Map<string, { x: number; y: number }>([["dom:acme", { x: 500, y: 0 }], ["fac:acme", { x: 540, y: 20 }], ["sec:sec-acme-a1", { x: 560, y: 0 }], ["ent:kb-acme-e1", { x: 590, y: 30 }], ["work:work-acme-w1", { x: 520, y: -40 }], ["dom:beta", { x: 900, y: 0 }]]);
+		const edges = [{ from: "dom:acme", to: "fac:acme" }, { from: "fac:acme", to: "work:work-acme-w1" }, { from: "dom:acme", to: "sec:sec-acme-a1" }, { from: "sec:sec-acme-a1", to: "ent:kb-acme-e1" }];
+		// beta's cluster: a ring of entries 150 round dom:beta, right where a tree seeded beyond acme's extent would land.
+		for (let i = 0; i < 12; i++) {
+			known.set(`ent:kb-beta-e${i}`, { x: 900 + 150 * Math.cos((i / 12) * 2 * Math.PI), y: 150 * Math.sin((i / 12) * 2 * Math.PI) });
+			edges.push({ from: "dom:beta", to: `ent:kb-beta-e${i}` });
+		}
+		const br = ["br:ws:acme:main", "br:ws:acme:feat/a", "br:ws:acme:feat/b"];
+		const nodes = [...known.keys(), ...br].map((id) => ({ id }));
+		const out = incrementalLayout(nodes, [...edges, { from: br[1]!, to: br[0]! }, { from: br[2]!, to: br[0]! }], known, { groups: [{ id: "ws:acme", members: br }], clusters: [{ members: ["dom:acme", "fac:acme", "sec:sec-acme-a1", "ent:kb-acme-e1", "work:work-acme-w1"] }, { members: [...known.keys()].filter((k) => k.includes("beta")) }] });
+		const t = br.map((id) => out.get(id)!);
+		const cx = t.reduce((s, p) => s + p.x, 0) / t.length, cy = t.reduce((s, p) => s + p.y, 0) / t.length;
+		const rim = Math.max(...t.map((p) => Math.hypot(p.x - cx, p.y - cy))) + 90;
+		for (const [id, p] of out) {
+			if (id.startsWith("br:")) continue;
+			assert.ok(Math.hypot(p.x - cx, p.y - cy) >= rim + 24, `${id} inside the outline`);
+			assert.ok(Math.hypot(p.x - cx, p.y - (cy - rim - 12)) >= 60, `${id} under the label`);
+		}
+	});
+});

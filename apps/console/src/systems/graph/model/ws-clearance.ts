@@ -43,34 +43,45 @@ export function domainIds(ws: string, ids: Iterable<string>, edges: Edges, clust
 	return reach;
 }
 
-/** The domain's actual nodes: every non-work one, plus the nearest 90% of its work: nodes by distance from dom:. */
-function obstaclesOf(ws: string, dom: Position, nodes: ReadonlyMap<string, ClearNode>, edges: Edges, clusters: Members | undefined): Position[] {
-	const kb: Position[] = [];
+/** Every node a tree must stay clear of: each placed node that is not one of the tree's own (other domains, other workspaces' trees, work, threads, all of it). Only the workspace's own domain's work: nodes are trimmed: the farthest 10% from dom: are outliers. */
+function obstaclesOf(ws: string, own: ReadonlySet<string>, dom: Position, nodes: ReadonlyMap<string, ClearNode>, edges: Edges, clusters: Members | undefined): Position[] {
+	const domain = domainIds(ws, nodes.keys(), edges, clusters);
+	const out: Position[] = [];
 	const work: Array<{ p: Position; d: number }> = [];
-	for (const id of domainIds(ws, nodes.keys(), edges, clusters)) {
-		const n = nodes.get(id);
-		if (!n || n.x === undefined || n.y === undefined) continue;
+	for (const [id, n] of nodes) {
+		if (own.has(id) || n.x === undefined || n.y === undefined) continue;
 		const p = { x: n.x, y: n.y };
-		if (id.startsWith("work:")) work.push({ p, d: Math.hypot(p.x - dom.x, p.y - dom.y) });
-		else kb.push(p);
+		if (id.startsWith("work:") && domain.has(id)) work.push({ p, d: Math.hypot(p.x - dom.x, p.y - dom.y) });
+		else out.push(p);
 	}
 	work.sort((a, b) => a.d - b.d);
-	return [...kb, ...work.slice(0, Math.ceil(work.length * WORK_KEEP)).map((w) => w.p)];
+	return [...out, ...work.slice(0, Math.ceil(work.length * WORK_KEEP)).map((w) => w.p)];
 }
 
-/** Closed form: how far a circle (centre `c`, radius `rho`) must slide along unit `u` to leave every obstacle behind it; 0 when none is inside. */
-function clearDistance(obstacles: ReadonlyArray<Position>, c: Position, u: Position, rho: number): number {
-	let move = 0;
-	for (const o of obstacles) {
-		const wx = o.x - c.x;
-		const wy = o.y - c.y;
-		const along = wx * u.x + wy * u.y;
-		const perp2 = wx * wx + wy * wy - along * along;
-		if (perp2 >= rho * rho) continue;
-		const end = along + Math.sqrt(rho * rho - perp2);
-		if (end > 1e-6) move = Math.max(move, end);
+/**
+ * Exact slide: the smallest t >= 0 such that translating every circle (centre, radius) by t along unit `u` leaves no obstacle inside any of them.
+ * Each (circle, obstacle) pair blocks an open interval of t; the intervals are swept in order from t = 0 (0 when nothing blocks it).
+ */
+function freeSlide(obstacles: ReadonlyArray<Position>, circles: ReadonlyArray<{ c: Position; r: number }>, u: Position): number {
+	const blocked: Array<[number, number]> = [];
+	for (const { c, r } of circles) {
+		for (const o of obstacles) {
+			const wx = o.x - c.x;
+			const wy = o.y - c.y;
+			const along = wx * u.x + wy * u.y;
+			const perp2 = wx * wx + wy * wy - along * along;
+			if (perp2 >= r * r) continue;
+			const h = Math.sqrt(r * r - perp2);
+			if (along + h > 0) blocked.push([along - h, along + h]);
+		}
 	}
-	return move;
+	blocked.sort((a, b) => a[0] - b[0]);
+	let t = 0;
+	for (const [from, to] of blocked) {
+		if (from >= t) break;
+		if (to > t) t = to;
+	}
+	return t;
 }
 
 interface Disc { x: number; y: number; r: number }
@@ -123,14 +134,12 @@ export function clearWorkspaceTrees(nodes: ReadonlyMap<string, ClearNode>, group
 		const t = tree(g);
 		const dom = pos(`dom:${g.id!.slice(3)}`);
 		if (!t || !dom) continue;
-		const obstacles = obstaclesOf(g.id!.slice(3), dom, nodes, edges, clusters);
+		const obstacles = obstaclesOf(g.id!.slice(3), new Set(t.ids), dom, nodes, edges, clusters);
 		const len = Math.hypot(t.c.x - dom.x, t.c.y - dom.y);
 		const u = len > 1e-6 ? { x: (t.c.x - dom.x) / len, y: (t.c.y - dom.y) / len } : { x: 1, y: 0 };
 		const rim = t.c.r - LABEL_ROOM;
-		// Two circles ride with the tree: the outline (+ label room + margin) and the label (a circle round the rim top).
-		const s1 = clearDistance(obstacles, t.c, u, t.c.r + KB_MARGIN);
-		const s2 = clearDistance(obstacles, { x: t.c.x, y: t.c.y - rim - 12 }, u, LABEL_RADIUS);
-		const move = Math.max(s1, s2);
+		// Two circles ride with the tree: the outline (+ margin) and the label (a circle round the rim top). The slide is exact, however many obstacles line the ray.
+		const move = freeSlide(obstacles, [{ c: t.c, r: t.c.r + KB_MARGIN }, { c: { x: t.c.x, y: t.c.y - rim - 12 }, r: LABEL_RADIUS }], u);
 		if (move > 0) shift(t.ids, u.x * move, u.y * move);
 	}
 	for (let pass = 0; pass < 3; pass++) {

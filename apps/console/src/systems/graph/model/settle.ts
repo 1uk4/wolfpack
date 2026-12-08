@@ -3,7 +3,7 @@ import type { Position } from "./geometry.ts";
 import { settleAroundHome } from "./home-repel.ts";
 import { BOOTSTRAP_GRAVITY, CLUSTER_PULL_STRENGTH, GROUP_PULL_STRENGTH, HOME_CLEAR_RADIUS, INCREMENTAL_GRAVITY, RIM_SPACING, type LayoutEdge, type LayoutNode } from "./layout-constants.ts";
 import { seededRandom } from "./seeded-random.ts";
-import { clearWorkspaceTrees, domainIds, KB_MARGIN, LABEL_ROOM, OUTLINE_PAD } from "./ws-clearance.ts";
+import { clearWorkspaceTrees, domainIds, type ClearNode, KB_MARGIN, LABEL_ROOM, OUTLINE_PAD } from "./ws-clearance.ts";
 
 type Members = ReadonlyArray<{ members: ReadonlyArray<string> }>;
 
@@ -176,8 +176,16 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		depthAnchor: levels,
 	});
 
-	const byId = new Map(bodies.map((n) => [n.id, n]));
-	const clearTrees = () => clearWorkspaceTrees(byId, options.groups, edges, options.clusters, anchors);
+	// Stored nodes drift a little during the run, but the caller keeps their SAVED spot (resolvePositions only takes the new ids from this result),
+	// so the clearance is measured against where stored nodes will actually be drawn: their anchors. Only the branch nodes (the tree) are moved.
+	const clearTrees = () => {
+		const view = new Map<string, ClearNode>();
+		for (const n of bodies) {
+			const home = anchors.get(n.id);
+			view.set(n.id, n.id.startsWith("br:") || !home ? n : { id: n.id, x: home.x, y: home.y });
+		}
+		clearWorkspaceTrees(view, options.groups, edges, options.clusters, anchors);
+	};
 	const depthMode = levels?.mode ?? "off";
 	const tugBack = hasCore && retention < 1;
 	const blend = (from: number, to: number) => from + (to - from) * retention;

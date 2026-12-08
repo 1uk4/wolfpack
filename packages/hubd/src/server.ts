@@ -1018,6 +1018,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (r.op === "update") {
         const body = (await readBody(req)) as Record<string, unknown>;
         if (!body || typeof body !== "object" || Array.isArray(body)) throw new HubError("invalid_request", "body must be an object");
+        checkV1Body("PATCH", `/v1/registry/${r.c}/:name`, body); // the v1 table's strict update schema: an unknown field is 400
         return send(res, 200, { [singular(r.c)]: await registry.update(r.c, params.name!, body) });
       }
       if (r.op === "retire") return send(res, 200, await registry.retire(params.name!));

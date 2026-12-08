@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { V1_ROUTES, V1_ROUTE_KEYS } from "./routes.js";
+import { ROUTES } from "../routes.js";
 import { WORK_ROUTE_PERMISSIONS } from "./permissions.js";
 
 // Hand-listed from design 06 §3 (resource map), one line per system. Independent of the table.
@@ -51,6 +52,8 @@ const EXPECTED = [
   "GET /v1/usage", "GET /v1/usage/stats", "POST /v1/usage", "GET /v1/events",
   "GET /v1/settings", "GET /v1/prefs/:key", "PUT /v1/prefs/:key", "GET /v1/graph/positions", "PUT /v1/graph/positions", "GET /v1/updates", "GET /v1/updates/notes",
   // Identity
+  // Ported from the legacy table (F18-5 part A): what hubd answers, in its own handlers or relayed to the wolf host.
+  "GET /v1/threads/:id/workspace/status", "POST /v1/threads/:id/attachments", "GET /v1/threads/:id/attachments/:attachmentId", "GET /v1/threads/:id/diagrams/:diagramId", "GET /v1/wolves/:name/prompts/:id", "GET /v1/wolves/:name/settings", "PUT /v1/wolves/:name/settings", "POST /v1/wolves/:name/settings/reveal", "GET /v1/threads/:id/settings", "POST /v1/threads/:id/archive", "GET /v1/wolves/:name/session-sizes", "GET /v1/wolves/:name/cards", "GET /v1/wolves/:name/events", "GET /v1/wolves/:name/activity", "POST /v1/wolves/:name/work/observations/flush", "POST /v1/wolves/:name/work/graduation/busy", "POST /v1/wolves/:name/work/graduation/promote", "GET /v1/wolves/:name/memory", "GET /v1/wolves/:name/frame-file", "GET /v1/wolves/:name/memory/session-topics", "GET /v1/wolves/:name/work", "GET /v1/wolves/:name/work/:id/record", "GET /v1/contributions/receipts", "POST /v1/contributions/check", "POST /v1/work/:id/graduate", "GET /v1/work/requests/:rid", "POST /v1/kb/commits", "POST /v1/kb/sections/remove", "POST /v1/admin/kb/rebuild/preview", "POST /v1/admin/kb/rebuild/apply", "POST /v1/admin/kb/rebuild/restore", "GET /v1/admin/kb/rebuild/plans", "GET /v1/kb/domains/:domain/changes", "GET /v1/machines/keys", "GET /v1/kb/domains/:domain", "GET /v1/kb/domains/:domain/manifest", "POST /v1/kb/domains/:domain/manifest-diff", "POST /v1/tokens", "POST /v1/tokens/:id/gate", "GET /v1/install", "GET /pair", "POST /v1/activity", "GET /v1/activity/stats", "POST /v1/wolves/:name/work/:id/graduate/preview", "POST /v1/wolves/:name/work/:id/graduate/confirm", "GET /v1/wolves/:name/work/:id/graduate/status", "GET /v1/wolves/:name/work/:id/graduate/observations", "GET /v1/wolves/:name/kb/graph", "GET /v1/wolves/:name/kb/entries/:id", "GET /v1/registry/hosts", "GET /v1/registry/hosts/:name", "POST /v1/registry/hosts", "PATCH /v1/registry/hosts/:name", "DELETE /v1/registry/hosts/:name", "GET /v1/registry/wolves", "GET /v1/registry/wolves/:name", "POST /v1/registry/wolves", "PATCH /v1/registry/wolves/:name", "DELETE /v1/registry/wolves/:name", "POST /v1/registry/wolves/:name/retire", "GET /v1/registry/domains", "GET /v1/registry/domains/:name", "POST /v1/registry/domains", "PATCH /v1/registry/domains/:name", "DELETE /v1/registry/domains/:name", "GET /v1/registry/subscriptions", "GET /v1/registry/subscriptions/:name", "POST /v1/registry/subscriptions", "DELETE /v1/registry/subscriptions/:name",
   "POST /v1/pair", "POST /v1/stt/token", "GET /v1/tokens", "DELETE /v1/tokens/:id", "POST /v1/tokens/pairing-codes",
 ];
 
@@ -72,9 +75,14 @@ describe("v1 route table", () => {
     expect(new Set(V1_ROUTE_KEYS).size).toBe(V1_ROUTE_KEYS.length);
   });
 
-  it("puts everything under /v1 except /healthz, and exempts only /healthz and /v1/pair from auth", () => {
-    for (const r of V1_ROUTES) expect(r.path === "/healthz" || r.path.startsWith("/v1/")).toBe(true);
-    expect(V1_ROUTES.filter((r) => r.authExempt).map((r) => r.path).sort()).toEqual(["/healthz", "/v1/pair"]);
+  it("has every route the hub dispatches on the legacy table (decision: switch first, delete after)", () => {
+    const missing = Object.values(ROUTES).map((d) => `${d.method} ${d.path}`).filter((k) => !V1_ROUTE_KEYS.includes(k));
+    expect(missing).toEqual([]);
+  });
+
+  it("puts everything under /v1 except /healthz, and exempts only /healthz, /pair, /v1/install and /v1/pair from auth", () => {
+    for (const r of V1_ROUTES) expect(r.path === "/healthz" || r.path === "/pair" || r.path.startsWith("/v1/")).toBe(true);
+    expect(V1_ROUTES.filter((r) => r.authExempt).map((r) => r.path).sort()).toEqual(["/healthz", "/pair", "/v1/install", "/v1/pair"]);
     expect(V1_ROUTES.find((r) => r.path === "/v1/pair")!.errors).not.toContain("forbidden");
   });
 

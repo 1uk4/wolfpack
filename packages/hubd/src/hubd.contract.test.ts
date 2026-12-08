@@ -27,6 +27,12 @@ fixtures["GET /v1/kb/entries/:id"] = KB_ENTRY;
 fixtures["GET /v1/kb/entries/:id/history"] = KB_ENTRY;
 for (const r of ["GET /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape", "GET /v1/workspaces/:id/branches", "GET /v1/workspaces/:id/instructions", "GET /v1/workspaces/:id/instructions/:name", "PUT /v1/workspaces/:id/instructions/:name", "DELETE /v1/workspaces/:id/instructions/:name", "GET /v1/workspaces/:id/instructions/:name/revisions"]) fixtures[r] = FIXTURE_DOMAIN;
 for (const r of ["GET /v1/threads/:id", "PATCH /v1/threads/:id", "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "POST /v1/threads/:id/compact", "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer", "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/children", "GET /v1/threads/:id/ledger", "GET /v1/threads/:id/context", "GET /v1/threads/:id/git", "GET /v1/threads/:id/cost", "GET /v1/threads/:id/cards/:callId", "PUT /v1/threads/:id/cards/:callId/pages/:page/draft", "PUT /v1/threads/:id/cards/:callId/note", "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text"]) fixtures[r] = thread;
+// The routes ported from the legacy table (F18-5 part A): each needs a real id so a 404 means a missing route.
+for (const r of ["GET /v1/wolves/:name/settings", "GET /v1/wolves/:name/prompts/:id", "GET /v1/wolves/:name/session-sizes", "GET /v1/wolves/:name/cards", "GET /v1/wolves/:name/memory", "GET /v1/wolves/:name/frame-file", "GET /v1/wolves/:name/memory/session-topics", "GET /v1/wolves/:name/work", "GET /v1/wolves/:name/work/:id/record", "GET /v1/wolves/:name/work/:id/graduate/status", "GET /v1/wolves/:name/work/:id/graduate/observations", "GET /v1/wolves/:name/kb/graph", "GET /v1/wolves/:name/kb/entries/:id", "GET /v1/registry/wolves/:name", "PATCH /v1/registry/wolves/:name"]) fixtures[r] = "w1";
+fixtures["GET /v1/registry/subscriptions/:name"] = `w1:${FIXTURE_DOMAIN}`;
+for (const r of ["GET /v1/threads/:id/workspace/status", "GET /v1/threads/:id/attachments/:attachmentId", "GET /v1/threads/:id/diagrams/:diagramId", "GET /v1/threads/:id/settings"]) fixtures[r] = thread;
+for (const r of ["GET /v1/kb/domains/:domain", "GET /v1/kb/domains/:domain/changes", "GET /v1/kb/domains/:domain/manifest", "GET /v1/registry/domains/:name", "PATCH /v1/registry/domains/:name"]) fixtures[r] = FIXTURE_DOMAIN;
+for (const r of ["GET /v1/registry/hosts/:name", "PATCH /v1/registry/hosts/:name"]) fixtures[r] = "h1";
 let feature = { id: "", title: "", kind: "" };
 beforeAll(async () => {
   const seeded = seedFixture(dataDir);
@@ -51,6 +57,7 @@ beforeAll(async () => {
   // A pending approval request, for the reject route's fixture id.
   const filed = await fetch(`${url}/v1/work/${seeded.tasks[1]}/requests`, { method: "POST", headers: { "Content-Type": "application/json", ...operator }, body: JSON.stringify({ wolf: "w2", kind: "reassign", target: "w2" }) });
   fixtures["POST /v1/work/requests/:rid/reject"] = ((await filed.json()) as { request: { id: string } }).request.id;
+  fixtures["GET /v1/work/requests/:rid"] = fixtures["POST /v1/work/requests/:rid/reject"]!;
 });
 afterAll(async () => {
   await hub.close();

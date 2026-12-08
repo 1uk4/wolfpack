@@ -13,6 +13,7 @@
  * - Path params are derived from the path (`:id` -> string).
  */
 import { z } from "zod";
+import { ROUTES as LEGACY_ROUTES, type RouteDef } from "../routes.js";
 import { ContributionBodySchema } from "../contribution.js";
 import { KbCommitListQuerySchema, KbCommitListResponseSchema } from "../kb-commits.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "../kb-search.js";
@@ -157,6 +158,30 @@ function r(method: V1HttpMethod, path: string, d: Def = {}): V1Route {
 const idem = ["idempotency_mismatch"] as const;
 const WRITE_EXTRA = [...idem, "conflict"] as V1ErrorCode[];
 const machineErrs = ["machine_offline", "machine_timeout"] as V1ErrorCode[];
+
+
+/**
+ * Routes hubd answers (its own handlers, or relayed to the wolf host) that had no entry here: ported from the legacy
+ * `ROUTES` table (../routes.ts) with their body and response schemas, so the hub's dispatch table and this one name the same
+ * method+path set (F18-5 part A). The legacy table keeps answering until the delete step (F18-6); registry/* goes with it.
+ */
+const PORTED_FROM_LEGACY = ["getWorkspaceStatus", "uploadAttachment", "getAttachment", "getDiagram", "getPrompt", "getWolfSettings", "putWolfSettings", "revealWolfSetting", "getThreadSettings", "archiveThread", "getSessionSizes", "listCards", "streamWolfEvents", "streamWolfActivity", "flushWorkObservations", "graduationBusy", "graduationPromote", "getMemoryStatus", "getFrameFile", "getMemorySessionTopics", "listWork", "getWorkRecord", "hubContributionReceipts", "hubContributionCheck", "hubGraduateWork", "hubGetApproval", "hubKbCommit", "hubKbRemoveSection", "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList", "hubKbChanges", "hubMachineKeys", "hubKbDomain", "hubKbManifest", "hubKbManifestDiff", "hubIssueToken", "hubGateToken", "hubInstall", "hubPairPage", "hubActivityIngest", "hubActivityStats", "previewGraduation", "confirmGraduation", "graduationStatus", "graduationObservations", "getKbGraph", "getKbEntry", "registryListHosts", "registryGetHost", "registryCreateHost", "registryUpdateHost", "registryDeleteHost", "registryListWolves", "registryGetWolf", "registryCreateWolf", "registryUpdateWolf", "registryDeleteWolf", "registryRetireWolf", "registryListDomains", "registryGetDomain", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain", "registryListSubscriptions", "registryGetSubscription", "registryCreateSubscription", "registryDeleteSubscription"] as const;
+
+function portLegacy(name: string): V1Route {
+  const d = (LEGACY_ROUTES as Record<string, RouteDef>)[name]!;
+  const sse = d.response.kind === "sse";
+  const json = d.response.kind === "json";
+  const route = r(d.method, d.path, {
+    ...(d.body ? { body: d.body } : {}),
+    response: json ? (d.response as { schema: z.ZodType }).schema : null,
+    ...(sse ? { stream: "sse" as const } : {}),
+    minimal: true,
+    extra: [...(d.scope === "hub" ? [] : machineErrs), "invalid_request", "conflict", "precondition_failed", "precondition_required", "not_configured", "too_large", "thread_closed", "busy", "machine_offline", "machine_timeout", "kb_unavailable", "memory_unavailable", "promote_unavailable", "knowledge_disabled", "thread_open", "thread_graduated", "preview_stale", "engine_error", "request_timeout", ...idem] as V1ErrorCode[],
+    note: `Ported from the legacy route table (${name}); schemas are the legacy ones until F18 tightens them.`,
+  });
+  const exempt = d.public === true || route.authExempt;
+  return { ...route, authExempt: exempt };
+}
 
 export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/healthz", { response: obj({ ok: z.literal(true), version: z.string().optional(), service: z.string().optional(), host: z.string().optional(), machine: z.string().optional(), uptimeS: z.number().optional(), lag: Bag.optional(), hosts: z.array(Bag).optional() }), minimal: true, note: "Public liveness body as hubd and workerd serve it today (health.ts)." }),
@@ -325,6 +350,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/tokens", { query: ListQ, response: Items(DeviceSchema) }),
   r("DELETE", "/v1/tokens/:id", { response: RevokeDeviceResponseSchema }),
   r("POST", "/v1/tokens/pairing-codes", { body: MintPairingCodeRequestSchema, response: MintPairingCodeResponseSchema }),
+
+  ...PORTED_FROM_LEGACY.map(portLegacy),
 
   // EXTENSION POINT (F3): hub maintenance routes (export, import, rebuild status, health, ledger). F3's decision record
   // does not exist yet. Add its routes here as `r(...)` entries and extend the covered set in routes.test.ts.

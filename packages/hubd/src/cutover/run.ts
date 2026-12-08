@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { outboxPreflight } from "./preflight.js";
 import { probeLive } from "./probe.js";
@@ -25,6 +25,8 @@ export interface RunOptions {
 
 interface State {
   steps: Record<string, { doneAt: string }>;
+  /** The ledger mtime cutover itself left behind: a rerun must not read it as a live hub. */
+  ledgerMtimeMs?: number;
 }
 
 const readState = (backupDir: string): State => {
@@ -40,7 +42,7 @@ export async function runCutover(o: RunOptions): Promise<void> {
   const apply = o.mode === "apply";
 
   const v = await verifySnapshot(o.backupDir);
-  const live = await probeLive({ hubData: o.hubData, hubHost: o.hubHost, hubPort: o.hubPort, ledgerFreshMs: o.ledgerFreshMs });
+  const live = await probeLive({ hubData: o.hubData, hubHost: o.hubHost, hubPort: o.hubPort, ledgerFreshMs: o.ledgerFreshMs, ledgerAcceptedMtimeMs: readState(o.backupDir).ledgerMtimeMs });
   if (apply) {
     if (!v.ok) throw new Error(`no verified backup in ${o.backupDir}: ${v.problems.join("; ")}`);
     if (live.length) throw new Error(`the source hub looks live: ${live.join("; ")}. Stop it first.`);
@@ -70,6 +72,8 @@ export async function runCutover(o: RunOptions): Promise<void> {
     await step.run(ctx);
     const state = readState(o.backupDir);
     state.steps[step.name] = { doneAt: new Date().toISOString() };
+    const ledger = join(o.hubData, "ledger", "work-events.jsonl");
+    if (existsSync(ledger)) state.ledgerMtimeMs = statSync(ledger).mtimeMs;
     writeFileSync(join(o.backupDir, STATE_NAME), JSON.stringify(state, null, 2) + "\n");
     log(`${step.name}: done`);
   }

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -119,8 +119,29 @@ describe("work-import + kb-backfill steps", () => {
     await workImport.run(ctx);
     const m = JSON.parse(readFileSync(join(ctx.backupDir, "work-import.json"), "utf8"));
     expect(m.eventsAppended).toBe(1);
+    expect(m.epochAfter).toMatch(/^[0-9a-f]{8}$/);
+    expect(m.epochAfter).not.toBe(m.epochBefore);
+    expect(readFileSync(join(ctx.hubData, "work-epoch"), "utf8").trim()).toBe(m.epochAfter);
     expect(readFileSync(join(ctx.hubData, "ledger", "work-events.jsonl"), "utf8")).toContain("work-wolfpack-AAAAAAA");
     expect((await workImport.check(ctx)).state).toBe("done");
+  });
+
+  it("finds the legacy copy inside the hub data dir by default", async () => {
+    const { root, ctx } = rig();
+    const l = legacy(root, false);
+    mkdirSync(join(ctx.hubData, "legacy"), { recursive: true });
+    cpSync(l.domains, join(ctx.hubData, "legacy", "domains"), { recursive: true });
+    cpSync(l.ledger, join(ctx.hubData, "legacy", "ledger.jsonl"));
+    expect((await workImport.check(ctx)).state).toBe("pending");
+    await workImport.run(ctx);
+    expect(JSON.parse(readFileSync(join(ctx.backupDir, "work-import.json"), "utf8")).eventsAppended).toBe(1);
+  });
+
+  it("refuses without a legacy source unless --skip-work-import", async () => {
+    const { ctx } = rig();
+    expect(() => workImport.check(ctx)).toThrow(/--skip-work-import/);
+    ctx.options = { skipWorkImport: true };
+    expect(await workImport.check(ctx)).toMatchObject({ state: "done" });
   });
 
   it("kb-backfill is not needed without its inputs", async () => {

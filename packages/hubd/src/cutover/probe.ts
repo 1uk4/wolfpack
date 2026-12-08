@@ -9,6 +9,8 @@ export interface ProbeOptions {
   /** A ledger written within this many ms counts as live. 0 turns the check off. */
   ledgerFreshMs?: number;
   now?: () => number;
+  /** A ledger whose mtime is at or below this was last written by a cutover step, not by a live hub. */
+  ledgerAcceptedMtimeMs?: number;
 }
 
 export const DEFAULT_LEDGER_FRESH_MS = 120_000;
@@ -47,7 +49,7 @@ export async function probeLive(o: ProbeOptions): Promise<string[]> {
   if (o.hubPort && (await listens(o.hubHost ?? "127.0.0.1", o.hubPort))) hits.push(`live listener on ${o.hubHost ?? "127.0.0.1"}:${o.hubPort}`);
   const fresh = o.ledgerFreshMs ?? DEFAULT_LEDGER_FRESH_MS;
   const ledger = join(o.hubData, "ledger", "work-events.jsonl");
-  if (fresh > 0 && existsSync(ledger)) {
+  if (fresh > 0 && existsSync(ledger) && !(o.ledgerAcceptedMtimeMs !== undefined && statSync(ledger).mtimeMs <= o.ledgerAcceptedMtimeMs)) {
     const age = (o.now?.() ?? Date.now()) - statSync(ledger).mtimeMs;
     if (age < fresh) hits.push(`ledger written ${Math.round(age / 1000)}s ago (< ${Math.round(fresh / 1000)}s)`);
   }

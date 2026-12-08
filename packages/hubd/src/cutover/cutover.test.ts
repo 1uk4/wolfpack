@@ -37,6 +37,30 @@ const marker: CutoverStep = {
 const base = (f: ReturnType<typeof fixture>, extra: object = {}) => ({ hubData: f.hubData, backupDir: f.backupDir, steps: [marker], log: () => {}, ledgerFreshMs: 0, ...extra });
 
 describe("cutover", () => {
+  it("an immediate rerun after apply is accepted: the ledger cutover wrote is not a live hub", async () => {
+    const f = fixture();
+    await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    const ledgerStep: CutoverStep = {
+      name: "ledger-write",
+      check: (c) => ({ state: existsSync(join(c.hubData, "ledger", "done")) ? "done" : "pending" }),
+      plan: () => ["append"],
+      run: (c) => {
+        appendFileSync(join(c.hubData, "ledger", "work-events.jsonl"), '{"n":2}\n');
+        writeFileSync(join(c.hubData, "ledger", "done"), "1");
+      },
+    };
+    const o = { ...base(f, { steps: [ledgerStep], ledgerFreshMs: 120_000 }), mode: "apply" as const };
+    const first: string[] = [];
+    await runCutover({ ...o, ledgerFreshMs: 0, log: (l) => first.push(l) });
+    const second: string[] = [];
+    await runCutover({ ...o, log: (l) => second.push(l) });
+    expect(second.some((l) => l.startsWith("ledger-write: skipped"))).toBe(true);
+    // a hub writing afterwards is still seen as live
+    await new Promise((r) => setTimeout(r, 20));
+    appendFileSync(join(f.hubData, "ledger", "work-events.jsonl"), '{"n":3}\n');
+    await expect(runCutover(o)).rejects.toThrow(/live/);
+  });
+
   it("apply refuses without a verified backup", async () => {
     const f = fixture();
     await expect(runCutover({ ...base(f), mode: "apply" })).rejects.toThrow(/backup/i);

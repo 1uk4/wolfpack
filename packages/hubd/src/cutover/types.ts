@@ -22,6 +22,8 @@ export interface CutoverOptions {
   workFromDomains?: string;
   workFromLedger?: string;
   workDomains?: string[];
+  /** Owner chose to skip work-import when no legacy source is found. */
+  skipWorkImport?: boolean;
   /** kb-backfill inputs; the step runs only when both are given. */
   kbReceipts?: string;
   kbInbox?: string;

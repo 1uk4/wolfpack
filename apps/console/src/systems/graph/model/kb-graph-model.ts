@@ -196,7 +196,7 @@ export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind" 
 		case "domain":
 			return { radius: 3.2, shape: "disc", ring: 0, dim: false, labelGate: 0.5, blocked: false };
 		case "factory":
-			return { radius: 2.4, shape: "disc", ring: 0, dim: false, labelGate: 0.6, blocked: false };
+			return { radius: 1.9, shape: "disc", ring: 0, dim: false, labelGate: 0.6, blocked: false };
 		case "section":
 			return { radius: 1.9, shape: "disc", ring: 0, dim: false, labelGate: 0.8, blocked: false };
 		case "work": {

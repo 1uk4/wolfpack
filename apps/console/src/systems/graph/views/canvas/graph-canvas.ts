@@ -48,6 +48,7 @@ import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from ".
 import { glyphNodeIds, glyphPlacement } from "./workspace-glyph.ts";
 import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
+import { subscribeFactoryTuning } from "../../model/factory-tuning.ts";
 import { advanceSim, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
 
 /** lucide git-branch and folder, in their 24 x 24 box: the workspace centre glyphs. */
@@ -182,6 +183,8 @@ class GraphCanvasRenderer {
 	private extentFor: Map<string, PinNode> | null = null;
 	private extent = 0;
 
+	private unsubFactoryTuning: () => void = () => {}; // TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
+
 	constructor(
 		private readonly canvas: HTMLCanvasElement,
 		hooks: RendererCallbacks,
@@ -190,6 +193,14 @@ class GraphCanvasRenderer {
 		const context2d = canvas.getContext("2d");
 		if (!context2d) throw new Error("graph canvas: no 2d context");
 		this.ctx = context2d;
+		// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
+		this.unsubFactoryTuning = subscribeFactoryTuning(() => {
+			if (this.destroyed) return;
+			const s = this.simState;
+			this.buildSim();
+			if (s.sim) { s.sim.alpha(1); s.active = true; s.moved = true; s.commit.cancel(); s.geoVersion++; }
+			this.markDirty();
+		});
 		this.callbacks = hooks;
 		this.camera = createCameraState({ onCameraMove: (c) => this.callbacks.onCameraMove?.(c), markDirty: () => this.markDirty() });
 		this.simState = createSimState({ onCommit: (positions) => this.callbacks.onCommit(positions) });
@@ -580,6 +591,7 @@ class GraphCanvasRenderer {
 	/** Stop the loop, send a waiting rest state, and detach every listener and observer. Afterwards nothing schedules a frame. */
 	destroy(): void {
 		this.destroyed = true;
+		this.unsubFactoryTuning();
 		this.frame.destroy();
 		this.overlay = null;
 		this.baseLayer = null;

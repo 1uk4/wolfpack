@@ -2,6 +2,7 @@
  * The live physics of the graph map: build the d3 simulation on the renderer's own node objects, advance it a frame at a time,
  * settle it and send the rest state once. Plain state plus functions; the renderer owns one `SimState` and passes it in.
  */
+import { getFactoryTuning } from "../../model/factory-tuning.ts";
 import { createCommitScheduler } from "../../model/commit-scheduler.ts";
 import { DEP_SPRING_STRENGTH } from "../../model/dep-palette.ts";
 import { createGraphSimulation, type LayoutSimulation } from "../../model/force-sim.ts";
@@ -92,6 +93,7 @@ export function buildSim(s: SimState, input: SimInput): void {
 		gravity: { x: 0, y: 0, strength: gravity },
 		homeRepel: home ?? undefined,
 		linkLengths,
+		factoryTuning: getFactoryTuning(), // TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
 		depSprings: springs.length ? { edges: springs, strength: DEP_SPRING_STRENGTH } : undefined,
 		clusterPull: clusters?.length && clusterPull > 0 ? { clusters, strength: clusterPull } : undefined,
 		groupPull: groups?.length ? { groups, strength: GROUP_PULL_STRENGTH } : undefined,

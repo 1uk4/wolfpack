@@ -30,7 +30,7 @@ export type PositionMap = Record<string, Position>;
  *  prefixed. Nothing in this namespace can alias a prototype key. */
 export const NODE_ID_PATTERN = /^(dom|sec|ent|work|den):.+/;
 /** Ids whose positions are remembered: the KB namespace plus Factory nodes (`fac:<domain>`) and floating wolves (`home:<wolf>`, `feature:<workId>`). */
-const STORABLE_ID_PATTERN = /^(dom|sec|ent|work|den|fac|home|feature):.+/;
+const STORABLE_ID_PATTERN = /^(dom|sec|ent|work|den|fac|facw|facs|br|home|feature):.+/;
 
 function isStorableId(id: string): boolean {
 	return id.length <= MAX_ID_LENGTH && STORABLE_ID_PATTERN.test(id);

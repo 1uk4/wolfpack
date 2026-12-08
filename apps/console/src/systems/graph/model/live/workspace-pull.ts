@@ -97,37 +97,79 @@ export function branchGoals(matches: readonly BranchMatch[], rest: (node: string
 }
 
 /**
- * How far each node of a tree is drawn from rest: a branch node moves with every pulled ancestor-or-self (its subtree rides along), and the
- * Workspace node `facs:<name>` sits at the balance point of itself and its direct subtrees (each one weighs the same, like a feature wolf).
+ * How far each node of a tree is drawn from rest (`held`: nodes under the pointer, never displaced). A pulled branch carries its whole subtree (ride = sum of the pulls on it and its ancestors).
+ * Every parent (a branch with child branches, and the Workspace node `facs:<name>`) floats at the balance point of itself and its
+ * ACTIVE children's final positions (a child with a pull on it or a descendant), each weighing the same. IDLE children ride their parent's
+ * displacement, so the cluster moves as a unit toward the active work.
  */
-const parents = new WeakMap<WsTreeRef, Map<string, string | null>>();
+interface TreeShape { order: WsBranchRef[]; kids: Map<string, WsBranchRef[]>; parentOf: Map<string, string | null> }
+const shapes = new WeakMap<WsTreeRef, TreeShape>();
 
-export function treeDisplacements(tree: WsTreeRef, off: ReadonlyMap<string, Pt>, rest: (node: string) => Pt | null): Map<string, Pt> {
-	const out = new Map<string, Pt>();
+function shapeOf(tree: WsTreeRef): TreeShape {
+	let sh = shapes.get(tree);
+	if (sh) return sh;
 	const branches = tree.branches ?? [];
-	let parentOf = parents.get(tree);
-	if (!parentOf) { parentOf = new Map(branches.map((b) => [b.node, b.parent] as const)); parents.set(tree, parentOf); }
+	const parentOf = new Map(branches.map((b) => [b.node, b.parent] as const));
+	const kids = new Map<string, WsBranchRef[]>();
 	for (const b of branches) {
+		if (!b.parent) continue;
+		const l = kids.get(b.parent);
+		if (l) l.push(b);
+		else kids.set(b.parent, [b]);
+	}
+	const depth = (n: string): number => { let d = 0; for (let p = parentOf.get(n); p && d < 64; p = parentOf.get(p)) d++; return d; };
+	const deep = new Map(branches.map((b) => [b.node, depth(b.node)] as const));
+	sh = { order: [...branches].sort((a, b) => deep.get(b.node)! - deep.get(a.node)!), kids, parentOf };
+	shapes.set(tree, sh);
+	return sh;
+}
+
+export function treeDisplacements(tree: WsTreeRef, off: ReadonlyMap<string, Pt>, rest: (node: string) => Pt | null, held?: ReadonlySet<string>): Map<string, Pt> {
+	const out = new Map<string, Pt>();
+	if (off.size === 0) return out;
+	const { order, kids, parentOf } = shapeOf(tree);
+	// ACTIVE: the branch or any descendant has an explicit pull (deepest first, so it climbs to the Workspace node).
+	const active = new Set<string>();
+	for (const b of order) {
+		if (off.has(b.node)) active.add(b.node);
+		if (active.has(b.node) && b.parent) active.add(b.parent);
+	}
+	/** A parent's float: balance of itself (with its ride) and its ACTIVE children's final spots. Idle children are not inputs. */
+	const float = (node: string, rx: number, ry: number): Pt | null => {
+		const r = rest(node);
+		if (!r) return null;
+		const pulls = [{ x: r.x + rx, y: r.y + ry, w: 1 }];
+		for (const k of kids.get(node) ?? []) {
+			const kr = rest(k.node);
+			const d = out.get(k.node);
+			if (!kr || !d || !active.has(k.node)) continue;
+			pulls.push({ x: kr.x + d.x, y: kr.y + d.y, w: 1 });
+		}
+		const p = balancePoint(pulls, r);
+		return { x: p.x - r.x, y: p.y - r.y };
+	};
+	for (const b of order) { // deepest first: a parent reads its active children's final displacement
+		if (!active.has(b.node)) continue;
 		let x = 0;
 		let y = 0;
 		for (let n: string | null | undefined = b.node, i = 0; n && i < 64; n = parentOf.get(n), i++) { const o = off.get(n); if (o) { x += o.x; y += o.y; } }
-		if (x !== 0 || y !== 0) out.set(b.node, { x, y });
+		const d = float(b.node, x, y) ?? { x, y };
+		if (d.x !== 0 || d.y !== 0) out.set(b.node, d);
 	}
 	const wsNode = tree.members.find((m) => m.startsWith("facs:"));
-	const wr = wsNode ? rest(wsNode) : null;
-	if (wsNode && wr) {
-		const kids = branches.filter((b) => b.parent === wsNode);
-		const pulls = [{ x: wr.x, y: wr.y, w: 1 }];
-		let any = false;
-		for (const k of kids) {
-			const r = rest(k.node);
-			if (!r) continue;
-			const d = out.get(k.node);
-			if (d) any = true;
-			pulls.push({ x: r.x + (d?.x ?? 0), y: r.y + (d?.y ?? 0), w: 1 });
-		}
-		if (any) { const p = balancePoint(pulls, wr); out.set(wsNode, { x: p.x - wr.x, y: p.y - wr.y }); }
+	if (wsNode && active.has(wsNode)) {
+		const f = float(wsNode, 0, 0);
+		if (f && (f.x !== 0 || f.y !== 0)) out.set(wsNode, f);
 	}
+	// IDLE branches ride their parent's displacement (shallowest first), so a floating parent carries its idle children.
+	for (let i = order.length - 1; i >= 0; i--) {
+		const b = order[i]!;
+		if (active.has(b.node) || !b.parent) continue;
+		const d = out.get(b.parent);
+		if (d) out.set(b.node, d);
+	}
+	// A node under the pointer is drawn exactly at its (pinned) rest spot: the live offset never fights a drag.
+	if (held) for (const h of held) out.delete(h);
 	return out;
 }
 

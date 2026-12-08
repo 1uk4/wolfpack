@@ -6,6 +6,7 @@ import {
 	CHARGE_STRENGTH,
 	DEFAULT_DEPTH_BASE_RADIUS,
 	LINK_DISTANCE,
+	subtreeLinkLength,
 	LINK_STRENGTH,
 	VELOCITY_DECAY,
 	type DepthAnchorMode,
@@ -31,15 +32,33 @@ export interface DepthAnchor {
 	baseRadius?: number;
 }
 
-/** World units the Factory's two children keep between them (see the factoryApart force). */
-export const FACTORY_CHILD_APART = 160;
+/** Descendant count under every node (edges read from → to, cycle-safe): the weight of a subtree. */
+function descendantCounts(edges: ReadonlyArray<LayoutEdge>): (id: string) => number {
+	const kids = new Map<string, string[]>();
+	for (const e of edges) (kids.get(e.from) ?? kids.set(e.from, []).get(e.from)!).push(e.to);
+	const memo = new Map<string, number>();
+	const count = (id: string, seen: Set<string>): number => {
+		const hit = memo.get(id);
+		if (hit !== undefined) return hit;
+		if (seen.has(id)) return 0;
+		seen.add(id);
+		let n = 0;
+		for (const c of kids.get(id) ?? []) n += 1 + count(c, seen);
+		seen.delete(id);
+		memo.set(id, n);
+		return n;
+	};
+	return (id) => count(id, new Set());
+}
 
-/** Rest length of the Factory's links to its two children: short, so the Factory holds them (and their subtrees) close like a heavy hub. */
-export const FACTORY_HUB_LINK = 90;
-/** Rest length of the Factory → Work Items link: twice the hub link, so Work Items weighs less and stands further out than the Workspace (owner, work-wolfpack-31ef7Ct). */
-export const FACTORY_WORK_LINK = 180;
-/** The Factory's rest length to one child: Work Items stands further out than the Workspace. */
-const factoryRest = (a: string, b: string): number => (a.startsWith("facw:") || b.startsWith("facw:") ? FACTORY_WORK_LINK : FACTORY_HUB_LINK);
+/** Rest length of the Factory's link to each child (`facw:`/`facs:` id): the same subtree-weight rule as a work or KB link (subtreeLinkLength),
+ *  so Work Items and the Workspace stand as far out as their subtrees weigh. No constant distance. */
+export function factoryRests(nodes: ReadonlyArray<{ id: string }>, edges: ReadonlyArray<LayoutEdge>): Map<string, number> {
+	const count = descendantCounts(edges);
+	const out = new Map<string, number>();
+	for (const n of nodes) if (n.id.startsWith("facw:") || n.id.startsWith("facs:")) out.set(n.id, subtreeLinkLength(count(n.id)));
+	return out;
+}
 /** A Factory hub link (fac→facw, fac→facs) keeps full strength: degree-splitting would let a big work tree stretch it.
  *  The domain → Factory link is NOT one: it weighs the same as a first-level section's link (owner, work-wolfpack-31ef7Ct). */
 const isHubLink = (a: string, b: string): boolean => {
@@ -132,6 +151,7 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	const linkData: SimLink[] = usable.map((e) => ({ source: e.from, target: e.to }));
 	const baseStrength = options.linkStrength ?? LINK_STRENGTH;
 
+	const hubRests = factoryRests(nodes, usable);
 	const sim = forceSimulation<LayoutNode>(nodes)
 		.alphaDecay(options.alphaDecay ?? ALPHA_DECAY)
 		.velocityDecay(options.velocityDecay ?? VELOCITY_DECAY)
@@ -139,7 +159,7 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	const linkForce = forceLink<LayoutNode, SimLink>(linkData).id((n) => n.id);
 	linkForce.distance((l) => {
 		const [a, b] = [endId(l.source), endId(l.target)];
-		if (isHubLink(a, b)) return factoryRest(a, b);
+		if (isHubLink(a, b)) return hubRests.get(a.startsWith("fac:") ? b : a) ?? baseLength;
 		return perLink?.get(a + "|" + b) ?? baseLength;
 	});
 	linkForce.strength((l) => {
@@ -247,49 +267,29 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 		});
 	}
 
-	// The two children of a Factory (Work Items `facw:<d>`, Workspace `facs:<d>`) never sit on each other: a hard minimum distance, so both stay readable.
-	const apart: Array<[LayoutNode, LayoutNode]> = [];
+	// The two children of a Factory (Work Items `facw:<d>`, Workspace `facs:<d>`) keep apart by a soft spring whose length is the sum of their two subtree-weight rests (no constant).
+	const apart: Array<[LayoutNode, LayoutNode, number]> = [];
 	for (const w of nodes) {
 		if (!w.id.startsWith("facw:")) continue;
 		const sib = nodes.find((n) => n.id === `facs:${w.id.slice(5)}`);
-		if (sib) apart.push([w, sib]);
+		if (sib) apart.push([w, sib, (hubRests.get(w.id) ?? baseLength) + (hubRests.get(sib.id) ?? baseLength)]);
 	}
 	if (apart.length > 0) {
 		sim.force("factoryApart", () => {
-			for (const [p, q] of apart) {
+			for (const [p, q, gap] of apart) {
 				const dx = (q.x ?? 0) - (p.x ?? 0);
 				const dy = (q.y ?? 0) - (p.y ?? 0);
 				const len = Math.hypot(dx, dy);
-				if (len >= FACTORY_CHILD_APART) continue;
+				if (len >= gap) continue;
 				const [ux, uy] = len < 1e-6 ? [1, 0] : [dx / len, dy / len];
-				const push = (FACTORY_CHILD_APART - len) * 0.1;
+				const push = (gap - len) * 0.1;
 				kick(p, -ux * push, -uy * push);
 				kick(q, ux * push, uy * push);
 			}
 		});
 	}
 
-	// The Factory is a heavy hub: each child is pulled back toward fac:<d> once it strays past the hub link, so a big subtree cannot drag it away.
-	const tethers: Array<[LayoutNode, LayoutNode]> = [];
-	for (const n of nodes) {
-		if (!n.id.startsWith("facw:") && !n.id.startsWith("facs:")) continue;
-		const hub = nodes.find((m) => m.id === `fac:${n.id.slice(5)}`);
-		if (hub) tethers.push([hub, n]);
-	}
-	if (tethers.length > 0) {
-		sim.force("factoryTether", () => {
-			for (const [hub, child] of tethers) {
-				const dx = (child.x ?? 0) - (hub.x ?? 0);
-				const dy = (child.y ?? 0) - (hub.y ?? 0);
-				const len = Math.hypot(dx, dy);
-				const reach = factoryRest(hub.id, child.id) * 1.5;
-				if (len <= reach) continue;
-				const pull = (len - reach) * (child.id.startsWith("facw:") ? 0.15 : 0.3);
-				kick(child, (-dx / len) * pull, (-dy / len) * pull);
-				kick(hub, (dx / len) * pull * 0.5, (dy / len) * pull * 0.5);
-			}
-		});
-	}
+	// No separate tether: the Factory's links are full-strength springs (see the link force), never a hard cap.
 
 	// Added last so it acts on the velocities every other force produced in this tick.
 	const home = options.homeRepel;

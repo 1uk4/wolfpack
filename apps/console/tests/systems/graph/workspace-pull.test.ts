@@ -75,9 +75,55 @@ describe("branch pull", () => {
 	it("moves the subtree with its root and floats the Workspace node between its subtrees", () => {
 		const d = treeDisplacements(tree, new Map([["br:ws:acme:feat/aB3dEf9-login", { x: 0, y: 90 }]]), rest);
 		assert.deepEqual(d.get("br:ws:acme:feat/aB3dEf9-login--lint-1a2b"), { x: 0, y: 90 });
-		assert.equal(d.has("br:ws:acme:fix/Zz9Yy8x-crash"), false);
-		assert.deepEqual(d.get("facs:acme"), { x: 0, y: 30 });
+		// Its idle child rides with it; the Workspace node floats halfway to it and carries the idle sibling branch.
+		assert.deepEqual(d.get("br:ws:acme:feat/aB3dEf9-login"), { x: 0, y: 90 });
+		assert.deepEqual(d.get("facs:acme"), { x: 50, y: 45 });
+		assert.deepEqual(d.get("br:ws:acme:fix/Zz9Yy8x-crash"), { x: 50, y: 45 });
 		assert.equal(treeDisplacements(tree, new Map(), rest).size, 0);
+	});
+	it("floats every parent branch at the balance point of itself and its children, from their final positions", () => {
+		const P = "br:ws:t:p", A = "br:ws:t:a", B = "br:ws:t:b";
+		const pos: Record<string, { x: number; y: number }> = { "facs:t": { x: 0, y: 200 }, [P]: { x: 0, y: 200 }, [A]: { x: 100, y: 200 }, [B]: { x: -100, y: 200 } };
+		const r = (n: string) => pos[n] ?? null;
+		const nested: WsTreeRef = {
+			id: "ws:t",
+			members: ["facs:t", P, A, B],
+			branches: [
+				{ node: P, branch: "feat/p", parent: "facs:t", thread: null },
+				{ node: A, branch: "feat/p--a-1", parent: P, thread: null },
+				{ node: B, branch: "feat/p--b-2", parent: P, thread: null },
+			],
+		};
+		// A pulled: its parent floats halfway to it and carries the idle sibling; the Workspace node floats halfway to the parent's final spot.
+		const d = treeDisplacements(nested, new Map([[A, { x: 0, y: 90 }]]), r);
+		assert.deepEqual(d.get(A), { x: 0, y: 90 });
+		assert.deepEqual(d.get(P), { x: 50, y: 45 });
+		assert.deepEqual(d.get(B), { x: 50, y: 45 });
+		assert.deepEqual(d.get("facs:t"), { x: 25, y: 22.5 });
+		// P pulled: its children ride along with it.
+		const e = treeDisplacements(nested, new Map([[P, { x: 0, y: 90 }]]), r);
+		assert.deepEqual([e.get(P), e.get(A), e.get(B)], [{ x: 0, y: 90 }, { x: 0, y: 90 }, { x: 0, y: 90 }]);
+		assert.deepEqual(e.get("facs:t"), { x: 0, y: 45 });
+		assert.equal(treeDisplacements(nested, new Map(), r).size, 0);
+	});
+	it("moves the Workspace node halfway to its one active child and carries its idle children by the same displacement", () => {
+		const F = "facs:w", K = ["br:ws:w:a", "br:ws:w:b", "br:ws:w:c", "br:ws:w:d"];
+		const pos: Record<string, { x: number; y: number }> = { [F]: { x: 0, y: 0 }, [K[0]!]: { x: 10, y: 0 }, [K[1]!]: { x: -10, y: 0 }, [K[2]!]: { x: 0, y: 10 }, [K[3]!]: { x: 0, y: -10 } };
+		const star: WsTreeRef = { id: "ws:w", members: [F, ...K], branches: K.map((n, i) => ({ node: n, branch: `feat/${i}`, parent: F, thread: null })) };
+		const d = treeDisplacements(star, new Map([[K[3]!, { x: 100, y: 0 }]]), (n) => pos[n] ?? null);
+		assert.deepEqual(d.get(K[3]!), { x: 100, y: 0 });
+		assert.deepEqual(d.get(F), { x: 50, y: -5 });
+		for (const k of K.slice(0, 3)) assert.deepEqual(d.get(k), d.get(F));
+	});
+	it("draws a node held by the pointer at its rest spot, whatever the pull says", () => {
+		const F = "facs:h", A = "br:ws:h:a";
+		const pos: Record<string, { x: number; y: number }> = { [F]: { x: 0, y: 0 }, [A]: { x: 100, y: 0 } };
+		const t: WsTreeRef = { id: "ws:h", members: [F, A], branches: [{ node: A, branch: "feat/a", parent: F, thread: null }] };
+		const off = new Map([[A, { x: 0, y: 80 }]]);
+		assert.deepEqual(treeDisplacements(t, off, (n) => pos[n] ?? null).get(F), { x: 50, y: 40 });
+		const held = treeDisplacements(t, off, (n) => pos[n] ?? null, new Set([F]));
+		assert.equal(held.has(F), false);
+		assert.deepEqual(held.get(A), { x: 0, y: 80 });
 	});
 	it("eases to the goal and back to zero", () => {
 		let o = { x: 0, y: 0 };

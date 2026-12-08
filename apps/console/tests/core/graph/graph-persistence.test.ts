@@ -36,6 +36,11 @@ describe("sanitizePositions", () => {
 		assert.deepEqual(sanitizePositions({ "fac:wolfpack": { x: 3, y: -4 } }), { "fac:wolfpack": { x: 3, y: -4 } });
 	});
 
+	it("keeps workspace node positions (facs:<ws>, br:ws:<ws>:<branch>) like wolf nodes, so a moved one starts there after a reload", () => {
+		const saved = { "facs:acme": { x: 5, y: 6 }, "br:ws:acme:feat/aB3dEf9-login": { x: -7, y: 8 } };
+		assert.deepEqual(sanitizePositions(saved), saved);
+	});
+
 	it("keeps wolf positions (home:<wolf>, feature:<workId>) so a dropped wolf starts there after a reload", () => {
 		const saved = { "home:alpha": { x: 1, y: 2 }, "feature:work-wolfpack-abc": { x: -3, y: 4 } };
 		assert.deepEqual(sanitizePositions(saved), saved);

@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { WorkspaceBranch } from "@wolfpack/protocol";
 import { withBranchTrees } from "../../../src/systems/graph/model/branch-canvas.ts";
 import { toCanvasData } from "../../../src/systems/graph/model/kb-graph-model.ts";
-import { createGraphSimulation } from "../../../src/systems/graph/model/force-sim.ts";
+import { createGraphSimulation, factoryRests } from "../../../src/systems/graph/model/force-sim.ts";
 import { incrementalLayout } from "../../../src/systems/graph/model/settle.ts";
 import type { KbGraph, KbGraphNode } from "../../../src/systems/graph/model/kb-types.ts";
 
@@ -37,8 +37,8 @@ describe("Factory weight", () => {
 		const d = (a: string, b: string) => Math.hypot(out.get(a)!.x - out.get(b)!.x, out.get(a)!.y - out.get(b)!.y);
 		const m = { domSec: d("dom:acme", "sec:acme-s"), domFac: d("dom:acme", "fac:acme"), facW: d("fac:acme", "facw:acme"), facS: d("fac:acme", "facs:acme"), sBr: d("facs:acme", "br:ws:acme:feat/g0") };
 		assert.ok(m.facW > m.facS + 40, `Work Items stands further out than the Workspace: fac→facw ${Math.round(m.facW)}, fac→facs ${Math.round(m.facS)}`);
-		assert.ok(m.facW < 320, `fac→facw ${Math.round(m.facW)}`);
-		assert.ok(m.facS < 180, `fac→facs ${Math.round(m.facS)}`);
+		assert.ok(m.facW < 480, `fac→facw ${Math.round(m.facW)}`);
+		assert.ok(m.facS < 480, `fac→facs ${Math.round(m.facS)}`);
 		const ratio = m.domFac / m.domSec;
 		assert.ok(ratio > 0.75 && ratio < 1.33, `dom→fac ${Math.round(m.domFac)} weighs like a first-level section, dom→sec ${Math.round(m.domSec)}`);
 	});
@@ -62,5 +62,24 @@ describe("Factory weight", () => {
 		const sec = find("dom:acme", "sec:acme-s");
 		assert.equal(link.distance()(all[fac], fac, all), link.distance()(all[sec], sec, all), "rest length");
 		assert.equal(link.strength()(all[fac], fac, all), link.strength()(all[sec], sec, all), "strength");
+	});
+
+	it("sizes the Factory's child links from their subtree weight, like a work link (no constant distance)", () => {
+		const build = (works: number, branches: number) => {
+			const ids = ["fac:a", "facw:a", "facs:a", ...Array.from({ length: works }, (_, i) => `w${i}`), ...Array.from({ length: branches }, (_, i) => `br:${i}`)];
+			const edges = [{ from: "fac:a", to: "facw:a" }, { from: "fac:a", to: "facs:a" }, ...ids.filter((n) => n.startsWith("w")).map((n) => ({ from: "facw:a", to: n })), ...ids.filter((n) => n.startsWith("br:")).map((n) => ({ from: "facs:a", to: n }))];
+			const nodes = ids.map((id) => ({ id }));
+			const sim = createGraphSimulation(nodes, edges);
+			const link = sim.force("link") as unknown as { links(): Array<{ source: { id: string }; target: { id: string } }>; distance(): (l: unknown, i: number, all: unknown[]) => number };
+			const all = link.links();
+			const at = (b: string) => { const i = all.findIndex((l) => l.target.id === b && l.source.id === "fac:a"); return link.distance()(all[i], i, all); };
+			return { rests: factoryRests(nodes, edges), w: at("facw:a"), s: at("facs:a") };
+		};
+		const small = build(4, 4);
+		const big = build(16, 4);
+		// 40 + 14·sqrt(descendants), the work-link rule: 4 → 68, 16 → 96; the link force uses exactly these.
+		assert.deepEqual([small.rests.get("facw:a"), small.rests.get("facs:a")], [68, 68]);
+		assert.equal(big.rests.get("facw:a"), 96);
+		assert.deepEqual([big.w, big.s], [96, 68]);
 	});
 });

@@ -46,6 +46,15 @@ describe("workerd proxy", () => {
     }
   });
 
+  it("forwards a workspace's branch tree to the wolf named in the wolf query, and names no wolf without it", async () => {
+    const r = await fetch(`${base}/v1/workspaces/x/branches?wolf=beta`);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ served_by: "beta", workspace: "x" });
+    const none = await fetch(`${base}/v1/workspaces/x/branches`);
+    expect(none.status).toBe(404);
+    expect((await none.json()).message).toBe("unknown wolf: (none)");
+  });
+
   it("passes the librarian flag through the aggregate (omitted when the wolf does not report it)", async () => {
     const body = await (await fetch(`${base}/v1/wolves`)).json();
     expect(body.wolves.map((w: { name: string; librarian?: boolean }) => [w.name, w.librarian])).toEqual([["alpha", false], ["beta", true], ["gamma", false]]);

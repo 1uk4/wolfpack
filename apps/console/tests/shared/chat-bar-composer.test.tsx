@@ -138,6 +138,14 @@ describe("ChatBarComposer", () => {
 		assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
 	});
 
+	it("in note mode a busy ask action shows a spinner beside its label and the button is disabled", async () => {
+		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Submit", ariaLabel: "Submit", disabled: true, busy: true, press: () => {} } } });
+		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLButtonElement;
+		assert.equal(send.disabled, true);
+		assert.equal(send.querySelector("[data-testid=busy-spinner]") !== null, true);
+		assert.match(send.textContent ?? "", /Submit/);
+	});
+
 	it("is voice-first on the phone: a tap-to-type button and the mic as the send button until there is text", async () => {
 		await mount({ phone: true });
 		assert.match(host.querySelector("[data-testid=voice-field]")!.textContent!, /Tap to type, or talk/);

@@ -298,7 +298,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 						</>
 					)}
 					{noteMode?.action ? (
-						<button type="button" data-testid="chat-bar-send" data-mode="ask" aria-label={noteMode.action.ariaLabel} disabled={noteMode.action.disabled} onClick={noteMode.action.press} className="flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[var(--thread-accent,var(--primary))] px-5 font-medium text-[var(--thread-accent-foreground,var(--primary-foreground))] hover:opacity-90 disabled:opacity-40 md:min-h-10">{noteMode.action.label}</button>
+						<button type="button" data-testid="chat-bar-send" data-mode="ask" aria-label={noteMode.action.ariaLabel} disabled={noteMode.action.disabled} onClick={noteMode.action.press} className="flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--thread-accent,var(--primary))] px-5 font-medium text-[var(--thread-accent-foreground,var(--primary-foreground))] hover:opacity-90 disabled:opacity-40 md:min-h-10">{noteMode.action.busy ? <Loader2Icon data-testid="busy-spinner" aria-hidden className="size-4 animate-spin" /> : null}{noteMode.action.label}</button>
 					) : (
 					<button
 						type="button"

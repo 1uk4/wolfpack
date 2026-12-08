@@ -100,5 +100,8 @@ describe("CardView", () => {
 		const buttons = [...host.querySelectorAll("button")];
 		assert.ok(buttons.length >= 2);
 		assert.ok(buttons.every((b) => b.hasAttribute("disabled")));
+		const answerBtn = buttons.find((b) => /^Answer/.test(b.textContent ?? ""))!;
+		assert.equal(answerBtn.querySelector("[data-testid=busy-spinner]") !== null, true);
+		assert.match(answerBtn.textContent ?? "", /Answer/);
 	});
 });

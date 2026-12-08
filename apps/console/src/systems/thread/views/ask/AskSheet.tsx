@@ -2,7 +2,7 @@
 // The paged ask sheet (TH-11, TH-14.91): one page at a time, Next saves the page as a draft, Submit sends the page on screen with the note.
 // Data goes through the thread hooks only (useSaveCardPage, useCardNote, useSubmitCard). Images in an answer box bind with that answer.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { Loader2Icon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { PendingCard } from "@wolfpack/protocol";
 import { cn } from "../../../../shared/ui/cn";
 import { MessageResponse } from "../../../../shared/ui/message";
@@ -270,7 +270,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			{held && <p role="status" className="text-xs text-muted-foreground">{held}</p>}
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 			<div className="flex gap-2">
-				<button type="button" aria-label={armed ? `Send anyway? ${missingHint(missing, true)}` : label} disabled={busy || (missing.length > 0 && (required || note.trim() === ""))} onClick={() => (last ? void send() : void move(cur + 1))} data-testid="ask-next" className="ml-auto min-h-11 rounded-md bg-(color:--wolf-accent,var(--primary)) px-4 font-medium text-primary-foreground disabled:opacity-50 md:min-h-9">{label}</button>
+				<button type="button" aria-label={armed ? `Send anyway? ${missingHint(missing, true)}` : label} disabled={busy || (missing.length > 0 && (required || note.trim() === ""))} onClick={() => (last ? void send() : void move(cur + 1))} data-testid="ask-next" className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-md bg-(color:--wolf-accent,var(--primary)) px-4 font-medium text-primary-foreground disabled:opacity-50 md:min-h-9">{submit.busy ? <Loader2Icon data-testid="busy-spinner" aria-hidden className="size-4 animate-spin" /> : null}{label}</button>
 				{skipForeign && !onSkip && !required && <button type="button" disabled={busy || skipOther.busy} onClick={() => void skipOther.run().then((r) => { if (!r.ok) setError(errorText(r.error, "Could not skip.")); })} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Skip</button>}
 				{onSkip && !required && <button type="button" disabled={busy} onClick={onSkip} className="min-h-11 rounded-md border border-input px-4 md:min-h-9">Skip</button>}
 			</div>

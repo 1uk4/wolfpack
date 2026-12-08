@@ -88,7 +88,23 @@ describe("AskSheet", () => {
 		await answer(host, "because");
 		await act(async () => { button(host, /^Submit$/).click(); button(host, /^Submit$/).click(); });
 		assert.equal(calls.submit.length, 1);
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); }); // the mutation state settles on the next tick
+		const sub = button(host, /^Submit$/) as HTMLButtonElement;
+		assert.equal(sub.disabled, true);
+		assert.equal(sub.querySelector("[data-testid=busy-spinner]") !== null, true);
 		await act(async () => release());
+	});
+
+	it("Submit re-enables without a spinner when the send fails, and shows the error", async () => {
+		const { host } = await show({ submit: async () => { throw new V1ClientError("server_error", "alpha failed", undefined, undefined, 500); } });
+		await answer(host, "Ada");
+		await press(host, /^Next$/);
+		await answer(host, "because");
+		await press(host, /^Submit$/);
+		const sub = button(host, /^Submit$/) as HTMLButtonElement;
+		assert.equal(sub.disabled, false);
+		assert.equal(sub.querySelector("[data-testid=busy-spinner]"), null);
+		assert.ok(host.querySelector("[role=alert]"));
 	});
 
 	it("shows 'This question set is gone.' and stays on the page when saving the page is a 404", async () => {

@@ -1,6 +1,6 @@
 "use client";
 // The cards waiting above the composer. Wide: the stack is open; phone (or collapsed): the "N cards waiting" banner.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { PendingCard } from "@wolfpack/protocol";
 import { useIsWide } from "../../../shared/ui/use-media";
@@ -14,9 +14,12 @@ export function CardDock({ cards: all, onAnswer, onSkip }: { cards: readonly Pen
 	const [toggled, setToggled] = useState<boolean | null>(null);
 	const [acting, setActing] = useState<ReadonlySet<string>>(new Set());
 	const open = toggled ?? wide;
+	const inflight = useRef(new Set<string>()); // a ref, so a second click in the same tick sees the first
 	const run = (callId: string, act: () => Promise<void>) => {
+		if (inflight.current.has(callId)) return;
+		inflight.current.add(callId);
 		setActing((a) => new Set(a).add(callId));
-		void act().finally(() => setActing((a) => { const n = new Set(a); n.delete(callId); return n; }));
+		void act().catch(() => {}).finally(() => { inflight.current.delete(callId); setActing((a) => { const n = new Set(a); n.delete(callId); return n; }); });
 	};
 	if (cards.length === 0) return null;
 	return (

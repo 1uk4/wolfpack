@@ -45,6 +45,8 @@ export type CanvasGroup = {
 	id: string;
 	label: string;
 	color: string;
+	/** Workspace groups: the centre glyph, "git-branch" or "folder" (lucide). */
+	icon?: string | null;
 	members: string[];
 	parts: string[][];
 };

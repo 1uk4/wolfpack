@@ -46,6 +46,18 @@ import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
 import { advanceSim, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
 
+/** lucide git-branch and folder, in their 24 x 24 box: the workspace centre glyphs. */
+const WORKSPACE_GLYPH_D = {
+	"git-branch": "M6 3v12M15 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M18 9a9 9 0 0 1-9 9",
+	folder: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+} as const;
+const workspaceGlyphs = new Map<string, Path2D>();
+const workspaceGlyph = (icon: keyof typeof WORKSPACE_GLYPH_D): Path2D => {
+	let p = workspaceGlyphs.get(icon);
+	if (!p) workspaceGlyphs.set(icon, (p = new Path2D(WORKSPACE_GLYPH_D[icon])));
+	return p;
+};
+
 export type { CanvasCluster, CanvasColors, CanvasData, CanvasEdge, CanvasGroup, CanvasNode, RendererCallbacks } from "./map-types.ts";
 
 const NO_OBSTACLES = { n: 0, sig: 0 };
@@ -1086,6 +1098,7 @@ class GraphCanvasRenderer {
 			}
 		}
 		ctx.globalAlpha = 1;
+		this.drawWorkspaceGlyphs(ctx, data, k);
 
 		// 5. Dependency layer: blocked rings, route halos, then (zoomed into a Factory only) the arrows. All colours from dep-palette.
 		this.drawDependencyLayer(ctx, ratio, k, this.camera.w, this.camera.h);
@@ -1128,6 +1141,26 @@ class GraphCanvasRenderer {
 			ctx.beginPath();
 			ctx.arc(n.x, n.y, outer, 0, Math.PI * 2);
 			ctx.fill();
+		}
+	}
+
+	/** The workspace centre glyph (lucide git-branch or folder, in the workspace colour) on the bubble's dom: node. */
+	private drawWorkspaceGlyphs(ctx: CanvasRenderingContext2D, data: CanvasData, k: number): void {
+		for (const g of data.groups ?? []) {
+			if (!g.id.startsWith("ws:") || (g.icon !== "git-branch" && g.icon !== "folder")) continue;
+			const n = this.nodeById.get(`dom:${g.id.slice(3)}`);
+			if (!n || (this.visible && !this.visible.has(n.id))) continue;
+			const size = Math.max(this.radiusOf(n) * 2.2, 18 / k);
+			const gs = size / 24;
+			ctx.save();
+			ctx.translate(n.x - 12 * gs, n.y - 12 * gs);
+			ctx.scale(gs, gs);
+			ctx.lineWidth = 2;
+			ctx.lineCap = "round";
+			ctx.lineJoin = "round";
+			ctx.strokeStyle = g.color;
+			ctx.stroke(workspaceGlyph(g.icon));
+			ctx.restore();
 		}
 	}
 

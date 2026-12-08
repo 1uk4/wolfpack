@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { adaptGraph } from "../../../src/systems/graph/api/adapter.ts";
 import { toCanvasData } from "../../../src/systems/graph/model/kb-graph-model.ts";
-import { canvasWorkspaceGroups, workspaceGroups } from "../../../src/systems/graph/model/workspace-groups.ts";
+import { canvasWorkspaceGroups, centreIcons, workspaceGroups } from "../../../src/systems/graph/model/workspace-groups.ts";
 
 const graph = {
 	nodes: [
-		{ id: "ws:acme", kind: "workspace" as const, label: "Acme" },
+		{ id: "ws:acme", kind: "workspace" as const, label: "Acme", counts: { git: 1 } },
 		{ id: "ws:empty", kind: "workspace" as const, label: "Empty" },
 		{ id: "work:work-acme-A1", kind: "work-item" as const, label: "Ship" },
 		{ id: "thr:t1", kind: "thread" as const, label: "t1" },
@@ -23,13 +23,20 @@ const graph = {
 };
 
 describe("workspaceGroups", () => {
+	it("draws the centre glyph on the dom: node: git-branch for a git workspace, folder otherwise", () => {
+		const folder = { ...graph, nodes: graph.nodes.map((n) => (n.id === "ws:acme" ? { id: n.id, kind: n.kind, label: n.label } : n)) };
+		const ids = ["dom:acme", "work:work-acme-A1"];
+		assert.deepEqual(centreIcons(workspaceGroups(graph), ids), [{ node: "dom:acme", icon: "git-branch", group: "ws:acme" }]);
+		assert.deepEqual(centreIcons(workspaceGroups(folder), ids), [{ node: "dom:acme", icon: "folder", group: "ws:acme" }]);
+	});
+
 	it("collects work items, threads and KB entries from in-edges, skipping wolves and empty workspaces", () => {
-		assert.deepEqual(workspaceGroups(graph), [{ id: "ws:acme", label: "Acme", members: { work: ["work:work-acme-A1"], threads: ["thr:t1"], kb: ["ent:e1"] } }]);
+		assert.deepEqual(workspaceGroups(graph), [{ id: "ws:acme", label: "Acme", kind: "git", members: { work: ["work:work-acme-A1"], threads: ["thr:t1"], kb: ["ent:e1"] } }]);
 	});
 
 	it("keeps only drawn members and adds KB nodes of the workspace's domain", () => {
 		const out = canvasWorkspaceGroups(workspaceGroups(graph), [{ id: "work:work-acme-A1" }, { id: "kb1", domain: "acme" }, { id: "other", domain: "globex" }], "#888888");
-		assert.deepEqual(out, [{ id: "ws:acme", label: "Acme", color: "#888888", icon: null, members: ["work:work-acme-A1", "kb1"], parts: [["work:work-acme-A1", "kb1"]] }]);
+		assert.deepEqual(out, [{ id: "ws:acme", label: "Acme", color: "#888888", icon: "git-branch", members: ["work:work-acme-A1", "kb1"], parts: [["work:work-acme-A1", "kb1"]] }]);
 	});
 
 	it("reaches the canvas as a group whose work member is the map's node id", () => {

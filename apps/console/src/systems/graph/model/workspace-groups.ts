@@ -10,13 +10,15 @@ export interface WorkspaceGroup {
 	/** The ws: node id, e.g. "ws:acme". */
 	id: string;
 	label: string;
+	/** "git" when the pack graph's workspace node carries counts.git, else "folder". */
+	kind: "git" | "folder";
 	members: { work: string[]; threads: string[]; kb: string[] };
 }
 
 export function workspaceGroups(graph: Pick<PackGraph, "nodes" | "edges">): WorkspaceGroup[] {
 	const byId = new Map(graph.nodes.map((n) => [n.id, n] as const));
 	const out = new Map<string, WorkspaceGroup>();
-	for (const n of graph.nodes) if (n.kind === "workspace") out.set(n.id, { id: n.id, label: n.label, members: { work: [], threads: [], kb: [] } });
+	for (const n of graph.nodes) if (n.kind === "workspace") out.set(n.id, { id: n.id, label: n.label, kind: n.counts?.git ? "git" : "folder", members: { work: [], threads: [], kb: [] } });
 	for (const e of graph.edges) {
 		if (e.kind !== "in") continue;
 		const g = out.get(e.to);
@@ -54,7 +56,18 @@ export function canvasWorkspaceGroups(
 		for (const n of nodes) if (n.domain === domain) ids.add(n.id);
 		if (ids.size === 0) continue;
 		const part = [...ids];
-		out.push({ id: g.id, label: g.label, color, icon: null, members: part, parts: [part] });
+		out.push({ id: g.id, label: g.label, color, icon: g.kind === "git" ? "git-branch" : "folder", members: part, parts: [part] });
+	}
+	return out;
+}
+
+/** The nodes that carry a workspace's centre glyph: the `dom:<workspace>` node of each group, when the canvas draws it. */
+export function centreIcons(groups: readonly WorkspaceGroup[], nodeIds: readonly string[]): { node: string; icon: "git-branch" | "folder"; group: string }[] {
+	const have = new Set(nodeIds);
+	const out: { node: string; icon: "git-branch" | "folder"; group: string }[] = [];
+	for (const g of groups) {
+		const node = `dom:${g.id.replace(/^ws:/, "")}`;
+		if (have.has(node)) out.push({ node, icon: g.kind === "git" ? "git-branch" : "folder", group: g.id });
 	}
 	return out;
 }

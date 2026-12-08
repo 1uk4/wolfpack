@@ -6,6 +6,8 @@ Status: proposed (work-wolfpack-1RE977G, feature work-wolfpack-54jbZ5M). Adds to
 
 - A workspace today is a registry domain plus a versioned shape on the hub. Git details live in `workspace.yaml` (`adapter`, `standards.needs`), which the hub never sees (`packages/workspaces/src/workspace-file.ts`; workspace.md "Adapters and capabilities").
 - Instructions today are files. `packages/harness/src/wolfd/context.ts` loads the wolf identity (`<wolf-home>/agent/AGENTS.md`), then the nearest `AGENTS.md` walking up from the cwd. Standards are `packages/agents/standards/*.md` (design, git, handoff, output, provenance, reading, routine-brief, testing, verify-ui). A profile in `packages/agents/agents/*.md` names its standards in a `standards:` line (worker: `testing, git, verify-ui, output`). `loadStandard` (`packages/agents/src/discover.ts`) reads fresh each time: `<cwd>/.pi/standards`, then `<wolf-home>/agent/standards`, then the shipped default. `DEFAULT_STANDARD_NEEDS` drops `git` when the adapter lacks `status` and `history`.
+- Groundwork already exists. `folder` is already an adapter kind: design [01-workspace.md](../../design/restructure/01-workspace.md) calls it the default and says a workspace "is not a git repo"; `ADAPTER_KINDS` and `ADAPTER_CAPABILITIES` in `packages/work/src/shape.ts` give it `isolate`, `status`, `history`, `review` all false; `packages/workspaces/src/settings.ts` (`capabilitiesOf`) and `workspace-file.ts` read it. KB entries kb-wolfpack-1vHwDYx (F6) and kb-wolfpack-o9irLiL (restructure step 1) record the same: with the folder adapter the git standard is skipped and git panels are hidden. What was never built is a folder that holds the workspace's files, and with no file the code infers `git` (`settings.ts`).
+- Design 01 also says the hub copy strips `standards` (they hold repo paths). This ADR deviates on purpose: it adds hub-held standards *text*, a different thing from the path list in `workspace.yaml`.
 - So instructions need a repo (or a wolf-home override), and a workspace that is not a git repo (Personal) has nowhere to keep them or its files.
 
 ## Decision
@@ -46,11 +48,11 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 - A new standard added by the owner reaches a profile only if the profile names it. The console profile editor lists the workspace's standards as choices.
 - Subagent briefs: wolfd passes the workspace id with the spawn; the resolution above runs in the child, so the parent never has to paste standards.
 
-### 5. The folder adapter
+### 5. The folder workspace (existing adapter kind, new on-disk layout)
 
-- New `adapter.kind: "folder"`. Files live in `<wolf root>/workspaces/<workspace>/` on the machine the wolf runs on (the same root wolf.yaml `workspaces.root` points at today). The folder is created when the workspace is created. Nothing syncs; moving machines means copying the folder.
-- Capabilities (`ADAPTER_CAPABILITIES`): `status` off, `history` off, `worktrees` off. Consequences already built into workspace.md: no git row, popover or branch graph for its threads, and the two git routes answer 404.
-- Threads run with cwd at the folder. No worktree per task: a task thread and its subagents share the folder, so the brief says so and the planner serialises tasks that touch the same files. Subagents run in place; shipping a task is `task_done` with no merge step and no ship confirmation card for branches.
+- No new kind: `folder` exists (see Context). This adds what design 01 left open: where its files live and how threads run in it. Files live in `<wolf root>/workspaces/<workspace>/` on the machine the wolf runs on (beside the worktrees root that `resolveWorkspacesRoot` in `packages/workspaces/src/settings.ts` returns). The folder is created when the workspace is created. Nothing syncs; moving machines means copying the folder.
+- Capabilities stay as built in `ADAPTER_CAPABILITIES.folder`: `isolate`, `status`, `history`, `review` all false. Consequences already built into workspace.md: no git row, popover or branch graph for its threads, and the two git routes answer 404.
+- Threads run with cwd at the folder. No worktree per task (subagent worktree creation checks `isolate`, `harness/wolfd/subagents.ts`): a task thread and its subagents share the folder, so the brief says so and the planner serialises tasks that touch the same files. Subagents run in place; shipping a task is `task_done` with no merge step and no ship confirmation card for branches.
 - Instructions and standards are still hub-held, so the folder holds only the user's own files. A `.wolfpack/` marker inside the folder holds the workspace id (for `workspace doctor`).
 - Personal is the first folder workspace. Its folder is created empty; the owner can `git init` it later and switch kind (open question 4).
 
@@ -72,6 +74,19 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 - For git workspaces, a branch tree: home branch, feature branches, task branches and worktrees, each with ahead/behind/merged and links to the owning thread and work item. Source: the existing read-only git routes (`GET /v1/threads/:id/git`, and the console's `workspaceGraph` in `apps/console/src/server/thread/branch-graph.ts`), aggregated per workspace rather than per thread. Needs one new read, `GET /v1/workspaces/:id/branches`, answered by wolfd from `git for-each-ref`, with the thread and work item found from the `feat/<id>-` and task branch naming.
 - Folder workspaces show the node and its items but no branch tree (capability off).
 
+## Docs impact
+
+This task edits no other doc. A later task changes:
+
+- [workspace.md](../workspace.md): instructions documents, `instructionsSource`, folder layout, new capability notes.
+- [contract.md](../contract.md) and [sdk.md](../sdk.md): the new routes, event and `workspaces.instructions` surface.
+- [thread.md](../thread.md) and [work-hub.md](../work-hub.md): prompt injection at thread start, hub storage.
+- [graph-activity.md](../graph-activity.md): workspace node and branch tree.
+- [cli.md](../cli.md) / [cli-commands.md](../cli-commands.md): `workspace instructions pull|push|seed`.
+- Root `AGENTS.md` and [docs/design/restructure/01-workspace.md](../../design/restructure/01-workspace.md) are not edited (frozen / owned by migration); this ADR is the deviation record.
+
+New docs: an owner and developer guide on workspaces (git, folder, instructions, opt-out; `docs/workspaces.md`) and an architecture page, `docs/architecture/instructions.md`, for the instructions store and wolfd injection.
+
 ## Consequences
 
 - Instructions are edited and versioned in one place, with history, and no repo is needed to have rules.
@@ -84,7 +99,7 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 1. Revision history depth (20) and document size cap (64 KB): enough?
 2. With hub instructions in place, should nested `AGENTS.md` in subfolders still load, or is the one hub document the only source?
 3. Should a project `.pi/standards` file still beat a hub standard (as proposed), or should the hub always win?
-4. Can a folder workspace later become a git workspace (kind switch plus `git init`), or is that a new workspace and a copy?
+4. Can a folder workspace later become a git workspace (kind switch from `folder` to `git` plus `git init`), or is that a new workspace and a copy?
 5. Should the wolf identity (`agent/AGENTS.md`) also move to the hub, per wolf, in a later step?
 6. Folder workspaces and parallel tasks: serialise tasks per folder, or allow overlap with a warning?
 7. Who may edit instructions: owner only (proposed), or also a workspace role such as maintainer?

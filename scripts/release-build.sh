@@ -25,18 +25,17 @@ case "$COMP" in
     rm -rf "$STAGE"
     ;;
   console)
-    # Next standalone server + .next/static + public + traced node_modules (scripts/build-server.mjs), wrapped in the bundle layout deploy/console/setup.sh expects:
-    #   console/{setup.sh,console.service,console.env.example,RUNBOOK.md,VERSION,app/{server.js,apps/,node_modules/,...}}
-    # node_modules are traced from the BUILD host, so this must run on linux-x64 (release.yml's ubuntu runner). A Mac build would ship darwin natives.
-    if [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ] && [ "${CONSOLE_ALLOW_FOREIGN_BUILD:-}" != 1 ]; then
-      echo "console must be built on linux-x86_64 (got $(uname -s)-$(uname -m)); CONSOLE_ALLOW_FOREIGN_BUILD=1 overrides for local proofs only" >&2; exit 2
-    fi
+    # The static export (apps/console/static-shell/out, `pnpm --filter @wolfpack/console build:static`), served by hubd (HUBD_STATIC_DIR).
+    # Platform neutral files, so any OS can build it. Bundle: console/{setup.sh,deploy-release.sh,RUNBOOK.md,VERSION,app/<export>}. No console service.
     npx tsc --build
+    pnpm --filter @wolfpack/console build:static
+    [ -f apps/console/static-shell/out/index.html ] || { echo "static export has no index.html" >&2; exit 1; }
     STAGE=$(mktemp -d)
-    node scripts/build-server.mjs --out "$STAGE/console/app"
-    cp deploy/console/{setup.sh,console.service,console.env.example,RUNBOOK.md,50-console-restart.rules,wolfpack-rollback@.service} deploy/release/deploy-release.sh "$STAGE/console/"
+    mkdir -p "$STAGE/console/app"
+    cp -a apps/console/static-shell/out/. "$STAGE/console/app/"
+    cp deploy/console/{setup.sh,RUNBOOK.md} deploy/release/deploy-release.sh "$STAGE/console/"
     printf '%s\n' "$STAMP" > "$STAGE/console/VERSION"
-    rm -f "$STAGE/console/app/VERSION"; printf '%s\n' "$STAMP" > "$STAGE/console/app/VERSION"
+    cp "$STAGE/console/VERSION" "$STAGE/console/app/VERSION"
     scripts/smoke-console-release.sh "$STAGE/console/app"
     tar -czf "$OUT/$ASSET" -C "$STAGE" console
     rm -rf "$STAGE"

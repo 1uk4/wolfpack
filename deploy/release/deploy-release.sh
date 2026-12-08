@@ -14,8 +14,8 @@
 # hubd|workerd: same download/verify/inspect/VERSION steps, then the release's own `setup.sh install --bundle` (it keeps `previous`);
 #   rollback uses the setup.sh installed by an earlier deploy ($OPT/setup.sh), or swaps current/previous itself when there is none.
 # Health (wolfd): unit active, serving line `wolfd: <name> serving unix:/run/wolfd-<name>/serve.sock` in THIS invocation's journal, `-p err` empty,
-#   InvocationID and NRestarts unchanged across a settle (a crash loop fails). hubd/workerd: active + same checks + the port accepts a connection. console: same, plus HTTP 200 on /api/health or / from localhost.
-# console is a hubd/workerd-style bundle (its own setup.sh install --bundle).
+#   InvocationID and NRestarts unchanged across a settle (a crash loop fails). hubd/workerd: active + same checks + the port accepts a connection. console: no service; setup.sh install flips current, then index.html and VERSION are checked (deploy-set.sh probes the hub at /).
+# console is the static export hubd serves (its own setup.sh install --bundle).
 # Exit: 0 ok / no-op, 1 refused or failed before any change, 2 usage, 3 deploy failed and rolled back, 4 failed AND rollback unhealthy / manual recovery.
 # Recovery: a run that finds `release` missing (killed mid-swap) restores release.prev (or the newest release.prev-*) first.
 # Owner overrides, honoured always: DEPLOY_BASE_URL (must start with https://) and DEPLOY_OPT_ROOT (absolute, no .., no whitespace, no //;
@@ -149,6 +149,12 @@ USAGE
     [ "$cur" != "$prev" ] || die "$OPT/previous is the running release; nothing changed"
     from=$(vof "$cur"); to=$(vof "$prev")
     log "$COMP: $from -> $to"
+    if [ "$COMP" = console ]; then # static export, no service: swap the links (installed setup.sh, else by hand) and check the files
+      if [ -f "$OPT/setup.sh" ]; then bash "$OPT/setup.sh" rollback </dev/null 9>&- || die "installed $OPT/setup.sh refused the rollback; nothing changed" 1
+      else { ln -sfn "$prev" "$OPT/current.new" && mv -T "$OPT/current.new" "$OPT/current" && ln -sfn "$cur" "$OPT/previous.new" && mv -T "$OPT/previous.new" "$OPT/previous"; } || die "link swap failed in $OPT; manual check needed" 4; fi
+      [ "$(readlink -f "$OPT/current")" = "$prev" ] && [ -f "$OPT/current/index.html" ] || die "$OPT/current is not the previous release with an index.html after the rollback" 4
+      log "OK: console rolled back $from -> $to (static files, no service)"; return 0
+    fi
     sc is-active --quiet "$SVC" 2>/dev/null && was=1
     if [ -f "$OPT/setup.sh" ]; then
       if ! bash "$OPT/setup.sh" rollback </dev/null 9>&-; then
@@ -392,6 +398,23 @@ USAGE
     local v; v=$(head -n1 "$1/VERSION" </dev/null)
     [ "${v%%+*}" = "$VER" ] || die "VERSION mismatch: tarball says '$v', requested $VER"
   }
+
+  # ======================================================================== console (static export, no service)
+  if [ "$COMP" = console ]; then
+    local B="$X/console" before
+    [ -f "$B/setup.sh" ] || die "console/setup.sh not in the release"
+    [ -f "$B/app/index.html" ] || die "console/app/index.html (the static export) not in the release"
+    check_version "$B"
+    chmod -R u-s,g-s "$X"
+    before=$(readlink -f "$OPT/current" 2>/dev/null || true)
+    bash "$B/setup.sh" install --bundle "$B" </dev/null 9>&- || die "console install failed; current unchanged" 1
+    if [ -f "$OPT/current/index.html" ] && [ "$(head -n1 "$OPT/current/VERSION" 2>/dev/null </dev/null)" = "$(head -n1 "$B/VERSION")" ]; then
+      log "OK: console $VER installed (static files; hubd serves $OPT/current, no restart)"; exit 0
+    fi
+    log "console files missing or wrong VERSION after the install; swapping back"
+    [ -z "$before" ] || ln -sfn "$before" "$OPT/current"
+    exit 3
+  fi
 
   # ======================================================================== hubd / workerd
   if [ "$COMP" != wolfd ]; then

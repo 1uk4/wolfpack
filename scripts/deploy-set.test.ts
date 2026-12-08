@@ -13,7 +13,9 @@ beforeEach(() => {
   const sh = (n: string, body: string) => fs.writeFileSync(path.join(bin, n), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
   // stub systemctl: log every call; units always active. stub curl: prints $FAKE_HEALTH_CODE.
   sh("systemctl", `echo "systemctl $*" >> "${tmp}/calls"; exit 0`);
-  sh("curl", `printf '%s' "\${FAKE_HEALTH_CODE:-200}"`);
+  // The hub serves /healthz (code only) and the console's index.html at / (code from FAKE_ROOT_CODE, body FAKE_ROOT_BODY, written to the -o file).
+  sh("curl", `out=/dev/null; url=""; while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done
+case "$url" in */healthz) printf '%s' "\${FAKE_HEALTH_CODE:-200}" ;; *) printf '%s' "\${FAKE_ROOT_BODY-<!doctype html><html></html>}" > "$out"; printf '%s' "\${FAKE_ROOT_CODE:-200}" ;; esac`);
   // stub installer: logs the component, flips <opt>/wolfpack-<c>/current to releases/new (previous = old current).
   sh("installer", `c=$1; echo "install $*" >> "${tmp}/calls"; o="${tmp}/opt/wolfpack-$c"
 if [ -d "$o" ]; then ln -sfn "$(readlink "$o/current")" "$o/previous"; ln -sfn "$o/releases/new" "$o/current"; fi; exit 0`);
@@ -56,5 +58,19 @@ describe("deploy-set.sh", () => {
     expect(r.calls).toContain("systemctl restart hubd.service");
     expect(r.calls.filter((c) => c.startsWith("install "))).toEqual(["install hubd 1.2.3"]); // workerd, wolfd and console never touched
     expect(cur("workerd")).toBe("old");
+  });
+
+  it("checks the console by GET / answering html on the hub, not by a console service", () => {
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(r.calls).not.toContain("systemctl is-active --quiet console.service");
+  });
+
+  it("swaps the console back without restarting any unit when the hub does not serve html at /", () => {
+    const r = run({ FAKE_ROOT_BODY: "" });
+    expect(r.code).toBe(3);
+    expect(cur("console")).toBe("old");
+    expect(r.calls).not.toContain("systemctl restart console.service");
+    expect(cur("hubd")).toBe("new"); // earlier steps stay deployed
   });
 });

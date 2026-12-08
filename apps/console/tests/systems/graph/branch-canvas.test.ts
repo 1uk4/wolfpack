@@ -34,7 +34,7 @@ describe("withBranchTrees", () => {
 
 describe("withBranchTrees work links", () => {
 	it("links a branch to its work node when the domain has a hyphen or underscore", () => {
-		for (const domain of ["snap-jack", "my_dom"]) {
+		for (const domain of ["acme-app", "my_dom"]) {
 			const c = { ...canvas(), nodes: [{ ...canvas().nodes[0]!, id: "work:aBcDeF1" }] };
 			const out = withBranchTrees(c, { "ws:acme": [row({ name: "main", kind: "home", parent: null }), row({ name: "feat/aBcDeF1-x", workId: `work-${domain}-aBcDeF1` })] });
 			assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/aBcDeF1-x" && e.to === "work:aBcDeF1"), domain);

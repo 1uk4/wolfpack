@@ -309,7 +309,7 @@ describe("workspace branch tree route", () => {
       const body = (await (await fetch(url + buildPath("getWorkspaceBranches", { id: "my-ws" }))).json()) as { branches: { name: string; workId?: string }[] };
       return body.branches.find((b) => b.name === "feat/aBcDeFg-thing")?.workId;
     };
-    expect(await workIds(["snap-jack"])).toBe("work-snap-jack-aBcDeFg");
+    expect(await workIds(["acme-app"])).toBe("work-acme-app-aBcDeFg");
     expect(await workIds(["a", "b"])).toBeUndefined();
     expect(await workIds()).toBeUndefined();
   });

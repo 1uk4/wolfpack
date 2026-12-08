@@ -1,0 +1,86 @@
+/**
+ * The Factory split (work-wolfpack-31ef7Ct): fac:<d> has two children, a Work Items node (`facw:<d>`) the work-item tree hangs off and a
+ * Workspace node (`facs:<d>`) the branch tree hangs off. The Workspace node carries the workspace glyph; there is no ws outline.
+ */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { WorkspaceBranch } from "@wolfpack/protocol";
+import { withBranchTrees } from "../../../src/systems/graph/model/branch-canvas.ts";
+import { resolvePositions } from "../../../src/systems/graph/model/graph-persistence.ts";
+import { toCanvasData } from "../../../src/systems/graph/model/kb-graph-model.ts";
+import type { KbGraph, KbGraphNode } from "../../../src/systems/graph/model/kb-types.ts";
+
+const node = (n: Partial<KbGraphNode> & Pick<KbGraphNode, "id" | "kind">): KbGraphNode => ({ label: n.id, depth: 1, domain: "acme", ...n });
+const graph = (): KbGraph => ({
+	domains: [{ name: "acme", label: "Acme" }],
+	nodes: [
+		node({ id: "dom:acme", kind: "domain" }),
+		node({ id: "fac:acme", kind: "factory" }),
+		node({ id: "work:alpha01", kind: "work", stage: "doing" }),
+		node({ id: "work:beta002", kind: "work", stage: "doing" }),
+	],
+	edges: [
+		{ source: "dom:acme", target: "fac:acme", kind: "hierarchy" },
+		{ source: "fac:acme", target: "work:alpha01", kind: "hierarchy" },
+		{ source: "work:alpha01", target: "work:beta002", kind: "hierarchy" },
+		{ source: "work:beta002", target: "work:alpha01", kind: "dependsOn" },
+	],
+} as unknown as KbGraph);
+const row = (o: Partial<WorkspaceBranch> & { name: string }): WorkspaceBranch => ({ kind: "feature", parent: "main", path: null, ahead: 0, behind: 0, merged: false, tip: "abc", ...o });
+const rows = [row({ name: "main", kind: "home", parent: null }), row({ name: "feat/x" })];
+const build = (kind: "git" | "folder" | "unknown", tree: readonly WorkspaceBranch[] | null) =>
+	withBranchTrees(toCanvasData(graph(), { groupBy: "domain" }), { "ws:acme": tree }, [{ id: "ws:acme", label: "Acme", kind }]);
+const has = (c: { edges: { from: string; to: string }[] }, a: string, b: string) => c.edges.some((e) => e.from === a && e.to === b);
+
+describe("Factory split", () => {
+	it("fac has two children; work hangs off Work Items, the trunk off Workspace", () => {
+		const c = build("git", rows);
+		const kids = c.edges.filter((e) => e.from === "fac:acme").map((e) => e.to).sort();
+		assert.deepEqual(kids, ["facs:acme", "facw:acme"]);
+		assert.ok(has(c, "facw:acme", "work:alpha01") && !has(c, "fac:acme", "work:alpha01"));
+		assert.ok(has(c, "work:alpha01", "work:beta002"));
+		assert.ok(has(c, "br:ws:acme:main", "facs:acme") && has(c, "br:ws:acme:feat/x", "br:ws:acme:main"));
+		assert.deepEqual(c.depEdges, [{ from: "work:alpha01", to: "work:beta002" }]);
+	});
+
+	it("the Factory sub-halo includes both new nodes and the work tree", () => {
+		const c = build("git", rows);
+		assert.deepEqual([...c.subClusters.find((s) => s.id === "fac:acme")!.members].sort(), ["fac:acme", "facs:acme", "facw:acme", "work:alpha01", "work:beta002"]);
+	});
+
+	it("draws the Workspace node as git-branch, folder, or a plain disc by kind and branch rows", () => {
+		const icon = (c: ReturnType<typeof build>) => c.glyphs?.find((g) => g.node === "facs:acme")?.icon ?? null;
+		assert.equal(icon(build("git", rows)), "git-branch");
+		assert.equal(icon(build("unknown", rows)), "git-branch");
+		assert.equal(icon(build("folder", null)), "folder");
+		const plain = build("unknown", null);
+		assert.equal(icon(plain), null);
+		assert.ok(plain.nodes.some((n) => n.id === "facs:acme"));
+	});
+
+	it("emits no ws outline group", () => {
+		assert.equal(build("git", rows).groups.some((g) => g.id.startsWith("ws:")), false);
+	});
+
+	it("lists the workspace tree (Workspace node plus branches) for the live lean", () => {
+		const t = build("git", rows).wsTrees ?? [];
+		assert.deepEqual(t.map((w) => w.id), ["ws:acme"]);
+		assert.deepEqual([...t[0]!.members].sort(), ["br:ws:acme:feat/x", "br:ws:acme:main", "facs:acme"]);
+	});
+});
+
+describe("positions across the split", () => {
+	it("keeps saved fac and work positions and seeds the new nodes near their parent", () => {
+		const c = build("git", rows);
+		const saved = new Map([["dom:acme", { x: 0, y: 0 }], ["fac:acme", { x: 500, y: 300 }], ["work:alpha01", { x: 560, y: 340 }], ["work:beta002", { x: 600, y: 380 }]]);
+		const out = resolvePositions(c.nodes, c.edges, saved).positions;
+		for (const [id, p] of saved) assert.deepEqual(out.get(id), p);
+		const near = (id: string, at: { x: number; y: number }, max: number) => {
+			const p = out.get(id)!;
+			assert.ok(Math.hypot(p.x - at.x, p.y - at.y) < max, `${id} at ${p.x},${p.y}`);
+		};
+		near("facw:acme", saved.get("fac:acme")!, 400);
+		near("facs:acme", saved.get("fac:acme")!, 400);
+		near("br:ws:acme:main", out.get("facs:acme")!, 400);
+	});
+});

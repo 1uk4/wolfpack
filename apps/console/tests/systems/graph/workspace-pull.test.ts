@@ -28,9 +28,9 @@ describe("workspace bubble pull", () => {
 });
 
 describe("what a workspace pull moves", () => {
-	it("moves only the branch nodes, never work, KB or the dom: node", () => {
-		const group = { id: "ws:acme", members: ["br:ws:acme:main", "br:ws:acme:feat/x"] };
-		assert.deepEqual(pulledNodes(group, ["work:A1", "dom:acme", "br:ws:acme:main", "br:ws:acme:feat/x", "br:ws:other:main"]), ["br:ws:acme:main", "br:ws:acme:feat/x"]);
+	it("moves the Workspace node and its branch nodes, never work, KB, the Factory or the dom: node", () => {
+		const tree = { id: "ws:acme", members: ["facs:acme", "br:ws:acme:main", "br:ws:acme:feat/x"] };
+		assert.deepEqual(pulledNodes(tree, ["work:A1", "dom:acme", "fac:acme", "facs:acme", "br:ws:acme:main", "br:ws:acme:feat/x", "br:ws:other:main"]), ["facs:acme", "br:ws:acme:main", "br:ws:acme:feat/x"]);
 		assert.deepEqual(pulledNodes(undefined, ["br:ws:acme:main"]), []);
 	});
 });

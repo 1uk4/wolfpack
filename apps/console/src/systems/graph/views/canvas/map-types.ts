@@ -79,8 +79,10 @@ export type CanvasData = {
 	subClusters?: CanvasCluster[];
 	/** Visual groups of domains: a big soft bubble behind the domain regions, a title, a gentle layout pull. */
 	groups?: CanvasGroup[];
-	/** Workspace glyphs: git-branch on a trunk node, folder on a dom: node. Drawn in place of the node disc. */
+	/** Workspace glyphs: git-branch or folder on a Workspace (`facs:`) node. Drawn in place of the node disc. */
 	glyphs?: { node: string; icon: "git-branch" | "folder"; color: string }[];
+	/** Workspace trees for the live lean: the Workspace node plus its branch nodes, per `ws:<name>`. */
+	wsTrees?: { id: string; members: string[] }[];
 };
 
 export type RendererCallbacks = {

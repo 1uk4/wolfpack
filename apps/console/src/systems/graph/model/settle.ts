@@ -3,7 +3,6 @@ import type { Position } from "./geometry.ts";
 import { settleAroundHome } from "./home-repel.ts";
 import { BOOTSTRAP_GRAVITY, CLUSTER_PULL_STRENGTH, GROUP_PULL_STRENGTH, HOME_CLEAR_RADIUS, INCREMENTAL_GRAVITY, RIM_SPACING, type LayoutEdge, type LayoutNode } from "./layout-constants.ts";
 import { seededRandom } from "./seeded-random.ts";
-import { clearWorkspaceTrees, domainIds, type ClearNode, KB_MARGIN, LABEL_ROOM, OUTLINE_PAD } from "./ws-clearance.ts";
 
 type Members = ReadonlyArray<{ members: ReadonlyArray<string> }>;
 
@@ -61,30 +60,6 @@ function rimRadiusOf(anchors: ReadonlyMap<string, Position>, neighbours: Readonl
 	return Math.min(radius, RIM_SPACING * Math.sqrt(count) + 100) + 4;
 }
 
-/** Scatter of a seeded tree round its seed point: grows with the node count, so the outline radius (tree extent + pad) can be known up front. */
-const treeSpread = (count: number): number => 60 + 6 * Math.sqrt(count);
-
-/** Where a branch tree of a workspace group is seeded (centre, plus its scatter): beyond the domain's KB cluster along the ray from the origin through `dom:<ws>`, far enough that the outline plus its label clears every KB node. Null when the group or dom node is not placed. */
-function treeSeed(id: string, options: IncrementalLayoutOptions, edges: ReadonlyArray<LayoutEdge>, anchors: ReadonlyMap<string, Position>): { center: Position; spread: number } | null {
-	const groups = options.groups;
-	const group = groups?.find((g) => g.members.includes(id));
-	if (!group?.id?.startsWith("ws:")) return null;
-	const domId = `dom:${group.id.slice(3)}`;
-	const dom = anchors.get(domId);
-	if (!dom) return null;
-	const reach = domainIds(group.id.slice(3), anchors.keys(), edges, options.clusters);
-	let kbExtent = 0;
-	for (const m of reach) {
-		const p = m.startsWith("br:") ? undefined : anchors.get(m);
-		if (p) kbExtent = Math.max(kbExtent, Math.hypot(p.x - dom.x, p.y - dom.y));
-	}
-	const spread = treeSpread(group.members.filter((m) => m.startsWith("br:")).length);
-	const dist = kbExtent + (20 + spread + OUTLINE_PAD) + LABEL_ROOM + KB_MARGIN;
-	const len = Math.hypot(dom.x, dom.y);
-	const [ux, uy] = len > 1 ? [dom.x / len, dom.y / len] : [1, 0];
-	return { center: { x: dom.x + ux * dist, y: dom.y + uy * dist }, spread };
-}
-
 /** Signed angular difference a - b, wrapped into (-π, π]. */
 function shortestArc(a: number, b: number): number {
 	const wrapped = (a - b) % FULL_TURN;
@@ -129,21 +104,15 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		const rand = seededRandom(n.id);
 		const ownLinks = neighbours.get(n.id) ?? [];
 		const placed = ownLinks.flatMap((id) => {
-			const p = anchors.get(id);
+			// A neighbour seeded earlier in this pass counts too (a new Factory child, then its branch nodes beside it).
+			const p = anchors.get(id) ?? (hasCore && /^(br|facs|facw):/.test(n.id) ? start.get(id) : undefined);
 			return p ? [p] : [];
 		});
 		let x: number;
 		let y: number;
-		const kin = placed.length === 0 && n.id.startsWith("br:") ? treeSeed(n.id, options, edges, anchors) : null;
 		if (placed.length > 0) {
 			x = meanOf(placed, (p) => p.x) + (rand() - 0.5) * 8;
 			y = meanOf(placed, (p) => p.y) + (rand() - 0.5) * 8;
-		} else if (kin) {
-			// A branch node of a workspace starts inside its group, fanned round the spot beside its workspace's dom: node, so the group pull has little to do.
-			const theta = rand() * FULL_TURN;
-			const dist = 20 + rand() * kin.spread;
-			x = kin.center.x + dist * Math.cos(theta);
-			y = kin.center.y + dist * Math.sin(theta);
 		} else if (hasCore) {
 			const theta = rand() * FULL_TURN;
 			const dist = rim + rand() * 8;
@@ -157,8 +126,6 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		start.set(n.id, { x, y });
 		// Only an isolated rim node is held at its seed; one with links must be free to move as its neighbours settle.
 		if (hasCore && placed.length === 0 && ownLinks.length === 0) anchors.set(n.id, { x, y });
-		// A branch node seeded inside its group is held there too: left free, the repulsion of the crowded group ejects the whole tree.
-		if (kin) anchors.set(n.id, { x, y });
 	}
 
 	const bodies: LayoutNode[] = nodes.map((n) => {
@@ -176,16 +143,6 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		depthAnchor: levels,
 	});
 
-	// Stored nodes drift a little during the run, but the caller keeps their SAVED spot (resolvePositions only takes the new ids from this result),
-	// so the clearance is measured against where stored nodes will actually be drawn: their anchors. Only the branch nodes (the tree) are moved.
-	const clearTrees = () => {
-		const view = new Map<string, ClearNode>();
-		for (const n of bodies) {
-			const home = anchors.get(n.id);
-			view.set(n.id, n.id.startsWith("br:") || !home ? n : { id: n.id, x: home.x, y: home.y });
-		}
-		clearWorkspaceTrees(view, options.groups, edges, options.clusters, anchors);
-	};
 	const depthMode = levels?.mode ?? "off";
 	const tugBack = hasCore && retention < 1;
 	const blend = (from: number, to: number) => from + (to - from) * retention;
@@ -214,7 +171,6 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 	}
 	// The pull-back may have dragged nodes onto home again, so finish with one smooth outward push.
 	settleAroundHome(bodies, ORIGIN, HOME_CLEAR_RADIUS);
-	clearTrees();
 	const result = new Map<string, Position>();
 	for (const n of bodies) result.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
 	return result;

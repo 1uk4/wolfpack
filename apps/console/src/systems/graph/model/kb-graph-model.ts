@@ -372,6 +372,8 @@ export interface KbCanvasData {
 	featureProgress: Map<string, FeatureProgress>;
 	/** Workspace glyphs (work-wolfpack-LRhR3IS), added by withBranchTrees: git-branch on a git workspace's trunk, folder on a folder workspace's dom: node. */
 	glyphs?: KbCanvasGlyph[];
+	/** Workspace trees (work-wolfpack-31ef7Ct): per workspace `ws:<name>`, its Workspace node plus every branch node. The live lean moves exactly these; never saved. */
+	wsTrees?: { id: string; members: string[] }[];
 }
 
 export interface KbCanvasGlyph {
@@ -401,17 +403,25 @@ function canvasGroups(graph: Pick<KbGraph, "nodes" | "domains">, state: GraphGro
 	return out;
 }
 
+/** The Factory's two children (work-wolfpack-31ef7Ct): `facw:<domain>` (Work Items, the work tree hangs off it) and `facs:<domain>` (Workspace, the branch tree hangs off it). */
+export const WORK_ITEMS_PREFIX = "facw:";
+export const WORKSPACE_PREFIX = "facs:";
+const FACTORY_CHILD_STYLE: NodeStyle = { radius: 1.9, shape: "disc", ring: 0, dim: false, labelGate: 0.8, blocked: false };
+export const FACTORY_CHILD_DEPTH = 2;
+
 /** Work depth along the hierarchy from the Factory (factory 1, top-level work 2, …).
  *  Only work nodes are returned; unreachable ones (cycles, orphans) are absent. */
 function workDepths(
 	nodes: ReadonlyArray<Pick<KbGraphNode, "id" | "kind">>,
 	edges: ReadonlyArray<{ from: string; to: string }>,
+	extraRoots: Iterable<string> = [],
 ): Map<string, number> {
 	const kids = new Map<string, string[]>();
 	for (const e of edges) (kids.get(e.from) ?? kids.set(e.from, []).get(e.from)!).push(e.to);
 	const isWork = new Set(nodes.filter((n) => n.kind === "work").map((n) => n.id));
 	const out = new Map<string, number>();
-	const queue = nodes.filter((n) => n.kind === "factory").map((n) => ({ id: n.id, d: 1 }));
+	// The Work Items node stands at the Factory's depth, so top-level work stays at 2.
+	const queue = [...nodes.filter((n) => n.kind === "factory").map((n) => n.id), ...extraRoots].map((id) => ({ id, d: 1 }));
 	while (queue.length) {
 		const { id, d } = queue.shift()!;
 		for (const c of kids.get(id) ?? []) {
@@ -467,12 +477,26 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: 
 	}
 	const seen = new Set<string>();
 	const edges: KbCanvasEdge[] = [];
+	// Split each Factory: a Work Items node takes over the Factory's work children.
+	const factories = nodes.filter((n) => n.id.startsWith("fac:") && graph.nodes.find((g) => g.id === n.id)?.kind === "factory");
+	const workItems = new Map<string, string>();
+	for (const f of factories) {
+		const d = f.id.slice(4);
+		const id = `${WORK_ITEMS_PREFIX}${d}`;
+		if (ids.has(id)) continue;
+		ids.add(id);
+		workItems.set(f.id, id);
+		nodes.push({ id, label: "Work Items", color: f.color, ...FACTORY_CHILD_STYLE });
+		depths.set(id, FACTORY_CHILD_DEPTH);
+		edges.push({ from: f.id, to: id });
+	}
+	const isWorkId = new Set(graph.nodes.filter((n) => n.kind === "work").map((n) => n.id));
 	for (const e of graph.edges) {
 		if (e.kind !== "hierarchy" || e.source === e.target || !ids.has(e.source) || !ids.has(e.target)) continue;
 		const key = `${e.source}\u0000${e.target}\u0000${e.kind}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
-		edges.push({ from: e.source, to: e.target });
+		edges.push({ from: workItems.get(e.source) !== undefined && isWorkId.has(e.target) ? workItems.get(e.source)! : e.source, to: e.target });
 	}
 	const depEdges: KbCanvasEdge[] = [];
 	const depSeen = new Set<string>();
@@ -483,8 +507,8 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: 
 		depSeen.add(key);
 		depEdges.push({ from: e.target, to: e.source });
 	}
-	for (const [id, d] of workDepths(graph.nodes, edges)) depths.set(id, d);
-	const subClusters = factoryClusters(graph, colors);
+	for (const [id, d] of workDepths(graph.nodes, edges, workItems.values())) depths.set(id, d);
+	const subClusters = factoryClusters(graph, colors).map((c) => (workItems.has(c.id) ? { ...c, members: [...c.members, workItems.get(c.id)!] } : c));
 	return {
 		linkLengths: workLinkLengths(graph.nodes, edges),
 		nodes,
@@ -514,6 +538,7 @@ export function rendererFeed(data: KbCanvasData, positions: ReadonlyMap<string, 
 		subClusters: data.subClusters,
 		groups: data.groups,
 		glyphs: data.glyphs,
+		wsTrees: data.wsTrees,
 		depths: data.depths,
 		featureProgress: data.featureProgress,
 	};

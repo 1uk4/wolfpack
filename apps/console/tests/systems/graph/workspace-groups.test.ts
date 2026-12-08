@@ -33,14 +33,15 @@ describe("workspaceGroups", () => {
 		]);
 	});
 
-	it("leaves work, thread and KB nodes in their pre-workspace groups: only the branch tree makes a ws group", () => {
-		const kb = { nodes: [{ id: "work:A1", kind: "work", label: "Ship", domain: "acme" }], edges: [], domains: [] } as never;
+	it("leaves work, thread and KB nodes in their groups: a workspace adds a node and a tree, never a group", () => {
+		const kb = { nodes: [{ id: "dom:acme", kind: "domain", label: "Acme", domain: "acme" }, { id: "work:A1", kind: "work", label: "Ship", domain: "acme" }], edges: [], domains: [] } as never;
 		const data = adaptGraph(kb, { v: 1, pack: "p", at: 1, ...graph } as never);
 		const plain = toCanvasData(kb, { groupBy: "domain" });
 		assert.deepEqual(plain.groups, []);
 		const tree = [{ name: "main", kind: "home", parent: null, path: null, ahead: 0, behind: 0, merged: false, tip: "a" }] as never;
 		const out = withBranchTrees(plain, { "ws:acme": tree }, data.workspaces);
-		assert.deepEqual(out.groups.map((g) => [g.id, g.label, g.members]), [["ws:acme", "Acme", ["br:ws:acme:main"]]]);
-		assert.equal(out.nodes.find((n) => n.id === "work:A1")!.color, plain.nodes[0]!.color);
+		assert.deepEqual(out.groups, []);
+		assert.deepEqual(out.wsTrees, [{ id: "ws:acme", members: ["facs:acme", "br:ws:acme:main"] }]);
+		assert.equal(out.nodes.find((n) => n.id === "work:A1")!.color, plain.nodes.find((n) => n.id === "work:A1")!.color);
 	});
 });

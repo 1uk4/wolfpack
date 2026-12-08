@@ -24,18 +24,6 @@ describe("layout barrel", () => {
 	});
 });
 
-describe("branch tree seeding", () => {
-	it("seeds a workspace's branch tree outside its dom: node, away from the origin, and keeps it there", () => {
-		const prev = new Map([["dom:acme", { x: 500, y: 0 }], ["kb1", { x: 480, y: 30 }], ["kb2", { x: 520, y: -30 }]]);
-		const nodes = ["dom:acme", "kb1", "kb2", "br:ws:acme:main", "br:ws:acme:feat"].map((id) => ({ id }));
-		const edges = [{ from: "br:ws:acme:feat", to: "br:ws:acme:main" }];
-		const out = incrementalLayout(nodes, edges, prev, { groups: [{ id: "ws:acme", members: ["br:ws:acme:main", "br:ws:acme:feat"] }] });
-		const main = out.get("br:ws:acme:main")!;
-		assert.ok(main.x > 650, `x=${main.x}`);
-		assert.ok(Math.hypot(main.x - 760, main.y) < 200, `main at ${main.x},${main.y}`);
-	});
-});
-
 describe("incrementalLayout", () => {
 	const ids = ["a", "b", "c", "d"];
 	const ns = ids.map(node);

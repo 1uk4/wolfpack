@@ -250,14 +250,14 @@ describe("toCanvasData", () => {
 	});
 
 	it("edges: only the structural hierarchy is drawn; dangling ends, self loops and duplicates are dropped", () => {
-		assert.equal(data.edges.length, 8);
+		assert.equal(data.edges.length, 9); // + fac -> Work Items
 		assert.ok(!data.edges.some((e) => e.to === "ent:missing" || e.from === e.to));
 		assert.equal(data.edges.filter((e) => e.from === "dom:wolfpack" && e.to === "sec:arch").length, 1);
 		// partOf mirrors the hierarchy and dependsOn is a cross-link: neither is drawn.
 		assert.ok(!data.edges.some((e) => e.from === "work:w2" && (e.to === "work:w1" || e.to === "work:w3")));
-		// the Factory hangs off its domain, root work off the Factory, child work off its parent
+		// the Factory hangs off its domain, root work off its Work Items node, child work off its parent
 		const has = (from: string, to: string) => data.edges.some((e) => e.from === from && e.to === to);
-		assert.ok(has("dom:wolfpack", "fac:wolfpack") && has("fac:wolfpack", "work:w1") && has("work:w1", "work:w2"));
+		assert.ok(has("dom:wolfpack", "fac:wolfpack") && has("fac:wolfpack", "facw:wolfpack") && has("facw:wolfpack", "work:w1") && has("work:w1", "work:w2"));
 	});
 
 	it("depths follow the hierarchy; clusters follow groupBy", () => {

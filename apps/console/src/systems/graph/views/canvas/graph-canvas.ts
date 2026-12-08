@@ -1176,7 +1176,7 @@ class GraphCanvasRenderer {
 	private wsDisplaced: { n: CanvasNode; dx: number; dy: number }[] = [];
 
 	private applyWsPull(): void {
-		const groups = (this.data?.groups ?? []).filter((g) => g.id.startsWith("ws:"));
+		const groups = this.data?.wsTrees ?? [];
 		const now = globalThis.performance.now();
 		const dt = this.wsLastMs ? (now - this.wsLastMs) / 1000 : 0;
 		this.wsLastMs = now;

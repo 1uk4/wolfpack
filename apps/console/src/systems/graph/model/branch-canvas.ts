@@ -1,11 +1,11 @@
 /**
  * Branch trees on the canvas (work-wolfpack-WFCDu7S): the rows of each git workspace's branch tree, turned into canvas nodes and edges by
- * branch-tree.ts, are added to the canvas data after toCanvasData. No second layout: the nodes form the workspace's group (the outline round the tree; work, thread and KB nodes are never members), the child-of edges are ordinary hierarchy links, and a branch with a work item is linked to that node.
+ * branch-tree.ts, are added to the canvas data after toCanvasData. No second layout and no outline: the tree hangs off the Workspace node (`facs:<name>`, see withBranchTrees), the child-of edges are ordinary hierarchy links, and a branch with a work item is linked to that node.
  */
 import type { WorkspaceBranch } from "@wolfpack/protocol";
 import { branchClickTarget, branchTreeNodes, type BranchNode, type BranchStatus } from "./branch-tree";
 import { tokenHex } from "../views/token-hex";
-import type { KbCanvasData, KbCanvasGlyph, NodeStyle } from "./kb-graph-model";
+import { FACTORY_CHILD_DEPTH, WORKSPACE_PREFIX, type KbCanvasData, type KbCanvasGlyph, type NodeStyle } from "./kb-graph-model";
 import type { WorkspaceGroup } from "./workspace-groups";
 
 /** Theme tokens, read at draw time (tokenHex) so the tree follows the light/dark theme. */
@@ -30,46 +30,65 @@ const mapNode = (id: string): string => (id.startsWith("work:work-") ? `work:${w
 /** The 7-character id at the end of a full work id (`work-<domain>-<id>`); the domain may hold `-` or `_`. Anything else comes back unchanged. */
 export const workSuffix = (id: string): string => /-([A-Za-z0-9]{7})$/.exec(id)?.[1] ?? id;
 
-/** `trees` maps a workspace node id ("ws:acme") to its branch rows; null (a folder workspace, no wolf online) draws nothing. */
+/** The Workspace node's look: a disc the size of a section node, or replaced by its glyph. */
+const WORKSPACE_STYLE: NodeStyle = { radius: 1.9, shape: "disc", ring: 0, dim: false, labelGate: 0.6, blocked: false };
+
+/**
+ * `trees` maps a workspace node id ("ws:acme") to its branch rows; null (a folder workspace, no wolf online) draws no branches. Each workspace
+ * becomes the Workspace node `facs:<name>` under `fac:<name>` (else under `dom:<name>`); the trunk and the branch tree hang off it. The glyph is
+ * git-branch for a git workspace or an unknown one with branch rows, folder for a folder workspace, and none (a plain disc) otherwise.
+ */
 export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<string, readonly WorkspaceBranch[] | null | undefined>>, workspaces: readonly WorkspaceGroup[] = []): KbCanvasData {
 	const ids = new Set(canvas.nodes.map((n) => n.id));
 	const nodes = [...canvas.nodes];
 	const edges = [...canvas.edges];
 	const depths = new Map(canvas.depths);
-	const groups = canvas.groups.map((g) => ({ ...g }));
 	const glyphs: KbCanvasGlyph[] = [];
+	const wsTrees: { id: string; members: string[] }[] = [];
+	const subClusters = canvas.subClusters.map((c) => ({ ...c, members: [...c.members] }));
 	const info = new Map(workspaces.map((w) => [w.id, w] as const));
-	for (const [ws, listed] of Object.entries(trees)) {
-		if (!listed || listed.length === 0) continue;
-		// A checkout on a detached HEAD lists no home row and every parent as "HEAD": add the trunk so the rest hang off it.
-		const rows = listed.some((r) => r.kind === "home") ? listed : [{ name: ws.replace(/^ws:/, ""), kind: "home" as const, parent: null, path: null, ahead: 0, behind: 0, merged: false, tip: "" }, ...listed];
-		const tree = branchTreeNodes(ws, rows, (id) => ids.has(mapNode(id)));
-		// Only a git workspace is outlined, and only round its branch nodes (the trunk is one of them).
+	const wsIds = [...new Set([...workspaces.map((w) => w.id), ...Object.keys(trees)])].sort();
+	for (const ws of wsIds) {
+		const name = ws.replace(/^ws:/, "");
+		const factory = `fac:${name}`;
+		const parent = ids.has(factory) ? factory : ids.has(`dom:${name}`) ? `dom:${name}` : null;
+		if (!parent) continue;
 		const meta = info.get(ws);
-		if (meta?.kind === "folder") continue;
-		const colour = canvas.nodes.find((n) => n.id === `dom:${ws.replace(/^ws:/, "")}`)?.color ?? tokenHex("--muted-foreground");
-		const group = { id: ws, label: meta?.label ?? ws.replace(/^ws:/, ""), color: colour, icon: "git-branch", members: [] as string[], parts: [[]] as string[][] };
-		let mergedShown = 0;
-		for (const n of tree.nodes) {
-			if (ids.has(n.id)) continue;
-			if (n.merged && n.branchKind !== "home" && ++mergedShown > MERGED_CAP) continue;
-			ids.add(n.id);
-			const merged = n.merged;
-			nodes.push({ id: n.id, label: n.label, color: tokenHex(BRANCH_STATUS_TOKEN[n.status]), ...(n.branchKind === "home" ? HOME_STYLE : merged ? { ...BRANCH_STYLE, ...MERGED_STYLE } : BRANCH_STYLE) });
-			depths.set(n.id, BRANCH_DEPTH);
-			group.members.push(n.id);
-			group.parts[0]!.push(n.id);
-			if (n.branchKind === "home") glyphs.push({ node: n.id, icon: "git-branch", color: colour });
+		const listed = trees[ws] && trees[ws]!.length > 0 ? trees[ws]! : null;
+		const wsNode = `${WORKSPACE_PREFIX}${name}`;
+		const colour = canvas.nodes.find((n) => n.id === `dom:${name}`)?.color ?? tokenHex("--muted-foreground");
+		if (!ids.has(wsNode)) {
+			ids.add(wsNode);
+			nodes.push({ id: wsNode, label: meta?.label ?? name, color: colour, ...WORKSPACE_STYLE });
+			depths.set(wsNode, FACTORY_CHILD_DEPTH);
+			edges.push({ from: parent, to: wsNode });
+			subClusters.find((c) => c.id === factory)?.members.push(wsNode);
 		}
-		if (group.members.length > 0) groups.push(group);
-		// The home branch's edge to the ws node has no endpoint on the canvas (the ws node is a group, not a node): the group holds it.
-		for (const e of tree.edges) if (ids.has(e.from) && ids.has(mapNode(e.to))) edges.push({ from: e.from, to: mapNode(e.to) });
+		const icon = meta?.kind === "folder" ? "folder" : meta?.kind === "git" || listed ? "git-branch" : null;
+		if (icon) glyphs.push({ node: wsNode, icon, color: colour });
+		const members = [wsNode];
+		if (listed && meta?.kind !== "folder") {
+			// A checkout on a detached HEAD lists no home row and every parent as "HEAD": add the trunk so the rest hang off it.
+			const rows = listed.some((r) => r.kind === "home") ? listed : [{ name, kind: "home" as const, parent: null, path: null, ahead: 0, behind: 0, merged: false, tip: "" }, ...listed];
+			const tree = branchTreeNodes(ws, rows, (id) => ids.has(mapNode(id)));
+			let mergedShown = 0;
+			for (const n of tree.nodes) {
+				if (ids.has(n.id)) continue;
+				if (n.merged && n.branchKind !== "home" && ++mergedShown > MERGED_CAP) continue;
+				ids.add(n.id);
+				nodes.push({ id: n.id, label: n.label, color: tokenHex(BRANCH_STATUS_TOKEN[n.status]), ...(n.branchKind === "home" ? HOME_STYLE : n.merged ? { ...BRANCH_STYLE, ...MERGED_STYLE } : BRANCH_STYLE) });
+				depths.set(n.id, BRANCH_DEPTH);
+				members.push(n.id);
+			}
+			// The trunk's edge to the `ws:` id lands on the Workspace node.
+			for (const e of tree.edges) {
+				const to = e.to === ws ? wsNode : mapNode(e.to);
+				if (ids.has(e.from) && ids.has(to)) edges.push({ from: e.from, to });
+			}
+		}
+		wsTrees.push({ id: ws, members });
 	}
-	for (const w of workspaces) {
-		const dom = `dom:${w.id.replace(/^ws:/, "")}`;
-		if (w.kind === "folder" && ids.has(dom)) glyphs.push({ node: dom, icon: "folder", color: canvas.nodes.find((n) => n.id === dom)!.color });
-	}
-	return { ...canvas, nodes, edges, depths, groups, glyphs };
+	return { ...canvas, nodes, edges, depths, subClusters, glyphs, wsTrees };
 }
 
 /** The `#/` href a click on a branch node opens: its live thread, else its work item; null for anything that is not a branch node or has neither. */

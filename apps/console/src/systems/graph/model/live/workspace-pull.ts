@@ -1,6 +1,5 @@
 /**
- * WORKSPACE PULL (pure): the workspace is malleable. While a wolf works in a workspace, that workspace's bubble (centre, members and
- * the shape that follows them) drifts toward the wolf; with several wolves, toward their centroid. A live visual offset only: it is
+ * WORKSPACE PULL (pure): the workspace is malleable. While a wolf works in a workspace, that workspace's node and its branch tree (the Factory link stretches) drifts toward the wolf; with several wolves, toward their centroid. A live visual offset only: it is
  * never saved to positions. work-wolfpack-a2jRuOS.
  */
 import type { Pt } from "./live-rings";
@@ -25,10 +24,10 @@ export function workspaceGoals(groups: readonly WsRest[], working: readonly Work
 	return out;
 }
 
-/** The nodes a workspace pull moves: the group's br: nodes only (the trunk is one). Work, KB and the dom: node stay put. */
-export function pulledNodes(group: { members: readonly string[] } | undefined, drawn: readonly string[]): string[] {
+/** The nodes a workspace pull moves: the Workspace node and its branch nodes (the trunk is one). The Factory link stretches; work, KB and the dom: node stay put. */
+export function pulledNodes(tree: { members: readonly string[] } | undefined, drawn: readonly string[]): string[] {
 	const have = new Set(drawn);
-	return (group?.members ?? []).filter((m) => m.startsWith("br:") && have.has(m));
+	return (tree?.members ?? []).filter((m) => (m.startsWith("br:") || m.startsWith("facs:")) && have.has(m));
 }
 
 /** One frame of the ease: an exponential approach with time constant `wsEaseSec` (dt clamped like the other springs). */

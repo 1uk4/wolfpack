@@ -7,7 +7,6 @@ import { DEP_SPRING_STRENGTH } from "../../model/dep-palette.ts";
 import { createGraphSimulation, type LayoutSimulation } from "../../model/force-sim.ts";
 import type { Position } from "../../model/geometry.ts";
 import { GROUP_PULL_STRENGTH, type LayoutEdge, type LayoutNode } from "../../model/layout-constants.ts";
-import { clearWorkspaceTrees } from "../../model/ws-clearance.ts";
 import { routeLineForce } from "../../model/route-layout.ts";
 import { DEFAULT_PHYSICS_TUNING, sanitizePhysicsTuning, type PhysicsTuning } from "../../model/settings/tuning.ts";
 
@@ -54,8 +53,6 @@ export interface SimState {
 	/** Value key of the tuning the sim was built with. */
 	physicsKey: string;
 	nodes: SimNode[];
-	/** What the workspace outline clearance needs each tick (see ws-clearance.ts). */
-	clearance: { byId: Map<string, SimNode>; groups: SimInput["groups"]; edges: LayoutEdge[]; clusters: SimInput["clusters"] } | null;
 	commit: ReturnType<typeof createCommitScheduler>;
 	onCommit: (positions: Record<string, Position>) => void;
 }
@@ -70,7 +67,6 @@ export function createSimState(opts: { onCommit: (positions: Record<string, Posi
 		tuning: DEFAULT_PHYSICS_TUNING,
 		physicsKey: JSON.stringify(DEFAULT_PHYSICS_TUNING),
 		nodes: [],
-		clearance: null,
 		commit: createCommitScheduler(COMMIT_DEBOUNCE_MS, () => commitNow(s), opts.timers),
 		onCommit: opts.onCommit,
 	};
@@ -83,7 +79,6 @@ export function buildSim(s: SimState, input: SimInput): void {
 	const { linkDistance, linkStrength, velocityDecay, gravity, clusterPull, depthMode, depthSpacing, depthBaseRadius } = s.tuning;
 	const { chargeStrength, depthStrength } = s.tuning;
 	s.nodes = input.nodes;
-	s.clearance = input.groups?.some((g) => g.id?.startsWith("ws:")) ? { byId: new Map(input.nodes.map((n) => [n.id, n])), groups: input.groups, edges: input.edges, clusters: input.clusters } : null;
 	const springs = input.depSprings ?? [];
 	const { depths, linkLengths, clusters, groups, home } = input;
 	const anchored = depthMode !== "off" && depths;
@@ -141,7 +136,6 @@ export function endDrag(s: SimState, wasDrag: boolean): void {
 export function advanceSim(s: SimState): boolean {
 	if (!s.sim || !s.active) return false;
 	s.sim.tick();
-	if (s.clearance) clearWorkspaceTrees(s.clearance.byId, s.clearance.groups, s.clearance.edges, s.clearance.clusters);
 	s.geoVersion++;
 	if (s.sim.alpha() < SETTLE_ALPHA && !s.dragging) {
 		s.active = false;

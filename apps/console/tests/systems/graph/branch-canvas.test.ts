@@ -6,7 +6,7 @@ import type { KbCanvasData } from "../../../src/systems/graph/model/kb-graph-mod
 
 const row = (o: Partial<WorkspaceBranch> & { name: string }): WorkspaceBranch => ({ kind: "feature", parent: "main", path: null, ahead: 0, behind: 0, merged: false, tip: "abc", ...o });
 const canvas = (): KbCanvasData => ({
-	nodes: [{ id: "work:aBcDeF1", label: "w", color: "#fff", radius: 1, shape: "disc", ring: 0, dim: false, labelGate: 1, blocked: false }],
+	nodes: [{ id: "work:aBcDeF1", label: "w", color: "#fff", radius: 1, shape: "disc", ring: 0, dim: false, labelGate: 1, blocked: false }, { id: "fac:acme", label: "Factory", color: "#fff", radius: 1, shape: "disc", ring: 0, dim: false, labelGate: 1, blocked: false }],
 	edges: [], depEdges: [], depSprings: [], clusters: [], subClusters: [], depths: new Map(), linkLengths: new Map(), featureProgress: new Map(),
 	groups: [],
 });
@@ -17,26 +17,6 @@ const rows = [
 ];
 
 const acme = [{ id: "ws:acme", label: "Acme", kind: "git" as const }];
-describe("withBranchTrees outline", () => {
-	it("a ws group holds only the branch nodes and the trunk; a folder workspace or one with no rows gets none", () => {
-		const ws = [...acme, { id: "ws:docs", label: "Docs", kind: "folder" as const }, { id: "ws:bare", label: "Bare", kind: "git" as const }];
-		const out = withBranchTrees(canvas(), { "ws:acme": rows, "ws:docs": rows, "ws:bare": [] }, ws);
-		assert.deepEqual(out.groups.map((g) => g.id), ["ws:acme"]);
-		const g = out.groups[0]!;
-		assert.equal(g.members.length, 3);
-		assert.ok(g.members.every((m) => m.startsWith("br:ws:acme:")));
-		assert.deepEqual(g.parts, [g.members]);
-	});
-
-	it("draws the git glyph on the trunk and the folder glyph on the dom: node", () => {
-		const c = canvas();
-		c.nodes.push({ ...c.nodes[0]!, id: "dom:docs" }, { ...c.nodes[0]!, id: "dom:acme" });
-		const ws = [...acme, { id: "ws:docs", label: "Docs", kind: "folder" as const }];
-		const out = withBranchTrees(c, { "ws:acme": rows }, ws);
-		assert.deepEqual((out.glyphs ?? []).map((g) => [g.node, g.icon]).sort(), [["br:ws:acme:main", "git-branch"], ["dom:docs", "folder"]]);
-	});
-});
-
 describe("withBranchTrees", () => {
 	it("adds status-coloured branch nodes, linked to the tree and the work node", () => {
 		const out = withBranchTrees(canvas(), { "ws:acme": rows, "ws:docs": null }, acme);
@@ -48,14 +28,14 @@ describe("withBranchTrees", () => {
 		assert.equal(old.dim, true);
 		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/aBcDeF1-x" && e.to === "br:ws:acme:main"));
 		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/aBcDeF1-x" && e.to === "work:aBcDeF1"));
-		assert.equal(out.nodes.length, 4);
+		assert.equal(out.nodes.length, 6); // work, factory, Workspace node, main, feat, old
 	});
 });
 
 describe("withBranchTrees work links", () => {
 	it("links a branch to its work node when the domain has a hyphen or underscore", () => {
 		for (const domain of ["acme-app", "my_dom"]) {
-			const c = { ...canvas(), nodes: [{ ...canvas().nodes[0]!, id: "work:aBcDeF1" }] };
+			const c = canvas();
 			const out = withBranchTrees(c, { "ws:acme": [row({ name: "main", kind: "home", parent: null }), row({ name: "feat/aBcDeF1-x", workId: `work-${domain}-aBcDeF1` })] });
 			assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/aBcDeF1-x" && e.to === "work:aBcDeF1"), domain);
 		}
@@ -91,22 +71,5 @@ describe("withBranchTrees on a detached HEAD", () => {
 		assert.equal(trunk.radius, 2.6);
 		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/alpha" && e.to === "br:ws:acme:acme"));
 		assert.ok(out.edges.some((e) => e.from === "br:ws:acme:feat/alpha-t1" && e.to === "br:ws:acme:feat/alpha"));
-	});
-});
-
-describe("withBranchTrees glyphs by what the hub said", () => {
-	const glyphs = (ws: { id: string; label: string; kind: "git" | "folder" | "unknown" }[], trees: Record<string, typeof rows>) => {
-		const c = canvas();
-		c.nodes.push({ ...c.nodes[0]!, id: "dom:acme" }, { ...c.nodes[0]!, id: "dom:docs" });
-		return (withBranchTrees(c, trees, ws).glyphs ?? []).map((g) => [g.node, g.icon]);
-	};
-	it("an unknown workspace with branch rows gets the git glyph and an outline on its trunk", () => {
-		assert.deepEqual(glyphs([{ id: "ws:acme", label: "Acme", kind: "unknown" }], { "ws:acme": rows }), [["br:ws:acme:main", "git-branch"]]);
-	});
-	it("an unknown workspace with no rows, and an explicit git one with no rows, get no glyph", () => {
-		assert.deepEqual(glyphs([{ id: "ws:acme", label: "Acme", kind: "unknown" }, { id: "ws:docs", label: "Docs", kind: "git" }], {}), []);
-	});
-	it("only an explicit folder workspace gets the folder glyph, on dom:", () => {
-		assert.deepEqual(glyphs([{ id: "ws:docs", label: "Docs", kind: "folder" }], {}), [["dom:docs", "folder"]]);
 	});
 });

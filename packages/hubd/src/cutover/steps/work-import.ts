@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatReport, importWork } from "../../work-import.js";
 import type { CutoverContext, CutoverStep } from "../types.js";
@@ -24,6 +24,12 @@ const source = (c: CutoverContext) => {
   const l = [join(c.hubData, "ledger", "work-events.jsonl"), join(c.hubData, "ledger", "events.jsonl")].find((f) => existsSync(f));
   return existsSync(d) && l ? { fromDomains: d, fromLedger: l } : undefined;
 };
+/** --work-domains, else every domain dir of the source that has a work dir (the importer's own default is a fixed pair, which would silently skip other domains). */
+const domainOpt = (c: CutoverContext, fromDomains: string): { domains?: string[] } => {
+  if (c.options?.workDomains) return { domains: c.options.workDomains };
+  const found = readdirSync(fromDomains).filter((d) => !d.startsWith(".") && existsSync(join(fromDomains, d, "work"))).sort();
+  return found.length ? { domains: found } : {};
+};
 /** Same format and place as workEpoch() in work-reads.ts: 8 hex chars in <dataDir>/work-epoch. A new one, never equal to the old. */
 function regenerateEpoch(c: CutoverContext, old: string | null): string {
   let e: string;
@@ -46,12 +52,12 @@ export const workImport: CutoverStep = {
   },
   plan: (ctx) => {
     const s = source(ctx)!;
-    const r = importWork({ ...s, dataDir: ctx.hubData, dryRun: true, ...(ctx.options?.workDomains ? { domains: ctx.options.workDomains } : {}), warn: () => {} });
+    const r = importWork({ ...s, dataDir: ctx.hubData, dryRun: true, ...domainOpt(ctx, s.fromDomains), warn: () => {} });
     return formatReport(r);
   },
   run: async (ctx) => {
     const s = source(ctx)!;
-    const domains = ctx.options?.workDomains ? { domains: ctx.options.workDomains } : {};
+    const domains = domainOpt(ctx, s.fromDomains);
     const dry = importWork({ ...s, dataDir: ctx.hubData, dryRun: true, ...domains, warn: () => {} });
     if (dry.skippedFiles.length) throw new Error(`work-import dry run skipped ${dry.skippedFiles.length} file(s): ${dry.skippedFiles.slice(0, 5).join(", ")}; fix them first`);
     const before = epochOf(ctx);

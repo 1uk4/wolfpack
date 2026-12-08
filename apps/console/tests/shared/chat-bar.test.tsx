@@ -330,6 +330,25 @@ describe("the floating chat bar in the shell", () => {
 		} finally { win.matchMedia = wideQuery; globalThis.matchMedia = wideQuery as never; setWide(true); }
 	});
 
+	it("a docked bar in the dock layout on a wide page hosts the ask inside its own frame, with no sheet outside it", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(true);
+		const was = win.matchMedia;
+		// The bar's phone query matches (short coarse screen) while the page is still 768px+ wide: the bar draws its dock layout.
+		win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q) || /min-width:\s*768/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+		globalThis.matchMedia = win.matchMedia as never;
+		try {
+			const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+			await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+			const bar = document.querySelector('[data-testid="chat-bar"]')!;
+			assert.equal(bar.getAttribute("data-layout"), "dock");
+			const inline = bar.querySelector('[data-testid="bar-ask-inline"]');
+			assert.ok(inline, "the dock hosts the ask");
+			assert.ok(inline!.querySelector('[data-testid="ask-sheet"]'));
+			assert.equal(document.querySelectorAll('[data-testid="ask-sheet"]').length, 1, "no sheet outside the bar");
+		} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+	});
+
 	it("a closed thread keeps the bar read-only with the reason; Stop aborts the running turn and Reopen reopens it", async () => {
 		rowA = { closed: true, closedReason: "Closed by you", status: "busy" };
 		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);

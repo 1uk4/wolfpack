@@ -40,6 +40,7 @@ import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { BarAsk } from "./bar-ask";
+import { useIsWide as usePageWide } from "../ui/use-media";
 import { publishBarAskHost, setAskNote, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
@@ -568,7 +569,9 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const openAsk = useOpenAskCard(BAR_EXTRAS.cards ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId })) : []);
 	// The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise).
 	const barWide = useWide();
-	const hostsAsk = barWide && !minimized && hasPaged;
+	// The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
+	const pageWide = usePageWide();
+	const hostsAsk = (barWide || pageWide) && !minimized && hasPaged;
 	useEffect(() => {
 		publishBarAskHost(hostsAsk ? target.threadId : null);
 		return () => publishBarAskHost(null);
@@ -732,6 +735,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				onKeyDown={trapTab}
 			>
 				{!sheet && phoneTree}
+				{!sheet && pageWide && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
 				{sheet && (
 					<div
 						data-testid="bar-sheet-handle"

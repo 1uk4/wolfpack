@@ -115,6 +115,13 @@ describe("ActivityTap", () => {
     expect(emitted[2]).toMatchObject({ actor: { kind: "subagent", subagent: "wolfd-Abc" }, target: { kind: "thread", id: "t1" } });
   });
 
+  it("subagent spawn, finish and resume carry the parent thread's workspace", () => {
+    const emitted: { verb: string; workspace?: string }[] = [];
+    const tap = new ActivityTap({ emit: (d) => void emitted.push(d as never) }, (id) => threads[id], 30_000, () => 0, (id) => (id === "t1" ? "acme" : undefined));
+    for (const state of ["running", "done", "running"]) tap.onWolfEvent({ type: "thread-updated", thread: { ...threads.c1, state } });
+    expect(emitted.map((e) => [e.verb, e.workspace])).toEqual([["subagent-spawned", "acme"], ["subagent-finished", "acme"], ["subagent-resumed", "acme"]]);
+  });
+
   it("a subagent without a work item emits no domain", () => {
     const { tap, emitted } = setup();
     tap.onWolfEvent({ type: "thread-updated", thread: { ...threads.c1 } });

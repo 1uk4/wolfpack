@@ -91,6 +91,8 @@ export const ActivityEventSchema = z.object({
   verb: z.enum(ACTIVITY_VERBS),
   target: ActivityTargetSchema.optional(),
   domain: z.string().min(1).optional(),
+  /** Additive, subagent-spawned/finished/resumed: the parent thread's workspace id (same id thread.focus-changed carries). */
+  workspace: z.string().min(1).optional(),
   detail: ActivityDetailSchema.optional(),
 });
 export type ActivityEvent = z.infer<typeof ActivityEventSchema>;

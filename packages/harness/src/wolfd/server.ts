@@ -265,7 +265,7 @@ export class WolfServer {
 
   constructor(private readonly opts: WolfServerOptions) {
     this.name = opts.name;
-    this.activityTap = opts.activity ? new ActivityTap(opts.activity, (id) => this.threads.get(id)?.threadSummary(), undefined, (id) => this.threads.get(id)?.waitingCount ?? 0) : undefined;
+    this.activityTap = opts.activity ? new ActivityTap(opts.activity, (id) => this.threads.get(id)?.threadSummary(), undefined, (id) => this.threads.get(id)?.waitingCount ?? 0, (id) => (this.opts.den ? readFocus(this.opts.den, id)?.workspace : undefined) || undefined) : undefined;
     this.activityTap?.startWolfBeat(opts.name);
     this.host = opts.host ?? "local";
     this.settleMs = opts.settleTimeoutMs ?? 5000;

@@ -48,6 +48,8 @@ export class ActivityTap {
     private readonly heartbeatMs = ACTIVITY_HEARTBEAT_MS,
     /** Messages queued at the thread's submit entry (accepted by the engine, not yet taken by a turn). */
     private readonly waitingOf: (threadId: string) => number = () => 0,
+    /** The workspace a thread focuses (its parent's, for subagent events). */
+    private readonly workspaceOf: (threadId: string) => string | undefined = () => undefined,
   ) {}
 
   private actor(t: TapThread | undefined, threadId: string): ActivityActor {
@@ -143,7 +145,8 @@ export class ActivityTap {
     if (t.kind === "subagent" && t.parentThreadId) {
       const target = { kind: "thread" as const, id: t.parentThreadId };
       const wi = /^work-([^-]+)-/.exec(t.taskId ?? t.boundWorkItem ?? "");
-      const dom = wi ? { domain: wi[1]! } : {};
+      const ws = this.workspaceOf(t.parentThreadId);
+      const dom = { ...(wi ? { domain: wi[1]! } : {}), ...(ws ? { workspace: ws } : {}) };
       if (!this.seenChild.has(t.id)) {
         this.seenChild.add(t.id);
         if (t.state === "done" || t.state === "failed" || t.state === "stopped") this.finishedChild.add(t.id); // restored finished child: no event

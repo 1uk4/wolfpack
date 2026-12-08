@@ -42,6 +42,7 @@ export type ActivityDraft = {
   actor: ActivityActor;
   target?: ActivityTarget;
   domain?: string;
+  workspace?: string;
   ttlMs?: number;
   detail?: ActivityDetail;
 };
@@ -105,6 +106,7 @@ export class ActivityPublisher {
         verb: d.verb,
         ...(d.target ? { target: { ...d.target, ...(d.target.title !== undefined ? { title: sanitizeActivityTitle(d.target.title) } : {}) } } : {}),
         ...(d.domain ? { domain: d.domain } : {}),
+        ...(d.workspace ? { workspace: d.workspace } : {}),
         ...(d.detail ? { detail: d.detail } : {}),
       };
       if (this.o.lane && !ACTIVITY_EPHEMERAL_VERBS.has(ev.verb) && this.toLane(ev)) return;

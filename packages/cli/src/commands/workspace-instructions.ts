@@ -2,6 +2,7 @@
  * `workspace instructions pull|push|seed <ws>` (work-wolfpack-n22Bbls, decision 0119): sync a workspace's hub-held
  * instructions and standards with local markdown files, SDK only. A state file next to the files records each doc's revision.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { V1ClientError } from "@wolfpack/client";
@@ -24,6 +25,12 @@ const readState = (dir: string): State => {
 const writeState = (dir: string, s: State) => {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, STATE), JSON.stringify(s, null, 2) + "\n");
+};
+/** Sidecar of sha256 per pulled doc text, so a later pull can tell local edits from untouched files. */
+const PULLED = ".pulled.json";
+const sha = (t: string) => crypto.createHash("sha256").update(t).digest("hex");
+const readPulled = (dir: string): Record<string, string> => {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, PULLED), "utf8")) as Record<string, string>; } catch { return {}; }
 };
 const say = (d: SdkDeps, io: Io, data: unknown, lines: string[]) => emit(io, d.write, { data, human: lines.join("\n") });
 
@@ -68,18 +75,31 @@ async function mirrorSource(d: SdkDeps, ws: string): Promise<string | undefined>
   return want;
 }
 
-export async function instructionsPull(d: SdkDeps, io: Io, ws: string, dirFlag?: string): Promise<void> {
+export async function instructionsPull(d: SdkDeps, io: Io, ws: string, dirFlag?: string, force?: boolean): Promise<void> {
   const dir = dirFlag ? path.resolve(dirFlag) : defaultDir(ws);
   const m = await d.client.workspaces.instructionsList({ path: { id: ws }, query: { text: "1" } });
   const docs = [...(m.instructions ? [m.instructions] : []), ...m.standards].filter((x) => !x.deleted);
   const state: State = {};
+  const pulled = readPulled(dir);
+  if (!force) {
+    const edited = docs.filter((doc) => {
+      const f = fileOf(dir, doc.name);
+      if (!fs.existsSync(f)) return false;
+      const local = fs.readFileSync(f, "utf8");
+      return pulled[doc.name] === undefined ? local !== (doc.text ?? "") : sha(local) !== pulled[doc.name];
+    });
+    if (edited.length) throw new CliError("invalid", `local edits would be overwritten: ${edited.map((x) => fileOf(dir, x.name)).join(", ")}. Push them or pass --force`, { exitCode: 2 });
+  }
+  const hashes: Record<string, string> = {};
   for (const doc of docs) {
     const f = fileOf(dir, doc.name);
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, doc.text ?? "");
     state[doc.name] = doc.revision;
+    hashes[doc.name] = sha(doc.text ?? "");
   }
   writeState(dir, state);
+  fs.writeFileSync(path.join(dir, PULLED), JSON.stringify(hashes, null, 2) + "\n");
   say(d, io, { dir, docs: state }, [c.green(`✓ pulled ${docs.length} doc(s) into ${dir}`)]);
 }
 

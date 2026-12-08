@@ -54,6 +54,17 @@ describe("workspace instructions", () => {
     expect(JSON.parse(readFileSync(join(dir, ".state.json"), "utf8"))).toEqual({ instructions: 3, testing: 2 });
   });
 
+  it("pull refuses to overwrite a locally edited doc, listing it, unless forced", async () => {
+    const { d } = hub({ instructions: { text: "I", revision: 3 }, testing: { text: "T", revision: 2 } });
+    const dir = tmp();
+    await instructionsPull(d, io, "ws", dir);
+    writeFileSync(join(dir, "standards", "testing.md"), "mine");
+    await expect(instructionsPull(d, io, "ws", dir)).rejects.toThrow(/testing/);
+    expect(readFileSync(join(dir, "standards", "testing.md"), "utf8")).toBe("mine");
+    await instructionsPull(d, io, "ws", dir, true);
+    expect(readFileSync(join(dir, "standards", "testing.md"), "utf8")).toBe("T");
+  });
+
   it("push on a 409 prints a hub-vs-local diff, skips that doc and keeps its recorded revision", async () => {
     const { d, out } = hub({ testing: { text: "hub line", revision: 5 } });
     const dir = tmp();

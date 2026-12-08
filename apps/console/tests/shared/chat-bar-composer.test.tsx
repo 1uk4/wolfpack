@@ -127,14 +127,14 @@ describe("ChatBarComposer", () => {
 		assert.equal(await drafts.load("howler:howler/a"), "");
 	});
 
-	it("in note mode with an ask action the send button is the labelled Next and clicking it presses the action; a small Next link sits above", async () => {
+	it("in note mode with an ask action the send button is the labelled Next and clicking it presses the action; no second Next link", async () => {
 		let pressed = 0;
 		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Next", ariaLabel: "Next", disabled: false, busy: false, press: () => void pressed++ } } });
 		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLElement;
 		assert.equal(send.textContent, "Next");
 		await act(async () => void send.click());
-		await act(async () => void (host.querySelector("[data-testid=ask-next-link]") as HTMLElement).click());
-		assert.equal(pressed, 2);
+		assert.equal(pressed, 1);
+		assert.equal(Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === "Next").length, 1);
 		assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
 	});
 

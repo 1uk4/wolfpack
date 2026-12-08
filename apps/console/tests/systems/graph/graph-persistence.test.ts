@@ -239,3 +239,18 @@ describe("sanitizePositions id namespace", () => {
 		for (const n of nodes) assert.deepEqual(positions.get(n.id), capped.get(n.id));
 	});
 });
+
+describe("incrementalLayout seeding of branch nodes", () => {
+	it("starts new br: nodes beside their workspace group's placed members, not on the far rim", () => {
+		const known = new Map([["work:a", { x: 2000, y: 1000 }], ["work:b", { x: 2100, y: 1000 }], ["work:c", { x: -3000, y: -3000 }]]);
+		const nodes = [...known.keys(), "br:ws:acme:main", "br:ws:acme:feat/x"].map((id) => ({ id }));
+		const edges = [{ from: "br:ws:acme:feat/x", to: "br:ws:acme:main" }];
+		const groups = [{ members: ["work:a", "work:b", "br:ws:acme:main", "br:ws:acme:feat/x"] }];
+		const out = incrementalLayout(nodes, edges, known, { ticks: 0, groups });
+		for (const id of ["br:ws:acme:main", "br:ws:acme:feat/x"]) {
+			const p = out.get(id)!;
+			assert.ok(Math.hypot(p.x - 2050, p.y - 1000) < 300, `${id} at ${p.x},${p.y}`);
+		}
+		assert.deepEqual(out.get("work:a"), { x: 2000, y: 1000 });
+	});
+});

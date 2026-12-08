@@ -60,6 +60,12 @@ function rimRadiusOf(anchors: ReadonlyMap<string, Position>, neighbours: Readonl
 	return Math.min(radius, RIM_SPACING * Math.sqrt(count) + 100) + 4;
 }
 
+/** The stored positions of the other members of the group holding `id` (empty when it is in no group or none is placed). */
+function groupAnchors(id: string, groups: Members | undefined, anchors: ReadonlyMap<string, Position>): Position[] {
+	const group = groups?.find((g) => g.members.includes(id));
+	return group ? group.members.flatMap((m) => (anchors.get(m) && !m.startsWith("br:") ? [anchors.get(m)!] : [])) : [];
+}
+
 /** Signed angular difference a - b, wrapped into (-π, π]. */
 function shortestArc(a: number, b: number): number {
 	const wrapped = (a - b) % FULL_TURN;
@@ -109,9 +115,16 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		});
 		let x: number;
 		let y: number;
+		const kin = placed.length === 0 && n.id.startsWith("br:") ? groupAnchors(n.id, options.groups, anchors) : [];
 		if (placed.length > 0) {
 			x = meanOf(placed, (p) => p.x) + (rand() - 0.5) * 8;
 			y = meanOf(placed, (p) => p.y) + (rand() - 0.5) * 8;
+		} else if (kin.length > 0) {
+			// A branch node of a workspace starts inside its group, fanned round the placed members' centroid, so the group pull has little to do.
+			const theta = rand() * FULL_TURN;
+			const dist = 20 + rand() * 60;
+			x = meanOf(kin, (p) => p.x) + dist * Math.cos(theta);
+			y = meanOf(kin, (p) => p.y) + dist * Math.sin(theta);
 		} else if (hasCore) {
 			const theta = rand() * FULL_TURN;
 			const dist = rim + rand() * 8;

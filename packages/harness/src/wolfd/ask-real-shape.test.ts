@@ -7,9 +7,8 @@ import { messagesFromEntries } from "./messages.js";
 describe("real ask → card → answer → thread record", () => {
 	it("keeps the card, answer, note and closed state on the call", () => {
 		const r = askResult({ pages: [{ title: "Answers in the thread", questions: [{ id: "where", ask: "Where do answers show?", kind: "single", context: "Pick **one**.\n\nSee the thread.", choices: [{ label: "In the transcript", value: "transcript", tradeoff: "Where it was raised" }, { label: "Side panel", value: "panel", tradeoff: "Out of flow" }, { label: "Both", value: "both", tradeoff: "Duplicate" }] }] }] });
-		const card = (r as { card: never }).card;
+		const card = (r as unknown as { card: never }).card;
 		const parsed = CardSchema.safeParse(card);
-		//console.log("PARSE", parsed.success, parsed.success ? "" : JSON.stringify(parsed.error.issues));
 		const res = cardResult(card);
 		const toolMsg = { role: "toolResult", toolCallId: "c1", toolName: "ask", content: res.output.map((o) => ({ type: "text", text: o.text })), timestamp: 2, isError: false, details: (res as { details?: unknown }).details };
 		//console.log("DETAILS KEYS", Object.keys((res as { details?: object }).details ?? {}), CARD_DETAILS_KEY, !!cardOfToolMessage(toolMsg));

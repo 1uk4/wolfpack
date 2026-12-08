@@ -96,6 +96,7 @@ import type { ActivityPublisher } from "./activity-publisher.js";
 import { watchApprovals, type ApprovedRequest, type HubEventsTarget } from "./hub-approvals.js";
 import { flushWorkObservations } from "./hub-observations.js";
 import { GitInfo } from "./workspace-info.js";
+import { activeThreadsByCwd, parallelFolderNotice } from "./parallel-folder.js";
 import type { ThreadCostSource } from "./thread-cost.js";
 import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
@@ -1128,6 +1129,13 @@ export class WolfServer {
     return this.opts.workspace ? { dir: this.opts.workspace } : undefined;
   }
 
+  /** "Another thread (…) is working in this folder." when other threads are mid-turn in this thread's cwd, else "". */
+  private async parallelFolderNotice(t: ThreadRuntime): Promise<string> {
+    const at = await Promise.all([...this.threads.values()].map(async (o) => ({ id: o.summary.id, cwd: (await this.locate(o))?.dir ?? "", busy: o.status() === "busy" })));
+    const me = (await this.locate(t))?.dir;
+    return me ? parallelFolderNotice(activeThreadsByCwd(at, t.summary.id, me)) : "";
+  }
+
   private async workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined> {
     if (this.opts.capabilities?.status === false) return undefined;
     const at = await this.locate(t);
@@ -1552,7 +1560,9 @@ export class WolfServer {
         if (this.opts.den) { try { recordOwnerMessage(this.opts.den); } catch { /* best effort */ } }
         // A subagent's messages from the operator go through its manager: ledger, resume, state.
         if (t.isChild && this.subagents) return this.json(res, 200, await this.subagents.submitFromOwner(t.summary.id, body.data.input, body.data.whenBusy, refs));
-        const ack = await t.submit(body.data.input, body.data.whenBusy, refs);
+        // Folder workspace: threads share one folder, parallel turns are allowed but each is told (ADR 0119 §5).
+        const parallel = this.opts.capabilities?.isolate === false && t.status() !== "busy" ? await this.parallelFolderNotice(t) : "";
+        const ack = await t.submit(parallel + body.data.input, body.data.whenBusy, refs);
         if (this.classifier && !t.isChild && t.summary.kind !== "process") this.classifier.ownerMessage(t.summary.id, body.data.input); // only a message that was accepted
         return this.json(res, 200, ack);
       }

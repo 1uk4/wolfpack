@@ -370,6 +370,7 @@ async function startConfigured(
           const conv = await engine.conversations.get(id);
           // A feature thread whose workspace was created keeps its cwd there (home's would move it back).
           const saved = loadThreads(config.den).find((t) => t.conversationId === id);
+          if (folderId) ensureFolderWorkspace(dirname(config.file), folderId); // a folder workspace deleted meanwhile is re-created, never swapped for git
           let workspace = saved?.workspace;
           if (saved && workspace && !existsSync(workspace.path)) {
             // The worktree was removed behind our back: back to the wolf's workspace, and say so.

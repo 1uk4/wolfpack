@@ -17,7 +17,12 @@ export const BRANCH_STATUS_TOKEN: Record<BranchStatus, string> = {
 	even: "--primary",
 };
 
-const BRANCH_STYLE: NodeStyle = { radius: 0.8, shape: "disc", ring: 0, dim: false, labelGate: 1.4, blocked: false };
+/** Open branches read at normal zoom; the home branch is the tree's trunk, so it is larger and labelled earlier. Merged ones stay small and dim. */
+const BRANCH_STYLE: NodeStyle = { radius: 1.3, shape: "disc", ring: 0, dim: false, labelGate: 0.9, blocked: false };
+const HOME_STYLE: NodeStyle = { radius: 2.6, shape: "disc", ring: 0, dim: false, labelGate: 0.5, blocked: false };
+const MERGED_STYLE = { radius: 0.7, shape: "ring" as const, ring: 0.3, dim: true, labelGate: 1.6 };
+/** The rows carry no date, so "most recent" is the order the hub returns them in. */
+const MERGED_CAP = 8;
 const BRANCH_DEPTH = 3;
 /** The KB graph names a work node `work:<id>`; a branch row carries the full id `work-<domain>-<id>`. */
 const mapNode = (id: string): string => (id.startsWith("work:work-") ? `work:${workSuffix(id)}` : id);
@@ -36,11 +41,13 @@ export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<str
 		if (!rows || rows.length === 0) continue;
 		const tree = branchTreeNodes(ws, rows, (id) => ids.has(mapNode(id)));
 		const group = groups.find((g) => g.id === ws);
+		let mergedShown = 0;
 		for (const n of tree.nodes) {
 			if (ids.has(n.id)) continue;
+			if (n.merged && n.branchKind !== "home" && ++mergedShown > MERGED_CAP) continue;
 			ids.add(n.id);
 			const merged = n.merged;
-			nodes.push({ id: n.id, label: n.label, color: tokenHex(BRANCH_STATUS_TOKEN[n.status]), ...BRANCH_STYLE, ...(merged ? { shape: "ring" as const, ring: 0.3, dim: true } : {}) });
+			nodes.push({ id: n.id, label: n.label, color: tokenHex(BRANCH_STATUS_TOKEN[n.status]), ...(n.branchKind === "home" ? HOME_STYLE : merged ? { ...BRANCH_STYLE, ...MERGED_STYLE } : BRANCH_STYLE) });
 			depths.set(n.id, BRANCH_DEPTH);
 			if (group) {
 				group.members = [...group.members, n.id];

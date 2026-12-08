@@ -50,3 +50,16 @@ describe("branchNodeTarget", () => {
 		assert.equal(branchNodeTarget("work:aBcDeF1", t), null);
 	});
 });
+
+describe("withBranchTrees readability", () => {
+	it("draws home larger than open branches, open larger than merged, and shows at most 8 merged branches", () => {
+		const merged = Array.from({ length: 12 }, (_, i) => row({ name: `feat/m${i}`, merged: true }));
+		const out = withBranchTrees(canvas(), { "ws:acme": [row({ name: "main", kind: "home", parent: null }), row({ name: "feat/open", ahead: 1 }), ...merged] });
+		const by = (n: string) => out.nodes.find((x) => x.id === `br:ws:acme:${n}`)!;
+		assert.ok(by("main").radius >= 2 && by("main").labelGate <= 0.6);
+		assert.ok(by("feat/open").radius >= 1.2 && by("feat/open").labelGate <= 1);
+		assert.ok(by("feat/m0").radius < by("feat/open").radius);
+		assert.equal(out.nodes.filter((n) => /^br:ws:acme:feat\/m/.test(n.id)).length, 8);
+		assert.ok(by("feat/open"));
+	});
+});

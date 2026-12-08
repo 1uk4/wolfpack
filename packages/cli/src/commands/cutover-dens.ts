@@ -87,7 +87,7 @@ function steps(o: DensOptions): Step[] {
       mkdirSync(join(o.backupDir, "checklist.d"), { recursive: true });
       writeFileSync(checklistFile(c.hubData), [
         `- [ ] ${name}: after the first clean start of the new wolfd, set \`memory: { live: true }\` in wolf.yaml (durable memory is gated off without it).`,
-        `- [ ] ${name}: give wolfd the KB roots in its process env (service environment; \`<wolf>/.env\` is not read)${env.length ? `: ${env.join(", ")}` : ""}, or run hub-KB mode (WOLFPACK_HUB_KB=1).`,
+        `- [ ] ${name}: set the KB roots in the wolfd service env (workerd or the launchd plist) or use hub-KB mode (WOLFPACK_HUB_KB=1); \`<wolf>/.env\` is not read${env.length ? `. Values from the cutover flags: ${env.join(", ")}` : ""}.`,
         `- [ ] ${name}: old topic files are kept in \`.pre-cutover/memory/topics\` until the old layout is retired.`,
       ].join("\n") + "\n");
     },

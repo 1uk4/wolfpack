@@ -1,0 +1,55 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createServer as createHttp } from "node:http";
+import { describe, expect, it } from "vitest";
+import { densCutover, findWolfDirs } from "./cutover-dens.js";
+
+function fixture(name: string, socket?: string) {
+  const root = mkdtempSync(join(tmpdir(), "dens-"));
+  const wolf = join(root, name);
+  mkdirSync(join(wolf, "den", "memory", "topics"), { recursive: true });
+  writeFileSync(join(wolf, "den", "memory", "topics", "notes.md"), "---\nid: notes\n---\nhello\n");
+  writeFileSync(join(wolf, "wolf.yaml"), `name: ${name}\nworkspaces: [ acme ]\nlegacyKey: keep\n${socket ? `serve:\n  socket: ${socket}\n` : ""}den: ${join(wolf, "den")}\n`);
+  writeFileSync(join(root, "models.yaml"), "models:\n  main: { model: m1 }\n");
+  return { root, wolf, backup: join(root, "backup") };
+}
+const opts = (f: ReturnType<typeof fixture>, verb: "snapshot" | "plan" | "apply" | "verify") => ({
+  verb, wolfDirs: [f.wolf], backupDir: f.backup, modelsFrom: join(f.root, "models.yaml"), kbBase: "/kb/base", kbOps: "/kb/ops", log: () => {},
+});
+
+describe("cutover dens", () => {
+  it("backs up, files untagged topics in the inbox, adds models and KB roots, keeps legacy keys, and a second apply is a no-op", async () => {
+    const f = fixture("alpha");
+    await densCutover(opts(f, "snapshot"));
+    expect(existsSync(join(f.backup, "alpha", "snapshot.tar"))).toBe(true);
+    await densCutover(opts(f, "apply"));
+    expect(readdirSync(join(f.wolf, "den", "inbox"))).toEqual(["notes.md"]);
+    const yaml = readFileSync(join(f.wolf, "wolf.yaml"), "utf8");
+    expect(yaml).toContain("legacyKey: keep");
+    expect(yaml).toContain("models:");
+    expect(readFileSync(join(f.wolf, ".env"), "utf8")).toBe("KB_BASE=/kb/base\nKB_OPS=/kb/ops\n");
+    const logs: string[] = [];
+    await densCutover({ ...opts(f, "apply"), log: (m) => logs.push(m) });
+    expect(logs.filter((l) => l.includes("skipped")).length).toBe(3);
+    expect(readFileSync(join(f.wolf, ".env"), "utf8")).toBe("KB_BASE=/kb/base\nKB_OPS=/kb/ops\n");
+    await densCutover(opts(f, "verify"));
+  });
+
+  it("refuses to snapshot or apply while the wolf answers on its socket", async () => {
+    const sock = join(mkdtempSync(join(tmpdir(), "sk-")), "w.sock");
+    const srv = createHttp((_q, r) => { r.writeHead(200); r.end("[]"); });
+    await new Promise<void>((ok) => srv.listen(sock, ok));
+    const f = fixture("ranger", sock);
+    await expect(densCutover(opts(f, "snapshot"))).rejects.toThrow(/is running/);
+    await expect(densCutover(opts(f, "apply"))).rejects.toThrow(/is running/);
+    expect(existsSync(join(f.wolf, "den", "inbox"))).toBe(false);
+    srv.close();
+    rmSync(sock, { force: true });
+  });
+
+  it("finds every wolf dir under a wolves root", () => {
+    const f = fixture("alpha");
+    expect(findWolfDirs([], f.root)).toEqual([f.wolf]);
+  });
+});

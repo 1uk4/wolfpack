@@ -50,6 +50,8 @@ export interface LinkTimers {
 
 export interface LinkOptions {
   authenticate: (req: IncomingMessage) => AuthIdentity | null;
+  /** Why `authenticate` refused a request that carried a valid-looking token (a refused legacy host token): the upgrade 401 then carries it as a JSON body. */
+  refusalOf?: (req: IncomingMessage) => { message: string; reason: string } | undefined;
   registry: Registry;
   /** @internal TEST-ONLY: shrink the heartbeat / dead / hello timers. */
   timers?: Partial<LinkTimers>;
@@ -389,8 +391,9 @@ export function createLink(opts: LinkOptions): Link {
     ws.on("error", () => {});
   }
 
-  const reject = (socket: Duplex, status: string) => {
-    socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  const reject = (socket: Duplex, status: string, body?: unknown) => {
+    const text = body === undefined ? "" : JSON.stringify(body);
+    socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n${text ? "Content-Type: application/json\r\n" : ""}Content-Length: ${Buffer.byteLength(text)}\r\n\r\n${text}`);
     socket.destroy();
   };
 
@@ -419,7 +422,10 @@ export function createLink(opts: LinkOptions): Link {
     handleUpgrade(req, socket, head) {
       socket.on("error", () => {});
       const id = opts.authenticate(req);
-      if (!id) return reject(socket, "401 Unauthorized");
+      if (!id) {
+        const why = opts.refusalOf?.(req);
+        return reject(socket, "401 Unauthorized", why ? { code: "unauthorized", message: why.message, details: { reason: why.reason } } : undefined);
+      }
       if (id.kind !== "worker" || !id.hostId || !id.tokenId) return reject(socket, "403 Forbidden");
       if (id.scope?.kind === "wolf") return reject(socket, "403 Forbidden"); // the machine link speaks for the machine: only a machine or legacy host token opens it
       const ident = id as AuthIdentity & { tokenId: string; hostId: string };

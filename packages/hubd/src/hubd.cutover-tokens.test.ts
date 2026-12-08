@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { request } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer, type HubServer } from "./server.js";
 import { bearer, mintOperatorToken, mintWorkerToken } from "./testing/tokens.js";
@@ -32,6 +33,21 @@ describe("legacy host-scoped worker tokens", () => {
     expect(body.details?.reason).toBe("repair_required");
     expect(body.message).toContain("re-pair");
     expect((await r.get(bearer(r.operator))).status).toBe(200);
+  });
+
+  it("are refused on the link upgrade with the re-pair reason when the switch is on", async () => {
+    const r = await rig({ refuseLegacyTokens: true });
+    const out = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const q = request(`${r.hub.url}/v1/link`, { headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", ...bearer(r.legacy) } }, (res) => {
+        let body = "";
+        res.on("data", (d) => (body += d));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+      });
+      q.on("error", reject);
+      q.end();
+    });
+    expect(out.status).toBe(401);
+    expect(JSON.parse(out.body).details.reason).toBe("repair_required");
   });
 
   it("keep working when the switch is off (default)", async () => {

@@ -27,6 +27,10 @@ export interface GroupShape {
 
 /** World units the bubble extends beyond a domain's outermost node. */
 const GROUP_PAD = 90;
+/** Share of a domain's members the bubble must reach: the farthest tenth are outliers and sit outside it. */
+const RADIUS_QUANTILE = 0.9;
+/** A workspace bubble is never shrunk below this when bubbles are separated. */
+const MIN_WS_R = 40;
 
 export function computeGroupShapes(
 	groups: readonly GroupInput[],
@@ -42,7 +46,8 @@ export function computeGroupShapes(
 			if (pts.length === 0) continue;
 			const x = pts.reduce((s, p) => s + p.x, 0) / pts.length;
 			const y = pts.reduce((s, p) => s + p.y, 0) / pts.length;
-			const r = pts.reduce((m, p) => Math.max(m, Math.hypot(p.x - x, p.y - y)), 0) + GROUP_PAD;
+			const dist = pts.map((p) => Math.hypot(p.x - x, p.y - y)).sort((a, b) => a - b);
+			const r = dist[Math.max(0, Math.ceil(dist.length * RADIUS_QUANTILE) - 1)]! + GROUP_PAD;
 			parts.push({ x, y, r });
 			size += pts.length;
 		}
@@ -58,7 +63,37 @@ export function computeGroupShapes(
 		}
 		out.push({ id: g.id, label: g.label, color: g.color, cx, cy, size, parts, box });
 	}
+	separateWorkspaceBubbles(out);
 	return out;
+}
+
+/** Pure post-pass over the radii (never the node positions): two workspace bubbles that overlap are both scaled down until they just touch. */
+function separateWorkspaceBubbles(shapes: GroupShape[]): void {
+	const ws = shapes.filter((s) => s.id.startsWith("ws:"));
+	for (let pass = 0; pass < 4; pass++) {
+		for (let i = 0; i < ws.length; i++) {
+			for (let j = i + 1; j < ws.length; j++) {
+				for (const a of ws[i]!.parts) {
+					for (const b of ws[j]!.parts) {
+						const d = Math.hypot(a.x - b.x, a.y - b.y);
+						if (d >= a.r + b.r) continue;
+						const f = d / (a.r + b.r);
+						a.r = Math.max(MIN_WS_R, a.r * f);
+						b.r = Math.max(MIN_WS_R, b.r * f);
+					}
+				}
+			}
+		}
+	}
+	for (const s of ws) {
+		s.box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+		for (const p of s.parts) {
+			s.box.minX = Math.min(s.box.minX, p.x - p.r);
+			s.box.minY = Math.min(s.box.minY, p.y - p.r);
+			s.box.maxX = Math.max(s.box.maxX, p.x + p.r);
+			s.box.maxY = Math.max(s.box.maxY, p.y + p.r);
+		}
+	}
 }
 
 /** The group whose bubble contains this world point (the smallest wins when bubbles overlap), else null. */

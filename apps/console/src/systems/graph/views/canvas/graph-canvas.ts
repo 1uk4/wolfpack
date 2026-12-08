@@ -45,6 +45,7 @@ import {
 import { advanceHover, baseCacheKey, canReuseBase, createFrameLoop, createHover, setHover, type FrameLoop, type HoverState } from "./frame-loop.ts";
 import type { LiveOverlay, OverlayHighlight, OverlayHit, OverlayHost } from "./live-overlay.ts";
 import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from "./map-types.ts";
+import { glyphNodeIds, glyphPlacement } from "./workspace-glyph.ts";
 import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
 import { advanceSim, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
@@ -924,8 +925,9 @@ class GraphCanvasRenderer {
 		// Node discs and rings: one Path2D per look, one fill/stroke each per frame. A ring is an arc stroked INSIDE its radius
 		// (outer edge = the radius), so picking, edges and labels all see the same disc.
 		const groups = new Map<string, NodeGroup>();
+		const glyphIds = glyphNodeIds(data.glyphs);
 		for (const n of Array.from(data.nodes)) {
-			if (!isVisible(n.id) || this.replacedNodes.has(n.id)) continue;
+			if (!isVisible(n.id) || this.replacedNodes.has(n.id) || glyphIds.has(n.id)) continue;
 			const r = this.radiusOf(n);
 			const ring = n.shape === "ring" ? Math.min(Math.max(n.ring ?? 0.25, 0.05), 1) * r : 0;
 			const routeDone = !!this.route?.nodes.has(n.id) && this.route.done.has(n.id);
@@ -1148,17 +1150,16 @@ class GraphCanvasRenderer {
 		}
 	}
 
-	/** The workspace glyph (lucide git-branch on a git trunk, folder on a folder workspace's dom: node), drawn just left of the node: its label sits below and a group title above the rim, so neither is touched at any radius. */
+	/** The workspace glyph (lucide git-branch on a git trunk, folder on a folder workspace's dom: node) stands in for the node's disc: centred, the disc's diameter, with the disc's dimming alpha. Hit, hover ring and pulses still use the disc radius. */
 	private drawWorkspaceGlyphs(ctx: CanvasRenderingContext2D, data: CanvasData, k: number): void {
 		for (const g of data.glyphs ?? []) {
 			const n = this.nodeById.get(g.node);
 			if (!n || (this.visible && !this.visible.has(n.id))) continue;
-			const size = Math.max(this.radiusOf(n) * 2.2, 18 / k);
-			const gs = size / 24;
-			const gap = this.radiusOf(n) + size / 2 + 2 / k;
+			const p = glyphPlacement(n, this.radiusOf(n), k);
 			ctx.save();
-			ctx.translate(n.x - gap - 12 * gs, n.y - 12 * gs);
-			ctx.scale(gs, gs);
+			ctx.globalAlpha = (n.dim ? DIM_ALPHA : 1) * this.restDim(n.id) * this.searchDim(n.id);
+			ctx.translate(p.tx, p.ty);
+			ctx.scale(p.scale, p.scale);
 			ctx.lineWidth = 2;
 			ctx.lineCap = "round";
 			ctx.lineJoin = "round";

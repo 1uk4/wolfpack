@@ -177,6 +177,16 @@ describe("hubd work-import", () => {
     expect(loadWorkState(hubRoots(r.data)).get(A as never)?.stage).toBe("idea");
   });
 
+  it("legacy Inbox containers are recognised, not imported and not counted as skipped", () => {
+    const r = rig();
+    const inbox = (id: string) => `---\nid: ${id}\nnodeType: work\nkind: feature\ndomain: wolfpack\ntitle: "Inbox"\nstage: in_build\nassignee: howler\nsuccessCriteria: "(none recorded)"\ncontainer: true\ncreated: 2026-10-01\nupdated: 2026-10-02\n---\n\n# Inbox\n\n## Plan\n\n## Notes\n\n- 2026-10-02 09:00: alpha note\n`;
+    writeFileSync(r.L("work-wolfpack-IIIIIII.md"), inbox("work-wolfpack-IIIIIII"));
+    const rep = importWork({ ...r.opts, dryRun: true, ...quiet });
+    expect(rep.skippedFiles).toEqual([]);
+    expect(rep.inboxContainers).toEqual(["wolfpack/work-wolfpack-IIIIIII.md"]);
+    expect(rep.filesToAdd).not.toContain("work-wolfpack-IIIIIII");
+  });
+
   it("seed: malformed files are skipped with a warning and counted; an unreadable file is an error; ids already in the ledger are never seeded", () => {
     const r = rig();
     writeFileSync(r.H("work-wolfpack-FFFFFFF.md"), "not a work file");

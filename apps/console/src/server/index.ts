@@ -56,3 +56,4 @@ export { hubPublicUrl } from "./pack/hub-public-url.ts";
 export { createUpdatesHandler } from "./pack/updates-api.ts";
 export { createReleaseNotes } from "./pack/release-notes.ts";
 export * from "./pack/activity-history-api.ts";
+export * from "./pack/graph-api.ts";

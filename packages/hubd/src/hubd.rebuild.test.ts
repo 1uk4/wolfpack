@@ -171,3 +171,23 @@ describe("hub KB rebuild", () => {
     expect((await s.post("/v1/admin/kb/rebuild/restore", { domain: "wp", stamp: stamps[6] })).status).toBe(200);
   }, 120_000);
 });
+
+describe("hub maintenance rebuild route (decision 0003)", () => {
+  it("preview --wait answers the finished job, apply by plan and ls follow; a non-owner is 403 and a bad body 400", async () => {
+    const s = await start();
+    const path = "/v1/hub/maintenance/rebuild";
+    const guest = workerHeaders("box");
+    expect((await s.post(path, { sub: "ls" }, guest)).status).toBe(403);
+    expect((await s.post(path, { sub: "apply" })).status).toBe(400); // apply needs plan
+    expect((await s.post(path, { sub: "ls", nonsense: true })).status).toBe(400);
+    const waited = await s.post(path, { sub: "preview", domain: "wp", flags: FLAGS, wait: true });
+    expect(waited.status).toBe(200);
+    const job = (await waited.json()) as { state: string; planId: string };
+    expect(job.state).toBe("done");
+    const applied = await s.post(path, { sub: "apply", plan: job.planId });
+    expect(applied.status).toBe(200);
+    expect(await applied.json()).toMatchObject({ planId: job.planId, domain: "wp" });
+    const listed = (await (await s.post(path, { sub: "ls" })).json()) as { plans: unknown[]; jobs: { jobId: string }[] };
+    expect(listed.jobs.length).toBeGreaterThan(0);
+  }, 60_000);
+});

@@ -14,6 +14,7 @@ export * from "./pairing.js";
 export * from "./hub-settings.js";
 export * from "./kb-settings.js";
 export * from "./kb-manage.js";
+export * from "./hub-maintenance.js";
 export * from "./prompts.js";
 export * from "./prefs.js";
 export * from "./graph-positions.js";

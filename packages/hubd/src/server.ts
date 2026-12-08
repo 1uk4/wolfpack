@@ -136,7 +136,7 @@ import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
 import { createGraphPositionsStore } from "./graph-positions.js";
 import { createKbSettingsStore } from "./kb-settings.js";
-import { KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
+import { MaintenanceKbRetireBodySchema, MaintenanceRebuildBodySchema, RebuildFlagsSchema, KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./relay.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
@@ -2021,6 +2021,33 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // the dispatch scope check (ROUTE_SCOPES) admits owner, device and wolf tokens only
           const q = url.searchParams;
           return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
+        }
+        case "hubMaintenanceKbRetire": {
+          // The live-hub form of `wolfpack hub kb-retire` (decision 0003): the owner retire route's preview, then (unless dry-run) its confirm with the preview's hashes.
+          writeActor(req, { ownerOnly: true });
+          const body = parseBody(MaintenanceKbRetireBodySchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          const actor = writeActor(req);
+          const base = { ids: body.ids, reason: "kb-retire", ...(body.force ? { force: true } : {}) };
+          const pv = await kbManage!.retire(actor, parseBody(KbRetireRequestSchema, base));
+          if (body.dryRun) return send(res, 200, pv);
+          const expect = Object.fromEntries(pv.entries.map((e) => [e.id, e.hash as string]));
+          return send(res, 200, await kbManage!.retire(actor, parseBody(KbRetireRequestSchema, { ...base, confirm: true, expect })));
+        }
+        case "hubMaintenanceRebuild": {
+          // The live-hub form of `wolfpack hub rebuild <sub>` (decision 0003): wraps the /v1/admin/kb/rebuild/* service calls.
+          writeActor(req, { ownerOnly: true });
+          const body = parseBody(MaintenanceRebuildBodySchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          if (!rebuild) throw new HubError("kb_unavailable", "rebuild needs the hub curator, which is off");
+          if (body.sub === "ls") return send(res, 200, rebuild.list());
+          if (body.sub === "apply") return send(res, 200, await rebuild!.apply(body.plan!, undefined));
+          if (body.sub === "restore") return send(res, 200, await rebuild!.restore(body.domain!, body.stamp!));
+          const started = rebuild!.preview(body.domain!, body.flags ?? RebuildFlagsSchema.parse({}));
+          if (!body.wait) return send(res, 202, started);
+          for (;;) {
+            const job = rebuild!.list().jobs.find((j) => j.jobId === started.jobId);
+            if (job && job.state !== "running") return send(res, 200, { jobId: job.jobId, state: job.state, ...(job.planId ? { planId: job.planId } : {}), ...(job.error ? { error: job.error } : {}) });
+            await new Promise((r) => setTimeout(r, 100));
+          }
         }
         case "hubKbRebuildPreview": {
           writeActor(req, { ownerOnly: true });

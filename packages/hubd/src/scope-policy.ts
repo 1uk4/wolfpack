@@ -71,6 +71,8 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubKbSettingsPatch: OWNER,
   hubFlushWorkObservations: OWNER, // F7-8 (the handler also needs an owner device)
   hubKbRetire: OWNER,
+  hubMaintenanceKbRetire: OWNER,
+  hubMaintenanceRebuild: OWNER,
   hubKbMove: OWNER,
   hubKbDelete: OWNER,
   hubKbRestore: OWNER,
@@ -131,7 +133,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   // KB direct writes and management
   hubKbCommit: "owner-only", hubKbRemoveSection: "owner-only", hubKbRebuildPreview: "owner-only", hubKbRebuildApply: "owner-only",
   hubKbRebuildRestore: "owner-only", hubKbRebuildList: "owner-only", hubKbSettings: "owner-only", hubKbSettingsPatch: "owner-only",
-  hubKbCurationPlan: "owner-only", hubKbRetire: "owner-only", hubKbMove: "owner-only", hubKbDelete: "owner-only", hubKbRestore: "owner-only",
+  hubKbCurationPlan: "owner-only", hubKbRetire: "owner-only", hubMaintenanceKbRetire: "owner-only", hubMaintenanceRebuild: "owner-only", hubKbMove: "owner-only", hubKbDelete: "owner-only", hubKbRestore: "owner-only",
  
   // machine channel and owner console surfaces
   hubMachineCommand: "owner-only", hubMachineKeyAck: "owner-only", hubMachineKeys: "owner-only", hubMachineKeysOf: "owner-only", hubMemoryStatus: "owner-only", hubMemoryTopics: "owner-only", hubKbDomains: "owner-only", hubKbDomain: "owner-only", hubSettings: "owner-only",

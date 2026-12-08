@@ -14,6 +14,8 @@ for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node", "HTMLInputElem
 
 const { createRoot } = await import("react-dom/client");
 const { AskDock } = await import("../../../src/systems/thread/views/ask/AskMounts.tsx");
+const { setWide } = await import("../../helpers/dom.ts");
+const { publishBarAskHost } = await import("../../../src/shared/chat-bar/ask-note.ts");
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
 const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
@@ -79,4 +81,21 @@ it("on a phone the sheet is a full-screen dialog; putting it away leaves a reope
 	assert.equal(strip.textContent, "Questions waitingTap to answer");
 	await act(async () => { strip.click(); });
 	assert.ok(document.querySelector('[data-testid="ask-sheet-modal"]'));
+});
+
+it("on a wide screen the page keeps its dock sheet unless the bar hosts this thread's ask", async () => {
+	setWide(true);
+	try {
+		const rt = { client: { api: { threads: { putCardNote: async () => ({}) } }, prefs: { read: async () => ({ value: [] }) } } } as never;
+		const ctx = { id: "t", snapshot: { cards: [pending] }, session: { skipCard: async () => undefined } } as never;
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const view = <RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><AskDock ctx={ctx} /></QueryClientProvider></RuntimeContext.Provider>;
+		publishBarAskHost("other");
+		await act(async () => root!.render(view));
+		assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "bar is on another thread: the page shows the sheet");
+		await act(async () => publishBarAskHost("t"));
+		assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null, "the bar hosts it: no sheet in the page");
+	} finally { publishBarAskHost(null); setWide(false); }
 });

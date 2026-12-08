@@ -83,3 +83,14 @@ export const getAskInlineSink = (threadId: string): ((files: File[]) => void) | 
 	for (const [k, fn] of inlineSinks) if (k.startsWith(`${threadId}\u0000`)) return fn;
 	return undefined;
 };
+
+let barAskHost: string | null = null;
+/** The thread whose paged ask the bar draws in its own frame right now (wide, expanded, on screen), else null. The thread page drops its dock sheet only for that thread. */
+export function publishBarAskHost(threadId: string | null): void {
+	if (barAskHost === threadId) return;
+	barAskHost = threadId;
+	emit();
+}
+export function useBarAskHost(): string | null {
+	return useSyncExternalStore(subscribeAskNote, () => barAskHost, () => null);
+}

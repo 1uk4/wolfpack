@@ -35,6 +35,8 @@ const errorText = (e: unknown, fallback: string): string => {
 export interface KeptAsk { draft: CardDraft; page: number; note: string }
 
 export interface AskSheetProps {
+	/** The bar frames the sheet itself (old chat bar look): no card border or rounding of its own. */
+	bare?: boolean;
 	/** The card belongs to another thread: Skip goes to that thread through the v1 skip op. */
 	skipForeign?: boolean;
 	/** The dictation environment; with it the note gets a mic (TH-11.20). */
@@ -52,7 +54,7 @@ export interface AskSheetProps {
 	queue?: { index: number; total: number; who: string; onPrev(): void; onNext(): void };
 }
 
-export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, onKeep, dictationEnv, skipForeign }: AskSheetProps): ReactNode {
+export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, onKeep, dictationEnv, skipForeign, bare }: AskSheetProps): ReactNode {
 	const { card, callId } = pending;
 	const save = useSaveCardPage(threadId, callId);
 	const noteSave = useCardNote(threadId, callId);
@@ -184,7 +186,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
 	return (
-		<section role="group" aria-label={card.title ?? "Questions waiting"} data-testid="ask-sheet" data-call-id={callId} data-page={cur} className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card text-sm text-card-foreground">
+		<section role="group" aria-label={card.title ?? "Questions waiting"} data-testid="ask-sheet" data-call-id={callId} data-page={cur} className={cn("flex min-h-0 flex-col overflow-hidden bg-card text-sm text-card-foreground", !bare && "rounded-xl border")}>
 			<div role="progressbar" aria-label="Progress through the questions" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(card, draft)} data-testid="ask-progress" className="h-0.5 w-full shrink-0 bg-border">
 				<div className="h-full bg-(color:--wolf-accent,var(--primary)) transition-[width]" style={{ width: `${progressPercent(card, draft)}%` }} />
 			</div>

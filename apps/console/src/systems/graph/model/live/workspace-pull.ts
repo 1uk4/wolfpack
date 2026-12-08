@@ -97,7 +97,7 @@ export function branchGoals(matches: readonly BranchMatch[], rest: (node: string
 }
 
 /**
- * How far each node of a tree is drawn from rest. A pulled branch carries its whole subtree (ride = sum of the pulls on it and its ancestors).
+ * How far each node of a tree is drawn from rest (`held`: nodes under the pointer, never displaced). A pulled branch carries its whole subtree (ride = sum of the pulls on it and its ancestors).
  * Every parent (a branch with child branches, and the Workspace node `facs:<name>`) floats at the balance point of itself and its
  * ACTIVE children's final positions (a child with a pull on it or a descendant), each weighing the same. IDLE children ride their parent's
  * displacement, so the cluster moves as a unit toward the active work.
@@ -124,7 +124,7 @@ function shapeOf(tree: WsTreeRef): TreeShape {
 	return sh;
 }
 
-export function treeDisplacements(tree: WsTreeRef, off: ReadonlyMap<string, Pt>, rest: (node: string) => Pt | null): Map<string, Pt> {
+export function treeDisplacements(tree: WsTreeRef, off: ReadonlyMap<string, Pt>, rest: (node: string) => Pt | null, held?: ReadonlySet<string>): Map<string, Pt> {
 	const out = new Map<string, Pt>();
 	if (off.size === 0) return out;
 	const { order, kids, parentOf } = shapeOf(tree);
@@ -168,6 +168,8 @@ export function treeDisplacements(tree: WsTreeRef, off: ReadonlyMap<string, Pt>,
 		const d = out.get(b.parent);
 		if (d) out.set(b.node, d);
 	}
+	// A node under the pointer is drawn exactly at its (pinned) rest spot: the live offset never fights a drag.
+	if (held) for (const h of held) out.delete(h);
 	return out;
 }
 

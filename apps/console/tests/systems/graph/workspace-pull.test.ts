@@ -115,6 +115,16 @@ describe("branch pull", () => {
 		assert.deepEqual(d.get(F), { x: 50, y: -5 });
 		for (const k of K.slice(0, 3)) assert.deepEqual(d.get(k), d.get(F));
 	});
+	it("draws a node held by the pointer at its rest spot, whatever the pull says", () => {
+		const F = "facs:h", A = "br:ws:h:a";
+		const pos: Record<string, { x: number; y: number }> = { [F]: { x: 0, y: 0 }, [A]: { x: 100, y: 0 } };
+		const t: WsTreeRef = { id: "ws:h", members: [F, A], branches: [{ node: A, branch: "feat/a", parent: F, thread: null }] };
+		const off = new Map([[A, { x: 0, y: 80 }]]);
+		assert.deepEqual(treeDisplacements(t, off, (n) => pos[n] ?? null).get(F), { x: 50, y: 40 });
+		const held = treeDisplacements(t, off, (n) => pos[n] ?? null, new Set([F]));
+		assert.equal(held.has(F), false);
+		assert.deepEqual(held.get(A), { x: 0, y: 80 });
+	});
 	it("eases to the goal and back to zero", () => {
 		let o = { x: 0, y: 0 };
 		for (let i = 0; i < 300; i++) o = easeOffset(o, { x: 50, y: 0 }, 0.016, T);

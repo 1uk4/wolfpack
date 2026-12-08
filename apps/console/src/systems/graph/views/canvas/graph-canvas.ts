@@ -1206,9 +1206,11 @@ class GraphCanvasRenderer {
 		this.wsDisplaced = [];
 		this.wsShift.clear();
 		if (this.wsOff.size > 0) {
+			const held = new Set<string>();
+			for (const n of this.nodeById.values()) if (n.fx != null) held.add(n.id);
 			for (const g of groups) {
 				if (!(g.branches ?? []).some((b) => this.wsOff.has(b.node))) continue;
-				for (const [id, o] of treeDisplacements(g, this.wsOff, rest)) {
+				for (const [id, o] of treeDisplacements(g, this.wsOff, rest, held)) {
 					const n = this.nodeById.get(id);
 					if (!n) continue;
 					this.wsDisplaced.push({ n, x: n.x, y: n.y });

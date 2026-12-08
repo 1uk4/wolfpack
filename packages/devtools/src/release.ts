@@ -89,6 +89,12 @@ export interface ReleaseOptions {
   version?: string; // explicit X.Y.Z core, applies to every selected component
   /** stable (default): tag X.Y.Z, taking the core a main prerelease already used. main: tag X.Y.Z-main.N. */
   channel?: Channel;
+  /**
+   * Stable only (release-components.json `releaseVersion`): a component with no `<component>/v<releaseVersion>` tag yet is tagged at
+   * this version, changed or not, so one release gives one tag set. Throws when it is not above the component's last stable tag.
+   * Once a component has that tag, normal bumping resumes.
+   */
+  releaseVersion?: string;
 }
 
 export interface ReleaseItem {
@@ -149,8 +155,10 @@ export function planRelease(opts: ReleaseOptions, deps: ReleaseDeps): ReleaseIte
     }
     const main = opts.channel === "main";
     const prev = lastTag(component, tags, !main) ?? null; // stable diffs against the last stable tag, main against the newest tag of either channel
+    const rv = !main && !explicit && opts.releaseVersion && !tags.includes(`${component}/v${opts.releaseVersion}`) ? parseVersion(opts.releaseVersion) : undefined;
+    if (rv && prev && compareSemver(rv, parseTag(prev)!.version) <= 0) throw new Error(`${component}: releaseVersion ${opts.releaseVersion} is not above ${prev}`);
     // No tag yet counts as changed.
-    if (prev) {
+    if (prev && !rv) {
       const changed = deps.changedFiles(prev);
       // deploy/<component>/ (setup.sh, service, env example, runbook) is copied into that component's bundle, but is no workspace.
       const shipsDeploy = changed?.some((f) => f.startsWith(`deploy/${component}/`));
@@ -166,7 +174,7 @@ export function planRelease(opts: ReleaseOptions, deps: ReleaseDeps): ReleaseIte
     } else {
       // Stable takes the core of the newest main prerelease above the last stable tag, else bumps.
       const pre = mains.filter((v) => !prevV || compareSemver({ ...v, main: undefined }, prevV) > 0).sort(compareSemver).pop();
-      next = explicit ?? (pre ? { major: pre.major, minor: pre.minor, patch: pre.patch } : prevV ? bumpVersion(prevV, opts.bump ?? "patch") : FIRST_VERSION);
+      next = explicit ?? rv ?? (pre ? { major: pre.major, minor: pre.minor, patch: pre.patch } : prevV ? bumpVersion(prevV, opts.bump ?? "patch") : FIRST_VERSION);
     }
     if (prevV && compareSemver(next, prevV) <= 0) throw new Error(`${component}: version ${formatVersion(next)} is not above ${prev}`);
     const version = formatVersion(next);

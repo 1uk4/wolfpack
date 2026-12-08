@@ -1,5 +1,6 @@
 {
   "_comment": "Releasable components. Tag = <component>/vX.Y.Z. `console` is the static export hubd serves (HUBD_STATIC_DIR; deploy/console), no service; see release-build.sh.",
+  "releaseVersion": "0.9.0",
   "wolfd":   { "asset": "wolfd-v{version}-linux-x64.tar.gz",   "smoke": true  },
   "workerd": { "asset": "workerd-v{version}-linux-x64.tar.gz", "smoke": false },
   "hubd":    { "asset": "hubd-v{version}-linux-x64.tar.gz",    "smoke": false },

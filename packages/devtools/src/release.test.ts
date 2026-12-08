@@ -86,6 +86,23 @@ describe("auto-tag on stable (patch plan)", () => {
   });
 });
 
+describe("releaseVersion (one tag set)", () => {
+  const four = ["wolfd", "workerd", "hubd", "console"];
+  const old = ["wolfd/v0.1.24", "workerd/v0.1.16", "hubd/v0.1.24", "console/v0.1.27"];
+  it("first merge tags every component at releaseVersion, changed or not", () => {
+    const plan = planRelease({ components: four, releaseVersion: "0.9.0" }, deps(old, { "wolfd/v0.1.24": ["wolfd"] }));
+    expect(plan.map((i) => i.tag)).toEqual(["wolfd/v0.9.0", "workerd/v0.9.0", "hubd/v0.9.0", "console/v0.9.0"]);
+  });
+  it("after that, only changed components get a patch bump", () => {
+    const tags = [...old, "wolfd/v0.9.0", "workerd/v0.9.0", "hubd/v0.9.0", "console/v0.9.0"];
+    const plan = planRelease({ components: four, releaseVersion: "0.9.0" }, deps(tags, { "hubd/v0.9.0": ["hubd"] }));
+    expect(plan.map((i) => i.tag)).toEqual(["hubd/v0.9.1"]);
+  });
+  it("fails loudly when releaseVersion is not above a component's last tag", () => {
+    expect(() => planRelease({ components: four, releaseVersion: "0.1.20" }, deps(old, {}))).toThrow(/releaseVersion 0.1.20 is not above wolfd\/v0.1.24/);
+  });
+});
+
 describe("main channel tags", () => {
   const plan = (tags: string[], channel: "stable" | "main") =>
     planRelease({ components: ["wolfd"], channel }, deps(tags, Object.fromEntries(tags.map((t) => [t, ["wolfd"]])))).map((i) => i.tag);

@@ -34,6 +34,15 @@ export interface DepthAnchor {
 /** World units the Factory's two children keep between them (see the factoryApart force). */
 export const FACTORY_CHILD_APART = 160;
 
+/** Rest length of the Factory's links to its two children: short, so the Factory holds them (and their subtrees) close like a heavy hub. */
+export const FACTORY_HUB_LINK = 90;
+/** A Factory hub link (dom→fac, fac→facw, fac→facs) keeps full strength: degree-splitting would let a big work tree stretch it. */
+const isHubLink = (a: string, b: string): boolean => {
+	const kind = (id: string) => id.slice(0, id.indexOf(":") + 1);
+	const pair = [kind(a), kind(b)].sort().join();
+	return pair === "dom:,fac:" || pair === "fac:,facs:" || pair === "fac:,facw:";
+};
+
 export interface SimOptions {
 	linkDistance?: number;
 	/** Rest length per link, looked up as `from|to` in the edge's own direction; anything unlisted falls back to linkDistance. */
@@ -123,8 +132,13 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 		.velocityDecay(options.velocityDecay ?? VELOCITY_DECAY)
 		.stop();
 	const linkForce = forceLink<LayoutNode, SimLink>(linkData).id((n) => n.id);
-	linkForce.distance((l) => perLink?.get(endId(l.source) + "|" + endId(l.target)) ?? baseLength);
+	linkForce.distance((l) => {
+		const [a, b] = [endId(l.source), endId(l.target)];
+		if (a.startsWith("fac:") !== b.startsWith("fac:") && isHubLink(a, b) && !a.startsWith("dom:") && !b.startsWith("dom:")) return FACTORY_HUB_LINK;
+		return perLink?.get(a + "|" + b) ?? baseLength;
+	});
 	linkForce.strength((l) => {
+		if (isHubLink(endId(l.source), endId(l.target))) return baseStrength;
 		const lowest = Math.min(degrees.get(endId(l.source)) ?? 1, degrees.get(endId(l.target)) ?? 1);
 		return baseStrength / (lowest < 1 ? 1 : lowest);
 	});
@@ -246,6 +260,27 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 				const push = (FACTORY_CHILD_APART - len) * 0.1;
 				kick(p, -ux * push, -uy * push);
 				kick(q, ux * push, uy * push);
+			}
+		});
+	}
+
+	// The Factory is a heavy hub: each child is pulled back toward fac:<d> once it strays past the hub link, so a big subtree cannot drag it away.
+	const tethers: Array<[LayoutNode, LayoutNode]> = [];
+	for (const n of nodes) {
+		if (!n.id.startsWith("facw:") && !n.id.startsWith("facs:")) continue;
+		const hub = nodes.find((m) => m.id === `fac:${n.id.slice(5)}`);
+		if (hub) tethers.push([hub, n]);
+	}
+	if (tethers.length > 0) {
+		sim.force("factoryTether", () => {
+			for (const [hub, child] of tethers) {
+				const dx = (child.x ?? 0) - (hub.x ?? 0);
+				const dy = (child.y ?? 0) - (hub.y ?? 0);
+				const len = Math.hypot(dx, dy);
+				if (len <= FACTORY_HUB_LINK * 1.5) continue;
+				const pull = (len - FACTORY_HUB_LINK * 1.5) * 0.3;
+				kick(child, (-dx / len) * pull, (-dy / len) * pull);
+				kick(hub, (dx / len) * pull * 0.5, (dy / len) * pull * 0.5);
 			}
 		});
 	}

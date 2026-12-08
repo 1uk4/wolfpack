@@ -36,13 +36,12 @@ export const FACTORY_CHILD_APART = 160;
 
 /** Rest length of the Factory's links to its two children: short, so the Factory holds them (and their subtrees) close like a heavy hub. */
 export const FACTORY_HUB_LINK = 90;
-/** Rest length of the domain → Factory link: a little longer than the default, so the Factory stands clear of its domain node. */
-export const FACTORY_DOMAIN_LINK = 100;
-/** A Factory hub link (dom→fac, fac→facw, fac→facs) keeps full strength: degree-splitting would let a big work tree stretch it. */
+/** A Factory hub link (fac→facw, fac→facs) keeps full strength: degree-splitting would let a big work tree stretch it.
+ *  The domain → Factory link is NOT one: it weighs the same as a first-level section's link (owner, work-wolfpack-31ef7Ct). */
 const isHubLink = (a: string, b: string): boolean => {
 	const kind = (id: string) => id.slice(0, id.indexOf(":") + 1);
 	const pair = [kind(a), kind(b)].sort().join();
-	return pair === "dom:,fac:" || pair === "fac:,facs:" || pair === "fac:,facw:";
+	return pair === "fac:,facs:" || pair === "fac:,facw:";
 };
 
 export interface SimOptions {
@@ -136,7 +135,7 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	const linkForce = forceLink<LayoutNode, SimLink>(linkData).id((n) => n.id);
 	linkForce.distance((l) => {
 		const [a, b] = [endId(l.source), endId(l.target)];
-		if (a.startsWith("fac:") !== b.startsWith("fac:") && isHubLink(a, b)) return a.startsWith("dom:") || b.startsWith("dom:") ? FACTORY_DOMAIN_LINK : FACTORY_HUB_LINK;
+		if (isHubLink(a, b)) return FACTORY_HUB_LINK;
 		return perLink?.get(a + "|" + b) ?? baseLength;
 	});
 	linkForce.strength((l) => {

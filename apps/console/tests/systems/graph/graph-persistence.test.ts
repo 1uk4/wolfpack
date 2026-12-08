@@ -283,6 +283,24 @@ describe("incrementalLayout seeding of branch nodes", () => {
 		assert.ok(nearest > r + 20, `label room: gap ${Math.round(nearest - r)}`);
 	});
 
+	it("clears KB nodes nested under sections, which the dom: cluster does not list", () => {
+		// Sections cluster apart: the cluster holding dom:acme has only dom:acme, yet its entries sit 500 out through dom -> sec -> entries.
+		const dom = { x: 800, y: 0 };
+		const known = new Map<string, { x: number; y: number }>([["dom:acme", dom], ["sec:s1", { x: dom.x + 200, y: 0 }]]);
+		const entries = Array.from({ length: 12 }, (_, i) => `ent:e${i}`);
+		entries.forEach((id, i) => known.set(id, { x: dom.x + 500 * Math.cos((i / 12) * 2 * Math.PI), y: 500 * Math.sin((i / 12) * 2 * Math.PI) }));
+		const br = Array.from({ length: 6 }, (_, i) => `br:ws:acme:b${i}`);
+		const nodes = [...known.keys(), ...br].map((id) => ({ id }));
+		const edges = [{ from: "sec:s1", to: "dom:acme" }, ...entries.map((id) => ({ from: id, to: "sec:s1" })), ...br.slice(1).map((id) => ({ from: id, to: br[0]! }))];
+		const out = incrementalLayout(nodes, edges, known, { ticks: 60, groups: [{ id: "ws:acme", members: br }], clusters: [{ members: ["dom:acme", "work:x"] }, { members: ["sec:s1", ...entries] }] });
+		const pts = br.map((id) => out.get(id)!);
+		const cx = pts.reduce((s, p) => s + p.x, 0) / 6;
+		const cy = pts.reduce((s, p) => s + p.y, 0) / 6;
+		const r = Math.max(...pts.map((p) => Math.hypot(p.x - cx, p.y - cy))) + 90;
+		const nearest = Math.min(...entries.map((id) => Math.hypot(known.get(id)!.x - cx, known.get(id)!.y - cy)));
+		assert.ok(nearest > r + 20, `outline ${Math.round(r)} vs nearest KB ${Math.round(nearest)}`);
+	});
+
 	it("seeds a small tree close, with no huge gap", () => {
 		const { centre } = outlineGap(4, 60, 2);
 		assert.ok(centre < 60 + 330, `centre ${Math.round(centre)} from dom`);

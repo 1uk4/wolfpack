@@ -69,16 +69,35 @@ const KB_MARGIN = 30;
 const treeSpread = (count: number): number => 60 + 6 * Math.sqrt(count);
 
 /** Where a branch tree of a workspace group is seeded (centre, plus its scatter): beyond the domain's KB cluster along the ray from the origin through `dom:<ws>`, far enough that the outline plus its label clears every KB node. Null when the group or dom node is not placed. */
-function treeSeed(id: string, options: IncrementalLayoutOptions, anchors: ReadonlyMap<string, Position>): { center: Position; spread: number } | null {
+function treeSeed(id: string, options: IncrementalLayoutOptions, edges: ReadonlyArray<LayoutEdge>, anchors: ReadonlyMap<string, Position>): { center: Position; spread: number } | null {
 	const groups = options.groups;
 	const group = groups?.find((g) => g.members.includes(id));
 	if (!group?.id?.startsWith("ws:")) return null;
 	const domId = `dom:${group.id.slice(3)}`;
 	const dom = anchors.get(domId);
 	if (!dom) return null;
-	const kb = (options.clusters ?? groups?.filter((g) => !g.id?.startsWith("ws:")) ?? []).find((c) => c.members.includes(domId));
+	// The domain's whole KB: every placed node reachable from dom:<ws> over edges without crossing a branch, workspace or other domain node
+	// (clusters alone can hold just its direct children when sections are clustered apart), plus any cluster that holds dom:<ws>.
+	const reach = new Set<string>([domId]);
+	for (const c of options.clusters ?? []) if (c.members.includes(domId)) for (const m of c.members) reach.add(m);
+	const next = new Map<string, string[]>();
+	for (const e of edges) {
+		(next.get(e.from) ?? next.set(e.from, []).get(e.from)!).push(e.to);
+		(next.get(e.to) ?? next.set(e.to, []).get(e.to)!).push(e.from);
+	}
+	const walk = [domId];
+	for (const at of walk) {
+		for (const m of next.get(at) ?? []) {
+			if (reach.has(m) || /^(br|dom|ws|home|mach|wolf):/.test(m)) continue;
+			reach.add(m);
+			walk.push(m);
+		}
+	}
+	// Work items hang off no KB edge: their ids carry the domain (`work:work-<ws>-<id>`, `ent:kb-<ws>-<id>`).
+	const own = new RegExp(`^(work:work|ent:kb)-${group.id.slice(3).replace(/[^\\w]/g, "\\$&")}-`);
+	for (const m of anchors.keys()) if (own.test(m)) reach.add(m);
 	let kbExtent = 0;
-	for (const m of kb?.members ?? []) {
+	for (const m of reach) {
 		const p = m.startsWith("br:") ? undefined : anchors.get(m);
 		if (p) kbExtent = Math.max(kbExtent, Math.hypot(p.x - dom.x, p.y - dom.y));
 	}
@@ -138,7 +157,7 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		});
 		let x: number;
 		let y: number;
-		const kin = placed.length === 0 && n.id.startsWith("br:") ? treeSeed(n.id, options, anchors) : null;
+		const kin = placed.length === 0 && n.id.startsWith("br:") ? treeSeed(n.id, options, edges, anchors) : null;
 		if (placed.length > 0) {
 			x = meanOf(placed, (p) => p.x) + (rand() - 0.5) * 8;
 			y = meanOf(placed, (p) => p.y) + (rand() - 0.5) * 8;

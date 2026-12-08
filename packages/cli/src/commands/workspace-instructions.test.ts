@@ -23,6 +23,13 @@ function hub(docs: Record<string, { text: string; revision: number }>, source = 
         standards: Object.keys(docs).filter((n) => n !== "instructions").map((n) => meta(n, !!a.query?.text)),
       }),
       instructionsGet: async (a: { path: { name: string } }) => meta(a.path.name, true),
+      instructionsDelete: async (a: { path: { name: string }; query: { basedOnRevision: number } }) => {
+        const n = a.path.name, cur = docs[n]?.revision ?? 0;
+        puts.push({ name: n, based: a.query.basedOnRevision });
+        if (a.query.basedOnRevision !== cur) throw new V1ClientError("conflict", "stale", { revision: cur }, undefined, 409);
+        delete docs[n];
+        return { revision: cur + 1 };
+      },
       instructionsPut: async (a: { path: { name: string }; body: { text: string; basedOnRevision: number } }) => {
         const n = a.path.name, cur = docs[n]?.revision ?? 0;
         puts.push({ name: n, based: a.body.basedOnRevision });
@@ -57,6 +64,19 @@ describe("workspace instructions", () => {
     expect(out.join("")).toContain("- hub line");
     expect(out.join("")).toContain("+ local line");
     expect(JSON.parse(readFileSync(join(dir, ".state.json"), "utf8"))).toEqual({ testing: 4 });
+  });
+
+  it("push --delete sends the recorded revision and drops it from state; a stale revision is a 409 that keeps state", async () => {
+    const { d, puts } = hub({ git: { text: "g", revision: 4 } });
+    const dir = tmp();
+    writeFileSync(join(dir, ".state.json"), JSON.stringify({ git: 4, testing: 2 }));
+    await instructionsPush(d, io, "ws", dir, "Git");
+    expect(puts).toEqual([{ name: "git", based: 4 }]);
+    expect(JSON.parse(readFileSync(join(dir, ".state.json"), "utf8"))).toEqual({ testing: 2 });
+
+    const stale = hub({ testing: { text: "t", revision: 9 } });
+    await expect(instructionsPush(stale.d, io, "ws", dir, "testing")).rejects.toMatchObject({ status: 409 });
+    expect(JSON.parse(readFileSync(join(dir, ".state.json"), "utf8"))).toEqual({ testing: 2 });
   });
 
   it("push lower-cases standard file names and sends a new doc with revision 0", async () => {

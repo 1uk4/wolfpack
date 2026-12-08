@@ -56,7 +56,7 @@ function PanelBody({ workspace, instructions, standards, source }: { workspace: 
 					</DocRow>
 				))}
 			</List>
-			<AddStandard workspace={workspace} all={standards} live={live.map((s) => s.name)} canWrite={canWrite} onAdded={setOpen} onForbidden={() => setForbidden(true)} />
+			<AddStandard workspace={workspace} live={live.map((s) => s.name)} canWrite={canWrite} onAdded={setOpen} onForbidden={() => setForbidden(true)} />
 			{current && !current.deleted || open === "instructions" ? <DocEditor key={`${workspace}/${open}`} workspace={workspace} name={open} doc={current} canWrite={canWrite} onForbidden={() => setForbidden(true)} /> : null}
 		</>
 	);
@@ -71,10 +71,11 @@ function DocRow({ doc, name, title, open, onOpen, children }: { doc: Meta | null
 	);
 }
 
-function AddStandard({ workspace, all, live, canWrite, onAdded, onForbidden }: { workspace: string; all: Meta[]; live: string[]; canWrite: boolean; onAdded: (n: string) => void; onForbidden: () => void }): ReactNode {
+function AddStandard({ workspace, live, canWrite, onAdded, onForbidden }: { workspace: string; live: string[]; canWrite: boolean; onAdded: (n: string) => void; onForbidden: () => void }): ReactNode {
 	const [name, setName] = useState("");
 	const [done, setDone] = useState(0); // remounts the (uncontrolled) field to clear it
-	const put = useNoticed(usePutDoc());
+	const put = usePutDoc();
+	const [failed, setFailed] = useState<string | null>(null);
 	const error = name === "" ? null : standardNameError(name, live);
 	return (
 		<form
@@ -82,15 +83,20 @@ function AddStandard({ workspace, all, live, canWrite, onAdded, onForbidden }: {
 			onSubmit={(e) => {
 				e.preventDefault();
 				if (standardNameError(name, live)) return;
-				// A deleted standard of that name keeps its tombstone revision: write on top of it.
-				const base = all.find((s) => s.name === name)?.revision ?? 0;
-				void put.run({ workspace, name, text: "", basedOnRevision: base }, `Standard ${name} added.`, () => { setName(""); setDone((n) => n + 1); onAdded(name); }).then((ok) => { if (!ok) onForbidden(); });
+				setFailed(null);
+				// Base 0: the hub treats a deleted standard of that name as absent.
+				void put.run({ workspace, name, text: "", basedOnRevision: 0 }).then((r) => {
+					if (r.ok) { setName(""); setDone((n) => n + 1); onAdded(name); return; }
+					// Only a refusal makes the panel read-only; any other failure stays here and the panel stays editable.
+					if (r.error.code === "forbidden") onForbidden();
+					setFailed(r.error.code === "forbidden" ? "Only the owner can change instructions." : r.error.message);
+				});
 			}}
 		>
 			<input aria-label="Standard name" placeholder="New standard name" className={field} key={done} defaultValue="" onInput={(e) => setName(e.currentTarget.value)} />
 			<Button type="submit" disabled={!canWrite || put.busy || name === "" || error !== null}>Add standard</Button>
 			{error ? <span role="alert" className="w-full text-xs text-destructive">{error}</span> : null}
-			{!error ? <Notice notice={put.notice} /> : null}
+			{failed && !error ? <span role="alert" className="w-full text-xs text-destructive">{failed}</span> : null}
 		</form>
 	);
 }

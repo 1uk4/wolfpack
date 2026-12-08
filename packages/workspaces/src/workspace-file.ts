@@ -41,6 +41,8 @@ export interface AdapterConfig {
   /** Worktrees root. Relative paths resolve against the wolf home, `~/` against the user's home. */
   worktrees?: string;
   autosquash?: boolean;
+  /** Where the workspace's instructions live: on the hub or in repo files. A folder adapter implies hub. */
+  instructions?: "hub" | "repo";
 }
 
 export interface WorkspaceFile {
@@ -64,7 +66,7 @@ export class WorkspaceFileError extends Error {
 }
 
 const TOP_KEYS = new Set(["version", "name", "title", "area", "adapter", "standards", "kinds", "stages", "placement", "requires", "roles", "gates", "record", "graduation", "systems"]);
-const CONFIG_KEYS = new Set(["homeBranch", "releaseBranch", "merge", "worktrees", "autosquash"]);
+const CONFIG_KEYS = new Set(["homeBranch", "releaseBranch", "merge", "worktrees", "autosquash", "instructions"]);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
@@ -99,6 +101,10 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
       if (c.releaseBranch !== undefined) isStr(c.releaseBranch) ? (config.releaseBranch = c.releaseBranch) : issues.push("adapter.config.releaseBranch must be a string");
       if (c.worktrees !== undefined) isStr(c.worktrees) ? (config.worktrees = c.worktrees) : issues.push("adapter.config.worktrees must be a path string");
       if (c.autosquash !== undefined) typeof c.autosquash === "boolean" ? (config.autosquash = c.autosquash) : issues.push("adapter.config.autosquash must be true or false");
+      if (c.instructions !== undefined) {
+        if (c.instructions === "hub" || c.instructions === "repo") config.instructions = c.instructions;
+        else issues.push("adapter.config.instructions must be hub or repo");
+      }
       if (c.merge !== undefined) {
         if ((MERGE_STYLES as readonly unknown[]).includes(c.merge)) config.merge = c.merge as MergeStyle;
         else issues.push(`adapter.config.merge must be one of ${MERGE_STYLES.join(", ")}`);
@@ -185,6 +191,7 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
     for (const i of validateShape({ ...shape, revision: 0, roles: {} })) issues.push(i.message);
   }
   if (issues.length > 0) throw new WorkspaceFileError(issues);
+  if (kind === "folder") config.instructions = "hub";
   return {
     name: doc.name as string,
     ...(isStr(doc.title) ? { title: doc.title } : {}),

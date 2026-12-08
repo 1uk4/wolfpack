@@ -5,8 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { V1ClientError } from "@wolfpack/client";
-import { findWorkspaceFile } from "@wolfpack/workspaces";
-import { parse as yamlParse } from "yaml";
+import { findWorkspaceFile, readWorkspaceFile } from "@wolfpack/workspaces";
 import { CliError } from "../cli/errors.js";
 import { emit } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
@@ -58,12 +57,10 @@ function shortDiff(hub: string, local: string): string {
 async function mirrorSource(d: SdkDeps, ws: string): Promise<string | undefined> {
   const at = findWorkspaceFile(process.cwd());
   if (!at) return undefined;
-  // Read the raw yaml: the strict workspace.yaml reader may not know adapter.config.instructions yet.
-  let raw: { name?: unknown; adapter?: { kind?: unknown; config?: Record<string, unknown> } };
-  try { raw = (yamlParse(fs.readFileSync(at, "utf8")) ?? {}) as typeof raw; } catch { return undefined; }
-  if (raw.name !== ws) return undefined;
-  const inst = raw.adapter?.config?.instructions;
-  const want = raw.adapter?.kind === "folder" ? "hub" : inst === "hub" || inst === "repo" ? inst : inst !== undefined ? "hub" : undefined;
+  let wf;
+  try { wf = readWorkspaceFile(at); } catch { return undefined; }
+  if (wf.name !== ws) return undefined;
+  const want = wf.adapter.config.instructions;
   if (!want) return undefined;
   const hub = await d.client.workspaces.get({ path: { id: ws } });
   if (hub.instructionsSource === want) return undefined;

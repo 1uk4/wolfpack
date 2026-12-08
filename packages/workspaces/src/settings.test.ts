@@ -32,6 +32,12 @@ function workspace(yaml?: string): string {
 }
 
 describe("parseWorkspaceFile", () => {
+  it("accepts adapter.config.instructions hub|repo, defaults folder to hub, rejects others (ADR 0119)", () => {
+    expect(parseWorkspaceFile(file("adapter: { kind: git, config: { instructions: repo } }")).adapter.config.instructions).toBe("repo");
+    expect(parseWorkspaceFile(file("adapter: { kind: folder }")).adapter.config.instructions).toBe("hub");
+    expect(() => parseWorkspaceFile(file("adapter: { kind: git, config: { instructions: cloud } }"))).toThrow(/instructions must be hub or repo/);
+  });
+
   it("reads the shape and adapter.config, leaving roles to the hub", () => {
     const f = parseWorkspaceFile(file("adapter: { kind: git, config: { worktrees: ./trees, autosquash: true, merge: merge-commit } }"));
     expect(f.adapter).toEqual({ kind: "git", config: { worktrees: "./trees", autosquash: true, merge: "merge-commit" } });

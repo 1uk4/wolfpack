@@ -1,0 +1,63 @@
+/**
+ * Branch trees on the canvas (work-wolfpack-WFCDu7S): the rows of each git workspace's branch tree, turned into canvas nodes and edges by
+ * branch-tree.ts, are added to the canvas data after toCanvasData. No second layout: the nodes join the workspace's group (so the group pull
+ * keeps the tree inside its bubble), the child-of edges are ordinary hierarchy links, and a branch with a work item is linked to that node.
+ */
+import type { WorkspaceBranch } from "@wolfpack/protocol";
+import { branchClickTarget, branchTreeNodes, type BranchNode, type BranchStatus } from "./branch-tree";
+import type { KbCanvasData, NodeStyle } from "./kb-graph-model";
+
+export const BRANCH_STATUS_COLOR: Record<BranchStatus, string> = {
+	merged: "#8b93a1",
+	ahead: "#3fb27f",
+	behind: "#e0a43a",
+	"ahead+behind": "#e07a3a",
+	even: "#5b8def",
+};
+
+const BRANCH_STYLE: NodeStyle = { radius: 0.8, shape: "disc", ring: 0, dim: false, labelGate: 1.4, blocked: false };
+const BRANCH_DEPTH = 3;
+/** The KB graph names a work node `work:<id>`; a branch row carries the full id `work-<domain>-<id>`. */
+const mapNode = (id: string): string => (id.startsWith("work:work-") ? `work:${id.slice("work:work-".length).replace(/^[a-z0-9]+-/i, "")}` : id);
+
+/** `trees` maps a workspace node id ("ws:acme") to its branch rows; null (a folder workspace, no wolf online) draws nothing. */
+export function withBranchTrees(canvas: KbCanvasData, trees: Readonly<Record<string, readonly WorkspaceBranch[] | null | undefined>>): KbCanvasData {
+	const ids = new Set(canvas.nodes.map((n) => n.id));
+	const nodes = [...canvas.nodes];
+	const edges = [...canvas.edges];
+	const depths = new Map(canvas.depths);
+	const groups = canvas.groups.map((g) => ({ ...g }));
+	for (const [ws, rows] of Object.entries(trees)) {
+		if (!rows || rows.length === 0) continue;
+		const tree = branchTreeNodes(ws, rows, (id) => ids.has(mapNode(id)));
+		const group = groups.find((g) => g.id === ws);
+		for (const n of tree.nodes) {
+			if (ids.has(n.id)) continue;
+			ids.add(n.id);
+			const merged = n.merged;
+			nodes.push({ id: n.id, label: n.label, color: BRANCH_STATUS_COLOR[n.status], ...BRANCH_STYLE, ...(merged ? { shape: "ring" as const, ring: 0.3, dim: true } : {}) });
+			depths.set(n.id, BRANCH_DEPTH);
+			if (group) {
+				group.members = [...group.members, n.id];
+				group.parts = group.parts.length > 0 ? [[...group.parts[0]!, n.id], ...group.parts.slice(1)] : [[n.id]];
+			}
+		}
+		// The home branch's edge to the ws node has no endpoint on the canvas (the ws node is a group, not a node): the group holds it.
+		for (const e of tree.edges) if (ids.has(e.from) && ids.has(mapNode(e.to))) edges.push({ from: e.from, to: mapNode(e.to) });
+	}
+	return { ...canvas, nodes, edges, depths, groups };
+}
+
+/** The `#/` href a click on a branch node opens: its live thread, else its work item; null for anything that is not a branch node or has neither. */
+export function branchNodeTarget(id: string, trees: Readonly<Record<string, readonly WorkspaceBranch[] | null | undefined>>): ReturnType<typeof branchClickTarget> {
+	if (!id.startsWith("br:")) return null;
+	for (const [ws, rows] of Object.entries(trees)) {
+		const prefix = `br:${ws}:`;
+		if (!id.startsWith(prefix)) continue;
+		const row = rows?.find((r) => r.name === id.slice(prefix.length));
+		if (!row) continue;
+		const n: Pick<BranchNode, "thread" | "workId"> = { thread: row.thread ?? null, workId: row.workId ?? null };
+		return branchClickTarget(n);
+	}
+	return null;
+}

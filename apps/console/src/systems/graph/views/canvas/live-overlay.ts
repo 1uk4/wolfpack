@@ -25,6 +25,7 @@ import { badgeLook, badgeRadiusPx, badgeRing, directTrip, isLightHex, parkingSpo
 import { balancePoint, keepApart, keepClear, pullWeight, releaseDrag, wolfSaveId, type Pull } from "../../model/live/live-wolf-float";
 import { newMotion, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "../../model/live/live-den";
 import { workingThreads, type ActiveThread, type WorkingWolf } from "../../model/live/workspace-pull";
+import { subagentDotColor } from "../../model/live/subagent-color";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "../../model/live/live-rings";
 import { newRepeller, repelStep, setRep, type Repeller } from "../../model/live/live-repel";
 import { drawKbLife, type KbFocus, type KbHoverTarget } from "./kb-life-draw";
@@ -42,6 +43,8 @@ export interface OverlayHost {
 	/** Base-layer radius (world) and label of a node: a hub on it is drawn a little larger and its card names the work item. */
 	nodeRadius?(id: string): number | null;
 	nodeLabel?(id: string): string | undefined;
+	/** The canvas groups (id, colour): a subagent dot takes its workspace bubble's colour. */
+	groups?(): readonly { id: string; color: string }[];
 	/** Done and total child work items of a work node (archived excluded); null or total 0: no progress ring. */
 	featureProgress?(id: string): { done: number; total: number } | null;
 	/** Tell the base layer which node dots the overlay replaces (hubs on their work nodes). Only called when the set changes. */
@@ -1190,7 +1193,7 @@ export class LiveOverlay {
 			const b = this.subBodies.get(a.key);
 			if (!b || al <= 0.02) continue;
 			const wi = this.wolfItems.get(a.wolf);
-			const item: OverlayItem = { kind: "subagent", key: a.key, wolf: a.wolf, threadId: a.parentThreadId, x: b.x, y: b.y, r: subR * OVERLAY_UNIT, alpha: al, needsYou: false, online: wi?.online ?? true, color: wi?.color ?? host.colors.node, label: a.title ?? a.name };
+			const item: OverlayItem = { kind: "subagent", key: a.key, wolf: a.wolf, threadId: a.parentThreadId, x: b.x, y: b.y, r: subR * OVERLAY_UNIT, alpha: al, needsYou: false, online: wi?.online ?? true, color: subagentDotColor(a.workspace, host.groups?.() ?? [], wi?.color ?? host.colors.node), label: a.title ?? a.name };
 			out.push(item);
 			this.subItems.set(a.key, item);
 		}

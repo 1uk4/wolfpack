@@ -714,6 +714,7 @@ class GraphCanvasRenderer {
 			},
 			hasNode: (id) => this.nodeById.has(id),
 			nodeColor: (id) => this.nodeById.get(id)?.color,
+			groups: () => this.data?.groups ?? [],
 			edgesOf: () => this.data?.edges ?? [],
 			nodeRadius: (id) => {
 				const n = this.nodeOf(id);

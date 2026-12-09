@@ -79,7 +79,7 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 	const installing = updates.some((u) => u.state === "installing");
 	const checked = check === "checking" ? "Checking…" : check === "failed" ? "Could not check for updates" : check === "done" ? (behind.length ? `${behind.length} update${behind.length > 1 ? "s" : ""} available` : "Already up to date") : null;
 	const sentState = useSentState()[machine.id];
-	const run = sentState ? runState(sentState, updates) : null;
+	const run = sentState ? runState(sentState.state, updates, Date.now() - sentState.at) : null;
 	const isHub = machine.roles.includes("hub");
 	const where = thisMachine === null ? "" : thisMachine === machine.id ? "this device" : "remote";
 	const services = serviceRows({ online, isHub, workerd: machine.workerd, bg: bg?.status ?? null, hub: health ? { status: health.hub.status, version: health.hub.version } : null, wolves, updates });
@@ -90,6 +90,7 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 				<Chip tone={linkTone(machine.link)}>{online ? "Online" : "Offline"}</Chip>
 				<span className="text-xs text-muted-foreground">{machine.roles.join(", ")}</span>
 				{run ? <Chip tone={run === "failed" ? "bad" : run === "done" ? "ok" : "idle"}>{RUN_LABEL[run]}</Chip> : null}
+				{run === "failed" && sentState?.error ? <span className="text-xs text-destructive">{sentState.error}</span> : null}
 				<span className="ml-auto text-sm text-muted-foreground">{where}</span>
 			</div>
 			<ul className="flex flex-col text-sm" aria-label={`Versions on ${machine.id}`}>

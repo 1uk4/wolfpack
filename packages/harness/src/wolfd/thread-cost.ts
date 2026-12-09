@@ -27,6 +27,8 @@ interface Acc {
   apiUsd: number;
   notionalUsd: number;
   otherUsd: number;
+  /** A row had no billing tag (written before the split): the split would be wrong, so it is left out. */
+  untagged: boolean;
   since?: string;
 }
 
@@ -63,7 +65,7 @@ export class ThreadCosts implements ThreadCostSource {
     const a = this.totals.get(threadId);
     return {
       input: a?.input ?? 0, output: a?.output ?? 0, cacheRead: a?.cacheRead ?? 0, cacheWrite: a?.cacheWrite ?? 0, calls: a?.calls ?? 0,
-      usd: a?.usd ?? null, ...(a ? { apiUsd: a.apiUsd, notionalUsd: a.notionalUsd, otherUsd: a.otherUsd } : {}), partial: this.partial, ...(a?.since ? { since: a.since } : {}),
+      usd: a?.usd ?? null, ...(a && !a.untagged ? { apiUsd: a.apiUsd, notionalUsd: a.notionalUsd, otherUsd: a.otherUsd } : {}), partial: this.partial, ...(a?.since ? { since: a.since } : {}),
     };
   }
 
@@ -208,17 +210,18 @@ export class ThreadCosts implements ThreadCostSource {
 
   private add(e: UsageEvent): void {
     if (!e.thread) return;
-    const a = this.totals.get(e.thread) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, apiUsd: 0, notionalUsd: 0, otherUsd: 0 };
+    const a = this.totals.get(e.thread) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, apiUsd: 0, notionalUsd: 0, otherUsd: 0, untagged: false };
     a.input += e.input;
     a.output += e.output;
     a.cacheRead += e.cacheRead;
     a.cacheWrite += e.cacheWrite;
     a.calls += 1;
+    if (e.billing === undefined) a.untagged = true;
     if (e.costUsd !== undefined) {
       a.usd = (a.usd ?? 0) + e.costUsd;
       if (e.billing === "api") a.apiUsd += e.costUsd;
       else if (e.billing === "subscription") a.notionalUsd += e.costUsd;
-      else a.otherUsd += e.costUsd;
+      else if (e.billing === "other") a.otherUsd += e.costUsd;
     }
     if (!a.since || e.ts < a.since) a.since = e.ts;
     this.totals.set(e.thread, a);

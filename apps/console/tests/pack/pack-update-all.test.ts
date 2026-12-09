@@ -1,13 +1,25 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { pendingCount, updateTargets } from "../../src/systems/pack/model/update-all.ts";
+import { pendingCount, runState, UPDATE_RUN_TIMEOUT_MS, updateTargets } from "../../src/systems/pack/model/update-all.ts";
 
 const row = (machine: string, name: string, available: string | null, commands: string[] = ["update.run"], state = "idle") => ({ machine, name, available, commands, state });
 const machines = [{ id: "mac", link: "online" }, { id: "sfo", link: "online" }, { id: "gone", link: "offline" }];
 
 describe("Update everything", () => {
-	it("counts components with a newer version", () => {
-		assert.equal(pendingCount([row("mac", "console", "0.1.23"), row("mac", "workerd", null), row("sfo", "hubd", "0.1.25")]), 2);
+	it("counts only pending updates on machines Update everything acts on (offline and installing ones excluded)", () => {
+		const rows = [row("mac", "console", "0.1.23"), row("mac", "workerd", null), row("sfo", "hubd", "0.1.25"), row("gone", "workerd", "4")];
+		assert.equal(pendingCount(machines, rows), 2);
+	});
+	it("reports a machine's run as queued, running, done or failed, and a stuck running one as failed after the timeout", () => {
+		const behind = [{ available: "2", state: "idle" }];
+		const clean = [{ available: null, state: "idle" }];
+		assert.equal(runState("pending", behind, 0), "queued");
+		assert.equal(runState("sent", [{ available: "2", state: "installing" }], 1000), "running");
+		assert.equal(runState("sent", clean, 1000), "done");
+		assert.equal(runState("error", clean, 0), "failed");
+		assert.equal(runState("sent", [{ available: null, state: "failed" }], 0), "failed");
+		assert.equal(runState("sent", behind, UPDATE_RUN_TIMEOUT_MS - 1), "running");
+		assert.equal(runState("sent", behind, UPDATE_RUN_TIMEOUT_MS + 1), "failed");
 	});
 	it("targets each online machine with pending updates once, skipping offline, installing and command-less ones", () => {
 		const rows = [row("mac", "console", "1"), row("mac", "workerd", "2"), row("sfo", "hubd", "3", [], "idle"), row("gone", "workerd", "4"), row("sfo", "wolfd", "5", ["update.run"], "installing")];

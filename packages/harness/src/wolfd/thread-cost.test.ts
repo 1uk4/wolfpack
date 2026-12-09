@@ -56,4 +56,16 @@ describe("thread cost", () => {
     expect(await tw.client.getThreadCost!(tw.home)).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false });
     await expect(tw.client.getThreadCost!("nope/nope")).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it("counts rows without a billing tag in the total only, and drops the split for that thread", async () => {
+    dir = mkdtempSync(join(tmpdir(), "wolf-cost-"));
+    tw = await startTestWolf({ script: [fauxAssistantMessage("ok")], usageLedgerDir: dir, usageIngest: async () => {}, usageIngestDebounceMs: 0 });
+    const old = { ...row("o1", "testwolf/home", 1, 0.5) } as Partial<UsageEvent>;
+    delete old.billing;
+    appendLedger(dir, [old as UsageEvent, row("o2", "testwolf/home", 1, 0.25)]);
+    const c = await tw.client.getThreadCost!(tw.home);
+    expect(c.usd).toBe(0.75);
+    expect(c.otherUsd).toBeUndefined();
+    expect(c.apiUsd).toBeUndefined();
+  });
 });

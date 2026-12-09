@@ -45,4 +45,13 @@ describe("usage ingest is gone", () => {
     expect(usage.flags.map((f) => f.name)).toEqual(["since", "by", "thread"]);
     await expect(usageCmd("ingest", {})).rejects.toThrow(/wolfd ingests/);
   });
+
+  it("prints a dash for a split an older hub did not send, without throwing", async () => {
+    const O = { calls: 2, input: 1500, output: 50, cacheRead: 0, cacheWrite: 0, unpriced: 0 };
+    const client = { usage: { stats: async () => ({ by: "machine", groups: [{ key: "old", ...O }], total: O }) } } as unknown as V1Api;
+    let out = "";
+    await usageHubCmd(client, undefined, { by: "machine" }, (s) => (out += s));
+    expect(out).toContain("old");
+    expect(out).not.toContain("NaN");
+  });
 });

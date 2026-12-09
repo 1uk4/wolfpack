@@ -9,7 +9,7 @@ const ctx = (tokens: number, window: number | undefined, compacting = false) => 
 
 describe("status panel summary", () => {
 	it("joins context, feature progress and pin count", () => {
-		assert.equal(statusSummary({ context: ctx(42_000, 200_000), feature, pinCount: 2 }), "21% context · Feat 1/3 done · 2 pins");
+		assert.equal(statusSummary({ context: ctx(42_000, 200_000), feature, pinCount: 2 }), "21% context · 1/3 tasks done · 2 pins");
 	});
 	it("says compacting instead of a percentage", () => {
 		assert.equal(statusSummary({ context: ctx(1, 100, true), feature: null, pinCount: 1 }), "Compacting · 1 pin");

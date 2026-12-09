@@ -1,7 +1,7 @@
 "use client";
 // One panel at the top of a thread: a one-line summary (context, feature progress, pin count); open, the context gauge, the feature graph,
 // the read-only task list and every pin with an unpin control.. Data comes in as props; the panel reads only the pin store.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Pin as PinIcon, X } from "lucide-react";
 import type { ThreadContext } from "@wolfpack/protocol";
 import type { FeatureModel } from "../model/feature-progress";
@@ -28,6 +28,10 @@ export interface StatusPanelProps {
 	hideWhenEmpty?: boolean;
 }
 
+const openKey = (id: string) => `wp.statusPanel.open.${id}`;
+const readOpen = (id: string): boolean => { try { return localStorage.getItem(openKey(id)) === "1"; } catch { return false; } };
+const writeOpen = (id: string, open: boolean): void => { try { localStorage.setItem(openKey(id), open ? "1" : "0"); } catch { /* memory only */ } };
+
 function pinLabel(p: StoredPin, objects: readonly Pin[], taskLabel: string | undefined): string {
 	if (p.kind === "task") return taskLabel ?? p.title ?? p.id;
 	const o = objects.find((x) => x.type === p.kind && x.objectId === p.id);
@@ -36,8 +40,10 @@ function pinLabel(p: StoredPin, objects: readonly Pin[], taskLabel: string | und
 
 export function StatusPanel({ threadId, context, feature, objects, taskLabel, onOpenWork, onOpenView, onDismissTask, hideWhenEmpty }: StatusPanelProps): ReactNode {
 	const pins = useThreadPins(threadId);
-	// Local state: the pin store's expanded slot only accepts refs of existing pins, so it cannot hold the panel's own flag.
-	const [open, setOpen] = useState(false);
+	// Own flag (the pin store's expanded slot only accepts refs of existing pins), remembered per thread; collapsed by default.
+	const [open, setOpen] = useState(() => readOpen(threadId));
+	useEffect(() => { setOpen(readOpen(threadId)); }, [threadId]);
+	const toggle = () => { writeOpen(threadId, !open); setOpen(!open); };
 	if (hideWhenEmpty && !context && !feature && pins.length === 0) return null;
 	const view = context ? contextView(context) : null;
 	const Chevron = open ? ChevronDown : ChevronRight;
@@ -46,12 +52,12 @@ export function StatusPanel({ threadId, context, feature, objects, taskLabel, on
 	return (
 		<div data-testid="status-panel" className="mx-auto w-full max-w-3xl px-3 py-1">
 			<div className="rounded-md border border-border bg-card text-sm">
-				<button type="button" data-testid="status-panel-toggle" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full min-w-0 items-center gap-1.5 px-2.5 text-left">
+				<button type="button" data-testid="status-panel-toggle" aria-expanded={open} onClick={toggle} className="flex min-h-11 w-full min-w-0 items-center gap-1.5 px-2.5 text-left">
 					<Chevron aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
 					<span data-testid="status-summary" className="min-w-0 truncate">{statusSummary({ context, feature, pinCount: pins.length })}</span>
 				</button>
 				{open && (
-					<div data-testid="status-panel-body" className="flex max-h-[calc(var(--dvh)*0.5)] flex-col gap-3 overflow-y-auto border-t border-border px-3 py-2">
+					<div data-testid="status-panel-body" className="flex max-h-[calc(var(--dvh)*0.6)] md:max-h-[calc(var(--dvh)*0.5)] flex-col gap-3 overflow-y-auto border-t border-border px-3 py-2">
 						<section aria-label="Context">
 							{view && context ? (
 								<div className="flex flex-col gap-1">

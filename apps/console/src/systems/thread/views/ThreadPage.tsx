@@ -303,7 +303,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		setPagePendingAsk(pendingWolf, id, true);
 		return () => setPagePendingAsk(pendingWolf, id, false);
 	}, [pendingWolf, id, pagedPending]);
-	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null, children: kids, boundTask, taskHidden, setTaskHidden };
+	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null, children: kids };
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
@@ -411,7 +411,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 				<div data-testid="thread-column" onClickCapture={openLinkInViewer} hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
 			{/* The chips have their own row above the transcript, capped at 40%; they never overlay messages. */}
 			<div className="relative flex min-h-0 flex-1 flex-col">
-				{pinStrip && <div data-testid="pinned-column" className="flex min-h-0 min-w-0 shrink-0 flex-col overflow-y-auto max-h-[40%]">{pinStrip}</div>}
+				{pinStrip && <div data-testid="pinned-column" className="flex min-h-0 min-w-0 shrink-0 flex-col">{pinStrip}</div>}
 				{body}
 			</div>
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>

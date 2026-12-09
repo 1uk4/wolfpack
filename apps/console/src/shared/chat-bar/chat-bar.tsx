@@ -787,7 +787,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				onKeyDown={trapTab}
 			>
 				{editNotice && <div role="status" data-testid="queued-edit-notice" className="mx-2 mt-2 rounded-lg bg-muted px-3 py-1.5 font-ui text-xs text-muted-foreground">{editNotice}</div>}
-				{!phoneTree && <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} className="mx-2 mt-2 mb-0" />}
+				{!phoneTree && <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} className={cn("mt-2 mb-0", docked && "mx-2")} />}
 				{!sheet && phoneTree}
 				<div data-testid="chat-bar-card" className={sheet ? "contents" : cn("flex min-h-0 flex-col rounded-2xl border bg-card px-0.5 pt-0.5 pb-1", dropping && "ring-2 ring-(color:--thread-accent)")} style={sheet ? undefined : { borderColor: wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}) }}>
 				{!sheet && pageWide && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}

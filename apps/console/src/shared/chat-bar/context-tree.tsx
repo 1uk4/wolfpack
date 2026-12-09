@@ -127,7 +127,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 					const i = list.indexOf(document.activeElement as HTMLElement);
 					list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
 				}}
-				className={cn("max-h-vp-50 shrink-0 overflow-y-auto overflow-x-hidden rounded-2xl border bg-card p-1.5 shadow-lg outline-none", phone ? "mx-2 mt-2 mb-0" : "mb-2")}
+				className={cn("max-h-vp-50 shrink-0 overflow-y-auto overflow-x-hidden rounded-2xl border bg-card p-1.5 shadow-lg outline-none", phone ? "mt-2 mb-0" : "mb-2")}
 			>
 				<div data-testid="den-wolf" className="flex items-center gap-2 px-2.5 pt-1 pb-1 font-ui text-[11px] tracking-wide text-muted-foreground uppercase">
 					<WolfAvatar wolf={wolf} online={sheet.online} />

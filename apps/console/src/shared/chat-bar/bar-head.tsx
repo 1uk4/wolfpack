@@ -63,7 +63,7 @@ export function BarHead({ wolf, title, working, listening, open, chipRef, phone,
 			>
 				<WolfAvatar wolf={wolf} online={online(wolf)} working={working} markTestId={working ? undefined : "chat-bar-wolf-mark"} fallback={fallbackColor} />
 				{!phone && <span className="shrink-0">{wolf}</span>}
-				<span data-testid="chat-bar-chip-title" className="min-w-0 truncate font-normal text-muted-foreground">{phone ? label : `· ${label}`}</span>
+				<span data-testid="chat-bar-chip-title" className={cn("min-w-0 truncate font-normal text-muted-foreground", phone && "flex-1 text-left")}>{phone ? label : `· ${label}`}</span>
 				<ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
 				{listening && <span data-testid="chat-bar-listening" className="size-1.5 shrink-0 rounded-full bg-destructive" />}
 			</button>
@@ -86,7 +86,7 @@ export function BarHead({ wolf, title, working, listening, open, chipRef, phone,
 					</button>
 				);
 			})}
-			<span className="flex-1" />
+			{!phone && <span className="flex-1" />}
 			<div data-testid="chat-bar-controls" className="flex shrink-0 items-center gap-1">{children}</div>
 		</div>
 	);

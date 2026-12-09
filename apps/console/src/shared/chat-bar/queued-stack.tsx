@@ -27,6 +27,9 @@ export interface QueuedStackProps {
 	className?: string;
 }
 
+// One slot width for every row (two 24px buttons on desktop, two 32px on the phone), so the "Queued" labels line up whether or not a row has actions.
+export const ACTION_SLOT = "w-12 max-md:w-16";
+
 export function QueuedStack({ rows, onRemove, onEdit, className }: QueuedStackProps) {
 	const [expanded, setExpanded] = useState(false);
 	// Exit: a row that left `rows` stays mounted (same element, so its class change transitions) as "leaving" until LEAVE_MS passes.
@@ -56,7 +59,7 @@ export function QueuedStack({ rows, onRemove, onEdit, className }: QueuedStackPr
 			<ClockIcon aria-hidden className="size-3.5 shrink-0" />
 			<span className="min-w-0 flex-1 truncate">{labelOf(r)}</span>
 			<span className="shrink-0 text-[11px]">Queued</span>
-			<span aria-hidden={!(r.removable && (onEdit || onRemove)) || undefined} className={cn("flex shrink-0 justify-end opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100", (onEdit || onRemove) && "w-12 max-md:w-16")}>
+			<span aria-hidden={!(r.removable && (onEdit || onRemove)) || undefined} className={cn("flex shrink-0 justify-end opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100", ACTION_SLOT)}>
 				{onEdit && r.removable && <button type="button" aria-label="Edit queued message" title="Edit (put back in the field)" onClick={() => onEdit(r.id)} className={actionClass}><PencilIcon aria-hidden className="size-3.5" /></button>}
 				{onRemove && r.removable && <button type="button" aria-label="Remove queued message" title="Remove" onClick={() => onRemove(r.id)} className={actionClass}><XIcon aria-hidden className="size-3.5" /></button>}
 			</span>

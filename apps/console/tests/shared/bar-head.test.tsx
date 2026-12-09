@@ -74,5 +74,7 @@ describe("the chat bar's name row", () => {
 		assert.equal(chip.textContent, "");
 		assert.equal(chip.querySelectorAll('[data-testid="wolf-dot"]').length, 1);
 		assert.equal(host.querySelector('[data-testid="chat-bar-chip"]')!.textContent, "Feature one");
+		assert.match(host.querySelector('[data-testid="chat-bar-chip"]')!.className, /flex-1/); // the pill takes the free space, no competing spacer
+		assert.equal(host.querySelector('[data-testid="chat-bar-chip"]')!.nextElementSibling?.className.includes("flex-1"), false);
 	});
 });

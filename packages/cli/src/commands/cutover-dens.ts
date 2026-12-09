@@ -8,8 +8,8 @@
  * KB_BASE/KB_OPS: wolfd reads them from its process env only (nothing loads `<wolf>/.env`; workerd never opens it), and
  * `memory.live` is a deliberate owner step (fail-closed gate): both go to `<backup>/checklist.d/dens-<wolf>.md`.
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join, resolve, sep } from "node:path";
 import { loadWolfConfig } from "@wolfpack/engine";
 import { cutover, type cutover as _c } from "@wolfpack/hubd";
 import { parse, parseDocument } from "yaml";
@@ -30,6 +30,18 @@ export interface DensOptions {
 
 const yamlPath = (wolf: string) => join(wolf, "wolf.yaml");
 const denOf = (wolf: string): string => loadWolfConfig(yamlPath(wolf)).config.den;
+
+/** True when the den lies outside the wolf dir, so the wolf-dir tar does not contain it. */
+function denOutside(wolf: string): boolean {
+  const w = realpathSync(wolf);
+  const d = realpathSync(denOf(wolf));
+  return !(d === w || d.startsWith(w + sep));
+}
+const denBackupDir = (backupDir: string) => join(backupDir, "den-snapshot");
+
+function listTree(dir: string, base = dir): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listTree(join(dir, e.name), base) : [join(dir, e.name).slice(base.length + 1)])).sort();
+}
 
 export function findWolfDirs(dens: string[], root?: string): string[] {
   const out = dens.map((d) => resolve(d));
@@ -58,7 +70,19 @@ function steps(o: DensOptions): Step[] {
       const { applyMigration, workspaceOfWorkId } = await mem();
       const old = join(denOf(c.hubData), "memory", "topics");
       const keep = join(denOf(c.hubData), ".pre-cutover", "memory", "topics");
-      if (existsSync(old) && !existsSync(keep)) cpSync(old, keep, { recursive: true });
+      if (existsSync(old)) {
+        const tmp = `${keep}.tmp`;
+        const want = listTree(old);
+        const have = () => (existsSync(keep) ? listTree(keep) : []);
+        if (want.join("\n") !== have().join("\n")) {
+          rmSync(tmp, { recursive: true, force: true });
+          rmSync(keep, { recursive: true, force: true });
+          mkdirSync(join(keep, ".."), { recursive: true });
+          cpSync(old, tmp, { recursive: true });
+          renameSync(tmp, keep);
+        }
+        if (want.join("\n") !== have().join("\n")) throw new Error(`kept copy ${keep} does not hold every topic file; not migrating`);
+      }
       const r = await applyMigration(denOf(c.hubData), { resolveWorkspace: workspaceOfWorkId, isLive: () => Promise.resolve(false) });
       c.log(`  ${r.plan.topics.length} topic(s) filed, ${r.plan.poolLinesToStamp} pool line(s) stamped`);
     },
@@ -73,7 +97,11 @@ function steps(o: DensOptions): Step[] {
       if (!block) throw new Error("--models-from has no models: block");
       const doc = parseDocument(readFileSync(yamlPath(c.hubData), "utf8"));
       doc.set("models", block);
-      writeFileSync(yamlPath(c.hubData), String(doc));
+      const keepYaml = `${yamlPath(c.hubData)}.pre-cutover`;
+      if (!existsSync(keepYaml)) copyFileSync(yamlPath(c.hubData), keepYaml);
+      const tmp = `${yamlPath(c.hubData)}.tmp`;
+      writeFileSync(tmp, String(doc));
+      renameSync(tmp, yamlPath(c.hubData));
     },
   };
   const checklistFile = (wolf: string) => join(o.backupDir, "checklist.d", `dens-${basename(wolf)}.md`);
@@ -106,13 +134,30 @@ export async function densCutover(o: DensOptions): Promise<void> {
       const v = await cutover.verifySnapshot(backupDir);
       if (!v.ok) throw new Error(`backup of ${name} NOT verified: ${v.problems.join("; ")}`);
       log(`verify: backup intact (${v.manifest!.files.length} files)`);
+      if (denOutside(wolf)) {
+        const dv = await cutover.verifySnapshot(denBackupDir(backupDir));
+        if (!dv.ok) throw new Error(`den backup of ${name} NOT verified: ${dv.problems.join("; ")}`);
+        log(`verify: den backup intact (${dv.manifest!.files.length} files)`);
+      }
       continue;
     }
     if (o.verb !== "plan") await assertStopped(wolf);
     if (o.verb === "snapshot") {
       const m = await cutover.snapshotHub({ hubData: wolf, backupDir });
       log(`snapshot: ${m.files.length} files, ${m.bytes} bytes`);
+      if (denOutside(wolf)) {
+        const dm = await cutover.snapshotHub({ hubData: denOf(wolf), backupDir: denBackupDir(backupDir) });
+        log(`snapshot (den outside the wolf dir): ${dm.files.length} files, ${dm.bytes} bytes`);
+      }
       continue;
+    }
+    if (o.verb === "apply") {
+      const wv = await cutover.verifySnapshot(backupDir);
+      if (!wv.ok) throw new Error(`apply needs a verified snapshot of ${name} first: ${wv.problems.join("; ")}`);
+      if (denOutside(wolf)) {
+        const dv = await cutover.verifySnapshot(denBackupDir(backupDir));
+        if (!dv.ok) throw new Error(`den of ${name} is outside the wolf dir and not covered by a verified snapshot: ${dv.problems.join("; ")}`);
+      }
     }
     await cutover.runCutover({ mode: o.verb, hubData: wolf, backupDir, steps: steps(o), ledgerFreshMs: 0, log });
   }

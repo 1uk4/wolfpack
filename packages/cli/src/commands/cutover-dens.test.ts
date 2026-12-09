@@ -1,18 +1,22 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer as createHttp } from "node:http";
 import { describe, expect, it } from "vitest";
 import { densCutover, findWolfDirs } from "./cutover-dens.js";
 
-function fixture(name: string, socket?: string) {
+function fixture(name: string, socket?: string, denOutside = false) {
   const root = mkdtempSync(join(tmpdir(), "dens-"));
   const wolf = join(root, name);
-  mkdirSync(join(wolf, "den", "memory", "topics"), { recursive: true });
-  writeFileSync(join(wolf, "den", "memory", "topics", "notes.md"), "---\nid: notes\n---\nhello\n");
+  // wolf.yaml derives den as <wolf>/den; a symlink there is how a den lives outside the wolf dir
+  const den = denOutside ? join(root, "elsewhere", "den") : join(wolf, "den");
+  mkdirSync(join(den, "memory", "topics"), { recursive: true });
+  mkdirSync(wolf, { recursive: true });
+  if (denOutside) symlinkSync(den, join(wolf, "den"));
+  writeFileSync(join(den, "memory", "topics", "notes.md"), "---\nid: notes\n---\nhello\n");
   writeFileSync(join(wolf, "wolf.yaml"), `name: ${name}\nworkspaces: [ acme ]\nlegacyKey: keep\n${socket ? `serve:\n  socket: ${socket}\n` : ""}den: ${join(wolf, "den")}\n`);
   writeFileSync(join(root, "models.yaml"), "models:\n  main: { model: m1 }\n");
-  return { root, wolf, backup: join(root, "backup") };
+  return { root, den, wolf, backup: join(root, "backup") };
 }
 const opts = (f: ReturnType<typeof fixture>, verb: "snapshot" | "plan" | "apply" | "verify") => ({
   verb, wolfDirs: [f.wolf], backupDir: f.backup, modelsFrom: join(f.root, "models.yaml"), kbBase: "/kb/base", kbOps: "/kb/ops", log: () => {},
@@ -47,6 +51,28 @@ describe("cutover dens", () => {
     expect(existsSync(join(f.wolf, "den", "inbox"))).toBe(false);
     srv.close();
     rmSync(sock, { force: true });
+  });
+
+  it("snapshots a den outside the wolf dir and refuses apply without a verified den snapshot", async () => {
+    const f = fixture("alpha", undefined, true);
+    await expect(densCutover(opts(f, "apply"))).rejects.toThrow(/not covered|NOT verified|snapshot/);
+    expect(existsSync(join(f.den, "inbox"))).toBe(false);
+    await densCutover(opts(f, "snapshot"));
+    expect(existsSync(join(f.backup, "alpha", "den-snapshot", "snapshot.tar"))).toBe(true);
+    await densCutover(opts(f, "apply"));
+    expect(readdirSync(join(f.den, "inbox"))).toEqual(["notes.md"]);
+    await densCutover(opts(f, "verify"));
+  });
+
+  it("completes a partial .pre-cutover copy before migrating", async () => {
+    const f = fixture("alpha");
+    writeFileSync(join(f.den, "memory", "topics", "second.md"), "---\nid: second\n---\nbye\n");
+    const keep = join(f.den, ".pre-cutover", "memory", "topics");
+    mkdirSync(keep, { recursive: true });
+    writeFileSync(join(keep, "notes.md"), "---\nid: notes\n---\nhello\n");
+    await densCutover(opts(f, "snapshot"));
+    await densCutover(opts(f, "apply"));
+    expect(readdirSync(keep).sort()).toEqual(["notes.md", "second.md"]);
   });
 
   it("finds every wolf dir under a wolves root", () => {

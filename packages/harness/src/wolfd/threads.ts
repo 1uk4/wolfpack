@@ -61,8 +61,10 @@ export function loadHomeSettings(den: string): ThreadSettings {
 
 export function saveHomeSettings(den: string, settings: ThreadSettings): void {
   // Keys this writer does not own (the mid-build auto settings) stay as they are.
-  const { tier: _t, autoShip: _a, steer: _s, color: _c, ...others } = readHomeFile(den);
-  writeHomeFile(den, { ...others, ...settings });
+  const { tier: _t, autoShip: _a, steer: stored, color: _c, ...others } = readHomeFile(den);
+  const { steer, ...rest } = settings;
+  const keep = steer ?? (typeof stored === "boolean" ? stored : undefined); // steer not mentioned: the stored one stays
+  writeHomeFile(den, { ...others, ...rest, ...(keep !== undefined ? { steer: keep } : {}) });
 }
 
 function readHomeFile(den: string): Record<string, unknown> {
@@ -99,7 +101,7 @@ export function setThreadSettings(den: string, id: string, settings: ThreadSetti
   writeThreads(den, threads.map((t) => {
     if (t.id !== id) return t;
     const { color: _old, ...rest } = t;
-    return { ...rest, tier: settings.tier, autoShip: settings.autoShip, steer: settings.steer !== false, ...(settings.color ? { color: settings.color } : {}) };
+    return { ...rest, tier: settings.tier, autoShip: settings.autoShip, steer: settings.steer ?? t.steer ?? true, ...(settings.color ? { color: settings.color } : {}) };
   }));
   return true;
 }

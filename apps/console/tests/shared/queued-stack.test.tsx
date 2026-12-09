@@ -1,0 +1,59 @@
+/** Seam: src/shared/chat-bar/queued-stack (QueuedStack): the floating stack of "Queued" rows above the bar. */
+import { dom } from "../helpers/dom.ts";
+import React, { act } from "react";
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+
+const { QueuedStack } = await import("../../src/shared/chat-bar/queued-stack.tsx");
+type Rows = React.ComponentProps<typeof QueuedStack>["rows"];
+
+let root: Root | null = null;
+let host: HTMLElement;
+afterEach(() => {
+	if (root) act(() => root!.unmount());
+	root = null;
+	host?.remove();
+});
+const mount = async (rows: Rows, extra: Record<string, unknown> = {}) => {
+	host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	await act(async () => root!.render(<QueuedStack rows={rows} {...extra} />));
+};
+const row = (id: string, text: string) => ({ id, kind: "message" as const, text });
+const shown = () => [...host.querySelectorAll("[data-testid=queued-row]")].map((r) => r.textContent);
+void dom;
+
+describe("QueuedStack", () => {
+	it("draws nothing without rows and one row with its text and the Queued label", async () => {
+		await mount([]);
+		assert.equal(host.querySelector("[data-testid=queued-stack]"), null);
+		await act(async () => root!.render(<QueuedStack rows={[row("a", "check the list")]} />));
+		assert.deepEqual(shown(), ["check the listQueued"]);
+	});
+
+	it("shows three rows oldest first, then a '+N more' row that expands the rest", async () => {
+		await mount([row("a", "one"), row("b", "two"), row("c", "three"), row("d", "four")]);
+		assert.deepEqual(shown(), ["oneQueued", "twoQueued", "threeQueued"]);
+		const more = host.querySelector("[data-testid=queued-more]") as HTMLElement;
+		assert.equal(more.textContent, "+1 more");
+		await act(async () => more.click());
+		assert.equal(shown().length, 4);
+		assert.equal(host.querySelector("[data-testid=queued-more]"), null);
+	});
+
+	it("labels a questionnaire row with the pages answered", async () => {
+		await mount([{ id: "q", kind: "answers", text: "Questionnaire answers", pages: 3 }]);
+		assert.deepEqual(shown(), ["Questionnaire answers · 3 pagesQueued"]);
+	});
+
+	it("renders a remove button only when onRemove is given", async () => {
+		await mount([row("a", "one")]);
+		assert.equal(host.querySelector("[aria-label='Withdraw']"), null);
+		const gone: string[] = [];
+		await act(async () => root!.render(<QueuedStack rows={[row("a", "one")]} onRemove={(id) => gone.push(id)} />));
+		await act(async () => (host.querySelector("[aria-label='Withdraw']") as HTMLElement).click());
+		assert.deepEqual(gone, ["a"]);
+	});
+});

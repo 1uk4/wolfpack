@@ -13,7 +13,18 @@ import type { ViewMessage } from "./view-types";
 /** ready: idle. submitted: a send went out and no output yet. streaming: output is arriving. error: the stream gave up. */
 export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
 
+/** A submit the wolf has not taken yet: drawn as a "Queued" row above the bar, never in the transcript. */
+export interface QueuedRow {
+	id: string;
+	kind: "message" | "answers";
+	text: string;
+	/** `answers` rows: how many pages were answered. */
+	pages?: number;
+}
+
 export interface SessionSnapshot {
+	/** Oldest first: messages not yet acked as taken (unacked or queued) and card answers still on the wire. */
+	queuedRows: QueuedRow[];
 	/** Null until the first snapshot or detail arrives. */
 	thread: ThreadView["thread"];
 	messages: ViewMessage[];
@@ -117,6 +128,8 @@ export class ThreadSession {
 	private loadingEarlierValue = false;
 	private echoes: Echo[] = [];
 	private echoSeq = 0;
+	/** Card answers on the wire, by call id: the pages answered. */
+	private answerRows = new Map<string, number>();
 	private status: SessionStatus = "ready";
 	private announced = false;
 	private localError: string | null = null;
@@ -169,10 +182,15 @@ export class ThreadSession {
 		const real = [...this.older, ...this.view.messages];
 		const gone = this.absorbedEchoes(real);
 		const echoMessages: ThreadMessage[] = this.echoes
-			.filter((e) => !gone.has(e.id))
+			.filter((e) => !gone.has(e.id) && e.acked)
 			.map((e) => ({ id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
 		const serverError = this.view.error === this.dismissedServer ? null : this.view.error;
+		const queuedRows: QueuedRow[] = [
+			...this.echoes.filter((e) => !gone.has(e.id) && !e.acked).map((e): QueuedRow => ({ id: e.id, kind: "message", text: e.text })),
+			...[...this.answerRows].map(([id, pages]): QueuedRow => ({ id: `answers-${id}`, kind: "answers", text: "Questionnaire answers", pages })),
+		];
 		this.cache = {
+			queuedRows,
 			thread: this.view.thread,
 			messages: projectMessages({ messages: [...real, ...echoMessages], live: this.view.live }),
 			status: this.status,
@@ -358,15 +376,17 @@ export class ThreadSession {
 	}
 
 	/** Runs one answer or skip. One at a time per card; a 404 means the card already settled, so the thread is read again. */
-	private async cardAction(callId: string, call: () => Promise<{ disposition?: string }>, held: (c: ThreadView["cards"][number]) => ThreadView["cards"][number]): Promise<void> {
+	private async cardAction(callId: string, call: () => Promise<{ disposition?: string }>, held: (c: ThreadView["cards"][number]) => ThreadView["cards"][number], rows = 0): Promise<void> {
 		if (this.cardsInFlight.has(callId)) return;
 		this.cardsInFlight.add(callId);
+		if (rows) this.answerRows.set(callId, rows);
 		this.localError = null;
 		this.note = null;
 		// The card closes at once; the ack only arrives when the turn starts. A copy goes back if the call fails.
 		const at = this.view.cards.findIndex((c) => c.callId === callId);
 		const copy = at >= 0 ? this.view.cards[at] : undefined;
-		if (copy) { this.dropCard(callId); this.closedLocal.add(callId); this.change(); }
+		if (copy) { this.dropCard(callId); this.closedLocal.add(callId); }
+		this.change();
 		const restore = () => {
 			this.closedLocal.delete(callId);
 			if (!copy || this.view.cards.some((c) => c.callId === callId)) return;
@@ -376,6 +396,7 @@ export class ThreadSession {
 		};
 		try {
 			const ack = await call();
+			this.answerRows.delete(callId);
 			if (ack.disposition === "queued") {
 				restore();
 				this.patchCard(callId, held);
@@ -389,6 +410,7 @@ export class ThreadSession {
 			}
 			this.change();
 		} catch (e) {
+			this.answerRows.delete(callId);
 			if ((e as { status?: unknown } | null)?.status === 404) await this.refetch();
 			else {
 				restore();
@@ -405,7 +427,7 @@ export class ThreadSession {
 		this.cardAction(callId, () => this.api.answerCard(this.id, callId, answers), (c) => {
 			const { heldSkip: _s, ...rest } = c;
 			return { ...rest, heldAnswer: answers };
-		});
+		}, Object.keys(answers).length);
 
 	/** Skips a pending card. A held skip replaces a held answer. */
 	skipCard = (callId: string): Promise<void> =>

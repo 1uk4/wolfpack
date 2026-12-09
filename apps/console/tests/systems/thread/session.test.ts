@@ -65,7 +65,8 @@ describe("ThreadSession echoes", () => {
 		const s = session(f);
 		s.applyDetail(detail([msg("m1", "user", "hi")]));
 		const sent = s.send({ text: "next" });
-		assert.deepEqual(texts(s), ["user:hi", "user:next"]);
+		assert.deepEqual(texts(s), ["user:hi"]); // unacked: a queued row above the bar, not a bubble
+		assert.deepEqual(s.getSnapshot().queuedRows.map((q) => q.text), ["next"]);
 		await sent;
 		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("m1", "user", "hi"), msg("m-ack", "user", "next")]) }));
 		assert.deepEqual(texts(s), ["user:hi", "user:next"]);
@@ -79,7 +80,8 @@ describe("ThreadSession echoes", () => {
 		const s = session(f);
 		s.applyDetail(detail([msg("m1", "user", "same")]));
 		const sent = s.send({ text: "same" });
-		assert.deepEqual(texts(s), ["user:same", "user:same"]); // the old "same" does not absorb the echo
+		assert.deepEqual(texts(s), ["user:same"]); // the old "same" does not absorb the echo: it waits as a row
+		assert.deepEqual(s.getSnapshot().queuedRows.map((q) => q.text), ["same"]);
 		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("m1", "user", "same"), msg("m2", "user", "same")]) }));
 		assert.deepEqual(texts(s), ["user:same", "user:same"]);
 		ack({ messageId: "m2", disposition: "started" });
@@ -133,7 +135,8 @@ describe("ThreadSession mid-turn echoes (production ack shape)", () => {
 		f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-8", "assistant", "ok")]);
 		s.applyEvent(ev(7, { type: "turn-end", turnId: "t1", reason: "complete" }));
 		await flush();
-		assert.deepEqual(texts(s), ["user:go", "assistant:ok", "user:pending"]);
+		assert.deepEqual(texts(s), ["user:go", "assistant:ok"]);
+		assert.deepEqual(s.getSnapshot().queuedRows.map((q) => q.text), ["pending"]);
 	});
 });
 
@@ -147,12 +150,60 @@ describe("ThreadSession queued echoes", () => {
 		f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "ok")]);
 		s.applyEvent(ev(6, { type: "turn-end", turnId: "t1", reason: "complete" }));
 		await flush();
-		assert.deepEqual(texts(s), ["user:go", "assistant:ok", "user:later"]);
+		assert.deepEqual(texts(s), ["user:go", "assistant:ok"]); // still a queued row, not a bubble
+		assert.deepEqual(s.getSnapshot().queuedRows.map((q) => q.text), ["later"]);
 		s.applyEvent(ev(7, { type: "turn-start", turnId: "t2" }));
 		f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "ok"), msg("entry-3", "user", "later"), msg("entry-4", "assistant", "done")]);
 		s.applyEvent(ev(8, { type: "turn-end", turnId: "t2", reason: "complete" }));
 		await flush();
 		assert.deepEqual(texts(s), ["user:go", "assistant:ok", "user:later", "assistant:done"]);
+	});
+});
+
+describe("ThreadSession queued rows", () => {
+	it("lists a message the wolf has not taken as a queued row (not a transcript bubble) until its turn starts", async () => {
+		const f = fake();
+		f.submit = async () => ({ messageId: "42", disposition: "queued" });
+		const s = session(f);
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("entry-1", "user", "go")], { busy: true }) }));
+		await s.steer("later");
+		await s.steer("and this");
+		const rows = s.getSnapshot().queuedRows;
+		assert.deepEqual(rows.map((r) => [r.kind, r.text]), [["message", "later"], ["message", "and this"]]);
+		assert.deepEqual(texts(s), ["user:go"]);
+		s.applyEvent(ev(6, { type: "turn-start", turnId: "t2" }));
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+		assert.deepEqual(texts(s).filter((t) => t.startsWith("user:")), ["user:go", "user:later", "user:and this"]);
+	});
+
+	it("shows a message as a row while its submit is unacked and moves it to the transcript once the wolf took it", async () => {
+		const f = fake();
+		let ack!: (v: unknown) => void;
+		f.submit = () => new Promise((r) => { ack = r; });
+		const s = session(f);
+		s.applyDetail(detail([]));
+		const sent = s.send({ text: "hello" });
+		await flush();
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => r.text), ["hello"]);
+		assert.deepEqual(texts(s), []);
+		ack({ messageId: "m1", disposition: "started" });
+		await sent;
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+		assert.deepEqual(texts(s), ["user:hello"]);
+	});
+
+	it("shows a card answer in flight as one row naming the pages answered", async () => {
+		const f = fake();
+		let done!: (v: unknown) => void;
+		f.answer = () => new Promise((r) => { done = r; });
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1")));
+		const p = s.answerCard("c1", { a: { value: "x" }, b: { value: "y" } });
+		await flush();
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => [r.kind, r.pages]), [["answers", 2]]);
+		done({ messageId: "m", disposition: "started" });
+		await p;
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
 	});
 });
 
@@ -283,7 +334,8 @@ describe("ThreadSession steer and abort", () => {
 		const snap = s.getSnapshot();
 		assert.equal(snap.error, null);
 		assert.equal(snap.note, "Your message will send when the turn finishes.");
-		assert.deepEqual(texts(s), ["user:later"]);
+		assert.deepEqual(texts(s), []);
+		assert.deepEqual(snap.queuedRows.map((q) => q.text), ["later"]);
 	});
 
 	it("dismissing the error banner clears it without changing the status (TH-01.3)", async () => {

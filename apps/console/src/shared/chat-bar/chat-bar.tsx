@@ -35,6 +35,7 @@ import { useFrameComposerDeps, useFrameThreadApi } from "../shell/frame-data";
 import { useSystems } from "../shell/systems-context";
 import { WorkingShimmer } from "../ui/working-shimmer";
 import { cn } from "../ui/cn";
+import { QueuedStack } from "./queued-stack";
 import { Hint } from "../ui/hint";
 import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
@@ -757,6 +758,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				style={{ ...(docked && !sheet ? {} : { bottom: inset }), paddingBottom: bottomPad, paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)", ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey), backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), borderColor: wolfTint ? "var(--wolf-accent)" : color, ...(sheet ? { maxHeight: "calc(var(--dvh) * 0.7)" } : {}) } as CSSProperties}
 				onKeyDown={trapTab}
 			>
+				<QueuedStack rows={snapshot.queuedRows} className="mx-2 mt-2 mb-0" />
 				{!sheet && phoneTree}
 				{!sheet && pageWide && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
 				{sheet && (
@@ -858,6 +860,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 
 	return (
 		<div ref={wrapRef} data-testid="chat-bar" data-state="open" data-dropping={dropping ? "true" : undefined} {...dropProps} data-compact={compact ? "true" : undefined} data-docked={docked ? "true" : undefined} data-wolf-color={wolfTint ? wolfKey : undefined} className={cn("flex max-h-[calc(var(--dvh)-1.5rem)] flex-col [&>*:not([data-testid=chat-bar-frame])]:shrink-0", docked ? "relative max-h-full min-h-0 w-full" : `fixed bottom-3 ${BAR_Z.chatBar} -translate-x-1/2`)} style={{ ...(docked ? {} : { left: geo.left, width: geo.width }), "--bar-frame": wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey) } : {}) } as CSSProperties}>
+			<QueuedStack rows={snapshot.queuedRows} />
 			{/* Card surface slot: the thread's pending question cards and the last-reply peek mount here, above the input. */}
 			{/* ONE frame while an ask is open (old chat bar): the wolf-colour border, rounding and progress edge belong to this wrapper; the ask and the bar below draw none of their own. */}
 			<div data-testid="chat-bar-frame" data-asking={openAsk ? "true" : undefined} className={cn(openAsk ? "flex min-h-0 shrink flex-col overflow-hidden rounded-2xl border bg-card" : "contents")} style={openAsk ? { borderColor: "var(--bar-frame)" } : undefined}>

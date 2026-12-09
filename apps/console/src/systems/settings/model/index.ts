@@ -19,4 +19,4 @@ export function settingsSections(systems: readonly SystemManifest[], hidden: rea
 		.map(({ x: { order: _order, ...entry } }) => entry);
 }
 
-export { PAGES, visiblePages, landingFor, dedupeExtras, wolfMarkColor, type PageDef, type Landing } from "./tabs";
+export { PAGES, visiblePages, landingFor, dedupeExtras, type PageDef, type Landing } from "./tabs";

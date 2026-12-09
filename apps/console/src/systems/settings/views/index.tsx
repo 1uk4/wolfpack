@@ -148,7 +148,7 @@ export function SettingsPage(): ReactNode {
 	const hasPrefs = group("prefs").length + extraRows.length > 0;
 	return (
 		<section className="flex min-h-0 flex-1 flex-col md:flex-row">
-			<nav aria-label="Settings sections" className={`${phoneOnList ? "flex" : "hidden md:flex"} flex-col p-2.5 md:w-60 md:shrink-0 md:overflow-auto md:border-r md:border-border`}>
+			<nav aria-label="Settings sections" className={`${phoneOnList ? "flex" : "hidden md:flex"} h-full flex-col p-2.5 md:w-60 md:shrink-0 md:overflow-auto md:border-r md:border-border`}>
 				<input type="search" aria-label="Search settings" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="mb-3 min-h-11 rounded-lg border border-border bg-transparent px-2.5 text-sm md:min-h-8" />
 				{group("main")}
 				{hasPrefs ? <div className="mx-2 my-2.5 h-px bg-border" /> : null}

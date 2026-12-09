@@ -1,2 +1,2 @@
 /** The wolf colour helpers, for systems (a system may import only its own folder and shared/). */
-export { effectiveWolfColor, hasWolfColor, wolfColorStyle, wolfColorTokens } from "../core/thread/wolf-color";
+export { effectiveWolfColor, wolfColorOf, hasWolfColor, wolfColorStyle, wolfColorTokens } from "../core/thread/wolf-color";

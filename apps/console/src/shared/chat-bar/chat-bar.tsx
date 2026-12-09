@@ -21,7 +21,7 @@ import { ArrowLeftRightIcon, ChevronDownIcon, UploadIcon, ChevronUpIcon, Message
 import { actionForBinding, eventBinding, kbdEventForAction } from "../../core/ui/keyboard";
 import { barGeometry } from "../../core/ui/bar-geometry";
 import { BAR_EXTRAS } from "../../core/thread/chat-bar";
-import { effectiveWolfColor, hasWolfColor, wolfAccentForeground, wolfColorStyle } from "../../core/thread/wolf-color";
+import { wolfColorOf, hasWolfColor, wolfAccentForeground, wolfColorStyle } from "../../core/thread/wolf-color";
 import { hasPagePendingAsk, subscribePagePending } from "../../core/thread/page-pending";
 import { PHONE_QUERY } from "../../core/thread/phone-viewport";
 import { pickHomeThread } from "../../core/thread/home-thread";
@@ -600,7 +600,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// Visualization mode on this thread: the bar replaces the page's hidden composer; no switcher, den strip or sub-agent chips there, and the frame chips lead with "Show the chat".
 	const vizActive = useVizActive();
 	const vizOn = !!vizActive && vizActive.wolf === target.wolf && vizActive.threadId === target.threadId;
-	const wolfKey = effectiveWolfColor({ name: target.wolf, color: wolfColor }, api.threads[target.wolf]?.find((t) => t.kind === "home")?.id);
+	const wolfKey = wolfColorOf({ name: target.wolf, color: wolfColor }, api.threads[target.wolf]);
 	const wolfTint = hasWolfColor(wolfKey);
 	const openThread = useOpenThread();
 	const rawCards = useBarCards(`${target.wolf}:${target.threadId}`, snapshot, working);

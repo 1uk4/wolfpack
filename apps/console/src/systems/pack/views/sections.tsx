@@ -8,7 +8,8 @@ import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../../../shared/ui/page";
 import { SettingsGoRow, SettingsGroup } from "../../../shared/ui/settings-rows";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
-import { effectiveWolfColor, wolfColorStyle } from "../../../shared/wolf-color";
+import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
+import { useFrameThreads } from "../../../shared/shell/frame-data";
 import { useHashQuery } from "../../../shared/shell/route-seam";
 
 import { hashRoute } from "../../../shared/manifest";
@@ -99,7 +100,8 @@ function SettingsWolfList({ wolves }: { wolves: WolfRowView[] }): ReactNode {
 function SettingsWolfRow({ w }: { w: WolfRowView }): ReactNode {
 	const q = useWolf(w.name);
 	const configured = q.data ? (q.data.wolf.persona as { color?: string } | undefined)?.color : undefined;
-	const key = effectiveWolfColor({ name: w.name, color: configured });
+	const threads = useFrameThreads().load;
+	const key = wolfColorOf({ name: w.name, color: configured }, threads.status === "ready" ? threads.data.filter((t) => t.wolf === w.name) : undefined);
 	return (
 		<SettingsGoRow href={hashRoute("/settings", { page: "wolves", wolf: w.name })} detail={<><span className="text-xs">on {w.machine}</span><Chip tone={w.retired ? "idle" : w.state === "online" ? "ok" : "bad"}>{w.retired ? "retired" : w.state}</Chip></>}>
 			<span style={{ ...wolfColorStyle(key), color: "var(--wolf-accent)" }} className="inline-flex"><WolfpackMark className="size-[18px]" /></span>

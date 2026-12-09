@@ -68,6 +68,14 @@ export function effectiveWolfColor(wolf: { name: string; color?: string | null }
 	return threadColor({ id: homeThreadId ?? `${wolf.name}/home`, kind: "home" }, [], wolf.color).key;
 }
 
+/**
+ * The colour key of a wolf from its thread list: the single path the chat bar, den strip and Settings all use, so the
+ * hash input (the wolf's real home thread id) cannot drift between them.
+ */
+export function wolfColorOf(wolf: { name: string; color?: string | null }, threads: readonly { id: string; kind?: string }[] | undefined): ThreadColor {
+	return effectiveWolfColor(wolf, threads?.find((t) => t.kind === "home")?.id);
+}
+
 /** True when the key names a palette colour (the wolf has a colour of its own). */
 export const hasWolfColor = isKey;
 

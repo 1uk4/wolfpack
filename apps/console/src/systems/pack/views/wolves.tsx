@@ -1,6 +1,7 @@
 "use client";
 import { ArrowLeft, RefreshCw } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
@@ -9,6 +10,7 @@ import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page"
 import { useRestartWolf } from "../hooks";
 import { usePutPrompt, useResetPrompt, useRetireWolfTo, useUpdateWolf, useWolf, useWolfPrompts, type PromptRow } from "../hooks";
 import { filterByScope, PROMPT_SCOPES, sizeText, sourceText, type PromptScope } from "../model/wolf-prompt-scopes";
+import { SettingsGroup } from "../../../shared/ui/settings-rows";
 import { Notice } from "./notice";
 
 const FIELD = "min-h-11 rounded-md border border-border bg-transparent px-2 text-sm";
@@ -23,11 +25,11 @@ export function WolfPage({ name, embedded = false }: { name: string; embedded?: 
 			<QueryView load={loadOf(q)} loadingText="Loading wolf…" onRetry={q.refresh}>
 				{(d) => (
 					<>
-						<RestartBar name={name} />
-						<EntryPanel name={name} etag={d.etag} wolf={d.wolf} />
-						<HostSettings />
-						<PromptsPanel name={name} />
-						<RetirePanel name={name} etag={d.etag} retired={d.wolf.status === "retired"} />
+						<RestartBar name={name} embedded={embedded} />
+						<EntryPanel name={name} etag={d.etag} wolf={d.wolf} embedded={embedded} />
+						<HostSettings embedded={embedded} />
+						<PromptsPanel name={name} embedded={embedded} />
+						<RetirePanel name={name} etag={d.etag} retired={d.wolf.status === "retired"} embedded={embedded} />
 					</>
 				)}
 			</QueryView>
@@ -35,25 +37,41 @@ export function WolfPage({ name, embedded = false }: { name: string; embedded?: 
 	);
 }
 
-function RestartBar({ name }: { name: string }): ReactNode {
+/** In Settings the page's actions live in the header bar (data-slot="settings-actions"): render into it once it is mounted, else inline. */
+function Actions({ embedded, children }: { embedded: boolean; children: ReactNode }): ReactNode {
+	const [slot, setSlot] = useState<Element | null>(null);
+	useEffect(() => { if (embedded) setSlot(document.querySelector('[data-slot="settings-actions"]')); }, [embedded]);
+	if (!embedded) return <div className="flex flex-wrap items-center gap-2">{children}</div>;
+	return slot ? createPortal(children, slot) : null;
+}
+
+/** A titled inset card in Settings; the plain section elsewhere. */
+function Card({ embedded, title, label, children }: { embedded: boolean; title: string; label: string; children: ReactNode }): ReactNode {
+	if (!embedded) return <section aria-label={label} className="flex flex-col gap-2"><h3 className="text-sm font-medium">{title}</h3>{children}</section>;
+	return <section aria-label={label}><SettingsGroup title={title}><div className="flex flex-col gap-2 p-3.5 text-sm">{children}</div></SettingsGroup></section>;
+}
+
+function RestartBar({ name, embedded }: { name: string; embedded: boolean }): ReactNode {
 	const writes = useWritesEnabled();
 	const restart = useNoticed(useRestartWolf());
 	return (
-		<div className="flex flex-wrap items-center gap-2">
-			<Button disabled={!writes || restart.busy} onClick={() => restart.run({ name }, `Restart sent to ${name}.`)}><RefreshCw aria-hidden="true" className="size-4" /> Restart</Button>
-			<Notice notice={restart.notice} />
-		</div>
+		<>
+			<Actions embedded={embedded}>
+				<Button disabled={!writes || restart.busy} onClick={() => restart.run({ name }, `Restart sent to ${name}.`)}><RefreshCw aria-hidden="true" className="size-4" /> Restart</Button>
+				{embedded ? null : <Notice notice={restart.notice} />}
+			</Actions>
+			{embedded ? <Notice notice={restart.notice} /> : null}
+		</>
 	);
 }
 
-function EntryPanel({ name, etag, wolf }: { name: string; etag: string; wolf: Record<string, unknown> }): ReactNode {
+function EntryPanel({ name, etag, wolf, embedded }: { name: string; etag: string; wolf: Record<string, unknown>; embedded: boolean }): ReactNode {
 	const writes = useWritesEnabled();
 	const update = useNoticed(useUpdateWolf());
 	const persona = (wolf.persona ?? {}) as { color?: string; identity?: string };
 	const color = useRef<HTMLInputElement>(null);
 	return (
-		<section aria-label="Pack entry" className="flex flex-col gap-2">
-			<h3 className="text-sm font-medium">Pack entry</h3>
+		<Card embedded={embedded} title="Pack entry" label="Pack entry">
 			<p className="text-sm text-muted-foreground">Machine {String(wolf.machine ?? "?")} · {String(wolf.status ?? "active")}</p>
 			<label className="flex flex-wrap items-center gap-2 text-sm">
 				Colour
@@ -61,31 +79,29 @@ function EntryPanel({ name, etag, wolf }: { name: string; etag: string; wolf: Re
 				<Button disabled={!writes || update.busy} onClick={() => update.run({ name, etag, body: { persona: { ...persona, color: color.current?.value ?? "" } } }, "Colour saved.")}>Save colour</Button>
 			</label>
 			<Notice notice={update.notice} />
-		</section>
+		</Card>
 	);
 }
 
 /** The wolf-host settings and model options have no v1 client op yet: shown, disabled, and named. */
-function HostSettings(): ReactNode {
+function HostSettings({ embedded }: { embedded: boolean }): ReactNode {
 	return (
-		<section aria-label="Wolf settings" className="flex flex-col gap-2">
-			<h3 className="text-sm font-medium">Settings and models</h3>
+		<Card embedded={embedded} title="Settings and models" label="Wolf settings">
 			<p className="text-sm text-muted-foreground">Needs GET/PUT /v1/wolves/:name/settings (with If-Match and reveal) and a model options op; neither is in the v1 client yet.</p>
 			<div className="flex flex-wrap gap-2">
 				<Button disabled title="Needs the wolf settings op">Save settings</Button>
 				<Button disabled title="Needs the wolf settings op">Reveal</Button>
 			</div>
-		</section>
+		</Card>
 	);
 }
 
-function PromptsPanel({ name }: { name: string }): ReactNode {
+function PromptsPanel({ name, embedded }: { name: string; embedded: boolean }): ReactNode {
 	const q = useWolfPrompts(name);
 	const [scope, setScope] = useState<PromptScope>("all");
 	const [open, setOpen] = useState<string | null>(null);
 	return (
-		<section aria-label="Prompts" className="flex flex-col gap-2">
-			<h3 className="text-sm font-medium">Prompts</h3>
+		<Card embedded={embedded} title="Prompts" label="Prompts">
 			<div className="flex flex-wrap gap-1">
 				{PROMPT_SCOPES.map((s) => (
 					<button key={s.key} type="button" aria-pressed={scope === s.key} className={`min-h-11 rounded-md border px-3 text-xs ${scope === s.key ? "border-foreground bg-accent" : "border-transparent text-muted-foreground"}`} onClick={() => setScope(s.key)}>{s.label}</button>
@@ -103,7 +119,7 @@ function PromptsPanel({ name }: { name: string }): ReactNode {
 					</List>
 				)}
 			</QueryView>
-		</section>
+		</Card>
 	);
 }
 
@@ -129,16 +145,20 @@ function PromptEditor({ name, p }: { name: string; p: PromptRow }): ReactNode {
 	);
 }
 
-function RetirePanel({ name, etag, retired }: { name: string; etag: string; retired: boolean }): ReactNode {
+function RetirePanel({ name, etag, retired, embedded }: { name: string; etag: string; retired: boolean; embedded: boolean }): ReactNode {
 	const writes = useWritesEnabled();
 	const retire = useNoticed(useRetireWolfTo());
 	const to = useRef<HTMLInputElement>(null);
+	const doRetire = () => retire.run({ name, etag, ...(to.current?.value.trim() ? { reassignTo: to.current.value.trim() } : {}) }, `${name} retired.`);
 	if (retired) return <p className="text-sm text-muted-foreground">{name} is retired.</p>;
 	return (
-		<section aria-label="Retire" className="flex flex-wrap items-center gap-2">
-			<input aria-label="Reassign work to" placeholder="Reassign work to (wolf)" className={FIELD} ref={to} />
-			<ConfirmButton label="Retire" disabled={!writes || retire.busy} onConfirm={() => retire.run({ name, etag, ...(to.current?.value.trim() ? { reassignTo: to.current.value.trim() } : {}) }, `${name} retired.`)} />
+		<Card embedded={embedded} title="Retire" label="Retire">
+			<div className="flex flex-wrap items-center gap-2">
+				<input aria-label="Reassign work to" placeholder="Reassign work to (wolf)" className={FIELD} ref={to} />
+				{embedded ? null : <ConfirmButton label="Retire" disabled={!writes || retire.busy} onConfirm={doRetire} />}
+			</div>
 			<Notice notice={retire.notice} />
-		</section>
+			{embedded ? <Actions embedded><ConfirmButton label="Retire" disabled={!writes || retire.busy} onConfirm={doRetire} /></Actions> : null}
+		</Card>
 	);
 }

@@ -23,8 +23,8 @@ export const TURN_ASSEMBLY_MAP: SystemMap = {
     step("system.ending-turn", "Ending a turn", `${CTX}:243`),
     step("request.wolf_memory", "Den memory context", "packages/memory/src/prompt-context.ts:29"),
     step("request.kb_access", "KB access", "packages/memory/src/prompt-context.ts:113"),
-    step("request.task_tools", "Task tools", "extensions/wolfpack-memory/unified-tasks.ts"),
-    step("request.active_task", "Active task", "extensions/wolfpack-memory/unified-tasks.ts"),
+    step("request.task_tools", "Task tools", "extensions/wolfpack-memory/unified-tasks.ts:1098"),
+    step("request.active_task", "Active task", "extensions/wolfpack-memory/unified-tasks.ts:1143"),
   ],
   stores: [{ id: "thread", kind: "thread", label: "Thread history" }],
   edges: [

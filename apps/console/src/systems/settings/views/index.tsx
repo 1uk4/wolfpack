@@ -136,7 +136,7 @@ export function SettingsPage(): ReactNode {
 			{badge}
 		</a>
 	);
-	const group = (g: PageDef["group"]): ReactNode[] => filtered.filter((p) => p.group === g).map((p) => row({ id: p.id, label: p.label, href: hrefOf({ page: p.id }) }));
+	const group = (g: PageDef["group"]): ReactNode[] => filtered.filter((p) => p.group === g).map((p) => { const B = p.id === "pack" ? tabs.get("pack-pending-badge") : undefined; return row({ id: p.id, label: p.label, href: hrefOf({ page: p.id }) }, B ? <B /> : undefined); });
 	const extraRows = search.trim() === "" ? extras.map((e) => row({ id: e.key, label: e.title, href: hrefOf({ section: e.key }) })) : [];
 	const phoneOnList = !open && !asked && !sub;
 	const hasPrefs = group("prefs").length + extraRows.length > 0;
@@ -155,7 +155,7 @@ export function SettingsPage(): ReactNode {
 				<header className="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-border px-4 md:px-6">
 					<a href={r.back ?? "#/settings"} aria-label="Back" className={`${r.back ? "" : "md:hidden"} inline-flex size-11 items-center justify-center`}><ChevronLeft className="size-5" /></a>
 					<h1 className="text-[17px] font-semibold">{r.title}</h1>
-					<div data-slot="settings-actions" className="ml-auto flex items-center gap-2" />
+					<div data-slot="settings-actions" className="ml-auto flex items-center gap-2">{shown.id === "pack" && tabs.has("pack-update-all") ? (() => { const V = tabs.get("pack-update-all")!; return <V />; })() : null}</div>
 				</header>
 				<div className="min-h-0 flex-1 overflow-auto px-4 py-6 md:px-7">
 					<div className={r.wide ? "w-full" : "mx-auto w-full max-w-[760px]"}>{r.body}</div>

@@ -13,6 +13,9 @@ import { UPDATE_POLL_MS, UPDATE_POLL_RUNNING_MS, useHealthRefresh, useRetryUpdat
 import { healthTone, linkTone, type HealthView, type MachineRow, type WolfRowView } from "../model";
 import { AppUpdateBlock } from "./machine-app";
 import { Notice } from "./notice";
+import { RUN_LABEL, useSentState } from "./update-all";
+import { runState } from "../model/update-all";
+import { ChevronRight } from "lucide-react";
 
 type UpdateRow = UpdatesView["components"][number];
 type UpdateRunner = ReturnType<typeof useNoticed<{ machine: string; component?: string }, unknown>>;
@@ -61,14 +64,31 @@ export function MachineCard({ machine, health, wolves, updates, writes, update, 
 	const failed = updates.filter((u) => u.state === "failed");
 	const installing = updates.some((u) => u.state === "installing");
 	const checked = check === "checking" ? "Checking…" : check === "failed" ? "Could not check for updates" : check === "done" ? (behind.length ? `${behind.length} update${behind.length > 1 ? "s" : ""} available` : "Already up to date") : null;
+	const sentState = useSentState()[machine.id];
+	const run = sentState ? runState(sentState, updates) : null;
 	const isHub = machine.roles.includes("hub");
 	return (
 		<div id={`machine-${machine.id}`} data-testid={`machine-card-${machine.id}`} className="border-b border-border px-4 py-3">
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="font-medium">{machine.id}</span>
 				<Chip tone={linkTone(machine.link)}>{online ? "Online" : "Offline"}</Chip>
-				<span className="text-xs text-muted-foreground">{[machine.roles.join(", "), machine.workerd ? `v${machine.workerd}` : "version unknown"].filter(Boolean).join(" · ")}</span>
+				<span className="text-xs text-muted-foreground">{machine.roles.join(", ")}</span>
+				{run ? <Chip tone={run === "failed" ? "bad" : run === "done" ? "ok" : "idle"}>{RUN_LABEL[run]}</Chip> : null}
+				<span className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">Details<ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden="true" /></span>
 			</div>
+			<ul className="flex flex-col pt-1 text-sm" aria-label={`Versions on ${machine.id}`}>
+				{updates.map((u) => (
+					<li key={u.name} className="flex min-h-11 flex-wrap items-center gap-2 border-t border-border/50">
+						<span aria-hidden="true" className={`size-2 rounded-full ${u.state === "failed" ? "bg-destructive" : u.state === "installing" ? "bg-amber-500" : online ? "bg-emerald-500" : "bg-muted-foreground"}`} />
+						<span>{u.name}</span>
+						<span className="font-mono text-xs text-muted-foreground">{u.current ? `v${u.current}` : "unknown"}</span>
+						{u.available !== null ? <Chip tone="idle">{`→ v${u.available}`}</Chip> : null}
+						{u.available !== null ? <span className="ml-auto"><Button disabled={!writes || !online || update.busy || installing || !u.commands.includes("update.run")} onClick={() => void update.run({ machine: machine.id, component: u.name }, `Update of ${u.name} started on ${machine.id}.`)}>Update</Button></span> : null}
+					</li>
+				))}
+			</ul>
+			<details className="group pt-1">
+			<summary className="flex min-h-11 cursor-pointer list-none items-center text-sm text-muted-foreground">Open {machine.id}: services, channel, update details, rollback</summary>
 			{!online ? <p className="pt-1 text-sm text-muted-foreground">Nothing can be sent to it until it is back online.</p> : null}
 			<ul className="flex flex-col gap-1 pt-2 text-sm" aria-label={`Services on ${machine.id}`}>
 				<li className="flex flex-wrap items-center gap-2">
@@ -156,6 +176,7 @@ export function MachineCard({ machine, health, wolves, updates, writes, update, 
 				<p className="pt-1 text-xs text-muted-foreground">Per-machine inventory (uptime, response time, lag) needs a v1 inventory op.</p>
 			</details>
 			<p className="pt-1 text-xs text-muted-foreground">wolfd always waits for you.</p>
+			</details>
 		</div>
 	);
 }

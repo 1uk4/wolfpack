@@ -86,7 +86,7 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
 |---|---|---|
 | Task branch | `wolfpack run test -- related <changed files>` plus typecheck | the worker |
 | Merge into `wolf/<wolf>` | full default suite of every affected package; red blocks the merge (planned) | the auto-merge |
-| Push to the home branch and main-channel publish | no full local run before the push: CI runs the full suite on the push, and nothing is published (`wolfpack run release -- publish`) until CI is green. Locally only the privacy check (`node scripts/check-private-terms.mjs --denylist infra/privacy-denylist.txt`) and the browser check of visible console changes (verify-ui.md) | the home thread, then CI |
+| Push to the home branch and main-channel publish | no full local run before the push: CI runs the full suite on the push, and nothing is published (`wolfpack run release -- publish`) until CI is green. Locally only the privacy check (`node scripts/check-private-terms.mjs` with the repo denylist) and the browser check of visible console changes (verify-ui.md) | the home thread, then CI |
 | PR into `stable` | what `wolfpack run pr -- prepare` runs (build, typecheck and the affected packages' tests; everything with `--full`) plus CI (the `ci` check); prepare also runs `pnpm test:live` (unless `--skip-live`) and CI runs `pnpm test:eval` | the agent (prepare) and CI |
 
 ## How to verify your work

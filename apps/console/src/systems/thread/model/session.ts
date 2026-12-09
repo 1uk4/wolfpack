@@ -54,8 +54,10 @@ export interface SessionOptions {
 
 /** The optimistic copy of a message this client sent. Lives outside the view, so a snapshot or reconnect never wipes it. */
 /** An ack id names the stored entry only in the read path's `entry-<id>` shape; an engine submission id (numeric) never matches. */
-function ackEcho(echo: { messageId?: string; acked?: boolean }, id: string | undefined): void {
-	echo.acked = true;
+function ackEcho(echo: { messageId?: string; acked?: boolean; queued?: boolean }, id: string | undefined, disposition?: string): void {
+	// A queued message is stored only when its own turn starts: it stays until then.
+	if (disposition === "queued") echo.queued = true;
+	else echo.acked = true;
 	if (id && id.startsWith("entry-")) echo.messageId = id;
 }
 /** The stored text is the echo text, possibly behind notes the server put in front (superseded questionnaires). */
@@ -69,6 +71,8 @@ interface Echo {
 	messageId?: string;
 	/** The submit was acked (so it is no longer pending). */
 	acked?: boolean;
+	/** Acked as queued: not stored until a later turn starts. */
+	queued?: boolean;
 	/** Ids that were in the record when the echo was made: those can never be its server copy. */
 	known: Set<string>;
 }
@@ -265,6 +269,7 @@ export class ThreadSession {
 			case "turn-start":
 				// Not streaming yet: nothing has been said. The first delta says so.
 				if (this.status === "ready" || this.status === "error") this.status = "submitted";
+				for (const e of this.echoes) if (e.queued) e.acked = true; // its turn has started: the next refetch holds it
 				break;
 			case "text-delta":
 			case "thinking-delta":
@@ -442,7 +447,7 @@ export class ThreadSession {
 				if (failureOf(e).text !== BUSY_TEXT) throw e;
 				ack = await this.api.submit(this.id, { ...body, whenBusy: "steer" });
 			}
-			ackEcho(echo, ack.messageId);
+			ackEcho(echo, ack.messageId, ack.disposition);
 			this.change();
 		} catch (e) {
 			const f = failureOf(e);
@@ -468,7 +473,7 @@ export class ThreadSession {
 		this.change();
 		try {
 			const ack = await this.api.submit(this.id, { input: t, whenBusy: "steer", ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) });
-			ackEcho(echo, ack.messageId);
+			ackEcho(echo, ack.messageId, ack.disposition);
 		} catch (e) {
 			const f = failureOf(e);
 			if (f.kind === "note") this.note = f.text;

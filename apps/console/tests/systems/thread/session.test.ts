@@ -136,6 +136,25 @@ describe("ThreadSession mid-turn echoes (production ack shape)", () => {
 	});
 });
 
+describe("ThreadSession queued echoes", () => {
+	it("keeps a queued message through the turn-end refetch and shows it once when the next turn stores it", async () => {
+		const f = fake();
+		f.submit = async () => ({ messageId: "42", disposition: "queued" });
+		const s = session(f);
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("entry-1", "user", "go")], { busy: true }) }));
+		await s.steer("later");
+		f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "ok")]);
+		s.applyEvent(ev(6, { type: "turn-end", turnId: "t1", reason: "complete" }));
+		await flush();
+		assert.deepEqual(texts(s), ["user:go", "assistant:ok", "user:later"]);
+		s.applyEvent(ev(7, { type: "turn-start", turnId: "t2" }));
+		f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "ok"), msg("entry-3", "user", "later"), msg("entry-4", "assistant", "done")]);
+		s.applyEvent(ev(8, { type: "turn-end", turnId: "t2", reason: "complete" }));
+		await flush();
+		assert.deepEqual(texts(s), ["user:go", "assistant:ok", "user:later", "assistant:done"]);
+	});
+});
+
 describe("ThreadSession status", () => {
 	it("goes submitted on send, stays submitted on turn-start, streams on the first delta and settles on turn-end with a refetch", async () => {
 		const f = fake();

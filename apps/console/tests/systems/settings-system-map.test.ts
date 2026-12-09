@@ -45,7 +45,7 @@ test("keeps a trigger's hand-authored row for its chain and puts the next chain 
 
 test("calls a 404 or no-route answer a missing route, and other errors not", () => {
 	assert.equal(isMissingRoute({ status: 404, message: "x" }), true);
-	assert.equal(isMissingRoute({ message: "no route /v1/wolves/1uk4/system-maps" }), true);
+	assert.equal(isMissingRoute({ message: "no route /v1/wolves/example/system-maps" }), true);
 	assert.equal(isMissingRoute({ status: 500, message: "boom" }), false);
 	assert.equal(isMissingRoute(null), false);
 });

@@ -32,7 +32,7 @@ function useRoute() {
 }
 
 const SEG = "inline-flex rounded-lg border border-border p-0.5";
-const SEG_BTN = "min-h-11 rounded-md px-3 text-sm aria-selected:bg-neutral-500/15 aria-selected:font-medium disabled:opacity-50 md:min-h-8";
+const SEG_BTN = "min-h-11 rounded-md px-3 text-sm aria-selected:bg-accent aria-selected:font-medium disabled:opacity-50 md:min-h-8";
 
 /** The page body: toolbar, then the map tabs and the picked view. */
 export function HowItWorks({ promptsHref }: { promptsHref: string }): ReactNode {
@@ -64,7 +64,7 @@ export function HowItWorks({ promptsHref }: { promptsHref: string }): ReactNode 
 				<div className="ml-auto flex items-center gap-2 text-sm">
 					<span className="text-muted-foreground">Viewing for</span>
 					<SelectBox label="Wolf" value={wolf} options={wolves.map((w) => ({ value: w, label: w }))} onChange={(w) => r.go({ wolf: w, node: null, pid: null })} />
-					<button type="button" aria-label="About this page" onClick={() => setInfo(true)} className="inline-flex size-11 items-center justify-center rounded-md hover:bg-neutral-500/10 md:size-8"><Info className="size-4" /></button>
+					<button type="button" aria-label="About this page" onClick={() => setInfo(true)} className="inline-flex size-11 items-center justify-center rounded-md hover:bg-accent md:size-8"><Info className="size-4" /></button>
 				</div>
 			</div>
 			{info ? <InfoSheet promptsHref={promptsHref} onClose={() => setInfo(false)} /> : null}
@@ -114,7 +114,7 @@ function MapsFor({ wolf, show }: { wolf: string; show: "map" | "models" }): Reac
 			<div role="tablist" aria-label="Maps" className="mb-4 flex flex-wrap gap-1 border-b border-border">
 				{maps.map((m) => (
 					<button key={m.id} type="button" role="tab" aria-selected={m.id === picked.id} onClick={() => r.go({ map: m.id, node: null, pid: null })} className="inline-flex min-h-11 items-center gap-1.5 border-b-2 border-transparent px-3 text-sm aria-selected:border-primary aria-selected:font-medium md:min-h-9">
-						{m.title}<span className="rounded bg-neutral-500/15 px-1 text-[10px] uppercase text-muted-foreground">core</span>
+						{m.title}<span className="rounded bg-accent px-1 text-[10px] uppercase text-muted-foreground">core</span>
 					</button>
 				))}
 			</div>
@@ -169,7 +169,7 @@ const opens = (n: FlowNode): boolean => n.kind === "model" || n.kind === "actor"
 
 function NodeCard({ n, onOpen, refFn }: { n: FlowNode; onOpen(n: FlowNode): void; refFn?: (el: HTMLElement | null) => void }): ReactNode {
 	const tiers = useContext(TiersCtx);
-	const tone = n.kind === "model" ? "border-violet-500/50" : n.kind === "store" ? "border-amber-500/50" : n.kind === "trigger" ? "border-dashed border-teal-500/60 rounded-full px-4" : "border-border";
+	const tone = n.kind === "model" ? "border-primary/50" : n.kind === "store" ? "border-status-attention/50" : n.kind === "trigger" ? "border-dashed border-status-online/60 rounded-full px-4" : "border-border";
 	const cls = `min-h-11 w-full border bg-card px-3 py-2 text-left ${n.kind === "trigger" ? "rounded-full" : "rounded-lg"} ${tone}`;
 	const body = (
 		<>
@@ -178,7 +178,7 @@ function NodeCard({ n, onOpen, refFn }: { n: FlowNode; onOpen(n: FlowNode): void
 		</>
 	);
 	return opens(n)
-		? <button ref={refFn} type="button" data-id={n.id} onClick={() => onOpen(n)} className={`${cls} hover:bg-neutral-500/10`}>{body}</button>
+		? <button ref={refFn} type="button" data-id={n.id} onClick={() => onOpen(n)} className={`${cls} hover:bg-accent`}>{body}</button>
 		: <div ref={refFn} data-id={n.id} className={cls}>{body}</div>;
 }
 
@@ -220,7 +220,7 @@ function Flow({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): R
 		<>
 			<div ref={box} className="relative hidden grid-cols-4 items-center gap-x-28 gap-y-6 md:grid" data-testid="flow">
 				<svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
-					<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#4a6288" /></marker></defs>
+					<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="var(--muted-foreground)" /></marker></defs>
 					{edges.map((e, i) => {
 						const a = pts[e.from], b = pts[e.to];
 						if (!a || !b) return null;
@@ -241,9 +241,9 @@ function Flow({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): R
 						return (
 							<g key={i} className="pointer-events-auto cursor-pointer" onClick={() => setSel(on ? null : i)}>
 								<title>{e.crosses}</title>
-								<path d={d} fill="none" stroke={on ? "#2dd4bf" : "#4a6288"} strokeWidth={on ? 2 : 1.3} markerEnd="url(#ah)" />
+								<path d={d} fill="none" stroke={on ? "var(--status-online)" : "var(--muted-foreground)"} strokeWidth={on ? 2 : 1.3} markerEnd="url(#ah)" />
 								<path d={d} fill="none" stroke="transparent" strokeWidth={14} />
-								<text x={lx} y={ly} textAnchor={stacked ? "start" : "middle"} className="fill-current text-[10px] text-muted-foreground" style={{ paintOrder: "stroke", stroke: "var(--background, #fff)", strokeWidth: 3 }}>{edgeWord(map, e)}</text>
+								<text x={lx} y={ly} textAnchor={stacked ? "start" : "middle"} className="fill-current text-[10px] text-muted-foreground" style={{ paintOrder: "stroke", stroke: "var(--background)", strokeWidth: 3 }}>{edgeWord(map, e)}</text>
 							</g>
 						);
 					})}
@@ -316,7 +316,7 @@ function PromptDrawer({ node, wolf, onClose }: { node: FlowNode; wolf: string; o
 	else if (!prompt) body = <StateBlock kind="empty" text={`Prompt not found: ${pid}`} />;
 	else body = (
 		<>
-			{ids.length > 1 ? <div className="flex flex-wrap gap-1 px-4 pt-3">{ids.map((i) => <button key={i} type="button" aria-pressed={i === pid} onClick={() => r.go({ pid: i })} className="min-h-11 rounded-md px-2 text-xs hover:bg-neutral-500/10 aria-pressed:bg-neutral-500/15 md:min-h-8">{i}</button>)}</div> : null}
+			{ids.length > 1 ? <div className="flex flex-wrap gap-1 px-4 pt-3">{ids.map((i) => <button key={i} type="button" aria-pressed={i === pid} onClick={() => r.go({ pid: i })} className="min-h-11 rounded-md px-2 text-xs hover:bg-accent aria-pressed:bg-accent md:min-h-8">{i}</button>)}</div> : null}
 			<PromptBody key={prompt.id} p={prompt} wolf={wolf} />
 		</>
 	);
@@ -374,23 +374,23 @@ function PromptBody({ p, wolf }: { p: PromptView; wolf: string }): ReactNode {
 				<Button onClick={() => setClosed(allOpen ? new Set(sections.map((_, i) => i)) : new Set())}>{allOpen ? "Collapse" : "Expand"}</Button>
 				{canEditPrompt(p.id) && p.editable ? <Button disabled={!writes} onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit"}</Button> : null}
 			</div>
-			{sections.length > 1 ? <nav aria-label="Outline" className="flex flex-wrap gap-1">{sections.map((s, i) => <a key={i} href={`#prompt-part-${i}`} onClick={(e) => { e.preventDefault(); setClosed((c) => { const n = new Set(c); n.delete(i); return n; }); document.getElementById(`prompt-part-${i}`)?.scrollIntoView?.({ block: "start" }); }} className="rounded-md bg-neutral-500/10 px-2 py-1 text-xs capitalize">{s.title}</a>)}</nav> : null}
+			{sections.length > 1 ? <nav aria-label="Outline" className="flex flex-wrap gap-1">{sections.map((s, i) => <a key={i} href={`#prompt-part-${i}`} onClick={(e) => { e.preventDefault(); setClosed((c) => { const n = new Set(c); n.delete(i); return n; }); document.getElementById(`prompt-part-${i}`)?.scrollIntoView?.({ block: "start" }); }} className="rounded-md bg-accent px-2 py-1 text-xs capitalize">{s.title}</a>)}</nav> : null}
 			{editing ? (
 				<div className="flex flex-col gap-2">
-					<textarea ref={area} aria-label={`${p.label} text`} defaultValue={p.text} rows={12} className="w-full rounded-md border border-neutral-500/30 bg-transparent p-2 font-mono text-xs" />
+					<textarea ref={area} aria-label={`${p.label} text`} defaultValue={p.text} rows={12} className="w-full rounded-md border border-border bg-transparent p-2 font-mono text-xs" />
 					<div className="flex gap-2">
 						<Button label={`Save ${p.label}`} onClick={() => void run(() => unwrap(save.run({ name: wolf, id: p.id, text: area.current?.value ?? p.text, etag: p.etag })))}>Save</Button>
 						{p.source === "override" ? <Button onClick={() => void run(() => unwrap(reset.run({ name: wolf, id: p.id, etag: p.etag })))}>Reset to built-in</Button> : null}
 					</div>
-					{msg ? <p role="alert" className="text-red-500">{msg}</p> : null}
+					{msg ? <p role="alert" className="text-destructive">{msg}</p> : null}
 				</div>
 			) : sections.map((s, i) => (
 				<section key={i} id={`prompt-part-${i}`}>
 					<button type="button" aria-expanded={!closed.has(i)} onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(i)) n.delete(i); else n.add(i); return n; })} className="min-h-11 text-xs font-medium uppercase tracking-wide text-muted-foreground md:min-h-6">{closed.has(i) ? "▸" : "▾"} {s.title}</button>
-					{closed.has(i) ? null : <pre className="whitespace-pre-wrap break-words rounded-md bg-neutral-500/10 p-3 font-mono text-xs">{mark(s.text)}</pre>}
+					{closed.has(i) ? null : <pre className="whitespace-pre-wrap break-words rounded-md bg-accent p-3 font-mono text-xs">{mark(s.text)}</pre>}
 				</section>
 			))}
-			{p.contract ? <section><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Output contract</div><pre className="mt-1 whitespace-pre-wrap break-words rounded-md bg-neutral-500/10 p-3 font-mono text-xs">{p.contract}</pre></section> : null}
+			{p.contract ? <section><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Output contract</div><pre className="mt-1 whitespace-pre-wrap break-words rounded-md bg-accent p-3 font-mono text-xs">{p.contract}</pre></section> : null}
 			{names.length > 0 ? (
 				<section>
 					<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Inputs</div>

@@ -94,7 +94,7 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 			</div>
 			<ul className="flex flex-col text-sm" aria-label={`Versions on ${machine.id}`}>
 				{services.map((r) => {
-					const dot = r.tone === "ok" ? "bg-emerald-500" : r.tone === "bad" ? "bg-destructive" : r.tone === "warn" ? "bg-amber-500" : "bg-muted-foreground/50";
+					const dot = r.tone === "ok" ? "bg-status-online" : r.tone === "bad" ? "bg-destructive" : r.tone === "warn" ? "bg-status-attention" : "bg-muted-foreground/50";
 					return (
 						<li key={r.key} className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-1.5">
 							<span aria-hidden="true" className={`size-2 rounded-full ${dot}`} />
@@ -104,7 +104,7 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 							</span>
 							<span className="ml-auto flex items-center gap-2">
 								{r.version ? <span className="font-mono text-xs text-muted-foreground">v{r.version}</span> : <span className="text-muted-foreground" title="No version reported">—</span>}
-								{r.next && r.component ? <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400">{`→ v${r.next}`}</span> : null}
+								{r.next && r.component ? <span className="rounded-full bg-status-attention/15 px-2 py-0.5 text-xs text-status-attention">{`→ v${r.next}`}</span> : null}
 								{r.next && r.component ? <ConfirmButton label="Update" disabled={!writes || !online || update.busy || r.installing || !commands.has("update.run")} onConfirm={() => update.run({ machine: machine.id, component: r.component! }, `Update of ${r.component} started on ${machine.id}.`)} /> : null}
 							</span>
 						</li>

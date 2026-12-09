@@ -675,6 +675,7 @@ USAGE
       wolves_prune
     fi
     save_setup
+    if [ -f "$B/updater/install-updater.sh" ]; then bash "$B/updater/install-updater.sh" "$B/updater" "$OPT_ROOT/wolfpack-auto-update" </dev/null 9>&- || log "note: could not refresh $OPT_ROOT/wolfpack-auto-update (the deploy itself succeeded)"; fi
     log "OK: $COMP $VER deployed (${U_SVC[*]})"; exit 0
   fi
 

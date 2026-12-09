@@ -135,6 +135,11 @@ describe("update.run", () => {
   };
   const starts = (calls: string[][]) => calls.filter((a) => a.includes("start")).map((a) => a.at(-1));
 
+  it("puts systemctl's stderr in the update_failed message", async () => {
+    const update = { systemctl: async (argv: string[]) => (argv[0] === "show" ? { code: 0, stdout: "inactive\n" } : { code: 1, stdout: "", stderr: "Access denied\n" }) };
+    expect(await createCommandRunner({ update }).handle(upd({}))).toMatchObject({ ok: false, code: "update_failed", message: "systemctl exited 1: Access denied" });
+  });
+
   it("starts the normal unit, the retry unit when clearFailed, and the per-component template, by fixed name", async () => {
     const c = fakeCtl();
     const r = createCommandRunner({ update: c.update });

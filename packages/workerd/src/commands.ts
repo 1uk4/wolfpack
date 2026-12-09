@@ -101,7 +101,7 @@ export interface CommandRunnerOptions {
   /** Present only when workerd can be respawned (see canRestartSelf): enables workerd.restart. `stop` is workerd's normal shutdown; `exit` ends the process after it (or after `fallbackMs`, default 10 s, if stop hangs). */
   restartSelf?: { stop: () => Promise<void>; exit: (code: number) => void; fallbackMs?: number };
   /** Enables update.run: runs `systemctl` with this argv (no shell). Present only on a systemd host that has the wolfpack-auto-update units. */
-  update?: { systemctl: (argv: string[]) => Promise<{ code: number; stdout: string }>; /** Per-read limit for the busy check (default 2000 ms; the hub gives a command 8 s to ack). */ showTimeoutMs?: number };
+  update?: { systemctl: (argv: string[]) => Promise<{ code: number; stdout: string; stderr?: string }>; /** Per-read limit for the busy check (default 2000 ms; the hub gives a command 8 s to ack). */ showTimeoutMs?: number };
   /** Enables update.run on a Mac (decision 0071): starts the launchd updater agent. Only one of `update` and `macUpdate` is set per machine. */
   macUpdate?: MacUpdate;
   /** Enables observations.flush (F7-8): ask the named wolf's wolfd to push its pooled observations for `workId` to the hub. Rejects when the wolf cannot. */
@@ -137,9 +137,9 @@ const ok = (id: string, data?: unknown): LinkCmdResult => ({ t: "cmd.result", id
 const fail = (id: string, code: CommandResultCode, message: string): LinkCmdResult => ({ t: "cmd.result", id, ok: false, code, message });
 
 /** `systemctl` with this argv, no shell (update.run). A failure to run it at all is a non-zero code. */
-export function execSystemctl(argv: string[]): Promise<{ code: number; stdout: string }> {
+export function execSystemctl(argv: string[]): Promise<{ code: number; stdout: string; stderr?: string }> {
   return new Promise((resolve) => {
-    execFile("systemctl", argv, { timeout: 10_000, windowsHide: true }, (err, stdout) => resolve({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? ((err as { code: number }).code) : 1) : 0, stdout: String(stdout ?? "") }));
+    execFile("systemctl", argv, { timeout: 10_000, windowsHide: true }, (err, stdout, stderr) => resolve({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? ((err as { code: number }).code) : 1) : 0, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") }));
   });
 }
 
@@ -282,7 +282,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       if (states.some((s) => s && s.code === 0 && s.stdout.trim() === "activating")) return fail(id, "update_busy", "an update is already running");
       const r = await systemctl(["--no-ask-password", "--no-block", "start", unit]);
       log(`update.run: ${unit} ${r.code === 0 ? "started" : `FAILED (exit ${r.code})`}`);
-      return r.code === 0 ? ok(id, { unit }) : fail(id, "update_failed", `systemctl exited ${r.code}`);
+      return r.code === 0 ? ok(id, { unit }) : fail(id, "update_failed", `systemctl exited ${r.code}${r.stderr?.trim() ? `: ${r.stderr.trim().slice(0, 300)}` : ""}`);
     } finally {
       updateStarting = false;
     }

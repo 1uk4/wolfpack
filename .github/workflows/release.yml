@@ -33,6 +33,7 @@ jobs:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}   # input tag when called/dispatched, else the pushed tag
           fetch-depth: 0   # release notes need the history and the previous tags
           persist-credentials: false   # nothing in this job pushes; gh uses GH_TOKEN, not the checkout credential
+      - uses: pnpm/action-setup@v4   # no `version:`: reads packageManager from package.json, as ci does; release-build.sh console runs `pnpm --filter`
       - uses: actions/setup-node@v6
         with:
           node-version: 22

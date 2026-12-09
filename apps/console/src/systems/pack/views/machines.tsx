@@ -112,23 +112,23 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 					);
 				})}
 			</ul>
-			{open ? <div className="border-t border-border px-3.5 pb-2">
-			{!online ? <p className="pt-1 text-sm text-muted-foreground">Nothing can be sent to it until it is back online.</p> : null}
-			<ul className="flex flex-col gap-1 pt-2 text-sm" aria-label={`Services on ${machine.id}`}>
+			{open ? <div>
+			{!online ? <p className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm text-muted-foreground">Nothing can be sent to it until it is back online.</p> : null}
+			<ul className="flex flex-col text-sm" aria-label={`Services on ${machine.id}`}>
 				{isHub ? (
-					<li className="flex flex-wrap items-center gap-2">
+					<li className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
 						<span>Hub</span>
 						<Chip tone={health ? healthTone(health.hub.status) : "idle"}>{health ? (health.hub.status === "ok" ? "running" : health.hub.status) : "no report"}</Chip>
 						<span className="text-xs text-muted-foreground">{health?.hub.version ? `v${health.hub.version}` : "no report"}</span>
 					</li>
 				) : null}
-				<li className="flex flex-wrap items-center gap-2">
+				<li className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
 					<span>Background service</span>
 					<Chip tone={bg ? healthTone(bg.status) : "idle"}>{bg ? (bg.status === "ok" ? "running" : bg.status) : "no report"}</Chip>
 					<span className="text-xs text-muted-foreground">{machine.workerd ? `v${machine.workerd}` : "no report"}</span>
 					{bgDown ? <ConfirmButton label="Restart workerd" disabled={!writes || !online || restartMachine.busy} onConfirm={() => restartMachine.run({ machine: machine.id }, `Restart sent to ${machine.id}.`)} /> : null}
 				</li>
-				<li>Wolf runtime ({wolves.length})</li>
+				<li className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm text-muted-foreground">Wolf runtime ({wolves.length})</li>
 				{wolves.map((w) => (
 					<li key={w.name} className="flex flex-wrap items-center gap-2 pl-4">
 						<span>{w.name}</span>
@@ -141,12 +141,12 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 					</li>
 				))}
 			</ul>
-			<Notice notice={restartMachine.notice ?? restartWolf.notice} />
+			<Notice inset notice={restartMachine.notice ?? restartWolf.notice} />
 			{online ? (
-				<div className="flex flex-wrap items-center gap-2 pt-2 text-sm">
-					<label className="flex min-h-11 items-center gap-2">
+				<div className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
+					<label className="flex min-h-9 flex-1 items-center justify-between gap-2">
 						Update channel
-						<select aria-label={`Update channel for ${machine.id}`} className="min-h-11 rounded-md border border-border bg-transparent px-2" value={machine.channel === "main" ? "main" : "stable"} disabled={!writes || channel.busy} onChange={(e) => void channel.run({ machine: machine.id, channel: e.target.value === "main" ? "main" : "stable" }, `Channel of ${machine.id} saved.`)}>
+						<select aria-label={`Update channel for ${machine.id}`} className="min-h-9 rounded-md border border-border bg-transparent px-2" value={machine.channel === "main" ? "main" : "stable"} disabled={!writes || channel.busy} onChange={(e) => void channel.run({ machine: machine.id, channel: e.target.value === "main" ? "main" : "stable" }, `Channel of ${machine.id} saved.`)}>
 							<option value="stable">stable</option>
 							<option value="main">main (testing)</option>
 						</select>
@@ -155,16 +155,16 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 					{checked ? <span role="status" className="text-xs text-muted-foreground">{checked}</span> : null}
 				</div>
 			) : null}
-			<Notice notice={channel.notice ?? retry.notice} />
-			{installing ? <p role="status" className="pt-2 text-sm">{reconnecting ? "Updating; reconnecting…" : "Installing…"}</p> : null}
+			<Notice inset notice={channel.notice ?? retry.notice} />
+			{installing ? <p role="status" className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">{reconnecting ? "Updating; reconnecting…" : "Installing…"}</p> : null}
 			{failed.map((u) => (
-				<div key={`f-${u.name}`} className="flex flex-wrap items-center gap-2 pt-2 text-sm">
+				<div key={`f-${u.name}`} className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
 					<span className="text-destructive">Update of {u.name} failed</span>
 					{u.commands.includes("update.run") ? <ConfirmButton label="Retry" disabled={!writes || !online || retry.busy} onConfirm={() => retry.run({ machine: machine.id, component: u.name }, `Retry of ${u.name} sent to ${machine.id}.`)} /> : <span className="text-xs text-muted-foreground">Update it from that machine's console</span>}
 				</div>
 			))}
 			{behind.length > 0 && failed.length === 0 && !installing ? (
-				<div className="flex flex-wrap items-center gap-2 pt-2 text-sm">
+				<div className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
 					<span>Update available</span>
 					{behind.length > 1 ? <ConfirmButton label={`Update all (${behind.length})`} disabled={!writes || !online || update.busy || !behind.every((u) => u.commands.includes("update.run"))} onConfirm={() => update.run({ machine: machine.id }, `Update of every component started on ${machine.id}.`)} /> : null}
 					{behind.map((u) => (
@@ -172,15 +172,15 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 					))}
 				</div>
 			) : null}
-			<details className="pt-2 text-sm">
-				<summary className="flex min-h-11 cursor-pointer items-center">Update details</summary>
+			<details className="border-t border-border px-3.5 py-1 text-sm">
+				<summary className="flex min-h-9 cursor-pointer items-center">Update details</summary>
 				<dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
 					<dt>Channel</dt><dd>{machine.channel}</dd>
 					<dt>Version</dt><dd>{updates[0] ? `${updates[0].current ?? "unknown"} → ${updates[0].available ?? "up to date"}` : "unknown"}</dd>
 					<dt>Feed</dt><dd>Pack manifest ({machine.channel})</dd>
 				</dl>
 			</details>
-			<p className="pt-1 text-xs text-muted-foreground">wolfd always waits for you.</p>
+			<p className="border-t border-border px-3.5 py-2 text-xs text-muted-foreground">wolfd always waits for you.</p>
 			</div> : null}
 		</div>
 	);

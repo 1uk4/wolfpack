@@ -173,14 +173,14 @@ export function DomainsSection(): ReactNode {
 	const [editing, setEditing] = useState<string | null>(null);
 	const [rules, setRules] = useState<string | null>(null);
 	const label = useRef<HTMLInputElement | null>(null);
-	const field = "min-h-11 rounded-md border border-border bg-transparent px-2";
+	const field = "min-h-9 rounded-md border border-border bg-transparent px-2";
 	return (
 		<QueryView load={loadOf(q)} loadingText="Loading domains…" onRetry={q.refresh}>
 			{(rows) => (
 				<>
 					<Notice notice={del.notice ?? update.notice ?? create.notice} />
 					<form
-						className="flex flex-wrap items-center gap-2 px-4 pt-3 text-sm"
+						className="mb-4 flex flex-wrap items-center gap-2 text-sm"
 						onSubmit={(e) => {
 							e.preventDefault();
 							const v = name.current?.value.trim() ?? "";

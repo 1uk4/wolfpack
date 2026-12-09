@@ -41,7 +41,7 @@ describe("workspaceGroups", () => {
 		const tree = [{ name: "main", kind: "home", parent: null, path: null, ahead: 0, behind: 0, merged: false, tip: "a" }] as never;
 		const out = withBranchTrees(plain, { "ws:acme": tree }, data.workspaces);
 		assert.deepEqual(out.groups, []);
-		assert.deepEqual(out.wsTrees, [{ id: "ws:acme", members: ["facs:acme"], branches: [] }]);
+		assert.deepEqual(out.wsTrees, [{ id: "ws:acme", members: ["facs:acme"], branches: [], home: { node: "facs:acme", branch: "main", path: null } }]);
 		assert.equal(out.nodes.find((n) => n.id === "work:A1")!.color, plain.nodes.find((n) => n.id === "work:A1")!.color);
 	});
 });

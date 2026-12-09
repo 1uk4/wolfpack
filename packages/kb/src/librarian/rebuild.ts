@@ -31,7 +31,7 @@ import { judgeSplit, memorySplitCache, type Partitioner, type SplitCache, type S
 import { anchorOf, groupOf } from "../store/index.js";
 import { labelSection, sectionSummary, type SectionMember } from "./summarize.js";
 import {
-  DEFAULT_RULES, cosine, findMisplaced as findMisplacedAll, rulesAtDepth, coverageAtDepth, clearlyIncoherent, splitCoverage, hashSectionId, restatesParent, unit, meanVec, splitThresholdFor,
+  DEFAULT_RULES, cosine, findMisplaced as findMisplacedAll, rulesAtDepth, coverageAtDepth, clearlyIncoherent, clearlyIncoherentAsync, splitCoverage, hashSectionId, restatesParent, unit, meanVec, splitThresholdFor,
   type TreeRules,
 } from "./tree-rules.js";
 
@@ -953,7 +953,7 @@ export async function repairAncestors(
     const mv = members.map((m) => vec.get(m)!);
     await new Promise<void>((r) => setImmediate(r)); // the k-means guard is sync work: let the event loop breathe first
     // Note: this guard only helps a section already above the base splitAbove (the size gate above); a smaller one is never judged.
-    const incoherent = clearlyIncoherent(mv, members, base);
+    const incoherent = await clearlyIncoherentAsync(mv, members, base);
     const weighted = incoherent ? base : rulesAtDepth(base, sec.depth);
     if (members.length <= weighted.splitAbove) { judged.set(id, size); continue; } // too few direct entries for this depth: move the baseline
     calls++;

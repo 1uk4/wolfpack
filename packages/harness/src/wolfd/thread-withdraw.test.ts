@@ -8,11 +8,13 @@ function fakeEngine() {
   let nextId = 2;
   const queued = new Set<number>();
   const submitted: string[] = [];
+  const gate: { hold?: Promise<void> } = {};
   const push = (b: unknown[]) => { queue.push(b); wake?.(); };
   const conv = {
     id: "1",
     async submit({ input }: { input: unknown; whenBusy: string }) {
       submitted.push(String(input));
+      if (gate.hold) await gate.hold;
       const id = nextId++;
       queued.add(id);
       push([{ type: "submission", record: { type: "input", status: "queued", id } }]);
@@ -46,7 +48,7 @@ function fakeEngine() {
       };
     },
   };
-  return { conv, submitted };
+  return { conv, submitted, gate };
 }
 
 async function rig() {
@@ -84,5 +86,41 @@ describe("withdraw a queued submission", () => {
     await rt.abort();
     await new Promise((r) => setTimeout(r, 100));
     expect(eng.submitted).toEqual(["later", "later"]); // not re-sent a second time
+  });
+
+  it("a × while the abort's resend is still in flight withdraws it once the engine acked", async () => {
+    const { eng, rt } = await rig();
+    const ack = await rt.submit("later", "followUp"); // id 2
+    let release!: () => void;
+    eng.gate.hold = new Promise<void>((r) => (release = r));
+    await rt.abort();
+    await new Promise((r) => setTimeout(r, 60)); // the resend is submitted, not yet acked
+    const w = rt.withdraw(ack.messageId);
+    release();
+    await w; // ok, not conflict/not_found
+    eng.gate.hold = undefined;
+    await rt.abort();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(eng.submitted).toEqual(["later", "later"]); // not re-sent again
+  });
+
+  it("a × on one message of a merged resend answers conflict instead of silently doing nothing", async () => {
+    const { eng, rt } = await rig();
+    const a = await rt.submit("a", "followUp");
+    await rt.submit("b", "followUp");
+    await rt.abort();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(eng.submitted).toEqual(["a", "b", "a\n\nb"]);
+    await expect(rt.withdraw(a.messageId)).rejects.toMatchObject({ code: "conflict" });
+  });
+
+  it("two concurrent × on one queued id: one wins, the other conflicts, and the message is not resent", async () => {
+    const { eng, rt } = await rig();
+    const ack = await rt.submit("later", "followUp");
+    const results = await Promise.allSettled([rt.withdraw(ack.messageId), rt.withdraw(ack.messageId)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    await rt.abort();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(eng.submitted).toEqual(["later"]);
   });
 });

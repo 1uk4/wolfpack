@@ -1,5 +1,6 @@
 import { forceLink, forceManyBody, forceSimulation, type Simulation, type SimulationLinkDatum } from "d3-force";
 import { DEP_SPRING_STRENGTH } from "./dep-palette.ts";
+import type { FactoryTuning } from "./factory-tuning.ts";
 import { homeRepelForce } from "./home-repel.ts";
 import {
 	ALPHA_DECAY,
@@ -59,8 +60,8 @@ export function factoryRests(nodes: ReadonlyArray<{ id: string }>, edges: Readon
 	for (const n of nodes) if (n.id.startsWith("facw:") || n.id.startsWith("facs:")) out.set(n.id, subtreeLinkLength(count(n.id)));
 	return out;
 }
-/** A Factory hub link (fac→facw, fac→facs) keeps full strength: degree-splitting would let a big work tree stretch it.
- *  The domain → Factory link is NOT one: it weighs the same as a first-level section's link (owner, work-wolfpack-31ef7Ct). */
+/** A Factory child link (fac→facw, fac→facs): its rest length comes from the child's subtree weight; its strength is degree-split like any section link.
+ *  The domain → Factory link is not one: it weighs the same as a first-level section's link (owner, work-wolfpack-31ef7Ct). */
 const isHubLink = (a: string, b: string): boolean => {
 	const kind = (id: string) => id.slice(0, id.indexOf(":") + 1);
 	const pair = [kind(a), kind(b)].sort().join();
@@ -68,6 +69,8 @@ const isHubLink = (a: string, b: string): boolean => {
 };
 
 export interface SimOptions {
+	// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
+	factoryTuning?: FactoryTuning;
 	linkDistance?: number;
 	/** Rest length per link, looked up as `from|to` in the edge's own direction; anything unlisted falls back to linkDistance. */
 	linkLengths?: ReadonlyMap<string, number>;
@@ -152,6 +155,9 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	const baseStrength = options.linkStrength ?? LINK_STRENGTH;
 
 	const hubRests = factoryRests(nodes, usable);
+	// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
+	const ft = options.factoryTuning;
+	const restOf = (child: string): number => (hubRests.get(child) ?? baseLength) * (ft ? (child.startsWith("facw:") ? ft.workLen : ft.wsLen) : 1);
 	const sim = forceSimulation<LayoutNode>(nodes)
 		.alphaDecay(options.alphaDecay ?? ALPHA_DECAY)
 		.velocityDecay(options.velocityDecay ?? VELOCITY_DECAY)
@@ -159,16 +165,25 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	const linkForce = forceLink<LayoutNode, SimLink>(linkData).id((n) => n.id);
 	linkForce.distance((l) => {
 		const [a, b] = [endId(l.source), endId(l.target)];
-		if (isHubLink(a, b)) return hubRests.get(a.startsWith("fac:") ? b : a) ?? baseLength;
+		if (isHubLink(a, b)) return restOf(a.startsWith("fac:") ? b : a);
 		return perLink?.get(a + "|" + b) ?? baseLength;
 	});
 	linkForce.strength((l) => {
-		if (isHubLink(endId(l.source), endId(l.target))) return baseStrength;
 		const lowest = Math.min(degrees.get(endId(l.source)) ?? 1, degrees.get(endId(l.target)) ?? 1);
 		return baseStrength / (lowest < 1 ? 1 : lowest);
 	});
 	sim.force("link", linkForce);
-	sim.force("charge", forceManyBody<LayoutNode>().strength(options.chargeStrength ?? CHARGE_STRENGTH));
+	const baseCharge = options.chargeStrength ?? CHARGE_STRENGTH;
+	// TEMP factory tuning: the Factory's charge scales with its weight over the median first-level section (default: the same as a section),
+	// and the Work Items subtree's charge has its own multiplier.
+	const workTree = new Set<string>();
+	if (ft) {
+		const kids = new Map<string, string[]>();
+		for (const e of usable) (kids.get(e.from) ?? kids.set(e.from, []).get(e.from)!).push(e.to);
+		const stack = nodes.filter((n) => n.id.startsWith("facw:")).map((n) => n.id);
+		while (stack.length) { const id = stack.pop()!; if (workTree.has(id)) continue; workTree.add(id); stack.push(...(kids.get(id) ?? [])); }
+	}
+	sim.force("charge", forceManyBody<LayoutNode>().strength((n) => (ft ? baseCharge * (n.id.startsWith("fac:") ? ft.charge * ft.weight : 1) * (workTree.has(n.id) ? ft.interact : 1) : baseCharge)));
 
 	// Depth anchoring decides which axes the ordinary pulls may touch for each node.
 	const anchor = options.depthAnchor;
@@ -272,7 +287,7 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	for (const w of nodes) {
 		if (!w.id.startsWith("facw:")) continue;
 		const sib = nodes.find((n) => n.id === `facs:${w.id.slice(5)}`);
-		if (sib) apart.push([w, sib, (hubRests.get(w.id) ?? baseLength) + (hubRests.get(sib.id) ?? baseLength)]);
+		if (sib) apart.push([w, sib, ft?.perChild ? Math.max(restOf(w.id), restOf(sib.id)) : restOf(w.id) + restOf(sib.id)]);
 	}
 	if (apart.length > 0) {
 		sim.force("factoryApart", () => {
@@ -282,7 +297,7 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 				const len = Math.hypot(dx, dy);
 				if (len >= gap) continue;
 				const [ux, uy] = len < 1e-6 ? [1, 0] : [dx / len, dy / len];
-				const push = (gap - len) * 0.1;
+				const push = (gap - len) * 0.1 * (ft?.apart ?? 1);
 				kick(p, -ux * push, -uy * push);
 				kick(q, ux * push, uy * push);
 			}

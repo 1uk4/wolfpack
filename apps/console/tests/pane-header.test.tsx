@@ -18,6 +18,7 @@ Object.assign(dom.window, { localStorage, location: loc, history: hist });
 const { PaneHost } = await import("../src/shared/panes/pane-host.tsx");
 const { PaneProvider } = await import("../src/shared/panes/pane-context.tsx");
 const { usePaneHeader } = await import("../src/shared/panes/pane-header.tsx");
+const { PanelHost } = await import("../src/shared/panel-host.tsx");
 type Systems = Parameters<typeof PaneHost>[0]["systems"];
 
 function DeclView() {
@@ -26,6 +27,17 @@ function DeclView() {
 function HookView() {
 	usePaneHeader({ status: <span>hook-status</span>, secondRow: <span>hook-row</span>, title: "Hooked" });
 	return <p>hook body</p>;
+}
+function RowCountPanel() {
+	// Like Activity: the rows load after mount, so the panel re-renders and re-sets its header.
+	const [n, setN] = useState(0);
+	React.useEffect(() => setN(7335), []);
+	usePaneHeader({ status: <span>{n} rows</span> });
+	return <p>panel body</p>;
+}
+function ThreadWithPanelView() {
+	usePaneHeader({ title: "My thread", status: <span>thread-status</span> });
+	return <PanelHost views={[{ id: "activity", label: "Activity", view: RowCountPanel }] as never} open scope={{}} onClose={() => {}} tab="activity" onTabChange={() => {}} />;
 }
 function OverrideView() {
 	usePaneHeader({ status: <span>override-status</span> });
@@ -48,6 +60,7 @@ const systems = [
 			{ id: "decl", path: "/decl", title: "Decl", view: DeclView, icon: Icon, header: { status: () => <span>decl-status</span>, actions: () => <button type="button">decl-action</button>, secondRow: () => <span>decl-row</span> } },
 			{ id: "override", path: "/override", title: "Override", view: OverrideView, header: { status: () => <span>decl-status</span>, actions: () => <button type="button">decl-action</button> } },
 			{ id: "hook", path: "/hook", title: "Hook", view: HookView },
+			{ id: "withpanel", path: "/withpanel", title: "Threads", view: ThreadWithPanelView },
 			{ id: "plain", path: "/plain", title: "Plain", view: Counter },
 		],
 	},
@@ -172,5 +185,12 @@ describe("pane header", () => {
 		assert.deepEqual(counters().map((c) => c.textContent), ["count:2", "count:0"]);
 		await click(host.querySelectorAll('button[aria-label="Swap panes"]')[0]!);
 		assert.deepEqual(counters().map((c) => c.textContent), ["count:0", "count:2"]);
+	});
+
+	it("a docked panel view cannot overwrite the pane header: the thread keeps its title and status", async () => {
+		await mount("#/withpanel");
+		assert.match(text(), /panel body/);
+		assert.equal(host.querySelector("h1")?.textContent, "My thread");
+		assert.equal(slot("status")?.textContent, "thread-status");
 	});
 });

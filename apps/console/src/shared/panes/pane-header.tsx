@@ -56,6 +56,11 @@ export function PaneHeaderProvider({ children }: { children: ReactNode }): React
 	return <HeaderContext.Provider value={store.current}>{children}</HeaderContext.Provider>;
 }
 
+/** Wraps a docked side panel: views inside it have no pane header, so their `usePaneHeader` cannot overwrite (or clear) the page's title and status. */
+export function NoPaneHeader({ children }: { children: ReactNode }): ReactNode {
+	return <HeaderContext.Provider value={null}>{children}</HeaderContext.Provider>;
+}
+
 /**
  * Sets header content for the pane this view renders in, overriding the manifest decl. Call it from the view on every render with
  * the current nodes; the header (a sibling, not a parent) redraws, the view does not. The content clears when the view unmounts.

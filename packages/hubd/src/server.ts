@@ -197,6 +197,8 @@ export interface HubOptions {
   eventBufferSize?: number;
   /** `graph.changed` coalescing window per node kind on /v1/events, ms. Default 1000. */
   graphEventCoalesceMs?: number;
+  /** Per-thread window for `thread.changed` (default 500 ms). */
+  threadChangedCoalesceMs?: number;
   /** Max concurrent GET /v1/events streams; beyond it a new one is refused with 409 `busy` (retryable). Default 128. */
   maxEventStreams?: number;
   /** The pack this hub serves. Activity events are stamped with it and only streams of this pack receive them. Default "default" (one pack per hub today). */
@@ -570,6 +572,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     maxLimit: opts.activityHistoryMaxLimit,
   });
   /** A persisted activity record was newly appended: announce it (content-light) on /v1/events. */
+  const activeThreads = new Set<string>();
   const recorded = (r: { id: string; verb: string; domain?: string; actor?: { threadId?: string; subagent?: string }; target?: { kind: string; id: string } }): void => {
     bus.emitV1("activity.recorded", { recordId: r.id, verb: r.verb, ...(r.domain ? { workspace: r.domain } : {}) }, { kind: "system", id: "hub" }, r.domain);
     // A card was raised or settled (wolfd's activity tap posts these verbs): the needs-you list changed (decision 0072).
@@ -580,10 +583,24 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (childId) bus.emitV1("thread.child-updated", { threadId: r.target.id, childId, change: r.verb === "subagent-finished" ? "finished" : "spawned" }, { kind: "system", id: "hub" }, r.domain);
     }
   };
+  /** Thread activity (a turn started or ended, a card raised or settled, a bind change): consoles refetch what shows it. Heartbeats are not changes: only the first thread-active of a run counts. */
+  const threadActivity = (ev: { verb: string; actor: { wolf?: string; threadId?: string } }): void => {
+    const tid = ev.actor.threadId;
+    const wolf = ev.actor.wolf;
+    if (!tid || !wolf) return;
+    const key = `${wolf}/${tid}`;
+    if (ev.verb === "thread-active") {
+      if (activeThreads.has(key)) return;
+      activeThreads.add(key);
+    } else if (["thread-idle", "needs-you", "answered", "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed"].includes(ev.verb)) activeThreads.delete(key);
+    else return;
+    bus.emitV1("thread.changed", { wolf, threadId: tid, kind: "status" }, { kind: "system", id: "hub" });
+  };
   const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore, onRecorded: recorded });
   const bus = createEventBus({
     bufferSize: opts.eventBufferSize,
     graphCoalesceMs: opts.graphEventCoalesceMs,
+    threadChangedCoalesceMs: opts.threadChangedCoalesceMs,
     maxStreams: opts.maxEventStreams,
     // F7-7 typed work events: the item's revision after the write, the stage before the first write, and the token that caused it.
     workInfo: (ids) => {
@@ -859,6 +876,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       }
     };
     const activityIngest = createActivityIngest({
+      onEvent: threadActivity,
       bus: activityBus,
       presence,
       stats: activityStats,
@@ -950,7 +968,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
       } catch (e) { console.error(`hubd: could not note the promote for ${itemId}: ${(e as Error).message}`); }
     };
-    relay = createRelay({ link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
+    relay = createRelay({ onThreadEvent: (wolf, threadId, type) => { if (type === "turn-start" || type === "turn-end" || type === "message") bus.emitV1("thread.changed", { wolf, threadId, kind: type === "message" ? "message" : "turn" }, { kind: "system", id: "hub" }); }, link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
     // Decision 0072: needs-you is built on read (fan-out over the relay collector, approvals store), with a 60 s last-good cache per wolf.
     const needsYou = createNeedsYou({
       readWolves: async () => {

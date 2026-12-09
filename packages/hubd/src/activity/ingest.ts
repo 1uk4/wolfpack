@@ -37,6 +37,8 @@ export interface IngestOptions {
   domainReadable?: (domain: string, hostId: string) => boolean;
   /** Called once per newly stored record, after the append (not for a replayed id or a failed write). Must not throw. */
   onRecorded?: (record: ActivityRecord) => void;
+  /** Called for every accepted event (stored or transient), after presence took it. Must not throw. */
+  onEvent?: (ev: ActivityEvent) => void;
   now?: () => number;
   ratePerSec?: number;
   burst?: number;
@@ -117,6 +119,7 @@ export function createActivityIngest(o: IngestOptions) {
         stats?.add(name, "accepted");
         try {
           o.presence.set(ev);
+          o.onEvent?.(ev);
         } catch {
           /* presence is best effort */
         }

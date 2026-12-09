@@ -10,7 +10,6 @@ import { TaskPinToggle } from "./HeaderItems";
 import { PanelHost, PanelToggle } from "./PanelHost";
 import { DiagramOverlayMount } from "./cards/mermaid-overlay";
 import { ThreadGitRow } from "./ThreadGitRow";
-import { AskDock } from "./ask/AskMounts";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
 
 /** What a mounted component gets: the page's thread and its live session. */
@@ -31,7 +30,7 @@ export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
 export const headerExtras: ThreadMount[] = [TaskPinToggle, PanelToggle];
 export const strips: ThreadMount[] = [FeatureProgress, ThreadGitRow];
-export const dockStack: ThreadMount[] = [AskDock];
+export const dockStack: ThreadMount[] = []; // the questionnaire lives only in the floating bar
 export const aside: ThreadMount[] = [PanelHost];
 export const overlay: ThreadMount[] = [DiagramOverlayMount];
 

@@ -386,6 +386,22 @@ describe("the floating chat bar in the shell", () => {
 		assert.match(composer.parentElement!.firstElementChild!.className, /mb-2/);
 	});
 
+	it("a minimized bar with an ask pending shows a chip that expands the bar onto the questions", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(true);
+		const paged = { callId: "c4", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
+		await settle();
+		assert.equal(document.querySelector("[data-chat-composer]") === null, true, "collapsed: no composer");
+		const chip = document.querySelector('[data-testid="bar-ask-chip"]') as HTMLElement;
+		assert.equal(chip.textContent, "Questions waitingTap to answer");
+		await act(async () => chip.click());
+		await settle();
+		assert.equal(document.querySelector('[data-testid="bar-ask-chip"]') === null, true);
+		assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "the bar is open on the card");
+	});
+
 	it("on a phone the bar's composer is never joined to an ask", async () => {
 		BAR_EXTRAS.cards = true;
 		setWide(false);

@@ -1,4 +1,4 @@
-/** Seam: src/systems/thread/views/ask/AskMounts (AskDock) on a phone: a full-screen layer, put away to a reopen strip (TH-11.5). */
+/** Seam: src/systems/thread/views/ask/AskMounts (Sheet) on a phone: a full-screen layer, put away to a reopen strip (TH-11.5). */
 import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 
@@ -13,9 +13,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node", "HTMLInputElement", "HTMLTextAreaElement"] as const) (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
 
 const { createRoot } = await import("react-dom/client");
-const { AskDock } = await import("../../../src/systems/thread/views/ask/AskMounts.tsx");
-const { setWide } = await import("../../helpers/dom.ts");
-const { publishBarAskHost } = await import("../../../src/shared/chat-bar/ask-note.ts");
+const { Sheet } = await import("../../../src/systems/thread/views/ask/AskMounts.tsx");
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
 const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
@@ -35,11 +33,10 @@ it("putting the sheet away hands the typed note to the thread's draft once (TH-1
 	const writes: unknown[] = [];
 	const prefs = { read: async () => ({ value: {} }), write: async (_k: string, v: unknown) => { writes.push(v); } };
 	const rt = { client: { api: { threads: { putCardNote: async () => ({}) } }, prefs } } as never;
-	const ctx = { id: "t", snapshot: { cards: [pending] }, session: { skipCard: async () => undefined } } as never;
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><AskDock ctx={ctx} /></QueryClientProvider></RuntimeContext.Provider>));
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending]} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
 	const ta = document.querySelector('textarea[aria-label="Add a note to your answers…"]') as HTMLTextAreaElement;
 	assert.ok(ta, "note box present");
 	await act(async () => { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ta) as object, "value")?.set; set?.call(ta, "call me later"); ta.dispatchEvent(new window.Event("input", { bubbles: true })); });
@@ -52,14 +49,13 @@ it("putting the sheet away hands the typed note to the thread's draft once (TH-1
 
 it("focusing a composer folds the open ask to the reopen strip (TH-14.24)", async () => {
 	const rt = { client: { api: { threads: { putCardNote: async () => ({}) } }, prefs: { read: async () => ({ value: {} }), write: async () => undefined } } } as never;
-	const ctx = { id: "t", snapshot: { cards: [pending] }, session: { skipCard: async () => undefined } } as never;
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	const field = document.createElement("textarea");
 	field.setAttribute("data-testid", "composer-field");
 	document.body.appendChild(field);
 	root = createRoot(host);
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><AskDock ctx={ctx} /></QueryClientProvider></RuntimeContext.Provider>));
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending]} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
 	assert.ok(document.querySelector('textarea[aria-label="Add a note to your answers…"]'));
 	await act(async () => { field.dispatchEvent(new window.Event("focusin", { bubbles: true })); });
 	assert.equal(document.querySelector('textarea[aria-label="Add a note to your answers…"]') === null, true);
@@ -68,11 +64,10 @@ it("focusing a composer folds the open ask to the reopen strip (TH-14.24)", asyn
 
 it("on a phone the sheet is a full-screen dialog; putting it away leaves a reopen strip that brings it back", async () => {
 	const rt = { client: { api: { threads: { putCardNote: async () => ({}) } }, prefs: { read: async () => ({ value: [] }) } } } as never;
-	const ctx = { id: "t", snapshot: { cards: [pending] }, session: { skipCard: async () => undefined } } as never;
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><AskDock ctx={ctx} /></QueryClientProvider></RuntimeContext.Provider>));
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending]} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
 	assert.ok(document.querySelector('[data-testid="ask-sheet-modal"][role="dialog"]'));
 	const away = Array.from(document.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Collapse the questions")!;
 	await act(async () => { (away as HTMLElement).click(); });
@@ -81,21 +76,4 @@ it("on a phone the sheet is a full-screen dialog; putting it away leaves a reope
 	assert.equal(strip.textContent, "Questions waitingTap to answer");
 	await act(async () => { strip.click(); });
 	assert.ok(document.querySelector('[data-testid="ask-sheet-modal"]'));
-});
-
-it("on a wide screen the page keeps its dock sheet unless the bar hosts this thread's ask", async () => {
-	setWide(true);
-	try {
-		const rt = { client: { api: { threads: { putCardNote: async () => ({}) } }, prefs: { read: async () => ({ value: [] }) } } } as never;
-		const ctx = { id: "t", snapshot: { cards: [pending] }, session: { skipCard: async () => undefined } } as never;
-		const host = document.createElement("div");
-		document.body.appendChild(host);
-		root = createRoot(host);
-		const view = <RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><AskDock ctx={ctx} /></QueryClientProvider></RuntimeContext.Provider>;
-		publishBarAskHost("other");
-		await act(async () => root!.render(view));
-		assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "bar is on another thread: the page shows the sheet");
-		await act(async () => publishBarAskHost("t"));
-		assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null, "the bar hosts it: no sheet in the page");
-	} finally { publishBarAskHost(null); setWide(false); }
 });

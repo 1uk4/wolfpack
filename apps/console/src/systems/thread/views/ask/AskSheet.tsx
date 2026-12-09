@@ -136,11 +136,11 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	const onlyField = card.fields.length === 1 ? card.fields[0] : undefined;
 	const required = onlyField?.kind === "confirm" && !onlyField.optional;
 
-	// The note is saved 400 ms after the last keystroke; never while a submit is in flight (wolfd has claimed the card).
+	// The note is saved 400 ms after the last keystroke as a best-effort draft: a failed save stays silent (the note is kept here and Submit sends it); never while a submit is in flight (wolfd has claimed the card).
 	useEffect(() => {
 		if (submit.busy || submitted.current) return;
 		if (skipNoteSave.current) { skipNoteSave.current = false; return; }
-		const t = setTimeout(() => { void noteSave.run(note === "" ? {} : { text: note }).then((r) => { if (!r.ok) setError("Could not save the note."); }); }, NOTE_DEBOUNCE_MS);
+		const t = setTimeout(() => { void noteSave.run(note === "" ? {} : { text: note }); }, NOTE_DEBOUNCE_MS);
 		return () => clearTimeout(t);
 	}, [note]); // eslint-disable-line react-hooks/exhaustive-deps
 	const missingKey = missing.join(",");

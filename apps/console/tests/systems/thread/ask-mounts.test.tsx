@@ -77,3 +77,16 @@ it("on a phone the sheet is a full-screen dialog; putting it away leaves a reope
 	await act(async () => { strip.click(); });
 	assert.ok(document.querySelector('[data-testid="ask-sheet-modal"]'));
 });
+
+it("typing a note never shows an error when its background save fails: the submit carries the note", async () => {
+	const rt = { client: { api: { threads: { putCardNote: async () => { throw new Error("boom"); } } }, prefs: { read: async () => ({ value: [] }), write: async () => undefined } } } as never;
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending]} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
+	const ta = document.querySelector('textarea[aria-label="Add a note to your answers…"]') as HTMLTextAreaElement;
+	await act(async () => { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ta) as object, "value")?.set; set?.call(ta, "a note"); ta.dispatchEvent(new window.Event("input", { bubbles: true })); });
+	await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+	assert.equal((document.body.textContent ?? "").includes("Could not save the note."), false);
+	assert.equal(ta.value, "a note");
+});

@@ -5,7 +5,7 @@ export const VOICE_MAP: SystemMap = {
   id: "voice",
   title: "Voice",
   summary: "A Telegram voice note is downloaded and posted to the agent's /transcribe endpoint, decoded with ffmpeg and transcribed by local whisper.cpp; the transcript becomes the message. No model prompt is used.",
-  trigger: { kind: "event", description: "A voice message arrives in Telegram", codeRef: "packages/harness/src/telegram/index.ts:653" },
+  triggers: [{ id: "t-voice", kind: "event", label: "A voice message arrives", description: "Telegram", codeRef: "packages/harness/src/telegram/index.ts:653" }],
   actors: [{ id: "owner", kind: "owner", label: "Owner" }, { id: "wolf", kind: "wolf", label: "Wolf thread" }],
   modelCalls: [],
   codeSteps: [
@@ -15,6 +15,7 @@ export const VOICE_MAP: SystemMap = {
   ],
   stores: [{ id: "thread", kind: "thread", label: "Thread" }],
   edges: [
+    { from: "t-voice", to: "owner", label: "triggers", crosses: "voice note" },
     { from: "owner", to: "transcribe", label: "sends", crosses: "voice note audio" },
     { from: "transcribe", to: "ffmpeg", label: "sends", crosses: "raw audio bytes" },
     { from: "ffmpeg", to: "whisper", label: "sends", crosses: "16 kHz WAV" },

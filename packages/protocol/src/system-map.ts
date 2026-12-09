@@ -5,14 +5,21 @@
 import { z } from "zod";
 
 const codeRef = z.string().describe("file path, optionally :line");
+/** Layout hint: nodes with the same row sit on one horizontal band. Unset: the console places the node by walking from each trigger. */
+const row = z.number().int().min(0).optional();
 
 export const SystemMapTriggerSchema = z.object({
+  /** A real node: edges start from it. Unique across all nodes of the map. */
+  id: z.string(),
   kind: z.enum(["schedule", "event", "owner-action"]),
-  /** What starts it, e.g. "every 12h or 40k tokens". */
+  /** What starts it, short: "Every 12h or 40k tokens". */
+  label: z.string(),
+  /** Sub-line under the label, e.g. "per wolf.yaml". */
   description: z.string(),
   codeRef: codeRef.optional(),
+  row,
 });
-export const SystemMapActorSchema = z.object({ id: z.string(), kind: z.enum(["wolf", "sub-agent", "hubd", "owner"]), label: z.string(), codeRef: codeRef.optional() });
+export const SystemMapActorSchema = z.object({ id: z.string(), kind: z.enum(["wolf", "sub-agent", "hubd", "owner"]), label: z.string(), codeRef: codeRef.optional(), row });
 export const SystemMapModelCallSchema = z.object({
   id: z.string(),
   label: z.string(),
@@ -21,13 +28,15 @@ export const SystemMapModelCallSchema = z.object({
   tier: z.string(),
   promptIds: z.array(z.string()),
   codeRef: codeRef.optional(),
+  row,
 });
-export const SystemMapCodeStepSchema = z.object({ id: z.string(), label: z.string(), codeRef });
+export const SystemMapCodeStepSchema = z.object({ id: z.string(), label: z.string(), codeRef, row });
 export const SystemMapStoreSchema = z.object({
   id: z.string(),
   kind: z.enum(["thread", "den", "pool", "hub-inbox", "kb", "work-record", "usage-log"]),
   label: z.string(),
   codeRef: codeRef.optional(),
+  row,
 });
 export const SystemMapEdgeSchema = z.object({
   from: z.string(),
@@ -42,7 +51,8 @@ export const SystemMapSchema = z
     id: z.string(),
     title: z.string(),
     summary: z.string(),
-    trigger: SystemMapTriggerSchema,
+    /** Every way the system starts; each is a node with edges. */
+    triggers: z.array(SystemMapTriggerSchema).min(1),
     actors: z.array(SystemMapActorSchema),
     modelCalls: z.array(SystemMapModelCallSchema),
     codeSteps: z.array(SystemMapCodeStepSchema),
@@ -53,7 +63,7 @@ export const SystemMapSchema = z
   })
   .superRefine((m, ctx) => {
     const ids = new Set<string>();
-    for (const n of [...m.actors, ...m.modelCalls, ...m.codeSteps, ...m.stores]) {
+    for (const n of [...m.triggers, ...m.actors, ...m.modelCalls, ...m.codeSteps, ...m.stores]) {
       if (ids.has(n.id)) ctx.addIssue({ code: "custom", message: `duplicate node id "${n.id}"` });
       ids.add(n.id);
     }

@@ -3,18 +3,18 @@ import { parseSystemMap } from "./system-map.js";
 
 const map = () => ({
   id: "sample", title: "Sample", summary: "s",
-  trigger: { kind: "schedule", description: "every 12h or 40k tokens" },
+  triggers: [{ id: "t", kind: "schedule", label: "Every 12h", description: "per wolf.yaml" }],
   actors: [{ id: "w", kind: "wolf", label: "Wolf" }],
   modelCalls: [{ id: "m", label: "Consolidate", step: "consolidate", tier: "smart", promptIds: ["p1"], codeRef: "a.ts:3" }],
   codeSteps: [{ id: "c", label: "Collect", codeRef: "b.ts" }],
   stores: [{ id: "d", kind: "den", label: "Den" }],
-  edges: [{ from: "w", to: "c", label: "triggers", crosses: "nothing" }, { from: "c", to: "m", label: "sends", crosses: "topics" }, { from: "m", to: "d", label: "writes", crosses: "topic files" }],
+  edges: [{ from: "t", to: "w", label: "triggers", crosses: "tick" }, { from: "w", to: "c", label: "triggers", crosses: "nothing" }, { from: "c", to: "m", label: "sends", crosses: "topics" }, { from: "m", to: "d", label: "writes", crosses: "topic files" }],
   verifiedAgainst: "abc123",
 });
 
 describe("system map", () => {
   it("accepts a complete map", () => {
-    expect(parseSystemMap(map()).edges).toHaveLength(3);
+    expect(parseSystemMap(map()).edges).toHaveLength(4);
   });
   it("rejects an edge to an unknown node id", () => {
     const m = map();
@@ -25,5 +25,23 @@ describe("system map", () => {
     const m = map() as any;
     m.stores[0].kind = "cache";
     expect(() => parseSystemMap(m)).toThrow();
+  });
+  it("rejects a trigger id that is also a node id", () => {
+    const m = map();
+    m.triggers[0]!.id = "w";
+    expect(() => parseSystemMap(m)).toThrow(/duplicate node id/);
+  });
+  it("rejects a map with no trigger and a negative row", () => {
+    const none = map() as any;
+    none.triggers = [];
+    expect(() => parseSystemMap(none)).toThrow();
+    const neg = map() as any;
+    neg.actors[0].row = -1;
+    expect(() => parseSystemMap(neg)).toThrow();
+  });
+  it("keeps the row hint on a node", () => {
+    const m = map() as any;
+    m.stores[0].row = 2;
+    expect(parseSystemMap(m).stores[0]!.row).toBe(2);
   });
 });

@@ -5,7 +5,7 @@ export const KB_CURATOR_MAP: SystemMap = {
   id: "kb-curator",
   title: "KB curator (hubd)",
   summary: "The hub sweep places each inbox contribution in the section tree: embed, place, match and confirm the subject, produce the entry. A maintenance strip summarises, labels and splits sections. Prompts are hub-side and not in the wolf catalog.",
-  trigger: { kind: "schedule", description: "Curator poll, every 60 s by default", codeRef: "packages/hubd/src/curator.ts:68" },
+  triggers: [{ id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hubd poll (default)", codeRef: "packages/hubd/src/curator.ts:68" }],
   actors: [{ id: "hubd", kind: "hubd", label: "hubd curator", codeRef: "packages/hubd/src/curator.ts:336" }],
   modelCalls: [
     { id: "section-pick", label: "Pick a section (fallback)", step: "classifyToSection", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/oracles.ts:39" },
@@ -25,6 +25,7 @@ export const KB_CURATOR_MAP: SystemMap = {
     { id: "kb", kind: "kb", label: "Knowledge base", codeRef: "packages/kb/src/librarian/sweep.ts:334" },
   ],
   edges: [
+    { from: "t-poll", to: "hubd", label: "triggers", crosses: "poll tick" },
     { from: "hubd", to: "inbox", label: "reads", crosses: "pending contributions" },
     { from: "inbox", to: "embed", label: "sends", crosses: "contribution text" },
     { from: "embed", to: "place", label: "returns", crosses: "vector" },

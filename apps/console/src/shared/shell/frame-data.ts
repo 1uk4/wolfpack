@@ -11,7 +11,7 @@ import { queries as frameQueries, type FrameWolf } from "../query/frame-service"
 import { NEEDS_YOU_TOPIC } from "../query/needs-you-service";
 import { useNeedsYou, type NeedsYouList } from "../query/needs-you-hooks";
 import type { UpdatesView } from "../sdk";
-import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "../../systems/thread/api";
+import { createSdkThreadApi, createSettingsWriter, sharedThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "../../systems/thread/api";
 import { createBrowserEnv } from "../../systems/thread/model/dictation";
 import { createWarmMinter } from "../../systems/thread/model/warm-minter";
 import type { ComposerDeps } from "../../systems/thread/views/ThreadPage";
@@ -62,7 +62,7 @@ export function useFrameThreadApi(): ThreadApi | null {
 		);
 		return () => { gone = true; };
 	}, [rt]);
-	return useMemo(() => (source === null ? null : selectThreadApi(source, { sdk: createSdkThreadApi(rt.client.api), api: createApiThreadApi() })), [rt, source]);
+	return useMemo(() => (source === null ? null : sharedThreadApi(source, rt.client.api)), [rt, source]);
 }
 
 /** What a composer needs beyond the thread api: draft storage (hub pref), thread settings, and dictation with its warm speech-to-text token (the SDK's stt.token). */

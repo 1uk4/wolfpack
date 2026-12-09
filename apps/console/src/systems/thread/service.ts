@@ -10,7 +10,7 @@ import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
 import type { Api } from "../../shared/sdk";
 import { PREF_KEYS } from "../../shared/prefs/keys";
-import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "./api";
+import { createSettingsWriter, sharedThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "./api";
 
 type Prefs = BrowserClient["prefs"];
 
@@ -182,7 +182,7 @@ export const threadEvents = events;
 
 /** The adapter for a source. */
 export function threadApiFor(source: ThreadSource, api: Api): ThreadApi {
-	return selectThreadApi(source, { sdk: createSdkThreadApi(api), api: createApiThreadApi() });
+	return sharedThreadApi(source, api);
 }
 
 /** Saves a thread's tier and/or auto-ship. */

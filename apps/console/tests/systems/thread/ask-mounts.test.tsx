@@ -36,7 +36,7 @@ it("putting the sheet away hands the typed note to the thread's draft once (TH-1
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending]} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending] as never} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
 	const ta = document.querySelector('textarea[aria-label="Add a note to your answers…"]') as HTMLTextAreaElement;
 	assert.ok(ta, "note box present");
 	await act(async () => { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ta) as object, "value")?.set; set?.call(ta, "call me later"); ta.dispatchEvent(new window.Event("input", { bubbles: true })); });
@@ -55,7 +55,7 @@ it("focusing a composer folds the open ask to the reopen strip (TH-14.24)", asyn
 	field.setAttribute("data-testid", "composer-field");
 	document.body.appendChild(field);
 	root = createRoot(host);
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending]} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending] as never} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
 	assert.ok(document.querySelector('textarea[aria-label="Add a note to your answers…"]'));
 	await act(async () => { field.dispatchEvent(new window.Event("focusin", { bubbles: true })); });
 	assert.equal(document.querySelector('textarea[aria-label="Add a note to your answers…"]') === null, true);
@@ -67,7 +67,7 @@ it("on a phone the sheet is a full-screen dialog; putting it away leaves a reope
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending]} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending] as never} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
 	assert.ok(document.querySelector('[data-testid="ask-sheet-modal"][role="dialog"]'));
 	const away = Array.from(document.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Collapse the questions")!;
 	await act(async () => { (away as HTMLElement).click(); });
@@ -83,7 +83,7 @@ it("typing a note never shows an error when its background save fails: the submi
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending]} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending] as never} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
 	const ta = document.querySelector('textarea[aria-label="Add a note to your answers…"]') as HTMLTextAreaElement;
 	await act(async () => { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ta) as object, "value")?.set; set?.call(ta, "a note"); ta.dispatchEvent(new window.Event("input", { bubbles: true })); });
 	await act(async () => { await new Promise((r) => setTimeout(r, 600)); });

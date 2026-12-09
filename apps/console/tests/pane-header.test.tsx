@@ -97,7 +97,7 @@ async function mount(hash: string): Promise<void> {
 const click = (el: Element) => act(async () => void el.dispatchEvent(el.getAttribute("aria-haspopup") === "menu" ? Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Enter" }) : Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
 const text = () => document.body.textContent ?? "";
 const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
-const button = (label: string) => document.body.querySelector(`button[aria-label="${label}"]`)!;
+const button = (label: string) => document.body.querySelector(`[aria-label="${label}"]`)!;
 
 describe("pane header", () => {
 	it("fills status, actions and the second row from the manifest decl, with the route title and icon", async () => {
@@ -130,11 +130,18 @@ describe("pane header", () => {
 		assert.equal(button("Close pane"), null);
 	});
 
-	it("shows swap, full screen and close only when a second pane is open", async () => {
-		await mount("#/~p=%2Fplain~%2Fplain&r=0.5&o=0");
-		assert.equal(host.querySelectorAll('[data-slot="controls"] button[aria-label="Close pane"]').length, 2);
-		assert.equal(host.querySelectorAll('button[aria-label="Swap panes"]').length, 2);
-		assert.equal(host.querySelectorAll('button[aria-label="Full screen"]').length, 2);
+	it("with two panes shows only the menu trigger; actions and pane controls live in the menu and fire", async () => {
+		await mount("#/~p=%2Fdecl~%2Fplain&r=0.5&o=0");
+		assert.equal(host.querySelector('[data-slot="controls"]'), null);
+		assert.equal(slot("actions"), null);
+		assert.equal(document.body.querySelector('button[aria-label="Close pane"]'), null);
+		assert.equal(host.querySelectorAll('button[aria-label="Pane menu"]').length, 2);
+		await click(host.querySelector('button[aria-label="Pane menu"]')!);
+		assert.match(text(), /decl-action/);
+		assert.equal(document.body.querySelectorAll('[role="menuitem"]').length, 4);
+		assert.ok(document.body.querySelector('[role="separator"]'));
+		await click(document.body.querySelector('[role="menuitem"][aria-label="Close pane"]')!);
+		assert.equal(host.querySelectorAll("header").length, 1);
 	});
 
 	it("on a phone shows title and one status item, and moves actions and pane controls into a menu", async () => {
@@ -150,31 +157,10 @@ describe("pane header", () => {
 		assert.ok(button("Close pane"));
 	});
 
-	it("moves actions, then pane controls, into the menu as the pane narrows", async () => {
-		const cbs: Array<(w: number) => void> = [];
-		(globalThis as Record<string, unknown>).ResizeObserver = class {
-			constructor(cb: (e: unknown[]) => void) {
-				cbs.push((w) => cb([{ contentRect: { width: w } }]));
-			}
-			observe() {}
-			disconnect() {}
-			unobserve() {}
-		};
-		try {
-			await mount("#/~p=%2Fdecl~%2Fplain&r=0.5&o=0");
-			await act(async () => cbs.forEach((f) => f(700)));
-			assert.equal(slot("actions")?.textContent, "decl-action");
-			assert.ok(button("Close pane"));
-			await act(async () => cbs.forEach((f) => f(450)));
-			assert.equal(slot("actions"), null);
-			assert.ok(button("Close pane"));
-			await click(button("Pane menu"));
-			assert.match(text(), /decl-action/);
-			await act(async () => cbs.forEach((f) => f(300)));
-			assert.equal(host.querySelector('[data-slot="controls"]'), null);
-		} finally {
-			delete (globalThis as Record<string, unknown>).ResizeObserver;
-		}
+	it("a lone pane keeps its action buttons inline and has no menu", async () => {
+		await mount("#/~p=%2Fdecl");
+		assert.equal(slot("actions")?.textContent, "decl-action");
+		assert.equal(document.body.querySelector('button[aria-label="Pane menu"]'), null);
 	});
 
 	it("swapping panes keeps each view's local state", async () => {
@@ -183,7 +169,8 @@ describe("pane header", () => {
 		await click(counters()[0]!);
 		await click(counters()[0]!);
 		assert.deepEqual(counters().map((c) => c.textContent), ["count:2", "count:0"]);
-		await click(host.querySelectorAll('button[aria-label="Swap panes"]')[0]!);
+		await click(host.querySelectorAll('button[aria-label="Pane menu"]')[0]!);
+		await click(button("Swap panes"));
 		assert.deepEqual(counters().map((c) => c.textContent), ["count:0", "count:2"]);
 	});
 

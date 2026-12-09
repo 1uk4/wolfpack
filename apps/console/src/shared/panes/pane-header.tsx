@@ -1,6 +1,6 @@
 "use client";
 import { DESIGN_CATALOGUE_ENABLED, DESIGN_PATH } from "../design/enabled";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { ArrowLeft, ArrowLeftRight, Layers, Maximize2, Palette, Menu, Minimize2, X } from "lucide-react";
 import type React from "react";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
@@ -87,33 +87,24 @@ function viewOf(route: string, systems: readonly SystemManifest[]): { title: str
 	return { title: r.route.title, Icon: r.route.icon ?? nav?.icon ?? Layers, decl: r.route.header ?? {} };
 }
 
-function Controls({ count, onSwitch, phone }: { count: number; onSwitch: () => void; phone: boolean }): ReactNode {
+function Controls({ count, onSwitch }: { count: number; onSwitch: () => void }): ReactNode {
 	const pane = usePane();
 	// Pane controls only exist with a second pane: a lone pane has nothing to swap, fill or close.
 	if (count < 2) return null;
+	const fullLabel = pane.isFull ? "Show both panes" : "Full screen";
+	const FullIcon = pane.isFull ? Minimize2 : Maximize2;
 	return (
 		<>
-			{phone ? (
-				<button type="button" role="menuitem" aria-label="Switch pane" onClick={onSwitch} className={`${iconBtn} w-full justify-start`}>
-					<ArrowLeftRight className="size-4" />
-				</button>
-			) : null}
-			<button type="button" role={phone ? "menuitem" : undefined} aria-label="Swap panes" onClick={pane.swap} className={iconBtn}>
-				<ArrowLeftRight className="size-4" />
-			</button>
-			<button type="button" role={phone ? "menuitem" : undefined} aria-label={pane.isFull ? "Show both panes" : "Full screen"} onClick={() => pane.full(!pane.isFull)} className={iconBtn}>
-				{pane.isFull ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-			</button>
-			<button type="button" role={phone ? "menuitem" : undefined} aria-label="Close pane" onClick={pane.close} className={iconBtn}>
-				<X className="size-4" />
-			</button>
+			<DropdownMenuItem aria-label="Switch pane" onSelect={onSwitch}><ArrowLeftRight className="size-4" />Switch pane</DropdownMenuItem>
+			<DropdownMenuItem aria-label="Swap panes" onSelect={pane.swap}><ArrowLeftRight className="size-4" />Swap panes</DropdownMenuItem>
+			<DropdownMenuItem aria-label={fullLabel} onSelect={() => pane.full(!pane.isFull)}><FullIcon className="size-4" />{fullLabel}</DropdownMenuItem>
+			<DropdownMenuItem aria-label="Close pane" onSelect={pane.close}><X className="size-4" />Close pane</DropdownMenuItem>
 		</>
-	);
+		);
 }
 
-/** Pane widths (px) under which the header actions, then the pane controls, move into the menu. */
+/** Pane width (px) under which the header actions move into the menu. With two panes open they always do. */
 const ACTIONS_INLINE_MIN = 520;
-const CONTROLS_INLINE_MIN = 360;
 
 /** Width of the element, tracked with a ResizeObserver; null until measured or when unsupported. */
 function useWidth(ref: React.RefObject<HTMLElement | null>): number | null {
@@ -152,10 +143,10 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 	const actions = has(set.actions) ? set.actions : Actions ? <Actions /> : null;
 	const second = has(set.secondRow) ? set.secondRow : Second ? <Second /> : null;
 	// Collapse by the pane's own width, not the viewport: panes split the viewport. Unmeasured: fall back to the media query.
-	const inlineActions = wide && (width === null || width >= ACTIONS_INLINE_MIN);
-	const inlineControls = wide && (width === null || width >= CONTROLS_INLINE_MIN);
+	// With two panes open every action collapses into the one menu, however wide the pane.
+	const inlineActions = wide && count < 2 && (width === null || width >= ACTIONS_INLINE_MIN);
 	const menuActions = has(actions) && !inlineActions;
-	const menuControls = count > 1 && !inlineControls;
+	const menuControls = count > 1;
 	const onSwitch = () => {
 		setOpen(false);
 		ctl.focus((pane.index + 1) % count);
@@ -180,23 +171,15 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 						{actions}
 					</div>
 				) : null}
-				{inlineControls && count > 1 ? (
-					<div data-slot="controls" className="flex shrink-0 items-center">
-						<Controls count={count} onSwitch={onSwitch} phone={false} />
-					</div>
-				) : null}
 				{menuActions || menuControls ? (
 					<DropdownMenu open={open} onOpenChange={setOpen}>
 						<DropdownMenuTrigger aria-label="Pane menu" className={`${iconBtn} shrink-0`}>
 							<Menu className="size-4" />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent className="flex flex-col p-1">
-							{menuActions ? <div className="flex items-center gap-1 border-b border-border pb-1">{actions}</div> : null}
-							{menuControls ? (
-								<div className="flex items-center">
-									<Controls count={count} onSwitch={onSwitch} phone />
-								</div>
-							) : null}
+							{menuActions ? <div className="flex items-center gap-1 px-1">{actions}</div> : null}
+							{menuActions && menuControls ? <DropdownMenuSeparator /> : null}
+							{menuControls ? <Controls count={count} onSwitch={onSwitch} /> : null}
 						</DropdownMenuContent>
 					</DropdownMenu>
 				) : null}

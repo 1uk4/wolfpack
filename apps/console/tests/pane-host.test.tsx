@@ -89,7 +89,7 @@ const fire = (el: Element, type: string, extra: Record<string, unknown>) => act(
 /** A Radix menu trigger opens on Enter; anything else is clicked. The menu is portalled to the body, so queries look there. */
 const click = (el: Element) => (el.getAttribute("aria-haspopup") === "menu" ? fire(el, "keydown", { key: "Enter" }) : fire(el, "click", { button: 0 }));
 const text = () => document.body.textContent ?? "";
-const button = (label: string) => document.body.querySelector(`button[aria-label="${label}"]`)!;
+const button = (label: string) => document.body.querySelector(`[aria-label="${label}"]`)!;
 
 describe("pane host", () => {
 	it("a link to another system opens in a new pane beside it, a same-system link stays in its pane", async () => {
@@ -141,12 +141,15 @@ describe("pane host", () => {
 
 	it("full screen shows one pane and close leaves the other alone in the address", async () => {
 		await mount("#/~p=%2Fthreads%3Fid%3Da~%2Fwork%3Fid%3D7&r=0.5&o=0");
-		await click(host.querySelectorAll('button[aria-label="Full screen"]')[0]!);
+		await click(host.querySelectorAll('button[aria-label="Pane menu"]')[0]!);
+		await click(button("Full screen"));
 		assert.match(text(), /thread:a/);
 		assert.doesNotMatch(text(), /work:7/);
+		await click(button("Pane menu"));
 		await click(button("Show both panes"));
 		assert.match(text(), /work:7/);
-		await click(host.querySelectorAll('button[aria-label="Close pane"]')[0]!);
+		await click(host.querySelectorAll('button[aria-label="Pane menu"]')[0]!);
+		await click(button("Close pane"));
 		assert.doesNotMatch(text(), /thread:a/);
 		assert.match(text(), /work:7/);
 		assert.equal(loc.hash, "#/work?id=7");

@@ -170,6 +170,12 @@ export class ThreadSession {
 		this.id = opts.id;
 	}
 
+	/** The thread's Steer setting (default on). Off: a message sent while busy queues (followUp) instead of steering. */
+	private steerOn = true;
+	setSteer(on: boolean): void {
+		this.steerOn = on;
+	}
+
 	setDisposed(v: boolean): void {
 		this.disposed = v;
 	}
@@ -555,7 +561,7 @@ export class ThreadSession {
 			} catch (e) {
 				// The hub is running a turn this session had not seen yet: steer it, once.
 				if (failureOf(e).text !== BUSY_TEXT) throw e;
-				ack = await this.api.submit(this.id, { ...body, whenBusy: "steer" });
+				ack = await this.api.submit(this.id, { ...body, whenBusy: this.steerOn ? "steer" : "followUp" });
 			}
 			ackEcho(echo, ack.messageId, ack.disposition);
 			this.change();
@@ -582,7 +588,7 @@ export class ThreadSession {
 		const echo = this.addEcho(t, attachments);
 		this.change();
 		try {
-			const ack = await this.api.submit(this.id, { input: t, whenBusy: "steer", ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) });
+			const ack = await this.api.submit(this.id, { input: t, whenBusy: this.steerOn ? "steer" : "followUp", ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) });
 			ackEcho(echo, ack.messageId, ack.disposition);
 		} catch (e) {
 			const f = failureOf(e);

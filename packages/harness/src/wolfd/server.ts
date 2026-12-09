@@ -1390,7 +1390,7 @@ export class WolfServer {
         // Settings and close/reopen in one call (04-thread.md section 7). Every validation refusal comes before the first write. Settings are applied first (a refused configure restores the old record and throws), and only then is the thread closed or reopened, so a failed call never leaves a half-applied patch.
         const t = this.checkThread(params.id);
         const body = ThreadPatchSchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
+        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
         const { closed, color, ...rest } = body.data;
         const hasSettings = color !== undefined || Object.keys(rest).length > 0;
         if (hasSettings && (t.isChild || t.summary.kind === "process")) throw new HttpError("invalid_request", `a ${t.summary.kind} thread has no composer settings`);

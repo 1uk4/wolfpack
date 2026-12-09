@@ -53,6 +53,8 @@ export interface ChatBarComposerProps {
 	dictation: BarDictation;
 	/** Where the finished transcript lands while this composer is mounted (null on unmount; ChatBar then writes the draft). */
 	registerAppend: (fn: ((t: string) => void) | null) => void;
+	/** The thread's Steer setting (default on): off, the busy send action reads "Queue". */
+	steerOn?: boolean;
 	/** The attached thread's shared session. */
 	session: Pick<ThreadSession, "send" | "steer" | "abort">;
 	/** The session's own turn is running (streaming or submitted): the bar steers even when the thread list still reads idle. */
@@ -70,7 +72,7 @@ export interface ChatBarComposerProps {
 	noteMode?: { note: string; onNote(v: string): void; /** The open sheet's Next / Submit: the send button turns into it (old chat bar). */ action?: AskAction };
 }
 
-export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, registerRestore, registerEdit, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
+export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, steerOn = true, registerRestore, registerEdit, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
 	const busy = api.working || running;
 	const key = target.threadId;
@@ -322,8 +324,8 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 					<button
 						type="button"
 						data-testid="chat-bar-send"
-						data-mode={stopMode ? "stop" : busy ? "steer" : "send"}
-						aria-label={dictation.phase === "stopping" ? "Finishing dictation" : stopMode ? "Stop" : busy ? "Steer" : cardOpen && canSend ? "Reply instead" : "Send"}
+						data-mode={stopMode ? "stop" : busy ? (steerOn === false ? "queue" : "steer") : "send"}
+						aria-label={dictation.phase === "stopping" ? "Finishing dictation" : stopMode ? "Stop" : busy ? (steerOn === false ? "Queue" : "Steer") : cardOpen && canSend ? "Reply instead" : "Send"}
 						disabled={dictation.phase === "stopping" || (!dictation.active && (held || (!busy && !canSend)))}
 						onClick={() => act(dictation.active || canSend ? "send" : busy ? "stop" : "none")}
 						className={cn("flex size-11 shrink-0 items-center justify-center rounded-md md:size-10", stopMode ? "bg-secondary text-foreground hover:bg-accent" : "bg-[var(--thread-accent,var(--primary))] text-[var(--thread-accent-foreground,var(--primary-foreground))] hover:opacity-90 disabled:opacity-40")}

@@ -300,7 +300,7 @@ export class StubServer {
       case "patchThread": {
         const t = this.thread(params.id);
         const body = ThreadPatchSchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
+        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
         if (t.summary.kind === "subagent") throw new HttpError("invalid_request", "a subagent thread's model comes from its profile");
         const { color, closed, ...rest } = body.data;
         if (closed === true) t.summary = { ...t.summary, closed: true, closedReason: "Closed by you" };

@@ -66,10 +66,10 @@ function useBarThreadSettings(threadId: string) {
 	const server = load.status === "ready" ? (load.data.find((t) => t.id === threadId)?.settings as SettingsValues | undefined) : undefined;
 	const loaded = load.status === "ready";
 	const loadFailed = load.status === "error";
-	const settings = useMemo(() => createThreadSettings(server ?? { tier: "main", autoShip: false }, (patch) => deps.updateSettings(threadId, patch)), [threadId, deps]); // eslint-disable-line react-hooks/exhaustive-deps -- `server` only seeds; adopt() below follows it
+	const settings = useMemo(() => createThreadSettings(server ?? { tier: "main", autoShip: false, steer: true }, (patch) => deps.updateSettings(threadId, patch)), [threadId, deps]); // eslint-disable-line react-hooks/exhaustive-deps -- `server` only seeds; adopt() below follows it
 	useEffect(() => {
 		if (server) settings.adopt(server);
-	}, [settings, server?.tier, server?.autoShip]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [settings, server?.tier, server?.autoShip, server?.steer]); // eslint-disable-line react-hooks/exhaustive-deps
 	const [state, setState] = useState(settings.get());
 	useEffect(() => {
 		setState(settings.get());
@@ -83,6 +83,7 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 	const { state, loaded, loadFailed, change } = useBarThreadSettings(threadId);
 	const dialog = useRef<HTMLDivElement | null>(null);
 	const autoShipId = useId();
+	const steerId = useId();
 	const mainHint = useModelCatalog()?.find((m) => m.default)?.label;
 	const row = cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-sm", phone && "min-h-11");
 
@@ -142,6 +143,13 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 					<label htmlFor={autoShipId} className={cn(row, "cursor-pointer hover:bg-muted/60")}>
 						<span className="min-w-0 flex-1 truncate">Auto-ship tasks</span>
 						<Switch id={autoShipId} checked={state.autoShip} disabled={!loaded} onCheckedChange={(next) => void change({ autoShip: next })} aria-label="Auto-ship tasks" />
+					</label>
+				)}
+				{loaded && (
+					<label htmlFor={steerId} className={cn(row, "cursor-pointer flex-wrap hover:bg-muted/60")}>
+						<span className="min-w-0 flex-1">Steer</span>
+						<Switch id={steerId} checked={state.steer !== false} onCheckedChange={(next) => void change({ steer: next })} aria-label="Steer" />
+						<span data-testid="bar-steer-hint" className="basis-full text-xs text-muted-foreground">{state.steer !== false ? "Messages sent while the wolf works go into the current turn" : "Messages wait and run after the current turn"}</span>
 					</label>
 				)}
 				{loaded && (

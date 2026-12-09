@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createThreadSettings, sharedThreadSettings } from "../../../src/systems/thread/model/thread-settings.ts";
 
-type Patch = { tier?: "main" | "smart" | "fast"; autoShip?: boolean };
+type Patch = { tier?: "main" | "smart" | "fast"; autoShip?: boolean; steer?: boolean };
 function setup(update: (p: Patch) => Promise<unknown>) {
 	const sent: Patch[] = [];
 	const c = createThreadSettings({ tier: "main", autoShip: false }, async (p) => { sent.push(p); return update(p); });
@@ -12,6 +12,13 @@ function setup(update: (p: Patch) => Promise<unknown>) {
 const never = () => new Promise<never>(() => {});
 
 describe("thread settings", () => {
+	it("steer turns off at once, is sent as its own patch, and goes back when the wolf refuses", async () => {
+		const { c, sent } = setup(async () => { throw new Error("no"); });
+		await c.change({ steer: false });
+		assert.deepEqual(sent, [{ steer: false }]);
+		assert.equal(c.get().steer, undefined);
+	});
+
 	it("shows the change at once and sends exactly that patch", () => {
 		const { c, sent } = setup(never);
 		void c.change({ tier: "smart" });

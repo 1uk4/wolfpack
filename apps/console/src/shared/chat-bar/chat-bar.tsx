@@ -32,7 +32,7 @@ import { FEATURE_GRADUATED } from "../../systems/thread/model/thread-closed";
 import { barAccent } from "../../systems/thread/model/thread-color";
 import { useSharedThreadSession } from "../../systems/thread/model/session";
 import { useLayoutOptional } from "../panes/pane-context";
-import { useFrameComposerDeps, useFrameThreadApi } from "../shell/frame-data";
+import { useFrameComposerDeps, useFrameThreadApi, useFrameThreads } from "../shell/frame-data";
 import { useSystems } from "../shell/systems-context";
 import { WorkingShimmer } from "../ui/working-shimmer";
 import { cn } from "../ui/cn";
@@ -542,16 +542,20 @@ function BarWithSession(props: BarProps & { threadApi: NonNullable<ReturnType<ty
 	const edit = useRef<typeof restore.current>(null);
 	const registerEdit = useCallback((fn: typeof restore.current) => { edit.current = fn; }, []);
 	const { session, snapshot } = useSharedThreadSession(threadApi, target.threadId, (text, attachments) => restore.current?.(text, attachments));
+	const { load } = useFrameThreads();
+	const steerOn = load.status !== "ready" || load.data.find((t) => t.id === target.threadId)?.settings?.steer !== false;
+	useEffect(() => { session.setSteer(steerOn); }, [session, steerOn]);
 	const upload = useMemo(() => (threadApi.uploadAttachment ? (f: File) => threadApi.uploadAttachment!(target.threadId, f) : undefined), [threadApi, target.threadId]);
-	return <Bar {...props} registerRestore={registerRestore} editRef={edit} registerEdit={registerEdit} session={session} snapshot={snapshot} upload={upload} />;
+	return <Bar {...props} registerRestore={registerRestore} editRef={edit} registerEdit={registerEdit} session={session} snapshot={snapshot} upload={upload} steerOn={steerOn} />;
 }
 
-function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, setSwitcher, closeSwitcher, onMounted, dictation, registerAppend, drafts, threadApi, session, snapshot, upload, registerRestore, registerEdit, editRef }: BarProps & {
+function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, setSwitcher, closeSwitcher, onMounted, dictation, registerAppend, drafts, threadApi, session, snapshot, upload, registerRestore, registerEdit, editRef, steerOn }: BarProps & {
 	registerEdit: (fn: ((text: string, attachments?: readonly import("@wolfpack/protocol").Attachment[]) => void) | null) => void;
 	editRef: { current: ((text: string, attachments?: readonly import("@wolfpack/protocol").Attachment[]) => void) | null };
 	registerRestore: (fn: ((text: string, attachments?: readonly import("@wolfpack/protocol").Attachment[]) => void) | null) => void;
 	threadApi: NonNullable<ReturnType<typeof useFrameThreadApi>>;
 	session: ReturnType<typeof useSharedThreadSession>["session"];
+	steerOn?: boolean;
 	snapshot: ReturnType<typeof useSharedThreadSession>["snapshot"];
 	upload: ((file: File) => Promise<import("@wolfpack/protocol").Attachment>) | undefined;
 }) {
@@ -747,7 +751,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			<BarClosedNotice reason={api.closedReason} running={working} onStop={() => void session.abort()} onReopen={() => void Promise.resolve(threadApi.update?.(target.threadId, { closed: false })).then(api.refresh, () => undefined)} />
 		) : (
 			<Suspense fallback={null}>
-				<BarComposer {...extra} running={snapshot.status === "streaming" || snapshot.status === "submitted"} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} sendError={snapshot.error?.message ?? null} registerRestore={registerRestore} registerEdit={registerEdit} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
+				<BarComposer {...extra} steerOn={steerOn} running={snapshot.status === "streaming" || snapshot.status === "submitted"} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} sendError={snapshot.error?.message ?? null} registerRestore={registerRestore} registerEdit={registerEdit} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
 			</Suspense>
 		);
 

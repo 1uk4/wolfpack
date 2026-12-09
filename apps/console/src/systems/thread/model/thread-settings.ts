@@ -5,6 +5,8 @@ import type { ThreadSettingsPatch } from "@wolfpack/protocol";
 export interface SettingsValues {
 	tier: "main" | "smart" | "fast";
 	autoShip: boolean;
+	/** false: a message sent while the wolf works queues instead of steering. Absent = on. */
+	steer?: boolean;
 }
 export interface SettingsState extends SettingsValues {
 	error: string | null;
@@ -24,8 +26,8 @@ export function createThreadSettings(initial: SettingsValues, update: (patch: Th
 	let state: SettingsState = { ...initial, error: null };
 	const listeners = new Set<() => void>();
 	/** How many writes are in flight per field, and which write set it last. */
-	const inflight: Record<Field, number> = { tier: 0, autoShip: 0 };
-	const lastWrite: Record<Field, number> = { tier: 0, autoShip: 0 };
+	const inflight: Record<Field, number> = { tier: 0, autoShip: 0, steer: 0 };
+	const lastWrite: Record<Field, number> = { tier: 0, autoShip: 0, steer: 0 };
 	let seq = 0;
 	const set = (next: SettingsState) => {
 		state = next;
@@ -59,7 +61,7 @@ export function createThreadSettings(initial: SettingsValues, update: (patch: Th
 		},
 		adopt(server) {
 			const next = { ...state };
-			for (const f of ["tier", "autoShip"] as Field[]) if (inflight[f] === 0) (next as Record<Field, unknown>)[f] = server[f];
+			for (const f of ["tier", "autoShip", "steer"] as Field[]) if (inflight[f] === 0 && (f !== "steer" || server.steer !== undefined)) (next as Record<Field, unknown>)[f] = server[f];
 			set(next);
 		},
 	};

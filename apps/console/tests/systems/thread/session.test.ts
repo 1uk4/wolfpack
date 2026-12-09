@@ -716,3 +716,38 @@ describe("ThreadSession withdraw", () => {
 		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => r.text), ["later", "newer"]);
 	});
 });
+
+describe("ThreadSession steer setting", () => {
+	it("with steer off a message sent while busy goes as followUp and queues in submit order", async () => {
+		const f = fake();
+		let n = 1;
+		f.submit = async () => ({ messageId: `q${n++}`, disposition: "queued" });
+		const s = session(f);
+		s.setSteer(false);
+		await s.steer("one");
+		await s.steer("two");
+		assert.deepEqual(f.submits.map((x) => `${x.whenBusy}:${x.input}`), ["followUp:one", "followUp:two"]);
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => r.text), ["one", "two"]);
+	});
+	it("with steer on (default) a busy message still steers", async () => {
+		const f = fake();
+		f.submit = async () => ({ messageId: "m1", disposition: "steered" });
+		const s = session(f);
+		await s.steer("hey");
+		assert.equal(f.submits[0]!.whenBusy, "steer");
+	});
+	it("with steer off a send that finds the hub busy retries as followUp", async () => {
+		const f = fake();
+		const calls: string[] = [];
+		f.submit = async (b) => {
+			calls.push(b.whenBusy);
+			if (b.whenBusy === "reject") throw Object.assign(new Error("busy"), { status: 409, code: "busy" });
+			return { messageId: "q1", disposition: "queued" };
+		};
+		const s = session(f);
+		s.applyDetail(detail([]));
+		s.setSteer(false);
+		await s.send({ text: "x" });
+		assert.deepEqual(calls, ["reject", "followUp"]);
+	});
+});

@@ -48,6 +48,7 @@ import { CompactMeter, publishBarShown, useBarDictation, type BarDictation } fro
 import { BarIcon } from "./bar-icon";
 import { useOpenThread } from "./bar-open";
 import { BarOverflow } from "./bar-overflow";
+import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { BarSettings } from "./bar-settings";
 import { fullHeightRoute, reservedPanes } from "./bar-reserve";
 import { routeTranscript } from "./bar-transcript";
@@ -829,11 +830,11 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const deskControls = (
 		<>
 			<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
-			<BarSettings threadId={target.threadId} phone={false} buttonClass="rounded-md p-1 text-muted-foreground hover:bg-accent" />
+			<BarSettings threadId={target.threadId} phone={false} buttonClass={BAR_ICON_BUTTON} />
 			{!swap && (
 				<Hint label="Minimize">
-					<button type="button" aria-label="Minimize chat bar" data-testid="chat-bar-minimize" onClick={() => setMinimized(true)} className="rounded-md p-1 text-muted-foreground hover:bg-accent">
-						<ChevronDownIcon className="size-4" />
+					<button type="button" aria-label="Minimize chat bar" data-testid="chat-bar-minimize" onClick={() => setMinimized(true)} className={BAR_ICON_BUTTON}>
+						<ChevronDownIcon className={BAR_ICON} />
 					</button>
 				</Hint>
 			)}

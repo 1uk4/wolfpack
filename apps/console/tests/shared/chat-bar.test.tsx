@@ -463,6 +463,14 @@ describe("the floating chat bar in the shell", () => {
 		assert.ok(q("chat-bar-controls")?.querySelector('[data-testid="focus-thread"]'), "target is in the right group");
 	});
 
+	it("the locate, settings and minimize controls share one button class and icon size, in a centred wrapper", async () => {
+		await mount(THREAD_HASH);
+		const btns = ["focus-thread", "chat-bar-settings", "chat-bar-minimize"].map((id) => q(id) as HTMLElement);
+		assert.equal(new Set(btns.map((b) => b.className)).size, 1, "same button classes");
+		assert.equal(new Set(btns.map((b) => /\bsize-\d+\b/.exec(b.querySelector("svg")!.getAttribute("class") ?? "")?.[0])).size, 1, "same icon classes");
+		assert.match(btns[1]!.closest("div.relative")!.className, /\bflex\b.*\bitems-center\b|\bitems-center\b.*\bflex\b/);
+	});
+
 	it("a working bar has one shimmer, in the mark slot, and plain text beside \"working…\"; idle has none", async () => {
 		await mount(THREAD_HASH);
 		assert.equal(q("chat-bar-chip")!.querySelectorAll("[data-working]").length, 0);

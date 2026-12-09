@@ -86,6 +86,8 @@ export function reduceThread(state: ThreadView, event: ThreadEvent): ThreadView 
 		}
 		case "card-settled":
 			return { ...s, cards: s.cards.filter((c) => c.callId !== event.callId) };
+		case "message":
+			return s.messages.some((m) => m.id === event.message.id) ? s : { ...s, messages: [...s.messages, event.message] };
 		default:
 			// object-upsert and object-pin: structured objects are rendered with the turn work (task 10).
 			return s;

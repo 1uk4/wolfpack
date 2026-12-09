@@ -1,4 +1,4 @@
-import { Activity, BookPlus, SquarePen, BookOpen, BookMarked, CircleHelp, Eye, GitBranch, GitMerge, HandHelping, Hand, Link2, Link2Off, MessageCircleReply, PackageCheck, Play, Power, PowerOff, RotateCcw, SquareCheckBig, Layers, UserRoundCheck, Moon, PenLine, Users, type LucideIcon } from "lucide-react";
+import { Activity, BookPlus, SquarePen, BookOpen, BookMarked, CircleHelp, Eye, GitBranch, GitMerge, HandHelping, Hand, Link2, Link2Off, MessageCircleReply, PackageCheck, Play, Power, PowerOff, RotateCcw, SquareCheckBig, Layers, UserRoundCheck, Moon, NotebookPen, PenLine, Users, type LucideIcon } from "lucide-react";
 import type { ActivityVerb } from "@wolfpack/protocol";
 
 /** One icon per activity type (the protocol verbs; the history list persists a subset). Unknown types fall back to CircleHelp. */
@@ -58,9 +58,17 @@ export const DESCRIPTION_FOR_VERB: Record<ActivityVerb, string> = {
 	"work-handoff": "Work handed off: a work item moved to another wolf.",
 	"work-reviewed": "Work reviewed: a work item was looked over.",
 	"memory-observe": "Memory observation: the wolf noted something from this conversation into its pool.",
-	"memory-consolidate": "Consolidated: observations were folded into memory topics.",
-	"memory-promote": "Promoted: a memory topic was sent to the shared knowledge base.",
+	"memory-consolidate": "Consolidated into a den topic: observations were folded into the wolf's own memory topics.",
+	"memory-promote": "Promoted to the knowledge base: a memory topic was sent to the shared knowledge base.",
 	"curate-start": "Curation started: the knowledge base began a tidy-up pass.",
 	"curate-done": "Curation done: the knowledge base tidy-up pass finished.",
 };
 export const describeVerb = (verb: string): string => (DESCRIPTION_FOR_VERB as Record<string, string | undefined>)[verb] ?? "";
+
+/** A memory-promote with kind "work" is a work record saved to the wolf's own den, not a shared-KB promotion: it reads and looks different. */
+type EventLike = { verb: string; data?: Record<string, unknown> | undefined };
+const isDenWrite = (e: EventLike): boolean => e.verb === "memory-promote" && e.data?.kind === "work";
+export const iconForEvent = (e: EventLike): LucideIcon => (isDenWrite(e) ? NotebookPen : iconForVerb(e.verb));
+export const describeEvent = (e: EventLike): string =>
+	isDenWrite(e) ? "Consolidated into a den topic: the wolf saved a work record in its own memory." : describeVerb(e.verb);
+export const labelForEvent = (e: EventLike): string => (isDenWrite(e) ? "den topic" : labelForVerb(e.verb));

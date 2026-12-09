@@ -14,7 +14,7 @@
  *
  * F17e: not carried over yet: the questionnaire note mode (the sheet's note box taking this field).
  */
-import { ArrowUpIcon, Loader2Icon, MicIcon, PaperclipIcon, SquareIcon } from "lucide-react";
+import { ArrowUpIcon, Loader2Icon, PaperclipIcon, SquareIcon } from "lucide-react";
 import type { Attachment } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bindingForAction, formatBinding } from "../../core/ui/keyboard";
@@ -29,7 +29,7 @@ import { cn } from "../ui/cn";
 import { useAttachedThread } from "./attached-thread";
 import type { AskAction } from "./ask-note";
 import { useRegisterBarDrop } from "./bar-drop";
-import { DICTATION_KEYLESS, DictationBar, LiveMeter, openDeepgramKeyInPack, setDictationFocus, type BarDictation } from "./bar-dictation";
+import { DICTATION_KEYLESS, DictationMicButton, LiveMeter, openDeepgramKeyInPack, setDictationFocus, type BarDictation } from "./bar-dictation";
 import { DICTATION_AUTOSEND_EVENT, setSpaceContext } from "./space-dictation";
 
 const isTouch = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
@@ -205,7 +205,6 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const stopMode = busy && !canSend && !dictation.active;
 	// Phone: what stands where the field is, and the button that is the mic while there is nothing to send.
 	const voiceField = dictation.active ? "transcript" : typing || value !== "" ? "text" : "voice";
-	const micMode = phone && !canSend && !busy && !dictation.active;
 	const keyless = dictation.error === DICTATION_KEYLESS || dictation.keyMissing;
 	const dictate = () => {
 		if (keyless) {
@@ -234,7 +233,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 				onSubmit={(e) => e.preventDefault()}
 				onKeyDown={(e) => {
 					// Esc while the transcript shows (focus anywhere in the form) cancels the run, like Esc in the field.
-					if (e.key === "Escape" && phone && dictation.active) {
+					if (e.key === "Escape" && dictation.active) {
 						e.preventDefault();
 						e.stopPropagation();
 						dictation.cancel();
@@ -244,6 +243,10 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 			>
 				<AttachmentChips items={items} onRemove={chips.remove} />
 				<div className={cn("flex items-end gap-1.5", phone && "items-center", phone && voiceField === "transcript" && "flex-wrap")}>
+					<DictationMicButton dictation={dictation} />
+					{!phone && dictation.active && (
+						<div data-testid="dictation-waveform" className="flex min-h-10 min-w-0 flex-1 items-center rounded-md border border-input bg-background px-3 ring-2 ring-ring"><LiveMeter dictation={dictation} /></div>
+					)}
 					{phone && voiceField === "voice" && (
 						<button type="button" data-testid="voice-field" onClick={openField} className="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-xl border bg-secondary/50 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-secondary">
 							<span className="truncate">{dictation.error ?? "Tap to type, or talk"}</span>
@@ -263,7 +266,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 						value={value}
 						aria-label="Message"
 						placeholder={placeholder}
-						className={cn("field-sizing-content max-h-48 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus:border-ring md:min-h-10 md:text-sm", dictation.active && "ring-2 ring-ring", phone && voiceField !== "text" && "hidden")}
+						className={cn("field-sizing-content max-h-48 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus:border-ring md:min-h-10 md:text-sm", phone ? voiceField !== "text" && "hidden" : dictation.active && "hidden")}
 						onChange={(e) => (noteMode ? noteMode.onNote(e.target.value) : put(e.target.value))}
 						onPaste={(e) => {
 							if (!upload) return;
@@ -303,22 +306,17 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 					<button
 						type="button"
 						data-testid="chat-bar-send"
-						data-mode={micMode ? "dictate" : stopMode ? "stop" : busy ? "steer" : "send"}
-						aria-label={dictation.phase === "stopping" ? "Finishing dictation" : dictation.active && phone ? "Stop dictation" : micMode ? "Start dictation" : stopMode ? "Stop" : busy ? "Steer" : cardOpen && canSend ? "Reply instead" : "Send"}
-						disabled={dictation.phase === "stopping" || (!dictation.active && !micMode && (held || (!busy && !canSend)))}
-						onClick={() => (micMode ? dictate() : act(dictation.active || canSend ? "send" : busy ? "stop" : "none"))}
+						data-mode={stopMode ? "stop" : busy ? "steer" : "send"}
+						aria-label={dictation.phase === "stopping" ? "Finishing dictation" : stopMode ? "Stop" : busy ? "Steer" : cardOpen && canSend ? "Reply instead" : "Send"}
+						disabled={dictation.phase === "stopping" || (!dictation.active && (held || (!busy && !canSend)))}
+						onClick={() => act(dictation.active || canSend ? "send" : busy ? "stop" : "none")}
 						className={cn("flex size-11 shrink-0 items-center justify-center rounded-md md:size-10", stopMode ? "bg-secondary text-foreground hover:bg-accent" : "bg-[var(--thread-accent,var(--primary))] text-[var(--thread-accent-foreground,var(--primary-foreground))] hover:opacity-90 disabled:opacity-40")}
 					>
-						{dictation.phase === "stopping" ? <Loader2Icon className="size-5 animate-spin" /> : micMode ? <MicIcon className="size-6" /> : dictation.active && phone ? <MicIcon className="size-6 motion-safe:animate-pulse" /> : stopMode ? <SquareIcon className="size-4" /> : <ArrowUpIcon className="size-5" />}
+						{dictation.phase === "stopping" ? <Loader2Icon className="size-5 animate-spin" /> : stopMode ? <SquareIcon className="size-4" /> : <ArrowUpIcon className="size-5" />}
 					</button>
 					)}
 				</div>
 			</form>
-			{!phone && (
-				<div className="px-3 pb-2" data-testid="dictation-slot">
-					<DictationBar dictation={dictation} />
-				</div>
-			)}
 		</>
 	);
 }

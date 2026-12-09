@@ -78,12 +78,12 @@ describe("ViewerPanel", () => {
 		assert.equal(q(host, "viewer-panel"), null);
 	});
 
-	it("says No viewer for kind X for an unknown kind, and shows frames as unavailable naming the missing read", async () => {
+	it("says No viewer for kind X for an unknown kind, and shows frames as unavailable without a frame read", async () => {
 		vs.openView("w", "w/t", { kind: "zzz", id: "a" });
 		const host = await show();
 		assert.match(host.textContent ?? "", /No viewer for kind zzz/);
 		await act(async () => { vs.openView("w", "w/t", { kind: "frame", id: "x.html" }); });
-		assert.match(host.textContent ?? "", /frames\.read/);
+		assert.match(host.textContent ?? "", /cannot show frames/);
 	});
 
 	it("the pin button pins the shown view with its title and unpins it again", async () => {
@@ -94,5 +94,22 @@ describe("ViewerPanel", () => {
 		assert.equal(q(host, "viewer-pin")?.getAttribute("aria-pressed"), "true");
 		await click(q(host, "viewer-pin"));
 		assert.deepEqual(pins.getPinnedViews("w/t"), []);
+	});
+
+	it("a frame is read through readFrame and drawn in a script-only sandboxed iframe; a failed read shows a plain message", async () => {
+		vs.openView("w", "w/t", { kind: "frame", id: "plans/a.html", wolf: "w", rev: 1 });
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const paths: string[] = [];
+		const ok = async (p: string) => { paths.push(p); return new Blob(["<h1>hi</h1>"], { type: "text/html" }); };
+		await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} readFrame={ok} />); });
+		const f = q(host, "frame-iframe") as HTMLIFrameElement;
+		assert.equal(f.getAttribute("srcDoc"), "<h1>hi</h1>");
+		assert.equal(f.getAttribute("sandbox"), "allow-scripts");
+		assert.deepEqual(paths, ["plans/a.html"]);
+		const gone = async () => { throw Object.assign(new Error("x"), { code: "not_found" }); };
+		await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} readFrame={gone} />); });
+		assert.match(q(host, "frame-error")!.textContent ?? "", /no longer exists/);
 	});
 });

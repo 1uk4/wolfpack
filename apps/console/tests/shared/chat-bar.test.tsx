@@ -386,6 +386,22 @@ describe("the floating chat bar in the shell", () => {
 		assert.match(composer.parentElement!.firstElementChild!.className, /mb-2/);
 	});
 
+	it("a minimized bar with an ask pending shows a chip that expands the bar onto the questions", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(true);
+		const paged = { callId: "c4", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
+		await settle();
+		assert.equal(document.querySelector("[data-chat-composer]") === null, true, "collapsed: no composer");
+		const chip = document.querySelector('[data-testid="bar-ask-chip"]') as HTMLElement;
+		assert.equal(chip.textContent, "Questions waitingTap to answer");
+		await act(async () => chip.click());
+		await settle();
+		assert.equal(document.querySelector('[data-testid="bar-ask-chip"]') === null, true);
+		assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "the bar is open on the card");
+	});
+
 	it("on a phone the bar's composer is never joined to an ask", async () => {
 		BAR_EXTRAS.cards = true;
 		setWide(false);
@@ -445,6 +461,14 @@ describe("the floating chat bar in the shell", () => {
 		assert.ok(q("chat-bar-wolf-mark"));
 		assert.equal(q("chat-bar-dot"), null);
 		assert.ok(q("chat-bar-controls")?.querySelector('[data-testid="focus-thread"]'), "target is in the right group");
+	});
+
+	it("the locate, settings and minimize controls share one button class and icon size, in a centred wrapper", async () => {
+		await mount(THREAD_HASH);
+		const btns = ["focus-thread", "chat-bar-settings", "chat-bar-minimize"].map((id) => q(id) as HTMLElement);
+		assert.equal(new Set(btns.map((b) => b.className)).size, 1, "same button classes");
+		assert.equal(new Set(btns.map((b) => /\bsize-\d+\b/.exec(b.querySelector("svg")!.getAttribute("class") ?? "")?.[0])).size, 1, "same icon classes");
+		assert.match(btns[1]!.closest("div.relative")!.className, /\bflex\b.*\bitems-center\b|\bitems-center\b.*\bflex\b/);
 	});
 
 	it("a working bar has one shimmer, in the mark slot, and plain text beside \"working…\"; idle has none", async () => {
@@ -520,5 +544,35 @@ describe("the floating chat bar in the shell", () => {
 		assert.match(q("chat-bar-drop-overlay")?.textContent ?? "", /Drop to attach/);
 		await drag("dragleave", child, true);
 		assert.equal(q("chat-bar-drop-overlay"), null);
+	});
+});
+
+describe("the floating chat bar before its thread has loaded", () => {
+	const WORK = `#/~p=${encodeURIComponent("/work")}`;
+	const mountWith = async (list: () => Promise<unknown>) => {
+		client = fakeClient();
+		(client.threads as { list: unknown }).list = list;
+		await mountView(view, { hash: WORK, api: client.api, prefs: client.prefs });
+		await settle();
+	};
+
+	it("shows a loading bar on a non-thread page while the thread list is still loading", async () => {
+		await mountWith(() => new Promise(() => {}));
+		assert.equal(document.querySelectorAll('[data-testid="chat-bar-loading"]').length, 1);
+		assert.match(document.querySelector('[data-testid="chat-bar-loading"]')!.textContent ?? "", /Loading chat/);
+	});
+
+	it("shows a plain error with Retry when loading fails, and Retry brings the normal bar", async () => {
+		let fail = true;
+		await mountWith(async () => { if (fail) throw new Error("hub down"); return { items: rows() }; });
+		const err = document.querySelector('[data-testid="chat-bar-error"]');
+		assert.ok(err, "error bar shown");
+		const retry = [...err.querySelectorAll("button")].find((b) => b.textContent === "Retry")!;
+		fail = false;
+		await act(async () => void retry.click());
+		await settle();
+		assert.equal(document.querySelector('[data-testid="chat-bar-error"]'), null);
+		assert.equal(document.querySelector('[data-testid="chat-bar-loading"]'), null);
+		assert.equal(bars().length, 1);
 	});
 });

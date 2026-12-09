@@ -7,6 +7,7 @@
 import { LocateFixedIcon } from "lucide-react";
 import { FOCUS_THREAD_EVENT, focusThreadHref, type FocusThreadRef } from "../../systems/graph/model/live/focus-thread";
 import { useLayoutOptional } from "../panes/pane-context";
+import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
 
@@ -34,9 +35,9 @@ export function FocusThreadButton({ target, className }: { target: FocusThreadRe
 					if (onGraph) window.dispatchEvent(new CustomEvent(FOCUS_THREAD_EVENT, { detail: target }));
 					else value.ctl.openInOther(value.layout.focus, focusThreadHref(target));
 				}}
-				className={cn("hit-area flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40", className)}
+				className={cn(BAR_ICON_BUTTON, className)}
 			>
-				<LocateFixedIcon className="size-4" />
+				<LocateFixedIcon className={BAR_ICON} />
 			</button>
 		</Hint>
 	);

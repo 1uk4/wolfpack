@@ -5,6 +5,7 @@
  * on desktop, a bottom sheet (rows of at least 44px) on the phone. Today it holds Auto-ship tasks, bound to the thread's own setting
  * on the wolf, so the switch here and the one beside the thread page's send button are the same value (both write through the composer deps).
  */
+import { BAR_ICON } from "./bar-icon-button";
 import { SettingsIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createThreadSettings, type SettingsValues } from "../../systems/thread/model/thread-settings";
@@ -45,10 +46,10 @@ export function BarSettings({ threadId, phone, buttonClass, extra }: { threadId:
 	}, [open, close]);
 
 	return (
-		<div ref={box} className="relative">
+		<div ref={box} className="relative flex items-center">
 			<Hint label="Settings">
 				<button ref={gear} type="button" data-testid="chat-bar-settings" aria-label="Settings" aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} className={buttonClass}>
-					<SettingsIcon aria-hidden className="size-4" />
+					<SettingsIcon aria-hidden className={BAR_ICON} />
 				</button>
 			</Hint>
 			{open && <SettingsMenu threadId={threadId} phone={phone} onClose={close} extra={extra} />}

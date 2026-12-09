@@ -1,5 +1,5 @@
 "use client";
-// Where the paged ask sheet is mounted: above the composer on the Thread page (dockStack) and in the floating bar (slot "chatbar.ask").
+// Where the paged ask sheet is mounted: only in the floating bar (slot "chatbar.ask"); the Thread page has no dock sheet.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useIsWide } from "../../../../shared/ui/use-media";
@@ -10,15 +10,13 @@ import { useComposerDeps, useDraftPort, useThreadApi } from "../../hooks";
 import { createDrafts } from "../../model/drafts";
 import { appendTranscript } from "../../model/dictation";
 import { useSharedThreadSession } from "../../model/session";
-import type { ThreadMount } from "../extension-points";
 import { AskSheet, type KeptAsk } from "./AskSheet";
-import { useBarAskHost } from "../../../../shared/chat-bar/ask-note";
 import { dockIndex } from "../../model/ask-dock";
 
 /** The oldest paged card waiting on the thread (wolfd order); the cursor is the call id, so a refetch never jumps to another card. */
 export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged);
 
-function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void; /** Rendered by the floating or docked bar: on a wide screen the sheet opens expanded in the bar's own frame. */ inBar?: boolean; /** The bar dock: a card shows as a chip until the owner taps it, then the bar expands into the question. */ collapsed?: boolean }): ReactNode {
+export function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void; /** Rendered by the floating or docked bar: on a wide screen the sheet opens expanded in the bar's own frame. */ inBar?: boolean; /** The bar dock: a card shows as a chip until the owner taps it, then the bar expands into the question. */ collapsed?: boolean }): ReactNode {
 	const paged = cards.filter((c) => c.card.paged);
 	// The cursor is the call id, so a refetch or a settle elsewhere never jumps to another card.
 	const [cursor, setCursor] = useState<string | null>(null);
@@ -57,7 +55,7 @@ function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { 
 	const go = (d: number) => setCursor(paged[(at + d + paged.length) % paged.length]!.callId);
 	const own = !p.threadId || p.threadId === threadId;
 	const putAway = () => { setAway((a) => new Set(a).add(p.callId)); setOpened((o) => { const n = new Set(o); n.delete(p.callId); return n; }); };
-	const sheet = <AskSheet key={p.callId} {...(inBar && wide ? { bare: true } : {})} threadId={p.threadId || threadId} pending={p} {...(dictationEnv ? { dictationEnv } : {})} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : { skipForeign: true })} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
+	const sheet = <AskSheet key={p.callId} drafts={drafts} {...(inBar && wide ? { bare: true } : {})} threadId={p.threadId || threadId} pending={p} {...(dictationEnv ? { dictationEnv } : {})} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : { skipForeign: true })} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
 	const chip = collapsed && !(inBar && wide);
 	if (chip ? !opened.has(p.callId) : away.has(p.callId)) {
 		return (
@@ -81,15 +79,6 @@ function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { 
 	}
 	return <div className="mx-auto w-full max-w-3xl px-3 pb-2">{sheet}</div>;
 }
-
-/** The Thread page mount: one line in `dockStack`. */
-export const AskDock: ThreadMount = ({ ctx }) => {
-	// A wide screen whose expanded bar already draws this thread's ask hosts it; otherwise (bar on another thread, minimized, hidden) the page keeps the dock sheet.
-	const wide = useIsWide();
-	const hostedByBar = useBarAskHost() === ctx.id;
-	if (wide && hostedByBar) return null;
-	return <Sheet threadId={ctx.id} cards={ctx.snapshot.cards} onSkip={(c) => void ctx.session.skipCard(c)} />;
-};
 
 function BarInner({ threadId }: { threadId: string }): ReactNode {
 	const api = useThreadApi();

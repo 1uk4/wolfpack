@@ -1,7 +1,8 @@
-// workerd-wolves may start/stop/restart wolfd@<name>.service and nothing else.
+// workerd-wolves may start/stop/restart wolfd@<name>.service, and start the console's Update-now units (wolfpack-auto-update-now@<component>.service). Nothing else.
 polkit.addRule(function (action, subject) {
   if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "workerd-wolves") {
     var unit = action.lookup("unit"), verb = action.lookup("verb");
     if (/^wolfd@[a-z0-9][a-z0-9-]*\.service$/.test(unit) && (verb == "start" || verb == "stop" || verb == "restart")) return polkit.Result.YES;
+    if (/^wolfpack-auto-update-now@(hubd|workerd|console|wolfd)\.service$/.test(unit) && verb == "start") return polkit.Result.YES;
   }
 });

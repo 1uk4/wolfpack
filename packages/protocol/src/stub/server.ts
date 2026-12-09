@@ -495,9 +495,10 @@ export class StubServer {
   }
 
   private addUserMessage(t: ThreadState, text: string, atts: Attachment[] = []): string {
-    const id = `msg-${++this.counter}`;
+    const id = `entry-${++this.counter}`;
     t.messages.push({ id, role: "user", text, at: new Date().toISOString(), ...(atts.length ? { attachments: atts } : {}) });
-    return id;
+    // Production acks the engine's numeric submission id while the record shows `entry-<id>`; mirror that.
+    return id.slice("entry-".length);
   }
 
   private emit(t: ThreadState, ev: EventInput): void {

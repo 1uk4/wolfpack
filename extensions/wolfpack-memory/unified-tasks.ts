@@ -795,8 +795,10 @@ export default function createTasksExtension(
     try {
       const item = await client.get(id);
       return { item, domain: item.domain as string };
-    } catch {
-      return null;
+    } catch (e) {
+      const x = e as { status?: number; code?: string };
+      if (x.status === 404 || x.code === "not_found") return null; // only a real "no such item" is null; other errors reach the caller
+      throw e;
     }
   }
 

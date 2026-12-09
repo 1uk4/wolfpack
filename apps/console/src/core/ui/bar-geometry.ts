@@ -19,7 +19,7 @@ export interface BarGeometry {
 	compact: boolean;
 }
 
-const BAR_CAP = 900;
+const BAR_CAP = 736; // 46rem: the width of the legacy thread dock
 const BAR_GAP = 16;
 /** Below this width the bar header runs out of room for gear, shrink, eye and swap. */
 const BAR_COMPACT_BELOW = 460;

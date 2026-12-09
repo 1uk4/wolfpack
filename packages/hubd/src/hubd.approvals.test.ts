@@ -1,5 +1,5 @@
 /** Owner approvals (work-approvals.ts): a worker token files a request; only a non-worker token decides it. */
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -314,5 +314,51 @@ describe("owner approvals", () => {
     expect(x.status).toBeGreaterThanOrEqual(500);
     restores.pop()!();
     expect((await r.api(OP_TOKEN, "GET", "/v1/work/requests")).status).toBe(200);
+  });
+});
+
+describe("requests whose work item is gone", () => {
+  const orphan = { id: "req-0rphan1", workId: "work-personal-Gone001", kind: "archive", requestedBy: { wolf: "wa" }, requestedAt: "2026-11-27T10:00:00.000Z", preview: null, target: null, status: "pending" };
+  const plant = (dataDir: string) => {
+    mkdirSync(join(dataDir, "link"), { recursive: true });
+    const f = join(dataDir, "link", "work-approvals.json");
+    const have = existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as { requests: unknown[] }).requests : [];
+    writeFileSync(f, JSON.stringify({ requests: [...have, orphan] }));
+  };
+  const listAll = async (r: Awaited<ReturnType<typeof rig>>) => ((await (await r.api(OP_TOKEN, "GET", "/v1/work/requests?status=rejected")).json()) as { requests: { id: string; reason?: string }[] }).requests;
+
+  it("needs-you leaves out an approval whose item does not exist and keeps the live one", async () => {
+    const r = await rig();
+    const live = ((await (await r.file({ kind: "archive" })).json()) as Req).request;
+    plant(r.dataDir); // hub already running: only the read-time filter can hide it
+    const body = (await (await r.api(OP_TOKEN, "GET", "/v1/needs-you")).json()) as { items: { requestId?: string }[]; counts: { approval: number } };
+    expect(body.items.map((i) => i.requestId)).toEqual([live.id]);
+    expect(body.counts.approval).toBe(1);
+  });
+
+  it("deleting an item closes its open approval with the reason target gone", async () => {
+    const r = await rig();
+    const q = ((await (await r.file({ kind: "archive" })).json()) as Req).request;
+    expect((await r.api(OP_TOKEN, "DELETE", `/v1/work/${r.id}`)).status).toBe(200);
+    expect(await listAll(r)).toEqual([expect.objectContaining({ id: q.id, reason: expect.stringContaining("target gone") })]);
+  });
+
+  it("a hub start closes a request that was already orphaned", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "hubd-appr-"));
+    tmp.push(dataDir);
+    seedTokens(dataDir, ["hA"]);
+    plant(dataDir);
+    const hub = await startHub(dataDir);
+    const res = await fetch(`${hub.url}/v1/work/requests?status=rejected`, { headers: OP });
+    expect(((await res.json()) as { requests: { id: string; reason?: string }[] }).requests).toEqual([expect.objectContaining({ id: orphan.id, reason: expect.stringContaining("target gone") })]);
+  });
+
+  it("approving a request whose item is gone answers 404 with a clear message and closes it", async () => {
+    const r = await rig();
+    plant(r.dataDir);
+    const x = await r.api(OP_TOKEN, "POST", `/v1/work/requests/${orphan.id}/approve`);
+    expect(x.status).toBe(404);
+    expect(((await x.json()) as { error: { message: string } }).error.message).toContain("target gone");
+    expect((await listAll(r)).map((q) => q.id)).toEqual([orphan.id]);
   });
 });

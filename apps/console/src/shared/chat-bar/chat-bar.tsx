@@ -17,7 +17,7 @@
 import { motionEnabled } from "../ui/motion";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { ArrowLeftRightIcon, ChevronDownIcon, UploadIcon, ChevronUpIcon, EyeIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
+import { ArrowLeftRightIcon, ChevronDownIcon, UploadIcon, ChevronUpIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
 import { actionForBinding, eventBinding, kbdEventForAction } from "../../core/ui/keyboard";
 import { barGeometry } from "../../core/ui/bar-geometry";
 import { BAR_EXTRAS } from "../../core/thread/chat-bar";
@@ -48,6 +48,7 @@ import { CompactMeter, publishBarShown, useBarDictation, type BarDictation } fro
 import { BarIcon } from "./bar-icon";
 import { useOpenThread } from "./bar-open";
 import { BarOverflow } from "./bar-overflow";
+import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { BarSettings } from "./bar-settings";
 import { fullHeightRoute, reservedPanes } from "./bar-reserve";
 import { routeTranscript } from "./bar-transcript";
@@ -62,11 +63,9 @@ import { useNeedsYouItems } from "./needs-you-items";
 import { useDockSlot } from "./dock-slot";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { FocusThreadButton } from "./focus-button";
-import { useFrameBadges } from "./frame-badges";
 import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
 import { zClass } from "../ui/z-layers";
-import { useEyeOpen } from "./use-bar-eye";
 import { useKeyboardInset } from "./use-keyboard-inset";
 
 const loadComposer = () => import("./chat-bar-composer");
@@ -362,7 +361,7 @@ export function ChatBar() {
 		};
 	}, [full, wide, layout, systems, area.left, area.width, attached?.wolf, attached?.threadId, barTick]);
 
-	// Over another thread's pane: its dock (sub-agent strip, pinned strip) pads its bottom by the bar's real height (--chat-bar-over, read by the page) so nothing of it
+	// Over another thread's pane: its dock (sub-agent strip, status panel) pads its bottom by the bar's real height (--chat-bar-over, read by the page) so nothing of it
 	// peeks out under or behind the bar.
 	const overPage = !!swap && shown;
 	useLayoutEffect(() => {
@@ -456,6 +455,8 @@ export function ChatBar() {
 	const content = (() => {
 		if (!api || hidden) return null;
 		// Nothing attached (a fresh browser, the hub down): the icon is still on every page; a press attaches the owner's home thread.
+		if (!attached && api.loadState === "error") return <BarLoadState error onRetry={api.refresh} />;
+		if (!attached && api.loadState === "loading") return <BarLoadState />;
 		if (!attached) return <DetachedIcon phone={!wide} dictation={dictation} />;
 		// The attached thread's own pane without a dock slot yet: the pane's composer is the chat there.
 		if (onOwn && !dockSlot) return null;
@@ -464,6 +465,23 @@ export function ChatBar() {
 		return createPortal(<BarSession key={`${attached.wolf}/${attached.threadId}`} docked={docked} swap={swap} phone={!wide} target={attached} wrapRef={wrapRef} chipRef={chipRef} switcher={switcher} setSwitcher={setSwitcher} closeSwitcher={closeSwitcher} dictation={dictation} registerAppend={registerAppend} drafts={drafts} onMounted={bumpBarTick} />, host);
 	})();
 	return <div ref={mountRef} className="contents">{content}</div>;
+}
+
+/** The bar's stand-in while the hub or the thread loads (a skeleton of its two rows, composer disabled; drafts stay in the draft store and return with the real composer), or a plain error with Retry. Never absent. */
+function BarLoadState({ error, onRetry }: { error?: boolean; onRetry?: () => void }) {
+	const w = (typeof window === "undefined" ? 0 : window.innerWidth) || 1280;
+	const geo = barGeometry({ colLeft: 0, colWidth: w, viewportWidth: w });
+	return (
+		<div data-testid="chat-bar" data-state="open" data-loading={error ? undefined : "true"} className={cn("fixed bottom-3 -translate-x-1/2", BAR_Z.chatBar)} style={{ left: geo.left, width: geo.width }}>
+			<div data-testid={error ? "chat-bar-error" : "chat-bar-loading"} role={error ? "alert" : "status"} className="flex flex-col gap-2 rounded-2xl border bg-card p-3 font-ui text-sm text-muted-foreground">
+				<div className="flex min-h-11 items-center justify-between gap-2">
+					<span className="min-w-0 truncate">{error ? "Couldn't load the chat." : "Loading chat…"}</span>
+					{error && <button type="button" onClick={onRetry} className="min-h-11 shrink-0 rounded-lg border px-3 text-foreground hover:bg-accent">Retry</button>}
+				</div>
+				<div className="flex min-h-11 items-center gap-2"><MicIcon aria-hidden className="size-4 shrink-0 opacity-50" /><textarea disabled rows={1} aria-label="Message" placeholder="Message" className="min-w-0 flex-1 resize-none rounded-lg border bg-transparent px-2 py-2 opacity-60" /></div>
+			</div>
+		</div>
+	);
 }
 
 /** The icon with nothing attached: it opens the owner's home thread (the bar attaches it) when there is one. */
@@ -510,7 +528,7 @@ type BarProps = {
 /** The bar over the attached thread's SHARED session: one session and one stream with any pane showing the same thread. Waits for the thread api (the hub pref is read once). */
 function BarSession(props: BarProps) {
 	const threadApi = useFrameThreadApi();
-	if (!threadApi) return null;
+	if (!threadApi) return <BarLoadState />;
 	return <BarWithSession {...props} threadApi={threadApi} />;
 }
 
@@ -700,6 +718,9 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// Collapsed: a small draggable icon on every screen size. Over another thread's pane the bar never collapses (`minimized` is false then), because the swap pill is the way to type there.
 	if (minimized) {
 		return (
+			<>
+			{/* The questionnaire lives only in the bar: minimized, a chip stands in and opens the bar on the card. */}
+			{hasPaged && <button type="button" data-testid="bar-ask-chip" onClick={() => setMinimized(false)} className={cn("fixed inset-x-3 bottom-3 flex min-h-11 items-center justify-between gap-2 rounded-lg border bg-card px-3 text-left font-ui text-sm", BAR_Z.chatBar)} style={{ borderColor: color }}><span className="min-w-0 truncate">Questions waiting</span><span className="shrink-0 text-xs text-muted-foreground">Tap to answer</span></button>}
 			<BarIcon
 				phone={phone}
 				label={needsYouTotal > 0 ? `Expand chat bar (${needsYouTotal} waiting for you)` : "Expand chat bar"}
@@ -710,6 +731,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				dictation={dictation}
 				onExpand={() => setMinimized(false)}
 			/>
+			</>
 		);
 	}
 
@@ -808,12 +830,11 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const deskControls = (
 		<>
 			<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
-			<BarEyeButton threadId={target.threadId} wolf={target.wolf} />
-			<BarSettings threadId={target.threadId} phone={false} buttonClass="rounded-md p-1 text-muted-foreground hover:bg-accent" />
+			<BarSettings threadId={target.threadId} phone={false} buttonClass={BAR_ICON_BUTTON} />
 			{!swap && (
 				<Hint label="Minimize">
-					<button type="button" aria-label="Minimize chat bar" data-testid="chat-bar-minimize" onClick={() => setMinimized(true)} className="rounded-md p-1 text-muted-foreground hover:bg-accent">
-						<ChevronDownIcon className="size-4" />
+					<button type="button" aria-label="Minimize chat bar" data-testid="chat-bar-minimize" onClick={() => setMinimized(true)} className={BAR_ICON_BUTTON}>
+						<ChevronDownIcon className={BAR_ICON} />
 					</button>
 				</Hint>
 			)}
@@ -886,11 +907,8 @@ const SWIPE_CLOSE_PX = 60;
 
 /** The row of chips above the header: the running sub-agents (`lead`) and, when the eye is open, the frames the wolf showed. F17e: a frame chip names the frame; opening it waits for the frame pane. */
 function ChipRow({ wolf, threadId, vizOn, lead }: { wolf: string; threadId: string; vizOn: boolean; lead: React.ReactNode }) {
-	const all = useFrameBadges(wolf, threadId);
-	const [eyeOpen] = useEyeOpen();
-	// In the visualization mode the chips are the navigation, so they stay whatever the eye says; the row leads with the chat icon that leaves the mode.
-	const badges = eyeOpen || vizOn ? all : [];
-	if (badges.length === 0 && !lead && !vizOn) return null;
+	// The bar shows no frames or visual objects (the thread page keeps them): the row is the sub-agent chips, plus the chat icon that leaves the visualization mode.
+	if (!lead && !vizOn) return null;
 	return (
 		<div data-testid="frame-badges" role="toolbar" aria-label="Frames" className="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto overflow-y-hidden px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 			{lead}
@@ -901,27 +919,7 @@ function ChipRow({ wolf, threadId, vizOn, lead }: { wolf: string; threadId: stri
 					</button>
 				</Hint>
 			)}
-			{badges.map((b) => (
-				<span key={b.objectId} data-testid="frame-badge" data-object-id={b.objectId} title={b.fullTitle} className="flex shrink-0 items-center gap-1 rounded-full border bg-card px-2 py-1 font-ui text-xs shadow-sm">
-					<EyeIcon className="size-3 shrink-0 text-muted-foreground" />
-					<span className="truncate">{b.label}</span>
-				</span>
-			))}
 		</div>
 	);
 }
 
-/** The bar header's eye: opens or tucks away the frame chips. Its badge counts the frames the wolf showed in the thread; with none it is disabled. */
-function BarEyeButton({ wolf, threadId }: { wolf: string; threadId: string }) {
-	const count = useFrameBadges(wolf, threadId).length;
-	const [open, setOpen] = useEyeOpen();
-	const label = count === 0 ? "No frames to show" : open ? `Hide the frames (${count})` : `Show the frames (${count})`;
-	return (
-		<Hint label={label}>
-			<button type="button" aria-label={label} data-testid="bar-eye" aria-pressed={open && count > 0} disabled={count === 0} onClick={() => setOpen(!open)} className="relative rounded-md p-1 text-muted-foreground hover:bg-accent disabled:opacity-40">
-				<EyeIcon aria-hidden className="size-4" />
-				<span data-testid="bar-eye-count" className="absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-primary px-1 text-center font-ui text-[10px] leading-[14px] text-primary-foreground">{count}</span>
-			</button>
-		</Hint>
-	);
-}

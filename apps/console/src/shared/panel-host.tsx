@@ -4,6 +4,7 @@
 //   const p = useLocalPanelState({ wolf, feature });
 //   <PanelHost title="Thread panel" views={views} open={open} onClose={close} {...p} knowledgeLink />
 // Layout: the tab row is the header; the body is the page's extra controls, then the view.
+import { NoPaneHeader } from "./panes/pane-header";
 import { BookOpen } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { PanelView } from "./manifest";
@@ -65,7 +66,7 @@ export function PanelHost({ views, open, onClose, tab, onTabChange, scope, focus
 	return (
 		<SidePanel open={open} onClose={onClose} title={title} layout={layout} overlay={overlay} header={header}>
 			{extra ? <div className="mb-3 flex flex-wrap items-center gap-2">{extra}</div> : null}
-			<View docked scope={scope} focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} />
+			<NoPaneHeader><View docked scope={scope} focusNode={focusNode ?? undefined} onFocusNode={onFocusNode} /></NoPaneHeader>
 		</SidePanel>
 	);
 }

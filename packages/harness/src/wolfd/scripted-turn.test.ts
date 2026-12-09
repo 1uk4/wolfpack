@@ -33,6 +33,16 @@ describe("scripted model turns", () => {
     expect(tw.scripted.faux.state.callCount).toBe(1);
   });
 
+  it("streams the user's message as a message event when it is stored", async () => {
+    tw = await startTestWolf({ script: [fauxAssistantMessage("pong")] });
+    await tw.client.submit(tw.home, "ping", { whenBusy: "reject" });
+    const events: { type: string }[] = [];
+    for await (const e of tw.client.watch(tw.home)) events.push(e);
+    const msgs = events.filter((e) => e.type === "message");
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]).toMatchObject({ type: "message", message: { role: "user", text: "ping" } });
+  });
+
   it("runs a tool round: afterResponse fires per model response, the tool really executes", async () => {
     tw = await startTestWolf({
       script: [

@@ -53,12 +53,26 @@ export interface SessionOptions {
 }
 
 /** The optimistic copy of a message this client sent. Lives outside the view, so a snapshot or reconnect never wipes it. */
+/** An ack id names the stored entry only in the read path's `entry-<id>` shape; an engine submission id (numeric) never matches. */
+function ackEcho(echo: { messageId?: string; acked?: boolean; queued?: boolean }, id: string | undefined, disposition?: string): void {
+	// A queued message is stored only when its own turn starts: it stays until then.
+	if (disposition === "queued") echo.queued = true;
+	else echo.acked = true;
+	if (id && id.startsWith("entry-")) echo.messageId = id;
+}
+/** The stored text is the echo text, possibly behind notes the server put in front (superseded questionnaires). */
+const endsWithText = (stored: string, want: string): boolean => stored === want || (want !== "" && stored.endsWith(want));
+
 interface Echo {
 	id: string;
 	text: string;
 	attachments?: Attachment[];
 	/** Set when the ack names the server's message. */
 	messageId?: string;
+	/** The submit was acked (so it is no longer pending). */
+	acked?: boolean;
+	/** Acked as queued: not stored until a later turn starts. */
+	queued?: boolean;
 	/** Ids that were in the record when the echo was made: those can never be its server copy. */
 	known: Set<string>;
 }
@@ -89,6 +103,9 @@ function settledOf(messages: ThreadMessage[], pending: ThreadView["cards"]): Rec
 	return out;
 }
 
+/** Event kinds reduceThread folds on its own (the rest schedule a refetch). */
+const KNOWN_EVENTS = new Set(["snapshot", "turn-start", "text-delta", "thinking-delta", "tool-start", "tool-update", "tool-end", "turn-end", "error", "card-pending", "card-settled", "message", "object-upsert", "object-pin"]);
+
 export class ThreadSession {
 	private readonly api: ThreadApi;
 	private readonly id: string;
@@ -109,6 +126,8 @@ export class ThreadSession {
 	private sendPending = false;
 	/** Cards with an answer or skip on the wire: a second action on one is ignored. */
 	private cardsInFlight = new Set<string>();
+	/** Cards the owner answered or skipped: hidden until the server settles them, so a refetch that still lists one (the record only catches up when the turn starts) cannot bring it back. */
+	private closedLocal = new Set<string>();
 	/** The view unmounted: late replies must not notify. */
 	private disposed = false;
 	/** The server error text the owner dismissed; hidden until the server says something else. */
@@ -182,9 +201,9 @@ export class ThreadSession {
 			}
 		}
 		for (const e of this.echoes) {
-			if (done.has(e.id) || e.messageId !== undefined) continue;
+			if (done.has(e.id)) continue;
 			const want = e.text.trim();
-			const hit = real.find((m) => m.role === "user" && !claimed.has(m.id) && !e.known.has(m.id) && userText(m.text, (m.attachments?.length ?? 0) > 0).trim() === want);
+			const hit = real.find((m) => m.role === "user" && !claimed.has(m.id) && !e.known.has(m.id) && endsWithText(userText(m.text, (m.attachments?.length ?? 0) > 0).trim(), want));
 			if (hit) {
 				done.add(e.id);
 				claimed.add(hit.id);
@@ -229,10 +248,18 @@ export class ThreadSession {
 		}
 	}
 
+	/** Drops the locally closed cards a fresh record still lists; one the record no longer lists is settled, so it stops being tracked. */
+	private withoutClosed(v: ThreadView): ThreadView {
+		if (this.closedLocal.size === 0) return v;
+		const listed = new Set(v.cards.map((c) => c.callId));
+		for (const id of [...this.closedLocal]) if (!listed.has(id)) this.closedLocal.delete(id);
+		return this.closedLocal.size === 0 ? v : { ...v, cards: v.cards.filter((c) => !this.closedLocal.has(c.callId)) };
+	}
+
 	/** A thread read through getThread (the detail fallback, or the /api source). */
 	applyDetail = (detail: ThreadDetail): void => {
 		const loaded = [...this.older, ...this.view.messages];
-		this.view = viewFromDetail(detail);
+		this.view = this.withoutClosed(viewFromDetail(detail));
 		this.swapBase(loaded, this.view.messages, hasMoreOf(detail));
 		this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
 		this.change();
@@ -241,20 +268,25 @@ export class ThreadSession {
 	applyEvent = (event: ThreadEvent): void => {
 		if (event.type === "snapshot") {
 			const loaded = [...this.older, ...this.view.messages];
-			this.view = reduceThread(this.view, event);
+			this.view = this.withoutClosed(reduceThread(this.view, event));
 			this.swapBase(loaded, this.view.messages, hasMoreOf(event.thread));
 			this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
 			this.change();
 			return;
 		}
 		const prev = this.view;
+		if (event.type === "card-settled") this.closedLocal.delete(event.callId);
+		else if (event.type === "card-pending") this.closedLocal.delete(event.card.callId);
 		const next = reduceThread(prev, event);
+		// Objects (and any kind this build does not fold) show on the record: read it again soon.
+		if (event.type === "object-upsert" || event.type === "object-pin" || !KNOWN_EVENTS.has(event.type)) this.scheduleRefetch();
 		if (next === prev) return;
 		this.view = next;
 		switch (event.type) {
 			case "turn-start":
 				// Not streaming yet: nothing has been said. The first delta says so.
 				if (this.status === "ready" || this.status === "error") this.status = "submitted";
+				for (const e of this.echoes) if (e.queued) e.acked = true; // its turn has started: the next refetch holds it
 				break;
 			case "text-delta":
 			case "thinking-delta":
@@ -264,8 +296,8 @@ export class ThreadSession {
 				if (next.live !== prev.live) this.status = "streaming";
 				break;
 			case "card-settled":
-				if (event.outcome === "answered" || event.closed === "skipped") void this.refetch();
-				else if (event.closed === "superseded") this.sendPending = false;
+				if (event.closed === "superseded") this.sendPending = false;
+				this.scheduleRefetch();
 				break;
 			case "turn-end":
 				this.status = "ready";
@@ -286,10 +318,23 @@ export class ThreadSession {
 			const loaded = [...this.older, ...this.view.messages];
 			this.swapBase(loaded, d.messages, hasMoreOf(d));
 			this.view = { ...this.view, messages: d.messages };
+			// The record is fresh: an acked echo it does not hold is stale. A send still waiting for its ack stays.
+			this.echoes = this.echoes.filter((e) => !e.acked);
 			this.change();
 		} catch {
 			/* the local copy stays; the next snapshot replaces it */
 		}
+	}
+
+	private refetchTimer: ReturnType<typeof setTimeout> | null = null;
+
+	/** One newest-page read ~300 ms after the last change event; a burst of events reads once. */
+	private scheduleRefetch(): void {
+		if (this.refetchTimer) clearTimeout(this.refetchTimer);
+		this.refetchTimer = setTimeout(() => {
+			this.refetchTimer = null;
+			if (!this.disposed) void this.refetch();
+		}, 300);
 	}
 
 	/** Reads the newest page again and lets it replace the local view (a card went away without us seeing how). */
@@ -318,9 +363,21 @@ export class ThreadSession {
 		this.cardsInFlight.add(callId);
 		this.localError = null;
 		this.note = null;
+		// The card closes at once; the ack only arrives when the turn starts. A copy goes back if the call fails.
+		const at = this.view.cards.findIndex((c) => c.callId === callId);
+		const copy = at >= 0 ? this.view.cards[at] : undefined;
+		if (copy) { this.dropCard(callId); this.closedLocal.add(callId); this.change(); }
+		const restore = () => {
+			this.closedLocal.delete(callId);
+			if (!copy || this.view.cards.some((c) => c.callId === callId)) return;
+			const cards = [...this.view.cards];
+			cards.splice(Math.min(at, cards.length), 0, copy);
+			this.view = { ...this.view, cards };
+		};
 		try {
 			const ack = await call();
 			if (ack.disposition === "queued") {
+				restore();
 				this.patchCard(callId, held);
 				this.note = "Held until the other cards are answered. You can still change it.";
 			} else {
@@ -334,6 +391,7 @@ export class ThreadSession {
 		} catch (e) {
 			if ((e as { status?: unknown } | null)?.status === 404) await this.refetch();
 			else {
+				restore();
 				this.localError = failureOf(e).text;
 				this.change();
 			}
@@ -418,7 +476,7 @@ export class ThreadSession {
 				if (failureOf(e).text !== BUSY_TEXT) throw e;
 				ack = await this.api.submit(this.id, { ...body, whenBusy: "steer" });
 			}
-			echo.messageId = ack.messageId;
+			ackEcho(echo, ack.messageId, ack.disposition);
 			this.change();
 		} catch (e) {
 			const f = failureOf(e);
@@ -444,7 +502,7 @@ export class ThreadSession {
 		this.change();
 		try {
 			const ack = await this.api.submit(this.id, { input: t, whenBusy: "steer", ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) });
-			echo.messageId = ack.messageId;
+			ackEcho(echo, ack.messageId, ack.disposition);
 		} catch (e) {
 			const f = failureOf(e);
 			if (f.kind === "note") this.note = f.text;

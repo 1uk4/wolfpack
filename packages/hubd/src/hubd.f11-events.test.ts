@@ -88,6 +88,20 @@ describe("hubd F11 events on /v1/events", () => {
     ]);
   });
 
+  it("emits one thread.changed per thread for a burst of thread activity", async () => {
+    const { h, w1 } = await fresh({ threadChangedCoalesceMs: 30 });
+    const s = await open(h, OP);
+    const t = (id: string, verb: string, threadId: string) => ({ ...ev(id, verb), actor: { kind: "wolf", wolf: "w1", threadId } });
+    await post(h, w1, [t("t1", "thread-active", "th-1"), t("t2", "thread-active", "th-1"), t("t3", "thread-idle", "th-1"), t("t4", "needs-you", "th-2")]);
+    await settle();
+    const got = s.frames.filter((f) => f.type === "thread.changed").map((f) => f.data);
+    s.close();
+    expect(got).toEqual([
+      { wolf: "w1", threadId: "th-1", kind: "status" },
+      { wolf: "w1", threadId: "th-2", kind: "status" },
+    ]);
+  });
+
   it("drops a domain a worker's host does not subscribe to, in the stored row and in activity.recorded", async () => {
     const { dir, h, w1 } = await fresh();
     const s = await open(h, OP);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { getExpanded, getPinnedViews, listPins, pin, pinView, resetPinStore, setExpanded, syncObjectPins, unpin } from "../../../src/systems/thread/model/pin-store";
+import { getExpanded, getPinnedViews, listPins, pin, pinView, resetPinStore, setExpanded, syncFramePins, syncObjectPins, unpin } from "../../../src/systems/thread/model/pin-store";
 
 const store = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -43,6 +43,19 @@ describe("pin store (wp.pins.v2)", () => {
 		unpin("t", { kind: "graph", id: "g" });
 		syncObjectPins("t", [{ type: "graph", id: "g", rev: 1, pinned: true, pinRev: 1 }]);
 		assert.deepEqual(ids("t"), ["graph:g"]);
+	});
+
+	it("a show_view frame pins once, an unpinned frame stays gone on replay, and a newer rev revives it", () => {
+		syncFramePins("t", [{ id: "plan.html", rev: 1, title: "Plan" }]);
+		assert.deepEqual(ids("t"), ["frame:plan.html"]);
+		unpin("t", { kind: "frame", id: "plan.html" });
+		syncFramePins("t", [{ id: "plan.html", rev: 1, title: "Plan" }]);
+		assert.deepEqual(ids("t"), []);
+		resetPinStore();
+		syncFramePins("t", [{ id: "plan.html", rev: 1, title: "Plan" }]);
+		assert.deepEqual(ids("t"), []);
+		syncFramePins("t", [{ id: "plan.html", rev: 2, title: "Plan v2" }]);
+		assert.deepEqual(getPinnedViews("t"), [{ kind: "frame", id: "plan.html", title: "Plan v2" }]);
 	});
 
 	it("migrates the old pinned-views key on the first read", () => {

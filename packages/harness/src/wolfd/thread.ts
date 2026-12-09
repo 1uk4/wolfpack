@@ -353,7 +353,10 @@ export class ThreadRuntime {
         // (a compaction entry may arrive on any entry-carrying event; it is applied once, like a message)
         const entry = (ev as Extract<typeof ev, { type: "message_end" }>).entry;
         this.seenEntries.add(entry.id);
+        const before = this.messages.length;
         applyEntry(this.messages, entry);
+        const stored = this.messages.length > before ? this.messages[this.messages.length - 1] : undefined;
+        if (stored && stored.role === "user") this.emit({ type: "message", message: { ...stored } });
         // A dismissal (a skip, or a plain submit superseding cards) changes thread status: wake waiters.
         const closed = this.cards.apply(entry);
         this.syncCards(closed);
@@ -628,9 +631,13 @@ export class ThreadRuntime {
     fix("thinking-delta", c.staleThinking, c.thinking);
   }
 
+  /** Id of the last turn-end event: messages after it belong to the next turn. */
+  private lastTurnEndId = 0;
+
   private emit(draft: ThreadEventDraft): void {
     if (draft.type === "turn-start") {
-      this.buffer = [];
+      // Messages stored since the last turn ended (the owner's text that starts this turn) stay replayable.
+      this.buffer = this.buffer.filter((e) => e.type === "message" && e.id > this.lastTurnEndId);
       // A card-answer turn counts from the answer (the thread was busy from then). Otherwise now. The event carries it so
       // live and replayed streams (the buffer) give the console the server's clock.
       const startedAt = this.answerStartedAt ?? new Date().toISOString();
@@ -646,6 +653,7 @@ export class ThreadRuntime {
     const full = stampEvent(draft, { threadId: this.summary.id, id: ++this.seq, actor });
     this.buffer.push(full);
     if (draft.type === "turn-end") {
+      this.lastTurnEndId = full.id;
       this.running = null;
       this.disarmWatchdog();
       this.toolsInFlight.clear();

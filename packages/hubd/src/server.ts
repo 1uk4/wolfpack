@@ -91,6 +91,7 @@ import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { gateAssignee, gateRole } from "./work-write-gate.js";
 import { deleteDoc, getDoc, listDocRevisions, listDocs, putDoc } from "./workspace-docs.js";
 import { IssueTokenRequestSchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
+import { EventEmitter } from "node:events";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
 import { createWorkspaceRoutes } from "./workspace-routes.js";
@@ -197,6 +198,8 @@ export interface HubOptions {
   eventBufferSize?: number;
   /** `graph.changed` coalescing window per node kind on /v1/events, ms. Default 1000. */
   graphEventCoalesceMs?: number;
+  /** Per-thread window for `thread.changed` (default 500 ms). */
+  threadChangedCoalesceMs?: number;
   /** Max concurrent GET /v1/events streams; beyond it a new one is refused with 409 `busy` (retryable). Default 128. */
   maxEventStreams?: number;
   /** The pack this hub serves. Activity events are stamped with it and only streams of this pack receive them. Default "default" (one pack per hub today). */
@@ -570,6 +573,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     maxLimit: opts.activityHistoryMaxLimit,
   });
   /** A persisted activity record was newly appended: announce it (content-light) on /v1/events. */
+  const activeThreads = new Set<string>();
   const recorded = (r: { id: string; verb: string; domain?: string; actor?: { threadId?: string; subagent?: string }; target?: { kind: string; id: string } }): void => {
     bus.emitV1("activity.recorded", { recordId: r.id, verb: r.verb, ...(r.domain ? { workspace: r.domain } : {}) }, { kind: "system", id: "hub" }, r.domain);
     // A card was raised or settled (wolfd's activity tap posts these verbs): the needs-you list changed (decision 0072).
@@ -580,10 +584,24 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (childId) bus.emitV1("thread.child-updated", { threadId: r.target.id, childId, change: r.verb === "subagent-finished" ? "finished" : "spawned" }, { kind: "system", id: "hub" }, r.domain);
     }
   };
+  /** Thread activity (a turn started or ended, a card raised or settled, a bind change): consoles refetch what shows it. Heartbeats are not changes: only the first thread-active of a run counts. */
+  const threadActivity = (ev: { verb: string; actor: { wolf?: string; threadId?: string } }): void => {
+    const tid = ev.actor.threadId;
+    const wolf = ev.actor.wolf;
+    if (!tid || !wolf) return;
+    const key = `${wolf}/${tid}`;
+    if (ev.verb === "thread-active") {
+      if (activeThreads.has(key)) return;
+      activeThreads.add(key);
+    } else if (["thread-idle", "needs-you", "answered", "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed"].includes(ev.verb)) activeThreads.delete(key);
+    else return;
+    bus.emitV1("thread.changed", { wolf, threadId: tid, kind: "status" }, { kind: "system", id: "hub" });
+  };
   const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore, onRecorded: recorded });
   const bus = createEventBus({
     bufferSize: opts.eventBufferSize,
     graphCoalesceMs: opts.graphEventCoalesceMs,
+    threadChangedCoalesceMs: opts.threadChangedCoalesceMs,
     maxStreams: opts.maxEventStreams,
     // F7-7 typed work events: the item's revision after the write, the stage before the first write, and the token that caused it.
     workInfo: (ids) => {
@@ -674,6 +692,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     if (n !== OWNER_ASSIGNEE && !(registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active")) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`);
   };
   const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  /** Close the open requests whose item is gone (reason "target gone"), and tell the console. Never throws. */
+  const sweepOrphanRequests = (): void => {
+    try {
+      for (const done of approvals.closeOrphans()) bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });
+    } catch (e) { console.error(`hubd: orphan approval sweep failed: ${(e as Error).message}`); }
+  };
+  sweepOrphanRequests(); // once at start: requests carried over for items a cutover import dropped
   /** The domain of a work item for the typed request events (cache first, one fold otherwise). */
   const itemDomain = (id: string): string | undefined => {
     const hit = domainCache.get(id);
@@ -852,6 +877,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       }
     };
     const activityIngest = createActivityIngest({
+      onEvent: threadActivity,
       bus: activityBus,
       presence,
       stats: activityStats,
@@ -943,7 +969,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
       } catch (e) { console.error(`hubd: could not note the promote for ${itemId}: ${(e as Error).message}`); }
     };
-    relay = createRelay({ link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
+    relay = createRelay({ onThreadEvent: (wolf, threadId, type) => { if (type === "turn-start" || type === "turn-end" || type === "message") bus.emitV1("thread.changed", { wolf, threadId, kind: type === "message" ? "message" : "turn" }, { kind: "system", id: "hub" }); }, link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
     // Decision 0072: needs-you is built on read (fan-out over the relay collector, approvals store), with a 60 s last-good cache per wolf.
     const needsYou = createNeedsYou({
       readWolves: async () => {
@@ -953,6 +979,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         return { answers, unavailable: r.unavailable, wolves: r.wolves };
       },
       pendingRequests: () => approvals.list({ status: "pending" }),
+      existing: (ids) => {
+        try { const all = loadWorkState(roots); return new Set(ids.filter((id) => all.has(id as never))); } catch { return new Set(ids); }
+      },
       titleOf: (ids) => {
         const out = new Map<string, string>();
         try { const all = loadWorkState(roots); for (const id of ids) { const t = (all.get(id as never) as { title?: unknown } | undefined)?.title; if (typeof t === "string" && t) out.set(id, t); } } catch { /* a missing title is shown as the id */ }
@@ -1710,7 +1739,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const actor = writeActor(req);
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
           if (identity?.kind === "worker") throw new HubError("forbidden", "a worker token cannot delete work items; only the owner can"); // the proxy has no DELETE either
-          const deleted = await writeWork(actor, () => deleteItem(roots, params.id));
+          const deleted = await writeWork(actor, () => { const ids = deleteItem(roots, params.id); sweepOrphanRequests(); return ids; });
           return send(res, 200, { deleted });
         }
         case "hubHoldWork":
@@ -2330,15 +2359,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // A worker token must not reach into any host's wolves; console/browser tokens may.
           let wolf = wolfForRoute(params, url.searchParams);
           let hostedWolfQuery: string | undefined;
+          let branchCandidates: string[] | undefined;
           if (!wolf && m.name === "getWorkspaceBranches") {
             // The branch tree is read on the wolf that hosts the workspace's checkout: the first subscribed wolf whose host is online.
             const ws = params.id!;
             const subscribed = (registry.list("wolves") as { name: string; domains?: string[] }[]).filter((w) => w.domains?.includes(ws) && !registry.isRetired(w.name));
             if (!subscribed.length) throw new HubError("not_found", `no wolf hosts workspace ${JSON.stringify(ws).slice(0, 60)}`);
+            // Several wolves may subscribe to the workspace but only one has its checkout (the others answer 404 "not served"): try the online ones in order.
             // None online: route to the first anyway, so the relay answers its usual 503 machine_offline.
-            const hosting = subscribed.find((w) => { const h = hostOf(w.name); return h !== undefined && link.presence(h) === "online"; }) ?? subscribed[0]!;
-            wolf = hosting.name;
-            hostedWolfQuery = hosting.name;
+            const online = subscribed.filter((w) => { const h = hostOf(w.name); return h !== undefined && link.presence(h) === "online"; });
+            branchCandidates = (online.length ? online : [subscribed[0]!]).map((w) => w.name);
+            wolf = branchCandidates[0];
+            hostedWolfQuery = wolf;
           }
           const isThread = m.route.path.startsWith("/v1/threads");
           const createsThread = m.name === "createThread";
@@ -2376,6 +2408,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
               return relay.handleThread(req, res, wolf, relayPath, { body: Buffer.from(JSON.stringify(raw)) });
             }
             return relay.handleThread(req, res, wolf, relayPath, { stream: m.name === "streamThread", ...(pre ? { body: pre } : {}) });
+          }
+          if (branchCandidates && branchCandidates.length > 1) {
+            // Buffer each answer (a branch tree is small); a 404 means "not this wolf's workspace", so move on, and replay the first other answer, or the last 404.
+            let last: BufferedRes | undefined;
+            for (const name of branchCandidates) {
+              const buf = new BufferedRes();
+              await relay.handle(req, buf as unknown as ServerResponse, name, relayPath.replace(/wolf=[^&]*$/, `wolf=${encodeURIComponent(name)}`), pre);
+              await buf.finished;
+              last = buf;
+              if (buf.status !== 404) break;
+            }
+            return last!.replay(res);
           }
           return relay.handle(req, res, wolf, relayPath, pre); // the routed URL, never raw req.url
         }
@@ -2484,4 +2528,26 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         setTimeout(() => server.closeAllConnections?.(), 5_000).unref();
       }),
   };
+}
+
+/** A stand-in for ServerResponse that holds the relay's answer so it can be dropped (a 404 from a wolf without the checkout) or replayed. */
+class BufferedRes extends EventEmitter {
+  status = 0;
+  headers: Record<string, unknown> = {};
+  chunks: Buffer[] = [];
+  headersSent = false;
+  writableLength = 0;
+  writableFinished = false;
+  shouldKeepAlive = false;
+  socket = undefined;
+  finished: Promise<void>;
+  private done!: () => void;
+  constructor() { super(); this.finished = new Promise((r) => { this.done = r; }); }
+  writeHead(status: number, headers?: Record<string, unknown>) { this.status = status; this.headers = { ...headers }; this.headersSent = true; return this; }
+  flushHeaders() {}
+  setHeader(k: string, v: unknown) { this.headers[k] = v; }
+  write(c: string | Buffer) { this.chunks.push(Buffer.from(c)); return true; }
+  end(c?: string | Buffer) { if (c) this.chunks.push(Buffer.from(c)); this.writableFinished = true; this.emit("finish"); this.done(); return this; }
+  destroy() { this.emit("close"); this.done(); return this; }
+  replay(res: ServerResponse) { res.writeHead(this.status || 502, this.headers as never); res.end(Buffer.concat(this.chunks)); }
 }

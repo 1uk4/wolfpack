@@ -57,3 +57,20 @@ export function subscribeFactoryTuning(l: () => void): () => void {
 	listeners.add(l);
 	return () => { listeners.delete(l); };
 }
+
+// Which sliders' targets the canvas should highlight (hover or drag on a slider), and where the readout reads drawn distances from.
+let focus = false;
+const focusListeners = new Set<() => void>();
+export function setFactoryTuningFocus(on: boolean): void {
+	if (focus === on) return;
+	focus = on;
+	for (const l of focusListeners) l();
+}
+export const getFactoryTuningFocus = (): boolean => focus;
+export function subscribeFactoryTuningFocus(l: () => void): () => void {
+	focusListeners.add(l);
+	return () => { focusListeners.delete(l); };
+}
+let readoutSource: (() => unknown) | null = null;
+export const setFactoryReadoutSource = (fn: (() => unknown) | null): void => { readoutSource = fn; };
+export const readFactoryReadout = <T,>(): T | null => (readoutSource ? (readoutSource() as T) : null);

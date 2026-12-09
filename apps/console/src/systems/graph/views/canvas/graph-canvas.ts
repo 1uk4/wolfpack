@@ -48,8 +48,9 @@ import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from ".
 import { glyphNodeIds, glyphPlacement } from "./workspace-glyph.ts";
 import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
-import { subscribeFactoryTuning } from "../../model/factory-tuning.ts";
-import { advanceSim, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
+import { getFactoryTuning, getFactoryTuningFocus, setFactoryReadoutSource, subscribeFactoryTuning, subscribeFactoryTuningFocus } from "../../model/factory-tuning.ts";
+import { factoryDistances } from "../../model/factory-readout.ts";
+import { advanceSim, applyFactoryTuningLive, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
 
 /** lucide git-branch and folder, in their 24 x 24 box: the workspace centre glyphs. */
 const WORKSPACE_GLYPH_D = {
@@ -130,6 +131,7 @@ class GraphCanvasRenderer {
 	private visible = null as ReadonlySet<string> | null;
 	/** Search matches stay bright, everything else draws at SEARCH_DIM; null = no search. */
 	private highlight: ReadonlySet<string> | null = null;
+	private searchHighlight: ReadonlySet<string> | null = null;
 	private route: DepRouteSelection | null = null;
 	/** Route selection: while set, the rest of the map is dimmed and the SAME sim runs on a different link set (`simEdges`: route
 	 *  members' hierarchy links dropped, route edges added) plus the weak route line force. `edges` are the hierarchy edges drawn. */
@@ -194,13 +196,21 @@ class GraphCanvasRenderer {
 		if (!context2d) throw new Error("graph canvas: no 2d context");
 		this.ctx = context2d;
 		// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
-		this.unsubFactoryTuning = subscribeFactoryTuning(() => {
-			if (this.destroyed) return;
-			const s = this.simState;
-			this.buildSim();
-			if (s.sim) { s.sim.alpha(1); s.active = true; s.moved = true; s.commit.cancel(); s.geoVersion++; }
-			this.markDirty();
+		// Live, local: rewrite the running sim's forces in place (rAF-coalesced), then a gentle reheat. No rebuild, no layout reset.
+		let queued = false;
+		const offTuning = subscribeFactoryTuning(() => {
+			if (queued) return;
+			queued = true;
+			requestAnimationFrame(() => {
+				queued = false;
+				if (this.destroyed) return;
+				applyFactoryTuningLive(this.simState, getFactoryTuning());
+				this.markDirty();
+			});
 		});
+		const offFocus = subscribeFactoryTuningFocus(() => this.setHighlight(this.searchHighlight));
+		setFactoryReadoutSource(() => factoryDistances(this.data?.nodes ?? [], this.data?.edges ?? []));
+		this.unsubFactoryTuning = () => { offTuning(); offFocus(); setFactoryReadoutSource(null); };
 		this.callbacks = hooks;
 		this.camera = createCameraState({ onCameraMove: (c) => this.callbacks.onCameraMove?.(c), markDirty: () => this.markDirty() });
 		this.simState = createSimState({ onCommit: (positions) => this.callbacks.onCommit(positions) });
@@ -480,7 +490,9 @@ class GraphCanvasRenderer {
 
 	/** Search: matches keep full brightness, every other node, edge and label draws at SEARCH_DIM (nothing is hidden). Null clears it. */
 	setHighlight(highlight: ReadonlySet<string> | null): void {
-		this.highlight = highlight;
+		this.searchHighlight = highlight;
+		// TEMP factory tuning: while a tuning slider is hovered or dragged, the Factory, its children and its domain stay lit.
+		this.highlight = getFactoryTuningFocus() && this.data ? new Set(this.data.nodes.filter((n) => /^(fac|facw|facs|dom):/.test(n.id)).map((n) => n.id)) : highlight;
 		this.bumpGeometry(); // node and edge alphas are baked into the cached geometry
 		this.markDirty();
 	}

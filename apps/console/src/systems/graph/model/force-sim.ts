@@ -156,7 +156,7 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 
 	const hubRests = factoryRests(nodes, usable);
 	// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
-	const ft = options.factoryTuning;
+	const ft: FactoryTuning | undefined = options.factoryTuning ? { ...options.factoryTuning } : undefined; // mutable: applyFactoryTuning rewrites it in place
 	const restOf = (child: string): number => (hubRests.get(child) ?? baseLength) * (ft ? (child.startsWith("facw:") ? ft.workLen : ft.wsLen) : 1);
 	const sim = forceSimulation<LayoutNode>(nodes)
 		.alphaDecay(options.alphaDecay ?? ALPHA_DECAY)
@@ -183,7 +183,9 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 		const stack = nodes.filter((n) => n.id.startsWith("facw:")).map((n) => n.id);
 		while (stack.length) { const id = stack.pop()!; if (workTree.has(id)) continue; workTree.add(id); stack.push(...(kids.get(id) ?? [])); }
 	}
-	sim.force("charge", forceManyBody<LayoutNode>().strength((n) => (ft ? baseCharge * (n.id.startsWith("fac:") ? ft.charge * ft.weight : 1) * (workTree.has(n.id) ? ft.interact : 1) : baseCharge)));
+	const chargeOf = (n: LayoutNode): number => (ft ? baseCharge * (n.id.startsWith("fac:") ? ft.charge * ft.weight : 1) * (workTree.has(n.id) ? ft.interact : 1) : baseCharge);
+	const chargeForce = forceManyBody<LayoutNode>().strength(chargeOf);
+	sim.force("charge", chargeForce);
 
 	// Depth anchoring decides which axes the ordinary pulls may touch for each node.
 	const anchor = options.depthAnchor;
@@ -283,15 +285,16 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	}
 
 	// The two children of a Factory (Work Items `facw:<d>`, Workspace `facs:<d>`) keep apart by a soft spring whose length is the sum of their two subtree-weight rests (no constant).
-	const apart: Array<[LayoutNode, LayoutNode, number]> = [];
+	const apart: Array<[LayoutNode, LayoutNode]> = [];
 	for (const w of nodes) {
 		if (!w.id.startsWith("facw:")) continue;
 		const sib = nodes.find((n) => n.id === `facs:${w.id.slice(5)}`);
-		if (sib) apart.push([w, sib, ft?.perChild ? Math.max(restOf(w.id), restOf(sib.id)) : restOf(w.id) + restOf(sib.id)]);
+		if (sib) apart.push([w, sib]);
 	}
 	if (apart.length > 0) {
 		sim.force("factoryApart", () => {
-			for (const [p, q, gap] of apart) {
+			for (const [p, q] of apart) {
+				const gap = ft?.perChild ? Math.max(restOf(p.id), restOf(q.id)) : restOf(p.id) + restOf(q.id);
 				const dx = (q.x ?? 0) - (p.x ?? 0);
 				const dy = (q.y ?? 0) - (p.y ?? 0);
 				const len = Math.hypot(dx, dy);
@@ -309,5 +312,21 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	// Added last so it acts on the velocities every other force produced in this tick.
 	const home = options.homeRepel;
 	if (home) sim.force("homeRepel", homeRepelForce(nodes, home.x, home.y, home.radius));
+	if (ft) {
+		tuningHooks.set(sim, (t) => {
+			Object.assign(ft, t);
+			linkForce.distance(linkForce.distance()); // re-read every rest length
+			chargeForce.strength(chargeOf); // re-read every charge
+		});
+	}
 	return sim;
+}
+
+// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
+const tuningHooks = new WeakMap<LayoutSimulation, (t: FactoryTuning) => void>();
+/** Rewrites a running sim's Factory force parameters in place (no rebuild, no position change). False when the sim was built without tuning. */
+export function applyFactoryTuning(sim: LayoutSimulation, t: FactoryTuning): boolean {
+	const hook = tuningHooks.get(sim);
+	hook?.(t);
+	return !!hook;
 }

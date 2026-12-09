@@ -51,7 +51,7 @@ describe("StatusPanel frame pins", () => {
 });
 
 describe("StatusPanel open state and task pin", () => {
-	it("stays open across a remount of the same thread", async () => {
+	it("starts collapsed again on a remount of the same thread", async () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		root = createRoot(host);
@@ -61,7 +61,7 @@ describe("StatusPanel open state and task pin", () => {
 		act(() => root!.unmount());
 		root = createRoot(host);
 		await act(async () => { root!.render(el); });
-		assert.ok(host.querySelector('[data-testid="status-panel-body"]'));
+		assert.equal(host.querySelector('[data-testid="status-panel-body"]'), null);
 	});
 
 	it("the bound-task pin has no unpin button and opens the item even without a title", async () => {
@@ -75,5 +75,23 @@ describe("StatusPanel open state and task pin", () => {
 		assert.equal(host.querySelector('[aria-label^="Unpin"]'), null);
 		await act(async () => { (host.querySelector('[data-testid="status-pin"] button') as HTMLElement).click(); });
 		assert.deepEqual(opened, ["task"]);
+	});
+});
+
+describe("StatusPanel compact", () => {
+	const context = { tokens: 150_000, window: 1_000_000, startAt: 800_000, waitAt: 900_000, compactions: { count: 0 }, compacting: false };
+	it("compacts from the expanded context section, and is disabled while a turn runs", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		let calls = 0;
+		const render = (turnRunning: boolean) => <StatusPanel threadId="t" context={context} feature={null} objects={[]} turnRunning={turnRunning} onCompact={async () => { calls++; }} />;
+		await act(async () => { root!.render(render(true)); });
+		await act(async () => { (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click(); });
+		const btn = () => host.querySelector('[aria-label="Compact the context"]') as HTMLButtonElement;
+		assert.equal(btn().disabled, true);
+		await act(async () => { root!.render(render(false)); });
+		await act(async () => { btn().click(); });
+		assert.equal(calls, 1);
 	});
 });

@@ -93,6 +93,21 @@ describe("the chat bar's wolf chooser and thread rows", () => {
 		assert.match(q('[data-testid="den-subagent"]')[0]!.textContent ?? "", /Digging · scout/);
 	});
 
+	it("arrow keys move focus between the thread rows and wrap around", async () => {
+		await mount();
+		const rows = q('[data-testid="den-thread"]');
+		const press = async (key: string) => act(async () => { q('[data-testid="den-sheet"]')[0]!.dispatchEvent(Object.assign(new document.defaultView!.Event("keydown", { bubbles: true, cancelable: true }), { key })); });
+		// linkedom has no focus tracking: record what the handler focuses.
+		let active: Element | null = rows[0]!;
+		for (const r of rows) r.focus = () => void (active = r);
+		Object.defineProperty(document, "activeElement", { configurable: true, get: () => active });
+		await press("ArrowDown");
+		assert.equal(active?.getAttribute("data-thread"), rows[1]!.getAttribute("data-thread"));
+		await press("ArrowUp");
+		await press("ArrowUp");
+		assert.equal(active?.getAttribute("data-thread"), rows[rows.length - 1]!.getAttribute("data-thread"));
+	});
+
 	it("picking a row attaches the chat to it and closes; the eye stays on the row", async () => {
 		await mount();
 		assert.equal(q('[data-testid="den-thread-viz"]').length, 3);

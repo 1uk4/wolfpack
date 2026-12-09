@@ -6,7 +6,7 @@ const SAMPLES: QueuedRow[] = [
 	{ id: "demo-2", kind: "answers", text: "Questionnaire answers", pages: 3 },
 	{ id: "demo-3", kind: "message", text: "Then summarise the open items as a list" },
 	{ id: "demo-4", kind: "message", text: "Rebase the feature branch once CI is green" },
-	{ id: "demo-5", kind: "message", text: "Ping me when the deploy to sfo-01 is done" },
+	{ id: "demo-5", kind: "message", text: "Ping me when the deploy to staging is done" },
 	{ id: "demo-6", kind: "message", text: "Archive the finished work items from last week" },
 ];
 

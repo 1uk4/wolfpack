@@ -57,6 +57,7 @@ export function BarHead({ wolf, title, working, listening, open, chipRef, phone,
 				data-testid="chat-bar-chip"
 				aria-haspopup="dialog"
 				aria-expanded={open}
+				aria-controls={open ? "den-sheet-panel" : undefined}
 				onClick={onToggle}
 				title={`${wolf}: ${title}. Switch thread`}
 				className={cn("flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 font-ui text-sm font-semibold text-foreground transition-colors duration-(--motion-fast) hover:bg-accent", open && "bg-accent", phone && "relative flex-1 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']")}

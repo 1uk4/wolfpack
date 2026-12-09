@@ -91,7 +91,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 	};
 	const card = (row: DenRow, title?: boolean) => (
 		<div key={`${row.threadId}:${row.callId}`} data-testid="den-row" className="flex items-center gap-1.5 py-0.5 pl-2">
-			<MessageCircleQuestionIcon aria-hidden className="size-3.5 shrink-0 text-amber-500" />
+			<MessageCircleQuestionIcon aria-hidden className="size-3.5 shrink-0 text-status-attention" />
 			<a
 				href={row.href}
 				onClick={(e) => {
@@ -106,7 +106,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 				{title && <span className="truncate font-ui text-xs font-medium">{row.title}</span>}
 				<span className="line-clamp-2 font-ui text-xs text-muted-foreground">{row.summary}</span>
 			</a>
-			<button type="button" aria-label={`Answer ${row.title}`} onClick={() => answer(row)} className="shrink-0 rounded-md px-2 py-1 font-ui text-xs text-amber-600 hover:bg-accent max-md:min-h-11 dark:text-amber-400">
+			<button type="button" aria-label={`Answer ${row.title}`} onClick={() => answer(row)} className="shrink-0 rounded-md px-2 py-1 font-ui text-xs text-status-attention hover:bg-accent max-md:min-h-11">
 				Answer
 			</button>
 		</div>
@@ -118,6 +118,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 				ref={ref}
 				role="dialog"
 				aria-label={`${wolf}: switch thread`}
+				id="den-sheet-panel"
 				data-testid="den-sheet"
 				data-layout="menu"
 				onKeyDown={(e) => {
@@ -129,7 +130,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 				}}
 				className={cn("max-h-vp-50 shrink-0 overflow-y-auto overflow-x-hidden rounded-2xl border bg-card p-1.5 shadow-lg outline-none", phone ? "mt-2 mb-0" : "mb-2")}
 			>
-				<div data-testid="den-wolf" className="flex items-center gap-2 px-2.5 pt-1 pb-1 font-ui text-[11px] tracking-wide text-muted-foreground uppercase">
+				<div data-testid="den-wolf" className="flex items-center gap-2 px-2.5 pt-1 pb-1 font-ui text-xs tracking-wide text-muted-foreground uppercase">
 					<WolfAvatar wolf={wolf} online={sheet.online} />
 					<span>{wolf}</span>
 					<em className="tracking-normal normal-case not-italic">{sheet.online ? "online" : "offline"}</em>
@@ -172,10 +173,10 @@ function ThreadNode({ wolf, hex, divider, t, onAttach, onLeave, children }: { wo
 					className={cn("flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 text-left font-prose text-sm focus-visible:bg-accent focus-visible:outline-none", home && "font-semibold")}
 				>
 					{home && <HomeIcon aria-hidden data-testid="den-home-icon" className="size-4 shrink-0" />}
-					<span className="min-w-0 truncate">{t.title}{home && <b data-testid="den-home-tag" className="ml-2 text-[11px] font-normal text-muted-foreground">home</b>}</span>
+					<span className="min-w-0 truncate">{t.title}{home && <b data-testid="den-home-tag" className="ml-2 text-xs font-normal text-muted-foreground">home</b>}</span>
 					<span className="flex-1" />
 					{!home && t.status === "busy" && <span className="shrink-0"><WorkingShimmer size="inline" working color={hex ?? "currentColor"} /></span>}
-					{t.needsYou > 0 && <b data-testid="den-thread-count" className="shrink-0 text-[11px] font-normal text-status-attention">{t.needsYou} waiting</b>}
+					{t.needsYou > 0 && <b data-testid="den-thread-count" className="shrink-0 text-xs font-normal text-status-attention">{t.needsYou} waiting</b>}
 				</button>
 				<Hint label="Open visualizations of this thread">
 					<button type="button" data-testid="den-thread-viz" aria-label={`Open visualizations of ${t.title}`} disabled={frames.length === 0} onClick={() => onLeave(true)} className={iconBtn}>

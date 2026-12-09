@@ -79,6 +79,20 @@ describe("QueuedStack", () => {
 		}
 	});
 
+	it("a row id that comes back after leaving animates out again the next time it goes", async () => {
+		mock.timers.enable({ apis: ["setTimeout"] });
+		try {
+			await mount([row("a", "one"), row("b", "two")]);
+			await act(async () => root!.render(<QueuedStack rows={[row("b", "two")]} />));
+			await act(async () => root!.render(<QueuedStack rows={[row("a", "one"), row("b", "two")]} />)); // "a" is back while still leaving
+			assert.deepEqual([...host.querySelectorAll("[data-testid=queued-row]")].map((r) => r.getAttribute("data-leaving")), [null, null]);
+			await act(async () => root!.render(<QueuedStack rows={[row("b", "two")]} />));
+			assert.deepEqual([...host.querySelectorAll("[data-testid=queued-row]")].map((r) => [r.textContent, r.getAttribute("data-leaving")]), [["oneQueued", "true"], ["twoQueued", null]]);
+		} finally {
+			mock.timers.reset();
+		}
+	});
+
 	it("renders the edit pencil before the remove button, only for removable rows and when onEdit is given", async () => {
 		const edited: string[] = [];
 		const onEdit = (id: string) => edited.push(id);

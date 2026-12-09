@@ -169,8 +169,8 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 	);
 }
 
-/** How often the wolves' online dots are re-read: presence changes send no event. Paused while the tab is hidden. */
-const ROSTER_POLL_MS = 20_000;
+/** Safety net for the wolves' online dots: presence.changed (and thread.changed) refresh them at once, so this only catches a missed event. Paused while the tab is hidden. */
+const ROSTER_POLL_MS = 60_000;
 
 /** `variant="phone"` is the full-screen sessions list the phone opens from More: a back button instead of the collapse control, no section links (the bottom bar has them), and it closes itself once a row opens in the visible pane. */
 export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { systems: readonly SystemManifest[]; variant?: "side" | "phone" | "page"; onClose?: () => void; /** Threads page `?wolf=`: show just this wolf's group, expanded. */ onlyWolf?: string }): ReactNode {

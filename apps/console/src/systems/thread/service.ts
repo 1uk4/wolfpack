@@ -173,10 +173,20 @@ const gitRule: EventRule = {
 	},
 };
 
+/** `thread.changed {threadId}` (hub, coalesced): the thread's detail, children, git row and cost are read again. */
+const changedRule: EventRule = {
+	keys: (ev) => {
+		if (ev.type !== "thread.changed") return [];
+		const data = ev["data"] as { threadId?: unknown } | undefined;
+		const id = str(data?.threadId) ?? str(ev["threadId"]);
+		return id === undefined ? [] : [keys.detail(id), keys.children(id), keys.git(id), keys.cost(id)];
+	},
+};
+
 /** A card raised or settled on a thread reads its cards again; a child update, a git-relevant frame or a resync reads the children and git again. */
 export const events: ServiceEvents = {
 	debounceMs: 300,
-	topics: { "thread.events": { keys: (ev) => [...(cardRule.keys?.(ev) ?? []), ...(childrenRule.keys?.(ev) ?? []), ...(gitRule.keys?.(ev) ?? [])] } },
+	topics: { "thread.events": { keys: (ev) => [...(cardRule.keys?.(ev) ?? []), ...(childrenRule.keys?.(ev) ?? []), ...(changedRule.keys?.(ev) ?? []), ...(gitRule.keys?.(ev) ?? [])] } },
 };
 export const threadEvents = events;
 

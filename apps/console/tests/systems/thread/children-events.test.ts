@@ -32,6 +32,17 @@ describe("thread children refresh", () => {
 		assert.deepEqual(stale(c), ["t1"]);
 	});
 
+	it("a thread.changed event refreshes that thread's detail, children, git row and cost, and no other thread's", () => {
+		const c = new QueryClient();
+		for (const id of ["t1", "t2"]) for (const k of [thread.keys.detail(id), thread.keys.children(id), thread.keys.git(id), thread.keys.cost(id)]) c.setQueryData(k, null);
+		const hub = fakeHub();
+		startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+		hub.emit({ type: "thread.changed", data: { wolf: "w", threadId: "t1", kind: "turn" } });
+		const hit = (id: string) => [thread.keys.detail(id), thread.keys.children(id), thread.keys.git(id), thread.keys.cost(id)].map((k) => c.getQueryState(k)?.isInvalidated);
+		assert.deepEqual(hit("t1"), [true, true, true, true]);
+		assert.deepEqual(hit("t2"), [false, false, false, false]);
+	});
+
 	it("a stream reconnect (resync) invalidates every thread's children", () => {
 		const c = seeded();
 		const hub = fakeHub();

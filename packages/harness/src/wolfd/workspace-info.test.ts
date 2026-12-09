@@ -43,12 +43,12 @@ function scripted(gate: Promise<void>) {
   return step;
 }
 
-async function boot(withRepo: boolean, gate: Promise<void> = Promise.resolve(), workspaceYaml?: string) {
+async function boot(withRepo: boolean, gate: Promise<void> = Promise.resolve(), workspaceYaml?: string, wolfDir?: (r: TempRepo) => string) {
   if (withRepo) repo = makeTempRepo("demo");
   if (repo && workspaceYaml) writeFileSync(join(repo.dir, "workspace.yaml"), workspaceYaml);
   const w = await startTestWolf({
     script: Array.from({ length: 30 }, () => scripted(gate)),
-    ...(repo ? { workspace: repo.dir, yaml: `workspaces:\n  root: ${repo.root}\ndomains: [${basename(repo.dir)}]\n` } : {}),
+    ...(repo ? { workspace: wolfDir ? wolfDir(repo) : repo.dir, yaml: `workspaces:\n  root: ${repo.root}\ndomains: [${basename(repo.dir)}]\n` } : {}),
   });
   const dir = join(w.root, "agent", "agents");
   mkdirSync(dir, { recursive: true });
@@ -137,6 +137,22 @@ describe("branch tree", () => {
     expect(by["feat/Merged1-done"]).toMatchObject({ kind: "feature", parent: "main", ahead: 0, behind: 1, merged: true, path: null, workId: `work-${id}-Merged1` });
     expect(by["feat/Ahead01-more"]).toMatchObject({ ahead: 1, merged: false, workId: `work-${id}-Ahead01` });
     open();
+  });
+});
+
+describe("branch tree of a wolf on a feature-line checkout", () => {
+  it("the wolf's checked-out branch is the home row (not HEAD) and carries the home thread", async () => {
+    let wt = "";
+    const w = await boot(true, undefined, undefined, (r) => {
+      wt = join(r.base, "line");
+      r.git(["worktree", "add", "-q", "-b", "home/line", wt]);
+      r.git(["checkout", "-q", "--detach"]); // the main checkout is detached: the old lookup answered "HEAD"
+      return wt;
+    });
+    const tree = await w.client.getWorkspaceBranches!(basename(wt));
+    expect(tree.home).toBe("home/line");
+    const by = Object.fromEntries(tree.branches.map((b) => [b.name, b]));
+    expect(by["home/line"]).toMatchObject({ kind: "home", parent: null, thread: w.home });
   });
 });
 

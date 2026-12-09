@@ -1551,23 +1551,31 @@ export class WolfServer {
         const dir = this.opts.workspace;
         if (this.opts.workspaceId && params.id !== this.opts.workspaceId) throw new HttpError("not_found", `workspace ${params.id} is not served by this wolf`);
         if (!dir || this.opts.capabilities?.status === false) throw new HttpError("not_found", `workspace ${params.id} has no git status`);
-        const home = await this.gitInfo.mainBranch(dir);
-        if (!home) throw new HttpError("not_found", `workspace ${params.id} is not a git checkout`);
+        // The wolf's own checked-out branch is home; the repo's main checkout only when the wolf's directory is detached.
+        const here = await this.gitInfo.branchOf(dir);
+        const home = here && here !== "HEAD" ? here : await this.gitInfo.mainBranch(dir);
+        if (!home || home === "HEAD") throw new HttpError("not_found", `workspace ${params.id} is not a git checkout`);
         const tree = await this.gitInfo.branches(dir, home, params.id!);
         // Live threads by branch (a parent thread wins over its subagent), work items by the `feat/<id>-` name.
         const live = new Map<string, string>();
+        const baseOf = new Map<string, string>(); // branch -> the base its thread was cut from
         for (const t of [...this.threads.values()]) {
           if (t.threadSummary().archived) continue;
-          const b = (await this.workspaceOf(t).catch(() => undefined))?.branch;
+          const ws = await this.workspaceOf(t).catch(() => undefined);
+          const b = ws?.branch;
           if (b && (!live.has(b) || t.threadSummary().kind !== "subagent")) live.set(b, t.summary.id);
+          if (b && ws?.base) baseOf.set(b, ws.base.replace(/^origin\//, ""));
         }
+        const known = new Set(tree.branches.map((b) => b.name));
         const workDomain = this.opts.domains?.length === 1 ? this.opts.domains[0] : undefined;
         return this.json(res, 200, {
           ...tree,
           branches: tree.branches.map((b) => {
             const w = b.kind === "feature" ? /^feat\/([A-Za-z0-9]{7})-/.exec(b.name) : null;
             const thread = live.get(b.name);
-            return { ...b, ...(thread ? { thread } : {}), ...(w && workDomain ? { workId: `work-${workDomain}-${w[1]}` } : {}) };
+            const base = baseOf.get(b.name);
+            const parent = b.kind === "feature" && base && base !== b.name && known.has(base) ? base : b.parent;
+            return { ...b, parent, ...(thread ? { thread } : {}), ...(w && workDomain ? { workId: `work-${workDomain}-${w[1]}` } : {}) };
           }),
         });
       }

@@ -52,7 +52,7 @@ export function QueuedStack({ rows, onRemove, onEdit, className }: QueuedStackPr
 	const drawn = [...visible.map((r) => ({ r, out: false })), ...leaving.map((r) => ({ r, out: true }))].sort((x, y) => (seen.indexOf(x.r.id) + 1 || 1e9) - (seen.indexOf(y.r.id) + 1 || 1e9));
 	const actionClass = "flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-8";
 	const draw = (r: QueuedRow, out: boolean) => (
-		<div key={r.id} data-testid="queued-row" data-leaving={out ? "true" : undefined} className={cn("group flex h-[30px] items-center gap-2 rounded-[10px] bg-muted pr-1 pl-2.5 font-ui text-[13px] text-muted-foreground max-md:h-9", "transition-[opacity,transform] duration-(--motion-fast)", out && "-translate-y-1 opacity-0")}>
+		<div key={r.id} data-testid="queued-row" data-leaving={out ? "true" : undefined} className={cn("group flex h-[30px] items-center gap-2 rounded-[10px] bg-(color:--queued-row) pr-1 pl-2.5 font-ui text-[13px] text-muted-foreground max-md:h-9", "transition-[opacity,transform] duration-(--motion-fast)", out && "-translate-y-1 opacity-0")}>
 			<ClockIcon aria-hidden className="size-3.5 shrink-0" />
 			<span className="min-w-0 flex-1 truncate">{labelOf(r)}</span>
 			<span className="shrink-0 text-[11px]">Queued</span>

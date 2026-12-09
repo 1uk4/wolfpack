@@ -16,21 +16,12 @@ import { Notice } from "./notice";
 import { RUN_LABEL, useSentState } from "./update-all";
 import { runState } from "../model/update-all";
 import { ChevronRight } from "lucide-react";
-import { useEffect } from "react";
+import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
-import { wolfHexOf } from "../../../shared/wolf-color";
+import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
+import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
 import { serviceRows } from "../model/machine-services";
 
-/** The name of the machine this console runs on (the same answer the Pack keys page reads); null while unknown. */
-function useThisMachine(): string | null {
-	const [name, setName] = useState<string | null>(null);
-	useEffect(() => {
-		let live = true;
-		fetch("/api/pack/machines/keys", { credentials: "include" }).then((r) => (r.ok ? r.json() : null)).then((j: { console?: { machine?: string } } | null) => { if (live && j?.console?.machine) setName(j.console.machine); }).catch(() => undefined);
-		return () => { live = false; };
-	}, []);
-	return name;
-}
 
 type UpdateRow = UpdatesView["components"][number];
 type UpdateRunner = ReturnType<typeof useNoticed<{ machine: string; component?: string }, unknown>>;
@@ -58,8 +49,17 @@ export function HealthSection({ pollMs }: { pollMs?: number } = {}): ReactNode {
 	);
 }
 
+/** A wolf's mark in its colour, from the same inputs as the Settings wolf rows: the roster colour plus that wolf's own threads. */
+function WolfService({ name }: { name: string }): ReactNode {
+	const presence = useFramePresence().load;
+	const threads = useFrameThreads().load;
+	const color = presence.status === "ready" ? presence.data.find((p) => p.name === name)?.color : undefined;
+	const key = wolfColorOf({ name, color }, threads.status === "ready" ? threads.data.filter((t) => t.wolf === name) : undefined);
+	return <span className="inline-flex items-center gap-1"><span style={{ ...wolfColorStyle(key), color: "var(--wolf-accent)" }} className="inline-flex"><WolfpackMark className="size-3.5" /></span>{name}</span>;
+}
+
 /** One card per machine: its services, a restart for each down one, the update area and the update details. */
-export function MachineCard({ machine, health, wolves, updates, writes, update, reconnecting = false }: { machine: MachineRow; health: HealthView | undefined; wolves: WolfRowView[]; updates: UpdateRow[]; writes: boolean; update: UpdateRunner; reconnecting?: boolean }): ReactNode {
+export function MachineCard({ thisMachine = null, machine, health, wolves, updates, writes, update, reconnecting = false }: { thisMachine?: string | null; machine: MachineRow; health: HealthView | undefined; wolves: WolfRowView[]; updates: UpdateRow[]; writes: boolean; update: UpdateRunner; reconnecting?: boolean }): ReactNode {
 	const upd = useUpdatesView();
 	const retry = useNoticedHook(useRetryUpdate());
 	const restartMachine = useNoticedHook(useRestartMachine());
@@ -82,9 +82,7 @@ export function MachineCard({ machine, health, wolves, updates, writes, update, 
 	const sentState = useSentState()[machine.id];
 	const run = sentState ? runState(sentState, updates) : null;
 	const isHub = machine.roles.includes("hub");
-	const attached = useAttachedThread();
-	const self = useThisMachine();
-	const where = self === null ? "" : self.toLowerCase().replace(/\.local$/, "").split(".")[0] === machine.id.toLowerCase() ? "this device" : "remote";
+	const where = thisMachine === null ? "" : thisMachine === machine.id ? "this device" : "remote";
 	const services = serviceRows({ online, isHub, workerd: machine.workerd, bg: bg?.status ?? null, hub: health ? { status: health.hub.status, version: health.hub.version } : null, wolves, updates });
 	return (
 		<div id={`machine-${machine.id}`} data-testid={`machine-card-${machine.id}`} className="mb-3 overflow-hidden rounded-xl border border-border bg-card">
@@ -97,14 +95,13 @@ export function MachineCard({ machine, health, wolves, updates, writes, update, 
 			</div>
 			<ul className="flex flex-col text-sm" aria-label={`Versions on ${machine.id}`}>
 				{services.map((r) => {
-					const wolf = r.wolf ? { name: r.wolf, color: attached?.wolves.find((w) => w.name === r.wolf)?.color } : null;
 					const dot = r.tone === "ok" ? "bg-emerald-500" : r.tone === "bad" ? "bg-destructive" : r.tone === "warn" ? "bg-amber-500" : "bg-muted-foreground/50";
 					return (
 						<li key={r.key} className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-1.5">
 							<span aria-hidden="true" className={`size-2 rounded-full ${dot}`} />
 							<span className="flex items-center gap-1.5">
 								{r.label}
-								{wolf ? <><span aria-hidden="true">·</span><span className="inline-flex items-center gap-1" style={{ color: wolfHexOf(wolf, attached?.threads[wolf.name]) }}><span aria-hidden="true" className="size-2 rounded-full bg-current" />{wolf.name}</span></> : null}
+								{r.wolf ? <><span aria-hidden="true">·</span><WolfService name={r.wolf} /></> : null}
 							</span>
 							<span className="ml-auto flex items-center gap-2">
 								{r.version ? <span className="font-mono text-xs text-muted-foreground">v{r.version}</span> : <span className="text-muted-foreground" title="No version reported">—</span>}
@@ -216,13 +213,15 @@ export function MachineCards({ machines, health, updates, focus, update, pollMs 
 	const upd = useUpdatesView();
 	const running = updates.some((u) => u.state === "installing");
 	useHealthRefresh(upd, pollMs ?? (running ? UPDATE_POLL_RUNNING_MS : UPDATE_POLL_MS));
+	const attachedWolf = useAttachedThread()?.attached?.wolf;
 	const wolves: WolfRowView[] = (health?.wolves ?? []).map((w) => ({ name: w.name, machine: w.machine, state: w.status === "ok" ? "online" : "offline", retired: false }));
+	const thisMachine = wolves.find((w) => w.name === attachedWolf)?.machine ?? null;
 	return (
 		<div role="list" aria-label="Machines">
 			<AppUpdateBlock />
 			{machines.map((m) => (
 				<div key={m.id} role="listitem" className={focus === m.id ? "rounded-md ring-2 ring-primary" : undefined}>
-					<MachineCard machine={m} health={health} wolves={wolves.filter((w) => w.machine === m.id)} updates={updates.filter((u) => u.machine === m.id)} writes={writes} update={update} reconnecting={running && upd.error !== null} />
+					<MachineCard thisMachine={thisMachine} machine={m} health={health} wolves={wolves.filter((w) => w.machine === m.id)} updates={updates.filter((u) => u.machine === m.id)} writes={writes} update={update} reconnecting={running && upd.error !== null} />
 				</div>
 			))}
 		</div>

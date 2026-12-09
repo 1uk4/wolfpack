@@ -538,3 +538,33 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(q("chat-bar-drop-overlay"), null);
 	});
 });
+
+describe("the floating chat bar before its thread has loaded", () => {
+	const WORK = `#/~p=${encodeURIComponent("/work")}`;
+	const mountWith = async (list: () => Promise<unknown>) => {
+		client = fakeClient();
+		(client.threads as { list: unknown }).list = list;
+		await mountView(view, { hash: WORK, api: client.api, prefs: client.prefs });
+		await settle();
+	};
+
+	it("shows a loading bar on a non-thread page while the thread list is still loading", async () => {
+		await mountWith(() => new Promise(() => {}));
+		assert.equal(document.querySelectorAll('[data-testid="chat-bar-loading"]').length, 1);
+		assert.match(document.querySelector('[data-testid="chat-bar-loading"]')!.textContent ?? "", /Loading chat/);
+	});
+
+	it("shows a plain error with Retry when loading fails, and Retry brings the normal bar", async () => {
+		let fail = true;
+		await mountWith(async () => { if (fail) throw new Error("hub down"); return { items: rows() }; });
+		const err = document.querySelector('[data-testid="chat-bar-error"]');
+		assert.ok(err, "error bar shown");
+		const retry = [...err.querySelectorAll("button")].find((b) => b.textContent === "Retry")!;
+		fail = false;
+		await act(async () => void retry.click());
+		await settle();
+		assert.equal(document.querySelector('[data-testid="chat-bar-error"]'), null);
+		assert.equal(document.querySelector('[data-testid="chat-bar-loading"]'), null);
+		assert.equal(bars().length, 1);
+	});
+});

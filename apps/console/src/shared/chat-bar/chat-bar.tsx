@@ -454,6 +454,8 @@ export function ChatBar() {
 	const content = (() => {
 		if (!api || hidden) return null;
 		// Nothing attached (a fresh browser, the hub down): the icon is still on every page; a press attaches the owner's home thread.
+		if (!attached && api.loadState === "error") return <BarLoadState error onRetry={api.refresh} />;
+		if (!attached && api.loadState === "loading") return <BarLoadState />;
 		if (!attached) return <DetachedIcon phone={!wide} dictation={dictation} />;
 		// The attached thread's own pane without a dock slot yet: the pane's composer is the chat there.
 		if (onOwn && !dockSlot) return null;
@@ -462,6 +464,23 @@ export function ChatBar() {
 		return createPortal(<BarSession key={`${attached.wolf}/${attached.threadId}`} docked={docked} swap={swap} phone={!wide} target={attached} wrapRef={wrapRef} chipRef={chipRef} switcher={switcher} setSwitcher={setSwitcher} closeSwitcher={closeSwitcher} dictation={dictation} registerAppend={registerAppend} drafts={drafts} onMounted={bumpBarTick} />, host);
 	})();
 	return <div ref={mountRef} className="contents">{content}</div>;
+}
+
+/** The bar's stand-in while the hub or the thread loads (a skeleton of its two rows, composer disabled; drafts stay in the draft store and return with the real composer), or a plain error with Retry. Never absent. */
+function BarLoadState({ error, onRetry }: { error?: boolean; onRetry?: () => void }) {
+	const w = (typeof window === "undefined" ? 0 : window.innerWidth) || 1280;
+	const geo = barGeometry({ colLeft: 0, colWidth: w, viewportWidth: w });
+	return (
+		<div data-testid="chat-bar" data-state="open" data-loading={error ? undefined : "true"} className={cn("fixed bottom-3 -translate-x-1/2", BAR_Z.chatBar)} style={{ left: geo.left, width: geo.width }}>
+			<div data-testid={error ? "chat-bar-error" : "chat-bar-loading"} role={error ? "alert" : "status"} className="flex flex-col gap-2 rounded-2xl border bg-card p-3 font-ui text-sm text-muted-foreground">
+				<div className="flex min-h-11 items-center justify-between gap-2">
+					<span className="min-w-0 truncate">{error ? "Couldn't load the chat." : "Loading chat…"}</span>
+					{error && <button type="button" onClick={onRetry} className="min-h-11 shrink-0 rounded-lg border px-3 text-foreground hover:bg-accent">Retry</button>}
+				</div>
+				<div className="flex min-h-11 items-center gap-2"><MicIcon aria-hidden className="size-4 shrink-0 opacity-50" /><textarea disabled rows={1} aria-label="Message" placeholder="Message" className="min-w-0 flex-1 resize-none rounded-lg border bg-transparent px-2 py-2 opacity-60" /></div>
+			</div>
+		</div>
+	);
 }
 
 /** The icon with nothing attached: it opens the owner's home thread (the bar attaches it) when there is one. */
@@ -508,7 +527,7 @@ type BarProps = {
 /** The bar over the attached thread's SHARED session: one session and one stream with any pane showing the same thread. Waits for the thread api (the hub pref is read once). */
 function BarSession(props: BarProps) {
 	const threadApi = useFrameThreadApi();
-	if (!threadApi) return null;
+	if (!threadApi) return <BarLoadState />;
 	return <BarWithSession {...props} threadApi={threadApi} />;
 }
 

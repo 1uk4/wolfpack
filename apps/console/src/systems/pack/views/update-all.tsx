@@ -65,5 +65,5 @@ export function UpdateEverything(): ReactNode {
 			}
 		} finally { running.current = false; }
 	};
-	return <ConfirmButton label={`Update everything on ${targets.join(", ") || "no machine"} (${n} pending)`} disabled={reason !== undefined || update.busy} onConfirm={() => void go()} />;
+	return <ConfirmButton danger={false} label={`Update everything (${n})`} confirmLabel={`Update ${targets.join(", ")} (${n})?`} title={reason} disabled={reason !== undefined || update.busy} onConfirm={() => void go()} />;
 }

@@ -90,7 +90,7 @@ const CONFIRM_TIMEOUT_MS = 8000;
  * A destructive action asks twice: the first tap turns the button into "Confirm <label>" plus Cancel and moves focus to Confirm.
  * It goes back to the plain button when focus leaves the pair or after a few seconds.
  */
-export function ConfirmButton({ label, onConfirm, disabled }: { label: string; onConfirm: () => void; disabled?: boolean }): ReactNode {
+export function ConfirmButton({ label, onConfirm, disabled, danger = true, title, confirmLabel }: { label: string; onConfirm: () => void; disabled?: boolean; danger?: boolean; title?: string; confirmLabel?: string }): ReactNode {
 	const [asking, setAsking] = useState(false);
 	const box = useRef<HTMLSpanElement | null>(null);
 	useEffect(() => {
@@ -99,10 +99,10 @@ export function ConfirmButton({ label, onConfirm, disabled }: { label: string; o
 		const t = setTimeout(() => setAsking(false), CONFIRM_TIMEOUT_MS);
 		return () => clearTimeout(t);
 	}, [asking]);
-	if (!asking) return <Button danger disabled={disabled} onClick={() => setAsking(true)}>{label}</Button>;
+	if (!asking) return <Button danger={danger} disabled={disabled} title={title} onClick={() => setAsking(true)}>{label}</Button>;
 	return (
 		<span ref={box} className="contents" onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node | null)) setAsking(false); }}>
-			<Button danger onClick={() => { setAsking(false); onConfirm(); }}>Confirm {label.toLowerCase()}</Button>
+			<Button danger={danger} onClick={() => { setAsking(false); onConfirm(); }}>{confirmLabel ?? `Confirm ${label.toLowerCase()}`}</Button>
 			<Button onClick={() => setAsking(false)}>Cancel</Button>
 		</span>
 	);

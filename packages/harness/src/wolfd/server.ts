@@ -554,6 +554,7 @@ export class WolfServer {
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
       onError: (e) => this.opts.onError?.(e),
+      classifierSuperseded: (id) => void this.classifier?.skip(id).catch((e) => this.opts.onError?.(e)),
       ...(this.opts.beforeSubmit ? { beforeTurn: (id: string) => this.opts.beforeSubmit?.(id) } : {}),
       applyTier: (c, tier) => (this.opts.conversations?.setTier ? this.opts.conversations.setTier(c, tier) : Promise.resolve()),
       ...(this.opts.den ? { taskNotice: (cid: string, deadlineMs?: number) => pendingNotices(this.opts.den as string, cid, this.opts.work?.endpoint ? workApiReader(this.opts.work) : undefined, deadlineMs) } : {}),
@@ -981,6 +982,7 @@ export class WolfServer {
     const r = await this.classifier?.turnEnd(t.summary.id);
     if (r?.kind !== "card") return;
     const callId = `classifier-${++this.classifierSeq}`;
+    if (!this.classifier?.slots.has(t.summary.id)) return; // an owner message skipped the slot while the verdict was in flight: no card
     try {
       t.raiseClassifierCard(callId, r.card);
     } catch (e) {
@@ -998,10 +1000,12 @@ export class WolfServer {
       const bad = validateAnswers(pending.card, answers);
       if (bad) throw new HttpError("invalid_request", bad);
     }
+    t.claimClassifierCard(callId);
     try {
       if (answers) await this.classifier.settle(t.summary.id, pending.card.tool, dropHiddenAnswers(pending.card, answers));
       else await this.classifier.skip(t.summary.id);
     } catch (e) {
+      t.releaseClassifierCard(callId);
       if (e instanceof HttpError) throw e;
       throw new HttpError("engine_error", e instanceof Error ? e.message : "the card could not be settled");
     }
@@ -1603,7 +1607,7 @@ export class WolfServer {
         if (t.isChild && this.subagents) return this.json(res, 200, await this.subagents.submitFromOwner(t.summary.id, body.data.input, body.data.whenBusy, refs));
         // Folder workspace: threads share one folder, parallel turns are allowed but each is told (ADR 0119 §5).
         const parallel = this.opts.capabilities?.isolate === false && t.status() !== "busy" ? await this.parallelFolderNotice(t) : "";
-        const ack = await t.submit(parallel + body.data.input, body.data.whenBusy, refs);
+        const ack = await t.submit(parallel + body.data.input, body.data.whenBusy, refs, { fromOwner: true });
         if (this.classifier && !t.isChild && t.summary.kind !== "process") this.classifier.ownerMessage(t.summary.id, body.data.input); // only a message that was accepted
         return this.json(res, 200, ack);
       }

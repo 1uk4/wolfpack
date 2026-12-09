@@ -10,7 +10,7 @@ import { adaptGraph, type GraphData } from "./api/adapter";
 import { sharedGraphPrefs, type GraphPrefs, type PositionsApi, type PrefsLike } from "./api/prefs";
 import type { KbPendingItem } from "./model/live/kb-life";
 import type { ThreadFact } from "./model/graduate";
-import { V1ClientError } from "@wolfpack/client";
+import { V1ClientError } from "@wolfpack/client/browser";
 import type { WorkspaceBranch } from "@wolfpack/protocol";
 
 export type { GraphData };

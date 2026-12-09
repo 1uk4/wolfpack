@@ -16,13 +16,13 @@ const { PaneProvider } = await import("../../src/shared/panes/pane-context.tsx")
 const { PackPage } = await import("../../src/systems/pack/views/index.tsx");
 type Systems = Parameters<typeof PaneHost>[0]["systems"];
 
-const systems = [{ id: "pack", nav: [], routes: [{ id: "pack", path: "/pack", title: "Pack", view: PackPage }] }] as unknown as Systems;
+const systems = [{ id: "pack", nav: [], routes: [{ id: "pack", path: "/packview", title: "Pack", view: PackPage }] }] as unknown as Systems;
 
 afterEach(() => { unmountView(); mem.clear(); });
 
 describe("Pack page in a pane header", () => {
 	it("shows the title once, in the pane header, and draws no h1 of its own", async () => {
-		const m = await mountView(<PaneProvider systems={systems}><PaneHost systems={systems} /></PaneProvider>, { hash: "#/pack?section=machines", api: {} });
+		const m = await mountView(<PaneProvider systems={systems}><PaneHost systems={systems} /></PaneProvider>, { hash: "#/packview?section=machines", api: {} });
 		assert.equal(m.host.querySelectorAll("h1").length, 1);
 		assert.equal(m.host.querySelector("header h1")?.textContent, "Pack");
 	});

@@ -1,20 +1,17 @@
 "use client";
 // One panel at the top of a thread: a one-line summary (context, feature progress, pin count); open, the context gauge, the feature graph,
-// the read-only task list and every pin with an unpin control. Replaces PinnedStrip. Data comes in as props; the panel reads only the pin store.
-import type { ReactNode } from "react";
+// the read-only task list and every pin with an unpin control.. Data comes in as props; the panel reads only the pin store.
+import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Pin as PinIcon, X } from "lucide-react";
 import type { ThreadContext } from "@wolfpack/protocol";
 import type { FeatureModel } from "../model/feature-progress";
 import { statusSummary } from "../model/status-panel";
 import { contextView } from "../model/thread-context";
-import { setExpanded, unpin, useExpanded, useThreadPins, type StoredPin } from "../model/pin-store";
+import { unpin, useThreadPins, type StoredPin } from "../model/pin-store";
 import type { Pin } from "../model/pins";
 import { cn } from "../../../shared/ui/cn";
 import { hitArea } from "../../../shared/ui/hit-area";
 import { FeatureProgressPanel } from "./FeatureProgress";
-
-/** The panel's own open flag lives in the pin store's `expanded` slot under this reserved ref, so it is remembered per thread. */
-const PANEL_REF = { kind: "status-panel", id: "open" } as const;
 
 export interface StatusPanelProps {
 	threadId: string;
@@ -39,8 +36,8 @@ function pinLabel(p: StoredPin, objects: readonly Pin[], taskLabel: string | und
 
 export function StatusPanel({ threadId, context, feature, objects, taskLabel, onOpenWork, onOpenView, onDismissTask, hideWhenEmpty }: StatusPanelProps): ReactNode {
 	const pins = useThreadPins(threadId);
-	const expanded = useExpanded(threadId);
-	const open = expanded === `${PANEL_REF.kind}:${PANEL_REF.id}`;
+	// Local state: the pin store's expanded slot only accepts refs of existing pins, so it cannot hold the panel's own flag.
+	const [open, setOpen] = useState(false);
 	if (hideWhenEmpty && !context && !feature && pins.length === 0) return null;
 	const view = context ? contextView(context) : null;
 	const Chevron = open ? ChevronDown : ChevronRight;
@@ -49,7 +46,7 @@ export function StatusPanel({ threadId, context, feature, objects, taskLabel, on
 	return (
 		<div data-testid="status-panel" className="mx-auto w-full max-w-3xl px-3 py-1">
 			<div className="rounded-md border border-border bg-card text-sm">
-				<button type="button" data-testid="status-panel-toggle" aria-expanded={open} onClick={() => setExpanded(threadId, open ? null : PANEL_REF)} className="flex min-h-11 w-full min-w-0 items-center gap-1.5 px-2.5 text-left">
+				<button type="button" data-testid="status-panel-toggle" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full min-w-0 items-center gap-1.5 px-2.5 text-left">
 					<Chevron aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
 					<span data-testid="status-summary" className="min-w-0 truncate">{statusSummary({ context, feature, pinCount: pins.length })}</span>
 				</button>

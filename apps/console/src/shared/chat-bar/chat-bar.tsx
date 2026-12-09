@@ -360,7 +360,7 @@ export function ChatBar() {
 		};
 	}, [full, wide, layout, systems, area.left, area.width, attached?.wolf, attached?.threadId, barTick]);
 
-	// Over another thread's pane: its dock (sub-agent strip, pinned strip) pads its bottom by the bar's real height (--chat-bar-over, read by the page) so nothing of it
+	// Over another thread's pane: its dock (sub-agent strip, status panel) pads its bottom by the bar's real height (--chat-bar-over, read by the page) so nothing of it
 	// peeks out under or behind the bar.
 	const overPage = !!swap && shown;
 	useLayoutEffect(() => {

@@ -17,7 +17,7 @@
 import { motionEnabled } from "../ui/motion";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { ArrowLeftRightIcon, ChevronDownIcon, UploadIcon, ChevronUpIcon, EyeIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
+import { ArrowLeftRightIcon, ChevronDownIcon, UploadIcon, ChevronUpIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
 import { actionForBinding, eventBinding, kbdEventForAction } from "../../core/ui/keyboard";
 import { barGeometry } from "../../core/ui/bar-geometry";
 import { BAR_EXTRAS } from "../../core/thread/chat-bar";
@@ -62,11 +62,9 @@ import { useNeedsYouItems } from "./needs-you-items";
 import { useDockSlot } from "./dock-slot";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { FocusThreadButton } from "./focus-button";
-import { useFrameBadges } from "./frame-badges";
 import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
 import { zClass } from "../ui/z-layers";
-import { useEyeOpen } from "./use-bar-eye";
 import { useKeyboardInset } from "./use-keyboard-inset";
 
 const loadComposer = () => import("./chat-bar-composer");
@@ -812,7 +810,6 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const deskControls = (
 		<>
 			<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
-			<BarEyeButton threadId={target.threadId} wolf={target.wolf} />
 			<BarSettings threadId={target.threadId} phone={false} buttonClass="rounded-md p-1 text-muted-foreground hover:bg-accent" />
 			{!swap && (
 				<Hint label="Minimize">
@@ -890,11 +887,8 @@ const SWIPE_CLOSE_PX = 60;
 
 /** The row of chips above the header: the running sub-agents (`lead`) and, when the eye is open, the frames the wolf showed. F17e: a frame chip names the frame; opening it waits for the frame pane. */
 function ChipRow({ wolf, threadId, vizOn, lead }: { wolf: string; threadId: string; vizOn: boolean; lead: React.ReactNode }) {
-	const all = useFrameBadges(wolf, threadId);
-	const [eyeOpen] = useEyeOpen();
-	// In the visualization mode the chips are the navigation, so they stay whatever the eye says; the row leads with the chat icon that leaves the mode.
-	const badges = eyeOpen || vizOn ? all : [];
-	if (badges.length === 0 && !lead && !vizOn) return null;
+	// The bar shows no frames or visual objects (the thread page keeps them): the row is the sub-agent chips, plus the chat icon that leaves the visualization mode.
+	if (!lead && !vizOn) return null;
 	return (
 		<div data-testid="frame-badges" role="toolbar" aria-label="Frames" className="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto overflow-y-hidden px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 			{lead}
@@ -905,27 +899,7 @@ function ChipRow({ wolf, threadId, vizOn, lead }: { wolf: string; threadId: stri
 					</button>
 				</Hint>
 			)}
-			{badges.map((b) => (
-				<span key={b.objectId} data-testid="frame-badge" data-object-id={b.objectId} title={b.fullTitle} className="flex shrink-0 items-center gap-1 rounded-full border bg-card px-2 py-1 font-ui text-xs shadow-sm">
-					<EyeIcon className="size-3 shrink-0 text-muted-foreground" />
-					<span className="truncate">{b.label}</span>
-				</span>
-			))}
 		</div>
 	);
 }
 
-/** The bar header's eye: opens or tucks away the frame chips. Its badge counts the frames the wolf showed in the thread; with none it is disabled. */
-function BarEyeButton({ wolf, threadId }: { wolf: string; threadId: string }) {
-	const count = useFrameBadges(wolf, threadId).length;
-	const [open, setOpen] = useEyeOpen();
-	const label = count === 0 ? "No frames to show" : open ? `Hide the frames (${count})` : `Show the frames (${count})`;
-	return (
-		<Hint label={label}>
-			<button type="button" aria-label={label} data-testid="bar-eye" aria-pressed={open && count > 0} disabled={count === 0} onClick={() => setOpen(!open)} className="relative rounded-md p-1 text-muted-foreground hover:bg-accent disabled:opacity-40">
-				<EyeIcon aria-hidden className="size-4" />
-				<span data-testid="bar-eye-count" className="absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-primary px-1 text-center font-ui text-[10px] leading-[14px] text-primary-foreground">{count}</span>
-			</button>
-		</Hint>
-	);
-}

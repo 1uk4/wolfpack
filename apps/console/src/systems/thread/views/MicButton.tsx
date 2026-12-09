@@ -7,7 +7,7 @@ import type { DictationPhase } from "../model/dictation";
 
 export const KEYLESS_HINT = "Add a speech-to-text key in Settings";
 
-export function MicButton({ phase, keyMissing, onToggle }: { phase: DictationPhase; keyMissing: boolean; onToggle(): void }): ReactNode {
+export function MicButton({ phase, keyMissing, onToggle, wide = false }: { phase: DictationPhase; keyMissing: boolean; onToggle(): void; /** Spans the full width of the field it dictates into. */ wide?: boolean }): ReactNode {
 	const live = phase === "connecting" || phase === "recording";
 	return (
 		<>
@@ -19,7 +19,7 @@ export function MicButton({ phase, keyMissing, onToggle }: { phase: DictationPha
 				disabled={phase === "stopping"}
 				onClick={onToggle}
 				className={cn(
-					"flex size-11 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40 md:size-10",
+					"flex shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40", wide ? "h-11 w-full md:h-10" : "size-11 md:size-10",
 					live ? "bg-accent text-foreground" : "text-muted-foreground",
 				)}
 			>

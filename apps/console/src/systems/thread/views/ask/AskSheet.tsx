@@ -7,7 +7,7 @@ import type { PendingCard } from "@wolfpack/protocol";
 import { cn } from "../../../../shared/ui/cn";
 import { MessageResponse } from "../../../../shared/ui/message";
 import { escapeRawHtml } from "../../../../shared/ui/markdown/escape-html";
-import { useThreadApi, useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
+import { useDraftPort, useThreadApi, useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
 import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
 import { clampPage } from "../../model/ask-dock";
 import { applyTyped, multiParts, pruneLocal, reconcile, replyLabel } from "../../model/ask-fields";
@@ -17,6 +17,8 @@ import { AskControl } from "./AskControl";
 import { AskInlineComposer } from "./AskInlineComposer";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
 import { appendTranscript, type DictationEnv } from "../../model/dictation";
+import { ASK_NOTE_FIELD, askDraftKey, clearAskDrafts, loadAskDrafts } from "../../model/ask-drafts";
+import { createDrafts } from "../../model/drafts";
 import { MicButton } from "../MicButton";
 import { useBlobUrl } from "../useBlobUrl";
 import { useDictation } from "../useDictation";
@@ -125,6 +127,25 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	useEffect(() => { setAskNote(threadId, callId, note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { if (shared !== undefined && shared !== noteRef.current) { noteRef.current = shared; setNote(shared); } }, [shared]);
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
+	// Every text field (answer boxes and the note) keeps a draft per thread + ask call + field until Submit, across closing the bar, switching threads and a reload.
+	const draftPort = useDraftPort();
+	const askDrafts = useMemo(() => createDrafts(draftPort), [draftPort]);
+	const fieldIds = useMemo(() => card.fields.map((f) => f.id), [card]);
+	const restored = useRef(false);
+	useEffect(() => {
+		let live = true;
+		void loadAskDrafts(askDrafts, threadId, callId, fieldIds).then((saved) => {
+			if (!live) return;
+			const { [ASK_NOTE_FIELD]: savedNote, ...fields } = saved;
+			setTyped((t) => ({ ...fields, ...t }));
+			if (savedNote && noteRef.current === "") { noteRef.current = savedNote; setNote(savedNote); }
+			restored.current = true;
+		});
+		return () => { live = false; };
+	}, [askDrafts, threadId, callId]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => { if (restored.current) for (const [id, t] of Object.entries(typed)) askDrafts.set(askDraftKey(threadId, callId, id), t); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => { if (restored.current && !submitted.current) askDrafts.set(askDraftKey(threadId, callId, ASK_NOTE_FIELD), note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => () => void askDrafts.flush(), [askDrafts]);
 	const steps = visibleSteps(card, draft);
 	const cur = clampPage(page, steps.length);
 	const missing = missingNames(card, draft, cur);
@@ -181,7 +202,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 		sending.current = true;
 		try {
 			const r = await submit.run({ answers: draftAnswers(card, draft), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
-			if (r.ok) { submitted.current = true; skipNoteSave.current = note !== ""; setNote(""); setError(null); setHeld(heldText((r.data as { disposition?: string } | null)?.disposition)); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
+			if (r.ok) { submitted.current = true; void clearAskDrafts(askDrafts, threadId, callId, fieldIds); skipNoteSave.current = note !== ""; setNote(""); setError(null); setHeld(heldText((r.data as { disposition?: string } | null)?.disposition)); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
 		} finally { sending.current = false; }
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
@@ -228,7 +249,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 				const skipIt = () => { setDraft((d) => { const { [f.id]: _g, ...rest } = d; return rest; }); setTyped(({ [f.id]: _t, ...rest }) => rest); setSkippedIds((x) => new Set(x).add(f.id)); };
 				const chips = filesFor(f.id);
 				const unsent = { text: typed[f.id] ?? "", images: chips?.items().length ?? 0 };
-				const composer = answering === f.id ? <AskInlineComposer label={replyLabel(f)} text={typed[f.id] ?? ""} files={chips} error={inlineError[f.id]} busy={bind.busy} {...(dictationEnv ? { mic: <MicButton phase={answerDictation.phase} keyMissing={answerDictation.keyMissing} onToggle={answerDictation.toggle} /> } : {})} onText={(v) => setTyped((t) => ({ ...t, [f.id]: v }))} onSend={() => void sendInline(f.id)} onClose={() => setAnswering(null)} /> : null;
+				const composer = answering === f.id ? <AskInlineComposer label={replyLabel(f)} text={typed[f.id] ?? ""} files={chips} error={inlineError[f.id]} busy={bind.busy} {...(dictationEnv ? { mic: <MicButton wide phase={answerDictation.phase} keyMissing={answerDictation.keyMissing} onToggle={answerDictation.toggle} /> } : {})} onText={(v) => setTyped((t) => ({ ...t, [f.id]: v }))} onSend={() => void sendInline(f.id)} onClose={() => setAnswering(null)} /> : null;
 				const diagram = (f as { diagram?: string }).diagram;
 				const diagramSrc = diagram && api?.diagramUrl ? api.diagramUrl(threadId, diagram) : undefined;
 				return (
@@ -265,7 +286,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			) : (
 			<div className="flex shrink-0 flex-col gap-2 border-t p-3">
 			<textarea aria-label="Add a note to your answers…" placeholder="Add a note to your answers…" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
-			{dictationEnv && <div className="flex items-center gap-2"><MicButton phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
+			{dictationEnv && <div className="flex items-center gap-2"><MicButton wide phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
 			{missing.length > 0 && <p role="status" className="text-xs text-muted-foreground">{missingHint(missing, armed)}</p>}
 			{held && <p role="status" className="text-xs text-muted-foreground">{held}</p>}
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}

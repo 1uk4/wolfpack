@@ -11,9 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFocus } from "@wolfpack/memory";
+import type { ToolContext } from "../extension-api.js";
 import { ScriptedEngine } from "./scripted-engine.js";
 import { WolfServer } from "./server.js";
 import { ThreadRuntime } from "./thread.js";
+import { ThreadBridge, createThreadTools } from "./thread-tools.js";
 
 const ITEMS: Record<string, Record<string, unknown>> = {
   "work-wolfpack-feat0001": { id: "work-wolfpack-feat0001", kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack", dependsOn: [] },
@@ -34,6 +36,7 @@ afterEach(async () => {
   hub = den = server = undefined;
   created.length = patched.length = 0;
   workDelayMs = 0;
+  failCreate = false;
 });
 
 /** A ScriptedEngine that records the text of every submit, so a test reads what the agent received. */
@@ -46,6 +49,11 @@ class RecordingEngine extends ScriptedEngine {
 }
 let engine: RecordingEngine | undefined;
 let workDelayMs = 0;
+/** The hub refuses to create a work item (the scope card's apply step fails). */
+let failCreate = false;
+let bridge: ThreadBridge | undefined;
+/** Feature-thread conversations by id (the home thread is `engine`). */
+const engines = new Map<string, ScriptedEngine>();
 
 async function boot(verdicts: string[], delayMs = 1): Promise<string> {
   hub = createServer((req, res) => {
@@ -55,6 +63,7 @@ async function boot(verdicts: string[], delayMs = 1): Promise<string> {
       const body = chunks.length ? (JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>) : {};
       const send = (code: number, json: unknown) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(json));
       if (req.method === "POST" && req.url === "/v1/work") {
+        if (failCreate) return void send(500, { error: { code: "engine_error", message: "hub down" } });
         created.push(body);
         const item = { id: "work-wolfpack-new00001", kind: "task", title: body.title, stage: "plan", domain: "wolfpack", dependsOn: [], partOf: body.partOf };
         return void setTimeout(() => send(200, { id: item.id, item, body: "" }), workDelayMs);
@@ -70,10 +79,22 @@ async function boot(verdicts: string[], delayMs = 1): Promise<string> {
   const endpoint = `http://127.0.0.1:${(hub.address() as AddressInfo).port}`;
   den = mkdtempSync(join(tmpdir(), "wolfd-classifier-"));
   const queue = [...verdicts];
+  let n = 0;
+  engines.clear();
+  const conversations = {
+    create: async () => {
+      const e = new ScriptedEngine({ delayMs: 20, id: `${100 + ++n}` });
+      engines.set(e.id, e);
+      return e;
+    },
+    get: async (id: string) => engines.get(id),
+  };
   server = new WolfServer({
     name: "w",
     den,
     conversation: (engine = new RecordingEngine({ delayMs, id: "900" })),
+    conversations,
+    threadBridge: (bridge = new ThreadBridge()),
     work: { endpoint, token: "tok" },
     classifierModel: async () => queue.shift() ?? '{"verdict":"stay"}',
   });
@@ -152,10 +173,13 @@ describe("the classifier through wolfd", () => {
   it("a wolfd-originated steer (not the owner's message) leaves the scope card pending", async () => {
     const url = await boot([scope], 150);
     await cardDuringTurn(url);
-    // The same call the home to child steer and the end-of-feature steer make: no owner flag.
-    const thread = (server as unknown as { threads: Map<string, ThreadRuntime> }).threads.get(HOME)!;
-    await thread.submit("Every task of the feature has shipped", "steer", []);
-    expect(engine!.received.map((r) => r.text)).toContain("Every task of the feature has shipped");
+    // A feature thread's report_home steers into the home thread without the owner flag (as the end-of-feature steer does).
+    await bridge!.host!.open("work-wolfpack-feat0001", "pointer", HOME);
+    const featConv = [...engines.keys()][0]!;
+    const reportHome = createThreadTools(bridge!, { domains: ["wolfpack"] }).find((t) => t.name === "report_home")!;
+    const r = await reportHome.execute({ text: "task one shipped" } as never, { conversationId: featConv } as unknown as ToolContext);
+    expect(r.isError).toBeUndefined();
+    expect(engine!.received.map((r) => r.text).some((t) => t.startsWith("Report from work-wolfpack-feat0001: task one shipped"))).toBe(true);
     expect(await scopeCards(url)).toHaveLength(1);
   });
 
@@ -171,6 +195,18 @@ describe("the classifier through wolfd", () => {
     expect(await scopeCards(url)).toHaveLength(1); // still pending: the answer is not superseded
     await answered;
     expect(created).toHaveLength(1);
+    expect(await scopeCards(url)).toEqual([]);
+  });
+
+  it("an answer whose apply step fails leaves the card pending, and the owner's next message still supersedes it", async () => {
+    const url = await boot([scope]);
+    await focus(url);
+    await say(url, "also fix the ranger cache");
+    const raised = await until(async () => (await cards(url)).find((c) => c.card.tool === "mid_build"));
+    failCreate = true;
+    await answer(url, raised.callId, "mid_build", "add");
+    expect(await scopeCards(url)).toHaveLength(1);
+    await say(url, "never mind");
     expect(await scopeCards(url)).toEqual([]);
   });
 

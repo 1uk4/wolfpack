@@ -4,15 +4,18 @@
 // Generic over any valid SystemMap. Address: `#/settings?page=how[&map=<id>][&view=steps][&show=models][&node=<id>[&pid=<prompt id>]][&wolf=<name>]`.
 import type { PromptView, SystemMap } from "@wolfpack/protocol";
 import { Copy, Info, X } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, StateBlock } from "../../../shared/ui/page";
-import { useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts } from "../hooks";
-import { canEditPrompt, estimateTokens, flowLanes, isMissingRoute, modelRows, orderParts, type FlowNode } from "../model/system-map";
+import { useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts, useWolfTiers } from "../hooks";
+import { canEditPrompt, estimateTokens, flowLanes, isMissingRoute, modelName, modelRows, orderParts, type FlowNode } from "../model/system-map";
 import { SelectBox } from "./controls";
+
+/** tier -> resolved model id of the wolf being viewed; undefined while loading or when the route is missing. */
+const TiersCtx = createContext<Record<string, string> | undefined>(undefined);
 
 const tk = (n: number): string => `≈${n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "")}k` : n}`;
 
@@ -72,13 +75,13 @@ export function HowItWorks({ promptsHref }: { promptsHref: string }): ReactNode 
 
 function InfoSheet({ promptsHref, onClose }: { promptsHref: string; onClose(): void }): ReactNode {
 	return (
-		<div className="fixed inset-0 z-40 flex justify-end bg-black/40" role="dialog" aria-label="About How it works" onClick={onClose}>
+		<div className="fixed inset-0 z-45 flex justify-end bg-black/40" role="dialog" aria-label="About How it works" onClick={onClose}>
 			<aside className="flex h-full w-full flex-col overflow-hidden bg-background shadow-xl md:w-[420px]" onClick={(e) => e.stopPropagation()}>
 				<header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-border px-4"><h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">How it works</h2>
 					<button type="button" aria-label="Close" onClick={onClose} className="inline-flex size-11 items-center justify-center"><X className="size-5" /></button></header>
 				<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4 text-sm">
 					<p>Each tab is one system, drawn from a map declared next to the code. Triggers start a chain; each chain sits on its own row, left to right: the trigger, who acts, the model call, what is stored.</p>
-					<p>Click a step to read its prompt. Edges say what crosses them; click one in the list below the map. Models lists every model call with the tier it runs on and the size of its prompt (≈ characters / 4).</p>
+					<p>Click a step to read its prompt. Edges say what crosses them; click one on the map, or read them all under Steps. Models lists every model call with the tier it runs on and the size of its prompt (≈ characters / 4).</p>
 					<p className="text-muted-foreground">Cost and Speed are coming. Choosing a model per step is not available yet.</p>
 					<a href={promptsHref} className="inline-flex min-h-11 items-center underline underline-offset-2">All prompts and their text</a>
 				</div>
@@ -89,6 +92,7 @@ function InfoSheet({ promptsHref, onClose }: { promptsHref: string; onClose(): v
 
 function MapsFor({ wolf, show }: { wolf: string; show: "map" | "models" }): ReactNode {
 	const q = useSystemMaps(wolf);
+	const tiers = useWolfTiers(wolf).data?.tierModels;
 	const r = useRoute();
 	const load = loadOf(q);
 	if (q.data === undefined && q.error && isMissingRoute(q.error)) {
@@ -103,10 +107,10 @@ function MapsFor({ wolf, show }: { wolf: string; show: "map" | "models" }): Reac
 	if (load.status !== "ready") return <StateBlock kind="loading" text="Loading maps…" />;
 	const maps = load.data.maps as SystemMap[];
 	if (maps.length === 0) return <StateBlock kind="empty" text="No maps are declared yet." />;
-	if (show === "models") return <ModelsTable maps={maps} wolf={wolf} />;
+	if (show === "models") return <TiersCtx.Provider value={tiers}><ModelsTable maps={maps} wolf={wolf} /></TiersCtx.Provider>;
 	const picked = maps.find((m) => m.id === r.get("map")) ?? maps[0]!;
 	return (
-		<>
+		<TiersCtx.Provider value={tiers}>
 			<div role="tablist" aria-label="Maps" className="mb-4 flex flex-wrap gap-1 border-b border-border">
 				{maps.map((m) => (
 					<button key={m.id} type="button" role="tab" aria-selected={m.id === picked.id} onClick={() => r.go({ map: m.id, node: null, pid: null })} className="inline-flex min-h-11 items-center gap-1.5 border-b-2 border-transparent px-3 text-sm aria-selected:border-primary aria-selected:font-medium md:min-h-9">
@@ -115,7 +119,7 @@ function MapsFor({ wolf, show }: { wolf: string; show: "map" | "models" }): Reac
 				))}
 			</div>
 			<MapPage map={picked} wolf={wolf} />
-		</>
+		</TiersCtx.Provider>
 	);
 }
 
@@ -124,13 +128,14 @@ function ModelsTable({ maps, wolf }: { maps: SystemMap[]; wolf: string }): React
 	const pq = useWolfPrompts(wolf);
 	const pl = loadOf(pq);
 	const prompts = pl.status === "ready" ? (pl.data.prompts as PromptView[]) : [];
+	const tiers = useContext(TiersCtx);
 	const rows = modelRows(maps, prompts);
 	return (
 		<table className="w-full text-left text-sm" data-testid="models-table">
 			<thead><tr className="text-xs uppercase tracking-wide text-muted-foreground"><th className="py-2 pr-3 font-normal">Step</th><th className="py-2 pr-3 font-normal">Model</th><th className="py-2 text-right font-normal">Prompt</th></tr></thead>
 			<tbody>
 				{rows.map((x, i) => (
-					<tr key={i} className="border-t border-border"><td className="min-h-11 py-2.5 pr-3">{x.map} · {x.step}</td><td className="py-2.5 pr-3">Model · {x.tier}</td><td className="py-2.5 text-right text-muted-foreground">{x.tokens === null ? "–" : `${tk(x.tokens)} tokens`}</td></tr>
+					<tr key={i} className="border-t border-border"><td className="min-h-11 py-2.5 pr-3">{x.map} · {x.step}</td><td className="py-2.5 pr-3">{modelName(x.tier, tiers)}</td><td className="py-2.5 text-right text-muted-foreground">{x.tokens === null ? "–" : `${tk(x.tokens)} tokens`}</td></tr>
 				))}
 			</tbody>
 		</table>
@@ -163,12 +168,13 @@ function MapPage({ map, wolf }: { map: SystemMap; wolf: string }): ReactNode {
 const opens = (n: FlowNode): boolean => n.kind === "model" || n.kind === "actor" || n.kind === "code";
 
 function NodeCard({ n, onOpen, refFn }: { n: FlowNode; onOpen(n: FlowNode): void; refFn?: (el: HTMLElement | null) => void }): ReactNode {
+	const tiers = useContext(TiersCtx);
 	const tone = n.kind === "model" ? "border-violet-500/50" : n.kind === "store" ? "border-amber-500/50" : n.kind === "trigger" ? "border-dashed border-teal-500/60 rounded-full px-4" : "border-border";
 	const cls = `min-h-11 w-full border bg-card px-3 py-2 text-left ${n.kind === "trigger" ? "rounded-full" : "rounded-lg"} ${tone}`;
 	const body = (
 		<>
 			<span className="block text-sm font-medium">{n.label}</span>
-			<span className="block text-xs text-muted-foreground">{n.kind === "model" ? `Model · ${n.tier ?? n.sub}` : n.sub}</span>
+			<span className="block text-xs text-muted-foreground">{n.kind === "model" ? modelName(n.tier ?? n.sub, tiers) : n.sub}</span>
 		</>
 	);
 	return opens(n)
@@ -261,13 +267,6 @@ function Flow({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): R
 					</div>
 				))}
 			</div>
-			<ul className="mt-4 flex flex-col gap-1 text-sm" aria-label="Connections">
-				{edges.map((e, i) => (
-					<li key={i}>
-						<button type="button" onClick={() => setSel(sel === i ? null : i)} aria-pressed={sel === i} title={e.crosses} className="min-h-11 w-full rounded-md px-2 text-left hover:bg-neutral-500/10 aria-pressed:bg-neutral-500/15 md:min-h-8"><b>{edgeWord(map, e)}</b> <span className="text-muted-foreground">{label(map, e.from)} → {label(map, e.to)}</span></button>
-					</li>
-				))}
-			</ul>
 			{info ? <div className="mt-2 rounded-lg border border-border p-3 text-sm" role="status"><b>{edgeWord(map, info)}</b> <span className="text-muted-foreground">{label(map, info.from)} → {label(map, info.to)}</span><p className="mt-1">{info.crosses}</p></div> : null}
 		</>
 	);
@@ -279,6 +278,7 @@ function label(map: SystemMap, id: string): string {
 
 /** The same nodes and edges in prose: one step per node, chain band by chain band, left to right, with what it sends and reads. */
 function Steps({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): ReactNode {
+	const tiers = useContext(TiersCtx);
 	const nodes = flowLanes(map).flatMap((l) => l.nodes).sort((a, b) => a.row - b.row || a.lane - b.lane);
 	return (
 		<ol className="flex flex-col gap-3">
@@ -289,7 +289,7 @@ function Steps({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): 
 					<li key={n.id} className="rounded-lg border border-border p-3 text-sm">
 						<div className="flex items-baseline gap-2"><span className="text-muted-foreground">{i + 1}.</span>
 							{opens(n) ? <button type="button" onClick={() => onOpen(n)} className="min-h-11 text-left font-medium underline-offset-2 hover:underline md:min-h-0">{n.label}</button> : <b>{n.label}</b>}
-							<span className="text-muted-foreground">{n.kind === "model" ? `Model · ${n.tier ?? n.sub}` : n.sub}</span></div>
+							<span className="text-muted-foreground">{n.kind === "model" ? modelName(n.tier ?? n.sub, tiers) : n.sub}</span></div>
 						{out.map((e, k) => <p key={`o${k}`} className="mt-1">It <b>{edgeWord(map, e)}</b> {label(map, e.to)}: <span className="text-muted-foreground">{e.crosses}</span></p>)}
 						{inn.map((e, k) => <p key={`i${k}`} className="mt-1 text-muted-foreground">From {label(map, e.from)} ({edgeWord(map, e)}): {e.crosses}</p>)}
 						{n.codeRef ? <code className="mt-1 block truncate text-xs text-muted-foreground">{n.codeRef}</code> : null}
@@ -321,7 +321,7 @@ function PromptDrawer({ node, wolf, onClose }: { node: FlowNode; wolf: string; o
 		</>
 	);
 	return (
-		<div className="fixed inset-0 z-40 flex justify-end bg-black/40" role="dialog" aria-label={`Prompt for ${node.label}`} onClick={onClose}>
+		<div className="fixed inset-0 z-45 flex justify-end bg-black/40" role="dialog" aria-label={`Prompt for ${node.label}`} onClick={onClose}>
 			<aside className="flex h-full w-full flex-col overflow-hidden bg-background shadow-xl md:w-[560px]" onClick={(e) => e.stopPropagation()}>
 				<header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-border px-4"><h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{node.label}</h2>
 					<button type="button" aria-label="Close" onClick={onClose} className="inline-flex size-11 items-center justify-center"><X className="size-5" /></button></header>

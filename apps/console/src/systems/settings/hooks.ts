@@ -3,7 +3,7 @@
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { ConsoleSettings } from "./model/console-settings";
-import { mutations, queries, type HubSettings, type ModelCatalog, type PromptList, type SystemMaps, type WolfEntry } from "./service";
+import { mutations, queries, type HubSettings, type ModelCatalog, type PromptList, type SystemMaps, type WolfEntry, type WolfTiers } from "./service";
 
 export type { HubSettings, ModelCatalog, PromptList, SystemMaps, WolfEntry };
 
@@ -32,6 +32,11 @@ export function useWolfEntry(name: string): QueryShape<WolfEntry> {
 }
 export function useWolfPrompts(name: string): QueryShape<PromptList> {
 	return useServiceQuery(queries.prompts(useApi(), name));
+}
+
+/** Which model each tier resolved to; an error just leaves the tier names bare. */
+export function useWolfTiers(name: string): QueryShape<WolfTiers> {
+	return useServiceQuery(queries.tiers(useApi(), name));
 }
 
 export function useSystemMaps(name: string): QueryShape<SystemMaps> {

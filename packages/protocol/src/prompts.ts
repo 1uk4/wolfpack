@@ -13,7 +13,7 @@ export const PromptViewSchema = z.object({
   /** Hash of the effective text: send as If-Match on PUT/DELETE; a different current etag is 409 `conflict`. */
   etag: z.string(),
   /** Which part of the system the prompt belongs to; absent on the editable work-creation prompts. */
-  kind: z.enum(["editable", "system-block", "tool", "pipeline", "compaction"]).optional(),
+  kind: z.enum(["editable", "system-block", "tool", "pipeline", "compaction", "request-section", "delivery", "other"]).optional().catch("other"),
   /** Where the text lives (repo path, or the wolf-home file for a block read from there). */
   file: z.string().optional(),
   /** The process or agent that uses it (main wolf, subagent, memory pipeline, crawl, console, ...). */

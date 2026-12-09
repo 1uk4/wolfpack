@@ -61,6 +61,14 @@ export function modelRows(maps: SystemMap[], prompts: { id: string; text: string
 	}));
 }
 
+/** "Opus · smart": a short model name plus the tier. Without a resolved model for the tier, the tier alone. */
+export function modelName(tier: string, tierModels: Record<string, string> | undefined): string {
+	const id = tierModels?.[tier];
+	if (!id) return tier;
+	const family = /(opus|sonnet|haiku)/i.exec(id)?.[1];
+	return `${family ? family[0]!.toUpperCase() + family.slice(1).toLowerCase() : id} · ${tier}`;
+}
+
 /** ≈ tokens: characters / 4, rounded up. Always shown with a leading ≈. */
 export function estimateTokens(text: string): number {
 	return Math.ceil(text.length / 4);

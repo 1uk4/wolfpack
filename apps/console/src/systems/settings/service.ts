@@ -13,6 +13,7 @@ type Prefs = BrowserClient["prefs"];
 export type ModelCatalog = Answer<Api["models"]["list"]>;
 export type HubSettings = { settings: Answer<Api["settings"]["get"]> | null };
 export type WolfEntry = Answer<Api["wolves"]["get"]>;
+export type WolfTiers = Answer<Api["wolves"]["settingsView"]>;
 export type SystemMaps = Answer<Api["wolves"]["systemMaps"]>;
 export type PromptList = Answer<Api["wolves"]["listPrompts"]>;
 
@@ -23,6 +24,7 @@ export const keys = {
 	console: (): QueryKey => ["settings", "console"],
 	wolves: (): QueryKey => ["settings", "wolves"],
 	wolf: (name: string): QueryKey => ["settings", "wolf", name],
+	tiers: (name: string): QueryKey => ["settings", "tiers", name],
 	maps: (name: string): QueryKey => ["settings", "system-maps", name],
 	prompts: (name: string): QueryKey => ["settings", "prompts", name],
 };
@@ -53,6 +55,7 @@ export const queries = {
 		meta: { persist: true },
 	}),
 	wolf: (api: Api, name: string): QueryDef<WolfEntry> => ({ queryKey: keys.wolf(name), queryFn: ({ signal }) => api.wolves.get({ path: { name } }, { signal }) }),
+	tiers: (api: Api, name: string): QueryDef<WolfTiers> => ({ queryKey: keys.tiers(name), queryFn: ({ signal }) => api.wolves.settingsView({ path: { name } }, { signal }) }),
 	maps: (api: Api, name: string): QueryDef<SystemMaps> => ({ queryKey: keys.maps(name), queryFn: ({ signal }) => api.wolves.systemMaps({ path: { name } }, { signal }) }),
 	prompts: (api: Api, name: string): QueryDef<PromptList> => ({ queryKey: keys.prompts(name), queryFn: ({ signal }) => api.wolves.listPrompts({ path: { name } }, { signal }) }),
 };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canEditPrompt, estimateTokens, flowLanes, isMissingRoute, modelRows, orderParts } from "../../src/systems/settings/model/system-map.ts";
+import { canEditPrompt, estimateTokens, flowLanes, isMissingRoute, modelName, modelRows, orderParts } from "../../src/systems/settings/model/system-map.ts";
 
 const map = {
 	id: "m", title: "M", summary: "s",
@@ -76,4 +76,12 @@ test("orders parts by fixed kind order and drops kinds that do not exist", () =>
 	];
 	assert.deepEqual(orderParts(parts).map((p) => p.kind), ["role", "rules", "output"]);
 	assert.deepEqual(orderParts(undefined), []);
+});
+
+test("modelName shows a short model name with the tier, and the tier alone without a resolved model", () => {
+	assert.equal(modelName("smart", { smart: "claude-opus-4-7" }), "Opus · smart");
+	assert.equal(modelName("fast", { fast: "claude-haiku-4-5-20251001" }), "Haiku · fast");
+	assert.equal(modelName("main", { main: "gpt-5.1" }), "gpt-5.1 · main");
+	assert.equal(modelName("fast", undefined), "fast");
+	assert.equal(modelName("fast", { smart: "claude-opus-4-7" }), "fast");
 });

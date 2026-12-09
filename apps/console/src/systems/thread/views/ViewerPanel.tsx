@@ -1,9 +1,10 @@
 "use client";
 // TH-22: the thread's viewer panel. A 480px column on md+ (resizable, width stored globally), a full-screen sheet below md. The stack, its
 // persistence and the header controls are the old viewer's; the bodies come from `readers` (Work and Knowledge register them through the
-// "viewer.reader" slot, so Thread never imports them). Frames need a v1 read that does not exist yet: they show an unavailable state.
+// "viewer.reader" slot, so Thread never imports them). Frames are read through `readFrame` (the hub) and drawn by FrameReader.
 import { ArrowLeft, Pin, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { FrameReader } from "./FrameReader";
 import { pinView, unpinView, useThreadPins } from "../model/pin-store";
 import { viewKey } from "../model/view-descriptor";
 import { useViewer } from "../model/viewer-store";
@@ -20,6 +21,8 @@ export interface ViewerPanelProps {
 	headerExtra?: ReactNode;
 	/** The panel's root element (null on unmount): the chat bar centres on it in viz mode. */
 	panelRef?: (el: HTMLElement | null) => void;
+	/** Reads a frame file of this wolf; absent when the source cannot. */
+	readFrame?: (path: string) => Promise<Blob>;
 }
 
 const typing = (t: EventTarget | null) => {
@@ -28,7 +31,7 @@ const typing = (t: EventTarget | null) => {
 };
 const btn = "inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
-export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelRef }: ViewerPanelProps): ReactNode {
+export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelRef, readFrame }: ViewerPanelProps): ReactNode {
 	const v = useViewer(wolf, threadId);
 	const pinned = useThreadPins(threadId);
 	const [titles, setTitles] = useState<Record<string, string>>({});
@@ -69,7 +72,7 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 	const title = top.title ?? titles[key] ?? top.id;
 	const isPinned = pinned.some((p) => p.kind === top.kind && p.id === top.id);
 	let body: ReactNode;
-	if (top.kind === "frame") body = <p data-testid="viewer-frame-unavailable" className="p-4 text-muted-foreground">Frames cannot be shown yet: this host has no frames.read operation ({top.id}).</p>;
+	if (top.kind === "frame") body = readFrame ? <FrameReader key={key} path={top.id} rev={top.rev} read={readFrame} /> : <p data-testid="viewer-frame-unavailable" className="p-4 text-muted-foreground">This host cannot show frames.</p>;
 	else if (!Reader) body = <p className="p-4 text-muted-foreground">No viewer for kind {top.kind}</p>;
 	else body = <Reader key={key} kind={top.kind} id={top.id} onTitle={onTitle} onOpen={(d) => v.pushView(d)} />;
 	return (

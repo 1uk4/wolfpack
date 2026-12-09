@@ -14,7 +14,9 @@ type AttachmentBytes = {
   /** POST /v1/threads/:id/attachments: the file's raw bytes (Content-Type = mime, name in the attachment-name header); returns the stored attachment. */
   uploadToThread(args: { path: { id: string }; body: Blob | Uint8Array; name: string; mime: string }, opts?: CallOptions): Promise<Attachment>;
 };
-export type V1Api = Omit<Api<typeof ops>, "attachments"> & { attachments: Api<typeof ops>["attachments"] & AttachmentBytes } & KbNearest;
+/** `frames.file`: a wolf's frame file (GET /v1/wolves/:name/frame-file?path=, relayed by the hub) as a Blob. */
+type FrameBytes = { file(args: { path: { name: string }; query: { path: string } }, opts?: CallOptions): Promise<Blob> };
+export type V1Api = Omit<Api<typeof ops>, "attachments"> & { attachments: Api<typeof ops>["attachments"] & AttachmentBytes; frames: FrameBytes } & KbNearest;
 
 /**
  * `kb.nearest`: `kb.search` on the hub, and when the hub cannot be reached (no answer, timeout, 5xx; never a 4xx) the `mirror` search the
@@ -49,5 +51,9 @@ export function createV1Client(opts: V1ClientOptions): V1Api {
     uploadToThread: (args: { path: { id: string }; body: Blob | Uint8Array; name: string; mime: string }, o?: CallOptions) =>
       core.upload(`/v1/threads/${encodeURIComponent(args.path.id)}/attachments`, args.body, { "Content-Type": args.mime, ...(args.name ? { [ATTACHMENT_NAME_HEADER]: encodeURIComponent(args.name) } : {}) }, o),
   });
+  api.frames = {
+    file: (args: { path: { name: string }; query: { path: string } }, o?: CallOptions) =>
+      core.bytes(`/v1/wolves/${encodeURIComponent(args.path.name)}/frame-file?path=${encodeURIComponent(args.query.path)}`, o),
+  };
   return withNearest(api as unknown as Omit<V1Api, "kb"> & { kb: Omit<V1Api["kb"], "nearest"> }, opts.mirror) as unknown as V1Api;
 }

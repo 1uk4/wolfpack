@@ -313,6 +313,8 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default on; 0 = off), `HUBD_CURATOR_PO
 - **Verify after deploy:** the entry count is unchanged; each stripped file differs from its backup only by the `section:` line; the digest is intact; a rerun is a no-op.
 
 ### Cutover (owner steps on my-hub, in this order; first run for real 2026-11-05/06, ticket work-wolfpack-cd7SyRt)
+
+The F18 cutover tooling (`hubd cutover`, `wolfpack cutover dens`): flags, step order and what each step writes are in `docs/architecture/cutover.md`, section Steps.
 **Done on my-hub 2026-11-05/06; the librarian (user, home and wolf unit) was deleted 2026-11-06.** The steps below are the record of that cutover and mention the librarian's paths only as sources to copy from; they cannot be repeated now that his home is gone. Since then `setup.sh` / `install` no longer need or write any the librarian path, and a hubd release deploy replaces an old unit that still has `/home` binds and removes `curator-local.conf` / `work-writes.conf*` by itself (step 5 below is then automatic).
 `<librarian-wolf>` = the librarian's wolf user (its systemd unit is `<librarian-wolf-unit>`). Check each write before the next. Before anything: `cp -a /etc/wolfpack/hubd.env /etc/wolfpack/hubd.env.bak-<date>`, `cp -a /var/lib/hubd/ledger /var/lib/hubd/ledger.bak-<date>` (hubd stopped for the copy, or accept a tiny race), and note the current drop-ins in `/etc/systemd/system/hubd.service.d/`.
 

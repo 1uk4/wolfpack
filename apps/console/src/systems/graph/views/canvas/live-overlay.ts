@@ -360,6 +360,9 @@ export class LiveOverlay {
 
 	/** Each pack thread's workspace (its `in` edge) and the latest thread.focus-changed per thread (it overrides everything else). */
 	setThreadWorkspaces(map: ReadonlyMap<string, string>): void { this.threadWs = new Map(map); }
+	/** Each thread's (and sub-agent's) checkout from its summary `workspace` ({branch, path}), by thread id: the exact match for a branch row. */
+	private threadCheckout = new Map<string, { branch?: string; path?: string }>();
+	setThreadCheckouts(map: ReadonlyMap<string, { branch?: string; path?: string }>): void { this.threadCheckout = new Map(map); this.requestFrame(); }
 	setFocusWorkspace(threadId: string, workspace: string): void { this.focusWs.set(threadId, workspace); this.requestFrame(); }
 
 	/**
@@ -373,14 +376,14 @@ export class LiveOverlay {
 			if (!t.active) continue;
 			const it = this.threadItems.get(threadKey(t.wolf, t.id));
 			if (!it || it.anchor) continue;
-			out.push({ key: it.key, id: t.id, workItem: t.feature, ws: this.focusWs.get(t.id) ?? t.workspace ?? this.threadWs.get(t.id), pos: { x: it.x, y: it.y } });
+			out.push({ key: it.key, id: t.id, workItem: t.feature, ws: this.focusWs.get(t.id) ?? t.workspace ?? this.threadWs.get(t.id), ...this.threadCheckout.get(t.id), pos: { x: it.x, y: it.y } });
 		}
 		for (const a of Object.values(s.subagents)) {
 			if (a.finishedAt !== undefined) continue;
 			const it = this.subItems.get(a.key);
 			if (!it) continue;
 			const parent = a.parentThreadId ? s.threads[threadKey(a.wolf, a.parentThreadId)] : undefined;
-			out.push({ key: a.key, id: a.ownThreadId ?? a.key, workItem: parent?.feature ?? a.workItem, subagent: a.name, parentThreadId: a.parentThreadId, ws: a.workspace, pos: { x: it.x, y: it.y } });
+			out.push({ key: a.key, id: a.ownThreadId ?? a.key, workItem: parent?.feature ?? a.workItem, subagent: a.name, parentThreadId: a.parentThreadId, ws: a.workspace, ...this.threadCheckout.get(a.ownThreadId ?? a.key), pos: { x: it.x, y: it.y } });
 		}
 		return out;
 	}

@@ -8,15 +8,22 @@ import { balancePoint, type Pt } from "./live-wolf-float";
 import type { LiveTuning } from "./live-tuning";
 
 /** A branch node of a workspace tree: its node id, branch name, parent node (a branch node or the Workspace node) and live thread. */
-export interface WsBranchRef { node: string; branch: string; parent: string | null; thread: string | null; merged?: boolean }
-export interface WsTreeRef { id: string; members: readonly string[]; branches?: readonly WsBranchRef[] }
+export interface WsBranchRef { node: string; branch: string; parent: string | null; thread: string | null; merged?: boolean; /** The branch's worktree directory, when it has one. */ path?: string | null }
+export interface WsTreeRef { id: string; members: readonly string[]; branches?: readonly WsBranchRef[]; /** The home branch (it is the Workspace node `node`): matched like a branch row. */ home?: { node: string; branch: string; path?: string | null } }
 /** A thread or subagent that works now. `workItem` is the full work id when known; `ws` the workspace name when an event said so. */
-export interface WorkingThread { key: string; id: string; workItem?: string; subagent?: string; parentThreadId?: string; ws?: string; pos: Pt }
+export interface WorkingThread { key: string; id: string; workItem?: string; subagent?: string; parentThreadId?: string; ws?: string; /** The checkout the thread summary reports (`workspace.branch`, `workspace.path`): an exact match beats every other rule. */ branch?: string; path?: string; pos: Pt }
 export interface BranchMatch { key: string; node: string; ws: string; pos: Pt }
 
 const shortOf = (id: string, workItem?: string): string | null => /-([A-Za-z0-9]+)$/.exec(workItem ?? "")?.[1] ?? /feature-work-[^-/]+-([A-Za-z0-9]+)$/.exec(id)?.[1] ?? null;
 
-type Row = { branch: string; thread: string | null; merged?: boolean };
+type Row = { branch: string; thread: string | null; merged?: boolean; path?: string | null };
+
+/** The row whose branch name or worktree path equals the thread's own checkout; a row's `thread` (possibly stale) is not consulted. Path first: a branch name can be reused, a directory cannot. */
+function byCheckout(rows: readonly Row[], branch?: string, path?: string): string | null {
+	if (path) { const r = rows.find((x) => x.path === path); if (r) return r.branch; }
+	if (branch) { const r = rows.find((x) => x.branch === branch); if (r) return r.branch; }
+	return null;
+}
 
 /** Thread-field rows first, then unmerged over merged; the first of equals keeps the row order. */
 function best(rows: readonly Row[], thread: string | null): string | null {
@@ -53,7 +60,9 @@ function ownSubBranch(rows: readonly Row[], name: string, workItem?: string): st
 }
 
 /** The branch a working thread is on: its `thread` row, else its work id in `feat|fix/<id>-…`; a subagent: `<parent branch>--<name>-<hash>`, else its own such branch, else the parent's branch. */
-export function matchBranch(t: Pick<WorkingThread, "id" | "workItem" | "subagent" | "parentThreadId">, rows: readonly Row[]): string | null {
+export function matchBranch(t: Pick<WorkingThread, "id" | "workItem" | "subagent" | "parentThreadId"> & Partial<Pick<WorkingThread, "branch" | "path">>, rows: readonly Row[]): string | null {
+	const exact = byCheckout(rows, t.branch, t.path);
+	if (exact) return exact;
 	if (!t.subagent) return baseBranch(rows, t.id, t.workItem);
 	const parent = t.parentThreadId ? baseBranch(rows, t.parentThreadId, t.workItem) : null;
 	if (parent) return rows.find((r) => r.branch.startsWith(`${parent}--${t.subagent}-`))?.branch ?? parent;
@@ -67,7 +76,7 @@ export function matchWorking(trees: readonly WsTreeRef[], working: readonly Work
 		for (const tr of trees) {
 			const name = tr.id.replace(/^ws:/, "");
 			if (w.ws && w.ws !== name) continue;
-			const rows = tr.branches ?? [];
+			const rows = tr.home ? [...(tr.branches ?? []), { node: tr.home.node, branch: tr.home.branch, parent: null, thread: null, path: tr.home.path ?? null }] : (tr.branches ?? []);
 			const b = matchBranch(w, rows);
 			const node = b ? rows.find((r) => r.branch === b)?.node : undefined;
 			if (node) { out.push({ key: w.key, node, ws: name, pos: w.pos }); break; }

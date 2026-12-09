@@ -183,10 +183,13 @@ const changedRule: EventRule = {
 	},
 };
 
+/** `work.changed` (hub, topic work.items): every cached work record (the bound task and its feature, so progress and the task list) is read again. */
+const workRule: EventRule = { keys: (ev) => (ev.type === "work.changed" || ev.type === "stream.resync" ? [["thread", "work-record"]] : []) };
+
 /** A card raised or settled on a thread reads its cards again; a child update, a git-relevant frame or a resync reads the children and git again. */
 export const events: ServiceEvents = {
 	debounceMs: 300,
-	topics: { "thread.events": { keys: (ev) => [...(cardRule.keys?.(ev) ?? []), ...(childrenRule.keys?.(ev) ?? []), ...(changedRule.keys?.(ev) ?? []), ...(gitRule.keys?.(ev) ?? [])] } },
+	topics: { "work.items": workRule, "thread.events": { keys: (ev) => [...(cardRule.keys?.(ev) ?? []), ...(childrenRule.keys?.(ev) ?? []), ...(changedRule.keys?.(ev) ?? []), ...(gitRule.keys?.(ev) ?? [])] } },
 };
 export const threadEvents = events;
 

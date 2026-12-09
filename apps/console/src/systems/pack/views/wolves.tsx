@@ -14,12 +14,12 @@ import { Notice } from "./notice";
 const FIELD = "min-h-11 rounded-md border border-border bg-transparent px-2 text-sm";
 
 /** One wolf: restart bar, colour, pack entry, prompts, retire. `#/pack?section=wolves&wolf=<name>`. */
-export function WolfPage({ name }: { name: string }): ReactNode {
+export function WolfPage({ name, embedded = false }: { name: string; embedded?: boolean }): ReactNode {
 	const q = useWolf(name);
 	return (
-		<div className="flex flex-col gap-4 px-4 py-3">
-			<a href={hashRoute("/pack", { section: "wolves" })} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground"><ArrowLeft aria-hidden="true" className="size-4" /> Wolves</a>
-			<h2 className="text-lg font-medium">{name}</h2>
+		<div className={embedded ? "flex flex-col gap-4 py-3" : "flex flex-col gap-4 px-4 py-3"}>
+			{embedded ? null : <a href={hashRoute("/pack", { section: "wolves" })} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground"><ArrowLeft aria-hidden="true" className="size-4" /> Wolves</a>}
+			{embedded ? null : <h2 className="text-lg font-medium">{name}</h2>}
 			<QueryView load={loadOf(q)} loadingText="Loading wolf…" onRetry={q.refresh}>
 				{(d) => (
 					<>

@@ -27,8 +27,8 @@ export function PackPage({ embedded = false, section: forced }: { embedded?: boo
 	const tabs: { id: string; label: string; href: string }[] = own.map((s) => ({ id: s.id, label: s.label, href: hashRoute("/pack", { section: s.id }) }));
 	if (!embedded) tabs.push({ id: "updates", label: "Updates", href: "#/pack/updates" });
 	const body = (): ReactNode => {
-		if (section === "wolves" && query.get("wolf")) return <WolfPage name={query.get("wolf")!} />;
-		if (section === "wolves") return <WolvesSection />;
+		if (section === "wolves" && query.get("wolf")) return <WolfPage name={query.get("wolf")!} embedded={embedded} />;
+		if (section === "wolves") return <WolvesSection embedded={embedded} />;
 		if (section === "devices") return <DevicesSection />;
 		if (section === "keys") return <KeysSection />;
 		if (section === "domains") return <DomainsSection />;

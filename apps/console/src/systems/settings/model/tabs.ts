@@ -1,5 +1,7 @@
 // The Settings shell's page list: the sidebar groups, which pages an enabled-system set shows, the sidebar search, and where old addresses land.
 
+import { effectiveWolfColor } from "../../../shared/wolf-color";
+
 export interface PageDef {
 	id: string;
 	label: string;
@@ -24,6 +26,17 @@ export const PAGES: readonly PageDef[] = [
 export function visiblePages(tabIds: ReadonlySet<string>, query = ""): PageDef[] {
 	const q = query.trim().toLowerCase();
 	return PAGES.filter((p) => (p.id !== "usage" || tabIds.has("usage")) && (q === "" || p.label.toLowerCase().includes(q)));
+}
+
+/** System sections that repeat a built-in page (the graph contributes "Graph") are dropped so the sidebar lists each once. */
+export function dedupeExtras<T extends { title: string }>(extras: readonly T[]): T[] {
+	const own = new Set(PAGES.map((p) => p.label.toLowerCase()));
+	return extras.filter((e) => !own.has(e.title.trim().toLowerCase()));
+}
+
+/** The colour key a wolf's mark shows: the same source as the chat-bar wolf switcher (its configured colour, else the automatic one). */
+export function wolfMarkColor(name: string, color?: string | null): string {
+	return effectiveWolfColor({ name, color });
 }
 
 export interface Landing {

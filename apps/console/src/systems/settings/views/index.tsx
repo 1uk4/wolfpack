@@ -1,18 +1,15 @@
 "use client";
 // The Settings page: a System Settings-style shell. `#/settings?page=<id>[&sub=<id>][&wolf=<name>]`. A sidebar (search, six groups, then Preferences)
 // beside the page; on a phone the sidebar is the first screen and a page opens over it with a back chevron.
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeftRight, BarChart3, ChevronLeft, Contrast, Cpu, Keyboard, LayoutGrid, MoveHorizontal, Package, Settings2, Share2, Workflow } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { hashRoute } from "../../../shared/manifest";
 import { useSystems } from "../../../shared/shell/systems-context";
 import { useHashQuery } from "../../../shared/shell/route-seam";
-import { useHasPaneHeader } from "../../../shared/panes/pane-header";
-import { PageHeader, StateBlock } from "../../../shared/ui/page";
+import { StateBlock } from "../../../shared/ui/page";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
-import { wolfColorStyle } from "../../../shared/wolf-color";
-import { useWolfEntry, useWolfNames } from "../hooks";
-import { loadOf } from "../../../shared/query/hooks";
-import { landingFor, visiblePages, type PageDef } from "../model";
+import { SettingsGoRow, SettingsGroup } from "../../../shared/ui/settings-rows";
+import { dedupeExtras, landingFor, visiblePages, type PageDef } from "../model";
 import { settingsSections } from "../model/index";
 import { AppearanceSection } from "./appearance";
 import { HubSection } from "./hub";
@@ -24,48 +21,27 @@ import { WolvesSection as WolfModelsSection } from "./wolves";
 
 const hrefOf = (q: Record<string, string>): string => hashRoute("/settings", q);
 
-/** One inset row that opens a deeper page. */
-function GoRow({ href, children, detail }: { href: string; children: ReactNode; detail?: ReactNode }): ReactNode {
-	return (
-		<a href={href} className="flex min-h-11 items-center gap-3 border-t border-border px-4 text-sm first:border-t-0 hover:bg-neutral-500/10">
-			<span className="flex min-w-0 flex-1 items-center gap-2">{children}</span>
-			{detail ? <span className="text-xs text-muted-foreground">{detail}</span> : null}
-			<ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
-		</a>
-	);
-}
+const Group = SettingsGroup;
+const GoRow = SettingsGoRow;
 
-function Group({ title, children }: { title?: string; children: ReactNode }): ReactNode {
-	return (
-		<div className="mb-6">
-			{title ? <h2 className="mx-1 mb-1.5 text-xs text-muted-foreground">{title}</h2> : null}
-			<div className="overflow-hidden rounded-xl border border-border bg-card">{children}</div>
-		</div>
-	);
-}
-
-function WolfRow({ name }: { name: string }): ReactNode {
-	const load = loadOf(useWolfEntry(name));
-	const persona = load.status === "ready" ? (load.data.wolf.persona as { color?: string } | undefined) : undefined;
-	return (
-		<GoRow href={hrefOf({ page: "wolves", wolf: name })}>
-			<span style={{ ...wolfColorStyle(persona?.color), color: "var(--wolf-accent)" }} className="inline-flex"><WolfpackMark className="size-5" /></span>
-			{name}
-		</GoRow>
-	);
-}
-
-function WolvesRoot({ manage }: { manage: ReactNode }): ReactNode {
-	const load = loadOf(useWolfNames());
-	const names = load.status === "ready" ? load.data.wolves : null;
-	return (
-		<>
-			{load.status === "ready" && names ? <Group>{names.map((n) => <WolfRow key={n} name={n} />)}</Group> : null}
-			{load.status === "ready" && names === null ? <StateBlock kind="empty" text="Only the owner can change wolf settings." /> : null}
-			{manage}
-		</>
-	);
-}
+/** The sidebar tile for each page: a lucide icon (the wolf mark for Wolves) on a small rounded colour square, as in the approved mock-up. */
+const TILES: Record<string, { bg: string; icon: ReactNode }> = {
+	pack: { bg: "#0d9488", icon: <Package className="size-3.5" /> },
+	wolves: { bg: "#7c3aed", icon: <WolfpackMark className="size-3.5" /> },
+	how: { bg: "#2563eb", icon: <Workflow className="size-3.5" /> },
+	connections: { bg: "#d97706", icon: <ArrowLeftRight className="size-3.5" /> },
+	workspaces: { bg: "#475569", icon: <LayoutGrid className="size-3.5" /> },
+	usage: { bg: "#db2777", icon: <BarChart3 className="size-3.5" /> },
+	appearance: { bg: "#64748b", icon: <Contrast className="size-3.5" /> },
+	keyboard: { bg: "#64748b", icon: <Keyboard className="size-3.5" /> },
+	"pane-widths": { bg: "#64748b", icon: <MoveHorizontal className="size-3.5" /> },
+	graph: { bg: "#64748b", icon: <Share2 className="size-3.5" /> },
+	"default-model": { bg: "#64748b", icon: <Cpu className="size-3.5" /> },
+};
+const Tile = ({ id }: { id: string }): ReactNode => {
+	const t = TILES[id] ?? { bg: "#64748b", icon: <Settings2 className="size-3.5" /> };
+	return <span aria-hidden="true" style={{ background: t.bg }} className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-md text-white">{t.icon}</span>;
+};
 
 interface Resolved {
 	title: string;
@@ -78,11 +54,10 @@ export function SettingsPage(): ReactNode {
 	const { systems: all, hidden: off } = useSystems();
 	const query = useHashQuery();
 	const [search, setSearch] = useState("");
-	const inPane = useHasPaneHeader();
 	const enabled = all.filter((s) => s.required || !off.includes(s.id));
 	const tabs = new Map(enabled.flatMap((s) => s.settingsTabs ?? []).map((t) => [t.id, t.view]));
 	const pages = visiblePages(new Set(tabs.keys()));
-	const extras = settingsSections(all, off).filter((s) => s.system !== "settings");
+	const extras = dedupeExtras(settingsSections(all, off).filter((s) => s.system !== "settings"));
 
 	const old = landingFor(query.get("tab"), query.get("section"));
 	const asked = query.get("page") ?? old?.page ?? null;
@@ -123,7 +98,7 @@ export function SettingsPage(): ReactNode {
 			}
 			case "wolves":
 				if (wolf) return { title: wolf, back: own, body: <>{embed("pack-wolves")}<WolfModelsSection /></> };
-				return { title: "Wolves", back: null, body: <WolvesRoot manage={Tab("pack-wolves") ? embed("pack-wolves") : null} /> };
+				return { title: "Wolves", back: null, body: embed("pack-wolves") };
 			case "how":
 				if (sub === "prompts") return { title: "Prompts", back: own, body: <PromptsSection /> };
 				return {
@@ -160,35 +135,38 @@ export function SettingsPage(): ReactNode {
 	};
 	const r = resolve();
 	const filtered = visiblePages(new Set(tabs.keys()), search);
-	const row = (p: { id: string; label: string; href: string }, mark?: ReactNode): ReactNode => (
-		<a key={p.id} href={p.href} aria-current={p.id === shown.id ? "page" : undefined} className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm hover:bg-neutral-500/10 aria-[current=page]:bg-primary/15 aria-[current=page]:font-medium">
-			{mark}{p.label}
+	const row = (p: { id: string; label: string; href: string }, badge?: ReactNode): ReactNode => (
+		<a key={p.id} href={p.href} aria-current={p.id === shown.id ? "page" : undefined} className="mb-px flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-[5px] text-sm hover:bg-neutral-500/10 md:min-h-[33px] aria-[current=page]:bg-primary/15">
+			<Tile id={p.id} />
+			<span className="min-w-0 flex-1 truncate">{p.label}</span>
+			{badge}
 		</a>
 	);
 	const group = (g: PageDef["group"]): ReactNode[] => filtered.filter((p) => p.group === g).map((p) => row({ id: p.id, label: p.label, href: hrefOf({ page: p.id }) }));
 	const extraRows = search.trim() === "" ? extras.map((e) => row({ id: e.key, label: e.title, href: hrefOf({ section: e.key }) })) : [];
 	const phoneOnList = !open && !asked && !sub;
+	const hasPrefs = group("prefs").length + extraRows.length > 0;
 	return (
-		<section className="flex flex-col pb-6">
-			{inPane ? null : <PageHeader title="Settings" />}
-			<div className="flex flex-col md:flex-row">
-				<nav aria-label="Settings sections" className={`${phoneOnList ? "flex" : "hidden md:flex"} flex-col gap-1 p-2 md:w-60 md:shrink-0`}>
-					<input type="search" aria-label="Search settings" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="mb-2 min-h-11 rounded-lg border border-border bg-transparent px-3 text-sm" />
-					{group("main")}
-					{group("prefs").length + extraRows.length > 0 ? <div className="mx-3 mt-3 text-xs text-muted-foreground">Preferences</div> : null}
-					{group("prefs")}
-					{extraRows}
-					{filtered.length === 0 ? <p className="px-3 text-sm text-muted-foreground">No match.</p> : null}
-				</nav>
-				<div className={`${phoneOnList ? "hidden md:block" : "block"} min-w-0 flex-1 px-4`}>
-					<div className="flex min-h-11 items-center gap-1">
-						<a href={r.back ?? "#/settings"} aria-label="Back" className={`${r.back ? "" : "md:hidden"} inline-flex size-11 items-center justify-center`}><ChevronLeft className="size-5" /></a>
-						<h1 className="text-base font-medium">{r.title}</h1>
-					</div>
-					{r.body}
+		<section className="flex min-h-0 flex-1 flex-col md:flex-row">
+			<nav aria-label="Settings sections" className={`${phoneOnList ? "flex" : "hidden md:flex"} flex-col p-2.5 md:w-60 md:shrink-0 md:overflow-auto md:border-r md:border-border`}>
+				<input type="search" aria-label="Search settings" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="mb-3 min-h-11 rounded-lg border border-border bg-transparent px-2.5 text-sm md:min-h-8" />
+				{group("main")}
+				{hasPrefs ? <div className="mx-2 my-2.5 h-px bg-border" /> : null}
+				{hasPrefs ? <div className="mx-2 mb-1.5 text-[11px] text-muted-foreground">Preferences</div> : null}
+				{group("prefs")}
+				{extraRows}
+				{filtered.length === 0 ? <p className="px-3 text-sm text-muted-foreground">No match.</p> : null}
+			</nav>
+			<div className={`${phoneOnList ? "hidden md:flex" : "flex"} min-w-0 flex-1 flex-col`}>
+				<header className="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-border px-4 md:px-6">
+					<a href={r.back ?? "#/settings"} aria-label="Back" className={`${r.back ? "" : "md:hidden"} inline-flex size-11 items-center justify-center`}><ChevronLeft className="size-5" /></a>
+					<h1 className="text-[17px] font-semibold">{r.title}</h1>
+					<div data-slot="settings-actions" className="ml-auto flex items-center gap-2" />
+				</header>
+				<div className="min-h-0 flex-1 overflow-auto px-4 py-6 md:px-7">
+					<div className="mx-auto w-full max-w-[760px]">{r.body}</div>
 				</div>
 			</div>
 		</section>
 	);
 }
-

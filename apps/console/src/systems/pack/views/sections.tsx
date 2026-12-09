@@ -6,10 +6,13 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../../../shared/ui/page";
+import { SettingsGoRow, SettingsGroup } from "../../../shared/ui/settings-rows";
+import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
+import { effectiveWolfColor, wolfColorStyle } from "../../../shared/wolf-color";
 import { useHashQuery } from "../../../shared/shell/route-seam";
 
 import { hashRoute } from "../../../shared/manifest";
-import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useCreateWorkspace, useDeleteWorkspace, useUpdateWorkspace, useWorkspaces, useDevices, useUpdatesView, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
+import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useCreateWorkspace, useDeleteWorkspace, useUpdateWorkspace, useWorkspaces, useDevices, useUpdatesView, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolf, useWolves } from "../hooks";
 
 import { InstructionsPanel } from "./instructions";
 import { MachineCards } from "./machines";
@@ -58,12 +61,50 @@ function MachineList({ machines, updatePollMs }: { machines: MachineRow[]; updat
 	);
 }
 
-export function WolvesSection(): ReactNode {
+export function WolvesSection({ embedded = false }: { embedded?: boolean } = {}): ReactNode {
 	const q = useWolves();
 	return (
 		<QueryView load={loadOf(q)} loadingText="Loading wolves…" onRetry={q.refresh}>
-			{(d) => <WolfList wolves={d.wolves} etag={d.etag} />}
+			{(d) => (embedded ? <SettingsWolfList wolves={d.wolves} /> : <WolfList wolves={d.wolves} etag={d.etag} />)}
 		</QueryView>
+	);
+}
+
+/** The wolves as a Settings group: a small toolbar (Show retired, Machine) above inset rows that open the wolf's page inside Settings. Restart and Retire live on that page. */
+function SettingsWolfList({ wolves }: { wolves: WolfRowView[] }): ReactNode {
+	const [showRetired, setShowRetired] = useState(false);
+	const [machine, setMachine] = useState("");
+	const machines = [...new Set(wolves.map((w) => w.machine))].sort();
+	const shown = wolves.filter((w) => (showRetired || !w.retired) && (machine === "" || w.machine === machine));
+	return (
+		<>
+			<div className="mb-5 flex flex-wrap items-center gap-x-4 text-sm">
+				<label className="flex min-h-11 items-center gap-2">
+					<input type="checkbox" className="size-4" checked={showRetired} onChange={(e) => setShowRetired(e.target.checked)} />
+					Show retired
+				</label>
+				<label className="flex min-h-11 items-center gap-2 text-muted-foreground">
+					Machine
+					<select aria-label="Machine" className="min-h-8 rounded-lg border border-border bg-card px-2 text-sm text-foreground" value={machine} onChange={(e) => setMachine(e.target.value)}>
+						<option value="">All</option>
+						{machines.map((m) => <option key={m} value={m}>{m}</option>)}
+					</select>
+				</label>
+			</div>
+			{shown.length === 0 ? <StateBlock kind="empty" text="No wolves match." /> : <SettingsGroup>{shown.map((w) => <SettingsWolfRow key={w.name} w={w} />)}</SettingsGroup>}
+		</>
+	);
+}
+
+function SettingsWolfRow({ w }: { w: WolfRowView }): ReactNode {
+	const q = useWolf(w.name);
+	const configured = q.data ? (q.data.wolf.persona as { color?: string } | undefined)?.color : undefined;
+	const key = effectiveWolfColor({ name: w.name, color: configured });
+	return (
+		<SettingsGoRow href={hashRoute("/settings", { page: "wolves", wolf: w.name })} detail={<><span className="text-xs">on {w.machine}</span><Chip tone={w.retired ? "idle" : w.state === "online" ? "ok" : "bad"}>{w.retired ? "retired" : w.state}</Chip></>}>
+			<span style={{ ...wolfColorStyle(key), color: "var(--wolf-accent)" }} className="inline-flex"><WolfpackMark className="size-[18px]" /></span>
+			{w.name}
+		</SettingsGoRow>
 	);
 }
 

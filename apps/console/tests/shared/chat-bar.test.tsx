@@ -187,6 +187,21 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(bars()[0]!.getAttribute("data-docked"), null);
 	});
 
+	it("on the phone the bar is a rounded floating card, not a full-width dock with a top border", async () => {
+		setWide(false);
+		const was = win.matchMedia;
+		win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+		globalThis.matchMedia = win.matchMedia as never;
+		try {
+			await mount(THREAD_HASH);
+			const bar = bars()[0]!;
+			const card = bar.querySelector('[data-testid="chat-bar-card"]') ?? assert.fail(bar.outerHTML.slice(0, 300));
+			assert.match(card.className, /rounded-2xl/);
+			assert.match(card.className, /\bborder\b/);
+			assert.doesNotMatch(bar.className, /border-t/);
+		} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+	});
+
 	it("opening a thread page attaches the bar to that thread and docks it into the page, on desktop and on the phone", async () => {
 		for (const wide of [true, false]) {
 			setWide(wide);

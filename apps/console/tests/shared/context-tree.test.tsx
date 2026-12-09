@@ -93,10 +93,10 @@ describe("the chat bar's wolf chooser and thread rows", () => {
 		assert.match(q('[data-testid="den-subagent"]')[0]!.textContent ?? "", /Digging · scout/);
 	});
 
-	it("picking a row attaches the chat to it and closes; eye and chat actions stay on the row", async () => {
+	it("picking a row attaches the chat to it and closes; the eye stays on the row", async () => {
 		await mount();
 		assert.equal(q('[data-testid="den-thread-viz"]').length, 3);
-		assert.equal(q('[data-testid="den-thread-open"]').length, 3);
+		assert.equal(q('[data-testid="den-thread-open"]').length, 0, "no per-row open-page button");
 		await act(async () => q('[data-testid="den-thread"][data-thread="howler/f1"]')[0]!.click());
 		assert.equal(api.attached?.threadId, "howler/f1");
 		assert.equal(closed, 1);

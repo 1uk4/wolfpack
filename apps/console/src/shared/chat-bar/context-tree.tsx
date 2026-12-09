@@ -12,7 +12,7 @@
  * thread's visualizations or its page. The model is `buildDenSheet` in src/core/thread/den-strip.ts.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EyeIcon, HomeIcon, MessageCircleQuestionIcon, MessageSquareIcon } from "lucide-react";
+import { EyeIcon, HomeIcon, MessageCircleQuestionIcon } from "lucide-react";
 import { useAttachedThread } from "./attached-thread";
 import { useLayoutOptional } from "../panes/pane-context";
 import { WorkingShimmer } from "../ui/working-shimmer";
@@ -180,11 +180,6 @@ function ThreadNode({ wolf, hex, divider, t, onAttach, onLeave, children }: { wo
 				<Hint label="Open visualizations of this thread">
 					<button type="button" data-testid="den-thread-viz" aria-label={`Open visualizations of ${t.title}`} disabled={frames.length === 0} onClick={() => onLeave(true)} className={iconBtn}>
 						<EyeIcon aria-hidden className="size-4" />
-					</button>
-				</Hint>
-				<Hint label="Open thread page">
-					<button type="button" data-testid="den-thread-open" aria-label={`Open ${t.title} page`} onClick={() => onLeave(false)} className={iconBtn}>
-						<MessageSquareIcon aria-hidden className="size-4" />
 					</button>
 				</Hint>
 			</div>

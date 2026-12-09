@@ -781,14 +781,15 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				data-state={sheet ? "sheet" : "open"}
 				{...(sheet ? { role: "dialog", "aria-modal": true, "aria-label": `Chat with ${title}` } : {})}
 				// Docked in the pane's slot (not a sheet): the dock is a static block that takes its own height in the page, so the last messages are never under it.
-				className={cn("flex flex-col border-t bg-card", dropping && "ring-2 ring-inset ring-(color:--thread-accent)", docked && !sheet ? "relative w-full" : "fixed inset-x-0", sheet ? cn(BAR_Z.chatSheet, "rounded-t-2xl") : docked ? "" : BAR_Z.chatBar)}
+				className={cn("flex flex-col", sheet ? cn("border-t bg-card", BAR_Z.chatSheet, "rounded-t-2xl", dropping && "ring-2 ring-inset ring-(color:--thread-accent)") : docked ? "relative w-full px-2 pb-2" : cn("fixed inset-x-2", BAR_Z.chatBar))}
 				// A bottom sheet: sized to its content and capped at 70% of --dvh (long content scrolls inside), anchored above the keyboard (bottom: inset), the page dimmed behind it.
-				style={{ ...(docked && !sheet ? {} : { bottom: inset }), paddingBottom: bottomPad, paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)", ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey), backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), borderColor: wolfTint ? "var(--wolf-accent)" : color, ...(sheet ? { maxHeight: "calc(var(--dvh) * 0.7)" } : {}) } as CSSProperties}
+				style={{ ...(docked && !sheet ? {} : { bottom: sheet ? inset : `calc(${inset}px + var(--safe-bottom, 0px) + 0.5rem)` }), ...(sheet ? { paddingBottom: bottomPad, paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)", borderColor: wolfTint ? "var(--wolf-accent)" : color, maxHeight: "calc(var(--dvh) * 0.7)", ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}) } : {}), ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey) } : {}) } as CSSProperties}
 				onKeyDown={trapTab}
 			>
 				{editNotice && <div role="status" data-testid="queued-edit-notice" className="mx-2 mt-2 rounded-lg bg-muted px-3 py-1.5 font-ui text-xs text-muted-foreground">{editNotice}</div>}
 				{!phoneTree && <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} className="mx-2 mt-2 mb-0" />}
 				{!sheet && phoneTree}
+				<div data-testid="chat-bar-card" className={sheet ? "contents" : cn("flex min-h-0 flex-col rounded-2xl border bg-card px-0.5 pt-0.5 pb-1", dropping && "ring-2 ring-(color:--thread-accent)")} style={sheet ? undefined : { borderColor: wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}) }}>
 				{!sheet && pageWide && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
 				{sheet && (
 					<div
@@ -852,6 +853,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				</div>
 				{sheet && phoneTree}
 				{composer({ phone: true })}
+				</div>
 			</div>
 			</>
 		);

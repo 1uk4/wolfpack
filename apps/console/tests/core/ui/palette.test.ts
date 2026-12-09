@@ -40,7 +40,7 @@ describe("buildCommandItems", () => {
 	it("adds consolidate/promote for the current wolf", () => {
 		const items = buildCommandItems("howler");
 		assert.deepEqual(items.filter((i) => i.command === "consolidate" || i.command === "promote").map((i) => i.hint), ["howler", "howler"]);
-		assert.equal(items.find((i) => i.id === "cmd:graph")?.href, "/graph");
+		assert.equal(items.find((i) => i.id === "cmd:graph")?.href, "/kb");
 		assert.equal(items.find((i) => i.label === "Switch model")?.command, "switch-model");
 	});
 });

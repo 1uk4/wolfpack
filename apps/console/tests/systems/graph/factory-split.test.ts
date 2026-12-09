@@ -127,39 +127,31 @@ describe("positions across the split", () => {
 			assert.ok(Math.hypot(p.x - at.x, p.y - at.y) < max, `${id} at ${p.x},${p.y}`);
 		};
 		near("facw:acme", saved.get("fac:acme")!, 400);
-		near("facs:acme", saved.get("fac:acme")!, 400);
-		near("br:ws:acme:feat/x", out.get("facs:acme")!, 400);
 	});
 });
 
-describe("Factory children stay apart", () => {
-	it("settles Work Items and Workspace at least 150 apart, with the branch tree beside the Workspace node", () => {
-		const g = graph();
-		for (let i = 0; i < 30; i++) {
-			g.nodes.push(node({ id: `work:w${i}`, kind: "work", stage: "doing" }));
-			g.edges.push({ source: "fac:acme", target: `work:w${i}`, kind: "hierarchy" });
-		}
-		const c = withBranchTrees(toCanvasData(g, { groupBy: "domain" }), { "ws:acme": rows }, [{ id: "ws:acme", label: "Acme", kind: "git" }]);
-		const saved = new Map([["dom:acme", { x: 0, y: 0 }], ["fac:acme", { x: 500, y: 300 }], ["work:alpha01", { x: 560, y: 340 }], ["work:beta002", { x: 600, y: 380 }]]);
-		const out = incrementalLayout(c.nodes, c.edges, saved, { clusters: c.clusters, linkLengths: c.linkLengths, depSprings: { edges: c.depSprings }, depthAnchor: { mode: "radial", strength: 0.1, spacing: 200, depths: c.depths } });
-		const d = (a: string, b: string) => Math.hypot(out.get(a)!.x - out.get(b)!.x, out.get(a)!.y - out.get(b)!.y);
-		assert.ok(d("facw:acme", "facs:acme") >= 150, `apart by ${Math.round(d("facw:acme", "facs:acme"))}`);
-		assert.ok(d("br:ws:acme:feat/x", "facs:acme") < d("br:ws:acme:feat/x", "facw:acme"));
-	});
-});
+describe("The Workspace layer takes no part in the layout", () => {
+	const layout = (c: ReturnType<typeof withBranchTrees>) => incrementalLayout(c.nodes, c.edges, new Map(), { clusters: c.clusters, linkLengths: c.linkLengths, depSprings: { edges: c.depSprings }, depthAnchor: { mode: "radial", strength: 0.1, spacing: 200, depths: c.depths } });
 
-describe("Factory children stay apart in the live sim", () => {
-	it("holds Work Items and Workspace 150 apart when links pull them together and nothing else repels them", () => {
-		const nodes = [{ id: "fac:acme", x: 0, y: 0 }, { id: "facw:acme", x: 3, y: 0 }, { id: "facs:acme", x: -3, y: 0 }, ...Array.from({ length: 40 }, (_, i) => ({ id: `work:w${i}`, x: 2, y: i % 3 }))];
-		const edges = [{ from: "fac:acme", to: "facw:acme" }, { from: "fac:acme", to: "facs:acme" }, ...nodes.slice(3).map((n) => ({ from: "facw:acme", to: n.id })), ...nodes.slice(3, 10).map((n) => ({ from: "facs:acme", to: n.id })), ...nodes.slice(3, 10).map((n) => ({ from: "facs:acme", to: n.id }))];
-		// Work nodes bound to both children (a branch bound to a work item) drag them together.
-		edges.push(...nodes.slice(3, 12).flatMap((n) => [{ from: n.id, to: "facw:acme" }, { from: n.id, to: "facs:acme" }]));
-		const sim = createGraphSimulation(nodes, edges, { chargeStrength: 0, linkStrength: 1, linkLengths: new Map(edges.map((e) => [`${e.from}|${e.to}`, 5])), clusterPull: { clusters: [{ members: nodes.map((n) => n.id) }], strength: 0.3 }, depthAnchor: { mode: "radial", strength: 0.2, spacing: 120, depths: new Map(nodes.map((n) => [n.id, n.id.startsWith("work:") ? 2 : 1])), center: { x: 0, y: 0 } } });
+	it("lays out no facs:/br: node and leaves every other node where it was without the workspace (same seed)", () => {
+		const plain = toCanvasData(graph(), { groupBy: "domain" });
+		const withWs = withBranchTrees(toCanvasData(graph(), { groupBy: "domain" }), { "ws:acme": rows }, [{ id: "ws:acme", label: "Acme", kind: "git" }]);
+		assert.ok(withWs.nodes.some((n) => n.id === "facs:acme") && withWs.nodes.some((n) => n.id.startsWith("br:")));
+		const a = layout(plain);
+		const b = layout(withWs);
+		assert.deepEqual([...b.keys()].filter((id) => /^(facs|br):/.test(id)), []);
+		for (const n of plain.nodes) assert.deepEqual(b.get(n.id), a.get(n.id), n.id);
+	});
+
+	it("builds a sim without facs:/br: nodes or links", () => {
+		const nodes = ["fac:a", "facw:a", "facs:a", "br:ws:a:x", "w0"].map((id, i) => ({ id, x: i, y: 0 }));
+		const edges = [{ from: "fac:a", to: "facw:a" }, { from: "fac:a", to: "facs:a" }, { from: "facs:a", to: "br:ws:a:x" }, { from: "facw:a", to: "w0" }];
+		const sim = createGraphSimulation(nodes, edges);
+		assert.deepEqual(sim.nodes().map((n) => n.id), ["fac:a", "facw:a", "w0"]);
+		const link = sim.force("link") as unknown as { links(): Array<{ source: { id: string }; target: { id: string } }> };
+		assert.equal(link.links().length, 2);
 		sim.alpha(1);
-		for (let i = 0; i < 300; i++) sim.tick();
-		const a = nodes[1]!;
-		const b = nodes[2]!;
-		const d = Math.hypot(a.x! - b.x!, a.y! - b.y!);
-		assert.ok(d >= 150, `apart by ${Math.round(d)}`);
+		for (let i = 0; i < 50; i++) sim.tick();
+		assert.deepEqual([nodes[2], nodes[3]].map((n) => [n!.x, n!.y]), [[2, 0], [3, 0]]);
 	});
 });

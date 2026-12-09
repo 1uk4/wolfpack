@@ -14,7 +14,8 @@ import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "../../m
 import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette.ts";
 import { edgeStrokeWidth } from "../../model/graph-style.ts";
 import { LIVE_TUNING } from "../../model/live/live-tuning.ts";
-import { branchGoals, easeOffset, matchWorking, treeDisplacements } from "../../model/live/workspace-pull.ts";
+import { WorkspaceLayer } from "../../model/live/workspace-layer.ts";
+import { matchWorking } from "../../model/live/workspace-pull.ts";
 import type { CanvasNode } from "./map-types.ts";
 import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
@@ -48,8 +49,9 @@ import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from ".
 import { glyphNodeIds, glyphPlacement } from "./workspace-glyph.ts";
 import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
-import { subscribeFactoryTuning } from "../../model/factory-tuning.ts";
-import { advanceSim, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
+import { getFactoryTuning, getFactoryTuningFocus, setFactoryReadoutSource, subscribeFactoryTuning, subscribeFactoryTuningFocus } from "../../model/factory-tuning.ts";
+import { factoryDistances } from "../../model/factory-readout.ts";
+import { advanceSim, applyFactoryTuningLive, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
 
 /** lucide git-branch and folder, in their 24 x 24 box: the workspace centre glyphs. */
 const WORKSPACE_GLYPH_D = {
@@ -130,6 +132,7 @@ class GraphCanvasRenderer {
 	private visible = null as ReadonlySet<string> | null;
 	/** Search matches stay bright, everything else draws at SEARCH_DIM; null = no search. */
 	private highlight: ReadonlySet<string> | null = null;
+	private searchHighlight: ReadonlySet<string> | null = null;
 	private route: DepRouteSelection | null = null;
 	/** Route selection: while set, the rest of the map is dimmed and the SAME sim runs on a different link set (`simEdges`: route
 	 *  members' hierarchy links dropped, route edges added) plus the weak route line force. `edges` are the hierarchy edges drawn. */
@@ -194,13 +197,21 @@ class GraphCanvasRenderer {
 		if (!context2d) throw new Error("graph canvas: no 2d context");
 		this.ctx = context2d;
 		// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
-		this.unsubFactoryTuning = subscribeFactoryTuning(() => {
-			if (this.destroyed) return;
-			const s = this.simState;
-			this.buildSim();
-			if (s.sim) { s.sim.alpha(1); s.active = true; s.moved = true; s.commit.cancel(); s.geoVersion++; }
-			this.markDirty();
+		// Live, local: rewrite the running sim's forces in place (rAF-coalesced), then a gentle reheat. No rebuild, no layout reset.
+		let queued = false;
+		const offTuning = subscribeFactoryTuning(() => {
+			if (queued) return;
+			queued = true;
+			requestAnimationFrame(() => {
+				queued = false;
+				if (this.destroyed) return;
+				applyFactoryTuningLive(this.simState, getFactoryTuning());
+				this.markDirty();
+			});
 		});
+		const offFocus = subscribeFactoryTuningFocus(() => this.setHighlight(this.searchHighlight));
+		setFactoryReadoutSource(() => factoryDistances(this.data?.nodes ?? [], this.data?.edges ?? []));
+		this.unsubFactoryTuning = () => { offTuning(); offFocus(); setFactoryReadoutSource(null); };
 		this.callbacks = hooks;
 		this.camera = createCameraState({ onCameraMove: (c) => this.callbacks.onCameraMove?.(c), markDirty: () => this.markDirty() });
 		this.simState = createSimState({ onCommit: (positions) => this.callbacks.onCommit(positions) });
@@ -232,7 +243,6 @@ class GraphCanvasRenderer {
 			nodes: () => (this.data?.nodes ?? []) as PinNode[],
 			visible: () => this.visible,
 			radiusOf: (n) => this.radiusOf(n),
-			shiftOf: (id) => this.wsShift.get(id),
 			get callbacks() {
 				return self.callbacks;
 			},
@@ -480,7 +490,9 @@ class GraphCanvasRenderer {
 
 	/** Search: matches keep full brightness, every other node, edge and label draws at SEARCH_DIM (nothing is hidden). Null clears it. */
 	setHighlight(highlight: ReadonlySet<string> | null): void {
-		this.highlight = highlight;
+		this.searchHighlight = highlight;
+		// TEMP factory tuning: while a tuning slider is hovered or dragged, the Factory, its children and its domain stay lit.
+		this.highlight = getFactoryTuningFocus() && this.data ? new Set(this.data.nodes.filter((n) => /^(fac|facw|facs|dom):/.test(n.id)).map((n) => n.id)) : highlight;
 		this.bumpGeometry(); // node and edge alphas are baked into the cached geometry
 		this.markDirty();
 	}
@@ -1182,13 +1194,14 @@ class GraphCanvasRenderer {
 		}
 	}
 
-	/** The branch pull (work-wolfpack-YP16nuz): live offsets per pulled branch root, eased per frame, applied to the nodes' positions for one draw only and restored after, so nothing saved ever sees them. */
-	private wsOff = new Map<string, Pt>();
+	/** The Workspace layer (work-wolfpack-YP16nuz): the Workspace node and its branches float above the graph, outside the sim. Each sits at the balance point of everything that pulls it (its parent, its worked children, its agent). */
+	private wsLayer = new WorkspaceLayer();
 	private wsLastMs = 0;
-	private wsDirty = false;
-	private wsDisplaced: { n: CanvasNode; x: number; y: number }[] = [];
-	/** The displacement each node is drawn with, kept between frames for picking (empty when nothing is pulled). */
-	private wsShift = new Map<string, Pt>();
+	/** Saved Workspace and branch positions: a node with no floating body starts at its saved point. */
+	setSavedWorkspace(saved: ReadonlyMap<string, Pt>): void {
+		this.wsLayer.seed(saved);
+	}
+	private wsLinked = false;
 
 	private applyWsPull(): void {
 		const groups = this.data?.wsTrees ?? [];
@@ -1198,59 +1211,31 @@ class GraphCanvasRenderer {
 		if (groups.length === 0) return;
 		const reduce = motionOff(this.settings.live?.motion);
 		const live = !!this.overlay && !this.overlayBroken && !reduce;
-		const rest = (id: string): Pt | null => { const n = this.nodeById.get(id); return n ? { x: n.x, y: n.y } : null; };
-		// A working thread with no matching branch pulls nothing (no whole-tree lean).
+		// A working thread with no matching branch pulls nothing.
 		const matches = live ? matchWorking(groups, this.overlay!.workingThreads()) : [];
 		if (matches.length > 0 || this.wsLinked) {
 			this.overlay?.setBranchLinks(matches.map((m) => ({ key: m.key, node: m.node })));
 			this.wsLinked = matches.length > 0;
 		}
-		const goals = matches.length > 0 ? branchGoals(matches, rest, LIVE_TUNING, false) : null;
-		if (goals || this.wsOff.size > 0) {
-			const ids = new Set([...(goals?.keys() ?? []), ...this.wsOff.keys()]);
-			for (const id of ids) {
-				const goal = goals?.get(id);
-				const next = easeOffset(this.wsOff.get(id) ?? { x: 0, y: 0 }, goal ?? { x: 0, y: 0 }, dt, LIVE_TUNING);
-				if (!goal && Math.hypot(next.x, next.y) < 0.2) this.wsOff.delete(id);
-				else this.wsOff.set(id, next);
+		const agents = new Map<string, Pt[]>();
+		for (const m of matches) (agents.get(m.node) ?? agents.set(m.node, []).get(m.node)!).push(m.pos);
+		const factory = (name: string): Pt | null => { const n = this.nodeById.get(`fac:${name}`) ?? this.nodeById.get(`dom:${name}`); return n ? { x: n.x, y: n.y } : null; };
+		const held = (id: string): Pt | null => { const n = this.nodeById.get(id); return n && n.fx != null && n.fy != null ? { x: n.fx, y: n.fy } : null; };
+		const released = this.wsLayer.step(groups, factory, held, dt, reduce, agents, this.settings.nodeSize);
+		for (const g of groups) {
+			for (const id of [...g.members, ...(g.branches ?? []).map((b) => b.node)]) {
+				const p = this.wsLayer.pos(id);
+				const n = this.nodeById.get(id);
+				if (p && n) { n.x = p.x; n.y = p.y; }
 			}
 		}
-		this.wsDisplaced = [];
-		this.wsShift.clear();
-		if (this.wsOff.size > 0) {
-			const held = new Set<string>();
-			for (const n of this.nodeById.values()) if (n.fx != null) held.add(n.id);
-			for (const g of groups) {
-				if (!(g.branches ?? []).some((b) => this.wsOff.has(b.node))) continue;
-				for (const [id, o] of treeDisplacements(g, this.wsOff, rest, held)) {
-					const n = this.nodeById.get(id);
-					if (!n) continue;
-					this.wsDisplaced.push({ n, x: n.x, y: n.y });
-					this.wsShift.set(id, o);
-					n.x += o.x;
-					n.y += o.y;
-				}
-			}
-		}
-		if (this.wsDisplaced.length > 0 || this.wsDirty) this.bumpGeometry();
-	}
-
-	private wsLinked = false;
-
-	private restoreWsPull(): void {
-		for (const d of this.wsDisplaced) { d.n.x = d.x; d.n.y = d.y; }
-		this.wsDirty = this.wsDisplaced.length > 0;
-		this.wsDisplaced = [];
-		if (this.wsOff.size > 0) this.markDirty();
+		if (released.length > 0) { this.simState.moved = true; this.simState.commit.schedule(); } // a dropped node saves where it was let go
+		if (this.wsLayer.busy) { this.bumpGeometry(); this.markDirty(); }
 	}
 
 	private draw(forceBase = false): void {
 		this.applyWsPull();
-		try {
-			this.drawFrame(forceBase);
-		} finally {
-			this.restoreWsPull();
-		}
+		this.drawFrame(forceBase);
 	}
 
 	private drawFrame(forceBase = false): void {

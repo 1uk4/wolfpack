@@ -37,10 +37,10 @@ describe("Knowledge entry in a pane header", () => {
 		const m = await mountView(<PaneProvider systems={systems}><PaneHost systems={systems} /></PaneProvider>, { hash: `#/kb/entry?id=${ENTRY.id}`, api: { kb: { getEntry: async () => ENTRY } } });
 		const header = m.host.querySelector("header")!;
 		assert.equal(header.querySelector("h1")?.textContent, "How releases work");
-		assert.equal(header.querySelector('[data-slot="actions"] a')?.getAttribute("href"), "#/graph?focus=ent:kb-alpha-Entry001");
+		assert.equal(header.querySelector('[data-slot="actions"] a')?.getAttribute("href"), "#/kb?focus=ent:kb-alpha-Entry001");
 		const page = m.host.querySelector('[data-testid="entry-page"]')!;
 		assert.equal(page.querySelector("h1"), null);
-		assert.equal(page.querySelector('a[href="#/graph?focus=ent:kb-alpha-Entry001"]'), null);
+		assert.equal(page.querySelector('a[href="#/kb?focus=ent:kb-alpha-Entry001"]'), null);
 		assert.match(page.textContent ?? "", /Body text\./);
 	});
 });

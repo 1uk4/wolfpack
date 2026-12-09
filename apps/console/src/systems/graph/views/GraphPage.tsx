@@ -96,6 +96,8 @@ export function GraphPage() {
 	const frameWolves = useMemo(() => (framePresence.status === "ready" ? framePresence.data : []), [framePresence]);
 	const wolfColors = useMemo(() => Object.fromEntries(frameWolves.map((w) => [w.name, w.color] as const)), [frameWolves]);
 	const frameRoster = useMemo(() => (frameThreads.status === "ready" ? threadsByWolf(frameThreads.data, frameWolves.map((w) => ({ name: w.name, status: w.online ? "online" as const : "offline" as const }))) : {}), [frameThreads, frameWolves]);
+	const checkouts = useMemo(() => new Map((frameThreads.status === "ready" ? frameThreads.data : []).flatMap((t) => (t.workspace ? [[t.id, { branch: t.workspace.branch, path: t.workspace.path }] as const] : []))), [frameThreads]);
+	useEffect(() => { attachment.current?.threadCheckouts(checkouts); }, [checkouts, renderer, liveOn]);
 	const rosterAll = rosterThreadsOf(frameRoster);
 	const rosterKey = rosterAll.map((t) => `${t.wolf}\u0001${t.id}\u0001${t.closed ? 1 : 0}\u0001${t.title}\u0001${t.openerThreadId ?? ""}`).join("\u0000");
 	const rosterRows = useMemo(() => rosterAll, [rosterKey]); // eslint-disable-line react-hooks/exhaustive-deps

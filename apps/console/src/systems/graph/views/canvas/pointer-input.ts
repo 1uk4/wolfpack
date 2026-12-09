@@ -7,7 +7,12 @@ import { applyWheel, cancelMotion, panBy, pinch, worldToScreen, screenToWorld, t
 import { setHover, type HoverState } from "./frame-loop.ts";
 import type { OverlayHit } from "./live-overlay.ts";
 import type { CanvasNode, RendererCallbacks } from "./map-types.ts";
-import { beginDrag, endDrag, type SimState } from "./sim-driver.ts";
+import { isOverlayNode } from "../../model/force-sim.ts";
+import { beginDrag as beginSimDrag, endDrag as endSimDrag, type SimState } from "./sim-driver.ts";
+
+/** A Workspace layer node floats above the graph: holding it never warms the sim. */
+const beginDrag = (s: SimState, id: string): void => { if (!isOverlayNode(id)) beginSimDrag(s); };
+const endDrag = (s: SimState, id: string, wasDrag: boolean): void => { if (!isOverlayNode(id)) endSimDrag(s, wasDrag); };
 
 /** Screen px around a node's disc edge that still count as a hit. */
 export const PICK_PAD = 10;
@@ -141,7 +146,7 @@ export function createPointerInput(deps: PointerDeps) {
 				// A second finger turns the gesture into a pinch: whatever the first one held is let go.
 				if (press?.node) {
 					unpin(press.node);
-					endDrag(sim, press.moved);
+					endDrag(sim, press.node.id, press.moved);
 				}
 				press = null;
 				pinching = measure();
@@ -178,7 +183,7 @@ export function createPointerInput(deps: PointerDeps) {
 			if (!wasMoved && Math.hypot(pos.x - p.start.x, pos.y - p.start.y) > CLICK_SLOP) p.moved = true;
 			if (!p.moved) return;
 			if (p.node) {
-				if (!wasMoved) beginDrag(sim);
+				if (!wasMoved) beginDrag(sim, p.node.id);
 				const w = screenToWorld(camera.transform, pos);
 				const sh = deps.shiftOf?.(p.node.id); // the pointer is where the node is drawn; the pin is its rest spot
 				p.node.fx = w.x - (sh?.x ?? 0);
@@ -219,7 +224,7 @@ export function createPointerInput(deps: PointerDeps) {
 		press = null;
 		if (p.node) {
 			unpin(p.node);
-			endDrag(sim, p.moved);
+			endDrag(sim, p.node.id, p.moved);
 			deps.markDirty();
 			if (e.pointerType !== "touch") cursorAt(pos);
 			if (!p.moved) deps.callbacks.onSelect(p.node.id, worldToScreen(camera.transform, p.node));
@@ -252,7 +257,7 @@ export function createPointerInput(deps: PointerDeps) {
 		press = null;
 		if (p.node) {
 			unpin(p.node);
-			endDrag(sim, p.moved);
+			endDrag(sim, p.node.id, p.moved);
 			deps.markDirty();
 			deps.setCursor("default");
 		}

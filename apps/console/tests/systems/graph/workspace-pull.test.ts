@@ -133,3 +133,25 @@ describe("branch pull", () => {
 		assert.ok(Math.abs(o.x) < 0.5);
 	});
 });
+
+describe("matching a working thread by its own checkout", () => {
+	const r = [
+		{ branch: "home/console-next", thread: "someone-else", path: "/w/home" },
+		{ branch: "fix/ci147-console-tests", thread: null, path: "/w/ci" },
+		{ branch: "wolf/1uk4", thread: null, path: "/w/wolf" },
+	];
+	it("matches the home thread on its branch although the row names another thread", () => {
+		assert.equal(matchBranch({ id: "home-t", branch: "home/console-next" }, r), "home/console-next");
+	});
+	it("matches a sub-agent with no work id by its branch", () => {
+		assert.equal(matchBranch({ id: "s", subagent: "fixer", branch: "fix/ci147-console-tests" }, r), "fix/ci147-console-tests");
+	});
+	it("matches a sub-agent with only a worktree path", () => {
+		assert.equal(matchBranch({ id: "s", subagent: "x", path: "/w/wolf" }, r), "wolf/1uk4");
+	});
+	it("produces the agent-to-branch link, home row included", () => {
+		const t: WsTreeRef = { id: "ws:acme", members: ["facs:acme", "br:a"], branches: [{ node: "br:a", branch: "fix/ci147-console-tests", parent: "facs:acme", thread: null, path: "/w/ci" }], home: { node: "facs:acme", branch: "home/console-next", path: "/w/home" } };
+		const m = matchWorking([t], [{ key: "k1", id: "h", branch: "home/console-next", pos: { x: 1, y: 2 } }, { key: "k2", id: "s", subagent: "z", path: "/w/ci", pos: { x: 3, y: 4 } }]);
+		assert.deepEqual(m.map((x) => [x.key, x.node]), [["k1", "facs:acme"], ["k2", "br:a"]]);
+	});
+});

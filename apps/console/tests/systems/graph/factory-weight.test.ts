@@ -36,14 +36,13 @@ describe("Factory weight", () => {
 		const c = withBranchTrees(toCanvasData(g, { groupBy: "domain" }), { "ws:acme": branches }, [{ id: "ws:acme", label: "Acme", kind: "git" }]);
 		const out = incrementalLayout(c.nodes, c.edges, new Map(), { clusters: c.clusters, linkLengths: c.linkLengths, depSprings: { edges: c.depSprings }, depthAnchor: { mode: "radial", strength: 0.1, spacing: 200, depths: c.depths } });
 		const d = (a: string, b: string) => Math.hypot(out.get(a)!.x - out.get(b)!.x, out.get(a)!.y - out.get(b)!.y);
-		const m = { domSec: d("dom:acme", "sec:acme-s"), domFac: d("dom:acme", "fac:acme"), facW: d("fac:acme", "facw:acme"), facS: d("fac:acme", "facs:acme"), sBr: d("facs:acme", "br:ws:acme:feat/g0") };
+		const m = { domSec: d("dom:acme", "sec:acme-s"), domFac: d("dom:acme", "fac:acme"), facW: d("fac:acme", "facw:acme") };
 		assert.ok(m.facW < 480, `fac→facw ${Math.round(m.facW)}`);
-		assert.ok(m.facS < 480, `fac→facs ${Math.round(m.facS)}`);
 		const ratio = m.domFac / m.domSec;
-		assert.ok(ratio > 0.75 && ratio < 1.33, `dom→fac ${Math.round(m.domFac)} weighs like a first-level section, dom→sec ${Math.round(m.domSec)}`);
+		assert.ok(ratio > 0.4 && ratio < 0.65, `dom→fac ${Math.round(m.domFac)} is half a first-level section, dom→sec ${Math.round(m.domSec)}`);
 	});
 
-	it("gives the domain → Factory link the same rest length and strength as a first-level section's link", () => {
+	it("gives the domain → Factory link half the rest length and the same strength as a first-level section's link", () => {
 		const ids = ["dom:acme", "fac:acme", "facw:acme", "facs:acme", "sec:acme-s", "ent:acme-e0", "ent:acme-e1"];
 		const nodes = ids.map((id) => ({ id }));
 		const edges = [
@@ -60,37 +59,37 @@ describe("Factory weight", () => {
 		const find = (a: string, b: string) => all.findIndex((l) => l.source.id === a && l.target.id === b);
 		const fac = find("dom:acme", "fac:acme");
 		const sec = find("dom:acme", "sec:acme-s");
-		assert.equal(link.distance()(all[fac], fac, all), link.distance()(all[sec], sec, all), "rest length");
+		assert.equal(link.distance()(all[fac], fac, all) * 2, link.distance()(all[sec], sec, all), "half the rest length");
 		assert.equal(link.strength()(all[fac], fac, all), link.strength()(all[sec], sec, all), "strength");
 	});
 
-	it("sizes the Factory's child links from their subtree weight, like a work link (no constant distance)", () => {
-		const build = (works: number, branches: number) => {
-			const ids = ["fac:a", "facw:a", "facs:a", ...Array.from({ length: works }, (_, i) => `w${i}`), ...Array.from({ length: branches }, (_, i) => `br:${i}`)];
-			const edges = [{ from: "fac:a", to: "facw:a" }, { from: "fac:a", to: "facs:a" }, ...ids.filter((n) => n.startsWith("w")).map((n) => ({ from: "facw:a", to: n })), ...ids.filter((n) => n.startsWith("br:")).map((n) => ({ from: "facs:a", to: n }))];
+	it("splits a first-level section's rest length between Domain → Factory and Factory → Work Items, whatever the subtree weighs", () => {
+		const build = (works: number) => {
+			const ids = ["fac:a", "facw:a", ...Array.from({ length: works }, (_, i) => `w${i}`)];
+			const edges = [{ from: "fac:a", to: "facw:a" }, ...ids.filter((n) => n.startsWith("w")).map((n) => ({ from: "facw:a", to: n }))];
 			const nodes = ids.map((id) => ({ id }));
 			const sim = createGraphSimulation(nodes, edges);
 			const link = sim.force("link") as unknown as { links(): Array<{ source: { id: string }; target: { id: string } }>; distance(): (l: unknown, i: number, all: unknown[]) => number };
 			const all = link.links();
 			const at = (b: string) => { const i = all.findIndex((l) => l.target.id === b && l.source.id === "fac:a"); return link.distance()(all[i], i, all); };
-			return { rests: factoryRests(nodes, edges), w: at("facw:a"), s: at("facs:a") };
+			return { rests: factoryRests(nodes, edges), w: at("facw:a") };
 		};
-		const small = build(4, 4);
-		const big = build(16, 4);
-		// 40 + 14·sqrt(descendants), the work-link rule: 4 → 68, 16 → 96; the link force uses exactly these.
-		assert.deepEqual([small.rests.get("facw:a"), small.rests.get("facs:a")], [68, 68]);
+		const small = build(4);
+		const big = build(16);
+		// The subtree weights (40 + 14·sqrt(descendants): 4 → 68, 16 → 96) still size the ring hold; the link itself is the half-section rest.
+		assert.equal(small.rests.get("facw:a"), 68);
 		assert.equal(big.rests.get("facw:a"), 96);
-		assert.deepEqual([big.w, big.s], [96, 68]);
+		assert.deepEqual([small.w, big.w], [20, 20]); // half of the plain 40 a section link gets
 	});
 
 	it("weighs the Factory like a first-level section: same drawn size, and its child links take the same degree-split strength", () => {
 		assert.equal(nodeStyle({ kind: "factory" }).radius, nodeStyle({ kind: "section" }).radius);
 		// A Factory and a section, each under its domain with two children of equal weight (3 neighbours each).
-		const nodes = ["dom:a", "fac:a", "facw:a", "facs:a", "sec:a-s", "ent:a-1", "ent:a-2", ...[0, 1, 2, 3].flatMap((i) => [`w${i}`, `e${i}`])].map((id) => ({ id }));
+		const nodes = ["dom:a", "fac:a", "facw:a", "x0", "sec:a-s", "ent:a-1", "ent:a-2", ...[0, 1, 2, 3].flatMap((i) => [`w${i}`, `e${i}`])].map((id) => ({ id }));
 		const edges = [
-			{ from: "dom:a", to: "fac:a" }, { from: "fac:a", to: "facw:a" }, { from: "fac:a", to: "facs:a" },
+			{ from: "dom:a", to: "fac:a" }, { from: "fac:a", to: "facw:a" }, { from: "fac:a", to: "x0" },
 			{ from: "dom:a", to: "sec:a-s" }, { from: "sec:a-s", to: "ent:a-1" }, { from: "sec:a-s", to: "ent:a-2" },
-			...[0, 1].map((i) => ({ from: "facw:a", to: `w${i}` })), ...[0, 1].map((i) => ({ from: "facs:a", to: `e${i}` })),
+			...[0, 1].map((i) => ({ from: "facw:a", to: `w${i}` })), 
 			...[0, 1].map((i) => ({ from: "ent:a-1", to: `w${i + 2}` })), ...[0, 1].map((i) => ({ from: "ent:a-2", to: `e${i + 2}` })),
 		];
 		const link = createGraphSimulation(nodes, edges).force("link") as unknown as { links(): Array<{ source: { id: string }; target: { id: string } }>; strength(): (l: unknown, i: number, all: unknown[]) => number };
@@ -111,18 +110,15 @@ describe("Factory weight", () => {
 			const all = link.links();
 			const len = (b: string) => { const i = all.findIndex((l) => l.target.id === b && l.source.id === "fac:a"); return link.distance()(all[i], i, all); };
 			const charge = (sim.force("charge") as unknown as { strength(): (n: { id: string }) => number }).strength();
-			return { w: len("facw:a"), s: len("facs:a"), facCharge: charge({ id: "fac:a" }), workCharge: charge({ id: "w0" }), wsCharge: charge({ id: "e0" }) };
+			return { w: len("facw:a"), facCharge: charge({ id: "fac:a" }) };
 		};
 		const base = probe(FACTORY_TUNING_DEFAULT);
-		const tuned = probe(sanitizeFactoryTuning({ workLen: 2, wsLen: 0.5, charge: 3, weight: 2, interact: 0.5 }));
+		const tuned = probe(sanitizeFactoryTuning({ workLen: 2, charge: 3, weight: 2 }));
 		assert.equal(tuned.w, base.w * 2);
-		assert.equal(tuned.s, base.s * 0.5);
 		assert.equal(tuned.facCharge, base.facCharge * 6);
-		assert.equal(tuned.workCharge, base.workCharge * 0.5);
-		assert.equal(tuned.wsCharge, base.wsCharge);
 		const written: string[] = [];
 		(globalThis as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: (k: string) => written.push(k), removeItem: (k: string) => written.push(k) };
-		setFactoryTuning({ apart: 2 });
+		setFactoryTuning({ workLen: 2 });
 		resetFactoryTuning();
 		assert.deepEqual([...new Set(written)], [FACTORY_TUNING_KEY]);
 		assert.deepEqual(getFactoryTuning(), FACTORY_TUNING_DEFAULT);

@@ -64,6 +64,8 @@ export interface LiveAttachment {
 	roster(wolves: readonly PackWolf[], threads: readonly PackThread[]): void;
 	/** The console's feature threads (idle ones too): each becomes a hub on its feature's work node. */
 	rosterThreads(rows: readonly RosterThread[]): void;
+	/** Each thread's checkout (summary `workspace.branch` and `.path`) by thread id. */
+	threadCheckouts(map: ReadonlyMap<string, { branch?: string; path?: string }>): void;
 	/** The map node the camera flies to for a thread (its feature, else its bound task, else the wolf's domain); null when none is on the map. */
 	threadNode(ref: { wolf: string; threadId: string }, has: (nodeId: string) => boolean): string | null;
 	/** The card was closed by the owner: hovering shows cards again. */
@@ -177,6 +179,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		setConnected(c) { if (c === connected) return; connected = c; roster(last.wolves, last.threads); },
 		setWolfColors(c) { colors = c; roster(last.wolves, last.threads); },
 		rosterThreads: (rows) => { rosterRows = rows; sendThreads(); },
+		threadCheckouts: (map) => overlay.setThreadCheckouts(map),
 		closeCard: () => { pinned = false; },
 		runAction(card) {
 			const a = card.action;

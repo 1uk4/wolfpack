@@ -27,8 +27,10 @@ const engine = {
 } as unknown as Engine;
 /** Unit vectors: three clusters along axis 1, 2 or 3, read from the entry text. */
 let embedderDown = false;
+let embedderHang: Promise<void> | undefined;
 const embedder = {
   embed: async (text: string) => {
+    if (embedderHang) await embedderHang;
     if (embedderDown) throw new Error("embedder unreachable");
     const axis = Number(/axis(\d)/.exec(text)?.[1] ?? 0);
     const jitter = [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7) / 997;
@@ -44,8 +46,9 @@ const ids = Array.from({ length: 27 }, (_, i) => `kb-wp-e${String(i).padStart(2,
 const axisOf = (i: number) => 1 + Math.floor(i / 9);
 
 /** A hub with a curator ticking every 20ms and one domain `wp`: 27 entries in 3 clusters, all filed in one old root section. */
-async function start() {
+async function start(extra: { rebuildWaitMs?: number } = {}) {
   embedderDown = false;
+  embedderHang = undefined;
   const dir = mkdtempSync(join(tmpdir(), "hubd-rebuild-"));
   tmp.push(dir);
   seedTokens(dir, ["box"]);
@@ -54,7 +57,7 @@ async function start() {
   ids.forEach((id, i) => writeFileSync(join(eDir, `${id}.md`), `---\nid: ${id}\ntitle: ${id}\ndomain: wp\nsummary: axis${axisOf(i)} entry ${i}\nsection: sec-wp-root00\n---\n\n# ${id}\n\naxis${axisOf(i)} entry ${i}\n\nbody ${i}\n`));
   mkdirSync(join(dir, "sections"), { recursive: true });
   writeFileSync(join(dir, "sections", "_sections.json"), JSON.stringify([{ id: "sec-wp-root00", domain: "wp", parent: null, depth: 0, label: "root", title: "Root", centroid: [], memberCount: 27, childIds: [], summary: "r", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "x", updated: "x" }]));
-  const hub = await createHubServer({ dataDir: dir, port: 0, curator: { enabled: true, pollMs: 20, splitAbove: 1000, createEngine: () => engine, getEmbedder: () => embedder } }); // splitAbove: idle ticks would otherwise split the 27-entry root under the rebuild
+  const hub = await createHubServer({ dataDir: dir, port: 0, ...extra, curator: { enabled: true, pollMs: 20, splitAbove: 1000, createEngine: () => engine, getEmbedder: () => embedder } }); // splitAbove: idle ticks would otherwise split the 27-entry root under the rebuild
   servers.push(hub);
   const post = (path: string, body: unknown, headers: Record<string, string> = OP) => fetch(hub.url + path, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   await post("/v1/registry/domains", { name: "wp" });
@@ -170,4 +173,34 @@ describe("hub KB rebuild", () => {
     expect(readdirSync(join(s.dir, "rebuild-backups", stamps[6]))).toContain("entries");
     expect((await s.post("/v1/admin/kb/rebuild/restore", { domain: "wp", stamp: stamps[6] })).status).toBe(200);
   }, 120_000);
+});
+
+describe("hub maintenance rebuild route (decision 0003)", () => {
+  it("preview --wait answers the finished job, apply by plan and ls follow; a non-owner is 403 and a bad body 400", async () => {
+    const s = await start();
+    const path = "/v1/hub/maintenance/rebuild";
+    const guest = workerHeaders("box");
+    expect((await s.post(path, { sub: "ls" }, guest)).status).toBe(403);
+    expect((await s.post(path, { sub: "apply" })).status).toBe(400); // apply needs plan
+    expect((await s.post(path, { sub: "ls", nonsense: true })).status).toBe(400);
+    const waited = await s.post(path, { sub: "preview", domain: "wp", flags: FLAGS, wait: true });
+    expect(waited.status).toBe(200);
+    const job = (await waited.json()) as { state: string; planId: string };
+    expect(job.state).toBe("done");
+    const applied = await s.post(path, { sub: "apply", plan: job.planId });
+    expect(applied.status).toBe(200);
+    expect(await applied.json()).toMatchObject({ planId: job.planId, domain: "wp" });
+    const listed = (await (await s.post(path, { sub: "ls" })).json()) as { plans: unknown[]; jobs: { jobId: string }[] };
+    expect(listed.jobs.length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("preview --wait answers 202 running when the job outlives the wait deadline", async () => {
+    const s = await start({ rebuildWaitMs: 300 });
+    let release!: () => void;
+    embedderHang = new Promise<void>((r) => (release = r));
+    const r = await s.post("/v1/hub/maintenance/rebuild", { sub: "preview", domain: "wp", flags: FLAGS, wait: true });
+    release();
+    expect(r.status).toBe(202);
+    expect(await r.json()).toMatchObject({ state: "running", status: "running" });
+  }, 30_000);
 });

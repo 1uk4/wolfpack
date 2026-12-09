@@ -91,6 +91,21 @@ describe("static console hosting", () => {
     expect((await fetch(`${hub.url}/healthz`)).status).toBe(200);
   });
 
+  it("starts with an empty static dir, answers 503 at / until index.html appears, and keeps the API up", async () => {
+    const empty = join(site, "empty");
+    mkdirSync(empty);
+    hub = await createHubServer({ dataDir: dir, port: 0, staticDir: empty });
+    expect((await fetch(`${hub.url}/healthz`)).status).toBe(200);
+    expect((await fetch(`${hub.url}/v1/pack`)).status).toBe(401);
+    const r = await fetch(`${hub.url}/`, { headers: { Accept: "text/html" } });
+    expect(r.status).toBe(503);
+    expect(await r.text()).toContain("Console not installed");
+    writeFileSync(join(empty, "index.html"), "<html>now installed</html>");
+    const ok = await fetch(`${hub.url}/`);
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toContain("now installed");
+  });
+
   it("hosts nothing when staticDir is unset", async () => {
     hub = await createHubServer({ dataDir: dir, port: 0 });
     expect((await fetch(`${hub.url}/`)).status).toBe(401);

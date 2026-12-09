@@ -61,7 +61,7 @@ rm /srv/www/wolfd/v0.1.4/*.sha256
 sed -i 's/wolfd-v0.1.5/hubd-v0.1.5/' /srv/www/wolfd/v0.1.5/wolfd-v0.1.5-linux-x64.tar.gz.sha256
 for v in 0.2.0:good 0.2.1:failnoflip 0.2.2:failflip 0.2.3:crash 0.2.4:good 0.2.5:good 0.2.6:failflip 0.2.7:crash; do mkhub hubd ${v%%:*} ${v#*:}; done
 mkhub hubd 0.2.8 norestart; mkhub workerd 0.2.0 good; mkhub console 0.2.0 good; mkhub console 0.2.1 crash
-( cd /srv/www && node -e 'const h=require("http"),fs=require("fs");h.createServer((q,r)=>{if(q.url==="/v1/wolves"){r.statusCode=401;return r.end("{}")}if(q.url==="/"){return r.end("<html>console</html>")}try{r.end(fs.readFileSync("/srv/www"+q.url))}catch{r.statusCode=404;r.end()}}).listen(8099,"127.0.0.1")' >/dev/null 2>&1 </dev/null & ); sleep 1
+( cd /srv/www && node -e 'const h=require("http"),fs=require("fs");h.createServer((q,r)=>{if(q.url==="/healthz"){return r.end("{\"ok\":true}")}if(q.url==="/"){return r.end("<html>console</html>")}try{r.end(fs.readFileSync("/srv/www"+q.url))}catch{r.statusCode=404;r.end()}}).listen(8099,"127.0.0.1")' >/dev/null 2>&1 </dev/null & ); sleep 1
 
 T="--health-timeout 8 --settle 2"
 D() { bash -s -- "$@" < /opt/release-src/deploy-release.sh; }       # exactly how the CLI feeds it

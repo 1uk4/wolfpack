@@ -81,7 +81,7 @@ import {
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
-import { LINK_RELAY_MAX_BODY, REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
+import { CLIENT_HEADER, checkVersionGate, LINK_RELAY_MAX_BODY, REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
 import { graduationHolders } from "./graduation-holders.js";
@@ -136,7 +136,7 @@ import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
 import { createGraphPositionsStore } from "./graph-positions.js";
 import { createKbSettingsStore } from "./kb-settings.js";
-import { KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
+import { MaintenanceKbRetireBodySchema, MaintenanceRebuildBodySchema, RebuildFlagsSchema, KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./relay.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
@@ -184,6 +184,8 @@ export interface HubOptions {
   registrySeed?: RegistrySeed;
   /** Max time to receive a request body, ms. Default 10000. */
   bodyTimeoutMs?: number;
+  /** Longest a maintenance rebuild `wait` request holds the connection, ms. Default 600000; then it answers 202 with the job still running. */
+  rebuildWaitMs?: number;
   /** Speech-to-text token mint (tests inject the key file, env and the vendor fetch). */
   stt?: SttOptions;
   /**
@@ -270,6 +272,13 @@ export interface HubOptions {
   linkSeenMax?: number;
   /** How long an Idempotency-Key is remembered, ms (default 7 days). cli: env HUBD_IDEMPOTENCY_KEEP_DAYS. */
   idempotencyKeepMs?: number;
+  /**
+   * Refuse a legacy host-scoped worker token (no `scope`) with 401 and a re-pair message. Default false: legacy tokens keep working until
+   * every machine is re-paired. cli: env HUBD_REFUSE_LEGACY_TOKENS=1.
+   */
+  refuseLegacyTokens?: boolean;
+  /** Minimum `X-Wolfpack-Client` version (semver); an older client gets 426 version_mismatch. Default unset = no floor. cli: env HUBD_MIN_CLIENT_VERSION. */
+  minClientVersion?: string;
 }
 
 /** Fired after a write appended to the work ledger (inside the write queue, in ledger order). The events ticket subscribes here. */
@@ -318,6 +327,10 @@ function callerIsOwner(all: readonly { id: string; isOwner?: boolean }[], tokenI
   return all.some((t) => t.id === tokenId && !!t.isOwner);
 }
 const PAIR_LIMITER_MAX_KEYS = 10_000;
+/** Requests whose bearer was a legacy host-scoped worker token refused by `refuseLegacyTokens`. */
+const LEGACY_REFUSED = new WeakSet<IncomingMessage>();
+const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";
+
 /** Requests authenticated with a bearer token -> the actor the token maps to. */
 const TOKEN_ACTOR = new WeakMap<object, Actor>();
 /** The token behind a token-derived actor object (same object reaches the work writer), for attribution. */
@@ -811,6 +824,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const verified = tokens.verifyFull(h.slice(7).trim());
         if (!verified) return null;
         const rec = verified.rec;
+        if (opts.refuseLegacyTokens && rec.kind === "worker" && !rec.scope) {
+          LEGACY_REFUSED.add(req);
+          return null;
+        }
         const scope = parsedScopeOf(rec);
         const actor = actorOf(rec);
         TOKEN_ACTOR.set(req, actor);
@@ -863,7 +880,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       seenMax: opts.linkSeenMax,
       faults: opts.linkFaults,
     });
-    link = createLink({ authenticate, registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e, dead) => { relay.onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
+    link = createLink({ authenticate, refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e, dead) => { relay.onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
     linkRef = link;
     link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
     link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
@@ -1003,6 +1020,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (r.op === "update") {
         const body = (await readBody(req)) as Record<string, unknown>;
         if (!body || typeof body !== "object" || Array.isArray(body)) throw new HubError("invalid_request", "body must be an object");
+        // Lenient on purpose in F18-5 part A: old clients may send fields outside the strict v1 body. Strict moves to part b.
         return send(res, 200, { [singular(r.c)]: await registry.update(r.c, params.name!, body) });
       }
       if (r.op === "retire") return send(res, 200, await registry.retire(params.name!));
@@ -1262,6 +1280,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       let identity: AuthIdentity | undefined;
       if (!isPublic) {
         const id = authenticate(req); // 401 before 404/405/body reads
+        if (!id && LEGACY_REFUSED.has(req)) throw new HubError("unauthorized", LEGACY_TOKEN_MESSAGE, { reason: "repair_required" });
         if (!id) throw new HubError("unauthorized", "missing or invalid bearer token");
         tokenId = id.tokenId;
         identity = id;
@@ -1282,11 +1301,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       }
       if (m === undefined) throw new HubError("not_found", `no route ${url.pathname}`);
       if (m === "method") throw new HubError("invalid_request", `method ${req.method} not allowed`);
-      const v = req.headers[PROTOCOL_VERSION_HEADER.toLowerCase()];
-      if (typeof v === "string") {
-        if (!/^\d+$/.test(v.trim())) throw new HubError("invalid_request", `bad ${PROTOCOL_VERSION_HEADER}`);
-        if (Number(v) !== PROTOCOL_VERSION) throw new HubError("version_mismatch", `server speaks protocol ${PROTOCOL_VERSION}, client sent ${v}`);
-      }
+      const hdr = (n: string) => { const x = req.headers[n.toLowerCase()]; return typeof x === "string" ? x.trim() : undefined; };
+      // The client header is only judged when a floor is set: without one a malformed header must not start failing on switch day.
+      const gate = checkVersionGate({ protocolVersion: hdr(PROTOCOL_VERSION_HEADER), ...(opts.minClientVersion ? { client: hdr(CLIENT_HEADER), minClientVersion: opts.minClientVersion } : {}) });
+      if (!gate.ok) throw new HubError(gate.code, gate.message, gate.details);
       if (identity) requireRouteScope(identity, m.name); // the one scope check (default deny); handlers keep their own finer checks
       readActor(req); // validated for every request; write routes call writeActor() and record the token identity on the ledger event
       const { params } = m;
@@ -1731,7 +1749,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
                   requestId = filed.id;
                 } catch (f) {
                   if (!(f instanceof HubError)) throw f;
-                  if (f.code === "request_pending") requestId = f.details?.requestId;
+                  if (f.code === "request_pending") requestId = f.details?.requestId === undefined ? undefined : String(f.details.requestId);
                 }
                 throw new HubError("forbidden", e.message, { code: NOT_ASSIGNEE, ...(requestId ? { requestId } : {}) });
               }
@@ -2005,6 +2023,40 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // the dispatch scope check (ROUTE_SCOPES) admits owner, device and wolf tokens only
           const q = url.searchParams;
           return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
+        }
+        case "hubMaintenanceKbRetire": {
+          // The live-hub form of `wolfpack hub kb-retire` (decision 0003): the owner retire route's preview, then (unless dry-run) its confirm with the preview's hashes.
+          writeActor(req, { ownerOnly: true });
+          const body = parseBody(MaintenanceKbRetireBodySchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          if (!kbManage) throw new HubError("kb_unavailable", "kb retire needs the KB manager, which is not running");
+          const actor = writeActor(req);
+          const base = { ids: body.ids, reason: "kb-retire", ...(body.force ? { force: true } : {}) };
+          const pv = await kbManage!.retire(actor, parseBody(KbRetireRequestSchema, base));
+          if (body.dryRun) return send(res, 200, pv);
+          const expect = Object.fromEntries(pv.entries.map((e) => [e.id, e.hash as string]));
+          return send(res, 200, await kbManage!.retire(actor, parseBody(KbRetireRequestSchema, { ...base, confirm: true, expect })));
+        }
+        case "hubMaintenanceRebuild": {
+          // The live-hub form of `wolfpack hub rebuild <sub>` (decision 0003): wraps the /v1/admin/kb/rebuild/* service calls.
+          writeActor(req, { ownerOnly: true });
+          const body = parseBody(MaintenanceRebuildBodySchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          if (!rebuild) throw new HubError("kb_unavailable", "rebuild needs the hub curator, which is off");
+          if (body.sub === "ls") return send(res, 200, rebuild.list());
+          if (body.sub === "apply") return send(res, 200, await rebuild!.apply(body.plan!, undefined));
+          if (body.sub === "restore") return send(res, 200, await rebuild!.restore(body.domain!, body.stamp!));
+          const started = rebuild!.preview(body.domain!, body.flags ?? RebuildFlagsSchema.parse({}));
+          if (!body.wait) return send(res, 202, started);
+          const deadline = Date.now() + (opts.rebuildWaitMs ?? 600_000);
+          let gone = false;
+          res.once("close", () => (gone = true));
+          for (;;) {
+            const job = rebuild!.list().jobs.find((j) => j.jobId === started.jobId);
+            if (!job) throw new HubError("not_found", `rebuild job ${started.jobId} is gone; run rebuild ls`);
+            if (job.state !== "running") return send(res, 200, { jobId: job.jobId, state: job.state, ...(job.planId ? { planId: job.planId } : {}), ...(job.error ? { error: job.error } : {}) });
+            if (gone) return;
+            if (Date.now() >= deadline) return send(res, 202, { jobId: job.jobId, state: "running", status: "running" });
+            await new Promise((r) => setTimeout(r, 100));
+          }
         }
         case "hubKbRebuildPreview": {
           writeActor(req, { ownerOnly: true });

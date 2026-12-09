@@ -71,6 +71,10 @@ describe("affected", () => {
     expect(r.release).toBe(true);
     expect(r.packages).toEqual([]);
   });
+  it("a wolfd recipe or harness change triggers the release smoke", () => {
+    expect(run(["deploy/release/Dockerfile"]).release).toBe(true);
+    expect(run(["packages/harness/src/wolfd/server.ts"]).release).toBe(true);
+  });
   it("a console-only change builds every package console declares or imports from dist (client, protocol, harness)", () => {
     const r = run(["apps/console/src/shared/shell/shell.tsx"]);
     expect(r.all).toBe(false);

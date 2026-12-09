@@ -31,7 +31,7 @@ function git(cwd: string, ...args: string[]): string {
 export async function releaseCmd(opts: ReleaseCmdOptions): Promise<void> {
   const root = git(opts.cwd ?? process.cwd(), "rev-parse", "--show-toplevel");
   const catalog = JSON.parse(readFileSync(path.join(root, "scripts/release-components.json"), "utf8")) as Record<string, unknown>;
-  const components = Object.keys(catalog).filter((k) => !k.startsWith("_"));
+  const components = Object.keys(catalog).filter((k) => !k.startsWith("_") && k !== "releaseVersion");
   const aff = (await import(pathToFileURL(path.join(root, "scripts/affected.mjs")).href)) as {
     computeAffected(changed: string[] | null, ws: unknown): { components: string[] };
     changedFiles(base: string | null, head: string, cwd: string): string[] | null;

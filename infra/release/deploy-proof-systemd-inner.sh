@@ -26,7 +26,7 @@ bash /opt/deploy/hubd/setup.sh install --bundle /tmp/x-hubd-0.9.1/hubd >/tmp/hi.
 systemctl start hubd; wait_active hubd 20 || { journalctl -u hubd --no-pager | tail -8; bad "hubd did not start"; }
 [ "$(ver /opt/wolfpack-hubd)" = 0.9.1 ] && ok "hubd 0.9.1 (A) running under real systemd on $(ss -ltnH | awk '/:3150 /{print $4}')"
 run hubd 0.9.2 --settle 3; rc=$?
-[ $rc = 0 ] && [ "$(ver /opt/wolfpack-hubd)" = 0.9.2 ] && systemctl is-active --quiet hubd && [ "$(curl -s -o /dev/null -w %{http_code} http://127.0.0.1:3150/v1/wolves)" = 401 ] && ok "hubd A->B healthy (rc 0), port + HTTP 401 probe, setup.sh saved: $(ls /opt/wolfpack-hubd/setup.sh)" || bad "hubd A->B rc=$rc"
+[ $rc = 0 ] && [ "$(ver /opt/wolfpack-hubd)" = 0.9.2 ] && systemctl is-active --quiet hubd && [ "$(curl -s -o /dev/null -w %{http_code} http://127.0.0.1:3150/healthz)" = 200 ] && ok "hubd A->B healthy (rc 0), port + HTTP 200 /healthz probe, setup.sh saved: $(ls /opt/wolfpack-hubd/setup.sh)" || bad "hubd A->B rc=$rc"
 iid=$(systemctl show -p InvocationID --value hubd)
 run hubd 0.9.3 --settle 3 --health-timeout 20; rc=$?
 [ $rc = 3 ] && [ "$(ver /opt/wolfpack-hubd)" = 0.9.2 ] && systemctl is-active --quiet hubd && [ "$(systemctl show -p InvocationID --value hubd)" != "$iid" ] && ok "hubd C (crashes as a service) -> rolled back to 0.9.2 (rc 3), service running again" || { journalctl -u hubd --no-pager | tail -5; bad "hubd rollback rc=$rc"; }

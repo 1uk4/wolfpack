@@ -31,8 +31,26 @@ export interface StaticHost {
 }
 
 export function createStaticHost(dir: string): StaticHost {
-  if (!existsSync(path.join(dir, "index.html"))) throw new Error(`HUBD_STATIC_DIR ${dir} has no index.html`);
-  const root = realpathSync(dir);
+  // A dir with no index.html is NOT fatal (a hub-first deploy, or a console rollback/uninstall, must not take the hub down): warn once, answer 503
+  // "console not installed" for static paths, and serve normally as soon as index.html exists (checked per request; `current` may flip under us).
+  let warned = false;
+  let root = dir;
+  function ready(): boolean {
+    try {
+      if (!existsSync(path.join(dir, "index.html"))) throw new Error("no index.html");
+      root = realpathSync(dir);
+      warned = false;
+      return true;
+    } catch {
+      if (!warned) { warned = true; console.warn(`hubd: HUBD_STATIC_DIR ${dir} has no index.html; the console is not installed, serving 503 at / until it is (the API is unaffected)`); }
+      return false;
+    }
+  }
+  function notInstalled(res: ServerResponse): void {
+    const body = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Console not installed</title></head><body><h1>Console not installed</h1><p>The hub is running, but no console release is installed in its static directory yet.</p></body></html>";
+    res.writeHead(503, { ...STATIC_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Length": Buffer.byteLength(body), "Cache-Control": "no-store", "Retry-After": "30" });
+    res.end(body);
+  }
 
   /** The file a pathname names inside root, or undefined (missing, a directory with no index, outside root). */
   function resolveFile(rel: string): string | undefined {
@@ -54,6 +72,10 @@ export function createStaticHost(dir: string): StaticHost {
 
   return {
     handle(req, res, pathname) {
+      if (!ready()) {
+        notInstalled(res);
+        return true;
+      }
       let rel: string | undefined;
       try {
         rel = decodeURIComponent(pathname);

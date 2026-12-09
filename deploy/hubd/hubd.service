@@ -31,6 +31,9 @@ WatchdogSignal=SIGKILL
 TimeoutStartSec=300
 User=hubd
 Group=hubd
+# hubd hosts the static console from the console release's `current` dir (work-wolfpack-HGo7YBr). Without an index.html there hubd still starts
+# (warns, API up, / answers 503) until the console release is installed (deploy/console/RUNBOOK.md). hubd.env may override it.
+Environment=HUBD_STATIC_DIR=/opt/wolfpack-console/current
 # Root-owned, mode 600; systemd reads it as root before dropping privileges.
 EnvironmentFile=/etc/wolfpack/hubd.env
 # Guards (bash; $$ is a literal $ for systemd): port is numeric, 1024-65535 and not 3141 (wolfpack-agent); bind is IPv4 and not a wildcard.

@@ -36,7 +36,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, chownSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
-import { foldWork, parseWorkEvent, parseWorkFile, parseWorkRevision, stageNameOfPhase, type WorkEvent } from "@wolfpack/kb/client";
+import { foldWork, isLegacyInboxFile, parseWorkEvent, parseWorkFile, parseWorkRevision, stageNameOfPhase, type WorkEvent } from "@wolfpack/kb/client";
 import { workDir, workLedgerFile } from "@wolfpack/kb/shared";
 import { hubRoots } from "./layout.js";
 import { DOMAIN_RE, loadMergedWorkState, seedEvents } from "./work-reads.js";
@@ -47,6 +47,8 @@ export interface ImportOptions {
   dataDir: string;
   dryRun?: boolean;
   domains?: string[];
+  /** Where a dry run writes its dropped-rows list. Default: `<dataDir>/backups` (the standalone CLI). The cutover passes a dir outside the data dir. */
+  droppedReportDir?: string;
   /** Test seam: the backup dir stamp. */
   now?: () => Date;
   /** Warnings (skipped files, ownership). Default: console.warn. */
@@ -68,6 +70,8 @@ export interface ImportReport {
   dedupe: { before: number; after: number; dropped: Record<DropRule, number>; file?: string; fellBack: string[]; differences: string[] };
   /** Malformed / invalid work files (not unreadable ones: those abort the run). */
   skippedFiles: string[];
+  /** Legacy Inbox containers (`container: true`): not items any more (their children read as top level), so not imported and not malformed. */
+  inboxContainers: string[];
   /** Seed events to append, and the items they cover, per domain. */
   seedEvents: number;
   seedItems: Record<string, number>;
@@ -244,7 +248,7 @@ export function importWork(opts: ImportOptions): ImportReport {
     const inScope = (id: string) => domains.includes(domainOfId(id) ?? "");
     const report: ImportReport = {
       dryRun: dry, domains, eventsToAppend: 0, eventsOutOfScope: 0, filesToAdd: [], filesToUpdate: [], decisions: [], conflicts: [],
-      skippedMalformedLines: 0, dedupe: { before: 0, after: 0, dropped: { exact: 0, note: 0, adjacent: 0, "noop-stage": 0 }, fellBack: [], differences: [] }, skippedFiles: [], seedEvents: 0, seedItems: {}, seedSkipped: [], mismatches: [], checked: 0, ownershipNotes: [],
+      skippedMalformedLines: 0, dedupe: { before: 0, after: 0, dropped: { exact: 0, note: 0, adjacent: 0, "noop-stage": 0 }, fellBack: [], differences: [] }, skippedFiles: [], inboxContainers: [], seedEvents: 0, seedItems: {}, seedSkipped: [], mismatches: [], checked: 0, ownershipNotes: [],
     };
 
     // ── ledger: legacy events hubd lacks, merged in ──
@@ -301,11 +305,13 @@ export function importWork(opts: ImportOptions): ImportReport {
       const dst = workDir(roots, d);
       for (const f of readdirSync(src).filter((n) => n.endsWith(".md")).sort()) {
         const lf = readWorkFile(join(src, f)); // throws when unreadable
+        if (!lf && isLegacyInboxFile(readFileSync(join(src, f), "utf-8"))) { report.inboxContainers.push(`${d}/${f}`); continue; }
         if (!lf || `${lf.id}.md` !== f || domainOfId(lf.id) !== d) { report.skippedFiles.push(`${d}/${f}`); warn(`skipping malformed legacy work file ${d}/${f}`); continue; }
         legacyStages.set(lf.id, { domain: d, stage: lf.stage });
         const target = join(dst, f);
         const hf = existsSync(target) ? readWorkFile(target) : undefined;
         if (!hf) {
+          if (existsSync(target) && isLegacyInboxFile(readFileSync(target, "utf-8"))) { const k = `${d}/${f}`; if (!report.inboxContainers.includes(k)) report.inboxContainers.push(k); continue; }
           if (existsSync(target)) { report.skippedFiles.push(`${d}/${f} (hubd copy malformed; kept)`); warn(`hubd copy of ${d}/${f} is malformed; kept as is`); continue; }
           report.filesToAdd.push(lf.id);
           writes.push({ target, data: lf.raw, mode: 0o664, like: undefined });
@@ -344,6 +350,7 @@ export function importWork(opts: ImportOptions): ImportReport {
         const raw = planned.get(path) ?? readFileSync(path); // unreadable => throws
         const r = parseWorkFile(raw.toString("utf-8"), path);
         const id = f.slice(0, -3);
+        if (!r && isLegacyInboxFile(raw.toString("utf-8"))) { const k = `${d}/${f}`; if (!report.inboxContainers.includes(k)) report.inboxContainers.push(k); continue; }
         if (!r || r.item.id !== id || r.item.domain !== d) { report.seedSkipped.push(`${d}/${f}`); warn(`not seeding ${d}/${f}: not a valid work item`); continue; }
         if (mentioned.has(id)) continue;
         items.push({ it: r.item, name: f });
@@ -380,7 +387,7 @@ export function importWork(opts: ImportOptions): ImportReport {
     if (dry) {
       // The one thing a dry run writes: the list of dropped duplicates, beside (not inside) any backup.
       if (dropped.length) {
-        const f = join(opts.dataDir, "backups", `work-import-dryrun-${stampNow}-dropped.tsv`);
+        const f = join(opts.droppedReportDir ?? join(opts.dataDir, "backups"), `work-import-dryrun-${stampNow}-dropped.tsv`);
         mkdirSync(dirname(f), { recursive: true });
         writeFileSync(f, listDropped());
         report.dedupe.file = f;
@@ -471,6 +478,7 @@ export function formatReport(r: ImportReport): string[] {
     `seed: ${r.seedEvents} events for ${Object.values(r.seedItems).reduce((a, b) => a + b, 0)} file-only items (${seedLine}); skipped ${r.seedSkipped.length}`,
     `malformed ledger lines: ${r.skippedMalformedLines}`,
     `skipped files: ${r.skippedFiles.length}`,
+    `legacy Inbox containers not imported: ${r.inboxContainers.length}`,
   ];
   for (const f of r.skippedFiles) out.push(`  skipped ${f}`);
   for (const f of r.seedSkipped) out.push(`  not seeded ${f}`);

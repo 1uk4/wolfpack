@@ -1,4 +1,4 @@
-/** Seam: ThreadPage inside a pane fills the standard header: status (wolf, model, working/idle), the pinned strip in the body (overlay on desktop, flow on a phone). */
+/** Seam: ThreadPage inside a pane fills the standard header: status (wolf, model, working/idle), the status panel in the body (overlay on desktop, flow on a phone). */
 import { dom, setWide } from "./helpers/dom.ts";
 import React, { act } from "react";
 import assert from "node:assert/strict";
@@ -63,16 +63,16 @@ async function mount(): Promise<void> {
 const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
 
 describe("thread in a pane header", () => {
-	it("desktop: status shows idle (no wolf name, tier or git); the pinned strip overlays the body, not the header; the title is the thread's", async () => {
+	it("desktop: status shows idle (no wolf name, tier or git); the status panel overlays the body, not the header; the title is the thread's", async () => {
 		await mount();
 		assert.equal(host.querySelector("h1")?.textContent, "Fix the lamp");
 		assert.match(slot("status")?.textContent ?? "", /^Idle/);
 		assert.equal(slot("second-row"), null);
-		assert.ok(host.querySelector('[data-testid="thread-page"] [data-testid="pinned-column"] [data-testid="pinned-strip"]'));
-		assert.equal(host.querySelectorAll('[data-testid="pinned-strip"]').length, 1);
+		assert.ok(host.querySelector('[data-testid="thread-page"] [data-testid="pinned-column"] [data-testid="status-panel"]'));
+		assert.equal(host.querySelectorAll('[data-testid="status-panel"]').length, 1);
 	});
 
-	it("the pinned chips sit in their own row above the transcript, never over it, and scroll sideways inside it on a phone", async () => {
+	it("the status panel sit in their own row above the transcript, never over it", async () => {
 		for (const wide of [true, false]) {
 			setWide(wide);
 			await mount();
@@ -80,17 +80,16 @@ describe("thread in a pane header", () => {
 			assert.doesNotMatch(col.className, /absolute/);
 			assert.equal(col.parentElement?.querySelector('[data-testid="transcript-column"]') !== null && col.parentElement?.firstElementChild === col, true);
 			assert.match(col.className, /min-w-0/);
-			if (!wide) assert.match(host.querySelector('[data-testid="pinned-strip"]')!.className, /overflow-x-auto/);
 			act(() => root!.unmount());
 			root = null;
 			host.remove();
 		}
 	});
 
-	it("phone: the header has no second row, so the pinned strip stays in the page body", async () => {
+	it("phone: the header has no second row, so the status panel stays in the page body", async () => {
 		setWide(false);
 		await mount();
 		assert.equal(slot("second-row"), null);
-		assert.ok(host.querySelector('[data-testid="thread-page"] [data-testid="pinned-strip"]'));
+		assert.ok(host.querySelector('[data-testid="thread-page"] [data-testid="status-panel"]'));
 	});
 });

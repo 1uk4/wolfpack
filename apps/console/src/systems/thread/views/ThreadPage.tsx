@@ -23,8 +23,9 @@ import { useThreadFind } from "./useThreadFind";
 import { SubagentModalProvider } from "./SubagentModal";
 import { OpenerContext, useSubagentModal } from "../model/subagent-opener";
 import { useSubagentChildren } from "../model/use-subagent-children";
-import { PinnedStrip } from "./PinnedStrip";
-import { FeatureProgressPanel } from "./FeatureProgress";
+import { StatusPanel } from "./StatusPanel";
+import { ThreadGitRow } from "./ThreadGitRow";
+import { useThreadContext } from "./useThreadContext";
 import { objectBlocks } from "../model/pins";
 import { recordFrame } from "../../../shared/chat-bar/frame-badges";
 import { parseFrameDescriptor } from "../model/view-descriptor";
@@ -237,7 +238,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		for (const b of blocks) {
 			if (b.type !== "view") continue;
 			const f = parseFrameDescriptor({ ...(b.data as object), rev: b.rev }, arrivalsWolf);
-			if (f) recordFrame(id, { objectId: b.objectId, path: f.id, title: f.title, rev: f.rev });
+			if (f && recordFrame(id, { objectId: b.objectId, path: f.id, title: f.title, rev: f.rev })) pinView(id, { kind: "frame", id: f.id, ...(f.title ? { title: f.title } : {}) }); // a new frame pins once, so the owner's unpin holds
 		}
 	}, [id, blocks, arrivalsWolf]);
 	// show_view arrivals (TH-20.8): a view that streams in while this thread is on screen opens the viewer on a wide window; history replay never does.
@@ -303,13 +304,13 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		setPagePendingAsk(pendingWolf, id, true);
 		return () => setPagePendingAsk(pendingWolf, id, false);
 	}, [pendingWolf, id, pagedPending]);
-	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null, children: kids, boundTask, taskHidden, setTaskHidden };
+	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null, children: kids };
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
 
-	// In a pane the standard header carries the thread: status (wolf, model, working/idle, git), actions (find, menu) and the pinned strip as its second row.
-	// A phone header hides the second row, so there the strip stays in the page body, above the transcript, where the old phone layout had it.
+	// In a pane the standard header carries the thread: status (wolf, model, working/idle, git), actions (find, menu) and the status panel (in the page body).
+	// A phone header hides the second row, so there the panel stays in the page body, above the transcript, where the old phone layout had it.
 	const inPane = useHasPaneHeader();
 	// First paint: the title comes from the id and the wolf, working/idle from the thread list the sidebar reads; the transcript's own state takes over once it loads.
 	const { load: threadList } = useFrameThreads();
@@ -332,7 +333,8 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		const target = viewerLinkTarget(a.getAttribute("href"), e, threadHost(wolfName, id));
 		if (target && openPanel("viewer", target)) { e.preventDefault(); e.stopPropagation(); }
 	};
-	const pinStrip = loaded ? <PinnedStrip threadId={id} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel), taskPanel: <FeatureProgressPanel model={taskModel} /> } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} /> : null;
+	const { context: threadContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
+	const pinStrip = loaded && !viz ? <StatusPanel threadId={id} context={threadContext} feature={taskModel ?? null} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel) } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} gitRow={<ThreadGitRow ctx={{ id, snapshot }} />} /> : null;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	usePaneHeader(
 		inPane
@@ -411,7 +413,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 				<div data-testid="thread-column" onClickCapture={openLinkInViewer} hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
 			{/* The chips have their own row above the transcript, capped at 40%; they never overlay messages. */}
 			<div className="relative flex min-h-0 flex-1 flex-col">
-				{pinStrip && <div data-testid="pinned-column" className="flex min-h-0 min-w-0 shrink-0 flex-col overflow-y-auto max-h-[40%]">{pinStrip}</div>}
+				{pinStrip && <div data-testid="pinned-column" className="flex min-h-0 min-w-0 shrink-0 flex-col">{pinStrip}</div>}
 				{body}
 			</div>
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>

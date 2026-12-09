@@ -1,26 +1,14 @@
 "use client";
-// The pinned feature graph (TH-03): folded to one line "Feature · n/m done" by default; open, the feature's plan graph with the bound task lit.
+// The feature plan graph with the bound task lit, shown inside the StatusPanel.
 // Live from the Work API through useFeatureRecords. Ported from components/thread/feature-progress.tsx (provenance c).
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronRight, Link2, Maximize2 } from "lucide-react";
-import { useFeatureRecords } from "../hooks";
-import { featureGraphOf, featureStrip, type FeatureModel } from "../model/feature-progress";
+import { Maximize2 } from "lucide-react";
+import { featureStrip, type FeatureModel } from "../model/feature-progress";
 import { hashRoute } from "../../../shared/manifest";
-import { cn } from "../../../shared/ui/cn";
-import { hitArea } from "../../../shared/ui/hit-area";
 import { OverlayHeader, OverlayShell } from "./OverlayShell";
 import { PlanGraph } from "./PlanGraph";
-import type { ThreadMount } from "./extension-points";
-
-const KEY = "wp.feature-progress.open.v1";
-const readOpen = (id: string): boolean => {
-	try { return (JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, boolean>)[id] === true; } catch { return false; }
-};
-const writeOpen = (id: string, open: boolean): void => {
-	try { localStorage.setItem(KEY, JSON.stringify({ ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, boolean>), [id]: open })); } catch { /* memory only */ }
-};
 
 const openTask = (id: string): void => { window.location.hash = hashRoute("/work", { id }); };
 
@@ -50,31 +38,3 @@ export function FeatureProgressPanel({ model }: { model: FeatureModel }): ReactN
 		</div>
 	);
 }
-
-/** Strip mount: nothing when the thread is bound to nothing or the item has no feature. */
-export const FeatureProgress: ThreadMount = ({ ctx }) => {
-	const thread = ctx.snapshot.thread as { boundItem?: string; boundWorkItem?: string } | null;
-	const boundId = thread?.boundItem ?? thread?.boundWorkItem;
-	const { bound, feature } = useFeatureRecords(boundId, ctx.snapshot.status);
-	const [open, setOpen] = useState(() => readOpen(ctx.id));
-	// TH-01.17: the feature panel belongs to the task chip, so hiding the chip hides it too.
-	const model = bound && !ctx.taskHidden ? featureGraphOf(bound, feature ?? null) : null;
-	if (!model) return null;
-	const toggle = () => { writeOpen(ctx.id, !open); setOpen(!open); };
-	const Chevron = open ? ChevronDown : ChevronRight;
-	return (
-		<div className="mx-auto w-full max-w-3xl px-3 py-1" data-testid="feature-strip">
-			<div className="flex items-center gap-1.5 rounded-md border border-border bg-card text-sm">
-				<button type="button" data-testid="feature-strip-toggle" aria-expanded={open} onClick={toggle} className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 px-2.5 text-left">
-					<Chevron aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-					<span className="min-w-0 truncate">{featureStrip(model)}</span>
-				</button>
-				{/* Gap: the bind route POST /v1/threads/:id/bind has no op in packages/client yet. */}
-				<button type="button" disabled aria-label="Bind this thread to a task (needs POST /v1/threads/:id/bind, not in the client yet)" title="Needs the bind op (POST /v1/threads/:id/bind)" className={cn("mr-1.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-50 max-md:size-11", hitArea)}>
-					<Link2 aria-hidden="true" className="size-3.5" />
-				</button>
-			</div>
-			{open && <div className="mt-1 rounded-md border border-border bg-card px-3 py-2"><FeatureProgressPanel model={model} /></div>}
-		</div>
-	);
-};

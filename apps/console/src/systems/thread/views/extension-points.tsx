@@ -5,8 +5,6 @@
 import type { ComponentType, ReactNode } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
-import { FeatureProgress } from "./FeatureProgress";
-import { TaskPinToggle } from "./HeaderItems";
 import { PanelHost, PanelToggle } from "./PanelHost";
 import { DiagramOverlayMount } from "./cards/mermaid-overlay";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
@@ -20,16 +18,12 @@ export interface ThreadPageCtx {
 	loaded: boolean;
 	/** The thread's sub-agent children, read once by the page. */
 	children: readonly SubagentSummary[];
-	/** The bound work item and whether its pin is hidden (the task-pin toggle in the header). */
-	boundTask?: string | undefined;
-	taskHidden?: boolean;
-	setTaskHidden?: (hidden: boolean) => void;
 }
 export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
-export const headerExtras: ThreadMount[] = [TaskPinToggle, PanelToggle];
+export const headerExtras: ThreadMount[] = [PanelToggle];
 // ThreadGitRow is not mounted: the thread status panel (work-wolfpack-99oSR8X) replaces it; component, hook and query stay.
-export const strips: ThreadMount[] = [FeatureProgress];
+export const strips: ThreadMount[] = [];
 export const dockStack: ThreadMount[] = []; // the questionnaire lives only in the floating bar
 export const aside: ThreadMount[] = [PanelHost];
 export const overlay: ThreadMount[] = [DiagramOverlayMount];

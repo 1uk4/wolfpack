@@ -106,6 +106,7 @@ export async function stampExtension(
       target: "node20",
       external: DURABLE_EXTERNALS.concat(pkg.wolfpack?.externals ?? []),
       write: false,
+      define: extDefine(pkg.version),
       logLevel: "silent",
     });
     for (const f of built.outputFiles) hash.update(f.contents);
@@ -120,6 +121,11 @@ export async function stampExtension(
     version: pkg.version ?? "0.0.0",
     hash: hash.digest("hex").slice(0, 16),
   };
+}
+
+/** Build-time constants for an extension bundle: a bundled CJS file has no import.meta.url, so its package version is baked in. */
+export function extDefine(version: string | undefined): Record<string, string> {
+  return { __WOLFPACK_EXT_VERSION__: JSON.stringify(version ?? "0.0.0") };
 }
 
 /** Generate a baseline persona (AGENTS.md) from the wolf's config. */
@@ -212,6 +218,7 @@ export async function buildDurableExtension(key: string, extDir: string, denExte
 
   const pkgPath = path.join(srcDir, "package.json");
   const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as {
+    version?: string;
     "pi-durable"?: { extensions?: string[] };
     /** Optional dynamic requires the bundle never reaches (kept out of the bundle instead of failing the build). */
     wolfpack?: { externals?: string[]; playwrightCore?: boolean };
@@ -279,6 +286,7 @@ export async function buildDurableExtension(key: string, extDir: string, denExte
       format: "cjs",
       target: "node20",
       plugins: playwrightRoot,
+      define: extDefine(pkg.version),
       external: DURABLE_EXTERNALS.concat(pkg.wolfpack?.externals ?? []),
       logLevel: "silent",
     });

@@ -44,7 +44,7 @@ describe("sanitizePositions", () => {
 	});
 
 	it("keeps wolf positions (home:<wolf>, feature:<workId>) so a dropped wolf starts there after a reload", () => {
-		const saved = { "home:alpha": { x: 1, y: 2 }, "feature:work-wolfpack-abc": { x: -3, y: 4 }, "homepin:alpha": { x: 1, y: 0 } };
+		const saved = { "home:alpha": { x: 1, y: 2 }, "feature:work-wolfpack-abc": { x: -3, y: 4 } };
 		assert.deepEqual(sanitizePositions(saved), saved);
 	});
 

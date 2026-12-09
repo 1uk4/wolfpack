@@ -134,6 +134,8 @@ const SAVE_MIN_MOVE = 2;
 const SAVE_EVERY_MS = 15000;
 /** World coordinates beyond this are a runaway, never a place (matches the positions store). */
 const SANE_COORD = 1e5;
+const DEN_POS_ID = "homeden:den";
+const DEN_PIN_ID = "homedenpin:den";
 /** A trail's actor: followed live, with its last position as the fallback. */
 interface TrailRef { actor: "wolf" | "chat" | "sub" | "pt"; key: string; last: Pt }
 /** A sub-agent: world position (ring slot + elastic offset), its angle on the parent's ring, and the elastic stretch goal. */
@@ -242,6 +244,10 @@ export class LiveOverlay {
 	private restTmp = new Map<string, Pt>();
 	/** The last Home centre that was finite and sane (see centreOf). */
 	private goodCentre: Pt = { x: 0, y: 0 };
+	/** Where the owner dropped the den (pinned there until released, saved as `homeden:den` + `homedenpin:den`); null = its computed centre. `denKnown`: a pin flag was saved, so a release is saved too. */
+	private denPin: Pt | null = null;
+	private denKnown = false;
+	private denR = LIVE_TUNING.denRadiusPx;
 	private groups = new Map<string, Group>();
 	private nextGid = 0;
 	private repelList: Repeller[] = [];
@@ -266,9 +272,6 @@ export class LiveOverlay {
 	private goalsScratch: Pt[] = [];
 	private lastSaveAt = 0;
 	private drag: { key: string } | null = null;
-	/** Wolves the owner dropped: pinned where they were left (saved as `homepin:<wolf>`) until released; `pinKnown` are those with a saved flag. */
-	private pins = new Set<string>();
-	private pinKnown = new Set<string>();
 	/** Called with the positions to remember (ids as above); the host writes them to the saved-positions store. */
 	onPersist: ((positions: Record<string, Pt>) => void) | null = null;
 	private need: FrameNeed = "none";
@@ -652,7 +655,6 @@ export class LiveOverlay {
 			if (!b) {
 				const at = this.saved.get(wolfSaveId(w.name)) ?? rest;
 				b = { x: at.x, y: at.y, name: w.name, mot: newMotion(at.x, at.y), rep: newRepeller(), gid: this.nextGid++, placed: false };
-				if (this.pins.has(w.name)) b.mot.pinned = true; // dropped by the owner earlier: stays where it was left
 				this.bodies.set(w.name, b);
 			}
 			bodies.push(b);
@@ -830,11 +832,6 @@ export class LiveOverlay {
 		}
 		list.length = n;
 		repelStep(list, n, T, unit, dt, reduced);
-		// A pinned wolf is drawn exactly where it was dropped: others may be pushed by it, it is not pushed back.
-		for (const name of this.pins) {
-			const r = this.bodies.get(name)?.rep;
-			if (r) (r.rx = 0, r.ry = 0, r.rvx = 0, r.rvy = 0);
-		}
 	}
 
 	/** The elastic offset of every feature group from its home (the hub position): pulled by its chat, snapping back when the hold ends. */
@@ -986,7 +983,7 @@ export class LiveOverlay {
 			this.goodCentre.x = c.x;
 			this.goodCentre.y = c.y;
 		}
-		return this.goodCentre;
+		return this.denPin ?? this.goodCentre;
 	}
 
 	// ── dragging and saved positions ──
@@ -995,14 +992,17 @@ export class LiveOverlay {
 	setSavedPositions(p: ReadonlyMap<string, Pt>): void {
 		this.saved.clear();
 		this.lastSaved.clear();
-		this.pins.clear();
-		this.pinKnown.clear();
+		this.denPin = null;
+		this.denKnown = false;
 		for (const [id, pt] of p) {
-			if (id.startsWith("homepin:") && Number.isFinite(pt.x)) {
-				const name = id.slice(8);
-				this.pinKnown.add(name);
-				if (pt.x === 1) this.pins.add(name);
+			if (id === DEN_PIN_ID && Number.isFinite(pt.x)) {
+				this.denKnown = true;
 				this.lastSaved.set(id, { x: pt.x === 1 ? 1 : 0, y: 0 });
+				const at = p.get(DEN_POS_ID);
+				if (pt.x === 1 && at && Number.isFinite(at.x) && Number.isFinite(at.y) && Math.abs(at.x) <= SANE_COORD && Math.abs(at.y) <= SANE_COORD) {
+					this.denPin = { x: at.x, y: at.y };
+					this.lastSaved.set(DEN_POS_ID, { x: at.x, y: at.y });
+				}
 				continue;
 			}
 			if (id.startsWith("home:") && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Math.abs(pt.x) <= SANE_COORD && Math.abs(pt.y) <= SANE_COORD) {
@@ -1042,35 +1042,50 @@ export class LiveOverlay {
 		if (!d) return;
 		const b = this.bodies.get(d.key);
 		if (!b) return;
-		b.rep.rx = 0; // the pin is exact: no repulsion offset is left to shift it later
-		b.rep.ry = 0;
-		b.rep.rvx = 0;
-		b.rep.rvy = 0;
-		b.mot.x = x;
-		b.mot.y = y;
+		b.mot.x = x - b.rep.rx;
+		b.mot.y = y - b.rep.ry;
 		b.x = x;
 		b.y = y;
 		this.requestFrame();
 	}
 
-	/** Let go: the wolf stays pinned at the drop point (the float no longer moves it) and the position and pin are saved. */
-	drop(): void {
-		const d = this.drag;
-		if (!d) return;
-		this.drag = null;
-		if (this.bodies.has(d.key)) {
-			this.pins.add(d.key);
-			this.pinKnown.add(d.key);
-		}
+	/** True when a screen point is on the den icon. */
+	denHitTest(sx: number, sy: number, tr: { x: number; y: number; k: number }, slop: number): boolean {
+		if (!this.settings.enabled) return false;
+		const c = this.denPin ?? this.goodCentre;
+		return Math.hypot(c.x * tr.k + tr.x - sx, c.y * tr.k + tr.y - sy) <= this.denR * tr.k + slop;
+	}
+
+	/** Drag the den: it follows this world point. */
+	dragDenTo(x: number, y: number): void {
+		this.denPin = { x, y };
+		this.requestFrame();
+	}
+
+	/** Let go of the den: it stays pinned where it is and the pin is saved. */
+	dropDen(): void {
+		if (!this.denPin) return;
+		this.denKnown = true;
 		this.persist(true);
 		this.requestFrame();
 	}
 
-	/** Release a pinned wolf: it floats on from where it is, and the release is saved. */
-	unpin(item: OverlayItem): void {
-		const b = this.bodies.get(item.key);
-		if (!b || !this.pins.delete(item.key)) return;
-		releaseDrag(b.mot);
+	/** Release a pinned den (true when it was pinned): it returns to its computed centre and the release is saved. */
+	unpinDen(): boolean {
+		if (!this.denPin) return false;
+		this.denPin = null;
+		this.persist(true);
+		this.requestFrame();
+		return true;
+	}
+
+	/** Let go: forces resume from the drop point, and the position is saved. */
+	drop(): void {
+		const d = this.drag;
+		if (!d) return;
+		this.drag = null;
+		const b = this.bodies.get(d.key);
+		if (b) releaseDrag(b.mot);
 		this.persist(true);
 		this.requestFrame();
 	}
@@ -1082,7 +1097,8 @@ export class LiveOverlay {
 	/** The wolves' and feature wolves' positions by saved id (world). */
 	private floatPositions(out: Map<string, Pt>): Map<string, Pt> {
 		for (const b of this.bodies.values()) out.set(wolfSaveId(b.name), { x: b.mot.x, y: b.mot.y });
-		for (const name of this.pinKnown) out.set(`homepin:${name}`, { x: this.pins.has(name) ? 1 : 0, y: 0 });
+		if (this.denPin) out.set(DEN_POS_ID, { x: this.denPin.x, y: this.denPin.y });
+		if (this.denKnown) out.set(DEN_PIN_ID, { x: this.denPin ? 1 : 0, y: 0 });
 		return out;
 	}
 
@@ -1096,7 +1112,7 @@ export class LiveOverlay {
 		let n = 0;
 		for (const [id, p] of now) {
 			const was = this.lastSaved.get(id);
-			if (was && (id.startsWith("homepin:") ? was.x === p.x : Math.hypot(p.x - was.x, p.y - was.y) <= SAVE_MIN_MOVE)) continue;
+			if (was && (id === DEN_PIN_ID ? was.x === p.x : Math.hypot(p.x - was.x, p.y - was.y) <= SAVE_MIN_MOVE)) continue;
 			batch[id] = p;
 			this.lastSaved.set(id, { x: p.x, y: p.y });
 			n++;
@@ -1208,9 +1224,8 @@ export class LiveOverlay {
 			const color = wolfColorTokens(effectiveWolfColor({ name: w.name, color: this.wolfColors.get(w.name) }))[isLightHex(host.colors.hoverText) ? "dark" : "light"].accent;
 			// The idle float: a pure function of the clock, so every frame rate shows the same path.
 			const fo = floatOffset(this.hashOf(w.name), now, FLOAT_WOLF_PX * m * (sc.compact ? FLOAT_COMPACT_AMP : 1) * (w.online ? 1 : FLOAT_OFFLINE_AMP), { reduced, slow: w.online ? 1 : FLOAT_OFFLINE_SLOW });
-			const still = this.pins.has(w.name); // a pinned wolf is drawn exactly at its pin: no idle bob
-			const wx = b.x + (still ? 0 : fo.dx);
-			const wy = b.y + (still ? 0 : fo.dy);
+			const wx = b.x + fo.dx;
+			const wy = b.y + fo.dy;
 			const wolfItem: OverlayItem = { kind: "wolf", key: w.name, wolf: w.name, x: wx, y: wy, r: homeR * OVERLAY_UNIT, alpha: w.online ? 1 : 0.6, needsYou: w.needsYou, online: w.online, working: w.online && this.workingSet.has(w.name), color, label: w.name };
 			out.push(wolfItem);
 			this.wolfItems.set(w.name, wolfItem);
@@ -1496,6 +1511,7 @@ export class LiveOverlay {
 		ctx.setLineDash([]);
 		ctx.globalAlpha = 1;
 		const r = T.denRadiusPx * m;
+		this.denR = r;
 		ctx.beginPath();
 		safeArc(ctx, den.x, den.y, r, 0, Math.PI * 2);
 		ctx.fillStyle = rgba(host.colors.node, 0.25);

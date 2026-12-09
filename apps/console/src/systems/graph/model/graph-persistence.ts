@@ -30,8 +30,8 @@ export type PositionMap = Record<string, Position>;
 /** The KB graph's node id shape: `dom:` / `sec:` / `ent:` / `work:` / `den:`
  *  prefixed. Nothing in this namespace can alias a prototype key. */
 export const NODE_ID_PATTERN = /^(dom|sec|ent|work|den):.+/;
-/** Ids whose positions are remembered: the KB namespace plus Factory nodes (`fac:<domain>`, its children `facw:` and `facs:`) and floating wolves (`home:<wolf>`, `feature:<workId>`) and a wolf's pin flag (`homepin:<wolf>`, x = 1 pinned / 0 released). */
-const STORABLE_ID_PATTERN = /^(dom|sec|ent|work|den|fac|facw|facs|br|home|homepin|feature):.+/;
+/** Ids whose positions are remembered: the KB namespace plus Factory nodes (`fac:<domain>`, its children `facw:` and `facs:`) and floating wolves (`home:<wolf>`, `feature:<workId>`). */
+const STORABLE_ID_PATTERN = /^(dom|sec|ent|work|den|fac|facw|facs|br|home|homeden|homedenpin|feature):.+/;
 
 function isStorableId(id: string): boolean {
 	return id.length <= MAX_ID_LENGTH && STORABLE_ID_PATTERN.test(id);

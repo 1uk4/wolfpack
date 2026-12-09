@@ -16,13 +16,12 @@ import { buildSim, createSimState } from "../../../src/systems/graph/views/canva
 
 type Hit = { item: { kind: string; key: string; nodeId?: string } };
 
-type WolfDeps = { grab: (h: Hit) => boolean; dragTo: (x: number, y: number) => void; drop: () => void; unpin: (h: Hit) => void };
-function rig(over: { overlay?: Hit | null; group?: { id: string } | null; wolf?: WolfDeps } = {}) {
+function rig(over: { overlay?: Hit | null; group?: { id: string } | null; den?: { x: number; y: number } } = {}) {
 	const nodes: PinNode[] = [
 		{ id: "a", label: "A", x: 10, y: 10 },
 		{ id: "b", label: "B", x: 100, y: 100 },
 	];
-	const log = { select: [] as [string, { x: number; y: number }][], stage: 0, dbl: [] as string[], overlaySel: [] as string[], overlayHover: [] as (string | null)[], cursor: "default", zoomedTo: [] as string[], captured: 0, dirty: 0 };
+	const log = { select: [] as [string, { x: number; y: number }][], stage: 0, dbl: [] as string[], overlaySel: [] as string[], overlayHover: [] as (string | null)[], cursor: "default", zoomedTo: [] as string[], captured: 0, dirty: 0, den: [] as string[] };
 	const camera = createCameraState({ markDirty: () => log.dirty++ });
 	camera.w = 500;
 	camera.h = 400;
@@ -45,8 +44,11 @@ function rig(over: { overlay?: Hit | null; group?: { id: string } | null; wolf?:
 			onCommit: () => {},
 		},
 		overlayHit: () => (over.overlay ?? null) as never,
-		...(over.wolf ? { overlayGrab: over.wolf.grab as never, overlayDragTo: over.wolf.dragTo, overlayDrop: over.wolf.drop, overlayUnpin: over.wolf.unpin as never } : {}),
 		setOverlayHover: (hit) => log.overlayHover.push(hit ? (hit as Hit).item.key : null),
+		denHit: (pos) => !!over.den && Math.hypot(pos.x - over.den.x, pos.y - over.den.y) < 10,
+		denDragTo: (x, y) => log.den.push(`drag ${Math.round(x)},${Math.round(y)}`),
+		denDrop: () => log.den.push("drop"),
+		denUnpin: () => (log.den.push("unpin"), true),
 		groupAt: () => over.group ?? null,
 		zoomToGroup: (id) => log.zoomedTo.push(id),
 		rect: () => ({ left: 0, top: 0 }),
@@ -325,6 +327,23 @@ describe("hover", () => {
 	});
 });
 
+describe("den drag", () => {
+	test("dragging the den icon follows the pointer, drops on release, pans nothing, and double-click releases it", () => {
+		const r = rig({ den: { x: 250, y: 200 } });
+		const t0 = { ...r.camera.transform };
+		r.input.onPointerDown(r.ev(250, 200));
+		r.input.onPointerMove(r.ev(250 + CLICK_SLOP + 20, 200));
+		r.input.onPointerUp(r.ev(250 + CLICK_SLOP + 20, 200));
+		assert.equal(r.log.den.length, 2);
+		assert.match(r.log.den[0]!, /^drag /);
+		assert.equal(r.log.den[1], "drop");
+		assert.deepEqual(r.camera.transform, t0);
+		r.input.onDoubleClick(r.ev(250, 200));
+		assert.equal(r.log.den[2], "unpin");
+		assert.deepEqual(r.log.dbl, []);
+	});
+});
+
 describe("overlay hand-off", () => {
 	const hit: Hit = { item: { kind: "wolf", key: "w1" } };
 
@@ -350,28 +369,5 @@ describe("overlay hand-off", () => {
 		r.input.onPointerUp(r.ev(10, 10));
 		assert.deepEqual(r.log.overlaySel, []);
 		assert.equal(r.log.select[0]![0], "a");
-	});
-});
-
-describe("overlay wolf drag and release", () => {
-	const wolfHit = { item: { kind: "wolf", key: "alpha" } };
-	test("pressing and dragging a wolf grabs it, follows the pointer and drops it, without panning or selecting", () => {
-		const calls: string[] = [];
-		const r = rig({ overlay: wolfHit, wolf: { grab: () => (calls.push("grab"), true), dragTo: (x, y) => calls.push(`to ${x},${y}`), drop: () => calls.push("drop"), unpin: () => {} } });
-		const before = { ...r.camera.transform };
-		r.input.onPointerDown(r.ev(50, 60));
-		r.input.onPointerMove(r.ev(80, 90));
-		r.input.onPointerUp(r.ev(80, 90));
-		assert.equal(calls[0], "grab");
-		assert.ok(calls[1]!.startsWith("to "));
-		assert.equal(calls[2], "drop");
-		assert.deepEqual(r.camera.transform, before);
-		assert.deepEqual(r.log.overlaySel, []);
-	});
-	test("double-clicking a wolf releases its pin", () => {
-		const calls: string[] = [];
-		const r = rig({ overlay: wolfHit, wolf: { grab: () => true, dragTo: () => {}, drop: () => {}, unpin: (h) => calls.push(`unpin ${h.item.key}`) } });
-		r.input.onDoubleClick(r.ev(50, 60));
-		assert.deepEqual(calls, ["unpin alpha"]);
 	});
 });

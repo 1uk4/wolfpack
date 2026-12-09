@@ -1,4 +1,4 @@
-/** A home wolf dropped by the owner stays pinned where it was dropped (also after a reload) until it is released. */
+/** The Den (the home icon) dropped by the owner stays where it was dropped, also after a reload, until released; wolves are not pinnable. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LiveOverlay, type OverlayHost } from "../../../src/systems/graph/views/canvas/live-overlay.ts";
@@ -10,6 +10,7 @@ const host: OverlayHost = {
 	nodePos: () => null, hasNode: () => false, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), extentRadius: () => 1000,
 	colors: { node: "#888888", edge: "#444444", label: "#cccccc", hoverText: "#ffffff" }, fontFamily: "sans-serif",
 };
+const TR = { x: 0, y: 0, k: 1 };
 
 function rig(saved?: Batch) {
 	const o = new LiveOverlay(() => {});
@@ -21,7 +22,8 @@ function rig(saved?: Batch) {
 	o.dispatch({ type: "roster", wolves: ["alpha"], now: wall });
 	const frames = (n: number) => { for (let i = 0; i < n; i++) { wall += 16; t += 16; o.step(t, 0.016, host, 0.5); } };
 	const wolf = () => o.items(host, 0.5, wall).find((it) => it.kind === "wolf")!;
-	return { o, batches, frames, wolf };
+	const fromDen = (x: number, y: number) => Math.hypot(wolf().x - x, wolf().y - y);
+	return { o, batches, frames, wolf, fromDen };
 }
 const withClock = <T>(fn: () => T): T => {
 	const real = Date.now;
@@ -30,38 +32,49 @@ const withClock = <T>(fn: () => T): T => {
 	try { return fn(); } finally { Date.now = real; }
 };
 
-test("a dropped home wolf stays exactly where it was dropped; the float no longer moves it", () => withClock(() => {
-	const { o, frames, wolf } = rig();
-	frames(5);
-	assert.equal(o.grab(wolf()), true);
-	o.dragTo(500, 400);
-	o.drop();
+test("a dropped den stays where it was dropped and the wolves rest round it there", () => withClock(() => {
+	const { o, frames, fromDen } = rig();
 	frames(600);
-	assert.deepEqual([wolf().x, wolf().y], [500, 400]);
+	assert.ok(fromDen(0, 0) < 400, "wolf rests round the computed centre");
+	assert.equal(o.denHitTest(0, 0, TR, 4), true);
+	o.dragDenTo(3000, 2000);
+	o.dropDen();
+	frames(900);
+	assert.equal(o.denHitTest(3000, 2000, TR, 4), true);
+	assert.equal(o.denHitTest(0, 0, TR, 4), false);
+	assert.ok(fromDen(3000, 2000) < 400, "wolf followed the den");
 }));
 
-test("the pin is saved with the position and a reloaded wolf starts pinned there", () => withClock(() => {
+test("the den pin is saved and a reloaded overlay starts with the den there", () => withClock(() => {
 	const a = rig();
 	a.frames(5);
-	a.o.grab(a.wolf());
-	a.o.dragTo(500, 400);
-	a.o.drop();
+	a.o.dragDenTo(3000, 2000);
+	a.o.dropDen();
 	const saved = Object.assign({}, ...a.batches) as Batch;
-	assert.deepEqual(saved["home:alpha"], { x: 500, y: 400 });
-	assert.deepEqual(saved["homepin:alpha"], { x: 1, y: 0 });
+	assert.deepEqual(saved["homeden:den"], { x: 3000, y: 2000 });
+	assert.deepEqual(saved["homedenpin:den"], { x: 1, y: 0 });
 	const b = rig(saved);
-	b.frames(600);
-	assert.deepEqual([b.wolf().x, b.wolf().y], [500, 400]);
+	assert.equal(b.o.denHitTest(3000, 2000, TR, 4), true);
 }));
 
-test("unpinning a home wolf lets it float again and saves the release", () => withClock(() => {
+test("releasing a pinned den returns it to its computed centre and saves the release", () => withClock(() => {
+	const { o, batches, frames } = rig();
+	frames(5);
+	o.dragDenTo(3000, 2000);
+	o.dropDen();
+	assert.equal(o.unpinDen(), true);
+	assert.equal(o.unpinDen(), false);
+	assert.equal(o.denHitTest(0, 0, TR, 4), true);
+	assert.deepEqual(Object.assign({}, ...batches)["homedenpin:den"], { x: 0, y: 0 });
+}));
+
+test("a dropped wolf is not pinned: it floats on from the drop point", () => withClock(() => {
 	const { o, batches, frames, wolf } = rig();
 	frames(5);
-	o.grab(wolf());
-	o.dragTo(500, 400);
+	assert.equal(o.grab(wolf()), true);
+	o.dragTo(2500, 2400);
 	o.drop();
-	o.unpin(wolf());
 	frames(600);
-	assert.ok(Math.hypot(wolf().x - 500, wolf().y - 400) > 50, "floated away from the drop point");
-	assert.deepEqual(Object.assign({}, ...batches)["homepin:alpha"], { x: 0, y: 0 });
+	assert.ok(Math.hypot(wolf().x - 2500, wolf().y - 2400) > 50, "floated away from the drop point");
+	assert.equal(Object.keys(Object.assign({}, ...batches)).some((id) => id.startsWith("homepin")), false);
 }));

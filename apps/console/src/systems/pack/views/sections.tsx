@@ -9,7 +9,7 @@ import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../
 import { SettingsGoRow, SettingsGroup } from "../../../shared/ui/settings-rows";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
 import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
-import { useFrameThreads } from "../../../shared/shell/frame-data";
+import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { useHashQuery } from "../../../shared/shell/route-seam";
 
 import { hashRoute } from "../../../shared/manifest";
@@ -99,7 +99,10 @@ function SettingsWolfList({ wolves }: { wolves: WolfRowView[] }): ReactNode {
 
 function SettingsWolfRow({ w }: { w: WolfRowView }): ReactNode {
 	const q = useWolf(w.name);
-	const configured = q.data ? (q.data.wolf.persona as { color?: string } | undefined)?.color : undefined;
+	const presence = useFramePresence().load;
+	// The switcher pills read the colour from the presence roster; read it from there first so both surfaces take the same input.
+	const rosterColor = presence.status === "ready" ? presence.data.find((p) => p.name === w.name)?.color : undefined;
+	const configured = rosterColor ?? (q.data ? (q.data.wolf.persona as { color?: string } | undefined)?.color : undefined);
 	const threads = useFrameThreads().load;
 	const key = wolfColorOf({ name: w.name, color: configured }, threads.status === "ready" ? threads.data.filter((t) => t.wolf === w.name) : undefined);
 	return (

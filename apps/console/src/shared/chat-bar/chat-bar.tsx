@@ -701,7 +701,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const chipRow = <ChipRow wolf={target.wolf} threadId={target.threadId} vizOn={vizOn} lead={subagentChip} />;
 	const toggleSwitcher = () => (vizOn ? undefined : setSwitcher((s) => (s ? null : target.wolf)));
 	const head = (controls: React.ReactNode, isPhone: boolean) => (
-		<BarHead wolf={target.wolf} title={title} working={working} listening={dictation.active} open={switcher !== null} chipRef={chipRef} phone={isPhone} onToggle={toggleSwitcher} fallbackColor={color}>
+		<BarHead wolf={target.wolf} title={title} working={working} listening={dictation.active} open={switcher !== null} chipRef={chipRef} phone={isPhone} onToggle={toggleSwitcher}>
 			{working && <span data-testid="chat-bar-working" data-ws-text="" className="sr-only">working…</span>}
 			{controls}
 		</BarHead>

@@ -20,6 +20,7 @@ type Threads = Parameters<typeof AttachedThreadState>[0]["threads"];
 const View = () => null;
 const systems = [{ id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: View }] }] as unknown as Systems;
 const wolves = [{ name: "howler", status: "online", color: "red" }, { name: "scout", status: "offline", color: "blue" }];
+const remote = { name: "remote", status: "offline" }; // a wolf on another machine: no colour, no home thread here
 const threads = {
 	howler: [{ id: "howler/home", title: "howler", kind: "home", status: "idle" }],
 	scout: [{ id: "scout/g1", title: "Scout feature", kind: "feature", status: "idle" }, { id: "scout/home", title: "scout", kind: "home", status: "idle" }],
@@ -36,7 +37,7 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(phone: boolean, title = "Feature one") {
+async function mount(phone: boolean, title = "Feature one", roster: { name: string; status: string; color?: string }[] = wolves) {
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -44,9 +45,9 @@ async function mount(phone: boolean, title = "Feature one") {
 		root!.render(
 			<SystemsProvider systems={systems} hidden={[]}>
 				<PaneProvider systems={systems}>
-					<AttachedThreadState wolves={wolves} threads={threads} loaded reload={() => {}} storage={localStorage}>
+					<AttachedThreadState wolves={roster} threads={threads} loaded reload={() => {}} storage={localStorage}>
 						<Probe />
-						<BarHead wolf="howler" title={title} working={false} listening={false} open={false} chipRef={() => {}} phone={phone} onToggle={() => {}} fallbackColor="red">{null}</BarHead>
+						<BarHead wolf="howler" title={title} working={false} listening={false} open={false} chipRef={() => {}} phone={phone} onToggle={() => {}}>{null}</BarHead>
 					</AttachedThreadState>
 				</PaneProvider>
 			</SystemsProvider>,
@@ -55,6 +56,16 @@ async function mount(phone: boolean, title = "Feature one") {
 }
 
 describe("the chat bar's name row", () => {
+	it("paints a remote wolf with no colour and no home thread the Settings colour (wolfColorOf over `<name>/home`)", async () => {
+		const { wolfColorOf } = await import("../../src/shared/wolf-color.ts");
+		const { THREAD_COLORS } = await import("@wolfpack/protocol");
+		await mount(false, "Feature one", [...wolves, remote]);
+		const settingsHex = THREAD_COLORS[wolfColorOf({ name: "remote", color: undefined }, undefined)];
+		const pill = host.querySelector('[data-testid="wolf-avatar"][data-wolf="remote"] > span') as HTMLElement;
+		assert.equal(settingsHex, "#8bd17c");
+		assert.equal(pill.style.background.toLowerCase(), settingsHex);
+	});
+
 	it("reads \"home\" for the home thread instead of repeating the wolf name", async () => {
 		await mount(false, "howler");
 		assert.equal(host.querySelector('[data-testid="chat-bar-chip-title"]')!.textContent, "· home");

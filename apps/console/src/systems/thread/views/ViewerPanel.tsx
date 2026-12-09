@@ -73,12 +73,14 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 
 	if (!shown || !top) return null;
 	const Reader = readers[top.kind];
-	const title = top.title ?? titles[key] ?? top.id;
+	const obj = objectCards[top.kind] ? objects?.find((b) => b.type === top.kind && b.objectId === top.id) : undefined;
+	const objTitle = obj && typeof (obj.data as { title?: unknown }).title === "string" ? (obj.data as { title: string }).title : undefined;
+	const title = top.title ?? titles[key] ?? objTitle ?? top.id;
 	const isPinned = pinned.some((p) => p.kind === top.kind && p.id === top.id);
 	let body: ReactNode;
 	if (top.kind === "frame") body = readFrame ? <FrameReader key={key} path={top.id} rev={top.rev} read={readFrame} /> : <p data-testid="viewer-frame-unavailable" className="p-4 text-muted-foreground">This host cannot show frames.</p>;
 	else if (objectCards[top.kind] && !Reader) {
-		const o = objects?.find((b) => b.type === top.kind && b.objectId === top.id);
+		const o = obj;
 		const Card = objectCards[top.kind]!;
 		body = o ? <div className="p-3"><Card objectId={o.objectId} rev={o.rev} data={o.data} /></div> : <p data-testid="viewer-object-missing" className="p-4 text-muted-foreground">This {top.kind} isn't in this thread any more.</p>;
 	} else if (!Reader) body = <p className="p-4 text-muted-foreground">No viewer for kind {top.kind}</p>;

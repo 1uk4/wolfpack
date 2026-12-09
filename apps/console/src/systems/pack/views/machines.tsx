@@ -15,7 +15,7 @@ import { AppUpdateBlock } from "./machine-app";
 import { Notice } from "./notice";
 
 type UpdateRow = UpdatesView["components"][number];
-type UpdateRunner = ReturnType<typeof useNoticed<{ machine: string; component: string }, unknown>>;
+type UpdateRunner = ReturnType<typeof useNoticed<{ machine: string; component?: string }, unknown>>;
 
 const Missing = ({ op }: { op: string }): ReactNode => <span className="text-xs text-muted-foreground">Not available yet: needs the {op} op.</span>;
 
@@ -130,6 +130,7 @@ export function MachineCard({ machine, health, wolves, updates, writes, update, 
 			{behind.length > 0 && failed.length === 0 && !installing ? (
 				<div className="flex flex-wrap items-center gap-2 pt-2 text-sm">
 					<span>Update available</span>
+					{behind.length > 1 ? <ConfirmButton label={`Update all (${behind.length})`} disabled={!writes || !online || update.busy || !behind.every((u) => u.commands.includes("update.run"))} onConfirm={() => update.run({ machine: machine.id }, `Update of every component started on ${machine.id}.`)} /> : null}
 					{behind.map((u) => (
 						<ConfirmButton key={u.name} label={`Update ${u.name} v${u.current ?? "unknown"} → v${u.available}`} disabled={!writes || !online || update.busy || !u.commands.includes("update.run")} onConfirm={() => update.run({ machine: machine.id, component: u.name }, `Update of ${u.name} started on ${machine.id}.`)} />
 					))}

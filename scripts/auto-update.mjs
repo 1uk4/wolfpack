@@ -502,7 +502,7 @@ function discoverWolves() {
 }
 
 /** Units on my-hub, in update order (the switched layout): workerd is the wolves unit, wolfd is one unit per wolfd@<name> found on the host (plus WOLFPACK_AUTO_UPDATE_WOLVES), the console is static files hubd serves. */
-export function sfoUnits(env, { discover = discoverWolves } = {}) {
+export function sfoUnits(env, { discover = discoverWolves, log = (m) => console.error(m) } = {}) {
 	const names = (env.WOLFPACK_AUTO_UPDATE_UNITS || "hubd workerd wolfd console").split(/[\s,]+/).filter(Boolean);
 	const okName = (w) => /^[a-z0-9][a-z0-9-]{0,26}$/.test(w);
 	const wolves = [...new Set([...(env.WOLFPACK_AUTO_UPDATE_WOLVES || "").split(/[\s,]+/), ...discover()])].filter(okName);
@@ -512,6 +512,7 @@ export function sfoUnits(env, { discover = discoverWolves } = {}) {
 		else if (n === "workerd" || n === "workerd-wolves") out.push({ id: "workerd", component: "workerd", versionFile: "/opt/wolfpack-workerd-wolves/current/VERSION", envFile: "/etc/wolfpack/workerd-wolves.env", envPrefix: "WORKERD", host: "127.0.0.1", args: ["--unit", "wolves"] });
 		else if (n === "console") out.push({ id: "console", component: "console", versionFile: "/opt/wolfpack-console/current/VERSION", args: [], static: true });
 		else if (n === "wolfd") for (const w of wolves) out.push({ id: `wolfd@${w}`, component: "wolfd", versionFile: `/home/wolf-${w}/release/VERSION`, systemdUnit: `wolfd@${w}.service`, args: ["--wolf", w] });
+		else log(`auto-update: ignoring unknown unit "${n}" in WOLFPACK_AUTO_UPDATE_UNITS (retired?)`);
 	}
 	return out;
 }

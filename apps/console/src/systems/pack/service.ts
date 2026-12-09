@@ -131,8 +131,8 @@ export const mutations = {
 		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	/** Starts an update of one component (`update.run`) on a machine. The hub's answer for a machine that did not run it throws in plain words. */
-	runUpdate: (api: Api): MutationDef<{ machine: string; component: string }, unknown> => ({
-		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component } } as Command })),
+	runUpdate: (api: Api): MutationDef<{ machine: string; component?: string }, unknown> => ({
+		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: v.component ? { component: v.component } : {} } as Command })),
 		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	/** Retry a failed update: `update.run` with `clearFailed`, which clears the held failure on the machine and tries again. */

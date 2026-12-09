@@ -492,4 +492,11 @@ describe("sfoUnits on a switched host", () => {
 		expect(units.find((u) => u.id === "workerd")).toMatchObject({ versionFile: "/opt/wolfpack-workerd-wolves/current/VERSION", envFile: "/etc/wolfpack/workerd-wolves.env" });
 		expect(units.find((u) => u.id === "console")).toMatchObject({ static: true });
 	});
+
+	it("skips a retired or unknown unit name with a log line instead of failing", () => {
+		const logs: string[] = [];
+		const units = sfoUnits({ WOLFPACK_AUTO_UPDATE_UNITS: "hubd old-thing console" }, { discover: () => [], log: (m: string) => logs.push(m) });
+		expect(units.map((u) => u.id)).toEqual(["hubd", "console"]);
+		expect(logs.join("\n")).toContain("old-thing");
+	});
 });

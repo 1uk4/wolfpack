@@ -378,6 +378,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	} else {
 		body = (
 			<Transcript
+				threadId={id}
 				messages={snapshot.messages}
 				hasMore={snapshot.hasMore}
 				loadingEarlier={snapshot.loadingEarlier}

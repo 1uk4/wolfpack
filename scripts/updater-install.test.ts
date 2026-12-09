@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const script = path.join(import.meta.dirname, "..", "deploy", "auto-update", "install-updater.sh");
-const rules = fs.readFileSync(path.join(import.meta.dirname, "..", "infra", "wolves", "50-workerd-wolves.rules"), "utf8");
+const rules = fs.readFileSync(path.join(import.meta.dirname, "..", "deploy", "auto-update", "50-workerd-wolves.rules"), "utf8");
 let tmp: string;
 beforeEach(() => (tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "updater-install-")))));
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));

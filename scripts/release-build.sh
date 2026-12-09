@@ -22,7 +22,7 @@ case "$COMP" in
     cp "deploy/$COMP"/{setup.sh,"$COMP.service","$COMP.env.example"} "$STAGE/$COMP/"
     if [ "$COMP" = hubd ] || [ "$COMP" = workerd ]; then # the updater files deploy-release.sh installs into /opt/wolfpack-auto-update
       mkdir -p "$STAGE/$COMP/updater"
-      cp scripts/auto-update.mjs scripts/release-components.json deploy/release/deploy-release.sh infra/wolves/50-workerd-wolves.rules deploy/auto-update/install-updater.sh "$STAGE/$COMP/updater/"
+      cp scripts/auto-update.mjs scripts/release-components.json deploy/release/deploy-release.sh deploy/auto-update/50-workerd-wolves.rules deploy/auto-update/install-updater.sh "$STAGE/$COMP/updater/"
     fi
     printf '%s\n' "$STAMP" > "$STAGE/$COMP/VERSION"
     tar -czf "$OUT/$ASSET" -C "$STAGE" "$COMP"

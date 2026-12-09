@@ -390,7 +390,7 @@ export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { syst
 	}
 	const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0;
 	return (
-		<aside aria-label="Sessions" data-testid={phone ? "sidebar-phone" : page ? "sidebar-page" : "sidebar"} data-open="true" className={page ? "flex w-full min-w-0 flex-col" : phone ? "fixed inset-0 z-40 flex h-viewport flex-col bg-background md:hidden" : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"}>
+		<aside aria-label="Sessions" data-testid={phone ? "sidebar-phone" : page ? "sidebar-page" : "sidebar"} data-open="true" className={page ? "flex w-full min-w-0 flex-col" : phone ? "fixed inset-0 z-40 flex h-viewport flex-col bg-background pt-safe pb-safe md:hidden" : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"}>
 			{page ? null : phone ? (
 				<div className="flex items-center gap-2 border-b border-border px-2 py-1">
 					<button type="button" data-testid="sessions-back" aria-label="Back" onClick={onClose} className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm hover:bg-accent">

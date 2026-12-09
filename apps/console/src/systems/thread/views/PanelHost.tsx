@@ -50,7 +50,7 @@ const PanelHostInner: ThreadMount = ({ ctx }) => {
 		open: (_id, props) => { const d = props as { kind?: unknown; id?: unknown; title?: unknown; rev?: unknown }; if (typeof d?.kind === "string" && typeof d.id === "string") openView(wolf, threadId, { kind: d.kind, id: d.id, ...(typeof d.title === "string" ? { title: d.title } : {}), ...(typeof d.rev === "number" ? { rev: d.rev } : {}), ...(d.kind === "frame" ? { wolf } : {}) }); },
 	}), [wolf, threadId]);
 	const readFrame = useMemo(() => (ctx.api?.readFrame ? (path: string) => ctx.api!.readFrame!(wolf, path) : undefined), [ctx.api, wolf]);
-	const objects = useMemo(() => objectBlocks(ctx.snapshot.messages), [ctx.snapshot.messages]);
+	const objects = useMemo(() => objectBlocks(ctx.snapshot.messages ?? []), [ctx.snapshot.messages]);
 	const vw = useViewer(wolf, threadId);
 	const topView = vw.open ? vw.stack[vw.stack.length - 1] : undefined;
 	// One right column at a time: a shown viewer replaces the panel; closing it brings the panel back.

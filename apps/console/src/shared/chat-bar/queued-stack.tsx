@@ -29,22 +29,27 @@ export interface QueuedStackProps {
 
 export function QueuedStack({ rows, onRemove, onEdit, className }: QueuedStackProps) {
 	const [expanded, setExpanded] = useState(false);
-	const [leaving, setLeaving] = useState<QueuedRow[]>([]);
-	const prev = useRef<QueuedRow[]>([]);
+	// Exit: a row that left `rows` stays mounted (same element, so its class change transitions) as "leaving" until LEAVE_MS passes.
+	const [expired, setExpired] = useState<ReadonlySet<string>>(new Set());
+	const shownRef = useRef<QueuedRow[]>([]);
+	const live = new Set(rows.map((r) => r.id));
+	const motion = motionEnabled();
+	const leaving = motion ? shownRef.current.filter((r) => !live.has(r.id) && !expired.has(r.id)) : [];
+	const leavingKey = leaving.map((r) => r.id).join();
 	useEffect(() => {
-		const now = new Set(rows.map((r) => r.id));
-		const gone = prev.current.filter((r) => !now.has(r.id));
-		prev.current = rows;
-		if (gone.length === 0 || !motionEnabled()) return;
-		setLeaving((l) => [...l, ...gone]);
-		const t = setTimeout(() => setLeaving((l) => l.filter((r) => !gone.includes(r))), LEAVE_MS);
+		shownRef.current = [...rows, ...leaving];
+		if (leaving.length === 0) return;
+		const ids = leaving.map((r) => r.id);
+		const t = setTimeout(() => setExpired((e) => new Set([...e, ...ids])), LEAVE_MS);
 		return () => clearTimeout(t);
-	}, [rows]);
+	}, [rows, leavingKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-	const all = [...rows, ...leaving];
-	if (all.length === 0) return null;
+	if (rows.length + leaving.length === 0) return null;
 	const visible = expanded ? rows : rows.slice(0, MAX_VISIBLE);
 	const hidden = rows.length - visible.length;
+	// Draw order: the rows as last shown, so a leaving row fades where it was; new rows follow.
+	const seen = shownRef.current.map((r) => r.id);
+	const drawn = [...visible.map((r) => ({ r, out: false })), ...leaving.map((r) => ({ r, out: true }))].sort((x, y) => (seen.indexOf(x.r.id) + 1 || 1e9) - (seen.indexOf(y.r.id) + 1 || 1e9));
 	const actionClass = "flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-8";
 	const draw = (r: QueuedRow, out: boolean) => (
 		<div key={r.id} data-testid="queued-row" data-leaving={out ? "true" : undefined} className={cn("group flex h-[30px] items-center gap-2 rounded-[10px] bg-muted pr-1 pl-2.5 font-ui text-[13px] text-muted-foreground max-md:h-9", "transition-[opacity,transform] duration-(--motion-fast)", out && "-translate-y-1 opacity-0")}>
@@ -59,8 +64,7 @@ export function QueuedStack({ rows, onRemove, onEdit, className }: QueuedStackPr
 	);
 	return (
 		<div data-testid="queued-stack" className={cn("mb-1.5 flex flex-col gap-1 rounded-2xl border bg-card p-1.5 shadow-lg", className)}>
-			{visible.map((r) => draw(r, false))}
-			{leaving.map((r) => draw(r, true))}
+			{drawn.map(({ r, out }) => draw(r, out))}
 			{hidden > 0 && (
 				<button type="button" data-testid="queued-more" onClick={() => setExpanded(true)} className="px-3 text-left font-ui text-xs text-muted-foreground hover:text-foreground">
 					+{hidden} more

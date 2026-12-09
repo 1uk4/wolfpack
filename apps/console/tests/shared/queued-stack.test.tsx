@@ -2,7 +2,7 @@
 import { dom } from "../helpers/dom.ts";
 import React, { act } from "react";
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 
 const { QueuedStack } = await import("../../src/shared/chat-bar/queued-stack.tsx");
@@ -55,5 +55,25 @@ describe("QueuedStack", () => {
 		await act(async () => root!.render(<QueuedStack rows={[row("a", "one")]} onRemove={(id) => gone.push(id)} />));
 		await act(async () => (host.querySelector("[aria-label='Withdraw']") as HTMLElement).click());
 		assert.deepEqual(gone, ["a"]);
+	});
+
+	it("keeps a taken row mounted as leaving, then unmounts it after the exit time; with Motion off it goes at once", async () => {
+		mock.timers.enable({ apis: ["setTimeout"] });
+		try {
+			await mount([row("a", "one"), row("b", "two")]);
+			const first = host.querySelector("[data-testid=queued-row]");
+			await act(async () => root!.render(<QueuedStack rows={[row("b", "two")]} />));
+			const rows = [...host.querySelectorAll("[data-testid=queued-row]")];
+			assert.deepEqual(rows.map((r) => [r.textContent, r.getAttribute("data-leaving")]), [["oneQueued", "true"], ["twoQueued", null]]);
+			assert.equal(rows[0], first); // the same element: its class flips, so the CSS transition runs
+			await act(async () => mock.timers.tick(200));
+			assert.deepEqual(shown(), ["twoQueued"]);
+			document.documentElement.dataset.motion = "off";
+			await act(async () => root!.render(<QueuedStack rows={[]} />));
+			assert.equal(host.querySelector("[data-testid=queued-stack]"), null);
+		} finally {
+			delete document.documentElement.dataset.motion;
+			mock.timers.reset();
+		}
 	});
 });

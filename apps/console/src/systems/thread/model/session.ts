@@ -422,6 +422,17 @@ export class ThreadSession {
 		}
 	}
 
+	/** A paged questionnaire's submit is on the wire (it goes through its own hooks, not `answerCard`): shows the answers row until the returned function runs. */
+	trackPendingAnswers = (callId: string, pages: number): (() => void) => {
+		const key = `ask-${callId}`;
+		this.answerRows.set(key, pages);
+		this.change();
+		return () => {
+			if (!this.answerRows.delete(key)) return;
+			this.change();
+		};
+	};
+
 	/** Answers a pending card. A held answer replaces a held skip. */
 	answerCard = (callId: string, answers: CardAnswers): Promise<void> =>
 		this.cardAction(callId, () => this.api.answerCard(this.id, callId, answers), (c) => {

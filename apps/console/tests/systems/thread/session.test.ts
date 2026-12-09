@@ -207,6 +207,18 @@ describe("ThreadSession queued rows", () => {
 	});
 });
 
+describe("ThreadSession tracked answers", () => {
+	it("shows a paged questionnaire submit as an answers row until its remove function runs", () => {
+		const s = session(fake());
+		s.applyDetail(detail([]));
+		const done = s.trackPendingAnswers("ask1", 3);
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => [r.kind, r.pages]), [["answers", 3]]);
+		done();
+		done();
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+	});
+});
+
 describe("ThreadSession status", () => {
 	it("goes submitted on send, stays submitted on turn-start, streams on the first delta and settles on turn-end with a refetch", async () => {
 		const f = fake();

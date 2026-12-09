@@ -48,7 +48,7 @@ async function boot(withRepo: boolean, gate: Promise<void> = Promise.resolve(), 
   if (repo && workspaceYaml) writeFileSync(join(repo.dir, "workspace.yaml"), workspaceYaml);
   const w = await startTestWolf({
     script: Array.from({ length: 30 }, () => scripted(gate)),
-    ...(repo ? { workspace: repo.dir, yaml: `workspaces:\n  root: ${repo.root}\n` } : {}),
+    ...(repo ? { workspace: repo.dir, yaml: `workspaces:\n  root: ${repo.root}\ndomains: [${basename(repo.dir)}]\n` } : {}),
   });
   const dir = join(w.root, "agent", "agents");
   mkdirSync(dir, { recursive: true });

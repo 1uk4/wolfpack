@@ -31,8 +31,8 @@ import { recordFrame } from "../../../shared/chat-bar/frame-badges";
 import { parseFrameDescriptor } from "../model/view-descriptor";
 import { shouldOpenOnArrival, viewArrivals } from "../model/view-arrivals";
 import { openView, refreshView } from "../model/viewer-store";
-import { pin, pinView, syncObjectPins, unpin, unpinView } from "../model/pin-store";
-import { applyAgentTaskPin, hideTask, isTaskHidden, lastAgentTaskPin, showTask } from "../model/pin-persist";
+import { pin, pinView, syncFramePins, syncObjectPins, unpin, unpinView } from "../model/pin-store";
+import { applyAgentTaskPin, isTaskHidden, lastAgentTaskPin } from "../model/pin-persist";
 import { useFeatureRecords } from "../hooks";
 import { featureGraphOf, featureStrip } from "../model/feature-progress";
 import { viewRoute } from "./ViewCard";
@@ -62,7 +62,7 @@ import { Transcript, type ToolRenderItem } from "./Transcript";
 import { SettledAsk } from "./ask/SettledAsk";
 import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
 import { DiagramProvider } from "./cards/diagram-context";
-import { Aside, DockStack, HeaderExtras, Overlay, Strips, type ThreadPageCtx } from "./extension-points";
+import { Aside, DockStack, HeaderExtras, Overlay, type ThreadPageCtx } from "./extension-points";
 
 const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
@@ -142,7 +142,7 @@ function useTopOffset(): [(el: HTMLElement | null) => void, number] {
 
 /**
  * A thread page: header, transcript, and a dock slot. Reads through the thread data layer (detail, then the live stream).
- * Later rounds fill the slots: R2 transcript paging and session writes, R3 pinned strip, R4 composer in the dock,
+ * Later rounds fill the slots: R2 transcript paging and session writes, R3 status panel, R4 composer in the dock,
  * R5 cards and objects, R6 find, R7 sub-agents, R10 close, colour picker and context chip.
  */
 /** What the composer needs from outside the thread system: where drafts are kept and how a settings change is written. */
@@ -193,7 +193,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	const { load: presence } = useFramePresence();
 	const wolfName = id.split("/")[0];
 	const ownWolfHex = presence.status === "ready" ? wolfHex(presence.data.find((w) => w.name === wolfName)?.color) : undefined;
-	// The accent lives on the page root. The canvas tint must reach the document (it paints the strip behind the page),
+	// The accent lives on the page root. The canvas tint must reach the document (it paints behind the page),
 	// so it goes on <html> and is removed on unmount: leaving the page must not leave its tint behind.
 	useLayoutEffect(() => {
 		const root = document.documentElement;
@@ -206,7 +206,6 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	// The hidden-task mark is stored per thread and item (wp.task-pin.hidden.v1), so it survives a reload; the agent's pin({objectId: "task"}) calls share it.
 	const [hiddenTick, setHiddenTick] = useState(0);
 	const taskHidden = useMemo(() => isTaskHidden(id, boundTask), [id, boundTask, hiddenTick]); // eslint-disable-line react-hooks/exhaustive-deps
-	const setTaskHidden = useCallback((hide: boolean) => { if (hide) hideTask(id, boundTask); else showTask(id); setHiddenTick((n) => n + 1); }, [id, boundTask]);
 	useEffect(() => {
 		applyAgentTaskPin(id, boundTask, lastAgentTaskPin(snapshot.messages as never));
 		setHiddenTick((n) => n + 1);
@@ -235,11 +234,15 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	// Every frame the wolf showed (history too) becomes a badge in the bar; recording needs no frame read (TH-20.6).
 	useEffect(() => {
 		if (!arrivalsWolf) return;
+		const pins: { id: string; rev: number; title?: string }[] = [];
 		for (const b of blocks) {
 			if (b.type !== "view") continue;
 			const f = parseFrameDescriptor({ ...(b.data as object), rev: b.rev }, arrivalsWolf);
-			if (f && recordFrame(id, { objectId: b.objectId, path: f.id, title: f.title, rev: f.rev })) pinView(id, { kind: "frame", id: f.id, ...(f.title ? { title: f.title } : {}) }); // a new frame pins once, so the owner's unpin holds
+			if (!f) continue;
+			recordFrame(id, { objectId: b.objectId, path: f.id, title: f.title, rev: f.rev });
+			pins.push({ id: f.id, rev: b.rev, ...(f.title ? { title: f.title } : {}) });
 		}
+		syncFramePins(id, pins); // the pin store decides: pins once, an owner's unpin holds until a newer rev
 	}, [id, blocks, arrivalsWolf]);
 	// show_view arrivals (TH-20.8): a view that streams in while this thread is on screen opens the viewer on a wide window; history replay never does.
 	const arrivalsSeen = useRef(new Set<string>());
@@ -261,7 +264,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		else unpin(id, { kind: "task", id: "task" });
 	}, [id, boundTask, taskHidden]);
 
-	// Viz mode (TH-01.36): the transcript, composer and pinned strip hide while the viewer fills the width. The Aside publishes the mode for the bar.
+	// Viz mode (TH-01.36): the transcript, composer and status panel hide while the viewer fills the width. The Aside publishes the mode for the bar.
 	const { viz } = useViz(snapshot.thread?.wolf ?? "", id, false);
 	const [rootRef, top] = useTopOffset();
 	// ⌘T / Ctrl+T opens or closes every reasoning block, while this page is mounted.
@@ -334,7 +337,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		if (target && openPanel("viewer", target)) { e.preventDefault(); e.stopPropagation(); }
 	};
 	const { context: threadContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
-	const pinStrip = loaded && !viz ? <StatusPanel threadId={id} context={threadContext} feature={taskModel ?? null} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel) } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} gitRow={<ThreadGitRow ctx={{ id, snapshot }} />} /> : null;
+	const statusPanel = loaded && !viz ? <StatusPanel key={id} threadId={id} context={threadContext} feature={taskModel ?? null} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel) } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} gitRow={<ThreadGitRow ctx={{ id, snapshot }} />} /> : null;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	usePaneHeader(
 		inPane
@@ -408,12 +411,11 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
-			<Strips ctx={ctx} />
 			<div className="flex min-h-0 flex-1">
 				<div data-testid="thread-column" onClickCapture={openLinkInViewer} hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
-			{/* The chips have their own row above the transcript, capped at 40%; they never overlay messages. */}
+			{/* The status panel has its own row above the transcript, capped at 40%; they never overlay messages. */}
 			<div className="relative flex min-h-0 flex-1 flex-col">
-				{pinStrip && <div data-testid="pinned-column" className="flex min-h-0 min-w-0 shrink-0 flex-col">{pinStrip}</div>}
+				{statusPanel && <div data-testid="status-column" className="flex min-h-0 min-w-0 shrink-0 flex-col">{statusPanel}</div>}
 				{body}
 			</div>
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>

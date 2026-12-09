@@ -49,3 +49,31 @@ describe("StatusPanel frame pins", () => {
 		assert.deepEqual(opened, ["frame:plan.html"]);
 	});
 });
+
+describe("StatusPanel open state and task pin", () => {
+	it("stays open across a remount of the same thread", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const el = <StatusPanel threadId="t" context={null} feature={null} objects={[]} />;
+		await act(async () => { root!.render(el); });
+		await act(async () => { (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click(); });
+		act(() => root!.unmount());
+		root = createRoot(host);
+		await act(async () => { root!.render(el); });
+		assert.ok(host.querySelector('[data-testid="status-panel-body"]'));
+	});
+
+	it("the bound-task pin has no unpin button and opens the item even without a title", async () => {
+		store.pin("t", { kind: "task", id: "task", pinnedBy: "agent" });
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const opened: string[] = [];
+		await act(async () => { root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} taskLabel="Fix lamp" onOpenWork={(i) => void opened.push(i)} />); });
+		await act(async () => { (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click(); });
+		assert.equal(host.querySelector('[aria-label^="Unpin"]'), null);
+		await act(async () => { (host.querySelector('[data-testid="status-pin"] button') as HTMLElement).click(); });
+		assert.deepEqual(opened, ["task"]);
+	});
+});

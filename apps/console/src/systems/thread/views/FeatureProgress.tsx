@@ -12,7 +12,7 @@ import { PlanGraph } from "./PlanGraph";
 
 const openTask = (id: string): void => { window.location.hash = hashRoute("/work", { id }); };
 
-/** The body of the open strip: the graph, a full-screen button and the modal. */
+/** The body of the open status panel's feature section: the graph, a full-screen button and the modal. */
 export function FeatureProgressPanel({ model }: { model: FeatureModel }): ReactNode {
 	const titleId = `${useId()}-full`;
 	const [full, setFull] = useState(false);

@@ -54,7 +54,12 @@ jobs:
       - run: npm ci --no-audit --no-fund
         env:
           ONNXRUNTIME_NODE_INSTALL: skip   # onnxruntime-node (optional dep of @wolfpack/kb) would fetch CUDA binaries from NuGet on linux/x64; the release bundles never load it
-        if: steps.tag.outputs.component != 'wolfd'   # wolfd is built inside Docker (deploy/release/Dockerfile)
+        if: steps.tag.outputs.component != 'wolfd' && steps.tag.outputs.component != 'console'   # wolfd is built inside Docker (deploy/release/Dockerfile); console installs with pnpm below
+      - name: pnpm install (console only; its recipe runs `pnpm --filter`, so it gets the tree ci builds)
+        run: pnpm install --frozen-lockfile
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        if: steps.tag.outputs.component == 'console'
       - name: build + stamp + guard + sha256 (${{ steps.tag.outputs.component }} only)
         run: scripts/release-build.sh "${{ steps.tag.outputs.component }}" "${{ steps.tag.outputs.version }}" "$RUNNER_TEMP/rel"
       - name: smoke the wolfd tarball

@@ -33,4 +33,15 @@ describe("release.yml", () => {
 		expect(pnpm).toBeGreaterThanOrEqual(0);
 		expect(pnpm).toBeLessThan(build);
 	});
+
+	it("installs the console with pnpm (not npm ci) before release-build.sh", () => {
+		type S = Step & { if?: string };
+		const all = steps as S[];
+		const pnpmInstall = all.findIndex((s) => s.run?.includes("pnpm install --frozen-lockfile") && s.if?.includes("== 'console'"));
+		const npmCi = all.find((s) => s.run?.includes("npm ci"));
+		const build = all.findIndex((s) => s.run?.includes("release-build.sh"));
+		expect(pnpmInstall).toBeGreaterThanOrEqual(0);
+		expect(pnpmInstall).toBeLessThan(build);
+		expect(npmCi?.if).toContain("!= 'console'");
+	});
 });

@@ -36,7 +36,7 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(phone: boolean) {
+async function mount(phone: boolean, title = "Feature one") {
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -46,7 +46,7 @@ async function mount(phone: boolean) {
 				<PaneProvider systems={systems}>
 					<AttachedThreadState wolves={wolves} threads={threads} loaded reload={() => {}} storage={localStorage}>
 						<Probe />
-						<BarHead wolf="howler" title="Feature one" working={false} listening={false} open={false} chipRef={() => {}} phone={phone} onToggle={() => {}} fallbackColor="red">{null}</BarHead>
+						<BarHead wolf="howler" title={title} working={false} listening={false} open={false} chipRef={() => {}} phone={phone} onToggle={() => {}} fallbackColor="red">{null}</BarHead>
 					</AttachedThreadState>
 				</PaneProvider>
 			</SystemsProvider>,
@@ -55,6 +55,11 @@ async function mount(phone: boolean) {
 }
 
 describe("the chat bar's name row", () => {
+	it("reads \"home\" for the home thread instead of repeating the wolf name", async () => {
+		await mount(false, "howler");
+		assert.equal(host.querySelector('[data-testid="chat-bar-chip-title"]')!.textContent, "· home");
+	});
+
 	it("shows the selected wolf as the switcher pill and another wolf's chip goes to that wolf's home thread", async () => {
 		await mount(false);
 		assert.match(host.querySelector('[data-testid="chat-bar-chip"]')!.textContent ?? "", /howler.*Feature one/);

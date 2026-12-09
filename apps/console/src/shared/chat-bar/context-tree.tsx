@@ -36,8 +36,6 @@ interface Props {
 	onLeave: (wolf: string, threadId: string, viz: boolean) => void;
 }
 
-const reveal = "grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none";
-
 export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose, onLeave }: Props) {
 	const api = useAttachedThread()!;
 	const value = useLayoutOptional();
@@ -45,11 +43,6 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 	const openRoute = (href: string) => void (value && value.ctl.openInOther(value.layout.focus, href));
 	const ref = useRef<HTMLDivElement | null>(null);
 	const wolf = attachedWolf; // only the selected wolf's threads list; the other wolves are chips in the name row
-	const [shown, setShown] = useState(false);
-	useEffect(() => {
-		const id = requestAnimationFrame(() => setShown(true));
-		return () => cancelAnimationFrame(id);
-	}, []);
 	// The order is frozen while the tree is open (nothing jumps under the pointer); statuses and counts stay live, the next open re-sorts.
 	const [frozen] = useState(() => switcherOrder(api.groups));
 	const groups = useMemo(() => inFrozenOrder(api.groups, frozen), [api.groups, frozen]);
@@ -118,15 +111,15 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 			</button>
 		</div>
 	);
-		return (
-		<div className={cn(reveal, shown ? "grid-rows-[1fr]" : "grid-rows-[0fr]", phone && "min-h-0")} data-testid="den-sheet-reveal">
+	return (
+		<>
 			{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
 			<div
 				ref={ref}
 				role="dialog"
 				aria-label={`${wolf}: switch thread`}
 				data-testid="den-sheet"
-				data-layout="inline"
+				data-layout="menu"
 				onKeyDown={(e) => {
 					if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
 					e.preventDefault();
@@ -134,7 +127,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 					const i = list.indexOf(document.activeElement as HTMLElement);
 					list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
 				}}
-				className="max-h-vp-50 min-h-0 overflow-y-auto overflow-x-hidden border-b p-1.5 outline-none"
+				className={cn("max-h-vp-50 shrink-0 overflow-y-auto overflow-x-hidden rounded-2xl border bg-card p-1.5 shadow-lg outline-none", phone ? "mx-2 mt-2 mb-0" : "mb-2")}
 			>
 				<div data-testid="den-wolf" className="flex items-center gap-2 px-2.5 pt-1 pb-1 font-ui text-[11px] tracking-wide text-muted-foreground uppercase">
 					<WolfAvatar wolf={wolf} online={sheet.online} />
@@ -154,7 +147,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 					{sheet.other.length > 0 && <div data-testid="den-other" className="ml-0">{sheet.other.map((r) => card(r, true))}</div>}
 				</div>
 			</div>
-		</div>
+		</>
 	);
 }
 
@@ -179,9 +172,9 @@ function ThreadNode({ wolf, hex, divider, t, onAttach, onLeave, children }: { wo
 					className={cn("flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 text-left font-prose text-sm focus-visible:bg-accent focus-visible:outline-none", home && "font-semibold")}
 				>
 					{home && <HomeIcon aria-hidden data-testid="den-home-icon" className="size-4 shrink-0" />}
-					{!home && t.status === "busy" && <WorkingShimmer size="inline" working color={hex ?? "currentColor"} />}
 					<span className="min-w-0 truncate">{t.title}{home && <b data-testid="den-home-tag" className="ml-2 text-[11px] font-normal text-muted-foreground">home</b>}</span>
 					<span className="flex-1" />
+					{!home && t.status === "busy" && <span className="shrink-0"><WorkingShimmer size="inline" working color={hex ?? "currentColor"} /></span>}
 					{t.needsYou > 0 && <b data-testid="den-thread-count" className="shrink-0 text-[11px] font-normal text-status-attention">{t.needsYou} waiting</b>}
 				</button>
 				<Hint label="Open visualizations of this thread">

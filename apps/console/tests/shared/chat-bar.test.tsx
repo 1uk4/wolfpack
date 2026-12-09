@@ -463,6 +463,20 @@ describe("the floating chat bar in the shell", () => {
 		assert.ok(q("chat-bar-controls")?.querySelector('[data-testid="focus-thread"]'), "target is in the right group");
 	});
 
+	it("the switcher is its own menu card above the bar's card, and Escape closes it", async () => {
+		await mount(THREAD_HASH);
+		await act(async () => (document.querySelector('[data-testid="chat-bar-chip"]') as HTMLElement).click());
+		await settle();
+		const menu = document.querySelector('[data-testid="den-sheet"]')!;
+		const lower = document.querySelector('[data-testid="chat-bar-lower"]')!;
+		assert.ok(menu, "menu open");
+		assert.equal(lower.contains(menu), false, "not inside the bar card");
+		assert.ok(menu.compareDocumentPosition(lower) & 4, "menu comes before the bar card");
+		assert.equal(document.querySelector('[data-testid="den-sheet-reveal"]'), null, "no collapsed-height wrapper");
+		await act(async () => void document.dispatchEvent(Object.assign(new (window as unknown as { Event: typeof Event }).Event("keydown", { bubbles: true, cancelable: true }), { key: "Escape" })));
+		assert.equal(document.querySelector('[data-testid="den-sheet"]'), null);
+	});
+
 	it("the locate, settings and minimize controls share one button class and icon size, in a centred wrapper", async () => {
 		await mount(THREAD_HASH);
 		const btns = ["focus-thread", "chat-bar-settings", "chat-bar-minimize"].map((id) => q(id) as HTMLElement);

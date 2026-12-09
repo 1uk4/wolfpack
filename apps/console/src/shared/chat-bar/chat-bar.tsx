@@ -787,7 +787,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				onKeyDown={trapTab}
 			>
 				{editNotice && <div role="status" data-testid="queued-edit-notice" className="mx-2 mt-2 rounded-lg bg-muted px-3 py-1.5 font-ui text-xs text-muted-foreground">{editNotice}</div>}
-				<QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} className="mx-2 mt-2 mb-0" />
+				{!phoneTree && <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} className="mx-2 mt-2 mb-0" />}
 				{!sheet && phoneTree}
 				{!sheet && pageWide && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
 				{sheet && (
@@ -890,7 +890,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	return (
 		<div ref={wrapRef} data-testid="chat-bar" data-state="open" data-dropping={dropping ? "true" : undefined} {...dropProps} data-compact={compact ? "true" : undefined} data-docked={docked ? "true" : undefined} data-wolf-color={wolfTint ? wolfKey : undefined} className={cn("flex max-h-[calc(var(--dvh)-1.5rem)] flex-col [&>*:not([data-testid=chat-bar-frame])]:shrink-0", docked ? "relative max-h-full min-h-0 w-full" : `fixed bottom-3 ${BAR_Z.chatBar} -translate-x-1/2`)} style={{ ...(docked ? {} : { left: geo.left, width: geo.width }), "--bar-frame": wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey) } : {}) } as CSSProperties}>
 			{editNotice && <div role="status" data-testid="queued-edit-notice" className="mb-1.5 rounded-lg bg-muted px-3 py-1.5 font-ui text-xs text-muted-foreground">{editNotice}</div>}
-			<QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} />
+			{deskTree ?? <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} />}
 			{/* Card surface slot: the thread's pending question cards and the last-reply peek mount here, above the input. */}
 			{/* ONE frame while an ask is open (old chat bar): the wolf-colour border, rounding and progress edge belong to this wrapper; the ask and the bar below draw none of their own. */}
 			<div data-testid="chat-bar-frame" data-asking={openAsk ? "true" : undefined} className={cn(openAsk ? "flex min-h-0 shrink flex-col overflow-hidden rounded-2xl border bg-card" : "contents")} style={openAsk ? { borderColor: "var(--bar-frame)" } : undefined}>
@@ -900,7 +900,6 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			</div>
 			<div data-testid="chat-bar-lower" className={cn("relative shrink-0", openAsk ? "border-t bg-muted/30" : "rounded-xl border bg-card transition-colors duration-(--motion-base) focus-within:border-(--thread-accent)", dropping && "ring-2 ring-(color:--thread-accent)")} style={{ ...(wolfTint && !openAsk ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), ...(openAsk ? { borderColor: "var(--bar-frame)" } : {}) }}>
 				{dropping && <DropOverlay />}
-				{deskTree}
 				{chipRow}
 				<div className="px-2 pt-2">{head(compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls, false)}</div>
 				{composer({})}

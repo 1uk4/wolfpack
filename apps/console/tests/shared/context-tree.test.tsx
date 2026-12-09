@@ -30,6 +30,7 @@ const t = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
 const threads = {
 	howler: [
 		t("howler/f1", "Feature one"),
+		t("howler/f2", "Busy one", { status: "busy" }),
 		t("howler/sub1", "Digging", { kind: "subagent", parentThreadId: "howler/f1", agent: "scout", state: "running" }),
 		t("howler/home", "howler", { kind: "home" }),
 	],
@@ -73,7 +74,7 @@ describe("the chat bar's wolf chooser and thread rows", () => {
 	it("lists only the selected wolf's threads: no wolf pills, home first with its tag, a divider, then features", async () => {
 		await mount();
 		assert.equal(q('[data-testid="wolf-choice"], [data-testid="wolf-chooser"]').length, 0);
-		assert.deepEqual(q('[data-testid="den-thread"]').map((e) => e.getAttribute("data-thread")), ["howler/home", "howler/f1"]);
+		assert.deepEqual(q('[data-testid="den-thread"]').map((e) => e.getAttribute("data-thread")), ["howler/home", "howler/f2", "howler/f1"]);
 		assert.equal(q('[data-testid="den-home-tag"]')[0]!.textContent, "home");
 		assert.equal(q('[data-testid="den-divider"]').length, 1);
 		assert.doesNotMatch(host.textContent ?? "", /Scout feature/);
@@ -88,16 +89,28 @@ describe("the chat bar's wolf chooser and thread rows", () => {
 
 	it("orders the rows home, then features, then subagents (nested)", async () => {
 		await mount();
-		assert.deepEqual(rowTitles(), ["howler/home", "howler/f1", "howler/sub1"]);
+		assert.deepEqual(rowTitles(), ["howler/home", "howler/f2", "howler/f1", "howler/sub1"]);
 		assert.match(q('[data-testid="den-subagent"]')[0]!.textContent ?? "", /Digging · scout/);
 	});
 
 	it("picking a row attaches the chat to it and closes; eye and chat actions stay on the row", async () => {
 		await mount();
-		assert.equal(q('[data-testid="den-thread-viz"]').length, 3 - 1);
-		assert.equal(q('[data-testid="den-thread-open"]').length, 2);
+		assert.equal(q('[data-testid="den-thread-viz"]').length, 3);
+		assert.equal(q('[data-testid="den-thread-open"]').length, 3);
 		await act(async () => q('[data-testid="den-thread"][data-thread="howler/f1"]')[0]!.click());
 		assert.equal(api.attached?.threadId, "howler/f1");
 		assert.equal(closed, 1);
+	});
+
+	it("is a floating card (no collapsed-height wrapper) where only the home row leads with an icon and the attached row is marked", async () => {
+		await mount();
+		await act(async () => api.attach({ wolf: "howler", threadId: "howler/f1" }));
+		assert.equal(q('[data-testid="den-sheet-reveal"]').length, 0);
+		const lead = (id: string) => q(`[data-testid="den-thread"][data-thread="${id}"]`)[0]!.firstElementChild!;
+		assert.equal(lead("howler/home").tagName.toLowerCase(), "svg");
+		assert.notEqual(lead("howler/f1").tagName.toLowerCase(), "svg");
+		assert.equal(lead("howler/f2").tagName.toLowerCase(), "span");
+		assert.equal(lead("howler/f2").querySelector("[data-working]"), null, "busy indicator is at the right, not leading");
+		assert.deepEqual(q('[aria-current="true"]').map((e) => e.getAttribute("data-thread")), ["howler/f1"]);
 	});
 });

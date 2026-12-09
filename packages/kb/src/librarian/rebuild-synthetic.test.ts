@@ -4,8 +4,10 @@
  * the no-subject fold, the depth limit, refinement moves, id/label reuse, and inserts-vs-rebuild.
  */
 import { describe, it, expect } from "vitest";
-import { planRebuild, insertEntry, repairPath, type RebuildEntry, type RebuildState, type Namer } from "./rebuild.js";
+import { planRebuild as planRebuildReal, insertEntry, repairPath, type RebuildEntry, type RebuildState, type Namer } from "./rebuild.js";
 import { rng, ari, DEFAULT_RULES, splitThresholdFor } from "./tree-rules.js";
+/** These cases probe the split and refinement of one root, so they keep it (a lone root is otherwise dissolved). */
+const planRebuild: typeof planRebuildReal = (o) => planRebuildReal({ ...o, rules: o.rules ?? { ...DEFAULT_RULES, dissolveEmptyRoot: false } });
 /** These cases probe continuity and depth on hand-built trees (single-child chains, an empty root): the top-level shape rules would reshape them. */
 const noShape = (n: number) => ({ ...DEFAULT_RULES, splitAbove: splitThresholdFor(n), dissolveEmptyRoot: false, minTopLevel: 0 });
 

@@ -59,7 +59,7 @@ describe("planRebuild (in memory)", () => {
   it("splits an oversized section into hash-id children and keeps leftovers in the parent", async () => {
     // 24 clear entries in 3 groups plus 2 strays that fit nowhere
     const entries = [...synth("g", [{ axis: 1, n: 8 }, { axis: 2, n: 8 }, { axis: 3, n: 8 }]), ...synth("x", [{ axis: 9, n: 1 }], 11), ...synth("y", [{ axis: 15, n: 1 }], 12)];
-    const plan = await planRebuild({ domain: "wp", entries, namer: uniqueNamer });
+    const plan = await planRebuild({ domain: "wp", entries, namer: uniqueNamer, rules: { ...DEFAULT_RULES, dissolveEmptyRoot: false } });
     // whatever the shape, no section exceeds the split threshold unless its split was rejected
     for (const s of plan.state.sections) {
       if (s.memberCount > 10) expect(plan.rejected.some((r) => r.sectionId === String(s.id))).toBe(true);
@@ -494,6 +494,31 @@ describe("id continuity and label re-ask", () => {
     expect(second.reused.size).toBe(first.state.sections.length);
     expect(second.state.sections.map((s) => [s.id, s.title]).sort()).toEqual(first.state.sections.map((s) => [s.id, s.title]).sort());
     expect(renderProposal(second)).toContain("[reused]");
+  });
+
+  it("from scratch, a lone root with children is dissolved and its leftovers land in a promoted leaf", async () => {
+    const entries = big();
+    const plan = await planRebuild({ domain: "wp", entries, namer: uniqueNamer });
+    const roots = plan.state.sections.filter((s) => s.parent === null);
+    expect(roots.length).toBe(3);
+    expect(plan.dissolved.length).toBe(1);
+    expect(plan.state.assignment.size).toBe(28);
+    const leaf = plan.state.sections.find((s) => String(s.id) === plan.state.assignment.get("x000"))!;
+    expect(leaf.childIds.length).toBe(0);
+  });
+
+  it("a reused section whose name is a whole sentence is re-named by the namer", async () => {
+    const entries = big();
+    const keepRoot = { ...DEFAULT_RULES, dissolveEmptyRoot: false };
+    const first = await planRebuild({ domain: "wp", entries, namer: uniqueNamer, start: oneRoot(entries), rules: keepRoot });
+    const kid = first.state.sections.find((s) => s.parent)!;
+    kid.title = "This section collects every entry that talks about how the thing works in the long run, as a sentence";
+    const onDisk = entries.map((e) => ({ ...e, section: first.state.assignment.get(e.id)! }));
+    const second = await planRebuild({ domain: "wp", entries: onDisk, namer: async () => ({ title: "Short Name", summary: "n" }), start: oneRoot(entries), oldSections: first.state.sections, rules: keepRoot });
+    const again = second.state.sections.find((s) => s.id === kid.id)!;
+    expect(again.title).toBe("Short Name");
+    expect(second.labelKept.has(String(kid.id))).toBe(false);
+    expect(renderProposal(second)).toContain("[id reused, re-named]");
   });
 
   it("unmatched sections get fresh hash ids and an LLM label", async () => {

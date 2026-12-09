@@ -482,6 +482,7 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
 
   // 7. top-level shape (a rebuild from the current tree only: a from-scratch build makes its own single root)
   if (opts.start) shapeTopLevel(plan, t, rules);
+  else dissolveLoneRoot(plan, t, rules);
   return plan;
 }
 
@@ -494,29 +495,7 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
 function shapeTopLevel(plan: RebuildPlan, t: Tree, rules: TreeRules): void {
   const st = plan.state;
   const roots = () => st.sections.filter((s) => s.parent === null);
-  if (rules.dissolveEmptyRoot && roots().length === 1) {
-    const r = roots()[0];
-    const kids = t.kids(String(r.id));
-    if (kids.length) {
-      const rid = String(r.id);
-      const own = [...st.assignment].filter(([, sid]) => sid === rid).map(([e]) => e);
-      for (const k of kids) k.parent = null;
-      t.remove(rid);
-      // the root's own entries go to the nearest promoted leaf (same nearest-centroid placement as step 1)
-      if (own.length) {
-        const leaves = st.sections.filter((s) => !st.sections.some((c) => c.parent === s.id));
-        for (const e of own) {
-          const v = t.vec.get(e);
-          const best = v ? leaves.reduce((b, l) => (cosine(v, l.centroid) > cosine(v, b.centroid) ? l : b)) : leaves[0];
-          st.assignment.set(e, String(best.id));
-        }
-      }
-      plan.dissolved.push(String(r.id));
-      plan.reused.delete(String(r.id));
-      plan.labelKept.delete(String(r.id));
-      t.normalize();
-    }
-  }
+  dissolveLoneRoot(plan, t, rules);
   const size = (id: string) => t.subtree(id).length;
   const height = (id: string): number => 1 + Math.max(0, ...t.kids(id).map((k) => height(String(k.id))));
   // Candidates: every section at any depth whose subtree holds >= minTopLevel entries. Sizes and centroids are
@@ -540,7 +519,37 @@ function shapeTopLevel(plan: RebuildPlan, t: Tree, rules: TreeRules): void {
     sm.parent = pick.b.id;
     plan.folds.push({ id: String(sm.id), title: sm.title, into: String(pick.b.id), intoTitle: pick.b.title, intoPath: pathOf(pick.b), cos: pick.c });
   }
-  if (plan.folds.length) t.normalize();
+  if (plan.folds.length) { t.normalize(); dissolveLoneRoot(plan, t, rules); } // a fold can leave one top section
+}
+
+/** A lone root with section children is dissolved (also after a fold or in a from-scratch plan); its direct entries and leftovers go to the nearest promoted leaf. */
+function dissolveLoneRoot(plan: RebuildPlan, t: Tree, rules: TreeRules): void {
+  const st = plan.state;
+  const roots = () => st.sections.filter((s) => s.parent === null);
+  if (rules.dissolveEmptyRoot && roots().length === 1) {
+    const r = roots()[0];
+    const kids = t.kids(String(r.id));
+    if (kids.length) {
+      const rid = String(r.id);
+      const own = [...st.assignment].filter(([, sid]) => sid === rid).map(([e]) => e);
+      for (const k of kids) k.parent = null;
+      t.remove(rid);
+      // the root's own entries go to the nearest promoted leaf (same nearest-centroid placement as step 1)
+      if (own.length) {
+        const leaves = st.sections.filter((s) => !st.sections.some((c) => c.parent === s.id));
+        for (const e of own) {
+          const v = t.vec.get(e);
+          const best = v ? leaves.reduce((b, l) => (cosine(v, l.centroid) > cosine(v, b.centroid) ? l : b)) : leaves[0];
+          st.assignment.set(e, String(best.id));
+        }
+      }
+      plan.leftovers.delete(rid);
+      plan.dissolved.push(String(r.id));
+      plan.reused.delete(String(r.id));
+      plan.labelKept.delete(String(r.id));
+      t.normalize();
+    }
+  }
 }
 
 /** Members of a section removed from the tree go back to `parent` as direct entries. */
@@ -616,7 +625,7 @@ function reuseOldSections(plan: RebuildPlan, t: Tree, oldSections: Section[], en
     sec.created = o.created;
     sec.label = o.label;
     plan.reused.add(oid);
-    if (jac >= rules.reuseKeepLabelJaccard) {
+    if (jac >= rules.reuseKeepLabelJaccard && !(o.title.length > 60 || /[.!?]$/.test(o.title.trim()))) {
       // same section, same name
       sec.title = o.title; sec.summary = o.summary; sec.summaryHash = o.summaryHash;
       sec.memberCountAtLastLabel = o.memberCountAtLastLabel;

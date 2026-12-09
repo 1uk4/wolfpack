@@ -549,8 +549,8 @@ describe("dry run and --yes share a file-backed split cache", () => {
       await reorg({ ...common, notify: (m) => notes.push(m) });
       expect(splitCalls).toBe(1); // served from the dry run's cache
       expect(notes.some((m) => /LLM was asked again/.test(m))).toBe(false);
-      expect(dry.plans![0].state.sections.length).toBe(4);
-      expect(JSON.parse(readFileSync(join(roots.denLocal, "sections", "_sections.json"), "utf-8")).filter((s: { domain: string }) => s.domain === "wp").length).toBe(4);
+      expect(dry.plans![0].state.sections.length).toBe(3); // three clusters; the lone scratch root is dissolved
+      expect(JSON.parse(readFileSync(join(roots.denLocal, "sections", "_sections.json"), "utf-8")).filter((s: { domain: string }) => s.domain === "wp").length).toBe(3);
 
       // a different entry set (one entry added) is a different cache key: --yes aborts before any write, naming the fix
       const cacheFile = join(roots.denLocal, "split-cache.json");

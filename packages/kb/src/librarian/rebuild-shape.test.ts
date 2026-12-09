@@ -41,6 +41,18 @@ describe("rebuild shape rules", () => {
     expect(["r00", "r01", "r02"].map((id) => p.state.assignment.get(id))).toEqual(["B", "B", "B"]);
   });
 
+  it("dissolves a root left alone by the fold: a single-entry top section folds in, then the lone root goes and no entry is lost", async () => {
+    const es = [...group("a", 12, E(0)), ...group("b", 12, E(1)), ...group("r", 3, E(1)), ...group("s", 1, E(0))];
+    const secs = [sec("R", null, 0, "Root"), sec("A", "R", 1, "A"), sec("B", "R", 1, "B"), sec("S", null, 0, "Single")];
+    const p = await plan(es, secs, { a: "A", b: "B", r: "R", s: "S" });
+    expect(p.folds.map((f) => f.id)).toEqual(["S"]);
+    expect(p.dissolved).toEqual(["R"]);
+    expect(p.state.sections.filter((s) => s.parent === null).map((s) => String(s.id)).sort()).toEqual(["A", "B"]);
+    expect(p.state.assignment.size).toBe(28);
+    const ids = new Set(p.state.sections.map((s) => String(s.id)));
+    for (const sid of p.state.assignment.values()) expect(ids.has(sid)).toBe(true);
+  });
+
   it("keeps a lone root that has entries but no child sections", async () => {
     const es = group("r", 12, E(0));
     const p = await plan(es, [sec("R", null, 0, "Root")], { r: "R" });
@@ -69,18 +81,18 @@ describe("rebuild shape rules", () => {
   });
 
   it("folds a small root under the nearest section at any depth (a child of another root), and reports its path", async () => {
-    const es = [...group("a", 14, E(1)), ...group("c", 14, E(0)), ...group("n", 3, [0.9, 0, 0.1, 0, 0])];
-    const secs = [sec("A", null, 0, "Root A"), sec("C", "A", 1, "Child C"), sec("N", null, 0, "Near")];
-    const p = await plan(es, secs, { a: "A", c: "C", n: "N" });
+    const es = [...group("a", 14, E(1)), ...group("c", 14, E(0)), ...group("n", 3, [0.9, 0, 0.1, 0, 0]), ...group("z", 12, E(4))];
+    const secs = [sec("A", null, 0, "Root A"), sec("C", "A", 1, "Child C"), sec("N", null, 0, "Near"), sec("Z", null, 0, "Other")];
+    const p = await plan(es, secs, { a: "A", c: "C", n: "N", z: "Z" });
     const n = p.state.sections.find((s) => String(s.id) === "N")!;
     expect([n.parent, n.depth]).toEqual(["C", 2]);
     expect(p.folds.map((f) => [f.id, f.into, f.intoPath])).toEqual([["N", "C", ["Named", "Named"]]]); // the namer renames every title; the path runs root, then target
   });
 
   it("skips a nearer candidate that would push the folded subtree past maxDepth and takes the next nearest", async () => {
-    const es = [...group("a", 12, E(1)), ...group("b", 12, [0.9, 0, 0.1, 0, 0]), ...group("c", 12, E(0)), ...group("d", 12, E(0)), ...group("n", 3, E(0))];
-    const secs = [sec("A", null, 0, "A"), sec("B", "A", 1, "B"), sec("C", "B", 2, "C"), sec("D", "C", 3, "D"), sec("N", null, 0, "Near")];
-    const p = await plan(es, secs, { a: "A", b: "B", c: "C", d: "D", n: "N" });
+    const es = [...group("a", 12, E(1)), ...group("b", 12, [0.9, 0, 0.1, 0, 0]), ...group("c", 12, E(0)), ...group("d", 12, E(0)), ...group("n", 3, E(0)), ...group("z", 12, E(4))];
+    const secs = [sec("A", null, 0, "A"), sec("B", "A", 1, "B"), sec("C", "B", 2, "C"), sec("D", "C", 3, "D"), sec("N", null, 0, "Near"), sec("Z", null, 0, "Other")];
+    const p = await plan(es, secs, { a: "A", b: "B", c: "C", d: "D", n: "N", z: "Z" });
     const n = p.state.sections.find((s) => String(s.id) === "N")!;
     expect([n.parent, n.depth]).toEqual(["C", 3]); // D is nearest but at depth 3 a child would sit at 4 (the limit)
     expect(p.folds.map((f) => [f.id, f.into])).toEqual([["N", "C"]]);

@@ -702,7 +702,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 		return (
 			<>
 			{/* The questionnaire lives only in the bar: minimized, a chip stands in and opens the bar on the card. */}
-			{hasPaged && <button type="button" data-testid="bar-ask-chip" onClick={() => setMinimized(false)} className={cn("fixed inset-x-3 bottom-3 mx-auto flex min-h-11 max-w-md items-center justify-between gap-2 rounded-lg border bg-card px-3 text-left font-ui text-sm", BAR_Z.chatBar)} style={{ borderColor: color }}><span className="min-w-0 truncate">Questions waiting</span><span className="shrink-0 text-xs text-muted-foreground">Tap to answer</span></button>}
+			{hasPaged && <button type="button" data-testid="bar-ask-chip" onClick={() => setMinimized(false)} className={cn("fixed inset-x-3 bottom-3 flex min-h-11 items-center justify-between gap-2 rounded-lg border bg-card px-3 text-left font-ui text-sm", BAR_Z.chatBar)} style={{ borderColor: color }}><span className="min-w-0 truncate">Questions waiting</span><span className="shrink-0 text-xs text-muted-foreground">Tap to answer</span></button>}
 			<BarIcon
 				phone={phone}
 				label={needsYouTotal > 0 ? `Expand chat bar (${needsYouTotal} waiting for you)` : "Expand chat bar"}

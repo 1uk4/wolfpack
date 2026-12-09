@@ -90,7 +90,8 @@ export interface ReleaseOptions {
   /** stable (default): tag X.Y.Z, taking the core a main prerelease already used. main: tag X.Y.Z-main.N. */
   channel?: Channel;
   /**
-   * Stable only (release-components.json `releaseVersion`): a component with no `<component>/v<releaseVersion>` tag yet is tagged at
+   * (On main, releaseVersion above the last stable tag is the base: first publish gives X.Y.Z-main.1 for every component.)
+   * Stable (release-components.json `releaseVersion`): a component with no `<component>/v<releaseVersion>` tag yet is tagged at
    * this version, changed or not, so one release gives one tag set. Throws when it is not above the component's last stable tag.
    * Once a component has that tag, normal bumping resumes.
    */
@@ -157,18 +158,23 @@ export function planRelease(opts: ReleaseOptions, deps: ReleaseDeps): ReleaseIte
     const prev = lastTag(component, tags, !main) ?? null; // stable diffs against the last stable tag, main against the newest tag of either channel
     const rv = !main && !explicit && opts.releaseVersion && !tags.includes(`${component}/v${opts.releaseVersion}`) ? parseVersion(opts.releaseVersion) : undefined;
     if (rv && prev && compareSemver(rv, parseTag(prev)!.version) <= 0) throw new Error(`${component}: releaseVersion ${opts.releaseVersion} is not above ${prev}`);
+    const mains = tags.map((t) => parseTag(t)).filter((p) => p?.component === component && p.version.main !== undefined).map((p) => p!.version);
+    // Main channel: releaseVersion above the last stable tag is the base of every -main.N, and the first one tags all components.
+    const lastStable = lastTag(component, tags, true);
+    const mrv = main && !explicit && opts.releaseVersion && !tags.includes(`${component}/v${opts.releaseVersion}`) ? parseVersion(opts.releaseVersion) : undefined;
+    const mainBase = mrv && (!lastStable || compareSemver(mrv, parseTag(lastStable)!.version) > 0) ? mrv : undefined;
+    const firstOfBase = !!mainBase && !mains.some((v) => v.major === mainBase.major && v.minor === mainBase.minor && v.patch === mainBase.patch);
     // No tag yet counts as changed.
-    if (prev && !rv) {
+    if (prev && !rv && !firstOfBase) {
       const changed = deps.changedFiles(prev);
       // deploy/<component>/ (setup.sh, service, env example, runbook) is copied into that component's bundle, but is no workspace.
       const shipsDeploy = changed?.some((f) => f.startsWith(`deploy/${component}/`));
       if (!shipsDeploy && !deps.affected(releaseFiles(changed)).includes(component)) continue;
     }
     const prevV = prev ? parseTag(prev)!.version : undefined;
-    const mains = tags.map((t) => parseTag(t)).filter((p) => p?.component === component && p.version.main !== undefined).map((p) => p!.version);
     let next: Semver;
     if (main) {
-      const core = explicit ?? (prevV?.main !== undefined ? prevV : prevV ? bumpVersion(prevV, opts.bump ?? "patch") : FIRST_VERSION);
+      const core = explicit ?? mainBase ?? (prevV?.main !== undefined ? prevV : prevV ? bumpVersion(prevV, opts.bump ?? "patch") : FIRST_VERSION);
       const used = mains.filter((v) => v.major === core.major && v.minor === core.minor && v.patch === core.patch).map((v) => v.main!);
       next = { major: core.major, minor: core.minor, patch: core.patch, main: Math.max(0, ...used) + 1 };
     } else {

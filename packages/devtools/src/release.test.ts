@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs, no types
 import { computeAffected } from "../../../scripts/affected.mjs";
-import { bumpVersion, formatPlan, lastTag, parseTag, parseVersion, planRelease, dispatchTagBuilds, pushTagsAtomically, type ReleaseDeps } from "./release.js";
+import { bumpVersion, compareSemver, formatPlan, lastTag, parseTag, parseVersion, planRelease, dispatchTagBuilds, pushTagsAtomically, type ReleaseDeps } from "./release.js";
 
 const COMPONENTS = ["wolfd", "workerd", "hubd"];
 function deps(tags: string[], affected: Record<string, string[]>): ReleaseDeps {
@@ -100,6 +100,22 @@ describe("releaseVersion (one tag set)", () => {
   });
   it("fails loudly when releaseVersion is not above a component's last tag", () => {
     expect(() => planRelease({ components: four, releaseVersion: "0.1.20" }, deps(old, {}))).toThrow(/releaseVersion 0.1.20 is not above wolfd\/v0.1.24/);
+  });
+});
+
+describe("releaseVersion on the main channel", () => {
+  const four = ["wolfd", "workerd", "hubd", "console"];
+  const old = ["wolfd/v0.1.24", "workerd/v0.1.16", "hubd/v0.1.24", "console/v0.1.27", "wolfd/v0.1.25-main.3"];
+  const run = (tags: string[], channel: "main" | "stable", changed: Record<string, string[]> = {}) =>
+    planRelease({ components: four, channel, releaseVersion: "0.9.0" }, deps(tags, changed)).map((i) => i.tag);
+  it("first publish is -main.1 for all four, then -main.2, then stable 0.9.0", () => {
+    const first = run(old, "main");
+    expect(first).toEqual(["wolfd/v0.9.0-main.1", "workerd/v0.9.0-main.1", "hubd/v0.9.0-main.1", "console/v0.9.0-main.1"]);
+    const t2 = [...old, ...first];
+    expect(run(t2, "main", { "hubd/v0.9.0-main.1": ["hubd"] })).toEqual(["hubd/v0.9.0-main.2"]);
+    expect(run(t2, "stable", { "wolfd/v0.1.24": ["wolfd"] })).toContain("hubd/v0.9.0");
+    expect(compareSemver(parseTag("x/v0.9.0-main.2")!.version, parseVersion("0.1.25")) > 0).toBe(true);
+    expect(compareSemver(parseTag("x/v0.9.0-main.2")!.version, parseVersion("0.9.0")) < 0).toBe(true);
   });
 });
 

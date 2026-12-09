@@ -504,7 +504,7 @@ function sfoUnits(env) {
 		if (n === "hubd") out.push({ id: "hubd", component: "hubd", versionFile: "/opt/wolfpack-hubd/current/VERSION", envFile: "/etc/wolfpack/hubd.env", envPrefix: "HUBD", args: [] });
 		else if (n === "workerd") out.push({ id: "workerd", component: "workerd", versionFile: "/opt/wolfpack-workerd/current/VERSION", envFile: "/etc/wolfpack/workerd.env", envPrefix: "WORKERD", args: ["--unit", "link"] });
 		else if (n === "workerd-wolves") out.push({ id: "workerd-wolves", component: "workerd", versionFile: "/opt/wolfpack-workerd-wolves/current/VERSION", envFile: "/etc/wolfpack/workerd-wolves.env", envPrefix: "WORKERD", host: "127.0.0.1", args: ["--unit", "wolves"] });
-		else if (n === "console") out.push({ id: "console", component: "console", versionFile: "/opt/wolfpack-console/current/VERSION", systemdUnit: "console.service", args: [] });
+		else if (n === "console") out.push({ id: "console", component: "console", versionFile: "/opt/wolfpack-console/current/VERSION", args: [], static: true });
 		else if (n === "wolfd") for (const w of wolves) out.push({ id: `wolfd@${w}`, component: "wolfd", versionFile: `/home/wolf-${w}/release/VERSION`, systemdUnit: `wolfd@${w}.service`, args: ["--wolf", w] });
 	}
 	return out;
@@ -556,6 +556,7 @@ export function sfoDeps(env, { dir = path.dirname(fileURLToPath(import.meta.url)
 		},
 		probe: async (u, entry) => {
 			if (!sameRelease(firstLine(u.versionFile), entry.version)) return { healthy: false, message: `${u.versionFile} is not ${entry.version}` };
+			if (u.static) return { healthy: true }; // console is a static export hubd serves: no service or port, the version file is the check
 			if (u.systemdUnit) {
 				const r = spawnSync("systemctl", ["is-active", u.systemdUnit], { encoding: "utf8" });
 				return r.stdout?.trim() === "active" ? { healthy: true } : { healthy: false, message: `${u.systemdUnit} is ${r.stdout?.trim() || "unknown"}` };

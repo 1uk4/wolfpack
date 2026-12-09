@@ -19,7 +19,7 @@ export function ThreadGitRow({ ctx }: { ctx: Pick<ThreadPageCtx, "id"> & { snaps
 	return (
 		<div data-testid="thread-git-row" className="flex h-7 shrink-0 items-center border-b border-border/60 px-1">
 			<Popover open={open} onOpenChange={setOpen}>
-			<PopoverTrigger data-testid="thread-git-button" className="flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted">
+			<PopoverTrigger data-testid="thread-git-button" className="flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted max-md:min-h-11">
 				<GitBranch className="size-3 shrink-0" aria-hidden="true" />
 				<span className="flex min-w-0 items-center overflow-hidden whitespace-pre font-mono">
 					{g.base && <><span title={g.base} className="min-w-0 shrink truncate rounded border border-border px-1">{middleTruncate(g.base)}</span><span aria-hidden="true" className="shrink-0">{" → "}</span></>}

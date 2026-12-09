@@ -554,6 +554,7 @@ export class WolfServer {
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
       onError: (e) => this.opts.onError?.(e),
+      classifierSuperseded: (id: string) => void this.classifier?.skip(id).catch((e) => this.opts.onError?.(e)),
       ...(this.opts.beforeSubmit ? { beforeTurn: (id: string) => this.opts.beforeSubmit?.(id) } : {}),
       applyTier: (c, tier) => (this.opts.conversations?.setTier ? this.opts.conversations.setTier(c, tier) : Promise.resolve()),
       ...(this.opts.den ? { taskNotice: (cid: string, deadlineMs?: number) => pendingNotices(this.opts.den as string, cid, this.opts.work?.endpoint ? workApiReader(this.opts.work) : undefined, deadlineMs) } : {}),

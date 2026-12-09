@@ -95,6 +95,18 @@ describe("the classifier through wolfd", () => {
     expect((await cards(url)).filter((c) => c.card.tool === "mid_build")).toEqual([]);
   });
 
+  it("an owner chat message supersedes a pending scope card; a switch card stays pending", async () => {
+    const scope = JSON.stringify({ verdict: "scope", title: "Fix the ranger cache" });
+    const url = await boot([scope]);
+    await api(url, `/v1/threads/${encodeURIComponent(HOME)}/focus`, "PUT", { itemId: "work-wolfpack-task0001" });
+    await say(url, "also fix the ranger cache");
+    await until(async () => (await cards(url)).find((c) => c.card.tool === "mid_build"));
+    const ack = await say(url, "never mind, I filed it elsewhere");
+    expect(ack.messageId).toEqual(expect.any(String));
+    expect((await cards(url)).filter((c) => c.card.tool === "mid_build")).toEqual([]);
+    expect(created).toEqual([]);
+  });
+
   it("frees the classifier slot when raising the card fails, so the next verdict can raise", async () => {
     const scope = JSON.stringify({ verdict: "scope", title: "Fix the ranger cache" });
     const spy = vi.spyOn(ThreadRuntime.prototype, "raiseClassifierCard").mockImplementationOnce(() => {

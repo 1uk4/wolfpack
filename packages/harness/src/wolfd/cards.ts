@@ -231,6 +231,13 @@ export class CardTracker {
     return this.external.has(callId);
   }
 
+  /** Close the external cards `pick` selects (a chat message supersedes the scope card); returns their ids. */
+  dismissExternal(pick: (card: Card) => boolean): string[] {
+    const ids = [...this.external].filter(([, r]) => pick(r.card)).map(([id]) => id);
+    for (const id of ids) this.external.delete(id);
+    return ids;
+  }
+
   closeExternal(callId: string): void {
     this.external.delete(callId);
   }

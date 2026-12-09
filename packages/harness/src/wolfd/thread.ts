@@ -51,6 +51,7 @@ import { ATTACHMENT_MAX_PER_SUBMIT, askSupersedeDetail, pageCard, stepsKey, visi
 import { isImageOnly } from "./card-kinds/types.js";
 import { excludeFromFreeze, forgetContext } from "../context-notice.js";
 import { CardTracker, sourceOf, answerText, attachmentIds, questionNumbers, type ReadyAnswer, dropHiddenAnswers, supersededNotes, validateAnswers } from "./cards.js";
+import { MID_BUILD_TOOL } from "./mid-build-card.js";
 import { HttpError } from "./http-error.js";
 import { readFocus, runInTurnContext } from "@wolfpack/memory";
 
@@ -70,6 +71,8 @@ export interface ThreadHost {
   /** Runs before a home or feature thread starts a turn (any submit path): wolfd refreshes the workspace instructions. Must not throw. */
   beforeTurn?(threadId: string): void | Promise<void>;
   onError(error: unknown): void;
+  /** The owner's message superseded the thread's scope card: free the classifier slot. */
+  classifierSuperseded?(threadId: string): void;
   /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
   applyTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
   /** The task-update notice due for a conversation (bound item changed since the last one). Unset: no notices. */
@@ -825,6 +828,14 @@ export class ThreadRuntime {
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (!opts.internal && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.supersedePending();
+    else if (!opts.internal && !opts.resubmit) {
+      // A message that starts a turn: the transcript cards are dismissed by its pi.user entry, but wolfd's own scope card is not in the transcript.
+      const scope = this.dismissScopeCards();
+      if (scope.length > 0) {
+        this.syncCards(new Map(scope.map((id): [string, CardClosed] => [id, "superseded"])));
+        this.notify();
+      }
+    }
     if (refs.length > 0 && this.host.den) {
       try {
         recordSubmission(this.host.den, this.summary.id, r.messageId, refs);
@@ -1053,10 +1064,18 @@ export class ThreadRuntime {
     this.announceHeld(callId);
   }
 
+  /** The scope card ("New work while building") follows the ask rule: the owner's next message replaces it. The switch card does not. */
+  private dismissScopeCards(): string[] {
+    const scope = this.cards.dismissExternal((c) => c.tool === MID_BUILD_TOOL);
+    if (scope.length > 0) this.host.classifierSuperseded?.(this.summary.id);
+    return scope;
+  }
+
   /** Close every pending card as superseded, now (the later pi.user entry then finds nothing to dismiss). */
   supersedePending(): void {
     // Claimed cards (an answer is mid-submit) are not touched: they end answered/skipped, exactly once.
     const { ids, heldDiscarded } = this.cards.dismissUnclaimed();
+    ids.push(...this.dismissScopeCards());
     if (ids.length === 0) return;
     if (heldDiscarded.length > 0) {
       const turnId = this.running?.turnId;

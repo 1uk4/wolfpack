@@ -1,6 +1,6 @@
 "use client";
 import { DESIGN_CATALOGUE_ENABLED, DESIGN_PATH } from "../design/enabled";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { ArrowLeft, ArrowLeftRight, Layers, Maximize2, Palette, Menu, Minimize2, X } from "lucide-react";
 import type React from "react";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
@@ -27,6 +27,8 @@ export interface PaneAction {
 	disabled?: boolean;
 	/** Only drawn as a menu item; the view's `actions` node covers the inline form. */
 	menuOnly?: boolean;
+	/** A choice list: drawn as a submenu of radio items, `value` shown selected. Menu only; `onSelect` is unused. */
+	radio?: { value: string; options: readonly { value: string; label: string; swatch?: string }[]; onChange: (value: string) => void };
 }
 
 /** What a view can set from inside the pane. A key left out falls back to the manifest decl. */
@@ -112,6 +114,24 @@ function ActionButton({ a }: { a: PaneAction }): ReactNode {
 
 function ActionItem({ a }: { a: PaneAction }): ReactNode {
 	const I = a.icon;
+	if (a.radio) {
+		const r = a.radio;
+		return (
+			<DropdownMenuSub>
+				<DropdownMenuSubTrigger disabled={a.disabled}><I className="size-4" />{a.label}</DropdownMenuSubTrigger>
+				<DropdownMenuSubContent>
+					<DropdownMenuRadioGroup value={r.value} onValueChange={r.onChange}>
+						{r.options.map((o) => (
+							<DropdownMenuRadioItem key={o.value} value={o.value} disabled={a.disabled}>
+								{o.swatch ? <span aria-hidden="true" className="size-3 rounded-full border border-border" style={{ backgroundColor: o.swatch }} /> : null}
+								{o.label}
+							</DropdownMenuRadioItem>
+						))}
+					</DropdownMenuRadioGroup>
+				</DropdownMenuSubContent>
+			</DropdownMenuSub>
+		);
+	}
 	if (a.checked !== undefined) return <DropdownMenuCheckboxItem checked={a.checked} disabled={a.disabled} onCheckedChange={a.onSelect}><I className="size-4" />{a.label}</DropdownMenuCheckboxItem>;
 	return <DropdownMenuItem disabled={a.disabled} onSelect={a.onSelect}><I className="size-4" />{a.label}</DropdownMenuItem>;
 }
@@ -200,7 +220,7 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 				)}
 				{inlineActions && hasActions ? (
 					<div data-slot="actions" className="flex shrink-0 items-center gap-1">
-						{items.filter((a) => !a.menuOnly).map((a) => <ActionButton key={a.id} a={a} />)}
+						{items.filter((a) => !a.menuOnly && !a.radio).map((a) => <ActionButton key={a.id} a={a} />)}
 						{has(actions) ? actions : null}
 					</div>
 				) : null}

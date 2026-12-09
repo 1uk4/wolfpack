@@ -8,10 +8,10 @@ import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
 import { useSharedThreadSession } from "../model/session";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
-import { threadAccent, threadCssVars } from "../model/thread-color";
+import { colorLabel, threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
 import { sharedThreadSettings, type SettingsValues } from "../model/thread-settings";
-import type { Attachment, ModelRow, ThreadColor } from "@wolfpack/protocol";
+import { THREAD_COLORS, THREAD_COLOR_KEYS, type Attachment, type ModelRow, type ThreadColor } from "@wolfpack/protocol";
 import { toggleAllReasoning } from "../../../shared/ui/reasoning";
 import { ErrorState } from "../../../shared/ui/states";
 import { goTo } from "../../../shared/shell/route-seam";
@@ -45,7 +45,7 @@ import { OWNER_CLOSED } from "../model/thread-closed";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
 import { RemoveThreadDialog } from "./RemoveThreadDialog";
 import { useWrite } from "./useWrite";
-import { PanelRight, RotateCcw, Trash2, X } from "lucide-react";
+import { Palette, PanelRight, RotateCcw, Trash2, X } from "lucide-react";
 import { usePaneHeader, useHasPaneHeader, type PaneAction } from "../../../shared/panes/pane-header";
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
@@ -345,10 +345,11 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	const [panelOpen, setPanelOpenState] = usePanelOpen();
 	const panelItems: PaneAction[] = loaded ? [{ id: "side-panel", label: "Side panel", icon: PanelRight, checked: panelOpen, onSelect: () => setPanelOpenState(!panelOpen) }] : [];
-	// In the two-pane menu the thread's own actions are items too (Colour stays in the wide inline menu).
+	// In the two-pane menu the thread's own actions are items too (Colour is a radio submenu).
 	if (loaded && canWrite) {
 		if (!closed) panelItems.push({ id: "close", label: "Close thread", icon: X, disabled: write.busy, menuOnly: true, onSelect: () => void setClosed(true) });
 		else if (closeInfo?.closedReason === OWNER_CLOSED) panelItems.push({ id: "reopen", label: "Reopen", icon: RotateCcw, disabled: write.busy, menuOnly: true, onSelect: () => void setClosed(false) });
+		panelItems.push({ id: "colour", label: "Colour", icon: Palette, disabled: write.busy, menuOnly: true, onSelect: () => {}, radio: { value: setColor ?? "auto", options: [...THREAD_COLOR_KEYS.map((k) => ({ value: k, label: colorLabel(k), swatch: THREAD_COLORS[k] })), { value: "auto", label: "Automatic" }], onChange: (v) => void setThreadColor(v === "auto" ? null : (v as ThreadColor)) } });
 		if (api.remove) panelItems.push({ id: "remove", label: "Remove…", icon: Trash2, menuOnly: true, onSelect: () => setRemoving(true) });
 	}
 	usePaneHeader(

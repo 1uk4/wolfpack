@@ -112,4 +112,22 @@ describe("thread in a pane header", () => {
 		await mount();
 		assert.equal(host.querySelector('button[aria-label="Side panel"]')?.getAttribute("aria-pressed"), String(!before));
 	});
+	it("two panes: the menu has a Colour submenu whose choice writes the thread colour like the picker does", async () => {
+		const updates: unknown[] = [];
+		const prev = api.update;
+		api.update = (async (_id: string, patch: unknown) => { updates.push(patch); return {}; }) as Api["update"];
+		try {
+			loc.hash = "#/chat~%2Fchat&r=0.5&o=0".replace("#/chat~", "#/~p=%2Fchat~");
+			await mount();
+			const key = (el: Element, k: string) => act(async () => void el.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: k })));
+			await key(host.querySelector('button[aria-label="Pane menu"]')!, "Enter");
+			const sub = [...document.body.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === "Colour")!;
+			await key(sub, "ArrowRight");
+			const red = [...document.body.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent?.trim() === "Red")!;
+			await act(async () => void red.dispatchEvent(Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
+			assert.deepEqual(updates, [{ color: "red" }]);
+		} finally {
+			api.update = prev;
+		}
+	});
 });

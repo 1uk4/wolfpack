@@ -22,3 +22,26 @@ describe.each(["release-main.yml", "release-stable.yml"])("%s", (file) => {
 		expect(cond).toContain("needs.build.result != 'cancelled'");
 	});
 });
+
+describe("release.yml", () => {
+	type Step = { uses?: string; run?: string };
+	const steps = (parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8")) as { jobs: { release: { steps: Step[] } } }).jobs.release.steps;
+
+	it("sets up pnpm before release-build.sh (the console recipe calls pnpm)", () => {
+		const pnpm = steps.findIndex((s) => s.uses?.startsWith("pnpm/action-setup"));
+		const build = steps.findIndex((s) => s.run?.includes("release-build.sh"));
+		expect(pnpm).toBeGreaterThanOrEqual(0);
+		expect(pnpm).toBeLessThan(build);
+	});
+
+	it("installs the console with pnpm (not npm ci) before release-build.sh", () => {
+		type S = Step & { if?: string };
+		const all = steps as S[];
+		const pnpmInstall = all.findIndex((s) => s.run?.includes("pnpm install --frozen-lockfile") && s.if?.includes("== 'console'"));
+		const npmCi = all.find((s) => s.run?.includes("npm ci"));
+		const build = all.findIndex((s) => s.run?.includes("release-build.sh"));
+		expect(pnpmInstall).toBeGreaterThanOrEqual(0);
+		expect(pnpmInstall).toBeLessThan(build);
+		expect(npmCi?.if).toContain("!= 'console'");
+	});
+});

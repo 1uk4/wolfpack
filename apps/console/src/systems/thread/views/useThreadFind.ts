@@ -10,7 +10,7 @@ import type { ViewMessage } from "../model/view-types";
  * ⌘F / Ctrl+F opens it while the page is mounted. Only the loaded messages are searched.
  * `openRow` opens a tool row or group by the key the page keeps its state under.
  */
-export function useThreadFind(messages: readonly ViewMessage[], openRow: (key: string) => void) {
+export function useThreadFind(messages: readonly ViewMessage[], openRow: (key: string) => void, standalone?: ReadonlySet<string>) {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const [index, setIndex] = useState(0);
@@ -19,7 +19,7 @@ export function useThreadFind(messages: readonly ViewMessage[], openRow: (key: s
 	const openRowRef = useRef(openRow);
 	openRowRef.current = openRow;
 
-	const matches = useMemo(() => (open ? findInMessages(messages, query) : []), [open, messages, query]);
+	const matches = useMemo(() => (open ? findInMessages(messages, query, standalone) : []), [open, messages, query, standalone]);
 	const current = matches.length === 0 ? -1 : Math.min(index, matches.length - 1);
 	const match = current >= 0 ? matches[current]! : null;
 

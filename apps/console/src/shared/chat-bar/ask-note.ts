@@ -6,6 +6,11 @@ const notes = new Map<string, string>();
 const subs = new Set<() => void>();
 const keyOf = (threadId: string, callId: string) => `${threadId}\u0000${callId}`;
 const emit = () => subs.forEach((f) => f());
+const inline = new Set<string>();
+/** What the bar's send button does while the sheet is open: the old chat bar's labelled Next / Submit. */
+export interface AskAction { label: string; ariaLabel: string; disabled: boolean; busy: boolean; press(): void }
+const actions = new Map<string, AskAction>();
+const inlineSinks = new Map<string, (files: File[]) => void>();
 
 /** The sheet is open for this card (note mode starts); `note` seeds the value. */
 export function openAskNote(threadId: string, callId: string, note: string): void {
@@ -14,7 +19,9 @@ export function openAskNote(threadId: string, callId: string, note: string): voi
 }
 /** The sheet is closed (put away, answered, unmounted): the bar's composer is a normal one again. */
 export function closeAskNote(threadId: string, callId: string): void {
+	if (actions.delete(keyOf(threadId, callId))) emit();
 	inline.delete(keyOf(threadId, callId));
+	inlineSinks.delete(keyOf(threadId, callId));
 	if (notes.delete(keyOf(threadId, callId))) emit();
 }
 export function setAskNote(threadId: string, callId: string, note: string): void {
@@ -37,13 +44,14 @@ export function askDropState(threadId: string): { inlineAnswer: boolean; note: b
 export function useAskSheetOpen(threadId: string): boolean {
 	return useSyncExternalStore(subscribeAskNote, () => askDropState(threadId).note, () => false);
 }
-const inline = new Set<string>();
 /** The sheet's inline answer composer is open (a reply bound to one question) for this card. */
 export function setAskInline(threadId: string, callId: string, open: boolean): void {
 	if (open) inline.add(keyOf(threadId, callId));
 	else inline.delete(keyOf(threadId, callId));
 }
 const refusals = new Map<string, number>();
+/** Test reset for the refusal counters. */
+export function resetAskDropRefusals(): void { refusals.clear(); }
 /** A drop landed on the sheet (inline answer or note): the sheet can't take images yet and says so. */
 export function refuseAskDrop(threadId: string): void {
 	refusals.set(threadId, (refusals.get(threadId) ?? 0) + 1);
@@ -57,7 +65,7 @@ export function useAskDropRefusals(threadId: string): number {
 export function useOpenAskCard(cards: readonly { threadId: string; callId: string }[]): { threadId: string; callId: string } | null {
 	const hit = useSyncExternalStore(
 		subscribeAskNote,
-		() => cards.find((c) => notes.has(keyOf(c.threadId, c.callId))) ? keyOf(cards.find((c) => notes.has(keyOf(c.threadId, c.callId)))!.threadId, cards.find((c) => notes.has(keyOf(c.threadId, c.callId)))!.callId) : "",
+		() => { const c = cards.find((x) => notes.has(keyOf(x.threadId, x.callId))); return c ? keyOf(c.threadId, c.callId) : ""; },
 		() => "",
 	);
 	if (!hit) return null;
@@ -67,4 +75,37 @@ export function useOpenAskCard(cards: readonly { threadId: string; callId: strin
 /** The note of this card while its sheet is open, else undefined. */
 export function useAskNote(threadId: string, callId: string): string | undefined {
 	return useSyncExternalStore(subscribeAskNote, () => getAskNote(threadId, callId), () => undefined);
+}
+
+/** The open inline answer box of a card takes dropped files (null when it closes); keyed like the inline flag. */
+export function setAskInlineSink(threadId: string, callId: string, fn: ((files: File[]) => void) | null): void {
+	if (fn) inlineSinks.set(keyOf(threadId, callId), fn);
+	else inlineSinks.delete(keyOf(threadId, callId));
+}
+/** The file handler of this thread's open inline answer box, if one is open. */
+export const getAskInlineSink = (threadId: string): ((files: File[]) => void) | undefined => {
+	for (const [k, fn] of inlineSinks) if (k.startsWith(`${threadId}\u0000`)) return fn;
+	return undefined;
+};
+
+let barAskHost: string | null = null;
+/** The thread whose paged ask the bar draws in its own frame right now (wide, expanded, on screen), else null. The thread page drops its dock sheet only for that thread. */
+export function publishBarAskHost(threadId: string | null): void {
+	if (barAskHost === threadId) return;
+	barAskHost = threadId;
+	emit();
+}
+export function useBarAskHost(): string | null {
+	return useSyncExternalStore(subscribeAskNote, () => barAskHost, () => null);
+}
+
+/** The open sheet publishes its Next / Submit for the bar's composer (null when it closes). */
+export function setAskAction(threadId: string, callId: string, a: AskAction | null): void {
+	if (a) actions.set(keyOf(threadId, callId), a);
+	else actions.delete(keyOf(threadId, callId));
+	emit();
+}
+export const getAskAction = (threadId: string, callId: string): AskAction | undefined => actions.get(keyOf(threadId, callId));
+export function useAskAction(threadId: string, callId: string): AskAction | undefined {
+	return useSyncExternalStore(subscribeAskNote, () => actions.get(keyOf(threadId, callId)), () => undefined);
 }

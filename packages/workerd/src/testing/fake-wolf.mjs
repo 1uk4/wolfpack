@@ -23,6 +23,7 @@ const server = createServer((req, res) => {
   if (p === "/crash") process.exit(1);
   if (p === "/healthz") return json(res, 200, { ok: true, service: "wolfd", version: "0.0.0-fake", uptimeS: 1 }); // a real wolfd answers this; workerd probes it for presence
   if (p === "/v1/wolves") return json(res, 200, { wolves: [{ id: name, name, host: "fake", status: process.env.FAKE_STATUS ?? "online", librarian: name === "beta", ...(name === "alpha" ? { kbReadable: true } : {}) }] });
+  if (p.startsWith("/v1/workspaces/") && p.endsWith("/branches")) return json(res, 200, { served_by: name, workspace: p.split("/")[3], home: "main", branches: [] });
   // read-only memory / work resources: echo what was asked so the proxy test can see them forwarded unchanged
   if (p === `/v1/wolves/${name}/memory` && url.searchParams.has("openStreams")) return json(res, 200, { openStreams });
   if (p === `/v1/wolves/${name}/memory` && url.searchParams.has("big")) {

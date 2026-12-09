@@ -9,7 +9,8 @@ export interface GraphInput {
   /** ms epoch stamped on the result. */
   at: number;
   machines: { id: string; name?: string }[];
-  workspaces: { id: string; label?: string }[];
+  /** `git` marks a git-backed workspace (emitted as counts.git: 1); `folder` marks an explicit folder workspace (counts.folder: 1); neither means the hub did not say. */
+  workspaces: { id: string; label?: string; git?: boolean; folder?: boolean }[];
   wolves: { name: string; machine: string; /** Workspaces the wolf works in. */ workspaces?: string[] }[];
   threads: { id: string; wolf: string; label?: string; workspace?: string; /** Full id of the bound work item. */ task?: string }[];
   /** Only "open" and "touched" entries are drawn; "idle" ones are dropped. */
@@ -46,6 +47,7 @@ export function buildGraph(input: GraphInput): PackGraph {
   const openWorkIds = new Set(openWork.map((i) => i.id));
   for (const i of openWork) {
     addNode({ id: `work:${i.id}`, kind: "work-item", label: i.title, workspace: i.domain });
+    if (nodes.has(`ws:${i.domain}`)) addEdge(`work:${i.id}`, `ws:${i.domain}`, "in");
   }
   for (const i of openWork) {
     if (i.partOf && openWorkIds.has(i.partOf)) addEdge(`work:${i.id}`, `work:${i.partOf}`, "child-of");
@@ -75,6 +77,16 @@ export function buildGraph(input: GraphInput): PackGraph {
       addNode({ id: `den:${t.wolf}:${t.name}`, kind: "den-topic", label: t.name, counts: { entries: t.entries } });
       addEdge(`den:${t.wolf}:${t.name}`, `wolf:${t.wolf}`, "in");
     }
+  }
+
+  // Per-workspace member counts (only workspaces that exist as ws: nodes).
+  for (const w of input.workspaces) {
+    const n = nodes.get(`ws:${w.id}`);
+    if (!n) continue;
+    const workItems = openWork.filter((i) => i.domain === w.id).length;
+    const threads = input.threads.filter((t) => t.workspace === w.id).length;
+    const kbEntries = input.kbEntries.filter((e) => e.state !== "idle" && e.domain === w.id).length;
+    nodes.set(n.id, { ...n, counts: { workItems, threads, kbEntries, ...(w.git ? { git: 1 } : {}), ...(w.folder ? { folder: 1 } : {}) } });
   }
 
   const sortedEdges = [...edges.values()].sort((a, b) => (edgeKey(a) < edgeKey(b) ? -1 : edgeKey(a) > edgeKey(b) ? 1 : 0));

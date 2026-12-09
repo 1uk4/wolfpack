@@ -110,6 +110,18 @@ describe("ToolRow", () => {
 		assert.equal(truncateResult("short").truncated, false);
 	});
 
+	it("keeps the header on one line: label never wraps, only the summary truncates (single and group)", () => {
+		const e = { callId: "c", name: "bash", summary: "npm run build --workspaces", status: "done" as const, result: "ok" };
+		const single = renderToStaticMarkup(<ToolRow entry={e} />);
+		const group = renderToStaticMarkup(<ToolGroup entries={[e, { ...e, callId: "d" }]}>x</ToolGroup>);
+		for (const html of [single, group]) {
+			assert.match(html, /<summary class="[^"]*\bflex\b[^"]*\bmin-w-0\b/);
+			assert.doesNotMatch(html, /<summary class="[^"]*flex-wrap/);
+			assert.match(html, /<span class="[^"]*\bshrink-0\b[^"]*\bwhitespace-nowrap\b[^"]*">(BASH|bash)[^<]*<\/span>|data-testid="tool-group-counts" class="[^"]*\bshrink-0\b[^"]*\bwhitespace-nowrap\b/);
+			assert.match(html, /<span class="min-w-0 flex-1 truncate font-mono[^"]*">npm run build/);
+		}
+	});
+
 	it("marks an error and shows the spinner while running", () => {
 		const err = renderToStaticMarkup(<ToolRow entry={{ callId: "c", name: "read", summary: "/x", status: "error", result: "ENOENT" }} />);
 		assert.match(err, /text-red-600 dark:text-red-400/);
@@ -211,5 +223,34 @@ describe("thread cards", () => {
 		const settled = foldCardEvent(base, { type: "card-settled", callId: "c2", outcome: "dismissed", closed: "skipped" });
 		assert.deepEqual(settled.pending, []);
 		assert.equal(settled.calls.c2!.closed, "skipped");
+	});
+});
+
+describe("a settled ask in a run of tool calls", () => {
+	const messages = [
+		{
+			id: "entry-3", role: "assistant", text: "", at,
+			tools: [
+				{ callId: "b1", name: "bash", args: { command: "ls" }, result: "ok", isError: false },
+				{ callId: "a1", name: "ask", args: {}, result: "x", isError: false },
+				{ callId: "a2", name: "ask", args: {}, result: "y", isError: false },
+				{ callId: "t1", name: "task_done", args: {}, result: "done", isError: false },
+				{ callId: "b2", name: "bash", args: { command: "pwd" }, result: "ok", isError: false },
+			],
+		},
+	] as never;
+	const parts = projectMessages({ ...emptyThreadView, messages, live: null })[0]!.parts;
+
+	it("stands alone between two groups instead of folding into one (answered, skipped or replaced asks)", () => {
+		const items = renderItems(parts, false, new Set(["a1", "a2"]));
+		assert.deepEqual(items.map((i) => i.kind), ["tool", "tool", "tool", "group"]);
+		assert.deepEqual(items.map((i) => (i.kind === "tool" ? i.entry.callId : "g")), ["b1", "a1", "a2", "g"]);
+		const group = items[3]!;
+		assert.deepEqual(group.kind === "group" && group.entries.map((e) => e.name), ["task_done", "bash"]);
+	});
+
+	it("still folds an ask that has no record (still open)", () => {
+		const items = renderItems(parts, false);
+		assert.deepEqual(items.map((i) => i.kind), ["group"]);
 	});
 });

@@ -27,7 +27,7 @@
 		"tw-palette-colour": 2
 	},
 	"src/shared/app/connection-banner.tsx": {
-		"tw-palette-colour": 5
+		"tw-palette-colour": 4
 	},
 	"src/shared/app/pair-view.tsx": {
 		"tw-palette-colour": 6,
@@ -44,12 +44,12 @@
 		"tw-palette-colour": 2
 	},
 	"src/shared/chat-bar/context-tree.tsx": {
-		"tw-palette-colour": 5
-	},
-	"src/shared/chat-bar/den-strip.tsx": {
-		"tw-palette-colour": 2
+		"tw-palette-colour": 3
 	},
 	"src/shared/chat-bar/subagent-badges.tsx": {
+		"max-w": 1
+	},
+	"src/shared/panes/pane-header.tsx": {
 		"max-w": 1
 	},
 	"src/shared/panes/pane-host.tsx": {
@@ -58,14 +58,11 @@
 	"src/shared/query/query-view.tsx": {
 		"tw-palette-colour": 1
 	},
-	"src/shared/shell/needs-you-bell.tsx": {
-		"tw-palette-colour": 13
-	},
 	"src/shared/shell/release-notes-dialog.tsx": {
 		"max-w": 1
 	},
 	"src/shared/shell/shell.tsx": {
-		"tw-palette-colour": 3
+		"tw-palette-colour": 2
 	},
 	"src/shared/shell/sidebar-parts.tsx": {
 		"tw-palette-colour": 3,
@@ -77,20 +74,8 @@
 	"src/shared/shell/update-notice.tsx": {
 		"tw-palette-colour": 6
 	},
-	"src/systems/activity/views/ActivityHistoryView.tsx": {
-		"max-w": 1
-	},
-	"src/systems/activity/views/ActivityPanel.tsx": {
-		"max-w": 1,
-		"z-arbitrary": 1,
-		"tw-palette-colour": 2,
-		"raw-colour": 1
-	},
 	"src/systems/graph/model/geometry.ts": {
 		"raw-colour": 2
-	},
-	"src/systems/graph/model/group-regions.ts": {
-		"raw-colour": 6
 	},
 	"src/systems/graph/model/kb-graph-model.ts": {
 		"raw-colour": 5
@@ -100,12 +85,6 @@
 	},
 	"src/systems/graph/model/live/live-effects.ts": {
 		"raw-colour": 12
-	},
-	"src/systems/graph/views/GraduateButton.tsx": {
-		"max-w": 1
-	},
-	"src/systems/graph/views/GraphPage.tsx": {
-		"z-arbitrary": 1
 	},
 	"src/systems/graph/views/GraphRouteNav.tsx": {
 		"raw-select": 1
@@ -229,20 +208,14 @@
 		"tw-palette-colour": 1,
 		"max-w": 1
 	},
-	"src/systems/thread/views/GitPopover.tsx": {
-		"max-w": 1
-	},
 	"src/systems/thread/views/PinnedStrip.tsx": {
 		"max-w": 3
 	},
 	"src/systems/thread/views/PlanGraph.tsx": {
 		"tw-palette-colour": 9
 	},
-	"src/systems/thread/views/SubagentModal.tsx": {
+	"src/systems/thread/views/ThreadHeader.tsx": {
 		"max-w": 1
-	},
-	"src/systems/thread/views/SubagentStrip.tsx": {
-		"max-w": 3
 	},
 	"src/systems/thread/views/ThreadSkeleton.tsx": {
 		"max-w": 5
@@ -251,15 +224,8 @@
 		"max-w": 2,
 		"tw-palette-colour": 5
 	},
-	"src/systems/thread/views/Transcript.tsx": {
-		"max-w": 1
-	},
 	"src/systems/thread/views/ask/AskMounts.tsx": {
-		"max-w": 2,
-		"tw-palette-colour": 1
-	},
-	"src/systems/thread/views/ask/AskSheet.tsx": {
-		"tw-palette-colour": 1
+		"max-w": 2
 	},
 	"src/systems/thread/views/cards/HandoffCard.tsx": {
 		"max-w": 1
@@ -284,8 +250,7 @@
 		"tw-palette-colour": 1
 	},
 	"src/systems/work/views/detail.tsx": {
-		"tw-palette-colour": 5,
-		"raw-select": 3
+		"tw-palette-colour": 4
 	},
 	"src/systems/work/views/feature-threads.tsx": {
 		"tw-palette-colour": 1

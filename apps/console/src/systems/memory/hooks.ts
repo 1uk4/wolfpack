@@ -10,9 +10,6 @@ function useApi() {
 	return useRuntime().client.api;
 }
 
-export function useMemoryWolves(): QueryShape<string[]> {
-	return useServiceQuery(queries.wolves(useApi()));
-}
 export function useMemoryStatus(wolf: string | null): QueryShape<Status> {
 	const api = useApi();
 	return useServiceQuery(wolf ? queries.status(api, wolf) : null);

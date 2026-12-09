@@ -17,7 +17,7 @@
 import { motionEnabled } from "../ui/motion";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { ArrowLeftRightIcon, ChevronDownIcon, ChevronUpIcon, EyeIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
+import { ArrowLeftRightIcon, ChevronDownIcon, UploadIcon, ChevronUpIcon, EyeIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
 import { actionForBinding, eventBinding, kbdEventForAction } from "../../core/ui/keyboard";
 import { barGeometry } from "../../core/ui/bar-geometry";
 import { BAR_EXTRAS } from "../../core/thread/chat-bar";
@@ -40,7 +40,8 @@ import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { BarAsk } from "./bar-ask";
-import { setAskNote, useAskNote, useOpenAskCard } from "./ask-note";
+import { useIsWide as usePageWide } from "../ui/use-media";
+import { publishBarAskHost, setAskNote, useAskAction, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { CompactMeter, publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
@@ -57,12 +58,14 @@ import { BAR_Z } from "./bar-z";
 import { onOwnThreadPage, swapTarget } from "./chat-bar-io";
 import { useBarCards, type BarCards } from "./chat-bar-cards";
 import { ContextTree } from "./context-tree";
-import { DenStrip, useNeedsYouItems } from "./den-strip";
+import { useNeedsYouItems } from "./needs-you-items";
 import { useDockSlot } from "./dock-slot";
+import { WolfpackMark } from "../ui/wolfpack-mark";
 import { FocusThreadButton } from "./focus-button";
 import { useFrameBadges } from "./frame-badges";
 import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
+import { zClass } from "../ui/z-layers";
 import { useEyeOpen } from "./use-bar-eye";
 import { useKeyboardInset } from "./use-keyboard-inset";
 
@@ -561,11 +564,21 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const openedForCard = useRef(false);
 	const pendingCount = cards.pending.length;
 	/** A paged ask waits on the attached thread: its sheet carries the note box, so the bar's own composer steps aside (TH-14.91). */
-	const hasPaged = BAR_EXTRAS.cards && rawCards.pending.some((p) => p.card.paged);
+	const hasPaged = (BAR_EXTRAS.cards || BAR_EXTRAS.ask) && rawCards.pending.some((p) => p.card.paged);
 	// While a sheet is open (expanded) the bar's composer is its note box (TH-14.91); put away, it is the normal composer again and the reopen strip stands in.
-	const openAsk = useOpenAskCard(BAR_EXTRAS.cards ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId })) : []);
+	const openAsk = useOpenAskCard(BAR_EXTRAS.cards || BAR_EXTRAS.ask ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId })) : []);
+	// The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise).
+	const barWide = useWide();
+	// The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
+	const pageWide = usePageWide();
+	const hostsAsk = (barWide || pageWide) && !minimized && hasPaged;
+	useEffect(() => {
+		publishBarAskHost(hostsAsk ? target.threadId : null);
+		return () => publishBarAskHost(null);
+	}, [hostsAsk, target.threadId]);
 	const askNote = useAskNote(openAsk?.threadId ?? "", openAsk?.callId ?? "");
-	const noteMode = openAsk && askNote !== undefined ? { note: askNote, onNote: (v: string) => setAskNote(openAsk.threadId, openAsk.callId, v) } : undefined;
+	const askAction = useAskAction(openAsk?.threadId ?? "", openAsk?.callId ?? "");
+	const noteMode = openAsk && askNote !== undefined ? { note: askNote, onNote: (v: string) => setAskNote(openAsk.threadId, openAsk.callId, v), ...(askAction ? { action: askAction } : {}) } : undefined;
 	useEffect(() => {
 		// Answering the last card closes a sheet that was opened for it; a sheet opened to type stays.
 		if (sheet && openedForCard.current && pendingCount === 0) {
@@ -640,10 +653,9 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			className={cn("flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-ui text-xs hover:bg-accent", phone ? "min-h-11 min-w-24 max-w-[60vw] shrink" : "max-w-56")}
 			title={`${target.wolf} · ${title}`}
 		>
-			<span data-testid="chat-bar-dot" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+			{working ? <WorkingShimmer size="inline" color={wolfTint ? "var(--wolf-accent)" : color} className="shrink-0" /> : <WolfpackMark data-testid="chat-bar-wolf-mark" className="size-4 shrink-0" style={{ color: wolfTint ? "var(--wolf-accent)" : color }} />}
 			<span className="truncate">{title}</span>
 			{title !== target.wolf && <span data-testid="chat-bar-chip-wolf" className="max-w-20 shrink-0 truncate text-muted-foreground">{target.wolf}</span>}
-			{working && <WorkingShimmer size="inline" color={color} />}
 			{dictation.active && <MicIcon data-testid="chat-bar-listening" className="size-3 shrink-0 text-red-500" />}
 		</button>
 	);
@@ -674,16 +686,14 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const tree = (isPhone: boolean) => (BAR_EXTRAS.switcher && switcher && !vizOn ? <ContextTree key={switcher} wolf={switcher} items={treeItems} phone={isPhone} onClose={closeSwitcher} onLeave={leave} /> : null);
 	const phoneTree = tree(true);
 	const deskTree = tree(false);
-	const denSwap = swap ? { wolf: target.wolf, label: swapLabel, needsYou: swapNeedsYou, busy: sending } : null;
 	const doSwap = () => void (swap && !sending && dictation.finish().then(() => api.attach({ wolf: swap.wolf, threadId: swap.threadId, slug: swap.slug })));
-	const onDenSwap = () => doSwap();
 
 	const composer = (extra: { phone?: boolean }) =>
 		api.closedReason !== undefined ? (
 			<BarClosedNotice reason={api.closedReason} running={working} onStop={() => void session.abort()} onReopen={() => void Promise.resolve(threadApi.update?.(target.threadId, { closed: false })).then(api.refresh, () => undefined)} />
 		) : (
 			<Suspense fallback={null}>
-				<BarComposer {...extra} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} sendError={snapshot.error?.message ?? null} registerRestore={registerRestore} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
+				<BarComposer {...extra} running={snapshot.status === "streaming" || snapshot.status === "submitted"} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} sendError={snapshot.error?.message ?? null} registerRestore={registerRestore} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
 			</Suspense>
 		);
 
@@ -726,6 +736,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				onKeyDown={trapTab}
 			>
 				{!sheet && phoneTree}
+				{!sheet && pageWide && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
 				{sheet && (
 					<div
 						data-testid="bar-sheet-handle"
@@ -770,7 +781,6 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				<div className="@container relative flex items-center gap-1 px-1.5">
 					{chip}
 					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} className="min-h-11 min-w-11" />
-					{!sheet && !vizOn && <DenStrip inline swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
 					{working && <span data-testid="chat-bar-working" data-ws-text="" className="whitespace-nowrap font-ui text-xs text-muted-foreground @max-[27rem]:sr-only">working…</span>}
 					<CompactMeter dictation={dictation} />
 					<div className="ml-auto flex shrink-0 items-center">
@@ -797,6 +807,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// The header's secondary controls: inline on a wide area, inside the ⋯ menu on a narrow one (where the swap pill joins them).
 	const deskControls = (
 		<>
+			<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
 			<BarEyeButton threadId={target.threadId} wolf={target.wolf} />
 			<BarSettings threadId={target.threadId} phone={false} buttonClass="rounded-md p-1 text-muted-foreground hover:bg-accent" />
 			{!swap && (
@@ -825,24 +836,36 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	);
 
 	return (
-		<div ref={wrapRef} data-testid="chat-bar" data-state="open" data-dropping={dropping ? "true" : undefined} {...dropProps} data-compact={compact ? "true" : undefined} data-docked={docked ? "true" : undefined} data-wolf-color={wolfTint ? wolfKey : undefined} className={cn("flex max-h-[calc(var(--dvh)-1.5rem)] flex-col [&>*:not([data-testid=chat-bar-card-surface])]:shrink-0", docked ? "relative max-h-full min-h-0 w-full" : `fixed bottom-3 ${BAR_Z.chatBar} -translate-x-1/2`)} style={{ ...(docked ? {} : { left: geo.left, width: geo.width }), ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey) } : {}) } as CSSProperties}>
-			{!vizOn && <DenStrip swap={denSwap} onSwap={onDenSwap} open={BAR_EXTRAS.switcher ? switcher : null} setOpen={setSwitcher} />}
+		<div ref={wrapRef} data-testid="chat-bar" data-state="open" data-dropping={dropping ? "true" : undefined} {...dropProps} data-compact={compact ? "true" : undefined} data-docked={docked ? "true" : undefined} data-wolf-color={wolfTint ? wolfKey : undefined} className={cn("flex max-h-[calc(var(--dvh)-1.5rem)] flex-col [&>*:not([data-testid=chat-bar-frame])]:shrink-0", docked ? "relative max-h-full min-h-0 w-full" : `fixed bottom-3 ${BAR_Z.chatBar} -translate-x-1/2`)} style={{ ...(docked ? {} : { left: geo.left, width: geo.width }), "--bar-frame": wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { ...wolfColorStyle(wolfKey), "--thread-accent": "var(--wolf-accent)", "--thread-accent-foreground": wolfAccentForeground(wolfKey) } : {}) } as CSSProperties}>
 			{/* Card surface slot: the thread's pending question cards and the last-reply peek mount here, above the input. */}
-			<div data-slot="chat-bar-card-surface" data-testid="chat-bar-card-surface" className="mb-2 flex min-h-0 shrink-0 flex-col empty:hidden">
+			{/* ONE frame while an ask is open (old chat bar): the wolf-colour border, rounding and progress edge belong to this wrapper; the ask and the bar below draw none of their own. */}
+			<div data-testid="chat-bar-frame" data-asking={openAsk ? "true" : undefined} className={cn(openAsk ? "flex min-h-0 shrink flex-col overflow-hidden rounded-2xl border bg-card" : "contents")} style={openAsk ? { borderColor: "var(--bar-frame)" } : undefined}>
+			<div data-slot="chat-bar-card-surface" data-testid="chat-bar-card-surface" className={cn("flex min-h-0 flex-col empty:hidden", openAsk ? "shrink" : "mb-2 shrink-0")}>
 				{hasSurface && <BarCardSurface key={`${target.wolf}:${target.threadId}`} target={target} cards={cards} session={session} />}
 				{hasPaged && <BarAsk wolf={target.wolf} threadId={target.threadId} />}
 			</div>
-			<div className={cn("relative rounded-2xl border bg-card", dropping && "ring-2 ring-(color:--thread-accent)", "focus-within:ring-1 focus-within:ring-(color:--thread-accent)")} style={{ ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), borderColor: wolfTint ? "var(--wolf-accent)" : color }}>
+			<div data-testid="chat-bar-lower" className={cn("relative shrink-0", openAsk ? "border-t bg-muted/30" : "rounded-2xl border bg-card", dropping && "ring-2 ring-(color:--thread-accent)", "focus-within:ring-1 focus-within:ring-(color:--thread-accent)")} style={{ ...(wolfTint && !openAsk ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), borderColor: "var(--bar-frame)" }}>
+				{dropping && <DropOverlay />}
 				{deskTree}
 				{chipRow}
 				<div className="flex items-center gap-1 px-1.5 pt-1">
 					{chip}
-					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
 					{working && <span data-testid="chat-bar-working" data-ws-text="" className="font-ui text-xs text-muted-foreground">working…</span>}
-					<div className="ml-auto flex items-center gap-0.5">{compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls}</div>
+					<div data-testid="chat-bar-controls" className="ml-auto flex items-center gap-0.5">{compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls}</div>
 				</div>
 				{composer({})}
 			</div>
+			</div>
+		</div>
+	);
+}
+
+/** Full-bar drop target shown while files are dragged over the bar: dashed border in the wolf colour. */
+function DropOverlay() {
+	return (
+		<div data-testid="chat-bar-drop-overlay" className={`pointer-events-none absolute inset-0 ${zClass.base} flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-(color:--thread-accent) bg-card/90 font-ui text-sm text-foreground`}>
+			<UploadIcon aria-hidden className="size-5" />
+			<span>Drop to attach</span>
 		</div>
 	);
 }

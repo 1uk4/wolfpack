@@ -9,9 +9,10 @@ import { SettingsIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createThreadSettings, type SettingsValues } from "../../systems/thread/model/thread-settings";
 import { cn } from "../ui/cn";
-import { Switch } from "../ui/form";
+import { Select, Switch } from "../ui/form";
 import { Hint } from "../ui/hint";
 import { useFrameComposerDeps, useFrameThreads } from "../shell/frame-data";
+import { useModelCatalog } from "../../systems/thread/hooks";
 import { BAR_Z } from "./bar-z";
 
 export function BarSettings({ threadId, phone, buttonClass, extra }: { threadId: string; phone: boolean; buttonClass: string; /** Extra rows above the toggles (the phone's Full screen); gets the menu's close. */ extra?: (close: () => void) => ReactNode }) {
@@ -81,6 +82,7 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 	const { state, loaded, loadFailed, change } = useBarThreadSettings(threadId);
 	const dialog = useRef<HTMLDivElement | null>(null);
 	const autoShipId = useId();
+	const mainHint = useModelCatalog()?.find((m) => m.default)?.label;
 	const row = cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-sm", phone && "min-h-11");
 
 	// Focus moves in on open (the dialog itself until the switch is enabled, then the first control).
@@ -139,6 +141,14 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 					<label htmlFor={autoShipId} className={cn(row, "cursor-pointer hover:bg-muted/60")}>
 						<span className="min-w-0 flex-1 truncate">Auto-ship tasks</span>
 						<Switch id={autoShipId} checked={state.autoShip} disabled={!loaded} onCheckedChange={(next) => void change({ autoShip: next })} aria-label="Auto-ship tasks" />
+					</label>
+				)}
+				{loaded && (
+					<label className={cn(row, "justify-between")}>
+						<span>Model tier</span>
+						<Select aria-label="Model tier" value={state.tier} onChange={(e) => void change({ tier: e.target.value as "main" | "smart" | "fast" })} className={cn("w-auto", phone && "min-h-11")}>
+							{["main", "smart", "fast"].map((t) => <option key={t} value={t}>{t === "main" && mainHint ? `main · ${mainHint}` : t}</option>)}
+						</Select>
 					</label>
 				)}
 				{state.error && (

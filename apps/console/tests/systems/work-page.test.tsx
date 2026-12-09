@@ -25,7 +25,7 @@ const pending = (id: string, extra: Record<string, unknown> = {}) => ({ id, work
 /** A fake `/v1` client. Tests change `state` to simulate the hub changing, and read `calls` for what the console sent. */
 function fakeApi() {
 	const calls = { update: [] as unknown[], opts: [] as unknown[], holds: [] as unknown[], getCount: 0, approve: [] as string[], reject: [] as unknown[], preview: [] as unknown[], confirm: [] as unknown[], listed: 0, starts: [] as unknown[] };
-	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", noEtag: false, approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, previewExtra: {} as Record<string, unknown>, paged: false, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
+	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", noEtag: false, approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, previewExtra: {} as Record<string, unknown>, paged: false, updateGate: null as Promise<void> | null, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
 	const api = {
 		workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
 		wolves: { list: async () => ({ items: [{ id: "wolf1", name: "wolf1", status: "online" }, { id: "wolf2", name: "wolf2", status: "online" }], next: null }) },
@@ -44,7 +44,7 @@ function fakeApi() {
 			},
 			get: async () => { calls.getCount++; return { item: { ...state.items[1], stage: state.stage, successCriteria: "It ships." }, body: "## Plan\nDo the thing.", etag: state.noEtag ? undefined : `1.${calls.getCount}` }; },
 			getRecord: async () => state.recordError ? Promise.reject(state.recordError) : ({ id: ID, title: "Ship the console", kind: "feature", stage: state.stage, plan: "", record: "- decided on hashes", log: [] }),
-			update: async (a: unknown, o?: unknown) => { calls.update.push(a); calls.opts.push(o); if (state.updateError) throw state.updateError; return { item: state.items[1] }; },
+			update: async (a: unknown, o?: unknown) => { calls.update.push(a); calls.opts.push(o); if (state.updateGate) await state.updateGate; if (state.updateError) throw state.updateError; return { item: state.items[1] }; },
 			hold: async (_a: unknown, o?: unknown) => { calls.starts.push(o); return { item: state.items[1] }; },
 			unhold: async (_a: unknown, o?: unknown) => { calls.holds.push(o); return { item: state.items[1] }; },
 			listRequests: async () => ({ requests: state.requests }),
@@ -58,10 +58,20 @@ function fakeApi() {
 	return { api, calls, state };
 }
 
-/** Sets a select's value the way a user picks it. */
-async function pick(host: Element, label: string, value: string): Promise<void> {
-	const el = host.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
-	await act(async () => { for (const o of [...el.querySelectorAll("option")]) { if (o.getAttribute("value") === value) o.setAttribute("selected", ""); else o.removeAttribute("selected"); } el.dispatchEvent(new (globalThis.window as unknown as { Event: typeof Event }).Event("change", { bubbles: true })); await tick(); });
+const trigger = (host: Element, which: "wolf" | "stage" | "actions") => host.querySelector(`button[data-testid="work-${which}-trigger"]`) as HTMLButtonElement;
+/** Opens a dropdown (Enter on the trigger; the menu is portalled to the body, outside the pane). */
+const openMenu = async (host: Element, which: "wolf" | "stage" | "actions") => act(async () => {
+	const e = new window.Event("keydown", { bubbles: true, cancelable: true });
+	Object.assign(e, { key: "Enter" });
+	trigger(host, which).dispatchEvent(e);
+	await tick();
+});
+/** Opens a dropdown and clicks the menu item whose text matches. */
+async function choose(host: Element, which: "wolf" | "stage" | "actions", item: RegExp): Promise<void> {
+	if (!document.body.querySelector('[role="menu"]')) await openMenu(host, which);
+	const el = [...document.body.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((e) => item.test(e.textContent ?? "")) as HTMLElement;
+	assert.ok(el, `menu item ${item}`);
+	await act(async () => { el.click(); await tick(); });
 }
 const click = async (host: Element, re: RegExp) => { await act(async () => { button(host, re)!.click(); await tick(); }); };
 
@@ -101,11 +111,52 @@ describe("Work detail on a fake SDK client", () => {
 		assert.equal(off.host.querySelector('section[aria-label="Knowledge"]'), null);
 	});
 
+	it("has no Actions section; three dropdowns sit in the top row (Wolf first), and the Actions menu offers start, release and move but no reassign", async () => {
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api });
+		assert.equal(m.host.querySelector('section[aria-label="Actions"]'), null);
+		assert.equal(m.host.querySelector("select"), null);
+		const row = trigger(m.host, "stage").parentElement!.parentElement!.parentElement!;
+		assert.ok(row.contains(trigger(m.host, "actions")));
+		assert.ok(row.textContent!.includes("All work"));
+		assert.ok(trigger(m.host, "wolf").compareDocumentPosition(trigger(m.host, "stage")) & 4, "Wolf comes before Stage");
+		await openMenu(m.host, "actions");
+		const items = [...document.body.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((e) => e.textContent);
+		for (const re of [/start \(hold\)/i, /^release$/i, /move to/i]) assert.ok(items.some((t) => re.test(t ?? "")), String(re));
+		assert.equal(items.some((t) => /reassign/i.test(t ?? "")), false);
+	});
+
+	it("the Wolf dropdown shows the assignee, lists every wolf with the current one checked, and picking one sends the assignee", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.match(trigger(m.host, "wolf").textContent ?? "", /wolf1/);
+		await openMenu(m.host, "wolf");
+		const radios = [...document.body.querySelectorAll('[role="menuitemradio"]')];
+		assert.deepEqual(radios.map((e) => [e.textContent, e.getAttribute("aria-checked")]), [["wolf1", "true"], ["wolf2", "false"]]);
+		await act(async () => { (radios[1] as HTMLElement).click(); await tick(); });
+		assert.deepEqual(f.calls.update, [{ path: { id: ID }, body: { assignee: "wolf2" } }]);
+	});
+
+	it("while a stage change is in flight the Stage trigger spins, shows the new stage and is busy; both go when the hub answers", async () => {
+		const f = fakeApi();
+		let release!: () => void;
+		f.state.updateGate = new Promise<void>((r) => { release = r; });
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		assert.equal(m.host.querySelector('[data-testid="work-stage-spinner"]'), null);
+		await choose(m.host, "stage", /shipped/);
+		assert.equal(trigger(m.host, "stage").getAttribute("aria-busy"), "true");
+		assert.equal(trigger(m.host, "stage").disabled, true);
+		assert.ok(m.host.querySelector('[data-testid="work-stage-spinner"]'));
+		assert.match(trigger(m.host, "stage").textContent ?? "", /shipped/);
+		release();
+		await act(async () => { await tick(); });
+		assert.equal(trigger(m.host, "stage").getAttribute("aria-busy"), null);
+		assert.equal(m.host.querySelector('[data-testid="work-stage-spinner"]'), null);
+	});
+
 	it("a stage change sends one patch with the stage", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		await pick(m.host, "Stage", "shipped");
-		await click(m.host, /change stage/i);
+		await choose(m.host, "stage", /shipped/);
 		assert.deepEqual(f.calls.update, [{ path: { id: ID }, body: { stage: "shipped" } }]);
 		assert.match(text(m.host), /Moved to shipped/);
 	});
@@ -113,13 +164,12 @@ describe("Work detail on a fake SDK client", () => {
 	it("a stage change sends the loaded etag as If-Match, and a stale one says so and reloads", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		await pick(m.host, "Stage", "shipped");
 		f.state.updateError = new V1ClientError("precondition_failed", "stale", undefined, undefined, 412);
-		await click(m.host, /change stage/i);
+		await choose(m.host, "stage", /shipped/);
 		assert.deepEqual(f.calls.opts, [{ ifMatch: "1.1" }]);
 		assert.match(text(m.host), /Changed elsewhere; reloaded\./);
 		assert.equal(f.calls.getCount, 2);
-		await click(m.host, /^release$/i);
+		await choose(m.host, "actions", /^release$/i);
 		assert.deepEqual(f.calls.holds, [{ ifMatch: "1.2" }]);
 	});
 
@@ -127,11 +177,10 @@ describe("Work detail on a fake SDK client", () => {
 		const f = fakeApi();
 		f.state.items = [...ITEMS().slice(0, 2), row({ id: "work-alpha-Init002", title: "Second initiative", kind: "initiative", stage: "plan" })];
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		await pick(m.host, "Assignee", "wolf2");
-		await click(m.host, /^reassign$/i);
-		await pick(m.host, "Move to", "work-alpha-Init002");
-		await click(m.host, /^move$/i);
-		await click(m.host, /start \(hold\)/i);
+		await choose(m.host, "wolf", /^wolf2$/);
+		await choose(m.host, "actions", /move to/i);
+		await choose(m.host, "actions", /Second initiative/);
+		await choose(m.host, "actions", /start \(hold\)/i);
 		assert.equal(f.calls.opts.length, 2);
 		for (const o of [...f.calls.opts, ...f.calls.starts]) assert.match((o as { ifMatch: string }).ifMatch, /^1\.\d+$/);
 		assert.equal(f.calls.starts.length, 1);
@@ -141,18 +190,17 @@ describe("Work detail on a fake SDK client", () => {
 		const f = fakeApi();
 		f.state.noEtag = true;
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		assert.match(text(m.host), /Reload to edit/);
-		assert.equal(button(m.host, /^release$/i)!.disabled, true);
-		assert.equal(button(m.host, /^reassign$/i)!.disabled, true);
-		assert.equal(button(m.host, /start \(hold\)/i)!.disabled, true);
+		for (const w of ["stage", "actions"] as const) {
+			assert.equal(trigger(m.host, w).disabled, true);
+			assert.match(trigger(m.host, w).getAttribute("title") ?? "", /Reload to edit/);
+		}
 	});
 
 	it("a conflict on a write shows the hub's message, not the stale-page text", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		await pick(m.host, "Stage", "shipped");
 		f.state.updateError = new V1ClientError("conflict", "item is on hold by wolf2", undefined, undefined, 409);
-		await click(m.host, /change stage/i);
+		await choose(m.host, "stage", /shipped/);
 		assert.match(text(m.host), /item is on hold by wolf2/);
 		assert.doesNotMatch(text(m.host), /Changed elsewhere/);
 	});
@@ -174,7 +222,8 @@ describe("Work detail on a fake SDK client", () => {
 		f.state.items = [...ITEMS().slice(0, 2), row({ id: "work-alpha-Init002", title: "Second initiative", kind: "initiative", stage: "plan" })];
 		f.state.paged = true;
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-		assert.match(m.host.querySelector('select[aria-label="Move to"]')?.textContent ?? "", /Second initiative/);
+		await choose(m.host, "actions", /move to/i);
+		assert.match(document.body.querySelector('[role="menu"]')?.textContent ?? "", /Second initiative/);
 	});
 
 	it("a stage change made elsewhere shows after a work.* event, with no reload", async () => {
@@ -294,8 +343,8 @@ describe("Work detail on a fake SDK client", () => {
 		const connection = createConnectionStore();
 		connection.report("fail");
 		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api, connection });
-		assert.equal(button(m.host, /^release$/i)!.disabled, true);
-		assert.equal(button(m.host, /^reassign$/i)!.disabled, true);
+		assert.equal(trigger(m.host, "actions").disabled, true);
+		assert.match(trigger(m.host, "actions").title, /Offline/);
 		assert.equal(button(m.host, /preview graduation/i)!.disabled, true);
 	});
 });
@@ -379,14 +428,43 @@ describe("Work item page task graph", () => {
 });
 
 describe("Work approvals on a fake SDK client", () => {
+	it("names each request by its work item's title, linking to the item", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		await tick();
+		const t = m.host.querySelector('[data-testid="request-title"]') as HTMLAnchorElement | null;
+		assert.equal(t?.textContent, "Ship the console");
+		assert.match(t!.getAttribute("href")!, /work-alpha-Feat001/);
+		assert.equal(t!.getAttribute("title"), ID, "the full id stays on hover");
+	});
+
+	it("shows who asked as the wolf mark and name, and when as a relative age", async () => {
+		const f = fakeApi();
+		f.state.requests = [pending("r1", { requestedAt: new Date(Date.now() - 2 * 3600_000).toISOString() })];
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		await tick();
+		const by = m.host.querySelector('[data-testid="request-by"]');
+		assert.ok(by?.querySelector('[data-testid="orchestrator-icon"]'), "the wolf mark");
+		assert.match(text(by!), /wolf1/);
+		assert.doesNotMatch(text(m.host), /from wolf1/);
+		assert.match(text(m.host), /2 h ago/);
+	});
+
 	it("approve sends the request id and the list refreshes", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-		assert.match(text(m.host), /Archive/);
+		assert.equal(m.host.querySelector('[data-kind="archive"]')?.getAttribute("aria-label"), "Archive");
 		f.state.requests = [];
 		await click(m.host, /^approve$/i);
 		assert.deepEqual(f.calls.approve, ["r1"]);
 		assert.match(text(m.host), /Nothing is waiting for approval/);
+	});
+
+	it("on the item page, each pending request carries the same coloured kind badge as the approvals tab", async () => {
+		const f = fakeApi();
+		const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+		const row = m.host.querySelector('[data-testid="pending-approval"]');
+		assert.equal(row?.querySelector('[data-kind="archive"]')?.getAttribute("aria-label"), "Archive");
 	});
 
 	it("on the item page, Approve sends the request id and the block clears; a refusal shows in the block", async () => {
@@ -402,6 +480,15 @@ describe("Work approvals on a fake SDK client", () => {
 		await click(m.host, /^approve$/i);
 		assert.deepEqual(f.calls.approve, ["r1", "r1"]);
 		assert.equal(m.host.querySelector('[data-testid="pending-approval"]'), null);
+	});
+
+	it("lists a waiting card on the approvals tab as a link to its thread", async () => {
+		const f = fakeApi();
+		const api = { ...f.api, needsYou: { list: async () => ({ items: [{ key: "card:beta:t9:c1", kind: "card", raisedAt: "2026-12-01T10:00:00Z", headline: "Abandon branch?", wolf: "beta", threadId: "t9", callId: "c1" }], counts: { total: 1 }, stale: [], next: null }) } };
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: api as never });
+		await act(async () => { await tick(); });
+		const a = [...m.host.querySelectorAll("a")].find((x) => /Abandon branch/.test(text(x)));
+		assert.equal(a?.getAttribute("href"), "#/threads?id=t9");
 	});
 
 	it("reject asks twice, then sends the reject", async () => {
@@ -445,7 +532,23 @@ describe("Work approvals on a fake SDK client", () => {
 		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
 		f.state.requests = [pending("r1"), pending("r2", { kind: "graduate" })];
 		await act(async () => { m.hub.emit("work.items", "request.created"); await tick(350); });
-		assert.match(text(m.host), /Graduate into the KB/);
+		assert.equal(m.host.querySelector('[data-kind="graduate"]')?.getAttribute("aria-label"), "Graduate into the KB");
+	});
+
+	it("each approval kind shows an icon-only badge labelled for readers, and an unknown kind a neutral one", async () => {
+		const f = fakeApi();
+		const kinds: Array<[string, string]> = [["graduate", "Graduate into the KB"], ["archive", "Archive"], ["reassign", "Reassign"], ["conflict", "Resolve a conflict"], ["mystery", "mystery"]];
+		f.state.requests = kinds.map(([k], i) => pending(`r${i}`, { kind: k }));
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		for (const [k, label] of kinds) {
+			const b = m.host.querySelector(`[data-kind="${k}"]`);
+			assert.equal(b?.getAttribute("role"), "img");
+			assert.equal(b?.getAttribute("aria-label"), label);
+			assert.equal(b?.getAttribute("title"), label);
+			assert.equal(b?.querySelectorAll("svg").length, 1);
+			assert.equal(b?.textContent, "");
+		}
+		assert.doesNotMatch(text(m.host), /Graduate into the KB|Resolve a conflict|Reassign/);
 	});
 });
 

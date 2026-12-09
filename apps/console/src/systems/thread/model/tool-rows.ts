@@ -146,7 +146,7 @@ export function summarizeGroup(entries: readonly ToolEntry[]): { counts: Array<{
  *   never get dividers.
  * - Non-tool unknown parts render nothing.
  */
-export function renderItems(parts: readonly ViewPart[], streaming: boolean): RenderItem[] {
+export function renderItems(parts: readonly ViewPart[], streaming: boolean, standalone?: ReadonlySet<string>): RenderItem[] {
 	const items: RenderItem[] = [];
 	let lastKind: RenderItem["kind"] | null = null;
 	let pendingStep = false;
@@ -180,11 +180,14 @@ export function renderItems(parts: readonly ViewPart[], streaming: boolean): Ren
 		items.push(item);
 		lastKind = item.kind;
 	});
-	return groupRuns(items);
+	return groupRuns(items, standalone);
 }
 
-/** Consecutive tool items (nothing rendered between them) of two or more become ONE group. */
-function groupRuns(items: RenderItem[]): RenderItem[] {
+/**
+ * Consecutive tool items (nothing rendered between them) of two or more become ONE group.
+ * A call in `standalone` (an ask with a settled record) is never folded: it ends the run before it and stands alone.
+ */
+function groupRuns(items: RenderItem[], standalone?: ReadonlySet<string>): RenderItem[] {
 	const out: RenderItem[] = [];
 	let run: ToolItem[] = [];
 	const flush = () => {
@@ -193,7 +196,7 @@ function groupRuns(items: RenderItem[]): RenderItem[] {
 		run = [];
 	};
 	for (const item of items) {
-		if (item.kind === "tool") run.push(item);
+		if (item.kind === "tool" && !standalone?.has(item.entry.callId)) run.push(item);
 		else {
 			flush();
 			out.push(item);

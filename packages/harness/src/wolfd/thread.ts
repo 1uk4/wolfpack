@@ -67,6 +67,8 @@ export interface ThreadHost {
   toolStarted?(threadId: string, toolName: string, args: unknown): void;
   /** Observer for the live pack map: a top-level tool finished (args from its start, result text). Must not throw or block. */
   toolEnded?(threadId: string, toolName: string, args: unknown, resultText: string, isError: boolean): void;
+  /** Runs before a home or feature thread starts a turn (any submit path): wolfd refreshes the workspace instructions. Must not throw. */
+  beforeTurn?(threadId: string): void | Promise<void>;
   onError(error: unknown): void;
   /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
   applyTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
@@ -757,6 +759,7 @@ export class ThreadRuntime {
 
   async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean } = {}): Promise<SubmitAck> {
     const before = this.turnStarts;
+    if (!this.isChild && this.host.beforeTurn) { try { await this.host.beforeTurn(this.summary.id); } catch (e) { this.host.onError(e); } }
     const textOnly = text;
     // At a turn boundary (nothing running) an operator/card message carries one coalesced notice of what changed on the
     // bound item. Machine submits (subagent deliveries) leave it for the next one. A slow Work API drops only the task part (the deadline is applied inside taskNotice).

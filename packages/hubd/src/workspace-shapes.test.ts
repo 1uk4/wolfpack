@@ -8,6 +8,7 @@ import {
   listWorkspaceShapes,
   pushWorkspaceShape,
   readWorkspaceShape,
+  storedAdapterKindSync,
   updateHubOwnedShape,
 } from "./workspace-shapes.js";
 
@@ -18,6 +19,14 @@ beforeEach(async () => {
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
 const { revision: _r, roles: _o, ...file } = DEFAULT_WORKSPACE_SHAPE;
+
+describe("storedAdapterKindSync", () => {
+  it("names the adapter only of a stored shape; no file means undefined, never a default", async () => {
+    expect(storedAdapterKindSync(dir, "alpha")).toBeUndefined();
+    const made = await createWorkspaceShape(dir, "alpha");
+    expect(storedAdapterKindSync(dir, "alpha")).toBe(made.adapter.kind);
+  });
+});
 
 describe("workspace shape store", () => {
   it("creates at revision 1, reads it back and lists the name", async () => {

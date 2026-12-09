@@ -23,7 +23,7 @@ export interface LiveOptions {
 export const DEFAULT_LIVE_OPTIONS: LiveOptions = { subagentFadeSec: 15, trailSec: 15, maxTrails: 200, pulseMs: 2600 };
 
 /** One row of the console's thread roster (every wolf's threads), as far as the map needs it. */
-export interface RosterThread { wolf: string; id: string; title?: string; closed?: boolean; openerThreadId?: string }
+export interface RosterThread { wolf: string; id: string; title?: string; closed?: boolean; openerThreadId?: string; /** The work item the thread is bound to (the pack graph has no feature id in thread ids): a `feature-*` thread bound to one is that feature. */ bound?: { kind: string; id: string } }
 export interface LiveTarget { kind: string; id: string; domain?: string; title?: string }
 
 export interface LiveWolf {
@@ -52,6 +52,8 @@ export interface LiveThread {
 	expiresAt: number;
 	/** The full work id (`work-<domain>-<id>`) when this thread is a feature thread: it is drawn as a badge at that work item, not as a dot. */
 	feature?: string;
+	/** The workspace the last activity event of this thread named (thread-active may carry it). */
+	workspace?: string;
 	/** Seeded from the console's thread roster: stays (dimmed) until the roster drops or archives the thread, whatever the presence says. */
 	seeded?: true;
 	/** Thread key of the thread that handed this feature thread off (from the roster's openerThreadId). */
@@ -71,6 +73,8 @@ export interface LiveSubagent {
 	/** The work item (full id) it serves: its brief's first work id, else its parent's bound item; a bind of its own replaces it. */
 	workItem?: string;
 	title?: string;
+	/** The workspace of its parent thread (the event's, else the parent thread's last known one). */
+	workspace?: string;
 	/** Set when `subagent-finished` arrived (fades from there). */
 	finishedAt?: number;
 	expiresAt: number;
@@ -280,7 +284,7 @@ function applyEvent(s: LiveState, e: ActivityEvent, now: number, o: LiveOptions,
 		const prev = st.subagents[key];
 		const keep = prev && prev.finishedAt === undefined ? prev : undefined;
 		const touched = fresh && target !== undefined && TRAIL_VERBS.has(e.verb);
-		st = { ...st, subagents: { ...st.subagents, [key]: { key, name, wolf: wolfName, parentThreadId: threadId, workItem: (e.verb === "bound" && target?.kind === "work-item" ? target.id : undefined) ?? e.actor.workItem ?? keep?.workItem, ownThreadId: ownThreadId ?? keep?.ownThreadId, title: e.actor.title ?? keep?.title, expiresAt: Math.max(keep?.expiresAt ?? 0, expiresAt), target: touched ? target : keep?.target, targetAt: touched ? now : keep?.targetAt } } };
+		st = { ...st, subagents: { ...st.subagents, [key]: { key, name, wolf: wolfName, parentThreadId: threadId, workItem: (e.verb === "bound" && target?.kind === "work-item" ? target.id : undefined) ?? e.actor.workItem ?? keep?.workItem, ownThreadId: ownThreadId ?? keep?.ownThreadId, title: e.actor.title ?? keep?.title, workspace: e.workspace ?? keep?.workspace ?? thread0?.workspace, expiresAt: Math.max(keep?.expiresAt ?? 0, expiresAt), target: touched ? target : keep?.target, targetAt: touched ? now : keep?.targetAt } } };
 		if (e.verb === "thread-active" || e.verb === "thread-idle" || e.verb === "subagent-spawned") {
 			st = { ...st, wolves: { ...st.wolves, [wolfName]: wolf } };
 			return withWolfNeeds(st);
@@ -295,7 +299,7 @@ function applyEvent(s: LiveState, e: ActivityEvent, now: number, o: LiveOptions,
 			return withWolfNeeds(st);
 		case "thread-active":
 			if (tKey) {
-				putThread({ ...mkThread(), active: true, idleAt: undefined });
+				putThread({ ...mkThread(), active: true, idleAt: undefined, ...(e.workspace ? { workspace: e.workspace } : {}) });
 				wolf = { ...wolf, activeThreadId: threadId };
 			}
 			break;
@@ -322,7 +326,7 @@ function applyEvent(s: LiveState, e: ActivityEvent, now: number, o: LiveOptions,
 			const name = e.actor.subagent;
 			if (!name) break;
 			const key = subKey(name);
-			st = { ...st, subagents: { ...st.subagents, [key]: { key, name, wolf: wolfName, parentThreadId: threadId, workItem: e.actor.workItem, ownThreadId, title: e.actor.title, expiresAt } } };
+			st = { ...st, subagents: { ...st.subagents, [key]: { key, name, wolf: wolfName, parentThreadId: threadId, workItem: e.actor.workItem, ownThreadId, title: e.actor.title, workspace: e.workspace ?? thread0?.workspace, expiresAt } } };
 			break;
 		}
 		case "subagent-finished": {
@@ -412,7 +416,7 @@ export function reduceLive(s: LiveState, a: LiveAction, o: LiveOptions = DEFAULT
 			for (const r of a.threads) {
 				const k = threadKey(r.wolf, r.id);
 				if (r.closed) closed.add(k);
-				else if (featureOfThread(r.id) !== undefined) open.set(k, r);
+				else if (featureOfThread(r.id, r.bound) !== undefined) open.set(k, r);
 			}
 			let threads = s.threads;
 			let wolves = s.wolves;
@@ -429,7 +433,7 @@ export function reduceLive(s: LiveState, a: LiveAction, o: LiveOptions = DEFAULT
 					if ((r.title !== undefined && r.title !== cur.title) || opener !== cur.opener) threads = { ...threads, [k]: { ...cur, ...(r.title !== undefined ? { title: r.title } : {}), opener } };
 					continue;
 				}
-				const base: LiveThread = cur ?? { id: r.id, wolf: r.wolf, active: false, needsYou: false, idleAt: a.now, expiresAt: Infinity, feature: featureOfThread(r.id) };
+				const base: LiveThread = cur ?? { id: r.id, wolf: r.wolf, active: false, needsYou: false, idleAt: a.now, expiresAt: Infinity, feature: featureOfThread(r.id, r.bound), ...(r.bound ? { bound: r.bound as LiveTarget } : {}) };
 				threads = { ...threads, [k]: { ...base, seeded: true, expiresAt: Infinity, title: cur?.title ?? r.title, opener: r.openerThreadId ? threadKey(r.wolf, r.openerThreadId) : undefined } };
 				if (!wolves[r.wolf]) wolves = { ...wolves, [r.wolf]: wolfEntry(s, r.wolf) }; // a hub hangs off its wolf's body (offline until presence says otherwise)
 			}

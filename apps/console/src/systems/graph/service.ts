@@ -8,7 +8,10 @@ import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { Answer, Api, GraduationView, WorkRecordView } from "../../shared/sdk";
 import { adaptGraph, type GraphData } from "./api/adapter";
 import { sharedGraphPrefs, type GraphPrefs, type PositionsApi, type PrefsLike } from "./api/prefs";
+import type { KbPendingItem } from "./model/live/kb-life";
 import type { ThreadFact } from "./model/graduate";
+import { V1ClientError } from "@wolfpack/client/browser";
+import type { WorkspaceBranch } from "@wolfpack/protocol";
 
 export type { GraphData };
 export type KbEntryView = Answer<Api["kb"]["getEntry"]>;
@@ -22,6 +25,7 @@ export const keys = {
 	graduation: (id: string): QueryKey => ["graph", "graduation", id],
 	entry: (id: string): QueryKey => ["graph", "entry", id],
 	threads: (): QueryKey => ["graph", "threads"],
+	branches: (ids: readonly string[]): QueryKey => ["graph", "branches", ...ids],
 };
 
 export type { GraduationView };
@@ -39,7 +43,24 @@ export const mutations = {
 	}),
 };
 
+/** Branch rows by workspace node id ("ws:acme"); null for a workspace the hub has no tree for (a folder workspace, no wolf online). */
+export type BranchTrees = Record<string, WorkspaceBranch[] | null>;
+const MAX_TREES = 12;
+
 export const queries = {
+	/** The branch tree of each git workspace on the map (one read each; a 404 is null, any other failure is a query error the map ignores). */
+	branches: (api: Api, wsIds: readonly string[]): QueryDef<BranchTrees> => {
+		const ids = wsIds.slice(0, MAX_TREES);
+		return {
+			queryKey: keys.branches(ids),
+			queryFn: async ({ signal }) => {
+				const rows = await Promise.all(ids.map(async (ws): Promise<[string, WorkspaceBranch[] | null]> => {
+					try { return [ws, (await api.workspaces.branches({ path: { id: ws.replace(/^ws:/, "") } }, { signal })).branches]; } catch (e) { if (e instanceof V1ClientError && e.code === "not_found") return [ws, null]; throw e; }
+				}));
+				return Object.fromEntries(rows);
+			},
+		};
+	},
 	/** The thread list (the Graduate guard reads which feature threads are running). */
 	threads: (api: Api): QueryDef<ThreadFact[]> => ({ queryKey: keys.threads(), queryFn: async ({ signal }) => (await api.threads.list(undefined, { signal })).items.map((t): ThreadFact => ({ id: t.id, kind: t.kind, status: t.status, closed: t.closed, boundItem: t.boundItem, boundWorkItem: t.boundWorkItem, parentThreadId: t.parentThreadId, state: t.state })) }),
 	/** Where an item's graduation stands. Not kept on the device. */
@@ -61,6 +82,12 @@ export const queries = {
 /** Reads the presence snapshot that seeds the live overlay (a plain read: the overlay owns its own retry). */
 export function readPresence(api: Api): Promise<PresenceSnapshot> {
 	return api.activity.presence();
+}
+
+/** The curator's pending queue as the Home orbit wants it: the hub's `incoming` slice of the KB activity read. */
+export async function readPending(api: Api): Promise<KbPendingItem[]> {
+	const a = await api.kb.activity({ query: { limit: 1 } });
+	return a.incoming.wolves.flatMap((w) => w.items.map((i) => ({ wolf: w.wolf, denTopicId: i.denTopicId, ...(i.domain ? { domain: i.domain } : {}) })));
 }
 
 export const events: ServiceEvents = {

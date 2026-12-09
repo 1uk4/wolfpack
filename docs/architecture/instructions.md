@@ -1,0 +1,55 @@
+# Workspace instructions and standards
+
+Status: as built for work-wolfpack-54jbZ5M. Decision: [0119](decisions/0119-workspace-instructions-and-folder-workspaces.md). Owner guide: [workspaces.md](../workspaces.md). Shape and adapters: [workspace.md](workspace.md).
+
+## The store
+
+The hub keeps, per workspace, one **instructions** document and any number of **standards**. Each is markdown text with an integer revision.
+
+- Names: `instructions`, or a standard name matching `/^[a-z0-9][a-z0-9_-]*$/` (lower case).
+- A document is `{name, text, revision, updatedAt, updatedBy}`. Max 64 KB. The hub does not parse it.
+- Every write bumps the revision. The hub keeps the last 20 revisions per document. A revert is a new revision.
+- Deleting a standard writes a tombstone revision (`deleted: true`), so a stale client cannot bring it back.
+- Deleting and recreating a workspace restarts the revisions at 0.
+- `instructionsSource` (`hub` or `repo`) is a hub-owned field on the workspace. It is set through `PATCH /v1/workspaces/:id` settings and survives a shape push. Absent means `repo`; for a folder workspace wolfd treats it as `hub`.
+
+## Routes
+
+| Route | Use |
+|---|---|
+| `GET /v1/workspaces/:id/instructions` | Manifest: `{instructions, standards}` with revisions, no text, no tombstones. `?text=1` adds the text. |
+| `GET /v1/workspaces/:id/instructions/:name` | One document; 404 if never written. |
+| `PUT /v1/workspaces/:id/instructions/:name` | Body `{text, basedOnRevision}`; answers `{revision}`. Owner only. |
+| `DELETE /v1/workspaces/:id/instructions/:name?basedOnRevision=N` | Tombstone. Owner only; 404 if absent. |
+| `GET /v1/workspaces/:id/instructions/:name/revisions` | Up to 20 revisions, newest first. |
+
+Reads are open to paired scopes and to wolves of that workspace. Writes are owner only. A stale `basedOnRevision` on PUT or DELETE is 409 `conflict`, carrying the current document. Over 64 KB is 400. The routes are in `V1_ROUTES` (`packages/protocol/src/v1/routes.ts`).
+
+SDK (`packages/client/src/v1/ops.ts`): `workspaces.instructionsList/instructionsGet/instructionsPut/instructionsDelete/instructionsRevisions`. (The ADR sketched `workspaces.instructions.list`; the built names are flat.)
+
+## Event
+
+`workspace.instructions-changed {workspace, name, revision}`, next to `workspace.shape-changed`. wolfd marks that workspace dirty.
+
+## wolfd
+
+`WorkspaceInstructions` (`packages/harness/src/wolfd/workspace-instructions.ts`) fetches the manifest with text, keeps it in memory for the synchronous prompt code, and writes it to `<wolfHome>/den/cache/instructions/<workspace>.json`.
+
+- **Refresh.** Before each turn, before each subagent spawn, and when the event marks the workspace dirty. A new revision applies on the next turn, not mid-turn.
+- **Hub down.** wolfd serves the cached copy and marks it stale. With no cache it falls back to the repo files for a git workspace and to nothing for a folder workspace, with one warning. A thread never fails to start because of instructions.
+- **Instructions precedence.** The wolf identity file (`agent/AGENTS.md`) always loads first. A hub instructions doc then replaces the root `AGENTS.md`. Nested `AGENTS.md` files in subfolders still load. With no hub doc, `instructionsSource: repo` keeps the repo root file; `hub` reads no repo rules.
+- **Standards order, first hit wins:** hub standard, project `.pi/standards`, wolf `agent/standards`, shipped `packages/agents/standards`. `instructionsSource` does not change this order (`readStandard` in `packages/agents/src/discover.ts` always tries the project and wolf folders after the hub).
+- **`standards.needs`** still filters. A standard whose needed capabilities are off (default `git: [status, history]`) is stored but not sent. A folder workspace never gets the git standard.
+- **Subagents.** The workspace id goes with the spawn and wolfd refreshes first, so the child resolves standards itself. The parent need not paste them.
+
+## CLI
+
+`wolfpack workspace instructions pull|push|seed <ws>` (`packages/cli/src/commands/workspace-instructions.ts`).
+
+- `pull [--dir]` writes `instructions.md` and `standards/<name>.md` under `.wolfpack/instructions/<ws>` (default) and records revisions in a state file there.
+- `push` sends changed files with the recorded revision as `basedOnRevision`. A file whose hub revision moved is skipped and a short diff is printed. It also mirrors `adapter.config.instructions` from `workspace.yaml` to `instructionsSource` when they differ.
+- `seed` reads the repo `AGENTS.md` and `packages/agents/standards/*.md` and writes them once, skipping names already on the hub.
+
+## Console
+
+Pack › Domains row opens an Instructions panel (`apps/console/src/systems/pack/views/instructions.tsx`): source toggle, edit, a "changed elsewhere" state on 409, standards list and history. See [console.md](console.md).

@@ -49,7 +49,7 @@ describe("work link lengths", () => {
 	it("grow with the subtree; leaves are short", () => {
 		assert.equal(L.get("work:big|work:bigt0"), WORK_LINK.base);
 		assert.ok(L.get("work:init|work:big")! > L.get("work:init|work:small")!);
-		assert.ok(L.get("fac:d|work:init")! > L.get("work:init|work:big")!);
+		assert.ok(L.get("facw:d|work:init")! > L.get("work:init|work:big")!);
 	});
 	it("KB links have no entry (unchanged)", () => {
 		assert.equal(L.has("dom:d|ent:e"), false);

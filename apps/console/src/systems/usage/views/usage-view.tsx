@@ -18,7 +18,7 @@ const label = "flex flex-col gap-1 text-xs text-muted-foreground";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const NO_OPTIONS: UsagePickOptions = { wolf: [], machine: [], workspace: [] };
 
-export function UsageView() {
+export function UsageView({ embedded = false }: { embedded?: boolean } = {}) {
 	const [by, setBy] = useState<UsageBy>("wolf");
 	const [draft, setDraft] = useState<UsageFilters>({});
 	const [filters, setFilters] = useState<UsageFilters>({});
@@ -46,7 +46,7 @@ export function UsageView() {
 		set(k, v);
 		setFilters((f) => ({ ...f, [k]: v }));
 	};
-	const hasHeader = useHasPaneHeader();
+	const hasHeader = useHasPaneHeader() && !embedded;
 	const refresh = (
 		<button type="button" aria-label="Refresh" disabled={loading} onClick={() => void load()} className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50">
 			{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
@@ -75,7 +75,7 @@ export function UsageView() {
 	};
 	return (
 		<section className="flex flex-col gap-4 p-4">
-			{hasHeader ? null : <header className="flex items-center justify-between gap-2"><h1 className="text-lg font-medium">Usage</h1>{refresh}</header>}
+			{hasHeader ? null : <header className="flex items-center justify-between gap-2">{embedded ? <span /> : <h1 className="text-lg font-medium">Usage</h1>}{refresh}</header>}
 			{chips.length > 0 && (
 				<ul className="flex flex-wrap gap-2" aria-label="Active filters">
 					{chips.map((c) => (

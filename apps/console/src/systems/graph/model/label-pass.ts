@@ -179,6 +179,7 @@ export class LabelPass {
 				if (f.on && showTitles) {
 					for (const g of f.groups) {
 						if (!eligibleAt(0, f.ze)) break;
+						if (g.id.startsWith("ws:")) continue; // a workspace's name is on its rim; a second title in the middle repeats it
 						const m = this.measure(f, `group:${g.id}`, g.label, 0);
 						cands.push({ id: `group:${g.id}`, level: 0, size: g.size, sx: g.x * f.k + f.tx, sy: g.y * f.k + f.ty, below: 0, widthEm: m.widthEm, scale: f.clusterScale });
 					}

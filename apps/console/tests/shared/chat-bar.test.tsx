@@ -28,8 +28,10 @@ Object.assign(globalThis, { ResizeObserver: FakeResizeObserver, matchMedia: win.
 
 const { Shell } = await import("../../src/shared/shell/shell.tsx");
 const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
+const { SystemsContext: SlotSystems } = await import("../../src/shared/slots.tsx");
 const { useLayout } = await import("../../src/shared/panes/pane-context.tsx");
 const { ThreadPage } = await import("../../src/systems/thread/views/index.ts");
+const { AskBarSlot } = await import("../../src/systems/thread/views/ask/AskMounts.tsx");
 const { createSdkThreadApi } = await import("../../src/systems/thread/api/sdk.ts");
 const { useHashQuery } = await import("../../src/shared/shell/route-seam.ts");
 const { BAR_EXTRAS } = await import("../../src/core/index.ts");
@@ -61,6 +63,9 @@ function fakeClient(cards: unknown[] = []) {
 			});
 		},
 		children: async () => ({ items: [] }),
+		saveCardPage: async () => ({}),
+		putCardNote: async () => ({}),
+		submitCard: async ({ path, body }: { path: { callId: string }; body: unknown }) => void calls.push(`submitCard ${path.callId} ${JSON.stringify(body)}`),
 		submit: async () => ({ messageId: "m", disposition: "started" }),
 		abort: async ({ path }: { path: { id: string } }) => void calls.push(`abort ${path.id}`),
 		update: async ({ path, body }: { path: { id: string }; body: unknown }) => void calls.push(`update ${path.id} ${JSON.stringify(body)}`),
@@ -71,6 +76,7 @@ function fakeClient(cards: unknown[] = []) {
 		wolves: { list: async () => ({ items: [{ name: "howler", state: "online" }] }) },
 		needsYou: { list: async () => ({ items: [] }) },
 		stt: { token: async () => ({ token: "t" }) },
+		models: { list: async () => ({ models: [{ id: "opus-9", label: "Opus 9", default: true }], source: "builtin" }) },
 	};
 	const prefs = { read: async () => ({ value: "sdk" }), write: async () => {} };
 	return { api, prefs, threads };
@@ -98,9 +104,11 @@ function Probe() {
 }
 // The Shell mounts the PaneProvider itself; the probe rides in through the `banner` slot, which sits inside it.
 const view = (
-	<SystemsProvider systems={systems} hidden={[]}>
-		<Shell systems={systems} banner={<Probe />} />
-	</SystemsProvider>
+	<SlotSystems.Provider value={[{ id: "thread", slots: { "chatbar.ask": AskBarSlot } }] as never}>
+		<SystemsProvider systems={systems} hidden={[]}>
+			<Shell systems={systems} banner={<Probe />} />
+		</SystemsProvider>
+	</SlotSystems.Provider>
 );
 
 const bars = () => document.querySelectorAll('[data-testid="chat-bar"]');
@@ -132,6 +140,7 @@ describe("the floating chat bar in the shell", () => {
 	it("mounts once above two panes and survives navigation and layout changes", async () => {
 		await mount(TWO_THREADS);
 		assert.equal(bars().length, 1);
+		assert.equal(document.querySelector('[data-testid="den-strip"]'), null, "no wolf circles above the bar");
 		const first = bars()[0];
 		await act(async () => ctl.navigate(1, "/work"));
 		await settle();
@@ -276,6 +285,140 @@ describe("the floating chat bar in the shell", () => {
 		assert.match(layoutNow.panes[1]!.route, /threads\?id=howler%2Fa/);
 	});
 
+	it("an open ask on the thread page, the bar row and the composer all sit in ONE bordered frame; the composer is the note box and its send button is Next/Submit", async () => {
+		BAR_EXTRAS.cards = false; // the shipped default: paged asks show in the bar through `ask`
+		setWide(true);
+		const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }, { id: "b", kind: "free-text", label: "Why?" }], steps: [{ fields: ["a"] }, { fields: ["b"] }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		const bar = document.querySelector('[data-testid="chat-bar"]')!;
+		const frame = bar.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
+		assert.match(frame.className, /rounded-2xl border/);
+		assert.equal(frame.style.borderColor, "var(--bar-frame)");
+		assert.equal((bar as HTMLElement).style.getPropertyValue("--bar-frame"), "var(--wolf-accent)");
+		const sheet = frame.querySelector('[data-testid="ask-sheet"]')!;
+		assert.doesNotMatch(sheet.className, /border|rounded/, "the ask draws no frame of its own");
+		const order = Array.from(frame.querySelectorAll("*"));
+		const at = (el: Element | null) => order.indexOf(el!);
+		const progress = frame.querySelector('[data-testid="ask-progress"]');
+		const controls = frame.querySelector('[data-testid="chat-bar-controls"]');
+		const field = frame.querySelector('[data-testid="chat-bar-field"]');
+		assert.ok(at(progress) >= 0 && at(progress) < at(sheet.querySelector('[data-testid="ask-body"]')) && at(sheet) < at(controls) && at(controls) < at(field), "progress, ask, bar row, composer in order");
+		assert.equal(document.querySelectorAll('[data-testid="ask-sheet"]').length, 1, "none floating above the bar");
+		assert.equal(sheet.querySelectorAll("textarea[aria-label^='Add a note']").length, 0, "no note box inside the ask");
+		assert.equal(frame.querySelector('[data-testid="replace-hint"]')?.textContent ?? null, null);
+		const send = frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement;
+		assert.equal(send.textContent, "Next");
+		const lower = frame.querySelector('[data-testid="chat-bar-lower"]')!;
+		assert.doesNotMatch(lower.className, /rounded|border-x|border-b/);
+		// Typing in the bar's composer sets the ask's note.
+		const f = field as HTMLTextAreaElement;
+		await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, "a note"); f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await tick(10); });
+		await settle();
+		const { getAskNote } = await import("../../src/shared/chat-bar/ask-note.ts");
+		assert.equal(getAskNote(THREAD_A, "c2"), "a note");
+		await act(async () => void send.click());
+		await settle();
+		assert.equal((frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).textContent, "Submit");
+	});
+
+	it("on a wide feature thread with the side panel open and the shipped bar defaults (cards off), the one ask sits inside the docked bar's frame, with no replace hint", async () => {
+		BAR_EXTRAS.cards = false;
+		BAR_EXTRAS.ask = true;
+		setWide(true);
+		// THREAD_A is a feature thread (row kind "feature"); the viewer column is open beside it.
+		const { setPanelOpen } = await import("../../src/systems/thread/model/panel-host.ts");
+		setPanelOpen(true);
+		const paged = { callId: "c9", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		const asks = document.querySelectorAll('[data-testid="ask-sheet"]');
+		assert.equal(asks.length, 1, "exactly one ask");
+		assert.ok(document.querySelector('[data-testid="chat-bar-frame"] [data-testid="ask-sheet"]'), "inside the bar's frame");
+		assert.equal(document.querySelector('[data-testid="replace-hint"]')?.textContent ?? null, null);
+	});
+
+	it("with the shipped defaults the bar's composer drives a paged ask: one Next, Next/Back/Skip work after the pointer focuses the composer, and Submit sends the typed note", async () => {
+		BAR_EXTRAS.cards = false;
+		BAR_EXTRAS.ask = true;
+		setWide(true);
+		const paged = { callId: "c3", threadId: THREAD_A, card: { title: "Lamp", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", optional: true, label: "One?" }, { id: "b", kind: "free-text", optional: true, label: "Two?" }, { id: "c", kind: "free-text", optional: true, label: "Three?" }], steps: [{ title: "P1", fields: ["a"] }, { title: "P2", fields: ["b"] }, { title: "P3", fields: ["c"] }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		const frame = document.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
+		const title = () => frame.querySelector('[data-testid="ask-page-title"]')?.textContent;
+		const send = () => frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement;
+		// A real pointer press focuses the control first; that must not fold the ask.
+		const press = async (el: Element) => { await act(async () => { el.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("focusin", { bubbles: true })); (el as HTMLElement).click(); await tick(10); }); await settle(); };
+		assert.equal(Array.from(frame.querySelectorAll("button")).filter((b) => b.textContent === "Next").length, 1, "one Next");
+		assert.equal(title(), "P1");
+		const skip = () => press(frame.querySelector('[data-testid="ask-skip"]')!);
+		await skip(); // Skip question marks the page's question done so Next is enabled
+		await press(send());
+		assert.equal(title(), "P2");
+		await press(frame.querySelector('[data-testid="ask-back"]')!);
+		assert.equal(title(), "P1");
+		await press(send());
+		await skip();
+		await press(send());
+		assert.equal(title(), "P3");
+		await skip();
+		assert.equal(send().textContent, "Submit");
+		const f = frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement;
+		await act(async () => { f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("focusin", { bubbles: true })); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, "my note"); f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await tick(10); });
+		await settle();
+		await press(send());
+		const sub = calls.find((c) => c.startsWith("submitCard c3"));
+		assert.ok(sub, "submitted");
+		assert.match(sub!, /my note/);
+	});
+
+	it("an ask put away leaves the composer a full rounded box with the reopen strip above", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(true);
+		const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		const away = document.querySelector('[aria-label="Collapse the questions"]') as HTMLElement;
+		await act(async () => away.click());
+		await settle();
+		const bar = document.querySelector('[data-testid="chat-bar"]')!;
+		assert.ok(bar.querySelector('[data-testid="ask-reopen"]'));
+		assert.equal(bar.querySelector('[data-testid="ask-sheet-host"]'), null);
+		const composer = Array.from(bar.querySelectorAll("div")).find((d) => /relative shrink-0 rounded-2xl border bg-card/.test(d.className))!;
+		assert.doesNotMatch(composer.className, /rounded-t-none/);
+		assert.match(composer.parentElement!.firstElementChild!.className, /mb-2/);
+	});
+
+	it("on a phone the bar's composer is never joined to an ask", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(false);
+		const wideQuery = win.matchMedia;
+		win.matchMedia = (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });
+		globalThis.matchMedia = win.matchMedia as never;
+		try {
+			const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+			await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+			assert.equal(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet-host"]'), null);
+			assert.equal(Array.from(document.querySelectorAll('[data-testid="chat-bar"] div')).some((d) => /rounded-t-none/.test(d.className)), false);
+		} finally { win.matchMedia = wideQuery; globalThis.matchMedia = wideQuery as never; setWide(true); }
+	});
+
+	it("a docked bar in the dock layout on a wide page hosts the ask inside its own frame, with no sheet outside it", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(true);
+		const was = win.matchMedia;
+		// The bar's phone query matches (short coarse screen) while the page is still 768px+ wide: the bar draws its dock layout.
+		win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q) || /min-width:\s*768/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+		globalThis.matchMedia = win.matchMedia as never;
+		try {
+			const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+			await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+			const bar = document.querySelector('[data-testid="chat-bar"]')!;
+			assert.equal(bar.getAttribute("data-layout"), "dock");
+			const inline = bar.querySelector('[data-testid="bar-ask-inline"]');
+			assert.ok(inline, "the dock hosts the ask");
+			assert.ok(inline!.querySelector('[data-testid="ask-sheet"]'));
+			assert.equal(document.querySelectorAll('[data-testid="ask-sheet"]').length, 1, "no sheet outside the bar");
+		} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+	});
+
 	it("a closed thread keeps the bar read-only with the reason; Stop aborts the running turn and Reopen reopens it", async () => {
 		rowA = { closed: true, closedReason: "Closed by you", status: "busy" };
 		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
@@ -286,5 +429,96 @@ describe("the floating chat bar in the shell", () => {
 		await act(async () => (document.querySelector('[data-testid="chat-bar-closed-reopen"]') as HTMLElement).click());
 		await settle();
 		assert.deepEqual(calls, [`abort ${THREAD_A}`, `update ${THREAD_A} {"closed":false}`]);
+	});
+
+	const THREAD_HASH = `#/threads?id=${encodeURIComponent(THREAD_A)}`;
+	const q = (id: string) => document.querySelector(`[data-testid="${id}"]`);
+	const drag = (type: string, target: Element, files: boolean) => {
+		const e = new window.Event(type, { bubbles: true, cancelable: true });
+		const file = new window.File(["x"], "pic.png", { type: "image/png" });
+		Object.defineProperty(e, "dataTransfer", { value: { types: files ? ["Files"] : ["text/plain"], files: files ? [file] : [] } });
+		return act(async () => void target.dispatchEvent(e));
+	};
+
+	it("the header leads with the wolf mark (no dot) and the target sits in the right-hand group", async () => {
+		await mount(THREAD_HASH);
+		assert.ok(q("chat-bar-wolf-mark"));
+		assert.equal(q("chat-bar-dot"), null);
+		assert.ok(q("chat-bar-controls")?.querySelector('[data-testid="focus-thread"]'), "target is in the right group");
+	});
+
+	it("a working bar has one shimmer, in the mark slot, and plain text beside \"working…\"; idle has none", async () => {
+		await mount(THREAD_HASH);
+		assert.equal(q("chat-bar-chip")!.querySelectorAll("[data-working]").length, 0);
+		assert.ok(q("chat-bar-wolf-mark"));
+		unmountView();
+		rowA = { busy: true, status: "busy" };
+		await mount(THREAD_HASH);
+		const header = q("chat-bar-chip")!.parentElement!;
+		assert.equal(header.querySelectorAll("[data-working]").length, 1, "one shimmer in the header");
+		assert.ok(q("chat-bar-chip")!.querySelector("[data-working]"), "shimmer is the chip's leading mark");
+		assert.equal(q("chat-bar-chip")!.querySelector("[data-testid=chat-bar-wolf-mark]") === null, true, "plain mark is replaced, not doubled");
+		const working = q("chat-bar-working")!;
+		assert.match(working.textContent ?? "", /working…/);
+		assert.equal(working.querySelector("svg") === null, true, "no icon next to working…");
+	});
+
+	it("the tier select names the default model on main", async () => {
+		await mount(THREAD_HASH);
+		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
+		await settle();
+		const opts = Array.from(q("chat-bar-settings-menu")!.querySelectorAll('[aria-label="Model tier"] option')).map((o) => o.textContent);
+		assert.deepEqual(opts, ["main · Opus 9", "smart", "fast"]);
+	});
+
+	it("moves Auto-ship and the model tier from the bar into the cog popover", async () => {
+		await mount(THREAD_HASH);
+		const bar = q("chat-bar")!;
+		assert.equal(bar.querySelector('[aria-label="Model tier"]'), null);
+		assert.equal(bar.querySelector('[aria-label="Auto-ship"]'), null);
+		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
+		const menu = q("chat-bar-settings-menu")!;
+		assert.ok(menu.querySelector('[aria-label="Model tier"]'));
+		assert.ok(menu.querySelector('[aria-label="Auto-ship tasks"]'));
+	});
+
+	it("a file drag over the bar shows the drop overlay; leave and drop clear it; drop attaches; a non-file drag shows nothing", async () => {
+		await mount(THREAD_HASH);
+		const bar = q("chat-bar")!;
+		await drag("dragenter", bar, false);
+		assert.equal(q("chat-bar-drop-overlay"), null);
+		await drag("dragenter", bar, true);
+		assert.match(q("chat-bar-drop-overlay")?.textContent ?? "", /Drop to attach/);
+		await drag("dragleave", bar, true);
+		assert.equal(q("chat-bar-drop-overlay"), null);
+		await drag("dragenter", bar, true);
+		await drag("dragover", bar, true);
+		await drag("drop", bar, true);
+		await settle();
+		assert.equal(q("chat-bar-drop-overlay"), null);
+		assert.equal((bar.textContent ?? "").split("pic.png").length - 1, 1, "one dropped image is one chip");
+	});
+
+	it("one file dropped on the page area outside the bar is one chip, not two", async () => {
+		await mount(THREAD_HASH);
+		const bar = q("chat-bar")!;
+		await drag("dragenter", document.body, true);
+		await drag("dragover", document.body, true);
+		await drag("drop", document.body, true);
+		await settle();
+		assert.equal((bar.textContent ?? "").split("pic.png").length - 1, 1);
+	});
+
+	it("crossing a child inside the bar keeps the drop overlay (leave events carry no relatedTarget in Safari)", async () => {
+		await mount(THREAD_HASH);
+		const bar = q("chat-bar")!;
+		const child = bar.firstElementChild!;
+		await drag("dragenter", bar, true);
+		await drag("dragover", bar, true);
+		await drag("dragenter", child, true);
+		await drag("dragleave", bar, true);
+		assert.match(q("chat-bar-drop-overlay")?.textContent ?? "", /Drop to attach/);
+		await drag("dragleave", child, true);
+		assert.equal(q("chat-bar-drop-overlay"), null);
 	});
 });

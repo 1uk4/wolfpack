@@ -72,8 +72,9 @@ const toolText = (part: Parameters<typeof toolEntryOf>[0]): string => {
  * The matches in the loaded messages, in reading order. Reasoning and tool text count even while their block is collapsed,
  * because the match carries what to open; the keys are the ones the page keeps its open state under.
  * Only loaded messages are searched: earlier pages that are not loaded are not.
+ * `standalone` is the page's set of settled-ask call ids: it splits tool runs, so the group keys match the rendered ones.
  */
-export function findInMessages(messages: readonly ViewMessage[], q: string): FindMatch[] {
+export function findInMessages(messages: readonly ViewMessage[], q: string, standalone?: ReadonlySet<string>): FindMatch[] {
 	if (q === "") return [];
 	const out: FindMatch[] = [];
 	for (const m of messages) {
@@ -81,7 +82,7 @@ export function findInMessages(messages: readonly ViewMessage[], q: string): Fin
 		const add = (text: string, container: FindContainer | null) => {
 			for (let i = 0; i < findTextMatches(text, q).length; i++) out.push({ messageId: m.id, ordinal: ordinal++, container });
 		};
-		for (const item of renderItems(m.parts, m.id.startsWith("live-"))) {
+		for (const item of renderItems(m.parts, m.id.startsWith("live-"), standalone)) {
 			if (item.kind === "text") add(item.part.text ?? "", null);
 			else if (item.kind === "reasoning") add(item.part.text ?? "", { kind: "reasoning", key: `${m.id}:r${item.index}` });
 			else if (item.kind === "tool") add(toolText(item.part), { kind: "tool", keys: [`${m.id}:${item.key}`] });

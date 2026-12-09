@@ -40,11 +40,14 @@ export const localBlob = (id: string): Blob | undefined => local.get(id);
 export const FETCHED_MAX = 50;
 const fetched = new Map<string, Promise<Blob>>();
 
-/** The bytes of a sent image: read once per id (concurrent callers share the read); a failed read is forgotten so a later render may retry. */
+/** An answer that is not image bytes: an error or page body (JSON, HTML, text) served with a 200, e.g. by a proxy. */
+const notImageBytes = (b: Blob): boolean => /^(application\/json|text\/)/i.test(b.type);
+
+/** The bytes of a sent image: read once per id (concurrent callers share the read); a failed read, or one that returned a JSON/HTML/text body instead of bytes, is rejected and forgotten so a later render may retry. */
 export function fetchedBlob(id: string, read: (id: string) => Promise<Blob>): Promise<Blob> {
 	const hit = fetched.get(id);
 	if (hit) return hit;
-	const p = read(id);
+	const p = read(id).then((b) => { if (notImageBytes(b)) throw new Error(`attachment ${id}: got ${b.type}, not image bytes`); return b; });
 	fetched.set(id, p);
 	if (fetched.size > FETCHED_MAX) fetched.delete(fetched.keys().next().value!);
 	p.catch(() => { if (fetched.get(id) === p) fetched.delete(id); });
@@ -73,7 +76,11 @@ export function createAttachments(upload: (file: File) => Promise<Attachment>): 
 	return {
 		items: () => chips,
 		subscribe: (fn) => { subs.add(fn); return () => { subs.delete(fn); }; },
-		add(files) {
+		add(input) {
+			// The same file listed twice in one event (clipboard items and files, a drop seen by two listeners) is one chip.
+			const same = (g: Blob & { name?: string }, f: File) => g === f || (g.name === f.name && g.size === f.size && g.type === f.type && (g as File).lastModified === f.lastModified);
+			// Also skips a file that already has a chip here (a drop or paste seen twice in separate calls).
+			const files = input.filter((f, i) => input.findIndex((g) => same(g, f)) === i && !chips.some((c) => c.blob && same(c.blob, f)));
 			let held = chips.filter((c) => c.status !== "error").length;
 			const added: Chip[] = [];
 			const starts: Array<[string, File]> = [];

@@ -41,6 +41,9 @@ function api(opts: { refuse?: boolean; moveReassigned?: unknown } = {}) {
 }
 const q = (host: Element, id: string) => host.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 const press = async (el: HTMLElement) => { await act(async () => { el.click(); await tick(); }); };
+/** Opens a menu trigger by keyboard (Radix opens on Enter); the menu is portalled to the body. */
+const pop = async (el: HTMLElement) => act(async () => { const e = new window.Event("keydown", { bubbles: true, cancelable: true }); Object.assign(e, { key: "Enter" }); el.dispatchEvent(e); await tick(); });
+const opt = (id: string) => document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 const open = async (m: Awaited<ReturnType<typeof mountView>>) => { await press(q(m.host, `work-toggle-${INIT}`)!); };
 
 describe("Work assignee menu", () => {
@@ -48,9 +51,9 @@ describe("Work assignee menu", () => {
 		const { a, calls } = api();
 		const m = await mountView(<WorkPage />, { hash: "#/work", api: a });
 		await open(m);
-		await press(q(m.host, `work-assignee-${FEAT}`)!);
-		assert.equal(q(m.host, `work-assignee-option-${FEAT}-wolf1`), null, "the current wolf is left out");
-		await press(q(m.host, `work-assignee-option-${FEAT}-wolf2`)!);
+		await pop(q(m.host, `work-assignee-${FEAT}`)!);
+		assert.equal(opt(`work-assignee-option-${FEAT}-wolf1`), null, "the current wolf is left out");
+		await press(opt(`work-assignee-option-${FEAT}-wolf2`)!);
 		assert.deepEqual(calls, [`${FEAT} {"assignee":"wolf2"}`]);
 	});
 
@@ -58,8 +61,8 @@ describe("Work assignee menu", () => {
 		const { a } = api({ refuse: true });
 		const m = await mountView(<WorkPage />, { hash: "#/work", api: a });
 		await open(m);
-		await press(q(m.host, `work-assignee-${FEAT}`)!);
-		await press(q(m.host, `work-assignee-option-${FEAT}-wolf2`)!);
+		await pop(q(m.host, `work-assignee-${FEAT}`)!);
+		await press(opt(`work-assignee-option-${FEAT}-wolf2`)!);
 		assert.equal(q(m.host, `work-assignee-error-${FEAT}`)!.textContent, "hub says no");
 		assert.match(q(m.host, `work-assignee-${FEAT}`)!.textContent ?? "", /wolf1/);
 	});

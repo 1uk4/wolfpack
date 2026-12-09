@@ -9,10 +9,13 @@ import type { RouteCursor } from "../model/work-route";
 import type { SearchRow } from "./GraphSearch";
 import { GRAPH_COLOR_TOKENS } from "../model/graph-style";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
+import { withBranchTrees } from "../model/branch-canvas";
+import type { BranchTrees } from "../hooks";
 import { describeNode, filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
 import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
+import type { WorkspaceGroup } from "../model/workspace-groups";
 import type { KbGraph } from "../model/kb-types";
 import type { Position } from "../model/geometry";
 import type { PositionsPref } from "../api";
@@ -22,6 +25,10 @@ export interface GraphViewProps {
 	settings: GraphRenderSettings;
 	changeSettings: (update: (cur: GraphRenderSettings) => GraphRenderSettings) => void;
 	groups: GraphGroups;
+	/** Workspace bubbles from the pack graph (not stored; separate from the user groups). */
+	workspaces?: WorkspaceGroup[];
+	/** Branch rows by workspace node id: drawn as trees inside the workspace bubbles. */
+	branches?: BranchTrees;
 	changeGroups?: (update: (cur: GraphGroups) => GraphGroups) => void;
 	/** Saved positions and camera. The renderer waits for them (null = still loading); unreadable prefs arrive as an empty value. */
 	stored: PositionsPref | null;
@@ -31,8 +38,14 @@ export interface GraphViewProps {
 	onRenderer?: (renderer: GraphCanvasRenderer | null) => void;
 	/** A hash route for the clicked node. */
 	onOpen: (href: string) => void;
-	/** Buttons other systems contribute to the toolbar row (the graph.toolbar slot). */
-	toolbar?: ReactNode;
+	/** Controlled selection (the Knowledge page holds it, the docked panel shows the entry). Absent: the view keeps its own. */
+	selectedId?: string | null;
+	/** Told when the user picks or clears a node. */
+	onSelect?: (id: string | null) => void;
+	/** The page docks the selection in its own panel: the pop-up card is not drawn. */
+	docked?: boolean;
+	/** The docked panel is closed: the toolbar offers a button to reopen it. */
+	onOpenPanel?: () => void;
 }
 
 const CAMERA_SAVE_MS = 250;
@@ -48,7 +61,7 @@ function readTheme(): { colors: CanvasColors; background: string } {
 
 /** The map: a canvas the renderer owns, with the search and settings chrome on top. The renderer is built once; later data only feeds it. */
 export function GraphView(props: GraphViewProps) {
-	const { graph: rawGraph, settings, changeSettings, groups, stored, onRenderer } = props;
+	const { graph: rawGraph, settings, changeSettings, groups, workspaces, branches, stored, onRenderer } = props;
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 	const rendererRef = useRef<GraphCanvasRenderer | null>(null);
 	// Callbacks and late-arriving values are read through one ref, so the renderer's own callbacks never go stale.
@@ -58,13 +71,15 @@ export function GraphView(props: GraphViewProps) {
 	const [renderer, setRenderer] = useState<GraphCanvasRenderer | null>(null);
 	const [theme, setTheme] = useState(() => (typeof document === "undefined" ? null : readTheme()));
 	const [query, setQuery] = useState("");
-	const [selected, setSelected] = useState<string | null>(null);
+	const [ownSelected, setOwnSelected] = useState<string | null>(null);
+	const selected = props.selectedId !== undefined ? props.selectedId : ownSelected;
+	const setSelected = (id: string | null): void => { setOwnSelected(id); live.current.onSelect?.(id); };
 
 	const graph = useMemo(() => filterWorkLayer(rawGraph, settings.layers), [rawGraph, settings.layers]);
 	// Deferred inputs: React renders the adapt (toCanvasData) at low priority, so a large payload yields to input.
-	const adaptInput = useMemo(() => ({ graph, groupBy: settings.groupBy, groups }), [graph, settings.groupBy, groups]);
+	const adaptInput = useMemo(() => ({ graph, groupBy: settings.groupBy, groups, workspaces, branches }), [graph, settings.groupBy, groups, workspaces, branches]);
 	const deferred = useDeferredValue(adaptInput);
-	const canvas = useMemo(() => toCanvasData(deferred.graph, { groupBy: deferred.groupBy, groups: deferred.groups }), [deferred]);
+	const canvas = useMemo(() => withBranchTrees(toCanvasData(deferred.graph, { groupBy: deferred.groupBy, groups: deferred.groups }), deferred.branches ?? {}, deferred.workspaces ?? []), [deferred]);
 	const matches = useMemo(() => visibleNodeIds(graph.nodes, query), [graph, query]);
 	const isEmpty = graph.nodes.length === 0;
 	const hidden = useMemo(() => {
@@ -156,6 +171,7 @@ export function GraphView(props: GraphViewProps) {
 			}
 			live.current.commitPositions(fresh);
 		}
+		renderer.setSavedWorkspace(known.current);
 		renderer.setData({ ...rendererFeed(canvas, positions), colors: theme.colors });
 		// A capped first layout is not saved as it is: the live sim (parked after setData) is warmed up, settles it a frame at a time, and its rest state is committed.
 		if (capped) renderer.settleLayout();
@@ -199,10 +215,10 @@ export function GraphView(props: GraphViewProps) {
 				extraNodes={hidden}
 				onPick={pick}
 				onHome={() => rendererRef.current?.fit()}
-				toolbar={props.toolbar}
+				onOpenPanel={props.onOpenPanel}
 			/>
 			</div>
-			{card && selected && <GraphPane key={selected} card={card} routeNav={routeNav} privateView={settings.privateView} onClose={() => setSelected(null)} onFocus={focusIds} onSelectNode={(id) => { rendererRef.current?.focusOn([id], 3, true); setSelected(id); }} onOpen={(href) => live.current.onOpen(href)} />}
+			{!props.docked && card && selected && <GraphPane key={selected} card={card} routeNav={routeNav} privateView={settings.privateView} onClose={() => setSelected(null)} onFocus={focusIds} onSelectNode={(id) => { rendererRef.current?.focusOn([id], 3, true); setSelected(id); }} onOpen={(href) => live.current.onOpen(href)} />}
 		</div>
 	);
 }

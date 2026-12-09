@@ -14,6 +14,8 @@ for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node", "HTMLInputElem
 
 const { createRoot } = await import("react-dom/client");
 const { AskDock } = await import("../../../src/systems/thread/views/ask/AskMounts.tsx");
+const { setWide } = await import("../../helpers/dom.ts");
+const { publishBarAskHost } = await import("../../../src/shared/chat-bar/ask-note.ts");
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { createQueryClient } = await import("../../../src/shared/query/query-client.ts");
 const { RuntimeContext } = await import("../../../src/shared/app/app.tsx");
@@ -41,7 +43,7 @@ it("putting the sheet away hands the typed note to the thread's draft once (TH-1
 	const ta = document.querySelector('textarea[aria-label="Add a note to your answers…"]') as HTMLTextAreaElement;
 	assert.ok(ta, "note box present");
 	await act(async () => { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ta) as object, "value")?.set; set?.call(ta, "call me later"); ta.dispatchEvent(new window.Event("input", { bubbles: true })); });
-	const away = Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Put the questions away")!;
+	const away = Array.from(document.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Collapse the questions")!;
 	await act(async () => { (away as HTMLElement).click(); await new Promise((r) => setTimeout(r, 400)); });
 	assert.equal(ta.value, "call me later");
 	assert.equal(writes.length, 1);
@@ -61,7 +63,7 @@ it("focusing a composer folds the open ask to the reopen strip (TH-14.24)", asyn
 	assert.ok(document.querySelector('textarea[aria-label="Add a note to your answers…"]'));
 	await act(async () => { field.dispatchEvent(new window.Event("focusin", { bubbles: true })); });
 	assert.equal(document.querySelector('textarea[aria-label="Add a note to your answers…"]') === null, true);
-	assert.equal((document.querySelector('[data-testid="ask-reopen"]') as HTMLElement | null)?.textContent, "Questions waiting. Tap to answer.");
+	assert.equal((document.querySelector('[data-testid="ask-reopen"]') as HTMLElement | null)?.textContent, "Questions waitingTap to answer");
 });
 
 it("on a phone the sheet is a full-screen dialog; putting it away leaves a reopen strip that brings it back", async () => {
@@ -72,11 +74,28 @@ it("on a phone the sheet is a full-screen dialog; putting it away leaves a reope
 	root = createRoot(host);
 	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><AskDock ctx={ctx} /></QueryClientProvider></RuntimeContext.Provider>));
 	assert.ok(document.querySelector('[data-testid="ask-sheet-modal"][role="dialog"]'));
-	const away = Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Put the questions away")!;
+	const away = Array.from(document.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Collapse the questions")!;
 	await act(async () => { (away as HTMLElement).click(); });
 	assert.equal(document.querySelector('[data-testid="ask-sheet-modal"]'), null);
 	const strip = document.querySelector('[data-testid="ask-reopen"]') as HTMLElement;
-	assert.equal(strip.textContent, "Questions waiting. Tap to answer.");
+	assert.equal(strip.textContent, "Questions waitingTap to answer");
 	await act(async () => { strip.click(); });
 	assert.ok(document.querySelector('[data-testid="ask-sheet-modal"]'));
+});
+
+it("on a wide screen the page keeps its dock sheet unless the bar hosts this thread's ask", async () => {
+	setWide(true);
+	try {
+		const rt = { client: { api: { threads: { putCardNote: async () => ({}) } }, prefs: { read: async () => ({ value: [] }) } } } as never;
+		const ctx = { id: "t", snapshot: { cards: [pending] }, session: { skipCard: async () => undefined } } as never;
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const view = <RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><AskDock ctx={ctx} /></QueryClientProvider></RuntimeContext.Provider>;
+		publishBarAskHost("other");
+		await act(async () => root!.render(view));
+		assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "bar is on another thread: the page shows the sheet");
+		await act(async () => publishBarAskHost("t"));
+		assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null, "the bar hosts it: no sheet in the page");
+	} finally { publishBarAskHost(null); setWide(false); }
 });

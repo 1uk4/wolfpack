@@ -6,10 +6,12 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
+import { installRadixDom } from "../../helpers/radix-dom.ts";
 
 const dom = parseHTML("<html><body></body></html>");
 class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
 Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: FakeResizeObserver, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
+installRadixDom(dom);
 Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
@@ -60,9 +62,11 @@ async function show(api: Api, onRemoved: () => void = () => {}): Promise<HTMLEle
 	await act(async () => { root!.render(<ThreadProviders><ThreadPage api={api} id="howler/f1" onRemoved={onRemoved} /></ThreadProviders>); await tick(); await tick(); });
 	return host;
 }
-const press = async (el: Element | null) => { assert.ok(el, "control missing"); await act(async () => { (el as HTMLElement).click(); await tick(); await tick(); }); };
+/** A Radix menu trigger opens on Enter (the menu is portalled to the body); anything else is clicked. */
+const openOrClick = (el: HTMLElement) => { if (el.getAttribute("aria-haspopup") !== "menu") return el.click(); const e = new window.Event("keydown", { bubbles: true, cancelable: true }); Object.assign(e, { key: "Enter" }); el.dispatchEvent(e); };
+const press = async (el: Element | null) => { assert.ok(el, "control missing"); await act(async () => { openOrClick(el as HTMLElement); await tick(); await tick(); }); };
 const byLabel = (host: ParentNode, label: string) => host.querySelector(`[aria-label='${label}']`);
-const menuItem = (host: ParentNode, text: string) => Array.from(host.querySelectorAll("[role='menuitem']")).find((e) => (e.textContent ?? "").trim() === text) ?? null;
+const menuItem = (host: ParentNode, text: string) => Array.from(document.body.querySelectorAll("[role='menuitem']")).find((e) => (e.textContent ?? "").trim() === text) ?? null;
 
 const dialogButton = (text: string) => Array.from(document.querySelectorAll("[role='dialog'] button")).find((b) => b.textContent === text) ?? null;
 

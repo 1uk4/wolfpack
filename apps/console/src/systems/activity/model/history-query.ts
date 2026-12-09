@@ -39,12 +39,6 @@ export function historyQueryFromParams(params: { get(name: string): string | nul
 	return out;
 }
 
-/** The last millisecond of a `YYYY-MM-DD` day (UTC), or null when the text is not a date. An `until` day filter runs through that whole day. */
-export function dayEndMs(day: string): number | null {
-	const start = Date.parse(day);
-	return Number.isFinite(start) ? start + 86_399_999 : null;
-}
-
 /** "History" link (a hash route) for a graph node, or null where the node has no activity target. */
 export function activityHrefForGraphId(nodeId: string): string | null {
 	return packGraphIdToActivityTarget(nodeId) ? hashRoute("/activity", { target: nodeId }) : null;

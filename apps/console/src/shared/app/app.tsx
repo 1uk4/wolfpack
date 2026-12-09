@@ -9,7 +9,6 @@ import { SystemsProvider } from "../shell/systems-context";
 import { EmptyPage } from "../ui/empty-page";
 import { SystemsContext } from "../slots";
 import { Shell } from "../shell/shell";
-import { NeedsYouBell } from "../shell/needs-you-bell";
 import { ConsolePresence } from "./console-presence";
 import { AppearanceApplier } from "../../systems/settings/views/appearance-applier";
 import { useHashPath } from "../shell/route-seam";
@@ -71,7 +70,7 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
 					<AppWorkChips systems={systems}>
 						{auth.paired ? <ConsolePresence /> : null}
 						{auth.paired ? <AppearanceApplier /> : null}
-						<Shell systems={systems} bell={auth.paired ? (variant) => <NeedsYouBell variant={variant} /> : undefined} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <><UpdateBanner /><DesktopUpdateBanner /></> : null}</>} pair={<PairView link={link} runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
+						<Shell systems={systems} notify={auth.paired} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <><UpdateBanner /><DesktopUpdateBanner /></> : null}</>} pair={<PairView link={link} runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
 					</AppWorkChips>
 				</SystemsProvider>
 				</SystemsContext.Provider>

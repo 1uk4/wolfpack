@@ -24,6 +24,8 @@ import { parseSubagentMessage, type ChildThread } from "../model/subagent-messag
 import { parseThreadMessage } from "../model/thread-message";
 import { CompactionDivider } from "./CompactionDivider";
 import { useEarlierScroll } from "./EarlierScroll";
+import { cn } from "../../../shared/ui/cn";
+import { MESSAGE_BLOCK } from "./message-block";
 
 /** A tool row or a group of them: the page draws these (it owns their expand state). */
 export type ToolRenderItem = Extract<RenderItem, { kind: "tool" | "group" }>;
@@ -44,8 +46,12 @@ export interface TranscriptProps {
 	/** The parent's children: a sub-agent delivery names its child from these, and its title opens it through `onOpenChild`. */
 	subagents?: readonly ChildThread[] | undefined;
 	onOpenChild?: ((id: string) => void) | undefined;
-	/** Desktop only: space reserved at the top for the pinned strip overlay (its measured height + 8px). */
-	topPad?: number | undefined;
+	/** Extra classes for a message block (the read-only child transcript tints user messages by sender). */
+	messageClass?: ((m: ViewMessage) => string | undefined) | undefined;
+	/** Who wrote an owner-role message, when it is not the owner (the child transcript names the parent's brief): its label and colour classes. Default "You". */
+	userBlock?: ((m: ViewMessage) => { label: string; className?: string } | undefined) | undefined;
+	/** Call ids drawn as their own transcript item (a settled ask's record), never folded into a tool group. */
+	standalone?: ReadonlySet<string> | undefined;
 	/** Below the messages: notes, errors, cards. */
 	children?: ReactNode;
 }
@@ -59,13 +65,24 @@ function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick
 	return null;
 }
 
+/** The owner's own words: a user message that is not a delivery (sub-agent or thread) card. Its text, or null for a card. */
+const ownerText = (m: ViewMessage): string | null => {
+	if (m.role !== "user") return null;
+	const texts = m.parts.filter((p) => p.type === "text").map((p) => p.text ?? "");
+	if (texts.some((t) => parseSubagentMessage(t) || parseThreadMessage(t))) return null;
+	return texts.join("\n");
+};
+
+/** The old console's owner block (thread-chat.tsx user-message): full width, a left bar, "You" over the text, the sent images beneath. */
+const USER_BLOCK = MESSAGE_BLOCK;
+
 const sentAttachments = (m: ViewMessage): Attachment[] | null => {
 	const data = m.parts.find((p) => p.type === ATTACHMENTS_PART)?.data;
 	return Array.isArray(data) && data.length > 0 ? (data as Attachment[]) : null;
 };
 
-function MessageBody({ message, renderTool, revealed, subagents, onOpenChild }: { message: ViewMessage; renderTool: TranscriptProps["renderTool"]; revealed?: ReadonlySet<string> | undefined; subagents?: readonly ChildThread[] | undefined; onOpenChild?: ((id: string) => void) | undefined }): ReactNode {
-	return renderItems(message.parts, message.id.startsWith("live-")).map((item) => {
+function MessageBody({ message, renderTool, revealed, subagents, onOpenChild, standalone }: { message: ViewMessage; standalone?: ReadonlySet<string> | undefined; renderTool: TranscriptProps["renderTool"]; revealed?: ReadonlySet<string> | undefined; subagents?: readonly ChildThread[] | undefined; onOpenChild?: ((id: string) => void) | undefined }): ReactNode {
+	return renderItems(message.parts, message.id.startsWith("live-"), standalone).map((item) => {
 		if (item.kind === "text" && message.role === "user") {
 			const text = item.part.text ?? "";
 			const sub = parseSubagentMessage(text);
@@ -94,11 +111,11 @@ function MessageBody({ message, renderTool, revealed, subagents, onOpenChild }: 
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, topPad, children }: TranscriptProps): ReactNode {
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, messageClass, userBlock, standalone, children }: TranscriptProps): ReactNode {
 	return (
 		<Conversation className="min-h-0 flex-1">
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
-			<ConversationContent data-testid="transcript-column" className="mx-auto w-full max-w-3xl pb-4 md:pt-[var(--pin-pt)]" style={{ "--pin-pt": topPad && topPad > 0 ? `${topPad + 8}px` : "1rem" } as CSSProperties}>
+			<ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-4 md:px-6">
 				{(hasMore || loadingEarlier) && (
 					<button
 						type="button"
@@ -118,10 +135,25 @@ export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, lo
 						const data = compaction.data as { summary?: string; reason?: string } | undefined;
 						return <CompactionDivider key={m.id} summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
 					}
+					const own = ownerText(m);
+					if (own !== null) {
+						const who = userBlock?.(m);
+						const sent = sentAttachments(m);
+						return (
+							<Message key={m.id} from={m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}>
+								<div data-testid="user-message" className={cn(USER_BLOCK, who?.className)}>
+									<div className="font-medium uppercase tracking-wide text-muted-foreground">{who?.label ?? "You"}</div>
+									<div data-testid="user-message-text" className="wp-prose whitespace-pre-wrap text-foreground">{own}</div>
+									{sent && <SentAttachments items={sent} read={readAttachment} />}
+								</div>
+							</Message>
+						);
+					}
+					// Deliveries are blocks, not the owner's bubble: drawn as a speaker other than the owner so no right-aligned user styling applies.
 					return (
-						<Message key={m.id} from={m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className="scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent">
+						<Message key={m.id} from={m.role === "user" ? "assistant" : m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}>
 							<MessageContent>
-								<MessageBody message={m} renderTool={renderTool} revealed={revealed} subagents={subagents} onOpenChild={onOpenChild} />
+								<MessageBody message={m} renderTool={renderTool} revealed={revealed} subagents={subagents} onOpenChild={onOpenChild} standalone={standalone} />
 								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}
 							</MessageContent>
 						</Message>

@@ -7,6 +7,7 @@
 // `entries` and `den` ids agree. Nothing here slices a prefix by length.
 import type { PackGraph } from "@wolfpack/protocol";
 import type { KbGraph } from "../model/kb-types";
+import { workspaceGroups, type WorkspaceGroup } from "../model/workspace-groups";
 
 export interface PackWolf {
 	name: string;
@@ -21,12 +22,16 @@ export interface PackThread {
 	label: string;
 	/** The map node of the work item the thread is bound to; null when it is not on the map. */
 	workNode: string | null;
+	/** The workspace (no `ws:` prefix) of the thread's `in` edge, else its node's `workspace`; null when unknown. */
+	workspace: string | null;
 }
 
 export interface GraphData {
 	kb: KbGraph;
 	wolves: PackWolf[];
 	threads: PackThread[];
+	/** Workspace bubbles: members already named by map node id (a work member the map lacks is dropped). */
+	workspaces: WorkspaceGroup[];
 }
 
 // A full work id is work-<domain>-<id>. The domain part matches [a-z0-9]+, so a hyphenated domain (work-my-domain-abc) would split wrongly:
@@ -69,12 +74,15 @@ export function packThreads(pack: PackGraph | null, has: (nodeId: string) => boo
 		const wolf = runner ? after(runner.from, "wolf:") : null;
 		if (!wolf) continue;
 		const bound = pack.edges.find((e) => e.kind === "bound-to" && e.from === n.id);
-		out.push({ id, wolf, label: n.label, workNode: bound ? mapNodeId(bound.to, has) : null });
+		const inWs = pack.edges.find((e) => e.kind === "in" && e.from === n.id && e.to.startsWith("ws:"));
+		out.push({ id, wolf, label: n.label, workNode: bound ? mapNodeId(bound.to, has) : null, workspace: (inWs ? after(inWs.to, "ws:") : null) ?? (n.workspace ?? null) });
 	}
 	return out;
 }
 
 export function adaptGraph(kb: KbGraph, pack: PackGraph | null): GraphData {
 	const ids = new Set(kb.nodes.map((n) => n.id));
-	return { kb, wolves: packWolves(pack), threads: packThreads(pack, (id) => ids.has(id)) };
+	const has = (id: string) => ids.has(id);
+	const workspaces = pack ? workspaceGroups(pack) : [];
+	return { kb, wolves: packWolves(pack), threads: packThreads(pack, has), workspaces };
 }

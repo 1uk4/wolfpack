@@ -1,16 +1,16 @@
 "use client";
-// The owner's left sidebar in the new frame (F17e-4): section links from the manifests, the needs-you bell, the thread list grouped by wolf
+// The owner's left sidebar in the new frame (F17e-4): section links from the manifests, the thread list grouped by wolf
 // (home row with the wolf's mark and presence, features indented under it, sub-agents compact beneath their thread), pinned wolves and the
 // Den, search that the arrow keys walk, per-thread actions, and a footer with the update notice, notify toggle and Settings. It is a flex
 // sibling of the pane host, so opening it narrows the panes; collapsed it is zero wide and a floating button opens it again. A click
 // navigates the FOCUSED pane through the pane controller. Data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
 import { ChevronDown, ChevronLeft, ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
-import { TreeHeader, treeIndentClass } from "../ui/layout";
+import { treeIndentClass } from "../ui/layout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
-import type { NavEntry, SystemManifest } from "../manifest";
+import type { NavEntry, NavGroup, SystemManifest } from "../manifest";
 import { useLayout } from "../panes/pane-context";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
@@ -23,9 +23,10 @@ import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";
 import { readCollapsedWolves, readSidebarOpen, writeCollapsedWolves, writeSidebarOpen } from "./sidebar-state";
-import { NotifyToggle, OrchestratorMark, RemoveThreadDialog, RowMenu, WOLF_DRAG, WolfBadge, WolfHeaderRow, WolfPrefsMenu, WolfSheet, useWolfHandle, wolfHex, type WolfMenuProps } from "./sidebar-parts";
+import { HOME_ROLE, NotifyToggle, RemoveThreadDialog, RowMenu, WOLF_DRAG, WolfFoldButton, WolfHeaderRow, WolfPrefsMenu, WolfRowBody, SubagentRow, type WolfFold, WolfSheet, useWolfHandle, wolfHex, type WolfMenuProps } from "./sidebar-parts";
 import { threadScore } from "./sidebar-search";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
+import { NeedsYouSection } from "./needs-you-section";
 import { UpdateNotice } from "./update-notice";
 import { hideWolf, partitionWolves, showWolf, togglePinned, toggleHidden } from "./wolf-prefs";
 
@@ -34,15 +35,32 @@ export interface SidebarNavItem extends NavEntry {
 	path: string;
 }
 
-/** The sidebar's section links, in manifest order. */
+const GROUPS: readonly { group: NavGroup; label: string; path: string }[] = [
+	{ group: "threads", label: "Threads", path: "/threads" },
+	{ group: "work", label: "Work", path: "/work" },
+	{ group: "knowledge", label: "Knowledge", path: "/kb" },
+	{ group: "settings", label: "Settings", path: "/settings" },
+];
+
+/** The sidebar's four links, one per nav group, in group order. Each takes the icon of its group's entry of the same name (else the first). */
 export function sidebarNav(systems: readonly SystemManifest[]): SidebarNavItem[] {
-	return systems.flatMap((s) =>
-		s.nav.flatMap((n) => {
-			const route = s.routes.find((r) => r.id === n.route);
-			return route ? [{ ...n, path: route.path }] : [];
-		}),
-	);
+	const all = systems.flatMap((s) => s.nav.filter((n) => n.group !== undefined && s.routes.some((r) => r.id === n.route)));
+	return GROUPS.flatMap((g) => {
+		const mine = all.filter((n) => n.group === g.group);
+		const entry = mine.find((n) => n.label === g.label) ?? mine[0];
+		return entry ? [{ ...entry, label: g.label, path: g.path }] : [];
+	});
 }
+
+/** The nav group a route path belongs to, from every nav entry's route (so /kb/entry and /memory light Knowledge). The exact path or a "/"-prefixed sub-path only: /kbx is not /kb. "/" is the home thread, so it lights Threads. */
+export function groupOfPath(systems: readonly SystemManifest[], path: string): NavGroup | undefined {
+	if (path === "/") return "threads";
+	for (const s of systems) for (const n of s.nav) for (const r of s.routes) if (r.id === n.route && n.group && (path === r.path || path.startsWith(`${r.path}/`))) return n.group;
+	return undefined;
+}
+
+/** The aria-current value of a nav item of `group` while `active` is the current group. One rule for the sidebar and the phone bar. */
+export const isActive = (active: NavGroup | undefined, group: NavGroup | undefined): "page" | undefined => (group !== undefined && group === active ? "page" : undefined);
 
 function storage(): Pick<Storage, "getItem" | "setItem"> {
 	try {
@@ -62,7 +80,7 @@ function metaOf(t: AnyThreadSummary): string {
 	if (t.status === "needs-you") return "needs you";
 	if (t.status === "busy") return "Working…";
 	if (t.closed) return "closed";
-	return t.kind === "home" ? "orchestrator" : "";
+	return t.kind === "home" ? HOME_ROLE : "";
 }
 
 interface Entry {
@@ -87,13 +105,16 @@ interface RowProps {
 	progress?: { done: number; total: number } | undefined;
 	wolf: FrameWolf | undefined;
 	menu: WolfMenuProps | undefined;
+	fold?: WolfFold | undefined;
 	go: (route: string, e: MouseEvent) => void;
+	/** Runs after a subagent row opens its pane (the phone list closes itself). */
+	afterOpen?: () => void;
 	onRemove: (t: AnyThreadSummary) => void;
 	actions: ReturnType<typeof useFrameThreadActions>;
 	reload: () => void;
 }
 
-function Row({ t, active, selected, nested, indented, offline, dot, progress, wolf, menu, go, onRemove, actions, reload }: RowProps): ReactNode {
+function Row({ t, active, selected, nested, indented, offline, dot, progress, wolf, menu, fold, go, afterOpen, onRemove, actions, reload }: RowProps): ReactNode {
 	const route = threadRoute(t.id);
 	const home = t.kind === "home";
 	const handle = useWolfHandle(home ? menu : undefined);
@@ -110,22 +131,16 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 		title: offline ? "offline" : undefined,
 		style: accent,
 	};
-	if (nested) {
-		const taskRoute = t.taskId ? `/work?id=${encodeURIComponent(t.taskId)}` : null;
+	if (nested) return <SubagentRow t={t} route={route} active={active} selected={selected} offline={offline} dot={dot} wolf={wolf} go={go} afterOpen={afterOpen} />;
+	if (home && wolf) {
 		return (
-			<div data-testid="row-wrap" className={cn(treeIndentClass(2), "relative mb-px flex items-center rounded-md text-xs leading-5 text-muted-foreground transition-colors hover:bg-accent", offline && "opacity-50", active && "bg-accent text-foreground shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")} style={accent}>
-				<a {...common} style={undefined} data-compact="true" className="flex min-h-11 min-w-0 grow items-center gap-1.5 pl-2 pr-2">
-					{dot ? <span data-testid="thread-color-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} /> : null}
-					<span className="min-w-0 grow truncate">
-						<span className="font-prose">{t.title}</span>
-						<span> · {t.agent ?? "agent"}</span>
-					</span>
+			<div className={cn("group/row relative", offline && "opacity-50")} data-testid="row-wrap">
+				{fold ? <WolfFoldButton wolf={wolf.name} fold={fold} /> : null}
+				<a {...common} {...(handle as object)} className={cn("relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pr-3 text-left transition-colors hover:bg-accent", fold ? "pl-8 max-md:pl-11" : "pl-3", menu && "max-md:pr-12", active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")}>
+					{t.status === "needs-you" && !active ? <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" /> : null}
+					<WolfRowBody wolf={wolf} working={working} subtitle={meta === HOME_ROLE || !meta ? undefined : meta} />
 				</a>
-				{taskRoute ? (
-					<a href={`#${taskRoute}`} onClick={(e) => go(taskRoute, e)} data-testid="subagent-task-link" aria-label={`Open task for ${t.title}`} title="Open the task this serves" className="flex min-h-11 shrink-0 items-center pr-2 underline-offset-2 hover:underline">
-						task
-					</a>
-				) : null}
+				{menu ? <WolfPrefsMenu {...menu} /> : null}
 			</div>
 		);
 	}
@@ -139,13 +154,13 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 	return (
 		<div className="group/row relative" data-testid="row-wrap">
 			<a {...common} {...(handle as object)} className={cn("relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent", offline && "opacity-50", indented && treeIndentClass(1), (menuItems.length > 0 || (home && menu)) && "max-md:pr-12", active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")}>
-				{dot && !home ? <ProgressRing done={progress?.done ?? 0} total={progress?.total ?? 0} size={8}><span data-testid="thread-color-dot" aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} /></ProgressRing> : null}
+				{!home ? <ProgressRing done={progress?.done ?? 0} total={progress?.total ?? 0} size={13}><span data-testid="thread-wolf-mark" className="grid size-[13px] shrink-0 place-items-center"><WorkingShimmer size="inline" working={working} color={wolfHex(wolf?.color) ?? "currentColor"} /></span></ProgressRing> : null}
 				{t.status === "needs-you" && !active ? <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" /> : null}
 				<span className="min-w-0 grow">
 					<span className="flex items-center gap-1.5 truncate font-prose">
 												<span className="truncate">{t.title}</span>
 					</span>
-					{meta ? <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>{working ? <WorkingShimmer size="inline" color={wolfHex(wolf?.color) ?? "currentColor"} label={meta} /> : meta}</span> : null}
+					{meta ? <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>{meta}</span> : null}
 				</span>
 			</a>
 			{menuItems.length > 0 ? <RowMenu label="Thread actions" testid="row-actions" items={menuItems} /> : null}
@@ -158,7 +173,7 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 const ROSTER_POLL_MS = 20_000;
 
 /** `variant="phone"` is the full-screen sessions list the phone opens from More: a back button instead of the collapse control, no section links (the bottom bar has them), and it closes itself once a row opens in the visible pane. */
-export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: { systems: readonly SystemManifest[]; bell?: ReactNode; variant?: "side" | "phone" | "page"; onClose?: () => void; /** Threads page `?wolf=`: show just this wolf's group, expanded. */ onlyWolf?: string }): ReactNode {
+export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { systems: readonly SystemManifest[]; variant?: "side" | "phone" | "page"; onClose?: () => void; /** Threads page `?wolf=`: show just this wolf's group, expanded. */ onlyWolf?: string }): ReactNode {
 	const phone = variant === "phone";
 	/** `page`: only the session list (search, wolf groups, Den), full width, for the Threads page. */
 	const page = variant === "page";
@@ -201,8 +216,9 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 	const focused = layout.panes[layout.focus]?.route ?? "/";
 	const [focusedPath, focusedQuery = ""] = focused.split("?");
 	const focusedThread = new URLSearchParams(focusedQuery).get("id");
-	const settings = nav.find((n) => n.path === "/settings");
+	const settings = nav.find((n) => n.group === "settings");
 	const sections = nav.filter((n) => n !== settings);
+	const activeGroup = groupOfPath(systems, focusedPath ?? "");
 	const isFiltering = filter.trim() !== "";
 
 	/** A plain click navigates the focused pane. A modified click (new tab) keeps the browser's own behaviour. */
@@ -319,15 +335,12 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 			setCollapsed(next);
 			writeCollapsedWolves(storage(), next);
 		};
-		const head = (
-			<TreeHeader key={`group-${g.wolf}`} data-testid="wolf-group-header" data-wolf={g.wolf} expanded={!folded} onToggle={toggle} className={cn(w && !w.online && "opacity-50")}>
-				<OrchestratorMark hex={wolfHex(w?.color)} />
-				<span className="min-w-0 grow truncate font-prose">{g.wolf}</span>
-				{w ? <WolfBadge wolf={w} /> : null}
-			</TreeHeader>
-		);
-		if (folded) return [head];
-		return [head, ...g.rows.flatMap(({ t, kids }) => {
+		const fold: WolfFold | undefined = isFiltering || onlyWolf ? undefined : { expanded: !folded, onToggle: toggle };
+		const head = w && !hasHome ? <WolfHeaderRow key={`wolf-header-${g.wolf}`} wolf={w} menu={isFiltering ? undefined : menuFor(g.wolf)} fold={fold} /> : null;
+		const lead = head ? [head] : [];
+		const homeId = g.rows.find((r) => r.t.kind === "home")?.t.id;
+		const visible = folded ? g.rows.filter((r) => r.t.id === homeId) : g.rows;
+		return [...lead, ...visible.flatMap(({ t, kids }) => {
 			const own = threadAccent(t.id, t.settings?.color).hex;
 			const row = (x: AnyThreadSummary, nested: boolean) => (
 				<Row
@@ -342,13 +355,15 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 					progress={x.boundWorkItem ? boundProgress.get(x.boundWorkItem) : undefined}
 					wolf={w}
 					menu={x.kind === "home" && !isFiltering ? menuFor(g.wolf) : undefined}
+					fold={x.kind === "home" ? fold : undefined}
 					go={go}
+					afterOpen={() => { if (phone) onClose?.(); }}
 					onRemove={setRemoving}
 					actions={actions}
 					reload={() => void reload()}
 				/>
 			);
-			return [row(t, false), ...kids.map((k) => row(k, true))];
+			return [row(t, false), ...(folded ? [] : kids.map((k) => row(k, true)))];
 		})];
 	};
 	const header = (w: FrameWolf) => <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} menu={menuFor(w.name)} />;
@@ -399,13 +414,12 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 			</div>
 			)}
 			{phone || page ? null : <nav aria-label="Sections" className="mx-3 mb-2 flex flex-col gap-1.5">
-				{bell}
 				{sections.map((n) => (
 					<a
 						key={n.path}
 						href={`#${n.path}`}
 						onClick={(e) => go(n.path, e)}
-						aria-current={n.path === focusedPath ? "page" : undefined}
+						aria-current={isActive(activeGroup, n.group)}
 						className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
 					>
 						<n.icon className="size-3" />
@@ -454,6 +468,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 					<p className="px-2 py-4 text-sm text-muted-foreground">{isFiltering ? "No sessions match." : "No sessions yet."}</p>
 				) : (
 					<>
+						{isFiltering ? null : <NeedsYouSection />}
 						{parts.pinned.length > 0 || pinnedHeaders.length > 0 ? (
 							<>
 								<div data-testid="pinned-label" className="px-3 py-1 text-xs uppercase tracking-widest text-muted-foreground/70">Pinned</div>
@@ -527,7 +542,7 @@ export function Sidebar({ systems, bell, variant = "side", onClose, onlyWolf }: 
 				<NotifyToggle />
 				{settings && !phone ? (
 					<Hint label="Settings" side="right" block>
-						<a href={`#${settings.path}`} onClick={(e) => go(settings.path, e)} aria-current={settings.path === focusedPath ? "page" : undefined} className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground">
+						<a href={`#${settings.path}`} onClick={(e) => go(settings.path, e)} aria-current={isActive(activeGroup, "settings")} className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground">
 							<Settings className="size-3" aria-hidden="true" />
 							{settings.label}
 							<PackHealthBadge />

@@ -154,6 +154,29 @@ describe("live overlay attachment", () => {
 		}
 	});
 
+	it("reads the pending KB queue on attach and every 20 s, gives it to the overlay's Home orbit, and stops reading when detached (work-wolfpack-UdenbHS)", async (ctx) => {
+		ctx.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+		const hub = createEventHub({ open: fakeStream().open });
+		const r = stubRenderer();
+		let reads = 0;
+		const queue = [{ wolf: "alpha", denTopicId: "d1", domain: "ops" }];
+		const att = attachLiveOverlay(input(r.host, hub, { pending: async () => { reads++; return queue; } }));
+		const seen: unknown[] = [];
+		const o = r.calls.overlay as unknown as { syncPending: (i: unknown) => void };
+		const orig = o.syncPending.bind(o);
+		o.syncPending = (i) => { seen.push(i); orig(i as never); };
+		await Promise.resolve(); await Promise.resolve();
+		assert.equal(reads, 1);
+		assert.deepEqual(seen, [queue]);
+		ctx.mock.timers.tick(20_000);
+		await Promise.resolve(); await Promise.resolve();
+		assert.equal(reads, 2);
+		att.stop();
+		ctx.mock.timers.tick(60_000);
+		assert.equal(reads, 2);
+		hub.close();
+	});
+
 	it("hands the saved home and feature positions to the renderer and leaves other ids out", () => {
 		const hub = createEventHub({ open: fakeStream().open });
 		const r = stubRenderer();
@@ -231,5 +254,67 @@ describe("live overlay attachment", () => {
 		assert.deepEqual(seen, [{ topicId: "tp1", curator: undefined }, { topicId: undefined, curator: true }, null]);
 		att.stop();
 		hub.close();
+	});
+
+	it("roster feature threads stay on the map when the pack graph refetches or a colour changes (the hub lists no threads)", () => {
+		const g = globalThis as unknown as { Path2D?: unknown };
+		g.Path2D = class {};
+		const host = { nodePos: () => null, hasNode: () => false, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" };
+		const hub = createEventHub({ open: fakeStream().open });
+		const r = stubRenderer();
+		try {
+			const att = attachLiveOverlay(input(r.host, hub, { connected: true }));
+			const o = r.calls.overlay!;
+			const feats = (n: number) => { o.step(n * 16, 0.016, host, 1); return o.items(host, 1, n * 16).filter((x) => x.kind === "feature").map((x) => x.threadId); };
+			att.rosterThreads([{ wolf: "alpha", id: "alpha/feature-work-wolfpack-8LYFQ2L", title: "Graph live motion" }, { wolf: "alpha", id: "alpha/home", title: "Home" }]);
+			assert.deepEqual(feats(1), ["alpha/feature-work-wolfpack-8LYFQ2L"]);
+			att.setWolfColors({ alpha: "red" });
+			att.roster([{ name: "alpha", machine: null, workspaces: [] }], []);
+			assert.deepEqual(feats(2), ["alpha/feature-work-wolfpack-8LYFQ2L"]);
+			att.stop();
+		} finally {
+			delete g.Path2D;
+			hub.close();
+		}
+	});
+
+	it("a re-attached overlay starts with the console's idle feature threads (the page's roster effect does not re-run on re-attach)", () => {
+		const g = globalThis as unknown as { Path2D?: unknown };
+		g.Path2D = class {};
+		const host = { nodePos: () => null, hasNode: () => false, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" };
+		const hub = createEventHub({ open: fakeStream().open });
+		const r = stubRenderer();
+		try {
+			const att = attachLiveOverlay(input(r.host, hub, { connected: true, rosterThreads: [{ wolf: "alpha", id: "alpha/feature-work-wolfpack-jrDK6lI", title: "Idle one" }, { wolf: "alpha", id: "alpha/feature-work-wolfpack-O8KxSwF", title: "Idle two", closed: true }] }));
+			const o = r.calls.overlay!;
+			o.step(16, 0.016, host, 1);
+			assert.deepEqual(o.items(host, 1, 16).filter((x) => x.kind === "feature").map((x) => x.threadId), ["alpha/feature-work-wolfpack-jrDK6lI"]);
+			att.stop();
+		} finally {
+			delete g.Path2D;
+			hub.close();
+		}
+	});
+
+	it("wolves appear only once the hub has answered, in the colour the sidebar gives them (work-wolfpack-SMs6KN1)", () => {
+		const g = globalThis as unknown as { Path2D?: unknown };
+		g.Path2D = class {};
+		const host = { nodePos: () => null, hasNode: () => false, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" };
+		const hub = createEventHub({ open: fakeStream().open });
+		const r = stubRenderer();
+		try {
+			const att = attachLiveOverlay(input(r.host, hub, { connected: false, wolfColors: { alpha: "red" } }));
+			const o = r.calls.overlay!;
+			const wolves = (n: number) => { o.step(n * 16, 0.016, host, 1); return o.items(host, 1, n * 16).filter((x) => x.kind === "wolf"); };
+			assert.deepEqual(wolves(1), []);
+			att.setConnected(true);
+			const after = wolves(2);
+			assert.deepEqual(after.map((w) => w.wolf), ["alpha"]);
+			assert.equal(after[0]!.color, "#c93a45");
+			att.stop();
+		} finally {
+			delete g.Path2D;
+			hub.close();
+		}
 	});
 });

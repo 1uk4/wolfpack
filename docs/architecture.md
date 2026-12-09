@@ -2,6 +2,8 @@
 
 Current state only. Anything not yet built is under **Planned** and says so. Rationale and history live in [decisions/](decisions/) and the work items.
 
+Guides and pages: [workspaces](workspaces.md) (owner and developer guide), [architecture/workspace.md](architecture/workspace.md), [architecture/instructions.md](architecture/instructions.md).
+
 ## Model
 
 **Pack → host → wolf → thread.**

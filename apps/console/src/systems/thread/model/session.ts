@@ -409,7 +409,15 @@ export class ThreadSession {
 		this.status = "submitted";
 		this.change();
 		try {
-			const ack = await this.api.submit(this.id, { input: t, whenBusy: "reject", ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) });
+			const body = { input: t, ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) };
+			let ack;
+			try {
+				ack = await this.api.submit(this.id, { ...body, whenBusy: "reject" });
+			} catch (e) {
+				// The hub is running a turn this session had not seen yet: steer it, once.
+				if (failureOf(e).text !== BUSY_TEXT) throw e;
+				ack = await this.api.submit(this.id, { ...body, whenBusy: "steer" });
+			}
 			echo.messageId = ack.messageId;
 			this.change();
 		} catch (e) {

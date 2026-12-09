@@ -62,7 +62,7 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void }; hold?: boolean } = {}) {
+async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void; action?: { label: string; ariaLabel: string; disabled: boolean; busy: boolean; press(): void } }; hold?: boolean; running?: boolean } = {}) {
 	const store = new Map<string, unknown>();
 	const drafts = createDrafts({ read: async () => (store.get("v") as never) ?? (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
 	let refusal: ((text: string) => void) | null = null;
@@ -79,7 +79,7 @@ async function mount(opts: { upload?: boolean; sendError?: string; refuse?: bool
 		<RuntimeContext.Provider value={rt as never}><SystemsContext.Provider value={slotSystems}><SystemsProvider systems={systems} hidden={[]}>
 			<PaneProvider systems={systems}>
 				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
-					{opts.upload && <Probe />}<ChatBarComposer {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})} registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={curTarget} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
+					{opts.upload && <Probe />}<ChatBarComposer {...(opts.running ? { running: true } : {})} {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})} registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={curTarget} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
 				</AttachedThreadState>
 			</PaneProvider>
 		</SystemsProvider></SystemsContext.Provider></RuntimeContext.Provider>,
@@ -127,6 +127,25 @@ describe("ChatBarComposer", () => {
 		assert.equal(await drafts.load("howler:howler/a"), "");
 	});
 
+	it("in note mode with an ask action the send button is the labelled Next and clicking it presses the action; no second Next link", async () => {
+		let pressed = 0;
+		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Next", ariaLabel: "Next", disabled: false, busy: false, press: () => void pressed++ } } });
+		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLElement;
+		assert.equal(send.textContent, "Next");
+		await act(async () => void send.click());
+		assert.equal(pressed, 1);
+		assert.equal(Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === "Next").length, 1);
+		assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
+	});
+
+	it("in note mode a busy ask action shows a spinner beside its label and the button is disabled", async () => {
+		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Submit", ariaLabel: "Submit", disabled: true, busy: true, press: () => {} } } });
+		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLButtonElement;
+		assert.equal(send.disabled, true);
+		assert.equal(send.querySelector("[data-testid=busy-spinner]") !== null, true);
+		assert.match(send.textContent ?? "", /Submit/);
+	});
+
 	it("is voice-first on the phone: a tap-to-type button and the mic as the send button until there is text", async () => {
 		await mount({ phone: true });
 		assert.match(host.querySelector("[data-testid=voice-field]")!.textContent!, /Tap to type, or talk/);
@@ -143,10 +162,6 @@ describe("ChatBarComposer", () => {
 		assert.equal(host.querySelector("[data-testid=voice-field]"), null);
 	});
 
-	it("renders the views the thread system puts in chatbar.controls, for the attached thread", async () => {
-		await mount({ slots: { "chatbar.controls": ({ threadId }: { threadId: string }) => <div data-testid="slot-controls">{threadId}</div> } });
-		assert.equal(host.querySelector("[data-testid=slot-controls]")?.textContent, "howler/a");
-	});
 	it("says that a message replaces the open questions, or cancels a confirmation, while cards wait", async () => {
 		await mount({ cards: [{ card: { tool: "ask", paged: true } }] });
 		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message replaces the open questions.");
@@ -199,6 +214,12 @@ describe("ChatBarComposer", () => {
 		curTarget = target;
 		await rerender();
 		assert.equal(field().value, "keep me");
+	});
+	it("steers when the thread's own session is running, even if the thread list still reads idle", async () => {
+		await mount({ running: true });
+		await type("redirect");
+		await enter();
+		assert.deepEqual([sent, steered], [[], ["redirect"]]);
 	});
 	it("while the thread is busy, Enter with text steers and an empty Enter stops the turn", async () => {
 		await mount({ hold: true });

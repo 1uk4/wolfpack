@@ -35,7 +35,7 @@ export function watchApprovals(
   target: HubEventsTarget,
   onApproved: (r: ApprovedRequest) => void | Promise<void>,
   log: (l: string) => void = () => {},
-  opts: { retryMs?: number } = {},
+  opts: { retryMs?: number; onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void } = {},
 ): () => void {
   const ctl = new AbortController();
   const retryMs = opts.retryMs ?? 5_000;
@@ -54,6 +54,10 @@ export function watchApprovals(
           fails = 0;
           rejected = false;
           const f = frame as { type?: string; workspace?: string; data?: Record<string, unknown> };
+          if (f.type === "workspace.instructions-changed" && typeof f.data?.workspace === "string") {
+            opts.onInstructionsChanged?.({ workspace: f.data.workspace, name: String(f.data.name), revision: Number(f.data.revision), deleted: f.data.deleted === true });
+            continue;
+          }
           let ev: Partial<ApprovedRequest> & { type?: string };
           if (f.type === "work.graduated" && typeof f.data?.itemId === "string") {
             // Typed (F7-7): an approved graduate request and a direct graduation both end here. `request.decided` for graduate is skipped for that reason.

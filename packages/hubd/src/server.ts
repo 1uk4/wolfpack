@@ -89,7 +89,8 @@ import { createPendingPromotes, type PendingPromotes } from "./pending-promotes.
 import { GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult } from "@wolfpack/protocol";
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { gateAssignee, gateRole } from "./work-write-gate.js";
-import { IssueTokenRequestSchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
+import { deleteDoc, getDoc, listDocRevisions, listDocs, putDoc } from "./workspace-docs.js";
+import { IssueTokenRequestSchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
 import { createWorkspaceRoutes } from "./workspace-routes.js";
@@ -118,7 +119,7 @@ import { createLinkContributions, type LinkContributions } from "./link-contribu
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest, type WorkspacePermission } from "@wolfpack/protocol";
-import { readWorkspaceShape, recordLimitsOf, shapeOfSync } from "./workspace-shapes.js";
+import { readWorkspaceShape, recordLimitsOf, shapeOfSync, storedAdapterKindSync } from "./workspace-shapes.js";
 import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, PackWolfSchema, V1_ROUTES, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
@@ -561,9 +562,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     // A card was raised or settled (wolfd's activity tap posts these verbs): the needs-you list changed (decision 0072).
     if (r.verb === "needs-you" || r.verb === "answered") bus.emitV1("needs-you.changed", {}, { kind: "system", id: "hub" });
     // A subagent was spawned or finished: its parent thread's child list changed (the target is the parent, the actor the child).
-    if ((r.verb === "subagent-spawned" || r.verb === "subagent-finished") && r.target?.kind === "thread") {
+    if ((r.verb === "subagent-spawned" || r.verb === "subagent-finished" || r.verb === "subagent-resumed") && r.target?.kind === "thread") {
       const childId = r.actor?.threadId ?? r.actor?.subagent;
-      if (childId) bus.emitV1("thread.child-updated", { threadId: r.target.id, childId, change: r.verb === "subagent-spawned" ? "spawned" : "finished" }, { kind: "system", id: "hub" }, r.domain);
+      if (childId) bus.emitV1("thread.child-updated", { threadId: r.target.id, childId, change: r.verb === "subagent-finished" ? "finished" : "spawned" }, { kind: "system", id: "hub" }, r.domain);
     }
   };
   const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore, onRecorded: recorded });
@@ -1168,6 +1169,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
      * The pack structure snapshot for GET /v1/graph. `workspace` narrows to one workspace; a worker token sees only the workspaces its host's
      * wolves subscribe to, the wolves on its own host, and that host. A workspace the caller may not see answers exactly like one that does not exist.
      */
+    /** counts.git / counts.folder only for an explicit adapter: a workspace with no stored shape says nothing. */
+    const adapterMarks = (kind: string | undefined): { git?: true; folder?: true } => (kind === "git" ? { git: true } : kind === "folder" ? { folder: true } : {});
     async function graphBody(id: AuthIdentity | undefined, workspace: string | undefined): Promise<string> {
       const pack = await registry.readPack();
       const worker = id?.kind === "worker";
@@ -1194,7 +1197,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           pack: pack?.pack.id ?? "pack",
           at: (opts.now ?? Date.now)(),
           machines: [...machineIds].sort().map((m) => ({ id: m })),
-          workspaces: [...shown].sort().map((w) => ({ id: w, ...(pack?.workspaces?.[w]?.label ? { label: pack.workspaces[w]!.label } : {}) })),
+          workspaces: [...shown].sort().map((w) => ({ id: w, ...adapterMarks(storedAdapterKindSync(opts.dataDir, w)), ...(pack?.workspaces?.[w]?.label ? { label: pack.workspaces[w]!.label } : {}) })),
           wolves: wolves.map((w) => ({ name: w.name, machine: w.host as string, workspaces: (w.domains ?? []).filter((d) => shown.has(d)) })),
           threads: [], // the hub keeps no thread inventory; thread nodes arrive from the client's live layer
           kbEntries: graphKbEntries(entries, opts.graph?.maxEntries ?? DEFAULT_GRAPH_MAX_ENTRIES),
@@ -1811,6 +1814,34 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           ownerCaller(identity);
           return send(res, 200, await workspaceRoutes.pushShape(params.id!, await readBody(req)));
         }
+        case "hubGetWorkspaceInstructions":
+          await workspaceRoutes.get(params.id!); // 404 for an unknown workspace
+          return send(res, 200, await listDocs(opts.dataDir, params.id!, url.searchParams.get("text") === "1"));
+        case "hubGetWorkspaceDoc": {
+          await workspaceRoutes.get(params.id!);
+          const doc = await getDoc(opts.dataDir, params.id!, params.name!);
+          if (!doc) throw new HubError("not_found", `no document "${params.name}"`);
+          return send(res, 200, doc);
+        }
+        case "hubListWorkspaceDocRevisions": {
+          await workspaceRoutes.get(params.id!);
+          return send(res, 200, { items: await listDocRevisions(opts.dataDir, params.id!, params.name!) });
+        }
+        case "hubPutWorkspaceDoc":
+        case "hubDeleteWorkspaceDoc": {
+          const caller = ownerCaller(identity);
+          await workspaceRoutes.get(params.id!);
+          const by = writerActor.getStore()?.actor?.id ?? caller.tokenId;
+          const doc =
+            m.name === "hubPutWorkspaceDoc"
+              ? await (async () => {
+                  const b = parseBody(WorkspaceDocPutBodySchema, await readBody(req));
+                  return putDoc(opts.dataDir, params.id!, params.name!, b.text, b.basedOnRevision, by);
+                })()
+              : await deleteDoc(opts.dataDir, params.id!, params.name!, parseBody(WorkspaceDocDeleteQuerySchema, Object.fromEntries(url.searchParams)).basedOnRevision, by);
+          bus.emitV1("workspace.instructions-changed", { workspace: params.id!, name: doc.name, revision: doc.revision, deleted: doc.deleted }, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, params.id!);
+          return send(res, 200, { revision: doc.revision });
+        }
         case "hubPresence": {
           // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.
           const snap = presenceStore.snapshot(health!.self());
@@ -2246,11 +2277,24 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
           // A worker token must not reach into any host's wolves; console/browser tokens may.
           let wolf = wolfForRoute(params, url.searchParams);
+          let hostedWolfQuery: string | undefined;
+          if (!wolf && m.name === "getWorkspaceBranches") {
+            // The branch tree is read on the wolf that hosts the workspace's checkout: the first subscribed wolf whose host is online.
+            const ws = params.id!;
+            const subscribed = (registry.list("wolves") as { name: string; domains?: string[] }[]).filter((w) => w.domains?.includes(ws) && !registry.isRetired(w.name));
+            if (!subscribed.length) throw new HubError("not_found", `no wolf hosts workspace ${JSON.stringify(ws).slice(0, 60)}`);
+            // None online: route to the first anyway, so the relay answers its usual 503 machine_offline.
+            const hosting = subscribed.find((w) => { const h = hostOf(w.name); return h !== undefined && link.presence(h) === "online"; }) ?? subscribed[0]!;
+            wolf = hosting.name;
+            hostedWolfQuery = hosting.name;
+          }
           const isThread = m.route.path.startsWith("/v1/threads");
           const createsThread = m.name === "createThread";
           if (!wolf && !createsThread && !(isThread && m.name === "listThreads")) throw new HubError("not_found", `no wolf in ${url.pathname}`);
           if (identity && identity.kind === "worker") throw new HubError("forbidden", "a worker token cannot use the console relay");
           let relayPath = url.pathname + url.search; // the routed URL, never raw req.url
+          // The branch tree path names no wolf; the machine's workerd routes by the `wolf` query, so name the hosting wolf there.
+          if (hostedWolfQuery) relayPath += `${url.search ? "&" : "?"}wolf=${encodeURIComponent(hostedWolfQuery)}`;
           // The v1 memory reads are served at their v1 path; the wolf host still answers them at the older path.
           if (m.name === "hubMemoryStatus" || m.name === "hubMemoryTopics") relayPath = `/v1/wolves/${encodeURIComponent(params.name!)}/memory${m.name === "hubMemoryTopics" ? "/session-topics" : ""}${url.search}`;
           // A JSON write is checked against its v1 body schema BEFORE it is relayed, so a bad body is 400 whether or not the machine is up. The body is read here and handed to the relay.

@@ -1,15 +1,18 @@
 "use client";
 // Graph's hooks: the only thing the graph page calls for the hub's data.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { kbDecisionsQuery, type Decision } from "../../shared/query/kb-decisions";
+import type { KbPendingItem } from "./model/live/kb-life";
 import { createGraphPrefs } from "./api";
 import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
 import type { ThreadFact } from "./model/graduate";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import { graphPrefsFor, mutations, queries, readPresence, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
+import { graphPrefsFor, mutations, queries, readPending, readPresence, type BranchTrees, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
 
 export { graphPrefsFor };
-export type { GraduationView, GraphData, KbEntryView, PresenceSnapshot, WorkRecordView };
+export type { BranchTrees, GraduationView, GraphData, KbEntryView, PresenceSnapshot, WorkRecordView };
 
 /** Where the item's graduation stands (null: nothing to ask). */
 export function useGraduation(id: string | null): QueryShape<GraduationView> {
@@ -42,6 +45,18 @@ export function useGraph(): QueryShape<GraphData> {
 	return useServiceQuery(queries.map(useRuntime().client.api));
 }
 
+/** The branch trees of the map's workspaces: read again every 30 s while the page is visible (a stale answer is dropped by the query's own latest-wins). */
+export function useBranchTrees(wsIds: readonly string[]): QueryShape<BranchTrees> {
+	const q = useServiceQuery(wsIds.length === 0 ? null : queries.branches(useRuntime().client.api, wsIds));
+	const refresh = q.refresh;
+	useEffect(() => {
+		if (wsIds.length === 0) return;
+		const t = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 30_000);
+		return () => clearInterval(t);
+	}, [wsIds.length, refresh]);
+	return q;
+}
+
 /** The threads, for the Graduate guard (WK-16.6). */
 export function useFeatureThreads(): QueryShape<ThreadFact[]> {
 	return useServiceQuery(queries.threads(useRuntime().client.api));
@@ -68,4 +83,17 @@ export function useGraphGroups(): { groups: GraphGroups; changeGroups: (update: 
 export function usePresenceReader(): () => Promise<PresenceSnapshot> {
 	const api = useRuntime().client.api;
 	return useCallback(() => readPresence(api), [api]);
+}
+
+/** A stable function that reads the curator's pending KB queue (the live overlay calls it on attach and every 20 s). */
+export function usePendingReader(): () => Promise<KbPendingItem[]> {
+	const api = useRuntime().client.api;
+	return useCallback(() => readPending(api), [api]);
+}
+
+/** A stable function that reads the curator's decisions for a domain through the shared kbDecisions query (one cache with Activity); a read within 15 s of the last reuses it. */
+export function useDecisionsReader(): (domain: string) => Promise<readonly Decision[]> {
+	const api = useRuntime().client.api;
+	const qc = useQueryClient();
+	return useCallback((domain) => qc.fetchQuery({ ...kbDecisionsQuery(api, domain), staleTime: 15_000 }), [api, qc]);
 }

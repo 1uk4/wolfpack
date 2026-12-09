@@ -1,11 +1,13 @@
 import { forceLink, forceManyBody, forceSimulation, type Simulation, type SimulationLinkDatum } from "d3-force";
 import { DEP_SPRING_STRENGTH } from "./dep-palette.ts";
+import type { FactoryTuning } from "./factory-tuning.ts";
 import { homeRepelForce } from "./home-repel.ts";
 import {
 	ALPHA_DECAY,
 	CHARGE_STRENGTH,
 	DEFAULT_DEPTH_BASE_RADIUS,
 	LINK_DISTANCE,
+	subtreeLinkLength,
 	LINK_STRENGTH,
 	VELOCITY_DECAY,
 	type DepthAnchorMode,
@@ -31,7 +33,50 @@ export interface DepthAnchor {
 	baseRadius?: number;
 }
 
+/** Descendant count under every node (edges read from → to, cycle-safe): the weight of a subtree. */
+function descendantCounts(edges: ReadonlyArray<LayoutEdge>): (id: string) => number {
+	const kids = new Map<string, string[]>();
+	for (const e of edges) (kids.get(e.from) ?? kids.set(e.from, []).get(e.from)!).push(e.to);
+	const memo = new Map<string, number>();
+	const count = (id: string, seen: Set<string>): number => {
+		const hit = memo.get(id);
+		if (hit !== undefined) return hit;
+		if (seen.has(id)) return 0;
+		seen.add(id);
+		let n = 0;
+		for (const c of kids.get(id) ?? []) n += 1 + count(c, seen);
+		seen.delete(id);
+		memo.set(id, n);
+		return n;
+	};
+	return (id) => count(id, new Set());
+}
+
+/** Rest length of the Factory's link to Work Items (`facw:` id): the same subtree-weight rule as a work or KB link (subtreeLinkLength). No constant distance. */
+export function factoryRests(nodes: ReadonlyArray<{ id: string }>, edges: ReadonlyArray<LayoutEdge>): Map<string, number> {
+	const count = descendantCounts(edges);
+	const out = new Map<string, number>();
+	for (const n of nodes) if (n.id.startsWith("facw:")) out.set(n.id, subtreeLinkLength(count(n.id)));
+	return out;
+}
+/** The Workspace layer (`facs:` node and its `br:` branch tree) floats above the graph and is never part of a simulation (work-wolfpack-YP16nuz). */
+export const isOverlayNode = (id: string): boolean => id.startsWith("facs:") || id.startsWith("br:");
+
+/** The Factory's Work Items link (fac→facw): its rest length comes from the child's subtree weight; its strength is degree-split like any section link.
+ *  The domain → Factory link is not one: it weighs the same as a first-level section's link (owner, work-wolfpack-31ef7Ct). */
+const isHubLink = (a: string, b: string): boolean => {
+	const kind = (id: string) => id.slice(0, id.indexOf(":") + 1);
+	return [kind(a), kind(b)].sort().join() === "fac:,facw:";
+};
+
+const isDomainFactoryLink = (a: string, b: string): boolean => [a.slice(0, a.indexOf(":") + 1), b.slice(0, b.indexOf(":") + 1)].sort().join() === "dom:,fac:";
+
+/** How hard the Domain → Factory → Work Items path is held to its length and line (share of the gap closed per tick). */
+const FACTORY_PATH_PULL = 0.3;
+
 export interface SimOptions {
+	// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
+	factoryTuning?: FactoryTuning;
 	linkDistance?: number;
 	/** Rest length per link, looked up as `from|to` in the edge's own direction; anything unlisted falls back to linkDistance. */
 	linkLengths?: ReadonlyMap<string, number>;
@@ -100,8 +145,9 @@ function centroidForce(
  * Builds the layout's force simulation: hierarchy links, charge, gravity, optional cluster and group attraction, dependency springs,
  * depth anchoring and the home repeller. The d3 simulation comes back stopped, updates `nodes` in place and is deterministic.
  */
-export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<LayoutEdge>, options: SimOptions = {}): LayoutSimulation {
+export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArray<LayoutEdge>, options: SimOptions = {}): LayoutSimulation {
 	const baseLength = options.linkDistance ?? LINK_DISTANCE;
+	const nodes = allNodes.filter((n) => !isOverlayNode(n.id)); // the Workspace layer neither pushes nor pulls anything here
 	const ids = new Set(nodes.map((n) => n.id));
 	const usable = edges.filter((e) => ids.has(e.from) && ids.has(e.to));
 	const degrees = new Map<string, number>();
@@ -115,18 +161,34 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	const linkData: SimLink[] = usable.map((e) => ({ source: e.from, target: e.to }));
 	const baseStrength = options.linkStrength ?? LINK_STRENGTH;
 
+	const hubRests = factoryRests(nodes, usable);
+	// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
+	const ft: FactoryTuning | undefined = options.factoryTuning ? { ...options.factoryTuning } : undefined; // mutable: applyFactoryTuning rewrites it in place
+	// The path Domain → Factory → Work Items is as long as one first-level section's link from its domain (the plain rest a section link gets), split evenly.
+	const sectionRest = (a: string, b: string): number => perLink?.get(a + "|" + b) ?? baseLength;
+	const pathHalf = (domain: string, section: string): number => sectionRest(domain, section) / 2;
+	const restOf = (child: string): number => pathHalf("dom:", "sec:") * (ft ? ft.workLen : 1);
 	const sim = forceSimulation<LayoutNode>(nodes)
 		.alphaDecay(options.alphaDecay ?? ALPHA_DECAY)
 		.velocityDecay(options.velocityDecay ?? VELOCITY_DECAY)
 		.stop();
 	const linkForce = forceLink<LayoutNode, SimLink>(linkData).id((n) => n.id);
-	linkForce.distance((l) => perLink?.get(endId(l.source) + "|" + endId(l.target)) ?? baseLength);
+	linkForce.distance((l) => {
+		const [a, b] = [endId(l.source), endId(l.target)];
+		if (isHubLink(a, b)) return restOf(a.startsWith("fac:") ? b : a);
+		if (isDomainFactoryLink(a, b)) return pathHalf(a.startsWith("dom:") ? a : b, "sec:");
+		return perLink?.get(a + "|" + b) ?? baseLength;
+	});
 	linkForce.strength((l) => {
 		const lowest = Math.min(degrees.get(endId(l.source)) ?? 1, degrees.get(endId(l.target)) ?? 1);
 		return baseStrength / (lowest < 1 ? 1 : lowest);
 	});
 	sim.force("link", linkForce);
-	sim.force("charge", forceManyBody<LayoutNode>().strength(options.chargeStrength ?? CHARGE_STRENGTH));
+	const baseCharge = options.chargeStrength ?? CHARGE_STRENGTH;
+	// TEMP factory tuning: the Factory's charge scales with its weight over the median first-level section (default: the same as a section).
+	const chargeOf = (n: LayoutNode): number => (ft ? baseCharge * (n.id.startsWith("fac:") ? ft.charge * ft.weight : 1) : baseCharge);
+	const chargeForce = forceManyBody<LayoutNode>().strength(chargeOf);
+	sim.force("charge", chargeForce);
 
 	// Depth anchoring decides which axes the ordinary pulls may touch for each node.
 	const anchor = options.depthAnchor;
@@ -207,10 +269,12 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 
 	if (anchor && mode !== "off" && anchor.strength > 0) {
 		const ringBase = anchor.baseRadius ?? DEFAULT_DEPTH_BASE_RADIUS;
+		// A heavy subtree must not drag its root off its ring: the Work Items node is pulled back in harder the heavier its subtree weighs (its rest length over a plain link's, to the power 1.75), only when it has strayed outside its ring.
+		const hold = nodes.map((n) => (n.id.startsWith("facw:") ? Math.max(1, ((hubRests.get(n.id) ?? baseLength) / baseLength) ** 1.75) : 1));
 		sim.force("depthAnchor", (alpha: number) => {
-			const gain = anchor.strength * alpha;
 			nodes.forEach((n, i) => {
 				if (!leveled[i]) return;
+				const gain = anchor.strength * alpha;
 				const level = anchor.depths.get(n.id) ?? 0;
 				const target = level * anchor.spacing;
 				if (mode === "vertical") return kick(n, 0, (origin.y + target - (n.y ?? 0)) * gain);
@@ -219,14 +283,66 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 				const dist = Math.hypot(ox, oy);
 				// A node sitting exactly on the centre has no direction, so it is pushed along +x.
 				const [dirX, dirY] = dist === 0 ? [1, 0] : [ox / dist, oy / dist];
-				const push = (ringBase + target - dist) * gain;
+				const gap = ringBase + target - dist;
+				const push = gap * gain * (gap < 0 ? hold[i]! : 1);
 				kick(n, dirX! * push, dirY! * push);
 			});
 		});
 	}
 
+	// The path Domain → Factory → Work Items is as long as one first-level section's distance from its domain (the median over that domain's
+	// sections as they sit now, so it follows the weights: no constant), split evenly (the Work Items half times the tuning's workLen), and runs straight out.
+	const byId = new Map(nodes.map((n) => [n.id, n]));
+	const paths: Array<{ dom: LayoutNode; fac: LayoutNode; work: LayoutNode; sections: LayoutNode[] }> = [];
+	for (const e of usable) {
+		if (!e.from.startsWith("dom:") || !e.to.startsWith("fac:")) continue;
+		const dom = byId.get(e.from);
+		const fac = byId.get(e.to);
+		const work = byId.get(`facw:${e.to.slice(4)}`);
+		if (!dom || !fac || !work) continue;
+		paths.push({ dom, fac, work, sections: usable.filter((l) => l.from === e.from && l.to.startsWith("sec:")).flatMap((l) => byId.get(l.to) ?? []) });
+	}
+	if (paths.length > 0) {
+		sim.force("factoryPath", () => {
+			const gain = FACTORY_PATH_PULL;
+			for (const { dom, fac, work, sections } of paths) {
+				if (sections.length === 0) continue;
+				const dists = sections.map((n) => Math.hypot((n.x ?? 0) - (dom.x ?? 0), (n.y ?? 0) - (dom.y ?? 0))).sort((a, b) => a - b);
+				const half = dists[Math.floor(dists.length / 2)]! / 2;
+				const dx = (work.x ?? 0) - (dom.x ?? 0);
+				const dy = (work.y ?? 0) - (dom.y ?? 0);
+				const len = Math.hypot(dx, dy) || 1e-6;
+				const [ux, uy] = [dx / len, dy / len];
+				const reach = half * (1 + (ft ? ft.workLen : 1));
+				// A positional blend (a share of the gap per tick), so no other force of the tick can hold the path out of shape.
+				work.x = (work.x ?? 0) + ((dom.x ?? 0) + ux * reach - (work.x ?? 0)) * gain;
+				work.y = (work.y ?? 0) + ((dom.y ?? 0) + uy * reach - (work.y ?? 0)) * gain;
+				fac.x = (fac.x ?? 0) + ((dom.x ?? 0) + ux * half - (fac.x ?? 0)) * gain;
+				fac.y = (fac.y ?? 0) + ((dom.y ?? 0) + uy * half - (fac.y ?? 0)) * gain;
+			}
+		});
+	}
+
+	// No separate tether: the Factory's links are full-strength springs (see the link force), never a hard cap.
+
 	// Added last so it acts on the velocities every other force produced in this tick.
 	const home = options.homeRepel;
 	if (home) sim.force("homeRepel", homeRepelForce(nodes, home.x, home.y, home.radius));
+	if (ft) {
+		tuningHooks.set(sim, (t) => {
+			Object.assign(ft, t);
+			linkForce.distance(linkForce.distance()); // re-read every rest length
+			chargeForce.strength(chargeOf); // re-read every charge
+		});
+	}
 	return sim;
+}
+
+// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
+const tuningHooks = new WeakMap<LayoutSimulation, (t: FactoryTuning) => void>();
+/** Rewrites a running sim's Factory force parameters in place (no rebuild, no position change). False when the sim was built without tuning. */
+export function applyFactoryTuning(sim: LayoutSimulation, t: FactoryTuning): boolean {
+	const hook = tuningHooks.get(sim);
+	hook?.(t);
+	return !!hook;
 }

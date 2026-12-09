@@ -1,0 +1,156 @@
+[
+ {
+  "type": "pack.activity",
+  "at": "2026-12-07T17:55:00.000Z",
+  "event": {
+   "v": 1,
+   "id": "00000000-0000-4000-8000-000000000000",
+   "pack": "default",
+   "ts": 1796666100000,
+   "ttlMs": 1200000,
+   "actor": {
+    "kind": "wolf",
+    "wolf": "alpha"
+   },
+   "verb": "memory-promote",
+   "domain": "wolfpack",
+   "target": {
+    "kind": "domain",
+    "id": "wolfpack"
+   },
+   "detail": {
+    "kind": "work",
+    "workItem": "work-wolfpack-sDDOPbi",
+    "ref": "rec-work-wolfpack-sDDOPbi-1796666100000"
+   }
+  }
+ },
+ {
+  "type": "pack.activity",
+  "at": "2026-12-07T17:55:00.000Z",
+  "event": {
+   "v": 1,
+   "id": "00000000-0000-4000-8000-000000000001",
+   "pack": "default",
+   "ts": 1796666100010,
+   "ttlMs": 1200000,
+   "actor": {
+    "kind": "wolf",
+    "wolf": "alpha"
+   },
+   "verb": "memory-promote",
+   "domain": "wolfpack",
+   "target": {
+    "kind": "domain",
+    "id": "wolfpack"
+   },
+   "detail": {
+    "kind": "work",
+    "workItem": "work-wolfpack-sDDOPbi",
+    "ref": "rec-work-wolfpack-sDDOPbi-1796666101000"
+   }
+  }
+ },
+ {
+  "type": "pack.activity",
+  "at": "2026-12-07T17:55:00.000Z",
+  "event": {
+   "v": 1,
+   "id": "00000000-0000-4000-8000-000000000002",
+   "pack": "default",
+   "ts": 1796666100020,
+   "ttlMs": 1200000,
+   "actor": {
+    "kind": "wolf",
+    "wolf": "alpha"
+   },
+   "verb": "memory-promote",
+   "domain": "wolfpack",
+   "target": {
+    "kind": "domain",
+    "id": "wolfpack"
+   },
+   "detail": {
+    "kind": "work",
+    "workItem": "work-wolfpack-sDDOPbi",
+    "ref": "rec-work-wolfpack-sDDOPbi-1796666102000"
+   }
+  }
+ },
+ {
+  "type": "pack.activity",
+  "at": "2026-12-07T17:55:00.000Z",
+  "event": {
+   "v": 1,
+   "id": "00000000-0000-4000-8000-000000000003",
+   "pack": "default",
+   "ts": 1796666100030,
+   "ttlMs": 1200000,
+   "actor": {
+    "kind": "wolf",
+    "wolf": "alpha"
+   },
+   "verb": "memory-promote",
+   "domain": "wolfpack",
+   "target": {
+    "kind": "domain",
+    "id": "wolfpack"
+   },
+   "detail": {
+    "kind": "work",
+    "workItem": "work-wolfpack-sDDOPbi",
+    "ref": "rec-work-wolfpack-sDDOPbi-1796666103000"
+   }
+  }
+ },
+ {
+  "type": "pack.activity",
+  "at": "2026-12-07T17:55:00.000Z",
+  "event": {
+   "v": 1,
+   "id": "00000000-0000-4000-8000-000000000004",
+   "pack": "default",
+   "ts": 1796666100040,
+   "ttlMs": 1200000,
+   "actor": {
+    "kind": "wolf",
+    "wolf": "alpha"
+   },
+   "verb": "memory-promote",
+   "domain": "wolfpack",
+   "target": {
+    "kind": "domain",
+    "id": "wolfpack"
+   },
+   "detail": {
+    "kind": "work",
+    "workItem": "work-wolfpack-sDDOPbi",
+    "ref": "rec-work-wolfpack-sDDOPbi-1796666104000"
+   }
+  }
+ },
+ {
+  "type": "pack.activity",
+  "at": "2026-12-07T17:55:00.000Z",
+  "event": {
+   "v": 1,
+   "id": "00000000-0000-4000-8000-000000000005",
+   "pack": "default",
+   "ts": 1796666125000,
+   "ttlMs": 1200000,
+   "actor": {
+    "kind": "wolf",
+    "wolf": "alpha"
+   },
+   "verb": "memory-consolidate",
+   "domain": "wolfpack",
+   "detail": {
+    "count": 7,
+    "topicIds": [
+     "topic-a",
+     "topic-b"
+    ]
+   }
+  }
+ }
+]

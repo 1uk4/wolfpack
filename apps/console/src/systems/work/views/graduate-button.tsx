@@ -5,6 +5,7 @@
 // The button is disabled while a thread bound to the feature is running (WK-11.20).
 // GAPS (F17f): no assignee-wolf check (the hub job has no wolf), no 6 h token or
 // approve-as-owner fallback (the hub confirm answers for itself).
+import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popover";
 import { Hourglass } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
@@ -36,16 +37,7 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
 	useEffect(() => {
 		if (phase === "preview_ready" && wanted.current) { wanted.current = false; setOpen(true); }
 	}, [phase]);
-	// Escape and a press outside close the popover.
-	useEffect(() => {
-		if (!open) return;
-		const down = (e: Event): void => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-		const key = (e: KeyboardEvent): void => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
-		document.addEventListener("pointerdown", down);
-		document.addEventListener("keydown", key, true);
-		return () => { document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key, true); };
-	}, [open]);
-	const state = data?.state ?? "none";
+		const state = data?.state ?? "none";
 	const busy = previewM.busy || confirmM.busy;
 	const label = state === "running" || busy ? "Preparing…" : state === "preview_ready" ? "Review" : state === "error" ? "Retry" : state === "graduated" ? "Graduated" : "Graduate";
 	const click = (): void => {
@@ -63,13 +55,16 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
 	const failure = confirmM.notice && !confirmM.notice.ok ? confirmM.notice.text : error;
 	const preview = data?.state === "preview_ready" ? data.preview : null;
 	return (
-		<span ref={box} className="relative inline-flex shrink-0">
+		<span ref={box} className="inline-flex shrink-0">
+			<Popover open={open && preview !== null} onOpenChange={setOpen}>
+			<PopoverAnchor asChild>
 			<button type="button" data-testid={testid} data-phase={state} aria-haspopup="dialog" aria-expanded={open} disabled={!writes || state === "running" || busy || state === "graduated" || running} title={running ? "A thread on this feature is still running" : undefined} onClick={click} className={PILL}>
 				{state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : null}
 				{label}
 			</button>
-			{open && preview ? (
-				<div role="dialog" aria-label="Graduate" data-testid="graduate-popover" className="absolute right-0 top-full z-20 mt-1 flex w-72 flex-col gap-2 rounded-md border border-border bg-popover p-3 text-left text-xs shadow-lg">
+			</PopoverAnchor>
+			{preview ? (
+				<PopoverContent role="dialog" aria-label="Graduate" data-testid="graduate-popover" align="end" onInteractOutside={(e) => { if (box.current?.contains(e.target as Node)) e.preventDefault(); }} className="flex w-72 flex-col gap-2 p-3 text-left text-xs">
 					<p>{preview.summary ?? `${preview.contributions.length} KB ${preview.contributions.length === 1 ? "entry" : "entries"} will be written; ${preview.archive.length} ${preview.archive.length === 1 ? "item" : "items"} archived.`}</p>
 					{preview.blocked ? <p role="alert" className="text-destructive">{preview.blocked}</p> : null}
 					<a href={workLinks.item(id)} className="inline-flex min-h-11 items-center underline">More details</a>
@@ -78,8 +73,9 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
 						<button type="button" onClick={() => { setError(null); setOpen(false); }} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-border/70 px-2">Cancel</button>
 						<button type="button" data-confirm="" disabled={busy || Boolean(preview.blocked)} onClick={() => confirm(preview.token)} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-emerald-500/50 px-2 text-emerald-500 disabled:opacity-50">{confirmM.busy ? "Graduating…" : "Confirm"}</button>
 					</div>
-				</div>
+				</PopoverContent>
 			) : null}
+			</Popover>
 		</span>
 	);
 }

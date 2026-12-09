@@ -84,6 +84,7 @@ import {
   type LedgerEntry,
   type WatchOptions,
   type WolfSummary,
+  type WorkspaceBranches,
   type WorkspaceStatus,
   type ThreadGit,
   type ThreadCost,
@@ -182,6 +183,9 @@ export class HttpConsoleClient implements ConsoleClient {
   }
   async getThreadGit(threadId: string): Promise<ThreadGit> {
     return (await this.json("getThreadGit", { id: threadId }, ROUTES.getThreadGit.response.schema, undefined, threadId)) as ThreadGit;
+  }
+  async getWorkspaceBranches(workspaceId: string): Promise<WorkspaceBranches> {
+    return (await this.json("getWorkspaceBranches", { id: workspaceId }, ROUTES.getWorkspaceBranches.response.schema)) as WorkspaceBranches;
   }
   async getWorkspaceStatus(threadId: string): Promise<WorkspaceStatus> {
     return (await this.json("getWorkspaceStatus", { id: threadId }, ROUTES.getWorkspaceStatus.response.schema, undefined, threadId)) as WorkspaceStatus;

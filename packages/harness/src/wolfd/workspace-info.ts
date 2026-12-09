@@ -6,11 +6,25 @@
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import type { ThreadGit, ThreadWorkspace, WorkspaceStatus } from "@wolfpack/protocol";
+import type { ThreadGit, ThreadWorkspace, WorkspaceBranch, WorkspaceBranches, WorkspaceStatus } from "@wolfpack/protocol";
 
 const GIT_TIMEOUT_MS = 5000;
 const MAX_DIRTY = 200;
 const COMMITS = 5;
+const MAX_BRANCHES = 40;
+/** `<feature>--<agent>-<hex>`: the branch of a subagent worktree. */
+const TASK_BRANCH = /^(.+)--.+-[0-9a-f]{6,}$/;
+
+/** Branch name to the worktree directory holding it, from `git worktree list --porcelain`. */
+function worktreePaths(porcelain: string): Map<string, string> {
+  const out = new Map<string, string>();
+  let path = "";
+  for (const line of porcelain.split("\n")) {
+    if (line.startsWith("worktree ")) path = line.slice(9);
+    else if (line.startsWith("branch refs/heads/") && path) out.set(line.slice(18), path);
+  }
+  return out;
+}
 
 function run(cwd: string, args: string[]): Promise<{ code: number; stdout: string }> {
   return new Promise((done) => {
@@ -27,6 +41,20 @@ const real = (p: string): string => {
     return resolve(p);
   }
 };
+
+/** Map `items` with at most `limit` calls in flight, keeping order. */
+async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
 
 export class GitInfo {
   private readonly cache = new Map<string, { at: number; value: Promise<unknown> }>();
@@ -112,6 +140,46 @@ export class GitInfo {
         }),
         children,
       };
+    });
+  }
+
+  /**
+   * The branch tree of the repo at `mainDir`: the home branch, feature branches (children of home) and subagent task
+   * branches (children of their feature), each with ahead/behind home and merged state. At most 40 branches, newest first.
+   */
+  branches(mainDir: string, home: string, workspace: string): Promise<WorkspaceBranches> {
+    return this.cached(`branches\0${mainDir}\0${home}`, async () => {
+      const [refs, trees, merged] = await Promise.all([
+        run(mainDir, ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)%00%(objectname:short)%00%(contents:subject)", "refs/heads"]),
+        run(mainDir, ["worktree", "list", "--porcelain"]),
+        run(mainDir, ["branch", "--merged", home, "--format=%(refname:short)"]),
+      ]);
+      const paths = worktreePaths(trees.stdout);
+      const mergedSet = new Set(merged.stdout.split("\n").map((l) => l.trim()).filter(Boolean));
+      const all = refs.stdout.split("\n").filter(Boolean).map((l) => {
+        const [name = "", tip = "", subject = ""] = l.split("\0");
+        return { name, tip, subject };
+      });
+      const names = new Set(all.map((r) => r.name));
+      const rows = [...all.filter((r) => r.name === home), ...all.filter((r) => r.name !== home).slice(0, MAX_BRANCHES)];
+      const out: WorkspaceBranch[] = await pool(
+        rows,
+        6,
+        async (r) => {
+          const isHome = r.name === home;
+          const task = isHome ? null : TASK_BRANCH.exec(r.name);
+          const kind = isHome ? "home" : task ? "task" : "feature";
+          const parent = isHome ? null : task && names.has(task[1]!) ? task[1]! : home;
+          let ahead = 0;
+          let behind = 0;
+          if (!isHome) {
+            const c = await run(mainDir, ["rev-list", "--left-right", "--count", `${home}...${r.name}`]);
+            if (c.code === 0) [behind = 0, ahead = 0] = c.stdout.trim().split(/\s+/).map((n) => Number(n) || 0);
+          }
+          return { name: r.name, kind, parent, path: paths.get(r.name) ?? null, ahead, behind, merged: !isHome && mergedSet.has(r.name), tip: r.tip, ...(r.subject ? { subject: r.subject } : {}) } satisfies WorkspaceBranch;
+        },
+      );
+      return { workspace, home, branches: out };
     });
   }
 }

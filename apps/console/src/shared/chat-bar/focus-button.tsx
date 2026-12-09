@@ -11,7 +11,7 @@ import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
 
 /** The graph system's single route. */
-const GRAPH_PATH = "/graph";
+const GRAPH_PATH = "/kb";
 
 /** Is this pane route the graph page? */
 export const isGraphRoute = (route: string | undefined): boolean => (route ?? "").split("?")[0] === GRAPH_PATH;

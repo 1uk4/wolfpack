@@ -3,19 +3,21 @@
 // and, with a thread, its Context row, the bound task's Record and the observation feed. Theme tokens only.
 import { ChevronRight, Info } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
+import { observationInThread } from "../../../shared/panel-scope";
 import { QueryView } from "../../../shared/query/query-view";
 import { hashRoute } from "../../../shared/manifest";
 import { goTo } from "../../../shared/shell/route-seam";
 import { Chip, List, Row, StateBlock } from "../../../shared/ui/page";
-import { Button } from "../../../shared/ui/button";
+import { Button, IconButton } from "../../../shared/ui/button";
 import { BusyButton } from "../../../shared/ui/busy-button";
 import { Section as UiSection } from "../../../shared/ui/layout";
 import { Tabs } from "../../../shared/ui/tabs";
 import { KbMarkdown } from "../../../shared/ui/kb-markdown";
 import { BUSY_TEXT, CONSOLIDATE_IDLE, CONSOLIDATE_POLL_MS, PROMOTE_IDLE, SECTION_INFO, bannerOf, blockedLabel, buildMemoryTreeRows, consolidateAnswerState, consolidateBusy, consolidateLine, consolidatePolling, formatTopicSize, groupObservations, parentToFetch, pendingWarning, promoteBusy, promoteLine, promoteStartedState, reconcileConsolidate, reconcilePromote, recordView, sortedTopics, sourceLabels, topicChip, topicsHeader, workApiWarning, poolSummary, type ConsolidateState, type GroupInfo, type PromoteState } from "../../../shared/memory-models";
 import { useBoundItem, useCompact, useConsolidate, useKeepLocal, useMachineKeys, useMemoryNode, useMemoryObservations, useMemoryStatus, useMemoryTopics, useMemoryTree, usePromote, useThreadContext, useWorkRecord, type Status } from "../hooks";
-import { NEEDS_KEY_NOTE, SECTIONS, keyNoteShown, recordText, actionsHiddenBy, contextReading, denCount, feedOf, poolReading, stuckNote, type Section } from "../model";
+import { NEEDS_KEY_NOTE, SECTIONS, keyNoteShown, recordText, memoryActionsHidden, contextReading, denCount, feedOf, poolReading, stuckNote, type Section } from "../model";
 
 export interface MemoryBodyProps {
 	wolf: string;
@@ -25,9 +27,11 @@ export interface MemoryBodyProps {
 	setNode: (id: string | null) => void;
 	/** Set inside a thread: adds the Context row, the bound task's Record and the feed. */
 	threadId?: string;
+	/** A feature in scope: Observations highlights that feature's rows and its tasks' (nothing is hidden). */
+	feature?: string;
 }
 
-export function MemoryBody({ wolf, section, setSection, node, setNode, threadId }: MemoryBodyProps): ReactNode {
+export function MemoryBody({ wolf, section, setSection, node, setNode, threadId, feature }: MemoryBodyProps): ReactNode {
 	const status = useMemoryStatus(wolf);
 	const keys = useMachineKeys();
 	const [consolidate, setConsolidate] = useState<ConsolidateState>(CONSOLIDATE_IDLE);
@@ -58,10 +62,10 @@ export function MemoryBody({ wolf, section, setSection, node, setNode, threadId 
 			<QueryView inline load={loadOf(status)} loadingText="Loading memory status…" onRetry={refresh}>
 				{(s) => (
 					<>
-						<Pool wolf={wolf} status={s} hideActions={actionsHiddenBy(keys.data)} consolidate={consolidate} promote={promote} setConsolidate={setConsolidate} setPromote={setPromote} />
+						<Pool wolf={wolf} status={s} hideActions={memoryActionsHidden(keys.data, s.pool)} consolidate={consolidate} promote={promote} setConsolidate={setConsolidate} setPromote={setPromote} />
 						{threadId ? <ThreadItem wolf={wolf} threadId={threadId} /> : null}
 						<Tabs variant="segmented" label="Memory section" className="px-4 py-2" value={section} onChange={(id) => setSection(id as Section)} items={SECTIONS.map((id) => ({ id, label: <span className="capitalize">{id}<span title={SECTION_INFO[id]} aria-label={`About ${id}`} className="ml-1 inline-block align-middle"><Info className="size-3.5" aria-hidden /></span></span> }))} />
-						{section === "observations" ? <Observations wolf={wolf} node={node} setNode={setNode} status={s} /> : <TopicsSection wolf={wolf} />}
+						{section === "observations" ? <Observations feature={feature} wolf={wolf} node={node} setNode={setNode} status={s} /> : <TopicsSection wolf={wolf} />}
 					</>
 				)}
 			</QueryView>
@@ -177,9 +181,10 @@ function Pool({ wolf, status, hideActions, consolidate, promote, setConsolidate,
 	);
 }
 
-function Observations({ wolf, node, setNode, status }: { wolf: string; node: string | null; setNode: (id: string | null) => void; status: Status }): ReactNode {
+function Observations({ feature, wolf, node, setNode, status }: { feature?: string; wolf: string; node: string | null; setNode: (id: string | null) => void; status: Status }): ReactNode {
 	const tree = useMemoryTree(wolf);
 	const obs = useMemoryObservations(wolf);
+	const { ids: children } = useFeatureChildIds(feature);
 	if (node) return <NodeDetail wolf={wolf} id={node} back={() => setNode(null)} />;
 	return (
 		<QueryView inline load={loadOf(tree)} loadingText="Loading observations…" onRetry={tree.refresh}>
@@ -190,6 +195,7 @@ function Observations({ wolf, node, setNode, status }: { wolf: string; node: str
 				for (const r of rows) if (r.kind === "feature") { info[r.id] = { title: r.title || r.id }; for (const k of r.tasks) info[k.id] = { title: k.title || k.id, partOf: r.id }; }
 				const blocked = new Map((obs.data ? groupObservations(obs.data.observations) : []).filter((g) => g.blocked).map((g) => [g.key, g]));
 				const cause = (id: string): ReactNode => { const g = blocked.get(id); return g ? <span className="block text-xs text-amber-700 dark:text-amber-400">{blockedLabel(g, info)}</span> : null; };
+				const mine = (id: string): boolean => observationInThread({ work: id }, feature, children);
 				const features = rows.flatMap((r) => {
 					if (r.kind !== "feature" || r.itemArchived) return [];
 					const tasks = r.tasks.filter((k) => k.pending > 0 && !k.itemArchived);
@@ -204,13 +210,13 @@ function Observations({ wolf, node, setNode, status }: { wolf: string; node: str
 						{warns.map((w) => <p key={w} role="status" className="mx-4 mb-1 rounded-md bg-amber-500/15 px-3 py-1 text-xs text-amber-700 dark:text-amber-400">{w}</p>)}
 						{!showDen && features.length === 0 && others.length === 0 ? <StateBlock kind="empty" text="No pending observations." /> : (
 							<List label="Observations">
-								{showDen ? <Row title="Den" detail={cause("den")} status={<Chip>{den}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode("den")}>Open</Button></Row> : null}
+								{showDen ? <Row title="Den" detail={cause("den")} status={<Chip>{den}</Chip>}><IconButton label="Open Den" title="Open Den" onClick={() => setNode("den")}><ChevronRight className="size-4" /></IconButton></Row> : null}
 								{features.flatMap(({ r, tasks, notes, total }) => [
-									<Row key={`f:${r.id}`} title={r.title && r.title !== r.id ? r.title : r.id} detail={r.id} status={<Chip>{total}</Chip>} />,
-									...(notes ? [<Row key={`n:${r.id}`} title={<span className="pl-4">Feature notes</span>} detail={cause(r.id)} status={<Chip>{notes}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(r.id)}>Open</Button></Row>] : []),
-									...tasks.map((k) => <Row key={`t:${k.id}`} title={<span className="pl-4">{k.title && k.title !== k.id ? k.title : k.id}</span>} detail={<span className="pl-4">{k.id}{cause(k.id)}</span>} status={<Chip>{k.pending}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(k.id)}>Open</Button></Row>),
+									<Row key={`f:${r.id}`} highlight={mine(r.id)} title={r.title && r.title !== r.id ? r.title : r.id} detail={r.id} status={<Chip>{total}</Chip>} />,
+									...(notes ? [<Row key={`n:${r.id}`} highlight={mine(r.id)} title={<span className="pl-4">Feature notes</span>} detail={cause(r.id)} status={<Chip>{notes}</Chip>}><IconButton label="Open feature notes" title="Open feature notes" onClick={() => setNode(r.id)}><ChevronRight className="size-4" /></IconButton></Row>] : []),
+									...tasks.map((k) => <Row key={`t:${k.id}`} highlight={mine(k.id)} title={<span className="pl-4">{k.title && k.title !== k.id ? k.title : k.id}</span>} detail={<span className="pl-4">{k.id}{cause(k.id)}</span>} status={<Chip>{k.pending}</Chip>}><IconButton label={`Open ${k.title || k.id}`} title={`Open ${k.title || k.id}`} onClick={() => setNode(k.id)}><ChevronRight className="size-4" /></IconButton></Row>),
 								])}
-								{others.map((r) => <Row key={`o:${r.id}`} title={r.id} detail={cause(r.id)} status={<Chip>{r.pending}</Chip>}><Button variant="outline" size="sm" onClick={() => setNode(r.id)}>Open</Button></Row>)}
+								{others.map((r) => <Row key={`o:${r.id}`} title={r.id} detail={cause(r.id)} status={<Chip>{r.pending}</Chip>}><IconButton label={`Open ${r.id}`} title={`Open ${r.id}`} onClick={() => setNode(r.id)}><ChevronRight className="size-4" /></IconButton></Row>)}
 							</List>
 						)}
 					</>

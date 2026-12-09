@@ -28,6 +28,7 @@ const DATA: Record<string, unknown> = {
   "machine.offline": { machineId: "m", lastSeenAt: "2026-12-01T09:59:00.000Z" },
   "wolf.state-changed": { wolf: "wolf-a", machineId: "m", state: "offline" },
   "workspace.shape-changed": { workspace: "wolfpack", revision: 4, previous: 3 },
+  "workspace.instructions-changed": { workspace: "wolfpack", name: "testing", revision: 2, deleted: false },
   "kb.committed": { domain: "wolfpack", commit: "abc" },
   "kb.curated": { domain: "wolfpack" },
   "kb.entry-managed": { domain: "wolfpack", entryId: "kb-wolfpack-aaaaaaa", action: "retire", actor: "operator:boss", revision: "retired/kb-wolfpack-aaaaaaa.md" },

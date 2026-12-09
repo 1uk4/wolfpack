@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ActivityEvent, PresenceSnapshot } from "@wolfpack/protocol";
 import { threadKey } from "../../../src/shared/activity-feed/thread-key.ts";
+import { hubWorkNodeId } from "../../../src/systems/graph/model/live/live-targets.ts";
 import { emptyLiveState, featureTethers, handoffEdges, homeDomainOf, reduceLive, subagentAlpha, threadAlpha, visibleThreads, type LiveState } from "../../../src/systems/graph/model/live/live-state.ts";
 
 let n = 0;
@@ -13,6 +14,12 @@ const kb = { kind: "kb-entry", id: "kb-x", domain: "personal" };
 const sub = { kind: "subagent", wolf: "alpha", subagent: "w1", parentThreadId: "t1" };
 
 describe("live overlay reducer", () => {
+	it("seeds a feature thread whose id has no work id from its roster-bound work item, so it sits on that work node", () => {
+		const s = reduceLive(emptyLiveState(), { type: "threads", threads: [{ wolf: "howler", id: "feature-graph-parity", bound: { kind: "work-item", id: "work-wolfpack-8LYFQ2L" } }], now: 1 } as never);
+		assert.equal(s.threads["howler/feature-graph-parity"]?.feature, "work-wolfpack-8LYFQ2L");
+		assert.equal(hubWorkNodeId(s.threads["howler/feature-graph-parity"]!, (n) => n === "work:8LYFQ2L", "wolfpack"), "work:8LYFQ2L");
+	});
+
 	it("keys a wolf-prefixed thread id once: roster row and subagent parent (either form) join the same hub", () => {
 		const id = "howler/feature-work-wolfpack-X";
 		let s = feed(emptyLiveState(), ev("thread-active", { actor: { kind: "thread", wolf: "howler", threadId: id } }), 0);
@@ -107,6 +114,13 @@ describe("live overlay reducer", () => {
 		assert.equal(Object.values(s.subagents)[0]!.expiresAt, 90_000);
 		s = feed(s, ev("subagent-finished", { actor: beat }), 31_000);
 		assert.equal(Object.values(s.subagents)[0]!.finishedAt, 31_000);
+	});
+
+	it("a subagent carries its parent thread's workspace, from the event or the parent thread", () => {
+		let s = feed(emptyLiveState(), ev("subagent-spawned", { actor: sub, workspace: "wolfpack" }), 0);
+		assert.equal(Object.values(s.subagents)[0]!.workspace, "wolfpack");
+		s = feed(s, ev("subagent-finished", { actor: sub, workspace: "wolfpack" }), 1000);
+		assert.equal(Object.values(s.subagents)[0]!.workspace, "wolfpack");
 	});
 
 	it("keeps a finished subagent for the fade window, then drops it", () => {

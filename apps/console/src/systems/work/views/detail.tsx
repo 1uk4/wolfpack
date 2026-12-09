@@ -1,10 +1,16 @@
 "use client";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, Loader2 } from "lucide-react";
+import { KindBadge } from "./approvals";
 import { useState, type ReactNode } from "react";
+import { cn } from "../../../shared/ui/cn";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { QueryView } from "../../../shared/query/query-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { useWorkFacts } from "../../../shared/app/work-facts";
+import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
+import { wolfHex } from "../../../shared/shell/sidebar-parts";
+import { useFramePresence } from "../../../shared/shell/frame-data";
 import { Button, Chip, List, Row } from "../../../shared/ui/page";
 import { WorkIdChip } from "../../../shared/ui/work-id-chip";
 import { useSystems } from "../../../shared/shell/systems-context";
@@ -20,23 +26,21 @@ import { ProgressBar, TaskGraph } from "./task-graph";
 import { Notice } from "./notice";
 import { FeatureThreadButtons, NodeProgress } from "./feature-threads";
 
-const SELECT = "min-h-11 min-w-0 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
-
 /** One item: `#/work?id=<full id>`. */
 export function WorkDetailView({ id, embedded = false }: { id: string; embedded?: boolean }): ReactNode {
 	const q = useWorkItem(id);
 	const reload = q.refresh;
 	return (
 		<section className="flex flex-col pb-6">
-			{embedded ? null : <div className="px-4 pt-3"><a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a></div>}
+			{loadOf(q).status === "ready" ? null : <TopRow embedded={embedded} />}
 			<QueryView load={loadOf(q)} loadingText="Loading item…" onRetry={reload}>
-				{(d) => <Detail id={id} d={d} reload={reload} />}
+				{(d) => <Detail id={id} d={d} reload={reload} embedded={embedded} />}
 			</QueryView>
 		</section>
 	);
 }
 
-function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => void }): ReactNode {
+function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload: () => void; embedded: boolean }): ReactNode {
 	const facts = useWorkFacts();
 	const x = itemFields(d.item);
 	const it = d.item;
@@ -49,6 +53,7 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 	const refs = entryLink ? kbRefs(`${d.body ?? ""}\n${record}`) : [];
 	return (
 		<>
+			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} retired={retired} embedded={embedded} />
 			<header className="px-4 pt-2">
 				<h1 className="text-lg font-medium">{it.title}</h1>
 				<div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
@@ -62,7 +67,6 @@ function Detail({ id, d, reload }: { id: string; d: WorkDetail; reload: () => vo
 				{x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{x.successCriteria}</p> : null}
 			</header>
 			<PendingApproval id={id} />
-			<Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} retired={retired} />
 			{it.kind === "feature" && !x.container && !retired ? <FeatureThreadButtons featureId={id} /> : null}
 			<TasksSection d={d} />
 			<Section title="Working document">
@@ -107,7 +111,7 @@ function PendingApproval({ id }: { id: string }): ReactNode {
 			<Notice notice={notice} />
 			{mine.map((r) => (
 				<div key={r.id} data-testid="pending-approval" className="flex flex-col gap-2">
-					<p>{r.kind} requested by {r.requestedBy.wolf}{r.target ? ` (to ${r.target})` : ""}.</p>
+					<p className="flex flex-wrap items-center gap-2"><KindBadge kind={r.kind} /><span>{r.kind} requested by {r.requestedBy.wolf}{r.target ? ` (to ${r.target})` : ""}.</span></p>
 					<div className="flex flex-wrap gap-2">
 						<Button disabled={!writes || busy} onClick={() => void run({ rid: r.id, decision: "approve" }, "Approved.")}>Approve</Button>
 						<Button danger disabled={!writes || busy} onClick={() => void run({ rid: r.id, decision: "reject" }, "Rejected.")}>Reject</Button>
@@ -128,8 +132,40 @@ function ItemRow({ row }: { row: WorkRow }): ReactNode {
 	);
 }
 
-/** Staging, hold and release, reassign and move: each one patch. The hub gates and refuses; a refusal shows as a notice. */
-function Actions({ id, d, retired }: { id: string; d: WorkDetail; retired: boolean }): ReactNode {
+/** The "← All work" link, unless the item sits in the docked panel. */
+function BackLink({ embedded }: { embedded: boolean }): ReactNode {
+	return embedded ? <span /> : <a href={workLinks.index()} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />All work</a>;
+}
+
+/** The row shown while the item loads or fails: the link alone. */
+function TopRow({ embedded }: { embedded: boolean }): ReactNode {
+	return embedded ? null : <div className="px-4 pt-3"><BackLink embedded={false} /></div>;
+}
+
+/** A wolf's mark in its colour (muted when it has none), then its name. */
+function WolfFace({ name, hex }: { name: string; hex: string | undefined }): ReactNode {
+	return (
+		<span className="inline-flex min-w-0 items-center gap-1.5">
+			<span aria-hidden="true" className={cn("inline-flex size-[1em] shrink-0", !hex && "text-muted-foreground")} style={hex ? { color: hex } : undefined}><WolfpackMark className="size-full" /></span>
+			<span className="truncate">{name}</span>
+		</span>
+	);
+}
+
+/** A dropdown: a trigger and a portalled, viewport-aware menu (shared primitive) that closes on choice, outside press or Esc. */
+function Dropdown({ id, label, shown, off, reason, busy, children }: { id: string; label: string; shown: ReactNode; off: boolean; reason: string; busy: boolean; children: ReactNode }): ReactNode {
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger data-testid={`work-${id}-trigger`} aria-label={off && reason ? `${label}: ${reason}` : label} title={off ? reason || undefined : undefined} disabled={off || busy} aria-busy={busy || undefined} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-border px-3 text-sm hover:bg-muted disabled:opacity-50">
+				{shown}{busy ? <Loader2 data-testid={`work-${id}-spinner`} aria-hidden="true" className="size-4 animate-spin" /> : <ChevronDown aria-hidden="true" className="size-4" />}
+			</DropdownMenuTrigger>
+			<DropdownMenuContent aria-label={label} className="w-72">{children}</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+/** The top row: back link on the left; Stage and Actions dropdowns on the right. The hub gates and refuses; an answer shows as a notice under the row. */
+function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; retired: boolean; embedded: boolean }): ReactNode {
 	const writes = useWritesEnabled();
 	const update = useNoticed(useUpdateWork(), explainWorkError);
 	const hold = useNoticed(useHoldWork(), explainWorkError);
@@ -137,49 +173,54 @@ function Actions({ id, d, retired }: { id: string; d: WorkDetail; retired: boole
 	const busy = update.busy || hold.busy || unhold.busy;
 	/** The last answer, whichever control gave it. */
 	const notice = [update, hold, unhold].map((m) => m.notice).find((n) => n !== null) ?? null;
-	/** Every write carries the etag this page loaded; a stale one (412) is "Changed elsewhere" and the item is read again (the mutation invalidates it). Without an etag nothing is sent. */
+	/** Every write carries the etag this page loaded; a stale one (412) is "Changed elsewhere" and the item is read again. Without an etag nothing is sent. */
 	const noEtag = d.etag === null;
 	const etag = d.etag ?? "";
 	const it = d.item;
-	const [stage, setStage] = useState(it.stage);
-	const [assignee, setAssignee] = useState("");
-	const [to, setTo] = useState("");
+	const [group, setGroup] = useState<"" | "move">("");
 	const wolves = loadOf(useWorkWolves());
 	const targets = loadOf(useMoveTargets(it.domain, !retired));
 	const moves = targets.status === "ready" ? moveOptions(targets.data.items, id) : [];
 	const off = !writes || busy || retired || noEtag;
+	const reason = !writes ? "Offline: changes are off until the hub answers" : retired ? "Archived/graduated items can't change" : noEtag ? "Reload to edit" : "";
+	const presence = useFramePresence().load;
+	const hexes = new Map((presence.status === "ready" ? presence.data : []).map((w) => [w.name, wolfHex(w.color)] as const));
+	/** The control whose write is in flight, with the value it moves to: its trigger spins and shows that value until the hub answers (a refusal brings the real one back). */
+	const [pending, setPending] = useState<{ control: "wolf" | "stage" | "actions"; shown: ReactNode } | null>(null);
+	const track = (control: "wolf" | "stage" | "actions", shown: ReactNode, p: Promise<boolean>): void => { setPending({ control, shown }); void p.finally(() => setPending(null)); };
 	const names = wolves.status === "ready" ? wolves.data : [];
+	const stages = STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES];
+	const pretty = (s: string) => s.replace(/_/g, " ");
 	return (
-		<section aria-label="Actions" className="flex flex-col gap-3 px-4 pt-4">
-			<h2 className="text-sm font-medium">Actions</h2>
-			<Notice notice={notice} />
-			{!writes ? <p className="text-xs text-muted-foreground">Offline: changes are off until the hub answers.</p> : noEtag && !retired ? <p className="text-xs text-muted-foreground">Reload to edit.</p> : null}
-			<div className="flex flex-wrap items-center gap-2">
-				<select aria-label="Stage" className={SELECT} value={stage} onChange={(e) => setStage(e.target.value)} disabled={off}>
-					{(STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES]).map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
-				</select>
-				<Button disabled={off || stage === it.stage} onClick={() => void update.run({ id, etag, body: { stage } }, `Moved to ${stage.replace(/_/g, " ")}.`)}>Change stage</Button>
-				<Button disabled={off} onClick={() => void hold.run({ id, etag }, "Started.")}>Start (hold)</Button>
-				<Button disabled={off} onClick={() => void unhold.run({ id, etag }, "Released.")}>Release</Button>
-			</div>
-			<div className="flex flex-wrap items-center gap-2">
-				<select aria-label="Assignee" className={SELECT} value={assignee} onChange={(e) => setAssignee(e.target.value)} disabled={off}>
-					<option value="">Reassign to…</option>
-					{names.map((n) => <option key={n} value={n}>{n}</option>)}
-				</select>
-				<Button disabled={off || assignee === ""} onClick={() => void update.run({ id, etag, body: { assignee } }, `Reassigned to ${assignee}.`)}>Reassign</Button>
-			</div>
-			{targets.status === "ready" && targets.data.truncated ? <p className="text-xs text-amber-700 dark:text-amber-400">Move targets are cut at {targets.data.items.length} items; some places may be missing.</p> : null}
-			{moves.length > 0 ? (
-				<div className="flex flex-wrap items-center gap-2">
-					<select aria-label="Move to" className={SELECT} value={to} onChange={(e) => setTo(e.target.value)} disabled={off}>
-						<option value="">Move to…</option>
-						{moves.map((m) => <option key={m.to ?? "none"} value={m.to ?? "none"}>{m.label}</option>)}
-					</select>
-					<Button disabled={off || to === ""} onClick={() => void update.run({ id, etag, body: { moveTo: to === "none" ? null : to } }, "Moved.")}>Move</Button>
+		<div className="flex flex-col gap-1 px-4 pt-3">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<BackLink embedded={embedded} />
+				<div className="ml-auto flex items-center gap-2">
+					<Dropdown id="wolf" label="Wolf" busy={pending?.control === "wolf"} shown={pending?.control === "wolf" ? pending.shown : it.assignee ? <WolfFace name={it.assignee} hex={hexes.get(it.assignee)} /> : "Unassigned"} off={off} reason={reason}>
+						<DropdownMenuRadioGroup value={it.assignee ?? ""} onValueChange={(n) => { if (n !== it.assignee) track("wolf", <WolfFace name={n} hex={hexes.get(n)} />, update.run({ id, etag, body: { assignee: n } }, `Reassigned to ${n}.`)); }}>
+							{names.map((n) => <DropdownMenuRadioItem key={n} value={n}><WolfFace name={n} hex={hexes.get(n)} /></DropdownMenuRadioItem>)}
+						</DropdownMenuRadioGroup>
+					</Dropdown>
+					<Dropdown id="stage" label="Stage" busy={pending?.control === "stage"} shown={pending?.control === "stage" ? pending.shown : pretty(it.stage)} off={off} reason={reason}>
+						<DropdownMenuRadioGroup value={it.stage} onValueChange={(s) => { if (s !== it.stage) track("stage", pretty(s), update.run({ id, etag, body: { stage: s } }, `Moved to ${pretty(s)}.`)); }}>
+							{stages.map((s) => <DropdownMenuRadioItem key={s} value={s}>{pretty(s)}</DropdownMenuRadioItem>)}
+						</DropdownMenuRadioGroup>
+					</Dropdown>
+					<Dropdown id="actions" label="Actions" busy={pending?.control === "actions"} shown="Actions" off={off} reason={reason}>
+						<DropdownMenuItem onSelect={() => track("actions", "Actions", hold.run({ id, etag }, "Started."))}>Start (hold)</DropdownMenuItem>
+						<DropdownMenuItem onSelect={() => track("actions", "Actions", unhold.run({ id, etag }, "Released."))}>Release</DropdownMenuItem>
+						{moves.length > 0 ? <DropdownMenuItem aria-expanded={group === "move"} className="justify-between" onSelect={(e) => { e.preventDefault(); setGroup(group === "move" ? "" : "move"); }}>Move to<ChevronDown aria-hidden="true" className="size-4" /></DropdownMenuItem> : null}
+						{group === "move" ? (
+							<>
+								{targets.status === "ready" && targets.data.truncated ? <p className="px-3 py-1 text-xs text-amber-700 dark:text-amber-400">Move targets are cut at {targets.data.items.length} items; some places may be missing.</p> : null}
+								{moves.map((m) => <DropdownMenuItem key={m.to ?? "none"} title={m.label} className="pl-8" onSelect={() => track("actions", "Actions", update.run({ id, etag, body: { moveTo: m.to ?? null } }, "Moved."))}><span className="min-w-0 truncate">{m.label}</span></DropdownMenuItem>)}
+							</>
+						) : null}
+					</Dropdown>
 				</div>
-			) : null}
-		</section>
+			</div>
+			<Notice notice={notice} />
+		</div>
 	);
 }
 

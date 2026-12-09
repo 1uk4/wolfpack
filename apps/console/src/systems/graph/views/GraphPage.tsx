@@ -1,12 +1,10 @@
 "use client";
 import { motionEnabled } from "../../../shared/ui/motion";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import type { GraphSlotHost } from "../../../shared/manifest";
-import { useSlotViews } from "../../../shared/slots";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRuntime } from "../../../shared/app/app";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import type { PositionsPref } from "../api";
-import { graphPrefsFor, useGraph, useGraphGroups, usePresenceReader } from "../hooks";
+import { graphPrefsFor, useBranchTrees, useGraph, useGraphGroups, useDecisionsReader, usePendingReader, usePresenceReader } from "../hooks";
 import type { Camera, PositionMap } from "../model/graph-persistence";
 import type { GraphCanvasRenderer } from "./canvas/graph-canvas";
 import { threadHref } from "../../../shared/graph-bridge";
@@ -15,13 +13,21 @@ import { attachLiveOverlay, type LiveAttachment } from "./live-attach";
 import { GraphFrame } from "./GraphFrame";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { GraphView } from "./GraphView";
-import { focusNode, focusParam } from "./focus-node";
+import { focusNode, focusParam, hashWithoutParam } from "./focus-node";
 import { FOCUS_THREAD_EVENT, parseFocusThread, type FocusThreadRef } from "../model/live/focus-thread";
 import { LiveErrorBoundary } from "./LiveErrorBoundary";
-import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
+import { threadsByWolf, useAttachedThread } from "../../../shared/chat-bar/attached-thread";
+import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
+import { rosterThreadsOf } from "../model/live/roster";
 import { talkToWolf } from "../model/live/live-talk";
 import { kbdEventForAction } from "../../../shared/graph-bridge";
 import { useRenderSettings } from "./use-render-settings";
+import { usePanelViews } from "../../../shared/panels";
+import { KnowledgeDock } from "./KnowledgeDock";
+import { bindKbHover } from "./kb-hover-bind";
+import { panelSelection, selectionHref, threadAddress } from "../model/panel-selection";
+import { branchNodeTarget, workSuffix } from "../model/branch-canvas";
+import { useIsWide } from "../../../shared/ui/use-media";
 
 const FOCUS_RING_MS = 4000;
 const MISSING_NOTICE_MS = 4000;
@@ -37,11 +43,12 @@ function isKbUnavailable(e: { code: string; status?: number }): boolean {
 }
 
 /** Drops a link parameter from the address. replaceState fires no hashchange, so the hash-query readers are told by hand. */
-function dropParam(): void {
+function dropParam(name: string): void {
+	const next = hashWithoutParam(window.location.hash || "#/kb", name);
 	if (typeof window.history?.replaceState === "function") {
-		window.history.replaceState(null, "", "#/graph");
+		window.history.replaceState(null, "", next);
 		window.dispatchEvent(new window.Event("hashchange"));
-	} else window.location.hash = "#/graph";
+	} else window.location.hash = next;
 }
 
 const NO_STORED: PositionsPref = { positions: {}, camera: null };
@@ -51,8 +58,14 @@ export function GraphPage() {
 	const rt = useRuntime();
 	const map = useGraph();
 	const data = map.data ?? null;
+	const wsIds = useMemo(() => (data?.workspaces ?? []).map((w) => w.id), [data?.workspaces]);
+	const branches = useBranchTrees(wsIds.length === 0 ? [] : wsIds).data;
+	const branchesRef = useRef(branches);
+	branchesRef.current = branches;
 	const err = data === null && map.error !== null ? map.error : null;
 	const readPresence = usePresenceReader();
+	const readPending = usePendingReader();
+	const readDecisions = useDecisionsReader();
 
 	const prefs = useMemo(() => graphPrefsFor(rt.client), [rt]);
 	const { settings, changeSettings } = useRenderSettings(prefs);
@@ -75,14 +88,33 @@ export function GraphPage() {
 	const attachment = useRef<LiveAttachment | null>(null);
 	const [card, setCard] = useState<ShownCard | null>(null);
 	const liveOn = settings.live.enabled;
+	// Wolves wait for the hub's answer; their colours are the sidebar's (the roster's wolf.yaml keys).
+	const connected = useSyncExternalStore(rt.connection.subscribe, () => rt.connection.get().status === "connected", () => false);
+	// The roster and colours come from the frame's data: no AttachedThreadProvider sits above this page (only the chat bar has one).
+	const frameThreads = useFrameThreads().load;
+	const framePresence = useFramePresence().load;
+	const frameWolves = useMemo(() => (framePresence.status === "ready" ? framePresence.data : []), [framePresence]);
+	const wolfColors = useMemo(() => Object.fromEntries(frameWolves.map((w) => [w.name, w.color] as const)), [frameWolves]);
+	const frameRoster = useMemo(() => (frameThreads.status === "ready" ? threadsByWolf(frameThreads.data, frameWolves.map((w) => ({ name: w.name, status: w.online ? "online" as const : "offline" as const }))) : {}), [frameThreads, frameWolves]);
+	const checkouts = useMemo(() => new Map((frameThreads.status === "ready" ? frameThreads.data : []).flatMap((t) => (t.workspace ? [[t.id, { branch: t.workspace.branch, path: t.workspace.path }] as const] : []))), [frameThreads]);
+	useEffect(() => { attachment.current?.threadCheckouts(checkouts); }, [checkouts, renderer, liveOn]);
+	const rosterAll = rosterThreadsOf(frameRoster);
+	const rosterKey = rosterAll.map((t) => `${t.wolf}\u0001${t.id}\u0001${t.closed ? 1 : 0}\u0001${t.title}\u0001${t.openerThreadId ?? ""}`).join("\u0000");
+	const rosterRows = useMemo(() => rosterAll, [rosterKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	const sent = useRef({ connected, wolfColors, rosterRows });
+	sent.current = { connected, wolfColors, rosterRows };
 	useEffect(() => {
 		if (!renderer || !liveOn) return;
 		const cur = latest.current;
 		const a = attachLiveOverlay({
 			renderer, hub: rt.hub, settings: cur.settings, privateView: cur.settings.privateView,
+			rosterThreads: sent.current.rosterRows,
+			connected: sent.current.connected, wolfColors: sent.current.wolfColors,
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
 			persist: (p) => { void prefs.commitPositions(p); },
 			presence: readPresence,
+			pending: readPending,
+			decisions: readDecisions,
 			onCard: setCard,
 			onOpenThread: (wolf, id) => goTo(threadHref(wolf, id)),
 			onAnswer: (wolf, id) => { const a = attachedRef.current; if (a) a.attach({ wolf, threadId: id }); else goTo(threadHref(wolf, id)); },
@@ -93,9 +125,14 @@ export function GraphPage() {
 		});
 		attachment.current = a;
 		return () => { attachment.current = null; a.stop(); setCard(null); };
-	}, [renderer, liveOn, rt.hub, readPresence, prefs]);
+	}, [renderer, liveOn, rt.hub, readPresence, readPending, readDecisions, prefs]);
+	useEffect(() => { attachment.current?.setConnected(connected); }, [connected, renderer, liveOn]);
+	useEffect(() => { attachment.current?.setWolfColors(wolfColors); }, [wolfColors, renderer, liveOn]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
 	useEffect(() => { attachment.current?.roster(data?.wolves ?? [], data?.threads ?? []); }, [data]);
+	// Feature threads come from the console's thread roster (the hub graph lists none); re-sent when it or the attachment changes.
+	// Keyed like the old live layer: re-sent only when a row's identity, state or title changes.
+	useEffect(() => { attachment.current?.rosterThreads(rosterRows); }, [rosterRows, renderer, liveOn]);
 
 	// `?focus=<node id>` (Activity rows and its panel link here): centre and ring the node once the map holds it, once per link.
 	const focus = focusParam(`#?${useHashQuery().toString()}`);
@@ -114,6 +151,9 @@ export function GraphPage() {
 		}, 250);
 		return () => { clearTimeout(t); clearTimeout(ring); };
 	}, [renderer, hasData, focus]);
+
+	// The KB log's hover rings the wolf, node and section it names.
+	useEffect(() => (renderer ? bindKbHover(renderer, () => attachment.current) : undefined), [renderer]);
 
 	// Coming back to the window reads the map again (debounced); the map is otherwise kept fresh by graph.changed.
 	// React Query's refetch cancels a read in flight and starts again, so the focus read is skipped while one runs (a graph.changed read or an earlier focus read already answers it).
@@ -151,14 +191,14 @@ export function GraphPage() {
 			const id = attachment.current?.threadNode(threadRef, (n) => renderer.nodesOnMap([n]).has(n)) ?? null;
 			if (id && renderer.focusOn([id], 3, !reduced)) {
 				setThreadRef(null);
-				if (threadParam !== null) dropParam();
+				if (threadParam !== null) dropParam("focusThread");
 				return;
 			}
 			if (++tries >= THREAD_TRIES) {
 				// The node never showed: say so like a missing `?focus=` node does, and drop the parameter.
 				setThreadRef(null);
 				setMissing(true);
-				if (threadParam !== null) dropParam();
+				if (threadParam !== null) dropParam("focusThread");
 				return;
 			}
 			t = setTimeout(attempt, THREAD_TRY_MS);
@@ -175,7 +215,7 @@ export function GraphPage() {
 		if (missed.current === focus || nodeIds.some((n) => n.id === focus)) return;
 		missed.current = focus;
 		setMissing(true);
-		dropParam();
+		dropParam("focus");
 	}, [focus, nodeIds, map.isFetching]);
 	useEffect(() => {
 		if (!missing) return;
@@ -183,37 +223,59 @@ export function GraphPage() {
 		return () => clearTimeout(t);
 	}, [missing]);
 
-	// What other systems contribute to the map (decision 0101): the host API is all they see of the graph.
-	const overlayViews = useSlotViews(rt.client.prefs, "graph.overlay");
-	const toolbarViews = useSlotViews(rt.client.prefs, "graph.toolbar");
-	const wolfNames = useMemo(() => (data?.wolves ?? []).map((w) => w.name), [data]);
-	const host = useMemo<GraphSlotHost>(() => ({
-		settings: { live: { enabled: settings.live.enabled, memory: settings.live.memory }, privateView: settings.privateView },
-		highlight: (h) => {
-			attachment.current?.setKbFocus(h && (h.topicId || h.curator) ? { topicId: h.topicId, curator: h.curator } : null);
-			renderer?.setOverlayHighlight(h && (h.wolf || h.target || h.nodeId) ? h : null);
-		},
-		flyTo: (ids, animate = true) => (renderer && ids.length > 0 ? renderer.focusOn(ids, 3, animate) : false),
-		nodesOnMap: (ids) => (renderer ? renderer.nodesOnMap(ids) : new Set<string>()),
-		wolves: wolfNames,
-	}), [renderer, settings.live.enabled, settings.live.memory, settings.privateView, wolfNames]);
-	const toolbar: ReactNode = toolbarViews.length > 0 ? toolbarViews.map((V, i) => <V key={i} host={host} />) : null;
 
 	const commitPositions = useCallback((p: PositionMap) => { void prefs.commitPositions(p); }, [prefs]);
 	const commitCamera = useCallback((c: Camera) => { void prefs.commitCamera(c); }, [prefs]);
 	const open = useCallback((href: string) => { goTo(href); }, []);
 
+	// The docked panel (Knowledge, Memory, Activity): open by default from md up, closable, reopened with a header button.
+	const panelViews = usePanelViews(rt.client.prefs, "knowledge");
+	const wide = useIsWide();
+	const [userOpen, setUserOpen] = useState<boolean | null>(null);
+	const panelOpen = userOpen ?? wide;
+	const [selected, setSelected] = useState<string | null>(null);
+	const hashQuery = useHashQuery();
+	const queryRef = useRef(hashQuery);
+	queryRef.current = hashQuery;
+	// `?focus=<id>` also selects the node, so a KB entry opens in the Knowledge tab (once per link).
+	const selectedFor = useRef<string | null>(null);
+	useEffect(() => {
+		if (focus === null) { selectedFor.current = null; return; }
+		if (selectedFor.current === focus) return;
+		selectedFor.current = focus;
+		setSelected(focus);
+		setUserOpen(true);
+	}, [focus]);
+	// A node picked on the graph opens its entry in the Knowledge tab (switching to it); the selection lives here, so a tab switch keeps it.
+	const pick = useCallback((id: string | null) => {
+		setSelected(id);
+		if (!id) return;
+		const hit = branchNodeTarget(id, branchesRef.current ?? {});
+		if (id.startsWith("br:") || id.startsWith("facs:")) {
+			// A branch node, or the Workspace node standing for the home branch: its live thread, else its work item's entry; the branch itself has no card.
+			if (hit && "thread" in hit) goTo(threadAddress(hit.thread));
+			else if (hit) { setUserOpen(true); const h = selectionHref(`work:${workSuffix(hit.work)}`, queryRef.current); if (h) goTo(h); }
+			return;
+		}
+		setUserOpen(true);
+		const href = selectionHref(id, queryRef.current);
+		if (href) goTo(href);
+	}, []);
+	// An entry or Activity line picked in the panel focuses and rings its node; a node the layers hide still opens the entry (focusNode returns false).
+	const focusFromPanel = useCallback((id: string) => {
+		const next = panelSelection(id);
+		setSelected(next);
+		if (next && renderer) focusNode(renderer, next, motionEnabled());
+	}, [renderer]);
+
 	return (
 		<GraphFrame>
+			<div className="flex min-h-0 flex-1">
+			<div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
 			{data ? (
 				<div className="relative min-h-0 flex-1">
 				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
-					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} toolbar={toolbar} />
-					{overlayViews.length > 0 && (
-						<div className="pointer-events-none absolute inset-0 z-[6]">
-							<LiveErrorBoundary>{overlayViews.map((V, i) => <V key={i} host={host} />)}</LiveErrorBoundary>
-						</div>
-					)}
+					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} workspaces={data.workspaces} branches={branches} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked onOpenPanel={!panelOpen && panelViews.length > 0 ? () => setUserOpen(true) : undefined} selectedId={selected} onSelect={pick} />
 				</div>
 			) : null}
 			{!data && !err ? <LoadingState label="Loading the knowledge graph…" /> : null}
@@ -226,6 +288,9 @@ export function GraphPage() {
 					<button type="button" onClick={() => { void map.refresh(); }} className="min-h-11 min-w-11 rounded-md border border-border px-3 hover:bg-accent">Retry</button>
 				</div>
 			) : null}
+			</div>
+			<KnowledgeDock views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} threads={data?.threads ?? []} />
+			</div>
 		</GraphFrame>
 	);
 }

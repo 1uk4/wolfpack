@@ -31,7 +31,7 @@ describe("settings models", () => {
 		const m = await mountView(<ModelsSection />, { hash: "#/settings", api, prefs });
 		assert.match(btn(m.host, /New-session default model/).textContent!, /Claude Sonnet 5\.5/);
 		await click(btn(m.host, /New-session default model/));
-		await click([...m.host.querySelectorAll("li button")].find((b) => /Opus/.test(b.textContent ?? ""))!);
+		await click([...document.body.querySelectorAll("li button")].find((b) => /Opus/.test(b.textContent ?? ""))!);
 		assert.deepEqual(prefs.state.writes.at(-1), { appearance: { mode: "dark" }, defaultModel: "claude-opus-5-5" });
 	});
 

@@ -1,3 +1,4 @@
+import { redirectHash, type HashRedirect } from "./hash-redirects";
 import type { RouteDef, SystemId, SystemManifest } from "../manifest";
 
 /** The pairing page is not a system: it must work before any system does (F16 tasks 2 and 7 fill it in). */
@@ -27,8 +28,8 @@ export type Resolved =
 	| { kind: "not-found"; path: string; query: URLSearchParams };
 
 /** Finds the page for a hash address in the manifests' routes. A route resolves whether its system is switched on or off. Pure. */
-export function resolveHash(hash: string, systems: readonly SystemManifest[]): Resolved {
-	const { path, query } = parseHash(hash);
+export function resolveHash(hash: string, systems: readonly SystemManifest[], redirects?: readonly HashRedirect[]): Resolved {
+	const { path, query } = parseHash(redirectHash(hash, redirects) ?? hash);
 	if (path === "/") return { kind: "home", query };
 	if (path === PAIR_PATH) return { kind: "pair", query };
 	for (const s of systems) {

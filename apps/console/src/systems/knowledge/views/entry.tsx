@@ -17,7 +17,7 @@ const LABEL = "font-mono text-[11px] uppercase tracking-wide text-neutral-500";
 const LINK = "inline-flex min-h-11 items-center underline underline-offset-2";
 
 /** The address of the graph focused on an entry. */
-const graphHref = (id: string): string => `#/graph?focus=ent:${encodeURIComponent(id)}`;
+const graphHref = (id: string): string => `#/kb?focus=ent:${encodeURIComponent(id)}`;
 
 /** Esc goes back to where the entry was opened from, else to the Knowledge index. */
 function goBack(): void {

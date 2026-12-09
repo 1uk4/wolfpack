@@ -53,6 +53,8 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 **Idempotency-Key.** Every POST and the batch `PATCH /v1/work` gets a key per call (`crypto.randomUUID`, with a fallback). Until F18 the header goes only on the legacy calls that are themselves a POST or the batch PATCH: a v1 POST the shim maps to a legacy GET or PUT (`kb/match`, presence) sends none. A failed write carries the key it sent in `error.idempotencyKey`; pass it back as `{ idempotencyKey }` to retry the same logical call. The SDK never retries by itself. A v1 call that takes several legacy calls (`threads.update`) suffixes the key (`-1`, `-2`) on the later ones.
 
+**Workspace instructions.** `workspaces.instructionsList/instructionsGet/instructionsPut/instructionsDelete/instructionsRevisions` (0119; see [instructions.md](instructions.md)). A stale `basedOnRevision` is a 409 `conflict`, not a `precondition_failed`.
+
 **If-Match.** Optional per call: `{ ifMatch: etag }` is sent on any non-GET. It is not required at the type level: the protocol table lists `precondition_failed` per route, and a write that is a create or an unconditional edit would otherwise need an invented etag. The routes that list `precondition_failed` are every write under `/v1/work`, `PUT` and `PATCH /v1/pack`, `PATCH /v1/machines/:id`, `PATCH /v1/wolves/:name`, `PATCH /v1/workspaces/:id`, `PUT /v1/workspaces/:id/shape` and `PATCH /v1/settings`. The batch `PATCH /v1/work` also carries a per-op `if_match` in its body.
 
 ## Transition shim (`src/v1/transition.ts`)

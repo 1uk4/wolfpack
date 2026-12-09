@@ -3,7 +3,7 @@ import type { SystemManifest } from "../manifest";
 import { linkFromFocused, useLayoutOptional, usePaneIndex } from "../panes/pane-context";
 import { MULTI_PREFIX, parseLayout } from "../panes/url";
 import { parseHash, resolveHash, type Resolved } from "./hash-router";
-import { oldLocationTarget } from "./old-paths";
+import { redirectLocation } from "./hash-redirects";
 
 function subscribe(onChange: () => void): () => void {
 	window.addEventListener("hashchange", onChange);
@@ -63,7 +63,7 @@ export function goTo(hash: string): void {
 /** On load: an old console path or query ("/work/a", "/?pack=keys") is rewritten in place to its hash address. Returns whether it moved. */
 export function applyOldLocation(): boolean {
 	const { pathname, search, hash } = window.location;
-	const target = oldLocationTarget(pathname, search, hash);
+	const target = redirectLocation(pathname, search, hash);
 	if (target === null) return false;
 	window.history.replaceState(null, "", target);
 	window.dispatchEvent(new HashChangeEvent("hashchange"));

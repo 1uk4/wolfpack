@@ -197,7 +197,16 @@ describe("workspace.yaml", () => {
     await settled(w, 2);
     const recs = regOf(w).children;
     expect(recs.map((c) => c.isolation)).toEqual(["none", "none"]);
-    expect(recs.every((c) => c.cwd === repo!.dir && !c.workspace && !c.guardDir)).toBe(true);
+    expect(recs.every((c) => c.cwd.endsWith(join("workspaces", "alpha")) && !c.workspace && !c.guardDir)).toBe(true);
+    expect(branches(repo!).filter((b) => b.startsWith("feat/"))).toEqual([]);
+  });
+
+  it("a feature thread in a folder workspace never gets a worktree or branch, even when the folder sits in a git repo", async () => {
+    const { w } = await boot({ yaml: "", workspaceFile: () => `version: 1\nname: alpha\nadapter: { kind: folder }\n${SHAPE}` });
+    const feature = await openFeature(w);
+    await say(w, "spawn writer name=alpha: PWD", feature);
+    await settled(w, 1, feature);
+    expect(threadsOf(w).threads[0].workspace).toBeUndefined();
     expect(branches(repo!).filter((b) => b.startsWith("feat/"))).toEqual([]);
   });
 });

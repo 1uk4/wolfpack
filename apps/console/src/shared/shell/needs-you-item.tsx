@@ -1,0 +1,66 @@
+"use client";
+// One row of the needs-you list (the pinned section in the Threads list): the headline, the work item chip, and Approve / Reject for an approval.
+import { MessageCircleQuestion, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import type { ReactNode } from "react";
+import type { NeedsYouItem } from "@wolfpack/protocol";
+import { useNeedsYouDecision } from "../query/needs-you-hooks";
+import { WorkIdChip } from "../ui/work-id-chip";
+import { Button } from "../ui/page";
+import { ageText } from "./needs-you-model";
+
+/** How often the ages on the list are refreshed. */
+export const AGE_TICK_MS = 30_000;
+
+const KIND_LABEL: Record<string, string> = { archive: "Archive", graduate: "Graduate", reassign: "Reassign", conflict: "Conflict" };
+
+export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: string | null; canAct: boolean; now: number }): ReactNode {
+	const act = useNeedsYouDecision();
+	const [rejecting, setRejecting] = useState(false);
+	const [reason, setReason] = useState("");
+	const Icon = item.kind === "card" ? MessageCircleQuestion : ShieldCheck;
+	const where = item.kind === "card" ? [item.wolf, item.hostTitle ?? item.threadTitle].filter(Boolean).join(" · ") : "";
+	// An approval or conflict row names the work item: "Archive: <title>" and its id chip; with no title, "Archive approval" and the chip.
+	const label = item.approvalKind ? (KIND_LABEL[item.approvalKind] ?? item.approvalKind) : "";
+	const headline = item.kind === "card" ? item.headline : item.title ? `${label}: ${item.title}` : item.kind === "conflict" ? "Conflict" : `${label} approval`;
+	const body = (
+		<>
+			<span className="truncate text-sm font-medium">{headline}</span>
+			<span className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
+				{item.kind !== "card" && item.workId ? <WorkIdChip id={item.workId} inert /> : null}
+				<span className="truncate">{where}{where ? " · " : ""}{ageText(item.raisedAt, now)}</span>
+			</span>
+		</>
+	);
+	const askable = item.kind === "approval" && item.requestId;
+	return (
+		<li className="flex flex-col gap-1 px-4 py-2">
+			<div className="flex items-start gap-2">
+				<Icon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+				{href ? (
+					<a href={href} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">{body}</a>
+				) : (
+					<div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">{body}</div>
+				)}
+			</div>
+			{askable ? (
+				<div className="flex flex-wrap items-center gap-2 pl-6">
+					{rejecting ? (
+						<>
+							<input aria-label="Reason (optional)" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-transparent px-2 text-sm" />
+							<Button danger disabled={!canAct || act.busy} onClick={() => act.run({ rid: item.requestId!, decision: "reject", reason }, "Rejected")}>Reject</Button>
+							<Button onClick={() => setRejecting(false)}>Cancel</Button>
+						</>
+					) : (
+						<>
+							<Button disabled={!canAct || act.busy} onClick={() => act.run({ rid: item.requestId!, decision: "approve" }, "Approved")}>Approve</Button>
+							<Button danger disabled={!canAct || act.busy} onClick={() => setRejecting(true)}>Reject</Button>
+						</>
+					)}
+				</div>
+			) : null}
+			{act.notice && !act.notice.ok ? <p role="alert" className="pl-6 text-xs text-destructive">{act.notice.text}</p> : null}
+		</li>
+	);
+}
+

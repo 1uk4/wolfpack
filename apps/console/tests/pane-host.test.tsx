@@ -72,9 +72,10 @@ async function mount(hash: string): Promise<void> {
 }
 /** linkedom has no MouseEvent/KeyboardEvent: a plain Event with the fields React and the host read. */
 const fire = (el: Element, type: string, extra: Record<string, unknown>) => act(async () => void el.dispatchEvent(Object.assign(new dom.window.Event(type, { bubbles: true, cancelable: true }), extra)));
-const click = (el: Element) => fire(el, "click", { button: 0 });
-const text = () => host.textContent ?? "";
-const button = (label: string) => host.querySelector(`button[aria-label="${label}"]`)!;
+/** A Radix menu trigger opens on Enter; anything else is clicked. The menu is portalled to the body, so queries look there. */
+const click = (el: Element) => (el.getAttribute("aria-haspopup") === "menu" ? fire(el, "keydown", { key: "Enter" }) : fire(el, "click", { button: 0 }));
+const text = () => document.body.textContent ?? "";
+const button = (label: string) => document.body.querySelector(`button[aria-label="${label}"]`)!;
 
 describe("pane host", () => {
 	it("a link to another system opens in a new pane beside it, a same-system link stays in its pane", async () => {
@@ -88,6 +89,17 @@ describe("pane host", () => {
 		assert.match(text(), /work:8/);
 		assert.match(text(), /thread:a/);
 		assert.doesNotMatch(text(), /work:7/);
+	});
+
+	it("on desktop the host and every pane are height-bounded so each pane scrolls itself, not the page", async () => {
+		for (const hash of ["#/threads?id=a", "#/~p=%2Fthreads%3Fid%3Da~%2Fwork%3Fid%3D7&r=0.5&o=0"]) {
+			await mount(hash);
+			assert.match(host.querySelector('[data-testid="pane-host"]')!.className, /\bmd:min-h-0\b/);
+			for (const pane of host.querySelectorAll("section[data-pane]")) assert.match(pane.className, /\bmd:min-h-0\b.*\boverflow-y-auto\b/);
+			act(() => root!.unmount());
+			root = null;
+			host.remove();
+		}
 	});
 
 	it("restores both panes, the split and the focus from the hash after a reload", async () => {
@@ -121,5 +133,14 @@ describe("pane host", () => {
 		await click(button("Switch pane"));
 		assert.match(text(), /work:7/);
 		assert.doesNotMatch(text(), /thread:a/);
+	});
+	it("two panes share the width beside the divider: flex shares sum to one, with no percentage widths that overflow by the divider", async () => {
+		await mount("#/~p=%2Fthreads%3Fid%3Dalpha~%2Fwork%3Fid%3Dbeta&r=0.7&o=0");
+		const panes = [...host.querySelectorAll<HTMLElement>("section[data-pane]")];
+		assert.equal(panes.length, 2);
+		assert.deepEqual(panes.map((p) => p.style.width), ["", ""]);
+		const grow = panes.map((p) => Number.parseFloat(/flex:\s*([\d.]+) 1 0%/.exec(p.getAttribute("style") ?? "")?.[1] ?? "x"));
+		assert.ok(Math.abs(grow[0]! + grow[1]! - 1) < 1e-9);
+		assert.ok(Math.abs(grow[0]! - 0.7) < 1e-9);
 	});
 });

@@ -16,7 +16,7 @@ async function seedStorage(hash: string, storage: ReturnType<typeof memoryKeyVal
 // The test window has no history: a stand-in that records replaces (the update arrival must replace, not push).
 const replaces: string[] = [];
 Object.assign(window, { history: { length: 1, replaceState: (_s: unknown, _t: string, url: string) => { replaces.push(url); location.hash = url; } } });
-const { PackPage } = await import("../../src/systems/pack/views/index.tsx");
+const { PackPage, WorkspaceTab } = await import("../../src/systems/pack/views/index.tsx");
 
 afterEach(unmountView);
 
@@ -180,7 +180,7 @@ describe("Pack page on a fake SDK client", () => {
 describe("Pack Domains are the hub's workspaces (work-wolfpack-6HekjhV)", () => {
 	it("lists them, adds one through workspaces.create, and shows the hub's conflict message on delete", async () => {
 		const f = fakeApi();
-		const m = await mountView(<PackPage />, { hash: "#/pack?section=domains", api: f.api });
+		const m = await mountView(<WorkspaceTab />, { hash: "#/settings?tab=workspace", api: f.api });
 		await act(async () => { await tick(); await tick(); });
 		assert.match(text(m.host), /Wolfpack/);
 		const input = m.host.querySelector('input[aria-label="Domain name"]') as HTMLInputElement;
@@ -216,5 +216,26 @@ describe("Pack arrival from the update notice (work-wolfpack-6HekjhV)", () => {
 		await mountView(<PackPage />, { hash: "#/pack?section=machines&update=ghost:console", api: f.api });
 		await act(async () => { await tick(); await tick(); });
 		assert.deepEqual(f.calls.command, []);
+	});
+});
+
+describe("Pack sub-tabs under Settings", () => {
+	const tabNames = (host: Element) => [...host.querySelectorAll('[aria-label="Pack sections"] a, [aria-label="Pack sections"] [role="tab"]')].map((t) => t.textContent);
+	it("leaves out Domains and Updates when embedded, and keeps them standalone", async () => {
+		const f = fakeApi();
+		const embedded = await mountView(<PackPage embedded />, { hash: "#/settings?tab=pack", api: f.api });
+		assert.deepEqual(tabNames(embedded.host), ["Machines", "Wolves", "Devices", "Keys", "This device", "Health"]);
+		unmountView();
+		const alone = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		assert.deepEqual(tabNames(alone.host), ["Machines", "Wolves", "Devices", "Keys", "Domains", "This device", "Health", "Updates"]);
+	});
+
+	it("sends an embedded ?section=domains or updates to its own Settings tab", async () => {
+		const f = fakeApi();
+		await mountView(<PackPage embedded />, { hash: "#/settings?tab=pack&section=domains", api: f.api });
+		assert.equal(location.hash, "#/settings?tab=workspace");
+		unmountView();
+		await mountView(<PackPage embedded />, { hash: "#/settings?tab=pack&section=updates", api: f.api });
+		assert.equal(location.hash, "#/settings?tab=updates");
 	});
 });

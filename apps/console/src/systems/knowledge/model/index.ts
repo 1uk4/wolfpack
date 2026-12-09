@@ -15,3 +15,4 @@ export {
 	type EntryFact,
 	type RelatedLink,
 } from "./entry-view";
+export { changeKind, type ChangeKind } from "./change-kind";

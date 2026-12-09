@@ -14,7 +14,8 @@ import { threadFocusNode } from "../../model/live/focus-thread";
 import { LABEL_LEVELS, type LabelObstacle } from "../../model/label-lod";
 import { progressShare } from "../../model/feature-progress";
 import { redact } from "../../model/privacy";
-import { emptyKbLife, isKbVerb, kbLifeRate, reduceKbLife, stepKbLife, syncPendingKb, type KbPendingItem } from "../../model/live/kb-life";
+import type { Decision } from "../../../../shared/query/kb-decisions";
+import { applyKbDecisions, kbWaitingDomains, emptyKbLife, isKbVerb, kbLifeRate, reduceKbLife, stepKbLife, syncPendingKb, type KbPendingItem } from "../../model/live/kb-life";
 import { isMotionReduced, type MotionMode } from "../../model/live/motion-mode";
 import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "./wolf-head-path";
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "../../model/live/live-effects";
@@ -23,6 +24,8 @@ import { LIVE_TUNING } from "../../model/live/live-tuning";
 import { badgeLook, badgeRadiusPx, badgeRing, directTrip, isLightHex, parkingSpot, stateRingRadiusPx, subOrbitRadiusPx, subRadiusPx } from "../../model/live/live-badge";
 import { balancePoint, keepApart, keepClear, pullWeight, releaseDrag, wolfSaveId, type Pull } from "../../model/live/live-wolf-float";
 import { newMotion, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "../../model/live/live-den";
+import type { WorkingThread } from "../../model/live/workspace-pull";
+import { subagentDotColor } from "../../model/live/subagent-color";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "../../model/live/live-rings";
 import { newRepeller, repelStep, setRep, type Repeller } from "../../model/live/live-repel";
 import { drawKbLife, type KbFocus, type KbHoverTarget } from "./kb-life-draw";
@@ -40,6 +43,8 @@ export interface OverlayHost {
 	/** Base-layer radius (world) and label of a node: a hub on it is drawn a little larger and its card names the work item. */
 	nodeRadius?(id: string): number | null;
 	nodeLabel?(id: string): string | undefined;
+	/** The canvas groups (id, colour): a subagent dot takes its workspace bubble's colour. */
+	groups?(): readonly { id: string; color: string }[];
 	/** Done and total child work items of a work node (archived excluded); null or total 0: no progress ring. */
 	featureProgress?(id: string): { done: number; total: number } | null;
 	/** Tell the base layer which node dots the overlay replaces (hubs on their work nodes). Only called when the set changes. */
@@ -50,7 +55,7 @@ export interface OverlayHost {
 	fontFamily: string;
 }
 export interface OverlaySettings { enabled: boolean; intensity: number; trailSec: number; subagentFadeSec: number; motion: MotionMode; memory: boolean; homeSpring: number; subPull: number }
-export const LIVE_DEFAULTS: OverlaySettings = { enabled: true, intensity: 1, trailSec: 15, subagentFadeSec: 15, motion: "follow", memory: true, homeSpring: 1, subPull: 1 };
+export const LIVE_DEFAULTS: OverlaySettings = { enabled: true, intensity: 1, trailSec: 15, subagentFadeSec: 15, motion: "on", memory: true, homeSpring: 1, subPull: 1 };
 
 /** `settings.live ?? defaults`, typed loosely so it works before and after the settings panel gains the field. */
 export function liveSettingsOf(settings: unknown): OverlaySettings {
@@ -61,7 +66,7 @@ export function liveSettingsOf(settings: unknown): OverlaySettings {
 		intensity: num(l.intensity, LIVE_DEFAULTS.intensity, 1, 5),
 		trailSec: num(l.trailSec, LIVE_DEFAULTS.trailSec, 0, 300),
 		subagentFadeSec: num(l.subagentFadeSec, LIVE_DEFAULTS.subagentFadeSec, 0, 300),
-		motion: l.motion === "always" ? "always" : "follow",
+		motion: l.motion === "off" ? "off" : "on",
 		memory: l.memory !== false,
 		homeSpring: num(l.homeSpring, LIVE_DEFAULTS.homeSpring, 0.1, 5),
 		subPull: num(l.subPull, LIVE_DEFAULTS.subPull, 0.1, 5),
@@ -227,6 +232,9 @@ interface WolfMeta { w: LiveWolf; dom: string | undefined; ang: number }
 export class LiveOverlay {
 	private state: LiveState = emptyLiveState(Date.now());
 	private bodies = new Map<string, Body>();
+	private wolfWorkspaces = new Map<string, readonly string[]>();
+	private threadWs = new Map<string, string>();
+	private focusWs = new Map<string, string>();
 	/** Resting slot index per wolf (name order) and the count, recomputed only when the set of wolf names changes. */
 	private ringIdx = new Map<string, number>();
 	private ringCount = 1;
@@ -297,7 +305,7 @@ export class LiveOverlay {
 	get mobile(): boolean {
 		return this.mobileNow;
 	}
-	/** Movement is off: the OS asks for reduced motion and the setting follows it. State effects (rings, glows) still run, as fades. Read live. */
+	/** Movement is off: the Motion setting is off (the OS switch is ignored). State effects (rings, glows) still run, as fades. */
 	get reduced(): boolean {
 		return isMotionReduced(this.settings.motion);
 	}
@@ -344,6 +352,45 @@ export class LiveOverlay {
 		this.privateView = on;
 		this.requestFrame();
 	}
+
+	/** The workspaces each wolf works in (the pack graph's wolf-to-workspace `in` edges), from the roster. */
+	setWolfWorkspaces(map: ReadonlyMap<string, readonly string[]>): void {
+		this.wolfWorkspaces = new Map(map);
+	}
+
+	/** Each pack thread's workspace (its `in` edge) and the latest thread.focus-changed per thread (it overrides everything else). */
+	setThreadWorkspaces(map: ReadonlyMap<string, string>): void { this.threadWs = new Map(map); }
+	/** Each thread's (and sub-agent's) checkout from its summary `workspace` ({branch, path}), by thread id: the exact match for a branch row. */
+	private threadCheckout = new Map<string, { branch?: string; path?: string }>();
+	setThreadCheckouts(map: ReadonlyMap<string, { branch?: string; path?: string }>): void { this.threadCheckout = new Map(map); this.requestFrame(); }
+	setFocusWorkspace(threadId: string, workspace: string): void { this.focusWs.set(threadId, workspace); this.requestFrame(); }
+
+	/**
+	 * Threads and subagents that work now, with where their badge is drawn (work-wolfpack-YP16nuz). The workspace is the focus event's, else the
+	 * activity event's, else the pack graph's; none (the old hub) leaves it open and the branch match decides.
+	 */
+	workingThreads(): WorkingThread[] {
+		const out: WorkingThread[] = [];
+		const s = this.state;
+		for (const t of Object.values(s.threads)) {
+			if (!t.active) continue;
+			const it = this.threadItems.get(threadKey(t.wolf, t.id));
+			if (!it || it.anchor) continue;
+			out.push({ key: it.key, id: t.id, workItem: t.feature, ws: this.focusWs.get(t.id) ?? t.workspace ?? this.threadWs.get(t.id), ...this.threadCheckout.get(t.id), pos: { x: it.x, y: it.y } });
+		}
+		for (const a of Object.values(s.subagents)) {
+			if (a.finishedAt !== undefined) continue;
+			const it = this.subItems.get(a.key);
+			if (!it) continue;
+			const parent = a.parentThreadId ? s.threads[threadKey(a.wolf, a.parentThreadId)] : undefined;
+			out.push({ key: a.key, id: a.ownThreadId ?? a.key, workItem: parent?.feature ?? a.workItem, subagent: a.name, parentThreadId: a.parentThreadId, ws: a.workspace, ...this.threadCheckout.get(a.ownThreadId ?? a.key), pos: { x: it.x, y: it.y } });
+		}
+		return out;
+	}
+
+	/** Working thread/subagent key -> the branch node it works on (set each frame by the canvas); a faint live line joins them. */
+	private branchLinks: { key: string; node: string }[] = [];
+	setBranchLinks(l: { key: string; node: string }[]): void { this.branchLinks = l; }
 
 	/** The wolves' colour keys from the console roster (wolf.yaml `color`); a wolf without one gets its automatic colour. */
 	setWolfColors(colors: ReadonlyMap<string, string>): void {
@@ -412,6 +459,18 @@ export class LiveOverlay {
 	syncPending(items: readonly KbPendingItem[]): void {
 		if (!this.settings.enabled || !this.settings.memory) return;
 		const next = syncPendingKb({ ...this.kb, reduced: this.reduced }, items, Date.now());
+		if (next === this.kb) return;
+		this.kb = next;
+		this.requestFrame();
+	}
+
+	/** Domains of the flights still waiting at Home for the curator. */
+	waitingDomains(): string[] { return kbWaitingDomains(this.kb); }
+
+	/** The hub's decisions: a waiting flight whose topic has one flies on to its result. */
+	applyDecisions(decisions: readonly Decision[]): void {
+		if (!this.settings.enabled || !this.settings.memory) return;
+		const next = applyKbDecisions({ ...this.kb, reduced: this.reduced }, decisions, Date.now());
 		if (next === this.kb) return;
 		this.kb = next;
 		this.requestFrame();
@@ -1157,7 +1216,7 @@ export class LiveOverlay {
 			const b = this.subBodies.get(a.key);
 			if (!b || al <= 0.02) continue;
 			const wi = this.wolfItems.get(a.wolf);
-			const item: OverlayItem = { kind: "subagent", key: a.key, wolf: a.wolf, threadId: a.parentThreadId, x: b.x, y: b.y, r: subR * OVERLAY_UNIT, alpha: al, needsYou: false, online: wi?.online ?? true, color: wi?.color ?? host.colors.node, label: a.title ?? a.name };
+			const item: OverlayItem = { kind: "subagent", key: a.key, wolf: a.wolf, threadId: a.parentThreadId, x: b.x, y: b.y, r: subR * OVERLAY_UNIT, alpha: al, needsYou: false, online: wi?.online ?? true, color: subagentDotColor(a.workspace, host.groups?.() ?? [], wi?.color ?? host.colors.node), label: a.title ?? a.name };
 			out.push(item);
 			this.subItems.set(a.key, item);
 		}
@@ -1252,6 +1311,17 @@ export class LiveOverlay {
 					ctx.lineWidth = 1.2 / k;
 				}
 			}
+		}
+		// Working agent -> its branch node: a subtle live line, only while it works.
+		for (const l of this.branchLinks) {
+			const it = this.featureItems.get(l.key) ?? this.subItems.get(l.key) ?? this.threadItems.get(l.key);
+			const to = host.nodePos(l.node);
+			if (!it || !to) continue;
+			ctx.save();
+			ctx.lineWidth = 1 / k;
+			ctx.globalAlpha *= 0.4 * it.alpha;
+			this.line(ctx, it, to, it.color);
+			ctx.restore();
 		}
 		// Handoff edges: home thread -> the feature thread it handed off, a faint solid spring line that stays while both are on the map.
 		for (const e of handoffEdges(s)) {

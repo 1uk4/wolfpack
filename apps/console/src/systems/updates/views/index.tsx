@@ -63,11 +63,11 @@ function UpdateRows({ rows }: { rows: UpdateRow[] }): ReactNode {
 }
 
 /** The Updates page, a sub-page of Pack: what each part of the pack runs, what is newer, its release notes, and Update now / Restart per machine. */
-export function UpdatesPage(): ReactNode {
+export function UpdatesPage({ embedded = false }: { embedded?: boolean } = {}): ReactNode {
 	const q = useUpdates();
 	return (
 		<section className="flex flex-col pb-6">
-			<PageHeader title="Updates" note={<a href="#/pack" className="underline">Back to Pack</a>} />
+			{embedded ? null : <PageHeader title="Updates" note={<a href="#/pack" className="underline">Back to Pack</a>} />}
 			<QueryView load={loadOf(q)} loadingText="Checking for updates…" onRetry={q.refresh}>
 				{(d) => (
 					<>

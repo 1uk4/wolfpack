@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defineSystem } from "../src/shared/manifest.ts";
+import { parseLayout } from "../src/shared/panes/url.ts";
 import { resolveHash } from "../src/shared/shell/hash-router.ts";
+import { HASH_REDIRECTS, redirectHash, redirectLocation } from "../src/shared/shell/hash-redirects.ts";
 import { oldLocationTarget } from "../src/shared/shell/old-paths.ts";
 
 const systems = [
@@ -40,9 +42,9 @@ const OLD: [string, string, string][] = [
 	["/pack/keys", "", "/#/pack?section=keys"],
 	["/pack/nope", "", "/#/pack?section=machines"],
 	["/pack/updates", "", "/#/pack/updates"],
-	["/pack/wolves", "?wolf=my-hub-wolves%2Falpha&wolfTab=yaml", "/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&tab=yaml"],
+	["/pack/wolves", "?wolf=my-hub-wolves%2Falpha&wolfTab=yaml", "/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&wolfTab=yaml"],
 	["/pack/wolves/my-hub-wolves/alpha", "", "/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha"],
-	["/pack/wolves/my-hub-wolves/alpha/access", "", "/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&tab=access"],
+	["/pack/wolves/my-hub-wolves/alpha/access", "", "/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&wolfTab=access"],
 	["/pack/wolves/bad", "", "/#/pack?section=wolves"],
 	["/work", "?view=list", "/#/work?view=list"],
 	["/work/abc", "", "/#/work?id=abc"],
@@ -65,7 +67,7 @@ describe("oldLocationTarget", () => {
 		assert.equal(oldLocationTarget("/", "?pack=nope", ""), "/#/pack?section=machines&from=%2F");
 		assert.equal(
 			oldLocationTarget("/work", "?pack=wolves&wolf=my-hub-wolves%2Falpha&view=prompt%3Asystem.ending-turn", ""),
-			"/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&tab=prompts&view=prompt%3Asystem.ending-turn&from=%2Fwork",
+			"/#/pack?section=wolves&wolf=my-hub-wolves%2Falpha&wolfTab=prompts&view=prompt%3Asystem.ending-turn&from=%2Fwork",
 		);
 	});
 
@@ -83,5 +85,61 @@ describe("oldLocationTarget", () => {
 
 	it("carries a pairing token from the old hash", () => {
 		assert.equal(oldLocationTarget("/pair", "", "#token=abc"), "/#/pair?token=abc");
+	});
+});
+
+// Nav regroup (work-wolfpack-hoOfU9f): every row ships inactive; a later task flips `active`. Tests force them on.
+const ALL_ON = HASH_REDIRECTS.map((r) => ({ ...r, active: true }));
+const OLD_TO_NEW: [string, string][] = [
+	["#/graph", "#/kb"],
+	["#/graph?focus=n1", "#/kb?focus=n1"],
+	["#/knowledge", "#/kb"],
+	["#/memory", "#/kb?tab=memory"],
+	["#/activity?target=x&kind=y", "#/kb?tab=activity&target=x&kind=y"],
+	["#/pack", "#/settings?tab=pack"],
+	["#/pack?section=keys&wolf=h%2Fa&tab=yaml", "#/settings?tab=pack&section=keys&wolf=h%2Fa&wolfTab=yaml"],
+	["#/pack?section=domains", "#/settings?tab=workspace"],
+	["#/pack/keys?wolf=h%2Fa", "#/settings?tab=pack&section=keys&wolf=h%2Fa"],
+	["#/pack/updates", "#/settings?tab=updates"],
+	["#/updates", "#/settings?tab=updates"],
+	["#/usage", "#/settings?tab=usage"],
+	["#/needs-you", "#/threads"],
+];
+
+describe("hash redirects (nav regroup)", () => {
+	it("ships every row on", () => {
+		for (const [from, to] of OLD_TO_NEW) assert.equal(redirectHash(from), to, from);
+	});
+	it("sends each old route to its new page and tab, carrying the query", () => {
+		for (const [from, to] of OLD_TO_NEW) assert.equal(redirectHash(from, ALL_ON), to, from);
+	});
+	it("leaves a route that has its own page alone, and does not duplicate tab", () => {
+		assert.equal(redirectHash("#/memory/topic?wolf=a&id=t1", ALL_ON), null);
+		assert.equal(redirectHash("#/activity/x", ALL_ON), null);
+		assert.equal(redirectHash("#/memory?tab=x", ALL_ON), "#/kb?tab=memory");
+	});
+	it("never loops: a target is not redirected again", () => {
+		for (const [, to] of OLD_TO_NEW) assert.equal(redirectHash(to, ALL_ON), null, to);
+	});
+	it("resolveHash follows an active redirect", () => {
+		const kb = defineSystem({ id: "knowledge", label: "K", required: false, routes: [{ id: "kb", path: "/kb", title: "KB" }], links: {}, nav: [] });
+		const hit = resolveHash("#/graph?focus=n1", [kb], ALL_ON);
+		assert.equal(hit.kind === "route" && hit.route.path, "/kb");
+		assert.equal(hit.query.get("focus"), "n1");
+		assert.equal(resolveHash("#/graph", [kb]).kind, "route"); // the Knowledge rows are on in the shipped table
+		assert.equal(resolveHash("#/needs-you", [kb], ALL_ON.map((r) => ({ ...r, active: false }))).kind, "not-found"); // an inactive row does not redirect
+	});
+	it("redirects the old routes inside a multi-pane hash", () => {
+		const l = parseLayout("#/~p=%2Fwork~%2Fmemory&r=0.5&o=0", ALL_ON);
+		assert.deepEqual(l?.panes.map((p) => p.route), ["/work", "/kb?tab=memory"]);
+	});
+});
+
+describe("redirectLocation (the address bar on load)", () => {
+	it("rewrites a moved hash in place, an old path to its hash address, and an old path whose target hash also moved", () => {
+		assert.equal(redirectLocation("/", "", "#/graph?focus=n1"), "/#/kb?focus=n1");
+		assert.equal(redirectLocation("/work/a", "", ""), "/#/work?id=a");
+		assert.equal(redirectLocation("/memory", "", ""), "/#/kb?tab=memory");
+		assert.equal(redirectLocation("/", "", "#/work"), null);
 	});
 });

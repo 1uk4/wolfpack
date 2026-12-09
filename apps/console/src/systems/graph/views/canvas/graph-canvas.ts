@@ -13,6 +13,10 @@
 import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "../../model/dep-draw-list.ts";
 import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette.ts";
 import { edgeStrokeWidth } from "../../model/graph-style.ts";
+import { LIVE_TUNING } from "../../model/live/live-tuning.ts";
+import { WorkspaceLayer } from "../../model/live/workspace-layer.ts";
+import { matchWorking } from "../../model/live/workspace-pull.ts";
+import type { CanvasNode } from "./map-types.ts";
 import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
 import { homeClearRadius, settleAroundHome } from "../../model/home-repel.ts";
@@ -42,9 +46,24 @@ import {
 import { advanceHover, baseCacheKey, canReuseBase, createFrameLoop, createHover, setHover, type FrameLoop, type HoverState } from "./frame-loop.ts";
 import type { LiveOverlay, OverlayHighlight, OverlayHit, OverlayHost } from "./live-overlay.ts";
 import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from "./map-types.ts";
+import { glyphNodeIds, glyphPlacement } from "./workspace-glyph.ts";
 import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
-import { advanceSim, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
+import { getFactoryTuning, getFactoryTuningFocus, setFactoryReadoutSource, subscribeFactoryTuning, subscribeFactoryTuningFocus } from "../../model/factory-tuning.ts";
+import { factoryDistances } from "../../model/factory-readout.ts";
+import { advanceSim, applyFactoryTuningLive, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
+
+/** lucide git-branch and folder, in their 24 x 24 box: the workspace centre glyphs. */
+const WORKSPACE_GLYPH_D = {
+	"git-branch": "M6 3v12M15 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M18 9a9 9 0 0 1-9 9",
+	folder: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+} as const;
+const workspaceGlyphs = new Map<string, Path2D>();
+const workspaceGlyph = (icon: keyof typeof WORKSPACE_GLYPH_D): Path2D => {
+	let p = workspaceGlyphs.get(icon);
+	if (!p) workspaceGlyphs.set(icon, (p = new Path2D(WORKSPACE_GLYPH_D[icon])));
+	return p;
+};
 
 export type { CanvasCluster, CanvasColors, CanvasData, CanvasEdge, CanvasGroup, CanvasNode, RendererCallbacks } from "./map-types.ts";
 
@@ -77,8 +96,8 @@ interface NodeGroup {
 	path: Path2D;
 }
 
-/** The shared motion-mode input: 'Always animate' ignores the OS Reduce motion switch. */
-function prefersReducedMotion(mode: MotionMode = "follow"): boolean {
+/** The shared motion-mode input: only the Motion setting turns movement off (the OS Reduce motion switch is ignored). */
+function motionOff(mode: MotionMode = "on"): boolean {
 	return isMotionReduced(mode);
 }
 
@@ -113,6 +132,7 @@ class GraphCanvasRenderer {
 	private visible = null as ReadonlySet<string> | null;
 	/** Search matches stay bright, everything else draws at SEARCH_DIM; null = no search. */
 	private highlight: ReadonlySet<string> | null = null;
+	private searchHighlight: ReadonlySet<string> | null = null;
 	private route: DepRouteSelection | null = null;
 	/** Route selection: while set, the rest of the map is dimmed and the SAME sim runs on a different link set (`simEdges`: route
 	 *  members' hierarchy links dropped, route edges added) plus the weak route line force. `edges` are the hierarchy edges drawn. */
@@ -166,6 +186,8 @@ class GraphCanvasRenderer {
 	private extentFor: Map<string, PinNode> | null = null;
 	private extent = 0;
 
+	private unsubFactoryTuning: () => void = () => {}; // TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
+
 	constructor(
 		private readonly canvas: HTMLCanvasElement,
 		hooks: RendererCallbacks,
@@ -174,6 +196,22 @@ class GraphCanvasRenderer {
 		const context2d = canvas.getContext("2d");
 		if (!context2d) throw new Error("graph canvas: no 2d context");
 		this.ctx = context2d;
+		// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
+		// Live, local: rewrite the running sim's forces in place (rAF-coalesced), then a gentle reheat. No rebuild, no layout reset.
+		let queued = false;
+		const offTuning = subscribeFactoryTuning(() => {
+			if (queued) return;
+			queued = true;
+			requestAnimationFrame(() => {
+				queued = false;
+				if (this.destroyed) return;
+				applyFactoryTuningLive(this.simState, getFactoryTuning());
+				this.markDirty();
+			});
+		});
+		const offFocus = subscribeFactoryTuningFocus(() => this.setHighlight(this.searchHighlight));
+		setFactoryReadoutSource(() => factoryDistances(this.data?.nodes ?? [], this.data?.edges ?? []));
+		this.unsubFactoryTuning = () => { offTuning(); offFocus(); setFactoryReadoutSource(null); };
 		this.callbacks = hooks;
 		this.camera = createCameraState({ onCameraMove: (c) => this.callbacks.onCameraMove?.(c), markDirty: () => this.markDirty() });
 		this.simState = createSimState({ onCommit: (positions) => this.callbacks.onCommit(positions) });
@@ -348,7 +386,7 @@ class GraphCanvasRenderer {
 	 *  for a short fixed time (PULSE_REDUCED_MS) instead of fading, with no loop. Returns how many landed. */
 	pulse(ids: readonly string[], ms = PULSE_MS): number {
 		const now = globalThis.performance.now();
-		const reduce = prefersReducedMotion(this.settings.live?.motion);
+		const reduce = motionOff(this.settings.live?.motion);
 		const len = reduce ? PULSE_REDUCED_MS : ms;
 		let n = 0;
 		for (const id of ids) {
@@ -452,7 +490,9 @@ class GraphCanvasRenderer {
 
 	/** Search: matches keep full brightness, every other node, edge and label draws at SEARCH_DIM (nothing is hidden). Null clears it. */
 	setHighlight(highlight: ReadonlySet<string> | null): void {
-		this.highlight = highlight;
+		this.searchHighlight = highlight;
+		// TEMP factory tuning: while a tuning slider is hovered or dragged, the Factory, its children and its domain stay lit.
+		this.highlight = getFactoryTuningFocus() && this.data ? new Set(this.data.nodes.filter((n) => /^(fac|facw|facs|dom):/.test(n.id)).map((n) => n.id)) : highlight;
 		this.bumpGeometry(); // node and edge alphas are baked into the cached geometry
 		this.markDirty();
 	}
@@ -563,6 +603,7 @@ class GraphCanvasRenderer {
 	/** Stop the loop, send a waiting rest state, and detach every listener and observer. Afterwards nothing schedules a frame. */
 	destroy(): void {
 		this.destroyed = true;
+		this.unsubFactoryTuning();
 		this.frame.destroy();
 		this.overlay = null;
 		this.baseLayer = null;
@@ -699,6 +740,7 @@ class GraphCanvasRenderer {
 			},
 			hasNode: (id) => this.nodeById.has(id),
 			nodeColor: (id) => this.nodeById.get(id)?.color,
+			groups: () => this.data?.groups ?? [],
 			edgesOf: () => this.data?.edges ?? [],
 			nodeRadius: (id) => {
 				const n = this.nodeOf(id);
@@ -908,8 +950,9 @@ class GraphCanvasRenderer {
 		// Node discs and rings: one Path2D per look, one fill/stroke each per frame. A ring is an arc stroked INSIDE its radius
 		// (outer edge = the radius), so picking, edges and labels all see the same disc.
 		const groups = new Map<string, NodeGroup>();
+		const glyphIds = glyphNodeIds(data.glyphs);
 		for (const n of Array.from(data.nodes)) {
-			if (!isVisible(n.id) || this.replacedNodes.has(n.id)) continue;
+			if (!isVisible(n.id) || this.replacedNodes.has(n.id) || glyphIds.has(n.id)) continue;
 			const r = this.radiusOf(n);
 			const ring = n.shape === "ring" ? Math.min(Math.max(n.ring ?? 0.25, 0.05), 1) * r : 0;
 			const routeDone = !!this.route?.nodes.has(n.id) && this.route.done.has(n.id);
@@ -1049,7 +1092,7 @@ class GraphCanvasRenderer {
 	private paintBase(ctx: CanvasRenderingContext2D, data: CanvasData, ratio: number, k: number, regionAlpha: number, now: number): void {
 		const colors = data.colors ?? DEFAULT_COLORS;
 		// 0. Group bubbles: large soft regions behind the domain regions (few shapes, cheap).
-		if (data.groups?.length) drawGroupShapes(ctx, this.shapesNow());
+		if (data.groups?.length) drawGroupShapes(ctx, this.shapesNow(), k, data.fontFamily);
 
 		// 1. Region bitmap: the blurred cluster tint, fading in as the camera zooms into a section.
 		if (this.regionBitmap && regionAlpha > 0.01) {
@@ -1086,6 +1129,7 @@ class GraphCanvasRenderer {
 			}
 		}
 		ctx.globalAlpha = 1;
+		this.drawWorkspaceGlyphs(ctx, data, k);
 
 		// 5. Dependency layer: blocked rings, route halos, then (zoomed into a Factory only) the arrows. All colours from dep-palette.
 		this.drawDependencyLayer(ctx, ratio, k, this.camera.w, this.camera.h);
@@ -1131,7 +1175,70 @@ class GraphCanvasRenderer {
 		}
 	}
 
+	/** The workspace glyph (lucide git-branch on a git trunk, folder on a folder workspace's dom: node) stands in for the node's disc: centred, the disc's diameter, with the disc's dimming alpha. Hit, hover ring and pulses still use the disc radius. */
+	private drawWorkspaceGlyphs(ctx: CanvasRenderingContext2D, data: CanvasData, k: number): void {
+		for (const g of data.glyphs ?? []) {
+			const n = this.nodeById.get(g.node);
+			if (!n || (this.visible && !this.visible.has(n.id))) continue;
+			const p = glyphPlacement(n, this.radiusOf(n), k);
+			ctx.save();
+			ctx.globalAlpha = (n.dim ? DIM_ALPHA : 1) * this.restDim(n.id) * this.searchDim(n.id);
+			ctx.translate(p.tx, p.ty);
+			ctx.scale(p.scale, p.scale);
+			ctx.lineWidth = 2;
+			ctx.lineCap = "round";
+			ctx.lineJoin = "round";
+			ctx.strokeStyle = g.color;
+			ctx.stroke(workspaceGlyph(g.icon));
+			ctx.restore();
+		}
+	}
+
+	/** The Workspace layer (work-wolfpack-YP16nuz): the Workspace node and its branches float above the graph, outside the sim. Each sits at the balance point of everything that pulls it (its parent, its worked children, its agent). */
+	private wsLayer = new WorkspaceLayer();
+	private wsLastMs = 0;
+	/** Saved Workspace and branch positions: a node with no floating body starts at its saved point. */
+	setSavedWorkspace(saved: ReadonlyMap<string, Pt>): void {
+		this.wsLayer.seed(saved);
+	}
+	private wsLinked = false;
+
+	private applyWsPull(): void {
+		const groups = this.data?.wsTrees ?? [];
+		const now = globalThis.performance.now();
+		const dt = this.wsLastMs ? (now - this.wsLastMs) / 1000 : 0;
+		this.wsLastMs = now;
+		if (groups.length === 0) return;
+		const reduce = motionOff(this.settings.live?.motion);
+		const live = !!this.overlay && !this.overlayBroken && !reduce;
+		// A working thread with no matching branch pulls nothing.
+		const matches = live ? matchWorking(groups, this.overlay!.workingThreads()) : [];
+		if (matches.length > 0 || this.wsLinked) {
+			this.overlay?.setBranchLinks(matches.map((m) => ({ key: m.key, node: m.node })));
+			this.wsLinked = matches.length > 0;
+		}
+		const agents = new Map<string, Pt[]>();
+		for (const m of matches) (agents.get(m.node) ?? agents.set(m.node, []).get(m.node)!).push(m.pos);
+		const factory = (name: string): Pt | null => { const n = this.nodeById.get(`fac:${name}`) ?? this.nodeById.get(`dom:${name}`); return n ? { x: n.x, y: n.y } : null; };
+		const held = (id: string): Pt | null => { const n = this.nodeById.get(id); return n && n.fx != null && n.fy != null ? { x: n.fx, y: n.fy } : null; };
+		const released = this.wsLayer.step(groups, factory, held, dt, reduce, agents, this.settings.nodeSize);
+		for (const g of groups) {
+			for (const id of [...g.members, ...(g.branches ?? []).map((b) => b.node)]) {
+				const p = this.wsLayer.pos(id);
+				const n = this.nodeById.get(id);
+				if (p && n) { n.x = p.x; n.y = p.y; }
+			}
+		}
+		if (released.length > 0) { this.simState.moved = true; this.simState.commit.schedule(); } // a dropped node saves where it was let go
+		if (this.wsLayer.busy) { this.bumpGeometry(); this.markDirty(); }
+	}
+
 	private draw(forceBase = false): void {
+		this.applyWsPull();
+		this.drawFrame(forceBase);
+	}
+
+	private drawFrame(forceBase = false): void {
 		const baseStale = this.frame.beginDraw(forceBase);
 		const data = this.data;
 		if (!data) return;
@@ -1216,7 +1323,7 @@ class GraphCanvasRenderer {
 			clusterScale: settings.clusterLabelSize / DEFAULT_RENDER_SETTINGS.clusterLabelSize,
 			hoverId: this.hover.node && this.hover.target > 0 ? this.hover.node.id : null,
 			selectedId: this.selectedId,
-			reduce: prefersReducedMotion(settings.live?.motion),
+			reduce: motionOff(settings.live?.motion),
 			privateView: settings.privateView,
 			textColor: (data.colors ?? DEFAULT_COLORS).label,
 			fontFamily: data.fontFamily ?? "sans-serif",

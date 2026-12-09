@@ -12,7 +12,7 @@ export default defineSystem({
 	routes: [{ id: "work", path: "/work", title: "Work", view: WorkPage, pane: WIDE }],
 	/** Other systems link to work through these: `item(id)` is `#/work?id=<full id>`, `list(workspace)`, `approvals()`. */
 	links: workLinks,
-	nav: [{ label: "Work", icon: ListChecks, route: "work", phone: "bar" }],
+	nav: [{ label: "Work", icon: ListChecks, route: "work", phone: "bar", group: "work" }],
 	palette: [{ id: "open-work", label: "Open Work", route: "work" }],
 	topics: ["work.items"],
 	consumes: [],

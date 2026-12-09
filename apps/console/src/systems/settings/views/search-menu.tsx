@@ -1,9 +1,9 @@
 "use client";
-// A button that opens a searchable list: a bottom sheet on a phone, a popover under the button from md up.
+// A button that opens a searchable list: a popover under the button that flips and shifts inside the viewport.
 import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
-import { pushEscLayer } from "../../../shared/ui/dismiss";
+import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popover";
 import { fuzzyRank } from "../model/fuzzy";
 
 export interface MenuItem {
@@ -50,24 +50,11 @@ export function SearchMenu({ triggerLabel, ariaLabel, items, placeholder, onPick
 	const [query, setQuery] = useState("");
 	const [open, setOpen] = useState<boolean>(false);
 	const [active, setActive] = useState(-1);
-	const root = useRef<HTMLDivElement>(null);
 	const rows = useMemo(() => visibleRows(query, items, leading, allowCustom), [query, items, leading, allowCustom]);
 
 	const close = () => { setOpen(false); setQuery(""); setActive(-1); };
 	const pick = (row: Row) => { onPick(row.custom !== undefined ? row.custom : row.key, row.custom); close(); };
 
-	useEffect(() => {
-		if (!open) return;
-		const away = (e: Event) => { if (root.current && !root.current.contains(e.target as Node)) close(); };
-		document.addEventListener("pointerdown", away);
-		document.addEventListener("mousedown", away);
-		const pop = pushEscLayer(close);
-		return () => {
-			document.removeEventListener("pointerdown", away);
-			document.removeEventListener("mousedown", away);
-			pop();
-		};
-	}, [open]);
 
 	const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
 		if (e.key === "Escape") { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); close(); }
@@ -81,7 +68,8 @@ export function SearchMenu({ triggerLabel, ariaLabel, items, placeholder, onPick
 	};
 
 	return (
-		<div ref={root} className="relative">
+		<Popover open={open} onOpenChange={(o) => { if (!o) close(); }}>
+			<PopoverAnchor asChild>
 			<button
 				type="button"
 				aria-label={ariaLabel}
@@ -95,8 +83,9 @@ export function SearchMenu({ triggerLabel, ariaLabel, items, placeholder, onPick
 				<span className="min-w-0 truncate">{triggerLabel}</span>
 				<ChevronDown className="size-4 shrink-0" aria-hidden="true" />
 			</button>
+			</PopoverAnchor>
 			{open ? (
-				<div className="fixed inset-x-0 bottom-0 z-50 flex max-h-[70vh] flex-col rounded-t-xl border border-border bg-popover text-popover-foreground md:absolute md:inset-x-auto md:right-0 md:top-full md:bottom-auto md:mt-1 md:w-72 md:rounded-md">
+				<PopoverContent align="end" onOpenAutoFocus={(e) => e.preventDefault()} className="flex w-72 flex-col overflow-hidden p-0">
 					<input
 						ref={(el) => el?.focus()}
 						type="text"
@@ -127,8 +116,8 @@ export function SearchMenu({ triggerLabel, ariaLabel, items, placeholder, onPick
 						))}
 					</ul>
 					{footer ? <div className="border-t border-border px-3 py-2 text-xs text-muted-foreground">{footer}</div> : null}
-				</div>
+				</PopoverContent>
 			) : null}
-		</div>
+		</Popover>
 	);
 }

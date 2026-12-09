@@ -16,6 +16,13 @@ export function setPanelOpen(open: boolean): void {
 }
 export function subscribePanelOpen(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }
 
+// The phone's panel is a Sheet, closed by default and not remembered (the desktop flag above is).
+let phoneFlag = false;
+const phoneListeners = new Set<() => void>();
+export const isPhonePanelOpen = (): boolean => phoneFlag;
+export function setPhonePanelOpen(open: boolean): void { phoneFlag = open; phoneListeners.forEach((l) => l()); }
+export function subscribePhonePanelOpen(l: () => void): () => void { phoneListeners.add(l); return () => { phoneListeners.delete(l); }; }
+
 /** A mounted panel host: which panels it offers and how to show one. */
 export interface PanelProvider { available(id: string): boolean; open(id: string, props: unknown): void }
 let provider: PanelProvider | null = null;

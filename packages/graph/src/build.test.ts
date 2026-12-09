@@ -44,7 +44,7 @@ describe("buildGraph", () => {
         { id: "wolf:howler", kind: "wolf", label: "howler" },
         { id: "work:work-acme-A0", kind: "work-item", label: "Feature", workspace: "acme" },
         { id: "work:work-acme-A1", kind: "work-item", label: "Ship", workspace: "acme" },
-        { id: "ws:acme", kind: "workspace", label: "Acme" },
+        { id: "ws:acme", kind: "workspace", label: "Acme", counts: { workItems: 2, threads: 1, kbEntries: 1 } },
       ],
       edges: [
         { from: "den:alpha:notes", to: "wolf:alpha", kind: "in" },
@@ -58,10 +58,17 @@ describe("buildGraph", () => {
         { from: "wolf:alpha", to: "ent:e1", kind: "writes" },
         { from: "wolf:alpha", to: "thr:t1", kind: "runs" },
         { from: "wolf:howler", to: "ws:acme", kind: "in" },
+        { from: "work:work-acme-A0", to: "ws:acme", kind: "in" },
         { from: "work:work-acme-A1", to: "work:work-acme-A0", kind: "child-of" },
+        { from: "work:work-acme-A1", to: "ws:acme", kind: "in" },
       ],
     });
     expect(JSON.stringify(g)).not.toMatch(/status|waiting|running/);
+  });
+
+  it("draws no work-item edge to a workspace that has no ws node", () => {
+    const g = buildGraph({ ...input, workspaces: [] });
+    expect(g.edges.filter((e) => e.from.startsWith("work:") && e.kind === "in")).toEqual([]);
   });
 
   it("is deterministic regardless of input order", () => {
@@ -80,5 +87,19 @@ describe("buildGraph", () => {
     const g = buildGraph({ ...input, workItems: [{ id: "work-acme-A1", domain: "acme", title: long, open: true, partOf: null, dependsOn: [] }] });
     expect(PackGraphSchema.safeParse(g).success).toBe(true);
     expect(g.nodes.find((n) => n.id === "work:work-acme-A1")?.label).toBe("T".repeat(119) + "…");
+  });
+
+  it("marks a git workspace node with counts.git and leaves a folder workspace unmarked", () => {
+    const g = buildGraph({ ...input, workspaces: [{ id: "acme", git: true }, { id: "notes" }] });
+    expect(g.nodes.find((n) => n.id === "ws:acme")?.counts?.git).toBe(1);
+    expect(g.nodes.find((n) => n.id === "ws:notes")?.counts?.git).toBeUndefined();
+    expect(g.nodes.find((n) => n.id === "ws:notes")?.counts?.folder).toBeUndefined();
+  });
+
+  it("marks only an explicit folder workspace with counts.folder", () => {
+    const g = buildGraph({ ...input, workspaces: [{ id: "acme", git: true }, { id: "notes", folder: true }, { id: "bare" }] });
+    expect(g.nodes.find((n) => n.id === "ws:notes")?.counts?.folder).toBe(1);
+    expect(g.nodes.find((n) => n.id === "ws:acme")?.counts?.folder).toBeUndefined();
+    expect(g.nodes.find((n) => n.id === "ws:bare")?.counts?.folder).toBeUndefined();
   });
 });

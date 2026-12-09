@@ -41,9 +41,14 @@ describe("F11 contract", () => {
     expect(r.ok && r.event.target).toEqual({ kind: "machine", id: "alpha" });
   });
 
+  it("keeps the workspace on a subagent event", () => {
+    const r = parseActivityEvent({ v: 1, id: "e2", pack: "demo", ts: 1, ttlMs: 1000, verb: "subagent-spawned", actor: { kind: "subagent", subagent: "s1" }, workspace: "acme" });
+    expect(r.ok && r.event.workspace).toBe("acme");
+  });
+
   it("persists state changes only", () => {
     expect([...ACTIVITY_PERSISTED_VERBS]).toEqual([
-      "bound", "unbound", "subagent-spawned", "subagent-finished", "contribution", "shipped", "needs-you", "answered",
+      "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed", "contribution", "shipped", "needs-you", "answered",
       "work-handoff", "work-reviewed", "memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done",
     ]);
     for (const v of ["thread-active", "thread-idle", "kb-read", "owner-viewing"]) expect(isPersistedActivityVerb(v)).toBe(false);

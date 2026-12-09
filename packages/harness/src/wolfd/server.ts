@@ -96,6 +96,7 @@ import type { ActivityPublisher } from "./activity-publisher.js";
 import { watchApprovals, type ApprovedRequest, type HubEventsTarget } from "./hub-approvals.js";
 import { flushWorkObservations } from "./hub-observations.js";
 import { GitInfo } from "./workspace-info.js";
+import { activeThreadsByCwd, parallelFolderNotice } from "./parallel-folder.js";
 import type { ThreadCostSource } from "./thread-cost.js";
 import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
@@ -116,6 +117,10 @@ import { setThreadArchived, type SavedThread, focusFeature, claimEndOfFeature, r
 export interface WolfServerOptions {
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */
   name: string;
+  /** Runs before a home or feature thread starts any turn (owner submit, wakeup, handoff): wolfd refreshes the workspace instructions and reconfigures when their revision changed. Never fails the turn. */
+  beforeSubmit?: (threadId: string) => void | Promise<void>;
+  /** The hub said a workspace instructions doc or standard changed (event `workspace.instructions-changed`). */
+  onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void;
   /** @internal test seam: runs just before a handoff records the opener on a thread; a throw fails that save (and only that save). */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
   host?: string;
@@ -177,6 +182,10 @@ export interface WolfServerOptions {
   toolInfos?: readonly ToolInfo[];
   /** The wolf's workspace (the home thread's cwd): its git state is the home thread's `workspace`. Unset: home reports none. */
   workspace?: string;
+  /** The hub id of this wolf's workspace (workspace.yaml name, folder id or directory name); the branch tree is served for this id only. */
+  workspaceId?: string;
+  /** The work domains this wolf serves; branch work ids use the domain only when there is exactly one. */
+  domains?: string[];
   /** How long git answers behind `workspace` stay cached. Default 5000. */
   gitCacheMs?: number;
   /** Adapter capabilities of the wolf's workspace. `status: false` (folder adapter): no thread reports git state. Unset: git. */
@@ -256,7 +265,7 @@ export class WolfServer {
 
   constructor(private readonly opts: WolfServerOptions) {
     this.name = opts.name;
-    this.activityTap = opts.activity ? new ActivityTap(opts.activity, (id) => this.threads.get(id)?.threadSummary(), undefined, (id) => this.threads.get(id)?.waitingCount ?? 0) : undefined;
+    this.activityTap = opts.activity ? new ActivityTap(opts.activity, (id) => this.threads.get(id)?.threadSummary(), undefined, (id) => this.threads.get(id)?.waitingCount ?? 0, (id) => (this.opts.den ? readFocus(this.opts.den, id)?.workspace : undefined) || undefined) : undefined;
     this.activityTap?.startWolfBeat(opts.name);
     this.host = opts.host ?? "local";
     this.settleMs = opts.settleTimeoutMs ?? 5000;
@@ -545,6 +554,7 @@ export class WolfServer {
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
       onError: (e) => this.opts.onError?.(e),
+      ...(this.opts.beforeSubmit ? { beforeTurn: (id: string) => this.opts.beforeSubmit?.(id) } : {}),
       applyTier: (c, tier) => (this.opts.conversations?.setTier ? this.opts.conversations.setTier(c, tier) : Promise.resolve()),
       ...(this.opts.den ? { taskNotice: (cid: string, deadlineMs?: number) => pendingNotices(this.opts.den as string, cid, this.opts.work?.endpoint ? workApiReader(this.opts.work) : undefined, deadlineMs) } : {}),
     });
@@ -710,7 +720,7 @@ export class WolfServer {
   private startApprovalWatch(): void {
     const target = this.opts.hubEvents;
     if (!target || this.stopApprovalWatch) return;
-    this.stopApprovalWatch = watchApprovals(target, (r) => this.onApprovedRequest(r), (l) => this.opts.onError?.(new Error(l)));
+    this.stopApprovalWatch = watchApprovals(target, (r) => this.onApprovedRequest(r), (l) => this.opts.onError?.(new Error(l)), { ...(this.opts.onInstructionsChanged ? { onInstructionsChanged: this.opts.onInstructionsChanged } : {}) });
   }
 
   /**
@@ -1128,6 +1138,13 @@ export class WolfServer {
     return this.opts.workspace ? { dir: this.opts.workspace } : undefined;
   }
 
+  /** "Another thread (…) is working in this folder." when other threads are mid-turn in this thread's cwd, else "". */
+  private async parallelFolderNotice(t: ThreadRuntime): Promise<string> {
+    const at = await Promise.all([...this.threads.values()].map(async (o) => ({ id: o.summary.id, cwd: (await this.locate(o))?.dir ?? "", busy: o.status() === "busy" })));
+    const me = (await this.locate(t))?.dir;
+    return me ? parallelFolderNotice(activeThreadsByCwd(at, t.summary.id, me)) : "";
+  }
+
   private async workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined> {
     if (this.opts.capabilities?.status === false) return undefined;
     const at = await this.locate(t);
@@ -1530,6 +1547,38 @@ export class WolfServer {
         if (!ws) throw new HttpError("not_found", `thread ${t.summary.id} has no git workspace`);
         return this.json(res, 200, await this.gitInfo.status(ws, this.subagents?.liveWorktrees(t.summary.id) ?? []));
       }
+      case "getWorkspaceBranches": {
+        const dir = this.opts.workspace;
+        if (this.opts.workspaceId && params.id !== this.opts.workspaceId) throw new HttpError("not_found", `workspace ${params.id} is not served by this wolf`);
+        if (!dir || this.opts.capabilities?.status === false) throw new HttpError("not_found", `workspace ${params.id} has no git status`);
+        // The wolf's own checked-out branch is home; the main checkout's when the wolf's directory is detached (a fully detached repo keeps "HEAD", as before).
+        const here = await this.gitInfo.branchOf(dir);
+        const home = here && here !== "HEAD" ? here : await this.gitInfo.mainBranch(dir);
+        if (!home) throw new HttpError("not_found", `workspace ${params.id} is not a git checkout`);
+        const tree = await this.gitInfo.branches(dir, home, params.id!);
+        // Live threads by branch (a parent thread wins over its subagent), work items by the `feat/<id>-` name.
+        const live = new Map<string, string>();
+        const baseOf = new Map<string, string>(); // branch -> the base its thread was cut from
+        for (const t of [...this.threads.values()]) {
+          if (t.threadSummary().archived) continue;
+          const ws = await this.workspaceOf(t).catch(() => undefined);
+          const b = ws?.branch;
+          if (b && (!live.has(b) || t.threadSummary().kind !== "subagent")) live.set(b, t.summary.id);
+          if (b && ws?.base) baseOf.set(b, ws.base.replace(/^origin\//, ""));
+        }
+        const known = new Set(tree.branches.map((b) => b.name));
+        const workDomain = this.opts.domains?.length === 1 ? this.opts.domains[0] : undefined;
+        return this.json(res, 200, {
+          ...tree,
+          branches: tree.branches.map((b) => {
+            const w = b.kind === "feature" ? /^feat\/([A-Za-z0-9]{7})-/.exec(b.name) : null;
+            const thread = live.get(b.name);
+            const base = baseOf.get(b.name);
+            const parent = b.kind === "feature" && base && base !== b.name && known.has(base) ? base : b.parent;
+            return { ...b, parent, ...(thread ? { thread } : {}), ...(w && workDomain ? { workId: `work-${workDomain}-${w[1]}` } : {}) };
+          }),
+        });
+      }
       case "getThreadCost": {
         const t = this.checkThread(params.id);
         return this.json(res, 200, (await this.opts.threadCosts?.get(t.summary.id)) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: true });
@@ -1552,7 +1601,9 @@ export class WolfServer {
         if (this.opts.den) { try { recordOwnerMessage(this.opts.den); } catch { /* best effort */ } }
         // A subagent's messages from the operator go through its manager: ledger, resume, state.
         if (t.isChild && this.subagents) return this.json(res, 200, await this.subagents.submitFromOwner(t.summary.id, body.data.input, body.data.whenBusy, refs));
-        const ack = await t.submit(body.data.input, body.data.whenBusy, refs);
+        // Folder workspace: threads share one folder, parallel turns are allowed but each is told (ADR 0119 §5).
+        const parallel = this.opts.capabilities?.isolate === false && t.status() !== "busy" ? await this.parallelFolderNotice(t) : "";
+        const ack = await t.submit(parallel + body.data.input, body.data.whenBusy, refs);
         if (this.classifier && !t.isChild && t.summary.kind !== "process") this.classifier.ownerMessage(t.summary.id, body.data.input); // only a message that was accepted
         return this.json(res, 200, ack);
       }

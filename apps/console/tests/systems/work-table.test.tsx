@@ -30,6 +30,20 @@ const q = (host: Element, id: string) => host.querySelector(`[data-testid="${id}
 const press = async (el: HTMLElement) => { await act(async () => { el.click(); await tick(); }); };
 
 describe("Work table", () => {
+	it("shows the Needs you count in the toolbar, linking to the approvals list, only while something waits", async () => {
+		const waiting = { items: [{ key: "approval:r1", kind: "approval", raisedAt: "2026-12-01T11:00:00Z", headline: "graduate approval: x", requestId: "r1", workId: "work-alpha-Feat001", approvalKind: "graduate" }], counts: { total: 1, card: 0, approval: 1, conflict: 0 }, stale: [], next: null };
+		const m = await mountView(<WorkPage />, { hash: "#/work", api: { ...api(items()), needsYou: { list: async () => waiting } } });
+		await tick();
+		const link = q(q(m.host, "work-view")!, "needs-you-section") as HTMLAnchorElement | null;
+		assert.ok(link, "the Needs you row is in the Work toolbar");
+		assert.match(link.getAttribute("href")!, /tab=approvals/);
+		assert.equal(q(link, "needs-you-count")?.textContent, "1");
+		unmountView();
+		const none = await mountView(<WorkPage />, { hash: "#/work", api: { ...api(items()), needsYou: { list: async () => ({ ...waiting, items: [], counts: { total: 0, card: 0, approval: 0, conflict: 0 } }) } } });
+		await tick();
+		assert.equal(q(none.host, "needs-you-section"), null);
+	});
+
 	it("writes the Assignee header in title case like Name, Status and Created", async () => {
 		const m = await mountView(<WorkPage />, { hash: "#/work", api: api(items()) });
 		const h = q(m.host, "work-header-assignee")!;
@@ -44,7 +58,11 @@ describe("Work table", () => {
 		assert.ok(q(m.host, "work-row-no-initiative"), "the Inbox group sits below the initiatives");
 		await press(q(m.host, `work-toggle-${INIT}`)!);
 		assert.ok(q(m.host, `work-row-${FEAT}`));
-		assert.equal(q(m.host, `work-open-${FEAT}`)!.getAttribute("href"), `#/work?id=${FEAT}`);
+		const open = q(m.host, `work-open-${FEAT}`)!;
+		assert.equal(open.tagName, "BUTTON");
+		assert.match(open.getAttribute("aria-label")!, /^Open /);
+		assert.equal(open.getAttribute("title"), "Open");
+		assert.equal(open.textContent, "", "icon-only at every width");
 		assert.ok(q(m.host, `work-lane-${FEAT}-work-alpha-Feat002`), "a dependency between siblings is a lane in the gutter");
 	});
 
@@ -88,11 +106,11 @@ describe("Graduate button on a table row", () => {
 		assert.equal(q(m.host, `work-graduate-${DONE}`)!.textContent, "Review");
 		// The popover opens by itself when the preview this click started turns ready; the owner still confirms.
 		assert.equal(g.calls.confirm.length, 0);
-		const pop = m.host.querySelector('[role="dialog"]')!;
+		const pop = document.body.querySelector('[role="dialog"]')!;
 		assert.match(pop.textContent ?? "", /One KB entry will be written\./);
 		await press(pop.querySelector("button[data-confirm]") as HTMLElement);
 		assert.deepEqual(g.calls.confirm, [{ path: { id: DONE }, body: { token: "tok-1" } }]);
-		assert.equal(m.host.querySelector('[role="dialog"]'), null, "the popover closes once graduated");
+		assert.equal(document.body.querySelector('[role="dialog"]'), null, "the popover closes once graduated");
 	});
 
 	it("a stale preview says the preview changed and keeps the popover open", async () => {
@@ -102,8 +120,8 @@ describe("Graduate button on a table row", () => {
 		const m = await mountView(<WorkPage />, { hash: "#/work", api: g.a });
 		await press(q(m.host, `work-toggle-${INIT}`)!);
 		await press(q(m.host, `work-graduate-${DONE}`)!);
-		await press(m.host.querySelector('[role="dialog"] button[data-confirm]') as HTMLElement);
-		assert.match(text(m.host), /The preview changed, review it again/);
-		assert.ok(m.host.querySelector('[role="dialog"]'));
+		await press(document.body.querySelector('[role="dialog"] button[data-confirm]') as HTMLElement);
+		assert.match(text(document.body), /The preview changed, review it again/);
+		assert.ok(document.body.querySelector('[role="dialog"]'));
 	});
 });

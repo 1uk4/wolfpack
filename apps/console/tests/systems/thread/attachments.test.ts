@@ -36,6 +36,15 @@ describe("attachment chips", () => {
 		assert.equal(localBlob(`id-f${LOCAL_MAX}`)?.size, 10);
 	});
 
+	it("one image listed twice in one add is one chip; two different images with the same name are two", async () => {
+		const c = createAttachments(async (f) => att(f));
+		const shot = file("image.png", "image/png", 10);
+		c.add([shot, shot]);
+		assert.equal(c.items().length, 1);
+		c.add([file("image.png", "image/png", 20), file("image.png", "image/png", 30)]);
+		assert.equal(c.items().length, 3);
+	});
+
 	it("an empty or non-image file becomes an error chip and is never uploaded", async () => {
 		const uploaded: string[] = [];
 		const c = createAttachments(async (f) => { uploaded.push(f.name); return att(f); });
@@ -77,5 +86,25 @@ describe("attachment chips", () => {
 		const c = createAttachments(async (f) => att(f));
 		c.restore([{ id: "x", name: "x.png", mimeType: "image/png", size: 3 }]);
 		assert.deepEqual(c.take()?.map((a) => a.id), ["x"]);
+	});
+
+	const stamped = (name: string, bytes: number, lastModified: number): File => ({ name, type: "image/png", size: bytes, lastModified }) as File;
+
+	it("the same file added in two separate calls is one chip; a removed file can be added again", () => {
+		const c = createAttachments(async (f) => att(f));
+		c.add([stamped("pic.png", 10, 111)]);
+		c.add([stamped("pic.png", 10, 111)]);
+		assert.equal(c.items().length, 1);
+		c.remove(c.items()[0]!.key);
+		c.add([stamped("pic.png", 10, 111)]);
+		assert.equal(c.items().length, 1);
+	});
+
+	it("files with the same name but a different size or lastModified are separate chips", () => {
+		const c = createAttachments(async (f) => att(f));
+		c.add([stamped("pic.png", 10, 111)]);
+		c.add([stamped("pic.png", 11, 111)]);
+		c.add([stamped("pic.png", 10, 222)]);
+		assert.equal(c.items().length, 3);
 	});
 });

@@ -13,7 +13,9 @@ import { DEFAULT_WORK_SORT, INBOX_KEY, buildWorkTable, nextWorkSort, type Chip, 
 import { useApprovals, useWorkList } from "../api";
 import { goTo } from "../../../shared/shell/route-seam";
 import { readerHash, workLinks } from "../links";
+import { IconButton } from "../../../shared/ui/button";
 import { GraduateButton } from "./graduate-button";
+import { NeedsYouSection } from "../../../shared/shell/needs-you-section";
 
 const CHIP_CLASS: Record<Chip["state"], string> = {
 	ready: "border-emerald-400/80 ring-2 ring-emerald-400/70",
@@ -124,10 +126,9 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 					<span className={`${COLS.created} text-right text-xs tabular-nums text-muted-foreground`}>{row.created}</span>
 					<span className={COLS.open}>
 						{row.id ? (
-							<a data-testid={`work-open-${row.key}`} aria-label={`Open ${row.title}`} title="Open" href={workLinks.item(row.id)} onClick={(e) => e.stopPropagation()} className="flex size-11 shrink-0 items-center justify-center gap-1 rounded-md border border-border/70 text-[11px] text-muted-foreground hover:text-foreground md:h-8 md:w-auto md:min-w-0 md:px-1.5">
+							<IconButton label={`Open ${row.title}`} title="Open" data-testid={`work-open-${row.key}`} onClick={(e) => { e.stopPropagation(); goTo(workLinks.item(row.id!)); }} className="text-muted-foreground hover:text-foreground">
 								<PanelRightOpen aria-hidden="true" className="size-3.5" />
-								<span className="max-md:hidden">Open</span>
-							</a>
+							</IconButton>
 						) : null}
 					</span>
 				</div>
@@ -222,6 +223,7 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
 					<Search aria-hidden="true" className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
 					<input data-testid="work-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search work…" aria-label="Search work" spellCheck={false} className={`${SELECT} w-full min-w-0 pl-8 md:w-56`} />
 				</div>
+				<NeedsYouSection className="w-full md:ml-auto md:w-44 md:shrink-0" />
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div role="row" className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 px-3 py-1.5 text-[11px] uppercase tracking-widest text-muted-foreground backdrop-blur">

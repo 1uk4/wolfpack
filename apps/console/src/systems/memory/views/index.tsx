@@ -1,25 +1,44 @@
 "use client";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
-import { hashRoute } from "../../../shared/manifest";
+import { hashRoute, type PanelViewProps } from "../../../shared/manifest";
 import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, PageHeader, StateBlock } from "../../../shared/ui/page";
 import { KbMarkdown } from "../../../shared/ui/kb-markdown";
+import { useWolfNames } from "../../../shared/wolf-names";
 import { topicFacts } from "../../../shared/memory-models";
-import { useKeepLocal, useMemoryTopic, useMemoryTopics, useMemoryWolves, usePromote } from "../hooks";
+import { useKeepLocal, useMemoryTopic, useMemoryTopics, usePromote } from "../hooks";
 import { sectionOf } from "../model";
 import { MemoryBody } from "./panel";
 
-export { MemoryAside } from "./aside";
+
+/** The Memory tab of the docked panel: the wolf picker and the memory body, no page header. State is local (the address belongs to the page). */
+export function MemoryPanel({ scope }: PanelViewProps = {}): ReactNode {
+	const wolves = useWolfNames();
+	const [picked, setPicked] = useState<string | null>(null);
+	const [section, setSection] = useState(sectionOf(saved()));
+	const [node, setNode] = useState<string | null>(null);
+	const wolf = scope?.wolf ?? picked ?? wolves.data?.[0] ?? null;
+	return (
+		<div className="-mx-4 flex flex-col gap-2">
+			{!scope?.wolf && wolves.data && wolves.data.length > 1 ? (
+				<div className="flex flex-wrap gap-2 px-4 pt-2" role="group" aria-label="Wolf">
+					{wolves.data.map((w) => <button key={w} type="button" aria-pressed={w === wolf} className="min-h-11 rounded-md px-3 text-sm aria-pressed:bg-foreground/10" onClick={() => setPicked(w)}>{w}</button>)}
+				</div>
+			) : null}
+			{wolf ? <MemoryBody wolf={wolf} section={section} setSection={setSection} node={node} setNode={setNode} feature={scope?.feature} /> : <StateBlock kind="empty" text="No wolves yet." />}
+		</div>
+	);
+}
 
 const SECTION_KEY = "memory-panel-section";
 
 /** `#/memory?wolf=<name>&section=observations|topics`: the wolf's pool, its observations by work item, and its session topics. */
 export function MemoryPage(): ReactNode {
 	const q = useHashQuery();
-	const wolves = useMemoryWolves();
+	const wolves = useWolfNames();
 	const section = sectionOf(q.get("section") ?? saved());
 	const wolf = q.get("wolf") ?? wolves.data?.[0] ?? null;
 	usePaneHeader({ status: wolf ? <span className="text-xs text-muted-foreground">{wolf}</span> : undefined });

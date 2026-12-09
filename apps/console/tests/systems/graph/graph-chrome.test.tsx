@@ -27,16 +27,17 @@ describe("graph chrome row", () => {
 		assert.ok(out.includes('aria-label="Search nodes"') && out.includes('aria-label="Graph settings"'));
 	});
 
-	it("shows what the graph.toolbar slot contributes (the Activity toggle) after Private view and before the gear (GR-09.1)", () => {
-		const out = html({ toolbar: <button aria-label="Activity" /> });
-		const at = (l: string) => out.indexOf(`aria-label="${l}"`);
-		assert.ok(at("Private view") < at("Activity") && at("Activity") < at("Graph settings"));
-	});
-
 	it("has a Private view button that reports whether private view is on", () => {
 		assert.match(html({}), /aria-label="Private view"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*aria-label="Private view"/);
 		const on = html({ settings: { ...DEFAULT_RENDER_SETTINGS, privateView: true } });
 		assert.match(on, /aria-label="Private view"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*aria-label="Private view"/);
+	});
+
+	it("puts the open-panel button in the same toolbar row as the gear, and only when asked", () => {
+		assert.ok(!html({}).includes("Open the Knowledge panel"));
+		const out = html({ onOpenPanel: () => {} });
+		const row = out.slice(out.indexOf("pointer-events-auto"));
+		assert.ok(row.indexOf('aria-label="Open the Knowledge panel"') > 0 && row.indexOf('aria-label="Open the Knowledge panel"') < row.indexOf('aria-label="Graph settings"'));
 	});
 
 	it("uses theme token classes, never literal colours", () => {

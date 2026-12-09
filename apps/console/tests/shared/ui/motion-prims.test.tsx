@@ -44,6 +44,11 @@ describe("PageLoader", () => {
 });
 
 describe("WorkingShimmer", () => {
+	it("an idle mark is the full wolf colour, not shaded", () => {
+		const html = renderToStaticMarkup(<WorkingShimmer color="#60a5fa" size="inline" working={false} />);
+		assert.doesNotMatch(html, /opacity="0\.\d+"/);
+		assert.doesNotMatch(html, /data-ws-sweep=""/);
+	});
 	it("shows the label and the wolf colour", () => {
 		const html = renderToStaticMarkup(<WorkingShimmer color="#60a5fa" label="working…" />);
 		assert.match(html, /working…/);

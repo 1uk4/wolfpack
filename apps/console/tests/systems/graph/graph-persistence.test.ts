@@ -38,6 +38,11 @@ describe("sanitizePositions", () => {
 		assert.deepEqual(sanitizePositions({ "fac:wolfpack": { x: 3, y: -4 } }), { "fac:wolfpack": { x: 3, y: -4 } });
 	});
 
+	it("keeps workspace node positions (facs:<ws>, br:ws:<ws>:<branch>) like wolf nodes, so a moved one starts there after a reload", () => {
+		const saved = { "facs:acme": { x: 5, y: 6 }, "br:ws:acme:feat/aB3dEf9-login": { x: -7, y: 8 } };
+		assert.deepEqual(sanitizePositions(saved), saved);
+	});
+
 	it("keeps wolf positions (home:<wolf>, feature:<workId>) so a dropped wolf starts there after a reload", () => {
 		const saved = { "home:alpha": { x: 1, y: 2 }, "feature:work-wolfpack-abc": { x: -3, y: 4 } };
 		assert.deepEqual(sanitizePositions(saved), saved);
@@ -237,5 +242,13 @@ describe("sanitizePositions id namespace", () => {
 		assert.equal(resolvePositions(nodes, edges, new Map(nodes.map((n) => [n.id, { x: 1, y: 1 }]))).capped, false);
 		const capped = incrementalLayout(nodes, edges, new Map(), { ticks: 60 });
 		for (const n of nodes) assert.deepEqual(positions.get(n.id), capped.get(n.id));
+	});
+});
+
+describe("resolvePositions and the Workspace layer", () => {
+	it("leaves a Workspace or branch node with no saved position out of the layout and out of the ids to save", () => {
+		const nodes = [{ id: "dom:a" }, { id: "facs:a" }, { id: "br:ws:a:x" }];
+		const r = resolvePositions(nodes, [{ from: "dom:a", to: "facs:a" }], new Map([["dom:a", { x: 5, y: 6 }]]));
+		assert.deepEqual(r.added, []);
 	});
 });

@@ -1,14 +1,19 @@
 "use client";
 // The pieces of the sidebar that are not the list itself: the wolf long-press sheet and prefs menu, the wolf header row, the thread row
 // menu with its remove confirmation, and the footer's notify toggle. Data comes in through props or ./frame-data.
-import { Eye, Moon } from "lucide-react";
+import { WorkingShimmer } from "../ui/working-shimmer";
+import { ChevronDown, ChevronRight, Eye, Moon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
+import type { SubagentSummary } from "@wolfpack/protocol";
+import { useSubagentModal } from "../app/subagent-opener";
+import { treeIndentClass } from "../ui/layout";
 import { THREAD_COLORS } from "@wolfpack/protocol";
 import { cn } from "../ui/cn";
 import { pushEscLayer } from "../ui/dismiss";
 import { createLongPress } from "../ui/long-press";
 import { WolfpackMark } from "../ui/wolfpack-mark";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import type { FrameWolf } from "./frame-data";
 
 export type WolfMenuProps = { wolf: string; pinned: boolean; hidden: boolean; onPin: () => void; onHide: () => void; onSheet: () => void };
@@ -93,24 +98,16 @@ export function WolfSheet({ wolf, inDen, onToggle, onClose }: { wolf: string; in
 
 /** A small ⋯ menu pinned at a row's right edge: hover-revealed on desktop, always visible on a phone (no hover there). */
 export function RowMenu({ label, testid, items }: { label: string; testid: string; items: { id: string; label: string; onPick: () => void }[] }): ReactNode {
-	const [open, setOpen] = useState(false);
-	useEffect(() => (open ? pushEscLayer(() => setOpen(false)) : undefined), [open]);
 	return (
-		<span role="presentation" className="absolute right-1 top-1 inline-flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 max-md:opacity-100" onClick={(e) => e.stopPropagation()}>
-			<span className="relative inline-flex">
-				<button type="button" data-testid={`${testid}-button`} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11">
+		<span role="presentation" className="absolute right-1 top-1 inline-flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 max-md:opacity-100 has-[[aria-expanded=true]]:opacity-100" onClick={(e) => e.stopPropagation()}>
+			<DropdownMenu>
+				<DropdownMenuTrigger data-testid={`${testid}-button`} aria-label={label} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11">
 					⋯
-				</button>
-				{open ? (
-					<div role="menu" data-testid={`${testid}-menu`} className="absolute right-0 top-full z-30 mt-1 min-w-36 rounded-md border border-border bg-card p-1 shadow-lg">
-						{items.map((i) => (
-							<button key={i.id} type="button" role="menuitem" data-testid={`${testid}-${i.id}`} onClick={() => { setOpen(false); i.onPick(); }} className="block w-full rounded-sm px-3 py-2 text-left text-sm hover:bg-accent max-md:min-h-11">
-								{i.label}
-							</button>
-						))}
-					</div>
-				) : null}
-			</span>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent data-testid={`${testid}-menu`} className="min-w-36">
+					{items.map((i) => <DropdownMenuItem key={i.id} data-testid={`${testid}-${i.id}`} onSelect={i.onPick}>{i.label}</DropdownMenuItem>)}
+				</DropdownMenuContent>
+			</DropdownMenu>
 		</span>
 	);
 }
@@ -136,19 +133,46 @@ export function WolfBadge({ wolf }: { wolf: FrameWolf }): ReactNode {
 	);
 }
 
-/** A known wolf with no home thread held: a header in the same look as the home row. */
-export function WolfHeaderRow({ wolf, menu }: { wolf: FrameWolf; menu?: WolfMenuProps }): ReactNode {
-	const handle = useWolfHandle(menu);
+/** The role line a wolf's home shows when idle. */
+export const HOME_ROLE = "orchestrator";
+
+export type WolfFold = { expanded: boolean; onToggle: () => void };
+
+/** The wolf row's content, shared by the home-thread link and the header with no thread: mark, name, subtitle, presence. While `working` the mark itself is the shimmer, so the subtitle carries text only. */
+export function WolfRowBody({ wolf, subtitle, working = false }: { wolf: FrameWolf; subtitle?: ReactNode; working?: boolean }): ReactNode {
 	return (
-		<div data-testid="wolf-header" data-wolf={wolf.name} className={cn("group/row relative mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-2", !wolf.online && "opacity-50")}>
-			<span className="min-w-0 flex-1" {...handle}>
+		<>
+			<span className="min-w-0 grow">
 				<span className="flex items-center gap-1.5 truncate font-prose">
-					<OrchestratorMark hex={wolfHex(wolf.color)} />
+					{working ? <WorkingShimmer size="inline" color={wolfHex(wolf.color) ?? "currentColor"} /> : <OrchestratorMark hex={wolfHex(wolf.color)} />}
 					<span className="truncate">{wolf.name}</span>
 				</span>
-				<span className="block truncate text-xs text-muted-foreground">orchestrator</span>
+				<span data-testid="session-meta" className="block truncate text-xs text-muted-foreground">{subtitle ?? HOME_ROLE}</span>
 			</span>
 			<WolfBadge wolf={wolf} />
+		</>
+	);
+}
+
+/** The fold control at a wolf row's left edge: its own button (never navigates), 44px wide on touch. */
+export function WolfFoldButton({ wolf, fold }: { wolf: string; fold: WolfFold }): ReactNode {
+	const Chevron = fold.expanded ? ChevronDown : ChevronRight;
+	return (
+		<button type="button" data-testid="wolf-fold" data-wolf={wolf} aria-expanded={fold.expanded} aria-label={`${fold.expanded ? "Fold" : "Unfold"} ${wolf}`} onClick={fold.onToggle} className="absolute inset-y-0 left-0 z-10 flex w-8 items-center justify-center rounded-l-lg text-muted-foreground hover:text-foreground max-md:w-11">
+			<Chevron className="size-3" aria-hidden="true" />
+		</button>
+	);
+}
+
+/** A known wolf with no home thread held: a non-link row in the same look as the home row. */
+export function WolfHeaderRow({ wolf, menu, fold }: { wolf: FrameWolf; menu?: WolfMenuProps; fold?: WolfFold }): ReactNode {
+	const handle = useWolfHandle(menu);
+	return (
+		<div data-testid="wolf-header" data-wolf={wolf.name} className={cn("group/row relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pr-3", fold ? "pl-8 max-md:pl-11" : "pl-3", menu && "max-md:pr-12", !wolf.online && "opacity-50")}>
+			{fold ? <WolfFoldButton wolf={wolf.name} fold={fold} /> : null}
+			<div className="flex min-w-0 grow items-center gap-2" {...handle}>
+				<WolfRowBody wolf={wolf} />
+			</div>
 			{menu ? <WolfPrefsMenu {...menu} /> : null}
 		</div>
 	);
@@ -192,7 +216,7 @@ export function RemoveThreadDialog({ wolf, title, onCancel, onConfirm }: { wolf:
 	);
 }
 
-/** The footer's notification opt-in. It asks the browser for permission; the needs-you bell raises the notification once it is granted, so there is one notifier. */
+/** The footer's notification opt-in. It asks the browser for permission; the needs-you notifier raises the notification once it is granted, so there is one notifier. */
 export function NotifyToggle(): ReactNode {
 	const [perm, setPerm] = useState<NotificationPermission | "none">("none");
 	useEffect(() => setPerm(typeof Notification === "undefined" ? "none" : Notification.permission), []);
@@ -211,6 +235,52 @@ export function NotifyToggle(): ReactNode {
 				{on ? "Notifications on" : "Notify me"}
 			</button>
 			{perm === "denied" ? <p data-testid="needs-you-notify-denied" className="px-2 pb-1 text-xs normal-case text-muted-foreground">Notifications are blocked in your browser settings. Allow them for this site, then try again.</p> : null}
+		</div>
+	);
+}
+
+/** What a nested subagent row reads from a thread (a sidebar summary or the chat bar's BarThread). */
+export type SubagentRowThread = { id: string; title: string; status?: string; agent?: string; state?: string; taskId?: string; parentThreadId?: string };
+
+/** A subagent's compact, indented row: "title · agent", the shimmer while it runs. A plain click opens its pane over the current page; a modified click keeps the thread route. Shared by the sidebar and the chat bar's rows. */
+export function SubagentRow({ t, route, active, selected = false, offline = false, dot, wolf, go, afterOpen, testid = "session-row" }: {
+	t: SubagentRowThread;
+	route: string;
+	active: boolean;
+	selected?: boolean;
+	offline?: boolean;
+	dot: string | undefined;
+	wolf: { color?: string | undefined } | undefined;
+	go: (route: string, e: MouseEvent) => void;
+	afterOpen?: () => void;
+	testid?: string;
+}): ReactNode {
+	const opener = useSubagentModal();
+	const running = t.state === "running" || t.status === "busy";
+	const openPane = (e: MouseEvent) => {
+		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		opener.openSubagent({ ...t, kind: "subagent", parentThreadId: t.parentThreadId ?? "" } as unknown as SubagentSummary);
+		afterOpen?.();
+	};
+	const taskRoute = t.taskId ? `/work?id=${encodeURIComponent(t.taskId)}` : null;
+	const accent = { "--thread-accent": dot ?? "transparent" } as CSSProperties;
+	return (
+		<div data-testid="row-wrap" className={cn(treeIndentClass(2), "relative mb-px flex items-center rounded-md text-xs leading-5 text-muted-foreground transition-colors hover:bg-accent", offline && "opacity-50", active && "bg-accent text-foreground shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")} style={accent}>
+			<a href={`#${route}`} onClick={openPane} aria-current={active ? "page" : undefined} data-testid={testid} data-thread={t.id} data-selected={selected || undefined} data-offline={offline || undefined} title={offline ? "offline" : undefined} data-compact="true" className="flex min-h-11 min-w-0 grow items-center gap-1.5 pl-2 pr-2">
+				<span data-testid="subagent-glyph" className={cn("inline-flex shrink-0", t.state === "failed" && "text-destructive")}>
+					{running ? <WorkingShimmer size="inline" color={wolfHex(wolf?.color) ?? "currentColor"} /> : <WolfpackMark className={cn("size-[13px]", t.state === "failed" ? "text-destructive" : "text-muted-foreground")} />}
+				</span>
+				<span className="min-w-0 grow truncate">
+					<span className="font-prose">{t.title}</span>
+					<span> · {t.agent ?? "agent"}</span>
+				</span>
+			</a>
+			{taskRoute ? (
+				<a href={`#${taskRoute}`} onClick={(e) => go(taskRoute, e)} data-testid="subagent-task-link" aria-label={`Open task for ${t.title}`} title="Open the task this serves" className="flex min-h-11 shrink-0 items-center pr-2 underline-offset-2 hover:underline">
+					task
+				</a>
+			) : null}
 		</div>
 	);
 }

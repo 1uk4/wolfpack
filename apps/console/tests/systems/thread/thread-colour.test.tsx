@@ -6,10 +6,12 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
+import { installRadixDom } from "../../helpers/radix-dom.ts";
 
 const dom = parseHTML("<html><body></body></html>");
 class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
 Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: FakeResizeObserver, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
+installRadixDom(dom);
 Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
@@ -58,11 +60,13 @@ async function show(api: Api, wolfColor?: string): Promise<HTMLElement> {
 	await act(async () => { root!.render(<ThreadProviders><ThreadPage api={api} id="howler/f1" {...(wolfColor ? { wolfColor } : {})} /></ThreadProviders>); await tick(); await tick(); });
 	return host;
 }
-const press = async (el: Element | null) => { assert.ok(el, "control missing"); await act(async () => { (el as HTMLElement).click(); await tick(); await tick(); }); };
+/** A Radix menu trigger opens on Enter (the menu is portalled to the body); anything else is clicked. */
+const openOrClick = (el: HTMLElement) => { if (el.getAttribute("aria-haspopup") !== "menu") return el.click(); const e = new window.Event("keydown", { bubbles: true, cancelable: true }); Object.assign(e, { key: "Enter" }); el.dispatchEvent(e); };
+const press = async (el: Element | null) => { assert.ok(el, "control missing"); await act(async () => { openOrClick(el as HTMLElement); await tick(); await tick(); }); };
 const accent = (host: ParentNode) => host.querySelector("[data-testid='thread-page']")?.getAttribute("style") ?? "";
 const openPicker = async (host: HTMLElement) => {
 	await press(host.querySelector("[aria-label='Thread actions']"));
-	await press(Array.from(host.querySelectorAll("[role='menuitem']")).find((e) => e.textContent === "Colour") ?? null);
+	await press(Array.from(document.body.querySelectorAll("[role='menuitem']")).find((e) => e.textContent === "Colour") ?? null);
 };
 
 describe("thread colour", () => {
@@ -70,7 +74,7 @@ describe("thread colour", () => {
 		const { api, writes } = fake();
 		const host = await show(api);
 		await openPicker(host);
-		await press(host.querySelector("[aria-label='Blue']"));
+		await press(document.body.querySelector("[aria-label='Blue']"));
 		assert.deepEqual(writes, [{ color: "blue" }]);
 		assert.match(accent(host), /#6cb2f2/);
 	});
@@ -79,9 +83,9 @@ describe("thread colour", () => {
 		const { api, writes } = fake("blue");
 		const host = await show(api);
 		await openPicker(host);
-		assert.ok(host.querySelector("[aria-label='Lime']"), "teal is shown as lime");
-		assert.equal(host.querySelector("[aria-label='Blue']")?.getAttribute("aria-pressed"), "true");
-		await press(host.querySelector("[aria-label='Automatic']"));
+		assert.ok(document.body.querySelector("[aria-label='Lime']"), "teal is shown as lime");
+		assert.equal(document.body.querySelector("[aria-label='Blue']")?.getAttribute("aria-pressed"), "true");
+		await press(document.body.querySelector("[aria-label='Automatic']"));
 		assert.deepEqual(writes, [{ color: null }]);
 	});
 
@@ -94,10 +98,10 @@ describe("thread colour", () => {
 
 	it("closes the header menu on an outside press and on Esc, but not when Colour opens inside it", async () => {
 		const host = await show(fake().api);
-		const menu = () => host.querySelector("[data-testid='thread-actions-menu']");
+		const menu = () => document.body.querySelector("[data-testid='thread-actions-menu']");
 		await openPicker(host);
-		assert.ok(menu() && host.querySelector("[data-testid='color-picker']"), "Colour opens inside the open menu");
-		await act(async () => { host.querySelector("[data-testid='color-picker']")!.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true })); await tick(); });
+		assert.ok(menu() && document.body.querySelector("[data-testid='color-picker']"), "Colour opens inside the open menu");
+		await act(async () => { document.body.querySelector("[data-testid='color-picker']")!.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true })); await tick(); });
 		assert.ok(menu(), "a press inside keeps it open");
 		await act(async () => { document.body.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true })); await tick(); });
 		assert.equal(menu() === null, true, "outside press closes");
@@ -111,7 +115,7 @@ describe("thread colour", () => {
 		const { api } = fake(undefined, "The wolf is offline");
 		const host = await show(api);
 		await openPicker(host);
-		await press(host.querySelector("[aria-label='Blue']"));
+		await press(document.body.querySelector("[aria-label='Blue']"));
 		assert.match(host.querySelector("[role='alert']")?.textContent ?? "", /The wolf is offline/);
 	});
 });

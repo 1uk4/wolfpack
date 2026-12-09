@@ -1,4 +1,4 @@
-import { createGraphSimulation, type DepthAnchor, type SimOptions } from "./force-sim.ts";
+import { createGraphSimulation, factoryRests, isOverlayNode, type DepthAnchor, type SimOptions } from "./force-sim.ts";
 import type { Position } from "./geometry.ts";
 import { settleAroundHome } from "./home-repel.ts";
 import { BOOTSTRAP_GRAVITY, CLUSTER_PULL_STRENGTH, GROUP_PULL_STRENGTH, HOME_CLEAR_RADIUS, INCREMENTAL_GRAVITY, RIM_SPACING, type LayoutEdge, type LayoutNode } from "./layout-constants.ts";
@@ -16,7 +16,7 @@ export interface IncrementalLayoutOptions {
 	clusters?: Members;
 	clusterPullStrength?: number;
 	/** Visual domain groups, drawn together softly (see SimOptions.groupPull). */
-	groups?: Members;
+	groups?: ReadonlyArray<{ id?: string; members: ReadonlyArray<string> }>;
 	groupPullStrength?: number;
 	/** Hierarchy-depth anchoring; `center` is the origin unless given. */
 	depthAnchor?: DepthAnchor;
@@ -24,6 +24,8 @@ export interface IncrementalLayoutOptions {
 	depSprings?: SimOptions["depSprings"];
 	/** Rest length per link (see SimOptions.linkLengths). */
 	linkLengths?: SimOptions["linkLengths"];
+	/** TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz) */
+	factoryTuning?: SimOptions["factoryTuning"];
 }
 
 const ORIGIN = { x: 0, y: 0 };
@@ -73,8 +75,11 @@ function shortestArc(a: number, b: number): number {
  * a little on every tick. Newcomers start beside their neighbours, otherwise on the rim, otherwise scattered about. The run lasts a
  * fixed tick count and ends by moving things off the home icon. Seeds derive from node ids, so the result is deterministic.
  */
-export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: ReadonlyArray<LayoutEdge>, previous: ReadonlyMap<string, Position>, options: IncrementalLayoutOptions = {}): Map<string, Position> {
+export function incrementalLayout(allNodes: ReadonlyArray<{ id: string }>, allEdges: ReadonlyArray<LayoutEdge>, previous: ReadonlyMap<string, Position>, options: IncrementalLayoutOptions = {}): Map<string, Position> {
 	const { ticks = 300, anchorRetention: retention = 0.85 } = options;
+	// The Workspace layer (`facs:`, `br:`) floats above the graph: it takes no part in the layout (work-wolfpack-YP16nuz).
+	const nodes = allNodes.filter((n) => !isOverlayNode(n.id));
+	const edges = allEdges.filter((e) => !isOverlayNode(e.from) && !isOverlayNode(e.to));
 	const anchors = new Map<string, Position>();
 	nodes.forEach(({ id }) => {
 		const saved = previous.get(id);
@@ -94,6 +99,7 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 	}
 	const rim = hasCore ? rimRadiusOf(anchors, neighbours, nodes.length) : 0;
 
+	const factoryRest = factoryRests(nodes, edges);
 	const start = new Map<string, Position>();
 	for (const n of nodes) {
 		const saved = anchors.get(n.id);
@@ -104,12 +110,19 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		const rand = seededRandom(n.id);
 		const ownLinks = neighbours.get(n.id) ?? [];
 		const placed = ownLinks.flatMap((id) => {
-			const p = anchors.get(id);
+			// A neighbour seeded earlier in this pass counts too (a new Factory child, then its branch nodes beside it).
+			const p = anchors.get(id) ?? (hasCore && /^facw:/.test(n.id) ? start.get(id) : undefined);
 			return p ? [p] : [];
 		});
 		let x: number;
 		let y: number;
-		if (placed.length > 0) {
+		const side = n.id.startsWith("facw:") ? 1 : 0;
+		if (placed.length > 0 && side !== 0) {
+			// Work Items starts on a seeded side of its Factory.
+			const theta = seededRandom(`fac-axis:${n.id.slice(n.id.indexOf(":") + 1)}`)() * FULL_TURN;
+			x = meanOf(placed, (p) => p.x) + side * (factoryRest.get(n.id) ?? 0) * Math.cos(theta);
+			y = meanOf(placed, (p) => p.y) + side * (factoryRest.get(n.id) ?? 0) * Math.sin(theta);
+		} else if (placed.length > 0) {
 			x = meanOf(placed, (p) => p.x) + (rand() - 0.5) * 8;
 			y = meanOf(placed, (p) => p.y) + (rand() - 0.5) * 8;
 		} else if (hasCore) {
@@ -137,6 +150,7 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		homeRepel: { ...ORIGIN, radius: HOME_CLEAR_RADIUS },
 		depSprings: options.depSprings,
 		linkLengths: options.linkLengths,
+		factoryTuning: options.factoryTuning,
 		clusterPull: options.clusters && { clusters: options.clusters, strength: options.clusterPullStrength ?? CLUSTER_PULL_STRENGTH },
 		groupPull: options.groups && { groups: options.groups, strength: options.groupPullStrength ?? GROUP_PULL_STRENGTH },
 		depthAnchor: levels,

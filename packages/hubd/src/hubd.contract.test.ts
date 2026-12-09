@@ -25,8 +25,8 @@ fixtures["GET /v1/kb/domains/:d"] = FIXTURE_DOMAIN;
 const KB_ENTRY = `kb-${FIXTURE_DOMAIN}-aaaaaaa`;
 fixtures["GET /v1/kb/entries/:id"] = KB_ENTRY;
 fixtures["GET /v1/kb/entries/:id/history"] = KB_ENTRY;
-for (const r of ["GET /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape"]) fixtures[r] = FIXTURE_DOMAIN;
-for (const r of ["GET /v1/threads/:id", "PATCH /v1/threads/:id", "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "POST /v1/threads/:id/compact", "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer", "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/children", "GET /v1/threads/:id/context", "GET /v1/threads/:id/git", "GET /v1/threads/:id/cost", "GET /v1/threads/:id/cards/:callId", "PUT /v1/threads/:id/cards/:callId/pages/:page/draft", "PUT /v1/threads/:id/cards/:callId/note", "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text"]) fixtures[r] = thread;
+for (const r of ["GET /v1/workspaces/:id", "PUT /v1/workspaces/:id/shape", "GET /v1/workspaces/:id/branches", "GET /v1/workspaces/:id/instructions", "GET /v1/workspaces/:id/instructions/:name", "PUT /v1/workspaces/:id/instructions/:name", "DELETE /v1/workspaces/:id/instructions/:name", "GET /v1/workspaces/:id/instructions/:name/revisions"]) fixtures[r] = FIXTURE_DOMAIN;
+for (const r of ["GET /v1/threads/:id", "PATCH /v1/threads/:id", "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "POST /v1/threads/:id/compact", "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer", "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/children", "GET /v1/threads/:id/ledger", "GET /v1/threads/:id/context", "GET /v1/threads/:id/git", "GET /v1/threads/:id/cost", "GET /v1/threads/:id/cards/:callId", "PUT /v1/threads/:id/cards/:callId/pages/:page/draft", "PUT /v1/threads/:id/cards/:callId/note", "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text"]) fixtures[r] = thread;
 let feature = { id: "", title: "", kind: "" };
 beforeAll(async () => {
   const seeded = seedFixture(dataDir);
@@ -37,6 +37,11 @@ beforeAll(async () => {
   // Machine h1 has sent a hello with a public key, for GET /v1/machines/:id/keys.
   writeFileSync(join(dataDir, "machine-keys.json"), JSON.stringify({ h1: { pubkey: "A".repeat(43), fingerprint: "fp-h1", changed: false } }));
   writeFileSync(join(dataDir, "kb", "base", "domains.yaml"), `domains:\n  ${FIXTURE_DOMAIN}:\n    label: Fixture\n`);
+  // The doc routes fill `:name` with the fixture too, so a standard of that name exists for the GET routes.
+  const docs = join(dataDir, "workspaces", FIXTURE_DOMAIN, "docs");
+  mkdirSync(docs, { recursive: true });
+  const rev = { name: FIXTURE_DOMAIN, revision: 1, updatedAt: "2026-01-01T00:00:00.000Z", updatedBy: "fixture", deleted: false, bytes: 16, text: "fixture standard" };
+  writeFileSync(join(docs, `standard.${FIXTURE_DOMAIN}.json`), JSON.stringify({ name: FIXTURE_DOMAIN, current: rev, history: [rev] }));
   hub = await createHubServer({ dataDir, port: 0 });
   url = hub.url;
   const cast = await standardCast(hub, FIXTURE_DOMAIN);

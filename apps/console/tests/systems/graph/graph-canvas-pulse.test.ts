@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { GraphCanvasRenderer } from "../../../src/systems/graph/views/canvas/graph-canvas.ts";
+import { DEFAULT_RENDER_SETTINGS } from "../../../src/systems/graph/model/settings/schema.ts";
 
 function fakeCanvas(): HTMLCanvasElement {
 	const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
@@ -17,7 +18,7 @@ function fakeCanvas(): HTMLCanvasElement {
 	} as unknown as HTMLCanvasElement;
 }
 
-describe("activity pulse under reduced motion", () => {
+describe("activity pulse with Motion off", () => {
 	const g = globalThis as unknown as Record<string, unknown>;
 	let queue: (() => void)[] = [];
 	let reduced = true;
@@ -31,7 +32,7 @@ describe("activity pulse under reduced motion", () => {
 			arc() {}
 			lineTo() {}
 		};
-		g.window = { devicePixelRatio: 1, matchMedia: () => ({ matches: reduced }), addEventListener() {} };
+		g.window = { devicePixelRatio: 1, matchMedia: () => ({ matches: true }), addEventListener() {} }; // the OS asks for reduced motion in every test: only the Motion setting counts
 		g.ResizeObserver = class {
 			observe() {}
 			disconnect() {}
@@ -41,8 +42,11 @@ describe("activity pulse under reduced motion", () => {
 		for (const k of ["requestAnimationFrame", "cancelAnimationFrame", "Path2D", "window", "ResizeObserver"]) delete g[k];
 	});
 
-	const load = (r: GraphCanvasRenderer): void =>
+	const load = (r: GraphCanvasRenderer): void => {
+		const base = DEFAULT_RENDER_SETTINGS;
+		r.setSettings({ ...base, live: { ...base.live, motion: reduced ? "off" : "on" } });
 		r.setData({ nodes: [{ id: "a", label: "A", x: 0, y: 0 }], edges: [] } as never);
+	};
 
 	it("draws a static halo for the short fixed time and keeps no frame loop running", () => {
 		const r = new GraphCanvasRenderer(fakeCanvas(), { onCameraMove() {}, onCommit() {} } as never);
@@ -54,7 +58,7 @@ describe("activity pulse under reduced motion", () => {
 		r.destroy();
 	});
 
-	it("an animated pulse keeps the loop running while it fades", () => {
+	it("with Motion on the pulse keeps animating even though the OS asks for reduced motion", () => {
 		reduced = false;
 		const r = new GraphCanvasRenderer(fakeCanvas(), { onCameraMove() {}, onCommit() {} } as never);
 		load(r);

@@ -398,6 +398,7 @@ export function createSlots({
 						...access,
 						...(tok.token ? { WOLFPACK_HUB_TOKEN: tok.token } : {}),
 						...(env.PREVIEW_SLOT_TICK_MS ? { PREVIEW_SLOT_TICK_MS: env.PREVIEW_SLOT_TICK_MS } : {}),
+						...(fs.existsSync(path.join(prep?.app ?? "", "static-shell", "app")) ? { PREVIEW_SLOT_STATIC: "1" } : {}),
 						PORT: String(port),
 						HOSTNAME: "127.0.0.1",
 						HOME: home,
@@ -406,7 +407,7 @@ export function createSlots({
 					};
 					const pid = spawn({ home, port, worktree, env: childEnv, logFile: logOf(port), idleMs, prep });
 					const t = now();
-					const rec = { port, worktree, pid, startedAt: t, lastUsed: t };
+					const rec = { port, worktree, pid, startedAt: t, lastUsed: t, ...(childEnv.PREVIEW_SLOT_STATIC ? { static: true } : {}) };
 					slots.push(rec);
 					write(slots);
 					return { ...rec, reused: false };

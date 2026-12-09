@@ -80,10 +80,11 @@ async function mount(hash: string): Promise<void> {
 		);
 	});
 }
-const click = (el: Element) => act(async () => void el.dispatchEvent(Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
-const text = () => host.textContent ?? "";
+/** A Radix menu trigger opens on Enter; anything else is clicked. The menu is portalled to the body, so queries look there. */
+const click = (el: Element) => act(async () => void el.dispatchEvent(el.getAttribute("aria-haspopup") === "menu" ? Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Enter" }) : Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
+const text = () => document.body.textContent ?? "";
 const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
-const button = (label: string) => host.querySelector(`button[aria-label="${label}"]`)!;
+const button = (label: string) => document.body.querySelector(`button[aria-label="${label}"]`)!;
 
 describe("pane header", () => {
 	it("fills status, actions and the second row from the manifest decl, with the route title and icon", async () => {
@@ -107,17 +108,25 @@ describe("pane header", () => {
 		assert.equal(host.querySelector("h1")?.textContent, "Override");
 	});
 
-	it("draws no slot containers for a view that fills none, and keeps the pane controls in the frame", async () => {
+	it("draws no slot containers for a view that fills none, and no pane controls for a lone pane", async () => {
 		await mount("#/plain");
 		assert.equal(slot("status"), null);
 		assert.equal(slot("actions"), null);
 		assert.equal(slot("second-row"), null);
-		assert.ok(slot("controls")?.querySelector('button[aria-label="Close pane"]'));
+		assert.equal(slot("controls"), null);
+		assert.equal(button("Close pane"), null);
+	});
+
+	it("shows swap, full screen and close only when a second pane is open", async () => {
+		await mount("#/~p=%2Fplain~%2Fplain&r=0.5&o=0");
+		assert.equal(host.querySelectorAll('[data-slot="controls"] button[aria-label="Close pane"]').length, 2);
+		assert.equal(host.querySelectorAll('button[aria-label="Swap panes"]').length, 2);
+		assert.equal(host.querySelectorAll('button[aria-label="Full screen"]').length, 2);
 	});
 
 	it("on a phone shows title and one status item, and moves actions and pane controls into a menu", async () => {
 		setWide(false);
-		await mount("#/decl");
+		await mount("#/~p=%2Fdecl~%2Fplain&r=0.5&o=0");
 		assert.equal(host.querySelector("h1")?.textContent, "Decl");
 		assert.equal(slot("status")?.textContent, "decl-status");
 		assert.equal(slot("second-row"), null);
@@ -126,6 +135,33 @@ describe("pane header", () => {
 		await click(button("Pane menu"));
 		assert.match(text(), /decl-action/);
 		assert.ok(button("Close pane"));
+	});
+
+	it("moves actions, then pane controls, into the menu as the pane narrows", async () => {
+		const cbs: Array<(w: number) => void> = [];
+		(globalThis as Record<string, unknown>).ResizeObserver = class {
+			constructor(cb: (e: unknown[]) => void) {
+				cbs.push((w) => cb([{ contentRect: { width: w } }]));
+			}
+			observe() {}
+			disconnect() {}
+			unobserve() {}
+		};
+		try {
+			await mount("#/~p=%2Fdecl~%2Fplain&r=0.5&o=0");
+			await act(async () => cbs.forEach((f) => f(700)));
+			assert.equal(slot("actions")?.textContent, "decl-action");
+			assert.ok(button("Close pane"));
+			await act(async () => cbs.forEach((f) => f(450)));
+			assert.equal(slot("actions"), null);
+			assert.ok(button("Close pane"));
+			await click(button("Pane menu"));
+			assert.match(text(), /decl-action/);
+			await act(async () => cbs.forEach((f) => f(300)));
+			assert.equal(host.querySelector('[data-slot="controls"]'), null);
+		} finally {
+			delete (globalThis as Record<string, unknown>).ResizeObserver;
+		}
 	});
 
 	it("swapping panes keeps each view's local state", async () => {

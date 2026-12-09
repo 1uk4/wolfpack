@@ -42,6 +42,17 @@ function Diagram({ src }: { src: string }): ReactNode {
 	return <img src={src} alt="" className="max-h-64 max-w-full rounded-xl border" onError={() => setFailed(true)} />;
 }
 
+/** plainAnswer with the picked options' LABELS (what the owner saw), not their values; typed Other text stays as typed. */
+function labelled(field: Card["fields"][number], a: NonNullable<AskRecordItem["answer"]>): NonNullable<AskRecordItem["answer"]> {
+	const options = (field as { options?: { label: string; value: string }[] }).options;
+	const v = (a as { value: unknown }).value;
+	if (!options) return a;
+	const name = (x: unknown): unknown => options.find((o) => o.value === x)?.label ?? x;
+	if (Array.isArray(v)) return { ...a, value: v.map(name), ...(Array.isArray((a as { other?: unknown }).other) ? { other: (a as { other: string[] }).other } : {}) } as typeof a;
+	if (typeof v === "string" && (a as { other?: boolean }).other !== true) return { ...a, value: name(v) } as typeof a;
+	return a;
+}
+
 function Line({ item, card, diagramUrl }: { item: AskRecordItem; card: Card; diagramUrl(id: string): string }): ReactNode {
 	const [open, setOpen] = useState(false);
 	const field = card.fields.find((f) => f.id === item.id);
@@ -49,7 +60,7 @@ function Line({ item, card, diagramUrl }: { item: AskRecordItem; card: Card; dia
 	const detail = item.context !== undefined || item.diagram !== undefined;
 	const imgs = imagesOf(item.answer).length;
 	const imgNote = imgs > 0 ? `${imgs} image${imgs === 1 ? "" : "s"}` : "";
-	const text = item.state === "answered" ? plainAnswer(field, withImages(item.answer!, []) as NonNullable<typeof item.answer>) : item.state;
+	const text = item.state === "answered" ? plainAnswer(field, labelled(field, withImages(item.answer!, []) as NonNullable<typeof item.answer>)) : item.state;
 	const answer = imgNote ? (text === "" ? imgNote : `${text} · ${imgNote}`) : text;
 	return (
 		<li data-testid="ask-record-line" data-state={item.state} className="py-2 first:pt-0 last:pb-0">

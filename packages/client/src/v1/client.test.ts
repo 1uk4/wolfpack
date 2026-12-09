@@ -471,6 +471,18 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(made.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/workspaces", body: JSON.stringify({ name: "ranger" }) });
   });
 
+  it("workspace instructions methods call the doc routes with the revision body", async () => {
+    const put = stub(200, { revision: 2 });
+    expect(await make(put).workspaces.instructionsPut({ path: { id: "ranger", name: "testing" }, body: { text: "t", basedOnRevision: 1 } })).toEqual({ revision: 2 });
+    expect(put.sent[0]).toMatchObject({ method: "PUT", url: "http://hub/v1/workspaces/ranger/instructions/testing", body: JSON.stringify({ text: "t", basedOnRevision: 1 }) });
+    const list = stub(200, { instructions: null, standards: [] });
+    await make(list).workspaces.instructionsList({ path: { id: "ranger" }, query: { text: "1" } });
+    expect(list.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/workspaces/ranger/instructions?text=1" });
+    const del = stub(200, { revision: 3 });
+    await make(del).workspaces.instructionsDelete({ path: { id: "ranger", name: "testing" }, query: { basedOnRevision: 2 } });
+    expect(del.sent[0]).toMatchObject({ method: "DELETE", url: "http://hub/v1/workspaces/ranger/instructions/testing?basedOnRevision=2" });
+  });
+
   it("prefs read and write the legacy routes unchanged", async () => {
     const put = stub(200, { value: { a: 1 } });
     expect(await make(put).prefs.put({ path: { key: "k" }, body: { value: { a: 1 } } })).toEqual({ value: { a: 1 } });
@@ -659,5 +671,13 @@ describe("cross-wolf thread list (decision 0106)", () => {
     const s = stub(200, { items: [], next: null }, { "x-wolfpack-unavailable": encodeURIComponent(JSON.stringify(list)) });
     expect(await make(s).threads.list({})).toEqual({ items: [], next: null, unavailable: list });
     expect(await make(stub(200, { items: [], next: null })).threads.list({})).toEqual({ items: [], next: null });
+  });
+});
+
+describe("workspaces.branches", () => {
+  it("sends GET /v1/workspaces/:id/branches through the real request path", async () => {
+    const s = stub(200, { workspace: "acme", home: "wolf/alpha", branches: [] });
+    expect(await make(s).workspaces.branches({ path: { id: "acme" } })).toEqual({ workspace: "acme", home: "wolf/alpha", branches: [] });
+    expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/workspaces/acme/branches" });
   });
 });

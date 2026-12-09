@@ -51,39 +51,38 @@ async function show(api: Api): Promise<HTMLElement> {
 	return host;
 }
 
-describe("sub-agent strip", () => {
-	it("lists active children with their state and leaves settled ones out", async () => {
-		const host = await show(apiWith([kid("howler/sub-1", "Wire check", "running"), kid("howler/sub-2", "Paint", "queued", { queuePosition: 2 }), kid("howler/sub-3", "Old job", "done", { finishedAt: at })]));
-		const rows = Array.from(host.querySelectorAll("[data-testid='subagent-row']")).map((r) => r.textContent ?? "");
-		assert.equal(rows.length, 2);
-		assert.match(rows[0]!, /Wire check.*running/);
-		assert.match(rows[1]!, /Paint.*queued #2/);
-		assert.doesNotMatch(host.textContent ?? "", /Old job/);
+describe("sub-agents on the thread page", () => {
+	it("renders no sub-agent strip while children are running or queued", async () => {
+		const host = await show(apiWith([kid("howler/sub-1", "Wire check", "running"), kid("howler/sub-2", "Paint", "queued", { queuePosition: 2 })]));
+		for (let i = 0; i < 5; i++) await act(async () => { await tick(); });
+		assert.equal(host.querySelector("[data-testid='subagent-strip']") === null && host.querySelector("[data-testid='subagent-row']") === null, true);
+		assert.doesNotMatch(host.textContent ?? "", /Wire check|Paint/);
 	});
 
-	it("shows no strip when the source cannot list children", async () => {
-		const host = await show(apiWith(null));
-		assert.equal(host.querySelector("[data-testid='subagent-strip']"), null);
-	});
-
-	it("a delivery's title opens its child, even a settled one the strip no longer lists", async () => {
+	it("a delivery's title opens its child's transcript read-only in a dialog, with a resume field for a finished child, and closes it again", async () => {
 		const delivery = { id: "m2", role: "user", text: 'Sub-agent "Wire check" completed after 7s\n\nWiring is fine.\n\n[delivery d1]', at };
 		const api = { ...apiWith([kid("howler/sub-1", "Wire check", "done", { finishedAt: at })]), getThread: (async (id: string) => (id === "howler/sub-1" ? childDetail : { ...parent, messages: [...parent.messages, delivery] })) as Api["getThread"] };
 		const host = await show(api);
 		for (let i = 0; i < 40 && !host.querySelector("[data-testid='subagent-message-title']"); i++) await act(async () => { await tick(); });
 		await act(async () => { (host.querySelector("[data-testid='subagent-message-title']") as HTMLElement).click(); await tick(); await tick(); });
-		assert.match(document.querySelector("[role='dialog']")?.textContent ?? "", /check the wiring/);
-	});
-
-	it("opens the child's transcript read-only in a dialog and closes it again", async () => {
-		const host = await show(apiWith([kid("howler/sub-1", "Wire check", "running")]));
-		for (let i = 0; i < 40 && !host.querySelector("[data-testid='subagent-row']"); i++) await act(async () => { await tick(); });
-		await act(async () => { (host.querySelector("[data-testid='subagent-row']") as HTMLElement).click(); await tick(); await tick(); });
 		const dialog = document.querySelector("[role='dialog']") as HTMLElement;
-		assert.match(dialog.textContent ?? "", /Wire check/);
 		assert.match(dialog.textContent ?? "", /check the wiring/);
 		assert.match(dialog.textContent ?? "", /Wiring is fine\./);
-		assert.equal(dialog.querySelector("textarea"), null);
+		// The header is indented like the body (OverlayHeader pulls itself to the window edge with -ml-4), and a Bot icon leads the name.
+		const header = dialog.querySelector("[data-testid='subagent-header']") as HTMLElement;
+		assert.match(header.className, /\bpl-4\b/);
+		const icon = dialog.querySelector("[data-testid='subagent-title-icon']") as Element;
+		assert.match(icon?.getAttribute("class") ?? "", /\blucide-bot\b/);
+		assert.equal(icon.nextElementSibling?.getAttribute("data-testid"), "subagent-title");
+		// The brief came from the parent (no ledger entry says otherwise): its block is headed Parent, not You.
+		assert.equal(dialog.querySelector("[data-testid='user-message']")?.firstElementChild?.textContent, "Parent");
+		// The transcript takes the column's full height: no fixed share of the viewport, every wrapper a growing flex column.
+		const box = dialog.querySelector("[data-testid='subagent-transcript']") as HTMLElement;
+		assert.doesNotMatch(box.className, /\bh-\[/);
+		assert.match(box.className, /\bflex-1\b/);
+		assert.match((box.parentElement as HTMLElement).className, /\bflex\b.*\bflex-col\b|\bflex-col\b.*\bflex\b/);
+		assert.match((box.parentElement as HTMLElement).className, /\bflex-1\b/);
+		assert.equal(dialog.querySelector("[data-testid='subagent-hint']")?.textContent, "The subagent is not running: your message resumes it.");
 		await act(async () => { (dialog.querySelector("[aria-label='Close']") as HTMLElement).click(); await tick(); });
 		assert.equal(document.querySelector("[role='dialog']"), null);
 	});

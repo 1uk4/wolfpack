@@ -182,7 +182,10 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 
 	const byId = new Map(items.map((it) => [it.id, it] as const));
 	// Hidden along with a graduated/archived ancestor (any depth); Inbox containers are not real parents.
+	// Without the graduated toggle the hub leaves graduated and archived items out of the list but still sends their children, so a parent
+	// missing from the payload is a retired one (a parent is always in the same workspace): hide the child with it, never drop it in the Inbox.
 	const underGraduated = (it: WorkListItem): boolean => {
+		if (!showGraduated && it.partOf && !byId.has(it.partOf)) return true;
 		for (let p = it.partOf ? byId.get(it.partOf) : undefined, n = 0; p && !isInboxContainer(p) && n < 10; p = p.partOf ? byId.get(p.partOf) : undefined, n++) if (isRetired(p)) return true;
 		return false;
 	};

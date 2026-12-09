@@ -1,8 +1,9 @@
 "use client";
 import { hasWolfColor, wolfColorTokens } from "../../../shared/wolf-color";
-import { useFramePresence } from "../../../shared/shell/frame-data";
-import { wolfHex } from "../../../shared/shell/sidebar-parts";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
+import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
+import { WorkingShimmer } from "../../../shared/ui/working-shimmer";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
 import { useSharedThreadSession } from "../model/session";
@@ -19,8 +20,8 @@ import type { DictationEnv } from "../model/dictation";
 import { FindBar } from "./FindBar";
 import { useAnchor } from "./useAnchor";
 import { useThreadFind } from "./useThreadFind";
-import { SubagentStrip } from "./SubagentStrip";
-import { SubagentModal } from "./SubagentModal";
+import { SubagentModalProvider } from "./SubagentModal";
+import { OpenerContext, useSubagentModal } from "../model/subagent-opener";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { PinnedStrip } from "./PinnedStrip";
 import { FeatureProgressPanel } from "./FeatureProgress";
@@ -42,19 +43,17 @@ import { hashRoute } from "../../../shared/manifest";
 import { OWNER_CLOSED } from "../model/thread-closed";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
 import { RemoveThreadDialog } from "./RemoveThreadDialog";
-import { ContextChip } from "./ContextChip";
-import { turnState } from "../model/thread-context";
-import { useThreadContext } from "./useThreadContext";
 import { useWrite } from "./useWrite";
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
 import { getDockedBarSink } from "../../../shared/chat-bar/bar-drop";
-import { askDropState, refuseAskDrop, useAskSheetOpen } from "../../../shared/chat-bar/ask-note";
+import { askDropState, getAskInlineSink, refuseAskDrop, useAskSheetOpen } from "../../../shared/chat-bar/ask-note";
 import { dropTarget } from "../model/composer-rules";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadStatus } from "./ThreadStatus";
+import { TurnTimer } from "./HeaderItems";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
@@ -79,18 +78,27 @@ function usePageDrop(onFiles: (files: File[]) => void): boolean {
 		const enter = (e: DragEvent) => { if (hasFiles(e) && depth++ === 0) setOver(true); };
 		const leave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setOver(false); } };
 		const overFn = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
+		// Capture phase: runs before any handler can stop the event (the bar's drop does), and no dragleave follows a drop.
+		const reset = () => { depth = 0; setOver(false); };
+		const leftWindow = (e: DragEvent) => { if (e.relatedTarget === null) reset(); };
 		const drop = (e: DragEvent) => {
 			if (!hasFiles(e)) return;
+			// A handler below (the bar's drop) already took these files: one drop, one owner.
+			const taken = e.defaultPrevented;
 			e.preventDefault();
-			depth = 0;
-			setOver(false);
-			sink.current(Array.from(e.dataTransfer?.files ?? []));
+			if (!taken) sink.current(Array.from(e.dataTransfer?.files ?? []));
 		};
 		document.addEventListener("dragenter", enter);
 		document.addEventListener("dragleave", leave);
 		document.addEventListener("dragover", overFn);
 		document.addEventListener("drop", drop);
+		document.addEventListener("drop", reset, true);
+		document.addEventListener("dragend", reset, true);
+		document.addEventListener("dragleave", leftWindow, true);
 		return () => {
+			document.removeEventListener("drop", reset, true);
+			document.removeEventListener("dragend", reset, true);
+			document.removeEventListener("dragleave", leftWindow, true);
 			document.removeEventListener("dragenter", enter);
 			document.removeEventListener("dragleave", leave);
 			document.removeEventListener("dragover", overFn);
@@ -146,7 +154,15 @@ export interface ComposerDeps {
 	models?: readonly ModelRow[];
 }
 
-export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToList }: { api: ThreadApi; id: string; wolfColor?: string; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }): ReactNode {
+export function ThreadPage(props: ThreadPageProps): ReactNode {
+	// The shell's SubagentHost normally supplies the opener; a page mounted bare (a test, a standalone view) gets its own.
+	const hosted = useContext(OpenerContext) !== null;
+	return hosted ? <ThreadPageBody {...props} /> : <SubagentModalProvider api={props.api}><ThreadPageBody {...props} /></SubagentModalProvider>;
+}
+
+interface ThreadPageProps { api: ThreadApi; id: string; wolfColor?: string; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }
+
+function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList }: ThreadPageProps): ReactNode {
 	const { session, snapshot, retry } = useSharedThreadSession(api, id);
 	// TH-01.31: no fade above the dock while an ask sheet covers it.
 	const askCovers = useAskSheetOpen(id);
@@ -155,7 +171,7 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 		const bar = getDockedBarSink();
 		const t = dropTarget({ ...askDropState(id), bar: bar !== null });
 		if (t === "bar") bar?.(files);
-		else if (t === "inline" || t === "note") refuseAskDrop(id);
+		else if (t === "inline") { const sink = getAskInlineSink(id); if (sink) sink(files); else refuseAskDrop(id); } else if (t === "note") refuseAskDrop(id);
 	});
 	const readAttachment = useMemo(() => (api.readAttachment ? (attId: string) => api.readAttachment!(id, attId) : undefined), [api, id]);
 	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
@@ -163,7 +179,9 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
 	const setRowOpen = (key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open }));
 
-	const find = useThreadFind(snapshot.messages, (key) => setRowOpen(key, true));
+	// A settled ask is its own transcript item, never folded into a tool group.
+	const standalone = useMemo(() => new Set(Object.keys(snapshot.settled)), [snapshot.settled]);
+	const find = useThreadFind(snapshot.messages, (key) => setRowOpen(key, true), standalone);
 	const anchor = useAnchor(session, snapshot.thread !== null, hash);
 
 	// The colour set on the thread wins; the wolf's colour is the fallback, then the one derived from the id.
@@ -245,17 +263,6 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	// Viz mode (TH-01.36): the transcript, composer and pinned strip hide while the viewer fills the width. The Aside publishes the mode for the bar.
 	const { viz } = useViz(snapshot.thread?.wolf ?? "", id, false);
 	const [rootRef, top] = useTopOffset();
-	// The pinned column's measured height pads the transcript top on desktop (TH-01.32).
-	const pinnedEl = useRef<HTMLDivElement | null>(null);
-	const [pinnedH, setPinnedH] = useState(0);
-	const pinnedRef = useCallback((el: HTMLDivElement | null) => {
-		pinnedEl.current = el;
-		if (!el) return setPinnedH(0);
-		const measure = () => setPinnedH(Math.ceil(el.getBoundingClientRect().height));
-		measure();
-		if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(el);
-	}, []);
-
 	// ⌘T / Ctrl+T opens or closes every reasoning block, while this page is mounted.
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
@@ -283,19 +290,11 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	const canWrite = typeof api.update === "function";
 	const [removing, setRemoving] = useState(false);
 
-	// The context chip. No stream event covers it: it is read again when a turn ends or the stream reconnects, and after Compact.
 	const turnRunning = snapshot.status === "streaming" || snapshot.status === "submitted";
 	const listChildren = useMemo(() => (api.listChildren ? (cid: string) => api.listChildren!(cid) : undefined), [api]);
 	const { children: kids } = useSubagentChildren(listChildren, id, snapshot.status, turnRunning);
-	const [openChildId, setOpenChildId] = useState<string | null>(null);
-	const openChild = openChildId ? kids.find((c) => c.id === openChildId) : undefined;
-	const { context, refresh: refreshContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
-	const compactWrite = useWrite();
-	const compact = () => compactWrite.run(async () => {
-		await api.compact!(id);
-		await refreshContext();
-	}, "Could not start the compaction.");
-
+	const { openSubagent } = useSubagentModal();
+	const openChildById = (cid: string) => { const c = kids.find((k) => k.id === cid); if (c) openSubagent(c); };
 	// TH-01.10: tell the bar's switcher a paged ask waits here before the list row says needs-you; withdrawn when it clears or the page closes.
 	const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true);
 	const pendingWolf = snapshot.thread?.wolf;
@@ -312,6 +311,14 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	// In a pane the standard header carries the thread: status (wolf, model, working/idle, git), actions (find, menu) and the pinned strip as its second row.
 	// A phone header hides the second row, so there the strip stays in the page body, above the transcript, where the old phone layout had it.
 	const inPane = useHasPaneHeader();
+	// First paint: the title comes from the id and the wolf, working/idle from the thread list the sidebar reads; the transcript's own state takes over once it loads.
+	const { load: threadList } = useFrameThreads();
+	const listed = threadList.status === "ready" ? threadList.data.find((t) => t.id === id) : undefined;
+	const isHome = (snapshot.thread?.kind ?? listed?.kind) === "home" || id.endsWith("/home");
+	const headTitle = isHome ? (snapshot.thread?.wolf ?? wolfName ?? "Thread") : (snapshot.thread?.title ?? listed?.title ?? "Thread");
+	const working = loaded ? turnRunning || snapshot.thread?.status === "busy" : listed?.status === "busy";
+	const markHex = ownWolfHex ?? (hasWolfColor(wolfColor) ? wolfColorTokens(wolfColor).dark.accent : undefined);
+	const lead = working ? <WorkingShimmer size="inline" color={markHex ?? accent.hex} /> : isHome ? <OrchestratorMark hex={markHex} /> : <span data-testid="thread-mark" className="inline-flex shrink-0"><WorkingShimmer size="inline" working={false} color={markHex ?? accent.hex} /></span>;
 	// The empty box the floating chat bar docks into (it becomes this page's composer while this pane is focused and shows its thread).
 	const layoutNow = useLayoutOptional();
 	const paneIndex = usePaneIndex();
@@ -330,15 +337,11 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	usePaneHeader(
 		inPane
 			? {
-					title: snapshot.thread?.title ?? "Thread",
-					status: <ThreadStatus threadId={id} wolf={snapshot.thread?.wolf} tier={serverSettings?.tier} working={turnRunning} hex={accent.hex} wolfHex={ownWolfHex ?? (hasWolfColor(wolfColor) ? wolfColorTokens(wolfColor).dark.accent : undefined)} state={snapshot.connection} progress={taskModel ? { done: taskModel.shipped, total: taskModel.total } : undefined} />,
+					title: headTitle,
+					leading: lead,
+					status: <ThreadStatus threadId={id} working={working} state={snapshot.connection} timer={<TurnTimer ctx={ctx} />} />,
 					actions: (
 						<>
-							{loaded && (
-								<button type="button" aria-label="Find in thread" aria-pressed={find.open} onClick={find.open ? find.close : find.openFind} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted">
-									<Search className="size-5" aria-hidden="true" />
-								</button>
-							)}
 							<HeaderExtras ctx={ctx} />
 							{menu}
 						</>
@@ -375,18 +378,18 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	} else {
 		body = (
 			<Transcript
-				topPad={pinnedH}
 				messages={snapshot.messages}
 				hasMore={snapshot.hasMore}
 				loadingEarlier={snapshot.loadingEarlier}
 				earlierCount={snapshot.earlierCount}
 				loadEarlier={() => session.loadEarlier()}
 				renderTool={renderTool}
+				standalone={standalone}
 				readAttachment={readAttachment}
 				revealed={find.revealed}
 				flashId={anchor.flashId}
 				subagents={kids}
-				onOpenChild={setOpenChildId}
+				onOpenChild={openChildById}
 			>
 				{anchor.notice && <p role="status" className="text-sm text-muted-foreground">{anchor.notice}</p>}
 				{snapshot.note && <p role="status" className="text-sm text-muted-foreground">{snapshot.note}</p>}
@@ -398,22 +401,19 @@ export function ThreadPage({ api, id, wolfColor, hash = "", onRemoved = leaveToL
 	return (
 		<DiagramProvider>
 		<section ref={rootRef} data-testid="thread-page" style={style} data-dragging={dragging || undefined} className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}>
-			{!inPane && <ThreadHeader title={snapshot.thread?.title ?? "Thread"} {...(snapshot.thread?.wolf ? { wolf: snapshot.thread.wolf } : {})} hex={accent.hex} state={snapshot.connection} {...(loaded ? { onFind: find.open ? find.close : find.openFind, findOpen: find.open } : {})} {...(loaded ? { actions: <><HeaderExtras ctx={ctx} />{menu}</> } : {})} />}
+			{!inPane && <ThreadHeader title={headTitle} leading={lead} working={working} state={snapshot.connection} timer={<TurnTimer ctx={ctx} />} {...(loaded ? { actions: <><HeaderExtras ctx={ctx} />{menu}</> } : {})} />}
 			{api.remove && <RemoveThreadDialog open={removing} wolf={snapshot.thread?.wolf} title={snapshot.thread?.title ?? ""} remove={() => api.remove!(id)} onCancel={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onRemoved(); }} />}
-			{loaded && context && api.compact && <ContextChip context={context} state={turnState({ running: turnRunning, serverStatus: snapshot.thread?.status, pendingCards: snapshot.cards.length > 0 })} turnRunning={turnRunning} busy={compactWrite.busy} error={compactWrite.error} onCompact={() => void compact()} />}
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			<Strips ctx={ctx} />
 			<div className="flex min-h-0 flex-1">
 				<div data-testid="thread-column" onClickCapture={openLinkInViewer} hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
-			{/* Phone: the strip is a flow element above the transcript, capped at 40%. From md up it overlays the transcript's top, which is padded by its measured height. */}
+			{/* The chips have their own row above the transcript, capped at 40%; they never overlay messages. */}
 			<div className="relative flex min-h-0 flex-1 flex-col">
-				{pinStrip && <div ref={pinnedRef} data-testid="pinned-column" className="pointer-events-none z-10 flex min-h-0 flex-col overflow-y-auto max-md:max-h-[40%] md:absolute md:inset-x-0 md:top-0 md:max-h-full">{pinStrip}</div>}
+				{pinStrip && <div data-testid="pinned-column" className="flex min-h-0 min-w-0 shrink-0 flex-col overflow-y-auto max-h-[40%]">{pinStrip}</div>}
 				{body}
 			</div>
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>
-				{openChild && <SubagentModal api={api} child={openChild} onClose={() => setOpenChildId(null)} />}
-			{loaded && <SubagentStrip api={api} kids={kids} />}
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<DockStack ctx={ctx} />
 				<div ref={dockRef} data-testid="thread-dock-slot" />

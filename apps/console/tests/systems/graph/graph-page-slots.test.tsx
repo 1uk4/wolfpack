@@ -56,7 +56,7 @@ afterEach(async () => {
 	document.body.innerHTML = "";
 });
 
-async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> = async () => kb) {
+async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> = async () => kb, extra: unknown[] = []) {
 	const opens: Array<{ activity: boolean }> = [];
 	const hub = createEventHub({
 		open: (a) => {
@@ -67,6 +67,7 @@ async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> 
 	const prefs = new Map<string, unknown>([["console.hidden-systems", hidden]]);
 	const rt = {
 		hub,
+		connection: { get: () => ({ status: "connected" }), subscribe: () => () => {} },
 		client: {
 			api: { kb: { graph: graphRead }, graph: { get: async () => ({ nodes: [], edges: [] }) }, activity: { presence: async () => ({ v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [] }) } },
 			prefs: { read: async (k: string) => ({ value: prefs.get(k) ?? null }), write: async (k: string, v: unknown) => { prefs.set(k, v); } },
@@ -75,7 +76,7 @@ async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> 
 	root = createRoot(document.body.appendChild(document.createElement("div")));
 	await act(async () => root!.render(
 		<QueryClientProvider client={createQueryClient({ queries: { retry: false, gcTime: 0 } })}><RuntimeContext.Provider value={rt as never}>
-			<EventHubProvider hub={hub}><SystemsContext.Provider value={[activity]}><GraphPage /></SystemsContext.Provider></EventHubProvider>
+			<EventHubProvider hub={hub}><SystemsContext.Provider value={[activity, ...extra] as never}><GraphPage /></SystemsContext.Provider></EventHubProvider>
 		</RuntimeContext.Provider></QueryClientProvider>,
 	));
 	await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
@@ -164,7 +165,7 @@ describe("graph page refetch", () => {
 });
 
 describe("graph page notices", () => {
-	it("a focus link to a node that is not in the map says so and the address goes back to /graph", async () => {
+	it("a focus link to a node that is not in the map says so and the address drops the parameter and keeps the graph tab", async () => {
 		const loc = window as unknown as { location: { hash: string } };
 		loc.location.hash = "#/graph?focus=ent:gone";
 		try {
@@ -189,10 +190,10 @@ describe("graph page notices", () => {
 });
 
 describe("graph page slots", () => {
-	it("shows the Activity toolbar button while Activity is on", async () => {
+	it("draws no Activity toolbar button or feed box on the Knowledge page (the panel's Activity tab replaces them)", async () => {
 		const { hub } = await mountGraph([]);
 		assert.ok(document.querySelector("canvas"), "the map is drawn");
-		assert.ok(document.querySelector('button[aria-label="Activity"]'), "the Activity button is in the toolbar");
+		assert.equal(document.querySelector('button[aria-label="Activity"]'), null);
 		hub.close();
 	});
 
@@ -203,5 +204,21 @@ describe("graph page slots", () => {
 		assert.equal(opens.at(-1)?.activity, true, "the overlay still asks for activity frames");
 		assert.equal(hub.activeTopics().includes("pack.activity"), true);
 		hub.close();
+	});
+});
+
+describe("graph page focus link and the panel", () => {
+	it("#/kb?focus=ent:x also selects the entry: the Knowledge tab receives it as its node", async () => {
+		const loc = window as unknown as { location: { hash: string } };
+		const seen = { view: (p: { focusNode?: string }) => <p data-testid="panel-seen">{p.focusNode ?? "none"}</p> };
+		const knowledge = { id: "knowledge", required: true, routes: [], links: {}, nav: [{ route: "x", label: "Knowledge", group: "knowledge" }], panel: { id: "kb", label: "Knowledge", order: -1, ...seen } };
+		const withEntry = { ...kb, nodes: [...kb.nodes, { id: "ent:x", kind: "entry", label: "x", depth: 1 }] };
+		loc.location.hash = "#/kb?focus=ent:x";
+		try {
+			const { hub } = await mountGraph([], async () => withEntry as never, [knowledge]);
+			await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+			assert.equal(document.body.querySelector("[data-testid=panel-seen]")?.textContent, "ent:x");
+			hub.close();
+		} finally { loc.location.hash = ""; }
 	});
 });

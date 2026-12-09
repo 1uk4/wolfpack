@@ -45,6 +45,8 @@ export type CanvasGroup = {
 	id: string;
 	label: string;
 	color: string;
+	/** Workspace groups: the centre glyph, "git-branch" or "folder" (lucide). */
+	icon?: string | null;
 	members: string[];
 	parts: string[][];
 };
@@ -77,6 +79,10 @@ export type CanvasData = {
 	subClusters?: CanvasCluster[];
 	/** Visual groups of domains: a big soft bubble behind the domain regions, a title, a gentle layout pull. */
 	groups?: CanvasGroup[];
+	/** Workspace glyphs: git-branch or folder on a Workspace (`facs:`) node. Drawn in place of the node disc. */
+	glyphs?: { node: string; icon: "git-branch" | "folder"; color: string }[];
+	/** Workspace trees for the live lean: the Workspace node plus its branch nodes, per `ws:<name>`. */
+	wsTrees?: { id: string; members: string[]; branches?: { node: string; branch: string; parent: string | null; thread: string | null }[] }[];
 };
 
 export type RendererCallbacks = {

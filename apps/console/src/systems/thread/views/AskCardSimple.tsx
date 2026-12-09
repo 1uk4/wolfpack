@@ -2,6 +2,7 @@
 // A single-page ask card: the questions, the choices (single or multi), a text field, Answer and Skip.
 // The form lives in this component's state, started once per card: a refetch hands it a new object for the same card
 // and must not reset what the reader typed or cleared (the parent keys it by call id).
+import { Loader2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { CardAnswers, CardField, PendingCard } from "@wolfpack/protocol";
 import { cn } from "../../../shared/ui/cn";
@@ -95,7 +96,7 @@ export function AskCardSimple({ pending, busy, onAnswer, onSkip }: CardViewProps
 			))}
 			{held ? <p role="status" className="text-xs text-muted-foreground">{held}</p> : null}
 			<div className="flex gap-2">
-				<button type="button" onClick={submit} disabled={busy || !complete} className="min-h-11 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50 md:min-h-9">Answer</button>
+				<button type="button" onClick={submit} disabled={busy || !complete} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50 md:min-h-9">{busy ? <Loader2 data-testid="busy-spinner" aria-hidden className="size-4 animate-spin" /> : null}Answer</button>
 				<button type="button" disabled={busy} onClick={onSkip} className="min-h-11 rounded-md border border-input px-4 text-sm disabled:opacity-50 md:min-h-9">Skip</button>
 			</div>
 		</form>

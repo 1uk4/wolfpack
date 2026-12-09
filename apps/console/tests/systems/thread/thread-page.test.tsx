@@ -119,4 +119,23 @@ describe("ThreadPage", () => {
 		root = null;
 		assert.equal(document.documentElement.style.getPropertyValue("--wp-canvas-bg"), "");
 	});
+
+	it("clears the page's drop highlight when the drag ends or leaves the window, with no drop reaching the page", async () => {
+		const host = await show(apiWith(async () => detail as never));
+		const page = host.querySelector("[data-testid='thread-page']")!;
+		const fire = (type: string, target: EventTarget) => {
+			const e = new window.Event(type, { bubbles: true, cancelable: true });
+			Object.defineProperty(e, "dataTransfer", { value: { types: ["Files"], files: [] } });
+			Object.defineProperty(e, "relatedTarget", { value: null });
+			return act(async () => void target.dispatchEvent(e));
+		};
+		await fire("dragenter", document.body);
+		await fire("dragenter", host);
+		assert.equal(page.getAttribute("data-dragging"), "true");
+		await fire("dragend", host);
+		assert.equal(page.getAttribute("data-dragging"), null);
+		await fire("dragenter", document.body);
+		await fire("dragleave", host);
+		assert.equal(page.getAttribute("data-dragging"), null);
+	});
 });

@@ -1,4 +1,5 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
+import type { PanelScope } from "./panel-scope";
 
 /** The eleven systems of the new console (13-console.md §2). */
 export const SYSTEM_IDS = [
@@ -47,6 +48,9 @@ export interface PaneHeaderDecl {
 	secondRow?: ComponentType;
 }
 
+/** The four sidebar groups of the nav regroup (decision 0115). */
+export type NavGroup = "threads" | "work" | "knowledge" | "settings";
+
 export interface NavEntry {
 	label: string;
 	icon: ComponentType<{ className?: string }>;
@@ -54,6 +58,27 @@ export interface NavEntry {
 	route: string;
 	/** "bar": shown in the phone bottom bar. Otherwise it sits in the phone's More sheet. The desktop sidebar lists every entry. */
 	phone?: "bar";
+	/** The nav group this entry belongs to. Not rendered yet. */
+	group?: NavGroup;
+}
+
+/** What a panel view receives (the docked Knowledge panel hosts one view per plugin as a tab). */
+export interface PanelViewProps {
+	/** Which wolf (and feature thread) the panel shows; absent or `{}` is All wolves. */
+	scope?: PanelScope;
+	focusNode?: string;
+	onFocusNode?(id: string): void;
+	/** Rendered inside a docked side panel or sheet (which pads its content 1rem a side), not a pane. */
+	docked?: boolean;
+}
+
+/** An optional tab a system contributes to the docked panel of its group. Not rendered yet. */
+export interface PanelView {
+	id: string;
+	label: string;
+	icon?: ComponentType<{ className?: string }>;
+	view: ComponentType<PanelViewProps>;
+	order?: number;
 }
 
 export interface PaletteEntry {
@@ -80,41 +105,20 @@ export interface SettingsSection {
 	view: ComponentType;
 }
 
+/** A tab of the Settings page (`?tab=<id>`). The view draws no page title when `embedded`. Hidden with the system. */
+export interface SettingsTab {
+	id: string;
+	label: string;
+	order: number;
+	view: ComponentType<{ embedded?: boolean }>;
+}
+
 export type RouteHelpers = Record<string, (...args: string[]) => string>;
-
-/** What a ring on the map can name (the graph overlay resolves the target against the live graph). */
-export interface GraphHighlight {
-	nodeId?: string;
-	target?: { kind: string; id: string; domain?: string };
-	wolf?: string;
-	/** The KB log's hover: a flying topic and / or the curator to ring. */
-	topicId?: string;
-	curator?: boolean;
-}
-
-/** The small host API the graph hands to a view a system contributes to one of its slots. A system never imports graph code: this is the whole contract. */
-export interface GraphSlotHost {
-	/** The live overlay settings of this device (Activity: the Live and Memory switches, the private view). */
-	settings: { live: { enabled: boolean; memory: boolean }; privateView: boolean };
-	/** Ring a node, a target or a wolf on the map; null clears it. */
-	highlight(h: GraphHighlight | null): void;
-	/** Fly the camera to nodes (ids as drawn). False when none of them is on the map. */
-	flyTo(ids: readonly string[], animate?: boolean): boolean;
-	/** Which of these node ids are on the map now. */
-	nodesOnMap(ids: readonly string[]): Set<string>;
-	/** The wolf names of the pack graph. */
-	wolves: readonly string[];
-}
 
 /**
  * Slots a system can contribute a view to (decision 0101). Graph renders every enabled system view of its slots and never imports the contributor.
- * "graph.overlay": a layer over the map; "graph.toolbar": a button in the map toolbar row.
  */
 export interface SlotProps {
-	"graph.overlay": { host: GraphSlotHost };
-	"graph.toolbar": { host: GraphSlotHost };
-	/** The thread's right-hand Status aside (Memory). The Thread page renders `useSlotViews(prefs, "thread.aside")` beside the transcript and never imports the contributor. */
-	"thread.aside": { wolf: string; threadId: string; embedded?: boolean };
 	/**
 	 * A reader body of the Thread viewer panel. Work and Knowledge contribute one each: the component declares the kind it reads with a static
 	 * `readerKind` ("work" or "kb"). It shows the item without page chrome, reports its title through `onTitle` and pushes a linked item with `onOpen`.
@@ -122,8 +126,6 @@ export interface SlotProps {
 	"viewer.reader": { kind: string; id: string; onTitle(title: string): void; onOpen(d: { kind: string; id: string }): void };
 	/** The floating bar's paged ask sheet (Thread contributes it). The bar renders `useSlotViews(prefs, "chatbar.ask")` above its composer and never imports the contributor. */
 	"chatbar.ask": { wolf: string; threadId: string };
-	/** The floating bar's per-thread controls (model tier, Auto-ship; Thread contributes them). The bar renders them beside its field and never imports the contributor. */
-	"chatbar.controls": { wolf: string; threadId: string };
 }
 export type SlotName = keyof SlotProps;
 export type SlotViews = { [S in SlotName]?: ComponentType<SlotProps[S]> };
@@ -150,6 +152,12 @@ export interface SystemManifest<L extends RouteHelpers = RouteHelpers> {
 	slots: SlotViews;
 	/** Sections this system adds to the Settings page. Hidden with the system. */
 	settings?: readonly SettingsSection[];
+	/** Tabs this system adds to the Settings page. */
+	settingsTabs?: readonly SettingsTab[];
+	/** A component that wraps the whole shell (every page, the sidebar, the bar): a system supplies a context there. Rendered for every system in manifest order. */
+	host?: ComponentType<{ children: ReactNode }>;
+	/** A tab in the docked panel of the nav group. */
+	panel?: PanelView;
 }
 
 export function defineSystem<L extends RouteHelpers>(

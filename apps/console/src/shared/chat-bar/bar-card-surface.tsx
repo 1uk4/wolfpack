@@ -20,12 +20,15 @@ export function BarCardSurface({ target, cards, session }: { target: AttachedRef
 	const open = useOpenThread();
 	const [busy, setBusy] = useState<string | null>(null);
 	const keyNow = useRef("");
+	const inflight = useRef(false); // a ref: a second click in the same tick must see the first
 	keyNow.current = `${target.wolf}:${target.threadId}`;
-	const { pending, superseded, peek, error, setError } = cards;
+	const { superseded, peek, error, setError } = cards;
+	const pending = cards.pending.filter((p) => !p.card.paged); // paged asks live in the ask dock (BarAsk), not here
 	const openThread = () => open(target.threadId);
 
 	const resolve = async (callId: string, answers?: CardAnswers) => {
-		if (busy) return;
+		if (inflight.current) return;
+		inflight.current = true;
 		setBusy(callId);
 		setError(null);
 		const key = `${target.wolf}:${target.threadId}`;
@@ -35,6 +38,7 @@ export function BarCardSurface({ target, cards, session }: { target: AttachedRef
 		} catch (err) {
 			if (key === keyNow.current) setError(err instanceof Error ? err.message : `Could not send the ${answers ? "answer" : "skip"}.`);
 		} finally {
+			inflight.current = false;
 			setBusy(null);
 		}
 	};

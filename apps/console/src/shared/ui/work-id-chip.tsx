@@ -4,6 +4,7 @@
 // The chip knows neither the SDK nor the Work system: the caller passes `href` (the Work manifest's `links.item(id)`) and `load` (a lookup, see
 // `useWorkFacts` in shared/app). A full id that is not a work id (a branch name) renders as plain text.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Popover, PopoverAnchor, PopoverContent } from "./popover";
 import { isFullWorkId, shortWorkId, workIdDomain } from "./work-id";
 
 export interface WorkFacts {
@@ -34,6 +35,19 @@ const ChipContext = createContext<ChipSource | null>(null);
 export function WorkChipProvider({ href, load, children }: ChipSource & { children: ReactNode }): ReactNode {
 	const value = useMemo(() => ({ href, load }), [href, load]);
 	return <ChipContext.Provider value={value}>{children}</ChipContext.Provider>;
+}
+
+/** The title of a work item through the provider's lookup (the one the chip card uses); undefined while loading, unknown, failed or with no provider. */
+export function useWorkTitle(id: string | undefined, known?: string): string | undefined {
+	const load = useContext(ChipContext)?.load;
+	const [title, setTitle] = useState<string | undefined>(undefined);
+	useEffect(() => {
+		if (known || !id || !load || !isFullWorkId(id)) return;
+		let live = true;
+		load(id).then((f) => { if (live && f?.title) setTitle(f.title); }, () => {});
+		return () => { live = false; };
+	}, [id, known, load]);
+	return known || title;
 }
 
 export interface WorkIdChipProps {
@@ -106,26 +120,18 @@ function LiveChip({ id, href, load, className }: { id: string; href: string; loa
 	const wrap = useRef<HTMLSpanElement>(null);
 	useEffect(() => {
 		if (!open) return;
-		const onDown = (e: Event) => { if (!wrap.current?.contains(e.target as Node | null)) hide(); };
+		const onDown = (e: Event) => { const t = e.target as Node | null; if (!wrap.current?.contains(t) && !card.current?.contains(t)) hide(); };
 		document.addEventListener("pointerdown", onDown);
 		return () => document.removeEventListener("pointerdown", onDown);
 	}, [open, hide]);
 
-	// On a phone the card can run past either edge: it is moved sideways (px) until it sits 8px inside the screen.
-	const card = useRef<HTMLSpanElement>(null);
-	const [shift, setShift] = useState(0);
-	useEffect(() => {
-		if (!open) { setShift(0); return; }
-		const r = card.current?.getBoundingClientRect();
-		if (!r) return;
-		let dx = 0;
-		if (r.right > window.innerWidth - 8) dx = window.innerWidth - 8 - r.right;
-		if (r.left + dx < 8) dx = 8 - r.left;
-		if (dx !== 0) setShift((s) => s + dx);
-	}, [open, lookup]);
+	const card = useRef<HTMLDivElement>(null);
 
+	// The card is portalled (above later siblings, outside clipped parents), so hover and blur on it are wired by hand.
 	return (
-		<span ref={wrap} className="relative inline-block" onMouseEnter={() => later(true, HOVER_OPEN_MS)} onMouseLeave={() => later(false, HOVER_CLOSE_MS)} onBlur={(e) => { if (how.current !== "click" && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
+		<Popover open={open}>
+		<PopoverAnchor asChild>
+		<span ref={wrap} className="relative inline-block" onMouseEnter={() => later(true, HOVER_OPEN_MS)} onMouseLeave={() => later(false, HOVER_CLOSE_MS)} onBlur={(e) => { const to = e.relatedTarget as Node | null; if (how.current !== "click" && !e.currentTarget.contains(to) && !card.current?.contains(to)) setOpen(false); }}>
 			<a
 				href={href}
 				data-work-id={id}
@@ -139,12 +145,12 @@ function LiveChip({ id, href, load, className }: { id: string; href: string; loa
 			>
 				{shortWorkId(id)}
 			</a>
-			{open ? (
-				<span ref={card} role="dialog" aria-label={`Work item ${id}`} style={shift ? { transform: `translateX(${shift}px)` } : undefined} className={`absolute left-0 top-full z-40 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-lg border border-neutral-500/30 bg-white p-3 text-sm text-neutral-900 shadow-lg dark:bg-neutral-900 dark:text-neutral-100`}>
-					<Card id={id} lookup={lookup} href={href} />
-				</span>
-			) : null}
 		</span>
+		</PopoverAnchor>
+		<PopoverContent ref={card} aria-label={`Work item ${id}`} onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()} onEscapeKeyDown={hide} onPointerDownOutside={(e) => e.preventDefault()} onFocusOutside={(e) => e.preventDefault()} onMouseEnter={() => later(true, 0)} onMouseLeave={() => later(false, HOVER_CLOSE_MS)} className="flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 overflow-visible border-neutral-500/30 bg-white p-3 text-sm text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
+			<Card id={id} lookup={lookup} href={href} />
+		</PopoverContent>
+		</Popover>
 	);
 }
 

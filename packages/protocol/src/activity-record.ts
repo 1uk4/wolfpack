@@ -10,7 +10,7 @@ import { ACTIVITY_VERSION, ACTIVITY_BATCH_MAX, ActivityActorSchema, ActivityDeta
  * / `wolf-offline` (flips and presence), `kb-read` / `kb-write` (the KB ledger covers writes; reads are never kept) and `work-touch` (work ledger).
  */
 export const ACTIVITY_PERSISTED_VERBS = [
-  "bound", "unbound", "subagent-spawned", "subagent-finished", "contribution", "shipped", "needs-you", "answered",
+  "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed", "contribution", "shipped", "needs-you", "answered",
   "work-handoff", "work-reviewed", "memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done",
 ] as const satisfies readonly ActivityVerb[];
 export type ActivityPersistedVerb = (typeof ACTIVITY_PERSISTED_VERBS)[number];

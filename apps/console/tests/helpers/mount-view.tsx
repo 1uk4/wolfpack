@@ -5,6 +5,7 @@ import React, { act, type ReactNode } from "react";
 
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
+import { installRadixDom } from "./radix-dom.ts";
 
 const dom = parseHTML("<html><body></body></html>");
 export const location = { hash: "#/", origin: "https://hub.example" };
@@ -12,6 +13,7 @@ Object.assign(globalThis, { window: Object.assign(dom.window, { location }), doc
 // linkedom has no layout: React Flow (the task graph) only needs the observers to exist.
 class NoopObserver { observe(): void {} unobserve(): void {} disconnect(): void {} }
 const g = globalThis as Record<string, unknown>;
+installRadixDom(dom);
 if (!g.ResizeObserver) g.ResizeObserver = NoopObserver;
 if (!g.requestAnimationFrame) g.requestAnimationFrame = (fn: () => void) => setTimeout(fn, 0);
 if (!g.cancelAnimationFrame) g.cancelAnimationFrame = (h: ReturnType<typeof setTimeout>) => clearTimeout(h);

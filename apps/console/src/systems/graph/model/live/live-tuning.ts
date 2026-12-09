@@ -82,9 +82,14 @@ export interface LiveTuning {
 	repelRelax: number;
 	repelSubRelax: number;
 	repelSubMaxPx: number;
+	/** Workspace bubble pull: the share of the way to its working wolves' centroid a bubble drifts, and the ease time constant (s). */
+	wsPull: number;
+	wsEaseSec: number;
 }
 
 export const LIVE_TUNING: LiveTuning = {
+	wsPull: 0.25,
+	wsEaseSec: 1.4,
 	paceSec: 30,
 	returnAfterEventSec: 180,
 	returnAfterIdleSec: 45,

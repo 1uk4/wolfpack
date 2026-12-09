@@ -2,6 +2,7 @@
 // The Graduate button in the graph pane (WK-16.5), on the hub's graduation job through the graph's own hooks. Click starts the preview; while it runs the
 // button says "Preparing…"; a ready preview is "Review" and opens a popover with the summary and Confirm. The hub refuses a confirm whose preview moved on.
 // The button is disabled while a thread bound to the feature is running (WK-16.6).
+import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popover";
 import { Hourglass } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
@@ -37,14 +38,6 @@ export function GraduateButton({ id, onDone }: { id: string; onDone?: () => void
 	useEffect(() => {
 		if (state === "preview_ready" && wanted.current) { wanted.current = false; setOpen(true); }
 	}, [state]);
-	useEffect(() => {
-		if (!open) return;
-		const down = (e: Event): void => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-		const key = (e: KeyboardEvent): void => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
-		document.addEventListener("pointerdown", down);
-		document.addEventListener("keydown", key, true);
-		return () => { document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key, true); };
-	}, [open]);
 	const busy = previewM.busy || confirmM.busy;
 	const label = state === "running" || busy ? "Preparing…" : state === "preview_ready" ? "Review" : state === "error" ? "Retry" : state === "graduated" ? "Graduated" : "Graduate";
 	const click = (): void => {
@@ -55,14 +48,17 @@ export function GraduateButton({ id, onDone }: { id: string; onDone?: () => void
 	const preview = data?.state === "preview_ready" ? data.preview : null;
 	const failure = (confirmM.notice && !confirmM.notice.ok ? confirmM.notice : previewM.notice && !previewM.notice.ok ? previewM.notice : null)?.text ?? null;
 	return (
-		<span ref={box} className="relative inline-flex shrink-0 flex-col items-start gap-1">
+		<span ref={box} className="inline-flex shrink-0 flex-col items-start gap-1">
+			<Popover open={open && preview !== null} onOpenChange={setOpen}>
+			<PopoverAnchor asChild>
 			<button type="button" data-testid="pane-graduate" data-phase={state} aria-haspopup="dialog" aria-expanded={open} title={threadsUnknown ? "Checking running threads…" : running ? "A thread is still running on this feature" : undefined} disabled={!writes || running || state === "running" || busy || state === "graduated"} onClick={click} className={PILL}>
 				{state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : null}
 				{label}
 			</button>
+			</PopoverAnchor>
 			{failure && !open ? <span role="alert" className="text-[11px] text-destructive">{failure}</span> : null}
-			{open && preview ? (
-				<div role="dialog" aria-label="Graduate" data-testid="graduate-popover" className="absolute left-0 top-full z-20 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-md border border-border bg-popover p-3 text-left text-xs shadow-lg">
+			{preview ? (
+				<PopoverContent role="dialog" aria-label="Graduate" data-testid="graduate-popover" align="start" onInteractOutside={(e) => { if (box.current?.contains(e.target as Node)) e.preventDefault(); }} className="flex w-72 flex-col gap-2 p-3 text-left text-xs">
 					<p>{preview.summary ?? `${preview.contributions.length} KB ${preview.contributions.length === 1 ? "entry" : "entries"} will be written; ${preview.archive.length} ${preview.archive.length === 1 ? "item" : "items"} archived.`}</p>
 					{preview.blocked ? <p role="alert" className="text-destructive">{preview.blocked}</p> : null}
 					{failure ? <p role="alert" className="text-destructive">{failure}</p> : null}
@@ -70,8 +66,9 @@ export function GraduateButton({ id, onDone }: { id: string; onDone?: () => void
 						<button type="button" onClick={() => setOpen(false)} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-border px-2">Cancel</button>
 						<button type="button" data-confirm="" disabled={busy || Boolean(preview.blocked)} onClick={() => { void confirmM.run({ id, token: preview.token }, "Graduated.").then((ok) => { if (ok) { setOpen(false); onDone?.(); } }); }} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-primary/50 px-2 text-primary disabled:opacity-50">{confirmM.busy ? "Graduating…" : "Confirm"}</button>
 					</div>
-				</div>
+				</PopoverContent>
 			) : null}
+			</Popover>
 		</span>
 	);
 }

@@ -2,6 +2,8 @@
 
 Status: as built by F6 (`work-wolfpack-5VtaFVx`). The design lives in the frozen restructure docs: [01. Workspace](../design/restructure/01-workspace.md), [05. Kinds and stages](../design/restructure/05-kinds-and-stages.md), [03. Pack](../design/restructure/03-pack.md) section 1. Where the build differs, the decisions say so: [0025](decisions/0025-workspace-shape-as-built.md), [0026](decisions/0026-workspace-routes.md), [0027](decisions/0027-roles-and-permission-table.md), [0028](decisions/0028-stage-rules-and-start-gate.md), [0029](decisions/0029-workspace-file-and-adapter-gating.md).
 
+Workspaces are not tied to GitHub or git: the adapter says whether files are a git repo or a plain folder (0119). Hub-held rules are in [instructions.md](instructions.md); the owner guide is [../workspaces.md](../workspaces.md).
+
 Related as-built pages: [work.md](work.md) (items), [contract.md](contract.md) (routes, errors, events), [reliability.md](reliability.md) (revisions, ETags).
 
 ## Shape
@@ -31,17 +33,17 @@ The checks sit at the contribute check, the Work proxy (worker create and patch 
 
 ## Routes, SDK, CLI
 
-- `GET /v1/workspaces`, `GET /v1/workspaces/:id`, `POST /v1/workspaces`, `PATCH /v1/workspaces/:id` (label, description, color, gates; never roles), `DELETE /v1/workspaces/:id`, `PUT /v1/workspaces/:id/shape` (`{shape}` with `basedOnRevision`, answers `{revision, shape}`). List and get are open to paired scopes; the rest are owner-only (0026).
-- SDK: `workspaces.list/create/get/update/delete/putShape`.
-- CLI: `workspace add|rm|push|doctor`. `push` sends the file's shape with the base revision from `.wolfpack/workspace-sync.json`; `doctor` reports an invalid file, wrong name, never pushed, stale marker, or a shape that differs from the hub.
+- `GET /v1/workspaces`, `GET /v1/workspaces/:id`, `POST /v1/workspaces`, `PATCH /v1/workspaces/:id` (label, description, color, gates; never roles), `DELETE /v1/workspaces/:id`, `PUT /v1/workspaces/:id/shape` (`{shape}` with `basedOnRevision`, answers `{revision, shape}`), the instructions routes (see Instructions below). List and get are open to paired scopes; the rest are owner-only (0026).
+- SDK: `workspaces.list/create/get/update/delete/putShape` and `workspaces.instructionsList/instructionsGet/instructionsPut/instructionsDelete/instructionsRevisions`.
+- CLI: `workspace add|rm|push|doctor` and `workspace instructions pull|push|seed`. `push` sends the file's shape with the base revision from `.wolfpack/workspace-sync.json`; `doctor` reports an invalid file, wrong name, never pushed, stale marker, or a shape that differs from the hub.
 
 ## Events
 
-`workspace.shape-changed {workspace, revision, previous}` on every shape write (create, push, gate or role update). The work ledger events (`work.created`, `work.staged`, `work.archived`, ...) are in [work.md](work.md).
+`workspace.shape-changed {workspace, revision, previous}` on every shape write (create, push, gate or role update). `workspace.instructions-changed {workspace, name, revision}` on every instructions or standards write. The work ledger events (`work.created`, `work.staged`, `work.archived`, ...) are in [work.md](work.md).
 
 ## workspace.yaml and the fallback
 
-`workspace.yaml` (parsed by `packages/workspaces/src/workspace-file.ts`) holds the shape, `adapter` (`kind`, `config`: `homeBranch`, `releaseBranch`, `merge` = `rebase-ff` or `merge-commit`, `worktrees`, `autosquash`) and `standards.needs`. Unknown keys are refused. The hub never sees `adapter.config`. wolf.yaml `workspaces:` (root, autosquash) is read only when no file is found, with one warning at wolfd start. An invalid file is not absent: defaults apply and the fallback stays off (0029).
+`workspace.yaml` (parsed by `packages/workspaces/src/workspace-file.ts`) holds the shape, `adapter` (`kind`, `config`: `instructions` = `hub` or `repo` (0119), and, for the git adapter only, `homeBranch`, `releaseBranch`, `merge` = `rebase-ff` or `merge-commit`, `worktrees`, `autosquash`) and `standards.needs`. Unknown keys are refused. The hub never sees `adapter.config`. wolf.yaml `workspaces:` (root, autosquash) is read only when no file is found, with one warning at wolfd start. An invalid file is not absent: defaults apply and the fallback stays off (0029).
 
 ## Adapters and capabilities
 
@@ -49,7 +51,15 @@ The checks sit at the contribute check, the Work proxy (worker create and patch 
 
 - **isolate** off: no worktree, branch or writer guard for subagents (children run in place).
 - **status** off: threads get no `workspace`; the console draws no git row, popover or branch graph and its two routes answer 404. No console code checks the adapter kind.
-- **Standards**: `discoverAgents` and `loadAgent` leave out a standard whose `standards.needs` capabilities are false (default `git: [status, history]`).
+- **Standards**: `discoverAgents` and `loadAgent` leave out a standard whose `standards.needs` capabilities are false (default `git: [status, history]`, which applies to the git adapter; the folder adapter has neither capability, so it never gets the git standard).
+
+### Folder adapter
+
+`folder` has `isolate`, `status`, `history` and `review` all off. Its files live in `<wolf root>/workspaces/<workspace>/`, created lazily by wolfd (`ensureFolderWorkspace`, `packages/workspaces/src/folder.ts`) on first use and on resume. Threads run there with no worktree, no git row and no merge step. Parallel threads are allowed; a thread told another is active in the folder gets a notice (`parallel-folder.ts`). The hub cannot create the folder.
+
+## Instructions
+
+The hub holds one instructions document and named standards per workspace, revisioned, owner-edited (0119). Routes `GET|PUT|DELETE /v1/workspaces/:id/instructions[/:name[/revisions]]`; event `workspace.instructions-changed {workspace, name, revision}`; hub-owned shape field `instructionsSource` (`hub` or `repo`), mirrored from `adapter.config.instructions` by the CLI. Details: [instructions.md](instructions.md).
 
 ## Stage rules
 

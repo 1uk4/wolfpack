@@ -3,6 +3,8 @@
  * testing (tap to zoom) and the box to zoom to. Pure maths plus one draw helper; the canvas calls these with the live node positions.
  */
 
+import { rgbaFromHex } from "./geometry.ts";
+
 export interface GroupInput {
 	id: string;
 	label: string;
@@ -25,6 +27,8 @@ export interface GroupShape {
 
 /** World units the bubble extends beyond a domain's outermost node. */
 const GROUP_PAD = 90;
+/** Share of a domain's members the bubble must reach: the farthest tenth are outliers and sit outside it. */
+const RADIUS_QUANTILE = 0.9;
 
 export function computeGroupShapes(
 	groups: readonly GroupInput[],
@@ -36,11 +40,13 @@ export function computeGroupShapes(
 		const parts: GroupShape["parts"] = [];
 		let size = 0;
 		for (const ids of g.parts) {
-			const pts = ids.filter((id) => !visible || visible.has(id)).map(pos).filter((p): p is { x: number; y: number } => !!p);
+			const shown = ids.filter((id) => !visible || visible.has(id));
+			const pts = shown.map(pos).filter((p): p is { x: number; y: number } => !!p);
 			if (pts.length === 0) continue;
 			const x = pts.reduce((s, p) => s + p.x, 0) / pts.length;
 			const y = pts.reduce((s, p) => s + p.y, 0) / pts.length;
-			const r = pts.reduce((m, p) => Math.max(m, Math.hypot(p.x - x, p.y - y)), 0) + GROUP_PAD;
+			const dist = pts.map((p) => Math.hypot(p.x - x, p.y - y)).sort((a, b) => a - b);
+			const r = dist[Math.max(0, Math.ceil(dist.length * RADIUS_QUANTILE) - 1)]! + GROUP_PAD;
 			parts.push({ x, y, r });
 			size += pts.length;
 		}
@@ -69,19 +75,12 @@ export function groupAt(shapes: readonly GroupShape[], wx: number, wy: number): 
 	return best;
 }
 
-function rgba(hex: string, a: number): string {
-	const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-	if (!m) return hex;
-	const n = parseInt(m[1]!, 16);
-	return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
-
 /** Soft bubbles in world coordinates: one radial wash per domain plus a wide faint band joining the domains to the group centre. */
-export function drawGroupShapes(ctx: CanvasRenderingContext2D, shapes: readonly GroupShape[]): void {
+export function drawGroupShapes(ctx: CanvasRenderingContext2D, shapes: readonly GroupShape[], k = 1, fontFamily = "sans-serif"): void {
 	for (const s of shapes) {
 		if (s.parts.length > 1) {
 			ctx.save();
-			ctx.strokeStyle = rgba(s.color, 0.07);
+			ctx.strokeStyle = rgbaFromHex(s.color, 0.07);
 			ctx.lineCap = "round";
 			ctx.lineWidth = Math.min(...s.parts.map((p) => p.r)) * 1.2;
 			ctx.beginPath();
@@ -94,9 +93,9 @@ export function drawGroupShapes(ctx: CanvasRenderingContext2D, shapes: readonly 
 		}
 		for (const p of s.parts) {
 			const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
-			grad.addColorStop(0, rgba(s.color, 0.16));
-			grad.addColorStop(0.7, rgba(s.color, 0.1));
-			grad.addColorStop(1, rgba(s.color, 0));
+			grad.addColorStop(0, rgbaFromHex(s.color, 0.16));
+			grad.addColorStop(0.7, rgbaFromHex(s.color, 0.1));
+			grad.addColorStop(1, rgbaFromHex(s.color, 0));
 			ctx.fillStyle = grad;
 			ctx.beginPath();
 			ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);

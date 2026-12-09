@@ -26,12 +26,12 @@ import {
   MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateResponseSchema, ConsolidateStartedResponseSchema, CreateThreadBodyVariantsSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
-  ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
+  ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, LedgerResponseSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schemas.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "../work-approvals.js";
 import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
 import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
-import { WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./workspace.js";
+import { WorkspaceBranchesSchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./workspace.js";
 import { HubSettingsSchema } from "../hub-settings.js";
 import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "../kb-manage.js";
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
@@ -193,6 +193,12 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PATCH", "/v1/workspaces/:id", { body: WorkspaceUpdateBodySchema, response: WorkspaceViewSchema, extra: ["precondition_failed"], note: "Owner. label, description, color, and the hub-owned gates and roles." }),
   r("DELETE", "/v1/workspaces/:id", { response: WorkspaceDeleteResponseSchema, extra: ["conflict"], note: "F6-13: owner; 409 while a wolf still subscribes. The KB folder stays. Replaces DELETE /v1/registry/domains/:name." }),
   r("PUT", "/v1/workspaces/:id/shape", { body: WorkspaceShapePutBodySchema, response: WorkspaceShapePutResponseSchema, extra: ["precondition_failed", "conflict"], note: "Owner. A push from workspace.yaml: 409 conflict when basedOnRevision is stale, 400 when the shape is invalid." }),
+  r("GET", "/v1/workspaces/:id/branches", { response: WorkspaceBranchesSchema, extra: machineErrs, note: "The branch tree of a git workspace (home, feature branches, task worktrees), relayed to the wolf hosting it. 404 for a folder workspace." }),
+  r("GET", "/v1/workspaces/:id/instructions", { response: WorkspaceInstructionsManifestSchema, note: "0119: the hub-held instructions and standards (no tombstones). ?text=1 includes the text." }),
+  r("GET", "/v1/workspaces/:id/instructions/:name", { response: WorkspaceDocSchema, note: "0119: one document; 404 when never written." }),
+  r("PUT", "/v1/workspaces/:id/instructions/:name", { body: WorkspaceDocPutBodySchema, response: WorkspaceDocPutResponseSchema, extra: ["conflict"], note: "Owner. 409 conflict (with the current revision) when basedOnRevision is stale; 400 over 64 KB." }),
+  r("DELETE", "/v1/workspaces/:id/instructions/:name", { query: WorkspaceDocDeleteQuerySchema, response: WorkspaceDocPutResponseSchema, extra: ["conflict"], note: "Owner. ?basedOnRevision=N (required); writes a tombstone revision, 409 conflict when stale, 404 when absent." }),
+  r("GET", "/v1/workspaces/:id/instructions/:name/revisions", { response: WorkspaceDocRevisionsSchema, note: "0119: up to 20 revisions, newest first." }),
 
   // Work (permissions come from WORK_ROUTE_PERMISSIONS)
   r("GET", "/v1/work", { query: PageQuerySchema.extend({ workspace: Id.optional(), stage: z.string().optional(), assignee: z.string().optional(), partOf: z.string().optional(), fields: z.literal("summary").optional(), archived: z.enum(["0", "1"]).optional(), ids: z.string().optional() }), response: Items(WorkListItemSchema), extra: ["not_found"], note: "F7-11: `ids` is comma-separated full ids (at most 200, answered in that order); `archived=1` keeps archived and graduated items; `fields=summary` is the list shape. `workspace` may be left out when `ids` or `partOf` is given." }),
@@ -241,6 +247,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text", { body: BindCardTextBodySchema, response: Accepted, extra: [...machineErrs, "conflict"], note: "Hold typed text (or images) as the free-text / Other answer of one question; not a chat message." }),
   r("GET", "/v1/threads/:id/stream", { response: null, stream: "sse", extra: machineErrs, note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1)." }),
   r("GET", "/v1/threads/:id/children", { query: ListQ, response: Items(SubagentSummarySchema), extra: machineErrs }),
+  r("GET", "/v1/threads/:id/ledger", { response: LedgerResponseSchema, extra: machineErrs, note: "A subagent thread's ledger: every message between its parent, the child and the operator, oldest first. 404 for a thread that is not a subagent." }),
   r("GET", "/v1/threads/:id/context", { response: ThreadContextSchema, extra: machineErrs, note: "Context size against the model window, compaction thresholds and history." }),
   r("GET", "/v1/threads/:id/cost", { response: ThreadCostSchema, extra: machineErrs, note: "The thread's token and cost totals from the usage ledger; `partial` is true when older ledger rows were left out. Refetch at turn end." }),
   r("GET", "/v1/threads/:id/git", { response: ThreadGitSchema, extra: machineErrs, note: "The thread page git row: branch, base, ahead/behind, dirty and changed count, last commit; {worktree: null} for a thread with no git workspace. Refetch on thread-updated or turn end (there is no git event)." }),

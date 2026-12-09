@@ -1,4 +1,4 @@
-/** The Activity page: rows link to their graph node, Load more hands over the cursor, Apply turns an `until` day into the end of that UTC day, and the graph focus link matches the graph manifest. */
+/** The Activity page: rows link to their graph node, the sentinel coming into view hands over the cursor, and the graph focus link matches the graph manifest. */
 import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 
@@ -11,10 +11,19 @@ const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
 const { ActivityHistoryView } = await import("../../../src/systems/activity/views/ActivityHistoryView.tsx");
+const { OpenerContext } = await import("../../../src/shared/app/subagent-opener.ts");
 const { default: graph } = await import("../../../src/systems/graph/index.ts");
 const { default: activity } = await import("../../../src/systems/activity/index.ts");
-const { default: threads } = await import("../../../src/systems/thread/index.ts");
-const { threadHash, activityParam } = await import("../../../src/systems/activity/views/ActivityPanel.tsx");
+
+/** The test DOM has no IntersectionObserver: a stand-in whose live observers fire when the test scrolls the sentinel into view. */
+const observers = new Set<(entries: { isIntersecting: boolean }[]) => void>();
+(globalThis as Record<string, unknown>).IntersectionObserver = class {
+	cb: (entries: { isIntersecting: boolean }[]) => void;
+	constructor(cb: (entries: { isIntersecting: boolean }[]) => void) { this.cb = cb; }
+	observe() { observers.add(this.cb); }
+	disconnect() { observers.delete(this.cb); }
+};
+const scrollToEnd = async () => { await act(async () => { for (const cb of [...observers]) cb([{ isIntersecting: true }]); await new Promise((r) => setTimeout(r, 10)); }); };
 
 let root: Root | null = null;
 afterEach(async () => {
@@ -30,7 +39,7 @@ const rows = [
 
 async function mount(props: Record<string, unknown>) {
 	root = createRoot(document.body.appendChild(document.createElement("div")));
-	await act(async () => root!.render(<ActivityHistoryView status="ready" rows={rows} filters={{}} graphHref={graph.links.focus} onApply={() => {}} onMore={() => {}} onRetry={() => {}} {...props} />));
+	await act(async () => root!.render(<ActivityHistoryView status="ready" rows={rows} graphHref={graph.links.focus} onMore={() => {}} onRetry={() => {}} {...props} />));
 }
 
 describe("activity page", () => {
@@ -38,29 +47,46 @@ describe("activity page", () => {
 		const more: string[] = [];
 		await mount({ nextCursor: "c2", onMore: (c: string) => more.push(c) });
 		const rowEls = [...document.querySelectorAll("[data-testid=activity-row]")];
-		assert.equal(rowEls[0]!.querySelector("a")?.getAttribute("href"), "#/graph?focus=work%3AAb12");
+		assert.equal(rowEls[0]!.querySelector("a")?.getAttribute("href"), "#/kb?focus=work%3AAb12");
 		assert.equal(rowEls[1]!.querySelector("a"), null);
-		await act(async () => { (document.querySelector("[data-testid=activity-more]") as HTMLElement).click(); });
+		await scrollToEnd();
 		assert.deepEqual(more, ["c2"]);
+		assert.equal(document.querySelector("[data-testid=activity-more]"), null);
+	});
+	it("docked beside the graph, a row's node link focuses the node through the panel instead of navigating", async () => {
+		const focused: string[] = [];
+		await mount({ onFocusNode: (id: string) => focused.push(id) });
+		const link = document.querySelector("[data-testid=activity-row] a") as HTMLElement;
+		const ev = new dom.window.Event("click", { bubbles: true, cancelable: true });
+		await act(async () => { link.dispatchEvent(ev); });
+		assert.deepEqual(focused, ["work:Ab12"]);
+		assert.equal(ev.defaultPrevented, true);
+	});
+	it("a work-item row's title opens that work item through the opener, not the graph", async () => {
+		const opened: string[] = [];
+		await mount({ rows: [{ id: "w", source: "activity", ts: Date.now() - 5000, verb: "shipped", actor: { kind: "wolf", wolf: "alpha" }, target: { kind: "work-item", id: "work-demo-Abc1234", title: "Beta gamma" } }], onOpenWork: (id: string) => opened.push(id), workHref: (id: string) => `#/work?id=${id}` });
+		const link = document.querySelector("[data-testid=activity-open-work]") as HTMLElement;
+		await act(async () => { link.dispatchEvent(new dom.window.Event("click", { bubbles: true, cancelable: true })); });
+		assert.deepEqual(opened, ["work-demo-Abc1234"]);
+	});
+	it("a subagent row's name opens the subagent panel with the child thread id", async () => {
+		const opened: { id: string; title: string }[] = [];
+		const opener = { openSubagent: (c: { id: string; title: string }) => opened.push({ id: c.id, title: c.title }), closeSubagent: () => {} };
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		const sub = { id: "s", source: "activity", ts: Date.now() - 5000, verb: "subagent-spawned", actor: { kind: "subagent", wolf: "alpha", subagent: "gamma", threadId: "alpha/beta/gamma", parentThreadId: "alpha/beta" }, target: { kind: "thread", id: "alpha/beta" } };
+		await act(async () => root!.render(<OpenerContext.Provider value={opener as never}><ActivityHistoryView status="ready" rows={[sub] as never} graphHref={graph.links.focus} onMore={() => {}} onRetry={() => {}} /></OpenerContext.Provider>));
+		await act(async () => { (document.querySelector("[data-testid=activity-open-subagent]") as HTMLElement).dispatchEvent(new dom.window.Event("click", { bubbles: true, cancelable: true })); });
+		// The subagent name is the link; the wolf name is plain text.
+		assert.equal(document.querySelector("[data-testid=activity-open-subagent]")!.textContent, "gamma");
+		assert.deepEqual(opened, [{ id: "alpha/beta/gamma", title: "gamma" }]);
 	});
 	it("shows the empty state, not an error, for an empty ready list", async () => {
 		await mount({ rows: [] });
-		assert.match(document.body.textContent ?? "", /No activity matches these filters/);
+		assert.match(document.body.textContent ?? "", /No activity yet/);
 		assert.equal(document.querySelector("[role=alert]"), null);
 	});
-	it("Apply sends `until` as the end of that UTC day", async () => {
-		const applied: Record<string, string>[] = [];
-		await mount({ filters: { verb: "shipped" }, onApply: (f: Record<string, string>) => applied.push(f) });
-		(document.querySelector("input[name=until]") as HTMLInputElement).value = "2026-11-03";
-		await act(async () => { document.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })); });
-		assert.equal(applied[0]?.until, String(Date.UTC(2026, 10, 3, 23, 59, 59, 999)));
-		assert.equal(applied[0]?.verb, "shipped");
-	});
 	it("the graph focus link and the activity target link are the manifests' own", () => {
-		assert.equal(graph.links.focus("ent:abc"), "#/graph?focus=ent%3Aabc");
+		assert.equal(graph.links.focus("ent:abc"), "#/kb?focus=ent%3Aabc");
 		assert.equal(activity.links.target("ent:abc"), "#/activity?target=ent%3Aabc");
-		assert.equal(threadHash("howler/t1"), threads.links.item("howler/t1")); // the panel opens a thread at the Threads page address
-		assert.equal(activityParam("#/graph?activity=kb"), "kb");
-		assert.equal(activityParam("#/graph"), null);
 	});
 });

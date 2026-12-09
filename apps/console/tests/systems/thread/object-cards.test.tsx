@@ -34,19 +34,6 @@ async function draw(parts: unknown[]): Promise<HTMLElement> {
 
 const obj = (objectType: string, rev: number, data: unknown) => ({ type: "object", id: "o1", objectId: "o1", objectType, rev, data });
 
-describe("Transcript pinned-strip reserve", () => {
-	it("pads the transcript top by the strip's measured height plus 8px, and 1rem with no strip", async () => {
-		const host = document.createElement("div");
-		document.body.appendChild(host);
-		root = createRoot(host);
-		const render = (topPad?: number) => <Transcript messages={[] as never} hasMore={false} loadingEarlier={false} earlierCount={0} loadEarlier={async () => 0} renderTool={() => null} topPad={topPad} />;
-		await act(async () => { root!.render(render(40)); await tick(); });
-		assert.match(host.querySelector("[data-testid='transcript-column']")?.getAttribute("style") ?? "", /--pin-pt:\s*48px/);
-		await act(async () => { root!.render(render(0)); await tick(); });
-		assert.match(host.querySelector("[data-testid='transcript-column']")?.getAttribute("style") ?? "", /--pin-pt:\s*1rem/);
-	});
-});
-
 describe("Transcript object cards", () => {
 	it("draws a decision with its chosen option, rationale and an updated marker", async () => {
 		const host = await draw([obj("decision", 3, { title: "Pick a db", options: [{ id: "a", label: "Postgres" }, { id: "b", label: "SQLite" }], chosen: "a", rationale: "Scales." })]);

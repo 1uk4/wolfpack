@@ -343,6 +343,40 @@ describe("hub thread relay", () => {
     expect((await get("/v1/threads", wolfAuth)).status).toBe(403);
   });
 
+  it("relays a workspace's branch tree to the wolf that hosts it; an unhosted workspace is 404 and a worker token is refused", async () => {
+    const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
+    expect((await post("/v1/workspaces", { name: "empty" })).status).toBe(201);
+    expect((await post("/v1/registry/wolves", { name: "alpha", domains: ["ranger"] })).status).toBe(201);
+    const tree = { workspace: "ranger", home: "main", branches: [] };
+    const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, tree), { wolves: [{ name: "alpha", domains: ["ranger"] }] });
+    const r = await get("/v1/workspaces/ranger/branches");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual(tree);
+    // The machine's workerd routes by the wolf query: the path alone names no wolf.
+    expect(m.reqs()[0]!.path).toBe("/v1/workspaces/ranger/branches?wolf=alpha");
+    expect((await get("/v1/workspaces/empty/branches")).status).toBe(404);
+    expect((await get("/v1/workspaces/ranger/branches", { Authorization: `Bearer ${mint("worker", "box")}` })).status).toBe(403);
+  });
+
+  it("branch tree prefers a connected wolf over an earlier offline one, and is 503 when none is connected", async () => {
+    const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
+    expect((await post("/v1/registry/wolves", { name: "alpha", domains: ["ranger"] })).status).toBe(201);
+    expect((await post("/v1/registry/wolves", { name: "beta", domains: ["ranger"] })).status).toBe(201);
+    const tree = { workspace: "ranger", home: "main", branches: [] };
+    const a = await machine("box1", ["alpha"], (mm, r) => json(mm, r, 200, tree), { wolves: [{ name: "alpha", domains: ["ranger"] }] });
+    const b = await machine("box2", ["beta"], (mm, r) => json(mm, r, 200, tree), { wolves: [{ name: "beta", domains: ["ranger"] }] });
+    a.ws.close();
+    await sleep(150);
+    expect((await get("/v1/workspaces/ranger/branches")).status).toBe(200);
+    expect(a.reqs()).toHaveLength(0);
+    expect(b.reqs()).toHaveLength(1);
+    b.ws.close();
+    await sleep(150);
+    expect((await get("/v1/workspaces/ranger/branches")).status).toBe(503);
+  });
+
   it("each thread id resolves to exactly the one machine that hosts its wolf; an unprefixed or unknown-wolf id is a clean 404 and no machine sees a request", async () => {
     const who = (name: string) => (m: Machine, r: Req) => json(m, r, 200, { served_by: name });
     const a = await machine("box", ["alpha"], who("box"));

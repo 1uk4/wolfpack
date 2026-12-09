@@ -149,7 +149,7 @@ export function DesignCatalogue(): ReactNode {
 			<Spec name="Input, Switch, Slider, Select" note="Label and value on one line, control below. Slider: 14px thumb, 4px track, 44px hit area on touch."><Controls /></Spec>
 			<Spec name="Tabs" note="One implementation for the prompts and activity tab looks. Arrow keys move between tabs."><TabsDemo /></Spec>
 			<Spec name="Collapsible, Tooltip, Separator"><Overlays /></Spec>
-			<Spec name="SidePanel, Sheet" note="Panels attach to the edge they open from. Desktop: docked, full height, same surface as the page, header row as tall as the page header. Phone: a bottom sheet with rounded top corners, a grabber and a backdrop."><PanelFrame /></Spec>
+			<Spec name="SidePanel, Sheet" note="Panels attach to the edge they open from. Desktop: docked, full height, same surface as the page, header row as tall as the page header. Phone: a bottom sheet with rounded top corners, a grabber and a backdrop. With a tab row as `header` the tabs replace the title text (desktop) or sit fixed under the sheet title (phone, 70dvh, only the body scrolls)."><PanelFrame /></Spec>
 			<Spec name="Badge, StatusDot" note="Status colours come from the --status-* tokens.">
 				{(["online", "offline", "attention", "error"] as const).map((t) => (
 					<Variant key={t} label={t}><div className="flex items-center gap-2"><StatusDot tone={t} /><Badge tone={t}>{t}</Badge></div></Variant>

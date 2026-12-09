@@ -18,3 +18,5 @@ export function settingsSections(systems: readonly SystemManifest[], hidden: rea
 		.sort((a, b) => a.x.order - b.x.order || a.i - b.i)
 		.map(({ x: { order: _order, ...entry } }) => entry);
 }
+
+export { settingsTabs, GENERAL_TAB } from "./tabs";

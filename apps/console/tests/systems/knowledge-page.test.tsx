@@ -21,12 +21,12 @@ const ENTRY = {
 };
 const COMMITS = [{ commit: "alpha:7", domain: "alpha", at: new Date().toISOString(), message: "curated two entries", revisions: { from: 7, to: 8 }, files: [{ path: "a.md", op: "update" }], actor: "curator1" }];
 
-function fakeApi(o: { entry?: unknown; entryError?: Error } = {}) {
+function fakeApi(o: { entry?: unknown; entryError?: Error; commits?: unknown[] } = {}) {
 	const calls = { entry: 0, search: [] as unknown[], commits: [] as unknown[] };
 	const api = {
 		kb: {
 			listDomains: async () => ({ items: [{ id: "alpha" }, { id: "beta", name: "Beta" }], next: null }),
-			listCommits: async (a?: unknown) => { calls.commits.push(a); return { items: COMMITS, next: null }; },
+			listCommits: async (a?: unknown) => { calls.commits.push(a); return { items: o.commits ?? COMMITS, next: null }; },
 			search: async (a: unknown) => { calls.search.push(a); return { hits: [{ id: ENTRY.id, workspace: "alpha", title: ENTRY.title, summary: "About releases", score: 0.9 }], source: "hub" }; },
 			getEntry: async () => { calls.entry++; if (o.entryError) throw o.entryError; return o.entry ?? ENTRY; },
 		},
@@ -49,6 +49,17 @@ describe("Knowledge index on a fake SDK client", () => {
 	});
 });
 
+describe("Recent changes rows", () => {
+	it("lead with an icon labelled by the kind of change", async () => {
+		const row = (commit: string, message: string, files: { path: string; op: string }[]) => ({ commit, domain: "alpha", at: new Date().toISOString(), message, revisions: { from: 1, to: 2 }, files, actor: "curator1" });
+		const f = fakeApi({ commits: [row("a:1", "Fresh title", [{ path: "a.md", op: "create" }]), row("a:2", "Folded title", [{ path: "b.md", op: "update" }, { path: "c.md", op: "create" }])] });
+		const m = await mountView(<KnowledgePage />, { hash: "#/kb", api: f.api });
+		const rows = [...m.host.querySelectorAll("ul[aria-label='Recent changes'] li")];
+		assert.deepEqual(rows.map((r) => r.querySelector("[role=img]")?.getAttribute("aria-label")), ["New entry", "Merged into an entry"]);
+		assert.equal(rows[0]!.querySelector("[role=img]")?.getAttribute("title"), "New entry");
+	});
+});
+
 describe("Knowledge entry page on a fake SDK client", () => {
 	it("shows the facts, the body with resolved and unresolved wikilinks, a work id chip, related and grouped backlinks, and the graph link", async () => {
 		const m = await mountView(<EntryPage />, { hash: `#/kb/entry?id=${ENTRY.id}`, api: fakeApi().api });
@@ -58,7 +69,7 @@ describe("Knowledge entry page on a fake SDK client", () => {
 		assert.deepEqual([...h.querySelectorAll("[data-crumb]")].map((e) => e.textContent), ["alpha", "releases"]);
 		const hrefs = [...h.querySelectorAll("a")].map((a) => a.getAttribute("href"));
 		assert.ok(hrefs.includes("#/kb/entry?id=kb-alpha-Other001"));
-		assert.ok(hrefs.includes("#/graph?focus=ent:kb-alpha-Entry001"));
+		assert.ok(hrefs.includes("#/kb?focus=ent:kb-alpha-Entry001"));
 		assert.equal(h.querySelector("[data-unresolved]")?.getAttribute("title"), "No such entry");
 		assert.equal(h.querySelector(`[data-work-id="${WORK}"]`)?.textContent, "Task001");
 		assert.match(h.querySelector("pre")!.textContent ?? "", /\[\[kb-alpha-Other001\]\]/);
@@ -156,5 +167,27 @@ describe("Knowledge heading jumps", () => {
 		await act(async () => { link.click(); await tick(); });
 		assert.deepEqual(seen, ["where-it-goes"]);
 		assert.equal(location.hash, "#/kb/entry?id=e");
+	});
+});
+
+const { KnowledgeDock } = await import("../../src/systems/graph/views/KnowledgeDock.tsx");
+const PANELS = ["kb", "memory", "activity"].map((id) => ({ id, label: id.toUpperCase(), view: () => <p data-body={id}>{id} body</p> }));
+const tabsOf = (h: Element) => [...h.querySelectorAll("[role=tab]")].map((t) => `${t.textContent}:${t.getAttribute("aria-selected")}`);
+
+describe("Knowledge page dock", () => {
+	it("opens on the Knowledge tab by default", async () => {
+		const m = await mountView(<KnowledgeDock layout="side" views={PANELS} open onClose={() => {}} focusNode={null} onFocusNode={() => {}} />, { hash: "#/kb", api: fakeApi().api });
+		assert.deepEqual(tabsOf(m.host), ["KB:true", "MEMORY:false", "ACTIVITY:false"]);
+		assert.ok(m.host.querySelector("[data-body=kb]"));
+	});
+	it("?tab=memory selects Memory, and a tab click writes the tab to the address", async () => {
+		const m = await mountView(<KnowledgeDock layout="side" views={PANELS} open onClose={() => {}} focusNode={null} onFocusNode={() => {}} />, { hash: "#/kb?tab=memory", api: fakeApi().api });
+		assert.deepEqual(tabsOf(m.host), ["KB:false", "MEMORY:true", "ACTIVITY:false"]);
+		await act(async () => { button(m.host, /ACTIVITY/)!.click(); await tick(); });
+		assert.match(location.hash, /^#\/kb\?tab=activity/);
+	});
+	it("offers only the panels it is given (a disabled system's tab is absent)", async () => {
+		const m = await mountView(<KnowledgeDock layout="side" views={PANELS.filter((p) => p.id !== "memory")} open onClose={() => {}} focusNode={null} onFocusNode={() => {}} />, { hash: "#/kb", api: fakeApi().api });
+		assert.deepEqual(tabsOf(m.host), ["KB:true", "ACTIVITY:false"]);
 	});
 });

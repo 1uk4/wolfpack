@@ -21,7 +21,7 @@ export default defineSystem({
 		/** `id` is `<systemId>.<sectionId>`. */
 		section: (id: string) => hashRoute("/settings", { section: id }),
 	},
-	nav: [{ label: "Settings", icon: Settings, route: "settings" }],
+	nav: [{ label: "Settings", icon: Settings, route: "settings", group: "settings" }],
 	palette: [{ id: "open-settings", label: "Open Settings", route: "settings" }],
 	topics: [],
 	consumes: [],

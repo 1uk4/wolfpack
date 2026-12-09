@@ -412,6 +412,18 @@ describe("ThreadSession cards", () => {
 		assert.ok(s.getSnapshot().error);
 	});
 
+	it("a submitted card stays closed when a refetch still lists it, and stays gone once the server settles it", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1"), pending("c2")));
+		await s.answerCard("c1", { q: { value: "x" } });
+		s.applyDetail(withCards(pending("c1"), pending("c2")));
+		assert.deepEqual(callIds(s), ["c2"]);
+		s.applyEvent(ev(9, { type: "card-settled", callId: "c1", outcome: "answered", closed: "answered" }));
+		s.applyDetail(withCards(pending("c2")));
+		assert.deepEqual(callIds(s), ["c2"]);
+	});
+
 	it("a steered answer sets sendPending until turn-end", async () => {
 		const f = fake();
 		f.answer = async () => ({ messageId: "m", disposition: "steered" });

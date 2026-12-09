@@ -123,6 +123,8 @@ export class ThreadSession {
 	private sendPending = false;
 	/** Cards with an answer or skip on the wire: a second action on one is ignored. */
 	private cardsInFlight = new Set<string>();
+	/** Cards the owner answered or skipped: hidden until the server settles them, so a refetch that still lists one (the record only catches up when the turn starts) cannot bring it back. */
+	private closedLocal = new Set<string>();
 	/** The view unmounted: late replies must not notify. */
 	private disposed = false;
 	/** The server error text the owner dismissed; hidden until the server says something else. */
@@ -243,10 +245,18 @@ export class ThreadSession {
 		}
 	}
 
+	/** Drops the locally closed cards a fresh record still lists; one the record no longer lists is settled, so it stops being tracked. */
+	private withoutClosed(v: ThreadView): ThreadView {
+		if (this.closedLocal.size === 0) return v;
+		const listed = new Set(v.cards.map((c) => c.callId));
+		for (const id of [...this.closedLocal]) if (!listed.has(id)) this.closedLocal.delete(id);
+		return this.closedLocal.size === 0 ? v : { ...v, cards: v.cards.filter((c) => !this.closedLocal.has(c.callId)) };
+	}
+
 	/** A thread read through getThread (the detail fallback, or the /api source). */
 	applyDetail = (detail: ThreadDetail): void => {
 		const loaded = [...this.older, ...this.view.messages];
-		this.view = viewFromDetail(detail);
+		this.view = this.withoutClosed(viewFromDetail(detail));
 		this.swapBase(loaded, this.view.messages, hasMoreOf(detail));
 		this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
 		this.change();
@@ -255,13 +265,15 @@ export class ThreadSession {
 	applyEvent = (event: ThreadEvent): void => {
 		if (event.type === "snapshot") {
 			const loaded = [...this.older, ...this.view.messages];
-			this.view = reduceThread(this.view, event);
+			this.view = this.withoutClosed(reduceThread(this.view, event));
 			this.swapBase(loaded, this.view.messages, hasMoreOf(event.thread));
 			this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
 			this.change();
 			return;
 		}
 		const prev = this.view;
+		if (event.type === "card-settled") this.closedLocal.delete(event.callId);
+		else if (event.type === "card-pending") this.closedLocal.delete(event.card.callId);
 		const next = reduceThread(prev, event);
 		if (next === prev) return;
 		this.view = next;
@@ -338,8 +350,9 @@ export class ThreadSession {
 		// The card closes at once; the ack only arrives when the turn starts. A copy goes back if the call fails.
 		const at = this.view.cards.findIndex((c) => c.callId === callId);
 		const copy = at >= 0 ? this.view.cards[at] : undefined;
-		if (copy) { this.dropCard(callId); this.change(); }
+		if (copy) { this.dropCard(callId); this.closedLocal.add(callId); this.change(); }
 		const restore = () => {
+			this.closedLocal.delete(callId);
 			if (!copy || this.view.cards.some((c) => c.callId === callId)) return;
 			const cards = [...this.view.cards];
 			cards.splice(Math.min(at, cards.length), 0, copy);

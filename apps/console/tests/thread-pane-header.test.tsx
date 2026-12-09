@@ -72,13 +72,15 @@ describe("thread in a pane header", () => {
 		assert.equal(host.querySelectorAll('[data-testid="status-panel"]').length, 1);
 	});
 
-	it("the status panel sits in its own row above the transcript, never over it", async () => {
+	it("the status panel floats over the top of the transcript with no band behind it", async () => {
 		for (const wide of [true, false]) {
 			setWide(wide);
 			await mount();
 			const col = host.querySelector('[data-testid="status-column"]') as HTMLElement;
-			assert.doesNotMatch(col.className, /absolute/);
+			assert.match(col.className, /absolute/);
+			assert.match(col.className, /pointer-events-none/);
 			assert.equal(col.parentElement?.querySelector('[data-testid="transcript-column"]') !== null && col.parentElement?.firstElementChild === col, true);
+			assert.match((col.querySelector('[data-testid="status-panel"] > div') as HTMLElement).className, /pointer-events-auto/);
 			assert.match(col.className, /min-w-0/);
 			act(() => root!.unmount());
 			root = null;

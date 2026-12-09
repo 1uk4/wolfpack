@@ -117,7 +117,7 @@ export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, lo
 	return (
 		<Conversation className="min-h-0 flex-1">
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
-			<ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-4 md:px-6">
+			<ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-[calc(1rem+var(--status-offset,0px))] md:px-6">
 				{(hasMore || loadingEarlier) && (
 					<button
 						type="button"

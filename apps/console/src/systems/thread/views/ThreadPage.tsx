@@ -34,7 +34,7 @@ import { openView, refreshView } from "../model/viewer-store";
 import { pin, pinView, syncFramePins, syncObjectPins, unpin, unpinView } from "../model/pin-store";
 import { applyAgentTaskPin, isTaskHidden, lastAgentTaskPin } from "../model/pin-persist";
 import { useFeatureRecords } from "../hooks";
-import { featureGraphOf, featureStrip } from "../model/feature-progress";
+import { featureGraphOf } from "../model/feature-progress";
 import { viewRoute } from "./ViewCard";
 import { openPanel } from "../model/panel-host";
 import { hostAllows, threadHost } from "../model/viewer-host";
@@ -212,7 +212,10 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	}, [id, boundTask, snapshot.messages]);
 	const taskRecords = useFeatureRecords(boundTask, snapshot.status);
 	const taskModel = taskRecords.bound ? featureGraphOf(taskRecords.bound, taskRecords.feature ?? null) : null;
-	const openTask = (taskId: string) => { window.location.hash = hashRoute("/work", { id: taskId }); };
+	const openTask = (taskId: string) => {
+		if (hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), "work") && openPanel("viewer", { kind: "work", id: taskId })) return;
+		window.location.hash = hashRoute("/work", { id: taskId });
+	};
 	// The transcript's checklist / decision / graph objects feed the pin store (newest of each type auto-pins; the agent's pinned:false removes; an owner dismissal holds).
 	useEffect(() => {
 		syncObjectPins(id, blocks.filter((o) => o.type !== "view").map((o) => ({ type: o.type, id: o.objectId, rev: o.rev, pinRev: o.pinRev, ...(o.pinned !== undefined ? { pinned: o.pinned } : {}), ...(o.data && typeof (o.data as { title?: unknown }).title === "string" ? { title: (o.data as { title: string }).title } : {}) })));
@@ -336,8 +339,8 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		const target = viewerLinkTarget(a.getAttribute("href"), e, threadHost(wolfName, id));
 		if (target && openPanel("viewer", target)) { e.preventDefault(); e.stopPropagation(); }
 	};
-	const { context: threadContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
-	const statusPanel = loaded && !viz ? <StatusPanel key={id} threadId={id} context={threadContext} feature={taskModel ?? null} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel) } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} gitRow={<ThreadGitRow ctx={{ id, snapshot }} />} /> : null;
+	const { context: threadContext, refresh: refreshContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
+	const statusPanel = loaded && !viz ? <StatusPanel key={id} threadId={id} context={threadContext} feature={taskModel ?? null} objects={blocks} {...(boundTask ? { boundTask } : {})} onOpenWork={openTask} turnRunning={turnRunning} {...(api.compact ? { onCompact: async () => { await api.compact!(id); await refreshContext(); } } : {})} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} gitRow={<ThreadGitRow ctx={{ id, snapshot }} />} /> : null;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	usePaneHeader(
 		inPane
@@ -413,9 +416,9 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			<div className="flex min-h-0 flex-1">
 				<div data-testid="thread-column" onClickCapture={openLinkInViewer} hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
-			{/* The status panel has its own row above the transcript, capped at 40%; they never overlay messages. */}
-			<div className="relative flex min-h-0 flex-1 flex-col">
-				{statusPanel && <div data-testid="status-column" className="flex min-h-0 min-w-0 shrink-0 flex-col">{statusPanel}</div>}
+			{/* The status panel floats over the top of the transcript with no band behind it (owner, 2026-12-09); the transcript pads its top by --status-offset so the first message clears the collapsed card. */}
+			<div className="relative flex min-h-0 flex-1 flex-col" style={statusPanel ? ({ "--status-offset": "3.5rem" } as CSSProperties) : undefined}>
+				{statusPanel && <div data-testid="status-column" className="pointer-events-none absolute inset-x-0 top-0 z-10 flex min-w-0 flex-col">{statusPanel}</div>}
 				{body}
 			</div>
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>

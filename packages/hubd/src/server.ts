@@ -184,6 +184,8 @@ export interface HubOptions {
   registrySeed?: RegistrySeed;
   /** Max time to receive a request body, ms. Default 10000. */
   bodyTimeoutMs?: number;
+  /** Longest a maintenance rebuild `wait` request holds the connection, ms. Default 600000; then it answers 202 with the job still running. */
+  rebuildWaitMs?: number;
   /** Speech-to-text token mint (tests inject the key file, env and the vendor fetch). */
   stt?: SttOptions;
   /**
@@ -2026,6 +2028,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // The live-hub form of `wolfpack hub kb-retire` (decision 0003): the owner retire route's preview, then (unless dry-run) its confirm with the preview's hashes.
           writeActor(req, { ownerOnly: true });
           const body = parseBody(MaintenanceKbRetireBodySchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          if (!kbManage) throw new HubError("kb_unavailable", "kb retire needs the KB manager, which is not running");
           const actor = writeActor(req);
           const base = { ids: body.ids, reason: "kb-retire", ...(body.force ? { force: true } : {}) };
           const pv = await kbManage!.retire(actor, parseBody(KbRetireRequestSchema, base));
@@ -2043,9 +2046,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (body.sub === "restore") return send(res, 200, await rebuild!.restore(body.domain!, body.stamp!));
           const started = rebuild!.preview(body.domain!, body.flags ?? RebuildFlagsSchema.parse({}));
           if (!body.wait) return send(res, 202, started);
+          const deadline = Date.now() + (opts.rebuildWaitMs ?? 600_000);
+          let gone = false;
+          res.once("close", () => (gone = true));
           for (;;) {
             const job = rebuild!.list().jobs.find((j) => j.jobId === started.jobId);
-            if (job && job.state !== "running") return send(res, 200, { jobId: job.jobId, state: job.state, ...(job.planId ? { planId: job.planId } : {}), ...(job.error ? { error: job.error } : {}) });
+            if (!job) throw new HubError("not_found", `rebuild job ${started.jobId} is gone; run rebuild ls`);
+            if (job.state !== "running") return send(res, 200, { jobId: job.jobId, state: job.state, ...(job.planId ? { planId: job.planId } : {}), ...(job.error ? { error: job.error } : {}) });
+            if (gone) return;
+            if (Date.now() >= deadline) return send(res, 202, { jobId: job.jobId, state: "running", status: "running" });
             await new Promise((r) => setTimeout(r, 100));
           }
         }

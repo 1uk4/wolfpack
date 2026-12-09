@@ -768,7 +768,7 @@ export class ThreadRuntime {
     return runInTurnContext({ threadId: s.id, ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}), ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}) }, () => this.conv.submit(req));
   }
 
-  async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean } = {}): Promise<SubmitAck> {
+  async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean; fromOwner?: boolean } = {}): Promise<SubmitAck> {
     const before = this.turnStarts;
     if (!this.isChild && this.host.beforeTurn) { try { await this.host.beforeTurn(this.summary.id); } catch (e) { this.host.onError(e); } }
     const textOnly = text;
@@ -828,14 +828,9 @@ export class ThreadRuntime {
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (!opts.internal && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.supersedePending();
-    else if (!opts.internal && !opts.resubmit) {
-      // A message that starts a turn: the transcript cards are dismissed by its pi.user entry, but wolfd's own scope card is not in the transcript.
-      const scope = this.dismissScopeCards();
-      if (scope.length > 0) {
-        this.syncCards(new Map(scope.map((id): [string, CardClosed] => [id, "superseded"])));
-        this.notify();
-      }
-    }
+    // Only the owner's own message replaces wolfd's scope card (it is not in the transcript, so no pi.user entry dismisses it);
+    // wolfd-originated submits (steers, reports, end-of-feature) leave it pending.
+    if (opts.fromOwner) this.dismissScopeCards();
     if (refs.length > 0 && this.host.den) {
       try {
         recordSubmission(this.host.den, this.summary.id, r.messageId, refs);
@@ -1065,24 +1060,37 @@ export class ThreadRuntime {
   }
 
   /** The scope card ("New work while building") follows the ask rule: the owner's next message replaces it. The switch card does not. */
-  private dismissScopeCards(): string[] {
-    const scope = this.cards.dismissExternal((c) => c.tool === MID_BUILD_TOOL);
-    if (scope.length > 0) this.host.classifierSuperseded?.(this.summary.id);
-    return scope;
+  private dismissScopeCards(): void {
+    const ids = this.cards.dismissExternal((c) => c.tool === MID_BUILD_TOOL);
+    if (ids.length === 0) return;
+    this.host.classifierSuperseded?.(this.summary.id);
+    this.closeSuperseded(ids);
+  }
+
+  private closeSuperseded(ids: readonly string[]): void {
+    this.syncCards(new Map(ids.map((id): [string, CardClosed] => [id, "superseded"])));
+    this.notify();
+  }
+
+  /** Mark a classifier card as being answered, so a chat message arriving meanwhile cannot close it. */
+  claimClassifierCard(callId: string): void {
+    this.cards.claimExternal(callId);
+  }
+
+  releaseClassifierCard(callId: string): void {
+    this.cards.unclaimExternal(callId);
   }
 
   /** Close every pending card as superseded, now (the later pi.user entry then finds nothing to dismiss). */
   supersedePending(): void {
     // Claimed cards (an answer is mid-submit) are not touched: they end answered/skipped, exactly once.
     const { ids, heldDiscarded } = this.cards.dismissUnclaimed();
-    ids.push(...this.dismissScopeCards());
     if (ids.length === 0) return;
     if (heldDiscarded.length > 0) {
       const turnId = this.running?.turnId;
       this.emit({ type: "error", ...(turnId ? { turnId } : {}), message: `Your message replaced ${ids.length === 1 ? "the pending question" : "the pending questions"}; the saved answer${heldDiscarded.length === 1 ? "" : "s"} (call ${heldDiscarded.join(", ")}) ${heldDiscarded.length === 1 ? "was" : "were"} discarded.` });
     }
-    this.syncCards(new Map(ids.map((id): [string, CardClosed] => [id, "superseded"])));
-    this.notify();
+    this.closeSuperseded(ids);
   }
 
   /**

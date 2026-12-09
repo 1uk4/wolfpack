@@ -80,6 +80,8 @@ export class CardTracker {
   private readonly raised = new Map<string, { card: Card; raisedAt: string }>();
   /** Cards wolfd raised itself (see `raiseExternal`). */
   private readonly external = new Map<string, { card: Card; raisedAt: string }>();
+  /** External cards whose answer is being settled (a work item may be mid-creation): a chat message must not close them. */
+  private readonly externalClaimed = new Set<string>();
   private readonly held = new Map<string, Held>();
   /** Calls whose answer is being submitted: no longer answerable. */
   private readonly claimed = new Set<string>();
@@ -231,15 +233,25 @@ export class CardTracker {
     return this.external.has(callId);
   }
 
-  /** Close the external cards `pick` selects (a chat message supersedes the scope card); returns their ids. */
+  /** Mark an external card as mid-settle: `dismissExternal` leaves it, and `closeExternal` or `unclaimExternal` ends the claim. */
+  claimExternal(callId: string): void {
+    if (this.external.has(callId)) this.externalClaimed.add(callId);
+  }
+
+  unclaimExternal(callId: string): void {
+    this.externalClaimed.delete(callId);
+  }
+
+  /** Close the unclaimed external cards `pick` selects (a chat message supersedes the scope card); returns their ids. */
   dismissExternal(pick: (card: Card) => boolean): string[] {
-    const ids = [...this.external].filter(([, r]) => pick(r.card)).map(([id]) => id);
+    const ids = [...this.external].filter(([id, r]) => !this.externalClaimed.has(id) && pick(r.card)).map(([id]) => id);
     for (const id of ids) this.external.delete(id);
     return ids;
   }
 
   closeExternal(callId: string): void {
     this.external.delete(callId);
+    this.externalClaimed.delete(callId);
   }
 
   private externalCards(): PendingCard[] {

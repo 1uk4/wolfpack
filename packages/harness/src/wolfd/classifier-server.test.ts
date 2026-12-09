@@ -33,9 +33,21 @@ afterEach(async () => {
   if (den) rmSync(den, { recursive: true, force: true });
   hub = den = server = undefined;
   created.length = patched.length = 0;
+  workDelayMs = 0;
 });
 
-async function boot(verdicts: string[]): Promise<string> {
+/** A ScriptedEngine that records the text of every submit, so a test reads what the agent received. */
+class RecordingEngine extends ScriptedEngine {
+  readonly received: Array<{ text: string; whenBusy: string }> = [];
+  override async submit(opts: Parameters<ScriptedEngine["submit"]>[0]) {
+    this.received.push({ text: typeof opts.input === "string" ? opts.input : JSON.stringify(opts.input), whenBusy: opts.whenBusy });
+    return super.submit(opts);
+  }
+}
+let engine: RecordingEngine | undefined;
+let workDelayMs = 0;
+
+async function boot(verdicts: string[], delayMs = 1): Promise<string> {
   hub = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
@@ -45,7 +57,7 @@ async function boot(verdicts: string[]): Promise<string> {
       if (req.method === "POST" && req.url === "/v1/work") {
         created.push(body);
         const item = { id: "work-wolfpack-new00001", kind: "task", title: body.title, stage: "plan", domain: "wolfpack", dependsOn: [], partOf: body.partOf };
-        return send(200, { id: item.id, item, body: "" });
+        return void setTimeout(() => send(200, { id: item.id, item, body: "" }), workDelayMs);
       }
       const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
       const rec = /^(.+)\/record$/.exec(id);
@@ -61,7 +73,7 @@ async function boot(verdicts: string[]): Promise<string> {
   server = new WolfServer({
     name: "w",
     den,
-    conversation: new ScriptedEngine({ delayMs: 1, id: "900" }),
+    conversation: (engine = new RecordingEngine({ delayMs, id: "900" })),
     work: { endpoint, token: "tok" },
     classifierModel: async () => queue.shift() ?? '{"verdict":"stay"}',
   });
@@ -95,16 +107,71 @@ describe("the classifier through wolfd", () => {
     expect((await cards(url)).filter((c) => c.card.tool === "mid_build")).toEqual([]);
   });
 
-  it("an owner chat message supersedes a pending scope card; a switch card stays pending", async () => {
-    const scope = JSON.stringify({ verdict: "scope", title: "Fix the ranger cache" });
+  const scope = JSON.stringify({ verdict: "scope", title: "Fix the ranger cache" });
+  const focus = (url: string) => api(url, `/v1/threads/${encodeURIComponent(HOME)}/focus`, "PUT", { itemId: "work-wolfpack-task0001" });
+  const scopeCards = async (url: string) => (await cards(url)).filter((c) => c.card.tool === "mid_build");
+  /** A scope card raised while a second turn is still running (the first message's turn ended, the queued second one runs). */
+  async function cardDuringTurn(url: string) {
+    await focus(url);
+    await say(url, "also fix the ranger cache");
+    await say(url, "and keep going");
+    return until(async () => (await cards(url)).find((c) => c.card.tool === "mid_build"));
+  }
+  const submitTo = (url: string, input: string, whenBusy: string) => api(url, `/v1/threads/${encodeURIComponent(HOME)}/submit`, "POST", { input, whenBusy });
+
+  it("an owner message that starts a turn supersedes a pending scope card and reaches the agent", async () => {
     const url = await boot([scope]);
-    await api(url, `/v1/threads/${encodeURIComponent(HOME)}/focus`, "PUT", { itemId: "work-wolfpack-task0001" });
+    await focus(url);
     await say(url, "also fix the ranger cache");
     await until(async () => (await cards(url)).find((c) => c.card.tool === "mid_build"));
     const ack = await say(url, "never mind, I filed it elsewhere");
     expect(ack.messageId).toEqual(expect.any(String));
-    expect((await cards(url)).filter((c) => c.card.tool === "mid_build")).toEqual([]);
+    expect(await scopeCards(url)).toEqual([]);
     expect(created).toEqual([]);
+    expect(engine!.received.map((r) => r.text)).toContain("never mind, I filed it elsewhere");
+  });
+
+  it("an owner steer mid-turn supersedes the pending scope card", async () => {
+    const url = await boot([scope], 150);
+    await cardDuringTurn(url);
+    const ack = await submitTo(url, "stop, wrong ticket", "steer");
+    expect(ack.disposition).toBe("steered");
+    expect(await scopeCards(url)).toEqual([]);
+    expect(engine!.received.map((r) => r.text)).toContain("stop, wrong ticket");
+  });
+
+  it("an owner queued message mid-turn supersedes the pending scope card", async () => {
+    const url = await boot([scope], 150);
+    await cardDuringTurn(url);
+    const ack = await submitTo(url, "after this, drop it", "followUp");
+    expect(ack.disposition).toBe("queued");
+    expect(await scopeCards(url)).toEqual([]);
+    expect(engine!.received.map((r) => r.text)).toContain("after this, drop it");
+  });
+
+  it("a wolfd-originated steer (not the owner's message) leaves the scope card pending", async () => {
+    const url = await boot([scope], 150);
+    await cardDuringTurn(url);
+    // The same call the home to child steer and the end-of-feature steer make: no owner flag.
+    const thread = (server as unknown as { threads: Map<string, ThreadRuntime> }).threads.get(HOME)!;
+    await thread.submit("Every task of the feature has shipped", "steer", []);
+    expect(engine!.received.map((r) => r.text)).toContain("Every task of the feature has shipped");
+    expect(await scopeCards(url)).toHaveLength(1);
+  });
+
+  it("a message arriving while the card's answer is being applied does not supersede it", async () => {
+    const url = await boot([scope]);
+    await focus(url);
+    await say(url, "also fix the ranger cache");
+    const raised = await until(async () => (await cards(url)).find((c) => c.card.tool === "mid_build"));
+    workDelayMs = 200;
+    const answered = answer(url, raised.callId, "mid_build", "add");
+    await until(async () => (created.length > 0 ? true : undefined)); // the item is mid-creation
+    await say(url, "one more thing");
+    expect(await scopeCards(url)).toHaveLength(1); // still pending: the answer is not superseded
+    await answered;
+    expect(created).toHaveLength(1);
+    expect(await scopeCards(url)).toEqual([]);
   });
 
   it("frees the classifier slot when raising the card fails, so the next verdict can raise", async () => {

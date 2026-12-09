@@ -2,19 +2,63 @@
 import type { PromptView, SystemMap } from "@wolfpack/protocol";
 
 export type MapNodeKind = "trigger" | "actor" | "code" | "model" | "store";
-export interface FlowNode { id: string; kind: MapNodeKind; label: string; sub: string; codeRef?: string; promptIds?: string[] }
+export interface FlowNode { id: string; kind: MapNodeKind; label: string; sub: string; lane: number; row: number; codeRef?: string; promptIds?: string[]; tier?: string; step?: string }
 export interface FlowLane { title: string; nodes: FlowNode[] }
 
 export const LANE_TITLES = ["Trigger", "Agents & services", "Model", "Results & stores"] as const;
 
-/** The map's nodes in four lanes: trigger | actors and code steps | model calls | stores. The trigger is the node "trigger". */
+type Raw = Omit<FlowNode, "row"> & { row?: number };
+
+/**
+ * The map's nodes in four lanes (triggers | actors and code steps | model calls | stores), each with a row. A node's own `row` wins. A node
+ * without one joins the band of the first trigger that reaches it along the edges (a "reads" edge only joins nodes no chain claimed); a trigger without a row takes the next free row below the
+ * hand-set ones. Nodes no trigger reaches go on a last row.
+ */
 export function flowLanes(m: SystemMap): FlowLane[] {
-	const trigger: FlowNode = { id: "trigger", kind: "trigger", label: m.trigger.kind, sub: m.trigger.description, codeRef: m.trigger.codeRef };
-	const actors: FlowNode[] = m.actors.map((a) => ({ id: a.id, kind: "actor", label: a.label, sub: a.kind, codeRef: a.codeRef }));
-	const code: FlowNode[] = m.codeSteps.map((c) => ({ id: c.id, kind: "code", label: c.label, sub: "code", codeRef: c.codeRef }));
-	const model: FlowNode[] = m.modelCalls.map((c) => ({ id: c.id, kind: "model", label: c.label, sub: `${c.step} · ${c.tier}`, codeRef: c.codeRef, promptIds: c.promptIds }));
-	const stores: FlowNode[] = m.stores.map((s) => ({ id: s.id, kind: "store", label: s.label, sub: s.kind, codeRef: s.codeRef }));
-	return [[trigger], [...actors, ...code], model, stores].map((nodes, i) => ({ title: LANE_TITLES[i]!, nodes }));
+	const raw: Raw[] = [
+		...m.triggers.map((t): Raw => ({ id: t.id, kind: "trigger", label: t.label, sub: t.description, lane: 0, row: t.row, codeRef: t.codeRef })),
+		...m.actors.map((a): Raw => ({ id: a.id, kind: "actor", label: a.label, sub: a.kind, lane: 1, row: a.row, codeRef: a.codeRef })),
+		...m.codeSteps.map((c): Raw => ({ id: c.id, kind: "code", label: c.label, sub: "code", lane: 1, row: c.row, codeRef: c.codeRef })),
+		...m.modelCalls.map((c): Raw => ({ id: c.id, kind: "model", label: c.label, sub: c.tier, lane: 2, row: c.row, codeRef: c.codeRef, promptIds: c.promptIds, tier: c.tier, step: c.step })),
+		...m.stores.map((s): Raw => ({ id: s.id, kind: "store", label: s.label, sub: s.kind, lane: 3, row: s.row, codeRef: s.codeRef })),
+	];
+	let next = raw.reduce((mx, n) => Math.max(mx, n.row ?? -1), -1) + 1;
+	const band = new Map<string, number>();
+	for (const t of m.triggers) {
+		const row = t.row ?? next++;
+		const queue = [t.id];
+		for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+			if (band.has(id)) continue;
+			band.set(id, row);
+			for (const e of m.edges) if (e.from === id && e.label !== "reads" && !band.has(e.to)) queue.push(e.to);
+		}
+	}
+	// What is left is only joined by "reads" edges (an input from another chain): it joins the band of the node it touches.
+	for (let moved = true; moved;) {
+		moved = false;
+		for (const e of m.edges) {
+			const a = band.get(e.from), b = band.get(e.to);
+			if (a !== undefined && b === undefined) { band.set(e.to, a); moved = true; }
+			else if (b !== undefined && a === undefined) { band.set(e.from, b); moved = true; }
+		}
+	}
+	const orphan = next;
+	const placed = raw.map((n): FlowNode => ({ ...n, row: n.row ?? band.get(n.id) ?? orphan }));
+	return LANE_TITLES.map((title, i) => ({ title, nodes: placed.filter((n) => n.lane === i).sort((a, b) => a.row - b.row) }));
+}
+
+/** True when a failed maps call means the wolf's runtime has no such route (404 or "no route"): an older wolfd. */
+export function isMissingRoute(err: { status?: number; message?: string } | null | undefined): boolean {
+	return !!err && (err.status === 404 || /no route/i.test(err.message ?? ""));
+}
+
+export interface ModelRow { map: string; step: string; tier: string; tokens: number | null }
+/** One row per model call across the maps; tokens = ≈ prompt tokens of its prompts found in the catalog, null when none is. */
+export function modelRows(maps: SystemMap[], prompts: { id: string; text: string }[]): ModelRow[] {
+	return maps.flatMap((m) => m.modelCalls.map((c) => {
+		const found = c.promptIds.map((id) => prompts.find((p) => p.id === id)).filter((p): p is { id: string; text: string } => !!p);
+		return { map: m.title, step: c.label, tier: c.tier, tokens: found.length ? found.reduce((n, p) => n + estimateTokens(p.text), 0) : null };
+	}));
 }
 
 /** ≈ tokens: characters / 4, rounded up. Always shown with a leading ≈. */

@@ -48,6 +48,8 @@ interface Resolved {
 	title: string;
 	/** Where the back chevron goes; null at the top of a page. */
 	back: string | null;
+	/** Fill the pane instead of the 760px column. */
+	wide?: boolean;
 	body: ReactNode;
 }
 
@@ -102,8 +104,7 @@ export function SettingsPage(): ReactNode {
 				return { title: "Wolves", back: null, body: embed("pack-wolves") };
 			case "how":
 				if (sub === "prompts") return { title: "Prompts", back: own, body: <PromptsSection /> };
-				if (query.get("map")) return { title: "How it works", back: hrefOf({ page: "how", ...(wolf ? { wolf } : {}) }), body: <HowItWorks promptsHref={hrefOf({ page: "how", sub: "prompts" })} /> };
-				return { title: "How it works", back: null, body: <HowItWorks promptsHref={hrefOf({ page: "how", sub: "prompts" })} /> };
+				return { title: "How it works", back: null, wide: true, body: <HowItWorks promptsHref={hrefOf({ page: "how", sub: "prompts" })} /> };
 			case "connections":
 				return { title: "Connections", back: null, body: <>{embed("pack-devices")}{embed("pack-keys")}</> };
 			case "workspaces":
@@ -157,7 +158,7 @@ export function SettingsPage(): ReactNode {
 					<div data-slot="settings-actions" className="ml-auto flex items-center gap-2" />
 				</header>
 				<div className="min-h-0 flex-1 overflow-auto px-4 py-6 md:px-7">
-					<div className="mx-auto w-full max-w-[760px]">{r.body}</div>
+					<div className={r.wide ? "w-full" : "mx-auto w-full max-w-[760px]"}>{r.body}</div>
 				</div>
 			</div>
 		</section>

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canEditPrompt, estimateTokens, flowLanes, orderParts } from "../../src/systems/settings/model/system-map.ts";
+import { canEditPrompt, estimateTokens, flowLanes, isMissingRoute, modelRows, orderParts } from "../../src/systems/settings/model/system-map.ts";
 
 const map = {
 	id: "m", title: "M", summary: "s",
-	trigger: { kind: "schedule" as const, description: "every 12h" },
+	triggers: [{ id: "tick", kind: "schedule" as const, label: "Every 12h", description: "per wolf.yaml" }],
 	actors: [{ id: "wolf", kind: "wolf" as const, label: "Wolf" }],
 	modelCalls: [{ id: "call", label: "Call", step: "x", tier: "smart", promptIds: ["memory.consolidate-a"] }],
 	codeSteps: [{ id: "code", label: "Code", codeRef: "a.ts:1" }],
@@ -12,10 +12,49 @@ const map = {
 	edges: [],
 };
 
-test("assigns trigger, actors and code steps, model calls and stores to four lanes in order", () => {
+test("assigns triggers, actors and code steps, model calls and stores to four lanes in order", () => {
 	const lanes = flowLanes(map);
 	assert.deepEqual(lanes.map((l) => l.title), ["Trigger", "Agents & services", "Model", "Results & stores"]);
-	assert.deepEqual(lanes.map((l) => l.nodes.map((n) => n.id)), [["trigger"], ["wolf", "code"], ["call"], ["den"]]);
+	assert.deepEqual(lanes.map((l) => l.nodes.map((n) => n.id)), [["tick"], ["wolf", "code"], ["call"], ["den"]]);
+});
+
+const two = {
+	...map,
+	triggers: [{ id: "t1", kind: "event" as const, label: "A", description: "" }, { id: "t2", kind: "event" as const, label: "B", description: "" }],
+	actors: [{ id: "a1", kind: "wolf" as const, label: "A1" }, { id: "a2", kind: "wolf" as const, label: "A2" }],
+	modelCalls: [{ id: "m1", label: "M1", step: "x", tier: "fast", promptIds: [] }, { id: "m2", label: "M2", step: "x", tier: "smart", promptIds: [] }],
+	codeSteps: [],
+	stores: [{ id: "s1", kind: "den" as const, label: "S1" }, { id: "s2", kind: "den" as const, label: "S2" }],
+	edges: [
+		{ from: "t2", to: "a2", label: "triggers" as const, crosses: "" }, { from: "a2", to: "m2", label: "sends" as const, crosses: "" }, { from: "m2", to: "s2", label: "returns" as const, crosses: "" },
+		{ from: "t1", to: "a1", label: "triggers" as const, crosses: "" }, { from: "a1", to: "m1", label: "sends" as const, crosses: "" }, { from: "m1", to: "s1", label: "returns" as const, crosses: "" },
+		{ from: "s1", to: "m2", label: "reads" as const, crosses: "" },
+	],
+};
+
+test("puts each trigger's chain in its own row band when nodes have no row", () => {
+	const rowOf = Object.fromEntries(flowLanes(two).flatMap((l) => l.nodes).map((n) => [n.id, n.row]));
+	assert.deepEqual(rowOf, { t1: 0, a1: 0, m1: 0, s1: 0, t2: 1, a2: 1, m2: 1, s2: 1 });
+});
+
+test("keeps a trigger's hand-authored row for its chain and puts the next chain below it", () => {
+	const hinted = { ...two, triggers: [{ ...two.triggers[0]!, row: 3 }, two.triggers[1]!] };
+	const rowOf = Object.fromEntries(flowLanes(hinted).flatMap((l) => l.nodes).map((n) => [n.id, n.row]));
+	assert.deepEqual([rowOf.t1, rowOf.a1, rowOf.m1, rowOf.t2, rowOf.a2], [3, 3, 3, 4, 4]);
+});
+
+test("calls a 404 or no-route answer a missing route, and other errors not", () => {
+	assert.equal(isMissingRoute({ status: 404, message: "x" }), true);
+	assert.equal(isMissingRoute({ message: "no route /v1/wolves/1uk4/system-maps" }), true);
+	assert.equal(isMissingRoute({ status: 500, message: "boom" }), false);
+	assert.equal(isMissingRoute(null), false);
+});
+
+test("lists one models row per model call with prompt tokens from the catalog", () => {
+	const rows = modelRows([{ ...two, id: "mm", title: "Mm" }], [{ id: "p1", text: "a".repeat(40) }, { id: "p2", text: "b".repeat(8) }]);
+	assert.deepEqual(rows.map((r) => [r.map, r.step, r.tier, r.tokens]), [["Mm", "M1", "fast", null], ["Mm", "M2", "smart", null]]);
+	const withP = [{ ...two, id: "mm", title: "Mm", modelCalls: [{ id: "m1", label: "M1", step: "x", tier: "fast", promptIds: ["p1", "p2"] }] }];
+	assert.equal(modelRows(withP, [{ id: "p1", text: "a".repeat(40) }, { id: "p2", text: "b".repeat(8) }])[0]!.tokens, 12);
 });
 
 test("estimates tokens as chars/4, rounded up", () => {

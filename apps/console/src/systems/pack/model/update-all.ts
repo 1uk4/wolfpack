@@ -30,3 +30,6 @@ export function runState(sent: "pending" | "sent" | "error", rows: readonly { av
 	if (!busy) return "done";
 	return ageMs > UPDATE_RUN_TIMEOUT_MS ? "failed" : "running";
 }
+
+/** The Update everything label: "Up to date" when nothing is pending (muted, not clickable), else the count. */
+export const updateAllLabel = (n: number): { label: string; clickable: boolean } => n > 0 ? { label: `Update everything (${n})`, clickable: true } : { label: "Up to date", clickable: false };

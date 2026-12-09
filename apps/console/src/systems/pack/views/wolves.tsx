@@ -8,8 +8,12 @@ import { hashRoute } from "../../../shared/manifest";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { loadOf, unwrap, useNoticed, type Load } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
-import { Button, ConfirmButton } from "../../../shared/ui/page";
-import { useRestartWolf } from "../hooks";
+import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
+import { useRestartWolf, usePutWolfSettings, usePackModels, useWolfSettings } from "../hooks";
+import { colourPatch, colourSwatches } from "../model/wolf-colour";
+import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
+import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
+import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
 import { usePutPrompt, useResetPrompt, useRetireWolfTo, useUpdateWolf, useWolf, useWolfPrompts } from "../hooks";
 import { estimateTokens } from "../../../shared/ui/prompt-text";
 import { PromptReader, PromptSheet, tk } from "../../../shared/ui/prompt-reader";
@@ -31,7 +35,7 @@ export function WolfPage({ name, embedded = false }: { name: string; embedded?: 
 					<>
 						<RestartBar name={name} embedded={embedded} />
 						<EntryPanel name={name} etag={d.etag} wolf={d.wolf} embedded={embedded} />
-						<HostSettings embedded={embedded} />
+						<HostSettings name={name} embedded={embedded} />
 						<PromptsPanel name={name} embedded={embedded} />
 						<RetirePanel name={name} etag={d.etag} retired={d.wolf.status === "retired"} embedded={embedded} />
 					</>
@@ -52,7 +56,7 @@ function Actions({ embedded, children }: { embedded: boolean; children: ReactNod
 /** A titled inset card in Settings; the plain section elsewhere. */
 function Card({ embedded, title, label, children }: { embedded: boolean; title: string; label: string; children: ReactNode }): ReactNode {
 	if (!embedded) return <section aria-label={label} className="flex flex-col gap-2"><h3 className="text-sm font-medium">{title}</h3>{children}</section>;
-	return <section aria-label={label}><SettingsGroup title={title}><div className="flex flex-col gap-2 p-3.5 text-sm">{children}</div></SettingsGroup></section>;
+	return <section aria-label={label}><SettingsGroup title={title}><div className="flex flex-col text-sm [&>p]:px-3.5 [&>p]:py-2">{children}</div></SettingsGroup></section>;
 }
 
 function RestartBar({ name, embedded }: { name: string; embedded: boolean }): ReactNode {
@@ -69,33 +73,59 @@ function RestartBar({ name, embedded }: { name: string; embedded: boolean }): Re
 	);
 }
 
+/** One inset row: label left, control right, the standard row height. */
+function FieldRow({ label, children }: { label: string; children: ReactNode }): ReactNode {
+	return <div className="flex min-h-[42px] items-center gap-3 border-t border-border px-3.5 py-2 text-sm first:border-t-0"><span className="min-w-0 flex-1">{label}</span><span className="flex min-w-0 flex-wrap items-center justify-end gap-2">{children}</span></div>;
+}
+
 function EntryPanel({ name, etag, wolf, embedded }: { name: string; etag: string; wolf: Record<string, unknown>; embedded: boolean }): ReactNode {
 	const writes = useWritesEnabled();
 	const update = useNoticed(useUpdateWolf());
-	const persona = (wolf.persona ?? {}) as { color?: string; identity?: string };
-	const color = useRef<HTMLInputElement>(null);
+	const presence = useFramePresence().load;
+	const threads = useFrameThreads().load;
+	const persona = (wolf.persona ?? {}) as Record<string, unknown> & { color?: string };
+	const current = wolfColorOf({ name, color: persona.color ?? (presence.status === "ready" ? presence.data.find((p) => p.name === name)?.color : undefined) }, threads.status === "ready" ? threads.data.filter((t) => t.wolf === name) : undefined);
+	const pick = (key: string) => void update.run({ name, etag, body: colourPatch(persona, key) }, "Colour saved.");
 	return (
 		<Card embedded={embedded} title="Pack entry" label="Pack entry">
-			<p className="text-sm text-muted-foreground">Machine {String(wolf.machine ?? "?")} · {String(wolf.status ?? "active")}</p>
-			<label className="flex flex-wrap items-center gap-2 text-sm">
-				Colour
-				<input aria-label="Colour" className={FIELD} defaultValue={persona.color ?? ""} ref={color} />
-				<Button disabled={!writes || update.busy} onClick={() => update.run({ name, etag, body: { persona: { ...persona, color: color.current?.value ?? "" } } }, "Colour saved.")}>Save colour</Button>
-			</label>
+			<FieldRow label="Machine">{String(wolf.machine ?? "?")} · {String(wolf.status ?? "active")}</FieldRow>
+			<FieldRow label="Colour">
+				<span style={{ ...wolfColorStyle(current), color: "var(--wolf-accent)" }} className="inline-flex" aria-hidden="true"><WolfpackMark className="size-4" /></span>
+				<span role="radiogroup" aria-label="Colour" className="flex flex-wrap justify-end gap-1.5">
+					{colourSwatches().map((s) => (
+						<button key={s.key} type="button" role="radio" aria-checked={s.key === current} aria-label={s.key} title={s.key} disabled={!writes || update.busy} onClick={() => pick(s.key)} style={{ background: s.hex }} className={`size-6 rounded-full ${s.key === current ? "ring-2 ring-foreground ring-offset-2 ring-offset-card" : ""}`} />
+					))}
+				</span>
+			</FieldRow>
 			<Notice notice={update.notice} />
 		</Card>
 	);
 }
 
-/** The wolf-host settings and model options have no v1 client op yet: shown, disabled, and named. */
-function HostSettings({ embedded }: { embedded: boolean }): ReactNode {
+const TIERS = ["main", "smart", "fast"] as const;
+
+/** Settings and models: the model each tier uses, read from the wolf's settings and saved to wolf.yaml with the view's etag. */
+function HostSettings({ name, embedded }: { name: string; embedded: boolean }): ReactNode {
+	const writes = useWritesEnabled();
+	const q = useWolfSettings(name);
+	const catalog = usePackModels();
+	const put = useNoticed(usePutWolfSettings());
+	const models = catalog.data?.models ?? [];
 	return (
 		<Card embedded={embedded} title="Settings and models" label="Wolf settings">
-			<p className="text-sm text-muted-foreground">Needs GET/PUT /v1/wolves/:name/settings (with If-Match and reveal) and a model options op; neither is in the v1 client yet.</p>
-			<div className="flex flex-wrap gap-2">
-				<Button disabled title="Needs the wolf settings op">Save settings</Button>
-				<Button disabled title="Needs the wolf settings op">Reveal</Button>
-			</div>
+			{q.error ? <p className="px-3.5 py-2 text-sm text-muted-foreground">{friendlyLoadError(q.error, "this wolf's model settings")}</p> : null}
+			{q.data ? TIERS.map((t) => {
+				const now = q.data!.tierModels[t] ?? "";
+				const ids = Array.from(new Set([now, ...models.map((m) => m.id)])).filter(Boolean);
+				return (
+					<FieldRow key={t} label={`${t[0]!.toUpperCase()}${t.slice(1)} model`}>
+						<select aria-label={`${t} model`} className="min-h-9 w-48 rounded-md border border-border bg-transparent px-2 text-sm" value={now} disabled={!writes || put.busy || !q.data!.editable.includes(`models.${t}.model`)} onChange={(e) => void put.run({ name, etag: q.data!.etag, set: { [`models.${t}.model`]: e.target.value } }, `${t} model saved. It applies after a restart.`)}>
+							{ids.map((id) => <option key={id} value={id}>{id}</option>)}
+						</select>
+					</FieldRow>
+				);
+			}) : null}
+			<Notice notice={put.notice} />
 		</Card>
 	);
 }

@@ -6,7 +6,7 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { useNoticed } from "../../../shared/query/hooks";
 import { ConfirmButton } from "../../../shared/ui/page";
 import { useMachines, useRunUpdate, useUpdatesView } from "../hooks";
-import { pendingCount, updateTargets, type RunState } from "../model/update-all";
+import { pendingCount, updateAllLabel, updateTargets, type RunState } from "../model/update-all";
 
 type Sent = "pending" | "sent" | "error";
 export interface SentEntry { state: Sent; at: number; error?: string }
@@ -65,5 +65,7 @@ export function UpdateEverything(): ReactNode {
 			}
 		} finally { running.current = false; }
 	};
-	return <ConfirmButton danger={false} label={`Update everything (${n})`} confirmLabel={`Update ${targets.join(", ")} (${n})?`} title={reason} disabled={reason !== undefined || update.busy} onConfirm={() => void go()} />;
+	const lab = updateAllLabel(n);
+	if (!lab.clickable && !offline) return <span className="text-sm text-muted-foreground">{lab.label}</span>;
+	return <ConfirmButton danger={false} label={lab.label} confirmLabel={`Update ${targets.join(", ")} (${n})?`} title={reason} disabled={reason !== undefined || update.busy} onConfirm={() => void go()} />;
 }

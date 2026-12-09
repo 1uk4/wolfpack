@@ -138,6 +138,9 @@
 	"src/systems/pack/views/machines.tsx": {
 		"raw-select": 1
 	},
+	"src/systems/pack/views/wolves.tsx": {
+		"raw-select": 1
+	},
 	"src/systems/pack/views/qr.tsx": {
 		"raw-colour": 2
 	},
@@ -158,7 +161,7 @@
 	"src/systems/settings/views/index.tsx": {
 		"raw-colour": 12,
 		"tw-palette-colour": 1,
-		"max-w": 1
+		"max-w": 2
 	},
 	"src/systems/settings/views/models.tsx": {
 		"tw-palette-colour": 1

@@ -48,7 +48,7 @@ interface Resolved {
 	title: string;
 	/** Where the back chevron goes; null at the top of a page. */
 	back: string | null;
-	/** Fill the pane instead of the 760px column. */
+	/** Fill the pane instead of the 720px column. */
 	wide?: boolean;
 	body: ReactNode;
 }
@@ -140,9 +140,9 @@ export function SettingsPage(): ReactNode {
 	const phoneOnList = !open && !asked && !sub;
 	const hasPrefs = group("prefs").length + extraRows.length > 0;
 	return (
-		<section className="flex min-h-0 flex-1 flex-col md:h-full md:flex-row">
-			<nav aria-label="Settings sections" className={`${phoneOnList ? "flex" : "hidden md:flex"} h-full flex-col p-2.5 md:w-60 md:shrink-0 md:overflow-auto md:border-r md:border-border`}>
-				<input type="search" aria-label="Search settings" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="mb-3 min-h-11 rounded-lg border border-border bg-transparent px-2.5 text-sm md:min-h-8" />
+		<section className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden md:h-full md:flex-row">
+			<nav aria-label="Settings sections" className={`${phoneOnList ? "flex" : "hidden md:flex"} h-full flex-col p-2.5 md:w-60 md:min-w-60 md:shrink-0 md:overflow-y-auto md:overflow-x-hidden md:border-r md:border-border`}>
+				<input type="search" aria-label="Search settings" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="mb-3 w-full min-h-11 rounded-lg border border-border bg-transparent px-2.5 text-sm md:min-h-8" />
 				{group("main")}
 				{hasPrefs ? <div className="mx-2 my-2.5 h-px bg-border" /> : null}
 				{hasPrefs ? <div className="mx-2 mb-1.5 text-[11px] text-muted-foreground">Preferences</div> : null}
@@ -151,13 +151,13 @@ export function SettingsPage(): ReactNode {
 				{filtered.length === 0 ? <p className="px-3 text-sm text-muted-foreground">No match.</p> : null}
 			</nav>
 			<div className={`${phoneOnList ? "hidden md:flex" : "flex"} min-w-0 flex-1 flex-col`}>
-				<header className="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-border px-4 md:px-6">
+				<header className="h-[54px] shrink-0 border-b border-border px-4 md:px-7"><div className={`${"mx-auto flex h-full w-full items-center gap-2.5"} ${"max-w-[720px]"}`}>
 					<a href={r.back ?? "#/settings"} aria-label="Back" className={`${r.back ? "" : "md:hidden"} inline-flex size-11 items-center justify-center`}><ChevronLeft className="size-5" /></a>
 					<h1 className="text-[17px] font-semibold">{r.title}</h1>
-					<div data-slot="settings-actions" className="ml-auto flex items-center gap-2">{shown.id === "pack" && tabs.has("pack-update-all") ? (() => { const V = tabs.get("pack-update-all")!; return <V />; })() : null}</div>
+					<div data-slot="settings-actions" className="ml-auto flex items-center gap-2">{shown.id === "pack" && tabs.has("pack-update-all") ? (() => { const V = tabs.get("pack-update-all")!; return <V />; })() : null}</div></div>
 				</header>
 				<div className="min-h-0 flex-1 overflow-auto px-4 py-6 md:px-7">
-					<div className={r.wide ? "w-full" : "mx-auto w-full max-w-[760px]"}>{r.body}</div>
+					<div className={r.wide ? "w-full" : "mx-auto w-full max-w-[720px]"}>{r.body}</div>
 				</div>
 			</div>
 		</section>

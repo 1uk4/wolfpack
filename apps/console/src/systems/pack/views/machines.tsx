@@ -1,6 +1,5 @@
 "use client";
 // Pack machine cards and the health section (PK-02, PK-03). Services come from the pack health, the machine list and the hub's updates view.
-// No v1 client op exists yet for logs.fetch, rollback or the per-machine inventory: those controls are shown disabled and name the missing op.
 import { useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, type useNoticed } from "../../../shared/query/hooks";
@@ -25,7 +24,6 @@ import { serviceRows } from "../model/machine-services";
 type UpdateRow = UpdatesView["components"][number];
 type UpdateRunner = ReturnType<typeof useNoticed<{ machine: string; component?: string }, unknown>>;
 
-const Missing = ({ op }: { op: string }): ReactNode => <span className="text-xs text-muted-foreground">Not available yet: needs the {op} op.</span>;
 
 export function HealthSection({ pollMs }: { pollMs?: number } = {}): ReactNode {
 	const q = useHealth();
@@ -65,6 +63,7 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 	const restartWolf = useNoticedHook(useRestartWolf());
 	const channel = useNoticedHook(useSetChannel());
 	// "Check now" asks the hub again (it re-reads the release manifest); the line is read from the fresh rows, not from what was cached.
+	const [open, setOpen] = useState(false);
 	const [check, setCheck] = useState<"idle" | "checking" | "done" | "failed">("idle");
 	const checkNow = async () => {
 		setCheck("checking");
@@ -82,29 +81,30 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 	const run = sentState ? runState(sentState.state, updates, Date.now() - sentState.at) : null;
 	const isHub = machine.roles.includes("hub");
 	const where = thisMachine === null ? "" : thisMachine === machine.id ? "this device" : "remote";
-	const services = serviceRows({ online, isHub, workerd: machine.workerd, bg: bg?.status ?? null, hub: health ? { status: health.hub.status, version: health.hub.version } : null, wolves, updates });
+	const services = serviceRows({ online, isHub, workerd: machine.workerd, versions: machine.versions, bg: bg?.status ?? null, hub: health ? { status: health.hub.status, version: health.hub.version } : null, wolves, updates });
 	return (
-		<div id={`machine-${machine.id}`} data-testid={`machine-card-${machine.id}`} className="mb-3 overflow-hidden rounded-xl border border-border bg-card">
-			<div className="flex min-h-[42px] flex-wrap items-center gap-2 px-3.5 py-2">
+		<div id={`machine-${machine.id}`} data-testid={`machine-card-${machine.id}`} className="mb-6 overflow-hidden rounded-xl border border-border bg-card">
+			<button type="button" aria-expanded={open} aria-label={`Open ${machine.id}`} onClick={() => setOpen(!open)} className="flex min-h-[42px] w-full flex-wrap items-center gap-2 px-3.5 py-2 text-left text-sm hover:bg-accent">
 				<span className="font-semibold">{machine.id}</span>
 				<Chip tone={linkTone(machine.link)}>{online ? "Online" : "Offline"}</Chip>
 				<span className="text-xs text-muted-foreground">{machine.roles.join(", ")}</span>
 				{run ? <Chip tone={run === "failed" ? "bad" : run === "done" ? "ok" : "idle"}>{RUN_LABEL[run]}</Chip> : null}
 				{run === "failed" && sentState?.error ? <span className="text-xs text-destructive">{sentState.error}</span> : null}
 				<span className="ml-auto text-sm text-muted-foreground">{where}</span>
-			</div>
+				<ChevronRight className={`size-4 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`} aria-hidden="true" />
+			</button>
 			<ul className="flex flex-col text-sm" aria-label={`Versions on ${machine.id}`}>
 				{services.map((r) => {
 					const dot = r.tone === "ok" ? "bg-status-online" : r.tone === "bad" ? "bg-destructive" : r.tone === "warn" ? "bg-status-attention" : "bg-muted-foreground/50";
 					return (
-						<li key={r.key} className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-1.5">
-							<span aria-hidden="true" className={`size-2 rounded-full ${dot}`} />
+						<li key={r.key} className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2">
+							<span role="img" aria-label={r.why} title={r.why} className={`size-2 rounded-full ${dot}`} />
 							<span className="flex items-center gap-1.5">
 								{r.label}
 								{r.wolf ? <><span aria-hidden="true">·</span><WolfService name={r.wolf} /></> : null}
 							</span>
 							<span className="ml-auto flex items-center gap-2">
-								{r.version ? <span className="font-mono text-xs text-muted-foreground">v{r.version}</span> : <span className="text-muted-foreground" title="No version reported">—</span>}
+								{r.version ? <span className="font-mono text-xs text-muted-foreground">v{r.version}</span> : null}
 								{r.next && r.component ? <span className="rounded-full bg-status-attention/15 px-2 py-0.5 text-xs text-status-attention">{`→ v${r.next}`}</span> : null}
 								{r.next && r.component ? <ConfirmButton label="Update" disabled={!writes || !online || update.busy || r.installing || !commands.has("update.run")} onConfirm={() => update.run({ machine: machine.id, component: r.component! }, `Update of ${r.component} started on ${machine.id}.`)} /> : null}
 							</span>
@@ -112,15 +112,9 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 					);
 				})}
 			</ul>
-			<details className="group border-t border-border px-3.5 pb-2">
-			<summary className="flex min-h-[42px] cursor-pointer list-none items-center gap-2 text-sm"><span className="flex-1">Open {machine.id}: services, channel, update details, rollback</span><ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" /></summary>
+			{open ? <div className="border-t border-border px-3.5 pb-2">
 			{!online ? <p className="pt-1 text-sm text-muted-foreground">Nothing can be sent to it until it is back online.</p> : null}
 			<ul className="flex flex-col gap-1 pt-2 text-sm" aria-label={`Services on ${machine.id}`}>
-				<li className="flex flex-wrap items-center gap-2">
-					<span>Console</span>
-					<Chip tone="idle">no report</Chip>
-					<span className="text-xs text-muted-foreground">the hub does not report consoles</span>
-				</li>
 				{isHub ? (
 					<li className="flex flex-wrap items-center gap-2">
 						<span>Hub</span>
@@ -142,9 +136,6 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 						{w.state !== "online" && !w.retired ? (
 							<>
 								{commands.has("wolves.restart") && online ? <ConfirmButton label={`Restart ${w.name}`} disabled={!writes || restartWolf.busy} onConfirm={() => restartWolf.run({ name: w.name }, `Restart sent to ${w.name}.`)} /> : <span className="text-xs text-muted-foreground">This machine can't restart it from here</span>}
-								<Button disabled title="logs.fetch has no v1 client op yet" label="Refresh log">Refresh log</Button>
-								<span className="basis-full pl-4 text-xs text-muted-foreground">Fetching log lines…</span>
-								<Missing op="logs.fetch" />
 							</>
 						) : null}
 					</li>
@@ -188,20 +179,9 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 					<dt>Version</dt><dd>{updates[0] ? `${updates[0].current ?? "unknown"} → ${updates[0].available ?? "up to date"}` : "unknown"}</dd>
 					<dt>Feed</dt><dd>Pack manifest ({machine.channel})</dd>
 				</dl>
-				<div className="flex flex-wrap items-center gap-2 pt-1">
-					<Button disabled title="logs.fetch has no v1 client op yet" label="Logs">Logs</Button>
-					<Button disabled title="rollback has no v1 client op yet" label="Roll back">Roll back</Button>
-					<Missing op="rollback and logs.fetch" />
-				</div>
-				<label className="flex min-h-11 items-center gap-2 pt-1">
-					<input type="checkbox" className="size-5" disabled title="Needs a v1 op for the machine's update subscription" />
-					Update automatically
-				</label>
-				<Missing op="update subscription" />
-				<p className="pt-1 text-xs text-muted-foreground">Per-machine inventory (uptime, response time, lag) needs a v1 inventory op.</p>
 			</details>
 			<p className="pt-1 text-xs text-muted-foreground">wolfd always waits for you.</p>
-			</details>
+			</div> : null}
 		</div>
 	);
 }
@@ -214,7 +194,7 @@ export function MachineCards({ machines, health, updates, focus, update, pollMs 
 	const running = updates.some((u) => u.state === "installing");
 	useHealthRefresh(upd, pollMs ?? (running ? UPDATE_POLL_RUNNING_MS : UPDATE_POLL_MS));
 	const wolves: WolfRowView[] = (health?.wolves ?? []).map((w) => ({ name: w.name, machine: w.machine, state: w.status === "ok" ? "online" : "offline", retired: false }));
-	// TODO: needs a client source for this console's own machine (identity op or presence flag); until then no "this device" / "remote" label is shown.
+	// No client source for this console's own machine yet, so no "this device" / "remote" label is shown.
 	const thisMachine: string | null = null;
 	return (
 		<div role="list" aria-label="Machines">

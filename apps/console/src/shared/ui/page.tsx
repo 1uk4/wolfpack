@@ -1,7 +1,7 @@
 "use client";
 // Small page pieces every system view uses: header, load/empty/error states, rows, buttons and a phone "Filters" button.
 // Tap targets are 44px (min-h-11); colours work in both themes (token colours, neutral alpha tints, no hard-coded white/black text).
-import { SlidersHorizontal } from "lucide-react";
+import { Loader2, SlidersHorizontal } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { LoadingState } from "./states";
 import type { Tone } from "./types";
@@ -68,16 +68,18 @@ export function Chip({ tone = "idle", children }: { tone?: Tone; children: React
 	return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${TONES[tone]}`}>{children}</span>;
 }
 
-export function Button({ children, onClick, disabled, danger, title, type = "button", label }: { children: ReactNode; onClick?: () => void; disabled?: boolean; danger?: boolean; title?: string; type?: "button" | "submit"; label?: string }): ReactNode {
+export function Button({ children, onClick, disabled, danger, title, type = "button", label, busy }: { children: ReactNode; busy?: boolean; onClick?: () => void; disabled?: boolean; danger?: boolean; title?: string; type?: "button" | "submit"; label?: string }): ReactNode {
 	return (
 		<button
 			type={type}
 			aria-label={label}
 			onClick={onClick}
-			disabled={disabled}
+			disabled={disabled || busy}
+			aria-busy={busy || undefined}
 			title={title}
 			className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md border px-3 text-sm hover:bg-neutral-500/10 disabled:opacity-50 ${danger ? "border-red-500/40 text-red-600 dark:text-red-400" : "border-neutral-500/30"}`}
 		>
+			{busy ? <Loader2 data-testid="busy-spinner" aria-hidden className="size-4 animate-spin" /> : null}
 			{children}
 		</button>
 	);
@@ -90,7 +92,7 @@ const CONFIRM_TIMEOUT_MS = 8000;
  * A destructive action asks twice: the first tap turns the button into "Confirm <label>" plus Cancel and moves focus to Confirm.
  * It goes back to the plain button when focus leaves the pair or after a few seconds.
  */
-export function ConfirmButton({ label, onConfirm, disabled, danger = true, title, confirmLabel }: { label: string; onConfirm: () => void; disabled?: boolean; danger?: boolean; title?: string; confirmLabel?: string }): ReactNode {
+export function ConfirmButton({ label, onConfirm, disabled, busy, danger = true, title, confirmLabel }: { label: string; onConfirm: () => void; disabled?: boolean; busy?: boolean; danger?: boolean; title?: string; confirmLabel?: string }): ReactNode {
 	const [asking, setAsking] = useState(false);
 	const box = useRef<HTMLSpanElement | null>(null);
 	useEffect(() => {
@@ -99,7 +101,7 @@ export function ConfirmButton({ label, onConfirm, disabled, danger = true, title
 		const t = setTimeout(() => setAsking(false), CONFIRM_TIMEOUT_MS);
 		return () => clearTimeout(t);
 	}, [asking]);
-	if (!asking) return <Button danger={danger} disabled={disabled} title={title} onClick={() => setAsking(true)}>{label}</Button>;
+	if (!asking) return <Button danger={danger} disabled={disabled} busy={busy} title={title} onClick={() => setAsking(true)}>{label}</Button>;
 	return (
 		<span ref={box} className="contents" onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node | null)) setAsking(false); }}>
 			<Button danger={danger} onClick={() => { setAsking(false); onConfirm(); }}>{confirmLabel ?? `Confirm ${label.toLowerCase()}`}</Button>

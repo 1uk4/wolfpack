@@ -18,6 +18,11 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
 	const act = useNeedsYouDecision();
 	const [rejecting, setRejecting] = useState(false);
 	const [reason, setReason] = useState("");
+	const [sent, setSent] = useState<"approve" | "reject" | null>(null);
+	const decide = async (decision: "approve" | "reject", okText: string): Promise<void> => {
+		setSent(decision);
+		try { await act.run({ rid: item.requestId!, decision, ...(decision === "reject" ? { reason } : {}) }, okText); } finally { setSent(null); }
+	};
 	const Icon = item.kind === "card" ? MessageCircleQuestion : ShieldCheck;
 	const where = item.kind === "card" ? [item.wolf, item.hostTitle ?? item.threadTitle].filter(Boolean).join(" · ") : "";
 	// An approval or conflict row names the work item: "Archive: <title>" and its id chip; with no title, "Archive approval" and the chip.
@@ -48,12 +53,12 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
 					{rejecting ? (
 						<>
 							<input aria-label="Reason (optional)" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-transparent px-2 text-sm" />
-							<Button danger disabled={!canAct || act.busy} onClick={() => act.run({ rid: item.requestId!, decision: "reject", reason }, "Rejected")}>Reject</Button>
+							<Button danger disabled={!canAct || act.busy} busy={sent === "reject"} onClick={() => void decide("reject", "Rejected")}>Reject</Button>
 							<Button onClick={() => setRejecting(false)}>Cancel</Button>
 						</>
 					) : (
 						<>
-							<Button disabled={!canAct || act.busy} onClick={() => act.run({ rid: item.requestId!, decision: "approve" }, "Approved")}>Approve</Button>
+							<Button disabled={!canAct || act.busy} busy={sent === "approve"} onClick={() => void decide("approve", "Approved")}>Approve</Button>
 							<Button danger disabled={!canAct || act.busy} onClick={() => setRejecting(true)}>Reject</Button>
 						</>
 					)}

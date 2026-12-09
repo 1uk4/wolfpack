@@ -174,7 +174,19 @@ export function createApprovalStore(d: ApprovalDeps) {
     }
   };
 
+  const GONE = "target gone: the work item no longer exists";
+  /** Close (rejected, with the reason) the pending non-conflict requests whose item is gone; `all` is saved when any closes. */
+  const closeGone = (all: ApprovalRequest[], only?: string): ApprovalRequest[] => {
+    const items = loadWorkState(d.roots);
+    const at = now().toISOString();
+    const closed = all.filter((r) => r.status === "pending" && r.kind !== "conflict" && (only === undefined || r.id === only) && !items.has(r.workId as never)).map((r): ApprovalRequest => ({ ...r, status: "rejected", decidedAt: at, decidedBy: { device: "hub", actor: "hub" }, reason: GONE }));
+    if (closed.length) save(all.map((r) => closed.find((c) => c.id === r.id) ?? r));
+    return closed;
+  };
+
   const store = {
+    /** Inside the write queue (or before the hub serves). Closes every open request whose work item is gone; returns the closed ones. */
+    closeOrphans(): ApprovalRequest[] { return closeGone(load()); },
     list(q: { status?: string; workId?: string } = {}): ApprovalRequest[] {
       return load().filter((r) => (q.status === undefined || r.status === q.status) && (q.workId === undefined || r.workId === q.workId));
     },
@@ -262,6 +274,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
       if (req.status !== "pending") throw new HubError("invalid_request", `request ${rid} is already ${req.status}`);
       if (req.kind === "conflict") return approveConflict(all, req, by);
+      if (closeGone(all, rid).length) throw new HubError("not_found", `request ${rid} closed: ${GONE} (${req.workId})`);
       const item = itemOf(req.workId);
       probeWorkStore(d.roots, String(item.domain));
       const at = now().toISOString();
@@ -304,6 +317,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
       if (req.status !== "pending") throw new HubError("invalid_request", `request ${rid} is already ${req.status}`);
       // A conflict card stays decidable even when its item is gone, so the store probe is for the other kinds only.
+      if (req.kind !== "conflict" && closeGone(all, rid).length) throw new HubError("not_found", `request ${rid} closed: ${GONE} (${req.workId})`);
       if (req.kind !== "conflict") probeWorkStore(d.roots, String(itemOf(req.workId).domain));
       const done: ApprovalRequest = { ...req, status: "rejected", decidedAt: now().toISOString(), decidedBy: { device: by.device, actor: by.actor } };
       // Keep theirs: the key's final answer is a terminal 409, so the machine moves the held item to rejected/ and never re-applies it.

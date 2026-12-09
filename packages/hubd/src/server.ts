@@ -661,6 +661,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     if (n !== OWNER_ASSIGNEE && !(registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active")) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`);
   };
   const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  /** Close the open requests whose item is gone (reason "target gone"), and tell the console. Never throws. */
+  const sweepOrphanRequests = (): void => {
+    try {
+      for (const done of approvals.closeOrphans()) bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });
+    } catch (e) { console.error(`hubd: orphan approval sweep failed: ${(e as Error).message}`); }
+  };
+  sweepOrphanRequests(); // once at start: requests carried over for items a cutover import dropped
   /** The domain of a work item for the typed request events (cache first, one fold otherwise). */
   const itemDomain = (id: string): string | undefined => {
     const hit = domainCache.get(id);
@@ -936,6 +943,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         return { answers, unavailable: r.unavailable, wolves: r.wolves };
       },
       pendingRequests: () => approvals.list({ status: "pending" }),
+      existing: (ids) => {
+        try { const all = loadWorkState(roots); return new Set(ids.filter((id) => all.has(id as never))); } catch { return new Set(ids); }
+      },
       titleOf: (ids) => {
         const out = new Map<string, string>();
         try { const all = loadWorkState(roots); for (const id of ids) { const t = (all.get(id as never) as { title?: unknown } | undefined)?.title; if (typeof t === "string" && t) out.set(id, t); } } catch { /* a missing title is shown as the id */ }
@@ -1692,7 +1702,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const actor = writeActor(req);
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
           if (identity?.kind === "worker") throw new HubError("forbidden", "a worker token cannot delete work items; only the owner can"); // the proxy has no DELETE either
-          const deleted = await writeWork(actor, () => deleteItem(roots, params.id));
+          const deleted = await writeWork(actor, () => { const ids = deleteItem(roots, params.id); sweepOrphanRequests(); return ids; });
           return send(res, 200, { deleted });
         }
         case "hubHoldWork":

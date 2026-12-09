@@ -16,6 +16,8 @@ interface Fake {
 	getResult: (o: { limit?: number; before?: string }) => unknown;
 	submit: (b: { input: string; whenBusy: string }) => Promise<unknown>;
 	abort: () => Promise<void>;
+	withdraws: string[];
+	withdraw: (messageId: string) => Promise<void>;
 	answers: { callId: string; answers: unknown }[];
 	skips: string[];
 	answer: (callId: string) => Promise<unknown>;
@@ -28,6 +30,8 @@ function fake(): Fake {
 		getResult: () => detail([]),
 		submit: async () => ({ messageId: "m-ack", disposition: "started" }),
 		abort: async () => {},
+		withdraws: [],
+		withdraw: async () => {},
 		answers: [],
 		skips: [],
 		answer: async () => ({ messageId: "m-card", disposition: "started" }),
@@ -39,6 +43,7 @@ function fake(): Fake {
 		getThread: async (_id: string, o: { limit?: number; before?: string } = {}) => { f.gets.push(o); return f.getResult(o); },
 		submit: async (_id: string, b: { input: string; whenBusy: string }) => { f.submits.push(b); return f.submit(b); },
 		abort: () => f.abort(),
+		withdraw: async (_id: string, messageId: string) => { f.withdraws.push(messageId); return f.withdraw(messageId); },
 		answerCard: async (_id: string, callId: string, answers: unknown) => { f.answers.push({ callId, answers }); return f.answer(callId); },
 		skipCard: async (_id: string, callId: string) => { f.skips.push(callId); return f.skip(callId); },
 	} as never;
@@ -631,5 +636,41 @@ describe("ThreadSession settled asks", () => {
 		assert.deepEqual(Object.keys(snap.settled), ["c1"]);
 		const ids = snap.messages.flatMap((m) => m.parts.map((p) => (p as { toolCallId?: string }).toolCallId));
 		assert.ok(ids.includes("c1"));
+	});
+});
+
+describe("ThreadSession withdraw", () => {
+	async function queuedRig() {
+		const f = fake();
+		f.submit = async () => ({ messageId: "42", disposition: "queued" });
+		const s = session(f);
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("entry-1", "user", "go")], { busy: true }) }));
+		await s.steer("later");
+		return { f, s, id: s.getSnapshot().queuedRows[0]!.id };
+	}
+
+	it("removes a queued row at once and withdraws its submission on the wolf", async () => {
+		const { f, s, id } = await queuedRig();
+		const p = s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows, []); // optimistic: gone before the wolf answers
+		await p;
+		assert.deepEqual(f.withdraws, ["42"]);
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+	});
+
+	it("brings the row back with an error when the withdraw fails", async () => {
+		const { f, s, id } = await queuedRig();
+		f.withdraw = async () => { throw new Error("hub down"); };
+		await s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => r.text), ["later"]);
+		assert.equal(s.getSnapshot().error?.message, "hub down");
+	});
+
+	it("keeps the row gone on a 409: the wolf already took it", async () => {
+		const { f, s, id } = await queuedRig();
+		f.withdraw = async () => { throw Object.assign(new Error("already taken"), { status: 409, code: "conflict" }); };
+		await s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+		assert.equal(s.getSnapshot().error, null);
 	});
 });

@@ -20,6 +20,8 @@ export interface QueuedRow {
 	text: string;
 	/** `answers` rows: how many pages were answered. */
 	pages?: number;
+	/** The wolf can drop this row (its submit is acked as queued): the stack shows the withdraw button only then. */
+	removable?: boolean;
 }
 
 export interface SessionSnapshot {
@@ -65,9 +67,12 @@ export interface SessionOptions {
 
 /** The optimistic copy of a message this client sent. Lives outside the view, so a snapshot or reconnect never wipes it. */
 /** An ack id names the stored entry only in the read path's `entry-<id>` shape; an engine submission id (numeric) never matches. */
-function ackEcho(echo: { messageId?: string; acked?: boolean; queued?: boolean }, id: string | undefined, disposition?: string): void {
+function ackEcho(echo: { messageId?: string; acked?: boolean; queued?: boolean; submissionId?: string }, id: string | undefined, disposition?: string): void {
 	// A queued message is stored only when its own turn starts: it stays until then.
-	if (disposition === "queued") echo.queued = true;
+	if (disposition === "queued") {
+		echo.queued = true;
+		if (id) echo.submissionId = id; // what a withdraw names
+	}
 	else echo.acked = true;
 	if (id && id.startsWith("entry-")) echo.messageId = id;
 }
@@ -84,6 +89,8 @@ interface Echo {
 	acked?: boolean;
 	/** Acked as queued: not stored until a later turn starts. */
 	queued?: boolean;
+	/** The submit ack's id of a queued message: the withdraw route's `messageId`. */
+	submissionId?: string;
 	/** Ids that were in the record when the echo was made: those can never be its server copy. */
 	known: Set<string>;
 }
@@ -186,7 +193,7 @@ export class ThreadSession {
 			.map((e) => ({ id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
 		const serverError = this.view.error === this.dismissedServer ? null : this.view.error;
 		const queuedRows: QueuedRow[] = [
-			...this.echoes.filter((e) => !gone.has(e.id) && !e.acked).map((e): QueuedRow => ({ id: e.id, kind: "message", text: e.text })),
+			...this.echoes.filter((e) => !gone.has(e.id) && !e.acked).map((e): QueuedRow => ({ id: e.id, kind: "message", text: e.text, ...(e.submissionId && this.api.withdraw ? { removable: true } : {}) })),
 			...[...this.answerRows].map(([id, pages]): QueuedRow => ({ id: `answers-${id}`, kind: "answers", text: "Questionnaire answers", pages })),
 		];
 		this.cache = {
@@ -485,6 +492,27 @@ export class ThreadSession {
 		this.echoes = [...this.echoes, echo];
 		return echo;
 	}
+
+	/**
+	 * The x on a queued row: the row goes at once; the wolf drops the submission. A failure brings the row back (same place) with the
+	 * error; a 409 means the wolf already took it, so the row stays gone (its text arrives in the transcript with its turn).
+	 */
+	withdraw = async (rowId: string): Promise<void> => {
+		const at = this.echoes.findIndex((e) => e.id === rowId);
+		const echo = this.echoes[at];
+		if (!echo?.submissionId || !this.api.withdraw) return;
+		this.echoes = this.echoes.filter((e) => e !== echo);
+		this.change();
+		try {
+			await this.api.withdraw(this.id, echo.submissionId);
+		} catch (e) {
+			const err = e as { status?: unknown; code?: unknown } | null;
+			if (err?.status === 409 || err?.code === "conflict") return;
+			this.echoes = [...this.echoes.slice(0, at), echo, ...this.echoes.slice(at)];
+			this.localError = failureOf(e).text;
+			this.change();
+		}
+	};
 
 	private dropEcho(echo: Echo): void {
 		this.echoes = this.echoes.filter((e) => e !== echo);

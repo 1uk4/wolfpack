@@ -131,6 +131,8 @@ export const ops = {
     compact: op<{ path: Id; body: I<typeof CompactBodySchema> }, I<typeof CompactAckSchema>>("POST", "/v1/threads/:id/compact"),
     abort: op<{ path: Id; body?: Record<string, never> }, Ok>("POST", "/v1/threads/:id/abort"),
     submit: op<{ path: Id; body: Omit<I<typeof SubmitRequestSchema>, "threadId"> & { threadId?: string } }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/submit"),
+    /** Withdraw a still-queued submission (the submit ack's messageId). 409 `conflict` once it was taken; 404 unknown. */
+    withdrawSubmission: op<{ path: { id: string; messageId: string } }, Ok>("DELETE", "/v1/threads/:id/submissions/:messageId"),
     answerCard: op<{ path: { id: string; callId: string }; body: Omit<I<typeof AnswerCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/answer"),
     skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/skip"),
     /** The ask session of a paged card: reached page, saved page answers, bound-text drafts and the note, kept on the wolf. */

@@ -55,7 +55,7 @@ export function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = fals
 	const go = (d: number) => setCursor(paged[(at + d + paged.length) % paged.length]!.callId);
 	const own = !p.threadId || p.threadId === threadId;
 	const putAway = () => { setAway((a) => new Set(a).add(p.callId)); setOpened((o) => { const n = new Set(o); n.delete(p.callId); return n; }); };
-	const sheet = <AskSheet key={p.callId} {...(inBar && wide ? { bare: true } : {})} threadId={p.threadId || threadId} pending={p} {...(dictationEnv ? { dictationEnv } : {})} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : { skipForeign: true })} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
+	const sheet = <AskSheet key={p.callId} drafts={drafts} {...(inBar && wide ? { bare: true } : {})} threadId={p.threadId || threadId} pending={p} {...(dictationEnv ? { dictationEnv } : {})} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : { skipForeign: true })} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
 	const chip = collapsed && !(inBar && wide);
 	if (chip ? !opened.has(p.callId) : away.has(p.callId)) {
 		return (

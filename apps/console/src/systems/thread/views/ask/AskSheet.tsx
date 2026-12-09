@@ -18,7 +18,7 @@ import { AskInlineComposer } from "./AskInlineComposer";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
 import { appendTranscript, type DictationEnv } from "../../model/dictation";
 import { ASK_NOTE_FIELD, askDraftKey, clearAskDrafts, loadAskDrafts } from "../../model/ask-drafts";
-import { createDrafts } from "../../model/drafts";
+import { createDrafts, type Drafts } from "../../model/drafts";
 import { MicButton } from "../MicButton";
 import { useBlobUrl } from "../useBlobUrl";
 import { useDictation } from "../useDictation";
@@ -51,12 +51,14 @@ export interface AskSheetProps {
 	pending: PendingCard;
 	/** Called when the owner puts the questions away; the note typed so far is handed back to be kept as a draft. */
 	onCollapse?(note: string): void;
+	/** The thread's draft store: one store for the hand-off and the field drafts, so both land in one write and never overwrite each other. */
+	drafts?: Drafts;
 	onSkip?(): void;
 	/** Several paged asks wait (oldest first): the cursor is held by call id in the host; prev/next wrap around. */
 	queue?: { index: number; total: number; who: string; onPrev(): void; onNext(): void };
 }
 
-export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, onKeep, dictationEnv, skipForeign, bare }: AskSheetProps): ReactNode {
+export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, onSkip, queue, kept, onKeep, dictationEnv, skipForeign, bare }: AskSheetProps): ReactNode {
 	const { card, callId } = pending;
 	const save = useSaveCardPage(threadId, callId);
 	const noteSave = useCardNote(threadId, callId);
@@ -129,7 +131,9 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
 	// Every text field (answer boxes and the note) keeps a draft per thread + ask call + field until Submit, across closing the bar, switching threads and a reload.
 	const draftPort = useDraftPort();
-	const askDrafts = useMemo(() => createDrafts(draftPort), [draftPort]);
+	const askDrafts = useMemo(() => sharedDrafts ?? createDrafts(draftPort), [sharedDrafts, draftPort]);
+	// A note handed to the thread's draft is flushed by the hand-off together with the field drafts (one write); the unmount flush would add a second.
+	const handedOff = useRef(false);
 	const fieldIds = useMemo(() => card.fields.map((f) => f.id), [card]);
 	const restored = useRef(false);
 	useEffect(() => {
@@ -145,7 +149,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	}, [askDrafts, threadId, callId]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { if (restored.current) for (const [id, t] of Object.entries(typed)) askDrafts.set(askDraftKey(threadId, callId, id), t); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { if (restored.current && !submitted.current) askDrafts.set(askDraftKey(threadId, callId, ASK_NOTE_FIELD), note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
-	useEffect(() => () => void askDrafts.flush(), [askDrafts]);
+	useEffect(() => () => { if (!handedOff.current) void askDrafts.flush(); }, [askDrafts]);
 	const steps = visibleSteps(card, draft);
 	const cur = clampPage(page, steps.length);
 	const missing = missingNames(card, draft, cur);
@@ -236,7 +240,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 						</span>
 					)}
 					{!brief && <span data-testid="ask-page-count" className="font-ui text-xs text-muted-foreground">{cur + 1} of {steps.length}</span>}
-					{onCollapse && <button type="button" data-testid="ask-collapse" aria-label="Collapse the questions" onClick={() => { onCollapse(note); skipNoteSave.current = note !== ""; setNote(""); void noteSave.run({}); }} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:min-w-11"><ChevronDownIcon aria-hidden className="size-4" /></button>}
+					{onCollapse && <button type="button" data-testid="ask-collapse" aria-label="Collapse the questions" onClick={() => { if (note.trim() !== "") { handedOff.current = true; askDrafts.set(askDraftKey(threadId, callId, ASK_NOTE_FIELD), ""); } onCollapse(note); skipNoteSave.current = note !== ""; setNote(""); void noteSave.run({}); }} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:min-w-11"><ChevronDownIcon aria-hidden className="size-4" /></button>}
 				</span>
 			</header>
 			<div data-testid="ask-body" key={cur} className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-4 motion-safe:duration-200 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">

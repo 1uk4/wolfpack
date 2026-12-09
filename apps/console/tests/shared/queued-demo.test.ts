@@ -13,7 +13,7 @@ describe("queuedDemoRows", () => {
 		mem.set("wolfpack.dev.queuedDemo", "9");
 		assert.deepEqual(queuedDemoRows(), []);
 		mem.set("wolfpack.dev.queuedDemo", "2");
-		assert.deepEqual(queuedDemoRows().map((r) => r.text), ["Also check whether hal finished the nightly sweep", "Questionnaire answers"]);
+		assert.deepEqual(queuedDemoRows().map((r) => r.text), ["Also check whether orion finished the nightly sweep", "Questionnaire answers"]);
 	});
 
 	it("dismissing a demo message row removes only it; message rows are removable, answers rows are not", () => {

@@ -2,7 +2,7 @@
 import type { QueuedRow } from "../../systems/thread/model/session";
 
 const SAMPLES: QueuedRow[] = [
-	{ id: "demo-1", kind: "message", text: "Also check whether hal finished the nightly sweep" },
+	{ id: "demo-1", kind: "message", text: "Also check whether orion finished the nightly sweep" },
 	{ id: "demo-2", kind: "answers", text: "Questionnaire answers", pages: 3 },
 	{ id: "demo-3", kind: "message", text: "Then summarise the open items as a list" },
 	{ id: "demo-4", kind: "message", text: "Rebase the feature branch once CI is green" },

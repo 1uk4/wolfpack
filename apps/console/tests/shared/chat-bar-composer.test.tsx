@@ -146,14 +146,30 @@ describe("ChatBarComposer", () => {
 		assert.match(send.textContent ?? "", /Submit/);
 	});
 
-	it("is voice-first on the phone: a tap-to-type button and the mic as the send button until there is text", async () => {
+	it("is voice-first on the phone: a tap-to-type button, the mic left of it and send on the right", async () => {
 		await mount({ phone: true });
 		assert.match(host.querySelector("[data-testid=voice-field]")!.textContent!, /Tap to type, or talk/);
-		assert.equal(host.querySelector("[data-testid=chat-bar-send]")!.getAttribute("data-mode"), "dictate");
+		const row = host.querySelector("[data-testid=dictation-toggle]")!.parentElement!.parentElement!;
+		assert.equal(row.firstElementChild!.querySelector("[data-testid=dictation-toggle]") !== null || row.firstElementChild!.getAttribute("data-testid") === "dictation-toggle", true);
+		assert.equal(host.querySelector("[data-testid=chat-bar-send]")!.getAttribute("data-mode"), "send");
 		await act(async () => void (host.querySelector("[data-testid=voice-field]") as HTMLElement).click());
 		assert.equal(host.querySelector("[data-testid=voice-field]"), null);
 		await type("hi");
 		assert.equal(host.querySelector("[data-testid=chat-bar-send]")!.getAttribute("data-mode"), "send");
+	});
+
+	it("on desktop the mic sits left in the field's row and a live run swaps the field for the waveform until it ends", async () => {
+		await mount();
+		const field = () => host.querySelector("[data-testid=chat-bar-field]") as HTMLElement;
+		const order = Array.from(host.querySelectorAll("[data-testid=dictation-toggle], [data-testid=chat-bar-field]")).map((e) => e.getAttribute("data-testid"));
+		assert.deepEqual(order, ["dictation-toggle", "chat-bar-field"]);
+		assert.equal(host.querySelector("[data-testid=dictation-slot]"), null);
+		assert.equal(host.querySelector("[data-testid=dictation-waveform]"), null);
+		await act(async () => root!.unmount());
+		root = null;
+		await mount({ dictation: idle({ phase: "recording", active: true, level: 0.5 }) });
+		assert.equal(host.querySelector("[data-testid=dictation-waveform] [data-testid=dictation-meter]") !== null, true);
+		assert.match(field().className, /\bhidden\b/);
 	});
 
 	it("shows the live transcript in place of the field on the phone while a run is live", async () => {

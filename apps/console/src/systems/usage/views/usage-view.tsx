@@ -6,7 +6,8 @@ import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-head
 import { FilterSheet } from "../../../shared/ui/filter-sheet";
 import type { UsageBy, UsageFilters } from "../api";
 import { useUsageOptions, useUsageStats } from "../hooks";
-import { activeChips, formatCount, formatUsd, summarize, type UsagePickOptions } from "../model/usage-model";
+import { costText } from "@/src/shared/cost";
+import { activeChips, formatCount, summarize, type UsagePickOptions } from "../model/usage-model";
 import { DayChart } from "./day-chart";
 
 type PickKey = "wolf" | "machine" | "workspace";
@@ -152,7 +153,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean } = {}) {
 									<td className="py-2 pr-3">{l.key}</td>
 									<td className="py-2 pr-3 text-right tabular-nums">{l.calls}</td>
 									<td className="py-2 pr-3 text-right tabular-nums">{formatCount(l.tokens)}</td>
-									<td className="py-2 pr-3 text-right tabular-nums">{formatUsd(l.costUsd)}</td>
+									<td className="py-2 pr-3 text-right tabular-nums">{costText(stats?.groups.find((g) => g.key === l.key) ?? { apiUsd: 0, notionalUsd: 0, calls: l.calls }, { label: false })}</td>
 									<td className="py-2 text-right tabular-nums">{l.unpriced}</td>
 								</tr>
 							))}
@@ -162,7 +163,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean } = {}) {
 								<td className="py-2 pr-3">Total</td>
 								<td className="py-2 pr-3 text-right tabular-nums">{view.total.calls}</td>
 								<td className="py-2 pr-3 text-right tabular-nums">{formatCount(view.total.tokens)}</td>
-								<td className="py-2 pr-3 text-right tabular-nums">{formatUsd(view.total.costUsd)}</td>
+								<td className="py-2 pr-3 text-right tabular-nums">{costText(stats ? { ...stats.total } : { apiUsd: 0, notionalUsd: 0, calls: 0 }, { label: false })}</td>
 								<td className="py-2 text-right tabular-nums">{view.total.unpriced}</td>
 							</tr>
 						</tfoot>

@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/model/composer-rules: what Enter does, and how a refused send's text comes back. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { dropTarget, enterAction, keyAction, mergeRestore, replaceHint } from "../../../src/systems/thread/model/composer-rules.ts";
+import { dropTarget, enterAction, keyAction, mergeEdit, mergeRestore, replaceHint } from "../../../src/systems/thread/model/composer-rules.ts";
 
 describe("enterAction", () => {
 	it("follows the busy / canSend table", () => {
@@ -57,5 +57,14 @@ describe("replaceHint (TH-01.37)", () => {
 		assert.equal(replaceHint([{ card: { tool: "ask", paged: true } }]), "Sending a message replaces the open questions.");
 		assert.equal(replaceHint([{ card: { tool: "crawl_run" } }]), "Sending a message cancels this confirmation.");
 		assert.equal(replaceHint([{ card: { tool: "crawl_run" } }, { card: { tool: "ask" } }]), "Sending a message replaces the open questions.");
+	});
+});
+
+describe("mergeEdit", () => {
+	it("puts the queued text back alone when the field is empty", () => {
+		assert.equal(mergeEdit("queued text", ""), "queued text");
+	});
+	it("puts the queued text first, a blank line, then the existing draft", () => {
+		assert.equal(mergeEdit("queued text", "my draft"), "queued text\n\nmy draft");
 	});
 });

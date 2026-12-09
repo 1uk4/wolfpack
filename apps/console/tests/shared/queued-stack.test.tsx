@@ -78,4 +78,18 @@ describe("QueuedStack", () => {
 			mock.timers.reset();
 		}
 	});
+
+	it("renders the edit pencil before the remove button, only for removable rows and when onEdit is given", async () => {
+		const edited: string[] = [];
+		const onEdit = (id: string) => edited.push(id);
+		await mount([row("a", "one")], { onEdit, onRemove: () => {} });
+		assert.equal(host.querySelector("[aria-label='Edit queued message']"), null); // not acked as queued yet
+		await act(async () => root!.render(<QueuedStack rows={[{ ...row("a", "one"), removable: true }, { id: "q", kind: "answers", text: "Answers", pages: 1 }]} onEdit={onEdit} onRemove={() => {}} />));
+		const pencils = host.querySelectorAll("[aria-label='Edit queued message']");
+		assert.equal(pencils.length, 1); // the answers row has none
+		assert.equal(pencils[0]!.getAttribute("title"), "Edit (put back in the field)");
+		assert.equal(pencils[0]!.nextElementSibling?.getAttribute("aria-label"), "Remove queued message");
+		await act(async () => (pencils[0] as HTMLElement).click());
+		assert.deepEqual(edited, ["a"]);
+	});
 });

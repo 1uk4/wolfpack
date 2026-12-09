@@ -39,6 +39,11 @@ export function mergeRestore(failed: string, typedSince: string): string {
 	return typedSince === "" ? failed : `${failed}\n${typedSince}`;
 }
 
+/** An edited queued message goes first, a blank line, then whatever the field already held. */
+export function mergeEdit(queued: string, draft: string): string {
+	return draft === "" ? queued : `${queued}\n\n${draft}`;
+}
+
 /** TH-01.37: the line above the composer while cards wait (null: none). Typing a message replaces open questions or cancels a tool confirmation. */
 export function replaceHint(cards: readonly { card: { tool: string; paged?: boolean } }[]): string | null {
 	if (cards.length === 0) return null;

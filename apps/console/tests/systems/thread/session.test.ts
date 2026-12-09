@@ -674,6 +674,20 @@ describe("ThreadSession withdraw", () => {
 		assert.equal(s.getSnapshot().error, null);
 	});
 
+	it("reports what the edit may put back: the text on success, taken on 409, gone on 404, failed otherwise", async () => {
+		const ok = await queuedRig();
+		assert.deepEqual(await ok.s.withdraw(ok.id), { outcome: "withdrawn", text: "later" });
+		const taken = await queuedRig();
+		taken.f.withdraw = async () => { throw Object.assign(new Error("already taken"), { status: 409, code: "conflict" }); };
+		assert.deepEqual(await taken.s.withdraw(taken.id), { outcome: "taken" });
+		const gone = await queuedRig();
+		gone.f.withdraw = async () => { throw Object.assign(new Error("unknown"), { status: 404, code: "not_found" }); };
+		assert.deepEqual(await gone.s.withdraw(gone.id), { outcome: "taken" });
+		const bad = await queuedRig();
+		bad.f.withdraw = async () => { throw new Error("hub down"); };
+		assert.deepEqual(await bad.s.withdraw(bad.id), { outcome: "failed" });
+	});
+
 	it("keeps the row gone on a 404: the submission is unknown to the wolf", async () => {
 		const { f, s, id } = await queuedRig();
 		f.withdraw = async () => { throw Object.assign(new Error("unknown"), { status: 404, code: "not_found" }); };

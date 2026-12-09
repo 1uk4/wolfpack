@@ -57,7 +57,7 @@ export function QueuedStack({ rows, onRemove, onEdit, className }: QueuedStackPr
 			<span className="min-w-0 flex-1 truncate">{labelOf(r)}</span>
 			<span className="shrink-0 text-[11px]">Queued</span>
 			<span className="flex shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100 empty:hidden">
-				{onEdit && <button type="button" aria-label="Edit" onClick={() => onEdit(r.id)} className={actionClass}><PencilIcon aria-hidden className="size-3.5" /></button>}
+				{onEdit && r.removable && <button type="button" aria-label="Edit queued message" title="Edit (put back in the field)" onClick={() => onEdit(r.id)} className={actionClass}><PencilIcon aria-hidden className="size-3.5" /></button>}
 				{onRemove && r.removable && <button type="button" aria-label="Remove queued message" title="Remove" onClick={() => onRemove(r.id)} className={actionClass}><XIcon aria-hidden className="size-3.5" /></button>}
 			</span>
 		</div>

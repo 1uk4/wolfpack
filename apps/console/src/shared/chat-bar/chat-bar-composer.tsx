@@ -21,7 +21,7 @@ import { bindingForAction, formatBinding } from "../../core/ui/keyboard";
 import type { AttachedRef } from "../../core/thread/chat-bar";
 import { appendTranscript } from "../../systems/thread/model/dictation";
 import { createAttachments, PICKER_ACCEPT } from "../../systems/thread/model/attachments";
-import { keyAction, mergeRestore, replaceHint } from "../../systems/thread/model/composer-rules";
+import { keyAction, mergeEdit, mergeRestore, replaceHint } from "../../systems/thread/model/composer-rules";
 import type { Drafts } from "../../systems/thread/model/drafts";
 import type { ThreadSession } from "../../systems/thread/model/session";
 import { AttachmentChips } from "../../systems/thread/views/AttachmentChips";
@@ -58,6 +58,8 @@ export interface ChatBarComposerProps {
 	/** The session's own turn is running (streaming or submitted): the bar steers even when the thread list still reads idle. */
 	running?: boolean;
 	/** Where a send the wolf refused comes back to (the shared session's onSendFailed lands here; null on unmount). */
+	/** An edited queued message comes back: the text goes first (then a blank line, then the draft), the chips return, the field takes focus. */
+	registerEdit?: (fn: ((text: string, attachments?: readonly Attachment[]) => void) | null) => void;
 	registerRestore?: (fn: ((text: string, attachments?: readonly Attachment[]) => void) | null) => void;
 	/** The shared session's own send error (a refused send, "A turn is already running"): shown above the field. */
 	sendError?: string | null;
@@ -68,7 +70,7 @@ export interface ChatBarComposerProps {
 	noteMode?: { note: string; onNote(v: string): void; /** The open sheet's Next / Submit: the send button turns into it (old chat bar). */ action?: AskAction };
 }
 
-export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, registerRestore, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
+export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, registerRestore, registerEdit, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
 	const busy = api.working || running;
 	const key = target.threadId;
@@ -149,6 +151,20 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		});
 		return () => registerRestore?.(null);
 	}, [registerRestore, put, chips]);
+	useEffect(() => {
+		registerEdit?.((queued, attachments) => {
+			put(mergeEdit(queued, valueRef.current));
+			if (attachments?.length) chips.restore(attachments);
+			setTyping(true);
+			requestAnimationFrame(() => {
+				const el = fieldRef.current;
+				if (!el) return;
+				el.focus();
+				el.setSelectionRange(el.value.length, el.value.length);
+			});
+		});
+		return () => registerEdit?.(null);
+	}, [registerEdit, put, chips]);
 
 	const send = useCallback(async () => {
 		if (sending.current) return;

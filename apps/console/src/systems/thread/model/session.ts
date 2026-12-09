@@ -49,6 +49,9 @@ export interface SessionSnapshot {
 	loadError: unknown;
 }
 
+/** What a withdraw came to: `withdrawn` carries the message to put back in the field; `taken` = the wolf has it (409) or it is gone (404). */
+export type WithdrawResult = { outcome: "withdrawn"; text: string; attachments?: Attachment[] } | { outcome: "taken" } | { outcome: "failed" };
+
 export interface SendInput {
 	text: string;
 	attachments?: Attachment[];
@@ -505,25 +508,27 @@ export class ThreadSession {
 	 * The x on a queued row: the row goes at once; the wolf drops the submission. A failure brings the row back (same place) with the
 	 * error; a 409 means the wolf already took it, so the row stays gone (its text arrives in the transcript with its turn).
 	 */
-	withdraw = async (rowId: string): Promise<void> => {
+	withdraw = async (rowId: string): Promise<WithdrawResult | undefined> => {
 		const at = this.echoes.findIndex((e) => e.id === rowId);
 		const echo = this.echoes[at];
-		if (!echo?.submissionId || !this.api.withdraw) return;
+		if (!echo?.submissionId || !this.api.withdraw) return undefined;
 		this.echoes = this.echoes.filter((e) => e !== echo);
 		this.withdrawing.add(echo);
 		this.change();
 		try {
 			await this.api.withdraw(this.id, echo.submissionId);
+			return { outcome: "withdrawn", text: echo.text, ...(echo.attachments?.length ? { attachments: echo.attachments } : {}) };
 		} catch (e) {
 			const err = e as { status?: unknown; code?: unknown } | null;
 			// 409 taken, 404 unknown: the wolf has it (or it is gone): the row stays gone.
-			if (err?.status === 409 || err?.code === "conflict" || err?.status === 404 || err?.code === "not_found") return;
+			if (err?.status === 409 || err?.code === "conflict" || err?.status === 404 || err?.code === "not_found") return { outcome: "taken" };
 			// Restore only if nothing happened to it meanwhile (its turn started, or its stored copy arrived).
-			if (echo.acked) return;
+			if (echo.acked) return { outcome: "taken" };
 			const i = this.echoes.findIndex((x) => x.seq > echo.seq);
 			this.echoes = i < 0 ? [...this.echoes, echo] : [...this.echoes.slice(0, i), echo, ...this.echoes.slice(i)];
 			this.localError = failureOf(e).text;
 			this.change();
+			return { outcome: "failed" };
 		} finally {
 			this.withdrawing.delete(echo);
 		}

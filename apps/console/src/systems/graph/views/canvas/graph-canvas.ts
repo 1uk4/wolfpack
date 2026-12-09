@@ -1197,6 +1197,10 @@ class GraphCanvasRenderer {
 	/** The Workspace layer (work-wolfpack-YP16nuz): the Workspace node and its branches float above the graph, outside the sim. Each sits at the balance point of everything that pulls it (its parent, its worked children, its agent). */
 	private wsLayer = new WorkspaceLayer();
 	private wsLastMs = 0;
+	/** Saved Workspace and branch positions: a node with no floating body starts at its saved point. */
+	setSavedWorkspace(saved: ReadonlyMap<string, Pt>): void {
+		this.wsLayer.seed(saved);
+	}
 	private wsLinked = false;
 
 	private applyWsPull(): void {

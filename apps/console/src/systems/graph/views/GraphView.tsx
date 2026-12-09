@@ -171,6 +171,7 @@ export function GraphView(props: GraphViewProps) {
 			}
 			live.current.commitPositions(fresh);
 		}
+		renderer.setSavedWorkspace(known.current);
 		renderer.setData({ ...rendererFeed(canvas, positions), colors: theme.colors });
 		// A capped first layout is not saved as it is: the live sim (parked after setData) is warmed up, settles it a frame at a time, and its rest state is committed.
 		if (capped) renderer.settleLayout();

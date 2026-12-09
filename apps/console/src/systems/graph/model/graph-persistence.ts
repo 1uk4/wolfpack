@@ -13,6 +13,7 @@
 
 // Must stay the first import: copies the pre-rename localStorage keys before any read.
 import type { Position } from "./geometry.ts";
+import { isOverlayNode } from "./force-sim.ts";
 import { incrementalLayout } from "./layout.ts";
 
 /** Max |x| or |y| accepted: NaN, Infinity and anything beyond are DROPPED (a runaway body must never be saved or reloaded). */
@@ -102,6 +103,7 @@ export function resolvePositions(
 	for (const n of nodes) {
 		const p = known.get(n.id);
 		if (p) positions.set(n.id, { x: p.x, y: p.y });
+		else if (isOverlayNode(n.id)) positions.set(n.id, { x: 0, y: 0 }); // a placeholder: the Workspace layer places it (floating) and it is saved on a drop, never laid out here
 		else missing.push(n.id);
 	}
 	if (missing.length === 0) return { positions, added: [], capped: false };

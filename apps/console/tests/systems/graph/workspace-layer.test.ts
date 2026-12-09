@@ -83,6 +83,20 @@ describe("the Workspace layer", () => {
 		assert.ok(Math.hypot(ws.x - FAC.x, ws.y - FAC.y) <= Math.max(...[...worked.values()].map((a) => Math.hypot(a[0]!.x - FAC.x, a[0]!.y - FAC.y))));
 	});
 
+	it("starts a saved node at its saved point and floats it from there to its goal, like a wolf", () => {
+		const saved = { x: 900, y: -700 };
+		const layer = new WorkspaceLayer();
+		layer.seed(new Map([[C, saved]]));
+		layer.step([tree], () => FAC, () => null, 1 / 60, false);
+		const first = layer.pos(C)!;
+		assert.ok(Math.hypot(first.x - saved.x, first.y - saved.y) < 30, "the body starts at the saved point");
+		const goal = layerGoals(tree, FAC, (id) => layer.pos(id)).get(C)!;
+		assert.ok(Math.hypot(first.x - goal.x, first.y - goal.y) > 500, "not at the goal");
+		settle(layer);
+		const end = layer.pos(C)!;
+		assert.ok(Math.hypot(end.x - goal.x, end.y - goal.y) < 1);
+	});
+
 	it("saves workspace nodes under their own ids", () => {
 		assert.deepEqual(sanitizePositions({ "facs:acme": { x: 1, y: 2 }, [A]: { x: 3, y: 4 } }), { "facs:acme": { x: 1, y: 2 }, [A]: { x: 3, y: 4 } });
 	});

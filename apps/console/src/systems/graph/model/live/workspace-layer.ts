@@ -125,6 +125,13 @@ export class WorkspaceLayer {
 		const b = this.bodies.get(id);
 		return b ? { x: b.x, y: b.y } : undefined;
 	}
+	/** Saved positions (from the saved-positions store): a node with no body yet starts there and floats to its goal, as a wolf does. A (0,0) is an old placeholder, not a position. */
+	seed(saved: ReadonlyMap<string, Pt>): void {
+		for (const [id, p] of saved) {
+			if (this.bodies.has(id) || !(id.startsWith("facs:") || id.startsWith("br:")) || (p.x === 0 && p.y === 0)) continue;
+			this.bodies.set(id, newFloatBody(p.x, p.y));
+		}
+	}
 	body(id: string): FloatBody | undefined {
 		return this.bodies.get(id);
 	}

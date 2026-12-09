@@ -244,3 +244,11 @@ describe("sanitizePositions id namespace", () => {
 		for (const n of nodes) assert.deepEqual(positions.get(n.id), capped.get(n.id));
 	});
 });
+
+describe("resolvePositions and the Workspace layer", () => {
+	it("leaves a Workspace or branch node with no saved position out of the layout and out of the ids to save", () => {
+		const nodes = [{ id: "dom:a" }, { id: "facs:a" }, { id: "br:ws:a:x" }];
+		const r = resolvePositions(nodes, [{ from: "dom:a", to: "facs:a" }], new Map([["dom:a", { x: 5, y: 6 }]]));
+		assert.deepEqual(r.added, []);
+	});
+});

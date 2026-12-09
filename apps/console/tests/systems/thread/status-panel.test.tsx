@@ -34,3 +34,18 @@ describe("StatusPanel", () => {
 		assert.equal(host.querySelectorAll('[data-testid="status-pin"]').length, 0);
 	});
 });
+
+describe("StatusPanel frame pins", () => {
+	it("lists a frame pin with a frame icon and opens it through onOpenView as kind frame", async () => {
+		store.pin("t", { kind: "frame", id: "plan.html", title: "Plan", pinnedBy: "owner" });
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const opened: string[] = [];
+		await act(async () => { root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} onOpenView={(k, i) => void opened.push(`${k}:${i}`)} />); });
+		await act(async () => { (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click(); });
+		assert.equal(host.querySelectorAll('[data-testid="status-pin-frame"]').length, 1);
+		await act(async () => { (host.querySelector('[data-testid="status-pin"] button') as HTMLElement).click(); });
+		assert.deepEqual(opened, ["frame:plan.html"]);
+	});
+});

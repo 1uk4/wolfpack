@@ -10,14 +10,14 @@ import { middleTruncate } from "../model/git-label";
 import { GitPopover } from "./GitPopover";
 import type { ThreadPageCtx } from "./extension-points";
 
-export function ThreadGitRow({ ctx }: { ctx: ThreadPageCtx }): ReactNode {
+export function ThreadGitRow({ ctx }: { ctx: Pick<ThreadPageCtx, "id"> & { snapshot?: ThreadPageCtx["snapshot"] } }): ReactNode {
 	const q = useThreadGit(ctx.id);
 	const [open, setOpen] = useState(false);
 	const g = q.data;
 	if (!g || !("branch" in g)) return null;
 	const title = ctx.snapshot?.thread?.title ?? g.branch;
 	return (
-		<div data-testid="thread-git-row" className="flex h-7 shrink-0 items-center border-b border-border/60 px-3">
+		<div data-testid="thread-git-row" className="flex h-7 shrink-0 items-center border-b border-border/60 px-1">
 			<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger data-testid="thread-git-button" className="flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted">
 				<GitBranch className="size-3 shrink-0" aria-hidden="true" />

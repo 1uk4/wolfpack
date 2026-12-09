@@ -2,7 +2,7 @@
 // One panel at the top of a thread: a one-line summary (context, feature progress, pin count); open, the context gauge, the feature graph,
 // the read-only task list and every pin with an unpin control.. Data comes in as props; the panel reads only the pin store.
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Pin as PinIcon, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Frame, Pin as PinIcon, X } from "lucide-react";
 import type { ThreadContext } from "@wolfpack/protocol";
 import type { FeatureModel } from "../model/feature-progress";
 import { statusSummary } from "../model/status-panel";
@@ -24,6 +24,8 @@ export interface StatusPanelProps {
 	onOpenWork?: ((id: string) => void) | undefined;
 	onOpenView?: ((kind: string, id: string) => void) | undefined;
 	onDismissTask?: (() => void) | undefined;
+	/** The thread's git row (base → branch, worktree, ahead); renders nothing without a branch. */
+	gitRow?: ReactNode;
 	/** Return null instead of the empty summary line. */
 	hideWhenEmpty?: boolean;
 }
@@ -38,7 +40,7 @@ function pinLabel(p: StoredPin, objects: readonly Pin[], taskLabel: string | und
 	return (o && "title" in o.data && o.data.title) || p.title || p.id;
 }
 
-export function StatusPanel({ threadId, context, feature, objects, taskLabel, onOpenWork, onOpenView, onDismissTask, hideWhenEmpty }: StatusPanelProps): ReactNode {
+export function StatusPanel({ threadId, context, feature, objects, taskLabel, onOpenWork, onOpenView, onDismissTask, hideWhenEmpty, gitRow }: StatusPanelProps): ReactNode {
 	const pins = useThreadPins(threadId);
 	// Own flag (the pin store's expanded slot only accepts refs of existing pins), remembered per thread; collapsed by default.
 	const [open, setOpen] = useState(() => readOpen(threadId));
@@ -58,6 +60,7 @@ export function StatusPanel({ threadId, context, feature, objects, taskLabel, on
 				</button>
 				{open && (
 					<div data-testid="status-panel-body" className="flex max-h-[calc(var(--dvh)*0.6)] md:max-h-[calc(var(--dvh)*0.5)] flex-col gap-3 overflow-y-auto border-t border-border px-3 py-2">
+						{gitRow && <section aria-label="Git" data-testid="status-git" className="empty:hidden">{gitRow}</section>}
 						<section aria-label="Context">
 							{view && context ? (
 								<div className="flex flex-col gap-1">
@@ -93,7 +96,7 @@ export function StatusPanel({ threadId, context, feature, objects, taskLabel, on
 										return (
 											<li key={`${p.kind}:${p.id}`} data-testid="status-pin" className="flex items-center">
 												<button type="button" onClick={() => (p.kind === "task" ? (p.title ? onOpenWork?.(p.title) : undefined) : onOpenView?.(p.kind, p.id))} className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left text-xs">
-													<PinIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+													{p.kind === "frame" ? <Frame data-testid="status-pin-frame" aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" /> : <PinIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
 													<span className="min-w-0 truncate">{label}</span>
 												</button>
 												<button type="button" aria-label={`Unpin ${label}`} onClick={() => dismiss(p)} className={cn("inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent before:-inset-2.5", hitArea)}>

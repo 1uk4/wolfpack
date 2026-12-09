@@ -24,6 +24,7 @@ import { SubagentModalProvider } from "./SubagentModal";
 import { OpenerContext, useSubagentModal } from "../model/subagent-opener";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { StatusPanel } from "./StatusPanel";
+import { ThreadGitRow } from "./ThreadGitRow";
 import { useThreadContext } from "./useThreadContext";
 import { objectBlocks } from "../model/pins";
 import { recordFrame } from "../../../shared/chat-bar/frame-badges";
@@ -237,7 +238,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		for (const b of blocks) {
 			if (b.type !== "view") continue;
 			const f = parseFrameDescriptor({ ...(b.data as object), rev: b.rev }, arrivalsWolf);
-			if (f) recordFrame(id, { objectId: b.objectId, path: f.id, title: f.title, rev: f.rev });
+			if (f && recordFrame(id, { objectId: b.objectId, path: f.id, title: f.title, rev: f.rev })) pinView(id, { kind: "frame", id: f.id, ...(f.title ? { title: f.title } : {}) }); // a new frame pins once, so the owner's unpin holds
 		}
 	}, [id, blocks, arrivalsWolf]);
 	// show_view arrivals (TH-20.8): a view that streams in while this thread is on screen opens the viewer on a wide window; history replay never does.
@@ -333,7 +334,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		if (target && openPanel("viewer", target)) { e.preventDefault(); e.stopPropagation(); }
 	};
 	const { context: threadContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
-	const pinStrip = loaded && !viz ? <StatusPanel threadId={id} context={threadContext} feature={taskModel ?? null} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel) } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} /> : null;
+	const pinStrip = loaded && !viz ? <StatusPanel threadId={id} context={threadContext} feature={taskModel ?? null} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel) } : {})} onOpenWork={openTask} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} onDismissTask={() => setTaskHidden(true)} gitRow={<ThreadGitRow ctx={{ id, snapshot }} />} /> : null;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	usePaneHeader(
 		inPane

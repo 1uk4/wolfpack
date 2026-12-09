@@ -344,6 +344,19 @@ describe("den drag", () => {
 	});
 });
 
+describe("den cursor", () => {
+	test("hovering the den shows grab, hovering a wolf does not, and leaving the den resets it", () => {
+		const wolf = rig({ overlay: { item: { kind: "wolf", key: "w1" } }, den: { x: 250, y: 200 } });
+		wolf.input.onPointerMove(wolf.ev(250, 200));
+		assert.equal(wolf.log.cursor, "pointer");
+		const r = rig({ den: { x: 250, y: 200 } });
+		r.input.onPointerMove(r.ev(250, 200));
+		assert.equal(r.log.cursor, "grab");
+		r.input.onPointerMove(r.ev(400, 380));
+		assert.equal(r.log.cursor, "default");
+	});
+});
+
 describe("overlay hand-off", () => {
 	const hit: Hit = { item: { kind: "wolf", key: "w1" } };
 

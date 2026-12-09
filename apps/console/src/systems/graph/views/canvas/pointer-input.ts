@@ -214,6 +214,11 @@ export function createPointerInput(deps: PointerDeps) {
 			deps.setCursor("pointer");
 			return;
 		}
+		if (deps.denHit?.(pos, e.pointerType)) {
+			if (hover.id && setHover(hover, null)) deps.markDirty();
+			deps.setCursor("grab"); // the Den is the one draggable overlay thing
+			return;
+		}
 		const node = pickAt(pos);
 		if (setHover(hover, node)) deps.markDirty();
 		deps.setCursor(node ? "pointer" : "default");

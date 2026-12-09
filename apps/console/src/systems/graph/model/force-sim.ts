@@ -332,7 +332,7 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
 
 	// Added last so it acts on the velocities every other force produced in this tick.
 	const home = options.homeRepel;
-	if (home) sim.force("homeRepel", homeRepelForce(nodes, home.x, home.y, home.radius));
+	if (home) sim.force("homeRepel", homeRepelForce(nodes, home));
 	if (ft) {
 		tuningHooks.set(sim, (t) => {
 			Object.assign(ft, t);

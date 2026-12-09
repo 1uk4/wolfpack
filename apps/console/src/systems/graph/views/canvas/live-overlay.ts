@@ -247,6 +247,8 @@ export class LiveOverlay {
 	/** Where the owner dropped the den (pinned there until released, saved as `homeden:den` + `homedenpin:den`); null = its computed centre. `denKnown`: a pin flag was saved, so a release is saved too. */
 	private denPin: Pt | null = null;
 	private denKnown = false;
+	/** Called when the pinned den point changes (dragged, released, restored), so the host can move what repels from it. */
+	onDenMove: (() => void) | null = null;
 	private denR = LIVE_TUNING.denRadiusPx;
 	private groups = new Map<string, Group>();
 	private nextGid = 0;
@@ -1003,6 +1005,7 @@ export class LiveOverlay {
 					this.denPin = { x: at.x, y: at.y };
 					this.lastSaved.set(DEN_POS_ID, { x: at.x, y: at.y });
 				}
+				this.onDenMove?.();
 				continue;
 			}
 			if (id.startsWith("home:") && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Math.abs(pt.x) <= SANE_COORD && Math.abs(pt.y) <= SANE_COORD) {
@@ -1056,9 +1059,15 @@ export class LiveOverlay {
 		return Math.hypot(c.x * tr.k + tr.x - sx, c.y * tr.k + tr.y - sy) <= this.denR * tr.k + slop;
 	}
 
+	/** The pinned den point, or null when it sits at its computed centre. */
+	denPinned(): Pt | null {
+		return this.denPin ? { ...this.denPin } : null;
+	}
+
 	/** Drag the den: it follows this world point. */
 	dragDenTo(x: number, y: number): void {
 		this.denPin = { x, y };
+		this.onDenMove?.();
 		this.requestFrame();
 	}
 
@@ -1074,6 +1083,7 @@ export class LiveOverlay {
 	unpinDen(): boolean {
 		if (!this.denPin) return false;
 		this.denPin = null;
+		this.onDenMove?.();
 		this.persist(true);
 		this.requestFrame();
 		return true;

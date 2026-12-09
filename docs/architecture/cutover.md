@@ -32,6 +32,8 @@ Always `--hub-data <dir>` (the hub data dir) and `--backup-dir <dir>` (outside t
 | `--work-domains a,b` | work-import | domains to import; default is every source domain that has a work dir |
 | `--skip-work-import` | work-import | proceed with no legacy source |
 | `--kb-receipts <dir>`, `--kb-inbox <dir>`, `--kb-librarian-ledger <file>` | kb-backfill | KB event backfill; without receipts and inbox the step is "not needed" |
+
+**The ledger freshness check.** `plan` and `apply` refuse while `<hub-data>/ledger/work-events.jsonl` was modified less than 120 seconds ago (the default). It guards against a hub that is still writing but that the pid-file and port probes miss: started under another name, on another port, or from another host on shared storage. It only reads the file's modification time, never its contents. On switch day hubd is stopped first, so the ledger stops changing; `apply` passes without the flag once about two minutes have passed since the last write. A ledger written by an earlier cutover step does not count. On a copy, the modification time is the time of the copy unless the copy keeps file times (`tar` extract, `rsync -a`, `cp -p` keep them; plain `cp` does not), so a fresh copy can look live. After you have confirmed hubd is stopped (`systemctl is-active hubd` prints `inactive`), `--ledger-fresh-seconds 0` turns the check off.
 | `--boot-check` | verify | start the built hubd on a copy of the data dir; `/healthz` must answer 200 |
 
 1. **snapshot**: tars the data dir into the backup dir with a sha256 manifest and record counts. Writes only to the backup dir.

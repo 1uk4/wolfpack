@@ -32,7 +32,23 @@ function bigTree(): KbGraph {
 	return { domains: [{ name: "acme", label: "Acme" }, { name: "beta", label: "Beta" }], nodes, edges } as unknown as KbGraph;
 }
 
+const layout = () => {
+	const c = toCanvasData(bigTree(), { groupBy: "domain" });
+	const out = incrementalLayout(c.nodes, c.edges, new Map(), { clusters: c.clusters, linkLengths: c.linkLengths, depSprings: { edges: c.depSprings }, depthAnchor: { mode: "radial", strength: 0.1, spacing: 200, depths: c.depths } });
+	const d = (a: string, b: string) => Math.hypot(out.get(a)!.x - out.get(b)!.x, out.get(a)!.y - out.get(b)!.y);
+	const secs = c.nodes.filter((n) => n.id.startsWith("sec:acme")).map((n) => d("dom:acme", n.id)).sort((a, b) => a - b);
+	return { d, median: secs[Math.floor(secs.length / 2)]! };
+};
+
 describe("Factory placement", () => {
+	it("makes Domain → Factory → Work Items as long as a first-level section's distance from its domain, in one line out", () => {
+		const { d, median } = layout();
+		const path = d("dom:acme", "fac:acme") + d("fac:acme", "facw:acme");
+		console.log(`path ${Math.round(path)} (dom-fac ${Math.round(d("dom:acme", "fac:acme"))}, fac-facw ${Math.round(d("fac:acme", "facw:acme"))}), dom-facw ${Math.round(d("dom:acme", "facw:acme"))}, section median ${Math.round(median)}`);
+		assert.ok(Math.abs(path - median) / median <= 0.15, `path ${Math.round(path)} vs section ${Math.round(median)}`);
+		assert.ok(d("dom:acme", "facw:acme") >= 0.8 * median, `dom-facw ${Math.round(d("dom:acme", "facw:acme"))} vs section ${Math.round(median)}`);
+	});
+
 	it("settles fac: and facw: at least as close to the centre as the median first-level section", () => {
 		const c = toCanvasData(bigTree(), { groupBy: "domain" });
 		const out = incrementalLayout(c.nodes, c.edges, new Map(), { clusters: c.clusters, linkLengths: c.linkLengths, depSprings: { edges: c.depSprings }, depthAnchor: { mode: "radial", strength: 0.1, spacing: 200, depths: c.depths } });

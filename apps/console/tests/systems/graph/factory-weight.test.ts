@@ -39,10 +39,10 @@ describe("Factory weight", () => {
 		const m = { domSec: d("dom:acme", "sec:acme-s"), domFac: d("dom:acme", "fac:acme"), facW: d("fac:acme", "facw:acme") };
 		assert.ok(m.facW < 480, `fac→facw ${Math.round(m.facW)}`);
 		const ratio = m.domFac / m.domSec;
-		assert.ok(ratio > 0.75 && ratio < 1.33, `dom→fac ${Math.round(m.domFac)} weighs like a first-level section, dom→sec ${Math.round(m.domSec)}`);
+		assert.ok(ratio > 0.4 && ratio < 0.65, `dom→fac ${Math.round(m.domFac)} is half a first-level section, dom→sec ${Math.round(m.domSec)}`);
 	});
 
-	it("gives the domain → Factory link the same rest length and strength as a first-level section's link", () => {
+	it("gives the domain → Factory link half the rest length and the same strength as a first-level section's link", () => {
 		const ids = ["dom:acme", "fac:acme", "facw:acme", "facs:acme", "sec:acme-s", "ent:acme-e0", "ent:acme-e1"];
 		const nodes = ids.map((id) => ({ id }));
 		const edges = [
@@ -59,11 +59,11 @@ describe("Factory weight", () => {
 		const find = (a: string, b: string) => all.findIndex((l) => l.source.id === a && l.target.id === b);
 		const fac = find("dom:acme", "fac:acme");
 		const sec = find("dom:acme", "sec:acme-s");
-		assert.equal(link.distance()(all[fac], fac, all), link.distance()(all[sec], sec, all), "rest length");
+		assert.equal(link.distance()(all[fac], fac, all) * 2, link.distance()(all[sec], sec, all), "half the rest length");
 		assert.equal(link.strength()(all[fac], fac, all), link.strength()(all[sec], sec, all), "strength");
 	});
 
-	it("sizes the Factory's child links from their subtree weight, like a work link (no constant distance)", () => {
+	it("splits a first-level section's rest length between Domain → Factory and Factory → Work Items, whatever the subtree weighs", () => {
 		const build = (works: number) => {
 			const ids = ["fac:a", "facw:a", ...Array.from({ length: works }, (_, i) => `w${i}`)];
 			const edges = [{ from: "fac:a", to: "facw:a" }, ...ids.filter((n) => n.startsWith("w")).map((n) => ({ from: "facw:a", to: n }))];
@@ -76,10 +76,10 @@ describe("Factory weight", () => {
 		};
 		const small = build(4);
 		const big = build(16);
-		// 40 + 14·sqrt(descendants), the work-link rule: 4 → 68, 16 → 96; the link force uses exactly these.
+		// The subtree weights (40 + 14·sqrt(descendants): 4 → 68, 16 → 96) still size the ring hold; the link itself is the half-section rest.
 		assert.equal(small.rests.get("facw:a"), 68);
 		assert.equal(big.rests.get("facw:a"), 96);
-		assert.equal(big.w, 96);
+		assert.deepEqual([small.w, big.w], [20, 20]); // half of the plain 40 a section link gets
 	});
 
 	it("weighs the Factory like a first-level section: same drawn size, and its child links take the same degree-split strength", () => {

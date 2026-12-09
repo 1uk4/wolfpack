@@ -69,6 +69,11 @@ const isHubLink = (a: string, b: string): boolean => {
 	return [kind(a), kind(b)].sort().join() === "fac:,facw:";
 };
 
+const isDomainFactoryLink = (a: string, b: string): boolean => [a.slice(0, a.indexOf(":") + 1), b.slice(0, b.indexOf(":") + 1)].sort().join() === "dom:,fac:";
+
+/** How hard the Domain → Factory → Work Items path is held to its length and line (share of the gap closed per tick). */
+const FACTORY_PATH_PULL = 0.3;
+
 export interface SimOptions {
 	// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
 	factoryTuning?: FactoryTuning;
@@ -159,7 +164,10 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
 	const hubRests = factoryRests(nodes, usable);
 	// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
 	const ft: FactoryTuning | undefined = options.factoryTuning ? { ...options.factoryTuning } : undefined; // mutable: applyFactoryTuning rewrites it in place
-	const restOf = (child: string): number => (hubRests.get(child) ?? baseLength) * (ft ? ft.workLen : 1);
+	// The path Domain → Factory → Work Items is as long as one first-level section's link from its domain (the plain rest a section link gets), split evenly.
+	const sectionRest = (a: string, b: string): number => perLink?.get(a + "|" + b) ?? baseLength;
+	const pathHalf = (domain: string, section: string): number => sectionRest(domain, section) / 2;
+	const restOf = (child: string): number => pathHalf("dom:", "sec:") * (ft ? ft.workLen : 1);
 	const sim = forceSimulation<LayoutNode>(nodes)
 		.alphaDecay(options.alphaDecay ?? ALPHA_DECAY)
 		.velocityDecay(options.velocityDecay ?? VELOCITY_DECAY)
@@ -168,6 +176,7 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
 	linkForce.distance((l) => {
 		const [a, b] = [endId(l.source), endId(l.target)];
 		if (isHubLink(a, b)) return restOf(a.startsWith("fac:") ? b : a);
+		if (isDomainFactoryLink(a, b)) return pathHalf(a.startsWith("dom:") ? a : b, "sec:");
 		return perLink?.get(a + "|" + b) ?? baseLength;
 	});
 	linkForce.strength((l) => {
@@ -278,6 +287,39 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
 				const push = gap * gain * (gap < 0 ? hold[i]! : 1);
 				kick(n, dirX! * push, dirY! * push);
 			});
+		});
+	}
+
+	// The path Domain → Factory → Work Items is as long as one first-level section's distance from its domain (the median over that domain's
+	// sections as they sit now, so it follows the weights: no constant), split evenly (the Work Items half times the tuning's workLen), and runs straight out.
+	const byId = new Map(nodes.map((n) => [n.id, n]));
+	const paths: Array<{ dom: LayoutNode; fac: LayoutNode; work: LayoutNode; sections: LayoutNode[] }> = [];
+	for (const e of usable) {
+		if (!e.from.startsWith("dom:") || !e.to.startsWith("fac:")) continue;
+		const dom = byId.get(e.from);
+		const fac = byId.get(e.to);
+		const work = byId.get(`facw:${e.to.slice(4)}`);
+		if (!dom || !fac || !work) continue;
+		paths.push({ dom, fac, work, sections: usable.filter((l) => l.from === e.from && l.to.startsWith("sec:")).flatMap((l) => byId.get(l.to) ?? []) });
+	}
+	if (paths.length > 0) {
+		sim.force("factoryPath", () => {
+			const gain = FACTORY_PATH_PULL;
+			for (const { dom, fac, work, sections } of paths) {
+				if (sections.length === 0) continue;
+				const dists = sections.map((n) => Math.hypot((n.x ?? 0) - (dom.x ?? 0), (n.y ?? 0) - (dom.y ?? 0))).sort((a, b) => a - b);
+				const half = dists[Math.floor(dists.length / 2)]! / 2;
+				const dx = (work.x ?? 0) - (dom.x ?? 0);
+				const dy = (work.y ?? 0) - (dom.y ?? 0);
+				const len = Math.hypot(dx, dy) || 1e-6;
+				const [ux, uy] = [dx / len, dy / len];
+				const reach = half * (1 + (ft ? ft.workLen : 1));
+				// A positional blend (a share of the gap per tick), so no other force of the tick can hold the path out of shape.
+				work.x = (work.x ?? 0) + ((dom.x ?? 0) + ux * reach - (work.x ?? 0)) * gain;
+				work.y = (work.y ?? 0) + ((dom.y ?? 0) + uy * reach - (work.y ?? 0)) * gain;
+				fac.x = (fac.x ?? 0) + ((dom.x ?? 0) + ux * half - (fac.x ?? 0)) * gain;
+				fac.y = (fac.y ?? 0) + ((dom.y ?? 0) + uy * half - (fac.y ?? 0)) * gain;
+			}
 		});
 	}
 

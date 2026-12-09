@@ -70,33 +70,26 @@ async function mount() {
 }
 
 describe("the chat bar's wolf chooser and thread rows", () => {
-	it("lists every wolf with its name and presence, the current wolf selected", async () => {
+	it("lists only the selected wolf's threads: no wolf pills, home first with its tag, a divider, then features", async () => {
 		await mount();
-		const wolfRows = q('[data-testid="wolf-choice"]');
-		assert.deepEqual(wolfRows.map((e) => e.getAttribute("data-wolf")), ["howler", "scout"]);
-		assert.deepEqual(wolfRows.map((e) => e.getAttribute("data-online")), ["true", "false"]);
-		assert.equal(wolfRows[0]!.getAttribute("aria-pressed"), "true");
-		assert.match(wolfRows[1]!.textContent ?? "", /scout.*offline/);
+		assert.equal(q('[data-testid="wolf-choice"], [data-testid="wolf-chooser"]').length, 0);
+		assert.deepEqual(q('[data-testid="den-thread"]').map((e) => e.getAttribute("data-thread")), ["howler/home", "howler/f1"]);
+		assert.equal(q('[data-testid="den-home-tag"]')[0]!.textContent, "home");
+		assert.equal(q('[data-testid="den-divider"]').length, 1);
+		assert.doesNotMatch(host.textContent ?? "", /Scout feature/);
 	});
 
-	it("shows the wolves as compact badges: mark, name and a presence dot, no role line", async () => {
+	it("names the eye by its thread and disables it while the thread has no visualizations", async () => {
 		await mount();
-		const chooser = q('[data-testid="wolf-chooser"]')[0]!;
-		assert.doesNotMatch(chooser.textContent ?? "", /orchestrator/);
-		assert.equal(chooser.querySelectorAll('[data-testid="session-meta"]').length, 0);
-		assert.equal(chooser.querySelectorAll('[data-testid="wolf-choice-dot"]').length, 2);
+		const eye = q('[data-testid="den-thread-viz"]')[0]!;
+		assert.equal(eye.getAttribute("aria-label"), "Open visualizations of howler");
+		assert.equal((eye as HTMLButtonElement).disabled, true);
 	});
 
 	it("orders the rows home, then features, then subagents (nested)", async () => {
 		await mount();
 		assert.deepEqual(rowTitles(), ["howler/home", "howler/f1", "howler/sub1"]);
 		assert.match(q('[data-testid="den-subagent"]')[0]!.textContent ?? "", /Digging · scout/);
-	});
-
-	it("picking another wolf swaps the rows to that wolf's threads", async () => {
-		await mount();
-		await act(async () => q('[data-testid="wolf-choice"][data-wolf="scout"]')[0]!.click());
-		assert.deepEqual(rowTitles(), ["scout/home", "scout/g1"]);
 	});
 
 	it("picking a row attaches the chat to it and closes; eye and chat actions stay on the row", async () => {

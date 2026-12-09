@@ -381,7 +381,7 @@ describe("the floating chat bar in the shell", () => {
 		const bar = document.querySelector('[data-testid="chat-bar"]')!;
 		assert.ok(bar.querySelector('[data-testid="ask-reopen"]'));
 		assert.equal(bar.querySelector('[data-testid="ask-sheet-host"]'), null);
-		const composer = Array.from(bar.querySelectorAll("div")).find((d) => /relative shrink-0 rounded-2xl border bg-card/.test(d.className))!;
+		const composer = Array.from(bar.querySelectorAll("div")).find((d) => /relative shrink-0 rounded-xl border bg-card/.test(d.className))!;
 		assert.doesNotMatch(composer.className, /rounded-t-none/);
 		assert.match(composer.parentElement!.firstElementChild!.className, /mb-2/);
 	});

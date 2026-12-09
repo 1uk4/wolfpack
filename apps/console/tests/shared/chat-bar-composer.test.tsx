@@ -146,16 +146,29 @@ describe("ChatBarComposer", () => {
 		assert.match(send.textContent ?? "", /Submit/);
 	});
 
-	it("is voice-first on the phone: a tap-to-type button, the mic left of it and send on the right", async () => {
+	it("the round send is muted while empty and accent (go) with text, on desktop and phone", async () => {
 		await mount({ phone: true });
-		assert.match(host.querySelector("[data-testid=voice-field]")!.textContent!, /Tap to type, or talk/);
-		const row = host.querySelector("[data-testid=dictation-toggle]")!.parentElement!.parentElement!;
-		assert.equal(row.firstElementChild!.querySelector("[data-testid=dictation-toggle]") !== null || row.firstElementChild!.getAttribute("data-testid") === "dictation-toggle", true);
-		assert.equal(host.querySelector("[data-testid=chat-bar-send]")!.getAttribute("data-mode"), "send");
-		await act(async () => void (host.querySelector("[data-testid=voice-field]") as HTMLElement).click());
-		assert.equal(host.querySelector("[data-testid=voice-field]"), null);
+		const send = () => host.querySelector("[data-testid=chat-bar-send]")!;
+		assert.equal(send().getAttribute("data-go"), "false");
 		await type("hi");
-		assert.equal(host.querySelector("[data-testid=chat-bar-send]")!.getAttribute("data-mode"), "send");
+		assert.equal(send().getAttribute("data-go"), "true");
+		assert.equal(send().getAttribute("data-mode"), "send");
+	});
+
+	it("keeps the mic left of the text on the same row, also on the phone", async () => {
+		await mount({ phone: true });
+		const order = Array.from(host.querySelectorAll("[data-testid=dictation-toggle], [data-testid=chat-bar-field]")).map((e) => e.getAttribute("data-testid"));
+		assert.deepEqual(order, ["dictation-toggle", "chat-bar-field"]);
+		assert.equal(host.querySelector("[data-testid=dictation-toggle]")!.closest("[data-testid=input-pill]") === host.querySelector("[data-testid=chat-bar-field]")!.parentElement, true);
+	});
+
+	it("shows the keyboard hint inside the input pill, revealed only on hover or focus", async () => {
+		await mount();
+		const hint = host.querySelector("[data-testid=kbd-hint]")!;
+		assert.ok(hint.closest("[data-testid=input-pill]"));
+		assert.match(hint.className, /\bopacity-0\b/);
+		assert.match(hint.className, /group-focus-within\/pill:opacity-100/);
+		assert.match(hint.className, /group-hover\/pill:opacity-100/);
 	});
 
 	it("on desktop the mic sits left in the field's row and a live run swaps the field for the waveform until it ends", async () => {
@@ -172,10 +185,12 @@ describe("ChatBarComposer", () => {
 		assert.match(field().className, /\bhidden\b/);
 	});
 
-	it("shows the live transcript in place of the field on the phone while a run is live", async () => {
-		await mount({ phone: true, dictation: idle({ phase: "recording", active: true, transcript: "so far" }) });
-		assert.equal(host.querySelector("[data-testid=dictation-transcript]")!.textContent, "so far");
-		assert.equal(host.querySelector("[data-testid=voice-field]"), null);
+	it("while dictating, the waveform and elapsed time replace the text, the mic is a Stop button and the paperclip is hidden", async () => {
+		await mount({ upload: true, dictation: idle({ phase: "recording", active: true, level: 0.5 }) });
+		assert.match((host.querySelector("[data-testid=chat-bar-field]") as HTMLElement).className, /\bhidden\b/);
+		assert.equal(host.querySelector("[data-testid=dictation-elapsed]")!.textContent, "0:00");
+		assert.equal(host.querySelector("[data-testid=dictation-toggle]")!.getAttribute("aria-label"), "Stop dictation");
+		assert.equal(host.querySelector("[data-testid=attach-button]"), null);
 	});
 
 	it("says that a message replaces the open questions, or cancels a confirmation, while cards wait", async () => {

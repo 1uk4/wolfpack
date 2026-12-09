@@ -34,7 +34,6 @@ import { useSharedThreadSession } from "../../systems/thread/model/session";
 import { useLayoutOptional } from "../panes/pane-context";
 import { useFrameComposerDeps, useFrameThreadApi, useFrameThreads } from "../shell/frame-data";
 import { useSystems } from "../shell/systems-context";
-import { WorkingShimmer } from "../ui/working-shimmer";
 import { cn } from "../ui/cn";
 import { QueuedStack } from "./queued-stack";
 import { dismissQueuedDemo, queuedDemoRows } from "./queued-demo";
@@ -47,10 +46,11 @@ import { useIsWide as usePageWide } from "../ui/use-media";
 import { publishBarAskHost, setAskNote, useAskAction, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
-import { CompactMeter, publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
+import { publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
 import { BarIcon } from "./bar-icon";
 import { useOpenThread } from "./bar-open";
 import { BarOverflow } from "./bar-overflow";
+import { BarHead } from "./bar-head";
 import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { BarSettings } from "./bar-settings";
 import { fullHeightRoute, reservedPanes } from "./bar-reserve";
@@ -64,7 +64,6 @@ import { useBarCards, type BarCards } from "./chat-bar-cards";
 import { ContextTree } from "./context-tree";
 import { useNeedsYouItems } from "./needs-you-items";
 import { useDockSlot } from "./dock-slot";
-import { WolfpackMark } from "../ui/wolfpack-mark";
 import { FocusThreadButton } from "./focus-button";
 import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
@@ -700,22 +699,12 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// Every badge of the bar (frame chips, running sub-agents) rides one scrolling row inside the bar's surface, between the card slot and the header.
 	const subagentChip = vizOn ? null : <SubagentBadges api={threadApi} threadId={target.threadId} busy={working} />;
 	const chipRow = <ChipRow wolf={target.wolf} threadId={target.threadId} vizOn={vizOn} lead={subagentChip} />;
-	const chip = (
-		<button
-			ref={chipRef}
-			type="button"
-			data-testid="chat-bar-chip"
-			aria-haspopup={BAR_EXTRAS.switcher ? "dialog" : undefined}
-			aria-expanded={BAR_EXTRAS.switcher ? switcher !== null : undefined}
-			onClick={() => (BAR_EXTRAS.switcher ? (vizOn ? undefined : setSwitcher((s) => (s ? null : target.wolf))) : void dictation.finish().then(() => openThread(target.threadId)))}
-			className={cn("flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-ui text-xs hover:bg-accent", phone ? "min-h-11 min-w-24 max-w-[60vw] shrink" : "max-w-56")}
-			title={`${target.wolf} · ${title}`}
-		>
-			{working ? <WorkingShimmer size="inline" color={wolfTint ? "var(--wolf-accent)" : color} className="shrink-0" /> : <WolfpackMark data-testid="chat-bar-wolf-mark" className="size-4 shrink-0" style={{ color: wolfTint ? "var(--wolf-accent)" : color }} />}
-			<span className="truncate">{title}</span>
-			{title !== target.wolf && <span data-testid="chat-bar-chip-wolf" className="max-w-20 shrink-0 truncate text-muted-foreground">{target.wolf}</span>}
-			{dictation.active && <MicIcon data-testid="chat-bar-listening" className="size-3 shrink-0 text-red-500" />}
-		</button>
+	const toggleSwitcher = () => (vizOn ? undefined : setSwitcher((s) => (s ? null : target.wolf)));
+	const head = (controls: React.ReactNode, isPhone: boolean) => (
+		<BarHead wolf={target.wolf} title={title} working={working} listening={dictation.active} open={switcher !== null} chipRef={chipRef} phone={isPhone} onToggle={toggleSwitcher} fallbackColor={color}>
+			{working && <span data-testid="chat-bar-working" data-ws-text="" className="sr-only">working…</span>}
+			{controls}
+		</BarHead>
 	);
 
 	const swapThread = swap ? api.threads[swap.wolf]?.find((t) => t.id === swap.threadId) : undefined;
@@ -842,24 +831,24 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 					</button>
 				)}
 				{!sheet && chipRow}
-				<div className="@container relative flex items-center gap-1 px-1.5">
-					{chip}
-					<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} className="min-h-11 min-w-11" />
-					{working && <span data-testid="chat-bar-working" data-ws-text="" className="whitespace-nowrap font-ui text-xs text-muted-foreground @max-[27rem]:sr-only">working…</span>}
-					<CompactMeter dictation={dictation} />
-					<div className="ml-auto flex shrink-0 items-center">
-						<BarSettings threadId={target.threadId} phone buttonClass={tap} extra={sheet ? undefined : (close) => (
-							<button type="button" aria-label="Open full screen" data-testid="bar-sheet-open" onClick={() => { close(); openSheet(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/60">
-								<ChevronUpIcon aria-hidden className="size-4" />
-								<span>Full screen</span>
-							</button>
-						)} />
-						<Hint label="Minimize">
-							<button type="button" aria-label="Minimize chat bar" data-testid="chat-bar-minimize" onClick={() => setMinimized(true)} className={tap}>
-								<ChevronDownIcon className="size-4" />
-							</button>
-						</Hint>
-					</div>
+				<div className="px-2 pt-2">
+					{head(
+						<>
+							<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
+							<BarSettings threadId={target.threadId} phone buttonClass={BAR_ICON_BUTTON} extra={sheet ? undefined : (close) => (
+								<button type="button" aria-label="Open full screen" data-testid="bar-sheet-open" onClick={() => { close(); openSheet(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/60">
+									<ChevronUpIcon aria-hidden className="size-4" />
+									<span>Full screen</span>
+								</button>
+							)} />
+							<Hint label="Minimize">
+								<button type="button" aria-label="Minimize chat bar" data-testid="chat-bar-minimize" onClick={() => setMinimized(true)} className={BAR_ICON_BUTTON}>
+									<ChevronDownIcon className={BAR_ICON} />
+								</button>
+							</Hint>
+						</>,
+						true,
+					)}
 				</div>
 				{sheet && phoneTree}
 				{composer({ phone: true })}
@@ -909,15 +898,11 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{hasSurface && <BarCardSurface key={`${target.wolf}:${target.threadId}`} target={target} cards={cards} session={session} />}
 				{hasPaged && <BarAsk wolf={target.wolf} threadId={target.threadId} />}
 			</div>
-			<div data-testid="chat-bar-lower" className={cn("relative shrink-0", openAsk ? "border-t bg-muted/30" : "rounded-2xl border bg-card", dropping && "ring-2 ring-(color:--thread-accent)", "focus-within:ring-1 focus-within:ring-(color:--thread-accent)")} style={{ ...(wolfTint && !openAsk ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), borderColor: "var(--bar-frame)" }}>
+			<div data-testid="chat-bar-lower" className={cn("relative shrink-0", openAsk ? "border-t bg-muted/30" : "rounded-xl border bg-card transition-colors duration-(--motion-base) focus-within:border-(--thread-accent)", dropping && "ring-2 ring-(color:--thread-accent)")} style={{ ...(wolfTint && !openAsk ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}), ...(openAsk ? { borderColor: "var(--bar-frame)" } : {}) }}>
 				{dropping && <DropOverlay />}
 				{deskTree}
 				{chipRow}
-				<div className="flex items-center gap-1 px-1.5 pt-1">
-					{chip}
-					{working && <span data-testid="chat-bar-working" data-ws-text="" className="font-ui text-xs text-muted-foreground">working…</span>}
-					<div data-testid="chat-bar-controls" className="ml-auto flex items-center gap-0.5">{compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls}</div>
-				</div>
+				<div className="px-2 pt-2">{head(compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls, false)}</div>
 				{composer({})}
 			</div>
 			</div>

@@ -1,4 +1,4 @@
-import type { SystemMap } from "@wolfpack/protocol";
+import type { SystemMap } from "../system-map.js";
 
 /** Work-item memory: the log, the Record, compaction, ship distill and the final tidy. */
 export const WORK_ITEMS_MAP: SystemMap = {

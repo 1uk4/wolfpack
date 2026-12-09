@@ -42,10 +42,11 @@ describe("Pack wolf page", () => {
 		assert.doesNotMatch(text(m.host), /Greeting/);
 		assert.match(text(m.host), /Observe/);
 		await act(async () => { button(m.host, /^wolf$/i)!.click(); await tick(); });
-		await act(async () => { button(m.host, /^open$/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /greeting/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /^edit$/i)!.click(); await tick(); });
 		const ta = m.host.querySelector("textarea") as HTMLTextAreaElement;
 		await act(async () => { typeInto(ta, "Hi"); await tick(); });
-		await act(async () => { button(m.host, /^save prompt$/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /^save$/i)!.click(); await tick(); });
 		assert.deepEqual(f.calls.put[0], [{ path: { name: "alpha", id: "wolf.greeting" }, body: { text: "Hi" } }, { ifMatch: "p1" }]);
 	});
 

@@ -9,15 +9,16 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
+import { friendlyLoadError } from "../../../shared/friendly-error";
 import { Button, StateBlock } from "../../../shared/ui/page";
 import { useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts, useWolfTiers } from "../hooks";
-import { canEditPrompt, estimateTokens, flowLanes, isMissingRoute, modelName, modelRows, orderParts, type FlowNode } from "../model/system-map";
+import { canEditPrompt, estimateTokens, flowLanes, isCoreMap, mapsToShow, modelName, modelRows, orderParts, type FlowNode } from "../model/system-map";
 import { SelectBox } from "./controls";
+import { PromptReader, PromptSheet, tk } from "./prompt-reader";
 
 /** tier -> resolved model id of the wolf being viewed; undefined while loading or when the route is missing. */
 const TiersCtx = createContext<Record<string, string> | undefined>(undefined);
 
-const tk = (n: number): string => `≈${n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "")}k` : n}`;
 
 function useRoute() {
 	const query = useHashQuery();
@@ -40,7 +41,7 @@ export function HowItWorks({ promptsHref }: { promptsHref: string }): ReactNode 
 	const r = useRoute();
 	const [info, setInfo] = useState(false);
 	const load = loadOf(names);
-	if (load.status === "error") return <StateBlock kind="error" text={load.message} onRetry={() => void names.refresh()} />;
+	if (load.status === "error") return <StateBlock kind="error" text={friendlyLoadError(names.error ?? load.message, "the wolves")} onRetry={() => void names.refresh()} />;
 	if (load.status !== "ready") return <StateBlock kind="loading" text="Loading wolves…" />;
 	const wolves = load.data.wolves;
 	if (wolves === null) return <StateBlock kind="empty" text="Only the owner can see how it works." />;
@@ -91,30 +92,18 @@ function InfoSheet({ promptsHref, onClose }: { promptsHref: string; onClose(): v
 }
 
 function MapsFor({ wolf, show }: { wolf: string; show: "map" | "models" }): ReactNode {
+	// Core maps are bundled; the route only adds plugin maps, and any failure of it (an older wolf has no route) is ignored.
 	const q = useSystemMaps(wolf);
 	const tiers = useWolfTiers(wolf).data?.tierModels;
 	const r = useRoute();
-	const load = loadOf(q);
-	if (q.data === undefined && q.error && isMissingRoute(q.error)) {
-		return (
-			<div role="status" className="flex flex-col items-start gap-2 p-4 text-sm text-muted-foreground">
-				<p>This wolf&apos;s runtime doesn&apos;t serve maps yet. Update it from Pack.</p>
-				<Button onClick={() => void q.refresh()}>Retry</Button>
-			</div>
-		);
-	}
-	if (load.status === "error") return <StateBlock kind="error" text={load.message} onRetry={() => void q.refresh()} />;
-	if (load.status !== "ready") return <StateBlock kind="loading" text="Loading maps…" />;
-	const maps = load.data.maps as SystemMap[];
-	if (maps.length === 0) return <StateBlock kind="empty" text="No maps are declared yet." />;
-	if (show === "models") return <TiersCtx.Provider value={tiers}><ModelsTable maps={maps} wolf={wolf} /></TiersCtx.Provider>;
+	const maps = mapsToShow(q.data?.maps as SystemMap[] | undefined);
 	const picked = maps.find((m) => m.id === r.get("map")) ?? maps[0]!;
 	return (
 		<TiersCtx.Provider value={tiers}>
 			<div role="tablist" aria-label="Maps" className="mb-4 flex flex-wrap gap-1 border-b border-border">
 				{maps.map((m) => (
 					<button key={m.id} type="button" role="tab" aria-selected={m.id === picked.id} onClick={() => r.go({ map: m.id, node: null, pid: null })} className="inline-flex min-h-11 items-center gap-1.5 border-b-2 border-transparent px-3 text-sm aria-selected:border-primary aria-selected:font-medium md:min-h-9">
-						{m.title}<span className="rounded bg-accent px-1 text-[10px] uppercase text-muted-foreground">core</span>
+						{m.title}{isCoreMap(m.id) ? <span className="rounded bg-accent px-1 text-[10px] uppercase text-muted-foreground">core</span> : null}
 					</button>
 				))}
 			</div>
@@ -156,7 +145,7 @@ function MapPage({ map, wolf }: { map: SystemMap; wolf: string }): ReactNode {
 						<button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => r.go({ view: v === "flow" ? null : v })} className={`${SEG_BTN} capitalize`}>{v}</button>
 					))}
 				</div>
-				{map.verifiedAgainst ? <span className="ml-auto text-xs text-muted-foreground">Checked against {map.verifiedAgainst}</span> : null}
+				{map.verifiedAgainst ? <span className="ml-auto text-xs text-muted-foreground">Checked against code at {map.verifiedAgainst}</span> : null}
 			</div>
 			{view === "flow" ? <Flow map={map} onOpen={(n) => r.go({ node: n.id, pid: null })} /> : <Steps map={map} onOpen={(n) => r.go({ node: n.id, pid: null })} />}
 			{node ? <PromptDrawer node={node} wolf={wolf} onClose={() => r.go({ node: null, pid: null })} /> : null}
@@ -309,7 +298,7 @@ function PromptDrawer({ node, wolf, onClose }: { node: FlowNode; wolf: string; o
 	const pid = ids.includes(r.get("pid") ?? "") ? r.get("pid")! : ids[0] ?? null;
 	const prompt = rows?.find((p) => p.id === pid) ?? null;
 	let body: ReactNode;
-	if (load.status === "error") body = <StateBlock kind="error" text={load.message} onRetry={() => void q.refresh()} />;
+	if (load.status === "error") body = <StateBlock kind="error" text={friendlyLoadError(q.error ?? load.message, "prompt texts")} onRetry={() => void q.refresh()} />;
 	else if (!rows) body = <StateBlock kind="loading" text="Loading prompt…" />;
 	else if (node.kind === "model" && ids.length === 0) body = <p className="p-4 text-sm text-muted-foreground">Prompt lives on the hub, not viewable yet.</p>;
 	else if (ids.length === 0) body = <p className="p-4 text-sm text-muted-foreground">This step has no prompt.</p>;
@@ -317,86 +306,8 @@ function PromptDrawer({ node, wolf, onClose }: { node: FlowNode; wolf: string; o
 	else body = (
 		<>
 			{ids.length > 1 ? <div className="flex flex-wrap gap-1 px-4 pt-3">{ids.map((i) => <button key={i} type="button" aria-pressed={i === pid} onClick={() => r.go({ pid: i })} className="min-h-11 rounded-md px-2 text-xs hover:bg-accent aria-pressed:bg-accent md:min-h-8">{i}</button>)}</div> : null}
-			<PromptBody key={prompt.id} p={prompt} wolf={wolf} />
+			<PromptReader key={prompt.id} p={prompt} wolf={wolf} canEdit={canEditPrompt(prompt.id) && prompt.editable} />
 		</>
 	);
-	return (
-		<div className="fixed inset-0 z-45 flex justify-end bg-black/40" role="dialog" aria-label={`Prompt for ${node.label}`} onClick={onClose}>
-			<aside className="flex h-full w-full flex-col overflow-hidden bg-background shadow-xl md:w-[560px]" onClick={(e) => e.stopPropagation()}>
-				<header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-border px-4"><h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{node.label}</h2>
-					<button type="button" aria-label="Close" onClick={onClose} className="inline-flex size-11 items-center justify-center"><X className="size-5" /></button></header>
-				<div className="min-h-0 flex-1 overflow-auto">{body}</div>
-			</aside>
-		</div>
-	);
-}
-
-function PromptBody({ p, wolf }: { p: PromptView; wolf: string }): ReactNode {
-	const writes = useWritesEnabled();
-	const save = useSavePrompt();
-	const reset = useResetPrompt();
-	const [find, setFind] = useState("");
-	const [closed, setClosed] = useState<Set<number>>(new Set());
-	const [editing, setEditing] = useState(false);
-	const area = useRef<HTMLTextAreaElement>(null);
-	const [msg, setMsg] = useState<string | null>(null);
-	const parts = orderParts(p.parts);
-	const sections = parts.length > 0 ? parts.map((x) => ({ title: x.kind, text: p.text.slice(x.start, x.end) })) : [{ title: "body", text: p.text }];
-	const needle = find.trim().toLowerCase();
-	const hits = needle ? p.text.toLowerCase().split(needle).length - 1 : 0;
-	const mark = (t: string): ReactNode => {
-		if (!needle) return t;
-		const out: ReactNode[] = [];
-		let at = 0, k = 0;
-		for (let i = t.toLowerCase().indexOf(needle); i >= 0; i = t.toLowerCase().indexOf(needle, at)) { out.push(t.slice(at, i), <mark key={k++}>{t.slice(i, i + needle.length)}</mark>); at = i + needle.length; }
-		out.push(t.slice(at));
-		return out;
-	};
-	const allOpen = closed.size === 0;
-	const notes = p.placeholderNotes ?? {};
-	const names = [...new Set([...(p.placeholders ?? []), ...Object.keys(notes)])];
-	const run = async (job: () => Promise<unknown>): Promise<void> => { setMsg(null); try { await job(); setEditing(false); } catch (e) { setMsg(e instanceof Error ? e.message : "Save failed"); } };
-	return (
-		<div className="flex flex-col gap-4 p-4 text-sm" data-testid="prompt-view">
-			<div>
-				<div className="font-medium">{p.label}</div>
-				<div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-					<span>{p.shape === "fragment" ? `Fragment of ${p.partOf ?? "another prompt"}${p.position ? `, ${p.position}` : ""}` : p.shape === "complete" ? "Complete prompt" : p.group}</span>
-					<span>{tk(estimateTokens(p.text))} tokens</span>
-					{p.source === "override" ? <span>edited</span> : null}
-				</div>
-				{p.sentWhen ? <p className="mt-2">Sent: {p.sentWhen}</p> : null}
-			</div>
-			<div className="flex flex-wrap items-center gap-2">
-				<input type="search" aria-label="Search in prompt" placeholder="Search" value={find} onChange={(e) => setFind(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-transparent px-2.5 md:min-h-8" />
-				{needle ? <span className="text-xs text-muted-foreground">{hits} found</span> : null}
-				<Button label="Copy prompt" onClick={() => void navigator.clipboard?.writeText(p.text)}><Copy className="size-4" /></Button>
-				<Button onClick={() => setClosed(allOpen ? new Set(sections.map((_, i) => i)) : new Set())}>{allOpen ? "Collapse" : "Expand"}</Button>
-				{canEditPrompt(p.id) && p.editable ? <Button disabled={!writes} onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit"}</Button> : null}
-			</div>
-			{sections.length > 1 ? <nav aria-label="Outline" className="flex flex-wrap gap-1">{sections.map((s, i) => <a key={i} href={`#prompt-part-${i}`} onClick={(e) => { e.preventDefault(); setClosed((c) => { const n = new Set(c); n.delete(i); return n; }); document.getElementById(`prompt-part-${i}`)?.scrollIntoView?.({ block: "start" }); }} className="rounded-md bg-accent px-2 py-1 text-xs capitalize">{s.title}</a>)}</nav> : null}
-			{editing ? (
-				<div className="flex flex-col gap-2">
-					<textarea ref={area} aria-label={`${p.label} text`} defaultValue={p.text} rows={12} className="w-full rounded-md border border-border bg-transparent p-2 font-mono text-xs" />
-					<div className="flex gap-2">
-						<Button label={`Save ${p.label}`} onClick={() => void run(() => unwrap(save.run({ name: wolf, id: p.id, text: area.current?.value ?? p.text, etag: p.etag })))}>Save</Button>
-						{p.source === "override" ? <Button onClick={() => void run(() => unwrap(reset.run({ name: wolf, id: p.id, etag: p.etag })))}>Reset to built-in</Button> : null}
-					</div>
-					{msg ? <p role="alert" className="text-destructive">{msg}</p> : null}
-				</div>
-			) : sections.map((s, i) => (
-				<section key={i} id={`prompt-part-${i}`}>
-					<button type="button" aria-expanded={!closed.has(i)} onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(i)) n.delete(i); else n.add(i); return n; })} className="min-h-11 text-xs font-medium uppercase tracking-wide text-muted-foreground md:min-h-6">{closed.has(i) ? "▸" : "▾"} {s.title}</button>
-					{closed.has(i) ? null : <pre className="whitespace-pre-wrap break-words rounded-md bg-accent p-3 font-mono text-xs">{mark(s.text)}</pre>}
-				</section>
-			))}
-			{p.contract ? <section><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Output contract</div><pre className="mt-1 whitespace-pre-wrap break-words rounded-md bg-accent p-3 font-mono text-xs">{p.contract}</pre></section> : null}
-			{names.length > 0 ? (
-				<section>
-					<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Inputs</div>
-					<table className="w-full text-left text-xs"><tbody>{names.map((n) => <tr key={n} className="border-t border-border"><td className="py-1.5 pr-3 font-mono">{`{{${n}}}`}</td><td className="py-1.5 text-muted-foreground">{notes[n] ?? ""}</td></tr>)}</tbody></table>
-				</section>
-			) : null}
-		</div>
-	);
+	return <PromptSheet title={node.label} label={`Prompt for ${node.label}`} onClose={onClose}>{body}</PromptSheet>;
 }

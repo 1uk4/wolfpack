@@ -1,4 +1,4 @@
-import type { SystemMap } from "@wolfpack/protocol";
+import type { SystemMap } from "../system-map.js";
 
 /** The hub sweep. Its prompts live on the hub (hubd GET /v1/settings), so promptIds is empty here. */
 export const KB_CURATOR_MAP: SystemMap = {

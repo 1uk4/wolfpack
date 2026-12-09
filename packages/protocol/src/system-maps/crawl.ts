@@ -1,4 +1,4 @@
-import type { SystemMap } from "@wolfpack/protocol";
+import type { SystemMap } from "../system-map.js";
 
 export const CRAWL_MAP: SystemMap = {
   id: "crawl",

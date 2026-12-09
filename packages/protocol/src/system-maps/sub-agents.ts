@@ -1,4 +1,4 @@
-import type { SystemMap } from "@wolfpack/protocol";
+import type { SystemMap } from "../system-map.js";
 
 const TYPES = ["investigator", "planner", "researcher", "reviewer", "scout", "visualizer", "worker"] as const;
 const SUB = "packages/harness/src/wolfd/subagents.ts";

@@ -85,3 +85,21 @@ test("modelName shows a short model name with the tier, and the tier alone witho
 	assert.equal(modelName("fast", undefined), "fast");
 	assert.equal(modelName("fast", { smart: "claude-opus-4-7" }), "fast");
 });
+
+test("shows the bundled core maps with no route answer, and a failed route changes nothing", async () => {
+	const { CORE_SYSTEM_MAPS } = await import("@wolfpack/protocol");
+	const { mapsToShow } = await import("../../src/systems/settings/model/system-map.ts");
+	const ids = (x: { id: string }[]) => x.map((m) => m.id);
+	assert.deepEqual(ids(mapsToShow(undefined)), ["memory", "kb-curator", "turn-assembly", "sub-agents", "work-items", "crawl", "voice"]);
+	assert.deepEqual(ids(mapsToShow([])), ids(mapsToShow(undefined)));
+	const plugin = { ...map, id: "plug", title: "Plug" };
+	assert.deepEqual(ids(mapsToShow([{ ...CORE_SYSTEM_MAPS[0]!, title: "Dup" }, plugin])).slice(-2), ["voice", "plug"]);
+	assert.equal(mapsToShow([{ ...CORE_SYSTEM_MAPS[0]!, title: "Dup" }])[0]!.title, CORE_SYSTEM_MAPS[0]!.title);
+});
+
+test("diffs an edited prompt line by line", async () => {
+	const { lineDiff } = await import("../../src/systems/settings/model/line-diff.ts");
+	assert.deepEqual(lineDiff("a\nb\nc", "a\nB\nc\nd"), [
+		{ kind: "same", text: "a" }, { kind: "del", text: "b" }, { kind: "add", text: "B" }, { kind: "same", text: "c" }, { kind: "add", text: "d" },
+	]);
+});

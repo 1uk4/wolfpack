@@ -1,4 +1,4 @@
-import type { SystemMap } from "@wolfpack/protocol";
+import type { SystemMap } from "../system-map.js";
 
 /** Observe, pool, consolidate, distill, hub inbox. Verified against the code on the commit below. */
 export const MEMORY_MAP: SystemMap = {

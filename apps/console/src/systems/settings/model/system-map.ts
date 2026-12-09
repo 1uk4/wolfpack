@@ -1,5 +1,5 @@
 // Pure logic for the "How it works" page: lanes of a SystemMap, token estimate, edit gating, part order. Renderers stay generic over any valid map.
-import type { PromptView, SystemMap } from "@wolfpack/protocol";
+import { CORE_SYSTEM_MAPS, type PromptView, type SystemMap } from "@wolfpack/protocol";
 
 export type MapNodeKind = "trigger" | "actor" | "code" | "model" | "store";
 export interface FlowNode { id: string; kind: MapNodeKind; label: string; sub: string; lane: number; row: number; codeRef?: string; promptIds?: string[]; tier?: string; step?: string }
@@ -46,6 +46,15 @@ export function flowLanes(m: SystemMap): FlowLane[] {
 	const placed = raw.map((n): FlowNode => ({ ...n, row: n.row ?? band.get(n.id) ?? orphan }));
 	return LANE_TITLES.map((title, i) => ({ title, nodes: placed.filter((n) => n.lane === i).sort((a, b) => a.row - b.row) }));
 }
+
+/** The maps to draw: the core maps bundled with the console, then any plugin maps the wolf's runtime served (a map with a core id is ignored). No route, or a failed one, is `undefined`. */
+export function mapsToShow(served: readonly SystemMap[] | undefined): SystemMap[] {
+	const core = new Set(CORE_SYSTEM_MAPS.map((m) => m.id));
+	return [...CORE_SYSTEM_MAPS, ...(served ?? []).filter((m) => !core.has(m.id))];
+}
+
+/** True when a core map is bundled (shown with the "core" badge). */
+export const isCoreMap = (id: string): boolean => CORE_SYSTEM_MAPS.some((m) => m.id === id);
 
 /** True when a failed maps call means the wolf's runtime has no such route (404 or "no route"): an older wolfd. */
 export function isMissingRoute(err: { status?: number; message?: string } | null | undefined): boolean {

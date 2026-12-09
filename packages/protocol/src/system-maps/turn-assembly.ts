@@ -1,4 +1,4 @@
-import type { SystemMap } from "@wolfpack/protocol";
+import type { SystemMap } from "../system-map.js";
 
 const CTX = "packages/harness/src/wolfd/context.ts";
 const step = (id: string, label: string, codeRef: string) => ({ id, label, codeRef });

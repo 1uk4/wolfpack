@@ -1,15 +1,18 @@
 "use client";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import type { PromptView } from "@wolfpack/protocol";
+import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
-import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
+import { Button, ConfirmButton } from "../../../shared/ui/page";
 import { useRestartWolf } from "../hooks";
-import { usePutPrompt, useResetPrompt, useRetireWolfTo, useUpdateWolf, useWolf, useWolfPrompts, type PromptRow } from "../hooks";
-import { filterByScope, PROMPT_SCOPES, sizeText, sourceText, type PromptScope } from "../model/wolf-prompt-scopes";
+import { useRetireWolfTo, useUpdateWolf, useWolf, useWolfPrompts } from "../hooks";
+import { estimateTokens } from "../../settings/model/system-map";
+import { PromptReader, PromptSheet, tk } from "../../settings/views/prompt-reader";
+import { filterByScope, PROMPT_SCOPES, promptScope, type PromptScope } from "../model/wolf-prompt-scopes";
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
 import { Notice } from "./notice";
 
@@ -102,46 +105,39 @@ function PromptsPanel({ name, embedded }: { name: string; embedded: boolean }): 
 	const [open, setOpen] = useState<string | null>(null);
 	return (
 		<Card embedded={embedded} title="Prompts" label="Prompts">
-			<div className="flex flex-wrap gap-1">
+			<div role="tablist" aria-label="Prompt scope" className="inline-flex w-fit max-w-full overflow-x-auto rounded-lg border border-border p-0.5">
 				{PROMPT_SCOPES.map((s) => (
-					<button key={s.key} type="button" aria-pressed={scope === s.key} className={`min-h-11 rounded-md border px-3 text-xs ${scope === s.key ? "border-foreground bg-accent" : "border-transparent text-muted-foreground"}`} onClick={() => setScope(s.key)}>{s.label}</button>
+					<button key={s.key} type="button" role="tab" aria-selected={scope === s.key} className="min-h-11 shrink-0 rounded-md px-3 text-sm aria-selected:bg-accent aria-selected:font-medium md:min-h-8" onClick={() => setScope(s.key)}>{s.label}</button>
 				))}
 			</div>
 			<QueryView load={loadOf(q)} loadingText="Loading prompts…" onRetry={q.refresh}>
-				{(rows) => (
-					<List label="Prompts">
-						{filterByScope(rows, scope).map((p) => (
-							<Row key={p.id} title={p.label} detail={sourceText(p)} status={<Chip tone={p.source === "override" ? "warn" : "idle"}>{p.source}</Chip>}>
-								<Button onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? "Close" : "Open"}</Button>
-								{open === p.id && <PromptEditor name={name} p={p} />}
-							</Row>
-						))}
-					</List>
-				)}
+				{(rows) => {
+					const shown = filterByScope(rows, scope);
+					const openRow = rows.find((r) => r.id === open) ?? null;
+					return (
+						<>
+							<ul aria-label="Prompts" className="flex flex-col">
+								{shown.map((p) => (
+									<li key={p.id} className="border-t border-border first:border-t-0">
+										<button type="button" onClick={() => setOpen(p.id)} className="flex min-h-11 w-full items-center gap-3 px-1 py-2 text-left text-sm hover:bg-accent">
+											<span className="min-w-0 flex-1 truncate font-medium">{p.label}</span>
+											<span className="shrink-0 rounded bg-accent px-1.5 text-[10px] uppercase text-muted-foreground">{promptScope(p.id)}</span>
+											<span className="shrink-0 text-xs text-muted-foreground">{tk(estimateTokens(p.text))}</span>
+											<ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+										</button>
+									</li>
+								))}
+							</ul>
+							{openRow ? (
+								<PromptSheet title={openRow.label} label={`Prompt ${openRow.label}`} onClose={() => setOpen(null)}>
+									<PromptReader key={openRow.id} p={openRow as unknown as PromptView} wolf={name} canEdit={openRow.editable} />
+								</PromptSheet>
+							) : null}
+						</>
+					);
+				}}
 			</QueryView>
 		</Card>
-	);
-}
-
-function PromptEditor({ name, p }: { name: string; p: PromptRow }): ReactNode {
-	const writes = useWritesEnabled();
-	const put = useNoticed(usePutPrompt());
-	const reset = useNoticed(useResetPrompt());
-	const box = useRef<HTMLTextAreaElement>(null);
-	const [shown, setShown] = useState(p.text);
-	const busy = put.busy || reset.busy;
-	return (
-		<div className="flex w-full flex-col gap-2">
-			<textarea aria-label={`${p.label} text`} className="min-h-40 w-full rounded-md border border-border bg-transparent p-2 font-mono text-xs" key={shown} defaultValue={shown} readOnly={!p.editable} ref={box} />
-			<p className="text-xs text-muted-foreground">{sizeText(shown)}</p>
-			{p.editable && (
-				<div className="flex flex-wrap gap-2">
-					<Button disabled={!writes || busy} onClick={() => put.run({ name, id: p.id, text: box.current?.value ?? p.text, etag: p.etag }, "Prompt saved.")}>Save prompt</Button>
-					{p.source === "override" && <ConfirmButton label="Reset" disabled={!writes || busy} onConfirm={() => reset.run({ name, id: p.id, etag: p.etag }, "Prompt reset to the built-in text.", (r) => setShown((r as PromptRow).text))} />}
-				</div>
-			)}
-			<Notice notice={put.notice ?? reset.notice} />
-		</div>
 	);
 }
 

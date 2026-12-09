@@ -1,4 +1,4 @@
-import type { SystemMap } from "@wolfpack/protocol";
+import type { SystemMap } from "../system-map.js";
 
 /** Voice notes arrive through the Telegram bridge; speech-to-text is local whisper.cpp (packages/agent/src/routes/transcribe.ts), no model prompt. */
 export const VOICE_MAP: SystemMap = {

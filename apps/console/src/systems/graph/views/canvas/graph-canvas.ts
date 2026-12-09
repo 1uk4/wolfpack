@@ -14,6 +14,7 @@ import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "../../m
 import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette.ts";
 import { edgeStrokeWidth } from "../../model/graph-style.ts";
 import { LIVE_TUNING } from "../../model/live/live-tuning.ts";
+import { WorkspaceLayer } from "../../model/live/workspace-layer.ts";
 import { branchGoals, easeOffset, matchWorking, treeDisplacements } from "../../model/live/workspace-pull.ts";
 import type { CanvasNode } from "./map-types.ts";
 import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
@@ -1202,6 +1203,24 @@ class GraphCanvasRenderer {
 	/** The displacement each node is drawn with, kept between frames for picking (empty when nothing is pulled). */
 	private wsShift = new Map<string, Pt>();
 
+	/** The Workspace layer (work-wolfpack-YP16nuz): the Workspace node and its branches float above the graph, outside the sim. */
+	private wsLayer = new WorkspaceLayer();
+
+	private stepWsLayer(groups: NonNullable<CanvasData["wsTrees"]>, dt: number, reduce: boolean): void {
+		const factory = (name: string): Pt | null => { const n = this.nodeById.get(`fac:${name}`) ?? this.nodeById.get(`dom:${name}`); return n ? { x: n.x, y: n.y } : null; };
+		const held = (id: string): Pt | null => { const n = this.nodeById.get(id); return n && n.fx != null && n.fy != null ? { x: n.fx, y: n.fy } : null; };
+		const released = this.wsLayer.step(groups, factory, held, dt, reduce);
+		for (const g of groups) {
+			for (const id of [...g.members, ...(g.branches ?? []).map((b) => b.node)]) {
+				const p = this.wsLayer.pos(id);
+				const n = this.nodeById.get(id);
+				if (p && n) { n.x = p.x; n.y = p.y; }
+			}
+		}
+		if (released.length > 0) { this.simState.moved = true; this.simState.commit.schedule(); } // a dropped node saves where it was let go
+		if (this.wsLayer.busy) { this.bumpGeometry(); this.markDirty(); }
+	}
+
 	private applyWsPull(): void {
 		const groups = this.data?.wsTrees ?? [];
 		const now = globalThis.performance.now();
@@ -1209,6 +1228,7 @@ class GraphCanvasRenderer {
 		this.wsLastMs = now;
 		if (groups.length === 0) return;
 		const reduce = motionOff(this.settings.live?.motion);
+		this.stepWsLayer(groups, dt, reduce);
 		const live = !!this.overlay && !this.overlayBroken && !reduce;
 		const rest = (id: string): Pt | null => { const n = this.nodeById.get(id); return n ? { x: n.x, y: n.y } : null; };
 		// A working thread with no matching branch pulls nothing (no whole-tree lean).

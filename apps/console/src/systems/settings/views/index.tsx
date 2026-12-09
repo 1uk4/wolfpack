@@ -12,6 +12,7 @@ import { SettingsGoRow, SettingsGroup } from "../../../shared/ui/settings-rows";
 import { dedupeExtras, landingFor, visiblePages, type PageDef } from "../model";
 import { settingsSections } from "../model/index";
 import { AppearanceSection } from "./appearance";
+import { HowItWorks } from "./how-it-works";
 import { HubSection } from "./hub";
 import { KeyboardSection } from "./keyboard";
 import { ModelsSection } from "./models";
@@ -101,16 +102,8 @@ export function SettingsPage(): ReactNode {
 				return { title: "Wolves", back: null, body: embed("pack-wolves") };
 			case "how":
 				if (sub === "prompts") return { title: "Prompts", back: own, body: <PromptsSection /> };
-				return {
-					title: "How it works",
-					back: null,
-					body: (
-						<>
-							<StateBlock kind="empty" text="The map of what runs, on which model, with which prompt, is coming here." />
-							<Group><GoRow href={hrefOf({ page: "how", sub: "prompts" })}>Prompts</GoRow></Group>
-						</>
-					),
-				};
+				if (query.get("map")) return { title: "How it works", back: hrefOf({ page: "how", ...(wolf ? { wolf } : {}) }), body: <HowItWorks promptsHref={hrefOf({ page: "how", sub: "prompts" })} /> };
+				return { title: "How it works", back: null, body: <HowItWorks promptsHref={hrefOf({ page: "how", sub: "prompts" })} /> };
 			case "connections":
 				return { title: "Connections", back: null, body: <>{embed("pack-devices")}{embed("pack-keys")}</> };
 			case "workspaces":

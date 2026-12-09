@@ -3,9 +3,9 @@
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { ConsoleSettings } from "./model/console-settings";
-import { mutations, queries, type HubSettings, type ModelCatalog, type PromptList, type WolfEntry } from "./service";
+import { mutations, queries, type HubSettings, type ModelCatalog, type PromptList, type SystemMaps, type WolfEntry } from "./service";
 
-export type { HubSettings, ModelCatalog, PromptList, WolfEntry };
+export type { HubSettings, ModelCatalog, PromptList, SystemMaps, WolfEntry };
 
 function useApi() {
 	return useRuntime().client.api;
@@ -32,6 +32,10 @@ export function useWolfEntry(name: string): QueryShape<WolfEntry> {
 }
 export function useWolfPrompts(name: string): QueryShape<PromptList> {
 	return useServiceQuery(queries.prompts(useApi(), name));
+}
+
+export function useSystemMaps(name: string): QueryShape<SystemMaps> {
+	return useServiceQuery(queries.maps(useApi(), name));
 }
 
 export function useSaveSetting(): MutationShape<{ key: string; value: unknown }, ConsoleSettings> {

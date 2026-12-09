@@ -47,7 +47,7 @@ function fixture() {
   mkdirSync(join(outbox, "outbox"), { recursive: true });
   const models = join(root, "models.yaml");
   writeFileSync(models, "models:\n  main: { provider: acme, model: big }\n");
-  const base = { hubData, backupDir, workerdData: [outbox], oldConsoleData: join(oldConsole, "data"), ledgerFreshMs: 0, options: { modelsFrom: models }, log: () => {} };
+  const base = { hubData, backupDir, workerdData: [outbox], oldConsoleData: join(oldConsole, "data"), ledgerFreshMs: 0, noPortCheck: true, options: { modelsFrom: models }, log: () => {} };
   return { root, hubData, backupDir, outbox, base, w };
 }
 

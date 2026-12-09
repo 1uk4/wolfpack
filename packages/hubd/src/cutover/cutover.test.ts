@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, symlinkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +34,7 @@ const marker: CutoverStep = {
   plan: () => ["write pack.yaml"],
   run: (c) => writeFileSync(join(c.hubData, "pack.yaml"), "id: alpha\n"),
 };
-const base = (f: ReturnType<typeof fixture>, extra: object = {}) => ({ hubData: f.hubData, backupDir: f.backupDir, steps: [marker], log: () => {}, ledgerFreshMs: 0, ...extra });
+const base = (f: ReturnType<typeof fixture>, extra: object = {}) => ({ hubData: f.hubData, backupDir: f.backupDir, steps: [marker], log: () => {}, ledgerFreshMs: 0, noPortCheck: true, ...extra });
 
 describe("cutover", () => {
   it("an immediate rerun after apply is accepted: the ledger cutover wrote is not a live hub", async () => {
@@ -125,5 +125,55 @@ describe("cutover", () => {
     expect(second.join("\n")).toMatch(/marker: skipped/);
     expect([treeHash(f.hubData), treeHash(f.backupDir)]).toEqual(after);
     for (const [p, body] of originals) expect(readFileSync(join(f.hubData, p), "utf8")).toBe(body);
+  });
+
+  it("apply refuses when the ledger changed after the snapshot, and accepts an untouched hub", async () => {
+    const f = fixture();
+    await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    await runCutover({ ...base(f), mode: "plan" });
+    appendFileSync(join(f.hubData, "ledger", "work-events.jsonl"), '{"n":2}\n');
+    await expect(runCutover({ ...base(f), mode: "apply" })).rejects.toThrow(/changed since the snapshot; take a new snapshot/);
+    expect(existsSync(join(f.hubData, "pack.yaml"))).toBe(false);
+    const g = fixture();
+    await snapshotHub({ hubData: g.hubData, backupDir: g.backupDir });
+    await runCutover({ ...base(g), mode: "apply" });
+    expect(existsSync(join(g.hubData, "pack.yaml"))).toBe(true);
+  });
+
+  it("a rerun after a partial apply skips the stale check because steps already ran", async () => {
+    const f = fixture();
+    await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    const ledgerStep: CutoverStep = {
+      name: "ledger-write",
+      check: (c) => ({ state: existsSync(join(c.hubData, "ledger", "done")) ? "done" : "pending" }),
+      plan: () => ["append"],
+      run: (c) => {
+        appendFileSync(join(c.hubData, "ledger", "work-events.jsonl"), '{"n":2}\n');
+        writeFileSync(join(c.hubData, "ledger", "done"), "1");
+      },
+    };
+    const boom: CutoverStep = { name: "boom", check: () => ({ state: "pending" }), plan: () => [], run: () => { throw new Error("boom"); } };
+    await expect(runCutover({ ...base(f, { steps: [ledgerStep, boom] }), mode: "apply" })).rejects.toThrow(/boom/);
+    await runCutover({ ...base(f, { steps: [ledgerStep, marker] }), mode: "apply" });
+    expect(existsSync(join(f.hubData, "pack.yaml"))).toBe(true);
+  });
+
+  it("plan and apply need --hub-port or noPortCheck", async () => {
+    const f = fixture();
+    await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    await expect(runCutover({ ...base(f, { noPortCheck: false }), mode: "plan" })).rejects.toThrow(/--hub-port.*--no-port-check/);
+  });
+
+  it("snapshot refuses a live hub, a backup dir inside the data dir before creating it, and notes symlinks", async () => {
+    const f = fixture();
+    await expect(snapshotHub({ hubData: f.hubData, backupDir: f.backupDir, live: { ledgerFreshMs: 60_000 } })).rejects.toThrow(/looks live/);
+    expect(existsSync(f.backupDir)).toBe(false);
+    const inside = join(f.hubData, "bk", "deeper");
+    await expect(snapshotHub({ hubData: f.hubData, backupDir: inside })).rejects.toThrow(/inside the hub data dir/);
+    expect(existsSync(join(f.hubData, "bk"))).toBe(false);
+    symlinkSync(f.root, join(f.hubData, "link"));
+    const m = await snapshotHub({ hubData: f.hubData, backupDir: f.backupDir });
+    expect(m.symlinks).toEqual(["link"]);
+    expect(m.files.map((x) => x.path)).not.toContain("link");
   });
 });

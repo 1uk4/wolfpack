@@ -34,9 +34,9 @@ describe("cutover outbox preflight", () => {
     const wd = join(f.root, "workerd");
     mkdirSync(join(wd, "outbox"), { recursive: true });
     writeFileSync(join(wd, "outbox", "000000000000001-000001-a.json"), "{}");
-    await expect(runCutover({ mode: "apply", hubData: f.hubData, backupDir: f.backupDir, steps: [], log: () => {}, ledgerFreshMs: 0, workerdData: [wd] })).rejects.toThrow(/outbox not drained/);
+    await expect(runCutover({ mode: "apply", hubData: f.hubData, backupDir: f.backupDir, steps: [], log: () => {}, ledgerFreshMs: 0, noPortCheck: true, workerdData: [wd] })).rejects.toThrow(/outbox not drained/);
     rmSync(join(wd, "outbox", "000000000000001-000001-a.json"));
-    await runCutover({ mode: "apply", hubData: f.hubData, backupDir: f.backupDir, steps: [], log: () => {}, ledgerFreshMs: 0, workerdData: [wd] });
+    await runCutover({ mode: "apply", hubData: f.hubData, backupDir: f.backupDir, steps: [], log: () => {}, ledgerFreshMs: 0, noPortCheck: true, workerdData: [wd] });
     expect(readFileSync(join(f.backupDir, "checklist.d", "00-outbox.md"), "utf8")).toMatch(/drain each machine/);
   });
 });

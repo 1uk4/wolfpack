@@ -2,7 +2,7 @@ import { verifyCutover } from "./verify.js";
 import { runCutover } from "./run.js";
 import { snapshotHub } from "./snapshot.js";
 
-export const CUTOVER_USAGE = `hubd cutover snapshot|plan|apply|verify --hub-data <dir> --backup-dir <dir> [--hub-host <h>] [--hub-port <n>] [--ledger-fresh-seconds <n>] [--workerd-data <dir>]... [--boot-check] [--old-console-data <dir>]
+export const CUTOVER_USAGE = `hubd cutover snapshot|plan|apply|verify --hub-data <dir> --backup-dir <dir> [--hub-host <h>] (--hub-port <n> | --no-port-check) [--ledger-fresh-seconds <n>] [--workerd-data <dir>]... [--boot-check] [--old-console-data <dir>]
   optional: --pack-id <id> --pack-name <name> --owner <o> --models-from <yaml> --work-from-domains <dir> --work-from-ledger <file> [--work-domains a,b] [--skip-work-import] --kb-receipts <dir> --kb-inbox <dir> [--kb-librarian-ledger <file>]
   snapshot  tar the hub data dir into the backup dir with a sha256 manifest
   plan      what apply would do (writes nothing)
@@ -16,7 +16,8 @@ export async function cutoverMain(argv: string[], log: (m: string) => void = con
   const f: Record<string, string> = {};
   const workerdData: string[] = [];
   const bootCheck = rest.includes("--boot-check");
-  const args = rest.filter((a) => a !== "--boot-check");
+  const noPortCheck = rest.includes("--no-port-check");
+  const args = rest.filter((a) => a !== "--boot-check" && a !== "--no-port-check");
   for (let i = 0; i < args.length; i += 2) {
     const k = args[i]!;
     if (k === "--skip-work-import") {
@@ -32,8 +33,10 @@ export async function cutoverMain(argv: string[], log: (m: string) => void = con
   const hubData = f["hub-data"];
   const backupDir = f["backup-dir"];
   if (!hubData || !backupDir) throw new Error(`cutover ${verb} requires --hub-data and --backup-dir`);
+  const hubPort = f["hub-port"] ? Number(f["hub-port"]) : undefined;
+  if (verb !== "verify" && !hubPort && !noPortCheck) throw new Error(`cutover ${verb} needs --hub-port <n> (optionally --hub-host) or --no-port-check\n${CUTOVER_USAGE}`);
   if (verb === "snapshot") {
-    const m = await snapshotHub({ hubData, backupDir });
+    const m = await snapshotHub({ hubData, backupDir, live: { hubHost: f["hub-host"], hubPort, ledgerFreshMs: f["ledger-fresh-seconds"] ? Number(f["ledger-fresh-seconds"]) * 1000 : undefined } });
     log(`snapshot: ${m.files.length} files, ${m.bytes} bytes, sha256 ${m.sha256}`);
     return;
   }
@@ -48,7 +51,8 @@ export async function cutoverMain(argv: string[], log: (m: string) => void = con
     hubData,
     backupDir,
     hubHost: f["hub-host"],
-    hubPort: f["hub-port"] ? Number(f["hub-port"]) : undefined,
+    hubPort,
+    noPortCheck,
     ledgerFreshMs: f["ledger-fresh-seconds"] ? Number(f["ledger-fresh-seconds"]) * 1000 : undefined,
     workerdData,
     oldConsoleData: f["old-console-data"],

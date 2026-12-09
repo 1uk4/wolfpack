@@ -8,6 +8,7 @@ export async function cutoverVerb(verb: "snapshot" | "plan" | "apply" | "verify"
     const v = flags[k];
     if (typeof v === "string") argv.push(`--${k}`, v);
   }
+  if (flags["no-port-check"] === true) argv.push("--no-port-check");
   const { main } = await import("@wolfpack/hubd/cli");
   try {
     await main(argv, process.env, (m) => console.log(m));

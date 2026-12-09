@@ -159,7 +159,7 @@ export async function densCutover(o: DensOptions): Promise<void> {
         if (!dv.ok) throw new Error(`den of ${name} is outside the wolf dir and not covered by a verified snapshot: ${dv.problems.join("; ")}`);
       }
     }
-    await cutover.runCutover({ mode: o.verb, hubData: wolf, backupDir, steps: steps(o), ledgerFreshMs: 0, log });
+    await cutover.runCutover({ mode: o.verb, hubData: wolf, backupDir, steps: steps(o), ledgerFreshMs: 0, noPortCheck: true, log });
   }
 }
 

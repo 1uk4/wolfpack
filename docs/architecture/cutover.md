@@ -14,16 +14,16 @@ Decision records reserved for F18: 0075, 0076, 0077, 0078, 0079. They do not exi
 
 ## Steps
 
-Two sequences run on switch day: the hub (`hubd cutover`), then each den on its own machine (`wolfpack cutover dens`). Neither deletes anything. Every apply step is safe to run twice: its check reads disk only and a finished step is skipped.
+Two sequences run on switch day: the hub (`hubd cutover`), then each den on its own machine (`wolfpack cutover dens`). Neither deletes anything. `snapshot`, `plan` and `apply` refuse to run without `--hub-port` or an explicit `--no-port-check`. `snapshot` refuses a hub that looks live, and `apply` refuses (before any step has run) when the ledger's size or mtime differ from the snapshot: take a new snapshot. Every apply step is safe to run twice: its check reads disk only and a finished step is skipped.
 
 ### Hub: `hubd cutover snapshot | plan | apply | verify`
 
-Always `--hub-data <dir>` (the hub data dir) and `--backup-dir <dir>` (outside the data dir). `wolfpack cutover <verb>` wraps the same command but only passes `--hub-data`, `--backup-dir`, `--hub-host`, `--hub-port` and `--ledger-fresh-seconds`; use `hubd cutover` for the rest.
+Always `--hub-data <dir>` (the hub data dir) and `--backup-dir <dir>` (outside the data dir). `wolfpack cutover <verb>` wraps the same command but only passes `--hub-data`, `--backup-dir`, `--hub-host`, `--hub-port`, `--no-port-check` and `--ledger-fresh-seconds`; use `hubd cutover` for the rest.
 
 | Flag | Used by | Meaning |
 |---|---|---|
-| `--hub-host`, `--hub-port` | plan, apply | where to probe for a live hub (refuses if one answers) |
-| `--ledger-fresh-seconds <n>` | plan, apply | the work ledger counts as live if modified within n seconds |
+| `--hub-port <n>` (with optional `--hub-host`) or `--no-port-check` | snapshot, plan, apply | required: where to probe for a live hub (refuses if one answers), or an explicit opt-out when the hub has no listener |
+| `--ledger-fresh-seconds <n>` | snapshot, plan, apply | the work ledger counts as live if modified within n seconds |
 | `--workerd-data <dir>` (repeatable) | plan, apply | visible workerd data dirs; apply refuses while an outbox holds `.json` entries |
 | `--old-console-data <dir>` | plan, apply | the old console's data dir (graph positions) |
 | `--pack-id`, `--pack-name`, `--owner` | pack-identity | identity written to `pack/pack.yaml` when missing |
@@ -33,7 +33,7 @@ Always `--hub-data <dir>` (the hub data dir) and `--backup-dir <dir>` (outside t
 | `--skip-work-import` | work-import | proceed with no legacy source |
 | `--kb-receipts <dir>`, `--kb-inbox <dir>`, `--kb-librarian-ledger <file>` | kb-backfill | KB event backfill; without receipts and inbox the step is "not needed" |
 
-**The ledger freshness check.** `plan` and `apply` refuse while `<hub-data>/ledger/work-events.jsonl` was modified less than 120 seconds ago (the default). It guards against a hub that is still writing but that the pid-file and port probes miss: started under another name, on another port, or from another host on shared storage. It only reads the file's modification time, never its contents. On switch day hubd is stopped first, so the ledger stops changing; `apply` passes without the flag once about two minutes have passed since the last write. A ledger written by an earlier cutover step does not count. On a copy, the modification time is the time of the copy unless the copy keeps file times (`tar` extract, `rsync -a`, `cp -p` keep them; plain `cp` does not), so a fresh copy can look live. After you have confirmed hubd is stopped (`systemctl is-active hubd` prints `inactive`), `--ledger-fresh-seconds 0` turns the check off.
+**The ledger freshness check.** `plan` and `apply` refuse while `<hub-data>/ledger/work-events.jsonl` was modified less than 120 seconds ago (the default). It guards against a hub that is still writing but that the pid-file and port probes miss: started under another name, on another port, or from another host on shared storage. It only reads the file's modification time, never its contents. On switch day hubd is stopped first, so the ledger stops changing; `apply` passes without the flag once about two minutes have passed since the last write. A ledger written by an earlier cutover step does not count. On a copy, the modification time is the time of the copy unless the copy keeps file times (`tar` extract, `rsync -a`, `cp -p` keep them; plain `cp` does not), so a fresh copy can look live. After you have confirmed hubd is stopped (`systemctl is-active hubd` prints `inactive`), `--ledger-fresh-seconds 0` turns the check off. A crash in the middle of a step that touched the ledger leaves the ledger fresh with no recorded state, so the rerun looks live for 120 seconds: wait, or pass `--ledger-fresh-seconds 0` once the hub is confirmed stopped.
 | `--boot-check` | verify | start the built hubd on a copy of the data dir; `/healthz` must answer 200 |
 
 1. **snapshot**: tars the data dir into the backup dir with a sha256 manifest and record counts. Writes only to the backup dir.

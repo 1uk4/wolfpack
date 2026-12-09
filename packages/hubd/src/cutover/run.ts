@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import { outboxPreflight } from "./preflight.js";
 import { probeLive } from "./probe.js";
-import { verifySnapshot } from "./snapshot.js";
+import { ledgerStat, verifySnapshot } from "./snapshot.js";
 import { STEPS } from "./steps/index.js";
 import type { CutoverContext, CutoverOptions, CutoverStep } from "./types.js";
 
@@ -14,6 +14,8 @@ export interface RunOptions {
   backupDir: string;
   hubHost?: string;
   hubPort?: number;
+  /** Explicit opt-out of the live-listener probe; without it plan/apply need hubPort. */
+  noPortCheck?: boolean;
   ledgerFreshMs?: number;
   /** Visible workerd data dirs whose outbox must be empty before apply. */
   workerdData?: string[];
@@ -40,12 +42,19 @@ export async function runCutover(o: RunOptions): Promise<void> {
   const steps = o.steps ?? STEPS;
   const ctx: CutoverContext = { hubData: o.hubData, backupDir: o.backupDir, log, oldConsoleData: o.oldConsoleData, ...(o.options ? { options: o.options } : {}) };
   const apply = o.mode === "apply";
+  if (!o.hubPort && !o.noPortCheck) throw new Error("cutover needs --hub-port <n> (the port the old hub listened on) so a running hub is caught; pass --no-port-check only if it has no listener");
 
   const v = await verifySnapshot(o.backupDir);
   const live = await probeLive({ hubData: o.hubData, hubHost: o.hubHost, hubPort: o.hubPort, ledgerFreshMs: o.ledgerFreshMs, ledgerAcceptedMtimeMs: readState(o.backupDir).ledgerMtimeMs });
   if (apply) {
     if (!v.ok) throw new Error(`no verified backup in ${o.backupDir}: ${v.problems.join("; ")}`);
     if (live.length) throw new Error(`the source hub looks live: ${live.join("; ")}. Stop it first.`);
+    const prior = readState(o.backupDir);
+    const led = v.manifest?.ledger;
+    if (Object.keys(prior.steps).length === 0 && v.manifest && "ledger" in v.manifest) {
+      const now = ledgerStat(o.hubData);
+      if (JSON.stringify(now) !== JSON.stringify(led ?? null)) throw new Error("hub data changed since the snapshot; take a new snapshot");
+    }
   } else {
     if (!v.ok) log(`warning: no verified backup (${v.problems.join("; ")}); apply would refuse`);
     for (const l of live) log(`warning: source looks live: ${l}; apply would refuse`);

@@ -15,7 +15,8 @@ const statusIcon = (s: string): ReactNode => {
 };
 import type { ThreadContext } from "@wolfpack/protocol";
 import type { FeatureModel } from "../model/feature-progress";
-import { statusSummary } from "../model/status-panel";
+import { statusParts } from "../model/status-panel";
+import { ProgressRing } from "../../../shared/ui/progress-ring";
 import { contextView } from "../model/thread-context";
 import { unpin, useThreadPins, type StoredPin } from "../model/pin-store";
 import type { Pin } from "../model/pins";
@@ -68,7 +69,16 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, on
 			<div className="pointer-events-auto rounded-md border border-border bg-card text-sm shadow-md">
 				<button type="button" data-testid="status-panel-toggle" aria-expanded={open} onClick={toggle} className="flex min-h-11 w-full min-w-0 items-center gap-1.5 px-2.5 text-left">
 					<Chevron aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-					<span data-testid="status-summary" className="min-w-0 truncate">{statusSummary({ context, feature, pinCount: pins.length })}</span>
+					{(() => {
+						const parts = statusParts({ context, feature, pinCount: pins.length });
+						return (
+							<span data-testid="status-summary" className="flex min-w-0 items-center gap-1.5 truncate">
+								<span className="truncate">{parts.context}</span>
+								{feature && parts.tasks && <><span aria-hidden="true">·</span><span className="inline-flex shrink-0 items-center gap-1.5"><ProgressRing done={feature.shipped} total={feature.total} size={8}><span aria-hidden="true" className="size-2" /></ProgressRing>{parts.tasks}</span></>}
+								<span aria-hidden="true">·</span><span className="shrink-0">{parts.pins}</span>
+							</span>
+						);
+					})()}
 				</button>
 				{open && (
 					<div data-testid="status-panel-body" className="flex max-h-[calc(var(--dvh)*0.6)] md:max-h-[calc(var(--dvh)*0.5)] flex-col gap-3 overflow-y-auto border-t border-border px-3 py-2">
@@ -92,7 +102,7 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, on
 								{(() => {
 									const id = feature?.featureId ?? boundTask!;
 									const title = feature ? `${feature.title} · ${feature.label}` : boundTask!;
-									return <button type="button" data-testid="status-heading" title={title} onClick={() => onOpenWork?.(id)} className="mb-1 flex min-h-11 w-full min-w-0 items-center text-left text-sm font-medium"><span className="min-w-0 truncate">{title}</span></button>;
+									return <button type="button" data-testid="status-heading" title={title} onClick={() => onOpenWork?.(id)} className="mb-1 flex min-h-11 w-full min-w-0 items-center gap-2 text-left text-sm font-medium">{feature && <ProgressRing done={feature.shipped} total={feature.total} size={10}><span aria-hidden="true" className="size-2.5" /></ProgressRing>}<span className="min-w-0 truncate">{title}</span></button>;
 								})()}
 								{feature && <FeatureProgressPanel model={feature} />}
 							</section>

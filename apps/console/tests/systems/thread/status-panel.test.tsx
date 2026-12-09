@@ -73,10 +73,12 @@ describe("StatusPanel open state and bound heading", () => {
 		const feature = { featureId: "work-x-F1", title: "Lamp feature", shipped: 1, total: 2, label: "1/2 done", graph: { nodes: [], edges: [] }, boundId: null };
 		await act(async () => { root!.render(<StatusPanel threadId="t" context={null} feature={feature} boundTask="work-x-T1" objects={[]} onOpenWork={(i) => void opened.push(i)} />); });
 		assert.match(host.querySelector('[data-testid="status-summary"]')!.textContent!, /no pins/);
+		assert.ok(host.querySelector('[data-testid="status-summary"] [aria-label="1 of 2 tasks done"]'), "the summary carries the progress ring next to the task count");
 		await act(async () => { (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click(); });
 		assert.equal(host.querySelectorAll('[data-testid="status-pin"]').length, 0);
 		const h = host.querySelector('[data-testid="status-heading"]') as HTMLElement;
 		assert.match(h.textContent!, /Lamp feature · 1\/2 done/);
+		assert.ok(h.querySelector('[aria-label="1 of 2 tasks done"]'), "the heading carries the progress ring");
 		await act(async () => { h.click(); });
 		assert.deepEqual(opened, ["work-x-F1"]);
 	});

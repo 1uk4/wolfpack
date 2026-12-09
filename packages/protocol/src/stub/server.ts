@@ -354,6 +354,18 @@ export class StubServer {
         }
         throw new HttpError("not_found", `card ${params.callId}`);
       }
+      case "withdrawSubmission": {
+        const t = this.thread(params.id);
+        const i = t.followUps.indexOf(params.messageId);
+        if (i < 0) {
+          // Taken (a turn started with it, or it was steered in): too late. Never admitted: unknown.
+          if (t.messages.some((m) => m.id === `entry-${params.messageId}`)) throw new HttpError("conflict", `submission ${params.messageId} was already taken`);
+          throw new HttpError("not_found", `submission ${params.messageId}`);
+        }
+        t.followUps.splice(i, 1);
+        t.messages = t.messages.filter((m) => m.id !== `entry-${params.messageId}`);
+        return this.json(res, 200, { ok: true });
+      }
       case "abort": {
         const t = this.thread(params.id);
         t.followUps = [];
@@ -488,7 +500,7 @@ export class StubServer {
     if (whenBusy === "reject") throw new HttpError("busy", `thread ${t.summary.id} is busy`);
     const messageId = this.addUserMessage(t, input, atts);
     if (whenBusy === "followUp") {
-      t.followUps.push(input);
+      t.followUps.push(messageId);
       return { messageId, disposition: "queued" };
     }
     return { messageId, disposition: "steered" };

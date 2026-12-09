@@ -96,6 +96,11 @@ export interface EngineWatch {
 export interface EngineConversation {
   readonly id: string;
   submit(opts: SubmitOptions): Promise<SubmitResult>;
+  /**
+   * Remove a submission that is still queued (pi-durable `Submission.abort`: its inbox item goes and it settles unanswered, so
+   * it is never placed, also not after a restart). "taken": already placed into a turn or settled. "unknown": no such submission.
+   */
+  withdraw(messageId: string): Promise<"withdrawn" | "taken" | "unknown">;
   /** Abort the running turn; resolves when idle. The event stream reports it (turn-end reason aborted). */
   abort(): Promise<void>;
   configure(opts: ConfigureOptions): Promise<void>;
@@ -266,6 +271,11 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       const status = (await sub.status(ctx)).status;
       const disposition = status === "queued" ? (whenBusy === "steer" ? "steered" : "queued") : "started";
       return { messageId: String(sub.id), disposition };
+    },
+
+    async withdraw(messageId) {
+      const r = await harness.abortSubmission(Number(messageId) as never, ctx, conv.id);
+      return r === "aborted" ? "withdrawn" : r === "not_found" ? "unknown" : "taken";
     },
 
     abort: () => conv.abort(ctx),

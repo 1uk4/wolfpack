@@ -472,6 +472,22 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       }
     });
 
+    itW("a queued followUp can be withdrawn, and a taken or unknown submission cannot", async () => {
+      await waitIdle(threadId);
+      const before = (await getThread(threadId)).messages.filter((m) => m.role === "assistant").length;
+      const first = await expectJson(await submit(threadId, "first", "reject"), ROUTES.submit.response.schema);
+      const queued = await expectJson(await submit(threadId, "withdraw me", "followUp"), ROUTES.submit.response.schema);
+      expect(queued.disposition).toBe("queued");
+      const withdraw = (messageId: string) => call(buildPath("withdrawSubmission", { id: threadId, messageId }), { method: "DELETE" });
+      await expectJson(await withdraw(queued.messageId), ROUTES.withdrawSubmission.response.schema);
+      await waitIdle(threadId);
+      // It never ran: only the first turn answered.
+      expect((await getThread(threadId)).messages.filter((m) => m.role === "assistant").length).toBe(before + 1);
+      // The first submission was taken into a turn: too late.
+      await expectError(await withdraw(first.messageId), "conflict");
+      await expectError(await withdraw("999999"), "not_found");
+    });
+
     itW("whenBusy is ignored when idle: submit starts a turn", async () => {
       await waitIdle(threadId);
       for (const wb of ["steer", "followUp", "reject"]) {

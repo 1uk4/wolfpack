@@ -133,6 +133,8 @@ export class ThreadRuntime {
   private readonly settledIds = new Map<number, { status: string; reason?: string }>();
   /** Owner messages withdrawn by an abort, waiting to be re-submitted as the next turn (original order). */
   private withdrawn: Array<QueuedOwner & { tries?: number }> = [];
+  /** Submission ids the owner withdrew (the × on a queued row): the engine settles them "aborted" too, but they are not resent. Bounded. */
+  private readonly ownerWithdrawn = new Set<number>();
   private resubmitting = false;
   private lastActivity = Date.now();
   private toolsInFlight = new Set<string>();
@@ -386,7 +388,7 @@ export class ThreadRuntime {
     const kept = this.ownerQueued.get(id);
     this.ownerQueued.delete(id);
     if (kept) {
-      if (r.status === "unanswered" && r.reason === "aborted") this.withdrawn.push(kept);
+      if (r.status === "unanswered" && r.reason === "aborted" && !this.ownerWithdrawn.has(id)) this.withdrawn.push(kept);
       return;
     }
     // Not tracked (yet): a submit() may still be awaiting the engine. Remember the outcome for it, bounded.
@@ -451,6 +453,21 @@ export class ThreadRuntime {
   }
 
   /** Remember an accepted steer/queue so an abort's withdrawal can re-send it (shared by chat messages and card answers). */
+  /** Withdraw a queued owner submission (the × on a queued row). conflict once the engine took it, not_found if unknown. */
+  async withdraw(messageId: string): Promise<void> {
+    const id = Number(messageId);
+    const before = this.ownerWithdrawn.has(id);
+    this.ownerWithdrawn.add(id); // before the engine acts: its settle event may be pumped before this returns
+    const out = await this.conv.withdraw(messageId);
+    if (out !== "withdrawn" && !before) this.ownerWithdrawn.delete(id);
+    if (this.ownerWithdrawn.size > 200) this.ownerWithdrawn.delete(this.ownerWithdrawn.values().next().value as number);
+    if (out === "taken") throw new HttpError("conflict", `submission ${messageId} was already taken`);
+    if (out === "unknown") throw new HttpError("not_found", `submission ${messageId}`);
+    // Forget it, so it is never resubmitted as an aborted owner message.
+    this.ownerQueued.delete(id);
+    this.queuedInputs.delete(id);
+  }
+
   private trackQueued(r: { messageId: string; disposition: string }, item: QueuedOwner): void {
     if (r.disposition !== "steered" && r.disposition !== "queued") return;
     const id = Number(r.messageId);
@@ -458,7 +475,7 @@ export class ThreadRuntime {
     const settled = this.settledIds.get(id);
     this.settledIds.delete(id);
     if (!settled) this.ownerQueued.set(id, item);
-    else if (settled.status === "unanswered" && settled.reason === "aborted") {
+    else if (settled.status === "unanswered" && settled.reason === "aborted" && !this.ownerWithdrawn.has(id)) {
       // The withdrawal was pumped before this submit returned.
       this.withdrawn.push(item);
       this.maybeResubmit();

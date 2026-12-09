@@ -1671,6 +1671,11 @@ export class WolfServer {
         res.end(bytes);
         return;
       }
+      case "withdrawSubmission": {
+        const t = this.checkThread(params.id);
+        await t.withdraw(params.messageId);
+        return this.json(res, 200, { ok: true });
+      }
       case "abort": {
         const t = this.checkThread(params.id);
         if (t.isChild && this.subagents) await this.subagents.abortFromOwner(t.summary.id);

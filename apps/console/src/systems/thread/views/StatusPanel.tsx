@@ -2,7 +2,17 @@
 // One panel at the top of a thread: a one-line summary (context, feature progress, pin count); open, the context gauge, the feature graph,
 // the task list (rows open the item) and every pin with an unpin control. The bound feature's title is a heading above the graph (the bound task's id when there is no feature); the task pin is not listed. Data comes in as props; the panel reads only the pin store.
 import { useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Frame, Pin as PinIcon, X } from "lucide-react";
+import { Ban, ChevronDown, ChevronRight, Circle, CircleCheck, CircleDot, CircleSlash, Frame, Pin as PinIcon, X } from "lucide-react";
+
+/** Task status as an icon (the status word stays in the label for screen readers and the tooltip). */
+const statusIcon = (s: string): ReactNode => {
+	const c = "size-3.5 shrink-0";
+	if (s === "done") return <CircleCheck aria-hidden className={`${c} text-emerald-500`} />;
+	if (s === "doing") return <CircleDot aria-hidden className={`${c} text-sky-500`} />;
+	if (s === "blocked") return <Ban aria-hidden className={`${c} text-amber-500`} />;
+	if (s === "skipped") return <CircleSlash aria-hidden className={`${c} text-muted-foreground`} />;
+	return <Circle aria-hidden className={`${c} text-muted-foreground`} />;
+};
 import type { ThreadContext } from "@wolfpack/protocol";
 import type { FeatureModel } from "../model/feature-progress";
 import { statusSummary } from "../model/status-panel";
@@ -92,8 +102,9 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, on
 								<ul data-testid="status-tasks" className="flex flex-col">
 									{tasks.map((n) => (
 										<li key={n.id}>
-											<button type="button" onClick={() => onOpenWork?.(n.id)} className="flex min-h-11 w-full items-center gap-2 text-left text-xs">
-												<span className="shrink-0 text-muted-foreground">[{n.status}]</span>
+											<button type="button" title={`${n.status}: ${n.label}`} onClick={() => onOpenWork?.(n.id)} className="flex min-h-11 w-full items-center gap-2 text-left text-xs sm:min-h-7">
+												{statusIcon(n.status)}
+												<span className="sr-only">{n.status}:</span>
 												<span className="min-w-0 truncate">{n.label}</span>
 											</button>
 										</li>

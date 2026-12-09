@@ -1,0 +1,78 @@
+/**
+ * A declared map of one system: what starts it, who acts, which model calls and code steps run, what is stored, and what
+ * crosses each edge. Hand-authored per system today; plugins declare the same shape later. Nodes may cite code (`codeRef`).
+ */
+import { z } from "zod";
+
+const codeRef = z.string().describe("file path, optionally :line");
+
+export const SystemMapTriggerSchema = z.object({
+  kind: z.enum(["schedule", "event", "owner-action"]),
+  /** What starts it, e.g. "every 12h or 40k tokens". */
+  description: z.string(),
+  codeRef: codeRef.optional(),
+});
+export const SystemMapActorSchema = z.object({ id: z.string(), kind: z.enum(["wolf", "sub-agent", "hubd", "owner"]), label: z.string(), codeRef: codeRef.optional() });
+export const SystemMapModelCallSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  /** An engine step name (ENGINE_STEPS in @wolfpack/engine). */
+  step: z.string(),
+  tier: z.string(),
+  promptIds: z.array(z.string()),
+  codeRef: codeRef.optional(),
+});
+export const SystemMapCodeStepSchema = z.object({ id: z.string(), label: z.string(), codeRef });
+export const SystemMapStoreSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["thread", "den", "pool", "hub-inbox", "kb", "work-record", "usage-log"]),
+  label: z.string(),
+  codeRef: codeRef.optional(),
+});
+export const SystemMapEdgeSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  label: z.enum(["triggers", "sends", "returns", "writes", "reads"]),
+  /** What crosses the edge, in words. */
+  crosses: z.string(),
+});
+
+export const SystemMapSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    summary: z.string(),
+    trigger: SystemMapTriggerSchema,
+    actors: z.array(SystemMapActorSchema),
+    modelCalls: z.array(SystemMapModelCallSchema),
+    codeSteps: z.array(SystemMapCodeStepSchema),
+    stores: z.array(SystemMapStoreSchema),
+    edges: z.array(SystemMapEdgeSchema),
+    /** Commit or date the map was last checked against the code. */
+    verifiedAgainst: z.string().optional(),
+  })
+  .superRefine((m, ctx) => {
+    const ids = new Set<string>();
+    for (const n of [...m.actors, ...m.modelCalls, ...m.codeSteps, ...m.stores]) {
+      if (ids.has(n.id)) ctx.addIssue({ code: "custom", message: `duplicate node id "${n.id}"` });
+      ids.add(n.id);
+    }
+    m.edges.forEach((e, i) => {
+      for (const end of ["from", "to"] as const) {
+        if (!ids.has(e[end])) ctx.addIssue({ code: "custom", path: ["edges", i, end], message: `edge ${end} references unknown node id "${e[end]}"` });
+      }
+    });
+  });
+
+export type SystemMap = z.infer<typeof SystemMapSchema>;
+export type SystemMapTrigger = z.infer<typeof SystemMapTriggerSchema>;
+export type SystemMapActor = z.infer<typeof SystemMapActorSchema>;
+export type SystemMapModelCall = z.infer<typeof SystemMapModelCallSchema>;
+export type SystemMapCodeStep = z.infer<typeof SystemMapCodeStepSchema>;
+export type SystemMapStore = z.infer<typeof SystemMapStoreSchema>;
+export type SystemMapEdge = z.infer<typeof SystemMapEdgeSchema>;
+
+/** Validate a declared map; throws a ZodError naming unknown edge ends. */
+export function parseSystemMap(input: unknown): SystemMap {
+  return SystemMapSchema.parse(input);
+}

@@ -1195,6 +1195,12 @@ export class WolfServer {
       scope: e.scope,
       ...(e.contract ? { contract: e.contract } : {}),
       placeholders: e.placeholders,
+      ...(e.shape ? { shape: e.shape } : {}),
+      ...(e.partOf ? { partOf: e.partOf } : {}),
+      ...(e.position ? { position: e.position } : {}),
+      ...(e.sentWhen ? { sentWhen: e.sentWhen } : {}),
+      ...(e.parts ? { parts: e.parts } : {}),
+      ...(e.placeholderNotes ? { placeholderNotes: e.placeholderNotes } : {}),
     }));
     if (id === undefined) return this.json(res, 200, { prompts: [...PROMPTS.map((p) => view(p.id)), ...readOnly] });
     const ro = readOnly.find((p) => p.id === id);

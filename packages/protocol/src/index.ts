@@ -39,3 +39,4 @@ export * from "./pack.js";
 export * from "./contribution.js";
 export * from "./contribution-receipt.js";
 export * from "./task-tool-schema.js";
+export * from "./system-map.js";

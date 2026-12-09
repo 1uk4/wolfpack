@@ -24,6 +24,18 @@ export const PromptViewSchema = z.object({
   contract: z.string().optional(),
   /** The {{name}} placeholders the text declares. */
   placeholders: z.array(z.string()).optional(),
+  /** Read-only prompts: a whole prompt sent as is, or a fragment assembled into another. */
+  shape: z.enum(["complete", "fragment"]).optional(),
+  /** Fragments: the id of the prompt (or request) this is assembled into. */
+  partOf: z.string().optional(),
+  /** Fragments: where it sits in the assembled text. */
+  position: z.string().optional(),
+  /** When the text is sent. */
+  sentWhen: z.string().optional(),
+  /** Typed parts located in `text` by marker strings or headings. Absent when the text has no markers. */
+  parts: z.array(z.object({ kind: z.enum(["role", "task", "inputs", "rules", "examples", "output", "body"]), marker: z.string(), start: z.number(), end: z.number() })).optional(),
+  /** What each {{placeholder}} stands for. */
+  placeholderNotes: z.record(z.string(), z.string()).optional(),
   /** Editable prompts: where the override lives (`prompts`, `agents` for helper profiles, `standards`) and the file name in it. */
   store: z.enum(["prompts", "agents", "standards", "identity"]).optional(),
   name: z.string().optional(),

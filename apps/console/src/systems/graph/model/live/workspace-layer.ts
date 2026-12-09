@@ -4,15 +4,13 @@
  * The Workspace's goal is a slot beside its Factory; a branch's goal is its parent's position plus its offset in the tree layout (`branchOffsets`).
  * keepApart stops branch dots overlapping. A held node follows the pointer and floats back to its goal on release.
  */
+import { subtreeLinkLength } from "../layout-constants";
 import { seededRandom } from "../seeded-random";
 import { balancePoint, floatStep, keepApart, newFloatBody, releaseDrag, type FloatBody, type Pt, type Pull } from "./live-wolf-float";
 import type { WsTreeRef } from "./workspace-pull";
 
-/** How far the Workspace sits from its Factory, and one branch step from its parent (world units). */
-export const WS_SLOT_DIST = 90;
-export const WS_BRANCH_STEP = 40;
-/** Branch dots closer than this are pushed apart. */
-export const WS_KEEP_APART = 22;
+/** Branch dots are kept this many dot-diameters apart (the drawn radius sets the spacing; no fixed world distance). */
+export const WS_APART_DIAMETERS = 1.1;
 /** How hard an agent pulls the branch it works on, against its parent (1 = the midpoint). */
 export const WS_AGENT_WEIGHT = 1;
 /** Spring rate (1/s) of the layer; a settled body is under WS_REST_SPEED. */
@@ -22,6 +20,23 @@ const WS_REST_DIST = 0.05;
 
 const nameOf = (tree: WsTreeRef): string => tree.id.replace(/^ws:/, "");
 const wsNodeOf = (tree: WsTreeRef): string | undefined => tree.members.find((m) => m.startsWith("facs:"));
+
+/** Descendant count of every node of the tree (the Workspace counts its branches), the weight the graph's own links use. */
+export function subtreeSizes(tree: WsTreeRef): Map<string, number> {
+	const root = wsNodeOf(tree);
+	const kids = new Map<string, string[]>();
+	for (const b of tree.branches ?? []) (kids.get(b.parent ?? root ?? "") ?? kids.set(b.parent ?? root ?? "", []).get(b.parent ?? root ?? "")!).push(b.node);
+	const out = new Map<string, number>();
+	const size = (id: string, depth: number): number => {
+		if (depth > 64) return 0;
+		let n = 0;
+		for (const c of kids.get(id) ?? []) n += 1 + size(c, depth + 1);
+		out.set(id, n);
+		return n;
+	};
+	if (root) size(root, 0);
+	return out;
+}
 
 /** The slot direction of a Workspace around its Factory: seeded by the workspace name, so it is the same on every client. */
 export const slotAngle = (name: string): number => seededRandom(`ws-slot:${name}`)() * 2 * Math.PI;
@@ -41,13 +56,15 @@ export function branchOffsets(tree: WsTreeRef): Map<string, Pt> {
 		if (l) l.push(b.node);
 		else kids.set(p, [b.node]);
 	}
+	const sizes = subtreeSizes(tree);
 	const place = (parent: string, outward: number, depth: number): void => {
 		const list = kids.get(parent) ?? [];
 		if (list.length === 0 || depth > 64) return;
 		const arc = Math.min(Math.PI * 1.2, 0.7 * list.length);
 		list.forEach((id, i) => {
 			const a = list.length === 1 ? outward : outward - arc / 2 + (arc * i) / (list.length - 1);
-			out.set(id, { x: Math.cos(a) * WS_BRANCH_STEP, y: Math.sin(a) * WS_BRANCH_STEP });
+			const step = subtreeLinkLength(sizes.get(id) ?? 0); // the same weight rule as a work or section link: a bigger subtree steps further out
+			out.set(id, { x: Math.cos(a) * step, y: Math.sin(a) * step });
 			place(id, a, depth + 1);
 		});
 	};
@@ -61,12 +78,13 @@ export function branchOffsets(tree: WsTreeRef): Map<string, Pt> {
  * ancestor of one). Worked: its parent and its agent(s), so it ends on the segment between them. Idle children pull nothing: they ride their parent.
  * Shallowest first, so a parent's spot is read before its children's. keepApart is a small local spacing among idle dots only.
  */
-export function layerGoals(tree: WsTreeRef, factory: Pt, at: (id: string) => Pt | undefined, agents: ReadonlyMap<string, readonly Pt[]> = new Map()): Map<string, Pt> {
+export function layerGoals(tree: WsTreeRef, factory: Pt, at: (id: string) => Pt | undefined, agents: ReadonlyMap<string, readonly Pt[]> = new Map(), dot = 0): Map<string, Pt> {
 	const root = wsNodeOf(tree);
 	const goals = new Map<string, Pt>();
 	if (!root) return goals;
 	const a = slotAngle(nameOf(tree));
-	const slot = { x: factory.x + Math.cos(a) * WS_SLOT_DIST, y: factory.y + Math.sin(a) * WS_SLOT_DIST };
+	const slotDist = subtreeLinkLength(subtreeSizes(tree).get(root) ?? 0); // from the Workspace's branch count
+	const slot = { x: factory.x + Math.cos(a) * slotDist, y: factory.y + Math.sin(a) * slotDist };
 	const offsets = branchOffsets(tree);
 	const byParent = new Map<string, string[]>();
 	const parentOf = new Map<string, string>();
@@ -111,7 +129,7 @@ export function layerGoals(tree: WsTreeRef, factory: Pt, at: (id: string) => Pt 
 	walk(root, 0);
 	const ids = [...goals.keys()].filter((id) => id !== root && !worked.has(id));
 	const pts = ids.map((id) => ({ ...goals.get(id)! }));
-	keepApart(pts, WS_KEEP_APART);
+	keepApart(pts, 2 * dot * WS_APART_DIAMETERS);
 	ids.forEach((id, i) => goals.set(id, pts[i]!));
 	return goals;
 }
@@ -144,13 +162,13 @@ export class WorkspaceLayer {
 	 * One frame. `held(id)` is where the pointer holds a node (null when not held). Returns the ids that were just let go (the caller saves them).
 	 * `factory(name)` is the Factory's position for that workspace, or null when it has none (the tree then keeps its place).
 	 */
-	step(trees: readonly WsTreeRef[], factory: (name: string) => Pt | null, held: (id: string) => Pt | null, dt: number, reduced: boolean, agents: ReadonlyMap<string, readonly Pt[]> = new Map()): string[] {
+	step(trees: readonly WsTreeRef[], factory: (name: string) => Pt | null, held: (id: string) => Pt | null, dt: number, reduced: boolean, agents: ReadonlyMap<string, readonly Pt[]> = new Map(), dot = 0): string[] {
 		const released: string[] = [];
 		let busy = false;
 		for (const tree of trees) {
 			const f = factory(nameOf(tree));
 			if (!f) continue;
-			const goals = layerGoals(tree, f, (id) => this.pos(id), agents);
+			const goals = layerGoals(tree, f, (id) => this.pos(id), agents, dot);
 			for (const [id, g] of goals) {
 				let b = this.bodies.get(id);
 				if (!b) {

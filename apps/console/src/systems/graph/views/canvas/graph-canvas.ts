@@ -1221,7 +1221,7 @@ class GraphCanvasRenderer {
 		for (const m of matches) (agents.get(m.node) ?? agents.set(m.node, []).get(m.node)!).push(m.pos);
 		const factory = (name: string): Pt | null => { const n = this.nodeById.get(`fac:${name}`) ?? this.nodeById.get(`dom:${name}`); return n ? { x: n.x, y: n.y } : null; };
 		const held = (id: string): Pt | null => { const n = this.nodeById.get(id); return n && n.fx != null && n.fy != null ? { x: n.fx, y: n.fy } : null; };
-		const released = this.wsLayer.step(groups, factory, held, dt, reduce, agents);
+		const released = this.wsLayer.step(groups, factory, held, dt, reduce, agents, this.settings.nodeSize);
 		for (const g of groups) {
 			for (const id of [...g.members, ...(g.branches ?? []).map((b) => b.node)]) {
 				const p = this.wsLayer.pos(id);

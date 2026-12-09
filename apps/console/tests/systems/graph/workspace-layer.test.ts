@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { subtreeLinkLength } from "../../../src/systems/graph/model/layout-constants.ts";
 import { sanitizePositions } from "../../../src/systems/graph/model/graph-persistence.ts";
-import { branchOffsets, layerGoals, WorkspaceLayer, WS_BRANCH_STEP, WS_KEEP_APART, WS_SLOT_DIST } from "../../../src/systems/graph/model/live/workspace-layer.ts";
+import { branchOffsets, layerGoals, WorkspaceLayer, subtreeSizes } from "../../../src/systems/graph/model/live/workspace-layer.ts";
 import { type WsTreeRef } from "../../../src/systems/graph/model/live/workspace-pull.ts";
 
 const A = "br:ws:acme:feat/a";
@@ -25,13 +26,13 @@ describe("the Workspace layer", () => {
 	it("aims each branch at its parent's position plus its laid-out offset, and the Workspace at a slot beside its Factory", () => {
 		const parent = { x: 300, y: -20 };
 		const off = branchOffsets(tree);
-		const goals = layerGoals(tree, FAC, (id) => (id === A ? parent : undefined));
+		const goals = layerGoals(tree, FAC, (id) => (id === A ? parent : undefined), new Map(), 4);
 		const b = goals.get(B)!;
 		assert.ok(Math.abs(b.x - (parent.x + off.get(B)!.x)) < 1e-9 && Math.abs(b.y - (parent.y + off.get(B)!.y)) < 1e-9);
 		const ws = goals.get("facs:acme")!;
-		assert.ok(Math.abs(Math.hypot(ws.x - FAC.x, ws.y - FAC.y) - WS_SLOT_DIST) < 1e-9);
+		assert.ok(Math.abs(Math.hypot(ws.x - FAC.x, ws.y - FAC.y) - subtreeLinkLength(3)) < 1e-9);
 		const pts = [...goals].filter(([id]) => id !== "facs:acme").map(([, p]) => p);
-		for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[i]!.x - pts[j]!.x, pts[i]!.y - pts[j]!.y) >= WS_KEEP_APART - 1e-6);
+		for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[i]!.x - pts[j]!.x, pts[i]!.y - pts[j]!.y) >= 2 * 4 * 1.1 - 1e-6);
 	});
 
 	it("floats to its goals, follows a held node, and floats back after release (reporting the id to save)", () => {
@@ -68,7 +69,7 @@ describe("the Workspace layer", () => {
 			const agent = worked.get(id);
 			if (!agent) {
 				// idle: within one tree spacing of its parent, however far the agents are
-				assert.ok(Math.hypot(p.x - ws.x, p.y - ws.y) <= WS_BRANCH_STEP + 1, `${id} ${Math.round(Math.hypot(p.x - ws.x, p.y - ws.y))} from its parent`);
+				assert.ok(Math.hypot(p.x - ws.x, p.y - ws.y) <= subtreeLinkLength(0) + 1, `${id} ${Math.round(Math.hypot(p.x - ws.x, p.y - ws.y))} from its parent`);
 				continue;
 			}
 			// worked: on the segment from its parent's final position to its agent
@@ -79,7 +80,7 @@ describe("the Workspace layer", () => {
 			assert.ok(Math.abs((p.x - ws.x) * seg.y - (p.y - ws.y) * seg.x) / Math.hypot(seg.x, seg.y) < 1, `${id} is off the segment`);
 		}
 		// The Workspace leans toward its worked children but stays between its Factory slot and them: nothing is flung to the edge.
-		assert.ok(slot < WS_SLOT_DIST + 1000);
+		assert.ok(slot < subtreeLinkLength(8) + 1000);
 		assert.ok(Math.hypot(ws.x - FAC.x, ws.y - FAC.y) <= Math.max(...[...worked.values()].map((a) => Math.hypot(a[0]!.x - FAC.x, a[0]!.y - FAC.y))));
 	});
 
@@ -95,6 +96,18 @@ describe("the Workspace layer", () => {
 		settle(layer);
 		const end = layer.pos(C)!;
 		assert.ok(Math.hypot(end.x - goal.x, end.y - goal.y) < 1);
+	});
+
+	it("derives distances from subtree weight: more branches sit further from the Factory, a big subtree steps further than a leaf", () => {
+		const mk = (n: number): WsTreeRef => {
+			const ids = Array.from({ length: n }, (_, i) => `br:ws:acme:b${i}`);
+			return { id: "ws:acme", members: ["facs:acme", ...ids], branches: ids.map((node, i) => ({ node, branch: `b${i}`, parent: "facs:acme", thread: null })) };
+		};
+		const dist = (t: WsTreeRef) => { const g = layerGoals(t, FAC, () => undefined).get("facs:acme")!; return Math.hypot(g.x - FAC.x, g.y - FAC.y); };
+		assert.ok(dist(mk(2)) < dist(mk(30)));
+		assert.equal(subtreeSizes(tree).get(A), 1);
+		const off = branchOffsets(tree);
+		assert.ok(Math.hypot(off.get(A)!.x, off.get(A)!.y) > Math.hypot(off.get(C)!.x, off.get(C)!.y));
 	});
 
 	it("saves workspace nodes under their own ids", () => {

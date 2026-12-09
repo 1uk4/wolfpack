@@ -19,7 +19,7 @@ export function PromptSheet({ title, label, onClose, children }: { title: string
 			<aside className="flex h-full w-full flex-col overflow-hidden bg-background shadow-xl md:w-[min(960px,92vw)]" onClick={(e) => e.stopPropagation()}>
 				<header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-border px-4"><h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
 					<button type="button" aria-label="Close" onClick={onClose} className="inline-flex size-11 items-center justify-center rounded-md hover:bg-accent"><X className="size-5" /></button></header>
-				<div className="min-h-0 flex-1 overflow-auto">{children}</div>
+				<div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
 			</aside>
 		</div>
 	);
@@ -55,7 +55,7 @@ export function PromptReader({ p, canEdit, onSave, onReset }: { p: PromptView; c
 	const font = mono ? "font-mono text-[13px]" : "font-sans text-[15px]";
 	const meta = [p.shape === "fragment" ? `Fragment of ${p.partOf ?? "another prompt"}${p.position ? `, ${p.position}` : ""}` : p.shape === "complete" ? "Complete prompt" : p.group, `${tk(estimateTokens(p.text))} tokens`, p.source === "override" ? "edited" : "built in", (p as { file?: string }).file ?? null].filter(Boolean).join(" · ");
 	return (
-		<div className="flex flex-col gap-4 p-4 text-sm" data-testid="prompt-view">
+		<div className="flex flex-1 flex-col gap-4 p-4 text-sm" data-testid="prompt-view">
 			<div className="w-full" style={{ maxWidth: "70ch" }}>
 				<div className="text-base font-medium">{p.label}</div>
 				<div className="mt-1 text-xs text-muted-foreground">{meta}</div>
@@ -80,8 +80,8 @@ export function PromptReader({ p, canEdit, onSave, onReset }: { p: PromptView; c
 			</div>
 			{msg ? <p role="alert" className="text-destructive">{msg}</p> : null}
 			{editing ? (
-				<div className="flex flex-col gap-3">
-					<textarea ref={area} aria-label={`${p.label} text`} value={draft} onChange={(e) => setDraft(e.target.value)} onInput={(e) => setDraft(e.currentTarget.value)} className={`min-h-[50vh] w-full resize-y rounded-md border border-border bg-transparent p-3 leading-relaxed ${mono ? "font-mono text-[13px]" : "font-sans text-[15px]"}`} />
+				<div className="flex flex-1 flex-col gap-3">
+					<textarea ref={area} aria-label={`${p.label} text`} value={draft} onChange={(e) => setDraft(e.target.value)} onInput={(e) => setDraft(e.currentTarget.value)} className={`min-h-[40vh] w-full flex-1 resize-y rounded-md border border-border bg-transparent p-3 leading-relaxed ${mono ? "font-mono text-[13px]" : "font-sans text-[15px]"}`} />
 					<div>
 						<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{p.defaultText !== undefined ? "Changes from the built-in default" : "Changes from the saved text"}</div>
 						{diff.length === 0 ? <p className="text-xs text-muted-foreground">No changes yet.</p> : (

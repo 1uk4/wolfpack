@@ -159,12 +159,12 @@ const opens = (n: FlowNode): boolean => n.kind === "model" || n.kind === "actor"
 
 function NodeCard({ n, onOpen, refFn }: { n: FlowNode; onOpen(n: FlowNode): void; refFn?: (el: HTMLElement | null) => void }): ReactNode {
 	const tiers = useContext(TiersCtx);
-	const tone = n.kind === "model" ? "border-primary/50" : n.kind === "store" ? "border-status-attention/50" : n.kind === "trigger" ? "border-dashed border-status-online/60 rounded-full px-4" : "border-border";
-	const cls = `min-h-11 w-full border bg-card px-3 py-2 text-left ${n.kind === "trigger" ? "rounded-full" : "rounded-lg"} ${tone}`;
+	const tone = n.kind === "model" ? "border-primary/50" : n.kind === "store" ? "border-status-attention/50" : n.kind === "trigger" ? "border-dashed border-status-online/60 px-4" : "border-border";
+	const cls = `min-h-11 w-full border bg-card px-3 py-2 text-left ${n.kind === "trigger" ? "rounded-2xl" : "rounded-lg"} min-w-0 break-words ${tone}`;
 	const body = (
 		<>
-			<span className="block text-sm font-medium">{n.label}</span>
-			<span className="block text-xs text-muted-foreground">{n.kind === "model" ? modelName(n.tier ?? n.sub, tiers) : n.sub}</span>
+			<span className="block break-words text-sm font-medium">{n.label}</span>
+			<span className="block break-words text-xs text-muted-foreground">{n.kind === "model" ? modelName(n.tier ?? n.sub, tiers) : n.sub}</span>
 		</>
 	);
 	return opens(n)
@@ -208,7 +208,7 @@ function Flow({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): R
 	const info = sel !== null ? edges[sel] : null;
 	return (
 		<>
-			<div ref={box} className="relative hidden grid-cols-4 items-center gap-x-28 gap-y-6 md:grid" data-testid="flow">
+			<div className="hidden overflow-x-auto md:block"><div ref={box} className="relative grid min-w-[1056px] grid-cols-[repeat(4,minmax(180px,1fr))] items-center gap-x-28 gap-y-6" data-testid="flow">
 				<svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
 					<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="var(--muted-foreground)" /></marker></defs>
 					{edges.map((e, i) => {
@@ -247,6 +247,7 @@ function Flow({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): R
 						</div>
 					);
 				}))}
+			</div>
 			</div>
 			{/* Phone: lanes stack, edges are a list. */}
 			<div className="flex flex-col gap-4 md:hidden">

@@ -86,6 +86,7 @@ import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, Rev
 import { PrefBodySchema, PrefResponseSchema } from "./prefs.js";
 import { GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema } from "./graph-positions.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
+import { ListSystemMapsResponseSchema } from "./system-map.js";
 import { DeviceListSchema, DevicePageSchema, GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "./pairing.js";
 import { KbCommitListResponseSchema, KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
 import { MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema } from "./hub-maintenance.js";
@@ -373,6 +374,7 @@ export const ROUTES = {
    * wolf's home (`agent/prompts/<id>.md`); an edit applies when the wolf's system prompt is next built (wolfd builds it at start-up).
    * 404 `not_found` for an unknown wolf or prompt.
    */
+  listSystemMaps: { method: "GET", path: "/v1/wolves/:name/system-maps", response: { kind: "json", schema: ListSystemMapsResponseSchema }, status: [200], error: err },
   listPrompts: { method: "GET", path: "/v1/wolves/:name/prompts", response: { kind: "json", schema: ListPromptsResponseSchema }, status: [200], error: err },
   getPrompt: { method: "GET", path: "/v1/wolves/:name/prompts/:id", response: { kind: "json", schema: PromptViewSchema }, status: [200], error: err },
   /**

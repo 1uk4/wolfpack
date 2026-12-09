@@ -120,6 +120,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/wolves/:name/retire": "direct",
   "POST /v1/wolves/:name/settings/restart": "direct",
   "GET /v1/wolves/:name/prompts": "direct",
+  "GET /v1/wolves/:name/system-maps": "direct",
   "PUT /v1/wolves/:name/prompts/:id": "direct",
   // wolfd's legacy resetPrompt is the same path and verb; its placeholder refusal (400 invalid_request, details.kind placeholder) passes through.
   "DELETE /v1/wolves/:name/prompts/:id": "direct",

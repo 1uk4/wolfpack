@@ -89,6 +89,7 @@ import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@
 import { HttpError } from "./http-error.js";
 import { PROMPTS, PROMPT_MAX_BYTES, PromptWriteError, hasOriginalIdentity, overridePath, promptDef, promptEtag, resetPromptOverride, resolvePrompt, writePromptOverride } from "@wolfpack/agents";
 import type { PromptBlock } from "./context.js";
+import { CORE_SYSTEM_MAPS } from "./system-maps/index.js";
 import { MEMORY_PROMPT_CONTRACTS, readOnlyCatalog, type ToolInfo } from "./prompt-catalog.js";
 import { GraduationJobs } from "./graduation-jobs.js";
 import { ActivityTap } from "./activity-tap.js";
@@ -1307,6 +1308,9 @@ export class WolfServer {
         return this.handleSettings(req, res, "reveal", params.name);
       case "restartWolf":
         return this.handleSettings(req, res, "restart", params.name);
+      case "listSystemMaps":
+        this.checkWolf(params.name);
+        return this.json(res, 200, { maps: CORE_SYSTEM_MAPS });
       case "listPrompts":
         return this.handlePrompt(req, res, params.name, undefined);
       case "getPrompt":

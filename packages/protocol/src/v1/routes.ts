@@ -47,6 +47,7 @@ import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } f
 import { PackGraphSchema } from "../graph.js";
 import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
+import { ListSystemMapsResponseSchema } from "../system-map.js";
 import { RestartResponseSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
 import {
@@ -207,6 +208,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("DELETE", "/v1/wolves/:name", { response: obj({ revision: PackNum, etag: Id, deleted: Id }), minimal: true, extra: ["conflict", "precondition_failed", "precondition_required"] }),
   r("POST", "/v1/wolves/:name/retire", { body: obj({ reassignTo: Id.optional() }), response: obj({ revision: PackNum, etag: Id, wolf: Bag, reassigned: z.array(Id), released: z.array(Id) }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("POST", "/v1/wolves/:name/settings/restart", { response: RestartResponseSchema, extra: machineErrs }),
+  r("GET", "/v1/wolves/:name/system-maps", { response: ListSystemMapsResponseSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/prompts", { response: ListPromptsResponseSchema, extra: machineErrs }),
   r("PUT", "/v1/wolves/:name/prompts/:id", { body: PutPromptBodySchema, response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"], note: "A text whose `{{placeholders}}` do not match the prompt's contract is 400 `invalid_request` with `details: {kind: \"placeholder\", missing, unknown}`." }),
   r("DELETE", "/v1/wolves/:name/prompts/:id", { response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"], note: "Resets the prompt to its built-in text and answers the view. Header `If-Match` is the prompt's etag, as PUT." }),

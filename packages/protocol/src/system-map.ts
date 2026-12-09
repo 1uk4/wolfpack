@@ -76,3 +76,7 @@ export type SystemMapEdge = z.infer<typeof SystemMapEdgeSchema>;
 export function parseSystemMap(input: unknown): SystemMap {
   return SystemMapSchema.parse(input);
 }
+
+/** GET /v1/wolves/:name/system-maps */
+export const ListSystemMapsResponseSchema = z.object({ maps: z.array(SystemMapSchema) });
+export type ListSystemMapsResponse = z.infer<typeof ListSystemMapsResponseSchema>;

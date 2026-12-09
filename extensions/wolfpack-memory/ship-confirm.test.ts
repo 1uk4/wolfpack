@@ -316,7 +316,7 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect(items.get(b.id)!.stage).toBe("shipped");
     const d1 = await tw.client.getThread(tw.home);
     expect(d1.pendingCards ?? []).toHaveLength(0);
-    expect(d1.settings).toEqual({ tier: "main", autoShip: true });
+    expect(d1.settings).toEqual({ tier: "main", autoShip: true, steer: true });
   });
 
   it("the toggle belongs to its thread: another thread still asks", async () => {

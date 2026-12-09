@@ -306,6 +306,17 @@ describe("sfoDeps install", () => {
 	});
 });
 
+describe("sfoDeps probe of the static console", () => {
+	it("passes on a matching VERSION and fails on a mismatch, with no service or port involved", async () => {
+		const versionFile = path.join(dir, "VERSION");
+		const deps = sfoDeps({}, { dir: path.join(import.meta.dirname, "../scripts"), log: () => {} });
+		const unit = { id: "console", component: "console", versionFile, args: [], static: true };
+		fs.writeFileSync(versionFile, "0.9.0-main.2\n");
+		expect(await deps.probe(unit, entry("console", "0.9.0-main.2"))).toEqual({ healthy: true });
+		expect(await deps.probe(unit, entry("console", "0.9.0-main.3"))).toMatchObject({ healthy: false });
+	});
+});
+
 describe("acquireLock", () => {
 	it("two runs taking over the same stale lock at once end with exactly one holder, and only the holder's release removes it", () => {
 		const file = path.join(dir, "run.lock");

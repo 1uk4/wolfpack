@@ -260,10 +260,12 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
 
 	if (anchor && mode !== "off" && anchor.strength > 0) {
 		const ringBase = anchor.baseRadius ?? DEFAULT_DEPTH_BASE_RADIUS;
+		// A heavy subtree must not drag its root off its ring: the Work Items node is pulled back in harder the heavier its subtree weighs (its rest length over a plain link's, to the power 1.75), only when it has strayed outside its ring.
+		const hold = nodes.map((n) => (n.id.startsWith("facw:") ? Math.max(1, ((hubRests.get(n.id) ?? baseLength) / baseLength) ** 1.75) : 1));
 		sim.force("depthAnchor", (alpha: number) => {
-			const gain = anchor.strength * alpha;
 			nodes.forEach((n, i) => {
 				if (!leveled[i]) return;
+				const gain = anchor.strength * alpha;
 				const level = anchor.depths.get(n.id) ?? 0;
 				const target = level * anchor.spacing;
 				if (mode === "vertical") return kick(n, 0, (origin.y + target - (n.y ?? 0)) * gain);
@@ -272,7 +274,8 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
 				const dist = Math.hypot(ox, oy);
 				// A node sitting exactly on the centre has no direction, so it is pushed along +x.
 				const [dirX, dirY] = dist === 0 ? [1, 0] : [ox / dist, oy / dist];
-				const push = (ringBase + target - dist) * gain;
+				const gap = ringBase + target - dist;
+				const push = gap * gain * (gap < 0 ? hold[i]! : 1);
 				kick(n, dirX! * push, dirY! * push);
 			});
 		});

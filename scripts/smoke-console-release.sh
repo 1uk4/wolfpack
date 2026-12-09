@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
-# Smoke the standalone console payload: start `node server.js` on a free loopback port with NO hub configured and require 200 on /api/hub-url
-# (pure server code, no hub needed) and on /pair (prerendered shell). Kills the server on exit. Usage: smoke-console-release.sh <payload dir>
+# Smoke the static console payload (work-wolfpack-HGo7YBr). Usage: smoke-console-release.sh <export dir>
+# 1. static: index.html is html and the bundle carries the #/pair route. 2. served: a hubd on a free loopback port with temp data and
+# HUBD_STATIC_DIR=<dir> answers GET / with 200 html. Step 2 runs when hubd is built (HUBD_SMOKE_CLI overrides packages/hubd/dist/cli.js).
 set -euo pipefail
-DIR=${1:?payload dir}
-[ -f "$DIR/server.js" ] || { echo "no $DIR/server.js" >&2; exit 1; }
+DIR=${1:?export dir}
+[ -f "$DIR/index.html" ] || { echo "console smoke: no $DIR/index.html" >&2; exit 1; }
+grep -qi '<html' "$DIR/index.html" || { echo "console smoke: index.html is not html" >&2; exit 1; }
+grep -rlF '/pair' "$DIR/_next" >/dev/null 2>&1 || { echo "console smoke: no #/pair route in the bundle" >&2; exit 1; }
+CLI=${HUBD_SMOKE_CLI:-"$(cd "$(dirname "$0")/.." && pwd)/packages/hubd/dist/cli.js"}
+if [ ! -f "$CLI" ]; then echo "console smoke OK (static checks; hubd not built, served check skipped)"; exit 0; fi
 PORT=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
-LOG=$(mktemp)
-( cd "$DIR" && exec env -i PATH="$PATH" HOME="${TMPDIR:-/tmp}" NODE_ENV=production PORT="$PORT" HOSTNAME=127.0.0.1 HUBD_PUBLIC_URL=https://smoke.example/hub node server.js ) >"$LOG" 2>&1 &
+WORK=$(mktemp -d)
+HUBD_STATIC_DIR="$DIR" node "$CLI" serve --data-dir "$WORK/data" --host 127.0.0.1 --port "$PORT" >"$WORK/log" 2>&1 &
 PID=$!
-trap 'kill $PID 2>/dev/null || true; wait $PID 2>/dev/null || true; rm -f "$LOG"' EXIT
+trap 'kill $PID 2>/dev/null || true; wait $PID 2>/dev/null || true; rm -rf "$WORK"' EXIT
+code=""
 for _ in $(seq 1 40); do
-  code=$(curl -s -o /tmp/smoke-console-body.$$ -m 3 -w '%{http_code}' "http://127.0.0.1:$PORT/api/hub-url" 2>/dev/null || true)
+  code=$(curl --noproxy '*' -s -o "$WORK/body" -m 3 -w '%{http_code}' "http://127.0.0.1:$PORT/" 2>/dev/null || true)
   [ "$code" = 200 ] && break
-  kill -0 $PID 2>/dev/null || { echo "console smoke: server exited"; tail -20 "$LOG"; exit 1; }
+  kill -0 $PID 2>/dev/null || { echo "console smoke: hubd exited"; tail -20 "$WORK/log"; exit 1; }
   sleep 0.5
 done
-body=$(cat /tmp/smoke-console-body.$$ 2>/dev/null || true); rm -f /tmp/smoke-console-body.$$
-[ "$code" = 200 ] && grep -q '"url":"https://smoke.example/hub"' <<<"$body" || { echo "console smoke: /api/hub-url -> $code $body"; tail -20 "$LOG"; exit 1; }
-p=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$PORT/pair" || true)
-[ "$p" = 200 ] || { echo "console smoke: /pair -> $p"; tail -20 "$LOG"; exit 1; }
-echo "console smoke OK (/api/hub-url runtime value, /pair 200)"
+{ [ "$code" = 200 ] && grep -qi '<html' "$WORK/body"; } || { echo "console smoke: GET / -> ${code:-none}"; tail -20 "$WORK/log"; exit 1; }
+echo "console smoke OK (hub served index.html at /, #/pair route in the bundle)"

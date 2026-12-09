@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs
-import { computeAffected, loadWorkspaces, scriptsDistImports, ROOT_CONFIG } from "./affected.mjs";
+import { computeAffected, summarize, loadWorkspaces, scriptsDistImports, ROOT_CONFIG } from "./affected.mjs";
 
 const ws = loadWorkspaces(new URL("..", import.meta.url).pathname);
 const run = (files: string[] | null) => computeAffected(files, ws) as { all: boolean; packages: string[]; components: string[]; tsProjects: string[]; consoleTests: boolean; tracer: boolean; release: boolean };
@@ -71,6 +71,10 @@ describe("affected", () => {
     expect(r.release).toBe(true);
     expect(r.packages).toEqual([]);
   });
+  it("a wolfd recipe or harness change triggers the release smoke", () => {
+    expect(run(["deploy/release/Dockerfile"]).release).toBe(true);
+    expect(run(["packages/harness/src/wolfd/server.ts"]).release).toBe(true);
+  });
   it("a console-only change builds every package console declares or imports from dist (client, protocol, harness)", () => {
     const r = run(["apps/console/src/shared/shell/shell.tsx"]);
     expect(r.all).toBe(false);
@@ -97,5 +101,13 @@ describe("affected", () => {
   });
   it("no console tests, no extra build projects", () => {
     expect(run(["packages/devtools/src/x.ts"]).tsProjects).toEqual(["packages/devtools"]);
+  });
+  it("a huge change list marks everything and keeps the CI output small", () => {
+    const many = Array.from({ length: 20000 }, (_, i) => `packages/protocol/src/gen/f${i}.ts`);
+    const r = run(many);
+    expect(r.all).toBe(true);
+    expect(JSON.stringify(summarize(r)).length).toBeLessThan(5000);
+    expect(summarize(run(["packages/devtools/src/x.ts"])).all).toBe(false);
+    expect(summarize(r)).not.toHaveProperty("changedFiles");
   });
 });

@@ -305,6 +305,7 @@ describe("hubd worker link: handshake rules", () => {
     await b.until(() => b.closed !== undefined, "close");
     expect(b.closed).toBe(4001);
     expect(b.frame("error")?.code).toBe("version_mismatch");
+    expect(b.frame("error")?.details).toEqual({ supported: LINK_PROTOCOL_VERSION });
     expect(hub.link.presence("box")).toBe("offline");
   });
 

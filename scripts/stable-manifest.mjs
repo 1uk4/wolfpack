@@ -119,7 +119,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
 		process.exit(2);
 	}
 	const catalog = JSON.parse(fs.readFileSync(path.join(root, "scripts/release-components.json"), "utf8"));
-	const components = Object.keys(catalog).filter((k) => !k.startsWith("_"));
+	const components = Object.keys(catalog).filter((k) => !k.startsWith("_") && k !== "releaseVersion");
 	const out = arg("--out");
 	// A gh failure throws here, before anything is written: node exits non-zero, the step fails and the upload step never runs.
 	const manifest = writeManifest({ repo, tags: gitTags(root), components, checkReleases: process.argv.includes("--check-releases"), headTags: execFileSync("git", ["tag", "--points-at", "HEAD"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean), out, channel, ref: arg("--ref"), sha: channel === "main" ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : undefined });

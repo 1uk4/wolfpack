@@ -88,6 +88,7 @@ import { GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsRespon
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
 import { DeviceListSchema, DevicePageSchema, GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "./pairing.js";
 import { KbCommitListResponseSchema, KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
+import { MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema } from "./hub-maintenance.js";
 import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "./kb-rebuild.js";
 import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "./work-approvals.js";
 import { UsagePageSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./v1/usage.js";
@@ -773,6 +774,9 @@ export const ROUTES = {
   hubKbSettings: { scope: "hub", method: "GET", path: "/v1/kb/settings", response: { kind: "json", schema: KbSettingsViewSchema }, status: [200], error: err },
   /** Retire KB entries (owner management batch: preview, then confirm with the hashes). Owner device only (403 otherwise). */
   hubKbRetire: { scope: "hub", method: "POST", path: "/v1/kb/entries/retire", body: KbRetireRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
+  /** Owner-only maintenance (decision 0003): the live-hub form of `wolfpack hub kb-retire` and `wolfpack hub rebuild`; a non-owner is 403. */
+  hubMaintenanceKbRetire: { scope: "hub", method: "POST", path: "/v1/hub/maintenance/kb-retire", body: MaintenanceKbRetireBodySchema, response: { kind: "json", schema: MaintenanceKbRetireResponseSchema }, status: [200], error: err },
+  hubMaintenanceRebuild: { scope: "hub", method: "POST", path: "/v1/hub/maintenance/rebuild", body: MaintenanceRebuildBodySchema, response: { kind: "json", schema: MaintenanceRebuildResponseSchema }, status: [200, 202], error: err },
   hubKbMove: { scope: "hub", method: "POST", path: "/v1/kb/entries/move", body: KbMoveRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
   hubKbDelete: { scope: "hub", method: "POST", path: "/v1/kb/entries/delete", body: KbDeleteRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },
   hubKbRestore: { scope: "hub", method: "POST", path: "/v1/kb/entries/restore", body: KbRestoreRequestSchema, response: { kind: "json", schema: KbManageResponseSchema }, status: [200], error: err },

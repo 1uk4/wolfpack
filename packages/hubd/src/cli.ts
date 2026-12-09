@@ -15,6 +15,7 @@ import { exportHub, importHub } from "./export.js";
 import { normalizeConsoleUrl } from "./pair-page.js";
 import { hubdPort } from "@wolfpack/protocol/runtime-home";
 import { createHubServer } from "./server.js";
+import { cutoverMain } from "./cutover/cli.js";
 import { parseRebuildArgs, runRebuildCli, type RebuildCliArgs } from "./rebuild-cli.js";
 import { DEFAULT_CURATOR_POLL_MS, type CuratorOptions } from "./curator.js";
 import { assertSocketPath, parseSocketMode } from "./socket.js";
@@ -22,7 +23,9 @@ import { startSdNotify } from "./sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";
 
 export interface CliArgs {
-  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "kb-migrate-retired" | "work-migrate-archived" | "work-compact" | "rebuild";
+  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "kb-migrate-retired" | "work-migrate-archived" | "work-compact" | "rebuild" | "cutover";
+  /** cutover: the verb and flags, parsed in cutover/cli.ts. */
+  cutover?: string[];
   /** rebuild: the parsed sub-command (see rebuild-cli.ts). */
   rebuild?: RebuildCliArgs;
   fromDomains?: string;
@@ -96,7 +99,7 @@ const USAGE = `usage:
   hubd import --data-dir <dir> --in <file.tar>                restore into a missing or empty dir
   hubd pair --kind worker|console|browser [--host-id <id>] [--url <base>] [--label <device>] [--signed] --data-dir <dir>
                                                               print a single-use pairing code (valid 10 minutes) for that kind of device (--host-id: required for worker, forbidden otherwise); the device trades it at POST /v1/pair for a token.
-                                                              browser: also prints a QR code for <url>/pair?code=<code> (--url, else env HUBD_PUBLIC_URL, e.g. https://my-hub.example.ts.net/hub; no QR when neither is set). --label names the device in "tokens list"
+                                                              browser: also prints a QR code for <url>/pair?code=<code> (<url>/#/pair?code=<code>, the console's own pair page, when HUBD_STATIC_DIR hosts the console) (--url, else env HUBD_PUBLIC_URL, e.g. https://my-hub.example.ts.net/hub; no QR when neither is set). --label names the device in "tokens list"
   hubd work-orphans --data-dir <dir> [--apply] [--force]      list (dry run, the default) or delete, via appended work.deleted events, work items that are in the ledger as a lone work.created but have no .md.
                                                               hubd must be STOPPED even for the dry run (it takes the work-writer lock). --apply aborts unless --force when all items qualify, when a hub of <=10 items has >3, or above 10 items when more than max(3, 10%) qualify. A single genuine orphan on a 1-item hub needs --force (orphans >= total).
   hubd work-import --from-domains <dir> --from-ledger <file> --data-dir <dir> [--dry-run] [--domains personal,wolfpack]
@@ -110,6 +113,7 @@ const USAGE = `usage:
   hubd kb-migrate-retired --data-dir <dir> [--dry-run]   (hub stopped: index entries retired before retired/ existed)
   hubd kb-retire --data-dir <dir> --id <entryId> ... [--dry-run] [--force] [--port 3142] [--host 127.0.0.1]
                                                               retire KB entries and remove the sections that empties, with hubd running or stopped. Stopped: takes the KB writer lock and writes (entry_retired + section_removed). Running: goes through the hub's own operator routes (its lock and queue; kb.changed is emitted). --dry-run lists what would go and writes nothing. Anchored entries are refused unless --force. An unknown id is an error and nothing is written.
+  hubd cutover snapshot|plan|apply|verify --hub-data <dir> --backup-dir <dir>   migrate a legacy hub into the new layout; plan writes nothing, apply needs a verified backup and a stopped hub
   hubd rebuild preview|apply|restore|list ... --data-dir <dir> [--port 3142] [--host 127.0.0.1]
                                                               KB section rebuild through the RUNNING hub (no stop needed): preview writes a plan file, apply commits exactly that plan under the hub's KB lock, restore undoes an apply. See the RUNBOOK for the flags.
   hubd tokens list --data-dir <dir>                           list device tokens (never the secrets)
@@ -117,6 +121,8 @@ const USAGE = `usage:
   hubd tokens owner --token-file <file> --data-dir <dir>      make the token whose secret is in <file> (JSON {"token":...}) an owner; found by hash, never by label. Prints promoted or already
   hubd tokens revoke <id> --data-dir <dir>                    revoke a token; a running hubd honours it at once and closes its event streams
 env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; default 7)
+     HUBD_REFUSE_LEGACY_TOKENS=1 (refuse host-scoped worker tokens with a re-pair message; default off)
+     HUBD_MIN_CLIENT_VERSION (semver floor for X-Wolfpack-Client; older = 426; default none)
      HUBD_CURATOR=0 turns the hub KB sweep off (default on; a hub with custom HUBD_INBOX_ROOT/HUBD_RECEIPTS_ROOT stays off unless set to 1) / HUBD_CURATOR_POLL_MS (default 60000) / HUBD_CURATOR_MODELS (models.json path) / HUBD_EMBED_URL / HUBD_EMBED_MODEL
      HUBD_STATIC_DIR (serve the console's static export at / with no token; unset = nothing hosted)
      HUBD_SOCKET / HUBD_SOCKET_MODE (serve over a unix socket instead of TCP; not together with --port/--host)
@@ -125,6 +131,7 @@ env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; defau
 
 export function parseArgs(argv: string[]): CliArgs {
   const [command, ...rest0] = argv;
+  if (command === "cutover") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], cutover: rest0 };
   if (command === "rebuild") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
   if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "work-import" && command !== "kb-backfill" && command !== "kb-retire" && command !== "kb-migrate-retired" && command !== "work-migrate-archived" && command !== "work-compact") throw new Error(USAGE);
   let rest = rest0;
@@ -249,6 +256,7 @@ export function parseArgs(argv: string[]): CliArgs {
 
 export async function main(argv: string[], env = process.env, log: (m: string) => void = console.log) {
   const args = parseArgs(argv);
+  if (args.command === "cutover") return cutoverMain(args.cutover!, log);
   if (args.command === "rebuild") return runRebuildCli(args.rebuild!, log);
   if (args.command === "export") {
     const { manifest, skipped } = exportHub({ dataDir: args.dataDir!, out: args.out! });
@@ -388,7 +396,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   const curator = args.command === "dev" && !env.HUBD_CURATOR?.trim() ? { enabled: false } : curatorFromEnv(env); // dev: a snapshot never sweeps unless asked (and asking is refused below)
   const windowMax = curatorWindowMax(env); // parsed before the port is bound: a bad value must fail the start
   if (curator.enabled && args.command === "dev") throw new Error("HUBD_CURATOR is not allowed in dev mode (a snapshot must never run the sweep)");
-  const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, idempotencyKeepMs: idempotencyKeepMs(env), staticDir: env.HUBD_STATIC_DIR?.trim() || undefined, usageDir: env.HUBD_USAGE_DIR?.trim() || undefined, localLedgerDir: env.HUBD_LOCAL_LEDGER_DIR?.trim() || undefined, localMachine: env.HUBD_LOCAL_MACHINE?.trim() || undefined, registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
+  const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, idempotencyKeepMs: idempotencyKeepMs(env), refuseLegacyTokens: /^(1|true|yes|on)$/i.test(env.HUBD_REFUSE_LEGACY_TOKENS?.trim() ?? ""), minClientVersion: env.HUBD_MIN_CLIENT_VERSION?.trim() || undefined, staticDir: env.HUBD_STATIC_DIR?.trim() || undefined, usageDir: env.HUBD_USAGE_DIR?.trim() || undefined, localLedgerDir: env.HUBD_LOCAL_LEDGER_DIR?.trim() || undefined, localMachine: env.HUBD_LOCAL_MACHINE?.trim() || undefined, registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
   if (args.command === "dev") log("hubd dev: DEV MODE. Writes are local-only to this snapshot and are NEVER pushed back to the source host.");
   log(`hubd listening on ${hub.url} (data dir ${dataDir})`);
   const notifier = startSdNotify({ env }); // systemd READY=1 + watchdog pings (work-wolfpack-94pN3co); no-op without NOTIFY_SOCKET

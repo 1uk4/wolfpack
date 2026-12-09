@@ -14,8 +14,8 @@
 # hubd|workerd: same download/verify/inspect/VERSION steps, then the release's own `setup.sh install --bundle` (it keeps `previous`);
 #   rollback uses the setup.sh installed by an earlier deploy ($OPT/setup.sh), or swaps current/previous itself when there is none.
 # Health (wolfd): unit active, serving line `wolfd: <name> serving unix:/run/wolfd-<name>/serve.sock` in THIS invocation's journal, `-p err` empty,
-#   InvocationID and NRestarts unchanged across a settle (a crash loop fails). hubd/workerd: active + same checks + the port accepts a connection. console: same, plus HTTP 200 on /api/health or / from localhost.
-# console is a hubd/workerd-style bundle (its own setup.sh install --bundle).
+#   InvocationID and NRestarts unchanged across a settle (a crash loop fails). hubd/workerd: active + same checks + the port accepts a connection. console: no service; setup.sh install flips current, then index.html and VERSION are checked (deploy-set.sh probes the hub at /).
+# console is the static export hubd serves (its own setup.sh install --bundle).
 # Exit: 0 ok / no-op, 1 refused or failed before any change, 2 usage, 3 deploy failed and rolled back, 4 failed AND rollback unhealthy / manual recovery.
 # Recovery: a run that finds `release` missing (killed mid-swap) restores release.prev (or the newest release.prev-*) first.
 # Owner overrides, honoured always: DEPLOY_BASE_URL (must start with https://) and DEPLOY_OPT_ROOT (absolute, no .., no whitespace, no //;
@@ -149,6 +149,12 @@ USAGE
     [ "$cur" != "$prev" ] || die "$OPT/previous is the running release; nothing changed"
     from=$(vof "$cur"); to=$(vof "$prev")
     log "$COMP: $from -> $to"
+    if [ "$COMP" = console ]; then # static export, no service: swap the links (installed setup.sh, else by hand) and check the files
+      if [ -f "$OPT/setup.sh" ]; then bash "$OPT/setup.sh" rollback </dev/null 9>&- || die "installed $OPT/setup.sh refused the rollback; nothing changed" 1
+      else { ln -sfn "$prev" "$OPT/current.new" && mv -T "$OPT/current.new" "$OPT/current" && ln -sfn "$cur" "$OPT/previous.new" && mv -T "$OPT/previous.new" "$OPT/previous"; } || die "link swap failed in $OPT; manual check needed" 4; fi
+      [ "$(readlink -f "$OPT/current")" = "$prev" ] && [ -f "$OPT/current/index.html" ] || die "$OPT/current is not the previous release with an index.html after the rollback" 4
+      log "OK: console rolled back $from -> $to (static files, no service)"; return 0
+    fi
     sc is-active --quiet "$SVC" 2>/dev/null && was=1
     if [ -f "$OPT/setup.sh" ]; then
       if ! bash "$OPT/setup.sh" rollback </dev/null 9>&-; then
@@ -393,6 +399,24 @@ USAGE
     [ "${v%%+*}" = "$VER" ] || die "VERSION mismatch: tarball says '$v', requested $VER"
   }
 
+  # ======================================================================== console (static export, no service)
+  if [ "$COMP" = console ]; then
+    local B="$X/console" before
+    [ -f "$B/setup.sh" ] || die "console/setup.sh not in the release"
+    [ -f "$B/app/index.html" ] || die "console/app/index.html (the static export) not in the release"
+    check_version "$B"
+    chmod -R u-s,g-s "$X"
+    before=$(readlink -f "$OPT/current" 2>/dev/null || true)
+    bash "$B/setup.sh" install --bundle "$B" </dev/null 9>&- || die "console install failed; current unchanged" 1
+    if [ -f "$OPT/current/index.html" ] && [ "$(head -n1 "$OPT/current/VERSION" 2>/dev/null </dev/null)" = "$(head -n1 "$B/VERSION")" ]; then
+      log "OK: console $VER installed (static files; hubd serves $OPT/current, no restart)"; exit 0
+    fi
+    log "console files missing or wrong VERSION after the install; swapping back"
+    if [ -n "$before" ]; then ln -sfn "$before" "$OPT/current.new" && mv -T "$OPT/current.new" "$OPT/current"
+    else unlink "$OPT/current" 2>/dev/null; log "first install failed: removed $OPT/current so hubd answers 503, not a broken release"; fi
+    exit 3
+  fi
+
   # ======================================================================== hubd / workerd
   if [ "$COMP" != wolfd ]; then
     local B="$X/$COMP"
@@ -490,7 +514,7 @@ USAGE
       ls -1dt "$o"/releases/* 2>/dev/null </dev/null | tail -n +6 | while read -r old; do [ "$old" = "$cur" ] || [ "$old" = "$prev" ] || rm -rf "$old"; done
     }
 
-    unit_port_ok() { # <i>: the unit's env-file port accepts a connection (retried ~5s); hubd must additionally answer HTTP 401 to an unauthenticated /v1/wolves
+    unit_port_ok() { # <i>: the unit's env-file port accepts a connection (retried ~5s); hubd must additionally answer HTTP 200 to GET /healthz
       local f=${U_ENV[$1]} pf=${U_PFX[$1]} h p code="" tries=0 up=0
       if [ ! -r "$f" ]; then log "note: $f not readable; listening check skipped"; return 0; fi
       h=$(sed -n "s/^${pf}_HOST=//p" "$f" </dev/null | tail -n1); p=$(sed -n "s/^${pf}_PORT=//p" "$f" </dev/null | tail -n1)
@@ -503,16 +527,15 @@ USAGE
       done
       [ $up = 1 ] || { log "nothing is listening on $h:$p"; return 1; }
       if [ "$COMP" = hubd ]; then
-        # hubd has no health route; every route but POST /v1/pair answers 401 before 404, so an unauthenticated GET proves the HTTP app is up.
-        # (A 401 here is not counted by hubd's failed-pairing limiter, which only watches POST /v1/pair, and writes no ledger/audit entry.)
+        # hubd serves GET /healthz with no auth (200 + small JSON), like workerd and wolfd.
         command -v curl >/dev/null 2>&1 || { log "note: curl is missing; hubd HTTP probe skipped (port check only)"; return 0; }
         tries=0
         while ((tries < 5)); do
-          code=$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' "http://$h:$p/v1/wolves" </dev/null 9>&- 2>/dev/null || true)
-          [ "$code" = 401 ] && return 0
+          code=$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' "http://$h:$p/healthz" </dev/null 9>&- 2>/dev/null || true)
+          [ "$code" = 200 ] && return 0
           tries=$((tries + 1)); sleep 1
         done
-        log "hubd on $h:$p answered HTTP '${code:-none}' to an unauthenticated /v1/wolves (expected 401)"; return 1
+        log "hubd on $h:$p answered HTTP '${code:-none}' to /healthz (expected 200)"; return 1
       fi
       if [ "$COMP" = console ]; then
         # The console serves /api/health (200 when its hub link is healthy, else 502/503) and the shell at / (200, no hub needed). Either 200 proves the Next server is up.

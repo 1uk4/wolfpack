@@ -225,3 +225,21 @@ describe("owner KB management", () => {
     expect(t.ledger()).toBe(ledgerSnap);
   });
 });
+
+describe("hub maintenance kb-retire route (decision 0003)", () => {
+  it("dry run answers the preview and writes nothing; apply retires the entry; a non-owner is 403 and a bad body 400", async () => {
+    const t = await start();
+    const path = "/v1/hub/maintenance/kb-retire";
+    expect((await t.post(path, t.guest, { ids: [A] })).status).toBe(403);
+    expect((await t.post(path, t.owner, { ids: [], extra: 1 })).status).toBe(400);
+    const dry = await t.post(path, t.owner, { ids: [A], dryRun: true });
+    expect(dry.status).toBe(200);
+    expect(await dry.json()).toMatchObject({ status: "preview", action: "retire", entries: [{ id: A, domain: "alpha" }] });
+    expect(existsSync(t.ep(A))).toBe(true);
+    const done = await t.post(path, t.owner, { ids: [A] });
+    expect(done.status).toBe(200);
+    expect(await done.json()).toMatchObject({ status: "applied", action: "retire" });
+    expect(existsSync(t.ep(A))).toBe(false);
+    expect(existsSync(join(t.dom, "retired", `${A}.md`))).toBe(true);
+  });
+});

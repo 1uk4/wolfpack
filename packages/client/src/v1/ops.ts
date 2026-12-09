@@ -17,6 +17,7 @@ import type {
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceBranchesSchema, WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceDocPutBody, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
+  MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema,
   ActivityHistoryPageSchema, ActivityHistoryQuery, PresenceSnapshotSchema,
   CommandResponseSchema, AbortResponseSchema, ApprovalListResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
@@ -240,6 +241,11 @@ export const ops = {
     get: op<void, I<typeof UpdatesViewSchema>>("GET", "/v1/updates"),
     /** Release notes of one release, fetched by the hub; `status: "unavailable"` when GitHub did not answer. */
     notes: op<{ query: I<typeof UpdateNotesQuerySchema> }, I<typeof UpdateNotesSchema>>("GET", "/v1/updates/notes"),
+  },
+  /** Owner-only hub maintenance (decision 0003); the CLI calls these. */
+  maintenance: {
+    kbRetire: op<{ body: I<typeof MaintenanceKbRetireBodySchema> }, I<typeof MaintenanceKbRetireResponseSchema>>("POST", "/v1/hub/maintenance/kb-retire"),
+    rebuild: op<{ body: I<typeof MaintenanceRebuildBodySchema> }, I<typeof MaintenanceRebuildResponseSchema>>("POST", "/v1/hub/maintenance/rebuild"),
   },
   /** No JSON ops: attachments go per thread, as raw bytes (client.ts adds `uploadToThread` and `bytes`; the hub relays /v1/threads/:id/attachments). */
   attachments: {},

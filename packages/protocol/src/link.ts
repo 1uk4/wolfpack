@@ -1,6 +1,6 @@
 /**
  * Hub <-> workerd link frames (one WebSocket per host, GET /v1/link). JSON text frames discriminated on `t`.
- * LINK_PROTOCOL_VERSION is separate from the HTTP PROTOCOL_VERSION; a MAJOR mismatch is rejected (close 4001).
+ * LINK_PROTOCOL_VERSION is separate from the HTTP PROTOCOL_VERSION; a MAJOR mismatch is rejected (error frame `version_mismatch` with `details.supported`, then close 4001).
  * Relay frames (req/res/chunk/end/cancel/rerr) tunnel the console's /v1 HTTP requests (SSE included) from the hub to a worker's local
  * /v1 handler. Only the hub opens requests (ids `h-<n>`); a worker answers with res (head), chunk* (body, base64) and end, or rerr.
  * `cancel` (hub -> worker) aborts a request whose HTTP client went away; `pause` / `resume` (hub -> worker, additive) are per-request flow control
@@ -15,6 +15,12 @@ import { PRESENCE_MAX_WOLVES } from "./presence-limits.js";
 import { PresenceWolfReportSchema } from "./presence.js";
 import { ATTACHMENT_MAX_BYTES } from "./attachments.js";
 
+/**
+ * THE link protocol version, defined only here (hub and workerd import it; never restate the number).
+ * Rule: it is a single integer MAJOR. Bump it only for a change an older peer cannot ignore (a frame it must understand, a changed
+ * meaning). Additive frames and optional fields never bump it. `linkCompatible` accepts a `hello.v` equal to it; any other value is
+ * refused with `version_mismatch` carrying `details.supported`.
+ */
 export const LINK_PROTOCOL_VERSION = 1;
 export const LINK_PATH = "/v1/link";
 /** Max frame size once the hello is accepted (before that: LINK_HELLO_MAX_PAYLOAD). */
@@ -126,7 +132,7 @@ export const LinkPingSchema = z.object({ t: z.literal("ping"), n: z.number().int
 export const LinkPongSchema = z.object({ t: z.literal("pong"), n: z.number().int() });
 export const LinkSleepSchema = z.object({ t: z.literal("sleep") });
 export const LinkByeSchema = z.object({ t: z.literal("bye") });
-export const LinkErrorSchema = z.object({ t: z.literal("error"), code: LinkErrorCodeSchema, message: z.string().optional() });
+export const LinkErrorSchema = z.object({ t: z.literal("error"), code: LinkErrorCodeSchema, message: z.string().optional(), details: z.record(z.string(), z.union([z.string(), z.number()])).optional() });
 
 /**
  * Hub -> worker hint (additive, link protocol 1): domain `domain` reached revision `rev` under `epoch`. Sent only to hosts whose

@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { ATTACHMENT_NAME_HEADER, V1_ROUTES } from "@wolfpack/protocol";
+import { ATTACHMENT_NAME_HEADER, PORTED_LEGACY_ROUTE_KEYS, V1_ROUTES } from "@wolfpack/protocol";
 import { V1ClientError, createV1Client } from "../index.js";
 import { ops as V1_OPS } from "./ops.js";
 import { LEGACY } from "./transition.js";
@@ -41,14 +41,18 @@ describe("route -> method registry", () => {
   it("every V1 route has exactly one SDK method and every method names a real route", () => {
     const keys = Object.values(V1_OPS).flatMap((g) => Object.values(g).map(KEY));
     expect(V1_ROUTES.length).toBeGreaterThan(0);
-    expect([...keys].sort()).toEqual(V1_ROUTES.map(KEY).sort());
+    // Routes ported from the legacy table serve old clients only; the SDK has no ops for them until F18-5 part b / F18-6 delete or re-spec them.
+    const own = V1_ROUTES.map(KEY).filter((k) => !PORTED_LEGACY_ROUTE_KEYS.has(k));
+    expect([...keys].sort()).toEqual(own.sort());
+    expect(keys.length + PORTED_LEGACY_ROUTE_KEYS.size).toBe(V1_ROUTES.length);
     expect(new Set(keys).size).toBe(keys.length);
   });
 });
 
 describe("transition table", () => {
   it("has an entry for every V1 route and no entry for a route that does not exist", () => {
-    expect(Object.keys(LEGACY).sort()).toEqual(V1_ROUTES.map(KEY).sort());
+    // Ported-from-legacy routes are exempt (old clients only; F18-5 part b / F18-6).
+    expect(Object.keys(LEGACY).sort()).toEqual(V1_ROUTES.map(KEY).filter((k) => !PORTED_LEGACY_ROUTE_KEYS.has(k)).sort());
   });
 });
 

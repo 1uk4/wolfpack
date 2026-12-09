@@ -12,7 +12,8 @@ import { createTokenStore } from "./auth.js";
 import { hubRoots, tokensFile } from "./layout.js";
 import { readPack, writePack } from "./pack-file.js";
 import { createHubServer, type HubServer } from "./server.js";
-import { generateHubKeyPair, signToken, verifyToken } from "./signed-token.js";
+import { verifySignedToken } from "@wolfpack/protocol/signed-token";
+import { generateHubKeyPair, signToken } from "./signed-token.js";
 import { readSigningKey } from "./signing-key.js";
 import { ROUTES } from "@wolfpack/protocol";
 import { HANDLER_CHECKED, ROUTE_SCOPES, WOLF_VERBS, requireRouteScope } from "./scope-policy.js";
@@ -67,7 +68,7 @@ describe("scoped tokens", () => {
     const t = await s.issue("wolf:alpha@demo-mac");
     expect(t.status).toBe(200);
     const pack = (await readPack(s.dir))!;
-    const v = verifyToken({ kid: pack.signing!.kid!, publicKeyPem: pack.signing!.publicKey, iss: "demo" }, t.body.signedToken);
+    const v = verifySignedToken({ kid: pack.signing!.kid!, publicKey: pack.signing!.publicKey, iss: "demo" }, t.body.signedToken);
     expect(v.ok && v.claims.scope).toBe("wolf:alpha@demo-mac");
     expect(t.body.kid).toBe(pack.signing!.kid);
   });
@@ -212,7 +213,7 @@ describe("scoped tokens", () => {
     expect(g.status).toBe(200);
     const body = (await g.json()) as Record<string, any>;
     const pack = (await readPack(s.dir))!;
-    const v = verifyToken({ kid: pack.signing!.kid!, publicKeyPem: pack.signing!.publicKey, iss: "demo" }, body.signedToken);
+    const v = verifySignedToken({ kid: pack.signing!.kid!, publicKey: pack.signing!.publicKey, iss: "demo" }, body.signedToken);
     expect(v.ok && v.claims.gate).toBe(true);
     expect(v.ok && v.claims.exp - v.claims.iat).toBeLessThanOrEqual(300);
     expect((await s.call("GET", "/v1/pack", { Authorization: `Bearer ${body.signedToken}` })).status).toBe(200);

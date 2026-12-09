@@ -150,7 +150,9 @@ describe("one reader of memory/topics", () => {
       .flatMap((d) => walk(join(REPO, d)))
       .filter((f) => tracked === null || tracked.has(relative(REPO, f).split("\\").join("/")));
     // Allowed: the den helpers themselves. The crawl's own store (packages/memory/src/crawl) keeps its topics elsewhere, so none of it matches.
-    const allowed = [join("packages", "memory", "src", "den.ts"), join("packages", "memory", "src", "layout.ts"), join("packages", "memory", "src", "migrate.ts")];
+    const allowed = [join("packages", "memory", "src", "den.ts"), join("packages", "memory", "src", "layout.ts"), join("packages", "memory", "src", "migrate.ts"),
+      // the cutover den tool copies the legacy topics tree aside before the layout switch
+      join("packages", "cli", "src", "commands", "cutover-dens.ts")];
     // "memory/topics" as a string path, a template literal or a join("memory", "topics") call (comments stripped first).
     // HTTP API routes (`/v1/wolves/:name/memory/topics`) are URLs, not den paths, and are removed first.
     const reachesIn = /memory(?:\/|\\|["'`]\s*,\s*["'`])topics/;

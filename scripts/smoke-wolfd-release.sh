@@ -35,6 +35,8 @@ for i in $(seq 1 40); do
   if node -e "fetch(\"http://127.0.0.1:7711/v1/wolves\").then(async r=>{const t=await r.text();console.log(r.status,t.slice(0,200));process.exit(r.ok?0:1)}).catch(()=>process.exit(1))"; then ok=1; break; fi; sleep 1
 done
 [ "${ok:-}" = 1 ] || { echo "FAIL wolfd did not answer"; tail -20 /tmp/wolfd.log; exit 1; }
+echo "== /healthz (no hub, temp home)"
+node -e "fetch(\"http://127.0.0.1:7711/healthz\").then(async r=>{const t=await r.text();console.log(r.status,t.slice(0,200));process.exit(r.status===200?0:1)}).catch(()=>process.exit(1))" || { echo "FAIL /healthz"; tail -20 /tmp/wolfd.log; exit 1; }
 head -3 /tmp/wolfd.log
 [ ! -e /tmp/npm-called ] || { echo "FAIL npm was called:"; cat /tmp/npm-called; exit 1; }
 echo "SMOKE OK (no npm call)"

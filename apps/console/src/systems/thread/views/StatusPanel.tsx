@@ -65,7 +65,7 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, on
 	const tasks = feature?.graph.nodes ?? [];
 	return (
 		<div data-testid="status-panel" className="mx-auto w-full max-w-3xl px-3 py-1">
-			<div className="rounded-md border border-border bg-card text-sm">
+			<div className="pointer-events-auto rounded-md border border-border bg-card text-sm shadow-md">
 				<button type="button" data-testid="status-panel-toggle" aria-expanded={open} onClick={toggle} className="flex min-h-11 w-full min-w-0 items-center gap-1.5 px-2.5 text-left">
 					<Chevron aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
 					<span data-testid="status-summary" className="min-w-0 truncate">{statusSummary({ context, feature, pinCount: pins.length })}</span>

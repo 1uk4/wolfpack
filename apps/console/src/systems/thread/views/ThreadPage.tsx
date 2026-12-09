@@ -416,9 +416,9 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			<div className="flex min-h-0 flex-1">
 				<div data-testid="thread-column" onClickCapture={openLinkInViewer} hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
-			{/* The status panel has its own row above the transcript, capped at 40%; they never overlay messages. */}
-			<div className="relative flex min-h-0 flex-1 flex-col">
-				{statusPanel && <div data-testid="status-column" className="flex min-h-0 min-w-0 shrink-0 flex-col">{statusPanel}</div>}
+			{/* The status panel floats over the top of the transcript with no band behind it (owner, 2026-12-09); the transcript pads its top by --status-offset so the first message clears the collapsed card. */}
+			<div className="relative flex min-h-0 flex-1 flex-col" style={statusPanel ? ({ "--status-offset": "3.5rem" } as CSSProperties) : undefined}>
+				{statusPanel && <div data-testid="status-column" className="pointer-events-none absolute inset-x-0 top-0 z-10 flex min-w-0 flex-col">{statusPanel}</div>}
 				{body}
 			</div>
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>

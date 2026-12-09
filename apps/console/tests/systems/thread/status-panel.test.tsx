@@ -50,7 +50,7 @@ describe("StatusPanel frame pins", () => {
 	});
 });
 
-describe("StatusPanel open state and task pin", () => {
+describe("StatusPanel open state and bound heading", () => {
 	it("starts collapsed again on a remount of the same thread", async () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);
@@ -64,17 +64,34 @@ describe("StatusPanel open state and task pin", () => {
 		assert.equal(host.querySelector('[data-testid="status-panel-body"]'), null);
 	});
 
-	it("the bound-task pin has no unpin button and opens the item even without a title", async () => {
+	it("hides the task pin, leaves it out of the pin count and shows the feature heading that opens the feature", async () => {
 		store.pin("t", { kind: "task", id: "task", pinnedBy: "agent" });
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		root = createRoot(host);
 		const opened: string[] = [];
-		await act(async () => { root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} taskLabel="Fix lamp" onOpenWork={(i) => void opened.push(i)} />); });
+		const feature = { featureId: "work-x-F1", title: "Lamp feature", shipped: 1, total: 2, label: "1/2 done", graph: { nodes: [], edges: [] }, boundId: null };
+		await act(async () => { root!.render(<StatusPanel threadId="t" context={null} feature={feature} boundTask="work-x-T1" objects={[]} onOpenWork={(i) => void opened.push(i)} />); });
+		assert.match(host.querySelector('[data-testid="status-summary"]')!.textContent!, /no pins/);
 		await act(async () => { (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click(); });
-		assert.equal(host.querySelector('[aria-label^="Unpin"]'), null);
-		await act(async () => { (host.querySelector('[data-testid="status-pin"] button') as HTMLElement).click(); });
-		assert.deepEqual(opened, ["task"]);
+		assert.equal(host.querySelectorAll('[data-testid="status-pin"]').length, 0);
+		const h = host.querySelector('[data-testid="status-heading"]') as HTMLElement;
+		assert.match(h.textContent!, /Lamp feature · 1\/2 done/);
+		await act(async () => { h.click(); });
+		assert.deepEqual(opened, ["work-x-F1"]);
+	});
+
+	it("falls back to the bound task as the heading without a feature, and shows none when unbound", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const opened: string[] = [];
+		await act(async () => { root!.render(<StatusPanel threadId="t" context={null} feature={null} boundTask="work-x-T1" objects={[]} onOpenWork={(i) => void opened.push(i)} />); });
+		await act(async () => { (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click(); });
+		await act(async () => { (host.querySelector('[data-testid="status-heading"]') as HTMLElement).click(); });
+		assert.deepEqual(opened, ["work-x-T1"]);
+		await act(async () => { root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} />); });
+		assert.equal(host.querySelector('[data-testid="status-heading"]'), null);
 	});
 });
 

@@ -34,7 +34,7 @@ import { openView, refreshView } from "../model/viewer-store";
 import { pin, pinView, syncFramePins, syncObjectPins, unpin, unpinView } from "../model/pin-store";
 import { applyAgentTaskPin, isTaskHidden, lastAgentTaskPin } from "../model/pin-persist";
 import { useFeatureRecords } from "../hooks";
-import { featureGraphOf, featureStrip } from "../model/feature-progress";
+import { featureGraphOf } from "../model/feature-progress";
 import { viewRoute } from "./ViewCard";
 import { openPanel } from "../model/panel-host";
 import { hostAllows, threadHost } from "../model/viewer-host";
@@ -340,7 +340,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		if (target && openPanel("viewer", target)) { e.preventDefault(); e.stopPropagation(); }
 	};
 	const { context: threadContext, refresh: refreshContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
-	const statusPanel = loaded && !viz ? <StatusPanel key={id} threadId={id} context={threadContext} feature={taskModel ?? null} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel) } : {})} onOpenWork={openTask} turnRunning={turnRunning} {...(api.compact ? { onCompact: async () => { await api.compact!(id); await refreshContext(); } } : {})} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} gitRow={<ThreadGitRow ctx={{ id, snapshot }} />} /> : null;
+	const statusPanel = loaded && !viz ? <StatusPanel key={id} threadId={id} context={threadContext} feature={taskModel ?? null} objects={blocks} {...(boundTask ? { boundTask } : {})} onOpenWork={openTask} turnRunning={turnRunning} {...(api.compact ? { onCompact: async () => { await api.compact!(id); await refreshContext(); } } : {})} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} gitRow={<ThreadGitRow ctx={{ id, snapshot }} />} /> : null;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
 	usePaneHeader(
 		inPane

@@ -1,6 +1,6 @@
 "use client";
 // One panel at the top of a thread: a one-line summary (context, feature progress, pin count); open, the context gauge, the feature graph,
-// the task list (rows open the item) and every pin with an unpin control (the bound-task pin has none: the task belongs to the panel). Data comes in as props; the panel reads only the pin store.
+// the task list (rows open the item) and every pin with an unpin control. The bound feature's title is a heading above the graph (the bound task's id when there is no feature); the task pin is not listed. Data comes in as props; the panel reads only the pin store.
 import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Frame, Pin as PinIcon, X } from "lucide-react";
 import type { ThreadContext } from "@wolfpack/protocol";
@@ -20,7 +20,8 @@ export interface StatusPanelProps {
 	/** The bound task's feature; null on the home thread (no feature section). */
 	feature: FeatureModel | null;
 	objects: readonly Pin[];
-	taskLabel?: string | undefined;
+	/** The bound work item id; the heading falls back to it when there is no feature. */
+	boundTask?: string | undefined;
 	onOpenWork?: ((id: string) => void) | undefined;
 	onOpenView?: ((kind: string, id: string) => void) | undefined;
 	/** The thread's git row (base → branch, worktree, ahead); renders nothing without a branch. */
@@ -30,14 +31,14 @@ export interface StatusPanelProps {
 	turnRunning?: boolean | undefined;
 }
 
-function pinLabel(p: StoredPin, objects: readonly Pin[], taskLabel: string | undefined): string {
-	if (p.kind === "task") return taskLabel ?? p.title ?? p.id;
+function pinLabel(p: StoredPin, objects: readonly Pin[]): string {
 	const o = objects.find((x) => x.type === p.kind && x.objectId === p.id);
 	return (o && "title" in o.data && o.data.title) || p.title || p.id;
 }
 
-export function StatusPanel({ threadId, context, feature, objects, taskLabel, onOpenWork, onOpenView, gitRow, onCompact, turnRunning = false }: StatusPanelProps): ReactNode {
-	const pins = useThreadPins(threadId);
+export function StatusPanel({ threadId, context, feature, objects, boundTask, onOpenWork, onOpenView, gitRow, onCompact, turnRunning = false }: StatusPanelProps): ReactNode {
+	// The bound-task pin (agent pin tool objectId "task") stays in the store but is not shown or counted: the heading carries it.
+	const pins = useThreadPins(threadId).filter((p) => p.kind !== "task");
 	// Own flag (the pin store's expanded slot only accepts refs of existing pins); collapsed every time the thread opens.
 	const [open, setOpen] = useState(false);
 	const toggle = () => setOpen(!open);
@@ -76,8 +77,15 @@ export function StatusPanel({ threadId, context, feature, objects, taskLabel, on
 								</div>
 							) : <p className="text-xs text-muted-foreground">Context unknown.</p>}
 						</section>
-						{feature && (
-							<section aria-label="Feature progress"><FeatureProgressPanel model={feature} /></section>
+						{(feature ?? boundTask) && (
+							<section aria-label="Feature progress">
+								{(() => {
+									const id = feature?.featureId ?? boundTask!;
+									const title = feature ? `${feature.title} · ${feature.label}` : boundTask!;
+									return <button type="button" data-testid="status-heading" title={title} onClick={() => onOpenWork?.(id)} className="mb-1 flex min-h-11 w-full min-w-0 items-center text-left text-sm font-medium"><span className="min-w-0 truncate">{title}</span></button>;
+								})()}
+								{feature && <FeatureProgressPanel model={feature} />}
+							</section>
 						)}
 						{feature && (
 							<section aria-label="Tasks">
@@ -97,18 +105,16 @@ export function StatusPanel({ threadId, context, feature, objects, taskLabel, on
 							{pins.length === 0 ? <p className="text-xs text-muted-foreground">No pins.</p> : (
 								<ul data-testid="status-pins" className="flex flex-col">
 									{pins.map((p) => {
-										const label = pinLabel(p, objects, taskLabel);
+										const label = pinLabel(p, objects);
 										return (
 											<li key={`${p.kind}:${p.id}`} data-testid="status-pin" className="flex items-center">
-												<button type="button" onClick={() => (p.kind === "task" ? onOpenWork?.(p.title ?? p.id) : onOpenView?.(p.kind, p.id))} className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left text-xs">
+												<button type="button" onClick={() => onOpenView?.(p.kind, p.id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left text-xs">
 													{p.kind === "frame" ? <Frame data-testid="status-pin-frame" aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" /> : <PinIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
 													<span className="min-w-0 truncate">{label}</span>
 												</button>
-												{p.kind !== "task" && (
-													<button type="button" aria-label={`Unpin ${label}`} onClick={() => unpin(threadId, p)} className={cn("inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent before:-inset-2.5", hitArea)}>
-														<X aria-hidden="true" className="size-3.5" />
-													</button>
-												)}
+												<button type="button" aria-label={`Unpin ${label}`} onClick={() => unpin(threadId, p)} className={cn("inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent before:-inset-2.5", hitArea)}>
+													<X aria-hidden="true" className="size-3.5" />
+												</button>
 											</li>
 										);
 									})}

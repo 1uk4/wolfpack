@@ -1,6 +1,6 @@
 "use client";
 import { DESIGN_CATALOGUE_ENABLED, DESIGN_PATH } from "../design/enabled";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { ArrowLeft, ArrowLeftRight, Layers, Maximize2, Palette, Menu, Minimize2, X } from "lucide-react";
 import type React from "react";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
@@ -17,10 +17,24 @@ import { resolvePaneRoute } from "./resolve";
  * On a phone the bar shows the title, the first status item and a menu holding the actions, the pane controls and "Switch pane".
  */
 
+/** A header action in structured form: an icon button on a wide lone pane, a labelled menu item otherwise (a checkbox item when `checked` is set). */
+export interface PaneAction {
+	id: string;
+	label: string;
+	icon: ComponentType<{ className?: string }>;
+	onSelect: () => void;
+	checked?: boolean;
+	disabled?: boolean;
+	/** Only drawn as a menu item; the view's `actions` node covers the inline form. */
+	menuOnly?: boolean;
+}
+
 /** What a view can set from inside the pane. A key left out falls back to the manifest decl. */
 export interface PaneHeaderSlots {
 	status?: ReactNode;
 	actions?: ReactNode;
+	/** Structured actions, drawn before `actions`. When set, `actions` is the inline-only form and is left out of the menu. */
+	items?: readonly PaneAction[];
 	secondRow?: ReactNode;
 	/** Replaces the route title (a thread's name, a work item's title). */
 	title?: string;
@@ -87,6 +101,21 @@ function viewOf(route: string, systems: readonly SystemManifest[]): { title: str
 	return { title: r.route.title, Icon: r.route.icon ?? nav?.icon ?? Layers, decl: r.route.header ?? {} };
 }
 
+function ActionButton({ a }: { a: PaneAction }): ReactNode {
+	const I = a.icon;
+	return (
+		<button type="button" aria-label={a.label} title={a.label} disabled={a.disabled} {...(a.checked !== undefined ? { "aria-pressed": a.checked } : {})} onClick={a.onSelect} className={`${iconBtn} ${a.checked ? "bg-foreground/10 text-foreground" : ""}`}>
+			<I className="size-4" />
+		</button>
+	);
+}
+
+function ActionItem({ a }: { a: PaneAction }): ReactNode {
+	const I = a.icon;
+	if (a.checked !== undefined) return <DropdownMenuCheckboxItem checked={a.checked} disabled={a.disabled} onCheckedChange={a.onSelect}><I className="size-4" />{a.label}</DropdownMenuCheckboxItem>;
+	return <DropdownMenuItem disabled={a.disabled} onSelect={a.onSelect}><I className="size-4" />{a.label}</DropdownMenuItem>;
+}
+
 function Controls({ count, onSwitch }: { count: number; onSwitch: () => void }): ReactNode {
 	const pane = usePane();
 	// Pane controls only exist with a second pane: a lone pane has nothing to swap, fill or close.
@@ -145,7 +174,10 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 	// Collapse by the pane's own width, not the viewport: panes split the viewport. Unmeasured: fall back to the media query.
 	// With two panes open every action collapses into the one menu, however wide the pane.
 	const inlineActions = wide && count < 2 && (width === null || width >= ACTIONS_INLINE_MIN);
-	const menuActions = has(actions) && !inlineActions;
+	const items = set.items ?? [];
+	const nodeActions = has(actions) && !(items.length > 0 && !inlineActions);
+	const hasActions = nodeActions || items.length > 0;
+	const menuActions = hasActions && !inlineActions;
 	const menuControls = count > 1;
 	const onSwitch = () => {
 		setOpen(false);
@@ -166,9 +198,10 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 				) : (
 					<div className="flex-1" />
 				)}
-				{inlineActions && has(actions) ? (
+				{inlineActions && hasActions ? (
 					<div data-slot="actions" className="flex shrink-0 items-center gap-1">
-						{actions}
+						{items.filter((a) => !a.menuOnly).map((a) => <ActionButton key={a.id} a={a} />)}
+						{has(actions) ? actions : null}
 					</div>
 				) : null}
 				{menuActions || menuControls ? (
@@ -177,7 +210,8 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 							<Menu className="size-4" />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent className="flex flex-col p-1">
-							{menuActions ? <div className="flex items-center gap-1 px-1">{actions}</div> : null}
+							{menuActions ? items.map((a) => <ActionItem key={a.id} a={a} />) : null}
+							{menuActions && nodeActions ? <div className="flex items-center gap-1 px-1">{actions}</div> : null}
 							{menuActions && menuControls ? <DropdownMenuSeparator /> : null}
 							{menuControls ? <Controls count={count} onSwitch={onSwitch} /> : null}
 						</DropdownMenuContent>

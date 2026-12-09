@@ -45,8 +45,8 @@ import { OWNER_CLOSED } from "../model/thread-closed";
 import { ThreadActionsMenu } from "./ThreadActionsMenu";
 import { RemoveThreadDialog } from "./RemoveThreadDialog";
 import { useWrite } from "./useWrite";
-import { X } from "lucide-react";
-import { usePaneHeader, useHasPaneHeader } from "../../../shared/panes/pane-header";
+import { PanelRight, RotateCcw, Trash2, X } from "lucide-react";
+import { usePaneHeader, useHasPaneHeader, type PaneAction } from "../../../shared/panes/pane-header";
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
 import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
 import { getDockedBarSink } from "../../../shared/chat-bar/bar-drop";
@@ -62,6 +62,7 @@ import { Transcript, type ToolRenderItem } from "./Transcript";
 import { SettledAsk } from "./ask/SettledAsk";
 import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
 import { DiagramProvider } from "./cards/diagram-context";
+import { usePanelOpen } from "./PanelHost";
 import { Aside, DockStack, HeaderExtras, Overlay, type ThreadPageCtx } from "./extension-points";
 
 const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
@@ -342,18 +343,22 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	const { context: threadContext, refresh: refreshContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
 	const statusPanel = loaded && !viz ? <StatusPanel key={id} threadId={id} context={threadContext} feature={taskModel ?? null} objects={blocks} {...(taskModel ? { taskLabel: featureStrip(taskModel) } : {})} onOpenWork={openTask} turnRunning={turnRunning} {...(api.compact ? { onCompact: async () => { await api.compact!(id); await refreshContext(); } } : {})} onOpenView={(kind, vid) => { if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return; if (openPanel("viewer", { kind, id: vid })) return; const r = viewRoute({ kind, id: vid }); if (r) window.location.hash = r; }} gitRow={<ThreadGitRow ctx={{ id, snapshot }} />} /> : null;
 	const menu = loaded && canWrite ? <ThreadActionsMenu closed={closed} canReopen={closeInfo?.closedReason === OWNER_CLOSED} disabled={write.busy} onClose={() => void setClosed(true)} onReopen={() => void setClosed(false)} {...(api.remove ? { onRemove: () => setRemoving(true) } : {})} onColor={(c) => void setThreadColor(c)} color={setColor} /> : null;
+	const [panelOpen, setPanelOpenState] = usePanelOpen();
+	const panelItems: PaneAction[] = loaded ? [{ id: "side-panel", label: "Side panel", icon: PanelRight, checked: panelOpen, onSelect: () => setPanelOpenState(!panelOpen) }] : [];
+	// In the two-pane menu the thread's own actions are items too (Colour stays in the wide inline menu).
+	if (loaded && canWrite) {
+		if (!closed) panelItems.push({ id: "close", label: "Close thread", icon: X, disabled: write.busy, menuOnly: true, onSelect: () => void setClosed(true) });
+		else if (closeInfo?.closedReason === OWNER_CLOSED) panelItems.push({ id: "reopen", label: "Reopen", icon: RotateCcw, disabled: write.busy, menuOnly: true, onSelect: () => void setClosed(false) });
+		if (api.remove) panelItems.push({ id: "remove", label: "Remove…", icon: Trash2, menuOnly: true, onSelect: () => setRemoving(true) });
+	}
 	usePaneHeader(
 		inPane
 			? {
 					title: headTitle,
 					leading: lead,
 					status: <ThreadStatus threadId={id} working={working} state={snapshot.connection} timer={<TurnTimer ctx={ctx} />} />,
-					actions: (
-						<>
-							<HeaderExtras ctx={ctx} />
-							{menu}
-						</>
-					),
+					items: panelItems,
+					actions: menu,
 				}
 			: {},
 	);

@@ -28,6 +28,11 @@ function HookView() {
 	usePaneHeader({ status: <span>hook-status</span>, secondRow: <span>hook-row</span>, title: "Hooked" });
 	return <p>hook body</p>;
 }
+let picked = 0;
+function ItemsView() {
+	usePaneHeader({ items: [{ id: "side", label: "Side panel", icon: () => <svg />, checked: true, onSelect: () => void (picked += 1) }] });
+	return <p>items body</p>;
+}
 function RowCountPanel() {
 	// Like Activity: the rows load after mount, so the panel re-renders and re-sets its header.
 	const [n, setN] = useState(0);
@@ -59,6 +64,7 @@ const systems = [
 		routes: [
 			{ id: "decl", path: "/decl", title: "Decl", view: DeclView, icon: Icon, header: { status: () => <span>decl-status</span>, actions: () => <button type="button">decl-action</button>, secondRow: () => <span>decl-row</span> } },
 			{ id: "override", path: "/override", title: "Override", view: OverrideView, header: { status: () => <span>decl-status</span>, actions: () => <button type="button">decl-action</button> } },
+			{ id: "items", path: "/items", title: "Items", view: ItemsView },
 			{ id: "hook", path: "/hook", title: "Hook", view: HookView },
 			{ id: "withpanel", path: "/withpanel", title: "Threads", view: ThreadWithPanelView },
 			{ id: "plain", path: "/plain", title: "Plain", view: Counter },
@@ -179,5 +185,24 @@ describe("pane header", () => {
 		assert.match(text(), /panel body/);
 		assert.equal(host.querySelector("h1")?.textContent, "My thread");
 		assert.equal(slot("status")?.textContent, "thread-status");
+	});
+
+	it("structured actions: an icon button on a lone pane, a labelled checked menu item with two panes", async () => {
+		await mount("#/items");
+		const b = button("Side panel");
+		assert.equal(b.tagName, "BUTTON");
+		assert.equal(b.getAttribute("aria-pressed"), "true");
+		await act(async () => void root!.unmount());
+		root = null;
+		host.remove();
+		picked = 0;
+		await mount("#/~p=%2Fitems~%2Fplain&r=0.5&o=0");
+		assert.equal(slot("actions"), null);
+		await click(host.querySelector('button[aria-label="Pane menu"]')!);
+		const item = document.body.querySelector('[role="menuitemcheckbox"]')!;
+		assert.match(item.textContent ?? "", /Side panel/);
+		assert.equal(item.getAttribute("aria-checked"), "true");
+		await click(item);
+		assert.equal(picked, 1);
 	});
 });

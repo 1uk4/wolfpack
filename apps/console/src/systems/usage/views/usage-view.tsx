@@ -52,7 +52,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean } = {}) {
 			{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
 		</button>
 	);
-	usePaneHeader({ actions: refresh });
+	usePaneHeader({ items: [{ id: "refresh", label: "Refresh", icon: RefreshCw, disabled: loading, onSelect: () => void load() }] });
 	const view = stats ? summarize(stats) : null;
 	const chips = activeChips(filters);
 	const picker = (form: UsageForm, patch: (part: Partial<UsageForm>) => void, k: PickKey, example: string) => {

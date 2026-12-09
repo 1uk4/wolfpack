@@ -12,7 +12,8 @@ import { useHubSettings, useWolfNames, useWolfPrompts } from "../hooks";
 import { buildGraphs, parsePromptsUrl, PROMPT_TABS, type FlowRow, type GraphKey, type PromptGraph } from "../model/prompt-graphs";
 import { estimateTokens } from "../model/system-map";
 import { PromptGraphCanvas } from "./prompt-graph";
-import { PromptReader, PromptSheet, tk } from "./prompt-reader";
+import { PromptSheet, tk } from "../../../shared/ui/prompt-reader";
+import { SettingsPromptReader } from "./prompt-reader-bound";
 import { OfflineNote, SectionTitle, SelectBox, SettingsRow } from "./controls";
 
 interface PromptRow { id: string; group: string; label: string; editable: boolean; text: string; source: string; etag: string }
@@ -97,7 +98,7 @@ function PromptGraphs({ name, prompts }: { name: string; prompts: PromptRow[] })
 			</ul>
 			{openRow ? (
 				<PromptSheet title={openRow.label} label={`Prompt ${openRow.label}`} onClose={() => setOpen(null)}>
-					<PromptReader key={openRow.id} p={openRow as unknown as PromptView} wolf={name} canEdit={openRow.editable} />
+					<SettingsPromptReader key={openRow.id} p={openRow as unknown as PromptView} wolf={name} canEdit={openRow.editable} />
 				</PromptSheet>
 			) : null}
 		</>

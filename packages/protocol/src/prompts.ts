@@ -10,6 +10,8 @@ export const PromptViewSchema = z.object({
   /** The effective text: the wolf's override when it has one, else the repo default. */
   text: z.string(),
   source: z.enum(["default", "override"]),
+  /** Editable prompts: the built-in text a reset restores (absent for the identity, which has no repo default, and from older wolves). */
+  defaultText: z.string().optional(),
   /** Hash of the effective text: send as If-Match on PUT/DELETE; a different current etag is 409 `conflict`. */
   etag: z.string(),
   /** Which part of the system the prompt belongs to; absent on the editable work-creation prompts. */

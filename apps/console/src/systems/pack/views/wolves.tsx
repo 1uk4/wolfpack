@@ -5,13 +5,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
-import { loadOf, useNoticed } from "../../../shared/query/hooks";
+import { friendlyLoadError } from "../../../shared/friendly-error";
+import { loadOf, unwrap, useNoticed, type Load } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, ConfirmButton } from "../../../shared/ui/page";
 import { useRestartWolf } from "../hooks";
-import { useRetireWolfTo, useUpdateWolf, useWolf, useWolfPrompts } from "../hooks";
-import { estimateTokens } from "../../settings/model/system-map";
-import { PromptReader, PromptSheet, tk } from "../../settings/views/prompt-reader";
+import { usePutPrompt, useResetPrompt, useRetireWolfTo, useUpdateWolf, useWolf, useWolfPrompts } from "../hooks";
+import { estimateTokens } from "../../../shared/ui/prompt-text";
+import { PromptReader, PromptSheet, tk } from "../../../shared/ui/prompt-reader";
 import { filterByScope, PROMPT_SCOPES, promptScope, type PromptScope } from "../model/wolf-prompt-scopes";
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
 import { Notice } from "./notice";
@@ -99,8 +100,15 @@ function HostSettings({ embedded }: { embedded: boolean }): ReactNode {
 	);
 }
 
+/** The load with its error text replaced by one plain line (no route text or schema errors). */
+function friendly<T>(load: Load<T>, err: unknown): Load<T> {
+	return load.status === "error" ? { status: "error", message: friendlyLoadError((err ?? load.message) as Parameters<typeof friendlyLoadError>[0], "prompt texts") } : load;
+}
+
 function PromptsPanel({ name, embedded }: { name: string; embedded: boolean }): ReactNode {
 	const q = useWolfPrompts(name);
+	const put = usePutPrompt();
+	const reset = useResetPrompt();
 	const [scope, setScope] = useState<PromptScope>("all");
 	const [open, setOpen] = useState<string | null>(null);
 	return (
@@ -110,7 +118,7 @@ function PromptsPanel({ name, embedded }: { name: string; embedded: boolean }): 
 					<button key={s.key} type="button" role="tab" aria-selected={scope === s.key} className="min-h-11 shrink-0 rounded-md px-3 text-sm aria-selected:bg-accent aria-selected:font-medium md:min-h-8" onClick={() => setScope(s.key)}>{s.label}</button>
 				))}
 			</div>
-			<QueryView load={loadOf(q)} loadingText="Loading prompts…" onRetry={q.refresh}>
+			<QueryView load={friendly(loadOf(q), q.error)} loadingText="Loading prompts…" onRetry={q.refresh}>
 				{(rows) => {
 					const shown = filterByScope(rows, scope);
 					const openRow = rows.find((r) => r.id === open) ?? null;
@@ -130,7 +138,7 @@ function PromptsPanel({ name, embedded }: { name: string; embedded: boolean }): 
 							</ul>
 							{openRow ? (
 								<PromptSheet title={openRow.label} label={`Prompt ${openRow.label}`} onClose={() => setOpen(null)}>
-									<PromptReader key={openRow.id} p={openRow as unknown as PromptView} wolf={name} canEdit={openRow.editable} />
+									<PromptReader key={openRow.id} p={openRow as unknown as PromptView} canEdit={openRow.editable} onSave={(text) => unwrap(put.run({ name, id: openRow.id, text, etag: openRow.etag }))} onReset={() => unwrap(reset.run({ name, id: openRow.id, etag: openRow.etag }))} />
 								</PromptSheet>
 							) : null}
 						</>

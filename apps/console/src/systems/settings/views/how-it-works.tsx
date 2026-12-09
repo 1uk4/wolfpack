@@ -14,7 +14,8 @@ import { Button, StateBlock } from "../../../shared/ui/page";
 import { useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts, useWolfTiers } from "../hooks";
 import { canEditPrompt, estimateTokens, flowLanes, isCoreMap, mapsToShow, modelName, modelRows, orderParts, type FlowNode } from "../model/system-map";
 import { SelectBox } from "./controls";
-import { PromptReader, PromptSheet, tk } from "./prompt-reader";
+import { PromptSheet, tk } from "../../../shared/ui/prompt-reader";
+import { SettingsPromptReader } from "./prompt-reader-bound";
 
 /** tier -> resolved model id of the wolf being viewed; undefined while loading or when the route is missing. */
 const TiersCtx = createContext<Record<string, string> | undefined>(undefined);
@@ -306,7 +307,7 @@ function PromptDrawer({ node, wolf, onClose }: { node: FlowNode; wolf: string; o
 	else body = (
 		<>
 			{ids.length > 1 ? <div className="flex flex-wrap gap-1 px-4 pt-3">{ids.map((i) => <button key={i} type="button" aria-pressed={i === pid} onClick={() => r.go({ pid: i })} className="min-h-11 rounded-md px-2 text-xs hover:bg-accent aria-pressed:bg-accent md:min-h-8">{i}</button>)}</div> : null}
-			<PromptReader key={prompt.id} p={prompt} wolf={wolf} canEdit={canEditPrompt(prompt.id) && prompt.editable} />
+			<SettingsPromptReader key={prompt.id} p={prompt} wolf={wolf} canEdit={canEditPrompt(prompt.id) && prompt.editable} />
 		</>
 	);
 	return <PromptSheet title={node.label} label={`Prompt for ${node.label}`} onClose={onClose}>{body}</PromptSheet>;

@@ -1180,7 +1180,7 @@ export class WolfServer {
       const projectOverride = def.store === "prompts" ? undefined : !!ws && existsSync(join(ws, ".pi", def.store, `${def.name}.md`));
       // An inline wolf.yaml `identity:` outranks agent/AGENTS.md: the card says the edited file is not the one in use.
       const inline = defId === "identity" && this.opts.identityFile && resolve(this.opts.identityFile) !== resolve(overridePath(home, "identity")) ? this.opts.identityFile : undefined;
-      return { ...def, ...resolvePrompt(defId, home), kind: "editable" as const, scope: "wolf" as const, ...(MEMORY_PROMPT_CONTRACTS[defId] ? { contract: MEMORY_PROMPT_CONTRACTS[defId] } : {}), ...(projectOverride === undefined ? {} : { projectOverride }), ...(inline ? { inlineIdentity: inline } : {}), ...(defId === "identity" ? { hasOriginal: hasOriginalIdentity(home) } : {}) };
+      return { ...def, ...resolvePrompt(defId, home), ...(def.store === "identity" ? {} : { defaultText: resolvePrompt(defId).text }), kind: "editable" as const, scope: "wolf" as const, ...(MEMORY_PROMPT_CONTRACTS[defId] ? { contract: MEMORY_PROMPT_CONTRACTS[defId] } : {}), ...(projectOverride === undefined ? {} : { projectOverride }), ...(inline ? { inlineIdentity: inline } : {}), ...(defId === "identity" ? { hasOriginal: hasOriginalIdentity(home) } : {}) };
     };
     const readOnly = readOnlyCatalog({ blocks: this.opts.promptBlocks ?? [], tools: this.opts.toolInfos ?? [] }).map((e) => ({
       id: e.id,

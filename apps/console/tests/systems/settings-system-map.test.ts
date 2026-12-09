@@ -98,7 +98,7 @@ test("shows the bundled core maps with no route answer, and a failed route chang
 });
 
 test("diffs an edited prompt line by line", async () => {
-	const { lineDiff } = await import("../../src/systems/settings/model/line-diff.ts");
+	const { lineDiff } = await import("../../src/shared/ui/line-diff.ts");
 	assert.deepEqual(lineDiff("a\nb\nc", "a\nB\nc\nd"), [
 		{ kind: "same", text: "a" }, { kind: "del", text: "b" }, { kind: "add", text: "B" }, { kind: "same", text: "c" }, { kind: "add", text: "d" },
 	]);

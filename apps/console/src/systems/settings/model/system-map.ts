@@ -61,6 +61,7 @@ export function isMissingRoute(err: { status?: number; message?: string } | null
 	return !!err && (err.status === 404 || /no route/i.test(err.message ?? ""));
 }
 
+import { estimateTokens } from "../../../shared/ui/prompt-text";
 export interface ModelRow { map: string; step: string; tier: string; tokens: number | null }
 /** One row per model call across the maps; tokens = ≈ prompt tokens of its prompts found in the catalog, null when none is. */
 export function modelRows(maps: SystemMap[], prompts: { id: string; text: string }[]): ModelRow[] {
@@ -78,18 +79,8 @@ export function modelName(tier: string, tierModels: Record<string, string> | und
 	return `${family ? family[0]!.toUpperCase() + family.slice(1).toLowerCase() : id} · ${tier}`;
 }
 
-/** ≈ tokens: characters / 4, rounded up. Always shown with a leading ≈. */
-export function estimateTokens(text: string): number {
-	return Math.ceil(text.length / 4);
-}
-
 /** Only the memory consolidation prompts get an Edit button here. */
 export function canEditPrompt(id: string): boolean {
 	return id.startsWith("memory.consolidate-");
 }
-
-const PART_ORDER = ["role", "task", "inputs", "rules", "examples", "output", "body"] as const;
-/** Existing parts in reading order. */
-export function orderParts(parts: PromptView["parts"]): NonNullable<PromptView["parts"]> {
-	return [...(parts ?? [])].sort((a, b) => PART_ORDER.indexOf(a.kind) - PART_ORDER.indexOf(b.kind) || a.start - b.start);
-}
+export { estimateTokens, orderParts } from "../../../shared/ui/prompt-text";

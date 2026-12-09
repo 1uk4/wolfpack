@@ -5,12 +5,10 @@
 import type { PromptView } from "@wolfpack/protocol";
 import { Copy, X } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { useWritesEnabled } from "../../../shared/app/app";
-import { unwrap } from "../../../shared/query/hooks";
-import { Button } from "../../../shared/ui/page";
-import { useResetPrompt, useSavePrompt } from "../hooks";
-import { lineDiff } from "../model/line-diff";
-import { estimateTokens, orderParts } from "../model/system-map";
+import { useWritesEnabled } from "../app/app";
+import { lineDiff } from "./line-diff";
+import { Button } from "./page";
+import { estimateTokens, orderParts } from "./prompt-text";
 
 export const tk = (n: number): string => `≈${n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "")}k` : n}`;
 
@@ -29,10 +27,9 @@ export function PromptSheet({ title, label, onClose, children }: { title: string
 
 const FAIL = "Couldn't save. Reopen the prompt and try again.";
 
-export function PromptReader({ p, wolf, canEdit }: { p: PromptView; wolf: string; canEdit: boolean }): ReactNode {
+/** `onSave` / `onReset` are the caller's existing save path (it holds the wolf name and the etag); they reject on failure. */
+export function PromptReader({ p, canEdit, onSave, onReset }: { p: PromptView; canEdit: boolean; onSave(text: string): Promise<unknown>; onReset(): Promise<unknown> }): ReactNode {
 	const writes = useWritesEnabled();
-	const save = useSavePrompt();
-	const reset = useResetPrompt();
 	const [find, setFind] = useState("");
 	const [mono, setMono] = useState(false);
 	const [editing, setEditing] = useState(false);
@@ -50,7 +47,7 @@ export function PromptReader({ p, wolf, canEdit }: { p: PromptView; wolf: string
 		out.push(t.slice(at));
 		return out;
 	};
-	const diff = useMemo(() => (editing ? lineDiff(p.text, draft).filter((l) => l.kind !== "same") : []), [editing, p.text, draft]);
+	const diff = useMemo(() => (editing ? lineDiff(p.defaultText ?? p.text, draft).filter((l) => l.kind !== "same") : []), [editing, p.defaultText, p.text, draft]);
 	const notes = p.placeholderNotes ?? {};
 	const names = [...new Set([...(p.placeholders ?? []), ...Object.keys(notes)])];
 	const run = async (job: () => Promise<unknown>): Promise<void> => { setMsg(null); try { await job(); setEditing(false); } catch { setMsg(FAIL); } };
@@ -67,8 +64,8 @@ export function PromptReader({ p, wolf, canEdit }: { p: PromptView; wolf: string
 			<div className="flex flex-wrap items-center gap-2">
 				{editing ? (
 					<>
-						<Button label={`Save ${p.label}`} disabled={!writes || draft === p.text} onClick={() => void run(() => unwrap(save.run({ name: wolf, id: p.id, text: draft, etag: p.etag })))}>Save</Button>
-						{p.source === "override" ? <Button disabled={!writes} onClick={() => void run(() => unwrap(reset.run({ name: wolf, id: p.id, etag: p.etag })))}>Reset to default</Button> : null}
+						<Button label={`Save ${p.label}`} disabled={!writes || draft === p.text} onClick={() => void run(() => onSave(draft))}>Save</Button>
+						{p.source === "override" ? <Button disabled={!writes} onClick={() => void run(() => onReset())}>Reset to default</Button> : null}
 						<Button onClick={() => { setEditing(false); setMsg(null); }}>Cancel</Button>
 					</>
 				) : (
@@ -86,7 +83,7 @@ export function PromptReader({ p, wolf, canEdit }: { p: PromptView; wolf: string
 				<div className="flex flex-col gap-3">
 					<textarea ref={area} aria-label={`${p.label} text`} value={draft} onChange={(e) => setDraft(e.target.value)} onInput={(e) => setDraft(e.currentTarget.value)} className={`min-h-[50vh] w-full resize-y rounded-md border border-border bg-transparent p-3 leading-relaxed ${mono ? "font-mono text-[13px]" : "font-sans text-[15px]"}`} />
 					<div>
-						<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Changes from the saved text</div>
+						<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{p.defaultText !== undefined ? "Changes from the built-in default" : "Changes from the saved text"}</div>
 						{diff.length === 0 ? <p className="text-xs text-muted-foreground">No changes yet.</p> : (
 							<pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-accent p-3 font-mono text-xs">{diff.map((l, i) => <div key={i} className={l.kind === "add" ? "text-status-online" : "text-destructive"}>{l.kind === "add" ? "+ " : "- "}{l.text}</div>)}</pre>
 						)}

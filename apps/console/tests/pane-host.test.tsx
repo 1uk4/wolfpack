@@ -17,7 +17,7 @@ Object.assign(dom.window, { localStorage, location: loc, history: hist });
 
 const { PaneHost } = await import("../src/shared/panes/pane-host.tsx");
 const { PaneProvider } = await import("../src/shared/panes/pane-context.tsx");
-const { useHashQuery } = await import("../src/shared/shell/route-seam.ts");
+const { useHashQuery, openPane } = await import("../src/shared/shell/route-seam.ts");
 type Systems = Parameters<typeof PaneHost>[0]["systems"];
 
 function ThreadView() {
@@ -38,7 +38,21 @@ function WorkView() {
 		</div>
 	);
 }
+/** A docked panel's rows: a KB entry and a work item, both opened beside the page (the drawer stays). */
+function DrawerView() {
+	return (
+		<div>
+			<span>drawer</span>
+			<button type="button" onClick={() => openPane("/kb/entry?id=e1")}>entry</button>
+			<button type="button" onClick={() => openPane("/work?id=9")}>item</button>
+		</div>
+	);
+}
+function EntryView() {
+	return <span>entry:{useHashQuery().get("id")}</span>;
+}
 const systems = [
+	{ id: "knowledge", nav: [], routes: [{ id: "kb", path: "/kb", title: "Knowledge", view: DrawerView }, { id: "entry", path: "/kb/entry", title: "Entry", view: EntryView }] },
 	{ id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: ThreadView }] },
 	{ id: "work", nav: [], routes: [{ id: "work", path: "/work", title: "Work", view: WorkView }] },
 ] as unknown as Systems;
@@ -89,6 +103,20 @@ describe("pane host", () => {
 		assert.match(text(), /work:8/);
 		assert.match(text(), /thread:a/);
 		assert.doesNotMatch(text(), /work:7/);
+	});
+
+	it("openPane opens a KB entry or a work item in a new pane and leaves the opener showing, even for a same-system route", async () => {
+		await mount("#/kb");
+		await click([...host.querySelectorAll("button")].find((b) => b.textContent === "entry")!);
+		assert.match(text(), /drawer/);
+		assert.match(text(), /entry:e1/);
+		act(() => root!.unmount());
+		root = null;
+		host.remove();
+		await mount("#/kb");
+		await click([...host.querySelectorAll("button")].find((b) => b.textContent === "item")!);
+		assert.match(text(), /drawer/);
+		assert.match(text(), /work:9/);
 	});
 
 	it("on desktop the host and every pane are height-bounded so each pane scrolls itself, not the page", async () => {

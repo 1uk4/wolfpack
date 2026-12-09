@@ -62,6 +62,13 @@ export function linkFromFocused(route: string): boolean {
 	return true;
 }
 
+/** Opens `route` in a pane beside the focused one, whatever the link rule says. False when no provider is mounted. */
+export function openBesideFocused(route: string): boolean {
+	if (!active) return false;
+	active.ctl.openInOther(active.focused(), route);
+	return true;
+}
+
 /** openInOther, and a pane that is new shows beside its opener: a single pane starts full screen, and a link must not hide the page it came from. */
 function openBeside(l: Layout, from: number, route: string, ratioOf?: (route: string) => number): Layout {
 	const next = openInOther(l, from, route);

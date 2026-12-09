@@ -82,7 +82,7 @@ export interface LiveAttachment {
 const PENDING_POLL_MS = 20_000;
 
 const homeAndFeature = (p: PositionMap): Map<string, Pt> =>
-	new Map(Object.entries(p).filter(([id]) => id.startsWith("home:") || id.startsWith("feature:")).map(([id, pt]) => [id, { x: pt.x, y: pt.y }] as const));
+	new Map(Object.entries(p).filter(([id]) => id.startsWith("home:") || id.startsWith("homepin:") || id.startsWith("feature:")).map(([id, pt]) => [id, { x: pt.x, y: pt.y }] as const));
 
 /** Puts the live overlay on the renderer and keeps `pack.activity` subscribed (through the shared hub) until `stop`. */
 export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {

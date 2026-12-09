@@ -16,7 +16,8 @@ import { buildSim, createSimState } from "../../../src/systems/graph/views/canva
 
 type Hit = { item: { kind: string; key: string; nodeId?: string } };
 
-function rig(over: { overlay?: Hit | null; group?: { id: string } | null } = {}) {
+type WolfDeps = { grab: (h: Hit) => boolean; dragTo: (x: number, y: number) => void; drop: () => void; unpin: (h: Hit) => void };
+function rig(over: { overlay?: Hit | null; group?: { id: string } | null; wolf?: WolfDeps } = {}) {
 	const nodes: PinNode[] = [
 		{ id: "a", label: "A", x: 10, y: 10 },
 		{ id: "b", label: "B", x: 100, y: 100 },
@@ -44,6 +45,7 @@ function rig(over: { overlay?: Hit | null; group?: { id: string } | null } = {})
 			onCommit: () => {},
 		},
 		overlayHit: () => (over.overlay ?? null) as never,
+		...(over.wolf ? { overlayGrab: over.wolf.grab as never, overlayDragTo: over.wolf.dragTo, overlayDrop: over.wolf.drop, overlayUnpin: over.wolf.unpin as never } : {}),
 		setOverlayHover: (hit) => log.overlayHover.push(hit ? (hit as Hit).item.key : null),
 		groupAt: () => over.group ?? null,
 		zoomToGroup: (id) => log.zoomedTo.push(id),
@@ -348,5 +350,28 @@ describe("overlay hand-off", () => {
 		r.input.onPointerUp(r.ev(10, 10));
 		assert.deepEqual(r.log.overlaySel, []);
 		assert.equal(r.log.select[0]![0], "a");
+	});
+});
+
+describe("overlay wolf drag and release", () => {
+	const wolfHit = { item: { kind: "wolf", key: "alpha" } };
+	test("pressing and dragging a wolf grabs it, follows the pointer and drops it, without panning or selecting", () => {
+		const calls: string[] = [];
+		const r = rig({ overlay: wolfHit, wolf: { grab: () => (calls.push("grab"), true), dragTo: (x, y) => calls.push(`to ${x},${y}`), drop: () => calls.push("drop"), unpin: () => {} } });
+		const before = { ...r.camera.transform };
+		r.input.onPointerDown(r.ev(50, 60));
+		r.input.onPointerMove(r.ev(80, 90));
+		r.input.onPointerUp(r.ev(80, 90));
+		assert.equal(calls[0], "grab");
+		assert.ok(calls[1]!.startsWith("to "));
+		assert.equal(calls[2], "drop");
+		assert.deepEqual(r.camera.transform, before);
+		assert.deepEqual(r.log.overlaySel, []);
+	});
+	test("double-clicking a wolf releases its pin", () => {
+		const calls: string[] = [];
+		const r = rig({ overlay: wolfHit, wolf: { grab: () => true, dragTo: () => {}, drop: () => {}, unpin: (h) => calls.push(`unpin ${h.item.key}`) } });
+		r.input.onDoubleClick(r.ev(50, 60));
+		assert.deepEqual(calls, ["unpin alpha"]);
 	});
 });

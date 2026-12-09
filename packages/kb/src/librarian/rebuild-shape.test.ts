@@ -31,11 +31,27 @@ describe("rebuild shape rules", () => {
     expect(p.dissolved).toEqual(["R"]);
   });
 
-  it("keeps a lone root that holds direct entries", async () => {
-    const es = [...group("a", 12, E(0)), ...group("b", 12, E(1)), ...group("r", 3, E(0))];
+  it("dissolves a lone root that holds direct entries: children go first-level, its entries land in the nearest promoted section, none lost", async () => {
+    const es = [...group("a", 12, E(0)), ...group("b", 12, E(1)), ...group("r", 3, E(1))];
     const secs = [sec("R", null, 0, "Root"), sec("A", "R", 1, "A"), sec("B", "R", 1, "B")];
     const p = await plan(es, secs, { a: "A", b: "B", r: "R" });
-    expect(p.state.sections.map((s) => String(s.id)).sort()).toEqual(["A", "B", "R"]);
+    expect(p.state.sections.map((s) => [String(s.id), s.parent, s.depth]).sort()).toEqual([["A", null, 0], ["B", null, 0]]);
+    expect(p.dissolved).toEqual(["R"]);
+    expect(p.state.assignment.size).toBe(27);
+    expect(["r00", "r01", "r02"].map((id) => p.state.assignment.get(id))).toEqual(["B", "B", "B"]);
+  });
+
+  it("keeps a lone root that has entries but no child sections", async () => {
+    const es = group("r", 12, E(0));
+    const p = await plan(es, [sec("R", null, 0, "Root")], { r: "R" });
+    expect(p.state.sections.map((s) => String(s.id))).toEqual(["R"]);
+    expect(p.dissolved).toEqual([]);
+  });
+
+  it("keeps two top sections as they are", async () => {
+    const es = [...group("a", 12, E(0)), ...group("b", 12, E(1))];
+    const p = await plan(es, [sec("A", null, 0, "A"), sec("B", null, 0, "B")], { a: "A", b: "B" });
+    expect(p.state.sections.map((s) => String(s.id)).sort()).toEqual(["A", "B"]);
     expect(p.dissolved).toEqual([]);
   });
 

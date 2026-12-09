@@ -10,7 +10,7 @@ import {
 } from "./rebuild.js";
 import { readSections, foldSections, readSectionIndex } from "../store/index.js";
 import { readLedger } from "../store/index.js";
-import { rng } from "./tree-rules.js";
+import { rng, DEFAULT_RULES } from "./tree-rules.js";
 import type { KbRoots } from "../shared/index.js";
 
 const DIM = 24;
@@ -84,7 +84,7 @@ describe("planRebuild (in memory)", () => {
 
   it("splits one oversized section into its real groups; the root keeps its id", async () => {
     const entries = big();
-    const plan = await planRebuild({ domain: "wp", entries, namer: uniqueNamer, start: oneRoot(entries) });
+    const plan = await planRebuild({ domain: "wp", entries, namer: uniqueNamer, start: oneRoot(entries), rules: { ...DEFAULT_RULES, dissolveEmptyRoot: false } });
     expect(plan.splitChildren.size).toBe(3);
     const root = plan.state.sections.find((s) => String(s.id) === "sec-wp-root00")!;
     expect(root.childIds.length).toBe(3);
@@ -483,12 +483,13 @@ describe("id continuity and label re-ask", () => {
 
   it("sections matching an old one by member overlap keep its id, title and summary and are not re-labelled", async () => {
     const entries = big();
-    const first = await planRebuild({ domain: "wp", entries, namer: uniqueNamer, start: oneRoot(entries) });
+    const keepRoot = { ...DEFAULT_RULES, dissolveEmptyRoot: false };
+    const first = await planRebuild({ domain: "wp", entries, namer: uniqueNamer, start: oneRoot(entries), rules: keepRoot });
     // pretend the first plan is what is on disk now
     const onDisk = entries.map((e) => ({ ...e, section: first.state.assignment.get(e.id)! }));
     let asked = 0;
     const counting: Namer = async () => { asked++; return { title: "Brand New", summary: "n" }; };
-    const second = await planRebuild({ domain: "wp", entries: onDisk, namer: counting, start: oneRoot(entries), oldSections: first.state.sections });
+    const second = await planRebuild({ domain: "wp", entries: onDisk, namer: counting, start: oneRoot(entries), oldSections: first.state.sections, rules: keepRoot });
     expect(asked).toBe(0);
     expect(second.reused.size).toBe(first.state.sections.length);
     expect(second.state.sections.map((s) => [s.id, s.title]).sort()).toEqual(first.state.sections.map((s) => [s.id, s.title]).sort());

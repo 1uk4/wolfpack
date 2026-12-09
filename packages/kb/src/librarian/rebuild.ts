@@ -84,7 +84,7 @@ export interface RebuildFold { id: string; title: string; into: string; intoTitl
 
 export interface RebuildPlan {
   domain: string;
-  /** Ids of lone domain roots removed because they held no entries directly (their children became roots). */
+  /** Ids of lone domain roots removed (their children became roots; any direct entries moved to the nearest promoted section). */
   dissolved: string[];
   /** Small top-level sections folded under a big one (see TreeRules minTopLevel / foldFloor). */
   folds: RebuildFold[];
@@ -486,21 +486,31 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
 }
 
 /**
- * Top-level shape. Rule 1: a lone root with no entries of its own and only section children is dissolved (children
- * become roots). Rule 2: a top-level section under minTopLevel entries folds under the nearest top-level section that
+ * Top-level shape. Rule 1: a lone root with section children is dissolved (children become roots; its own entries move to the
+ * nearest promoted leaf). Rule 2: a top-level section under minTopLevel entries folds under the nearest top-level section that
  * has at least that many, when the centroid cosine reaches foldFloor (largest first; one pass; a fold never pushes a
  * subtree past the depth limit).
  */
 function shapeTopLevel(plan: RebuildPlan, t: Tree, rules: TreeRules): void {
   const st = plan.state;
   const roots = () => st.sections.filter((s) => s.parent === null);
-  const holdsDirect = (id: string) => [...st.assignment.values()].some((s) => s === id); // grouped entries count too
   if (rules.dissolveEmptyRoot && roots().length === 1) {
     const r = roots()[0];
     const kids = t.kids(String(r.id));
-    if (kids.length && !holdsDirect(String(r.id))) {
+    if (kids.length) {
+      const rid = String(r.id);
+      const own = [...st.assignment].filter(([, sid]) => sid === rid).map(([e]) => e);
       for (const k of kids) k.parent = null;
-      t.remove(String(r.id));
+      t.remove(rid);
+      // the root's own entries go to the nearest promoted leaf (same nearest-centroid placement as step 1)
+      if (own.length) {
+        const leaves = st.sections.filter((s) => !st.sections.some((c) => c.parent === s.id));
+        for (const e of own) {
+          const v = t.vec.get(e);
+          const best = v ? leaves.reduce((b, l) => (cosine(v, l.centroid) > cosine(v, b.centroid) ? l : b)) : leaves[0];
+          st.assignment.set(e, String(best.id));
+        }
+      }
       plan.dissolved.push(String(r.id));
       plan.reused.delete(String(r.id));
       plan.labelKept.delete(String(r.id));
@@ -749,7 +759,7 @@ export function renderProposal(plan: RebuildPlan): string {
   lines.push("", `Totals: the top-level sections hold ${rootsTotal} of ${plan.entries.length} entries${rootsTotal === plan.entries.length ? "" : " — MISMATCH, do not commit"}.`);
   lines.push("", "## Dissolved roots", "");
   if (!plan.dissolved.length) lines.push("none");
-  for (const id of plan.dissolved) lines.push(`- \`${id}\`: no entries of its own and only section children; its children are now top-level sections`);
+  for (const id of plan.dissolved) lines.push(`- \`${id}\`: lone root; its children are now top-level sections and its own entries moved into them`);
   lines.push("", "## Folded (small top-level sections, under the nearest section)", "");
   if (!plan.folds.length) lines.push("none");
   for (const f of plan.folds) lines.push(`- ${f.title || f.id} \`${f.id}\` → ${f.intoPath?.length ? f.intoPath.join(" > ") : f.intoTitle || f.into} \`${f.into}\` (cosine ${f.cos.toFixed(2)})`);

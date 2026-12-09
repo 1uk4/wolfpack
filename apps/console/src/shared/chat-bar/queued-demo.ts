@@ -10,12 +10,20 @@ const SAMPLES: QueuedRow[] = [
 	{ id: "demo-6", kind: "message", text: "Archive the finished work items from last week" },
 ];
 
+/** Demo rows the × removed this page load (memory only). */
+const dismissed = new Set<string>();
+
+/** Remove one demo row locally (dev-only; the × on a demo message row). */
+export function dismissQueuedDemo(id: string): void {
+	dismissed.add(id);
+}
+
 /** The sample rows for the stored count; [] when unset, out of range, or in production. */
 export function queuedDemoRows(): QueuedRow[] {
 	if (process.env.NODE_ENV === "production") return [];
 	try {
 		const n = Number(globalThis.localStorage?.getItem("wolfpack.dev.queuedDemo"));
-		return Number.isInteger(n) && n >= 1 && n <= 6 ? SAMPLES.slice(0, n) : [];
+		return Number.isInteger(n) && n >= 1 && n <= 6 ? SAMPLES.slice(0, n).filter((r) => !dismissed.has(r.id)).map((r) => (r.kind === "message" ? { ...r, removable: true } : r)) : [];
 	} catch {
 		return [];
 	}

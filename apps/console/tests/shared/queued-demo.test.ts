@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
-const { queuedDemoRows } = await import("../../src/shared/chat-bar/queued-demo.ts");
+const { queuedDemoRows, dismissQueuedDemo } = await import("../../src/shared/chat-bar/queued-demo.ts");
 const mem = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => mem.get(k) ?? null } });
 afterEach(() => mem.clear());
@@ -14,5 +14,12 @@ describe("queuedDemoRows", () => {
 		assert.deepEqual(queuedDemoRows(), []);
 		mem.set("wolfpack.dev.queuedDemo", "2");
 		assert.deepEqual(queuedDemoRows().map((r) => r.text), ["Also check whether hal finished the nightly sweep", "Questionnaire answers"]);
+	});
+
+	it("dismissing a demo message row removes only it; message rows are removable, answers rows are not", () => {
+		mem.set("wolfpack.dev.queuedDemo", "3");
+		assert.deepEqual(queuedDemoRows().map((r) => [r.id, r.removable === true]), [["demo-1", true], ["demo-2", false], ["demo-3", true]]);
+		dismissQueuedDemo("demo-1");
+		assert.deepEqual(queuedDemoRows().map((r) => r.id), ["demo-2", "demo-3"]);
 	});
 });

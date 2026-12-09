@@ -92,7 +92,6 @@ export function SettingsPage(): ReactNode {
 								<GoRow href={hrefOf({ page: "pack", sub: "this-device" })}>This device</GoRow>
 								<GoRow href={hrefOf({ page: "pack", sub: "hub" })}>Hub</GoRow>
 							</Group>
-							{/* Machine cards and "Update everything" land here in a later task; until then the machines list below is the existing one. */}
 							<div data-slot="pack-machine-cards" />
 							{embed("pack")}
 						</>

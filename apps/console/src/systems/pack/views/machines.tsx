@@ -16,6 +16,21 @@ import { Notice } from "./notice";
 import { RUN_LABEL, useSentState } from "./update-all";
 import { runState } from "../model/update-all";
 import { ChevronRight } from "lucide-react";
+import { useEffect } from "react";
+import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
+import { wolfHexOf } from "../../../shared/wolf-color";
+import { serviceRows } from "../model/machine-services";
+
+/** The name of the machine this console runs on (the same answer the Pack keys page reads); null while unknown. */
+function useThisMachine(): string | null {
+	const [name, setName] = useState<string | null>(null);
+	useEffect(() => {
+		let live = true;
+		fetch("/api/pack/machines/keys", { credentials: "include" }).then((r) => (r.ok ? r.json() : null)).then((j: { console?: { machine?: string } } | null) => { if (live && j?.console?.machine) setName(j.console.machine); }).catch(() => undefined);
+		return () => { live = false; };
+	}, []);
+	return name;
+}
 
 type UpdateRow = UpdatesView["components"][number];
 type UpdateRunner = ReturnType<typeof useNoticed<{ machine: string; component?: string }, unknown>>;
@@ -67,28 +82,41 @@ export function MachineCard({ machine, health, wolves, updates, writes, update, 
 	const sentState = useSentState()[machine.id];
 	const run = sentState ? runState(sentState, updates) : null;
 	const isHub = machine.roles.includes("hub");
+	const attached = useAttachedThread();
+	const self = useThisMachine();
+	const where = self === null ? "" : self.toLowerCase().replace(/\.local$/, "").split(".")[0] === machine.id.toLowerCase() ? "this device" : "remote";
+	const services = serviceRows({ online, isHub, workerd: machine.workerd, bg: bg?.status ?? null, hub: health ? { status: health.hub.status, version: health.hub.version } : null, wolves, updates });
 	return (
-		<div id={`machine-${machine.id}`} data-testid={`machine-card-${machine.id}`} className="border-b border-border px-4 py-3">
-			<div className="flex flex-wrap items-center gap-2">
-				<span className="font-medium">{machine.id}</span>
+		<div id={`machine-${machine.id}`} data-testid={`machine-card-${machine.id}`} className="mb-3 overflow-hidden rounded-xl border border-border bg-card">
+			<div className="flex min-h-[42px] flex-wrap items-center gap-2 px-3.5 py-2">
+				<span className="font-semibold">{machine.id}</span>
 				<Chip tone={linkTone(machine.link)}>{online ? "Online" : "Offline"}</Chip>
 				<span className="text-xs text-muted-foreground">{machine.roles.join(", ")}</span>
 				{run ? <Chip tone={run === "failed" ? "bad" : run === "done" ? "ok" : "idle"}>{RUN_LABEL[run]}</Chip> : null}
-				<span className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">Details<ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden="true" /></span>
+				<span className="ml-auto text-sm text-muted-foreground">{where}</span>
 			</div>
-			<ul className="flex flex-col pt-1 text-sm" aria-label={`Versions on ${machine.id}`}>
-				{updates.map((u) => (
-					<li key={u.name} className="flex min-h-11 flex-wrap items-center gap-2 border-t border-border/50">
-						<span aria-hidden="true" className={`size-2 rounded-full ${u.state === "failed" ? "bg-destructive" : u.state === "installing" ? "bg-amber-500" : online ? "bg-emerald-500" : "bg-muted-foreground"}`} />
-						<span>{u.name}</span>
-						<span className="font-mono text-xs text-muted-foreground">{u.current ? `v${u.current}` : "unknown"}</span>
-						{u.available !== null ? <Chip tone="idle">{`→ v${u.available}`}</Chip> : null}
-						{u.available !== null ? <span className="ml-auto"><Button disabled={!writes || !online || update.busy || installing || !u.commands.includes("update.run")} onClick={() => void update.run({ machine: machine.id, component: u.name }, `Update of ${u.name} started on ${machine.id}.`)}>Update</Button></span> : null}
-					</li>
-				))}
+			<ul className="flex flex-col text-sm" aria-label={`Versions on ${machine.id}`}>
+				{services.map((r) => {
+					const wolf = r.wolf ? { name: r.wolf, color: attached?.wolves.find((w) => w.name === r.wolf)?.color } : null;
+					const dot = r.tone === "ok" ? "bg-emerald-500" : r.tone === "bad" ? "bg-destructive" : r.tone === "warn" ? "bg-amber-500" : "bg-muted-foreground/50";
+					return (
+						<li key={r.key} className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-1.5">
+							<span aria-hidden="true" className={`size-2 rounded-full ${dot}`} />
+							<span className="flex items-center gap-1.5">
+								{r.label}
+								{wolf ? <><span aria-hidden="true">·</span><span className="inline-flex items-center gap-1" style={{ color: wolfHexOf(wolf, attached?.threads[wolf.name]) }}><span aria-hidden="true" className="size-2 rounded-full bg-current" />{wolf.name}</span></> : null}
+							</span>
+							<span className="ml-auto flex items-center gap-2">
+								{r.version ? <span className="font-mono text-xs text-muted-foreground">v{r.version}</span> : <span className="text-muted-foreground" title="No version reported">—</span>}
+								{r.next && r.component ? <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400">{`→ v${r.next}`}</span> : null}
+								{r.next && r.component ? <ConfirmButton label="Update" disabled={!writes || !online || update.busy || r.installing || !commands.has("update.run")} onConfirm={() => update.run({ machine: machine.id, component: r.component! }, `Update of ${r.component} started on ${machine.id}.`)} /> : null}
+							</span>
+						</li>
+					);
+				})}
 			</ul>
-			<details className="group pt-1">
-			<summary className="flex min-h-11 cursor-pointer list-none items-center text-sm text-muted-foreground">Open {machine.id}: services, channel, update details, rollback</summary>
+			<details className="group border-t border-border px-3.5 pb-2">
+			<summary className="flex min-h-[42px] cursor-pointer list-none items-center gap-2 text-sm"><span className="flex-1">Open {machine.id}: services, channel, update details, rollback</span><ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" /></summary>
 			{!online ? <p className="pt-1 text-sm text-muted-foreground">Nothing can be sent to it until it is back online.</p> : null}
 			<ul className="flex flex-col gap-1 pt-2 text-sm" aria-label={`Services on ${machine.id}`}>
 				<li className="flex flex-wrap items-center gap-2">

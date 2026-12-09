@@ -50,7 +50,7 @@ export function QueuedStack({ rows, onRemove, onEdit, className }: QueuedStackPr
 	// Draw order: the rows as last shown, so a leaving row fades where it was; new rows follow.
 	const seen = shownRef.current.map((r) => r.id);
 	const drawn = [...visible.map((r) => ({ r, out: false })), ...leaving.map((r) => ({ r, out: true }))].sort((x, y) => (seen.indexOf(x.r.id) + 1 || 1e9) - (seen.indexOf(y.r.id) + 1 || 1e9));
-	const actionClass = "flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-8";
+	const actionClass = "flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground max-md:relative max-md:size-8 max-md:before:absolute max-md:before:-inset-1.5 max-md:before:content-['']"; // phone: 32px control, 44px hit area
 	const draw = (r: QueuedRow, out: boolean) => (
 		<div key={r.id} data-testid="queued-row" data-leaving={out ? "true" : undefined} className={cn("group flex h-[30px] items-center gap-2 rounded-[10px] bg-(color:--queued-row) pr-1 pl-2.5 font-ui text-[13px] text-muted-foreground max-md:h-9", "transition-[opacity,transform] duration-(--motion-fast)", out && "-translate-y-1 opacity-0")}>
 			<ClockIcon aria-hidden className="size-3.5 shrink-0" />
@@ -58,7 +58,7 @@ export function QueuedStack({ rows, onRemove, onEdit, className }: QueuedStackPr
 			<span className="shrink-0 text-[11px]">Queued</span>
 			<span className="flex shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100 empty:hidden">
 				{onEdit && <button type="button" aria-label="Edit" onClick={() => onEdit(r.id)} className={actionClass}><PencilIcon aria-hidden className="size-3.5" /></button>}
-				{onRemove && r.removable && <button type="button" aria-label="Withdraw" onClick={() => onRemove(r.id)} className={actionClass}><XIcon aria-hidden className="size-3.5" /></button>}
+				{onRemove && r.removable && <button type="button" aria-label="Remove queued message" title="Remove" onClick={() => onRemove(r.id)} className={actionClass}><XIcon aria-hidden className="size-3.5" /></button>}
 			</span>
 		</div>
 	);

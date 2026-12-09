@@ -73,4 +73,16 @@ describe("withdraw a queued submission", () => {
     await expect(rt.withdraw("1")).rejects.toMatchObject({ code: "conflict" });
     await expect(rt.withdraw("77")).rejects.toMatchObject({ code: "not_found" });
   });
+
+  it("a × on the original id still withdraws the message an abort already re-sent under a new id", async () => {
+    const { eng, rt } = await rig();
+    const ack = await rt.submit("later", "followUp"); // id 2
+    await rt.abort();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(eng.submitted).toEqual(["later", "later"]); // the abort re-sent it as id 3
+    await rt.withdraw(ack.messageId); // the console row still holds id 2
+    await rt.abort();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(eng.submitted).toEqual(["later", "later"]); // not re-sent a second time
+  });
 });

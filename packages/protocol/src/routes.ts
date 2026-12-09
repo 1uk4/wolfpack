@@ -231,17 +231,17 @@ export const ROUTES = {
   getThread: { method: "GET", path: "/v1/threads/:id", response: { kind: "json", schema: ThreadDetailSchema }, status: [200], error: err },
   submit: { method: "POST", path: "/v1/threads/:id/submit", body: SubmitBodySchema, response: { kind: "json", schema: SubmitAckSchema }, status: [200], error: err },
   /**
+   * Withdraw a still-queued submission (`messageId` is the submit ack's): it is removed from the engine queue and never runs.
+   * 200 `{ok:true}`; 409 `conflict` once it was taken into a turn (started, steered in) or already settled; 404 `not_found` unknown.
+   */
+  withdrawSubmission: { method: "DELETE", path: "/v1/threads/:id/submissions/:messageId", response: { kind: "json", schema: AbortResponseSchema }, status: [200], error: err },
+  /**
    * Upload one attachment to the thread's wolf. The body is the RAW BYTES (not JSON); `Content-Type` carries the mime
    * type and the optional `X-Attachment-Name` header the URL-encoded file name. Type-agnostic route; the wolf accepts
    * images only for now (png, jpeg, gif, webp, up to `ATTACHMENT_MAX_BYTES`, content sniffed) and answers anything else
    * 400 `invalid_request`. Returns the stored attachment; reference it from `submit`.
    */
-/**
-   * Withdraw a still-queued submission (`messageId` is the submit ack's): it is removed from the engine queue and never runs.
-   * 200 `{ok:true}`; 409 `conflict` once it was taken into a turn (started, steered in) or already settled; 404 `not_found` unknown.
-   */
-  withdrawSubmission: { method: "DELETE", path: "/v1/threads/:id/submissions/:messageId", response: { kind: "json", schema: AbortResponseSchema }, status: [200], error: err },
-    uploadAttachment: { method: "POST", path: "/v1/threads/:id/attachments", response: { kind: "json", schema: AttachmentSchema }, status: [201], error: err },
+  uploadAttachment: { method: "POST", path: "/v1/threads/:id/attachments", response: { kind: "json", schema: AttachmentSchema }, status: [201], error: err },
   /**
    * Fetch one uploaded attachment's raw bytes. `:attachmentId` must be an id returned by `uploadAttachment` for THIS
    * thread; anything else (malformed, traversal, another thread's) is 404 `not_found`. Answers with the stored mime

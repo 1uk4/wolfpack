@@ -1673,6 +1673,7 @@ export class WolfServer {
       }
       case "withdrawSubmission": {
         const t = this.checkThread(params.id);
+        if (!/^[1-9]\d*$/.test(params.messageId)) throw new HttpError("not_found", `submission ${params.messageId}`);
         await t.withdraw(params.messageId);
         return this.json(res, 200, { ok: true });
       }

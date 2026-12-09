@@ -275,6 +275,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
 
     async withdraw(messageId) {
       const r = await harness.abortSubmission(Number(messageId) as never, ctx, conv.id);
+      // Every other abortSubmission result (already started, steered in, completed, aborted) means it is no longer queued: taken.
       return r === "aborted" ? "withdrawn" : r === "not_found" ? "unknown" : "taken";
     },
 

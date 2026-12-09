@@ -673,4 +673,32 @@ describe("ThreadSession withdraw", () => {
 		assert.deepEqual(s.getSnapshot().queuedRows, []);
 		assert.equal(s.getSnapshot().error, null);
 	});
+
+	it("keeps the row gone on a 404: the submission is unknown to the wolf", async () => {
+		const { f, s, id } = await queuedRig();
+		f.withdraw = async () => { throw Object.assign(new Error("unknown"), { status: 404, code: "not_found" }); };
+		await s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+		assert.equal(s.getSnapshot().error, null);
+	});
+
+	it("does not restore a failed withdraw when its turn started meanwhile", async () => {
+		const { f, s, id } = await queuedRig();
+		f.withdraw = async () => {
+			s.applyEvent(ev(6, { type: "turn-start", turnId: "t2" } as never));
+			throw new Error("hub down");
+		};
+		await s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+	});
+
+	it("restores a failed withdraw in submit order after rows sent meanwhile", async () => {
+		const { f, s, id } = await queuedRig();
+		f.withdraw = async () => {
+			await s.steer("newer");
+			throw new Error("hub down");
+		};
+		await s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => r.text), ["later", "newer"]);
+	});
 });

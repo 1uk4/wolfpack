@@ -476,6 +476,11 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await waitIdle(threadId);
       const before = (await getThread(threadId)).messages.filter((m) => m.role === "assistant").length;
       const first = await expectJson(await submit(threadId, "first", "reject"), ROUTES.submit.response.schema);
+      // Wait until the first turn is really running, or it could still be queued and withdrawable.
+      for (const deadline = Date.now() + timeout; !(await getThread(threadId)).busy; ) {
+        if (Date.now() > deadline) throw new Error("first turn never started");
+        await new Promise((r) => setTimeout(r, 10));
+      }
       const queued = await expectJson(await submit(threadId, "withdraw me", "followUp"), ROUTES.submit.response.schema);
       expect(queued.disposition).toBe("queued");
       const withdraw = (messageId: string) => call(buildPath("withdrawSubmission", { id: threadId, messageId }), { method: "DELETE" });

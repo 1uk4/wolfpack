@@ -81,6 +81,8 @@ const endsWithText = (stored: string, want: string): boolean => stored === want 
 
 interface Echo {
 	id: string;
+	/** Submit order: a restored row goes back by this. */
+	seq: number;
 	text: string;
 	attachments?: Attachment[];
 	/** Set when the ack names the server's message. */
@@ -134,6 +136,8 @@ export class ThreadSession {
 	private hasMoreValue = false;
 	private loadingEarlierValue = false;
 	private echoes: Echo[] = [];
+	/** Echoes whose withdraw is in flight (off the list): still watched, so a restore can tell the wolf ran them meanwhile. */
+	private withdrawing = new Set<Echo>();
 	private echoSeq = 0;
 	/** Card answers on the wire, by call id: the pages answered. */
 	private answerRows = new Map<string, number>();
@@ -219,13 +223,14 @@ export class ThreadSession {
 	private absorbedEchoes(real: ThreadMessage[]): Set<string> {
 		const done = new Set<string>();
 		const claimed = new Set<string>();
-		for (const e of this.echoes) {
+		const all = [...this.echoes, ...this.withdrawing];
+		for (const e of all) {
 			if (e.messageId !== undefined && real.some((m) => m.id === e.messageId)) {
 				done.add(e.id);
 				claimed.add(e.messageId);
 			}
 		}
-		for (const e of this.echoes) {
+		for (const e of all) {
 			if (done.has(e.id)) continue;
 			const want = e.text.trim();
 			const hit = real.find((m) => m.role === "user" && !claimed.has(m.id) && !e.known.has(m.id) && endsWithText(userText(m.text, (m.attachments?.length ?? 0) > 0).trim(), want));
@@ -239,7 +244,10 @@ export class ThreadSession {
 
 	private change(): void {
 		const gone = this.absorbedEchoes([...this.older, ...this.view.messages]);
-		if (gone.size > 0) this.echoes = this.echoes.filter((e) => !gone.has(e.id));
+		if (gone.size > 0) {
+			this.echoes = this.echoes.filter((e) => !gone.has(e.id));
+			for (const e of this.withdrawing) if (gone.has(e.id)) e.acked = true; // its server copy arrived
+		}
 		this.cache = null;
 		this.announceTurn();
 		if (this.disposed) return;
@@ -311,7 +319,7 @@ export class ThreadSession {
 			case "turn-start":
 				// Not streaming yet: nothing has been said. The first delta says so.
 				if (this.status === "ready" || this.status === "error") this.status = "submitted";
-				for (const e of this.echoes) if (e.queued) e.acked = true; // its turn has started: the next refetch holds it
+				for (const e of [...this.echoes, ...this.withdrawing]) if (e.queued) e.acked = true; // its turn has started: the next refetch holds it
 				break;
 			case "text-delta":
 			case "thinking-delta":
@@ -488,7 +496,7 @@ export class ThreadSession {
 
 	private addEcho(text: string, attachments?: Attachment[]): Echo {
 		const known = new Set([...this.older, ...this.view.messages].map((m) => m.id));
-		const echo: Echo = { id: `c_${++this.echoSeq}`, text, known, ...(attachments?.length ? { attachments } : {}) };
+		const echo: Echo = { id: `c_${++this.echoSeq}`, seq: this.echoSeq, text, known, ...(attachments?.length ? { attachments } : {}) };
 		this.echoes = [...this.echoes, echo];
 		return echo;
 	}
@@ -502,15 +510,22 @@ export class ThreadSession {
 		const echo = this.echoes[at];
 		if (!echo?.submissionId || !this.api.withdraw) return;
 		this.echoes = this.echoes.filter((e) => e !== echo);
+		this.withdrawing.add(echo);
 		this.change();
 		try {
 			await this.api.withdraw(this.id, echo.submissionId);
 		} catch (e) {
 			const err = e as { status?: unknown; code?: unknown } | null;
-			if (err?.status === 409 || err?.code === "conflict") return;
-			this.echoes = [...this.echoes.slice(0, at), echo, ...this.echoes.slice(at)];
+			// 409 taken, 404 unknown: the wolf has it (or it is gone): the row stays gone.
+			if (err?.status === 409 || err?.code === "conflict" || err?.status === 404 || err?.code === "not_found") return;
+			// Restore only if nothing happened to it meanwhile (its turn started, or its stored copy arrived).
+			if (echo.acked) return;
+			const i = this.echoes.findIndex((x) => x.seq > echo.seq);
+			this.echoes = i < 0 ? [...this.echoes, echo] : [...this.echoes.slice(0, i), echo, ...this.echoes.slice(i)];
 			this.localError = failureOf(e).text;
 			this.change();
+		} finally {
+			this.withdrawing.delete(echo);
 		}
 	};
 

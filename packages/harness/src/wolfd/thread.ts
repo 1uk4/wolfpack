@@ -107,6 +107,8 @@ interface QueuedOwner {
   text: string;
   refs: readonly AttachmentRef[];
   cardAnswers?: ReadyAnswer[];
+  /** The engine id the owner (and the console row) knows this message by; kept across an abort's resubmission. */
+  origId?: number;
 }
 
 const cardAnswersOf = (ready: readonly ReadyAnswer[]) => ({
@@ -133,6 +135,8 @@ export class ThreadRuntime {
   private readonly settledIds = new Map<number, { status: string; reason?: string }>();
   /** Owner messages withdrawn by an abort, waiting to be re-submitted as the next turn (original order). */
   private withdrawn: Array<QueuedOwner & { tries?: number }> = [];
+  /** Original submission id -> the engine id its abort-resend got (single-message resends only), so a late × still finds it. */
+  private readonly resentAs = new Map<number, number>();
   /** Submission ids the owner withdrew (the × on a queued row): the engine settles them "aborted" too, but they are not resent. Bounded. */
   private readonly ownerWithdrawn = new Set<number>();
   private resubmitting = false;
@@ -431,14 +435,21 @@ export class ThreadRuntime {
     const text = items.map((i) => i.text).join("\n\n");
     const refs = [...new Map(items.flatMap((i) => [...i.refs]).map((r) => [r.id, r])).values()];
     const tries = Math.max(0, ...items.map((i) => i.tries ?? 0));
+    const single = items.length === 1 ? items[0] : undefined;
     // Deferred: the batch that ended the turn is still being applied.
     setTimeout(() => {
       this.submit(text, "followUp", refs, { resubmit: true })
+        .then((ack) => {
+          if (single?.origId !== undefined && (ack.disposition === "queued" || ack.disposition === "steered")) {
+            this.resentAs.set(single.origId, Number(ack.messageId));
+            if (this.resentAs.size > 200) this.resentAs.delete(this.resentAs.keys().next().value as number);
+          }
+        })
         .catch((e) => {
           this.host.onError(e);
           const turnId = this.running?.turnId;
           this.emit({ type: "error", ...(turnId ? { turnId } : {}), message: `Could not re-send your message after the abort${tries < 1 ? " (will retry once)" : ""}: ${JSON.stringify(text)}` });
-          if (tries < 1) this.withdrawn.unshift({ text, refs, tries: tries + 1 });
+          if (tries < 1) this.withdrawn.unshift({ text, refs, tries: tries + 1, ...(single?.origId !== undefined ? { origId: single.origId } : {}) });
         })
         .finally(() => {
           this.resubmitting = false;
@@ -452,13 +463,23 @@ export class ThreadRuntime {
     this.trackQueued(r, { text: "", refs: [], cardAnswers: ready });
   }
 
-  /** Remember an accepted steer/queue so an abort's withdrawal can re-send it (shared by chat messages and card answers). */
   /** Withdraw a queued owner submission (the × on a queued row). conflict once the engine took it, not_found if unknown. */
   async withdraw(messageId: string): Promise<void> {
-    const id = Number(messageId);
+    let id = Number(messageId);
+    // An abort may have settled it already and queued it for resubmission: drop that pending resend.
+    const pending = this.withdrawn.findIndex((i) => i.origId === id);
+    if (pending >= 0) {
+      this.withdrawn.splice(pending, 1);
+      return;
+    }
+    // Or the resend already went out under a new engine id: withdraw that one.
+    const resent = this.resentAs.get(id);
+    if (resent !== undefined) id = resent;
+    messageId = String(id);
     const before = this.ownerWithdrawn.has(id);
     this.ownerWithdrawn.add(id); // before the engine acts: its settle event may be pumped before this returns
     const out = await this.conv.withdraw(messageId);
+    // Taken/unknown: forget the optimistic mark unless it was set by an earlier successful withdraw.
     if (out !== "withdrawn" && !before) this.ownerWithdrawn.delete(id);
     if (this.ownerWithdrawn.size > 200) this.ownerWithdrawn.delete(this.ownerWithdrawn.values().next().value as number);
     if (out === "taken") throw new HttpError("conflict", `submission ${messageId} was already taken`);
@@ -468,16 +489,18 @@ export class ThreadRuntime {
     this.queuedInputs.delete(id);
   }
 
+  /** Remember an accepted steer/queue so an abort's withdrawal can re-send it (shared by chat messages and card answers). */
   private trackQueued(r: { messageId: string; disposition: string }, item: QueuedOwner): void {
     if (r.disposition !== "steered" && r.disposition !== "queued") return;
     const id = Number(r.messageId);
     if (!Number.isFinite(id)) return;
     const settled = this.settledIds.get(id);
     this.settledIds.delete(id);
-    if (!settled) this.ownerQueued.set(id, item);
+    const tracked = { ...item, origId: item.origId ?? id };
+    if (!settled) this.ownerQueued.set(id, tracked);
     else if (settled.status === "unanswered" && settled.reason === "aborted" && !this.ownerWithdrawn.has(id)) {
       // The withdrawal was pumped before this submit returned.
-      this.withdrawn.push(item);
+      this.withdrawn.push(tracked);
       this.maybeResubmit();
     }
   }

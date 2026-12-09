@@ -50,12 +50,12 @@ describe("QueuedStack", () => {
 
 	it("renders a remove button only when onRemove is given and the row is removable", async () => {
 		await mount([row("a", "one")]);
-		assert.equal(host.querySelector("[aria-label='Withdraw']"), null);
+		assert.equal(host.querySelector("[aria-label='Remove queued message']"), null);
 		const gone: string[] = [];
 		await act(async () => root!.render(<QueuedStack rows={[row("a", "one")]} onRemove={(id) => gone.push(id)} />));
-		assert.equal(host.querySelector("[aria-label='Withdraw']"), null); // not acked as queued yet: nothing to withdraw
+		assert.equal(host.querySelector("[aria-label='Remove queued message']"), null); // not acked as queued yet: nothing to withdraw
 		await act(async () => root!.render(<QueuedStack rows={[{ ...row("a", "one"), removable: true }]} onRemove={(id) => gone.push(id)} />));
-		await act(async () => (host.querySelector("[aria-label='Withdraw']") as HTMLElement).click());
+		await act(async () => (host.querySelector("[aria-label='Remove queued message']") as HTMLElement).click());
 		assert.deepEqual(gone, ["a"]);
 	});
 

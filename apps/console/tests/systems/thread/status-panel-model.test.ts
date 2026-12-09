@@ -21,5 +21,6 @@ describe("status panel summary", () => {
 	it("a missing window shows just the used tokens, and a million-token window reads 1M", () => {
 		assert.equal(statusSummary({ context: ctx(150_000, undefined), feature, pinCount: 1 }), "150k tokens · 1/3 tasks done · 1 pin");
 		assert.equal(statusSummary({ context: ctx(150_000, 1_000_000), feature: null, pinCount: 0 }), "150k / 1M · no pins");
+		assert.equal(statusSummary({ context: ctx(184_200, 1_000_000), feature: null, pinCount: 0 }), "184k / 1M · no pins");
 	});
 });

@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { loadWorkState, type WorkItem } from "@wolfpack/kb/client";
 import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
-import { capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
+import { LOG_FULL, capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
 import { ContributionError, storeContribution } from "./contributions.js";
 import { HubError } from "./errors.js";
 import { applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, replaceRecordIfUnchanged, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
@@ -117,6 +117,15 @@ export function createApprovalStore(d: ApprovalDeps) {
    * The assignee gate is NOT re-run: the owner's approval is the authority. The write is attributed to the requesting wolf (feature cascades
    * limited to what it holds), tells the console like the live PATCH, and leaves a Record audit line like the other kinds.
    */
+  /** The approval's Record audit line is best effort: a full Record (log_full) must never block a graduate, archive or conflict approval. The request itself keeps the decision. */
+  const auditLine = (workId: string, line: { at: string; src: string; kind: string; text: string; ids: string[] }): void => {
+    try {
+      applyOps(d.roots, workId, [{ op: "recordAppend", lines: [line] }]);
+    } catch (e) {
+      if (e instanceof HubError && e.details?.code === LOG_FULL) return;
+      throw e;
+    }
+  };
   const approveConflict = (all: ApprovalRequest[], req: ApprovalRequest, by: Decider): ApprovalRequest => {
     const c = req.conflict!;
     const at = now().toISOString();
@@ -139,7 +148,7 @@ export function createApprovalStore(d: ApprovalDeps) {
     save(all.map((r) => (r.id === req.id ? { ...req, applying: true } : r)));
     let auditedFirst = false;
     const audit = (text: string): void => {
-      if (!loadWorkState(d.roots).get(req.workId as never)?.archived) applyOps(d.roots, req.workId, [{ op: "recordAppend", lines: [{ at, src: "approval", kind: "decision", text, ids: [req.id] }] }]);
+      if (!loadWorkState(d.roots).get(req.workId as never)?.archived) auditLine(req.workId, { at, src: "approval", kind: "decision", text, ids: [req.id] });
     };
     try {
       const q = c.card.queued;
@@ -257,7 +266,7 @@ export function createApprovalStore(d: ApprovalDeps) {
         const text = resume
           ? `Archive resumed by ${by.actor} on device ${by.device} at ${at} via ${body.via}: graduate (direct), the set was already sent, archived ${toArchive.length}`
           : `Approved by ${by.actor} on device ${by.device} at ${at} via ${body.via}: graduate (direct), sent: ${sent} contributions, archived ${toArchive.length}${summary}`;
-        applyOps(d.roots, workId, [{ op: "recordAppend", lines: [{ at, src: "approval", kind: "decision", text, ids: [] }] }]);
+        auditLine(workId, { at, src: "approval", kind: "decision", text, ids: [] });
       };
       const wolf = body.wolf ?? (String(item.assignee ?? "") || fallbackWolf);
       sendAndArchive(workId, wolf, item, body.contributions, at, toArchive, `direct ${workId}`, resume, audit);
@@ -291,10 +300,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       const outcome = req.kind === "graduate" ? (resume ? `the set was already sent, archived ${toArchive.length}` : `sent: ${contributions.length} contributions, archived ${toArchive.length}${tidyNote}`) : req.kind === "archive" ? "archived" : `assignee ${req.target}`;
       const audit: ApprovalAuditLine = { requestId: rid, kind: req.kind, actor: by.actor, device: by.device, at, outcome };
       // (a) The audit line, BEFORE the action: archiving closes the Record.
-      applyOps(d.roots, req.workId, [{
-        op: "recordAppend",
-        lines: [{ at, src: "approval", kind: "decision", text: `${resume ? "Archive resumed by" : "Approved by"} ${audit.actor} on device ${audit.device} at ${at}: ${req.kind} (${rid}), ${outcome}`, ids: [rid] }],
-      }]);
+      auditLine(req.workId, { at, src: "approval", kind: "decision", text: `${resume ? "Archive resumed by" : "Approved by"} ${audit.actor} on device ${audit.device} at ${at}: ${req.kind} (${rid}), ${outcome}`, ids: [rid] });
       // (b) The action.
       if (req.kind === "graduate") {
         // The same retry guard as the direct path: marked graduated but never archived means the set already went out.

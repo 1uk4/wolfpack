@@ -68,15 +68,15 @@ describe("thread in a pane header", () => {
 		assert.equal(host.querySelector("h1")?.textContent, "Fix the lamp");
 		assert.match(slot("status")?.textContent ?? "", /^Idle/);
 		assert.equal(slot("second-row"), null);
-		assert.ok(host.querySelector('[data-testid="thread-page"] [data-testid="pinned-column"] [data-testid="status-panel"]'));
+		assert.ok(host.querySelector('[data-testid="thread-page"] [data-testid="status-column"] [data-testid="status-panel"]'));
 		assert.equal(host.querySelectorAll('[data-testid="status-panel"]').length, 1);
 	});
 
-	it("the status panel sit in their own row above the transcript, never over it", async () => {
+	it("the status panel sits in its own row above the transcript, never over it", async () => {
 		for (const wide of [true, false]) {
 			setWide(wide);
 			await mount();
-			const col = host.querySelector('[data-testid="pinned-column"]') as HTMLElement;
+			const col = host.querySelector('[data-testid="status-column"]') as HTMLElement;
 			assert.doesNotMatch(col.className, /absolute/);
 			assert.equal(col.parentElement?.querySelector('[data-testid="transcript-column"]') !== null && col.parentElement?.firstElementChild === col, true);
 			assert.match(col.className, /min-w-0/);

@@ -153,7 +153,7 @@ function withoutPin(t: ThreadPins, ref: PinRef, dismissing: boolean): ThreadPins
 	const key = refKey({ kind: ref.kind, id: normId(ref.kind, ref.id) });
 	const old = t.pins.find((x) => refKey(x) === key);
 	if (!old) return t;
-	const dismissed = dismissing && isObjectKind(old.kind) ? { ...t.dismissed, [key]: { rev: old.rev ?? 0, pinRev: old.pinRev ?? 0 } } : t.dismissed;
+	const dismissed = dismissing && (isObjectKind(old.kind) || old.kind === "frame") ? { ...t.dismissed, [key]: { rev: old.rev ?? 0, pinRev: old.pinRev ?? 0 } } : t.dismissed;
 	return { pins: t.pins.filter((x) => x !== old), expanded: t.expanded === key ? null : t.expanded, dismissed };
 }
 
@@ -197,6 +197,23 @@ export function syncObjectPins(threadId: string, objects: readonly SyncObject[])
 			const existing = t.pins.find((x) => refKey(x) === key);
 			const title = o.title ?? existing?.title;
 			t = withPin(t, { kind: o.type, id: o.id, pinnedBy: existing?.pinnedBy ?? "agent", rev: o.rev, ...(pinRev ? { pinRev } : {}), ...(title ? { title } : {}) });
+		}
+		return t;
+	});
+}
+
+/** Frames the wolf showed with show_view (oldest first). A new one pins once; an owner's unpin holds until a newer rev arrives. Idempotent on replay. */
+export function syncFramePins(threadId: string, frames: readonly { id: string; rev: number; title?: string | undefined }[]): void {
+	updateThread(threadId, (start) => {
+		let t = start;
+		for (const f of frames) {
+			const key = refKey({ kind: "frame", id: f.id });
+			const d = t.dismissed[key];
+			if (d && !(f.rev > d.rev)) continue;
+			const existing = t.pins.find((x) => refKey(x) === key);
+			if (existing && (existing.rev ?? 0) >= f.rev) continue;
+			const title = f.title ?? existing?.title;
+			t = withPin(t, { kind: "frame", id: f.id, pinnedBy: existing?.pinnedBy ?? "agent", rev: f.rev, ...(title ? { title } : {}) });
 		}
 		return t;
 	});

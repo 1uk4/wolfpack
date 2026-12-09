@@ -5,7 +5,8 @@ import { describe, it } from "node:test";
 const { statusSummary } = await import("../../../src/systems/thread/model/status-panel.ts");
 
 const feature = { featureId: "F", title: "Feat", shipped: 1, total: 3, label: "1/3 done", graph: { nodes: [], edges: [] }, boundId: "b" };
-const ctx = (tokens: number, window: number | undefined, compacting = false) => ({ tokens, window, compactions: { count: 0 }, compacting });
+// Matches ThreadContextSchema (packages/protocol): tokens, optional window/startAt/waitAt, compactions {count, lastAt?}, compacting.
+const ctx = (tokens: number, window: number | undefined, compacting = false) => ({ tokens, ...(window !== undefined ? { window } : {}), startAt: 80_000, waitAt: 190_000, compactions: { count: 1, lastAt: "2026-12-09T08:00:00.000Z" }, compacting });
 
 describe("status panel summary", () => {
 	it("joins context, feature progress and pin count", () => {
@@ -17,7 +18,7 @@ describe("status panel summary", () => {
 	it("home thread with nothing known keeps a stable line", () => {
 		assert.equal(statusSummary({ context: null, feature: null, pinCount: 0 }), "Context unknown · no pins");
 	});
-	it("a missing window is an unknown percentage", () => {
-		assert.equal(statusSummary({ context: ctx(5, undefined), feature: null, pinCount: 0 }), "Context unknown · no pins");
+	it("a missing window is an unknown percentage, even with a feature and pins", () => {
+		assert.equal(statusSummary({ context: ctx(5, undefined), feature, pinCount: 1 }), "Context unknown · 1/3 tasks done · 1 pin");
 	});
 });

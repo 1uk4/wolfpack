@@ -59,3 +59,20 @@ describe("thread children refresh", () => {
 		assert.deepEqual(seen, ["t1"]);
 	});
 });
+
+describe("thread work-record refresh", () => {
+	it("work.changed and a work.items resync invalidate every cached work record by key prefix", () => {
+		const c = new QueryClient();
+		c.setQueryData(thread.keys.workRecord("w1"), null);
+		c.setQueryData(thread.keys.workRecord("w2"), null);
+		const hub = fakeHub();
+		startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+		const invalid = () => ["w1", "w2"].filter((id) => c.getQueryState(thread.keys.workRecord(id))?.isInvalidated);
+		hub.emit({ type: "work.changed", itemId: "w1", event: "updated" });
+		assert.deepEqual(invalid(), ["w1", "w2"]);
+		c.setQueryData(thread.keys.workRecord("w1"), null);
+		c.setQueryData(thread.keys.workRecord("w2"), null);
+		hub.resync();
+		assert.deepEqual(invalid(), ["w1", "w2"]);
+	});
+});

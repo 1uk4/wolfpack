@@ -1551,10 +1551,10 @@ export class WolfServer {
         const dir = this.opts.workspace;
         if (this.opts.workspaceId && params.id !== this.opts.workspaceId) throw new HttpError("not_found", `workspace ${params.id} is not served by this wolf`);
         if (!dir || this.opts.capabilities?.status === false) throw new HttpError("not_found", `workspace ${params.id} has no git status`);
-        // The wolf's own checked-out branch is home; the repo's main checkout only when the wolf's directory is detached.
+        // The wolf's own checked-out branch is home; the main checkout's when the wolf's directory is detached (a fully detached repo keeps "HEAD", as before).
         const here = await this.gitInfo.branchOf(dir);
         const home = here && here !== "HEAD" ? here : await this.gitInfo.mainBranch(dir);
-        if (!home || home === "HEAD") throw new HttpError("not_found", `workspace ${params.id} is not a git checkout`);
+        if (!home) throw new HttpError("not_found", `workspace ${params.id} is not a git checkout`);
         const tree = await this.gitInfo.branches(dir, home, params.id!);
         // Live threads by branch (a parent thread wins over its subagent), work items by the `feat/<id>-` name.
         const live = new Map<string, string>();

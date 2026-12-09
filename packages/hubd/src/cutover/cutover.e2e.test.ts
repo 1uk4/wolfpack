@@ -36,7 +36,7 @@ function fixture() {
     w(`kb/base/domains/${d}/entries/note-${d}.md`, `---\nid: kb-${d}-note\ntitle: Note ${d}\n---\n\nbody\n`);
   }
   w(`kb/base/domains/acme/work/${INBOX}.md`, ["---", `id: ${INBOX}`, "nodeType: work", "kind: task", "domain: acme", 'title: "Inbox"', "container: true", "stage: plan", "---", ""].join("\n"));
-  w("ledger/work-events.jsonl", [created(IDS.acme[0]!, "acme"), created(IDS.demo[0]!, "demo")].join("\n") + "\n");
+  w("ledger/work-events.jsonl", [created(IDS.acme[0]!, "acme"), created(IDS.acme[0]!, "acme"), created(IDS.demo[0]!, "demo")].join("\n") + "\n");
   w("auth/tokens.json", JSON.stringify({ tokens: [{ id: "t1", hash: "aa", label: "alpha-phone", kind: "browser", owner: "casey", createdAt: "x" }, { id: "t2", hash: "bb", label: "alpha-laptop", kind: "browser", owner: "casey", createdAt: "x" }], pairings: [] }));
   w("auth/signing-key.json", JSON.stringify({ kid: "k", privateKeyPem: "p", publicKeyPem: "q" }));
   chmodSync(join(hubData, "auth/signing-key.json"), 0o600);
@@ -94,7 +94,7 @@ describe("hub cutover end to end", () => {
     expect(state.has(INBOX as never)).toBe(false);
     expect(state.size).toBe(5);
     const events = readFileSync(join(f.hubData, "ledger", "work-events.jsonl"), "utf8").trim().split("\n");
-    expect(events.filter((l) => l.includes(IDS.acme[0]!) && l.includes("work.created")).length).toBe(1);
+    expect(events.filter((l) => l.includes(IDS.acme[0]!) && l.includes("work.created")).length).toBe(2); // the fixture's own duplicate stays in place; the import appended nothing
     expect(readFileSync(join(f.hubData, "work-epoch"), "utf8").trim()).toMatch(/^[0-9a-f]{8}$/);
     expect(readFileSync(join(f.hubData, "prefs/owner/console.render-settings.json"), "utf8")).toBe('{"a": 1}\n');
     expect(readFileSync(join(f.hubData, "prefs/owner/graph.render-settings.json"), "utf8")).toBe('{"a": 1}\n');

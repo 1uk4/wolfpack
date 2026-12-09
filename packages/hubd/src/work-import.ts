@@ -47,6 +47,8 @@ export interface ImportOptions {
   dataDir: string;
   dryRun?: boolean;
   domains?: string[];
+  /** Where a dry run writes its dropped-rows list. Default: `<dataDir>/backups` (the standalone CLI). The cutover passes a dir outside the data dir. */
+  droppedReportDir?: string;
   /** Test seam: the backup dir stamp. */
   now?: () => Date;
   /** Warnings (skipped files, ownership). Default: console.warn. */
@@ -385,7 +387,7 @@ export function importWork(opts: ImportOptions): ImportReport {
     if (dry) {
       // The one thing a dry run writes: the list of dropped duplicates, beside (not inside) any backup.
       if (dropped.length) {
-        const f = join(opts.dataDir, "backups", `work-import-dryrun-${stampNow}-dropped.tsv`);
+        const f = join(opts.droppedReportDir ?? join(opts.dataDir, "backups"), `work-import-dryrun-${stampNow}-dropped.tsv`);
         mkdirSync(dirname(f), { recursive: true });
         writeFileSync(f, listDropped());
         report.dedupe.file = f;

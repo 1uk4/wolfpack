@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatReport, importWork } from "../../work-import.js";
 import type { CutoverContext, CutoverStep } from "../types.js";
@@ -61,13 +63,15 @@ export const workImport: CutoverStep = {
   },
   plan: (ctx) => {
     const s = source(ctx)!;
-    const r = importWork({ ...s, dataDir: ctx.hubData, dryRun: true, ...domainOpt(ctx, s.fromDomains), warn: () => {} });
-    return [summary(s.fromDomains, ctx.options?.workDomains, r), ...formatReport(r)];
+    // Plan writes nothing into the hub data dir: the dropped-rows list goes to an os temp dir, whose path is printed.
+    const droppedReportDir = mkdtempSync(join(tmpdir(), "work-import-plan-"));
+    const r = importWork({ ...s, dataDir: ctx.hubData, dryRun: true, droppedReportDir, ...domainOpt(ctx, s.fromDomains), warn: () => {} });
+    return [summary(s.fromDomains, ctx.options?.workDomains, r), ...formatReport(r), `dropped-rows report dir (outside the hub data dir): ${droppedReportDir}`];
   },
   run: async (ctx) => {
     const s = source(ctx)!;
     const domains = domainOpt(ctx, s.fromDomains);
-    const dry = importWork({ ...s, dataDir: ctx.hubData, dryRun: true, ...domains, warn: () => {} });
+    const dry = importWork({ ...s, dataDir: ctx.hubData, dryRun: true, droppedReportDir: ctx.backupDir, ...domains, warn: () => {} });
     ctx.log(`work-import: ${summary(s.fromDomains, ctx.options?.workDomains, dry)}`);
     if (dry.skippedFiles.length) throw new Error(`work-import dry run skipped ${dry.skippedFiles.length} file(s): ${dry.skippedFiles.slice(0, 5).join(", ")}; fix them first`);
     const before = epochOf(ctx);

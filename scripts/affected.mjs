@@ -22,6 +22,8 @@ export const ROOT_CONFIG = [/^package-lock\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-
 // (golden-tested in harness), not docs. Same dirs as SHIPPED_ASSETS in packages/devtools/src/release.ts.
 const DOC = [/^(?!packages\/agents\/(agents|standards|prompts)\/).*\.md$/i, /^docs\//, /^LICENSE/, /^ATTRIBUTION/];
 const ZERO = /^0+$/;
+/** Above this many changed files the diff is a bulk/merge push: treat it as "everything" rather than carry the list. */
+export const MAX_CHANGED_FILES = 3000;
 
 /** Workspace dirs whose `packages/<x>/dist` a workspace's source/tests import by relative path (not declared as a dependency). */
 function distImports(root, dir) {
@@ -72,7 +74,7 @@ export function loadWorkspaces(root) {
 
 /** Pure: changed files (or null = unknown) + workspaces -> result. */
 export function computeAffected(changed, workspaces, scriptsDist = []) {
-  const all = changed === null || changed.some((f) => ROOT_CONFIG.some((r) => r.test(f)));
+  const all = changed === null || changed.length > MAX_CHANGED_FILES || changed.some((f) => ROOT_CONFIG.some((r) => r.test(f)));
   const files = (changed ?? []).filter((f) => !DOC.some((r) => r.test(f)));
   const hit = new Set();
   if (all) workspaces.forEach((w) => hit.add(w.name));
@@ -117,6 +119,12 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
   };
 }
 
+/** The CI-facing result: everything but the changed-file list, so a huge diff cannot overflow a step output or env var. */
+export function summarize(result) {
+  const { changedFiles: list, ...rest } = result;
+  return { ...rest, changedCount: list ? list.length : null };
+}
+
 export function changedFiles(base, head, cwd) {
   if (!base || ZERO.test(base) || !head) return null;
   try {
@@ -129,7 +137,7 @@ export function changedFiles(base, head, cwd) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [base, head, flag] = process.argv.slice(2);
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const result = computeAffected(changedFiles(base, head, root), loadWorkspaces(root), scriptsDistImports(root));
+  const result = summarize(computeAffected(changedFiles(base, head, root), loadWorkspaces(root), scriptsDistImports(root)));
   console.log(JSON.stringify(result, null, 2));
   if (flag === "--github-output" && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `affected=${JSON.stringify(result)}\n`);
 }

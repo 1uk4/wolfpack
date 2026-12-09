@@ -103,6 +103,9 @@ function settledOf(messages: ThreadMessage[], pending: ThreadView["cards"]): Rec
 	return out;
 }
 
+/** Event kinds reduceThread folds on its own (the rest schedule a refetch). */
+const KNOWN_EVENTS = new Set(["snapshot", "turn-start", "text-delta", "thinking-delta", "tool-start", "tool-update", "tool-end", "turn-end", "error", "card-pending", "card-settled", "message", "object-upsert", "object-pin"]);
+
 export class ThreadSession {
 	private readonly api: ThreadApi;
 	private readonly id: string;
@@ -275,6 +278,8 @@ export class ThreadSession {
 		if (event.type === "card-settled") this.closedLocal.delete(event.callId);
 		else if (event.type === "card-pending") this.closedLocal.delete(event.card.callId);
 		const next = reduceThread(prev, event);
+		// Objects (and any kind this build does not fold) show on the record: read it again soon.
+		if (event.type === "object-upsert" || event.type === "object-pin" || !KNOWN_EVENTS.has(event.type)) this.scheduleRefetch();
 		if (next === prev) return;
 		this.view = next;
 		switch (event.type) {
@@ -291,8 +296,8 @@ export class ThreadSession {
 				if (next.live !== prev.live) this.status = "streaming";
 				break;
 			case "card-settled":
-				if (event.outcome === "answered" || event.closed === "skipped") void this.refetch();
-				else if (event.closed === "superseded") this.sendPending = false;
+				if (event.closed === "superseded") this.sendPending = false;
+				this.scheduleRefetch();
 				break;
 			case "turn-end":
 				this.status = "ready";
@@ -319,6 +324,17 @@ export class ThreadSession {
 		} catch {
 			/* the local copy stays; the next snapshot replaces it */
 		}
+	}
+
+	private refetchTimer: ReturnType<typeof setTimeout> | null = null;
+
+	/** One newest-page read ~300 ms after the last change event; a burst of events reads once. */
+	private scheduleRefetch(): void {
+		if (this.refetchTimer) clearTimeout(this.refetchTimer);
+		this.refetchTimer = setTimeout(() => {
+			this.refetchTimer = null;
+			if (!this.disposed) void this.refetch();
+		}, 300);
 	}
 
 	/** Reads the newest page again and lets it replace the local view (a card went away without us seeing how). */

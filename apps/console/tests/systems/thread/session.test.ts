@@ -46,6 +46,7 @@ function fake(): Fake {
 }
 const session = (f: Fake, extra: Record<string, unknown> = {}) => new ThreadSession({ api: f.api, id: "howler/f1", ...extra });
 const texts = (s: ThreadSession) => s.getSnapshot().messages.map((m) => `${m.role}:${m.parts.map((p) => p.text ?? "").join("")}`);
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("ThreadSession stream failure", () => {
@@ -487,8 +488,29 @@ describe("ThreadSession cards", () => {
 		s.applyDetail(withCards(pending("c1"), pending("c2")));
 		s.applyEvent(ev(7, { type: "card-settled", callId: "c1", outcome: "answered", closed: "answered" }));
 		assert.deepEqual(callIds(s), ["c2"]);
-		await flush();
+		await wait(350);
 		assert.equal(f.gets.length, 1);
+	});
+
+	it("any card outcome, an object event and an unknown event each read the thread again once, after a short pause", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1")));
+		s.applyEvent(ev(7, { type: "card-settled", callId: "c1", outcome: "dismissed", closed: "superseded" }));
+		s.applyEvent(ev(8, { type: "object-upsert", turnId: "t", objectId: "o", objectType: "x", rev: 1, data: {} }));
+		s.applyEvent(ev(9, { type: "future-kind" }));
+		assert.equal(f.gets.length, 0);
+		await wait(350);
+		assert.equal(f.gets.length, 1);
+	});
+
+	it("a message event shows a steered user text once", async () => {
+		const f = fake();
+		const s = session(f);
+		s.applyDetail(detail([msg("m1", "user", "hi")]));
+		s.applyEvent(ev(7, { type: "message", message: msg("entry-9", "user", "from the phone") }));
+		s.applyEvent(ev(7, { type: "message", message: msg("entry-9", "user", "from the phone") }));
+		assert.deepEqual(texts(s), ["user:hi", "user:from the phone"]);
 	});
 
 	it("a superseded card settling ends a steered send-pending", async () => {

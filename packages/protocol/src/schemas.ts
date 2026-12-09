@@ -975,6 +975,8 @@ export type CardOutcome = z.infer<typeof CardOutcomeSchema>;
 /** `closed` is additive and finer than `outcome` (a skip and a supersede are both `dismissed`, so older clients keep working). */
 export const CardSettledEventSchema = base.extend({ type: z.literal("card-settled"), callId: z.string(), outcome: CardOutcomeSchema, closed: CardClosedSchema.optional() });
 
+/** A message entry was stored (the owner's text, a steer, a report or sub-agent message): fold by `message.id`. Assistant text still streams as deltas. */
+export const MessageEventSchema = base.extend({ type: z.literal("message"), message: ThreadMessageSchema });
 export const ThreadEventSchema = z.discriminatedUnion("type", [
   TurnStartEventSchema,
   TextDeltaEventSchema,
@@ -988,6 +990,7 @@ export const ThreadEventSchema = z.discriminatedUnion("type", [
   ObjectPinEventSchema,
   CardPendingEventSchema,
   CardSettledEventSchema,
+  MessageEventSchema,
   SnapshotEventSchema,
 ]);
 export type ThreadEvent = z.infer<typeof ThreadEventSchema>;

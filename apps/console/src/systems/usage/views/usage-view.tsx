@@ -1,4 +1,5 @@
 "use client";
+import { friendlyLoadError } from "../../../shared/friendly-error";
 import { USAGE_GROUP_BYS, USAGE_STEPS } from "@wolfpack/protocol";
 import { Loader2, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -131,7 +132,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean } = {}) {
 					</>
 				)}
 			</FilterSheet>
-			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+			{error && <p role="alert" className="text-sm text-destructive">{friendlyLoadError(error, "usage")}</p>}
 			{loading && <p className="text-sm text-muted-foreground">Loading…</p>}
 			{days && <DayChart stats={days} />}
 			{view && view.lines.length === 0 && !loading && <p className="text-sm text-muted-foreground">No usage for these filters.</p>}

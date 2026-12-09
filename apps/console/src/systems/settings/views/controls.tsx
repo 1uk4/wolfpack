@@ -10,7 +10,7 @@ export const OFFLINE_NOTE = "Offline: settings can only be changed when the hub 
 
 export function OfflineNote({ offline }: { offline: boolean }): ReactNode {
 	if (!offline) return null;
-	return <p role="status" className="mx-(--gutter,1rem) mb-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">{OFFLINE_NOTE}</p>;
+	return <p role="status" className="mb-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">{OFFLINE_NOTE}</p>;
 }
 
 export function SectionTitle({ children }: { children: ReactNode }): ReactNode {
@@ -28,7 +28,7 @@ interface RowProps {
 
 export function SettingsRow({ label, hint, pending, error, dimmed, children }: RowProps): ReactNode {
 	return (
-		<div data-row={label} className={cn("border-t border-border px-(--gutter,1rem) py-2", dimmed && "opacity-50")}>
+		<div data-row={label} className={cn("min-h-[42px] border-t border-border px-3.5 py-2 first:border-t-0", dimmed && "opacity-50")}>
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-[360px]:flex-nowrap">
 				<div className="min-w-0 flex-1">
 					<div className="text-sm text-foreground">{label}</div>
@@ -82,7 +82,7 @@ export function CommitInput({ saved, label, placeholder, disabled, inputMode, on
 				if (e.key === "Enter") e.currentTarget.blur();
 				else if (e.key === "Escape") { setDraft(null); e.currentTarget.blur(); }
 			}}
-			className={cn(FIELD, "h-11 w-40")}
+			className={cn(FIELD, "h-11 w-40 md:h-9")}
 		/>
 	);
 }
@@ -107,7 +107,7 @@ export function Toggle({ label, on, disabled, onChange }: { label: string; on: b
 
 export function SelectBox({ label, value, options, disabled, onChange }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; disabled?: boolean; onChange: (value: string) => void }): ReactNode {
 	return (
-		<select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(FIELD, "h-11 md:h-7")}>
+		<select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(FIELD, "h-11 md:h-9")}>
 			{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
 		</select>
 	);

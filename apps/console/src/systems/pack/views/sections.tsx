@@ -142,7 +142,7 @@ function WolfList({ wolves, etag }: { wolves: WolfRowView[]; etag: string }): Re
 			{shown.length === 0 ? (
 				<StateBlock kind="empty" text="No wolves match." />
 			) : (
-				<List label="Wolves">
+				<SettingsGroup><List label="Wolves">
 					{shown.map((w) => (
 						<Row key={w.name} title={w.name} detail={`on ${w.machine}`} status={<Chip tone={w.retired ? "idle" : w.state === "online" ? "ok" : "bad"}>{w.retired ? "retired" : w.state}</Chip>}>
 							<a href={hashRoute("/pack", { section: "wolves", wolf: w.name })} className="inline-flex min-h-11 items-center px-2 text-sm underline">Open</a>
@@ -156,7 +156,7 @@ function WolfList({ wolves, etag }: { wolves: WolfRowView[]; etag: string }): Re
 							)}
 						</Row>
 					))}
-				</List>
+				</List></SettingsGroup>
 			)}
 		</>
 	);
@@ -190,7 +190,7 @@ export function DomainsSection(): ReactNode {
 						<input aria-label="Domain name" placeholder="New domain name" className={field} ref={name} />
 						<Button type="submit" disabled={!writes || create.busy}>Add domain</Button>
 					</form>
-					<List label="Domains">
+					<SettingsGroup><List label="Domains">
 						{rows.map((w) => (
 							<Fragment key={w.id}>
 							<Row title={w.label ?? w.name} detail={w.label ? w.name : w.description}>
@@ -208,8 +208,8 @@ export function DomainsSection(): ReactNode {
 							{rules === w.id ? <li className="list-none"><InstructionsPanel workspace={w.id} /></li> : null}
 							</Fragment>
 						))}
-					</List>
-					<p className="px-4 pt-2 text-xs text-muted-foreground">Which wolves read a domain is set in each wolf's settings. Deleting a domain keeps its knowledge files.</p>
+					</List></SettingsGroup>
+					<p className="mx-1 pt-2 text-xs text-muted-foreground">Which wolves read a domain is set in each wolf's settings. Deleting a domain keeps its knowledge files.</p>
 				</>
 			)}
 		</QueryView>
@@ -219,7 +219,7 @@ export function DomainsSection(): ReactNode {
 /** This device: appearance and keyboard live on the Settings page; the Mac app groups need the desktop bridge. */
 export function ThisDeviceSection(): ReactNode {
 	return (
-		<div className="flex flex-col gap-2 px-4 pt-3 text-sm">
+		<div className="flex flex-col gap-2 text-sm">
 			<p>Appearance and keyboard are stored on this device and live in Settings.</p>
 			<a href="#/settings" className="inline-flex min-h-11 w-fit items-center rounded-md border border-border px-3 hover:bg-foreground/10">Open Settings</a>
 		</div>

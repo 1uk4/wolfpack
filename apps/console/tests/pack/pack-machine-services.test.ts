@@ -27,4 +27,8 @@ describe("machine service rows", () => {
 		assert.deepEqual(rows.map((r) => [r.label, r.version]), [["workerd", "0.1.10"], ["wolfd", "0.1.19"], ["console", "0.1.22"]]);
 		assert.deepEqual(rows.map((r) => r.why), ["Degraded or updating", "Running", "Running"]);
 	});
+	it("explains an amber workerd dot with the reason the pack health gives", () => {
+		const rows = serviceRows({ ...base, bg: "degraded", bgReason: "slow" });
+		assert.equal(rows.find((r) => r.label === "workerd")!.why, "Slow: its reports are late");
+	});
 });

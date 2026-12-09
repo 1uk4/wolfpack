@@ -1,3 +1,5 @@
+import { friendlyLoadError } from "../../../shared/friendly-error";
+import { SettingsGroup } from "../../../shared/ui/settings-rows";
 "use client";
 // Settings > Pane widths: one row per routed view, listed from the manifests. The override is the `paneWidths` key of the hub pref
 // `console.settings` (route path -> {px} or {ratio}), mirrored on this device (`wolfpack:pane-widths`) so a pane can read it when it opens.
@@ -10,7 +12,7 @@ import { formatWidth, mirrorOverrides, parseWidth, readOverrides, type WidthOver
 import { useSystems } from "../../../shared/shell/systems-context";
 import { StateBlock } from "../../../shared/ui/page";
 import { useConsoleSettings, useSaveSetting } from "../hooks";
-import { CommitInput, OfflineNote, SectionTitle, SettingsRow, useRowSaves } from "./controls";
+import { CommitInput, OfflineNote, SettingsRow, useRowSaves } from "./controls";
 
 export function PaneWidthsSection(): ReactNode {
 	const writes = useWritesEnabled();
@@ -26,7 +28,7 @@ export function PaneWidthsSection(): ReactNode {
 		setOver((s) => s ?? o);
 	}, [load]);
 	if (load.status === "loading" || load.status === "idle") return <StateBlock kind="loading" text="Loading pane widths…" />;
-	if (load.status === "error") return <StateBlock kind="error" text={load.message} />;
+	if (load.status === "error") return <StateBlock kind="error" text={friendlyLoadError(load.message, "this page")} />;
 	const current = over ?? readOverrides(load.data.paneWidths);
 	const off = !writes;
 
@@ -45,8 +47,8 @@ export function PaneWidthsSection(): ReactNode {
 	return (
 		<div className="pb-6">
 			<OfflineNote offline={off} />
-			<SectionTitle>Default pane width</SectionTitle>
-			<p className="px-4 pt-1 text-xs text-neutral-500">How wide a view is when it opens beside another. Pixels (420) or a percent (40%). Empty uses the default. Dragging the divider changes only the panes on screen.</p>
+			<p className="mx-1 mb-1.5 text-xs text-muted-foreground">How wide a view is when it opens beside another. Pixels (420) or a percent (40%). Empty uses the default. Dragging the divider changes only the panes on screen.</p>
+			<SettingsGroup>
 			{rows.map(({ system, route }) => {
 				const label = route.title === system ? route.title : `${system}: ${route.title}`;
 				const pane = route.pane!;
@@ -72,6 +74,7 @@ export function PaneWidthsSection(): ReactNode {
 					</SettingsRow>
 				);
 			})}
+			</SettingsGroup>
 		</div>
 	);
 }

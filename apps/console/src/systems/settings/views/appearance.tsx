@@ -1,3 +1,5 @@
+import { friendlyLoadError } from "../../../shared/friendly-error";
+import { SettingsGroup } from "../../../shared/ui/settings-rows";
 "use client";
 // Settings > Appearance: background, reading font and the other reading-surface choices, each saved on its own.
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -8,7 +10,7 @@ import { useConsoleSettings, useSaveAppearance } from "../hooks";
 import { DEFAULT_SIZE, DEFAULT_WEIGHT, parseHex, parseSize, parseWeight, type Parsed } from "../model/appearance";
 import { readAppearance, type ConsoleSettings } from "../model/console-settings";
 import { DEFAULT_FAMILY, fontFooter, listFonts, type FontList } from "../model/fonts";
-import { CommitInput, OfflineNote, SectionTitle, SelectBox, SettingsRow, Toggle, useRowSaves } from "./controls";
+import { CommitInput, OfflineNote, SelectBox, SettingsRow, Toggle, useRowSaves } from "./controls";
 import { SearchMenu, type MenuItem } from "./search-menu";
 
 const DEFAULT_BG = "#0f141a";
@@ -28,7 +30,7 @@ export function AppearanceSection(): ReactNode {
 	}, [load]);
 
 	if (load.status === "loading" || load.status === "idle") return <StateBlock kind="loading" text="Loading appearance…" />;
-	if (load.status === "error") return <StateBlock kind="error" text={load.message} />;
+	if (load.status === "error") return <StateBlock kind="error" text={friendlyLoadError(load.message, "this page")} />;
 
 	const a = readAppearance(latest ?? load.data);
 	const off = !writes;
@@ -52,10 +54,7 @@ export function AppearanceSection(): ReactNode {
 	return (
 		<div className="pb-6">
 			<OfflineNote offline={off} />
-			<SectionTitle>Appearance</SectionTitle>
-			<SettingsRow label="Mode" hint="Coming soon" dimmed>
-				<SelectBox label="Mode" value="dark" options={[{ value: "dark", label: "Dark" }]} disabled onChange={() => {}} />
-			</SettingsRow>
+			<SettingsGroup>
 			<SettingsRow label="Background" hint={`Empty = ${a.background ?? DEFAULT_BG}`} pending={saves.pending("Background")} error={saves.error("Background")}>
 				<CommitInput label="Background" saved={a.background ?? ""} placeholder={DEFAULT_BG} disabled={off} onCommit={commit("Background", "background", parseHex)} />
 			</SettingsRow>
@@ -92,6 +91,7 @@ export function AppearanceSection(): ReactNode {
 			<SettingsRow label="Italic colour" hint="Empty = same as text" pending={saves.pending("Italic colour")} error={saves.error("Italic colour")}>
 				<CommitInput label="Italic colour" saved={a.italicColor ?? ""} placeholder="same as text" disabled={off} onCommit={commit("Italic colour", "italicColor", parseHex)} />
 			</SettingsRow>
+			</SettingsGroup>
 		</div>
 	);
 }

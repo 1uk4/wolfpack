@@ -138,14 +138,14 @@
 	"src/systems/pack/views/machines.tsx": {
 		"raw-select": 1
 	},
-	"src/systems/pack/views/wolves.tsx": {
-		"raw-select": 1
-	},
 	"src/systems/pack/views/qr.tsx": {
 		"raw-colour": 2
 	},
 	"src/systems/pack/views/sections.tsx": {
 		"raw-select": 2
+	},
+	"src/systems/pack/views/wolves.tsx": {
+		"raw-select": 1
 	},
 	"src/systems/settings/views/appearance.tsx": {
 		"raw-colour": 1
@@ -154,9 +154,6 @@
 		"tw-palette-colour": 1,
 		"raw-switch": 1,
 		"raw-select": 1
-	},
-	"src/systems/settings/views/hub.tsx": {
-		"tw-palette-colour": 1
 	},
 	"src/systems/settings/views/index.tsx": {
 		"raw-colour": 12,
@@ -167,7 +164,7 @@
 		"tw-palette-colour": 1
 	},
 	"src/systems/settings/views/pane-widths.tsx": {
-		"tw-palette-colour": 2
+		"tw-palette-colour": 1
 	},
 	"src/systems/settings/views/prompt-graph.tsx": {
 		"tw-palette-colour": 2,

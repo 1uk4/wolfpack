@@ -1,3 +1,4 @@
+import { friendlyLoadError } from "../../../shared/friendly-error";
 "use client";
 // Settings > Wolves: the memory model and the three tier models of one wolf, picked from the hub's catalog and saved to the pack with its etag.
 // The hub refuses a model outside the catalog too; the menus only offer catalog models.
@@ -19,8 +20,8 @@ export function WolvesSection(): ReactNode {
 	const list = { load: loadOf(names), reload: names.refresh };
 	const catalogQ = useModelCatalog();
 	const catalog = { load: loadOf(catalogQ), reload: catalogQ.refresh };
-	if (list.load.status === "error") return <StateBlock kind="error" text={list.load.message} onRetry={() => void list.reload()} />;
-	if (catalog.load.status === "error") return <StateBlock kind="error" text={catalog.load.message} onRetry={() => void catalog.reload()} />;
+	if (list.load.status === "error") return <StateBlock kind="error" text={friendlyLoadError(list.load.message, "this page")} onRetry={() => void list.reload()} />;
+	if (catalog.load.status === "error") return <StateBlock kind="error" text={friendlyLoadError(catalog.load.message, "this page")} onRetry={() => void catalog.reload()} />;
 	if (list.load.status !== "ready" || catalog.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolves…" />;
 	const wolves = list.load.data.wolves;
 	if (wolves === null) return <StateBlock kind="empty" text="Only the owner can change wolf settings." />;
@@ -44,7 +45,7 @@ function WolfModels({ name, models }: { name: string; models: { provider: string
 	const entryQ = useWolfEntry(name);
 	const update = useUpdateWolf();
 	const entry = { load: loadOf(entryQ), reload: entryQ.refresh };
-	if (entry.load.status === "error") return <StateBlock kind="error" text={entry.load.message} onRetry={() => void entry.reload()} />;
+	if (entry.load.status === "error") return <StateBlock kind="error" text={friendlyLoadError(entry.load.message, "this page")} onRetry={() => void entry.reload()} />;
 	if (entry.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolf…" />;
 	const { etag, wolf } = entry.load.data;
 	const memory = rec(rec(wolf.runtime).memory).model;

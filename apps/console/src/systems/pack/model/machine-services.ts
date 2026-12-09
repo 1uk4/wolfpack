@@ -11,11 +11,14 @@ export interface ServiceInput {
 	versions?: Record<string, string>;
 	/** The machine's background-service health status, when the pack health has one. */
 	bg: string | null;
+	/** Why the pack health graded the background service as it did (`offline`, `slow`), when it says. */
+	bgReason?: string | null;
 	hub: { status: string; version?: string | null } | null;
 	wolves: { name: string; state: string }[];
 	updates: Upd[];
 }
 const WHY: Record<ServiceTone, string> = { ok: "Running", warn: "Degraded or updating", bad: "Down or failed", unknown: "No report from this machine" };
+const REASON: Record<string, string> = { offline: "Offline: the hub has not heard from this machine", slow: "Slow: its reports are late" };
 const healthy = (s: string): ServiceTone => (s === "ok" ? "ok" : s === "degraded" ? "warn" : "bad");
 
 export function serviceRows(i: ServiceInput): ServiceRow[] {
@@ -31,7 +34,7 @@ export function serviceRows(i: ServiceInput): ServiceRow[] {
 	});
 	const rows: ServiceRow[] = [];
 	if (i.isHub) rows.push(row("hub", "hub", find("hubd", "hub"), i.hub?.version ?? i.versions?.hubd ?? null, i.hub ? healthy(i.hub.status) : "unknown"));
-	rows.push(row("workerd", "workerd", find("workerd"), i.workerd ?? i.versions?.workerd ?? null, i.bg ? healthy(i.bg) : i.online ? "unknown" : "unknown"));
+	rows.push(row("workerd", "workerd", find("workerd"), i.workerd ?? i.versions?.workerd ?? null, i.bg ? healthy(i.bg) : "unknown", i.bgReason && REASON[i.bgReason] ? { why: REASON[i.bgReason]! } : {}));
 	const wolfd = find("wolfd");
 	const anyWolfd = Object.entries(i.versions ?? {}).find(([k]) => k.startsWith("wolfd/"))?.[1] ?? null;
 	i.wolves.forEach((w, n) => rows.push(row(`wolf-${w.name}`, "wolfd", wolfd, i.versions?.[`wolfd/${w.name}`] ?? anyWolfd, w.state === "online" ? "ok" : "bad", { wolf: w.name, ...(n > 0 ? { next: null, component: null } : {}) })));

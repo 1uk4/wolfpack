@@ -81,7 +81,7 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 	const run = sentState ? runState(sentState.state, updates, Date.now() - sentState.at) : null;
 	const isHub = machine.roles.includes("hub");
 	const where = thisMachine === null ? "" : thisMachine === machine.id ? "this device" : "remote";
-	const services = serviceRows({ online, isHub, workerd: machine.workerd, versions: machine.versions, bg: bg?.status ?? null, hub: health ? { status: health.hub.status, version: health.hub.version } : null, wolves, updates });
+	const services = serviceRows({ online, isHub, workerd: machine.workerd, versions: machine.versions, bg: bg?.status ?? null, bgReason: bg?.reason ?? null, hub: health ? { status: health.hub.status, version: health.hub.version } : null, wolves, updates });
 	return (
 		<div id={`machine-${machine.id}`} data-testid={`machine-card-${machine.id}`} className="mb-6 overflow-hidden rounded-xl border border-border bg-card">
 			<button type="button" aria-expanded={open} aria-label={`Open ${machine.id}`} onClick={() => setOpen(!open)} className="flex min-h-[42px] w-full flex-wrap items-center gap-2 px-3.5 py-2 text-left text-sm hover:bg-accent">

@@ -1,3 +1,4 @@
+import { SettingsGroup } from "../../../shared/ui/settings-rows";
 "use client";
 // The Pack Devices section (work-wolfpack-6HekjhV, PK-08.6): the paired devices with Revoke, and pairing with a QR of the link.
 import { Copy, Plus } from "lucide-react";
@@ -30,13 +31,13 @@ export function DevicesSection(): ReactNode {
 	};
 	return (
 		<div data-testid="pack-devices" className="flex flex-col">
-			<p className="px-4 pt-3 text-xs text-muted-foreground">Every paired browser and phone has full control. Revoke any you don&apos;t recognise.</p>
-			<div className="px-4 pt-3">
+			<p className="mx-1 mb-2 text-xs text-muted-foreground">Every paired browser and phone has full control. Revoke any you don&apos;t recognise.</p>
+			<div className="mb-4">
 				<Button disabled={!writes || busy} onClick={mint}><Plus aria-hidden="true" className="size-4" /> Pair a new device</Button>
 			</div>
 			<Notice notice={revoke.notice ?? mintNote.notice} />
 			{minted ? (
-				<div className="mx-4 mt-2 flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
+				<div className="mb-4 flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
 					<p>Open this link on the new device (expires {new Date(minted.expiresAt).toLocaleTimeString()}):</p>
 					<QrCode text={minted.link} />
 					<code className="break-all text-xs">{minted.link}</code>
@@ -49,13 +50,13 @@ export function DevicesSection(): ReactNode {
 					const devices = all;
 					if (devices.length === 0) return <StateBlock kind="empty" text={"No paired devices."} />;
 					return (
-						<List label="Devices">
+						<SettingsGroup><List label="Devices">
 							{devices.map((d) => (
 								<Row key={d.id} title={d.label || d.id} status={d.self ? <Chip tone="ok">this device</Chip> : undefined} detail={`${d.kind} · ${d.lastUsedAt ? `last used ${new Date(d.lastUsedAt).toLocaleString()}` : "never used"}`}>
 									<ConfirmButton label="Revoke" disabled={!writes || busy} onConfirm={() => revoke.run({ id: d.id }, `${d.label || d.id} revoked.`)} />
 								</Row>
 							))}
-						</List>
+						</List></SettingsGroup>
 					);
 				}}
 			</QueryView>

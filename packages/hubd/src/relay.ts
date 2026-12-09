@@ -804,11 +804,14 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
       return;
     }
     sub.lastWrite = Date.now();
-    const ok = res.write(text);
-    if (res.writableLength > settings.stallBytes) {
-      log(`hubd: relay ${up.id} to ${up.hostId}: thread client stalled (${res.writableLength} bytes queued); closing it`);
+    // Judge the backlog the client already had BEFORE this frame: one large frame (a long thread's snapshot) must not trip the rule by itself.
+    // A reader that never drains it is still cut by the no-progress timer (armStallSub).
+    const queuedBefore = res.writableLength;
+    if (queuedBefore > settings.stallBytes) {
+      log(`hubd: relay ${up.id} to ${up.hostId}: thread client stalled (${queuedBefore} bytes queued); closing it`);
       return dropSub(up, sub, true);
     }
+    const ok = res.write(text);
     if (!ok) armStallSub(up, sub);
   }
 

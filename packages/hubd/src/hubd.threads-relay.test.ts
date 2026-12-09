@@ -304,6 +304,39 @@ describe("hub thread relay", () => {
     resumed.close();
   }, 20_000);
 
+  it("does not close a draining client whose single frame is larger than stallBytes", async () => {
+    await hub.close();
+    rmSync(dir, { recursive: true, force: true });
+    await start({ stallBytes: 64 * 1024 });
+    const { emit } = await streamMachine();
+    const a = await open();
+    await eventually(() => a.status === 200, "head");
+    emit(1, 200_000);
+    await eventually(() => ids(a.text).length === 1, "big frame delivered", 15_000);
+    emit(2);
+    await eventually(() => ids(a.text).length === 2, "stream still live");
+    expect(a.ended).toBe(false);
+    a.close();
+  }, 20_000);
+
+  it("still closes a client that never drains a huge frame, after the no-progress timeout", async () => {
+    await hub.close();
+    rmSync(dir, { recursive: true, force: true });
+    await start({ stallBytes: 64 * 1024, stallMs: 300 });
+    const { emit } = await streamMachine();
+    const sock = connect(Number(new URL(hub.url).port), "127.0.0.1");
+    await new Promise<void>((r) => sock.once("connect", () => r()));
+    sock.write(`GET /v1/threads/alpha%2Fhome/stream HTTP/1.1\r\nHost: x\r\nAuthorization: ${OP.Authorization}\r\n\r\n`);
+    await eventually(() => sock.bytesRead > 0, "head");
+    sock.pause();
+    let closed = false;
+    sock.on("close", () => (closed = true));
+    for (let n = 1; n <= 40; n++) emit(n, 200_000);
+    await new Promise((r) => setTimeout(r, 1500)); // well past stallMs while the client reads nothing
+    sock.resume();
+    await eventually(() => closed, "never-draining client closed", 15_000);
+  }, 20_000);
+
   it("a dropped link ends open thread streams with an error frame, not a hang", async () => {
     const { m, emit } = await streamMachine();
     const a = await open();

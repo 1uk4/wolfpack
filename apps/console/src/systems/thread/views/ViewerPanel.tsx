@@ -5,6 +5,8 @@
 import { ArrowLeft, Pin, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { FrameReader } from "./FrameReader";
+import { objectCards } from "./cards/ObjectRegistry";
+import type { ObjectBlock } from "../model/pins";
 import { pinView, unpinView, useThreadPins } from "../model/pin-store";
 import { viewKey } from "../model/view-descriptor";
 import { useViewer } from "../model/viewer-store";
@@ -23,6 +25,8 @@ export interface ViewerPanelProps {
 	panelRef?: (el: HTMLElement | null) => void;
 	/** Reads a frame file of this wolf; absent when the source cannot. */
 	readFrame?: (path: string) => Promise<Blob>;
+	/** This thread's objects (latest revisions): checklist, decision and graph pins are drawn from them with the transcript cards. */
+	objects?: readonly ObjectBlock[];
 }
 
 const typing = (t: EventTarget | null) => {
@@ -31,7 +35,7 @@ const typing = (t: EventTarget | null) => {
 };
 const btn = "inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
-export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelRef, readFrame }: ViewerPanelProps): ReactNode {
+export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelRef, readFrame, objects }: ViewerPanelProps): ReactNode {
 	const v = useViewer(wolf, threadId);
 	const pinned = useThreadPins(threadId);
 	const [titles, setTitles] = useState<Record<string, string>>({});
@@ -73,7 +77,11 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 	const isPinned = pinned.some((p) => p.kind === top.kind && p.id === top.id);
 	let body: ReactNode;
 	if (top.kind === "frame") body = readFrame ? <FrameReader key={key} path={top.id} rev={top.rev} read={readFrame} /> : <p data-testid="viewer-frame-unavailable" className="p-4 text-muted-foreground">This host cannot show frames.</p>;
-	else if (!Reader) body = <p className="p-4 text-muted-foreground">No viewer for kind {top.kind}</p>;
+	else if (objectCards[top.kind] && !Reader) {
+		const o = objects?.find((b) => b.type === top.kind && b.objectId === top.id);
+		const Card = objectCards[top.kind]!;
+		body = o ? <div className="p-3"><Card objectId={o.objectId} rev={o.rev} data={o.data} /></div> : <p data-testid="viewer-object-missing" className="p-4 text-muted-foreground">This {top.kind} isn't in this thread any more.</p>;
+	} else if (!Reader) body = <p className="p-4 text-muted-foreground">No viewer for kind {top.kind}</p>;
 	else body = <Reader key={key} kind={top.kind} id={top.id} onTitle={onTitle} onOpen={(d) => v.pushView(d)} />;
 	return (
 		<aside

@@ -27,11 +27,11 @@ const readers = { work: Work } as never;
 let root: Root | null = null;
 beforeEach(() => { mem.clear(); vs.resetViewerCache(); pins.resetPinStore(); });
 afterEach(() => { if (root) act(() => root!.unmount()); root = null; document.body.innerHTML = ""; });
-async function show(): Promise<HTMLElement> {
+async function show(objects?: unknown[]): Promise<HTMLElement> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} />); });
+	await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} {...(objects ? { objects: objects as never } : {})} />); });
 	return host;
 }
 const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid='${id}']`) as HTMLElement | null;
@@ -111,5 +111,23 @@ describe("ViewerPanel", () => {
 		const gone = async () => { throw Object.assign(new Error("x"), { code: "not_found" }); };
 		await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} readFrame={gone} />); });
 		assert.match(q(host, "frame-error")!.textContent ?? "", /no longer exists/);
+	});
+
+	it("draws checklist, decision and graph pins from the thread's objects, and says so when one is gone", async () => {
+		const objs = [
+			{ type: "checklist", objectId: "c1", rev: 2, pinRev: 0, recency: 1, data: { title: "Today", items: [{ id: "a", label: "Buy milk", state: "todo" }] } },
+			{ type: "decision", objectId: "d1", rev: 1, pinRev: 0, recency: 2, data: { title: "Which db?", options: [{ id: "p", label: "Postgres" }], chosen: "p", rationale: "Familiar" } },
+			{ type: "graph", objectId: "g1", rev: 1, pinRev: 0, recency: 3, data: { nodes: [{ id: "n", label: "Node one", kind: "step", status: "todo" }], edges: [] } },
+		];
+		vs.openView("w", "w/t", { kind: "checklist", id: "c1" });
+		const h = await show(objs);
+		assert.match(h.textContent ?? "", /Buy milk/);
+		assert.equal(h.textContent?.includes("No viewer"), false);
+		await act(async () => { vs.openView("w", "w/t", { kind: "decision", id: "d1" }); });
+		assert.match(h.textContent ?? "", /Which db\?/);
+		await act(async () => { vs.openView("w", "w/t", { kind: "graph", id: "g1" }); });
+		assert.ok(q(h, "plan-graph-card"));
+		await act(async () => { vs.openView("w", "w/t", { kind: "checklist", id: "gone" }); });
+		assert.match(q(h, "viewer-object-missing")?.textContent ?? "", /isn't in this thread any more/);
 	});
 });

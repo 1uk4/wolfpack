@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sanitizePositions } from "../../../src/systems/graph/model/graph-persistence.ts";
-import { branchOffsets, layerGoals, WorkspaceLayer, WS_KEEP_APART, WS_SLOT_DIST } from "../../../src/systems/graph/model/live/workspace-layer.ts";
-import { treeDisplacements, type WsTreeRef } from "../../../src/systems/graph/model/live/workspace-pull.ts";
+import { branchOffsets, layerGoals, WorkspaceLayer, WS_BRANCH_STEP, WS_KEEP_APART, WS_SLOT_DIST } from "../../../src/systems/graph/model/live/workspace-layer.ts";
+import { type WsTreeRef } from "../../../src/systems/graph/model/live/workspace-pull.ts";
 
 const A = "br:ws:acme:feat/a";
 const B = "br:ws:acme:feat/a--sub";
@@ -51,11 +51,36 @@ describe("the Workspace layer", () => {
 		assert.ok(Math.hypot(back.x - home.x, back.y - home.y) < 0.5);
 	});
 
-	it("a pulled branch moves its active parent and the Workspace, measured on the layer's own positions", () => {
+	it("balances every node between what pulls it: idle branches stay by their parent, worked ones end between parent and agent", () => {
+		const ids = Array.from({ length: 8 }, (_, i) => `br:ws:acme:feat/b${i}`);
+		const big: WsTreeRef = {
+			id: "ws:acme",
+			members: ["facs:acme", ...ids],
+			branches: ids.map((node, i) => ({ node, branch: `feat/b${i}`, parent: "facs:acme", thread: null })),
+		};
+		const worked = new Map([[ids[2]!, [{ x: 900, y: -700 }]], [ids[5]!, [{ x: -800, y: 600 }, { x: -600, y: 800 }]]]);
 		const layer = new WorkspaceLayer();
-		settle(layer);
-		const d = treeDisplacements(tree, new Map([[B, { x: 60, y: 0 }]]), (id) => layer.pos(id) ?? null);
-		assert.ok((d.get(B)?.x ?? 0) > 0 && (d.get(A)?.x ?? 0) > 0 && (d.get("facs:acme")?.x ?? 0) > 0);
+		for (let i = 0; i < 600; i++) layer.step([big], () => FAC, () => null, 1 / 60, false, worked);
+		const ws = layer.pos("facs:acme")!;
+		const slot = Math.hypot(ws.x - FAC.x, ws.y - FAC.y);
+		for (const id of ids) {
+			const p = layer.pos(id)!;
+			const agent = worked.get(id);
+			if (!agent) {
+				// idle: within one tree spacing of its parent, however far the agents are
+				assert.ok(Math.hypot(p.x - ws.x, p.y - ws.y) <= WS_BRANCH_STEP + 1, `${id} ${Math.round(Math.hypot(p.x - ws.x, p.y - ws.y))} from its parent`);
+				continue;
+			}
+			// worked: on the segment from its parent's final position to its agent
+			const to = { x: agent.reduce((a, q) => a + q.x, 0) / agent.length, y: agent.reduce((a, q) => a + q.y, 0) / agent.length };
+			const seg = { x: to.x - ws.x, y: to.y - ws.y };
+			const t = ((p.x - ws.x) * seg.x + (p.y - ws.y) * seg.y) / (seg.x ** 2 + seg.y ** 2);
+			assert.ok(t >= 0 && t <= 1, `${id} at t=${t.toFixed(2)}`);
+			assert.ok(Math.abs((p.x - ws.x) * seg.y - (p.y - ws.y) * seg.x) / Math.hypot(seg.x, seg.y) < 1, `${id} is off the segment`);
+		}
+		// The Workspace leans toward its worked children but stays between its Factory slot and them: nothing is flung to the edge.
+		assert.ok(slot < WS_SLOT_DIST + 1000);
+		assert.ok(Math.hypot(ws.x - FAC.x, ws.y - FAC.y) <= Math.max(...[...worked.values()].map((a) => Math.hypot(a[0]!.x - FAC.x, a[0]!.y - FAC.y))));
 	});
 
 	it("saves workspace nodes under their own ids", () => {

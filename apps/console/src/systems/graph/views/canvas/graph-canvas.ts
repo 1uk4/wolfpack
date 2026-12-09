@@ -15,7 +15,7 @@ import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette
 import { edgeStrokeWidth } from "../../model/graph-style.ts";
 import { LIVE_TUNING } from "../../model/live/live-tuning.ts";
 import { WorkspaceLayer } from "../../model/live/workspace-layer.ts";
-import { branchGoals, easeOffset, matchWorking, treeDisplacements } from "../../model/live/workspace-pull.ts";
+import { matchWorking } from "../../model/live/workspace-pull.ts";
 import type { CanvasNode } from "./map-types.ts";
 import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
@@ -243,7 +243,6 @@ class GraphCanvasRenderer {
 			nodes: () => (this.data?.nodes ?? []) as PinNode[],
 			visible: () => this.visible,
 			radiusOf: (n) => this.radiusOf(n),
-			shiftOf: (id) => this.wsShift.get(id),
 			get callbacks() {
 				return self.callbacks;
 			},
@@ -1195,21 +1194,30 @@ class GraphCanvasRenderer {
 		}
 	}
 
-	/** The branch pull (work-wolfpack-YP16nuz): live offsets per pulled branch root, eased per frame, applied to the nodes' positions for one draw only and restored after, so nothing saved ever sees them. */
-	private wsOff = new Map<string, Pt>();
-	private wsLastMs = 0;
-	private wsDirty = false;
-	private wsDisplaced: { n: CanvasNode; x: number; y: number }[] = [];
-	/** The displacement each node is drawn with, kept between frames for picking (empty when nothing is pulled). */
-	private wsShift = new Map<string, Pt>();
-
-	/** The Workspace layer (work-wolfpack-YP16nuz): the Workspace node and its branches float above the graph, outside the sim. */
+	/** The Workspace layer (work-wolfpack-YP16nuz): the Workspace node and its branches float above the graph, outside the sim. Each sits at the balance point of everything that pulls it (its parent, its worked children, its agent). */
 	private wsLayer = new WorkspaceLayer();
+	private wsLastMs = 0;
+	private wsLinked = false;
 
-	private stepWsLayer(groups: NonNullable<CanvasData["wsTrees"]>, dt: number, reduce: boolean): void {
+	private applyWsPull(): void {
+		const groups = this.data?.wsTrees ?? [];
+		const now = globalThis.performance.now();
+		const dt = this.wsLastMs ? (now - this.wsLastMs) / 1000 : 0;
+		this.wsLastMs = now;
+		if (groups.length === 0) return;
+		const reduce = motionOff(this.settings.live?.motion);
+		const live = !!this.overlay && !this.overlayBroken && !reduce;
+		// A working thread with no matching branch pulls nothing.
+		const matches = live ? matchWorking(groups, this.overlay!.workingThreads()) : [];
+		if (matches.length > 0 || this.wsLinked) {
+			this.overlay?.setBranchLinks(matches.map((m) => ({ key: m.key, node: m.node })));
+			this.wsLinked = matches.length > 0;
+		}
+		const agents = new Map<string, Pt[]>();
+		for (const m of matches) (agents.get(m.node) ?? agents.set(m.node, []).get(m.node)!).push(m.pos);
 		const factory = (name: string): Pt | null => { const n = this.nodeById.get(`fac:${name}`) ?? this.nodeById.get(`dom:${name}`); return n ? { x: n.x, y: n.y } : null; };
 		const held = (id: string): Pt | null => { const n = this.nodeById.get(id); return n && n.fx != null && n.fy != null ? { x: n.fx, y: n.fy } : null; };
-		const released = this.wsLayer.step(groups, factory, held, dt, reduce);
+		const released = this.wsLayer.step(groups, factory, held, dt, reduce, agents);
 		for (const g of groups) {
 			for (const id of [...g.members, ...(g.branches ?? []).map((b) => b.node)]) {
 				const p = this.wsLayer.pos(id);
@@ -1221,68 +1229,9 @@ class GraphCanvasRenderer {
 		if (this.wsLayer.busy) { this.bumpGeometry(); this.markDirty(); }
 	}
 
-	private applyWsPull(): void {
-		const groups = this.data?.wsTrees ?? [];
-		const now = globalThis.performance.now();
-		const dt = this.wsLastMs ? (now - this.wsLastMs) / 1000 : 0;
-		this.wsLastMs = now;
-		if (groups.length === 0) return;
-		const reduce = motionOff(this.settings.live?.motion);
-		this.stepWsLayer(groups, dt, reduce);
-		const live = !!this.overlay && !this.overlayBroken && !reduce;
-		const rest = (id: string): Pt | null => { const n = this.nodeById.get(id); return n ? { x: n.x, y: n.y } : null; };
-		// A working thread with no matching branch pulls nothing (no whole-tree lean).
-		const matches = live ? matchWorking(groups, this.overlay!.workingThreads()) : [];
-		if (matches.length > 0 || this.wsLinked) {
-			this.overlay?.setBranchLinks(matches.map((m) => ({ key: m.key, node: m.node })));
-			this.wsLinked = matches.length > 0;
-		}
-		const goals = matches.length > 0 ? branchGoals(matches, rest, LIVE_TUNING, false) : null;
-		if (goals || this.wsOff.size > 0) {
-			const ids = new Set([...(goals?.keys() ?? []), ...this.wsOff.keys()]);
-			for (const id of ids) {
-				const goal = goals?.get(id);
-				const next = easeOffset(this.wsOff.get(id) ?? { x: 0, y: 0 }, goal ?? { x: 0, y: 0 }, dt, LIVE_TUNING);
-				if (!goal && Math.hypot(next.x, next.y) < 0.2) this.wsOff.delete(id);
-				else this.wsOff.set(id, next);
-			}
-		}
-		this.wsDisplaced = [];
-		this.wsShift.clear();
-		if (this.wsOff.size > 0) {
-			const held = new Set<string>();
-			for (const n of this.nodeById.values()) if (n.fx != null) held.add(n.id);
-			for (const g of groups) {
-				if (!(g.branches ?? []).some((b) => this.wsOff.has(b.node))) continue;
-				for (const [id, o] of treeDisplacements(g, this.wsOff, rest, held)) {
-					const n = this.nodeById.get(id);
-					if (!n) continue;
-					this.wsDisplaced.push({ n, x: n.x, y: n.y });
-					this.wsShift.set(id, o);
-					n.x += o.x;
-					n.y += o.y;
-				}
-			}
-		}
-		if (this.wsDisplaced.length > 0 || this.wsDirty) this.bumpGeometry();
-	}
-
-	private wsLinked = false;
-
-	private restoreWsPull(): void {
-		for (const d of this.wsDisplaced) { d.n.x = d.x; d.n.y = d.y; }
-		this.wsDirty = this.wsDisplaced.length > 0;
-		this.wsDisplaced = [];
-		if (this.wsOff.size > 0) this.markDirty();
-	}
-
 	private draw(forceBase = false): void {
 		this.applyWsPull();
-		try {
-			this.drawFrame(forceBase);
-		} finally {
-			this.restoreWsPull();
-		}
+		this.drawFrame(forceBase);
 	}
 
 	private drawFrame(forceBase = false): void {

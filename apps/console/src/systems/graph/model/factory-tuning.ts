@@ -8,19 +8,11 @@ export interface FactoryTuning {
 	weight: number;
 	/** Multiplier on the fac → Work Items link length. */
 	workLen: number;
-	/** Multiplier on the fac → Workspace link length. */
-	wsLen: number;
-	/** Strength of the force keeping Work Items and Workspace apart (1 = current). */
-	apart: number;
 	/** Multiplier on the Factory node's charge (repulsion). */
 	charge: number;
-	/** Multiplier on the charge of the Work Items subtree (how much it shoves the Workspace and everything else). */
-	interact: number;
-	/** Size the apart gap per child (the larger single rest) instead of the sum of both rests. */
-	perChild: boolean;
 }
 
-export const FACTORY_TUNING_DEFAULT: FactoryTuning = { weight: 1, workLen: 1, wsLen: 1, apart: 1, charge: 1, interact: 1, perChild: false };
+export const FACTORY_TUNING_DEFAULT: FactoryTuning = { weight: 1, workLen: 1, charge: 1 };
 export const FACTORY_TUNING_KEY = "wolfpack.graph.factoryTuning.temp";
 
 export function sanitizeFactoryTuning(input: unknown): FactoryTuning {
@@ -29,7 +21,7 @@ export function sanitizeFactoryTuning(input: unknown): FactoryTuning {
 		const v = o[k];
 		return typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : (FACTORY_TUNING_DEFAULT[k] as number);
 	};
-	return { weight: num("weight", 0.1, 5), workLen: num("workLen", 0.2, 3), wsLen: num("wsLen", 0.2, 3), apart: num("apart", 0, 5), charge: num("charge", 0, 5), interact: num("interact", 0, 3), perChild: o.perChild === true };
+	return { weight: num("weight", 0.1, 5), workLen: num("workLen", 0.2, 3), charge: num("charge", 0, 5) };
 }
 
 let current: FactoryTuning | null = null;

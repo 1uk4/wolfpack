@@ -11,13 +11,11 @@ describe("live factory tuning", () => {
 			{ id: "dom:a", x: 0, y: 0 },
 			{ id: "fac:a", x: 100, y: 0 },
 			{ id: "facw:a", x: 200, y: 0 },
-			{ id: "facs:a", x: 100, y: 120 },
 			{ id: "sec:a-s", x: -150, y: 40 },
 		];
 		const edges = [
 			{ from: "dom:a", to: "fac:a" },
 			{ from: "fac:a", to: "facw:a" },
-			{ from: "fac:a", to: "facs:a" },
 			{ from: "dom:a", to: "sec:a-s" },
 		];
 		const s = createSimState({ onCommit: () => {} });

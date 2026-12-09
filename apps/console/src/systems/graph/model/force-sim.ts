@@ -52,20 +52,21 @@ function descendantCounts(edges: ReadonlyArray<LayoutEdge>): (id: string) => num
 	return (id) => count(id, new Set());
 }
 
-/** Rest length of the Factory's link to each child (`facw:`/`facs:` id): the same subtree-weight rule as a work or KB link (subtreeLinkLength),
- *  so Work Items and the Workspace stand as far out as their subtrees weigh. No constant distance. */
+/** Rest length of the Factory's link to Work Items (`facw:` id): the same subtree-weight rule as a work or KB link (subtreeLinkLength). No constant distance. */
 export function factoryRests(nodes: ReadonlyArray<{ id: string }>, edges: ReadonlyArray<LayoutEdge>): Map<string, number> {
 	const count = descendantCounts(edges);
 	const out = new Map<string, number>();
-	for (const n of nodes) if (n.id.startsWith("facw:") || n.id.startsWith("facs:")) out.set(n.id, subtreeLinkLength(count(n.id)));
+	for (const n of nodes) if (n.id.startsWith("facw:")) out.set(n.id, subtreeLinkLength(count(n.id)));
 	return out;
 }
-/** A Factory child link (fac→facw, fac→facs): its rest length comes from the child's subtree weight; its strength is degree-split like any section link.
+/** The Workspace layer (`facs:` node and its `br:` branch tree) floats above the graph and is never part of a simulation (work-wolfpack-YP16nuz). */
+export const isOverlayNode = (id: string): boolean => id.startsWith("facs:") || id.startsWith("br:");
+
+/** The Factory's Work Items link (fac→facw): its rest length comes from the child's subtree weight; its strength is degree-split like any section link.
  *  The domain → Factory link is not one: it weighs the same as a first-level section's link (owner, work-wolfpack-31ef7Ct). */
 const isHubLink = (a: string, b: string): boolean => {
 	const kind = (id: string) => id.slice(0, id.indexOf(":") + 1);
-	const pair = [kind(a), kind(b)].sort().join();
-	return pair === "fac:,facs:" || pair === "fac:,facw:";
+	return [kind(a), kind(b)].sort().join() === "fac:,facw:";
 };
 
 export interface SimOptions {
@@ -139,8 +140,9 @@ function centroidForce(
  * Builds the layout's force simulation: hierarchy links, charge, gravity, optional cluster and group attraction, dependency springs,
  * depth anchoring and the home repeller. The d3 simulation comes back stopped, updates `nodes` in place and is deterministic.
  */
-export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<LayoutEdge>, options: SimOptions = {}): LayoutSimulation {
+export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArray<LayoutEdge>, options: SimOptions = {}): LayoutSimulation {
 	const baseLength = options.linkDistance ?? LINK_DISTANCE;
+	const nodes = allNodes.filter((n) => !isOverlayNode(n.id)); // the Workspace layer neither pushes nor pulls anything here
 	const ids = new Set(nodes.map((n) => n.id));
 	const usable = edges.filter((e) => ids.has(e.from) && ids.has(e.to));
 	const degrees = new Map<string, number>();
@@ -157,7 +159,7 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	const hubRests = factoryRests(nodes, usable);
 	// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
 	const ft: FactoryTuning | undefined = options.factoryTuning ? { ...options.factoryTuning } : undefined; // mutable: applyFactoryTuning rewrites it in place
-	const restOf = (child: string): number => (hubRests.get(child) ?? baseLength) * (ft ? (child.startsWith("facw:") ? ft.workLen : ft.wsLen) : 1);
+	const restOf = (child: string): number => (hubRests.get(child) ?? baseLength) * (ft ? ft.workLen : 1);
 	const sim = forceSimulation<LayoutNode>(nodes)
 		.alphaDecay(options.alphaDecay ?? ALPHA_DECAY)
 		.velocityDecay(options.velocityDecay ?? VELOCITY_DECAY)
@@ -174,16 +176,8 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 	});
 	sim.force("link", linkForce);
 	const baseCharge = options.chargeStrength ?? CHARGE_STRENGTH;
-	// TEMP factory tuning: the Factory's charge scales with its weight over the median first-level section (default: the same as a section),
-	// and the Work Items subtree's charge has its own multiplier.
-	const workTree = new Set<string>();
-	if (ft) {
-		const kids = new Map<string, string[]>();
-		for (const e of usable) (kids.get(e.from) ?? kids.set(e.from, []).get(e.from)!).push(e.to);
-		const stack = nodes.filter((n) => n.id.startsWith("facw:")).map((n) => n.id);
-		while (stack.length) { const id = stack.pop()!; if (workTree.has(id)) continue; workTree.add(id); stack.push(...(kids.get(id) ?? [])); }
-	}
-	const chargeOf = (n: LayoutNode): number => (ft ? baseCharge * (n.id.startsWith("fac:") ? ft.charge * ft.weight : 1) * (workTree.has(n.id) ? ft.interact : 1) : baseCharge);
+	// TEMP factory tuning: the Factory's charge scales with its weight over the median first-level section (default: the same as a section).
+	const chargeOf = (n: LayoutNode): number => (ft ? baseCharge * (n.id.startsWith("fac:") ? ft.charge * ft.weight : 1) : baseCharge);
 	const chargeForce = forceManyBody<LayoutNode>().strength(chargeOf);
 	sim.force("charge", chargeForce);
 
@@ -281,29 +275,6 @@ export function createGraphSimulation(nodes: LayoutNode[], edges: ReadonlyArray<
 				const push = (ringBase + target - dist) * gain;
 				kick(n, dirX! * push, dirY! * push);
 			});
-		});
-	}
-
-	// The two children of a Factory (Work Items `facw:<d>`, Workspace `facs:<d>`) keep apart by a soft spring whose length is the sum of their two subtree-weight rests (no constant).
-	const apart: Array<[LayoutNode, LayoutNode]> = [];
-	for (const w of nodes) {
-		if (!w.id.startsWith("facw:")) continue;
-		const sib = nodes.find((n) => n.id === `facs:${w.id.slice(5)}`);
-		if (sib) apart.push([w, sib]);
-	}
-	if (apart.length > 0) {
-		sim.force("factoryApart", () => {
-			for (const [p, q] of apart) {
-				const gap = ft?.perChild ? Math.max(restOf(p.id), restOf(q.id)) : restOf(p.id) + restOf(q.id);
-				const dx = (q.x ?? 0) - (p.x ?? 0);
-				const dy = (q.y ?? 0) - (p.y ?? 0);
-				const len = Math.hypot(dx, dy);
-				if (len >= gap) continue;
-				const [ux, uy] = len < 1e-6 ? [1, 0] : [dx / len, dy / len];
-				const push = (gap - len) * 0.1 * (ft?.apart ?? 1);
-				kick(p, -ux * push, -uy * push);
-				kick(q, ux * push, uy * push);
-			}
 		});
 	}
 

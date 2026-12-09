@@ -5,17 +5,13 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { type FactoryDistances } from "../model/factory-readout";
 import { Section } from "../../../shared/ui/layout";
-import { Switch } from "../../../shared/ui/controls";
 import { FACTORY_TUNING_DEFAULT, getFactoryTuning, readFactoryReadout, resetFactoryTuning, setFactoryTuningFocus, setFactoryTuning, subscribeFactoryTuning, type FactoryTuning } from "../model/factory-tuning";
 import { SettingSlider } from "./GraphSimpleControls";
 
-const ROWS: Array<{ key: Exclude<keyof FactoryTuning, "perChild">; label: string; hint: string; min: number; max: number; step: number }> = [
+const ROWS: Array<{ key: keyof FactoryTuning; label: string; hint: string; min: number; max: number; step: number }> = [
 	{ key: "weight", label: "Factory weight (× median section)", hint: "how heavy the Factory is against a section", min: 0.1, max: 5, step: 0.1 },
 	{ key: "workLen", label: "Factory → Work Items length ×", hint: "how far Work Items sits from Factory", min: 0.2, max: 3, step: 0.05 },
-	{ key: "wsLen", label: "Factory → Workspace length ×", hint: "how far Workspace sits from Factory", min: 0.2, max: 3, step: 0.05 },
-	{ key: "apart", label: "Children apart-force", hint: "how hard Work Items and Workspace push apart", min: 0, max: 5, step: 0.1 },
 	{ key: "charge", label: "Factory charge ×", hint: "how strongly Factory shoves other nodes", min: 0, max: 5, step: 0.1 },
-	{ key: "interact", label: "Work Items ↔ Workspace push ×", hint: "how hard the Work Items tree pushes things away", min: 0, max: 3, step: 0.05 },
 ];
 
 const fmt = (v: number | null) => (v === null ? "–" : Math.round(v).toString());
@@ -48,7 +44,6 @@ export function FactoryTuningControls() {
 				))}
 			</div>
 			<Readout />
-			<Switch dense label="Apart gap per child" checked={t.perChild} onCheckedChange={(on) => setFactoryTuning({ perChild: on })} />
 			<button type="button" onClick={resetFactoryTuning} className="mt-1 min-h-11 w-full rounded-[8px] border border-border/60 bg-background/70 px-2 text-xs text-foreground md:min-h-7">Reset</button>
 		</Section>
 	);

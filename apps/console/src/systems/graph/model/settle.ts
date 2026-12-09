@@ -1,4 +1,4 @@
-import { createGraphSimulation, factoryRests, type DepthAnchor, type SimOptions } from "./force-sim.ts";
+import { createGraphSimulation, factoryRests, isOverlayNode, type DepthAnchor, type SimOptions } from "./force-sim.ts";
 import type { Position } from "./geometry.ts";
 import { settleAroundHome } from "./home-repel.ts";
 import { BOOTSTRAP_GRAVITY, CLUSTER_PULL_STRENGTH, GROUP_PULL_STRENGTH, HOME_CLEAR_RADIUS, INCREMENTAL_GRAVITY, RIM_SPACING, type LayoutEdge, type LayoutNode } from "./layout-constants.ts";
@@ -75,8 +75,11 @@ function shortestArc(a: number, b: number): number {
  * a little on every tick. Newcomers start beside their neighbours, otherwise on the rim, otherwise scattered about. The run lasts a
  * fixed tick count and ends by moving things off the home icon. Seeds derive from node ids, so the result is deterministic.
  */
-export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: ReadonlyArray<LayoutEdge>, previous: ReadonlyMap<string, Position>, options: IncrementalLayoutOptions = {}): Map<string, Position> {
+export function incrementalLayout(allNodes: ReadonlyArray<{ id: string }>, allEdges: ReadonlyArray<LayoutEdge>, previous: ReadonlyMap<string, Position>, options: IncrementalLayoutOptions = {}): Map<string, Position> {
 	const { ticks = 300, anchorRetention: retention = 0.85 } = options;
+	// The Workspace layer (`facs:`, `br:`) floats above the graph: it takes no part in the layout (work-wolfpack-YP16nuz).
+	const nodes = allNodes.filter((n) => !isOverlayNode(n.id));
+	const edges = allEdges.filter((e) => !isOverlayNode(e.from) && !isOverlayNode(e.to));
 	const anchors = new Map<string, Position>();
 	nodes.forEach(({ id }) => {
 		const saved = previous.get(id);
@@ -108,14 +111,14 @@ export function incrementalLayout(nodes: ReadonlyArray<{ id: string }>, edges: R
 		const ownLinks = neighbours.get(n.id) ?? [];
 		const placed = ownLinks.flatMap((id) => {
 			// A neighbour seeded earlier in this pass counts too (a new Factory child, then its branch nodes beside it).
-			const p = anchors.get(id) ?? (hasCore && /^(br|facs|facw):/.test(n.id) ? start.get(id) : undefined);
+			const p = anchors.get(id) ?? (hasCore && /^facw:/.test(n.id) ? start.get(id) : undefined);
 			return p ? [p] : [];
 		});
 		let x: number;
 		let y: number;
-		const side = n.id.startsWith("facw:") ? 1 : n.id.startsWith("facs:") ? -1 : 0;
+		const side = n.id.startsWith("facw:") ? 1 : 0;
 		if (placed.length > 0 && side !== 0) {
-			// A Factory's two children start on opposite sides of it.
+			// Work Items starts on a seeded side of its Factory.
 			const theta = seededRandom(`fac-axis:${n.id.slice(n.id.indexOf(":") + 1)}`)() * FULL_TURN;
 			x = meanOf(placed, (p) => p.x) + side * (factoryRest.get(n.id) ?? 0) * Math.cos(theta);
 			y = meanOf(placed, (p) => p.y) + side * (factoryRest.get(n.id) ?? 0) * Math.sin(theta);

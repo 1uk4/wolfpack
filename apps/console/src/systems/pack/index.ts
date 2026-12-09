@@ -1,7 +1,7 @@
 import { Server } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
 import { WIDE } from "../../shared/panes/width";
-import { PackPage, WorkspaceTab } from "./views";
+import { PackPage, WorkspaceTab, SectionTabs } from "./views";
 
 export default defineSystem({
 	id: "pack",
@@ -15,7 +15,12 @@ export default defineSystem({
 	},
 	nav: [{ label: "Pack", icon: Server, route: "pack", group: "settings" }],
 	settingsTabs: [
-		{ id: "pack", label: "Pack", order: 10, view: PackPage },
+		{ id: "pack", label: "Machines", order: 10, view: SectionTabs.machines },
+		{ id: "pack-wolves", label: "Wolves", order: 11, view: SectionTabs.wolves },
+		{ id: "pack-devices", label: "Devices", order: 12, view: SectionTabs.devices },
+		{ id: "pack-keys", label: "Keys", order: 13, view: SectionTabs.keys },
+		{ id: "pack-this-device", label: "This device", order: 14, view: SectionTabs.thisDevice },
+		{ id: "pack-health", label: "Health", order: 15, view: SectionTabs.health },
 		{ id: "workspace", label: "Workspace", order: 40, view: WorkspaceTab },
 	],
 	palette: [{ id: "open-pack", label: "Open Pack", route: "pack" }],

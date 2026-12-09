@@ -19,4 +19,4 @@ export function settingsSections(systems: readonly SystemManifest[], hidden: rea
 		.map(({ x: { order: _order, ...entry } }) => entry);
 }
 
-export { settingsTabs, GENERAL_TAB } from "./tabs";
+export { PAGES, visiblePages, landingFor, type PageDef, type Landing } from "./tabs";

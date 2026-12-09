@@ -47,3 +47,13 @@ export function PackPage({ embedded = false, section: forced }: { embedded?: boo
 
 /** The Settings Workspace tab: Pack's domains section on its own. */
 export const WorkspaceTab = (): ReactNode => <PackPage embedded section="domains" />;
+
+/** The Pack sections as Settings pages: each is the Pack page forced to one section. */
+export const SectionTabs = {
+	machines: (): ReactNode => <PackPage embedded section="machines" />,
+	wolves: (): ReactNode => <PackPage embedded section="wolves" />,
+	devices: (): ReactNode => <PackPage embedded section="devices" />,
+	keys: (): ReactNode => <PackPage embedded section="keys" />,
+	thisDevice: (): ReactNode => <PackPage embedded section="this-device" />,
+	health: (): ReactNode => <PackPage embedded section="health" />,
+};

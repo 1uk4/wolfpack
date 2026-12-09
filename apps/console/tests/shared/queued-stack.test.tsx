@@ -92,4 +92,11 @@ describe("QueuedStack", () => {
 		await act(async () => (pencils[0] as HTMLElement).click());
 		assert.deepEqual(edited, ["a"]);
 	});
+
+	it("reserves the same action-slot width on rows without buttons so the Queued labels line up", async () => {
+		await mount([{ ...row("a", "one"), removable: true }, { id: "q", kind: "answers", text: "Answers", pages: 1 }], { onEdit: () => {}, onRemove: () => {} });
+		const slots = [...host.querySelectorAll("[data-testid=queued-row] > span:last-child")];
+		assert.equal(slots.length, 2);
+		assert.ok(slots.every((s) => s.classList.contains("w-12")));
+	});
 });

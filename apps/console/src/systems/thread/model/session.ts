@@ -53,12 +53,22 @@ export interface SessionOptions {
 }
 
 /** The optimistic copy of a message this client sent. Lives outside the view, so a snapshot or reconnect never wipes it. */
+/** An ack id names the stored entry only in the read path's `entry-<id>` shape; an engine submission id (numeric) never matches. */
+function ackEcho(echo: { messageId?: string; acked?: boolean }, id: string | undefined): void {
+	echo.acked = true;
+	if (id && id.startsWith("entry-")) echo.messageId = id;
+}
+/** The stored text is the echo text, possibly behind notes the server put in front (superseded questionnaires). */
+const endsWithText = (stored: string, want: string): boolean => stored === want || (want !== "" && stored.endsWith(want));
+
 interface Echo {
 	id: string;
 	text: string;
 	attachments?: Attachment[];
 	/** Set when the ack names the server's message. */
 	messageId?: string;
+	/** The submit was acked (so it is no longer pending). */
+	acked?: boolean;
 	/** Ids that were in the record when the echo was made: those can never be its server copy. */
 	known: Set<string>;
 }
@@ -182,9 +192,9 @@ export class ThreadSession {
 			}
 		}
 		for (const e of this.echoes) {
-			if (done.has(e.id) || e.messageId !== undefined) continue;
+			if (done.has(e.id)) continue;
 			const want = e.text.trim();
-			const hit = real.find((m) => m.role === "user" && !claimed.has(m.id) && !e.known.has(m.id) && userText(m.text, (m.attachments?.length ?? 0) > 0).trim() === want);
+			const hit = real.find((m) => m.role === "user" && !claimed.has(m.id) && !e.known.has(m.id) && endsWithText(userText(m.text, (m.attachments?.length ?? 0) > 0).trim(), want));
 			if (hit) {
 				done.add(e.id);
 				claimed.add(hit.id);
@@ -286,6 +296,8 @@ export class ThreadSession {
 			const loaded = [...this.older, ...this.view.messages];
 			this.swapBase(loaded, d.messages, hasMoreOf(d));
 			this.view = { ...this.view, messages: d.messages };
+			// The record is fresh: an acked echo it does not hold is stale. A send still waiting for its ack stays.
+			this.echoes = this.echoes.filter((e) => !e.acked);
 			this.change();
 		} catch {
 			/* the local copy stays; the next snapshot replaces it */
@@ -430,7 +442,7 @@ export class ThreadSession {
 				if (failureOf(e).text !== BUSY_TEXT) throw e;
 				ack = await this.api.submit(this.id, { ...body, whenBusy: "steer" });
 			}
-			echo.messageId = ack.messageId;
+			ackEcho(echo, ack.messageId);
 			this.change();
 		} catch (e) {
 			const f = failureOf(e);
@@ -456,7 +468,7 @@ export class ThreadSession {
 		this.change();
 		try {
 			const ack = await this.api.submit(this.id, { input: t, whenBusy: "steer", ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) });
-			echo.messageId = ack.messageId;
+			ackEcho(echo, ack.messageId);
 		} catch (e) {
 			const f = failureOf(e);
 			if (f.kind === "note") this.note = f.text;

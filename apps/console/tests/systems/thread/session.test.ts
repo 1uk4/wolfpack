@@ -87,6 +87,55 @@ describe("ThreadSession echoes", () => {
 	});
 });
 
+describe("ThreadSession mid-turn echoes (production ack shape)", () => {
+	const busyThread = (s: ThreadSession) => s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("entry-1", "user", "go")], { busy: true }) }));
+	const snap = (s: ThreadSession, rows: ReturnType<typeof msg>[]) => s.applyEvent(ev(6, { type: "snapshot", upToId: 6, thread: detail(rows, { busy: true }) }));
+
+	it("shows a steer once when the engine acks a numeric id and the record stores it as entry-N with a paged note in front", async () => {
+		const f = fake();
+		f.submit = async () => ({ messageId: "42", disposition: "steered" });
+		const s = session(f);
+		busyThread(s);
+		await s.steer("hello");
+		snap(s, [msg("entry-1", "user", "go"), msg("entry-7", "user", "<note>\nhello")]);
+		assert.equal(texts(s).filter((t) => t.endsWith("hello")).length, 1);
+	});
+
+	it("shows a plain steer once with a numeric ack, during the turn and after later turns", async () => {
+		const f = fake();
+		f.submit = async () => ({ messageId: "42", disposition: "steered" });
+		const s = session(f);
+		busyThread(s);
+		await s.steer("hello");
+		const rows = [msg("entry-1", "user", "go"), msg("entry-7", "user", "hello")];
+		snap(s, rows);
+		assert.deepEqual(texts(s), ["user:go", "user:hello"]);
+		f.getResult = () => detail([...rows, msg("entry-8", "assistant", "ok")]);
+		s.applyEvent(ev(7, { type: "turn-end", turnId: "t1", reason: "complete" }));
+		await flush();
+		f.submit = async () => ({ messageId: "43", disposition: "started" });
+		await s.send({ text: "again" });
+		f.getResult = () => detail([...rows, msg("entry-8", "assistant", "ok"), msg("entry-9", "user", "again"), msg("entry-10", "assistant", "done")]);
+		s.applyEvent(ev(8, { type: "turn-end", turnId: "t2", reason: "complete" }));
+		await flush();
+		assert.deepEqual(texts(s), ["user:go", "user:hello", "assistant:ok", "user:again", "assistant:done"]);
+	});
+
+	it("drops a leftover echo that matches nothing after the turn's refetch, but keeps one whose send is still pending", async () => {
+		const f = fake();
+		const s = session(f);
+		busyThread(s);
+		f.submit = async () => ({ messageId: "42", disposition: "steered" });
+		await s.steer("lost");
+		f.submit = () => new Promise(() => {});
+		void s.steer("pending");
+		f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-8", "assistant", "ok")]);
+		s.applyEvent(ev(7, { type: "turn-end", turnId: "t1", reason: "complete" }));
+		await flush();
+		assert.deepEqual(texts(s), ["user:go", "assistant:ok", "user:pending"]);
+	});
+});
+
 describe("ThreadSession status", () => {
 	it("goes submitted on send, stays submitted on turn-start, streams on the first delta and settles on turn-end with a refetch", async () => {
 		const f = fake();

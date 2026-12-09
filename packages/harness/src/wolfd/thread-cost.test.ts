@@ -34,9 +34,15 @@ describe("thread cost", () => {
     const other = (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" })).id;
     appendLedger(dir, [row("e1", "testwolf/home", 10, 0.5), row("e2", "testwolf/home", 5, 0.25), row("e3", other, 100, 9)]);
     const first = await tw.client.getThreadCost!(tw.home);
-    expect(first).toEqual({ input: 15, output: 30, cacheRead: 45, cacheWrite: 60, calls: 2, usd: 0.75, partial: false, since: first.since });
+    expect(first).toEqual({ input: 15, output: 30, cacheRead: 45, cacheWrite: 60, calls: 2, usd: 0.75, apiUsd: 0.75, notionalUsd: 0, otherUsd: 0, partial: false, since: first.since });
     expect(typeof first.since).toBe("string");
     expect((await tw.client.getThreadCost!(other)).input).toBe(100);
+    // A subscription row lands in notionalUsd, never in apiUsd.
+    appendLedger(dir, [{ ...row("e5", other, 1, 2), provider: "claude-stateless", billing: "subscription" }]);
+    await tw.client.submit(tw.home, "split", { whenBusy: "reject" });
+    for await (const _ of tw.client.watch(tw.home));
+    await expect.poll(async () => (await tw!.client.getThreadCost!(other)).notionalUsd).toBe(2);
+    expect((await tw.client.getThreadCost!(other)).apiUsd).toBe(9);
 
     appendLedger(dir, [row("e4", "testwolf/home", 1, 0.1)]);
     await tw.client.submit(tw.home, "go", { whenBusy: "reject" });

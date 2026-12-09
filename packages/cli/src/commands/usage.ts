@@ -55,7 +55,7 @@ export function shortNumber(v: number): string {
 
 const usd = (v: number): string => `$${v.toFixed(2)}`;
 
-const HEADERS = ["", "CALLS", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE", "TOTAL", "API $", "NOTIONAL $", "OTHER $"];
+const HEADERS = ["", "CALLS", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE", "TOTAL", "COST API", "COST SUBSCRIPTION · EST.", "COST OTHER"];
 
 function cells(r: UsageRow): string[] {
   return [
@@ -148,5 +148,5 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
   console.log();
   if (unpriced > 0) console.log(c.yellow(`  ${unpriced} call(s) unpriced (model not in the pi-ai catalog)`));
   console.log(c.dim(`  ledger: ${ledgerDir}`));
-  console.log(c.dim("  API $ = metered spend · notional $ = API-equivalent of subscription calls") + "\n");
+  console.log(c.dim("  Cost API = real price paid · Cost subscription · est. = API-equivalent of subscription calls (not paid) · local models are free · the kinds are never summed") + "\n");
 }

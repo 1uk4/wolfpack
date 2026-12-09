@@ -25,11 +25,10 @@ export interface StatusPanelProps {
 	onOpenView?: ((kind: string, id: string) => void) | undefined;
 	/** The thread's git row (base → branch, worktree, ahead); renders nothing without a branch. */
 	gitRow?: ReactNode;
+	/** Compacts the thread and refreshes its context; absent on a read-only source (no button). */
+	onCompact?: (() => Promise<unknown>) | undefined;
+	turnRunning?: boolean | undefined;
 }
-
-const openKey = (id: string) => `wp.statusPanel.open.${id}`;
-const readOpen = (id: string): boolean => { try { return localStorage.getItem(openKey(id)) === "1"; } catch { return false; } };
-const writeOpen = (id: string, open: boolean): void => { try { localStorage.setItem(openKey(id), open ? "1" : "0"); } catch { /* memory only */ } };
 
 function pinLabel(p: StoredPin, objects: readonly Pin[], taskLabel: string | undefined): string {
 	if (p.kind === "task") return taskLabel ?? p.title ?? p.id;
@@ -37,11 +36,19 @@ function pinLabel(p: StoredPin, objects: readonly Pin[], taskLabel: string | und
 	return (o && "title" in o.data && o.data.title) || p.title || p.id;
 }
 
-export function StatusPanel({ threadId, context, feature, objects, taskLabel, onOpenWork, onOpenView, gitRow }: StatusPanelProps): ReactNode {
+export function StatusPanel({ threadId, context, feature, objects, taskLabel, onOpenWork, onOpenView, gitRow, onCompact, turnRunning = false }: StatusPanelProps): ReactNode {
 	const pins = useThreadPins(threadId);
-	// Own flag (the pin store's expanded slot only accepts refs of existing pins), remembered per thread; collapsed by default.
-	const [open, setOpen] = useState(() => readOpen(threadId));
-	const toggle = () => { writeOpen(threadId, !open); setOpen(!open); };
+	// Own flag (the pin store's expanded slot only accepts refs of existing pins); collapsed every time the thread opens.
+	const [open, setOpen] = useState(false);
+	const toggle = () => setOpen(!open);
+	const [busy, setBusy] = useState(false);
+	const [compactError, setCompactError] = useState<string | null>(null);
+	const compact = async () => {
+		if (!onCompact) return;
+		setBusy(true); setCompactError(null);
+		try { await onCompact(); } catch (e) { setCompactError(e instanceof Error ? e.message : "Compaction failed"); } finally { setBusy(false); }
+	};
+	const failure = compactError ?? (context?.compactError ? `Compaction failed: ${context.compactError}` : null);
 	const view = context ? contextView(context) : null;
 	const Chevron = open ? ChevronDown : ChevronRight;
 	const tasks = feature?.graph.nodes ?? [];
@@ -61,7 +68,11 @@ export function StatusPanel({ threadId, context, feature, objects, taskLabel, on
 									<div aria-label="Context used" aria-valuemin={0} aria-valuemax={100} {...(view.percent !== null ? { role: "meter", "aria-valuenow": view.percent } : {})} className="h-1.5 w-full overflow-hidden rounded bg-muted">
 										<div className={cn("h-full", view.warn ? "bg-amber-500" : "bg-primary")} style={{ width: `${Math.min(view.percent ?? 0, 100)}%` }} />
 									</div>
-									<p className="text-xs text-muted-foreground">{context.compacting ? "Compacting…" : view.label}</p>
+									<div className="flex flex-wrap items-center gap-2">
+										<p className="text-xs text-muted-foreground">{context.compacting ? "Compacting…" : view.label}</p>
+										{onCompact && <button type="button" aria-label="Compact the context" disabled={turnRunning || context.compacting || busy} onClick={() => void compact()} className="inline-flex min-h-11 items-center rounded-md px-2 text-xs hover:bg-muted disabled:opacity-50">Compact</button>}
+									</div>
+									{failure && <p role="alert" className="text-xs text-destructive">{failure}</p>}
 								</div>
 							) : <p className="text-xs text-muted-foreground">Context unknown.</p>}
 						</section>

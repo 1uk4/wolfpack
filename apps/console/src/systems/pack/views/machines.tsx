@@ -17,7 +17,6 @@ import { RUN_LABEL, useSentState } from "./update-all";
 import { runState } from "../model/update-all";
 import { ChevronRight } from "lucide-react";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
-import { useAttachedThread } from "../../../shared/chat-bar/attached-thread";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
 import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
 import { serviceRows } from "../model/machine-services";
@@ -213,9 +212,9 @@ export function MachineCards({ machines, health, updates, focus, update, pollMs 
 	const upd = useUpdatesView();
 	const running = updates.some((u) => u.state === "installing");
 	useHealthRefresh(upd, pollMs ?? (running ? UPDATE_POLL_RUNNING_MS : UPDATE_POLL_MS));
-	const attachedWolf = useAttachedThread()?.attached?.wolf;
 	const wolves: WolfRowView[] = (health?.wolves ?? []).map((w) => ({ name: w.name, machine: w.machine, state: w.status === "ok" ? "online" : "offline", retired: false }));
-	const thisMachine = wolves.find((w) => w.name === attachedWolf)?.machine ?? null;
+	// TODO: needs a client source for this console's own machine (identity op or presence flag); until then no "this device" / "remote" label is shown.
+	const thisMachine: string | null = null;
 	return (
 		<div role="list" aria-label="Machines">
 			<AppUpdateBlock />

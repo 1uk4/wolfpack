@@ -1674,6 +1674,8 @@ export class WolfServer {
       case "withdrawSubmission": {
         const t = this.checkThread(params.id);
         if (!/^[1-9]\d*$/.test(params.messageId)) throw new HttpError("not_found", `submission ${params.messageId}`);
+        // A subagent's owner messages go through its manager (submitFromOwner), not this thread's engine queue: nothing here to take back.
+        if (t.isChild && this.subagents) throw new HttpError("conflict", "a subagent's queued messages cannot be withdrawn");
         await t.withdraw(params.messageId);
         return this.json(res, 200, { ok: true });
       }

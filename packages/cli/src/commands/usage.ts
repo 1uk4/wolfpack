@@ -12,6 +12,7 @@
  * `usage context` reads live session files (not the ledger): per tool, how
  * much result text landed in the main agent's context, vs subagent sessions.
  */
+import { costCells } from "./cost-cells.js";
 import path from "node:path";
 import { loadConfig, localWolfDir, LOCAL_HOST } from "../config.js";
 import { c } from "../render.js";
@@ -53,8 +54,6 @@ export function shortNumber(v: number): string {
   return String(v);
 }
 
-const usd = (v: number): string => `$${v.toFixed(2)}`;
-
 const HEADERS = ["", "CALLS", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE", "TOTAL", "COST API", "COST SUBSCRIPTION · EST.", "COST OTHER"];
 
 function cells(r: UsageRow): string[] {
@@ -66,9 +65,7 @@ function cells(r: UsageRow): string[] {
     shortNumber(r.cacheRead),
     shortNumber(r.cacheWrite),
     shortNumber(r.totalTokens),
-    usd(r.apiUsd),
-    usd(r.notionalUsd),
-    usd(r.otherUsd),
+    ...costCells(r),
   ];
 }
 

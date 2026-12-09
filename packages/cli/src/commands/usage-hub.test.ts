@@ -23,6 +23,15 @@ describe("usage hub", () => {
     expect(out).toContain("1.5k");
   });
 
+  it("shows a local-only group as local · free, with no dollar amounts", async () => {
+    const L = { ...M, notionalUsd: 0 };
+    const client = { usage: { stats: async () => ({ by: "machine", groups: [{ key: "mac", ...L }], total: L }) } } as unknown as V1Api;
+    let out = "";
+    await usageHubCmd(client, undefined, { by: "machine" }, (s) => (out += s));
+    expect(out).toContain("local · free");
+    expect(out).not.toContain("$0.00");
+  });
+
   it("rejects a grouping the hub does not know, before any call", async () => {
     const { client, queries } = stub();
     await expect(usageHubCmd(client, undefined, { by: "billing" }, () => {})).rejects.toThrow(/--by/);

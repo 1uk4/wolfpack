@@ -95,6 +95,24 @@ describe("StatusPanel open state and bound heading", () => {
 		await act(async () => { root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} />); });
 		assert.equal(host.querySelector('[data-testid="status-heading"]'), null);
 	});
+
+	it("hides the task list behind a Tasks toggle; a row opens its task", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const opened: string[] = [];
+		const feature = { featureId: "work-x-F1", title: "Lamp feature", shipped: 1, total: 2, label: "1/2 done", graph: { nodes: [{ id: "work-x-T1", label: "Wire it", kind: "task", status: "done" }, { id: "work-x-T2", label: "Test it", kind: "task", status: "doing" }], edges: [] }, boundId: null };
+		await act(async () => { root!.render(<StatusPanel threadId="t" context={null} feature={feature as never} objects={[]} onOpenWork={(i) => void opened.push(i)} />); });
+		await act(async () => { (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click(); });
+		assert.equal(host.querySelector('[data-testid="status-tasks"]'), null);
+		const t = host.querySelector('[data-testid="status-tasks-toggle"]') as HTMLElement;
+		assert.match(t.textContent!, /Tasks \(2\)/);
+		await act(async () => { t.click(); });
+		const rows = host.querySelectorAll('[data-testid="status-tasks"] button');
+		assert.equal(rows.length, 2);
+		await act(async () => { (rows[1] as HTMLElement).click(); });
+		assert.deepEqual(opened, ["work-x-T2"]);
+	});
 });
 
 describe("StatusPanel compact", () => {

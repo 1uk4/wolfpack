@@ -51,6 +51,7 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, on
 	// The bound-task pin (agent pin tool objectId "task") stays in the store but is not shown or counted: the heading carries it.
 	const pins = useThreadPins(threadId).filter((p) => p.kind !== "task");
 	// Own flag (the pin store's expanded slot only accepts refs of existing pins); collapsed every time the thread opens.
+	const [tasksOpen, setTasksOpen] = useState(false);
 	const [open, setOpen] = useState(false);
 	const toggle = () => setOpen(!open);
 	const [busy, setBusy] = useState(false);
@@ -109,7 +110,12 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, on
 						)}
 						{feature && (
 							<section aria-label="Tasks">
-								<ul data-testid="status-tasks" className="flex flex-col">
+								{/* The dependency graph carries the tasks; the list is secondary and starts hidden (owner, 2026-12-09). */}
+								<button type="button" data-testid="status-tasks-toggle" aria-expanded={tasksOpen} onClick={() => setTasksOpen((v) => !v)} className="flex min-h-11 items-center gap-1 text-xs text-muted-foreground hover:text-foreground sm:min-h-7">
+									{tasksOpen ? <ChevronDown aria-hidden="true" className="size-3.5" /> : <ChevronRight aria-hidden="true" className="size-3.5" />}
+									Tasks ({tasks.length})
+								</button>
+								{tasksOpen && <ul data-testid="status-tasks" className="flex flex-col">
 									{tasks.map((n) => (
 										<li key={n.id}>
 											<button type="button" title={`${n.status}: ${n.label}`} onClick={() => onOpenWork?.(n.id)} className="flex min-h-11 w-full items-center gap-2 text-left text-xs sm:min-h-7">
@@ -119,7 +125,7 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, on
 											</button>
 										</li>
 									))}
-								</ul>
+								</ul>}
 							</section>
 						)}
 						<section aria-label="Pins">

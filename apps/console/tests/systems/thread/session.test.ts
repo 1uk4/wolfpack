@@ -16,6 +16,8 @@ interface Fake {
 	getResult: (o: { limit?: number; before?: string }) => unknown;
 	submit: (b: { input: string; whenBusy: string }) => Promise<unknown>;
 	abort: () => Promise<void>;
+	withdraws: string[];
+	withdraw: (messageId: string) => Promise<void>;
 	answers: { callId: string; answers: unknown }[];
 	skips: string[];
 	answer: (callId: string) => Promise<unknown>;
@@ -28,6 +30,8 @@ function fake(): Fake {
 		getResult: () => detail([]),
 		submit: async () => ({ messageId: "m-ack", disposition: "started" }),
 		abort: async () => {},
+		withdraws: [],
+		withdraw: async () => {},
 		answers: [],
 		skips: [],
 		answer: async () => ({ messageId: "m-card", disposition: "started" }),
@@ -39,6 +43,7 @@ function fake(): Fake {
 		getThread: async (_id: string, o: { limit?: number; before?: string } = {}) => { f.gets.push(o); return f.getResult(o); },
 		submit: async (_id: string, b: { input: string; whenBusy: string }) => { f.submits.push(b); return f.submit(b); },
 		abort: () => f.abort(),
+		withdraw: async (_id: string, messageId: string) => { f.withdraws.push(messageId); return f.withdraw(messageId); },
 		answerCard: async (_id: string, callId: string, answers: unknown) => { f.answers.push({ callId, answers }); return f.answer(callId); },
 		skipCard: async (_id: string, callId: string) => { f.skips.push(callId); return f.skip(callId); },
 	} as never;
@@ -65,7 +70,8 @@ describe("ThreadSession echoes", () => {
 		const s = session(f);
 		s.applyDetail(detail([msg("m1", "user", "hi")]));
 		const sent = s.send({ text: "next" });
-		assert.deepEqual(texts(s), ["user:hi", "user:next"]);
+		assert.deepEqual(texts(s), ["user:hi"]); // unacked: a queued row above the bar, not a bubble
+		assert.deepEqual(s.getSnapshot().queuedRows.map((q) => q.text), ["next"]);
 		await sent;
 		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("m1", "user", "hi"), msg("m-ack", "user", "next")]) }));
 		assert.deepEqual(texts(s), ["user:hi", "user:next"]);
@@ -79,7 +85,8 @@ describe("ThreadSession echoes", () => {
 		const s = session(f);
 		s.applyDetail(detail([msg("m1", "user", "same")]));
 		const sent = s.send({ text: "same" });
-		assert.deepEqual(texts(s), ["user:same", "user:same"]); // the old "same" does not absorb the echo
+		assert.deepEqual(texts(s), ["user:same"]); // the old "same" does not absorb the echo: it waits as a row
+		assert.deepEqual(s.getSnapshot().queuedRows.map((q) => q.text), ["same"]);
 		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("m1", "user", "same"), msg("m2", "user", "same")]) }));
 		assert.deepEqual(texts(s), ["user:same", "user:same"]);
 		ack({ messageId: "m2", disposition: "started" });
@@ -133,7 +140,8 @@ describe("ThreadSession mid-turn echoes (production ack shape)", () => {
 		f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-8", "assistant", "ok")]);
 		s.applyEvent(ev(7, { type: "turn-end", turnId: "t1", reason: "complete" }));
 		await flush();
-		assert.deepEqual(texts(s), ["user:go", "assistant:ok", "user:pending"]);
+		assert.deepEqual(texts(s), ["user:go", "assistant:ok"]);
+		assert.deepEqual(s.getSnapshot().queuedRows.map((q) => q.text), ["pending"]);
 	});
 });
 
@@ -147,12 +155,72 @@ describe("ThreadSession queued echoes", () => {
 		f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "ok")]);
 		s.applyEvent(ev(6, { type: "turn-end", turnId: "t1", reason: "complete" }));
 		await flush();
-		assert.deepEqual(texts(s), ["user:go", "assistant:ok", "user:later"]);
+		assert.deepEqual(texts(s), ["user:go", "assistant:ok"]); // still a queued row, not a bubble
+		assert.deepEqual(s.getSnapshot().queuedRows.map((q) => q.text), ["later"]);
 		s.applyEvent(ev(7, { type: "turn-start", turnId: "t2" }));
 		f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "ok"), msg("entry-3", "user", "later"), msg("entry-4", "assistant", "done")]);
 		s.applyEvent(ev(8, { type: "turn-end", turnId: "t2", reason: "complete" }));
 		await flush();
 		assert.deepEqual(texts(s), ["user:go", "assistant:ok", "user:later", "assistant:done"]);
+	});
+});
+
+describe("ThreadSession queued rows", () => {
+	it("lists a message the wolf has not taken as a queued row (not a transcript bubble) until its turn starts", async () => {
+		const f = fake();
+		f.submit = async () => ({ messageId: "42", disposition: "queued" });
+		const s = session(f);
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("entry-1", "user", "go")], { busy: true }) }));
+		await s.steer("later");
+		await s.steer("and this");
+		const rows = s.getSnapshot().queuedRows;
+		assert.deepEqual(rows.map((r) => [r.kind, r.text]), [["message", "later"], ["message", "and this"]]);
+		assert.deepEqual(texts(s), ["user:go"]);
+		s.applyEvent(ev(6, { type: "turn-start", turnId: "t2" }));
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+		assert.deepEqual(texts(s).filter((t) => t.startsWith("user:")), ["user:go", "user:later", "user:and this"]);
+	});
+
+	it("shows a message as a row while its submit is unacked and moves it to the transcript once the wolf took it", async () => {
+		const f = fake();
+		let ack!: (v: unknown) => void;
+		f.submit = () => new Promise((r) => { ack = r; });
+		const s = session(f);
+		s.applyDetail(detail([]));
+		const sent = s.send({ text: "hello" });
+		await flush();
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => r.text), ["hello"]);
+		assert.deepEqual(texts(s), []);
+		ack({ messageId: "m1", disposition: "started" });
+		await sent;
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+		assert.deepEqual(texts(s), ["user:hello"]);
+	});
+
+	it("shows a card answer in flight as one row naming the pages answered", async () => {
+		const f = fake();
+		let done!: (v: unknown) => void;
+		f.answer = () => new Promise((r) => { done = r; });
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1")));
+		const p = s.answerCard("c1", { a: { value: "x" }, b: { value: "y" } });
+		await flush();
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => [r.kind, r.pages]), [["answers", 2]]);
+		done({ messageId: "m", disposition: "started" });
+		await p;
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+	});
+});
+
+describe("ThreadSession tracked answers", () => {
+	it("shows a paged questionnaire submit as an answers row until its remove function runs", () => {
+		const s = session(fake());
+		s.applyDetail(detail([]));
+		const done = s.trackPendingAnswers("ask1", 3);
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => [r.kind, r.pages]), [["answers", 3]]);
+		done();
+		done();
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
 	});
 });
 
@@ -283,7 +351,8 @@ describe("ThreadSession steer and abort", () => {
 		const snap = s.getSnapshot();
 		assert.equal(snap.error, null);
 		assert.equal(snap.note, "Your message will send when the turn finishes.");
-		assert.deepEqual(texts(s), ["user:later"]);
+		assert.deepEqual(texts(s), []);
+		assert.deepEqual(snap.queuedRows.map((q) => q.text), ["later"]);
 	});
 
 	it("dismissing the error banner clears it without changing the status (TH-01.3)", async () => {
@@ -567,5 +636,118 @@ describe("ThreadSession settled asks", () => {
 		assert.deepEqual(Object.keys(snap.settled), ["c1"]);
 		const ids = snap.messages.flatMap((m) => m.parts.map((p) => (p as { toolCallId?: string }).toolCallId));
 		assert.ok(ids.includes("c1"));
+	});
+});
+
+describe("ThreadSession withdraw", () => {
+	async function queuedRig() {
+		const f = fake();
+		f.submit = async () => ({ messageId: "42", disposition: "queued" });
+		const s = session(f);
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("entry-1", "user", "go")], { busy: true }) }));
+		await s.steer("later");
+		return { f, s, id: s.getSnapshot().queuedRows[0]!.id };
+	}
+
+	it("removes a queued row at once and withdraws its submission on the wolf", async () => {
+		const { f, s, id } = await queuedRig();
+		const p = s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows, []); // optimistic: gone before the wolf answers
+		await p;
+		assert.deepEqual(f.withdraws, ["42"]);
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+	});
+
+	it("brings the row back with an error when the withdraw fails", async () => {
+		const { f, s, id } = await queuedRig();
+		f.withdraw = async () => { throw new Error("hub down"); };
+		await s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => r.text), ["later"]);
+		assert.equal(s.getSnapshot().error?.message, "hub down");
+	});
+
+	it("keeps the row gone on a 409: the wolf already took it", async () => {
+		const { f, s, id } = await queuedRig();
+		f.withdraw = async () => { throw Object.assign(new Error("already taken"), { status: 409, code: "conflict" }); };
+		await s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+		assert.equal(s.getSnapshot().error, null);
+	});
+
+	it("reports what the edit may put back: the text on success, taken on 409, gone on 404, failed otherwise", async () => {
+		const ok = await queuedRig();
+		assert.deepEqual(await ok.s.withdraw(ok.id), { outcome: "withdrawn", text: "later" });
+		const taken = await queuedRig();
+		taken.f.withdraw = async () => { throw Object.assign(new Error("already taken"), { status: 409, code: "conflict" }); };
+		assert.deepEqual(await taken.s.withdraw(taken.id), { outcome: "taken" });
+		const gone = await queuedRig();
+		gone.f.withdraw = async () => { throw Object.assign(new Error("unknown"), { status: 404, code: "not_found" }); };
+		assert.deepEqual(await gone.s.withdraw(gone.id), { outcome: "taken" });
+		const bad = await queuedRig();
+		bad.f.withdraw = async () => { throw new Error("hub down"); };
+		assert.deepEqual(await bad.s.withdraw(bad.id), { outcome: "failed" });
+	});
+
+	it("keeps the row gone on a 404: the submission is unknown to the wolf", async () => {
+		const { f, s, id } = await queuedRig();
+		f.withdraw = async () => { throw Object.assign(new Error("unknown"), { status: 404, code: "not_found" }); };
+		await s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+		assert.equal(s.getSnapshot().error, null);
+	});
+
+	it("does not restore a failed withdraw when its turn started meanwhile", async () => {
+		const { f, s, id } = await queuedRig();
+		f.withdraw = async () => {
+			s.applyEvent(ev(6, { type: "turn-start", turnId: "t2" } as never));
+			throw new Error("hub down");
+		};
+		await s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows, []);
+	});
+
+	it("restores a failed withdraw in submit order after rows sent meanwhile", async () => {
+		const { f, s, id } = await queuedRig();
+		f.withdraw = async () => {
+			await s.steer("newer");
+			throw new Error("hub down");
+		};
+		await s.withdraw(id);
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => r.text), ["later", "newer"]);
+	});
+});
+
+describe("ThreadSession steer setting", () => {
+	it("with steer off a message sent while busy goes as followUp and queues in submit order", async () => {
+		const f = fake();
+		let n = 1;
+		f.submit = async () => ({ messageId: `q${n++}`, disposition: "queued" });
+		const s = session(f);
+		s.setSteer(false);
+		await s.steer("one");
+		await s.steer("two");
+		assert.deepEqual(f.submits.map((x) => `${x.whenBusy}:${x.input}`), ["followUp:one", "followUp:two"]);
+		assert.deepEqual(s.getSnapshot().queuedRows.map((r) => r.text), ["one", "two"]);
+	});
+	it("with steer on (default) a busy message still steers", async () => {
+		const f = fake();
+		f.submit = async () => ({ messageId: "m1", disposition: "steered" });
+		const s = session(f);
+		await s.steer("hey");
+		assert.equal(f.submits[0]!.whenBusy, "steer");
+	});
+	it("with steer off a send that finds the hub busy retries as followUp", async () => {
+		const f = fake();
+		const calls: string[] = [];
+		f.submit = async (b) => {
+			calls.push(b.whenBusy);
+			if (b.whenBusy === "reject") throw Object.assign(new Error("busy"), { status: 409, code: "busy" });
+			return { messageId: "q1", disposition: "queued" };
+		};
+		const s = session(f);
+		s.applyDetail(detail([]));
+		s.setSteer(false);
+		await s.send({ text: "x" });
+		assert.deepEqual(calls, ["reject", "followUp"]);
 	});
 });

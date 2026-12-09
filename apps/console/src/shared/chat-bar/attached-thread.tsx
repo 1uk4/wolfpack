@@ -28,6 +28,8 @@ export interface AttachedThreadApi {
 	attached: AttachedRef | null;
 	/** The stored thread has been read (post-mount). */
 	ready: boolean;
+	/** The hub/roster lists: still loading, failed (the bar shows an error with Retry), or read. */
+	loadState: "loading" | "error" | "ready";
 	/** The quiet one-liner after a fallback to the home thread. */
 	minimized: boolean;
 	setMinimized: (v: boolean) => void;
@@ -105,16 +107,18 @@ export function AttachedThreadProvider({ children }: { children: ReactNode }): R
 	const all = useMemo<ByWolf | undefined>(() => (threads.load.status === "ready" ? threadsByWolf(threads.load.data, wolves) : undefined), [threads.load, wolves]);
 	const reload = useCallback(() => void Promise.all([presence.reload(), threads.reload()]), [presence, threads]);
 	const closedReasons = useMemo(() => Object.fromEntries((threads.load.status === "ready" ? threads.load.data : []).map((t) => [t.id, t.closedReason])), [threads.load]);
-	return <AttachedThreadState wolves={wolves} threads={all ?? {}} loaded={all !== undefined} reload={reload} closedReasons={closedReasons}>{children}</AttachedThreadState>;
+	const loadState = presence.load.status === "error" || threads.load.status === "error" ? "error" : all !== undefined && presence.load.status === "ready" ? "ready" : "loading";
+	return <AttachedThreadState wolves={wolves} threads={all ?? {}} loaded={all !== undefined} loadState={loadState} reload={reload} closedReasons={closedReasons}>{children}</AttachedThreadState>;
 }
 type ByWolf = ThreadsByWolf;
 
 /** The state over given lists: the provider above feeds it the frame's, a test feeds it its own. */
-export function AttachedThreadState({ wolves, threads, loaded, reload, closedReasons, storage, children }: {
+export function AttachedThreadState({ wolves, threads, loaded, loadState = "ready", reload, closedReasons, storage, children }: {
 	wolves: readonly WolfLite[];
 	threads: ThreadsByWolf;
 	/** The thread list has been read once (before that an unknown row is not "gone"). */
 	loaded: boolean;
+	loadState?: "loading" | "error" | "ready";
 	reload: () => void;
 	/** Why a closed thread closed, by thread id (the summary's `closedReason`). */
 	closedReasons?: Readonly<Record<string, string | undefined>>;
@@ -212,8 +216,8 @@ export function AttachedThreadState({ wolves, threads, loaded, reload, closedRea
 	// eslint-disable-next-line react-hooks/exhaustive-deps -- pagePendingTick is the store's change signal; the predicate reads the store itself
 	const groups = useMemo(() => buildSwitcher(wolves, threads, hasPagePendingAsk), [wolves, threads, pagePendingTick]);
 	const value = useMemo<AttachedThreadApi>(
-		() => ({ attached, ready, minimized, setMinimized, pageAttachments, setPageAttachments, wolves, threads, groups, attachedThread, working, closedReason, markSent, clearSent, attach, detach, refresh: reload }),
-		[attached, ready, minimized, setMinimized, pageAttachments, setPageAttachments, wolves, threads, groups, attachedThread, working, closedReason, markSent, clearSent, attach, detach, reload],
+		() => ({ attached, ready, loadState, minimized, setMinimized, pageAttachments, setPageAttachments, wolves, threads, groups, attachedThread, working, closedReason, markSent, clearSent, attach, detach, refresh: reload }),
+		[attached, ready, loadState, minimized, setMinimized, pageAttachments, setPageAttachments, wolves, threads, groups, attachedThread, working, closedReason, markSent, clearSent, attach, detach, reload],
 	);
 	return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

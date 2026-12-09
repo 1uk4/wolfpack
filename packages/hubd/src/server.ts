@@ -91,6 +91,7 @@ import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { gateAssignee, gateRole } from "./work-write-gate.js";
 import { deleteDoc, getDoc, listDocRevisions, listDocs, putDoc } from "./workspace-docs.js";
 import { IssueTokenRequestSchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
+import { EventEmitter } from "node:events";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
 import { createWorkspaceRoutes } from "./workspace-routes.js";
@@ -2358,15 +2359,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // A worker token must not reach into any host's wolves; console/browser tokens may.
           let wolf = wolfForRoute(params, url.searchParams);
           let hostedWolfQuery: string | undefined;
+          let branchCandidates: string[] | undefined;
           if (!wolf && m.name === "getWorkspaceBranches") {
             // The branch tree is read on the wolf that hosts the workspace's checkout: the first subscribed wolf whose host is online.
             const ws = params.id!;
             const subscribed = (registry.list("wolves") as { name: string; domains?: string[] }[]).filter((w) => w.domains?.includes(ws) && !registry.isRetired(w.name));
             if (!subscribed.length) throw new HubError("not_found", `no wolf hosts workspace ${JSON.stringify(ws).slice(0, 60)}`);
+            // Several wolves may subscribe to the workspace but only one has its checkout (the others answer 404 "not served"): try the online ones in order.
             // None online: route to the first anyway, so the relay answers its usual 503 machine_offline.
-            const hosting = subscribed.find((w) => { const h = hostOf(w.name); return h !== undefined && link.presence(h) === "online"; }) ?? subscribed[0]!;
-            wolf = hosting.name;
-            hostedWolfQuery = hosting.name;
+            const online = subscribed.filter((w) => { const h = hostOf(w.name); return h !== undefined && link.presence(h) === "online"; });
+            branchCandidates = (online.length ? online : [subscribed[0]!]).map((w) => w.name);
+            wolf = branchCandidates[0];
+            hostedWolfQuery = wolf;
           }
           const isThread = m.route.path.startsWith("/v1/threads");
           const createsThread = m.name === "createThread";
@@ -2404,6 +2408,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
               return relay.handleThread(req, res, wolf, relayPath, { body: Buffer.from(JSON.stringify(raw)) });
             }
             return relay.handleThread(req, res, wolf, relayPath, { stream: m.name === "streamThread", ...(pre ? { body: pre } : {}) });
+          }
+          if (branchCandidates && branchCandidates.length > 1) {
+            // Buffer each answer (a branch tree is small); a 404 means "not this wolf's workspace", so move on, and replay the first other answer, or the last 404.
+            let last: BufferedRes | undefined;
+            for (const name of branchCandidates) {
+              const buf = new BufferedRes();
+              await relay.handle(req, buf as unknown as ServerResponse, name, relayPath.replace(/wolf=[^&]*$/, `wolf=${encodeURIComponent(name)}`), pre);
+              await buf.finished;
+              last = buf;
+              if (buf.status !== 404) break;
+            }
+            return last!.replay(res);
           }
           return relay.handle(req, res, wolf, relayPath, pre); // the routed URL, never raw req.url
         }
@@ -2512,4 +2528,26 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         setTimeout(() => server.closeAllConnections?.(), 5_000).unref();
       }),
   };
+}
+
+/** A stand-in for ServerResponse that holds the relay's answer so it can be dropped (a 404 from a wolf without the checkout) or replayed. */
+class BufferedRes extends EventEmitter {
+  status = 0;
+  headers: Record<string, unknown> = {};
+  chunks: Buffer[] = [];
+  headersSent = false;
+  writableLength = 0;
+  writableFinished = false;
+  shouldKeepAlive = false;
+  socket = undefined;
+  finished: Promise<void>;
+  private done!: () => void;
+  constructor() { super(); this.finished = new Promise((r) => { this.done = r; }); }
+  writeHead(status: number, headers?: Record<string, unknown>) { this.status = status; this.headers = { ...headers }; this.headersSent = true; return this; }
+  flushHeaders() {}
+  setHeader(k: string, v: unknown) { this.headers[k] = v; }
+  write(c: string | Buffer) { this.chunks.push(Buffer.from(c)); return true; }
+  end(c?: string | Buffer) { if (c) this.chunks.push(Buffer.from(c)); this.writableFinished = true; this.emit("finish"); this.done(); return this; }
+  destroy() { this.emit("close"); this.done(); return this; }
+  replay(res: ServerResponse) { res.writeHead(this.status || 502, this.headers as never); res.end(Buffer.concat(this.chunks)); }
 }

@@ -410,6 +410,33 @@ describe("hub thread relay", () => {
     expect((await get("/v1/workspaces/ranger/branches")).status).toBe(503);
   });
 
+  it("branch tree moves past a wolf that does not serve the workspace to the one with the checkout; all 404 stays 404", async () => {
+    const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
+    expect((await post("/v1/registry/wolves", { name: "alpha", domains: ["ranger"] })).status).toBe(201);
+    expect((await post("/v1/registry/wolves", { name: "beta", domains: ["ranger"] })).status).toBe(201);
+    const tree = { workspace: "ranger", home: "main", branches: [{ name: "feat/x" }] };
+    const notServed = (mm: Machine, r: Req) => json(mm, r, 404, { error: { code: "not_found", message: "workspace ranger is not served by this wolf" } });
+    const a = await machine("box1", ["alpha"], notServed, { wolves: [{ name: "alpha", domains: ["ranger"] }] });
+    const b = await machine("box2", ["beta"], (mm, r) => json(mm, r, 200, tree), { wolves: [{ name: "beta", domains: ["ranger"] }] });
+    const r = await get("/v1/workspaces/ranger/branches");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual(tree);
+    expect(a.reqs()[0]!.path).toBe("/v1/workspaces/ranger/branches?wolf=alpha");
+    expect(b.reqs()[0]!.path).toBe("/v1/workspaces/ranger/branches?wolf=beta");
+  });
+
+  it("branch tree is 404 when every subscribed wolf answers not served", async () => {
+    const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
+    expect((await post("/v1/registry/wolves", { name: "alpha", domains: ["ranger"] })).status).toBe(201);
+    expect((await post("/v1/registry/wolves", { name: "beta", domains: ["ranger"] })).status).toBe(201);
+    const notServed = (mm: Machine, r: Req) => json(mm, r, 404, { error: { code: "not_found", message: "workspace ranger is not served by this wolf" } });
+    await machine("box1", ["alpha"], notServed, { wolves: [{ name: "alpha", domains: ["ranger"] }] });
+    await machine("box2", ["beta"], notServed, { wolves: [{ name: "beta", domains: ["ranger"] }] });
+    expect((await get("/v1/workspaces/ranger/branches")).status).toBe(404);
+  });
+
   it("each thread id resolves to exactly the one machine that hosts its wolf; an unprefixed or unknown-wolf id is a clean 404 and no machine sees a request", async () => {
     const who = (name: string) => (m: Machine, r: Req) => json(m, r, 200, { served_by: name });
     const a = await machine("box", ["alpha"], who("box"));

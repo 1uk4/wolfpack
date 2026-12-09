@@ -1456,7 +1456,7 @@ export class LiveOverlay {
 		}
 		if (this.settings.enabled && this.settings.memory) {
 			this.kbTargets = [];
-			drawKbLife(ctx, this.kb, host, (n) => this.wolfItems.get(n), k, wall, reduced, this.kbFocus, m, this.kbTargets);
+			drawKbLife(ctx, this.kb, host, (n) => this.wolfItems.get(n), k, wall, reduced, this.kbFocus, m, this.kbTargets, this.centreOf(host));
 		}
 		this.drawPills(ctx, host, items, k);
 		const hl = this.highlight;

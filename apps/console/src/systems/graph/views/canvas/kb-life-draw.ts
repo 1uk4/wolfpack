@@ -38,8 +38,8 @@ const smooth = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** The curator IS Home: its position is the graph centre the wolves orbit. */
-function curatorPos(_kb: KbLife, host: KbDrawHost): Pt {
-	return host.center();
+function curatorPos(_kb: KbLife, host: KbDrawHost, home?: Pt): Pt {
+	return home ?? host.center();
 }
 
 /** Where a result lands: the entry's node, else its section, else its domain; null when the map has none of them. */
@@ -89,8 +89,8 @@ export function itemPos(start: Pt, cur: Pt, slot: number, born: number, wall: nu
 	return { x: lerp(start.x, ring.x, t), y: lerp(start.y, ring.y, t) };
 }
 
-export function drawKbLife(ctx: CanvasRenderingContext2D, kb: KbLife, host: KbDrawHost, wolfOf: (name: string) => KbWolfBody | undefined, k: number, wall: number, reduced: boolean, focus: KbFocus | null, m = KB_UNIT, targets?: KbHoverTarget[]): void {
-	const cur = curatorPos(kb, host);
+export function drawKbLife(ctx: CanvasRenderingContext2D, kb: KbLife, host: KbDrawHost, wolfOf: (name: string) => KbWolfBody | undefined, k: number, wall: number, reduced: boolean, focus: KbFocus | null, m = KB_UNIT, targets?: KbHoverTarget[], home?: Pt): void {
+	const cur = curatorPos(kb, host, home);
 	const view = viewOf(ctx) ?? undefined;
 	const busy = curatorBusy(kb);
 	const hasLife = Object.keys(kb.wolves).length > 0 || kb.flights.length > 0 || kb.pulses.length > 0 || Object.keys(kb.curator).length > 0;

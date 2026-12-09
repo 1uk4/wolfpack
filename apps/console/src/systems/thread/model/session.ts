@@ -13,7 +13,20 @@ import type { ViewMessage } from "./view-types";
 /** ready: idle. submitted: a send went out and no output yet. streaming: output is arriving. error: the stream gave up. */
 export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
 
+/** A submit the wolf has not taken yet: drawn as a "Queued" row above the bar, never in the transcript. */
+export interface QueuedRow {
+	id: string;
+	kind: "message" | "answers";
+	text: string;
+	/** `answers` rows: how many pages were answered. */
+	pages?: number;
+	/** The wolf can drop this row (its submit is acked as queued): the stack shows the withdraw button only then. */
+	removable?: boolean;
+}
+
 export interface SessionSnapshot {
+	/** Oldest first: messages not yet acked as taken (unacked or queued) and card answers still on the wire. */
+	queuedRows: QueuedRow[];
 	/** Null until the first snapshot or detail arrives. */
 	thread: ThreadView["thread"];
 	messages: ViewMessage[];
@@ -36,6 +49,9 @@ export interface SessionSnapshot {
 	loadError: unknown;
 }
 
+/** What a withdraw came to: `withdrawn` carries the message to put back in the field; `taken` = the wolf has it (409) or it is gone (404). */
+export type WithdrawResult = { outcome: "withdrawn"; text: string; attachments?: Attachment[] } | { outcome: "taken" } | { outcome: "failed" };
+
 export interface SendInput {
 	text: string;
 	attachments?: Attachment[];
@@ -54,9 +70,12 @@ export interface SessionOptions {
 
 /** The optimistic copy of a message this client sent. Lives outside the view, so a snapshot or reconnect never wipes it. */
 /** An ack id names the stored entry only in the read path's `entry-<id>` shape; an engine submission id (numeric) never matches. */
-function ackEcho(echo: { messageId?: string; acked?: boolean; queued?: boolean }, id: string | undefined, disposition?: string): void {
+function ackEcho(echo: { messageId?: string; acked?: boolean; queued?: boolean; submissionId?: string }, id: string | undefined, disposition?: string): void {
 	// A queued message is stored only when its own turn starts: it stays until then.
-	if (disposition === "queued") echo.queued = true;
+	if (disposition === "queued") {
+		echo.queued = true;
+		if (id) echo.submissionId = id; // what a withdraw names
+	}
 	else echo.acked = true;
 	if (id && id.startsWith("entry-")) echo.messageId = id;
 }
@@ -65,6 +84,8 @@ const endsWithText = (stored: string, want: string): boolean => stored === want 
 
 interface Echo {
 	id: string;
+	/** Submit order: a restored row goes back by this. */
+	seq: number;
 	text: string;
 	attachments?: Attachment[];
 	/** Set when the ack names the server's message. */
@@ -73,6 +94,8 @@ interface Echo {
 	acked?: boolean;
 	/** Acked as queued: not stored until a later turn starts. */
 	queued?: boolean;
+	/** The submit ack's id of a queued message: the withdraw route's `messageId`. */
+	submissionId?: string;
 	/** Ids that were in the record when the echo was made: those can never be its server copy. */
 	known: Set<string>;
 }
@@ -116,7 +139,11 @@ export class ThreadSession {
 	private hasMoreValue = false;
 	private loadingEarlierValue = false;
 	private echoes: Echo[] = [];
+	/** Echoes whose withdraw is in flight (off the list): still watched, so a restore can tell the wolf ran them meanwhile. */
+	private withdrawing = new Set<Echo>();
 	private echoSeq = 0;
+	/** Card answers on the wire, by call id: the pages answered. */
+	private answerRows = new Map<string, number>();
 	private status: SessionStatus = "ready";
 	private announced = false;
 	private localError: string | null = null;
@@ -141,6 +168,12 @@ export class ThreadSession {
 		this.opts = opts;
 		this.api = opts.api;
 		this.id = opts.id;
+	}
+
+	/** The thread's Steer setting (default on). Off: a message sent while busy queues (followUp) instead of steering. */
+	private steerOn = true;
+	setSteer(on: boolean): void {
+		this.steerOn = on;
 	}
 
 	setDisposed(v: boolean): void {
@@ -169,10 +202,15 @@ export class ThreadSession {
 		const real = [...this.older, ...this.view.messages];
 		const gone = this.absorbedEchoes(real);
 		const echoMessages: ThreadMessage[] = this.echoes
-			.filter((e) => !gone.has(e.id))
+			.filter((e) => !gone.has(e.id) && e.acked)
 			.map((e) => ({ id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
 		const serverError = this.view.error === this.dismissedServer ? null : this.view.error;
+		const queuedRows: QueuedRow[] = [
+			...this.echoes.filter((e) => !gone.has(e.id) && !e.acked).map((e): QueuedRow => ({ id: e.id, kind: "message", text: e.text, ...(e.submissionId && this.api.withdraw ? { removable: true } : {}) })),
+			...[...this.answerRows].map(([id, pages]): QueuedRow => ({ id: `answers-${id}`, kind: "answers", text: "Questionnaire answers", pages })),
+		];
 		this.cache = {
+			queuedRows,
 			thread: this.view.thread,
 			messages: projectMessages({ messages: [...real, ...echoMessages], live: this.view.live }),
 			status: this.status,
@@ -194,13 +232,14 @@ export class ThreadSession {
 	private absorbedEchoes(real: ThreadMessage[]): Set<string> {
 		const done = new Set<string>();
 		const claimed = new Set<string>();
-		for (const e of this.echoes) {
+		const all = [...this.echoes, ...this.withdrawing];
+		for (const e of all) {
 			if (e.messageId !== undefined && real.some((m) => m.id === e.messageId)) {
 				done.add(e.id);
 				claimed.add(e.messageId);
 			}
 		}
-		for (const e of this.echoes) {
+		for (const e of all) {
 			if (done.has(e.id)) continue;
 			const want = e.text.trim();
 			const hit = real.find((m) => m.role === "user" && !claimed.has(m.id) && !e.known.has(m.id) && endsWithText(userText(m.text, (m.attachments?.length ?? 0) > 0).trim(), want));
@@ -214,7 +253,10 @@ export class ThreadSession {
 
 	private change(): void {
 		const gone = this.absorbedEchoes([...this.older, ...this.view.messages]);
-		if (gone.size > 0) this.echoes = this.echoes.filter((e) => !gone.has(e.id));
+		if (gone.size > 0) {
+			this.echoes = this.echoes.filter((e) => !gone.has(e.id));
+			for (const e of this.withdrawing) if (gone.has(e.id)) e.acked = true; // its server copy arrived
+		}
 		this.cache = null;
 		this.announceTurn();
 		if (this.disposed) return;
@@ -286,7 +328,7 @@ export class ThreadSession {
 			case "turn-start":
 				// Not streaming yet: nothing has been said. The first delta says so.
 				if (this.status === "ready" || this.status === "error") this.status = "submitted";
-				for (const e of this.echoes) if (e.queued) e.acked = true; // its turn has started: the next refetch holds it
+				for (const e of [...this.echoes, ...this.withdrawing]) if (e.queued) e.acked = true; // its turn has started: the next refetch holds it
 				break;
 			case "text-delta":
 			case "thinking-delta":
@@ -358,15 +400,17 @@ export class ThreadSession {
 	}
 
 	/** Runs one answer or skip. One at a time per card; a 404 means the card already settled, so the thread is read again. */
-	private async cardAction(callId: string, call: () => Promise<{ disposition?: string }>, held: (c: ThreadView["cards"][number]) => ThreadView["cards"][number]): Promise<void> {
+	private async cardAction(callId: string, call: () => Promise<{ disposition?: string }>, held: (c: ThreadView["cards"][number]) => ThreadView["cards"][number], rows = 0): Promise<void> {
 		if (this.cardsInFlight.has(callId)) return;
 		this.cardsInFlight.add(callId);
+		if (rows) this.answerRows.set(callId, rows);
 		this.localError = null;
 		this.note = null;
 		// The card closes at once; the ack only arrives when the turn starts. A copy goes back if the call fails.
 		const at = this.view.cards.findIndex((c) => c.callId === callId);
 		const copy = at >= 0 ? this.view.cards[at] : undefined;
-		if (copy) { this.dropCard(callId); this.closedLocal.add(callId); this.change(); }
+		if (copy) { this.dropCard(callId); this.closedLocal.add(callId); }
+		this.change();
 		const restore = () => {
 			this.closedLocal.delete(callId);
 			if (!copy || this.view.cards.some((c) => c.callId === callId)) return;
@@ -376,6 +420,7 @@ export class ThreadSession {
 		};
 		try {
 			const ack = await call();
+			this.answerRows.delete(callId);
 			if (ack.disposition === "queued") {
 				restore();
 				this.patchCard(callId, held);
@@ -389,6 +434,7 @@ export class ThreadSession {
 			}
 			this.change();
 		} catch (e) {
+			this.answerRows.delete(callId);
 			if ((e as { status?: unknown } | null)?.status === 404) await this.refetch();
 			else {
 				restore();
@@ -400,12 +446,23 @@ export class ThreadSession {
 		}
 	}
 
+	/** A paged questionnaire's submit is on the wire (it goes through its own hooks, not `answerCard`): shows the answers row until the returned function runs. */
+	trackPendingAnswers = (callId: string, pages: number): (() => void) => {
+		const key = `ask-${callId}`;
+		this.answerRows.set(key, pages);
+		this.change();
+		return () => {
+			if (!this.answerRows.delete(key)) return;
+			this.change();
+		};
+	};
+
 	/** Answers a pending card. A held answer replaces a held skip. */
 	answerCard = (callId: string, answers: CardAnswers): Promise<void> =>
 		this.cardAction(callId, () => this.api.answerCard(this.id, callId, answers), (c) => {
 			const { heldSkip: _s, ...rest } = c;
 			return { ...rest, heldAnswer: answers };
-		});
+		}, Object.keys(answers).length);
 
 	/** Skips a pending card. A held skip replaces a held answer. */
 	skipCard = (callId: string): Promise<void> =>
@@ -448,10 +505,40 @@ export class ThreadSession {
 
 	private addEcho(text: string, attachments?: Attachment[]): Echo {
 		const known = new Set([...this.older, ...this.view.messages].map((m) => m.id));
-		const echo: Echo = { id: `c_${++this.echoSeq}`, text, known, ...(attachments?.length ? { attachments } : {}) };
+		const echo: Echo = { id: `c_${++this.echoSeq}`, seq: this.echoSeq, text, known, ...(attachments?.length ? { attachments } : {}) };
 		this.echoes = [...this.echoes, echo];
 		return echo;
 	}
+
+	/**
+	 * The x on a queued row: the row goes at once; the wolf drops the submission. A failure brings the row back (same place) with the
+	 * error; a 409 means the wolf already took it, so the row stays gone (its text arrives in the transcript with its turn).
+	 */
+	withdraw = async (rowId: string): Promise<WithdrawResult | undefined> => {
+		const at = this.echoes.findIndex((e) => e.id === rowId);
+		const echo = this.echoes[at];
+		if (!echo?.submissionId || !this.api.withdraw) return undefined;
+		this.echoes = this.echoes.filter((e) => e !== echo);
+		this.withdrawing.add(echo);
+		this.change();
+		try {
+			await this.api.withdraw(this.id, echo.submissionId);
+			return { outcome: "withdrawn", text: echo.text, ...(echo.attachments?.length ? { attachments: echo.attachments } : {}) };
+		} catch (e) {
+			const err = e as { status?: unknown; code?: unknown } | null;
+			// 409 taken, 404 unknown: the wolf has it (or it is gone): the row stays gone.
+			if (err?.status === 409 || err?.code === "conflict" || err?.status === 404 || err?.code === "not_found") return { outcome: "taken" };
+			// Restore only if nothing happened to it meanwhile (its turn started, or its stored copy arrived).
+			if (echo.acked) return { outcome: "taken" };
+			const i = this.echoes.findIndex((x) => x.seq > echo.seq);
+			this.echoes = i < 0 ? [...this.echoes, echo] : [...this.echoes.slice(0, i), echo, ...this.echoes.slice(i)];
+			this.localError = failureOf(e).text;
+			this.change();
+			return { outcome: "failed" };
+		} finally {
+			this.withdrawing.delete(echo);
+		}
+	};
 
 	private dropEcho(echo: Echo): void {
 		this.echoes = this.echoes.filter((e) => e !== echo);
@@ -474,7 +561,7 @@ export class ThreadSession {
 			} catch (e) {
 				// The hub is running a turn this session had not seen yet: steer it, once.
 				if (failureOf(e).text !== BUSY_TEXT) throw e;
-				ack = await this.api.submit(this.id, { ...body, whenBusy: "steer" });
+				ack = await this.api.submit(this.id, { ...body, whenBusy: this.steerOn ? "steer" : "followUp" });
 			}
 			ackEcho(echo, ack.messageId, ack.disposition);
 			this.change();
@@ -501,7 +588,7 @@ export class ThreadSession {
 		const echo = this.addEcho(t, attachments);
 		this.change();
 		try {
-			const ack = await this.api.submit(this.id, { input: t, whenBusy: "steer", ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) });
+			const ack = await this.api.submit(this.id, { input: t, whenBusy: this.steerOn ? "steer" : "followUp", ...(attachments?.length ? { attachments: attachments.map((a) => ({ id: a.id })) } : {}) });
 			ackEcho(echo, ack.messageId, ack.disposition);
 		} catch (e) {
 			const f = failureOf(e);

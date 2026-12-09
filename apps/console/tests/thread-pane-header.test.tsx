@@ -94,4 +94,42 @@ describe("thread in a pane header", () => {
 		assert.equal(slot("second-row"), null);
 		assert.ok(host.querySelector('[data-testid="thread-page"] [data-testid="status-panel"]'));
 	});
+
+	it("two panes: the side panel toggle is a checked menu item that toggles the panel; a lone pane keeps the icon button", async () => {
+		const { isPanelOpen } = await import("../src/systems/thread/model/panel-host.ts");
+		const before = isPanelOpen();
+		loc.hash = "#/~p=%2Fchat~%2Fchat&r=0.5&o=0";
+		await mount();
+		assert.equal(host.querySelector('button[aria-label="Side panel"]'), null);
+		await act(async () => void host.querySelector('button[aria-label="Pane menu"]')!.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Enter" })));
+		const item = document.body.querySelector('[role="menuitemcheckbox"]')!;
+		assert.match(item.textContent ?? "", /Side panel/);
+		assert.equal(item.getAttribute("aria-checked"), String(before));
+		await act(async () => void item.dispatchEvent(Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
+		assert.equal(isPanelOpen(), !before);
+		await act(async () => void root!.unmount());
+		root = null;
+		host.remove();
+		loc.hash = "#/chat";
+		await mount();
+		assert.equal(host.querySelector('button[aria-label="Side panel"]')?.getAttribute("aria-pressed"), String(!before));
+	});
+	it("two panes: the menu has a Colour submenu whose choice writes the thread colour like the picker does", async () => {
+		const updates: unknown[] = [];
+		const prev = api.update;
+		api.update = (async (_id: string, patch: unknown) => { updates.push(patch); return {}; }) as Api["update"];
+		try {
+			loc.hash = "#/chat~%2Fchat&r=0.5&o=0".replace("#/chat~", "#/~p=%2Fchat~");
+			await mount();
+			const key = (el: Element, k: string) => act(async () => void el.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: k })));
+			await key(host.querySelector('button[aria-label="Pane menu"]')!, "Enter");
+			const sub = [...document.body.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === "Colour")!;
+			await key(sub, "ArrowRight");
+			const red = [...document.body.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent?.trim() === "Red")!;
+			await act(async () => void red.dispatchEvent(Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
+			assert.deepEqual(updates, [{ color: "red" }]);
+		} finally {
+			api.update = prev;
+		}
+	});
 });

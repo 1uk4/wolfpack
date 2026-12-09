@@ -105,7 +105,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   streamThread: DEVICE_WOLF,
   createThread: DEVICE_UP, submit: DEVICE_UP, uploadAttachment: DEVICE_UP, answerCard: DEVICE_UP, skipCard: DEVICE_UP, saveCardPage: DEVICE_UP,
   submitCard: DEVICE_UP, putCardNote: DEVICE_UP, bindCardText: DEVICE_UP, patchThread: DEVICE_UP, compactThread: DEVICE_UP, removeThread: DEVICE_UP,
-  archiveThread: DEVICE_UP, putThreadFocus: DEVICE_UP, deleteThreadFocus: DEVICE_UP, abort: DEVICE_UP,
+  archiveThread: DEVICE_UP, putThreadFocus: DEVICE_UP, deleteThreadFocus: DEVICE_UP, abort: DEVICE_UP, withdrawSubmission: DEVICE_UP,
   // F17-7: the one memory write the console makes through the relay besides consolidate and promote; the memory GETs stay open to every paired scope
   putMemoryKeepLocal: DEVICE_UP,
   getMemoryTree: DEVICE_UP, getMemoryNodeObservations: DEVICE_UP, // memory tree reads: console and browser tokens only

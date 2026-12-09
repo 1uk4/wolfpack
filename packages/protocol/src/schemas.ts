@@ -430,9 +430,11 @@ export const ThreadSettingsSchema = z.object({
   tier: ThreadTierSchema,
   /** true: task_done ships in this thread without raising a ship card. false: it asks (one multi-select card). */
   autoShip: z.boolean(),
+  /** true (also when absent): a console message sent while the wolf works steers the current turn. false: it queues (followUp) and runs after the turn. */
+  steer: z.boolean().optional(),
 });
 export type ThreadSettings = z.infer<typeof ThreadSettingsSchema>;
-export const DEFAULT_THREAD_SETTINGS: ThreadSettings = { tier: "main", autoShip: false };
+export const DEFAULT_THREAD_SETTINGS: ThreadSettings = { tier: "main", autoShip: false, steer: true };
 /** What GET/PUT settings answer: the settings plus the model each tier resolves to (a hint for the picker). */
 export const ThreadSettingsResponseSchema = ThreadSettingsSchema.extend({
   models: z.object({ main: z.string().optional(), smart: z.string().optional(), fast: z.string().optional() }).optional(),
@@ -480,14 +482,14 @@ export type SessionSizes = z.infer<typeof SessionSizesSchema>;
 export const ThreadSettingsPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional() })
-  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.color !== undefined, { message: "tier, autoShip or color is required" });
+  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined, { message: "tier, autoShip or color is required" });
 export type ThreadSettingsPatch = z.infer<typeof ThreadSettingsPatchSchema>;
 
 /** `PATCH /v1/threads/:id`: settings plus close (`closed: true`) or reopen (`closed: false`); the rest is kept. */
 export const ThreadPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional(), closed: z.boolean().optional() })
-  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autoShip, color or closed is required" });
+  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autoShip, color or closed is required" });
 export type ThreadPatch = z.infer<typeof ThreadPatchSchema>;
 // ---- /composer controls ---------------------------------------------------------------------------------------------
 

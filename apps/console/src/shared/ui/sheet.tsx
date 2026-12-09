@@ -65,7 +65,7 @@ export function Sheet({ open, onClose, title, children, footer, header, layout: 
 				style={side ? undefined : { paddingBottom: "max(1rem, var(--safe-bottom))", animation: "wp-sheet-up var(--motion-slow) var(--ease-settle)" }}
 				className={cn(
 					"flex flex-col overflow-hidden border-border bg-popover text-foreground outline-none",
-					side ? "h-full w-96 max-w-full border-l" : header ? "h-[calc(var(--dvh)*0.7)] w-full rounded-t-2xl border-t" : "max-h-[calc(var(--dvh)*0.85)] w-full rounded-t-2xl border-t",
+					side ? "h-full w-96 max-w-full border-l pt-safe pb-safe" : header ? "h-[calc(var(--dvh)*0.7)] w-full rounded-t-2xl border-t" : "max-h-[calc(var(--dvh)*0.85)] w-full rounded-t-2xl border-t",
 				)}
 			>
 				{side ? null : <div data-grabber="" aria-hidden="true" className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-muted-foreground/40" />}

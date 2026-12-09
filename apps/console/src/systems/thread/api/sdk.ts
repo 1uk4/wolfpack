@@ -25,6 +25,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 		getThread: (id, opts) => client.threads.get({ path: { id }, ...(opts?.limit || opts?.before ? { query: { ...(opts.limit ? { limit: opts.limit } : {}), ...(opts.before ? { before: opts.before } : {}) } } : {}) }),
 		submit: (id, body) => client.threads.submit({ path: { id }, body: { threadId: id, ...body } }),
 		abort: async (id) => { await client.threads.abort({ path: { id } }); },
+		withdraw: async (id, messageId) => { await client.threads.withdrawSubmission({ path: { id, messageId } }); },
 		update: (id, patch) => client.threads.update({ path: { id }, body: patch }),
 		remove: (id) => client.threads.delete({ path: { id } }),
 		compact: (id) => client.threads.compact({ path: { id }, body: {} }),

@@ -13,6 +13,7 @@ import { clampPage } from "../../model/ask-dock";
 import { applyTyped, multiParts, pruneLocal, reconcile, replyLabel } from "../../model/ask-fields";
 import { imagesOf, withImages } from "../../model/ask-images";
 import { createAttachments, fetchedBlob, localBlob, type Attachments } from "../../model/attachments";
+import { sessionEntry } from "../../model/session-registry";
 import { AskControl } from "./AskControl";
 import { AskInlineComposer } from "./AskInlineComposer";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
@@ -204,10 +205,12 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 			if (!armed) { setArmed(true); return; }
 		}
 		sending.current = true;
+		// The answers show as a Queued row above the bar until the submit settles.
+		const untrack = api ? sessionEntry(api, threadId).session.trackPendingAnswers(callId, Object.keys(draftAnswers(card, draft)).length) : () => {};
 		try {
 			const r = await submit.run({ answers: draftAnswers(card, draft), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
 			if (r.ok) { submitted.current = true; void clearAskDrafts(askDrafts, threadId, callId, fieldIds); skipNoteSave.current = note !== ""; setNote(""); setError(null); setHeld(heldText((r.data as { disposition?: string } | null)?.disposition)); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
-		} finally { sending.current = false; }
+		} finally { untrack(); sending.current = false; }
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
 	const ariaLabel = armed ? `Send anyway? ${missingHint(missing, true)}` : label;

@@ -110,6 +110,8 @@ interface QueuedOwner {
   text: string;
   refs: readonly AttachmentRef[];
   cardAnswers?: ReadyAnswer[];
+  /** The engine id the owner (and the console row) knows this message by; kept across an abort's resubmission. */
+  origId?: number;
 }
 
 const cardAnswersOf = (ready: readonly ReadyAnswer[]) => ({
@@ -136,6 +138,14 @@ export class ThreadRuntime {
   private readonly settledIds = new Map<number, { status: string; reason?: string }>();
   /** Owner messages withdrawn by an abort, waiting to be re-submitted as the next turn (original order). */
   private withdrawn: Array<QueuedOwner & { tries?: number }> = [];
+  /** Original submission id -> the engine id its abort-resend got (single-message resends only), so a late × still finds it. */
+  private readonly resentAs = new Map<number, { id: number; merged: boolean }>();
+  /** The abort-resend being sent right now (from taking the batch until the engine acked or failed): a × in that window edits or waits for it. */
+  private inflight: { items: Array<QueuedOwner & { tries?: number }>; started: boolean; done: Promise<void> } | null = null;
+  /** Withdraw attempts the engine has not answered yet, per id: their settle event must not trigger a resend. */
+  private readonly withdrawing = new Map<number, number>();
+  /** Submission ids the owner withdrew (the × on a queued row): the engine settles them "aborted" too, but they are not resent. Bounded. */
+  private readonly ownerWithdrawn = new Set<number>();
   private resubmitting = false;
   private lastActivity = Date.now();
   private toolsInFlight = new Set<string>();
@@ -389,7 +399,7 @@ export class ThreadRuntime {
     const kept = this.ownerQueued.get(id);
     this.ownerQueued.delete(id);
     if (kept) {
-      if (r.status === "unanswered" && r.reason === "aborted") this.withdrawn.push(kept);
+      if (r.status === "unanswered" && r.reason === "aborted" && !this.isOwnerWithdrawn(id)) this.withdrawn.push(kept);
       return;
     }
     // Not tracked (yet): a submit() may still be awaiting the engine. Remember the outcome for it, bounded.
@@ -426,31 +436,109 @@ export class ThreadRuntime {
       }, 0);
       return;
     }
-    const items = this.withdrawn;
+    const batch = { items: this.withdrawn, started: false, done: Promise.resolve() };
+    let finish!: () => void;
+    batch.done = new Promise<void>((r) => (finish = r));
     this.withdrawn = [];
     this.resubmitting = true;
-    const text = items.map((i) => i.text).join("\n\n");
-    const refs = [...new Map(items.flatMap((i) => [...i.refs]).map((r) => [r.id, r])).values()];
-    const tries = Math.max(0, ...items.map((i) => i.tries ?? 0));
+    this.inflight = batch;
+    const end = (): void => {
+      this.resubmitting = false;
+      this.inflight = null;
+      finish();
+      this.maybeResubmit();
+    };
     // Deferred: the batch that ended the turn is still being applied.
     setTimeout(() => {
+      const items = batch.items; // a × may have removed some meanwhile
+      if (items.length === 0) return end();
+      batch.started = true;
+      const text = items.map((i) => i.text).join("\n\n");
+      const refs = [...new Map(items.flatMap((i) => [...i.refs]).map((r) => [r.id, r])).values()];
+      const tries = Math.max(0, ...items.map((i) => i.tries ?? 0));
+      const single = items.length === 1 ? items[0] : undefined;
       this.submit(text, "followUp", refs, { resubmit: true })
+        .then((ack) => {
+          if (ack.disposition === "queued" || ack.disposition === "steered") {
+            for (const i of items) {
+              if (i.origId === undefined) continue;
+              this.resentAs.set(i.origId, { id: Number(ack.messageId), merged: items.length > 1 });
+              if (this.resentAs.size > 200) this.resentAs.delete(this.resentAs.keys().next().value as number);
+            }
+          }
+        })
         .catch((e) => {
           this.host.onError(e);
           const turnId = this.running?.turnId;
           this.emit({ type: "error", ...(turnId ? { turnId } : {}), message: `Could not re-send your message after the abort${tries < 1 ? " (will retry once)" : ""}: ${JSON.stringify(text)}` });
-          if (tries < 1) this.withdrawn.unshift({ text, refs, tries: tries + 1 });
+          if (tries < 1) this.withdrawn.unshift({ text, refs, tries: tries + 1, ...(single?.origId !== undefined ? { origId: single.origId } : {}) });
         })
-        .finally(() => {
-          this.resubmitting = false;
-          this.maybeResubmit();
-        });
+        .finally(end);
     }, 0);
   }
 
   private async resubmitCardAnswers(ready: ReadyAnswer[]): Promise<void> {
     const r = await this.submitTurn({ input: this.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) });
     this.trackQueued(r, { text: "", refs: [], cardAnswers: ready });
+  }
+
+  private isOwnerWithdrawn(id: number): boolean {
+    return this.ownerWithdrawn.has(id) || this.withdrawing.has(id);
+  }
+
+  /**
+   * Withdraw a queued owner submission (the × on a queued row). conflict once the engine took it (or the row was
+   * re-sent merged with others: one of a merged set can't be taken back alone), not_found if unknown.
+   */
+  async withdraw(messageId: string): Promise<void> {
+    let id = Number(messageId);
+    // An abort may have settled it already and queued it for resubmission: drop that pending resend.
+    const pending = this.withdrawn.findIndex((i) => i.origId === id);
+    if (pending >= 0) {
+      this.withdrawn.splice(pending, 1);
+      this.ownerQueued.delete(id);
+      this.queuedInputs.delete(id);
+      return;
+    }
+    // The resend is being sent right now.
+    const fl = this.inflight;
+    if (fl?.items.some((i) => i.origId === id)) {
+      if (!fl.started) {
+        fl.items = fl.items.filter((i) => i.origId !== id);
+        this.ownerQueued.delete(id);
+        this.queuedInputs.delete(id);
+        return;
+      }
+      if (fl.items.length > 1) throw new HttpError("conflict", `submission ${messageId} was re-sent together with other messages`);
+      await fl.done; // acked: it is now under a new id (or failed and is pending again)
+      return this.withdraw(messageId);
+    }
+    // Or the resend already went out under a new engine id: withdraw that one.
+    const resent = this.resentAs.get(id);
+    if (resent !== undefined) {
+      if (resent.merged) throw new HttpError("conflict", `submission ${messageId} was re-sent together with other messages`);
+      id = resent.id;
+    }
+    messageId = String(id);
+    this.withdrawing.set(id, (this.withdrawing.get(id) ?? 0) + 1); // before the engine acts: its settle event may be pumped before this returns
+    let out: string;
+    try {
+      out = await this.conv.withdraw(messageId);
+    } finally {
+      const n = (this.withdrawing.get(id) ?? 1) - 1;
+      if (n <= 0) this.withdrawing.delete(id);
+      else this.withdrawing.set(id, n);
+    }
+    if (out === "withdrawn") {
+      this.ownerWithdrawn.add(id);
+      // The cap only evicts settled marks; in-flight attempts live in `withdrawing`.
+      if (this.ownerWithdrawn.size > 200) this.ownerWithdrawn.delete(this.ownerWithdrawn.values().next().value as number);
+    }
+    if (out === "taken") throw new HttpError("conflict", `submission ${messageId} was already taken`);
+    if (out === "unknown") throw new HttpError("not_found", `submission ${messageId}`);
+    // Forget it, so it is never resubmitted as an aborted owner message.
+    this.ownerQueued.delete(id);
+    this.queuedInputs.delete(id);
   }
 
   /** Remember an accepted steer/queue so an abort's withdrawal can re-send it (shared by chat messages and card answers). */
@@ -460,10 +548,11 @@ export class ThreadRuntime {
     if (!Number.isFinite(id)) return;
     const settled = this.settledIds.get(id);
     this.settledIds.delete(id);
-    if (!settled) this.ownerQueued.set(id, item);
-    else if (settled.status === "unanswered" && settled.reason === "aborted") {
+    const tracked = { ...item, origId: item.origId ?? id };
+    if (!settled) this.ownerQueued.set(id, tracked);
+    else if (settled.status === "unanswered" && settled.reason === "aborted" && !this.isOwnerWithdrawn(id)) {
       // The withdrawal was pumped before this submit returned.
-      this.withdrawn.push(item);
+      this.withdrawn.push(tracked);
       this.maybeResubmit();
     }
   }

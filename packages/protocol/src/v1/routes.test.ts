@@ -30,7 +30,7 @@ const EXPECTED = [
   // Threads
   "GET /v1/threads", "POST /v1/threads", "GET /v1/threads/:id", "PATCH /v1/threads/:id", "DELETE /v1/threads/:id",
   "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "DELETE /v1/threads/:id/focus", "POST /v1/threads/:id/compact",
-  "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "POST /v1/threads/:id/cards/:callId/answer",
+  "POST /v1/threads/:id/abort", "POST /v1/threads/:id/submit", "DELETE /v1/threads/:id/submissions/:messageId", "POST /v1/threads/:id/cards/:callId/answer",
   "POST /v1/threads/:id/cards/:callId/skip", "GET /v1/threads/:id/cards/:callId", "PUT /v1/threads/:id/cards/:callId/pages/:page/draft", "PUT /v1/threads/:id/cards/:callId/note",
   "POST /v1/threads/:id/cards/:callId/submit", "POST /v1/threads/:id/cards/:callId/questions/:qid/text", "GET /v1/threads/:id/stream", "GET /v1/threads/:id/children", "GET /v1/threads/:id/ledger", "GET /v1/threads/:id/context", "GET /v1/threads/:id/git", "GET /v1/threads/:id/cost",
   // Presence

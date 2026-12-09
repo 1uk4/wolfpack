@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { hashRoute, type PanelViewProps } from "../../../shared/manifest";
 import { usePaneHeader } from "../../../shared/panes/pane-header";
-import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
+import { goTo, openPane, useHashQuery } from "../../../shared/shell/route-seam";
 import { activityInScope } from "../../../shared/panel-scope";
 import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
 import { useEntryTitle, useHistoryLoader, useKbDecisions } from "../hooks";
@@ -132,7 +132,7 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
 			onFocusNode={onFocusNode}
 			docked={docked}
 			workHref={workItem}
-			onOpenWork={(id) => goTo(workItem(id))}
+			onOpenWork={(id) => (docked ? openPane(`/work?id=${encodeURIComponent(id)}`) : goTo(workItem(id)))}
 			onMore={onMore}
 			onRetry={() => setAttempt((n) => n + 1)}
 		/>

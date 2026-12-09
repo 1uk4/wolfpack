@@ -194,6 +194,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/threads/:id/focus": "direct",
   "PUT /v1/threads/:id/focus": "direct",
   "DELETE /v1/threads/:id/focus": "direct",
+  "DELETE /v1/threads/:id/submissions/:messageId": "direct",
   "POST /v1/threads/:id/compact": "direct",
   "POST /v1/threads/:id/abort": same("POST", "/v1/threads/:id/abort", { body: false, response: ok }),
   // v1's submit body repeats the path's thread id; the legacy body does not have it.

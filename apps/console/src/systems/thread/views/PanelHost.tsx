@@ -60,7 +60,7 @@ const PanelHostInner: ThreadMount = ({ ctx }) => {
 };
 
 /** Open state: desktop is open by default and remembered; a phone starts closed and opens the Sheet from the header button. */
-function usePanelOpen(): [boolean, (open: boolean) => void] {
+export function usePanelOpen(): [boolean, (open: boolean) => void] {
 	const wide = useIsWide();
 	const desktop = useSyncExternalStore(subscribePanelOpen, isPanelOpen, () => true);
 	const phone = useSyncExternalStore(subscribePhonePanelOpen, isPhonePanelOpen, () => false);

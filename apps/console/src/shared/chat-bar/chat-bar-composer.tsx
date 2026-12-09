@@ -21,7 +21,7 @@ import { bindingForAction, formatBinding } from "../../core/ui/keyboard";
 import type { AttachedRef } from "../../core/thread/chat-bar";
 import { appendTranscript } from "../../systems/thread/model/dictation";
 import { createAttachments, PICKER_ACCEPT } from "../../systems/thread/model/attachments";
-import { keyAction, mergeRestore, replaceHint } from "../../systems/thread/model/composer-rules";
+import { keyAction, mergeEdit, mergeRestore, replaceHint } from "../../systems/thread/model/composer-rules";
 import type { Drafts } from "../../systems/thread/model/drafts";
 import type { ThreadSession } from "../../systems/thread/model/session";
 import { AttachmentChips } from "../../systems/thread/views/AttachmentChips";
@@ -29,7 +29,7 @@ import { cn } from "../ui/cn";
 import { useAttachedThread } from "./attached-thread";
 import type { AskAction } from "./ask-note";
 import { useRegisterBarDrop } from "./bar-drop";
-import { DICTATION_KEYLESS, DictationMicButton, LiveMeter, openDeepgramKeyInPack, setDictationFocus, type BarDictation } from "./bar-dictation";
+import { DICTATION_KEYLESS, DictationMicButton, ElapsedTime, LiveMeter, openDeepgramKeyInPack, setDictationFocus, type BarDictation } from "./bar-dictation";
 import { DICTATION_AUTOSEND_EVENT, setSpaceContext } from "./space-dictation";
 
 const isTouch = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
@@ -53,11 +53,15 @@ export interface ChatBarComposerProps {
 	dictation: BarDictation;
 	/** Where the finished transcript lands while this composer is mounted (null on unmount; ChatBar then writes the draft). */
 	registerAppend: (fn: ((t: string) => void) | null) => void;
+	/** The thread's Steer setting (default on): off, the busy send action reads "Queue". */
+	steerOn?: boolean;
 	/** The attached thread's shared session. */
 	session: Pick<ThreadSession, "send" | "steer" | "abort">;
 	/** The session's own turn is running (streaming or submitted): the bar steers even when the thread list still reads idle. */
 	running?: boolean;
 	/** Where a send the wolf refused comes back to (the shared session's onSendFailed lands here; null on unmount). */
+	/** An edited queued message comes back: the text goes first (then a blank line, then the draft), the chips return, the field takes focus. */
+	registerEdit?: (fn: ((text: string, attachments?: readonly Attachment[]) => void) | null) => void;
 	registerRestore?: (fn: ((text: string, attachments?: readonly Attachment[]) => void) | null) => void;
 	/** The shared session's own send error (a refused send, "A turn is already running"): shown above the field. */
 	sendError?: string | null;
@@ -68,7 +72,7 @@ export interface ChatBarComposerProps {
 	noteMode?: { note: string; onNote(v: string): void; /** The open sheet's Next / Submit: the send button turns into it (old chat bar). */ action?: AskAction };
 }
 
-export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, registerRestore, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
+export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, steerOn = true, registerRestore, registerEdit, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
 	const busy = api.working || running;
 	const key = target.threadId;
@@ -82,8 +86,6 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const picker = useRef<HTMLInputElement | null>(null);
 	const sending = useRef(false);
 	const [error, setError] = useState<string | null>(null);
-	// The phone's voice-first field: opened by a tap on the "Tap to type, or talk" button.
-	const [typing, setTyping] = useState(false);
 	const chips = useMemo(() => createAttachments((f) => (upload ? upload(f) : Promise.reject(new Error("Attaching is not available.")))), [upload]);
 	useEffect(() => () => chips.clear(), [chips, key]);
 	const items = useSyncExternalStore(chips.subscribe, chips.items, chips.items);
@@ -149,6 +151,19 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		});
 		return () => registerRestore?.(null);
 	}, [registerRestore, put, chips]);
+	useEffect(() => {
+		registerEdit?.((queued, attachments) => {
+			put(mergeEdit(queued, valueRef.current));
+			if (attachments?.length) chips.restore(attachments);
+			requestAnimationFrame(() => {
+				const el = fieldRef.current;
+				if (!el) return;
+				el.focus();
+				el.setSelectionRange(el.value.length, el.value.length);
+			});
+		});
+		return () => registerEdit?.(null);
+	}, [registerEdit, put, chips]);
 
 	const send = useCallback(async () => {
 		if (sending.current) return;
@@ -201,20 +216,16 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		void send();
 	};
 
-	const placeholder = noteMode ? "Add a note to your answers…" : phone ? `Message ${target.wolf}…` : `Message ${title}…  (${formatBinding(bindingForAction("focus-chat-bar"))} to focus)`;
+	const placeholder = noteMode ? "Add a note to your answers…" : phone ? `Message ${target.wolf}…` : `Message ${title}…`;
 	const stopMode = busy && !canSend && !dictation.active;
-	// Phone: what stands where the field is, and the button that is the mic while there is nothing to send.
-	const voiceField = dictation.active ? "transcript" : typing || value !== "" ? "text" : "voice";
+	// The send button is accent ("go") only with something to send; empty it is a muted round button.
+	const go = !noteMode && canSend && !held;
 	const keyless = dictation.error === DICTATION_KEYLESS || dictation.keyMissing;
 	const dictate = () => {
 		if (keyless) {
 			dictation.clearError();
 			openDeepgramKeyInPack();
 		} else dictation.toggle();
-	};
-	const openField = () => {
-		setTyping(true);
-		requestAnimationFrame(() => fieldRef.current?.focus());
 	};
 	return (
 		<>
@@ -229,7 +240,6 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 			<form
 				data-chat-composer=""
 				data-ask-note={noteMode ? "" : undefined}
-				data-field={phone ? voiceField : undefined}
 				onSubmit={(e) => e.preventDefault()}
 				onKeyDown={(e) => {
 					// Esc while the transcript shows (focus anywhere in the form) cancels the run, like Esc in the field.
@@ -239,25 +249,17 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 						dictation.cancel();
 					}
 				}}
-				className="flex flex-col gap-1.5 p-2"
+				className="flex flex-col gap-1.5 px-2 pt-2 pb-2"
 			>
-				<AttachmentChips items={items} onRemove={chips.remove} />
-				<div className={cn("flex items-end gap-1.5", phone && "items-center", phone && voiceField === "transcript" && "flex-wrap")}>
+				<AttachmentChips compact items={items} onRemove={chips.remove} />
+				{/* One input pill, one step darker than the bar: mic, text (borderless), paperclip, round send. The bar's own outline is the only border. */}
+				<div data-testid="input-pill" className="group/pill flex min-h-12 items-center gap-1.5 rounded-md bg-background py-1 pr-1.5 pl-1">
 					<DictationMicButton dictation={dictation} />
-					{!phone && dictation.active && (
-						<div data-testid="dictation-waveform" className="flex min-h-10 min-w-0 flex-1 items-center rounded-md border border-input bg-background px-3 ring-2 ring-ring"><LiveMeter dictation={dictation} /></div>
-					)}
-					{phone && voiceField === "voice" && (
-						<button type="button" data-testid="voice-field" onClick={openField} className="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-xl border bg-secondary/50 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-secondary">
-							<span className="truncate">{dictation.error ?? "Tap to type, or talk"}</span>
-						</button>
-					)}
-					{phone && voiceField === "transcript" && (
-						<div className="order-first flex w-full basis-full flex-col gap-1.5 rounded-xl border bg-secondary/50 px-3 py-2">
-							{value !== "" && <div data-testid="dictation-draft" aria-readonly="true" className="max-h-16 overflow-y-auto whitespace-pre-wrap text-sm text-muted-foreground/60">{value}</div>}
-							<div data-testid="dictation-transcript" role="log" aria-atomic="false" className="max-h-32 min-h-8 overflow-y-auto text-sm">{dictation.transcript}</div>
-							<LiveMeter dictation={dictation} />
-						</div>
+					{dictation.active && (
+						<>
+							<div data-testid="dictation-waveform" className="flex h-8 min-w-0 flex-1 items-center px-1.5"><LiveMeter dictation={dictation} barClass="bg-destructive" className="flex h-8 min-w-0 flex-1 items-center gap-[3px]" /></div>
+							<ElapsedTime active />
+						</>
 					)}
 					<textarea
 						ref={fieldRef}
@@ -266,7 +268,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 						value={value}
 						aria-label="Message"
 						placeholder={placeholder}
-						className={cn("field-sizing-content max-h-48 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus:border-ring md:min-h-10 md:text-sm", phone ? voiceField !== "text" && "hidden" : dictation.active && "hidden")}
+						className={cn("field-sizing-content max-h-48 min-h-9 min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm", dictation.active && "hidden")}
 						onChange={(e) => (noteMode ? noteMode.onNote(e.target.value) : put(e.target.value))}
 						onPaste={(e) => {
 							if (!upload) return;
@@ -292,11 +294,12 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 							act(a);
 						}}
 					/>
-					{upload && (
+					{!dictation.active && !phone && !noteMode && <kbd data-testid="kbd-hint" aria-hidden className="pointer-events-none shrink-0 rounded-sm border px-1.5 font-mono text-[11px] text-muted-foreground opacity-0 transition-opacity duration-(--motion-fast) group-focus-within/pill:opacity-100 group-hover/pill:opacity-100">{formatBinding(bindingForAction("focus-chat-bar"))}</kbd>}
+					{upload && !dictation.active && (
 						<>
 							<input ref={picker} type="file" multiple accept={PICKER_ACCEPT} data-testid="attachment-picker" className="hidden" tabIndex={-1} onChange={(e) => { chips.add(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
-							<button type="button" aria-label="Attach images" data-testid="attach-button" onClick={() => picker.current?.click()} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:size-10">
-								<PaperclipIcon className="size-5" />
+							<button type="button" aria-label="Attach images" title="Attach images (or drop them here)" data-testid="attach-button" onClick={() => picker.current?.click()} className="relative flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:before:absolute max-md:before:-inset-2 max-md:before:content-['']">
+								<PaperclipIcon className="size-4" />
 							</button>
 						</>
 					)}
@@ -306,13 +309,14 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 					<button
 						type="button"
 						data-testid="chat-bar-send"
-						data-mode={stopMode ? "stop" : busy ? "steer" : "send"}
-						aria-label={dictation.phase === "stopping" ? "Finishing dictation" : stopMode ? "Stop" : busy ? "Steer" : cardOpen && canSend ? "Reply instead" : "Send"}
+						data-mode={stopMode ? "stop" : busy ? (steerOn === false ? "queue" : "steer") : "send"}
+						data-go={go ? "true" : "false"}
+						aria-label={dictation.phase === "stopping" ? "Finishing dictation" : stopMode ? "Stop" : busy ? (steerOn === false ? "Queue" : "Steer") : cardOpen && canSend ? "Reply instead" : "Send"}
 						disabled={dictation.phase === "stopping" || (!dictation.active && (held || (!busy && !canSend)))}
 						onClick={() => act(dictation.active || canSend ? "send" : busy ? "stop" : "none")}
-						className={cn("flex size-11 shrink-0 items-center justify-center rounded-md md:size-10", stopMode ? "bg-secondary text-foreground hover:bg-accent" : "bg-[var(--thread-accent,var(--primary))] text-[var(--thread-accent-foreground,var(--primary-foreground))] hover:opacity-90 disabled:opacity-40")}
+						className={cn("relative flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-(--motion-fast) max-md:before:absolute max-md:before:-inset-1 max-md:before:content-['']", go ? "bg-[var(--thread-accent,var(--primary))] text-[var(--thread-accent-foreground,var(--primary-foreground))] hover:opacity-90" : "bg-accent text-muted-foreground")}
 					>
-						{dictation.phase === "stopping" ? <Loader2Icon className="size-5 animate-spin" /> : stopMode ? <SquareIcon className="size-4" /> : <ArrowUpIcon className="size-5" />}
+						{dictation.phase === "stopping" ? <Loader2Icon className="size-4 animate-spin" /> : stopMode ? <SquareIcon className="size-4" /> : <ArrowUpIcon className="size-[18px]" />}
 					</button>
 					)}
 				</div>

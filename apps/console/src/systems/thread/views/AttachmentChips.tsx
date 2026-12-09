@@ -6,33 +6,33 @@ import type { Attachment } from "@wolfpack/protocol";
 import { fetchedBlob, localBlob, type Chip } from "../model/attachments";
 import { useBlobUrl } from "./useBlobUrl";
 
-function Thumb({ blob, name }: { blob: Blob | undefined; name: string }): ReactNode {
+function Thumb({ blob, name, compact }: { blob: Blob | undefined; name: string; compact?: boolean }): ReactNode {
 	const url = useBlobUrl(blob);
-	if (!url) return <ImageIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />;
+	if (!url) return <ImageIcon className={compact ? "size-4 shrink-0 text-muted-foreground" : "size-5 shrink-0 text-muted-foreground"} aria-hidden />;
 	// eslint-disable-next-line @next/next/no-img-element -- a local blob: URL, nothing to optimise
-	return <img src={url} alt={name} className="size-9 shrink-0 rounded object-cover" />;
+	return <img src={url} alt={name} className={compact ? "size-4 shrink-0 rounded-sm object-cover" : "size-9 shrink-0 rounded object-cover"} />;
 }
 
 /** The pending images above the composer row: thumbnail, state, and a 44px remove button. */
-export function AttachmentChips({ items, onRemove }: { items: readonly Chip[]; onRemove: (key: string) => void }): ReactNode {
+export function AttachmentChips({ items, onRemove, compact = false }: { items: readonly Chip[]; onRemove: (key: string) => void; /** The chat bar's small chips: 24px tall, a 16px thumbnail, aligned with the text. */ compact?: boolean }): ReactNode {
 	if (items.length === 0) return null;
 	return (
-		<div data-testid="attachment-chips" className="flex flex-wrap gap-1.5">
+		<div data-testid="attachment-chips" className={cn("flex flex-wrap gap-1.5", compact && "pr-1 pl-12")}>
 			{items.map((c) => (
 				<span
 					key={c.key}
 					data-testid="attachment-chip"
 					data-status={c.status}
 					className={cn(
-						"flex items-center gap-1.5 rounded-md border bg-secondary pl-1.5 text-xs",
-						c.status === "error" ? "max-w-96 border-destructive/50 text-destructive" : "max-w-56",
+						compact ? "flex h-6 items-center gap-1.5 rounded-md border bg-secondary pl-1 text-xs" : "flex items-center gap-1.5 rounded-md border bg-secondary pl-1.5 text-xs",
+						c.status === "error" ? "max-w-96 border-destructive/50 text-destructive" : compact ? "max-w-40" : "max-w-56",
 						c.status === "uploading" && "opacity-60",
 					)}
 				>
-					{c.status === "uploading" ? <Loader2Icon className="size-5 shrink-0 animate-spin" aria-hidden /> : <Thumb blob={c.blob} name={c.name} />}
+					{c.status === "uploading" ? <Loader2Icon className={compact ? "size-4 shrink-0 animate-spin" : "size-5 shrink-0 animate-spin"} aria-hidden /> : <Thumb blob={c.blob} name={c.name} compact={compact} />}
 					<span className={c.status === "error" ? "break-words py-1" : "truncate"}>{c.status === "error" ? `${c.name}: ${c.error ?? "Upload failed."}` : c.name}</span>
-					<button type="button" aria-label={`Remove ${c.name}`} onClick={() => onRemove(c.key)} className="flex size-11 shrink-0 items-center justify-center hover:text-foreground">
-						<XIcon className="size-4" />
+					<button type="button" aria-label={`Remove ${c.name}`} onClick={() => onRemove(c.key)} className={cn("relative flex shrink-0 items-center justify-center hover:text-foreground", compact ? "size-5 text-muted-foreground before:absolute before:-inset-3 before:content-['']" : "size-11")}>
+						<XIcon className={compact ? "size-3" : "size-4"} />
 					</button>
 				</span>
 			))}

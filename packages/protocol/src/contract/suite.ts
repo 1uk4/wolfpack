@@ -472,6 +472,27 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       }
     });
 
+    itW("a queued followUp can be withdrawn, and a taken or unknown submission cannot", async () => {
+      await waitIdle(threadId);
+      const before = (await getThread(threadId)).messages.filter((m) => m.role === "assistant").length;
+      const first = await expectJson(await submit(threadId, "first", "reject"), ROUTES.submit.response.schema);
+      // Wait until the first turn is really running, or it could still be queued and withdrawable.
+      for (const deadline = Date.now() + timeout; !(await getThread(threadId)).busy; ) {
+        if (Date.now() > deadline) throw new Error("first turn never started");
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      const queued = await expectJson(await submit(threadId, "withdraw me", "followUp"), ROUTES.submit.response.schema);
+      expect(queued.disposition).toBe("queued");
+      const withdraw = (messageId: string) => call(buildPath("withdrawSubmission", { id: threadId, messageId }), { method: "DELETE" });
+      await expectJson(await withdraw(queued.messageId), ROUTES.withdrawSubmission.response.schema);
+      await waitIdle(threadId);
+      // It never ran: only the first turn answered.
+      expect((await getThread(threadId)).messages.filter((m) => m.role === "assistant").length).toBe(before + 1);
+      // The first submission was taken into a turn: too late.
+      await expectError(await withdraw(first.messageId), "conflict");
+      await expectError(await withdraw("999999"), "not_found");
+    });
+
     itW("whenBusy is ignored when idle: submit starts a turn", async () => {
       await waitIdle(threadId);
       for (const wb of ["steer", "followUp", "reject"]) {
@@ -591,7 +612,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await expectError(await call(buildPath("getThreadSettings", { id: "nope/nope" })), "not_found");
       await expectError(await put("nope/nope", { tier: "fast" }), "not_found");
       const before = await expectJson(await call(buildPath("getThreadSettings", { id: threadId })), ROUTES.getThreadSettings.response.schema);
-      expect(before).toMatchObject({ tier: "main", autoShip: false });
+      expect(before).toMatchObject({ tier: "main", autoShip: false, steer: true });
       await expectError(await put(threadId, {}), "invalid_request");
       await expectError(await put(threadId, { tier: "huge" }), "invalid_request");
       await expectError(await put(threadId, { autoShip: "yes" }), "invalid_request");
@@ -602,8 +623,11 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       const read = await expectJson(await call(buildPath("getThreadSettings", { id: threadId })), ROUTES.getThreadSettings.response.schema);
       expect(read).toMatchObject({ tier: "fast", autoShip: true });
       const detail = await expectJson(await call(buildPath("getThread", { id: threadId })), ROUTES.getThread.response.schema);
-      expect(detail.settings).toEqual({ tier: "fast", autoShip: true });
-      await expectJson(await put(threadId, { tier: "main", autoShip: false }), ROUTES.patchThread.response.schema);
+      expect(detail.settings).toEqual({ tier: "fast", autoShip: true, steer: true });
+      const off = await expectJson(await put(threadId, { steer: false }), ROUTES.patchThread.response.schema);
+      expect(off.settings).toMatchObject({ steer: false });
+      expect(await expectJson(await call(buildPath("getThreadSettings", { id: threadId })), ROUTES.getThreadSettings.response.schema)).toMatchObject({ tier: "fast", steer: false });
+      await expectJson(await put(threadId, { tier: "main", autoShip: false, steer: true }), ROUTES.patchThread.response.schema);
     });
 
     itW("context + compact: stats answer the schema, compact is accepted (also with instructions), bad bodies are invalid_request, unknown thread is not_found", async () => {

@@ -62,12 +62,14 @@ export function factoryRests(nodes: ReadonlyArray<{ id: string }>, edges: Readon
 /** The Workspace layer (`facs:` node and its `br:` branch tree) floats above the graph and is never part of a simulation (work-wolfpack-YP16nuz). */
 export const isOverlayNode = (id: string): boolean => id.startsWith("facs:") || id.startsWith("br:");
 
-/** The Factory's Work Items link (fac→facw): its rest length comes from the child's subtree weight; its strength is degree-split like any section link.
+/** The Factory's Work Items link (fac→facw): its rest length comes from the child's subtree weight; its strength is the full base strength (work items pull fully to their Factory).
  *  The domain → Factory link is not one: it weighs the same as a first-level section's link (owner, work-wolfpack-31ef7Ct). */
 const isHubLink = (a: string, b: string): boolean => {
 	const kind = (id: string) => id.slice(0, id.indexOf(":") + 1);
 	return [kind(a), kind(b)].sort().join() === "fac:,facw:";
 };
+
+const isWorkTreeLink = (a: string, b: string): boolean => [a, b].every((id) => id.startsWith("facw:") || id.startsWith("work:"));
 
 const isDomainFactoryLink = (a: string, b: string): boolean => [a.slice(0, a.indexOf(":") + 1), b.slice(0, b.indexOf(":") + 1)].sort().join() === "dom:,fac:";
 
@@ -180,6 +182,9 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
 		return perLink?.get(a + "|" + b) ?? baseLength;
 	});
 	linkForce.strength((l) => {
+		const [a, b] = [endId(l.source), endId(l.target)];
+		// Work items pull fully to their Factory: extra edges on an item must not weaken the tree link that holds it there.
+		if (isHubLink(a, b) || isWorkTreeLink(a, b)) return baseStrength;
 		const lowest = Math.min(degrees.get(endId(l.source)) ?? 1, degrees.get(endId(l.target)) ?? 1);
 		return baseStrength / (lowest < 1 ? 1 : lowest);
 	});

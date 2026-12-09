@@ -330,6 +330,20 @@ describe("ThreadSession cards", () => {
 		assert.equal(s.getSnapshot().sendPending, false);
 	});
 
+	it("closes the card as soon as the answer is sent, before the ack, and brings it back with the error when the send fails", async () => {
+		const f = fake();
+		let fail!: (e: Error) => void;
+		f.answer = () => new Promise((_r, rej) => { fail = rej; });
+		const s = session(f);
+		s.applyDetail(withCards(pending("c1"), pending("c2")));
+		const p = s.answerCard("c1", { q: { value: "x" } });
+		assert.deepEqual(callIds(s), ["c2"]);
+		fail(new Error("offline"));
+		await p;
+		assert.deepEqual(callIds(s), ["c1", "c2"]);
+		assert.ok(s.getSnapshot().error);
+	});
+
 	it("a steered answer sets sendPending until turn-end", async () => {
 		const f = fake();
 		f.answer = async () => ({ messageId: "m", disposition: "steered" });

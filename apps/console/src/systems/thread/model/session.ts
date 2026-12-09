@@ -318,9 +318,20 @@ export class ThreadSession {
 		this.cardsInFlight.add(callId);
 		this.localError = null;
 		this.note = null;
+		// The card closes at once; the ack only arrives when the turn starts. A copy goes back if the call fails.
+		const at = this.view.cards.findIndex((c) => c.callId === callId);
+		const copy = at >= 0 ? this.view.cards[at] : undefined;
+		if (copy) { this.dropCard(callId); this.change(); }
+		const restore = () => {
+			if (!copy || this.view.cards.some((c) => c.callId === callId)) return;
+			const cards = [...this.view.cards];
+			cards.splice(Math.min(at, cards.length), 0, copy);
+			this.view = { ...this.view, cards };
+		};
 		try {
 			const ack = await call();
 			if (ack.disposition === "queued") {
+				restore();
 				this.patchCard(callId, held);
 				this.note = "Held until the other cards are answered. You can still change it.";
 			} else {
@@ -334,6 +345,7 @@ export class ThreadSession {
 		} catch (e) {
 			if ((e as { status?: unknown } | null)?.status === 404) await this.refetch();
 			else {
+				restore();
 				this.localError = failureOf(e).text;
 				this.change();
 			}

@@ -343,7 +343,8 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await waitIdle(threadId);
       const before = (await getThread(threadId)).lastEventId;
       const events = await runTurn(threadId, "hello");
-      expect(events[0].type).toBe("turn-start");
+      // the stored user message may stream first as a `message` event; the turn proper starts at turn-start
+      expect(events.find((e) => e.type !== "message")?.type).toBe("turn-start");
       expect(events.at(-1)?.type).toBe("turn-end");
       expect(events.at(-1)).toMatchObject({ reason: "complete" });
       const types = new Set(events.map((e) => e.type));

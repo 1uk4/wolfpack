@@ -162,6 +162,7 @@ export function planRelease(opts: ReleaseOptions, deps: ReleaseDeps): ReleaseIte
     // Main channel: releaseVersion above the last stable tag is the base of every -main.N, and the first one tags all components.
     const lastStable = lastTag(component, tags, true);
     const mrv = main && !explicit && opts.releaseVersion && !tags.includes(`${component}/v${opts.releaseVersion}`) ? parseVersion(opts.releaseVersion) : undefined;
+    if (mrv && lastStable && compareSemver(mrv, parseTag(lastStable)!.version) <= 0) throw new Error(`${component}: releaseVersion ${opts.releaseVersion} is not above ${lastStable}`);
     const mainBase = mrv && (!lastStable || compareSemver(mrv, parseTag(lastStable)!.version) > 0) ? mrv : undefined;
     const firstOfBase = !!mainBase && !mains.some((v) => v.major === mainBase.major && v.minor === mainBase.minor && v.patch === mainBase.patch);
     // No tag yet counts as changed.

@@ -5,7 +5,7 @@
 #   hubd = GET /healthz answers 200 on HUBD_HOST:HUBD_PORT (127.0.0.1 and /etc/wolfpack/hubd.env when unset); console = no service: GET / on the
 #   same hub answers 200 with html (hubd serves the static export, HUBD_STATIC_DIR); others = systemctl is-active.
 # A failed step swaps that component's `current` link back to `previous`, restarts its unit and STOPS: later components are never touched.
-# Exit: 0 all deployed, 3 a step failed and was swapped back, otherwise the failing deploy-release.sh exit code. bash 3 compatible (macOS and Linux).
+# Exit: 0 all deployed, 3 a step failed and was swapped back, 4 the swap-back failed or there was no previous release, otherwise the failing deploy-release.sh exit code. bash 3 compatible (macOS and Linux).
 # Test seams (only with DEPLOY_TEST=1): DEPLOY_SET_INSTALLER, DEPLOY_OPT_ROOT, DEPLOY_SYSTEMCTL, DEPLOY_ENV_DIR.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -40,6 +40,7 @@ hub_probe() { # [path [html]]: GET <path> on the hub (default /healthz) must ans
     if [ "$code" = 200 ] && { [ -z "$html" ] || grep -qi '<html' "$body" 2>/dev/null; }; then return 0; fi
     i=$((i + 1)); sleep "${DEPLOY_SET_RETRY_SLEEP:-1}"
   done
+  [ "$code" = 503 ] && [ "$path" = / ] && log "hub answers 503 at /: is HUBD_STATIC_DIR set in the hubd unit?"
   log "hub $path on $h:$p answered '${code:-none}'${html:+ or not html} (expected 200${html:+ html})"; return 1
 }
 

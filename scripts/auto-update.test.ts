@@ -312,6 +312,8 @@ describe("sfoDeps probe of the static console", () => {
 		const deps = sfoDeps({}, { dir: path.join(import.meta.dirname, "../scripts"), log: () => {} });
 		const unit = { id: "console", component: "console", versionFile, args: [], static: true };
 		fs.writeFileSync(versionFile, "0.9.0-main.2\n");
+		expect(await deps.probe(unit, entry("console", "0.9.0-main.2"))).toMatchObject({ healthy: false }); // no index.html next to VERSION
+		fs.writeFileSync(path.join(dir, "index.html"), "<html></html>");
 		expect(await deps.probe(unit, entry("console", "0.9.0-main.2"))).toEqual({ healthy: true });
 		expect(await deps.probe(unit, entry("console", "0.9.0-main.3"))).toMatchObject({ healthy: false });
 	});

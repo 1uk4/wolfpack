@@ -556,7 +556,7 @@ export function sfoDeps(env, { dir = path.dirname(fileURLToPath(import.meta.url)
 		},
 		probe: async (u, entry) => {
 			if (!sameRelease(firstLine(u.versionFile), entry.version)) return { healthy: false, message: `${u.versionFile} is not ${entry.version}` };
-			if (u.static) return { healthy: true }; // console is a static export hubd serves: no service or port, the version file is the check
+			if (u.static) return fs.existsSync(path.join(path.dirname(u.versionFile), "index.html")) ? { healthy: true } : { healthy: false, message: `${path.dirname(u.versionFile)}/index.html is missing` }; // console is a static export hubd serves: no service or port, the version file is the check
 			if (u.systemdUnit) {
 				const r = spawnSync("systemctl", ["is-active", u.systemdUnit], { encoding: "utf8" });
 				return r.stdout?.trim() === "active" ? { healthy: true } : { healthy: false, message: `${u.systemdUnit} is ${r.stdout?.trim() || "unknown"}` };

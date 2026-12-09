@@ -412,7 +412,8 @@ USAGE
       log "OK: console $VER installed (static files; hubd serves $OPT/current, no restart)"; exit 0
     fi
     log "console files missing or wrong VERSION after the install; swapping back"
-    [ -z "$before" ] || ln -sfn "$before" "$OPT/current"
+    if [ -n "$before" ]; then ln -sfn "$before" "$OPT/current.new" && mv -T "$OPT/current.new" "$OPT/current"
+    else unlink "$OPT/current" 2>/dev/null; log "first install failed: removed $OPT/current so hubd answers 503, not a broken release"; fi
     exit 3
   fi
 

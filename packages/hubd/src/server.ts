@@ -138,6 +138,7 @@ import { createGraphPositionsStore } from "./graph-positions.js";
 import { createKbSettingsStore } from "./kb-settings.js";
 import { MaintenanceKbRetireBodySchema, MaintenanceRebuildBodySchema, RebuildFlagsSchema, KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
+import { declaredWorkspaces } from "./pack-file.js";
 import { createRelay, type Relay } from "./relay.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
 import { isStaticPublicPath } from "./scope-policy.js";
@@ -770,7 +771,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     let packSummary: PackSummary | undefined; // built once the link exists (below)
     health = createHubHealth(() => packSummary?.hosts() ?? []);
     kbWriter = createKbWriter({ dataDir: opts.dataDir, roots, onChanged: (ids, domain) => { bus.emitKbChanged(ids, domain); bus.graphChanged(["kb-domain", "kb-entry"]); derive.onKb(ids, domain); }, faults: opts.kbFaults, onCommitted: (out) => revisions.record(out) });
-    kbManage = createKbManage({ roots, commit: (a, r) => kbWriter!.commit(a, r) });
+    kbManage = createKbManage({ dataDir: opts.dataDir, roots, commit: (a, r) => kbWriter!.commit(a, r) });
     // Startup scan after KB recovery, before listening: records edits made while the hub was down (and the first-ever baseline).
     await kbWriter.exclusive(() => revisions.init());
     // Failed-redeem limiter, in memory, keyed by the socket peer address (behind a reverse proxy every client shares the proxy's
@@ -1206,7 +1207,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         work = undefined;
         if (!kbGraphFallbackLogged) { kbGraphFallbackLogged = true; console.error(`hubd: kb graph: work state unreadable, falling back to the KB copy's work files: ${(e as Error).message}`); }
       }
-      const body = JSON.stringify(buildKbGraph(roots, { onlyDomains: domains, ...(domain ? { domain } : {}), archivedWork, ...(work ? { work } : {}) }));
+      const body = JSON.stringify(buildKbGraph(roots, { declared: declaredWorkspaces(opts.dataDir), onlyDomains: domains, ...(domain ? { domain } : {}), archivedWork, ...(work ? { work } : {}) }));
       if (kbGraphCache.size >= 16) kbGraphCache.delete(kbGraphCache.keys().next().value as string);
       kbGraphCache.set(key, { at: now, body });
       return body;
@@ -1239,7 +1240,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           for (const m of Object.keys(pack?.machines ?? {})) machineIds.add(m);
         }
         if (worker && id?.hostId !== undefined) machineIds.add(id.hostId);
-        const kb = visible.length === 0 ? undefined : buildKbGraph(roots, { onlyDomains: visible });
+        const kb = visible.length === 0 ? undefined : buildKbGraph(roots, { declared: declaredWorkspaces(opts.dataDir), onlyDomains: visible });
         const entries = (kb?.nodes ?? []).filter((n) => n.kind === "entry" && n.domain !== undefined).map((n) => ({ id: n.id.slice(4), domain: n.domain as string, title: n.label, ...(n.updated ? { updated: n.updated } : {}) }));
         return JSON.stringify(buildGraph({
           pack: pack?.pack.id ?? "pack",

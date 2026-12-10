@@ -11,6 +11,7 @@ import { createActivityDeriver } from "./activity/derive.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { writeTestPack } from "./testing/fixture.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -25,7 +26,7 @@ async function rig(wrap?: (b: ActivityBus) => ActivityBus) {
   seedTokens(dataDir, ["hA"]);
   const base = join(dataDir, "kb", "base");
   mkdirSync(base, { recursive: true });
-  writeFileSync(join(base, "domains.yaml"), "domains:\n  personal:\n    label: Personal\n");
+  writeTestPack(dataDir, { personal: { label: "Personal" } });
   const inner = createMemoryBus();
   const seen: ActivityEvent[] = [];
   inner.subscribe("default", (e) => seen.push(e));

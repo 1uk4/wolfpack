@@ -7,7 +7,7 @@ import { V1_ROUTES } from "@wolfpack/protocol";
 import { runConformanceSuite, runContractSuite, runHubSuite } from "@wolfpack/protocol/contract";
 import { createHubServer, type HubServer } from "./server.js";
 import { standardCast } from "./testing/tokens.js";
-import { seedFixture, FIXTURE_DOMAIN } from "./testing/fixture.js";
+import { seedFixture, FIXTURE_DOMAIN, writeTestPack } from "./testing/fixture.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-contract-"));
 let hub: HubServer;
@@ -41,7 +41,7 @@ beforeAll(async () => {
   writeFileSync(join(dataDir, "kb", "base", "domains", FIXTURE_DOMAIN, "entries", `${KB_ENTRY}.md`), `---\nid: ${KB_ENTRY}\ntitle: "Fixture entry"\ndomain: ${FIXTURE_DOMAIN}\n---\n\n# Fixture entry\n\nBody.\n`);
   // Machine h1 has sent a hello with a public key, for GET /v1/machines/:id/keys.
   writeFileSync(join(dataDir, "machine-keys.json"), JSON.stringify({ h1: { pubkey: "A".repeat(43), fingerprint: "fp-h1", changed: false } }));
-  writeFileSync(join(dataDir, "kb", "base", "domains.yaml"), `domains:\n  ${FIXTURE_DOMAIN}:\n    label: Fixture\n`);
+  writeTestPack(dataDir, { [FIXTURE_DOMAIN]: { label: "Fixture" } });
   // The doc routes fill `:name` with the fixture too, so a standard of that name exists for the GET routes.
   const docs = join(dataDir, "workspaces", FIXTURE_DOMAIN, "docs");
   mkdirSync(docs, { recursive: true });

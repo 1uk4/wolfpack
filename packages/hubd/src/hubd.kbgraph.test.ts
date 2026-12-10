@@ -20,7 +20,7 @@ async function setup() {
   const dir = mkdtempSync(join(tmpdir(), "hubd-kbgraph-"));
   tmp.push(dir);
   const base = join(dir, "kb", "base");
-  writeFileSync((mkdirSync(base, { recursive: true }), join(base, "domains.yaml")), "domains:\n  alpha:\n    label: Alpha\n  beta:\n    label: Beta\n");
+  mkdirSync(base, { recursive: true });
   for (const [d, id] of [["alpha", "kb-alpha-aaaaaaa"], ["beta", "kb-beta-bbbbbbb"]] as const) {
     mkdirSync(join(base, "domains", d, "entries"), { recursive: true });
     writeFileSync(join(base, "domains", d, "entries", `${id}.md`), entry(d, id));

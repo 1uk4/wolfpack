@@ -29,7 +29,7 @@ import {
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, LedgerResponseSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schemas.js";
-import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "../work-approvals.js";
+import { DecideRequestsBodySchema, DecideRequestsResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "../work-approvals.js";
 import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
 import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
 import { WorkspaceBranchesSchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./workspace.js";
@@ -247,6 +247,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/work/:id/graduate-direct", { body: DirectGraduateBodySchema, response: DirectGraduateResponseSchema, extra: ["not_ready", "conflict"], note: "Owner only (work-wolfpack-7RBM8p3): the owner already approved, so the set is sent and the item archived at once. `via` says where (card, work, graph); approval goes to the Record." }),
   r("GET", "/v1/work/requests", { query: ListQ, response: ApprovalListResponseSchema }),
   r("POST", "/v1/work/:id/requests", { body: CreateApprovalRequestBodySchema, response: ApprovalResponseSchema, extra: ["conflict"], note: "File an owner-approval request (archive, graduate, reassign). 409 carries details.requestId when one is already open. Files only; never acts on the item." }),
+  r("POST", "/v1/work/requests/decide", { body: DecideRequestsBodySchema, response: DecideRequestsResponseSchema, note: "Owner only: approve or reject many requests at once. 200 with one result per id (ok + request, or the error); one failure never aborts the batch." }),
   r("POST", "/v1/work/requests/:rid/approve", { response: ApprovalResponseSchema, extra: ["conflict"] }),
   r("POST", "/v1/work/requests/:rid/reject", { body: obj({ reason: z.string().optional() }), response: ApprovalResponseSchema, extra: ["conflict"], minimal: true }),
 

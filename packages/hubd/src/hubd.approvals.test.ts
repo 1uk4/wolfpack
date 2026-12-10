@@ -46,6 +46,23 @@ type Req = { request: { id: string; status: string; kind: string; requestedBy: {
 const preview = { contributions: [{ id: "t1", title: "T", summary: "s", body: "Body one", initiative: false, history: [] }, { id: "t2", title: "U", summary: "s2", body: "Body two", initiative: false, history: [] }] };
 
 describe("owner approvals", () => {
+  it("batch decide answers per id: [ok, error, ok], one already decided, and the good two are decided", async () => {
+    const r = await rig();
+    const mk = async (title: string) => ((await (await r.work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { item: { id: string } }).item.id;
+    const ids = [r.id, await mk("G"), await mk("H")];
+    const reqs: string[] = [];
+    for (const id of ids) reqs.push(((await (await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "archive" })).json()) as Req).request.id);
+    expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${reqs[1]}/reject`, {})).status).toBe(200);
+    const res = await r.api(OP_TOKEN, "POST", "/v1/work/requests/decide", { decisions: [{ id: reqs[0], action: "approve" }, { id: reqs[1], action: "approve" }, { id: reqs[2], action: "reject" }] });
+    expect(res.status).toBe(200);
+    const { results } = (await res.json()) as { results: { id: string; ok: boolean; request?: { status: string } }[] };
+    expect(results.map((x) => x.ok)).toEqual([true, false, true]);
+    expect(results.map((x) => x.id)).toEqual(reqs);
+    expect([results[0]!.request!.status, results[2]!.request!.status]).toEqual(["approved", "rejected"]);
+    const list = (await (await r.api(OP_TOKEN, "GET", "/v1/work/requests?status=pending")).json()) as { requests: unknown[] };
+    expect(list.requests).toHaveLength(0);
+  });
+
   it("a wolf direct graduate, archive and reassign are refused with request_forbidden", async () => {
     const r = await rig();
     for (const [m, p, b] of [["POST", `/${r.id}/graduation`, undefined], ["PATCH", `/${r.id}`, { stage: "archived" }], ["PATCH", `/${r.id}`, { assignee: "wb" }]] as const) {

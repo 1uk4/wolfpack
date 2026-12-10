@@ -26,7 +26,7 @@ const EXPECTED = [
   "POST /v1/work/:id/graduation", "GET /v1/work/:id/graduation", "POST /v1/work/:id/graduation/confirm", "POST /v1/work/:id/graduation/preview", "GET /v1/work/:id/graduation/observations", "POST /v1/work/:id/graduate-direct", // F7-9, decision 0069; graduate-direct work-wolfpack-7RBM8p3
  
   "POST /v1/work/:id/requests", // F14-3, decision 0042: a wolf files an approval request through the SDK
-  "GET /v1/work/requests", "POST /v1/work/requests/:rid/approve", "POST /v1/work/requests/:rid/reject",
+  "GET /v1/work/requests", "POST /v1/work/requests/decide", "POST /v1/work/requests/:rid/approve", "POST /v1/work/requests/:rid/reject",
   // Threads
   "GET /v1/threads", "POST /v1/threads", "GET /v1/threads/:id", "PATCH /v1/threads/:id", "DELETE /v1/threads/:id",
   "GET /v1/threads/:id/focus", "PUT /v1/threads/:id/focus", "DELETE /v1/threads/:id/focus", "POST /v1/threads/:id/compact",

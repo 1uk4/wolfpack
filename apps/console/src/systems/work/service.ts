@@ -181,6 +181,12 @@ export const mutations = {
 		invalidate: () => [keys.requests(), keys.allItems(), keys.allLists()],
 		invalidateOnError: () => [keys.requests()],
 	}),
+	/** Approve or reject many pending requests in one call; each id answers on its own, so a failed one never blocks the rest. */
+	decideMany: (api: Api): MutationDef<{ decisions: { id: string; action: "approve" | "reject" }[] }, DecideManyResult> => ({
+		mutationFn: (v) => api.work.decideRequests({ body: v }),
+		invalidate: () => [keys.requests(), keys.allItems(), keys.allLists()],
+		invalidateOnError: () => [keys.requests()],
+	}),
 	previewGraduation: (api: Api): MutationDef<{ id: string }, unknown> => ({
 		mutationFn: (v) => api.work.previewGraduation({ path: { id: v.id }, body: {} }),
 		invalidate: (v) => [keys.graduation(v.id)],
@@ -195,6 +201,9 @@ export const mutations = {
 		invalidate: (v) => [keys.graduation(v.id), ...itemAndLists(v.id), keys.requests()],
 	}),
 };
+
+/** One id's answer in a batch decision. */
+export type DecideManyResult = { results: ({ id: string; ok: true } | { id: string; ok: false; error: { code: string; message: string } })[] };
 
 async function settle(api: Api, rid: string, fn: () => Promise<unknown>): Promise<unknown> {
 	try {

@@ -11,7 +11,7 @@ import type { ThreadFact } from "./model/threads";
 import { useMemo } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { domainOfWorkId, tasksByParent, type Tally } from "./model/thread-progress";
-import { keys, mutations, queries, type WriteResult, type UpdateVars, type WorkDetail, type WorkList, type WorkspaceOption } from "./service";
+import { keys, mutations, queries, type DecideManyResult, type WriteResult, type UpdateVars, type WorkDetail, type WorkList, type WorkspaceOption } from "./service";
 
 export type { WorkDetail, WorkList, WorkspaceOption, UpdateVars, WriteResult };
 
@@ -85,6 +85,10 @@ export function useHoldWork(): MutationShape<{ id: string; etag: string }, unkno
 export function useUnholdWork(): MutationShape<{ id: string; etag: string }, unknown> {
 	return useServiceMutation(mutations.unhold(useApi()));
 }
+export function useDecideRequests(): MutationShape<{ decisions: { id: string; action: "approve" | "reject" }[] }, DecideManyResult> {
+	return useServiceMutation(mutations.decideMany(useApi()));
+}
+
 export function useDecideRequest(): MutationShape<{ rid: string; decision: "approve" | "reject" }, unknown> {
 	return useServiceMutation(mutations.decide(useApi()));
 }

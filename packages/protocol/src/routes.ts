@@ -90,7 +90,7 @@ import { DeviceListSchema, DevicePageSchema, GateTokenResponseSchema, IssueToken
 import { KbCommitListResponseSchema, KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
 import { MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema } from "./hub-maintenance.js";
 import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "./kb-rebuild.js";
-import { ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "./work-approvals.js";
+import { DecideRequestsBodySchema, DecideRequestsResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "./work-approvals.js";
 import { UsagePageSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./v1/usage.js";
 import { CreateWorkRequestSchema, CreateWorkResponseSchema, DeleteWorkResponseSchema, PatchWorkRequestSchema, RecordAppendBodySchema, RecordAppendResponseSchema, WorkItemResponseSchema } from "./work-writes.js";
 import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./v1/batch.js";
@@ -671,6 +671,7 @@ export const ROUTES = {
   hubGraduateDirect: { scope: "hub", method: "POST", path: "/v1/work/:id/graduate-direct", body: DirectGraduateBodySchema, response: { kind: "json", schema: DirectGraduateResponseSchema }, status: [200], error: err },
   hubListApprovals: { scope: "hub", method: "GET", path: "/v1/work/requests", response: { kind: "json", schema: ApprovalListResponseSchema }, status: [200], error: err },
   hubGetApproval: { scope: "hub", method: "GET", path: "/v1/work/requests/:rid", response: { kind: "json", schema: ApprovalResponseSchema }, status: [200], error: err },
+  hubDecideApprovals: { scope: "hub", method: "POST", path: "/v1/work/requests/decide", body: DecideRequestsBodySchema, response: { kind: "json", schema: DecideRequestsResponseSchema }, status: [200], error: err },
   hubApproveApproval: { scope: "hub", method: "POST", path: "/v1/work/requests/:rid/approve", response: { kind: "json", schema: ApprovalResponseSchema }, status: [200], error: err },
   hubRejectApproval: { scope: "hub", method: "POST", path: "/v1/work/requests/:rid/reject", response: { kind: "json", schema: ApprovalResponseSchema }, status: [200], error: err },
   // After the /v1/work/requests routes: matchRoute takes the first match and `:id` would swallow `requests`.

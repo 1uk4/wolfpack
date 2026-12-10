@@ -120,7 +120,7 @@ import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest, type WorkspacePermission } from "@wolfpack/protocol";
 import { readWorkspaceShape, recordLimitsOf, shapeOfSync, storedAdapterKindSync } from "./workspace-shapes.js";
-import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
+import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DecideRequestsBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, PackWolfSchema, V1_ROUTES, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
 import { gradePackHealth } from "./pack-health.js";
@@ -1233,6 +1233,29 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (!identity.tokenId) throw new Error("invariant: an authenticated identity always carries its token id"); // a 500, never a silent fallback
       return { ...identity, tokenId: identity.tokenId };
     }
+    /** Decide one request (shared by the single and batch routes). Runs inside writeWork; throws HubError. */
+    function decideRequestOnce(rid: string, action: "approve" | "reject", by: { actor: string; device: string }) {
+      if (action === "approve") {
+        // A reassign lands only on a wolf that may write items on the workspace (owner-reserved `owner` excepted).
+        const pending = approvals.get(rid);
+        const subject = pending.kind === "reassign" ? loadWorkState(roots).get(pending.workId as never) : undefined;
+        if (subject && pending.target && pending.target !== OWNER_ASSIGNEE) {
+          const roles = registry.rolesOf(pending.target);
+          const role = roles && Object.hasOwn(roles, String(subject.domain)) ? roles[String(subject.domain)] : undefined;
+          if (role === undefined || !roleCan(role, "write-items")) throw new HubError("invalid_request", `wolf ${JSON.stringify(pending.target).slice(0, 60)} has no role that writes items on workspace ${JSON.stringify(String(subject.domain)).slice(0, 60)}`);
+        }
+      }
+      return action === "approve" ? approvals.approve(rid, by) : approvals.reject(rid, by);
+    }
+    /** Events after a decision: request changed, requestDecided, graduate-job clear and work-graduated. */
+    async function announceRequestDecided(done: ReturnType<typeof decideRequestOnce>) {
+      bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });
+      const doneDomain = itemDomain(done.workId);
+      bus.requestDecided(done, doneDomain);
+      if (done.kind === "graduate" && done.status === "approved") await graduationJobs.clear(done.workId).catch(() => undefined);
+      workRevision++; bus.graphChanged(["work-item"]); // a decision changes the graph: bust the cache, tell consoles
+      if (done.kind === "graduate" && done.status === "approved") announceGraduated(done.workId, (done.preview?.contributions ?? []).map((c) => c.id), doneDomain);
+    }
     /** Owner-only calls: the caller must be a console/browser token flagged isOwner (set on the host CLI). Else 403. */
     function ownerCaller(identity: AuthIdentity | undefined): AuthIdentity & { tokenId: string } {
       const caller = deviceCaller(identity);
@@ -2308,6 +2331,20 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (identity?.kind === "worker" && !(registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === r.requestedBy.wolf && w.host === identity.hostId)) throw new HubError("request_forbidden", "not your request");
           return send(res, 200, { request: r });
         }
+        case "hubDecideApprovals": {
+          if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can decide an approval request");
+          ownerCaller(identity);
+          const { decisions } = parseBody(DecideRequestsBodySchema, await readBody(req));
+          const actor = writeActor(req);
+          const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
+          // One writeWork for the batch; each id has its own try/catch so one failure never aborts the rest.
+          const outcomes = await writeWork(actor, () => decisions.map((d) => {
+            try { return { id: d.id, ok: true as const, request: decideRequestOnce(d.id, d.action, by) }; }
+            catch (e) { return { id: d.id, ok: false as const, error: { code: e instanceof HubError ? e.code : "internal", message: e instanceof Error ? e.message : String(e) } }; }
+          }));
+          for (const o of outcomes) if (o.ok) await announceRequestDecided(o.request);
+          return send(res, 200, { results: outcomes });
+        }
         case "hubApproveApproval":
         case "hubRejectApproval": {
           // Owner-only by owner decision (3 Dec, decision 0027): no wolf role decides a request; the `approve` permission is not consulted here.
@@ -2315,24 +2352,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           ownerCaller(identity);
           if (m.name === "hubRejectApproval") checkV1Body("POST", "/v1/work/requests/:rid/reject", await readBody(req)); // the body is `{reason?}` and nothing else
           const actor = writeActor(req);
-          if (m.name === "hubApproveApproval") {
-            // A reassign lands only on a wolf that may write items on the workspace (owner-reserved `owner` excepted).
-            const pending = approvals.get(params.rid);
-            const subject = pending.kind === "reassign" ? loadWorkState(roots).get(pending.workId as never) : undefined;
-            if (subject && pending.target && pending.target !== OWNER_ASSIGNEE) {
-              const roles = registry.rolesOf(pending.target);
-              const role = roles && Object.hasOwn(roles, String(subject.domain)) ? roles[String(subject.domain)] : undefined;
-              if (role === undefined || !roleCan(role, "write-items")) throw new HubError("invalid_request", `wolf ${JSON.stringify(pending.target).slice(0, 60)} has no role that writes items on workspace ${JSON.stringify(String(subject.domain)).slice(0, 60)}`);
-            }
-          }
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
-          const done = await writeWork(actor, () => (m.name === "hubApproveApproval" ? approvals.approve(params.rid, by) : approvals.reject(params.rid, by)));
-          bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });
-          const doneDomain = itemDomain(done.workId);
-          bus.requestDecided(done, doneDomain);
-          if (done.kind === "graduate" && done.status === "approved") await graduationJobs.clear(done.workId).catch(() => undefined);
-          workRevision++; bus.graphChanged(["work-item"]); // a decision changes the graph: bust the cache, tell consoles
-          if (done.kind === "graduate" && done.status === "approved") announceGraduated(done.workId, (done.preview?.contributions ?? []).map((c) => c.id), doneDomain);
+          const done = await writeWork(actor, () => decideRequestOnce(params.rid, m.name === "hubApproveApproval" ? "approve" : "reject", by));
+          await announceRequestDecided(done);
           return send(res, 200, { request: done });
         }
         default: {

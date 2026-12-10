@@ -177,6 +177,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/work/:id/graduate-direct": "direct",
   "POST /v1/work/:id/requests": "direct",
   "GET /v1/work/requests": same("GET", "/v1/work/requests"),
+  "POST /v1/work/requests/decide": "direct",
   "POST /v1/work/requests/:rid/approve": "direct",
   "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),
   // threads

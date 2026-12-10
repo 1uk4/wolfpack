@@ -60,8 +60,9 @@ export function settleAroundHome(nodes: LayoutNode[], home: { x: number; y: numb
 }
 
 /** Live force for the drag sim: the same soft repulsion, scaled by alpha like d3's many-body charge. */
-export function homeRepelForce(nodes: LayoutNode[], cx: number, cy: number, radius: number): (alpha: number) => void {
+export function homeRepelForce(nodes: LayoutNode[], home: { x: number; y: number; radius: number }): (alpha: number) => void {
 	return (alpha: number) => {
+		const { x: cx, y: cy, radius } = home; // read each tick: a moved Den moves the repeller
 		for (let i = 0; i < nodes.length; i++) {
 			const n = nodes[i]!;
 			if (n.fx != null || n.fy != null) continue;

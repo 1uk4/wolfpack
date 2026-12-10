@@ -169,8 +169,8 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 	);
 }
 
-/** How often the wolves' online dots are re-read: presence changes send no event. Paused while the tab is hidden. */
-const ROSTER_POLL_MS = 20_000;
+/** Safety net for the wolves' online dots: presence.changed (and thread.changed) refresh them at once, so this only catches a missed event. Paused while the tab is hidden. */
+const ROSTER_POLL_MS = 60_000;
 
 /** `variant="phone"` is the full-screen sessions list the phone opens from More: a back button instead of the collapse control, no section links (the bottom bar has them), and it closes itself once a row opens in the visible pane. */
 export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { systems: readonly SystemManifest[]; variant?: "side" | "phone" | "page"; onClose?: () => void; /** Threads page `?wolf=`: show just this wolf's group, expanded. */ onlyWolf?: string }): ReactNode {
@@ -390,7 +390,7 @@ export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { syst
 	}
 	const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0;
 	return (
-		<aside aria-label="Sessions" data-testid={phone ? "sidebar-phone" : page ? "sidebar-page" : "sidebar"} data-open="true" className={page ? "flex w-full min-w-0 flex-col" : phone ? "fixed inset-0 z-40 flex h-viewport flex-col bg-background md:hidden" : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"}>
+		<aside aria-label="Sessions" data-testid={phone ? "sidebar-phone" : page ? "sidebar-page" : "sidebar"} data-open="true" className={page ? "flex w-full min-w-0 flex-col" : phone ? "fixed inset-0 z-40 flex h-viewport flex-col bg-background pt-safe pb-safe md:hidden" : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"}>
 			{page ? null : phone ? (
 				<div className="flex items-center gap-2 border-b border-border px-2 py-1">
 					<button type="button" data-testid="sessions-back" aria-label="Back" onClick={onClose} className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm hover:bg-accent">

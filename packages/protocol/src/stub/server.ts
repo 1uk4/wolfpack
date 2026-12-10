@@ -300,7 +300,7 @@ export class StubServer {
       case "patchThread": {
         const t = this.thread(params.id);
         const body = ThreadPatchSchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
+        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
         if (t.summary.kind === "subagent") throw new HttpError("invalid_request", "a subagent thread's model comes from its profile");
         const { color, closed, ...rest } = body.data;
         if (closed === true) t.summary = { ...t.summary, closed: true, closedReason: "Closed by you" };
@@ -353,6 +353,18 @@ export class StubServer {
           for (const id of body.data.attachments ?? []) if (!this.uploads.has(`${t.summary.id}\n${id}`)) throw new HttpError("invalid_request", `unknown attachment ${id}`);
         }
         throw new HttpError("not_found", `card ${params.callId}`);
+      }
+      case "withdrawSubmission": {
+        const t = this.thread(params.id);
+        const i = t.followUps.indexOf(params.messageId);
+        if (i < 0) {
+          // Taken (a turn started with it, or it was steered in): too late. Never admitted: unknown.
+          if (t.messages.some((m) => m.id === `entry-${params.messageId}`)) throw new HttpError("conflict", `submission ${params.messageId} was already taken`);
+          throw new HttpError("not_found", `submission ${params.messageId}`);
+        }
+        t.followUps.splice(i, 1);
+        t.messages = t.messages.filter((m) => m.id !== `entry-${params.messageId}`);
+        return this.json(res, 200, { ok: true });
       }
       case "abort": {
         const t = this.thread(params.id);
@@ -488,16 +500,17 @@ export class StubServer {
     if (whenBusy === "reject") throw new HttpError("busy", `thread ${t.summary.id} is busy`);
     const messageId = this.addUserMessage(t, input, atts);
     if (whenBusy === "followUp") {
-      t.followUps.push(input);
+      t.followUps.push(messageId);
       return { messageId, disposition: "queued" };
     }
     return { messageId, disposition: "steered" };
   }
 
   private addUserMessage(t: ThreadState, text: string, atts: Attachment[] = []): string {
-    const id = `msg-${++this.counter}`;
+    const id = `entry-${++this.counter}`;
     t.messages.push({ id, role: "user", text, at: new Date().toISOString(), ...(atts.length ? { attachments: atts } : {}) });
-    return id;
+    // Production acks the engine's numeric submission id while the record shows `entry-<id>`; mirror that.
+    return id.slice("entry-".length);
   }
 
   private emit(t: ThreadState, ev: EventInput): void {

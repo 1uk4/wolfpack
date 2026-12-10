@@ -83,8 +83,8 @@ describe("thread settings", () => {
   it("defaults to main / auto-ship off, with the model each tier resolves to", async () => {
     const h = harness(newDen());
     const { url } = await h.boot();
-    expect(await (await get(url, "w/home")).json()).toEqual({ tier: "main", autoShip: false, models: { main: "m-main", smart: "m-smart", fast: "m-fast" } });
-    expect((await (await fetch(`${url}/v1/threads/w%2Fhome`)).json()).settings).toEqual({ tier: "main", autoShip: false });
+    expect(await (await get(url, "w/home")).json()).toEqual({ tier: "main", autoShip: false, steer: true, models: { main: "m-main", smart: "m-smart", fast: "m-fast" } });
+    expect((await (await fetch(`${url}/v1/threads/w%2Fhome`)).json()).settings).toEqual({ tier: "main", autoShip: false, steer: true });
   });
 
   it("a tier change configures the conversation with that tier's model (home and feature), autoShip alone does not", async () => {
@@ -99,7 +99,7 @@ describe("thread settings", () => {
     expect(h.engines.get("101")!.configured).toHaveLength(1);
     // the list and the detail carry the settings
     const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
-    expect(list.threads.map((t: { settings: unknown }) => t.settings)).toEqual([{ tier: "smart", autoShip: false }, { tier: "fast", autoShip: false }]);
+    expect(list.threads.map((t: { settings: unknown }) => t.settings)).toEqual([{ tier: "smart", autoShip: false, steer: true }, { tier: "fast", autoShip: false, steer: true }]);
   });
 
   it("rejects bad bodies and unknown threads", async () => {
@@ -147,6 +147,11 @@ describe("thread settings", () => {
     const second = await h.boot(new ScriptedEngine({ delayMs: 1, id: "900" }));
     expect(await (await get(second.url, f.id)).json()).toMatchObject({ tier: "smart", autoShip: true });
     expect(await (await get(second.url, "w/home")).json()).toMatchObject({ tier: "fast", autoShip: true });
+    // steer off is written to the registry and the home file (on until then)
+    await put(second.url, f.id, { steer: false });
+    await put(second.url, "w/home", { steer: false });
+    expect(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads[0]).toMatchObject({ steer: false });
+    expect(JSON.parse(readFileSync(join(den, "wolfd", "home-settings.json"), "utf8"))).toMatchObject({ steer: false });
     // turning it off flips the flag the extension reads, for that conversation only
     await put(second.url, f.id, { autoShip: false });
     expect(readThreadAutoShip(den, 101)).toBe(false);

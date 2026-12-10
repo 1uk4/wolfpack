@@ -7,16 +7,19 @@ import type { PendingCard } from "@wolfpack/protocol";
 import { cn } from "../../../../shared/ui/cn";
 import { MessageResponse } from "../../../../shared/ui/message";
 import { escapeRawHtml } from "../../../../shared/ui/markdown/escape-html";
-import { useThreadApi, useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
+import { useDraftPort, useThreadApi, useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
 import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
 import { clampPage } from "../../model/ask-dock";
 import { applyTyped, multiParts, pruneLocal, reconcile, replyLabel } from "../../model/ask-fields";
 import { imagesOf, withImages } from "../../model/ask-images";
 import { createAttachments, fetchedBlob, localBlob, type Attachments } from "../../model/attachments";
+import { sessionEntry } from "../../model/session-registry";
 import { AskControl } from "./AskControl";
 import { AskInlineComposer } from "./AskInlineComposer";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
 import { appendTranscript, type DictationEnv } from "../../model/dictation";
+import { ASK_NOTE_FIELD, askDraftKey, clearAskDrafts, loadAskDrafts } from "../../model/ask-drafts";
+import { createDrafts, type Drafts } from "../../model/drafts";
 import { MicButton } from "../MicButton";
 import { useBlobUrl } from "../useBlobUrl";
 import { useDictation } from "../useDictation";
@@ -49,12 +52,14 @@ export interface AskSheetProps {
 	pending: PendingCard;
 	/** Called when the owner puts the questions away; the note typed so far is handed back to be kept as a draft. */
 	onCollapse?(note: string): void;
+	/** The thread's draft store: one store for the hand-off and the field drafts, so both land in one write and never overwrite each other. */
+	drafts?: Drafts;
 	onSkip?(): void;
 	/** Several paged asks wait (oldest first): the cursor is held by call id in the host; prev/next wrap around. */
 	queue?: { index: number; total: number; who: string; onPrev(): void; onNext(): void };
 }
 
-export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, onKeep, dictationEnv, skipForeign, bare }: AskSheetProps): ReactNode {
+export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, onSkip, queue, kept, onKeep, dictationEnv, skipForeign, bare }: AskSheetProps): ReactNode {
 	const { card, callId } = pending;
 	const save = useSaveCardPage(threadId, callId);
 	const noteSave = useCardNote(threadId, callId);
@@ -125,6 +130,27 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	useEffect(() => { setAskNote(threadId, callId, note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { if (shared !== undefined && shared !== noteRef.current) { noteRef.current = shared; setNote(shared); } }, [shared]);
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
+	// Every text field (answer boxes and the note) keeps a draft per thread + ask call + field until Submit, across closing the bar, switching threads and a reload.
+	const draftPort = useDraftPort();
+	const askDrafts = useMemo(() => sharedDrafts ?? createDrafts(draftPort), [sharedDrafts, draftPort]);
+	// A note handed to the thread's draft is flushed by the hand-off together with the field drafts (one write); the unmount flush would add a second.
+	const handedOff = useRef(false);
+	const fieldIds = useMemo(() => card.fields.map((f) => f.id), [card]);
+	const restored = useRef(false);
+	useEffect(() => {
+		let live = true;
+		void loadAskDrafts(askDrafts, threadId, callId, fieldIds).then((saved) => {
+			if (!live) return;
+			const { [ASK_NOTE_FIELD]: savedNote, ...fields } = saved;
+			setTyped((t) => ({ ...fields, ...t }));
+			if (savedNote && noteRef.current === "") { noteRef.current = savedNote; setNote(savedNote); }
+			restored.current = true;
+		});
+		return () => { live = false; };
+	}, [askDrafts, threadId, callId]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => { if (restored.current) for (const [id, t] of Object.entries(typed)) askDrafts.set(askDraftKey(threadId, callId, id), t); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => { if (restored.current && !submitted.current) askDrafts.set(askDraftKey(threadId, callId, ASK_NOTE_FIELD), note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => () => { if (!handedOff.current) void askDrafts.flush(); }, [askDrafts]);
 	const steps = visibleSteps(card, draft);
 	const cur = clampPage(page, steps.length);
 	const missing = missingNames(card, draft, cur);
@@ -136,11 +162,11 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 	const onlyField = card.fields.length === 1 ? card.fields[0] : undefined;
 	const required = onlyField?.kind === "confirm" && !onlyField.optional;
 
-	// The note is saved 400 ms after the last keystroke; never while a submit is in flight (wolfd has claimed the card).
+	// The note is saved 400 ms after the last keystroke as a best-effort draft: a failed save stays silent (the note is kept here and Submit sends it); never while a submit is in flight (wolfd has claimed the card).
 	useEffect(() => {
 		if (submit.busy || submitted.current) return;
 		if (skipNoteSave.current) { skipNoteSave.current = false; return; }
-		const t = setTimeout(() => { void noteSave.run(note === "" ? {} : { text: note }).then((r) => { if (!r.ok) setError("Could not save the note."); }); }, NOTE_DEBOUNCE_MS);
+		const t = setTimeout(() => { void noteSave.run(note === "" ? {} : { text: note }); }, NOTE_DEBOUNCE_MS);
 		return () => clearTimeout(t);
 	}, [note]); // eslint-disable-line react-hooks/exhaustive-deps
 	const missingKey = missing.join(",");
@@ -179,28 +205,31 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			if (!armed) { setArmed(true); return; }
 		}
 		sending.current = true;
+		// The answers show as a Queued row above the bar until the submit settles.
+		const untrack = api ? sessionEntry(api, threadId).session.trackPendingAnswers(callId, Object.keys(draftAnswers(card, draft)).length) : () => {};
 		try {
 			const r = await submit.run({ answers: draftAnswers(card, draft), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
-			if (r.ok) { submitted.current = true; skipNoteSave.current = note !== ""; setNote(""); setError(null); setHeld(heldText((r.data as { disposition?: string } | null)?.disposition)); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
-		} finally { sending.current = false; }
+			if (r.ok) { submitted.current = true; void clearAskDrafts(askDrafts, threadId, callId, fieldIds); skipNoteSave.current = note !== ""; setNote(""); setError(null); setHeld(heldText((r.data as { disposition?: string } | null)?.disposition)); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
+		} finally { untrack(); sending.current = false; }
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
 	const ariaLabel = armed ? `Send anyway? ${missingHint(missing, true)}` : label;
+	const answered = skippedIds.size > 0 || Object.values(typed).some((t) => t.trim() !== "") || Object.values(draftAnswers(card, draft)).some((x) => (Array.isArray(x.value) ? x.value.length > 0 : typeof x.value === "string" ? x.value !== "" : true));
 	const disabled = busy || (missing.length > 0 && (required || note.trim() === ""));
 	// In the bar the composer is the note box and its send button is this Next / Submit (old chat bar).
 	const press = useRef<() => void>(() => {});
 	press.current = () => (last ? void send() : void move(cur + 1));
 	useEffect(() => {
 		if (!bare) return;
-		setAskAction(threadId, callId, { label, ariaLabel, disabled, busy, press: () => press.current() });
-	}, [bare, threadId, callId, label, ariaLabel, disabled, busy]);
+		setAskAction(threadId, callId, { label, ariaLabel, disabled, busy, answered, press: () => press.current() });
+	}, [bare, threadId, callId, label, ariaLabel, disabled, busy, answered]);
 	useEffect(() => () => setAskAction(threadId, callId, null), [threadId, callId]);
 	return (
 		<section role="group" aria-label={card.title ?? "Questions waiting"} data-testid="ask-sheet" data-call-id={callId} data-page={cur} className={cn("flex min-h-0 flex-col overflow-hidden bg-card text-sm text-card-foreground", !bare && "rounded-xl border")}>
 			<div role="progressbar" aria-label="Progress through the questions" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(card, draft)} data-testid="ask-progress" className="h-0.5 w-full shrink-0 bg-border">
 				<div className="h-full bg-(color:--wolf-accent,var(--primary)) transition-[width]" style={{ width: `${progressPercent(card, draft)}%` }} />
 			</div>
-			<header className="flex shrink-0 items-center justify-between gap-2 border-b px-4 pb-2.5 pt-3">
+			<header className="flex shrink-0 items-center justify-between gap-2 border-b pb-2.5 pt-3 pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))]">
 				<span className="flex min-w-0 items-center gap-1">
 					{cur > 0 && <button type="button" data-testid="ask-back" disabled={busy} onClick={() => void move(cur - 1)} className="-ml-1.5 flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-1 font-ui text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40 max-md:min-h-11 max-md:min-w-11 max-md:justify-center"><ChevronLeftIcon aria-hidden className="size-3.5" />Back</button>}
 					<span data-testid="ask-page-title" className="truncate text-sm font-semibold">{steps[cur]?.title ?? card.title ?? "Questions waiting"}</span>
@@ -215,7 +244,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 						</span>
 					)}
 					{!brief && <span data-testid="ask-page-count" className="font-ui text-xs text-muted-foreground">{cur + 1} of {steps.length}</span>}
-					{onCollapse && <button type="button" data-testid="ask-collapse" aria-label="Collapse the questions" onClick={() => { onCollapse(note); skipNoteSave.current = note !== ""; setNote(""); void noteSave.run({}); }} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:min-w-11"><ChevronDownIcon aria-hidden className="size-4" /></button>}
+					{onCollapse && <button type="button" data-testid="ask-collapse" aria-label="Collapse the questions" onClick={() => { if (note.trim() !== "") { handedOff.current = true; askDrafts.set(askDraftKey(threadId, callId, ASK_NOTE_FIELD), ""); } onCollapse(note); skipNoteSave.current = note !== ""; setNote(""); void noteSave.run({}); }} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:min-w-11"><ChevronDownIcon aria-hidden className="size-4" /></button>}
 				</span>
 			</header>
 			<div data-testid="ask-body" key={cur} className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-4 motion-safe:duration-200 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
@@ -228,7 +257,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 				const skipIt = () => { setDraft((d) => { const { [f.id]: _g, ...rest } = d; return rest; }); setTyped(({ [f.id]: _t, ...rest }) => rest); setSkippedIds((x) => new Set(x).add(f.id)); };
 				const chips = filesFor(f.id);
 				const unsent = { text: typed[f.id] ?? "", images: chips?.items().length ?? 0 };
-				const composer = answering === f.id ? <AskInlineComposer label={replyLabel(f)} text={typed[f.id] ?? ""} files={chips} error={inlineError[f.id]} busy={bind.busy} {...(dictationEnv ? { mic: <MicButton phase={answerDictation.phase} keyMissing={answerDictation.keyMissing} onToggle={answerDictation.toggle} /> } : {})} onText={(v) => setTyped((t) => ({ ...t, [f.id]: v }))} onSend={() => void sendInline(f.id)} onClose={() => setAnswering(null)} /> : null;
+				const composer = answering === f.id ? <AskInlineComposer label={replyLabel(f)} text={typed[f.id] ?? ""} files={chips} error={inlineError[f.id]} busy={bind.busy} {...(dictationEnv ? { mic: <MicButton wide phase={answerDictation.phase} keyMissing={answerDictation.keyMissing} onToggle={answerDictation.toggle} /> } : {})} onText={(v) => setTyped((t) => ({ ...t, [f.id]: v }))} onSend={() => void sendInline(f.id)} onClose={() => setAnswering(null)} /> : null;
 				const diagram = (f as { diagram?: string }).diagram;
 				const diagramSrc = diagram && api?.diagramUrl ? api.diagramUrl(threadId, diagram) : undefined;
 				return (
@@ -265,7 +294,7 @@ export function AskSheet({ threadId, pending, onCollapse, onSkip, queue, kept, o
 			) : (
 			<div className="flex shrink-0 flex-col gap-2 border-t p-3">
 			<textarea aria-label="Add a note to your answers…" placeholder="Add a note to your answers…" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
-			{dictationEnv && <div className="flex items-center gap-2"><MicButton phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
+			{dictationEnv && <div className="flex items-center gap-2"><MicButton wide phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
 			{missing.length > 0 && <p role="status" className="text-xs text-muted-foreground">{missingHint(missing, armed)}</p>}
 			{held && <p role="status" className="text-xs text-muted-foreground">{held}</p>}
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}

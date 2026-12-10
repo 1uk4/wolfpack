@@ -464,14 +464,15 @@ export function createThreadApi(source: ClientSource, deps: ThreadApiDeps = {}) 
 			try {
 				const client = source();
 				if (!client.patchThread || !client.getThreadSettings) return json({ error: "this client has no thread settings" }, 501);
-				const body = (await req.json().catch(() => null)) as { tier?: unknown; autoShip?: unknown } | null;
+				const body = (await req.json().catch(() => null)) as { tier?: unknown; autoShip?: unknown; steer?: unknown } | null;
 				const tierOk = body?.tier === undefined || body.tier === "main" || body.tier === "smart" || body.tier === "fast";
 				const autoOk = body?.autoShip === undefined || typeof body.autoShip === "boolean";
-				if (!body || !tierOk || !autoOk || (body.tier === undefined && body.autoShip === undefined)) {
-					return json({ error: "body must be {tier?: main|smart|fast, autoShip?: boolean} with at least one" }, 400);
+				const steerOk = body?.steer === undefined || typeof body.steer === "boolean";
+				if (!body || !tierOk || !autoOk || !steerOk || (body.tier === undefined && body.autoShip === undefined && body.steer === undefined)) {
+					return json({ error: "body must be {tier?: main|smart|fast, autoShip?: boolean, steer?: boolean} with at least one" }, 400);
 				}
 				const id = await resolve(client, ref);
-				await client.patchThread(id, { ...(body.tier !== undefined ? { tier: body.tier as "main" | "smart" | "fast" } : {}), ...(body.autoShip !== undefined ? { autoShip: body.autoShip as boolean } : {}) });
+				await client.patchThread(id, { ...(body.tier !== undefined ? { tier: body.tier as "main" | "smart" | "fast" } : {}), ...(body.autoShip !== undefined ? { autoShip: body.autoShip as boolean } : {}), ...(body.steer !== undefined ? { steer: body.steer as boolean } : {}) });
 				return json(await client.getThreadSettings(id));
 			} catch (err) {
 				return failure(err);

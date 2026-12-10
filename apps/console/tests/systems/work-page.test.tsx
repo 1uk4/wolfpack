@@ -25,7 +25,7 @@ const pending = (id: string, extra: Record<string, unknown> = {}) => ({ id, work
 /** A fake `/v1` client. Tests change `state` to simulate the hub changing, and read `calls` for what the console sent. */
 function fakeApi() {
 	const calls = { update: [] as unknown[], opts: [] as unknown[], holds: [] as unknown[], getCount: 0, approve: [] as string[], reject: [] as unknown[], preview: [] as unknown[], confirm: [] as unknown[], listed: 0, starts: [] as unknown[] };
-	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", noEtag: false, approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, previewExtra: {} as Record<string, unknown>, paged: false, updateGate: null as Promise<void> | null, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
+	const state = { items: ITEMS(), requests: [pending("r1")], graduation: { state: "none" } as Record<string, unknown>, stage: "in_build", noEtag: false, approveError: null as Error | null, updateError: null as Error | null, recordError: null as Error | null, previewExtra: {} as Record<string, unknown>, paged: false, updateGate: null as Promise<void> | null, approveGate: null as Promise<void> | null, gate: null as Promise<void> | null, listCalls: [] as unknown[] };
 	const api = {
 		workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
 		wolves: { list: async () => ({ items: [{ id: "wolf1", name: "wolf1", status: "online" }, { id: "wolf2", name: "wolf2", status: "online" }], next: null }) },
@@ -48,7 +48,7 @@ function fakeApi() {
 			hold: async (_a: unknown, o?: unknown) => { calls.starts.push(o); return { item: state.items[1] }; },
 			unhold: async (_a: unknown, o?: unknown) => { calls.holds.push(o); return { item: state.items[1] }; },
 			listRequests: async () => ({ requests: state.requests }),
-			approveRequest: async (a: { path: { rid: string } }) => { calls.approve.push(a.path.rid); if (state.approveError) throw state.approveError; return { request: pending(a.path.rid, { status: "approved" }) }; },
+			approveRequest: async (a: { path: { rid: string } }) => { calls.approve.push(a.path.rid); if (state.approveGate) await state.approveGate; if (state.approveError) throw state.approveError; return { request: pending(a.path.rid, { status: "approved" }) }; },
 			rejectRequest: async (a: unknown) => { calls.reject.push(a); return { request: pending("r1", { status: "rejected" }) }; },
 			graduationStatus: async () => state.graduation,
 			previewGraduation: async (a: unknown) => { calls.preview.push(a); state.graduation = { state: "preview_ready", preview: { itemId: ID, kind: "feature", title: "Ship the console", domain: "alpha", contributions: [{ id: "c1", title: "Console on the SDK", summary: "What changed", body: "", initiative: false }], foldedObservations: 0, warnings: [], archive: [{ id: ID, title: "Ship the console" }], token: "tok-1", createdAt: "2026-12-03T10:00:00.000Z", readiness: { ready: true }, ...state.previewExtra } }; return { jobId: "j1" }; },
@@ -458,6 +458,23 @@ describe("Work approvals on a fake SDK client", () => {
 		await click(m.host, /^approve$/i);
 		assert.deepEqual(f.calls.approve, ["r1"]);
 		assert.match(text(m.host), /Nothing is waiting for approval/);
+	});
+
+	it("approvals tab: while Approve is in flight it shows a spinner and both buttons are disabled, then they come back", async () => {
+		const f = fakeApi();
+		let release!: () => void;
+		f.state.approveGate = new Promise<void>((r) => { release = r; });
+		f.state.approveError = new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
+		const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
+		await click(m.host, /^approve$/i);
+		assert.ok(m.host.querySelector('[data-testid="busy-spinner"]'), "a spinner while in flight");
+		assert.equal(button(m.host, /approve/i)!.disabled, true);
+		assert.equal(button(m.host, /^reject$/i)!.disabled, true);
+		await act(async () => { release(); await tick(); });
+		assert.equal(m.host.querySelector('[data-testid="busy-spinner"]'), null);
+		assert.equal(button(m.host, /approve/i)!.disabled, false);
+		assert.equal(button(m.host, /^reject$/i)!.disabled, false);
+		assert.match(text(m.host), /Only the owner can do that/);
 	});
 
 	it("on the item page, each pending request carries the same coloured kind badge as the approvals tab", async () => {

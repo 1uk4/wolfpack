@@ -10,7 +10,7 @@ import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
 import type { Api } from "../../shared/sdk";
 import { PREF_KEYS } from "../../shared/prefs/keys";
-import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "./api";
+import { createSettingsWriter, sharedThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "./api";
 
 type Prefs = BrowserClient["prefs"];
 
@@ -173,16 +173,29 @@ const gitRule: EventRule = {
 	},
 };
 
+/** `thread.changed {threadId}` (hub, coalesced): the thread's detail, children, git row and cost are read again. */
+const changedRule: EventRule = {
+	keys: (ev) => {
+		if (ev.type !== "thread.changed") return [];
+		const data = ev["data"] as { threadId?: unknown } | undefined;
+		const id = str(data?.threadId) ?? str(ev["threadId"]);
+		return id === undefined ? [] : [keys.detail(id), keys.children(id), keys.git(id), keys.cost(id)];
+	},
+};
+
+/** `work.changed` (hub, topic work.items): every cached work record is read again. Not narrowed to `itemId`: a task change also changes its feature's record (progress), and the event carries no feature id. The `["thread","work-record"]` prefix matches `keys.workRecord(id)` for every id. */
+const workRule: EventRule = { keys: (ev) => (ev.type === "work.changed" || ev.type === "stream.resync" ? [["thread", "work-record"]] : []) };
+
 /** A card raised or settled on a thread reads its cards again; a child update, a git-relevant frame or a resync reads the children and git again. */
 export const events: ServiceEvents = {
 	debounceMs: 300,
-	topics: { "thread.events": { keys: (ev) => [...(cardRule.keys?.(ev) ?? []), ...(childrenRule.keys?.(ev) ?? []), ...(gitRule.keys?.(ev) ?? [])] } },
+	topics: { "work.items": workRule, "thread.events": { keys: (ev) => [...(cardRule.keys?.(ev) ?? []), ...(childrenRule.keys?.(ev) ?? []), ...(changedRule.keys?.(ev) ?? []), ...(gitRule.keys?.(ev) ?? [])] } },
 };
 export const threadEvents = events;
 
 /** The adapter for a source. */
 export function threadApiFor(source: ThreadSource, api: Api): ThreadApi {
-	return selectThreadApi(source, { sdk: createSdkThreadApi(api), api: createApiThreadApi() });
+	return sharedThreadApi(source, api);
 }
 
 /** Saves a thread's tier and/or auto-ship. */

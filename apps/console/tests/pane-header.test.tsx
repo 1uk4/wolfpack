@@ -18,6 +18,7 @@ Object.assign(dom.window, { localStorage, location: loc, history: hist });
 const { PaneHost } = await import("../src/shared/panes/pane-host.tsx");
 const { PaneProvider } = await import("../src/shared/panes/pane-context.tsx");
 const { usePaneHeader } = await import("../src/shared/panes/pane-header.tsx");
+const { PanelHost } = await import("../src/shared/panel-host.tsx");
 type Systems = Parameters<typeof PaneHost>[0]["systems"];
 
 function DeclView() {
@@ -26,6 +27,22 @@ function DeclView() {
 function HookView() {
 	usePaneHeader({ status: <span>hook-status</span>, secondRow: <span>hook-row</span>, title: "Hooked" });
 	return <p>hook body</p>;
+}
+let picked = 0;
+function ItemsView() {
+	usePaneHeader({ items: [{ id: "side", label: "Side panel", icon: () => <svg />, checked: true, onSelect: () => void (picked += 1) }] });
+	return <p>items body</p>;
+}
+function RowCountPanel() {
+	// Like Activity: the rows load after mount, so the panel re-renders and re-sets its header.
+	const [n, setN] = useState(0);
+	React.useEffect(() => setN(7335), []);
+	usePaneHeader({ status: <span>{n} rows</span> });
+	return <p>panel body</p>;
+}
+function ThreadWithPanelView() {
+	usePaneHeader({ title: "My thread", status: <span>thread-status</span> });
+	return <PanelHost views={[{ id: "activity", label: "Activity", view: RowCountPanel }] as never} open scope={{}} onClose={() => {}} tab="activity" onTabChange={() => {}} />;
 }
 function OverrideView() {
 	usePaneHeader({ status: <span>override-status</span> });
@@ -47,7 +64,9 @@ const systems = [
 		routes: [
 			{ id: "decl", path: "/decl", title: "Decl", view: DeclView, icon: Icon, header: { status: () => <span>decl-status</span>, actions: () => <button type="button">decl-action</button>, secondRow: () => <span>decl-row</span> } },
 			{ id: "override", path: "/override", title: "Override", view: OverrideView, header: { status: () => <span>decl-status</span>, actions: () => <button type="button">decl-action</button> } },
+			{ id: "items", path: "/items", title: "Items", view: ItemsView },
 			{ id: "hook", path: "/hook", title: "Hook", view: HookView },
+			{ id: "withpanel", path: "/withpanel", title: "Threads", view: ThreadWithPanelView },
 			{ id: "plain", path: "/plain", title: "Plain", view: Counter },
 		],
 	},
@@ -84,7 +103,7 @@ async function mount(hash: string): Promise<void> {
 const click = (el: Element) => act(async () => void el.dispatchEvent(el.getAttribute("aria-haspopup") === "menu" ? Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Enter" }) : Object.assign(new dom.window.Event("click", { bubbles: true, cancelable: true }), { button: 0 })));
 const text = () => document.body.textContent ?? "";
 const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
-const button = (label: string) => document.body.querySelector(`button[aria-label="${label}"]`)!;
+const button = (label: string) => document.body.querySelector(`[aria-label="${label}"]`)!;
 
 describe("pane header", () => {
 	it("fills status, actions and the second row from the manifest decl, with the route title and icon", async () => {
@@ -117,11 +136,18 @@ describe("pane header", () => {
 		assert.equal(button("Close pane"), null);
 	});
 
-	it("shows swap, full screen and close only when a second pane is open", async () => {
-		await mount("#/~p=%2Fplain~%2Fplain&r=0.5&o=0");
-		assert.equal(host.querySelectorAll('[data-slot="controls"] button[aria-label="Close pane"]').length, 2);
-		assert.equal(host.querySelectorAll('button[aria-label="Swap panes"]').length, 2);
-		assert.equal(host.querySelectorAll('button[aria-label="Full screen"]').length, 2);
+	it("with two panes shows only the menu trigger; actions and pane controls live in the menu and fire", async () => {
+		await mount("#/~p=%2Fdecl~%2Fplain&r=0.5&o=0");
+		assert.equal(host.querySelector('[data-slot="controls"]'), null);
+		assert.equal(slot("actions"), null);
+		assert.equal(document.body.querySelector('button[aria-label="Close pane"]'), null);
+		assert.equal(host.querySelectorAll('button[aria-label="Pane menu"]').length, 2);
+		await click(host.querySelector('button[aria-label="Pane menu"]')!);
+		assert.match(text(), /decl-action/);
+		assert.equal(document.body.querySelectorAll('[role="menuitem"]').length, 4);
+		assert.ok(document.body.querySelector('[role="separator"]'));
+		await click(document.body.querySelector('[role="menuitem"][aria-label="Close pane"]')!);
+		assert.equal(host.querySelectorAll("header").length, 1);
 	});
 
 	it("on a phone shows title and one status item, and moves actions and pane controls into a menu", async () => {
@@ -137,31 +163,10 @@ describe("pane header", () => {
 		assert.ok(button("Close pane"));
 	});
 
-	it("moves actions, then pane controls, into the menu as the pane narrows", async () => {
-		const cbs: Array<(w: number) => void> = [];
-		(globalThis as Record<string, unknown>).ResizeObserver = class {
-			constructor(cb: (e: unknown[]) => void) {
-				cbs.push((w) => cb([{ contentRect: { width: w } }]));
-			}
-			observe() {}
-			disconnect() {}
-			unobserve() {}
-		};
-		try {
-			await mount("#/~p=%2Fdecl~%2Fplain&r=0.5&o=0");
-			await act(async () => cbs.forEach((f) => f(700)));
-			assert.equal(slot("actions")?.textContent, "decl-action");
-			assert.ok(button("Close pane"));
-			await act(async () => cbs.forEach((f) => f(450)));
-			assert.equal(slot("actions"), null);
-			assert.ok(button("Close pane"));
-			await click(button("Pane menu"));
-			assert.match(text(), /decl-action/);
-			await act(async () => cbs.forEach((f) => f(300)));
-			assert.equal(host.querySelector('[data-slot="controls"]'), null);
-		} finally {
-			delete (globalThis as Record<string, unknown>).ResizeObserver;
-		}
+	it("a lone pane keeps its action buttons inline and has no menu", async () => {
+		await mount("#/~p=%2Fdecl");
+		assert.equal(slot("actions")?.textContent, "decl-action");
+		assert.equal(document.body.querySelector('button[aria-label="Pane menu"]'), null);
 	});
 
 	it("swapping panes keeps each view's local state", async () => {
@@ -170,7 +175,34 @@ describe("pane header", () => {
 		await click(counters()[0]!);
 		await click(counters()[0]!);
 		assert.deepEqual(counters().map((c) => c.textContent), ["count:2", "count:0"]);
-		await click(host.querySelectorAll('button[aria-label="Swap panes"]')[0]!);
+		await click(host.querySelectorAll('button[aria-label="Pane menu"]')[0]!);
+		await click(button("Swap panes"));
 		assert.deepEqual(counters().map((c) => c.textContent), ["count:0", "count:2"]);
+	});
+
+	it("a docked panel view cannot overwrite the pane header: the thread keeps its title and status", async () => {
+		await mount("#/withpanel");
+		assert.match(text(), /panel body/);
+		assert.equal(host.querySelector("h1")?.textContent, "My thread");
+		assert.equal(slot("status")?.textContent, "thread-status");
+	});
+
+	it("structured actions: an icon button on a lone pane, a labelled checked menu item with two panes", async () => {
+		await mount("#/items");
+		const b = button("Side panel");
+		assert.equal(b.tagName, "BUTTON");
+		assert.equal(b.getAttribute("aria-pressed"), "true");
+		await act(async () => void root!.unmount());
+		root = null;
+		host.remove();
+		picked = 0;
+		await mount("#/~p=%2Fitems~%2Fplain&r=0.5&o=0");
+		assert.equal(slot("actions"), null);
+		await click(host.querySelector('button[aria-label="Pane menu"]')!);
+		const item = document.body.querySelector('[role="menuitemcheckbox"]')!;
+		assert.match(item.textContent ?? "", /Side panel/);
+		assert.equal(item.getAttribute("aria-checked"), "true");
+		await click(item);
+		assert.equal(picked, 1);
 	});
 });

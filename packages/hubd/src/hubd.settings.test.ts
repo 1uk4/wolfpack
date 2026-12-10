@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import * as engine from "@wolfpack/engine";
+import { HUB_PROMPT_IDS } from "@wolfpack/protocol";
+import { hubPrompts } from "./settings.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 
@@ -26,6 +28,9 @@ async function setup(opts: Record<string, unknown> = {}) {
 type S = { version: string; prompts: { id: string; group: string; label: string; text: string }[]; config: Record<string, unknown> };
 
 describe("hub settings", () => {
+  it("serves exactly the prompt ids protocol lists as the hub's", () => {
+    expect(hubPrompts().map((p) => p.id).sort()).toEqual([...HUB_PROMPT_IDS].sort());
+  });
   it("401 without a token", async () => {
     const hub = await setup();
     expect((await fetch(`${hub.url}/v1/settings`)).status).toBe(401);

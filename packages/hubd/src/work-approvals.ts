@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { loadWorkState, type WorkItem } from "@wolfpack/kb/client";
 import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
-import { capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
+import { LOG_FULL, capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
 import { ContributionError, storeContribution } from "./contributions.js";
 import { HubError } from "./errors.js";
 import { applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, replaceRecordIfUnchanged, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
@@ -123,6 +123,15 @@ export function createApprovalStore(d: ApprovalDeps) {
    * The assignee gate is NOT re-run: the owner's approval is the authority. The write is attributed to the requesting wolf (feature cascades
    * limited to what it holds), tells the console like the live PATCH, and leaves a Record audit line like the other kinds.
    */
+  /** The approval's Record audit line is best effort: a full Record (log_full) must never block a graduate, archive or conflict approval. The request itself keeps the decision. */
+  const auditLine = (workId: string, line: { at: string; src: string; kind: string; text: string; ids: string[] }): void => {
+    try {
+      applyOps(d.roots, workId, [{ op: "recordAppend", lines: [line] }]);
+    } catch (e) {
+      if (e instanceof HubError && e.details?.code === LOG_FULL) return;
+      throw e;
+    }
+  };
   const approveConflict = (all: ApprovalRequest[], req: ApprovalRequest, by: Decider): ApprovalRequest => {
     const c = req.conflict!;
     const at = now().toISOString();
@@ -145,7 +154,7 @@ export function createApprovalStore(d: ApprovalDeps) {
     save(all.map((r) => (r.id === req.id ? { ...req, applying: true } : r)));
     let auditedFirst = false;
     const audit = (text: string): void => {
-      if (!loadWorkState(d.roots).get(req.workId as never)?.archived) applyOps(d.roots, req.workId, [{ op: "recordAppend", lines: [{ at, src: "approval", kind: "decision", text, ids: [req.id] }] }]);
+      if (!loadWorkState(d.roots).get(req.workId as never)?.archived) auditLine(req.workId, { at, src: "approval", kind: "decision", text, ids: [req.id] });
     };
     try {
       const q = c.card.queued;
@@ -180,7 +189,19 @@ export function createApprovalStore(d: ApprovalDeps) {
     }
   };
 
+  const GONE = "target gone: the work item no longer exists";
+  /** Close (rejected, with the reason) the pending non-conflict requests whose item is gone; `all` is saved when any closes. */
+  const closeGone = (all: ApprovalRequest[], only?: string): ApprovalRequest[] => {
+    const items = loadWorkState(d.roots);
+    const at = now().toISOString();
+    const closed = all.filter((r) => r.status === "pending" && r.kind !== "conflict" && (only === undefined || r.id === only) && !items.has(r.workId as never)).map((r): ApprovalRequest => ({ ...r, status: "rejected", decidedAt: at, decidedBy: { device: "hub", actor: "hub" }, reason: GONE }));
+    if (closed.length) save(all.map((r) => closed.find((c) => c.id === r.id) ?? r));
+    return closed;
+  };
+
   const store = {
+    /** Inside the write queue (or before the hub serves). Closes every open request whose work item is gone; returns the closed ones. */
+    closeOrphans(): ApprovalRequest[] { return closeGone(load()); },
     list(q: { status?: string; workId?: string } = {}): ApprovalRequest[] {
       return load().filter((r) => (q.status === undefined || r.status === q.status) && (q.workId === undefined || r.workId === q.workId));
     },
@@ -251,7 +272,7 @@ export function createApprovalStore(d: ApprovalDeps) {
         const text = resume
           ? `Archive resumed by ${by.actor} on device ${by.device} at ${at} via ${body.via}: graduate (direct), the set was already sent, archived ${toArchive.length}`
           : `Approved by ${by.actor} on device ${by.device} at ${at} via ${body.via}: graduate (direct), sent: ${sent} contributions, archived ${toArchive.length}${summary}`;
-        applyOps(d.roots, workId, [{ op: "recordAppend", lines: [{ at, src: "approval", kind: "decision", text, ids: [] }] }]);
+        auditLine(workId, { at, src: "approval", kind: "decision", text, ids: [] });
       };
       const wolf = body.wolf ?? (String(item.assignee ?? "") || fallbackWolf);
       sendAndArchive(workId, wolf, item, body.contributions, at, toArchive, `direct ${workId}`, resume, audit);
@@ -268,6 +289,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
       if (req.status !== "pending") throw new HubError("invalid_request", `request ${rid} is already ${req.status}`);
       if (req.kind === "conflict") return approveConflict(all, req, by);
+      if (closeGone(all, rid).length) throw new HubError("not_found", `request ${rid} closed: ${GONE} (${req.workId})`);
       const item = itemOf(req.workId);
       probeWorkStore(d.roots, String(item.domain));
       const at = now().toISOString();
@@ -284,10 +306,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       const outcome = req.kind === "graduate" ? (resume ? `the set was already sent, archived ${toArchive.length}` : `sent: ${contributions.length} contributions, archived ${toArchive.length}${tidyNote}`) : req.kind === "archive" ? "archived" : `assignee ${req.target}`;
       const audit: ApprovalAuditLine = { requestId: rid, kind: req.kind, actor: by.actor, device: by.device, at, outcome };
       // (a) The audit line, BEFORE the action: archiving closes the Record.
-      applyOps(d.roots, req.workId, [{
-        op: "recordAppend",
-        lines: [{ at, src: "approval", kind: "decision", text: `${resume ? "Archive resumed by" : "Approved by"} ${audit.actor} on device ${audit.device} at ${at}: ${req.kind} (${rid}), ${outcome}`, ids: [rid] }],
-      }]);
+      auditLine(req.workId, { at, src: "approval", kind: "decision", text: `${resume ? "Archive resumed by" : "Approved by"} ${audit.actor} on device ${audit.device} at ${at}: ${req.kind} (${rid}), ${outcome}`, ids: [rid] });
       // (b) The action.
       if (req.kind === "graduate") {
         // The same retry guard as the direct path: marked graduated but never archived means the set already went out.
@@ -310,6 +329,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
       if (req.status !== "pending") throw new HubError("invalid_request", `request ${rid} is already ${req.status}`);
       // A conflict card stays decidable even when its item is gone, so the store probe is for the other kinds only.
+      if (req.kind !== "conflict" && closeGone(all, rid).length) throw new HubError("not_found", `request ${rid} closed: ${GONE} (${req.workId})`);
       if (req.kind !== "conflict") probeWorkStore(d.roots, String(itemOf(req.workId).domain));
       const done: ApprovalRequest = { ...req, status: "rejected", decidedAt: now().toISOString(), decidedBy: { device: by.device, actor: by.actor }, ...(reason ? { reason } : {}) };
       // Keep theirs: the key's final answer is a terminal 409, so the machine moves the held item to rejected/ and never re-applies it.

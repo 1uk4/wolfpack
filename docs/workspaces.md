@@ -40,6 +40,18 @@ wolfpack workspace instructions seed <ws>   # first load from the repo's AGENTS.
 
 To move a git workspace to the hub: `seed`, set `instructions: hub` under `adapter.config` in `workspace.yaml`, `push` (this mirrors the choice), then shrink the repo `AGENTS.md` to a pointer.
 
+## Test rules
+
+A workspace can say how agents run tests. Without a `tests:` block nothing is enforced.
+
+```yaml
+tests:
+  run: make test FILES=<files>      # the one approved command, shown in the refusal
+  direct: [pytest, "python -m pytest"]   # commands that bypass it
+```
+
+An agent's bash command (home, feature and subagent threads; never the owner's own shell) is split at `;`, `&&`, `||`, `|`, `&` and newlines. A command that starts with one of the `direct` patterns is refused with `this workspace runs tests with: <run>`. A pattern is space-separated words, not a regex. Each word matches exactly; `*` matches any number of words, including none. Leading `VAR=x` is skipped and the first word may carry a path, so `pnpm * test` matches `pnpm test`, `pnpm -r test` and `pnpm --filter x test`, but not `pnpm test:live`, and `vitest` matches `./node_modules/.bin/vitest`. Only the start of a command is checked, so `grep vitest package.json` is fine. A bad block is ignored with a warning; it never stops the workspace loading.
+
 ## On the graph
 
 Each workspace is a bubble. Its work items, threads and KB entries sit in it. A git workspace can also show its branch tree (home, feature and task branches with ahead/behind). That tree is read live from the wolf's repo, not stored in the hub graph. A folder workspace has no tree. The console draws the tree on the canvas: branch nodes join the workspace's bubble (there is no separate workspace node, only the bubble). Home hangs off the workspace, feature branches off home, task branches off their feature; a feature with a work item links to it. Colours: green ahead, amber behind, orange both, blue even, merged grey with a dim ring. At zoom the labels read `+a/-b`. Click opens the live thread, else the work item. The data route is `GET /v1/workspaces/:id/branches`, fetched for up to 12 workspaces (404 means none), refetched on `graph.changed` and every 30 s while the page is visible.

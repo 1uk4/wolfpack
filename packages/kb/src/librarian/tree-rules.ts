@@ -9,6 +9,12 @@
  */
 import { createHash } from "node:crypto";
 import { SECTION_TREE } from "@wolfpack/engine";
+import { timeSlice, yieldToLoop } from "./yielder.js";
+
+/** A long computation written once as a generator that yields at time-slice boundaries; run to the end here (sync) or with setImmediate between slices (async). */
+type Steps<T> = Generator<void, T, void>;
+function runSync<T>(g: Steps<T>): T { for (;;) { const n = g.next(); if (n.done) return n.value; } }
+async function runAsync<T>(g: Steps<T>): Promise<T> { for (;;) { const n = g.next(); if (n.done) return n.value; await yieldToLoop(); } }
 
 export type Vec = number[];
 export type TreeRules = {
@@ -97,10 +103,11 @@ function sqDist(a: Vec, b: Vec): number {
   return s;
 }
 
-function kmeansOnce(X: Vec[], k: number, rand: () => number, maxIter = 100): KMeansResult {
+function* kmeansOnce(X: Vec[], k: number, rand: () => number, due: () => boolean, maxIter = 100): Steps<KMeansResult> {
   const n = X.length;
   const cents: Vec[] = [X[Math.floor(rand() * n)].slice()];
   while (cents.length < k) {
+    if (due()) yield;
     const d = X.map((x) => Math.min(...cents.map((c) => sqDist(x, c))));
     const total = d.reduce((a, b) => a + b, 0);
     if (total === 0) { cents.push(X[Math.floor(rand() * n)].slice()); continue; }
@@ -110,6 +117,7 @@ function kmeansOnce(X: Vec[], k: number, rand: () => number, maxIter = 100): KMe
   }
   let labels = new Array<number>(n).fill(0);
   for (let it = 0; it < maxIter; it++) {
+    if (due()) yield;
     let changed = false;
     labels = X.map((x, i) => {
       let best = 0, bd = Infinity;
@@ -130,10 +138,16 @@ function kmeansOnce(X: Vec[], k: number, rand: () => number, maxIter = 100): KMe
 /** k-means with k-means++ seeding, best of nInit restarts. Labels are canonical
  *  (renumbered by first appearance) so equal partitions compare equal. */
 export function kmeansPP(X: Vec[], k: number, seed: number, nInit = DEFAULT_RULES.nInit): KMeansResult {
+  return runSync(kmeansSteps(X, k, seed, nInit, () => false));
+}
+export function kmeansPPAsync(X: Vec[], k: number, seed: number, nInit = DEFAULT_RULES.nInit): Promise<KMeansResult> {
+  return runAsync(kmeansSteps(X, k, seed, nInit, timeSlice()));
+}
+function* kmeansSteps(X: Vec[], k: number, seed: number, nInit: number, due: () => boolean): Steps<KMeansResult> {
   const rand = rng(seed);
   let best: KMeansResult | null = null;
   for (let r = 0; r < nInit; r++) {
-    const res = kmeansOnce(X, k, rand);
+    const res = yield* kmeansOnce(X, k, rand, due);
     if (!best || res.inertia < best.inertia - 1e-12) best = res;
   }
   return { labels: canonical(best!.labels), inertia: best!.inertia };
@@ -148,10 +162,22 @@ export function canonical(labels: number[]): number[] {
 
 /** Per-point cosine silhouette (on unit vectors; distance = 1 - cos). */
 export function silhouettes(X: Vec[], labels: number[]): number[] {
+  return runSync(silhouetteSteps(X, labels, () => false));
+}
+export function silhouettesAsync(X: Vec[], labels: number[]): Promise<number[]> {
+  return runAsync(silhouetteSteps(X, labels, timeSlice()));
+}
+function* silhouetteSteps(X: Vec[], labels: number[], due: () => boolean): Steps<number[]> {
   const n = X.length;
   const ks = [...new Set(labels)];
   const D = (i: number, j: number) => 1 - dot(X[i], X[j]) / (norm(X[i]) * norm(X[j]) || 1);
-  return X.map((_, i) => {
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (due()) yield;
+    out.push(one(i));
+  }
+  return out;
+  function one(i: number): number {
     const own = labels[i];
     const sizeOwn = labels.filter((l) => l === own).length;
     if (sizeOwn <= 1) return 0;
@@ -168,12 +194,10 @@ export function silhouettes(X: Vec[], labels: number[]): number[] {
     if (!isFinite(b)) return 0;
     const m = Math.max(a, b);
     return m === 0 ? 0 : (b - a) / m;
-  });
+  }
 }
-export const meanSilhouette = (X: Vec[], labels: number[]) => {
-  const s = silhouettes(X, labels);
-  return s.reduce((a, b) => a + b, 0) / Math.max(1, s.length);
-};
+const mean = (s: number[]) => s.reduce((a, b) => a + b, 0) / Math.max(1, s.length);
+export const meanSilhouette = (X: Vec[], labels: number[]) => mean(silhouettes(X, labels));
 
 /** Adjusted Rand Index between two labelings. */
 export function ari(a: number[], b: number[]): number {
@@ -219,14 +243,14 @@ export function maxKFor(n: number, rules: TreeRules): number {
 
 interface Fit { k: number; labels: number[]; sil: number }
 
-function bestFit(Xc: Vec[], seed: number, rules: TreeRules, nInit: number): Fit | null {
+function* bestFit(Xc: Vec[], seed: number, rules: TreeRules, nInit: number, due: () => boolean): Steps<Fit | null> {
   let best: Fit | null = null;
   const kMax = maxKFor(Xc.length, rules);
   for (let k = rules.kMin; k <= kMax; k++) {
     if (k >= Xc.length) break;
-    const { labels } = kmeansPP(Xc, k, seed + k, nInit);
+    const { labels } = yield* kmeansSteps(Xc, k, seed + k, nInit, due);
     if (new Set(labels).size < 2) continue;
-    const sil = meanSilhouette(Xc, labels);
+    const sil = mean(yield* silhouetteSteps(Xc, labels, due));
     if (!best || sil > best.sil + 1e-9) best = { k, labels, sil };
   }
   return best;
@@ -239,18 +263,26 @@ function bestFit(Xc: Vec[], seed: number, rules: TreeRules, nInit: number): Fit 
  * null (p < nullAlpha); the partition is stable across seeds and bootstraps
  * (mean ARI >= minAri); after leftover extraction every group has >= minGroup.
  */
-export function chooseSplit(
+export function chooseSplit(vectors: Vec[], memberIds: string[], rules: TreeRules = DEFAULT_RULES, opts: { ignoreSize?: boolean } = {}): SplitDecision | SplitRejected {
+  return runSync(chooseSplitSteps(vectors, memberIds, rules, opts, () => false));
+}
+/** The same decision, yielding to the event loop whenever a 15 ms time slice is spent (the hub path). */
+export function chooseSplitAsync(vectors: Vec[], memberIds: string[], rules: TreeRules = DEFAULT_RULES, opts: { ignoreSize?: boolean } = {}): Promise<SplitDecision | SplitRejected> {
+  return runAsync(chooseSplitSteps(vectors, memberIds, rules, opts, timeSlice()));
+}
+function* chooseSplitSteps(
   vectors: Vec[],
   memberIds: string[],
-  rules: TreeRules = DEFAULT_RULES,
+  rules: TreeRules,
   /** Evaluate the evidence even at or below splitAbove (eval/diagnostics only). */
-  opts: { ignoreSize?: boolean } = {}
-): SplitDecision | SplitRejected {
+  opts: { ignoreSize?: boolean },
+  due: () => boolean,
+): Steps<SplitDecision | SplitRejected> {
   const n = vectors.length;
   if (n <= rules.splitAbove && !opts.ignoreSize) return { split: null, reason: "below-threshold" };
   const base = hashSeed(rules.seed, ...[...memberIds].sort());
   const Xc = centre(vectors);
-  const fit = bestFit(Xc, base, rules, rules.nInit);
+  const fit = yield* bestFit(Xc, base, rules, rules.nInit, due);
   if (!fit) return { split: null, reason: "no-clustering" };
 
   // Null: independently permute each centred dimension (keeps marginals, kills structure).
@@ -265,7 +297,8 @@ export function chooseSplit(
       const col = shuffle(raw.map((v) => v[j]), rand);
       for (let i = 0; i < n; i++) P[i][j] = col[i];
     }
-    const nf = bestFit(centre(P), base + 1000 + r, rules, 3);
+    if (due()) yield;
+    const nf = yield* bestFit(centre(P), base + 1000 + r, rules, 3, due);
     if (nf && nf.sil >= fit.sil) ge++;
   }
   const p = (ge + 1) / (reps + 1);
@@ -278,11 +311,11 @@ export function chooseSplit(
     const rr = rng(base + 77 + r);
     let labs: number[];
     if (r % 2 === 0) {
-      labs = kmeansPP(Xc, fit.k, base + 5000 + r, rules.nInit).labels;
+      labs = (yield* kmeansSteps(Xc, fit.k, base + 5000 + r, rules.nInit, due)).labels;
     } else {
       const idx = Xc.map(() => Math.floor(rr() * n));
       const sample = idx.map((i) => Xc[i]);
-      const { labels: sl } = kmeansPP(sample, fit.k, base + 6000 + r, rules.nInit);
+      const { labels: sl } = yield* kmeansSteps(sample, fit.k, base + 6000 + r, rules.nInit, due);
       const cents: Vec[] = [];
       for (let c = 0; c < fit.k; c++) {
         const m = sample.filter((_, i) => sl[i] === c);
@@ -564,14 +597,20 @@ export function coverageAtDepth(rules: TreeRules, depth: number): number {
  * rules.incoherentSilhouette. Deterministic; skipped (false) above diagnosticsMaxMembers to keep the work short.
  */
 export function clearlyIncoherent(vectors: Vec[], memberIds: string[], rules: TreeRules = DEFAULT_RULES): boolean {
+  return runSync(incoherentSteps(vectors, memberIds, rules, () => false));
+}
+export function clearlyIncoherentAsync(vectors: Vec[], memberIds: string[], rules: TreeRules = DEFAULT_RULES): Promise<boolean> {
+  return runAsync(incoherentSteps(vectors, memberIds, rules, timeSlice()));
+}
+function* incoherentSteps(vectors: Vec[], memberIds: string[], rules: TreeRules, due: () => boolean): Steps<boolean> {
   const n = vectors.length;
   if (n < rules.minGroup * 2 || n > rules.diagnosticsMaxMembers) return false;
   const X = centre(vectors);
   const base = hashSeed(rules.seed, ...[...memberIds].sort());
   for (let k = rules.kMin; k <= Math.min(rules.kMax, Math.floor(n / rules.minGroup)); k++) {
-    const { labels } = kmeansPP(X, k, base + k, 5);
+    const { labels } = yield* kmeansSteps(X, k, base + k, 5, due);
     if (new Set(labels).size < 2) continue;
-    if (meanSilhouette(X, labels) >= rules.incoherentSilhouette) return true;
+    if (mean(yield* silhouetteSteps(X, labels, due)) >= rules.incoherentSilhouette) return true;
   }
   return false;
 }

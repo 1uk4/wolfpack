@@ -47,7 +47,8 @@ import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } f
 import { PackGraphSchema } from "../graph.js";
 import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
-import { RestartResponseSchema } from "../wolf-settings.js";
+import { ListSystemMapsResponseSchema } from "../system-map.js";
+import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
 import {
   CreateWorkRequestSchema, DeleteWorkResponseSchema, PostWorkResponseSchema, RecordAppendBodySchema, RecordAppendResponseSchema, SinglePatchWorkOpSchema, WorkItemResponseSchema,
@@ -165,7 +166,7 @@ const machineErrs = ["machine_offline", "machine_timeout"] as V1ErrorCode[];
  * `ROUTES` table (../routes.ts) with their body and response schemas, so the hub's dispatch table and this one name the same
  * method+path set (F18-5 part A). The legacy table keeps answering until the delete step (F18-6); registry/* goes with it.
  */
-const PORTED_FROM_LEGACY = ["hubMaintenanceKbRetire", "hubMaintenanceRebuild", "getWorkspaceStatus", "uploadAttachment", "getAttachment", "getDiagram", "getPrompt", "getWolfSettings", "putWolfSettings", "revealWolfSetting", "getThreadSettings", "archiveThread", "getSessionSizes", "listCards", "streamWolfEvents", "streamWolfActivity", "flushWorkObservations", "graduationBusy", "graduationPromote", "getMemoryStatus", "getFrameFile", "getMemorySessionTopics", "listWork", "getWorkRecord", "hubContributionReceipts", "hubContributionCheck", "hubGraduateWork", "hubGetApproval", "hubKbCommit", "hubKbRemoveSection", "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList", "hubKbChanges", "hubMachineKeys", "hubKbDomain", "hubKbManifest", "hubKbManifestDiff", "hubIssueToken", "hubGateToken", "hubInstall", "hubPairPage", "hubActivityIngest", "hubActivityStats", "previewGraduation", "confirmGraduation", "graduationStatus", "graduationObservations", "getKbGraph", "getKbEntry", "registryListHosts", "registryGetHost", "registryCreateHost", "registryUpdateHost", "registryDeleteHost", "registryListWolves", "registryGetWolf", "registryCreateWolf", "registryUpdateWolf", "registryDeleteWolf", "registryRetireWolf", "registryListDomains", "registryGetDomain", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain", "registryListSubscriptions", "registryGetSubscription", "registryCreateSubscription", "registryDeleteSubscription"] as const;
+const PORTED_FROM_LEGACY = ["hubMaintenanceKbRetire", "hubMaintenanceRebuild", "getWorkspaceStatus", "uploadAttachment", "getAttachment", "getDiagram", "getPrompt", "getThreadSettings", "archiveThread", "getSessionSizes", "listCards", "streamWolfEvents", "streamWolfActivity", "flushWorkObservations", "graduationBusy", "graduationPromote", "getMemoryStatus", "getFrameFile", "getMemorySessionTopics", "listWork", "getWorkRecord", "hubContributionReceipts", "hubContributionCheck", "hubGraduateWork", "hubGetApproval", "hubKbCommit", "hubKbRemoveSection", "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList", "hubKbChanges", "hubMachineKeys", "hubKbDomain", "hubKbManifest", "hubKbManifestDiff", "hubIssueToken", "hubGateToken", "hubInstall", "hubPairPage", "hubActivityIngest", "hubActivityStats", "previewGraduation", "confirmGraduation", "graduationStatus", "graduationObservations", "getKbGraph", "getKbEntry", "registryListHosts", "registryGetHost", "registryCreateHost", "registryUpdateHost", "registryDeleteHost", "registryListWolves", "registryGetWolf", "registryCreateWolf", "registryUpdateWolf", "registryDeleteWolf", "registryRetireWolf", "registryListDomains", "registryGetDomain", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain", "registryListSubscriptions", "registryGetSubscription", "registryCreateSubscription", "registryDeleteSubscription"] as const;
 
 function portLegacy(name: string): V1Route {
   const d = (LEGACY_ROUTES as Record<string, RouteDef>)[name]!;
@@ -207,6 +208,10 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("DELETE", "/v1/wolves/:name", { response: obj({ revision: PackNum, etag: Id, deleted: Id }), minimal: true, extra: ["conflict", "precondition_failed", "precondition_required"] }),
   r("POST", "/v1/wolves/:name/retire", { body: obj({ reassignTo: Id.optional() }), response: obj({ revision: PackNum, etag: Id, wolf: Bag, reassigned: z.array(Id), released: z.array(Id) }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("POST", "/v1/wolves/:name/settings/restart", { response: RestartResponseSchema, extra: machineErrs }),
+  r("GET", "/v1/wolves/:name/settings", { response: WolfSettingsViewSchema, extra: machineErrs }),
+  r("PUT", "/v1/wolves/:name/settings", { body: PutWolfSettingsBodySchema, response: WolfSettingsViewSchema, extra: [...machineErrs, "precondition_failed"] }),
+  r("POST", "/v1/wolves/:name/settings/reveal", { body: RevealBodySchema, response: RevealResponseSchema, extra: machineErrs }),
+  r("GET", "/v1/wolves/:name/system-maps", { response: ListSystemMapsResponseSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/prompts", { response: ListPromptsResponseSchema, extra: machineErrs }),
   r("PUT", "/v1/wolves/:name/prompts/:id", { body: PutPromptBodySchema, response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"], note: "A text whose `{{placeholders}}` do not match the prompt's contract is 400 `invalid_request` with `details: {kind: \"placeholder\", missing, unknown}`." }),
   r("DELETE", "/v1/wolves/:name/prompts/:id", { response: PromptViewSchema, extra: [...machineErrs, "precondition_failed"], note: "Resets the prompt to its built-in text and answers the view. Header `If-Match` is the prompt's etag, as PUT." }),
@@ -263,6 +268,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/threads/:id/compact", { body: CompactBodySchema, response: CompactAckSchema, extra: [...machineErrs, "busy"] }),
   r("POST", "/v1/threads/:id/abort", { body: AbortRequestSchema.omit({ threadId: true }), response: Ok, extra: machineErrs, minimal: true }),
   r("POST", "/v1/threads/:id/submit", { body: SubmitRequestSchema.extend({ threadId: z.string().optional() }), response: SubmitAckSchema, extra: [...machineErrs, "busy", "thread_closed", ...idem], note: "The thread is the path id; a body `threadId` is optional and ignored." }),
+  r("DELETE", "/v1/threads/:id/submissions/:messageId", { response: Ok, extra: [...machineErrs, "conflict"], minimal: true, note: "Withdraw a submission that is still queued (a followUp or steer the engine has not taken yet): it never runs. `messageId` is the submit ack's. 409 once it was taken into a turn or already settled; 404 for an unknown id." }),
   r("POST", "/v1/threads/:id/cards/:callId/answer", { body: AnswerCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: [...machineErrs, ...idem], minimal: true }),
   r("POST", "/v1/threads/:id/cards/:callId/skip", { body: SkipCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: machineErrs, minimal: true }),
   // Paged (`ask`) cards: the session is kept on the wolf (drafts survive a reload and show on every device). The three saves answer wolfd's `{accepted: true}`.

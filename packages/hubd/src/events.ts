@@ -59,7 +59,7 @@ export interface EventView {
 /** The type of a legacy event with no v1 counterpart: no scope row allows its group, so no filtered view ever receives it. */
 export const UNKNOWN_EVENT_TYPE = "unknown.event";
 /** Genuinely pack-wide v1 types: no workspace, they pass every workspace filter and bound. Any other event without a workspace is dropped by one. */
-const PACK_WIDE_TYPES: ReadonlySet<string> = new Set(["presence.changed", "kb.curated", "pack.revision", "machine.online", "machine.offline", "wolf.state-changed", "update.state-changed", "needs-you.changed"]);
+const PACK_WIDE_TYPES: ReadonlySet<string> = new Set(["presence.changed", "kb.curated", "pack.revision", "machine.online", "machine.offline", "wolf.state-changed", "update.state-changed", "needs-you.changed", "thread.changed"]);
 
 /**
  * The v1 type + workspace a legacy hub event is filtered as (F1c/F7 own real v1 payloads; emitted payloads are NOT changed).
@@ -146,6 +146,8 @@ export interface EventBusOptions {
   graphCoalesceMs?: number;
   /** Window for `needs-you.changed` coalescing (default 500 ms, trailing). */
   needsYouCoalesceMs?: number;
+  /** Window for `thread.changed` coalescing per thread (default 500 ms, trailing). */
+  threadChangedCoalesceMs?: number;
 }
 const DEFAULT_NEEDS_YOU_COALESCE_MS = 500;
 
@@ -212,7 +214,18 @@ export function createEventBus(opts: EventBusOptions = {}) {
    */
   let needsYouTimer: NodeJS.Timeout | undefined;
   const needsYouMs = Math.max(0, opts.needsYouCoalesceMs ?? DEFAULT_NEEDS_YOU_COALESCE_MS);
+  const threadChangedMs = Math.max(0, opts.threadChangedCoalesceMs ?? 500);
+  const threadTimers = new Map<string, NodeJS.Timeout>();
   const emitV1 = (type: V1EventType, data: unknown, actor: EventActor, workspace?: string): V1BusEvent | undefined => {
+    if (type === "thread.changed") {
+      const d = data as { wolf: string; threadId: string };
+      const key = `${d.wolf}\u0000${d.threadId}`;
+      if (closed || threadTimers.has(key)) return undefined;
+      const t = setTimeout(() => { threadTimers.delete(key); if (!closed) mintV1("thread.changed", data, SYSTEM_ACTOR); }, threadChangedMs);
+      t.unref();
+      threadTimers.set(key, t);
+      return undefined;
+    }
     if (type !== "needs-you.changed") return mintV1(type, data, actor, workspace);
     if (closed || needsYouTimer) return undefined;
     needsYouTimer = setTimeout(() => { needsYouTimer = undefined; if (!closed) mintV1("needs-you.changed", {}, SYSTEM_ACTOR); }, needsYouMs);

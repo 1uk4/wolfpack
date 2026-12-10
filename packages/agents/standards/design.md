@@ -7,7 +7,7 @@ Values live in `apps/console/src/shared/theme/tokens.css`; parts live in `apps/c
 
 ## Rules
 
-1. **Width.** Fill the container on desktop. Only long reading text is capped at about 72ch. Check every screen at 390 and 1440.
+1. **Width.** Fill the container on desktop. Only long reading text is capped at about 72ch. Exception: the Settings page keeps its approved mock-up column (720px, centred; `docs/design/settings-mockup.html`). Check every screen at 390 and 1440. Colour exception: the Settings sidebar tiles keep the inline hex colours ported from the same mock-up (macOS-style icon squares); they are allowlisted in `check-ui.allow.json`.
 2. **Touch targets.** 44px on a phone (`--hit`), but the visible control stays compact: slider thumb 14px, track 4px. Use the hit-area trick, not bigger controls.
 3. **One row style per control type.** Label and value on one line, the control below.
 4. **Hierarchy** is a header plus indent. Children don't repeat the parent's identity. Show names, not icons alone.
@@ -76,3 +76,11 @@ Old console = `wolf/1uk4:apps/console/components/`. Class from `docs/provenance/
 Counts: 23 copy, 13 rewrite (rows can group several files). Not found in the old console: standalone slider, switch, select, badge or status-dot files; they sit inside `settings/controls.tsx` and `work-badges.tsx`.
 
 UI guard: `pnpm --filter @wolfpack/console check:ui` (warn only, in CI) flags raw colours, raw range/select/switch, `max-w-*` and `z-[N]` outside `shared/ui`; new UI code must not add offenders (`apps/console/scripts/check-ui.allow.json` may only shrink).
+
+## Safe areas (phone)
+- Every modal, sheet, drawer and full-screen surface respects the device safe areas. Use the shared utilities `pt-safe`, `pb-safe`, `px-safe` (or `max(<gap>, var(--safe-left))` for side gaps), never raw `env(safe-area-inset-*)`.
+- A header with a close or back control clears the top inset. A bottom bar, footer or composer clears the bottom inset. Left and right insets apply in landscape.
+- Backdrops may cover the full screen; mark a pure backdrop `data-safe-backdrop`.
+- `check-ui` flags `fixed inset-0`, `h-screen`, `h-dvh` or `100vh` in a file that uses none of these.
+16. **One row per wolf in the chat bar thread menu.** The wolf avatar with its status dot and the wolf name is the home-thread row; no separate header, no house icon, no "home" or "online" words (muted "offline" only when offline). Feature threads indent under it.
+17. **No "Questions waiting" strip, sheet or modal.** A waiting questionnaire or card is shown only by a count badge: on the minimized round chat button, and (expanded) on a question icon in the bar's top row (`Open questions (N)`). The owner taps it to open the questionnaire inline; collapsed, the badge remains. A new card never expands the bar, opens a sheet or modal, or takes focus.

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { THREAD_COLOR_KEYS } from "@wolfpack/protocol";
-import { effectiveWolfColor, wolfAccentForeground, wolfColorStyle, wolfColorTokens } from "../../../src/core/thread/wolf-color.ts";
+import { buildDenStrip } from "../../../src/core/thread/den-strip.ts";
+import { effectiveWolfColor, wolfColorOf, wolfAccentForeground, wolfColorStyle, wolfColorTokens } from "../../../src/core/thread/wolf-color.ts";
 
 describe("wolf colour tokens", () => {
 	it("maps a known key to its light and dark tint and accent", () => {
@@ -31,6 +32,17 @@ describe("wolf colour tokens", () => {
 		assert.equal(effectiveWolfColor({ name: "alpha" }), "green");
 		assert.equal(effectiveWolfColor({ name: "alpha", color: "pink" }), "pink");
 		assert.equal(effectiveWolfColor({ name: "alpha", color: "chartreuse" }), "green");
+	});
+
+	it("resolves the same colour in Settings as in the chat-bar wolf switcher, from the wolf's real home thread id", () => {
+		const threads = { alpha: [{ id: "alpha/h-77", kind: "home", title: "Home" }], howler: [{ id: "howler/h-31", kind: "home", title: "Home" }] };
+		const wolves = [{ name: "alpha", status: "online" as const }, { name: "howler", status: "online" as const, color: "pink" }];
+		const strip = buildDenStrip(wolves, threads as never, []);
+		for (const w of wolves) {
+			const settings = wolfColorOf(w, threads[w.name as "alpha"]);
+			assert.equal(settings, strip.find((i) => i.wolf === w.name)?.colorKey);
+		}
+		assert.equal(wolfColorOf({ name: "howler" }, undefined), effectiveWolfColor({ name: "howler" }));
 	});
 
 	it("gives the accent a readable foreground in each theme", () => {

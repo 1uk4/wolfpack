@@ -10,6 +10,17 @@ export const HubPromptSchema = z.object({
 });
 export type HubPrompt = z.infer<typeof HubPromptSchema>;
 
+/** The ids of the hub's prompts (hubd hubPrompts()); system maps with promptSource "hub" cite these. */
+export const HUB_PROMPT_IDS = [
+  "sweep.produce",
+  "sweep.section-pick",
+  "sweep.match-subject",
+  "sweep.confirm-subject",
+  "sweep.section-summary",
+  "sweep.label-section",
+  "sweep.split-section",
+] as const;
+
 export const HubSettingsSchema = z.object({
   version: z.string(),
   /** Minimum client version (semver `X-Wolfpack-Client`); older clients get 426 version_mismatch. Unset = no floor. */

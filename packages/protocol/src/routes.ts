@@ -86,6 +86,7 @@ import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, Rev
 import { PrefBodySchema, PrefResponseSchema } from "./prefs.js";
 import { GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema } from "./graph-positions.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "./prompts.js";
+import { ListSystemMapsResponseSchema } from "./system-map.js";
 import { DeviceListSchema, DevicePageSchema, GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "./pairing.js";
 import { KbCommitListResponseSchema, KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "./kb-commits.js";
 import { MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema } from "./hub-maintenance.js";
@@ -231,6 +232,11 @@ export const ROUTES = {
   getThread: { method: "GET", path: "/v1/threads/:id", response: { kind: "json", schema: ThreadDetailSchema }, status: [200], error: err },
   submit: { method: "POST", path: "/v1/threads/:id/submit", body: SubmitBodySchema, response: { kind: "json", schema: SubmitAckSchema }, status: [200], error: err },
   /**
+   * Withdraw a still-queued submission (`messageId` is the submit ack's): it is removed from the engine queue and never runs.
+   * 200 `{ok:true}`; 409 `conflict` once it was taken into a turn (started, steered in) or already settled; 404 `not_found` unknown.
+   */
+  withdrawSubmission: { method: "DELETE", path: "/v1/threads/:id/submissions/:messageId", response: { kind: "json", schema: AbortResponseSchema }, status: [200], error: err },
+  /**
    * Upload one attachment to the thread's wolf. The body is the RAW BYTES (not JSON); `Content-Type` carries the mime
    * type and the optional `X-Attachment-Name` header the URL-encoded file name. Type-agnostic route; the wolf accepts
    * images only for now (png, jpeg, gif, webp, up to `ATTACHMENT_MAX_BYTES`, content sniffed) and answers anything else
@@ -368,6 +374,7 @@ export const ROUTES = {
    * wolf's home (`agent/prompts/<id>.md`); an edit applies when the wolf's system prompt is next built (wolfd builds it at start-up).
    * 404 `not_found` for an unknown wolf or prompt.
    */
+  listSystemMaps: { method: "GET", path: "/v1/wolves/:name/system-maps", response: { kind: "json", schema: ListSystemMapsResponseSchema }, status: [200], error: err },
   listPrompts: { method: "GET", path: "/v1/wolves/:name/prompts", response: { kind: "json", schema: ListPromptsResponseSchema }, status: [200], error: err },
   getPrompt: { method: "GET", path: "/v1/wolves/:name/prompts/:id", response: { kind: "json", schema: PromptViewSchema }, status: [200], error: err },
   /**

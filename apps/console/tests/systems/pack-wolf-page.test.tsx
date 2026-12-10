@@ -42,17 +42,19 @@ describe("Pack wolf page", () => {
 		assert.doesNotMatch(text(m.host), /Greeting/);
 		assert.match(text(m.host), /Observe/);
 		await act(async () => { button(m.host, /^wolf$/i)!.click(); await tick(); });
-		await act(async () => { button(m.host, /^open$/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /greeting/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /^edit$/i)!.click(); await tick(); });
 		const ta = m.host.querySelector("textarea") as HTMLTextAreaElement;
 		await act(async () => { typeInto(ta, "Hi"); await tick(); });
-		await act(async () => { button(m.host, /^save prompt$/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /^save$/i)!.click(); await tick(); });
 		assert.deepEqual(f.calls.put[0], [{ path: { name: "alpha", id: "wolf.greeting" }, body: { text: "Hi" } }, { ifMatch: "p1" }]);
 	});
 
-	it("retires with the wolf to reassign work to, and labels the wolf-host settings as missing an op", async () => {
+	it("retires with the wolf to reassign work to, and shows plain text when the wolf-host settings fail to load", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api: f.api });
-		assert.match(text(m.host), /GET\/PUT \/v1\/wolves\/:name\/settings/);
+		assert.match(text(m.host), /Couldn.t load this wolf.s model settings/);
+		assert.doesNotMatch(text(m.host), /\/v1\//);
 		const reassign = m.host.querySelector("input[aria-label='Reassign work to']") as HTMLInputElement;
 		await act(async () => { typeInto(reassign, "beta"); await tick(); });
 		await act(async () => { button(m.host, /^retire$/i)!.click(); await tick(); });

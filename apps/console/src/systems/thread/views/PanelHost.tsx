@@ -15,6 +15,7 @@ import { openView, useViewer } from "../model/viewer-store";
 import type { ThreadMount, ThreadPageCtx } from "./extension-points";
 import { useViz } from "./useViz";
 import { useViewerUrl } from "./useViewerUrl";
+import { objectBlocks } from "../model/pins";
 import { ViewerPanel, type ReaderProps } from "./ViewerPanel";
 
 /** The viz toggle of the viewer header (TH-01.36): hidden for frames. */
@@ -46,18 +47,20 @@ const PanelHostInner: ThreadMount = ({ ctx }) => {
 	useEffect(() => { registerCover(coverEl && !viz ? coverEl : null); return () => registerCover(null); }, [coverEl, viz]);
 	useEffect(() => registerPanelProvider({
 		available: (id) => id === "viewer" && wolf !== "",
-		open: (_id, props) => { const d = props as { kind?: unknown; id?: unknown; title?: unknown }; if (typeof d?.kind === "string" && typeof d.id === "string") openView(wolf, threadId, { kind: d.kind, id: d.id, ...(typeof d.title === "string" ? { title: d.title } : {}) }); },
+		open: (_id, props) => { const d = props as { kind?: unknown; id?: unknown; title?: unknown; rev?: unknown }; if (typeof d?.kind === "string" && typeof d.id === "string") openView(wolf, threadId, { kind: d.kind, id: d.id, ...(typeof d.title === "string" ? { title: d.title } : {}), ...(typeof d.rev === "number" ? { rev: d.rev } : {}), ...(d.kind === "frame" ? { wolf } : {}) }); },
 	}), [wolf, threadId]);
+	const readFrame = useMemo(() => (ctx.api?.readFrame ? (path: string) => ctx.api!.readFrame!(wolf, path) : undefined), [ctx.api, wolf]);
+	const objects = useMemo(() => objectBlocks(ctx.snapshot.messages ?? []), [ctx.snapshot.messages]);
 	const vw = useViewer(wolf, threadId);
 	const topView = vw.open ? vw.stack[vw.stack.length - 1] : undefined;
 	// One right column at a time: a shown viewer replaces the panel; closing it brings the panel back.
-	if (topView) return <ViewerPanel wolf={wolf} threadId={threadId} readers={readers} fill={viz} panelRef={setCoverEl} headerExtra={topView.kind === "frame" ? null : <VizToggle on={choice} set={setChoice} />} />;
+	if (topView) return <ViewerPanel wolf={wolf} threadId={threadId} readers={readers} objects={objects} {...(readFrame ? { readFrame } : {})} fill={viz} panelRef={setCoverEl} headerExtra={topView.kind === "frame" ? null : <VizToggle on={choice} set={setChoice} />} />;
 	if (!ctx.loaded || wolf === "") return null;
 	return <ThreadPanel ctx={ctx} wolf={wolf} />;
 };
 
 /** Open state: desktop is open by default and remembered; a phone starts closed and opens the Sheet from the header button. */
-function usePanelOpen(): [boolean, (open: boolean) => void] {
+export function usePanelOpen(): [boolean, (open: boolean) => void] {
 	const wide = useIsWide();
 	const desktop = useSyncExternalStore(subscribePanelOpen, isPanelOpen, () => true);
 	const phone = useSyncExternalStore(subscribePhonePanelOpen, isPhonePanelOpen, () => false);

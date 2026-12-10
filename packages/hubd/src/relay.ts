@@ -162,7 +162,7 @@ export interface Relay {
   inflight(): number;
 }
 
-export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?: number; /** Thread relay settings over THREAD_RELAY_DEFAULTS (hub option `threadRelay`); `headTimeoutMs` set here overrides the link's. */ thread?: Partial<ThreadRelaySettings>; /** @internal TEST-ONLY */ stallMs?: number; /** @internal TEST-ONLY: per-host cap override */ hostBuffered?: number; log?: (m: string) => void }): Relay {
+export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?: number; /** Thread relay settings over THREAD_RELAY_DEFAULTS (hub option `threadRelay`); `headTimeoutMs` set here overrides the link's. */ thread?: Partial<ThreadRelaySettings>; /** Called for each thread stream event the relay parses (a console is watching): `type` and the thread id of the frame. Must not throw. */ onThreadEvent?: (wolf: string, threadId: string, type: string) => void; /** @internal TEST-ONLY */ stallMs?: number; /** @internal TEST-ONLY: per-host cap override */ hostBuffered?: number; log?: (m: string) => void }): Relay {
   const settings: ThreadRelaySettings = { ...THREAD_RELAY_DEFAULTS, ...o.thread };
   const stallMs = o.stallMs ?? settings.stallMs;
   const headTimeoutMs = o.thread?.headTimeoutMs ?? o.link.relayHeadTimeoutMs;
@@ -804,11 +804,14 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
       return;
     }
     sub.lastWrite = Date.now();
-    const ok = res.write(text);
-    if (res.writableLength > settings.stallBytes) {
-      log(`hubd: relay ${up.id} to ${up.hostId}: thread client stalled (${res.writableLength} bytes queued); closing it`);
+    // Judge the backlog the client already had BEFORE this frame: one large frame (a long thread's snapshot) must not trip the rule by itself.
+    // A reader that never drains it is still cut by the no-progress timer (armStallSub).
+    const queuedBefore = res.writableLength;
+    if (queuedBefore > settings.stallBytes) {
+      log(`hubd: relay ${up.id} to ${up.hostId}: thread client stalled (${queuedBefore} bytes queued); closing it`);
       return dropSub(up, sub, true);
     }
+    const ok = res.write(text);
     if (!ok) armStallSub(up, sub);
   }
 
@@ -945,6 +948,10 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
       }
       const parsed = parseThreadFrame(block);
       if (!parsed.ok) return rejectUpstream(up, `malformed thread frame (${parsed.reason})`);
+      if (parsed.frame.kind !== "done" && o.onThreadEvent) {
+        const d = (parsed.frame as { data?: { type?: unknown; threadId?: unknown } }).data;
+        if (d && typeof d.type === "string" && typeof d.threadId === "string") { try { o.onThreadEvent(up.wolf, d.threadId, d.type); } catch { /* observer only */ } }
+      }
       fanOut(up, parsed.frame, block);
       if (up.done) return;
     }

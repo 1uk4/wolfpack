@@ -5,6 +5,8 @@ import type { ThreadApi, ThreadSource, WatchState } from "./types";
 
 export type { ResyncSignal, ThreadApi, ThreadFocus, ThreadSource, WatchOptions, WatchState } from "./types";
 export { createSdkThreadApi, type SdkClient } from "./sdk";
+import { createSdkThreadApi, type SdkClient } from "./sdk";
+import { createApiThreadApi } from "./fallback";
 export { createApiThreadApi } from "./fallback";
 export { createSettingsWriter } from "./settings";
 
@@ -107,4 +109,17 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+const sdkApis = new WeakMap<object, ThreadApi>();
+let routeApi: ThreadApi | null = null;
+/**
+ * The ONE thread api per client for a source. The session registry keys a session on the api object, so the page and the floating bar
+ * must receive the same instance; each building its own gave two sessions and a sent message never reached the page.
+ */
+export function sharedThreadApi(source: ThreadSource, client: SdkClient): ThreadApi {
+	if (source === "api") return (routeApi ??= createApiThreadApi());
+	let a = sdkApis.get(client as object);
+	if (!a) sdkApis.set(client as object, (a = createSdkThreadApi(client)));
+	return a;
 }

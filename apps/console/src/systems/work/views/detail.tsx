@@ -25,6 +25,7 @@ import { GraduationPanel } from "./graduation";
 import { ProgressBar, TaskGraph } from "./task-graph";
 import { Notice } from "./notice";
 import { FeatureThreadButtons, NodeProgress } from "./feature-threads";
+import { stripHtmlComments, tidyWorkBody } from "../model/work-body";
 
 /** One item: `#/work?id=<full id>`. */
 export function WorkDetailView({ id, embedded = false }: { id: string; embedded?: boolean }): ReactNode {
@@ -45,7 +46,8 @@ function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload
 	const x = itemFields(d.item);
 	const it = d.item;
 	const retired = isRetired({ archived: x.archived || undefined, graduated: x.graduated });
-	const record = d.record?.record.trim() ?? "";
+	const record = stripHtmlComments(d.record?.record ?? "").trim();
+	const body = d.body ? tidyWorkBody(d.body).trim() : "";
 	/** The knowledge entries (`kb-<domain>-<id>`) the working document and the Record mention. */
 	const { systems, hidden } = useSystems();
 	/** Knowledge's `links.entry`, from the manifests the shell passes in; none when the system is absent or switched off on this device. */
@@ -69,7 +71,7 @@ function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload
 			{it.kind === "feature" && !x.container && !retired ? <FeatureThreadButtons featureId={id} /> : null}
 			<TasksSection d={d} />
 			<Section title="Working document">
-				{d.body ? <KbMarkdown text={d.body} /> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
+				{body ? <KbMarkdown text={body} /> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
 			</Section>
 			<Section title="Record">
 				{record ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{record}</pre> : <p className="text-sm text-muted-foreground">The Record is empty.</p>}

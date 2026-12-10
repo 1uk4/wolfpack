@@ -8,7 +8,7 @@ const keyOf = (threadId: string, callId: string) => `${threadId}\u0000${callId}`
 const emit = () => subs.forEach((f) => f());
 const inline = new Set<string>();
 /** What the bar's send button does while the sheet is open: the old chat bar's labelled Next / Submit. */
-export interface AskAction { label: string; ariaLabel: string; disabled: boolean; busy: boolean; press(): void }
+export interface AskAction { label: string; ariaLabel: string; disabled: boolean; busy: boolean; /** At least one question has an answer: Send is then Submit with the note; before that it is a plain message. */ answered: boolean; press(): void }
 const actions = new Map<string, AskAction>();
 const inlineSinks = new Map<string, (files: File[]) => void>();
 
@@ -108,4 +108,31 @@ export function setAskAction(threadId: string, callId: string, a: AskAction | nu
 export const getAskAction = (threadId: string, callId: string): AskAction | undefined => actions.get(keyOf(threadId, callId));
 export function useAskAction(threadId: string, callId: string): AskAction | undefined {
 	return useSyncExternalStore(subscribeAskNote, () => actions.get(keyOf(threadId, callId)), () => undefined);
+}
+
+const supersededIds = new Set<string>();
+/** The owner's plain message closed these questionnaires (the sheet was put away or never answered): their sheets leave the panel at once. */
+export function supersedeAsks(callIds: readonly string[]): void {
+	let changed = false;
+	for (const id of callIds) if (!supersededIds.has(id)) { supersededIds.add(id); changed = true; }
+	if (changed) emit();
+}
+/** Test reset for the superseded set. */
+export function resetSupersededAsks(): void { supersededIds.clear(); }
+/** The call ids closed by a plain message. Ids are unique per call, so one set serves every thread. */
+export function useSupersededAsks(): ReadonlySet<string> {
+	const key = useSyncExternalStore(subscribeAskNote, () => [...supersededIds].join("|"), () => "");
+	return new Set(key === "" ? [] : key.split("|"));
+}
+
+const openedAsks = new Set<string>();
+/** The owner opened this thread's questionnaire in the bar (badge or minimized-icon tap). A card arriving never does; it only moves the badge. */
+export function setAskOpened(threadId: string, open: boolean): void {
+	if (open === openedAsks.has(threadId)) return;
+	if (open) openedAsks.add(threadId);
+	else openedAsks.delete(threadId);
+	emit();
+}
+export function useAskOpened(threadId: string): boolean {
+	return useSyncExternalStore(subscribeAskNote, () => openedAsks.has(threadId), () => false);
 }

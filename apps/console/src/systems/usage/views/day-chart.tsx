@@ -1,7 +1,8 @@
 "use client";
 import type { UsageStats } from "@wolfpack/client";
 import { useState } from "react";
-import { formatUsd, labelIndexes, shortDate, summarize } from "../model/usage-model";
+import { costText } from "@/src/shared/cost";
+import { labelIndexes, shortDate, summarize } from "../model/usage-model";
 
 const MAX_LABELS = 7;
 
@@ -18,15 +19,15 @@ export function DayChart({ stats }: { stats: UsageStats }) {
 	return (
 		<figure className="text-primary">
 			<p className="min-h-5 text-xs text-foreground" aria-live="polite">
-				{sel ? `${shortDate(sel.key)}: ${formatUsd(sel.costUsd)}, ${sel.calls} ${sel.calls === 1 ? "call" : "calls"}` : "Tap a bar for its day."}
+				{sel ? `${shortDate(sel.key)}: ${costText(stats.groups.find((g) => g.key === sel.key) ?? { apiUsd: 0, notionalUsd: 0, calls: sel.calls })}, ${sel.calls} ${sel.calls === 1 ? "call" : "calls"}` : "Tap a bar for its day."}
 			</p>
-			<p className="text-xs text-muted-foreground">Top of chart: {formatUsd(max)} per day</p>
+			<p className="text-xs text-muted-foreground">Bar height is the day's total spend. Tap a bar for the split by billing.</p>
 			<div role="group" aria-label="Cost per day" className="flex h-32 items-end gap-px border-b border-border" onMouseLeave={() => setHover(null)}>
 				{lines.map((l, i) => (
 					<button
 						key={l.key}
 						type="button"
-						aria-label={`${shortDate(l.key)}: ${formatUsd(l.costUsd)}`}
+						aria-label={`${shortDate(l.key)}: ${costText(stats.groups.find((g) => g.key === l.key) ?? { apiUsd: 0, notionalUsd: 0, calls: l.calls })}`}
 						aria-pressed={picked === i}
 						onClick={() => setPicked(picked === i ? null : i)}
 						onMouseEnter={() => setHover(i)}

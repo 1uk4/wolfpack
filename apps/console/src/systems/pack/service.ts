@@ -131,8 +131,8 @@ export const mutations = {
 		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	/** Starts an update of one component (`update.run`) on a machine. The hub's answer for a machine that did not run it throws in plain words. */
-	runUpdate: (api: Api): MutationDef<{ machine: string; component: string }, unknown> => ({
-		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component } } as Command })),
+	runUpdate: (api: Api): MutationDef<{ machine: string; component?: string }, unknown> => ({
+		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: v.component ? { component: v.component } : {} } as Command })),
 		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	/** Retry a failed update: `update.run` with `clearFailed`, which clears the held failure on the machine and tries again. */
@@ -230,6 +230,8 @@ const wolfKey = (name: string) => ["pack", "wolf", name] as const;
 const promptsKey = (name: string) => ["pack", "wolf", name, "prompts"] as const;
 
 export const wolfQueries = {
+	settings: (api: Api, name: string): QueryDef<Awaited<ReturnType<Api["wolves"]["settingsView"]>>> => ({ queryKey: [...wolfKey(name), "settings"], queryFn: ({ signal }) => api.wolves.settingsView({ path: { name } }, { signal }) }),
+	models: (api: Api): QueryDef<Awaited<ReturnType<Api["models"]["list"]>>> => ({ queryKey: ["pack", "models"], queryFn: ({ signal }) => api.models.list(undefined, { signal }), meta: { persist: true } }),
 	wolf: (api: Api, name: string): QueryDef<WolfEntry> => ({
 		queryKey: [...wolfKey(name)],
 		queryFn: async ({ signal }) => {
@@ -258,6 +260,11 @@ export const wolfMutations = {
 		mutationFn: (v) => api.wolves.update({ path: { name: v.name }, body: v.body }, { ifMatch: v.etag }),
 		invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines()],
 		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)]] : []),
+	}),
+	putWolfSettings: (api: Api): MutationDef<{ name: string; etag: string; set: Record<string, unknown> }, unknown> => ({
+		mutationFn: (v) => api.wolves.updateSettings({ path: { name: v.name }, body: { set: v.set } }, { ifMatch: v.etag }),
+		invalidate: (v) => [[...wolfKey(v.name)], ["settings"]],
+		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [["settings"]] : []),
 	}),
 	retireWolf: (api: Api): MutationDef<{ name: string; etag: string; reassignTo?: string }, unknown> => ({
 		mutationFn: (v) => api.wolves.retire({ path: { name: v.name }, ...(v.reassignTo ? { body: { reassignTo: v.reassignTo } } : {}) }, { ifMatch: v.etag }),

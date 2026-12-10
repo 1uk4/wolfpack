@@ -28,7 +28,7 @@
  *   node auto-update.mjs run [--now] [--clear-failed]     --now: manual run (works without WOLFPACK_AUTO_UPDATE=1)
  *   node auto-update.mjs status                            print the status file
  * Env (/etc/wolfpack/auto-update.env): WOLFPACK_AUTO_UPDATE=1, WOLFPACK_AUTO_UPDATE_WOLVES="<wolf-a> <wolf-b>",
- *   WOLFPACK_AUTO_UPDATE_UNITS (default "hubd workerd workerd-wolves wolfd console"), WOLFPACK_AUTO_UPDATE_STATE (/var/lib/wolfpack-auto-update),
+ *   WOLFPACK_AUTO_UPDATE_UNITS (default "hubd workerd wolfd console"; workerd = the wolves unit), WOLFPACK_AUTO_UPDATE_STATE (/var/lib/wolfpack-auto-update),
  *   WOLFPACK_UPDATE_MANIFEST_URL (default: the GitHub stable manifest of WOLFPACK_UPDATE_REPO, owner/name, default 1uk4/wolfpack).
  */
 import { spawnSync } from "node:child_process";
@@ -495,17 +495,24 @@ export function createReleaseVerifier({ assets, fetch: f = fetch, repo = REPO, t
 
 // ---- my-hub wiring (UNVERIFIED until run on the host; see deploy/auto-update/RUNBOOK.md) ----
 
-/** Units on my-hub, in update order. wolfd is one unit per wolf (`wolfd@<name>`). */
-function sfoUnits(env) {
-	const names = (env.WOLFPACK_AUTO_UPDATE_UNITS || "hubd workerd workerd-wolves wolfd console").split(/[\s,]+/).filter(Boolean);
-	const wolves = (env.WOLFPACK_AUTO_UPDATE_WOLVES || "").split(/[\s,]+/).filter((w) => /^[a-z0-9][a-z0-9-]{0,26}$/.test(w));
+/** wolfd@<name> units on this host (loaded or installed), for the all-units run. */
+function discoverWolves() {
+	const r = spawnSync("systemctl", ["list-units", "--all", "--plain", "--no-legend", "--no-pager", "wolfd@*.service"], { encoding: "utf8" });
+	return [...(r.stdout ?? "").matchAll(/^\s*[●*]?\s*wolfd@([^.\s]+)\.service/gm)].map((m) => m[1]);
+}
+
+/** Units on my-hub, in update order (the switched layout): workerd is the wolves unit, wolfd is one unit per wolfd@<name> found on the host (plus WOLFPACK_AUTO_UPDATE_WOLVES), the console is static files hubd serves. */
+export function sfoUnits(env, { discover = discoverWolves, log = (m) => console.error(m) } = {}) {
+	const names = (env.WOLFPACK_AUTO_UPDATE_UNITS || "hubd workerd wolfd console").split(/[\s,]+/).filter(Boolean);
+	const okName = (w) => /^[a-z0-9][a-z0-9-]{0,26}$/.test(w);
+	const wolves = [...new Set([...(env.WOLFPACK_AUTO_UPDATE_WOLVES || "").split(/[\s,]+/), ...discover()])].filter(okName);
 	const out = [];
 	for (const n of names) {
 		if (n === "hubd") out.push({ id: "hubd", component: "hubd", versionFile: "/opt/wolfpack-hubd/current/VERSION", envFile: "/etc/wolfpack/hubd.env", envPrefix: "HUBD", args: [] });
-		else if (n === "workerd") out.push({ id: "workerd", component: "workerd", versionFile: "/opt/wolfpack-workerd/current/VERSION", envFile: "/etc/wolfpack/workerd.env", envPrefix: "WORKERD", args: ["--unit", "link"] });
-		else if (n === "workerd-wolves") out.push({ id: "workerd-wolves", component: "workerd", versionFile: "/opt/wolfpack-workerd-wolves/current/VERSION", envFile: "/etc/wolfpack/workerd-wolves.env", envPrefix: "WORKERD", host: "127.0.0.1", args: ["--unit", "wolves"] });
+		else if (n === "workerd" || n === "workerd-wolves") out.push({ id: "workerd", component: "workerd", versionFile: "/opt/wolfpack-workerd-wolves/current/VERSION", envFile: "/etc/wolfpack/workerd-wolves.env", envPrefix: "WORKERD", host: "127.0.0.1", args: ["--unit", "wolves"] });
 		else if (n === "console") out.push({ id: "console", component: "console", versionFile: "/opt/wolfpack-console/current/VERSION", args: [], static: true });
 		else if (n === "wolfd") for (const w of wolves) out.push({ id: `wolfd@${w}`, component: "wolfd", versionFile: `/home/wolf-${w}/release/VERSION`, systemdUnit: `wolfd@${w}.service`, args: ["--wolf", w] });
+		else log(`auto-update: ignoring unknown unit "${n}" in WOLFPACK_AUTO_UPDATE_UNITS (retired?)`);
 	}
 	return out;
 }

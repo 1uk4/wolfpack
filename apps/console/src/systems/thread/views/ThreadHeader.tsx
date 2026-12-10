@@ -5,7 +5,7 @@ import { ConnectionBadge } from "./ConnectionBadge";
 
 /**
  * The thread's header: back (phone only), the leading wolf mark, title, working or idle, and whether it is followed live.
- * TODO R3: the pinned strip toggle. R10: the actions menu slot. TODO R10: the context chip. No git row, no feature progress.
+ * R10: the actions menu slot. Context and pins live in the status panel. No git row, no feature progress.
  */
 export function ThreadHeader({ title, leading, working = false, state, timer, actions }: { title: string; leading?: ReactNode; working?: boolean; state: WatchState; timer?: ReactNode; actions?: ReactNode }): ReactNode {
 	return (

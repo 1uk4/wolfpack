@@ -36,6 +36,8 @@ export interface ThreadApi {
 	/** Starts a turn, or (`whenBusy`) steers or queues into the running one. Rejects with the server's message. */
 	submit(id: string, body: { input: string; whenBusy: WhenBusy; attachments?: AttachmentRef[] }): Promise<SubmitAck>;
 	abort(id: string): Promise<void>;
+	/** Drops a still-queued submission (the submit ack's messageId) so it never runs. Rejects with status 409 once the wolf took it. Absent on a read-only source. */
+	withdraw?(id: string, messageId: string): Promise<void>;
 	/** Closes (`closed: true`) or reopens (`closed: false`) the thread, or sets its colour (`null` = automatic). Absent on a read-only source. */
 	update?(id: string, patch: { closed?: boolean; color?: ThreadColor | null }): Promise<unknown>;
 	/** Removes the thread from its wolf. Absent on a read-only source. */
@@ -58,6 +60,8 @@ export interface ThreadApi {
 	uploadAttachment?(threadId: string, file: File): Promise<Attachment>;
 	/** The bytes of a sent image of thread `threadId`, for thumbnails after a reload. Absent on a source that cannot serve them. */
 	readAttachment?(threadId: string, id: string): Promise<Blob>;
+	/** A wolf's frame file (the viewer's frame kind), through the hub. Absent on a source that cannot read frames. */
+	readFrame?(wolf: string, path: string): Promise<Blob>;
 	/** Where an ask question's diagram is served (the console's relay). Absent on a source with no such route: the record says the diagram is not available. */
 	diagramUrl?(threadId: string, diagramId: string): string;
 }

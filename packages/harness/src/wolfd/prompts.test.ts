@@ -61,6 +61,9 @@ describe("wolfd /prompts", () => {
     const put = await send(`${url}/orchestrator-rules`, "PUT", { text: "mine" }, { "If-Match": rules.etag });
     expect(put.status).toBe(200);
     expect(await put.json()).toMatchObject({ source: "override", text: "mine" });
+    // The list keeps the built-in text next to an override, so a client can diff an edit against what a reset restores.
+    const edited = (await (await send(url, "GET")).json()).prompts.find((p: { id: string }) => p.id === "orchestrator-rules");
+    expect(edited).toMatchObject({ source: "override", text: "mine", defaultText: rules.text });
 
     const del = await send(`${url}/orchestrator-rules`, "DELETE", undefined, await etagOf(url, "orchestrator-rules"));
     expect(await del.json()).toMatchObject({ source: "default", etag: rules.etag });

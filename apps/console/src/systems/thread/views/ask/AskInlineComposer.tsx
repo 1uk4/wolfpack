@@ -36,6 +36,7 @@ export function AskInlineComposer({ label, text, files, error, busy, mic, onText
 			<textarea ref={input} aria-label="Your answer" placeholder="Your answer…" value={text} onChange={(e) => onText(e.target.value)} className="block min-h-20 w-full resize-none bg-transparent px-3 py-2 text-sm outline-none"
 				onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSend) { e.preventDefault(); onSend(); } }}
 				onPaste={(e) => { const fs = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/")); if (fs.length && files) { e.preventDefault(); files.add(fs); } }} />
+			{mic && <div className="flex flex-col gap-1 px-2 pb-1">{mic}</div>}
 			<div className="flex items-center justify-between px-2 pb-1.5">
 				{files ? (
 					<>
@@ -43,7 +44,6 @@ export function AskInlineComposer({ label, text, files, error, busy, mic, onText
 						<button type="button" aria-label="Attach an image" data-testid="ask-attach" onClick={() => pick.current?.click()} className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11"><PaperclipIcon aria-hidden className="size-4" /></button>
 					</>
 				) : <span />}
-				{mic}
 				<button type="button" aria-label="Send answer" data-testid="ask-inline-send" disabled={!canSend} onClick={onSend} className="flex size-9 items-center justify-center rounded-full bg-(color:--wolf-accent,var(--primary)) text-primary-foreground disabled:opacity-40 max-md:size-11"><SendIcon aria-hidden className="size-4" /></button>
 			</div>
 		</div>

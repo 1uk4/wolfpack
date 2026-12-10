@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// UI guard (ADR 0116, work-wolfpack-RnXVVtm): flags raw colours, raw range/select/switch, max-w-*, arbitrary z-[N] outside shared/ui.
+// UI guard (ADR 0116, work-wolfpack-RnXVVtm): flags raw colours, full-screen surfaces without safe-area utilities, raw range/select/switch, max-w-*, arbitrary z-[N] outside shared/ui.
 // Warn-only (exit 0). `--strict` exits 1 on NEW offenders. The allowlist (check-ui.allow.json) holds today's counts per file and rule and may only shrink.
 // Usage: node scripts/check-ui.mjs [--strict] [--update [--allow-grow]] [--root <console dir>] [--allow <file>]
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
@@ -57,8 +57,26 @@ if (existsSync(src)) {
 	for (const abs of walk(src)) {
 		const file = relative(root, abs).split("\\").join("/");
 		if (EXEMPT_DIRS.some((d) => file.startsWith(d)) || SKIP_FILES.has(file)) continue;
-		readFileSync(abs, "utf8").split("\n").forEach((text, i) => {
+		const lines = readFileSync(abs, "utf8").split("\n");
+		// Full-screen fixed surfaces must use the safe-area utilities (pt-safe, pb-safe, px-safe, --safe-*) somewhere in the file; a pure backdrop says so with data-safe-backdrop.
+		const SURFACE = /\bfixed inset-0\b|\bh-screen\b|\bh-dvh\b|\b100vh\b/;
+		const SAFE = /\b(?:pt|pb|px|pl|pr)-safe\b|--safe-|safe-area-inset|data-safe-backdrop/;
+		const body = lines.join("\n");
+		if (!SAFE.test(body)) lines.forEach((text, i) => { if (SURFACE.test(text)) found.push({ file, line: i + 1, rule: "safe-area", msg: "full-screen surface without a safe-area utility: use pt-safe/pb-safe/px-safe (data-safe-backdrop for a pure backdrop)" }); });
+		lines.forEach((text, i) => {
 			for (const [rule, re, msg] of RULES) if (re.test(text)) found.push({ file, line: i + 1, rule, msg });
+		});
+		// "use client" must be the first statement (only blank lines and comments before it), or Next refuses to build.
+		let inBlock = false, first = -1;
+		for (let i = 0; i < lines.length && first < 0; i++) {
+			const t = lines[i].trim();
+			if (inBlock) { if (t.includes("*/")) inBlock = false; continue; }
+			if (t === "" || t.startsWith("//")) continue;
+			if (t.startsWith("/*")) { if (!t.includes("*/")) inBlock = true; continue; }
+			first = i;
+		}
+		lines.forEach((text, i) => {
+			if (/^\s*["']use client["'];?\s*$/.test(text) && i !== first) found.push({ file, line: i + 1, rule: "use-client-first", msg: '"use client" must be the first statement in the file' });
 		});
 	}
 }

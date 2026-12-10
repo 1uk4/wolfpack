@@ -341,6 +341,10 @@ export class HttpConsoleClient implements ConsoleClient {
     return (r as { cards: PendingCard[] }).cards;
   }
 
+  async withdrawSubmission(threadId: string, messageId: string): Promise<void> {
+    await this.json("withdrawSubmission", { id: threadId, messageId }, ROUTES.withdrawSubmission.response.schema, undefined, threadId);
+  }
+
   async abort(threadId: string): Promise<void> {
     await this.json("abort", { id: threadId }, ROUTES.abort.response.schema, undefined, threadId);
   }

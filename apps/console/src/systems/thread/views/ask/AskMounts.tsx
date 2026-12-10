@@ -1,31 +1,41 @@
 "use client";
-// Where the paged ask sheet is mounted: above the composer on the Thread page (dockStack) and in the floating bar (slot "chatbar.ask").
+// Where the paged ask sheet is mounted: only in the floating bar (slot "chatbar.ask"); the Thread page has no dock sheet.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { useIsWide } from "../../../../shared/ui/use-media";
-import { OverlayHeader, OverlayShell } from "../OverlayShell";
 import type { PendingCard } from "@wolfpack/protocol";
 import { useMemo } from "react";
 import { useComposerDeps, useDraftPort, useThreadApi } from "../../hooks";
 import { createDrafts } from "../../model/drafts";
 import { appendTranscript } from "../../model/dictation";
 import { useSharedThreadSession } from "../../model/session";
-import type { ThreadMount } from "../extension-points";
 import { AskSheet, type KeptAsk } from "./AskSheet";
-import { useBarAskHost } from "../../../../shared/chat-bar/ask-note";
+import { setAskOpened, useAskOpened, useSupersededAsks } from "../../../../shared/chat-bar/ask-note";
 import { dockIndex } from "../../model/ask-dock";
 
 /** The oldest paged card waiting on the thread (wolfd order); the cursor is the call id, so a refetch never jumps to another card. */
 export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged);
 
-function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void; /** Rendered by the floating or docked bar: on a wide screen the sheet opens expanded in the bar's own frame. */ inBar?: boolean; /** The bar dock: a card shows as a chip until the owner taps it, then the bar expands into the question. */ collapsed?: boolean }): ReactNode {
+/**
+ * The paged cards that can still be answered. The wolf asks one questionnaire at a time, so when it sends a new one on this thread
+ * the older ones of the thread itself are replaced (the server only tells us later, and their answers would be refused as gone).
+ * Cards of a subagent or another thread are separate queues and stay.
+ */
+export function livePaged(cards: readonly PendingCard[], threadId: string): PendingCard[] {
 	const paged = cards.filter((c) => c.card.paged);
+	const own = (c: PendingCard) => (!c.threadId || c.threadId === threadId) && c.source?.kind !== "subagent";
+	const newest = paged.filter(own).at(-1);
+	return paged.filter((c) => !own(c) || c === newest);
+}
+
+export function Sheet({ threadId, cards, onSkip, inBar = false }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void; /** Rendered by the floating or docked bar: on a wide screen the sheet opens expanded in the bar's own frame. */ inBar?: boolean; }): ReactNode {
+	const closed = useSupersededAsks();
+	const paged = livePaged(cards, threadId).filter((c) => !closed.has(c.callId));
 	// The cursor is the call id, so a refetch or a settle elsewhere never jumps to another card.
 	const [cursor, setCursor] = useState<string | null>(null);
 	// Cards the owner put away (TH-11.5, .17): a reopen strip stands in; a new card opens expanded.
 	const [away, setAway] = useState<ReadonlySet<string>>(new Set());
-	// Dock mode: cards the owner tapped open (everything else stays a chip).
-	const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+	// In the bar the questionnaire shows only after the owner opens it (badge or minimized icon); an arriving card never opens it.
+	const barOpen = useAskOpened(threadId);
 	// TH-11.18: each card keeps its answers, page and note while another is shown; cards no longer queued lose theirs.
 	const kept = useRef(new Map<string, KeptAsk>());
 	for (const id of [...kept.current.keys()]) if (!paged.some((c) => c.callId === id)) kept.current.delete(id);
@@ -46,50 +56,28 @@ function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { 
 			const t = e.target as Element | null;
 			const id = openId.current;
 			// The bar's composer in note mode IS this ask's note box and Next/Submit: focusing it (a pointer press on Send) must not fold the ask.
-			if (id && !t?.closest?.("[data-ask-note]") && t?.closest?.('[data-chat-composer], [data-testid="composer-field"]')) { setAway((a) => new Set(a).add(id)); setOpened((o) => { const n = new Set(o); n.delete(id); return n; }); }
+			if (id && !t?.closest?.("[data-ask-note]") && t?.closest?.('[data-chat-composer], [data-testid="composer-field"]')) { setAway((a) => new Set(a).add(id)); if (inBar) setAskOpened(threadId, false); }
 		};
 		document.addEventListener("focusin", onFocus);
 		return () => document.removeEventListener("focusin", onFocus);
-	}, []);
-	if (paged.length === 0) return null;
+	}, [inBar, threadId]);
+	const none = paged.length === 0;
+	useEffect(() => { if (none && inBar) setAskOpened(threadId, false); }, [none, inBar, threadId]);
+	if (none) return null;
 	const at = dockIndex(paged, cursor);
 	const p = paged[at]!;
 	const go = (d: number) => setCursor(paged[(at + d + paged.length) % paged.length]!.callId);
 	const own = !p.threadId || p.threadId === threadId;
-	const putAway = () => { setAway((a) => new Set(a).add(p.callId)); setOpened((o) => { const n = new Set(o); n.delete(p.callId); return n; }); };
-	const sheet = <AskSheet key={p.callId} {...(inBar && wide ? { bare: true } : {})} threadId={p.threadId || threadId} pending={p} {...(dictationEnv ? { dictationEnv } : {})} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : { skipForeign: true })} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
-	const chip = collapsed && !(inBar && wide);
-	if (chip ? !opened.has(p.callId) : away.has(p.callId)) {
-		return (
-			<div className="mx-auto w-full max-w-3xl px-3 pb-2">
-				<button type="button" data-testid="ask-reopen" onClick={() => { setAway((a) => { const n = new Set(a); n.delete(p.callId); return n; }); setOpened((o) => new Set(o).add(p.callId)); }} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-(color:--wolf-accent,theme(colors.amber.500))/40 bg-card px-3 text-left font-ui text-sm"><span className="min-w-0 truncate">{p.card.title ?? "Questions waiting"}{paged.length > 1 ? ` · ${at + 1} of ${paged.length}` : ""}</span><span className="shrink-0 text-xs text-muted-foreground">Tap to answer</span></button>
-			</div>
-		);
-	}
+	const putAway = () => { setAway((a) => new Set(a).add(p.callId)); if (inBar) setAskOpened(threadId, false); };
+	const sheet = <AskSheet key={p.callId} drafts={drafts} {...(inBar && wide ? { bare: true } : {})} threadId={p.threadId || threadId} pending={p} {...(dictationEnv ? { dictationEnv } : {})} {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})} onKeep={(k) => kept.current.set(p.callId, k)} onCollapse={(note) => { handOff(note); putAway(); }} {...(own ? { onSkip: () => onSkip(p.callId) } : { skipForeign: true })} queue={{ index: at, total: paged.length, who: own ? "you" : p.threadId, onPrev: () => go(-1), onNext: () => go(1) }} />;
+	// No strip, no modal: collapsed, the bar's badge is the only way back.
+	if (inBar ? !barOpen : away.has(p.callId)) return null;
 	// The bar hosts the questionnaire on a wide screen (old chat-bar look: ask on top, composer below, one wolf-colour frame).
 	if (inBar && wide) {
 		return <div data-testid="ask-sheet-host" className="flex min-h-0 flex-1 basis-auto flex-col overflow-hidden bg-card" style={{ maxHeight: "calc(var(--dvh) * 0.55)" }}>{sheet}</div>;
 	}
-	if (!wide && !collapsed) {
-		return createPortal(
-			<OverlayShell label="Questions waiting" testId="ask-sheet-modal" closeTestId="ask-sheet-modal-close" onClose={putAway}
-				header={(close) => <OverlayHeader className="flex items-center gap-2 pb-3"><h2 className="min-w-0 flex-1 truncate text-sm font-medium">Questions waiting</h2>{close}</OverlayHeader>}>
-				<div className="min-h-0 flex-1 overflow-y-auto">{sheet}</div>
-			</OverlayShell>,
-			document.body,
-		);
-	}
 	return <div className="mx-auto w-full max-w-3xl px-3 pb-2">{sheet}</div>;
 }
-
-/** The Thread page mount: one line in `dockStack`. */
-export const AskDock: ThreadMount = ({ ctx }) => {
-	// A wide screen whose expanded bar already draws this thread's ask hosts it; otherwise (bar on another thread, minimized, hidden) the page keeps the dock sheet.
-	const wide = useIsWide();
-	const hostedByBar = useBarAskHost() === ctx.id;
-	if (wide && hostedByBar) return null;
-	return <Sheet threadId={ctx.id} cards={ctx.snapshot.cards} onSkip={(c) => void ctx.session.skipCard(c)} />;
-};
 
 function BarInner({ threadId }: { threadId: string }): ReactNode {
 	const api = useThreadApi();
@@ -98,7 +86,7 @@ function BarInner({ threadId }: { threadId: string }): ReactNode {
 }
 function BarBound({ api, threadId }: { api: NonNullable<ReturnType<typeof useThreadApi>>; threadId: string }): ReactNode {
 	const { session, snapshot } = useSharedThreadSession(api, threadId);
-	return <Sheet collapsed inBar threadId={threadId} cards={snapshot.cards} onSkip={(c) => void session.skipCard(c)} />;
+	return <Sheet inBar threadId={threadId} cards={snapshot.cards} onSkip={(c) => void session.skipCard(c)} />;
 }
 
 /** The floating bar's slot view ("chatbar.ask"): the sheet for the attached thread. */

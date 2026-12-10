@@ -63,6 +63,11 @@ export function ApprovalsView(): ReactNode {
 		if (r.ok) { setResults(r.data.results); return true; }
 		setResults([]); setBatchError(explainWorkError(r.error)); return false;
 	};
+	const [inflight, setInflight] = useState<{ rid: string; decision: "approve" | "reject" } | null>(null);
+	const decide = async (r: ApprovalRow, decision: "approve" | "reject"): Promise<void> => {
+		setInflight({ rid: r.id, decision });
+		try { await run({ rid: r.id, decision }, decision === "approve" ? "Approved." : "Rejected."); } finally { setInflight(null); }
+	};
 	return (
 		<>
 			{/* Outside the list: the note stays when the settled request was the last one. */}
@@ -70,9 +75,9 @@ export function ApprovalsView(): ReactNode {
 			<WaitingCards />
 			<QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
 				{(rows) => (rows.length === 0 ? <StateBlock kind="empty" text="Nothing is waiting for approval." /> : (
-					<Requests rows={rows} off={!writes || busy || batch.busy} seen={seen} onBatch={decideMany}
-						approve={(r) => void run({ rid: r.id, decision: "approve" }, "Approved.")}
-						reject={(r) => void run({ rid: r.id, decision: "reject" }, "Rejected.")} />
+					<Requests rows={rows} off={!writes || busy || batch.busy} seen={seen} onBatch={decideMany} inflight={inflight}
+						approve={(r) => void decide(r, "approve")}
+						reject={(r) => void decide(r, "reject")} />
 				))}
 			</QueryView>
 			{batchError ? <p role="alert" className="mt-3 text-sm text-status-error">{batchError}</p> : null}
@@ -107,7 +112,7 @@ function BatchResults({ seen, results, onClear }: { seen: Map<string, string>; r
 	);
 }
 
-function Requests({ rows, off, seen, approve, reject, onBatch }: { rows: ApprovalRow[]; off: boolean; seen: Map<string, string>; approve: (r: ApprovalRow) => void; reject: (r: ApprovalRow) => void; onBatch: (ids: string[], action: "approve" | "reject") => Promise<boolean> }): ReactNode {
+function Requests({ rows, off, seen, inflight, approve, reject, onBatch }: { rows: ApprovalRow[]; off: boolean; seen: Map<string, string>; inflight: { rid: string; decision: "approve" | "reject" } | null; approve: (r: ApprovalRow) => void; reject: (r: ApprovalRow) => void; onBatch: (ids: string[], action: "approve" | "reject") => Promise<boolean> }): ReactNode {
 	for (const r of rows) seen.set(r.id, r.workId);
 	const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
 	const chosen = rows.filter((r) => picked.has(r.id)).map((r) => r.id); // a request that left the list drops out of the selection
@@ -147,8 +152,8 @@ function Requests({ rows, off, seen, approve, reject, onBatch }: { rows: Approva
 						</span>
 					)}
 				>
-					<Button disabled={off} onClick={() => approve(r)}>Approve</Button>
-					<ConfirmButton label="Reject" disabled={off} onConfirm={() => reject(r)} />
+					<Button disabled={off} busy={inflight?.rid === r.id && inflight.decision === "approve"} onClick={() => approve(r)}>Approve</Button>
+					<ConfirmButton label="Reject" disabled={off} busy={inflight?.rid === r.id && inflight.decision === "reject"} onConfirm={() => reject(r)} />
 				</Row>
 			))}
 		</List>

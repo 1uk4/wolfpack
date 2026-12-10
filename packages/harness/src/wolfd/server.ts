@@ -89,6 +89,7 @@ import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@
 import { HttpError } from "./http-error.js";
 import { PROMPTS, PROMPT_MAX_BYTES, PromptWriteError, hasOriginalIdentity, overridePath, promptDef, promptEtag, resetPromptOverride, resolvePrompt, writePromptOverride } from "@wolfpack/agents";
 import type { PromptBlock } from "./context.js";
+import { CORE_SYSTEM_MAPS } from "./system-maps/index.js";
 import { MEMORY_PROMPT_CONTRACTS, readOnlyCatalog, type ToolInfo } from "./prompt-catalog.js";
 import { GraduationJobs } from "./graduation-jobs.js";
 import { ActivityTap } from "./activity-tap.js";
@@ -554,6 +555,7 @@ export class WolfServer {
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
       onError: (e) => this.opts.onError?.(e),
+      classifierSuperseded: (id) => void this.classifier?.skip(id).catch((e) => this.opts.onError?.(e)),
       ...(this.opts.beforeSubmit ? { beforeTurn: (id: string) => this.opts.beforeSubmit?.(id) } : {}),
       applyTier: (c, tier) => (this.opts.conversations?.setTier ? this.opts.conversations.setTier(c, tier) : Promise.resolve()),
       ...(this.opts.den ? { taskNotice: (cid: string, deadlineMs?: number) => pendingNotices(this.opts.den as string, cid, this.opts.work?.endpoint ? workApiReader(this.opts.work) : undefined, deadlineMs) } : {}),
@@ -957,6 +959,14 @@ export class WolfServer {
     return new FocusClassifier({
       den,
       work: { createItem: (item, ctx) => this.createWorkItem(item, ctx) },
+      // A focus on a finished item is stale: the classifier clears it; an unreachable Work API raises nothing.
+      itemState: async (id) => {
+        const r = await fetchWorkItem(id, this.opts.work ?? {});
+        if (r.kind === "not_found") return { state: "done" };
+        if (r.kind !== "ok") return { state: "unknown" };
+        const it = r.item as { archived?: boolean; graduated?: boolean; stage?: string; title?: string };
+        return it.archived || it.graduated || it.stage === "shipped" || it.stage === "live" || it.stage === "cancelled" ? { state: "done", ...(it.title ? { title: it.title } : {}) } : { state: "live" };
+      },
       ...(this.opts.classifierModel ? { model: this.opts.classifierModel } : {}),
       holdStamps: async (threadId, on) => void (await memoryActionsFor(den)?.holdStamps?.(threadId, on).catch(() => undefined)),
       switchFocus: async (threadId, itemId) => {
@@ -981,6 +991,7 @@ export class WolfServer {
     const r = await this.classifier?.turnEnd(t.summary.id);
     if (r?.kind !== "card") return;
     const callId = `classifier-${++this.classifierSeq}`;
+    if (!this.classifier?.slots.has(t.summary.id)) return; // an owner message skipped the slot while the verdict was in flight: no card
     try {
       t.raiseClassifierCard(callId, r.card);
     } catch (e) {
@@ -998,10 +1009,12 @@ export class WolfServer {
       const bad = validateAnswers(pending.card, answers);
       if (bad) throw new HttpError("invalid_request", bad);
     }
+    t.claimClassifierCard(callId);
     try {
       if (answers) await this.classifier.settle(t.summary.id, pending.card.tool, dropHiddenAnswers(pending.card, answers));
       else await this.classifier.skip(t.summary.id);
     } catch (e) {
+      t.releaseClassifierCard(callId);
       if (e instanceof HttpError) throw e;
       throw new HttpError("engine_error", e instanceof Error ? e.message : "the card could not be settled");
     }
@@ -1175,7 +1188,7 @@ export class WolfServer {
       const projectOverride = def.store === "prompts" ? undefined : !!ws && existsSync(join(ws, ".pi", def.store, `${def.name}.md`));
       // An inline wolf.yaml `identity:` outranks agent/AGENTS.md: the card says the edited file is not the one in use.
       const inline = defId === "identity" && this.opts.identityFile && resolve(this.opts.identityFile) !== resolve(overridePath(home, "identity")) ? this.opts.identityFile : undefined;
-      return { ...def, ...resolvePrompt(defId, home), kind: "editable" as const, scope: "wolf" as const, ...(MEMORY_PROMPT_CONTRACTS[defId] ? { contract: MEMORY_PROMPT_CONTRACTS[defId] } : {}), ...(projectOverride === undefined ? {} : { projectOverride }), ...(inline ? { inlineIdentity: inline } : {}), ...(defId === "identity" ? { hasOriginal: hasOriginalIdentity(home) } : {}) };
+      return { ...def, ...resolvePrompt(defId, home), ...(def.store === "identity" ? {} : { defaultText: resolvePrompt(defId).text }), kind: "editable" as const, scope: "wolf" as const, ...(MEMORY_PROMPT_CONTRACTS[defId] ? { contract: MEMORY_PROMPT_CONTRACTS[defId] } : {}), ...(projectOverride === undefined ? {} : { projectOverride }), ...(inline ? { inlineIdentity: inline } : {}), ...(defId === "identity" ? { hasOriginal: hasOriginalIdentity(home) } : {}) };
     };
     const readOnly = readOnlyCatalog({ blocks: this.opts.promptBlocks ?? [], tools: this.opts.toolInfos ?? [] }).map((e) => ({
       id: e.id,
@@ -1191,6 +1204,12 @@ export class WolfServer {
       scope: e.scope,
       ...(e.contract ? { contract: e.contract } : {}),
       placeholders: e.placeholders,
+      ...(e.shape ? { shape: e.shape } : {}),
+      ...(e.partOf ? { partOf: e.partOf } : {}),
+      ...(e.position ? { position: e.position } : {}),
+      ...(e.sentWhen ? { sentWhen: e.sentWhen } : {}),
+      ...(e.parts ? { parts: e.parts } : {}),
+      ...(e.placeholderNotes ? { placeholderNotes: e.placeholderNotes } : {}),
     }));
     if (id === undefined) return this.json(res, 200, { prompts: [...PROMPTS.map((p) => view(p.id)), ...readOnly] });
     const ro = readOnly.find((p) => p.id === id);
@@ -1297,6 +1316,9 @@ export class WolfServer {
         return this.handleSettings(req, res, "reveal", params.name);
       case "restartWolf":
         return this.handleSettings(req, res, "restart", params.name);
+      case "listSystemMaps":
+        this.checkWolf(params.name);
+        return this.json(res, 200, { maps: CORE_SYSTEM_MAPS });
       case "listPrompts":
         return this.handlePrompt(req, res, params.name, undefined);
       case "getPrompt":
@@ -1390,7 +1412,7 @@ export class WolfServer {
         // Settings and close/reopen in one call (04-thread.md section 7). Every validation refusal comes before the first write. Settings are applied first (a refused configure restores the old record and throws), and only then is the thread closed or reopened, so a failed call never leaves a half-applied patch.
         const t = this.checkThread(params.id);
         const body = ThreadPatchSchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
+        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
         const { closed, color, ...rest } = body.data;
         const hasSettings = color !== undefined || Object.keys(rest).length > 0;
         if (hasSettings && (t.isChild || t.summary.kind === "process")) throw new HttpError("invalid_request", `a ${t.summary.kind} thread has no composer settings`);
@@ -1603,7 +1625,7 @@ export class WolfServer {
         if (t.isChild && this.subagents) return this.json(res, 200, await this.subagents.submitFromOwner(t.summary.id, body.data.input, body.data.whenBusy, refs));
         // Folder workspace: threads share one folder, parallel turns are allowed but each is told (ADR 0119 §5).
         const parallel = this.opts.capabilities?.isolate === false && t.status() !== "busy" ? await this.parallelFolderNotice(t) : "";
-        const ack = await t.submit(parallel + body.data.input, body.data.whenBusy, refs);
+        const ack = await t.submit(parallel + body.data.input, body.data.whenBusy, refs, { fromOwner: true });
         if (this.classifier && !t.isChild && t.summary.kind !== "process") this.classifier.ownerMessage(t.summary.id, body.data.input); // only a message that was accepted
         return this.json(res, 200, ack);
       }
@@ -1670,6 +1692,14 @@ export class WolfServer {
         });
         res.end(bytes);
         return;
+      }
+      case "withdrawSubmission": {
+        const t = this.checkThread(params.id);
+        if (!/^[1-9]\d*$/.test(params.messageId)) throw new HttpError("not_found", `submission ${params.messageId}`);
+        // A subagent's owner messages go through its manager (submitFromOwner), not this thread's engine queue: nothing here to take back.
+        if (t.isChild && this.subagents) throw new HttpError("conflict", "a subagent's queued messages cannot be withdrawn");
+        await t.withdraw(params.messageId);
+        return this.json(res, 200, { ok: true });
       }
       case "abort": {
         const t = this.checkThread(params.id);

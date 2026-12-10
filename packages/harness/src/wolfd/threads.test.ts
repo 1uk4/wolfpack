@@ -310,3 +310,21 @@ describe("feature thread robustness", () => {
   });
 
 });
+
+describe("steer persistence", () => {
+  it("settings that do not mention steer keep the stored off setting (registry and home file)", async () => {
+    const { saveThread, setThreadSettings, loadThreads, saveHomeSettings, loadHomeSettings } = await import("./threads.js");
+    const den = mkdtempSync(join(tmpdir(), "steer-"));
+    try {
+      saveThread(den, { id: "w/feature-x", conversationId: "7", kind: "feature", workItemId: "work-wolfpack-x", title: "t", steer: false });
+      setThreadSettings(den, "w/feature-x", { tier: "fast", autoShip: true } as never);
+      expect(loadThreads(den)[0]).toMatchObject({ tier: "fast", autoShip: true, steer: false });
+      saveHomeSettings(den, { tier: "main", autoShip: false, steer: false } as never);
+      saveHomeSettings(den, { tier: "smart", autoShip: false } as never);
+      expect(loadHomeSettings(den)).toMatchObject({ tier: "smart", steer: false });
+      expect(readFileSync(join(den, "wolfd", "home-settings.json"), "utf8")).not.toContain("undefined");
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+    }
+  });
+});

@@ -51,7 +51,7 @@ function cardHeadline(card: Row | undefined): string {
 /** `work-<domain>-<id>`: the domain is the second segment. */
 const domainOf = (workId: string): string => workId.split("-")[1] ?? "";
 
-export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pendingRequests: () => ApprovalRequest[]; /** Titles of work items by full id (ids it does not know are left out). Called once per read, sync and cheap. */ titleOf?: (ids: string[]) => Map<string, string>; now?: () => number }) {
+export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pendingRequests: () => ApprovalRequest[]; /** Titles of work items by full id (ids it does not know are left out). Called once per read, sync and cheap. */ titleOf?: (ids: string[]) => Map<string, string>; /** Which of these work item ids exist. A request whose item is gone is left out. Absent: all exist. */ existing?: (ids: string[]) => Set<string>; now?: () => number }) {
   const now = deps.now ?? Date.now;
   const cache = new Map<string, Cached>();
 
@@ -146,7 +146,9 @@ export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pend
         if (!got.answers.has(name) && t - c.at > NEEDS_YOU_CACHE_MS) continue; // a stale answer older than the limit is not served
         items.push(...cardItems(name, c.answer));
       }
-      const visible = deps.pendingRequests().filter((r) => r.status === "pending" && (caller.all || caller.domain?.(domainOf(r.workId)) === true));
+      const pendingAll = deps.pendingRequests().filter((r) => r.status === "pending" && (caller.all || caller.domain?.(domainOf(r.workId)) === true));
+      const alive = pendingAll.length ? deps.existing?.([...new Set(pendingAll.map((r) => r.workId))]) : undefined;
+      const visible = alive ? pendingAll.filter((r) => alive.has(r.workId)) : pendingAll;
       const titles = visible.length ? deps.titleOf?.([...new Set(visible.map((r) => r.workId))]) : undefined;
       for (const r of visible) items.push(requestItem(r, titles?.get(r.workId)));
       items.sort(order);

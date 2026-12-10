@@ -430,9 +430,11 @@ export const ThreadSettingsSchema = z.object({
   tier: ThreadTierSchema,
   /** true: task_done ships in this thread without raising a ship card. false: it asks (one multi-select card). */
   autoShip: z.boolean(),
+  /** true (also when absent): a console message sent while the wolf works steers the current turn. false: it queues (followUp) and runs after the turn. */
+  steer: z.boolean().optional(),
 });
 export type ThreadSettings = z.infer<typeof ThreadSettingsSchema>;
-export const DEFAULT_THREAD_SETTINGS: ThreadSettings = { tier: "main", autoShip: false };
+export const DEFAULT_THREAD_SETTINGS: ThreadSettings = { tier: "main", autoShip: false, steer: true };
 /** What GET/PUT settings answer: the settings plus the model each tier resolves to (a hint for the picker). */
 export const ThreadSettingsResponseSchema = ThreadSettingsSchema.extend({
   models: z.object({ main: z.string().optional(), smart: z.string().optional(), fast: z.string().optional() }).optional(),
@@ -480,14 +482,14 @@ export type SessionSizes = z.infer<typeof SessionSizesSchema>;
 export const ThreadSettingsPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional() })
-  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.color !== undefined, { message: "tier, autoShip or color is required" });
+  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined, { message: "tier, autoShip or color is required" });
 export type ThreadSettingsPatch = z.infer<typeof ThreadSettingsPatchSchema>;
 
 /** `PATCH /v1/threads/:id`: settings plus close (`closed: true`) or reopen (`closed: false`); the rest is kept. */
 export const ThreadPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional(), closed: z.boolean().optional() })
-  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autoShip, color or closed is required" });
+  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autoShip, color or closed is required" });
 export type ThreadPatch = z.infer<typeof ThreadPatchSchema>;
 // ---- /composer controls ---------------------------------------------------------------------------------------------
 
@@ -858,6 +860,10 @@ export const ThreadCostSchema = z.object({
   cacheWrite: z.number().nonnegative(),
   calls: z.number().int().nonnegative(),
   usd: z.number().nullable(),
+  /** `usd` split by billing (absent from older wolves): real API spend, subscription estimate, other providers. Never sum them. */
+  apiUsd: z.number().nonnegative().optional(),
+  notionalUsd: z.number().nonnegative().optional(),
+  otherUsd: z.number().nonnegative().optional(),
   partial: z.boolean(),
   since: IsoSchema.optional(),
 }).strict();
@@ -975,6 +981,8 @@ export type CardOutcome = z.infer<typeof CardOutcomeSchema>;
 /** `closed` is additive and finer than `outcome` (a skip and a supersede are both `dismissed`, so older clients keep working). */
 export const CardSettledEventSchema = base.extend({ type: z.literal("card-settled"), callId: z.string(), outcome: CardOutcomeSchema, closed: CardClosedSchema.optional() });
 
+/** A message entry was stored (the owner's text, a steer, a report or sub-agent message): fold by `message.id`. Assistant text still streams as deltas. */
+export const MessageEventSchema = base.extend({ type: z.literal("message"), message: ThreadMessageSchema });
 export const ThreadEventSchema = z.discriminatedUnion("type", [
   TurnStartEventSchema,
   TextDeltaEventSchema,
@@ -988,6 +996,7 @@ export const ThreadEventSchema = z.discriminatedUnion("type", [
   ObjectPinEventSchema,
   CardPendingEventSchema,
   CardSettledEventSchema,
+  MessageEventSchema,
   SnapshotEventSchema,
 ]);
 export type ThreadEvent = z.infer<typeof ThreadEventSchema>;

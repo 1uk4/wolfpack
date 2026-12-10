@@ -6,7 +6,7 @@ import { backoffMs, sleep as realSleep } from "./sleep";
 import type { CardAck, ResyncSignal, ThreadApi, WatchOptions } from "./types";
 
 /** The slice of the V1 client this wrapper uses. */
-export type SdkClient = Pick<V1Api, "threads"> & Partial<Pick<V1Api, "attachments">>;
+export type SdkClient = Pick<V1Api, "threads"> & Partial<Pick<V1Api, "attachments" | "frames">>;
 // `attachments.bytes` exists on the real client; a test double that lacks it simply gets no readAttachment.
 
 export interface SdkOptions {
@@ -25,6 +25,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 		getThread: (id, opts) => client.threads.get({ path: { id }, ...(opts?.limit || opts?.before ? { query: { ...(opts.limit ? { limit: opts.limit } : {}), ...(opts.before ? { before: opts.before } : {}) } } : {}) }),
 		submit: (id, body) => client.threads.submit({ path: { id }, body: { threadId: id, ...body } }),
 		abort: async (id) => { await client.threads.abort({ path: { id } }); },
+		withdraw: async (id, messageId) => { await client.threads.withdrawSubmission({ path: { id, messageId } }); },
 		update: (id, patch) => client.threads.update({ path: { id }, body: patch }),
 		remove: (id) => client.threads.delete({ path: { id } }),
 		compact: (id) => client.threads.compact({ path: { id }, body: {} }),
@@ -47,6 +48,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 			try { return (await client.threads.ledger({ path: { id } })).entries; } catch (e) { if ((e as { code?: string }).code === "not_found") return null; throw e; }
 		},
 		...(client.attachments && typeof client.attachments.uploadToThread === "function" ? { uploadAttachment: (threadId: string, file: File) => client.attachments!.uploadToThread({ path: { id: threadId }, body: file, name: file.name, mime: file.type }) } : {}),
+		...(client.frames && typeof client.frames.file === "function" ? { readFrame: (wolf: string, path: string) => client.frames!.file({ path: { name: wolf }, query: { path } }) } : {}),
 		...(client.attachments && typeof client.attachments.bytes === "function" ? { readAttachment: (threadId: string, id: string) => client.attachments!.bytes({ path: { id: threadId, attachmentId: id } }) } : {}),
 		/**
 		 * Events of one thread. The SDK stream already reconnects with backoff on a drop and throws once it gives up: that failure is

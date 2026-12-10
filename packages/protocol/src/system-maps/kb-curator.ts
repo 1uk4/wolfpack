@@ -1,6 +1,6 @@
 import type { SystemMap } from "../system-map.js";
 
-/** The hub sweep. Its prompts live on the hub (hubd GET /v1/settings), so promptIds is empty here. */
+/** The hub sweep. Its prompts live on the hub (hubd GET /v1/settings, ids `sweep.*`), not in the wolf catalog; promptIds name them and the console reads them read-only from the hub. */
 export const KB_CURATOR_MAP: SystemMap = {
   id: "kb-curator",
   title: "KB curator (hub)",
@@ -11,13 +11,13 @@ export const KB_CURATOR_MAP: SystemMap = {
   ],
   actors: [{ id: "hubd", kind: "hubd", label: "Hub curator", codeRef: "packages/hubd/src/curator.ts:336" }],
   modelCalls: [
-    { id: "section-pick", label: "Pick a section (fallback)", step: "classifyToSection", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/oracles.ts:39" },
-    { id: "match-subject", label: "Match subject", step: "matchSubject", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/oracles.ts:77" },
-    { id: "confirm-subject", label: "Confirm subject", step: "confirmSubject", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/oracles.ts:114" },
-    { id: "produce", label: "Produce the entry", step: "produce", tier: "smart", promptIds: [], codeRef: "packages/kb/src/librarian/produce.ts:231" },
-    { id: "summarise", label: "Summarise a section", step: "sectionSummary", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/summarize.ts:46" },
-    { id: "label", label: "Label a section", step: "labelSection", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/summarize.ts:81" },
-    { id: "split", label: "Split a section", step: "splitSection", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/summarize.ts:111" },
+    { id: "section-pick", label: "Pick a section (fallback)", step: "classifyToSection", tier: "fast", promptIds: ["sweep.section-pick"], codeRef: "packages/kb/src/librarian/oracles.ts:39" },
+    { id: "match-subject", label: "Match subject", step: "matchSubject", tier: "fast", promptIds: ["sweep.match-subject"], codeRef: "packages/kb/src/librarian/oracles.ts:77" },
+    { id: "confirm-subject", label: "Confirm subject", step: "confirmSubject", tier: "fast", promptIds: ["sweep.confirm-subject"], codeRef: "packages/kb/src/librarian/oracles.ts:114" },
+    { id: "produce", label: "Produce the entry", step: "produce", tier: "smart", promptIds: ["sweep.produce"], codeRef: "packages/kb/src/librarian/produce.ts:231" },
+    { id: "summarise", label: "Summarise a section", step: "sectionSummary", tier: "fast", promptIds: ["sweep.section-summary"], codeRef: "packages/kb/src/librarian/summarize.ts:46" },
+    { id: "label", label: "Label a section", step: "labelSection", tier: "fast", promptIds: ["sweep.label-section"], codeRef: "packages/kb/src/librarian/summarize.ts:81" },
+    { id: "split", label: "Split a section", step: "splitSection", tier: "fast", promptIds: ["sweep.split-section"], codeRef: "packages/kb/src/librarian/summarize.ts:111" },
   ],
   codeSteps: [
     { id: "embed", label: "Embed the contribution", codeRef: "packages/kb/src/librarian/sweep.ts:645" },

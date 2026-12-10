@@ -131,3 +131,11 @@ test("the KB curator map is two flows: two triggers, two row bands, three only-i
 	assert.equal(SystemMapEdgeSchema.parse({ from: "a", to: "b", label: "then", crosses: "x" }).when, undefined);
 	assert.equal(SystemMapEdgeSchema.parse({ from: "a", to: "b", label: "then", crosses: "x", when: "w" }).when, "w");
 });
+
+test("every KB curator model step names a prompt the hub serves", async () => {
+	const { CORE_SYSTEM_MAPS } = await import("@wolfpack/protocol");
+	const hubIds = ["sweep.produce", "sweep.section-pick", "sweep.match-subject", "sweep.confirm-subject", "sweep.section-summary", "sweep.label-section", "sweep.split-section"];
+	const cur = CORE_SYSTEM_MAPS.find((m) => m.id === "kb-curator")!;
+	assert.deepEqual(cur.modelCalls.map((c) => c.promptIds), [["sweep.section-pick"], ["sweep.match-subject"], ["sweep.confirm-subject"], ["sweep.produce"], ["sweep.section-summary"], ["sweep.label-section"], ["sweep.split-section"]]);
+	for (const c of cur.modelCalls) for (const id of c.promptIds) assert.ok(hubIds.includes(id), id);
+});

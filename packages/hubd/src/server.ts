@@ -2384,10 +2384,16 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Owner-only by owner decision (3 Dec, decision 0027): no wolf role decides a request; the `approve` permission is not consulted here.
           if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can decide an approval request");
           ownerCaller(identity);
-          if (m.name === "hubRejectApproval") checkV1Body("POST", "/v1/work/requests/:rid/reject", await readBody(req)); // the body is `{reason?}` and nothing else
+          let reason: string | undefined;
+          if (m.name === "hubRejectApproval") {
+            const raw = await readBody(req);
+            checkV1Body("POST", "/v1/work/requests/:rid/reject", raw); // the body is `{reason?}` and nothing else
+            const r = (raw as { reason?: unknown } | null)?.reason;
+            if (typeof r === "string" && r.trim() !== "") reason = r;
+          }
           const actor = writeActor(req);
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
-          const done = await writeWork(actor, () => decideRequestOnce(params.rid, m.name === "hubApproveApproval" ? "approve" : "reject", by));
+          const done = await writeWork(actor, () => decideRequestOnce(params.rid, m.name === "hubApproveApproval" ? "approve" : "reject", by, reason));
           await announceRequestDecided(done);
           return send(res, 200, { request: done });
         }

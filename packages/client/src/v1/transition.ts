@@ -173,7 +173,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/work/requests": same("GET", "/v1/work/requests"),
   "POST /v1/work/requests/decide": "direct",
   "POST /v1/work/requests/:rid/approve": "direct",
-  "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),
+  "POST /v1/work/requests/:rid/reject": "direct", // the hub keeps the body's `reason`
   // threads
   // No `wolf` lists every wolf's threads (the hub fans out, F15; the wolves it could not ask ride in X-Wolfpack-Unavailable); with `wolf` the hub relays wolfd's own page.
   "GET /v1/threads": "direct", // the hub's cross-wolf list and wolfd (dbGLqeS) both answer {items, next}

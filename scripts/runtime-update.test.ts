@@ -294,7 +294,7 @@ describe("restartConsole (launchctl stubbed)", () => {
 	};
 
 	it("kicks the agent when it serves the updated runtime, so it stops serving stale HTML against new chunks", () => {
-		const o = setup(path.join(rtWt, "apps/console/.next/standalone"));
+		const o = setup(path.join(rtWt, "apps/console/static-shell/out"));
 		expect(restartConsole({ home: o.home, runtimeDir: rtWt, uid: 501, launchctl: o.launchctl, prepare: o.prepare })).toBe("restarted");
 		expect(o.calls).toEqual([["kickstart", "-k", "gui/501/com.wolfpack.preview-console"]]);
 		expect(o.prepare).toHaveBeenCalledWith(rtWt);

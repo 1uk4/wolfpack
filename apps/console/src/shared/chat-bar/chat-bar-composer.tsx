@@ -76,7 +76,9 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const api = useAttachedThread()!;
 	const busy = api.working || running;
 	const key = target.threadId;
-	const hint = noteMode ? null : replaceHint(openCards);
+	// An open ask with no answer yet: the composer is a plain line to the thread (the message closes the questions). With an answer, it is the note.
+	const plain = !!noteMode?.action && !noteMode.action.answered;
+	const asNote = !!noteMode && !plain;
 	const [draftValue, setValue] = useState("");
 	const value = noteMode ? noteMode.note : draftValue;
 	const valueRef = useRef("");
@@ -91,6 +93,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const items = useSyncExternalStore(chips.subscribe, chips.items, chips.items);
 	const waiting = api.pageAttachments?.threadId === target.threadId && items.length === 0 ? api.pageAttachments.count : 0;
 	const text = value.trim();
+	const hint = asNote ? (noteMode?.action?.answered ? "Add a note to your answers" : null) : plain ? (text !== "" ? "Message the thread (closes the questions)" : null) : replaceHint(openCards);
 	// The count of images held (error chips excluded) is the thread's pending attachments, as the page composer published it (TH-01.35).
 	const pending = items.filter((c) => c.status !== "error").length;
 	const { setPageAttachments } = api;
@@ -98,7 +101,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		setPageAttachments(key, pending);
 		return () => setPageAttachments(key, 0);
 	}, [setPageAttachments, key, pending]);
-	const canSend = !noteMode && (text !== "" || items.length > 0);
+	const canSend = !asNote && (text !== "" || items.length > 0);
 	const held = canSend && chips.take() === null;
 
 	const put = useCallback((next: string) => {
@@ -167,11 +170,11 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	const send = useCallback(async () => {
 		if (sending.current) return;
-		const out = valueRef.current.trim();
+		const out = (plain ? noteRef.current?.note ?? "" : valueRef.current).trim();
 		const refs = chips.take();
 		if (refs === null || (out === "" && refs.length === 0)) return;
 		sending.current = true;
-		put("");
+		if (plain) noteRef.current?.onNote(""); else put("");
 		chips.clear();
 		setError(null);
 		api.markSent();
@@ -189,7 +192,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 			sending.current = false;
 			onSending?.(false);
 		}
-	}, [api, busy, chips, onReplied, onSending, put, session]);
+	}, [api, busy, chips, onReplied, onSending, plain, put, session]);
 
 	// Space-hold dictation: the press names this thread and the draft (typed text means Space is typing); the release fires the autosend for it.
 	const sendRef = useRef<() => Promise<void>>(async () => {});
@@ -210,13 +213,13 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	// Send while dictating only finishes the run (its last words land in the field); the next press sends.
 	const act = (a: "send" | "stop" | "none") => {
-		if (a === "none" || noteMode) return;
+		if (a === "none" || asNote) return;
 		if (dictation.active) return void dictation.finish();
 		if (a === "stop") return void session.abort();
 		void send();
 	};
 
-	const placeholder = noteMode ? "Add a note to your answers…" : phone ? `Message ${target.wolf}…` : `Message ${title}…`;
+	const placeholder = asNote ? "Add a note to your answers…" : phone ? `Message ${target.wolf}…` : `Message ${title}…`;
 	const stopMode = busy && !canSend && !dictation.active;
 	// The send button is accent ("go") only with something to send; empty it is a muted round button.
 	const go = !noteMode && canSend && !held;
@@ -303,7 +306,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 							</button>
 						</>
 					)}
-					{noteMode?.action ? (
+					{noteMode?.action && !(plain && canSend) ? (
 						<button type="button" data-testid="chat-bar-send" data-mode="ask" aria-label={noteMode.action.ariaLabel} disabled={noteMode.action.disabled} onClick={noteMode.action.press} className="flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--thread-accent,var(--primary))] px-5 font-medium text-[var(--thread-accent-foreground,var(--primary-foreground))] hover:opacity-90 disabled:opacity-40 md:min-h-10">{noteMode.action.busy ? <Loader2Icon data-testid="busy-spinner" aria-hidden className="size-4 animate-spin" /> : null}{noteMode.action.label}</button>
 					) : (
 					<button

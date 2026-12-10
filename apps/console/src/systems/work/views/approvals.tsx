@@ -51,6 +51,11 @@ export function ApprovalsView(): ReactNode {
 	const q = useApprovals();
 	const { busy, notice, run } = useNoticed(useDecideRequest(), explainWorkError);
 	const writes = useWritesEnabled();
+	const [inflight, setInflight] = useState<{ rid: string; decision: "approve" | "reject" } | null>(null);
+	const decide = async (r: ApprovalRow, decision: "approve" | "reject"): Promise<void> => {
+		setInflight({ rid: r.id, decision });
+		try { await run({ rid: r.id, decision }, decision === "approve" ? "Approved." : "Rejected."); } finally { setInflight(null); }
+	};
 	return (
 		<>
 			{/* Outside the list: the note stays when the settled request was the last one. */}
@@ -58,16 +63,16 @@ export function ApprovalsView(): ReactNode {
 			<WaitingCards />
 			<QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
 				{(rows) => (rows.length === 0 ? <StateBlock kind="empty" text="Nothing is waiting for approval." /> : (
-					<Requests rows={rows} off={!writes || busy}
-						approve={(r) => void run({ rid: r.id, decision: "approve" }, "Approved.")}
-						reject={(r) => void run({ rid: r.id, decision: "reject" }, "Rejected.")} />
+					<Requests rows={rows} off={!writes || busy} inflight={inflight}
+						approve={(r) => void decide(r, "approve")}
+						reject={(r) => void decide(r, "reject")} />
 				))}
 			</QueryView>
 		</>
 	);
 }
 
-function Requests({ rows, off, approve, reject }: { rows: ApprovalRow[]; off: boolean; approve: (r: ApprovalRow) => void; reject: (r: ApprovalRow) => void }): ReactNode {
+function Requests({ rows, off, inflight, approve, reject }: { rows: ApprovalRow[]; off: boolean; inflight: { rid: string; decision: "approve" | "reject" } | null; approve: (r: ApprovalRow) => void; reject: (r: ApprovalRow) => void }): ReactNode {
 	const facts = useWorkFacts();
 	const presence = useFramePresence().load;
 	const color = (wolf: string): string | undefined => wolfHex(presence.status === "ready" ? presence.data.find((w) => w.name === wolf)?.color : undefined);
@@ -86,8 +91,8 @@ function Requests({ rows, off, approve, reject }: { rows: ApprovalRow[]; off: bo
 						</span>
 					)}
 				>
-					<Button disabled={off} onClick={() => approve(r)}>Approve</Button>
-					<ConfirmButton label="Reject" disabled={off} onConfirm={() => reject(r)} />
+					<Button disabled={off} busy={inflight?.rid === r.id && inflight.decision === "approve"} onClick={() => approve(r)}>Approve</Button>
+					<ConfirmButton label="Reject" disabled={off} busy={inflight?.rid === r.id && inflight.decision === "reject"} onConfirm={() => reject(r)} />
 				</Row>
 			))}
 		</List>

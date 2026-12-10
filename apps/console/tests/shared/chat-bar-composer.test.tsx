@@ -62,7 +62,7 @@ afterEach(() => {
 	host?.remove();
 });
 
-async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void; action?: { label: string; ariaLabel: string; disabled: boolean; busy: boolean; press(): void } }; hold?: boolean; running?: boolean } = {}) {
+async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void; action?: { label: string; ariaLabel: string; disabled: boolean; busy: boolean; answered: boolean; press(): void } }; hold?: boolean; running?: boolean } = {}) {
 	const store = new Map<string, unknown>();
 	const drafts = createDrafts({ read: async () => (store.get("v") as never) ?? (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
 	let refusal: ((text: string) => void) | null = null;
@@ -129,7 +129,7 @@ describe("ChatBarComposer", () => {
 
 	it("in note mode with an ask action the send button is the labelled Next and clicking it presses the action; no second Next link", async () => {
 		let pressed = 0;
-		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Next", ariaLabel: "Next", disabled: false, busy: false, press: () => void pressed++ } } });
+		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Next", ariaLabel: "Next", disabled: false, busy: false, answered: false, press: () => void pressed++ } } });
 		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLElement;
 		assert.equal(send.textContent, "Next");
 		await act(async () => void send.click());
@@ -139,7 +139,7 @@ describe("ChatBarComposer", () => {
 	});
 
 	it("in note mode a busy ask action shows a spinner beside its label and the button is disabled", async () => {
-		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Submit", ariaLabel: "Submit", disabled: true, busy: true, press: () => {} } } });
+		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Submit", ariaLabel: "Submit", disabled: true, busy: true, answered: true, press: () => {} } } });
 		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLButtonElement;
 		assert.equal(send.disabled, true);
 		assert.equal(send.querySelector("[data-testid=busy-spinner]") !== null, true);
@@ -195,7 +195,7 @@ describe("ChatBarComposer", () => {
 
 	it("says that a message replaces the open questions, or cancels a confirmation, while cards wait", async () => {
 		await mount({ cards: [{ card: { tool: "ask", paged: true } }] });
-		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message replaces the open questions.");
+		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message closes the questions. To keep your answers, tap Submit and add a note.");
 		await act(async () => root!.unmount());
 		root = null;
 		await mount({ cards: [{ card: { tool: "bash" } }] });

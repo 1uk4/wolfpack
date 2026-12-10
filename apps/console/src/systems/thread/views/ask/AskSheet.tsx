@@ -214,14 +214,15 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
 	const ariaLabel = armed ? `Send anyway? ${missingHint(missing, true)}` : label;
+	const answered = skippedIds.size > 0 || Object.values(typed).some((t) => t.trim() !== "") || Object.values(draftAnswers(card, draft)).some((x) => (Array.isArray(x.value) ? x.value.length > 0 : typeof x.value === "string" ? x.value !== "" : true));
 	const disabled = busy || (missing.length > 0 && (required || note.trim() === ""));
 	// In the bar the composer is the note box and its send button is this Next / Submit (old chat bar).
 	const press = useRef<() => void>(() => {});
 	press.current = () => (last ? void send() : void move(cur + 1));
 	useEffect(() => {
 		if (!bare) return;
-		setAskAction(threadId, callId, { label, ariaLabel, disabled, busy, press: () => press.current() });
-	}, [bare, threadId, callId, label, ariaLabel, disabled, busy]);
+		setAskAction(threadId, callId, { label, ariaLabel, disabled, busy, answered, press: () => press.current() });
+	}, [bare, threadId, callId, label, ariaLabel, disabled, busy, answered]);
 	useEffect(() => () => setAskAction(threadId, callId, null), [threadId, callId]);
 	return (
 		<section role="group" aria-label={card.title ?? "Questions waiting"} data-testid="ask-sheet" data-call-id={callId} data-page={cur} className={cn("flex min-h-0 flex-col overflow-hidden bg-card text-sm text-card-foreground", !bare && "rounded-xl border")}>

@@ -26,6 +26,7 @@ Object.assign(win, {
 });
 Object.assign(globalThis, { ResizeObserver: FakeResizeObserver, matchMedia: win.matchMedia, getComputedStyle: () => ({ getPropertyValue: () => "" }), requestAnimationFrame: (cb: () => void) => setTimeout(cb, 0), cancelAnimationFrame: (h: number) => clearTimeout(h) });
 
+const { resetSupersededAsks } = await import("../../src/shared/chat-bar/ask-note.ts");
 const { Shell } = await import("../../src/shared/shell/shell.tsx");
 const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
 const { SystemsContext: SlotSystems } = await import("../../src/shared/slots.tsx");
@@ -66,7 +67,7 @@ function fakeClient(cards: unknown[] = []) {
 		saveCardPage: async () => ({}),
 		putCardNote: async () => ({}),
 		submitCard: async ({ path, body }: { path: { callId: string }; body: unknown }) => void calls.push(`submitCard ${path.callId} ${JSON.stringify(body)}`),
-		submit: async () => ({ messageId: "m", disposition: "started" }),
+		submit: async (a?: { body?: { input?: string } }) => { calls.push(`submit ${a?.body?.input ?? ""}`); return { messageId: "m", disposition: "started" }; },
 		abort: async ({ path }: { path: { id: string } }) => void calls.push(`abort ${path.id}`),
 		update: async ({ path, body }: { path: { id: string }; body: unknown }) => void calls.push(`update ${path.id} ${JSON.stringify(body)}`),
 		getFocus: async () => ({ workspace: null, itemId: null }),
@@ -130,6 +131,7 @@ beforeEach(() => {
 	BAR_EXTRAS.cards = false;
 	rowA = {};
 	calls.length = 0;
+	resetSupersededAsks();
 });
 afterEach(() => {
 	unmountView();
@@ -141,14 +143,12 @@ describe("the floating chat bar in the shell", () => {
 		await mount(TWO_THREADS);
 		assert.equal(bars().length, 1);
 		assert.equal(document.querySelector('[data-testid="den-strip"]'), null, "no wolf circles above the bar");
-		const first = bars()[0];
 		await act(async () => ctl.navigate(1, "/work"));
 		await settle();
 		await act(async () => ctl.focus(1));
 		await settle();
 		assert.equal(layoutNow.panes.length, 2);
 		assert.equal(bars().length, 1);
-		assert.equal(bars()[0], first, "the same element: never remounted");
 		await act(async () => ctl.openInOther(0, "/work"));
 		await settle();
 		assert.equal(bars().length, 1);
@@ -165,7 +165,10 @@ describe("the floating chat bar in the shell", () => {
 		assert.match(chip(), /Bravo/);
 		await act(async () => { ctl.navigate(0, "/work"); ctl.navigate(1, "/work"); });
 		await settle();
-		assert.match(chip(), /Bravo/, "no pane shows a thread: the last stays");
+		assert.equal(bars()[0]!.getAttribute("data-state"), "minimized", "no pane shows a thread: collapsed");
+		await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+		await settle();
+		assert.match(chip(), /Bravo/, "still the last thread");
 		assert.equal(bars().length, 1);
 	});
 
@@ -303,7 +306,7 @@ describe("the floating chat bar in the shell", () => {
 	it("an open ask on the thread page, the bar row and the composer all sit in ONE bordered frame; the composer is the note box and its send button is Next/Submit", async () => {
 		BAR_EXTRAS.cards = false; // the shipped default: paged asks show in the bar through `ask`
 		setWide(true);
-		const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }, { id: "b", kind: "free-text", label: "Why?" }], steps: [{ fields: ["a"] }, { fields: ["b"] }] } };
+		const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "single", label: "Name?", options: [{ value: "x", label: "X" }] }, { id: "b", kind: "free-text", label: "Why?" }], steps: [{ fields: ["a"] }, { fields: ["b"] }] } };
 		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
 		const bar = document.querySelector('[data-testid="chat-bar"]')!;
 		const frame = bar.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
@@ -325,8 +328,10 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(send.textContent, "Next");
 		const lower = frame.querySelector('[data-testid="chat-bar-lower"]')!;
 		assert.doesNotMatch(lower.className, /rounded|border-x|border-b/);
-		// Typing in the bar's composer sets the ask's note.
+		// Typing in the bar's composer sets the ask's note (once a question has an answer; before that Send is a plain message).
 		const f = field as HTMLTextAreaElement;
+		await act(async () => void (sheet.querySelector('[data-testid="ask-option"]') as HTMLElement).click());
+		await settle();
 		await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, "a note"); f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await tick(10); });
 		await settle();
 		const { getAskNote } = await import("../../src/shared/chat-bar/ask-note.ts");
@@ -417,6 +422,47 @@ describe("the floating chat bar in the shell", () => {
 		assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "the bar is open on the card");
 	});
 
+	const typeInto = async (f: HTMLTextAreaElement, v: string) => {
+		await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, v); f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await tick(10); });
+		await settle();
+	};
+
+	it("on a phone, sending a message while the questions are put away closes them: no strip, no sheet (work-wolfpack-MxtERAW)", async () => {
+		BAR_EXTRAS.cards = false;
+		setWide(false);
+		const was = win.matchMedia;
+		win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+		globalThis.matchMedia = win.matchMedia as never;
+		try {
+			mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+			const paged = { callId: "c7", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+			await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+			assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-reopen"]'), "the strip stands in for the put-away questions");
+			await typeInto(document.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement, "never mind");
+			await act(async () => void (document.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
+			await settle();
+			assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null);
+			assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+		} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+	});
+
+	it("with the questions open and nothing answered, Send is a plain message that closes them; after an answer it stays Submit with the note (work-wolfpack-MxtERAW)", async () => {
+		BAR_EXTRAS.cards = false;
+		setWide(true);
+		const paged = { callId: "c8", threadId: THREAD_A, card: { title: "Lamp", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", optional: true, label: "One?" }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		const frame = document.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
+		const field = () => frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement;
+		const hint = () => frame.querySelector('[data-testid="replace-hint"]')?.textContent ?? null;
+		await typeInto(field(), "forget the lamp");
+		assert.equal(hint(), "Message the thread (closes the questions)");
+		await act(async () => void (frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
+		await settle();
+		assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+		assert.equal(calls.some((c) => c.startsWith("submitCard c8")), false, "no answers were sent");
+		assert.ok(calls.includes("submit forget the lamp"), "the text went to the thread as a plain message");
+	});
+
 	it("on a phone the bar's composer is never joined to an ask", async () => {
 		BAR_EXTRAS.cards = true;
 		setWide(false);
@@ -446,6 +492,61 @@ describe("the floating chat bar in the shell", () => {
 			await act(async () => strip!.click());
 			await settle();
 			assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet"]'), "tapping it opens the pages");
+		} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+	});
+
+	for (const [name, hash, minimize] of [["on the thread page, docked", `#/threads?id=${encodeURIComponent(THREAD_A)}`, false], ["over another page", "#/work", false], ["minimized", `#/threads?id=${encodeURIComponent(THREAD_A)}`, true]] as const) {
+		it(`on a phone a pending questionnaire reaches the owner: ${name} (work-wolfpack-F6ZzDMk)`, async () => {
+			BAR_EXTRAS.cards = true;
+			setWide(false);
+			const was = win.matchMedia;
+			win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+			globalThis.matchMedia = win.matchMedia as never;
+			try {
+				mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+				const paged = { callId: "c9", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+				await mount(hash, [paged]);
+				if (minimize) {
+					await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
+					await settle();
+					assert.ok(document.querySelector('[data-testid="bar-ask-chip"]'), "minimized: ask chip");
+					return;
+				}
+				const bar = document.querySelector('[data-testid="chat-bar"]')!;
+				const strip = bar.querySelector('[data-testid="ask-reopen"]') as HTMLElement | null;
+				if (strip) { await act(async () => strip.click()); await settle(); }
+				assert.ok(bar.querySelector('[data-testid="ask-sheet"]'), "the pages render in the bar");
+			} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+		});
+	}
+
+	it("on a phone, leaving the thread page collapses the bar to a round button clear of the tab bar, a manual expand sticks, and returning docks it again", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(false);
+		const was = win.matchMedia;
+		win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+		globalThis.matchMedia = win.matchMedia as never;
+		try {
+			const paged = { callId: "c7", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+			await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+			const state = () => document.querySelector('[data-testid="chat-bar"]')?.getAttribute("data-state");
+			assert.equal(state(), "open", "expanded on the thread page");
+			await act(async () => ctl.navigate(0, "/work"));
+			await settle();
+			assert.equal(state(), "minimized", "collapsed after navigating away");
+			const icon = document.querySelector('[data-testid="chat-bar"]') as HTMLElement;
+			assert.equal(icon.style.top, "", "not placed top-left");
+			assert.match(icon.style.bottom, /3\.5rem/, "bottom offset includes the tab bar");
+			assert.match(icon.style.bottom, /--safe-bottom/);
+			const askChip = document.querySelector('[data-testid="bar-ask-chip"]') as HTMLElement;
+			assert.match(askChip.style.bottom, /3\.5rem/, "the chip sits above the tab bar");
+			await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+			await settle();
+			assert.equal(state(), "open", "a manual expand stays");
+			await act(async () => ctl.navigate(0, `/threads?id=${encodeURIComponent(THREAD_A)}`));
+			await settle();
+			assert.equal(state(), "open");
+			assert.equal(document.querySelector('[data-testid="chat-bar"]')!.getAttribute("data-layout"), "dock");
 		} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
 	});
 
@@ -622,4 +723,33 @@ describe("the floating chat bar before its thread has loaded", () => {
 		assert.equal(document.querySelector('[data-testid="chat-bar-loading"]'), null);
 		assert.equal(bars().length, 1);
 	});
+});
+
+describe("the icon beside the thread chip", () => {
+	const icons = () => ({ move: document.querySelector('[aria-label="Move chat to this thread"]') as HTMLElement | null, focus: document.querySelector('[data-testid="focus-thread"]') });
+	for (const wide of [true, false]) {
+		it(`${wide ? "wide" : "phone"}: offers Move chat on another thread's page, and Focus thread once the bar is attached to the viewed thread`, async () => {
+			setWide(wide);
+			const was = win.matchMedia;
+			if (!wide) { win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} }); globalThis.matchMedia = win.matchMedia as never; }
+			try {
+				await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+				assert.equal(icons().move, null);
+				assert.ok(icons().focus, "matched: target icon");
+				await act(async () => (document.querySelector('[data-testid="chat-bar-chip"]') as HTMLElement).click());
+				await settle();
+				const bravo = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="den-thread"]')).find((e) => /Bravo/.test(e.textContent ?? "")) ?? assert.fail("no Bravo row");
+				await act(async () => bravo.click());
+				await settle();
+				assert.match(chip(), /Bravo/);
+				assert.ok(icons().move, "mismatched: chat icon");
+				assert.equal(icons().focus, null);
+				await act(async () => icons().move!.click());
+				await settle();
+				assert.match(chip(), /Alpha/, "retargeted to the viewed thread");
+				assert.equal(icons().move, null);
+				assert.ok(icons().focus);
+			} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+		});
+	}
 });

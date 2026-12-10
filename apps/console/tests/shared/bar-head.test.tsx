@@ -66,9 +66,12 @@ describe("the chat bar's name row", () => {
 		assert.equal(pill.style.background.toLowerCase(), settingsHex);
 	});
 
-	it("reads \"home\" for the home thread instead of repeating the wolf name", async () => {
+	it("shows the wolf's name for the home thread, never the bare word home", async () => {
 		await mount(false, "howler");
-		assert.equal(host.querySelector('[data-testid="chat-bar-chip-title"]')!.textContent, "· home");
+		assert.equal(host.querySelector('[data-testid="chat-bar-chip-title"]'), null, "wide: the name shows once");
+		assert.equal(host.querySelector('[data-testid="chat-bar-chip"]')!.textContent, "howler");
+		await mount(true, "howler");
+		assert.equal(host.querySelector('[data-testid="chat-bar-chip-title"]')!.textContent, "howler");
 	});
 
 	it("shows the selected wolf as the switcher pill and another wolf's chip goes to that wolf's home thread", async () => {

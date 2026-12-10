@@ -42,12 +42,11 @@ import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { BarAsk } from "./bar-ask";
-import { useIsWide as usePageWide } from "../ui/use-media";
-import { publishBarAskHost, setAskNote, useAskAction, useAskNote, useOpenAskCard } from "./ask-note";
+import { publishBarAskHost, setAskNote, supersedeAsks, useAskAction, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
-import { BarIcon } from "./bar-icon";
+import { BarIcon, PHONE_TAB_BAR } from "./bar-icon";
 import { useOpenThread } from "./bar-open";
 import { BarOverflow } from "./bar-overflow";
 import { BarHead } from "./bar-head";
@@ -60,11 +59,11 @@ import { setVizMode, useVizActive } from "./viz-mode";
 import { useBarHidden, useFocusedPaneId } from "./bar-visibility";
 import { BAR_Z } from "./bar-z";
 import { onOwnThreadPage, swapTarget } from "./chat-bar-io";
-import { useBarCards, type BarCards } from "./chat-bar-cards";
+import { isSupersedable, useBarCards, type BarCards } from "./chat-bar-cards";
 import { ContextTree } from "./context-tree";
 import { useNeedsYouItems } from "./needs-you-items";
 import { useDockSlot } from "./dock-slot";
-import { FocusThreadButton } from "./focus-button";
+import { FocusThreadButton, MoveChatButton } from "./focus-button";
 import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
 import { zClass } from "../ui/z-layers";
@@ -178,6 +177,26 @@ export function ChatBar() {
 	const full = !!attached && !onOwn && !hidden && !minimized;
 	const shown = !!attached && !onOwn && !hidden;
 	const docked = onOwn && !!dockSlot && !hidden;
+
+	// Leaving the attached thread's own page collapses the bar to its icon (same thread; a tap expands it, and that stays until the next navigation).
+	// Coming back restores the docked bar, but only if it was this collapse that minimized it.
+	const prevOnPage = useRef(onOwnPage);
+	const autoCollapsed = useRef(false);
+	const setMin = api?.setMinimized;
+	useEffect(() => {
+		const was = prevOnPage.current;
+		prevOnPage.current = onOwnPage;
+		if (!attached || !setMin) return;
+		if (was && !onOwnPage && !swap) {
+			if (!live.current.minimized) {
+				autoCollapsed.current = true;
+				setMin(true);
+			}
+		} else if (!was && onOwnPage && autoCollapsed.current) {
+			autoCollapsed.current = false;
+			setMin(false);
+		}
+	}, [onOwnPage]); // eslint-disable-line react-hooks/exhaustive-deps -- reacts to the page change only
 
 	// Space dictation needs the attached thread (the autosend is addressed to it) and its composer's draft (typed text means Space is typing). The bar is always
 	// mounted, so a Space-hold with the bar collapsed (no composer) still autosends. With no composer on screen the draft is the saved one, read when the attachment or the bar's state changes.
@@ -625,10 +644,8 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// While a sheet is open (expanded) the bar's composer is its note box (TH-14.91); put away, it is the normal composer again and the reopen strip stands in.
 	const openAsk = useOpenAskCard(BAR_EXTRAS.cards || BAR_EXTRAS.ask ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId })) : []);
 	// The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise).
-	const barWide = useWide();
 	// The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
-	const pageWide = usePageWide();
-	const hostsAsk = (barWide || pageWide) && !minimized && hasPaged;
+	const hostsAsk = !minimized && hasPaged; // every layout draws the ask in the bar (phone dock included), so the page never draws its own
 	useEffect(() => {
 		publishBarAskHost(hostsAsk ? target.threadId : null);
 		return () => publishBarAskHost(null);
@@ -700,6 +717,8 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const subagentChip = vizOn ? null : <SubagentBadges api={threadApi} threadId={target.threadId} busy={working} />;
 	const chipRow = <ChipRow wolf={target.wolf} threadId={target.threadId} vizOn={vizOn} lead={subagentChip} />;
 	const toggleSwitcher = () => (vizOn ? undefined : setSwitcher((s) => (s ? null : target.wolf)));
+	// Over another thread's page the icon moves the bar to that thread; on the bar's own thread (or a non-thread page) it locates the thread on the graph.
+	const locate = swap ? <MoveChatButton onMove={() => doSwap()} /> : <FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />;
 	const head = (controls: React.ReactNode, isPhone: boolean) => (
 		<BarHead wolf={target.wolf} title={title} working={working} listening={dictation.active} open={switcher !== null} chipRef={chipRef} phone={isPhone} onToggle={toggleSwitcher}>
 			{working && <span data-testid="chat-bar-working" data-ws-text="" className="sr-only">working…</span>}
@@ -740,7 +759,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			<BarClosedNotice reason={api.closedReason} running={working} onStop={() => void session.abort()} onReopen={() => void Promise.resolve(threadApi.update?.(target.threadId, { closed: false })).then(api.refresh, () => undefined)} />
 		) : (
 			<Suspense fallback={null}>
-				<BarComposer {...extra} steerOn={steerOn} running={snapshot.status === "streaming" || snapshot.status === "submitted"} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} sendError={snapshot.error?.message ?? null} registerRestore={registerRestore} registerEdit={registerEdit} onReplied={cards.replied} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
+				<BarComposer {...extra} steerOn={steerOn} running={snapshot.status === "streaming" || snapshot.status === "submitted"} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} sendError={snapshot.error?.message ?? null} registerRestore={registerRestore} registerEdit={registerEdit} onReplied={() => { supersedeAsks(rawCards.pending.filter((p) => p.card.paged && isSupersedable(p)).map((p) => p.callId)); cards.replied(); }} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
 			</Suspense>
 		);
 
@@ -749,7 +768,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 		return (
 			<>
 			{/* The questionnaire lives only in the bar: minimized, a chip stands in and opens the bar on the card. */}
-			{hasPaged && <button type="button" data-testid="bar-ask-chip" onClick={() => setMinimized(false)} className={cn("fixed inset-x-3 bottom-3 flex min-h-11 items-center justify-between gap-2 rounded-lg border bg-card px-3 text-left font-ui text-sm", BAR_Z.chatBar)} style={{ borderColor: color }}><span className="min-w-0 truncate">Questions waiting</span><span className="shrink-0 text-xs text-muted-foreground">Tap to answer</span></button>}
+			{hasPaged && <button type="button" data-testid="bar-ask-chip" onClick={() => setMinimized(false)} className={cn("fixed flex min-h-11 items-center justify-between gap-2 rounded-lg border bg-card px-3 text-left font-ui text-sm", phone ? "left-3 right-3" : "inset-x-3 bottom-3", BAR_Z.chatBar)} style={{ borderColor: color, ...(phone ? { bottom: `calc(${inset}px + var(--safe-bottom, 0px) + ${PHONE_TAB_BAR} + 0.75rem + 3rem + 0.5rem)` } : {}) }}><span className="min-w-0 truncate">Questions waiting</span><span className="shrink-0 text-xs text-muted-foreground">Tap to answer</span></button>}
 			<BarIcon
 				phone={phone}
 				label={needsYouTotal > 0 ? `Expand chat bar (${needsYouTotal} waiting for you)` : "Expand chat bar"}
@@ -790,7 +809,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{!phoneTree && <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} className={cn("mt-2 mb-0", docked && "mx-2")} />}
 				{!sheet && phoneTree}
 				<div data-testid="chat-bar-card" className={sheet ? "contents" : cn("flex min-h-0 flex-col rounded-2xl border bg-card px-0.5 pt-0.5 pb-1", dropping && "ring-2 ring-(color:--thread-accent)")} style={sheet ? undefined : { borderColor: wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}) }}>
-				{!sheet && (pageWide || !docked) && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
+				{!sheet && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2 max-h-[calc(var(--dvh)-13rem)]"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
 				{sheet && (
 					<div
 						data-testid="bar-sheet-handle"
@@ -835,7 +854,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				<div className="px-2 pt-2">
 					{head(
 						<>
-							<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
+							{locate}
 							<BarSettings threadId={target.threadId} phone buttonClass={BAR_ICON_BUTTON} extra={sheet ? undefined : (close) => (
 								<button type="button" aria-label="Open full screen" data-testid="bar-sheet-open" onClick={() => { close(); openSheet(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/60">
 									<ChevronUpIcon aria-hidden className="size-4" />
@@ -862,7 +881,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// The header's secondary controls: inline on a wide area, inside the ⋯ menu on a narrow one (where the swap pill joins them).
 	const deskControls = (
 		<>
-			<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
+			{locate}
 			<BarSettings threadId={target.threadId} phone={false} buttonClass={BAR_ICON_BUTTON} />
 			{!swap && (
 				<Hint label="Minimize">

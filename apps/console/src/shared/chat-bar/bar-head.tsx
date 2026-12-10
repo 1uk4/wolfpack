@@ -47,7 +47,7 @@ export function BarHead({ wolf, title, working, listening, open, chipRef, phone,
 	const api = useAttachedThread()!;
 	const online = (name: string) => (api.wolves.find((w) => w.name === name)?.status ?? "online") !== "offline";
 	const others = api.wolves.filter((w) => !w.librarian && w.name !== wolf);
-	const label = title === wolf ? "home" : title; // the home thread is titled with the wolf name
+	const label = title; // the home thread is titled with the wolf name, and shows it
 	const home = (name: string) => api.threads[name]?.find((t) => t.kind === "home" && attachable(t));
 	return (
 		<div className="flex h-8 items-center gap-2">
@@ -64,7 +64,7 @@ export function BarHead({ wolf, title, working, listening, open, chipRef, phone,
 			>
 				<WolfAvatar wolf={wolf} online={online(wolf)} working={working} markTestId={working ? undefined : "chat-bar-wolf-mark"} />
 				{!phone && <span className="shrink-0">{wolf}</span>}
-				<span data-testid="chat-bar-chip-title" className={cn("min-w-0 truncate font-normal text-muted-foreground", phone && "flex-1 text-left")}>{phone ? label : `· ${label}`}</span>
+				{(phone || title !== wolf) && <span data-testid="chat-bar-chip-title" className={cn("min-w-0 truncate font-normal text-muted-foreground", phone && "flex-1 text-left")}>{phone ? label : `· ${label}`}</span>}
 				<ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
 				{listening && <span data-testid="chat-bar-listening" className="size-1.5 shrink-0 rounded-full bg-destructive" />}
 			</button>

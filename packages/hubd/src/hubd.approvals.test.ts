@@ -116,6 +116,22 @@ describe("owner approvals", () => {
     expect(((await (await r.api(OP_TOKEN, "GET", "/v1/work/requests")).json()) as { requests: unknown[] }).requests).toEqual([]); // no longer pending
   });
 
+  it("approving a graduate or archive still succeeds when the item's Record is already at its cap", async () => {
+    for (const kind of ["graduate", "archive"] as const) {
+      const r = await rig();
+      let full = false;
+      for (let i = 0; i < 60 && !full; i++) {
+        const res = await r.work(OP_TOKEN, "PATCH", `/${r.id}`, { op: "recordAppend", lines: [{ at: "2026-11-01T10:00:00Z", src: "wa", kind: "finding", text: `filler ${i} ${"x".repeat(200)}`, ids: [`f${i}`] }] });
+        if (res.status !== 200 && res.status !== 409) throw new Error(`append ${res.status} ${await res.text()}`);
+        full = res.status === 409;
+      }
+      expect(full).toBe(true);
+      const q = ((await (await r.file({ kind, ...(kind === "graduate" ? { preview } : {}) })).json()) as Req).request;
+      expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/approve`)).status).toBe(200);
+      expect(kind === "graduate" ? (await r.item()).graduated : (await r.item()).stage).toBeTruthy();
+    }
+  });
+
   it("approving a graduate sends the stored preview set and graduates; approving a reassign assigns", async () => {
     const r = await rig();
     const q = ((await (await r.file({ kind: "graduate", preview })).json()) as Req).request;

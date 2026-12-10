@@ -74,7 +74,7 @@ async function devRoot(): Promise<string> {
 
 async function startDomainWolf(opts: { domains: string[]; memoryYaml?: string; engine: Engine; kb: string; replies: string[]; beforeTurn?: (den: string) => void; viaDurableFactory?: Record<string, unknown> }) {
   const dev = await devRoot();
-  const domainsYaml = `domains: [${opts.domains.join(", ")}]\n`;
+  const domainsYaml = `workspaces: [${opts.domains.join(", ")}]\n`;
   tw = await startTestWolf({
     script: opts.replies.map((r) => fauxAssistantMessage(r)),
     yaml: `${domainsYaml}sandbox:\n  root: ${dev}\n${opts.memoryYaml ? `memory:\n${opts.memoryYaml}` : ""}`,
@@ -156,11 +156,11 @@ describe("per-observation domain classification (durable)", () => {
   it("(d) a defaultDomain outside the subscribed domains is rejected at load", async () => {
     const dir = tmp("cfg");
     const file = join(dir, "wolf.yaml");
-    writeFileSync(file, "name: w\ndomains: [billing, devtools]\nmemory:\n  defaultDomain: nope\n");
+    writeFileSync(file, "name: w\nworkspaces: [billing, devtools]\nmemory:\n  defaultDomain: nope\n");
     expect(() => loadWolfConfig(file)).toThrow(WolfConfigError);
     expect(() => loadWolfConfig(file)).toThrow(/defaultDomain "nope" is not one of the subscribed domains/);
     await expect(startDomainWolf({ domains: ["billing"], memoryYaml: "  defaultDomain: nope\n", engine: stubEngine().engine, kb: kbFixture(), replies: [] })).rejects.toThrow(/defaultDomain/);
-    writeFileSync(file, "name: w\ndomains: [billing, devtools]\nmemory:\n  defaultDomain: devtools\n");
+    writeFileSync(file, "name: w\nworkspaces: [billing, devtools]\nmemory:\n  defaultDomain: devtools\n");
     expect(loadWolfConfig(file).config.memory.defaultDomain).toBe("devtools");
   });
 

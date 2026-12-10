@@ -209,7 +209,7 @@ describe("thread_open on a real wolf", () => {
     tw = await startTestWolf({
       script: [toolUse(fauxToolCall("thread_open", { workId: FEATURE })), toolUse(fauxToolCall("thread_open", { workId: FEATURE })), fauxAssistantMessage("ok"), fauxAssistantMessage("ok")],
       workspace: repo.dir,
-      yaml: `workspaces:\n  root: ${repo.root}\n`,
+      yaml: `worktree:\n  root: ${repo.root}\n`,
       env: { WORK_ENDPOINT: `http://127.0.0.1:${(work.address() as AddressInfo).port}`, WORK_TOKEN: "t" },
     });
     await tw.submit("hand it off");

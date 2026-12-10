@@ -27,7 +27,7 @@ const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMe
 const drain = async (w: TestWolf, id: string) => {
   for await (const _ of w.client.watch(id));
 };
-const yamlFor = (r: TempRepo) => `workspaces:\n  root: ${r.root}\n`;
+const yamlFor = (r: TempRepo) => `worktree:\n  root: ${r.root}\n`;
 const boot = async (script: FauxResponseStep[], beforeOpenerSave?: () => void) => {
   repo = makeTempRepo("demo");
   tw = await startTestWolf({ script, workspace: repo.dir, yaml: yamlFor(repo), ...(beforeOpenerSave ? { hooks: { beforeOpenerSave } } : {}) });

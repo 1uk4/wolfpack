@@ -90,6 +90,11 @@ export interface SweepTickOptions {
   idleBacklog?: boolean;
   /** Effective merge tuning for this tick (the hub KB settings); each absent value falls back to SWEEP. */
   tuning?: Partial<SweepTuning>;
+  /**
+   * The declared domains the sweep may commit into (read once per tick). hubd passes its pack.yaml `workspaces`. Unset: the KB's own
+   * registry (readDeclaredDomains), with the fail-closed skip below.
+   */
+  declared?: () => ReadonlySet<string>;
 }
 
 function postSweepReorgEnabled(opts: SweepTickOptions): boolean {
@@ -200,7 +205,7 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
 
   // Fail closed: an unusable WOLFPACK_DOMAINS_FILE skips this tick (logged, retried next run), it never opens the gate or crashes the loop.
   try {
-    readDeclaredDomains(roots);
+    if (!opts.declared) readDeclaredDomains(roots);
   } catch (err) {
     if (!(err instanceof DomainsFileError)) throw err;
     opts.notify?.(`sweep: skipped, ${err.message}`);
@@ -291,6 +296,7 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
   const { roots, notify } = opts;
   const tickStartedAt = Date.now();
   const engine = idle ? lazyEngine(opts.createEngine) : opts.createEngine();
+  const declared = opts.declared ? opts.declared() : readDeclaredDomains(roots);
 
   // Built on first use: a duplicate-only inbox never reads the vector cache.
   let embedder: CachedEmbedder | undefined;
@@ -323,7 +329,7 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
 
   // Past the run budget plus slack the sweep is aborted (it stops at the next item boundary) and the tick waits for it to end.
   const swept = await sweepWithin(opts.outerBudgetMs ?? SWEEP.runBudgetMs + SWEEP.embedTimeoutMs * 4, { graceMs: opts.abortGraceMs ?? ABORT_GRACE_MS, repeatMs: opts.abortRepeatMs ?? ABORT_REPEAT_MS, capMs: opts.abortCapMs ?? ABORT_CAP_MS, warn: (m) => void opts.alert?.(m), onStuck: opts.onSweepStuck }, (signal) =>
-    sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, ...(opts.contributeGate ? { contributeGate: opts.contributeGate } : {}), onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.tuning ? { tuning: opts.tuning } : {}), ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
+    sweep({ engine, roots, declared, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, ...(opts.contributeGate ? { contributeGate: opts.contributeGate } : {}), onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.tuning ? { tuning: opts.tuning } : {}), ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
   );
 
   // Idle (empty inbox): "ran" only when the backlog split something, so the host persists it; no reorg, compaction or timing line.

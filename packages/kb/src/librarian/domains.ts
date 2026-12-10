@@ -53,7 +53,7 @@ export function describeGateSource(roots: KbRoots, env: NodeJS.ProcessEnv = proc
 }
 
 /** True when the domain is committable (declared, or no registry deployed). */
-export function isDeclared(declared: Set<string> | null, domain: string): boolean {
+export function isDeclared(declared: ReadonlySet<string> | null, domain: string): boolean {
   return declared === null || declared.has(domain);
 }
 

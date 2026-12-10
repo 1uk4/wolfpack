@@ -96,6 +96,8 @@ export interface SweepContext {
   tuning?: Partial<SweepTuning>;
   engine: Engine;
   roots: KbRoots;
+  /** The declared-domain gate (runSweepTick always sets it). Unset: readDeclaredDomains(roots); null: unconstrained. */
+  declared?: ReadonlySet<string> | null;
   /** Load current entry vectors (from cache). Injected for testability. */
   loadEntryVectors: () => Promise<EntryVector[]>;
   /** The tick's embedder, built on first use so a run with nothing to embed
@@ -516,8 +518,8 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const batch: KbEvent[] = [];
   const result = emptyResult();
 
-  const declared = readDeclaredDomains(roots);
-  ctx.notify?.(`sweep: domain gate source: ${describeGateSource(roots)}`);
+  const declared = ctx.declared !== undefined ? ctx.declared : readDeclaredDomains(roots);
+  ctx.notify?.(`sweep: domain gate source: ${ctx.declared !== undefined ? `the host's declared set (${ctx.declared ? `${ctx.declared.size} domains` : "unconstrained"})` : describeGateSource(roots)}`);
   const touchedDomains = new Set<string>();
   const landings: Array<{ domain: string; sectionId: string; vector: EntryVector }> = []; // where this tick's entries landed
   const placedLeaves = new Map<string, Set<string>>(); // domain → sections entries were committed into this run (ancestor repair)

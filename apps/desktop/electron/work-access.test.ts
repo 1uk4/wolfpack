@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-const { ensureWorkAccess } = createRequire(import.meta.url)("./work-access.cjs");
+const { ensureWorkAccess, renameLegacyWolfYamlKeys } = createRequire(import.meta.url)("./work-access.cjs");
 
 let hub: Server;
 let hubUrl: string;
@@ -26,7 +26,7 @@ beforeEach(async () => {
 	wolfDomains = ["personal"];
 	minted = 0;
 	wolfDir = mkdtempSync(join(tmpdir(), "work-access-"));
-	writeFileSync(join(wolfDir, "wolf.yaml"), "id: luka\ndomains: [personal]\nmemory:\n  live: true\n");
+	writeFileSync(join(wolfDir, "wolf.yaml"), "id: luka\nworkspaces: [personal]\nmemory:\n  live: true\n");
 	hub = createServer((req, res) => {
 		let body = "";
 		req.on("data", (c) => (body += c));
@@ -61,7 +61,7 @@ describe("work access for the app's wolf", () => {
 		expect(statSync(join(wolfDir, ".env")).mode & 0o777).toBe(0o600);
 		expect(domains.has("luka")).toBe(true);
 		expect(wolfDomains).toEqual(["personal", "luka"]);
-		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toContain("domains: [personal, luka]");
+		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toContain("workspaces: [personal, luka]");
 	});
 
 	it("upgrade: an existing .env without WORK_* gets them added and its other lines stay", async () => {
@@ -87,20 +87,23 @@ describe("work access for the app's wolf", () => {
 		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_ENDPOINT=${hubUrl}\nWORK_TOKEN=fresh-token\nFOO=bar\n`);
 	});
 
-	it("upgrade: a wolf.yaml exactly as 0.4.0 setup wrote it gets the domain, other keys kept", async () => {
-		const v040 = `id: luka\nname: luka\ndomains: [personal, recipes]\nworkspace: /home/dev/Wolves/luka/workspace\nextensions: [memory]\nmemory:\n  live: true\n  defaultDomain: personal\n`;
-		writeFileSync(join(wolfDir, "wolf.yaml"), v040);
+	it("upgrade: a wolf.yaml exactly as 0.4.0 setup wrote it has its legacy keys renamed once at start, then gets the domain, other lines kept", async () => {
+		const file = join(wolfDir, "wolf.yaml");
+		writeFileSync(file, `id: luka\nname: luka\ndomains: [personal, recipes]\nworkspace: /home/dev/Wolves/luka/workspace\nextensions: [memory]\nmemory:\n  live: true\n  defaultDomain: personal\n`);
+		expect(renameLegacyWolfYamlKeys(file)).toBe(true);
+		expect(renameLegacyWolfYamlKeys(file)).toBe(false); // nothing left to rename: the file is not touched again
 		await run();
-		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toBe(v040.replace("[personal, recipes]", "[personal, recipes, luka]"));
+		expect(readFileSync(file, "utf8")).toBe(`id: luka\nname: luka\nworkspaces: [personal, recipes, luka]\ncwd: /home/dev/Wolves/luka/workspace\nextensions: [memory]\nmemory:\n  live: true\n  defaultDomain: personal\n`);
+		expect(renameLegacyWolfYamlKeys(join(wolfDir, "missing.yaml"))).toBe(false);
 	});
 
-	it("a block-style domains list gets a new item; an unreadable shape is left alone", async () => {
-		writeFileSync(join(wolfDir, "wolf.yaml"), "id: luka\ndomains:\n  - personal\n  - recipes\nmemory:\n  live: true\n");
+	it("a block-style workspaces list gets a new item; an unreadable shape is left alone", async () => {
+		writeFileSync(join(wolfDir, "wolf.yaml"), "id: luka\nworkspaces:\n  - personal\n  - recipes\nmemory:\n  live: true\n");
 		await run();
-		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toBe("id: luka\ndomains:\n  - personal\n  - recipes\n  - luka\nmemory:\n  live: true\n");
-		writeFileSync(join(wolfDir, "wolf.yaml"), "id: luka\ndomains: *shared\n");
+		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toBe("id: luka\nworkspaces:\n  - personal\n  - recipes\n  - luka\nmemory:\n  live: true\n");
+		writeFileSync(join(wolfDir, "wolf.yaml"), "id: luka\nworkspaces: *shared\n");
 		await run();
-		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toBe("id: luka\ndomains: *shared\n");
+		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toBe("id: luka\nworkspaces: *shared\n");
 	});
 
 	it("registers the wolf with the default domain when the hub has no entry for it", async () => {

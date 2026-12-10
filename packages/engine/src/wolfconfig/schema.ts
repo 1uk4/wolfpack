@@ -5,11 +5,11 @@
  *
  *   id: ddkyhT              # optional, defaults to name
  *   name: howler              # required
- *   workspaces: [personal]  # workspaces this wolf reads (default []). Legacy alias: `domains:`
+ *   workspaces: [personal]  # workspaces this wolf reads (default [])
  *   tools: [coding]         # capability: built-in tool registry names (default ["coding"]); does NOT limit tools from `extensions`
  *   tiers:                  # capability: per-tier overrides on the models file
  *     fast: { model: claude-sonnet-5-5, thinking: low }
- *   cwd: ~/Code/x           # capability: home-thread cwd (default: the wolf's dir). Legacy alias: `workspace:`
+ *   cwd: ~/Code/x           # capability: home-thread cwd (default: the wolf's dir)
  *   plugins: [my-provider]  # provider plug-ins loaded from <WOLFPACK_HOME>/plugins/<id>/ (default none)
  *   extensions: [memory]    # extensions loaded from <den>/extensions/<name>/index.js (default none)
  *   serve:                  # all optional
@@ -78,13 +78,8 @@ const ModelTierSetting = z
 export const WolfFileSchema = z.object({
   id: z.string().min(1).optional(),
   name: z.string().min(1),
-  /**
-   * Overloaded key. A list is the workspaces (KB domains) the wolf reads; a mapping is the git worktree
-   * block (`root`, `autosquash`), read by wolfd's readWorkspacesConfig and ignored here.
-   */
-  workspaces: z.union([z.array(z.string().min(1)), z.record(z.unknown())]).optional(),
-  /** @deprecated legacy alias of `workspaces` (read with a warning). */
-  domains: z.array(z.string().min(1)).optional(),
+  /** The workspaces (KB domains) the wolf reads. */
+  workspaces: z.array(z.string().min(1)).optional(),
   /** The git worktree block (`root`, `autosquash`), read by wolfd's readWorkspacesConfig and ignored here. */
   worktree: z.record(z.unknown()).optional(),
   tools: z.array(z.string().min(1)).default([...DEFAULT_TOOLS]),
@@ -106,8 +101,6 @@ export const WolfFileSchema = z.object({
   color: z.string().min(1).optional(),
   /** Home-thread cwd. */
   cwd: z.string().min(1).optional(),
-  /** @deprecated legacy alias of `cwd` (read with a warning). */
-  workspace: z.string().min(1).optional(),
   extensions: z.array(z.string().min(1)).default([]),
   /** Provider plug-ins to load from the plugins folder, by folder name. A folder alone never runs. */
   plugins: z.array(z.string().min(1)).default([]),
@@ -171,13 +164,11 @@ export const WolfFileSchema = z.object({
 export const KNOWN_TOP_LEVEL_KEYS: readonly string[] = [
   "id",
   "name",
-  "domains",
   "tools",
   "tiers",
   "models",
   "color",
   "cwd",
-  "workspace",
   "extensions",
   "plugins",
   "serve",

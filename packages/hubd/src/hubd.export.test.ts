@@ -53,7 +53,7 @@ async function seed() {
   const dir = mk();
   const src = mk();
   writeFileSync(join(src, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n    description: The pack\n    created: 2026-01-03\n");
-  writeFileSync(join(src, "a.yaml"), "name: alpha\ndomains: [wolfpack]\n");
+  writeFileSync(join(src, "a.yaml"), "name: alpha\nworkspaces: [wolfpack]\n");
   const seeded = seedFixture(dir);
   seedTokens(dir, ["h-alpha"]);
   const hub = await createHubServer({ dataDir: dir, registrySeed: { domainsYaml: join(src, "domains.yaml"), wolfYamls: [join(src, "a.yaml")] } });

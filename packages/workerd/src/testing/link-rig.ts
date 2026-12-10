@@ -89,7 +89,7 @@ export interface LinkRigOptions {
   kbDomains?: string[];
   /** Registry-granted domains per wolf (operator side). */
   grants?: Record<string, string[]>;
-  /** `domains:` written into each wolf's wolf.yaml (what the worker reports). Default: the grants. */
+  /** `workspaces:` written into each wolf's wolf.yaml (what the worker reports). Default: the grants. */
   wolfDomains?: Record<string, string[]>;
   /** KB sync timing seams. */
   kbSync?: Partial<Omit<KbSyncOptions, "hubUrl" | "token" | "mirrorDir">>;

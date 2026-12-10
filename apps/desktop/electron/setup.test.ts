@@ -220,13 +220,13 @@ describe("first-run setup", () => {
     const wolvesDir = join(root, "reuse-wolves");
     mkdirSync(join(wolvesDir, "mayas-wolf"), { recursive: true });
     const yamlPath = join(wolvesDir, "mayas-wolf", "wolf.yaml");
-    writeFileSync(yamlPath, ["id: mayas-wolf", "name: mayas-wolf", `domains: [personal, "recipes"]`, `workspace: ${join(wolvesDir, "mayas-wolf", "workspace")}`, "extensions: [memory]", "memory:", "  live: true", "  defaultDomain: personal", ""].join("\n"));
+    writeFileSync(yamlPath, ["id: mayas-wolf", "name: mayas-wolf", `workspaces: [personal, "recipes"]`, `cwd: ${join(wolvesDir, "mayas-wolf", "workspace")}`, "extensions: [memory]", "memory:", "  live: true", "  defaultDomain: personal", ""].join("\n"));
     const sup = await runSetup(
       { apiKey: "sk-ok", wolfName: "Maya's Wolf", domains: [{ name: "personal", description: "" }, { name: "garden", description: "Beds" }] },
       { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl },
     );
     try {
-      expect(readFileSync(yamlPath, "utf8")).toContain("domains: [personal, recipes, garden]");
+      expect(readFileSync(yamlPath, "utf8")).toContain("workspaces: [personal, recipes, garden]");
       expect(domainNames(stateDir)).toEqual(["personal", "recipes", "garden"]);
       expect(JSON.parse(readFileSync(join(stateDir, "setup.json"), "utf8")).domains.map((d: { name: string }) => d.name)).toEqual(["personal", "recipes", "garden"]);
     } finally {
@@ -258,11 +258,11 @@ describe("first-run setup", () => {
     }
   }, 120_000);
 
-  it("rejects a pre-existing wolf.yaml with a block domains list when a domain must be added, writing nothing", async () => {
+  it("rejects a pre-existing wolf.yaml with a block workspaces list when a domain must be added, writing nothing", async () => {
     const stateDir = join(root, "block-state");
     const wolvesDir = join(root, "block-wolves");
     mkdirSync(join(wolvesDir, "blocky"), { recursive: true });
-    writeFileSync(join(wolvesDir, "blocky", "wolf.yaml"), ["id: blocky", "domains:", "  - personal", ""].join("\n"));
+    writeFileSync(join(wolvesDir, "blocky", "wolf.yaml"), ["id: blocky", "workspaces:", "  - personal", ""].join("\n"));
     await expect(
       runSetup({ apiKey: "sk-ok", wolfName: "Blocky", domains: [{ name: "garden", description: "" }] }, { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl }),
     ).rejects.toThrow("has a domains list the app can't update");

@@ -59,7 +59,7 @@ describe("loadWolfConfig", () => {
   });
   it("warns when memory settings exist but the memory extension is not listed", () => {
     const warn = (yaml: string) => loadWolfConfig(wolf("w", yaml), { home: "/h" }).warnings.filter((w) => w.includes("memory configured but not in extensions: memory is off"));
-    expect(warn("name: w\nmemory:\n  defaultDomain: x\ndomains: [x]\n")).toHaveLength(1);
+    expect(warn("name: w\nmemory:\n  defaultDomain: x\nworkspaces: [x]\n")).toHaveLength(1);
     expect(warn("name: w\nsandbox: { root: /tmp/dev }\n")).toHaveLength(1);
     expect(warn("name: w\nmemory:\n  live: true\n")).toHaveLength(1);
     expect(warn("name: w\nmemory:\n  live: true\nextensions: [memory]\n")).toHaveLength(0);
@@ -134,35 +134,10 @@ extensions: [memory, ask]
     expect(warnings.join("\n")).not.toMatch(/"extensions"/);
   });
 
-  it("legacy `domains:` and `workspace:` still load, with a warning naming the new keys", () => {
-    const file = wolf("old", "name: old\ndomains: [personal]\nworkspace: ~/Code/proj\n");
-    const { config, warnings } = loadWolfConfig(file, { home: "/h" });
-    expect(config.identity.domains).toEqual(["personal"]);
-    expect(config.capability.workspace).toBe("/h/Code/proj");
-    expect(warnings.join("\n")).toMatch(/"domains:" is a legacy name; use "workspaces:"/);
-    expect(warnings.join("\n")).toMatch(/"workspace:" \(a directory\) is a legacy name; use "cwd:"/);
-    expect(warnings.filter((w) => /unknown field/.test(w))).toEqual([]);
-  });
-
-  it("warns of a conflict when a legacy key and its new name differ, and the new key wins", () => {
-    const file = wolf("both", "name: both\ndomains: [a]\nworkspaces: [b]\nworkspace: /old\ncwd: /new\n");
-    const { config, warnings } = loadWolfConfig(file, { home: "/h" });
-    expect(config.identity.domains).toEqual(["b"]);
-    expect(config.capability.workspace).toBe("/new");
-    expect(warnings.join("\n")).toMatch(/"domains:" and "workspaces:" conflict/);
-    expect(warnings.join("\n")).toMatch(/"workspace:" and "cwd:" conflict/);
-  });
-
-  it("`workspaces:` as a mapping is the worktree block: ignored here, domains come from `domains:`", () => {
-    const file = wolf("wt", "name: wt\ndomains: [personal]\nworkspaces:\n  root: /r\n  autosquash: true\n");
-    const { config, warnings } = loadWolfConfig(file, { home: "/h" });
-    expect(config.identity.domains).toEqual(["personal"]);
-    expect(warnings.join("\n")).not.toMatch(/conflict|unknown field/);
-  });
-
-  it("a worktree-block `workspaces:` mapping alone leaves the domain list empty", () => {
-    const { config } = loadWolfConfig(wolf("wt2", "name: wt2\nworkspaces:\n  root: /r\n"), { home: "/h" });
-    expect(config.identity.domains).toEqual([]);
+  it("a legacy key fails loudly, naming the key to rename it to", () => {
+    expect(() => loadWolfConfig(wolf("old", "name: old\ndomains: [personal]\n"))).toThrow("wolf.yaml uses `domains:`; rename it to `workspaces:`");
+    expect(() => loadWolfConfig(wolf("oldcwd", "name: oldcwd\nworkspace: ~/Code/proj\n"))).toThrow("wolf.yaml uses `workspace:`; rename it to `cwd:`");
+    expect(() => loadWolfConfig(wolf("wt", "name: wt\nworkspaces:\n  root: /r\n"))).toThrow("wolf.yaml uses a `workspaces:` mapping (root, autosquash); rename it to `worktree:`");
   });
 
   it("`workspaces:` as an array is the domain list, without a warning", () => {
@@ -181,7 +156,7 @@ extensions: [memory, ask]
   });
 
   it("schema violations → WolfConfigError naming the field", () => {
-    expect(() => loadWolfConfig(wolf("e", "domains: [x]\n"))).toThrow(/name/);
+    expect(() => loadWolfConfig(wolf("e", "workspaces: [x]\n"))).toThrow(/name/);
     expect(() => loadWolfConfig(wolf("f", "name: f\nserve: { port: 99999 }\n"))).toThrow(/serve\.port/);
   });
 

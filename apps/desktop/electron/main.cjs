@@ -217,6 +217,24 @@ async function safeUpdate(stateDir, wolvesDir) {
 	throw e;
 }
 
+/** An old install's wolf.yaml may still use `domains:` / `workspace:`, which wolfd refuses: rename them once (a no-op once renamed). */
+function renameLegacyWolfYamls(wolvesDir) {
+	const { renameLegacyWolfYamlKeys } = require("./work-access.cjs");
+	let names = [];
+	try {
+		names = fs.readdirSync(wolvesDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+	} catch {
+		return; // no wolves folder yet
+	}
+	for (const name of names) {
+		try {
+			if (renameLegacyWolfYamlKeys(path.join(wolvesDir, name, "wolf.yaml"))) log(`wolf.yaml of ${name}: renamed domains:/workspace: to workspaces:/cwd:`);
+		} catch (e) {
+			log(`wolf.yaml of ${name}: could not rename its legacy keys: ${e.message}`);
+		}
+	}
+}
+
 /** Start the app's own runtime. State: WOLFPACK_APP_HOME (default userData); wolves: WOLFPACK_APP_WOLVES (default: the path setup recorded; ~/Wolves for an older install; ~/Wolves/local for a new one). Until setup.json says complete, the setup wizard runs (prefilled with the stored answers); WOLFPACK_APP_API_KEY skips its sign-in step. */
 async function startRuntime() {
 	// A dev run from the repo must not touch the owner's real folders: on a case-insensitive Mac the packaged default ~/Wolves IS the live ~/wolves.
@@ -226,6 +244,7 @@ async function startRuntime() {
 	const stateDir = appStateDir();
 	const wolvesDir = resolveWolvesDir({ stateDir, home: app.getPath("home"), env: process.env });
 	await safeUpdate(stateDir, wolvesDir); // first launch after an update: back up, migrate, or put the data back and quit
+	renameLegacyWolfYamls(wolvesDir);
 	const runtimeDir = app.isPackaged ? path.join(process.resourcesPath, "runtime") : path.join(__dirname, "..", "runtime");
 	const opts = {
 		stateDir,

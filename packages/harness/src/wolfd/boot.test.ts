@@ -35,7 +35,7 @@ beforeEach(() => {
   );
   mkdirSync(join(root, "work"));
   writeFileSync(join(root, "work", "AGENTS.md"), "BOOT-TEST-AGENTS");
-  writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\nworkspace: ${join(root, "work")}\n`);
+  writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\ncwd: ${join(root, "work")}\n`);
   env = { WOLFPACK_MODELS_FILE: join(root, "models.json") };
 });
 afterEach(async () => {
@@ -96,7 +96,7 @@ describe("startWolf", () => {
 
   it("never puts the agent marker into wolfd's own process.env, with two wolves running", async () => {
     mkdirSync(join(root, "work2"));
-    writeFileSync(join(root, "wolf2.yaml"), `name: bootwolf2\nworkspace: ${join(root, "work2")}\n`);
+    writeFileSync(join(root, "wolf2.yaml"), `name: bootwolf2\ncwd: ${join(root, "work2")}\n`);
     // (inherited env: the path that patches process.env for the wolf's lifetime)
     const w1 = await startWolf({ configPath: join(root, "wolf.yaml"), home: root });
     running.push(w1);
@@ -110,7 +110,7 @@ describe("startWolf", () => {
   });
 
   it("exports the wolf's subscriptions as WOLF_DOMAINS, overriding an inherited value, restored on close", async () => {
-    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\nworkspace: ${join(root, "work")}\ndomains: [personal, acme]\n`);
+    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\ncwd: ${join(root, "work")}\nworkspaces: [personal, acme]\n`);
     const saved = process.env.WOLF_DOMAINS;
     process.env.WOLF_DOMAINS = "stale";
     try {
@@ -181,7 +181,7 @@ describe("startWolf", () => {
   it("memory.model reaches the sweep's engine (smart steps only); the chat keeps its own model", async () => {
     const t = (model: string) => ({ model, modelSource: "default", provider: "anthropic", piModel: `anthropic/${model}` });
     writeFileSync(join(root, "models.json"), JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: t("claude-haiku-5-5"), smart: t("claude-sonnet-5-5"), fast: t("claude-haiku-5-5") }, steps: {}, warnings: [] }));
-    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\nworkspace: ${join(root, "work")}\nmemory:\n  librarian: true\n  sweepInterval: 1s\n  model: claude-opus-5-5\n`);
+    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\ncwd: ${join(root, "work")}\nmemory:\n  librarian: true\n  sweepInterval: 1s\n  model: claude-opus-5-5\n`);
     mkdirSync(join(root, "kb"));
     env = { ...env, KB_BASE: join(root, "kb"), KB_OPS: join(root, "kb"), ANTHROPIC_API_KEY: "sk-ant-test-not-real-0000000000000000" };
     let engine: { config: { defaultModel?: string; steps?: Record<string, { model?: string }> } } | undefined;

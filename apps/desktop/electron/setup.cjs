@@ -200,9 +200,9 @@ const unquote = (x) => x.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
  * An existing Wolves/<id> folder is reused (Reset keeps wolves). Read the domains its wolf.yaml already lists (tolerant: a flow list on one
  * or several lines, or a block list; quotes ignored). Returns { domains, rewrite }: `domains` is the file's domains (kept, empty description
  * unless the user chose one) followed by the chosen ones not in it. Both wolf.yaml and hubd's seed get that list, because hubd refuses a
- * seed that lacks a domain the wolf lists. `rewrite` is the wolf.yaml text with the list when the file's `domains:` is the app's one-line
+ * seed that lacks a domain the wolf lists. `rewrite` is the wolf.yaml text with the list when the file's `workspaces:` is the app's one-line
  * flow list, else null (file left alone). Throws a plain message when the file exists but its domains cannot be read. No file -> the
- * chosen domains. Text edit, not the `yaml` package: the desktop shell ships no node_modules (electron-builder.yml keeps only electron/*.cjs).
+ * chosen domains. An old install's legacy `domains:` key was renamed at app start (renameLegacyWolfYamlKeys). Text edit, not the `yaml` package: the desktop shell ships no node_modules (electron-builder.yml keeps only electron/*.cjs).
  */
 function mergeWolfDomains(wolfYamlPath, domains) {
 	let text;
@@ -213,14 +213,12 @@ function mergeWolfDomains(wolfYamlPath, domains) {
 	}
 	let have = null;
 	let oneLine = null;
-	let key = "workspaces"; // the file's own key is kept
-	const flow = /^(workspaces|domains):[ \t]*\[([^\]]*)\][ \t]*(?:#.*)?$/m.exec(text);
+	const flow = /^workspaces:[ \t]*\[([^\]]*)\][ \t]*(?:#.*)?$/m.exec(text);
 	if (flow) {
-		have = flow[2].split(",").map(unquote).filter(Boolean);
-		key = flow[1];
-		if (!flow[2].includes("\n")) oneLine = flow[0];
+		have = flow[1].split(",").map(unquote).filter(Boolean);
+		if (!flow[1].includes("\n")) oneLine = flow[0];
 	} else {
-		const block = /^(?:workspaces|domains):[ \t]*(?:#.*)?\n((?:[ \t]*-[^\n]*\n?|[ \t]*#[^\n]*\n?)+)/m.exec(text);
+		const block = /^workspaces:[ \t]*(?:#.*)?\n((?:[ \t]*-[^\n]*\n?|[ \t]*#[^\n]*\n?)+)/m.exec(text);
 		if (block) have = block[1].split("\n").filter((l) => /^\s*-/.test(l)).map((l) => unquote(l.replace(/^\s*-/, "").replace(/\s+#.*$/, "")));
 	}
 	if (!have?.length || have.some((n) => !/^[A-Za-z0-9_-]+$/.test(n))) {
@@ -232,9 +230,9 @@ function mergeWolfDomains(wolfYamlPath, domains) {
 	const added = domains.filter((d) => !have.includes(d.name));
 	const final = [...kept, ...added];
 	if (added.length && !oneLine) {
-		throw new Error(`This wolf's settings file ${wolfYamlPath} has a domains list the app can't update. Edit it to one line like domains: [personal] and try again.`);
+		throw new Error(`This wolf's settings file ${wolfYamlPath} has a domains list the app can't update. Edit it to one line like workspaces: [personal] and try again.`);
 	}
-	const rewrite = oneLine && added.length ? text.replace(oneLine, `${key}: [${final.map((d) => d.name).join(", ")}]`) : null;
+	const rewrite = oneLine && added.length ? text.replace(oneLine, `workspaces: [${final.map((d) => d.name).join(", ")}]`) : null;
 	return { domains: final, rewrite };
 }
 
@@ -271,7 +269,7 @@ async function runSetup(answers, opts) {
 	if (folderPreexisted) ({ domains, rewrite } = mergeWolfDomains(wolfYamlPath, chosen)); // before any write: an unusable wolf.yaml fails setup cleanly
 	else if (fs.existsSync(wolfYamlPath)) {
 		// Setup made this folder on an earlier attempt: this attempt's domains replace its line.
-		rewrite = fs.readFileSync(wolfYamlPath, "utf8").replace(/^(workspaces|domains):.*$/m, (_, k) => `${k}: [${chosen.map((d) => d.name).join(", ")}]`);
+		rewrite = fs.readFileSync(wolfYamlPath, "utf8").replace(/^workspaces:.*$/m, () => `workspaces: [${chosen.map((d) => d.name).join(", ")}]`);
 	}
 	// No key is allowed (the wizard's "Skip"): the file then holds no ANTHROPIC_API_KEY and the key is added later in Pack → Keys.
 	const key = apiKey || storedKey(opts.stateDir);

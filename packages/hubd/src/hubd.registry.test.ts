@@ -47,9 +47,9 @@ function fixtures() {
   const domains = join(src, "domains.yaml");
   writeFileSync(domains, domainsText);
   const wolfA = join(src, "a.yaml");
-  writeFileSync(wolfA, "name: alpha\ndomains: [personal, wolfpack]\ntools: [coding]\nworkspace: /tmp/x\ntiers:\n  fast: { model: m1 }\nruntime: pi-durable\n");
+  writeFileSync(wolfA, "name: alpha\nworkspaces: [personal, wolfpack]\ntools: [coding]\ncwd: /tmp/x\ntiers:\n  fast: { model: m1 }\nruntime: pi-durable\n");
   const wolfB = join(src, "b.yaml");
-  writeFileSync(wolfB, "name: beta\ndomains: [wolfpack]\n");
+  writeFileSync(wolfB, "name: beta\nworkspaces: [wolfpack]\n");
   writeFileSync(join(src, "devices.yaml"), "devices: [{name: laptop}]\n");
   return { domains, domainsText, wolfs: [wolfA, wolfB] };
 }
@@ -219,7 +219,7 @@ describe("hub registry", () => {
   it("an invalid seed file fails startup with a clear error", async () => {
     const dir = mkdir();
     const bad = join(mkdir(), "w.yaml");
-    writeFileSync(bad, "domains: [x]\n");
+    writeFileSync(bad, "workspaces: [x]\n");
     await expect(createHubServer({ dataDir: dir, registrySeed: { wolfYamls: [bad] } })).rejects.toThrow(/seed wolf.yaml invalid/);
     // the failed start released the writer lock
     const { hub } = await start(dir);
@@ -295,7 +295,7 @@ describe("hub registry", () => {
     const d = join(src, "domains.yaml");
     writeFileSync(d, stringify({ domains: { personal: { label: "P" } } }));
     const w = join(src, "w.yaml");
-    writeFileSync(w, "name: gamma\ndomains: [personal, ghosts]\n");
+    writeFileSync(w, "name: gamma\nworkspaces: [personal, ghosts]\n");
     const dir = mkdir();
     await expect(createHubServer({ dataDir: dir, registrySeed: { domainsYaml: d, wolfYamls: [w] } })).rejects.toThrow(/"gamma".*"ghosts"/);
     await start(dir);
@@ -439,7 +439,7 @@ describe("registry over pack.yaml", () => {
     const dir = mkdir();
     const src = mkdir();
     writeFileSync(join(src, "domains.yaml"), stringify({ domains: { acme: { label: "Acme" } } }));
-    writeFileSync(join(src, "a.yaml"), "name: alpha\ndomains: [acme]\nworkspace: /work/alpha\n");
+    writeFileSync(join(src, "a.yaml"), "name: alpha\nworkspaces: [acme]\ncwd: /work/alpha\n");
     const first = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {}, seed: { domainsYaml: join(src, "domains.yaml"), wolfYamls: [join(src, "a.yaml")] } });
     await first.idle();
     await first.create("domains", { name: "ranger" });

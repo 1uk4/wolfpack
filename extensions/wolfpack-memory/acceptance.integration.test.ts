@@ -29,13 +29,13 @@
  * syscall: the wolf's own temp dirs (sqlite, home) legitimately live outside the dev root.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
-import { takeSnapshot } from "@wolfpack/engine";
-import { startLocalWorkServer } from "@wolfpack/work-server";
+import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
+import { startSandboxHub } from "../../packages/harness/src/wolfd/sandbox.js";
 import { ConsolidateResponseSchema, ErrorEnvelopeSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
@@ -100,7 +100,8 @@ function hashTree(dir: string): Record<string, string> {
       if (e.isDirectory()) {
         out[p + "/"] = "dir";
         walk(p);
-      } else out[p] = createHash("sha256").update(readFileSync(p)).digest("hex") + ":" + statSync(p).size;
+      } else if (e.isSymbolicLink()) out[p] = `link:${readlinkSync(p)}`; // the hub fixture links kb/base to the work files
+      else out[p] = createHash("sha256").update(readFileSync(p)).digest("hex") + ":" + statSync(p).size;
     }
   };
   walk(dir);
@@ -119,12 +120,14 @@ interface Live {
 async function buildLive(): Promise<Live> {
   const root = tmp("live");
   const work = join(root, "work");
-  const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
+  const lock = acquireWorkWriterLock(work);
+  const srv = await startSandboxHub({ ledgerDir: work, writerLock: lock }); // a hub stands in for the live one
   const http = async (body: unknown) =>
-    (await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer live-fixture` }, body: JSON.stringify(body) })).json()) as { id: string };
+    (await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` }, body: JSON.stringify(body) })).json()) as { id: string };
   const feature = await http({ kind: "feature", domain: "wolfpack", title: "acceptance feature", assignee: "owner" });
   const task = await http({ kind: "task", domain: "wolfpack", title: "acceptance task", assignee: "howler", successCriteria: "ok", partOf: feature.id });
   await srv.close();
+  lock.release();
   mkdirSync(join(root, "ops", "inbox", "howler"), { recursive: true });
   writeFileSync(join(root, "ops", "inbox", "howler", "old.md"), "an existing live contribution\n");
   mkdirSync(join(root, "den", "kb"), { recursive: true });

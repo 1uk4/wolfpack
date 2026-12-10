@@ -578,6 +578,9 @@ importers:
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
+      '@wolfpack/hubd':
+        specifier: '*'
+        version: link:../hubd
       '@wolfpack/kb':
         specifier: '*'
         version: link:../kb
@@ -590,9 +593,6 @@ importers:
       '@wolfpack/usage':
         specifier: '*'
         version: link:../usage
-      '@wolfpack/work-server':
-        specifier: '*'
-        version: link:../work-server
       '@wolfpack/workspaces':
         specifier: '*'
         version: link:../workspaces

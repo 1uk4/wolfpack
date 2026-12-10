@@ -40,7 +40,7 @@ function countingStarter(): { start: StartWorkServer; started: number[] } {
     started,
     start: async () => {
       started.push(1);
-      return { url: `http://127.0.0.1:${40000 + started.length}`, close: async () => {} };
+      return { url: `http://127.0.0.1:${40000 + started.length}`, token: `t${started.length}`, close: async () => {} };
     },
   };
 }
@@ -71,16 +71,16 @@ describe("startSandbox: one writer, many wolves", () => {
 
   it("a wolf attaches to the shared server workerd owns (no second server), and does not close it", async () => {
     const dev = snapshot();
-    const shared = await startSharedWorkServer(dev); // real local work server, as workerd does
+    const shared = await startSharedWorkServer(dev); // the real default work server (an in-process hubd), as workerd does
     closers.push(() => shared.close());
     const c = countingStarter();
     const wolf = await startSandbox(dev, { startWorkServer: c.start, wolf: "howler-dev" });
     expect(c.started).toHaveLength(0);
     expect(wolf.resolved.workEndpoint).toBe(shared.url);
     expect(wolf.env.WORK_ENDPOINT).toBe(shared.url);
-    expect(wolf.env.WORK_TOKEN).toMatch(/^[0-9a-f]{48}$/);
+    expect(wolf.env.WORK_TOKEN).toMatch(/^[A-Za-z0-9_-]{43}$/); // a hub device token (32 random bytes, base64url)
     await wolf.close();
-    expect((await fetch(`${shared.url}/ping`)).ok).toBe(true); // still up
+    expect((await fetch(`${shared.url}/healthz`)).ok).toBe(true); // still up
   });
 
   it("a second owner is refused loudly", async () => {
@@ -138,6 +138,7 @@ describe("startSandbox: publish failure", () => {
       events.push(`started(lock held: ${existsSync(sandboxPaths(dev).workServerLock)})`);
       return {
         url: "http://127.0.0.1:45999",
+        token: "t",
         close: async () => {
           events.push(`closed(lock still held: ${existsSync(sandboxPaths(dev).workServerLock)})`);
         },

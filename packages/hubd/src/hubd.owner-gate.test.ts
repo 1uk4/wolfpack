@@ -36,6 +36,7 @@ const WRITES: [string, string, unknown][] = [
   ["DELETE", "/v1/registry/domains/gated", undefined],
   ["POST", "/v1/work/requests/nope/approve", undefined],
   ["POST", "/v1/work/requests/nope/reject", undefined],
+  ["POST", "/v1/work/requests/decide", { decisions: [{ id: "nope", action: "approve" }] }],
 ];
 
 describe("owner-only routes", () => {

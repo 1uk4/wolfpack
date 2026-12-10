@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 const startHub = async (dataDir: string) => {
-  const hub = await createRaw({ dataDir });
+  const hub = await createRaw({ dataDir, graphEventCoalesceMs: 0 });
   servers.push(hub);
   return hub;
 };
@@ -46,6 +46,36 @@ type Req = { request: { id: string; status: string; kind: string; requestedBy: {
 const preview = { contributions: [{ id: "t1", title: "T", summary: "s", body: "Body one", initiative: false, history: [] }, { id: "t2", title: "U", summary: "s2", body: "Body two", initiative: false, history: [] }] };
 
 describe("owner approvals", () => {
+  it("batch decide answers per id: [ok, error, ok], one already decided, and the good two are decided", async () => {
+    const r = await rig();
+    const mk = async (title: string) => ((await (await r.work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { item: { id: string } }).item.id;
+    const ids = [r.id, await mk("G"), await mk("H")];
+    const reqs: string[] = [];
+    for (const id of ids) reqs.push(((await (await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "archive" })).json()) as Req).request.id);
+    expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${reqs[1]}/reject`, {})).status).toBe(200);
+    const res = await r.api(OP_TOKEN, "POST", "/v1/work/requests/decide", { decisions: [{ id: reqs[0], action: "approve" }, { id: reqs[1], action: "approve" }, { id: reqs[2], action: "reject" }] });
+    expect(res.status).toBe(200);
+    const { results } = (await res.json()) as { results: { id: string; ok: boolean; request?: { status: string } }[] };
+    expect(results.map((x) => x.ok)).toEqual([true, false, true]);
+    expect(results.map((x) => x.id)).toEqual(reqs);
+    expect([results[0]!.request!.status, results[2]!.request!.status]).toEqual(["approved", "rejected"]);
+    const list = (await (await r.api(OP_TOKEN, "GET", "/v1/work/requests?status=pending")).json()) as { requests: unknown[] };
+    expect(list.requests).toHaveLength(0);
+  });
+
+  it("a batch names a repeated id once: the first decides, the repeat answers 'duplicate in batch', the rest still decide", async () => {
+    const r = await rig();
+    const mk = async (title: string) => ((await (await r.work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { item: { id: string } }).item.id;
+    const reqs: string[] = [];
+    for (const id of [r.id, await mk("D")]) reqs.push(((await (await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "archive" })).json()) as Req).request.id);
+    const res = await r.api(OP_TOKEN, "POST", "/v1/work/requests/decide", { decisions: [{ id: reqs[0], action: "approve" }, { id: reqs[0], action: "reject" }, { id: reqs[1], action: "reject", reason: "not now" }] });
+    const { results } = (await res.json()) as { results: { ok: boolean; error?: { message: string }; request?: { status: string; reason?: string } }[] };
+    expect(results.map((x) => x.ok)).toEqual([true, false, true]);
+    expect(results[0]!.request!.status).toBe("approved");
+    expect(results[1]!.error!.message).toBe("duplicate in batch");
+    expect(results[2]!.request).toMatchObject({ status: "rejected", reason: "not now" });
+  });
+
   it("a wolf direct graduate, archive and reassign are refused with request_forbidden", async () => {
     const r = await rig();
     for (const [m, p, b] of [["POST", `/${r.id}/graduation`, undefined], ["PATCH", `/${r.id}`, { stage: "archived" }], ["PATCH", `/${r.id}`, { assignee: "wb" }]] as const) {
@@ -217,6 +247,14 @@ describe("owner approvals", () => {
     const evs = await eventsDuring(r, () => direct(r, OP_TOKEN, { contributions: preview.contributions, via: "graph" }));
     expect(evs.filter((e) => e.type === "work-graduated")).toEqual([expect.objectContaining({ type: "work-graduated", itemId: r.id, domain: "personal", via: "graph" })]);
     expect(evs.some((e) => e.type === "work-request-changed")).toBe(false);
+  });
+
+  it("approving a graduate request emits work.graduated and graph.changed for work items", async () => {
+    const r = await rig();
+    const q = ((await (await r.file({ kind: "graduate", preview })).json()) as Req).request;
+    const evs = await eventsDuring(r, async () => expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/approve`)).status).toBe(200));
+    expect(evs.filter((e) => e.type === "work.graduated")).toEqual([expect.objectContaining({ data: expect.objectContaining({ itemId: r.id }) })]);
+    expect(evs.filter((e) => e.type === "graph.changed").map((e) => (e.data as { kinds: string[] }).kinds)).toContainEqual(["work-item"]);
   });
 
   it("a direct graduate closes the item's pending graduate request as rejected (superseded) and announces it with work-request-changed", async () => {

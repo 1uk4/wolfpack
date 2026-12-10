@@ -167,7 +167,9 @@ const DEFAULT_RING_WEIGHT = 0.25;
 const READY_RING_WEIGHT = 0.55;
 
 /** Display text for a stage: a shipped feature reads "ready to graduate". */
-export function stageLabel(stage: string, workKind?: string): string {
+export function stageLabel(stage: string, workKind?: string, state?: { graduated?: boolean; archived?: boolean }): string {
+	if (state?.graduated) return "graduated";
+	if (state?.archived) return "archived";
 	if (isDoneStage(stage) && workKind !== undefined && isDeliverableKind(workKind)) return `${stage.replace(/_/g, " ")} · ready to graduate`;
 	return stage.replace(/_/g, " ");
 }
@@ -191,7 +193,7 @@ export function blockedWorkIds(graph: Pick<KbGraph, "nodes" | "edges">): Set<str
 /** Kind (and, for work, stage + blocked) → draw style. Work fill shows the
  *  stage: shipped a dim disc, in_build a bright disc, plan and the rest an
  *  outline (heavier as they progress); `blocked` adds the ring. */
-export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind" | "archived">, blocked = false): NodeStyle {
+export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind" | "archived" | "graduated">, blocked = false): NodeStyle {
 	switch (node.kind) {
 		case "domain":
 			return { radius: 3.2, shape: "disc", ring: 0, dim: false, labelGate: 0.5, blocked: false };
@@ -203,7 +205,7 @@ export function nodeStyle(node: Pick<KbGraphNode, "kind" | "stage" | "workKind" 
 			const stage = node.stage ?? "";
 			const base = { radius: 1.15, labelGate: 1, blocked };
 			// A shipped feature is ready to graduate: a bright, larger, heavy ring (not the dim disc of a shipped task).
-			if (isDoneStage(stage) && node.workKind !== undefined && isDeliverableKind(node.workKind)) return { ...base, radius: 1.4, shape: "ring", ring: READY_RING_WEIGHT, dim: false };
+			if (node.graduated !== true && node.archived !== true && isDoneStage(stage) && node.workKind !== undefined && isDeliverableKind(node.workKind)) return { ...base, radius: 1.4, shape: "ring", ring: READY_RING_WEIGHT, dim: false };
 			if (isDoneStage(stage)) return { ...base, shape: "disc", ring: 0, dim: true };
 			if (isActiveStage(stage)) return { ...base, shape: "disc", ring: 0, dim: false };
 			return { ...base, shape: "ring", ring: WORK_RING_WEIGHT[stage] ?? DEFAULT_RING_WEIGHT, dim: node.archived === true };
@@ -628,6 +630,8 @@ export interface NodeCard {
 	entryKind?: string;
 	stage?: string;
 	workKind?: string;
+	archived?: boolean;
+	graduated?: boolean;
 	assignee?: string;
 	wolf?: string;
 	promotable?: boolean;
@@ -685,6 +689,8 @@ export function describeNode(graph: KbGraph, nodeId: string): NodeCard | null {
 	} else if (node.kind === "work") {
 		if (node.stage) card.stage = node.stage;
 		if (node.workKind) card.workKind = node.workKind;
+		if (node.archived) card.archived = true;
+		if (node.graduated) card.graduated = true;
 		if (node.assignee) card.assignee = node.assignee;
 		for (const e of graph.edges) {
 			if (e.source !== node.id) continue;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { HUB_PROMPT_IDS } from "./hub-settings.js";
 import { parseSystemMap } from "./system-map.js";
 
 const map = () => ({
@@ -59,5 +60,11 @@ describe("system map", () => {
     const m = map() as any;
     m.stores[0].row = 2;
     expect(parseSystemMap(m).stores[0]!.row).toBe(2);
+  });
+  it("cites only ids the hub serves for hub-sourced model calls, and the kb-curator is hub-sourced", async () => {
+    const { CORE_SYSTEM_MAPS } = await import("./system-maps/index.js");
+    const hubCalls = CORE_SYSTEM_MAPS.flatMap((m) => m.modelCalls).filter((c) => c.promptSource === "hub");
+    expect(hubCalls).toHaveLength(7);
+    for (const c of hubCalls) for (const id of c.promptIds) expect(HUB_PROMPT_IDS as readonly string[], c.id).toContain(id);
   });
 });

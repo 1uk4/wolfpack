@@ -11,12 +11,12 @@ import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { Button, StateBlock } from "../../../shared/ui/page";
-import { useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts, useWolfTiers } from "../hooks";
+import { useHubSettings, useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts, useWolfTiers } from "../hooks";
 import { layoutMap, type FlowLayout } from "../model/flow-layout";
 import { edgeDashed, edgeText, edgeWord } from "../model/edge-text";
 import { canEditPrompt, estimateTokens, flowLanes, isCoreMap, mapsToShow, modelName, modelRows, nodeOpens, orderParts, type FlowNode } from "../model/system-map";
 import { SelectBox } from "./controls";
-import { PromptSheet, tk } from "../../../shared/ui/prompt-reader";
+import { PromptReader, PromptSheet, tk } from "../../../shared/ui/prompt-reader";
 import { ContextStack } from "./context-stack";
 import { SettingsPromptReader } from "./prompt-reader-bound";
 
@@ -153,7 +153,6 @@ function MapPage({ map, wolf }: { map: SystemMap; wolf: string }): ReactNode {
 						<button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => r.go({ view: v === "flow" ? null : v })} className={`${SEG_BTN} capitalize`}>{v}</button>
 					))}
 				</div>
-				{map.verifiedAgainst ? <span className="ml-auto text-xs text-muted-foreground">Checked against code at {map.verifiedAgainst}</span> : null}
 			</div>
 			{map.layout === "stack" ? <ContextStack map={map} wolf={wolf} steps={view === "steps"} /> : view === "flow" ? <Flow map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} /> : <Steps map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} />}
 			{map.layout !== "stack" && view === "flow" ? <Roster map={map} ids={ids} onPick={(pid) => r.go({ node: map.actors.find((a) => a.choices?.some((c) => c.promptIds?.includes(pid)))?.id ?? null, pid })} /> : null}
@@ -317,7 +316,32 @@ function Steps({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | 
 	);
 }
 
+const isHubNode = (n: FlowNode): boolean => n.kind === "model" && n.promptSource === "hub";
+const readOnlyHub = (): Promise<never> => Promise.reject(new Error("read-only"));
+
+/** A hub-side prompt (the KB sweep): read from GET /v1/settings, shown read-only with no Edit. */
+function HubPromptModal({ node, onClose }: { node: FlowNode; onClose(): void }): ReactNode {
+	const r = useRoute();
+	const q = useHubSettings();
+	const load = loadOf(q);
+	const all = load.status === "ready" ? load.data.settings?.prompts ?? [] : [];
+	const ids = (node.promptIds ?? []).filter((i) => all.some((x) => x.id === i));
+	const pid = ids.includes(r.get("pid") ?? "") ? r.get("pid")! : ids[0] ?? null;
+	const hp = all.find((x) => x.id === pid);
+	let body: ReactNode;
+	if (load.status === "error") body = <StateBlock kind="error" text={friendlyLoadError(load.message, "the hub's prompts")} onRetry={() => void q.refresh()} />;
+	else if (load.status !== "ready") body = <StateBlock kind="loading" text="Loading prompt…" />;
+	else if (!hp) body = <StateBlock kind="empty" text="The hub didn't share this prompt. Only the owner can read hub prompts." />;
+	else body = <PromptReader key={hp.id} p={{ id: hp.id, label: hp.label, group: "hub · read-only", text: hp.text, editable: false, source: "default", etag: "" }} canEdit={false} onSave={readOnlyHub} onReset={readOnlyHub} />;
+	return <PromptSheet title={node.label} label={`Prompt for ${node.label}`} onClose={onClose}>{body}</PromptSheet>;
+}
+
 function PromptModal({ node, wolf, onClose }: { node: FlowNode; wolf: string; onClose(): void }): ReactNode {
+	if (isHubNode(node)) return <HubPromptModal node={node} onClose={onClose} />;
+	return <WolfPromptModal node={node} wolf={wolf} onClose={onClose} />;
+}
+
+function WolfPromptModal({ node, wolf, onClose }: { node: FlowNode; wolf: string; onClose(): void }): ReactNode {
 	const r = useRoute();
 	const q = useWolfPrompts(wolf);
 	const load = loadOf(q);
@@ -328,7 +352,6 @@ function PromptModal({ node, wolf, onClose }: { node: FlowNode; wolf: string; on
 	let body: ReactNode;
 	if (load.status === "error") body = <StateBlock kind="error" text={friendlyLoadError(q.error ?? load.message, "prompt texts")} onRetry={() => void q.refresh()} />;
 	else if (!rows) body = <StateBlock kind="loading" text="Loading prompt…" />;
-	else if (node.kind === "model" && ids.length === 0) body = <p className="p-4 text-sm text-muted-foreground">Prompt lives on the hub, not viewable yet.</p>;
 	else if (ids.length === 0) body = <p className="p-4 text-sm text-muted-foreground">This step has no prompt.</p>;
 	else if (!prompt) body = <StateBlock kind="empty" text={`Prompt not found: ${pid}`} />;
 	else body = (

@@ -39,6 +39,8 @@ export const SystemMapModelCallSchema = z.object({
   step: z.string(),
   tier: z.string(),
   promptIds: z.array(z.string()),
+  /** Where promptIds are served from: the wolf prompt catalog (default) or the hub (hubd GET /v1/settings, HUB_PROMPT_IDS). */
+  promptSource: z.enum(["wolf", "hub"]).optional(),
   choices: z.array(SystemMapChoiceSchema).optional(),
   codeRef: codeRef.optional(),
   row,

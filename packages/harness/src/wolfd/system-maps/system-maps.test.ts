@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PROMPTS } from "@wolfpack/agents";
 import { ENGINE_STEPS, STEP_TIERS } from "@wolfpack/engine";
-import { parseSystemMap } from "@wolfpack/protocol";
+import { HUB_PROMPT_IDS, parseSystemMap } from "@wolfpack/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { memoryPromptDefs } from "../../memory/prompt-templates.js";
 import { readOnlyCatalog } from "../prompt-catalog.js";
@@ -24,12 +24,15 @@ describe("core system maps", () => {
     for (const m of CORE_SYSTEM_MAPS) for (const t of m.triggers) expect(m.edges.some((e) => e.from === t.id), `${m.id}/${t.id}`).toBe(true);
     expect(Object.fromEntries(CORE_SYSTEM_MAPS.map((m) => [m.id, m.triggers.length]))).toEqual({ memory: 4, "kb-curator": 2, "turn-assembly": 1, "sub-agents": 1, "work-items": 3, crawl: 1, voice: 1 });
   });
-  it("resolves every cited prompt id in the prompt catalog", () => {
-    const cited = CORE_SYSTEM_MAPS.flatMap((m) => m.modelCalls.flatMap((c) => c.promptIds)).concat(
+  it("resolves every cited prompt id in its source catalog (wolf catalog, or the hub's prompt ids)", () => {
+    const hub = new Set<string>(HUB_PROMPT_IDS ?? []);
+    const calls = CORE_SYSTEM_MAPS.flatMap((m) => m.modelCalls);
+    const cited = calls.filter((c) => c.promptSource !== "hub").flatMap((c) => c.promptIds).concat(
       CORE_SYSTEM_MAPS.flatMap((m) => m.actors.flatMap((a) => a.choices?.flatMap((c) => c.promptIds ?? []) ?? [])),
       nodes.map((x) => x.n.id).filter((id) => /^(request|delivery|pipeline|agent)\./.test(id)),
     );
     expect(cited.filter((id) => !known.has(id))).toEqual([]);
+    expect(calls.filter((c) => c.promptSource === "hub").flatMap((c) => c.promptIds).filter((id) => !hub.has(id))).toEqual([]);
   });
   it("names only real engine steps with their fixed tier", () => {
     for (const m of CORE_SYSTEM_MAPS) for (const c of m.modelCalls) {

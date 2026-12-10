@@ -4,7 +4,7 @@
 // Generic over any valid SystemMap. Address: `#/settings?page=how[&map=<id>][&view=steps][&show=models][&node=<id>[&pid=<prompt id>]][&wolf=<name>]`.
 import type { PromptView, SystemMap } from "@wolfpack/protocol";
 import { Copy, Info, X } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { loadOf, unwrap } from "../../../shared/query/hooks";
@@ -190,19 +190,35 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
 		void layoutMap(map).then((l) => { if (live) setDone({ map, lay: l }); }, () => { if (live) setDone(null); });
 		return () => { live = false; };
 	}, [map]);
+	const box = useRef<HTMLDivElement>(null);
+	const [cw, setCw] = useState(0);
+	useEffect(() => {
+		const el = box.current;
+		if (!el) return;
+		const ro = new ResizeObserver(() => setCw(el.clientWidth));
+		setCw(el.clientWidth);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, []);
+	// Wider than the container: scale down to fit, never below 0.75 (text stays legible); past that the map scrolls as one unit.
+	const full = lay ? lay.width + 8 : 0;
+	const scale = lay && cw > 0 && full > cw ? Math.max(0.75, cw / full) : 1;
+	const scrolls = lay !== null && cw > 0 && full * scale > cw + 1;
 	const all = useMemo(() => lanes.flatMap((l) => l.nodes), [lanes]);
 	const edges = map.edges;
 	const info = sel !== null ? edges[sel] : null;
 	return (
 		<>
-			<div className="hidden overflow-x-auto md:block" data-testid="flow">
+			<div className="relative hidden md:block">
+			<div ref={box} className="overflow-x-auto" data-testid="flow">
 				{lay ? (
-					<div className="relative" style={{ width: lay.width + 8, height: lay.height + 8 }}>
+					<div style={{ width: full * scale, height: (lay.height + 8) * scale }}>
+					<div className="relative origin-top-left" style={{ width: full, height: lay.height + 8, transform: scale === 1 ? undefined : `scale(${scale})` }}>
 						<svg className="absolute inset-0 overflow-visible" width={lay.width + 8} height={lay.height + 8} aria-hidden="true">
 							<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="var(--muted-foreground)" /></marker></defs>
 							{lay.edges.map((le, i) => {
 								const e = edges[i];
-								if (!e || le.points.length < 2) return null;
+								if (!e || le.back || le.points.length < 2) return null;
 								const on = sel === i;
 								const d = le.points.map((q, k) => `${k ? "L" : "M"}${q.x} ${q.y}`).join(" ");
 								return (
@@ -223,8 +239,14 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
 							return <div key={b.id} className="absolute" style={{ left: b.x, top: b.y, width: b.w, minHeight: b.h }}><NodeCard n={n} ids={ids} onOpen={onOpen} /></div>;
 						})}
 					</div>
+					</div>
 				) : <p className="p-4 text-sm text-muted-foreground">Drawing the map…</p>}
 			</div>
+			{scrolls ? <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent" /> : null}
+			</div>
+			{lay?.edges.some((e) => e.back) ? (
+				<p className="mt-2 text-sm text-muted-foreground">{lay.edges.flatMap((e, i) => (e.back && edges[i] ? [`${label(map, edges[i]!.from)} ${edgeWord(map, edges[i]!)} ${label(map, edges[i]!.to)} (${edges[i]!.crosses}), which is drawn at the start`] : [])).join("; ")}.</p>
+			) : null}
 			{/* Phone: lanes stack, edges are a list. */}
 			<div className="flex flex-col gap-4 md:hidden">
 				{lanes.map((l) => (

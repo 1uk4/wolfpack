@@ -4,6 +4,7 @@ import { mountView, tick, unmountView } from "../helpers/mount-view.tsx";
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { CORE_SYSTEM_MAPS } from "@wolfpack/protocol";
+const { layoutMap } = await import("../../src/systems/settings/model/flow-layout.ts");
 
 const { Flow } = await import("../../src/systems/settings/views/how-it-works.tsx");
 afterEach(unmountView);
@@ -19,7 +20,8 @@ it("draws every core map, switching from a bigger map to a smaller one, without 
 	const { host } = await mountView(<Switch />, { hash: "#/settings?page=how", api: {} });
 	for (let i = 0; i < CORE_SYSTEM_MAPS.length; i++) {
 		await act(async () => { pick(i); });
-		for (let k = 0; k < 100 && host.querySelectorAll("path[marker-end]").length === 0; k++) await act(async () => { await tick(30, { settle: false }); });
-		assert.equal(host.querySelectorAll("path[marker-end]").length, CORE_SYSTEM_MAPS[i]!.edges.length, CORE_SYSTEM_MAPS[i]!.id);
+		for (let k = 0; k < 100 && host.querySelectorAll("path[marker-end]").length !== (await layoutMap(CORE_SYSTEM_MAPS[i]!)).edges.filter((e) => !e.back).length; k++) await act(async () => { await tick(30, { settle: false }); });
+		const drawn = (await layoutMap(CORE_SYSTEM_MAPS[i]!)).edges.filter((e) => !e.back).length;
+		assert.equal(host.querySelectorAll("path[marker-end]").length, drawn, CORE_SYSTEM_MAPS[i]!.id);
 	}
 });

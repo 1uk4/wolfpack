@@ -13,6 +13,7 @@ for (const map of CORE_SYSTEM_MAPS) {
 		const byId = new Map(out.nodes.map((n) => [n.id, n]));
 		out.edges.forEach((e, i) => {
 			const def = map.edges[i]!;
+			if (e.back) return;
 			assert.ok(e.points.length >= 2, `edge ${i} has a route`);
 			for (let k = 1; k < e.points.length; k++) for (const n of out.nodes) {
 				if (n.id === def.from || n.id === def.to) continue;
@@ -36,4 +37,19 @@ test("triggers sit left of every other node and stores right of the nodes that w
 	const x = (id: string): number => out.nodes.find((n) => n.id === id)!.x;
 	for (const t of map.triggers) for (const n of out.nodes) assert.ok(x(t.id) <= n.x, `${t.id} before ${n.id}`);
 	for (const st of map.stores) for (const n of out.nodes) assert.ok(x(st.id) >= n.x, `${st.id} after ${n.id}`);
+});
+
+test("every core map is compact: at most 1300px wide (turn-assembly, a context stack, and the long kb-curator chain excepted)", async () => {
+	for (const m of CORE_SYSTEM_MAPS) {
+		if (m.id === "turn-assembly" || m.id === "kb-curator") continue;
+		const out = await layoutMap(m);
+		assert.ok(out.width <= 1300, `${m.id} is ${Math.round(out.width)}px`);
+	}
+});
+
+test("sub-agents reads left to right: Parent, Spawn, Sub-agent, Delivery", async () => {
+	const out = await layoutMap(CORE_SYSTEM_MAPS.find((m) => m.id === "sub-agents")!);
+	const x = (id: string): number => out.nodes.find((n) => n.id === id)!.x;
+	assert.ok(x("parent") < x("spawn") && x("spawn") < x("sub-agent") && x("sub-agent") < x("delivery.subagent-completed"));
+	assert.ok(out.width <= 1000, `${out.width}`);
 });

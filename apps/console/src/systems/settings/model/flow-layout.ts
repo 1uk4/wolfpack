@@ -12,13 +12,15 @@ export interface FlowLayout {
 	width: number;
 	height: number;
 	nodes: (Box & { id: string })[];
-	edges: { id: string; points: Pt[]; label: Box | null }[];
+	/** `back` edges close a cycle (a return to a node drawn at the start): they are not routed, the view says so in words. */
+	edges: { id: string; points: Pt[]; label: Box | null; back: boolean }[];
 	/** Left edge and width of each lane's column, for the headers. */
 	lanes: { x: number; w: number }[];
 }
 
-const CHAR = 7, SMALL = 6.2, PAD = 24;
-export const NODE_W = 232;
+const CHAR = 6.6, SMALL = 5.8, PAD = 24;
+export const NODE_W = 128;
+export const LABEL_MAX_W = 48;
 export const LABEL_H = 20;
 export const HEADER_H = 28;
 
@@ -38,12 +40,38 @@ export function estimateNodeSize(n: Pick<FlowNode, "label" | "sub" | "choices" |
 	}
 	return { w: NODE_W, h: Math.max(56, h) };
 }
-export const estimateLabelSize = (text: string): { w: number; h: number } => ({ w: Math.ceil(text.length * SMALL) + 14, h: LABEL_H });
+/** A label chip: text wrapped to LABEL_MAX_W, so a long condition grows the chip downwards, not the gap between layers. */
+export function estimateLabelSize(text: string): { w: number; h: number } {
+	const per = Math.floor((LABEL_MAX_W - 10) / SMALL);
+	const lines = Math.max(1, Math.ceil(text.length / per));
+	return { w: lines === 1 ? Math.min(LABEL_MAX_W, Math.ceil(text.length * SMALL) + 10) : LABEL_MAX_W, h: 8 + lines * 14 };
+}
 
 const elk = new ELK();
 
+/** Edges that point back to a node already on the path (depth-first from the nodes nothing points at, in input order). */
+function backEdges(nodes: LayoutNodeIn[], edges: LayoutEdgeIn[]): Set<string> {
+	const out = new Map<string, LayoutEdgeIn[]>();
+	const hasIn = new Set(edges.map((e) => e.to));
+	for (const e of edges) out.set(e.from, [...(out.get(e.from) ?? []), e]);
+	const state = new Map<string, 1 | 2>(), back = new Set<string>();
+	const visit = (id: string): void => {
+		state.set(id, 1);
+		for (const e of out.get(id) ?? []) {
+			if (state.get(e.to) === 1) back.add(e.id);
+			else if (!state.has(e.to)) visit(e.to);
+		}
+		state.set(id, 2);
+	};
+	for (const n of nodes) if (!hasIn.has(n.id) && !state.has(n.id)) visit(n.id);
+	for (const n of nodes) if (!state.has(n.id)) visit(n.id);
+	return back;
+}
+
 /** Lay out nodes (with sizes and a lane) and labelled edges. Triggers (lane 0) are pinned to the first layer and stores (last lane) to the last, the rest flows by edges; all coordinates are >= 0. */
-export async function layoutFlow(nodes: LayoutNodeIn[], edges: LayoutEdgeIn[]): Promise<FlowLayout> {
+export async function layoutFlow(nodes: LayoutNodeIn[], allEdges: LayoutEdgeIn[]): Promise<FlowLayout> {
+	const backIds = backEdges(nodes, allEdges);
+	const edges = allEdges.filter((e) => !backIds.has(e.id));
 	const last = Math.max(...nodes.map((n) => n.lane));
 	const input: ElkNode = {
 		id: "root",
@@ -52,13 +80,13 @@ export async function layoutFlow(nodes: LayoutNodeIn[], edges: LayoutEdgeIn[]): 
 			"elk.direction": "RIGHT",
 			"elk.edgeRouting": "ORTHOGONAL",
 			"elk.padding": "[top=8,left=8,bottom=8,right=8]",
-			"elk.spacing.nodeNode": "28",
-			"elk.layered.spacing.nodeNodeBetweenLayers": "72",
-			"elk.spacing.edgeNode": "20",
-			"elk.layered.spacing.edgeNodeBetweenLayers": "20",
+			"elk.spacing.nodeNode": "20",
+			"elk.layered.spacing.nodeNodeBetweenLayers": "12",
+			"elk.spacing.edgeNode": "12",
+			"elk.layered.spacing.edgeNodeBetweenLayers": "10",
 			"elk.spacing.edgeEdge": "14",
 			"elk.layered.spacing.edgeEdgeBetweenLayers": "14",
-			"elk.spacing.edgeLabel": "6",
+			"elk.spacing.edgeLabel": "2",
 			"elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
 			"elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
 		},
@@ -70,11 +98,15 @@ export async function layoutFlow(nodes: LayoutNodeIn[], edges: LayoutEdgeIn[]): 
 	};
 	const g = await elk.layout(input);
 	const outNodes = (g.children ?? []).map((c) => ({ id: c.id, x: c.x ?? 0, y: c.y ?? 0, w: c.width ?? 0, h: c.height ?? 0 }));
-	const outEdges = (g.edges ?? []).map((e) => {
+	const laid = new Map((g.edges ?? []).map((e) => [e.id, e]));
+	const outEdges = allEdges.map((def) => {
+		const e = laid.get(def.id);
+		if (!e) return { id: def.id, points: [], label: null, back: true };
 		const sec = (e as { sections?: { startPoint: Pt; endPoint: Pt; bendPoints?: Pt[] }[] }).sections?.[0];
 		const l = (e as ElkExtendedEdge).labels?.[0];
 		return {
 			id: e.id,
+			back: false,
 			points: sec ? [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint] : [],
 			label: l && l.x !== undefined && l.y !== undefined ? { x: l.x, y: l.y, w: l.width ?? 0, h: l.height ?? 0 } : null,
 		};

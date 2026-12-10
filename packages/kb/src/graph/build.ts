@@ -1,10 +1,10 @@
 /**
  * The KB graph builder: pure files -> JSON. Ported from the agent dashboard's `buildDomainDataset`, reading
- * `domains.yaml`, each domain's `_digest.json` (section tree), entry frontmatter and work item frontmatter.
+ * the declared workspaces (hubd's pack.yaml, or a wolf's `workspaces.json`), each domain's `_digest.json` (section tree), entry frontmatter and work item frontmatter.
  * Never writes. Positions are not computed here.
  */
 import { join } from "node:path";
-import { readDomainRegistry } from "../shared/domain-registry.js";
+import { readDomainRegistry, type DomainRegistryEntry } from "../shared/domain-registry.js";
 import { isSafeSegment } from "../shared/safe-path.js";
 import type { KbRoots } from "../shared/paths.js";
 import { readDigestSections, readMarkdownDir, str, strList, type DigestSection } from "./read.js";
@@ -42,6 +42,8 @@ export interface BuildKbGraphOptions {
    */
   work?: KbWorkSource[];
   now?: () => Date;
+  /** The declared domains with their labels and colours. hubd passes its pack.yaml `workspaces`; unset: the KB's own registry (readDomainRegistry). */
+  declared?: Record<string, DomainRegistryEntry>;
 }
 
 /** A work item as the builder needs it: the Work API's item shape, or the same read from a work file. */
@@ -84,7 +86,7 @@ export function listDomainDirs(kbBase: string): string[] {
 }
 
 export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphOptions = {}): KbGraph {
-  const registry = readDomainRegistry(roots.kbBase);
+  const registry = opts.declared ?? readDomainRegistry(roots.kbBase);
   const allow = opts.onlyDomains ? new Set(opts.onlyDomains) : undefined;
   const present = listDomainDirs(roots.kbBase).filter((n) => !allow || allow.has(n));
   const domains: KbGraphDomain[] = [...new Set([...present, ...Object.keys(registry).filter((n) => isSafeSegment(n) && (!allow || allow.has(n)))])].sort().map((name) => ({

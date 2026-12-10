@@ -258,7 +258,7 @@ describe("sandbox: KB_BASE and task tools", () => {
     const kbLive = join(live.root, "kbbase");
     mkdirSync(join(kbLive, "domains/wolfpack/entries"), { recursive: true });
     writeFileSync(join(kbLive, "domains/wolfpack/entries/kb-wolfpack-x.md"), "entry\n");
-    writeFileSync(join(kbLive, "domains.yaml"), "domains: [wolfpack]\n");
+    writeFileSync(join(kbLive, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
     const kbBefore = hashTree(kbLive);
 
     const dev = join(tmp("dev"), "snap");

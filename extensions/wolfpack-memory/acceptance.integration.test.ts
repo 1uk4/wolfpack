@@ -133,7 +133,7 @@ async function buildLive(): Promise<Live> {
   mkdirSync(join(root, "den", "kb"), { recursive: true });
   writeFileSync(join(root, "den", "notes.md"), "live den note\n");
   const kb = join(root, "kb");
-  writeFileSync(join(mkdirSync(kb, { recursive: true }) ?? kb, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n    description: The wolf system\n  acme:\n    label: Acme\n    description: The sports app\n");
+  writeFileSync(join(mkdirSync(kb, { recursive: true }) ?? kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack", label: "Wolfpack", description: "The wolf system" }, { name: "acme", label: "Acme", description: "The sports app" }] }));
   for (const d of ["wolfpack", "acme"]) {
     mkdirSync(join(kb, "domains", d, "entries"), { recursive: true });
     writeFileSync(join(kb, "domains", d, "INDEX.md"), `# ${d}\n`);

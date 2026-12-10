@@ -81,7 +81,7 @@ function setup(opts: { cards?: boolean; opsRoot?: string | null; env?: Record<st
   };
   // a declared-domain source: with a release target and no readable domains the service fails closed
   const kbBase = tmp("kbbase");
-  writeFileSync(join(kbBase, "domains.yaml"), "domains:\n  wolfpack: {}\n");
+  writeFileSync(join(kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
   const env: NodeJS.ProcessEnv = { WOLFPACK_CRAWL_HOME: crawlHome, KB_BASE: kbBase, KB_OPS: ops ?? "", ...opts.env };
   const ext = createCrawlExtension({ runner }, { wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env, ...(opts.cards === false ? {} : { capabilities: { askCards: true } }) } as never);
   const cardLog: FakeCard[] = [];

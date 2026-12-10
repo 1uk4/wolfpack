@@ -9,6 +9,7 @@ import { createHubServer, type HubOptions, type HubServer } from "./server.js";
 import { createTokenStore } from "./auth.js";
 import { OP as OP_HEADERS, seedTokens } from "./testing/tokens.js";
 import { packSeeder } from "./testing/pack-seed.js";
+import { writeTestPack } from "./testing/fixture.js";
 
 const tmp: string[] = [];
 let servers: HubServer[] = [];
@@ -31,7 +32,7 @@ async function setup(over: Partial<HubOptions> = {}, existing?: string) {
   if (!existing) {
     tmp.push(dir);
     mkdirSync(join(dir, "kb", "base"), { recursive: true });
-    writeFileSync(join(dir, "kb", "base", "domains.yaml"), "domains:\n  alpha:\n    label: Alpha\n  beta:\n    label: Beta\n");
+    writeTestPack(dir, { alpha: { label: "Alpha" }, beta: { label: "Beta" } });
     for (const d of ["alpha", "beta"]) mkdirSync(join(dir, "kb", "base", "domains", d, "entries"), { recursive: true });
   }
   const clock = { t: Date.now() };
@@ -346,7 +347,6 @@ describe("KB revisions", () => {
     const call = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
       fetch(s.hub.url + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     const adm = OP_HEADERS;
-    for (const d of ["alpha", "beta"]) expect((await packSeeder(s.hub.url, adm).workspace(d)).status).toBe(201);
     expect((await packSeeder(s.hub.url, adm).machine("h1")).status).toBe(201);
     expect((await packSeeder(s.hub.url, adm).machine("h2")).status).toBe(201);
     expect((await packSeeder(s.hub.url, adm).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
@@ -386,7 +386,7 @@ describe("KB revisions", () => {
     tmp.push(dir);
     const real = join(dir, "real-base");
     mkdirSync(join(real, "domains", "alpha", "entries"), { recursive: true });
-    writeFileSync(join(real, "domains.yaml"), "domains:\n  alpha:\n    label: Alpha\n");
+    writeTestPack(dir, { alpha: { label: "Alpha" } });
     mkdirSync(join(dir, "kb"), { recursive: true });
     symlinkSync(real, join(dir, "kb", "base"));
     const f = join(real, "domains", "alpha", "entries", `${A1}.md`);

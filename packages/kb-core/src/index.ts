@@ -20,7 +20,6 @@ export * from "./secrets.js";
 export * from "./secret-scan.js";
 export * from "./topicQuality.js";
 export * from "./contracts.js";
-export * from "./registry-paths.js";
 export * from "./title-limit.js";
 export * from "./work.js";
 export * from "./knowledge.js";

@@ -1,8 +1,8 @@
 /**
  * /v1/pack, /v1/machines, /v1/wolves: the hub's only pack writers (docs/architecture/decisions/0015-pack-etag-and-cwd.md).
  *
- * Every write goes through `registry.mutatePack` (one queue, one read, one validated atomic write, exactly one revision bump, domains.yaml
- * regenerated). The ETag of the pack is `<epoch>.<revision>`; the epoch lives in `<dataDir>/pack/epoch` and is NOT part of an export, so
+ * Every write goes through `registry.mutatePack` (one queue, one read, one validated atomic write, exactly one revision bump).
+ * The ETag of the pack is `<epoch>.<revision>`; the epoch lives in `<dataDir>/pack/epoch` and is NOT part of an export, so
  * an imported hub starts a new one. A write needs `If-Match`: missing is 428 `precondition_required`, stale is 412 `precondition_failed` with
  * `details.etag` (hubd answers 409 until F18, contract.md).
  */

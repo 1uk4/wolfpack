@@ -109,7 +109,7 @@ async function sandboxRoot(): Promise<{ dev: string; kb: string }> {
   mkdirSync(join(root, "den"), { recursive: true });
   const kb = join(root, "kb");
   mkdirSync(join(kb, "domains", "wolfpack", "entries"), { recursive: true });
-  writeFileSync(join(kb, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n    description: The wolf system\n");
+  writeFileSync(join(kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack", label: "Wolfpack", description: "The wolf system" }] }));
   writeFileSync(join(kb, "domains", "wolfpack", "INDEX.md"), "# wolfpack\n");
   const dev = join(tmp("dev"), "snap");
   takeSnapshot({ source: { workDir: work, workBaseDir: join(work, "base"), opsDir: join(root, "ops"), denDir: join(root, "den") }, devRoot: dev });

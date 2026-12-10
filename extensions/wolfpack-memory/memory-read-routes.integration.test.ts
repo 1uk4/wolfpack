@@ -75,7 +75,7 @@ async function liveAndDev(withKb = false): Promise<{ live: string; dev: string }
   if (withKb) {
     kbBaseDir = join(live, "kbbase");
     mkdirSync(join(kbBaseDir, "domains/wolfpack/entries"), { recursive: true });
-    writeFileSync(join(kbBaseDir, "domains.yaml"), "domains: [wolfpack]\n");
+    writeFileSync(join(kbBaseDir, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
   }
   const dev = join(tmp("dev"), "snap");
   takeSnapshot({ source: { workDir: work, workBaseDir: join(work, "base"), opsDir: join(live, "ops"), denDir: join(live, "den"), ...(kbBaseDir ? { kbBaseDir } : {}) }, devRoot: dev });

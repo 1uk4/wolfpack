@@ -39,7 +39,7 @@ export async function registerWolfOnHost(hub: Pick<HubServer, "url" | "dataDir">
 /** Headers for the standard test cast: operator + wolves w1 (host h1) and w2 (host h2). */
 export async function standardCast(hub: Pick<HubServer, "url" | "dataDir">, domain?: string): Promise<{ operator: Record<string, string>; wolf: Record<string, string>; wolf2: Record<string, string> }> {
   const operator = bearer(mintOperatorToken(hub.dataDir));
-  // Pack writes regenerate domains.yaml from pack.workspaces, so a test's domain must be a workspace here to stay declared.
+  // The pack's workspaces are the declared domains, so a test's domain is a workspace here to be declared.
   if (domain) await packSeeder(hub.url, operator).workspace(domain);
   const wolf = await registerWolfOnHost(hub, operator, "w1", "h1");
   const wolf2 = await registerWolfOnHost(hub, operator, "w2", "h2");

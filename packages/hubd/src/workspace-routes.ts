@@ -1,7 +1,7 @@
 /**
  * The v1 workspace routes (F6-4, F6-13; decision 0026). A workspace is a registry entry (label, description, color, KB folder: the pack's
- * `workspaces`) plus a hub-held shape (workspace-shapes.ts). Create and delete go through the registry, so `<kbBase>/domains.yaml` stays a
- * generated file kept in step by the registry's own write path (decisions 0003, 0014). Shape writes emit `workspace.shape-changed`.
+ * `workspaces`) plus a hub-held shape (workspace-shapes.ts). Create and delete go through the registry's own write path, so the KB's declared
+ * domains (the pack's `workspaces`) stay in step (decision 0003). Shape writes emit `workspace.shape-changed`.
  */
 import { DEFAULT_WORKSPACE_SHAPE, WorkspaceShapePushSchema, workspaceRolesOf, type WolfRole, type PushedShape, type WorkspaceShape, type WorkspaceSummary, type WorkspaceView } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
@@ -66,7 +66,7 @@ export function createWorkspaceRoutes(opts: WorkspaceRoutesOptions) {
 
     get: view,
 
-    /** Registry entry first (name rules, conflict, KB folder, domains.yaml), then the default shape at revision 1. */
+    /** Registry entry first (name rules, conflict, KB folder), then the default shape at revision 1. */
     async create(body: { name: string; label?: string; description?: string; color?: string }): Promise<WorkspaceView> {
       await registry.create("domains", strip(body));
       if ((await readWorkspaceShape(dataDir, body.name)) === undefined) {

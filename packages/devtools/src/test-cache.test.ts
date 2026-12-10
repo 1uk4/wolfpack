@@ -143,13 +143,13 @@ describe("test cache key and the home config", () => {
     writeFileSync(join(cfg, "config.yaml"), "models: { main: x }\n");
     const edited = key();
     expect(edited).not.toBe(k);
-    writeFileSync(join(cfg, "domains.yaml"), "a: 1\n");
+    writeFileSync(join(cfg, "devices.yaml"), "a: 1\n");
     expect(key()).not.toBe(edited);
-    const withDomains = key();
+    const withDevices = key();
     mkdirSync(join(cfg, "run"), { recursive: true });
     writeFileSync(join(cfg, "run", "x.sock"), "1");
     writeFileSync(join(cfg, "workerd.log"), "line\n");
-    expect(key()).toBe(withDomains);
+    expect(key()).toBe(withDevices);
   });
 });
 

@@ -25,7 +25,6 @@ async function setup() {
   tmp.push(dir);
   const base = join(dir, "kb", "base");
   mkdirSync(base, { recursive: true });
-  writeFileSync(join(base, "domains.yaml"), "domains:\n  alpha:\n    label: Alpha\n  beta:\n    label: Beta\n");
   for (const [d, id] of [["alpha", "kb-alpha-aaaaaaa"], ["beta", "kb-beta-bbbbbbb"]] as const) {
     mkdirSync(join(base, "domains", d, "entries"), { recursive: true });
     writeFileSync(join(base, "domains", d, "entries", `${id}.md`), entry(d, id));

@@ -2,7 +2,7 @@
 
 Status: as built after F1b (`work-wolfpack-0eXKunq`). F1c (events payloads), F3, F5, F7 and F18 (hub cutover) update it.
 
-This page describes how the `/v1` wire contract is defined in code. It is additive: the hub, SDK and CLI still use the old `ROUTES` table (`packages/protocol/src/routes.ts`) and `ERROR_HTTP_STATUS` (`schemas.ts`) until F18 moves them onto `v1/`. The design is frozen:
+This page describes how the `/v1` wire contract is defined in code. `V1_ROUTES` (`packages/protocol/src/v1/routes.ts`) is the only route table: the old `ROUTES` table, `matchRoute` and `buildPath` were deleted in F18. The routes carried over from it are `loose(...)` entries there (top-level schemas not strict yet, wide error set). `ERROR_HTTP_STATUS` (`schemas.ts`) still maps the flat error codes. The design is frozen:
 
 - [06. Contract](../design/restructure/06-contract.md): conventions, resource map, events, decisions.
 - [07. CLI](../design/restructure/07-cli.md): the CLI surface, including exit codes (section 2).

@@ -1,5 +1,5 @@
 "use client";
-// TH-22: the thread's viewer panel. A 480px column on md+ (resizable, width stored globally), a full-screen sheet below md. The stack, its
+// TH-22: the thread's viewer panel. A 480px column on md+ (resizable, width stored globally), a full-screen sheet below md (its header clears the status-bar inset so Close stays reachable). The stack, its
 // persistence and the header controls are the old viewer's; the bodies come from `readers` (Work and Knowledge register them through the
 // "viewer.reader" slot, so Thread never imports them). Frames are read through `readFrame` (the hub) and drawn by FrameReader.
 import { ArrowLeft, Pin, X } from "lucide-react";
@@ -107,7 +107,7 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 					onDoubleClick={() => { setWidth(DEFAULT_VIEWER_WIDTH); writeViewerWidth(window.localStorage, DEFAULT_VIEWER_WIDTH); }}
 				/>
 			)}
-			<div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border px-1" data-testid="viewer-header">
+			<div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border px-1" data-testid="viewer-header" style={desktop ? undefined : { paddingTop: "var(--safe-top)" }}>
 				{v.stack.length > 1 && <button type="button" aria-label="Back" data-testid="viewer-back" onClick={v.backView} className={btn}><ArrowLeft className="size-4" aria-hidden /></button>}
 				<span className="min-w-0 flex-1 truncate px-1 font-medium" data-testid="viewer-title">{title}</span>
 				{headerExtra}

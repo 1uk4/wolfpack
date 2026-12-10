@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { clampIconPos, defaultIconPos, isDrag, loadIconPos, saveIconPos, phoneIconPos, ICON_POS_KEY } from "../../../src/core/thread/bar-icon.ts";
-import type { KeyValueStore } from "../../../src/core/thread/chat-bar.ts";
+import { clampIconPos, defaultIconPos, isDrag, loadIconPos, saveIconPos, phoneIconPos, ICON_POS_KEY } from "../../../src/shared/thread/bar-icon.ts";
+import type { KeyValueStore } from "../../../src/shared/thread/chat-bar.ts";
 
 const mem = () => {
 	const m = new Map<string, string>();

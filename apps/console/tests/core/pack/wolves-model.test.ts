@@ -1,7 +1,7 @@
 /** Seam: the Wolves section model (src/core/pack/wolves-model.ts). Pure. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { KeyMachine } from "../../../src/core/pack/keys-model.ts";
+import type { KeyMachine } from "../../../src/shared/pack/keys-model.ts";
 import { groupWolves, keysNeeded, mainProviderOf, memoryIgnoredOn, modelPickers, saveMessage, settingsAnswerFor, wolfAccess } from "../../../src/core/pack/wolves-model.ts";
 
 const key = { slot: "anthropic", present: true, masked: "••••4f2a", source: "pack" as const };

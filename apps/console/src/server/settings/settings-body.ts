@@ -17,8 +17,8 @@ import type {
 	AppearanceSettings,
 	ModelsSettings,
 	RoleModelOverride,
-} from "../../core/settings/settings.ts";
-import { MODEL_SLOTS } from "../../core/settings/settings.ts";
+} from "../../shared/settings/settings.ts";
+import { MODEL_SLOTS } from "../../shared/settings/settings.ts";
 
 /** Parsed-or-rejected — `ok: false` carries the 400's error message. */
 export type SettingsBodyResult<T> =

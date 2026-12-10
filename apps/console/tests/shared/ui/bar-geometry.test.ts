@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { barGeometry } from "../../../src/core/ui/bar-geometry.ts";
+import { barGeometry } from "../../../src/shared/chat-bar/bar-geometry.ts";
 
 describe("barGeometry", () => {
 	it("centres on the column and caps at 736px (46rem)", () => {

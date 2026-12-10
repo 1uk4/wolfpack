@@ -31,8 +31,8 @@ import {
 	shuffleOptions,
 	type QuestionData,
 	toClientQuestion,
-} from "../../../src/core/thread/question-core.ts";
-import { toolQuestionKind } from "../../../src/core/thread/pending.ts";
+} from "../../../src/shared/thread/question-core.ts";
+import { toolQuestionKind } from "../../../src/shared/thread/pending.ts";
 import { parseQuizInput } from "../../../src/core/thread/tool-parts.ts";
 
 // ─── the authoring contract (TypeBox schemas + execute-time refinements) ──

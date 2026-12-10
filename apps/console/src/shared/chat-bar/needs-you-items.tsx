@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 import { threadPaneRoute } from "./chat-bar-io";
 import { useFrameNeedsYou } from "../shell/frame-data";
-import type { NeedsYouItem } from "../../core/thread/needs-you";
+import type { NeedsYouItem } from "../thread/needs-you";
 
 /** The pending cards, read from the hub's needs-you list (it refreshes on the needs-you topic, no polling) and shaped as the den model wants them. Only while `enabled`. */
 export function useNeedsYouItems(enabled: boolean): NeedsYouItem[] {

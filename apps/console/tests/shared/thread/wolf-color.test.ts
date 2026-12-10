@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { THREAD_COLOR_KEYS } from "@wolfpack/protocol";
-import { buildDenStrip } from "../../../src/core/thread/den-strip.ts";
-import { effectiveWolfColor, wolfColorOf, wolfAccentForeground, wolfColorStyle, wolfColorTokens } from "../../../src/core/thread/wolf-color.ts";
+import { buildDenStrip } from "../../../src/shared/thread/den-strip.ts";
+import { effectiveWolfColor, wolfColorOf, wolfAccentForeground, wolfColorStyle, wolfColorTokens } from "../../../src/shared/thread/wolf-color.ts";
 
 describe("wolf colour tokens", () => {
 	it("maps a known key to its light and dark tint and accent", () => {

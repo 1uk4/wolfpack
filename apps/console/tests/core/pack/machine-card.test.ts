@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { appCheckNote, appRestartLabel, logLines, machineCard, restartSummary, updateRunSummary, versionText } from "../../../src/core/pack/machine-card.ts";
-import type { HealthLink } from "../../../src/core/pack/pack-health-view.ts";
-import type { HostCard } from "../../../src/core/pack/pack-hosts.ts";
+import type { HealthLink } from "../../../src/systems/pack/model/pack-health-view.ts";
+import type { HostCard } from "../../../src/systems/pack/model/pack-hosts.ts";
 
 const link = (id: string, kind: HealthLink["kind"], over: Partial<HealthLink> = {}): HealthLink => ({
 	id, kind, status: "ok", responseMs: 5, lagMs: 1, lastOkAt: null, lastCheckedAt: null, error: null, version: "0.1.20", uptimeS: 60, history: [], lastRestart: null, restartable: true, ...over,

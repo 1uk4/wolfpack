@@ -11,7 +11,7 @@ const obs = (threadId: string | undefined, target: unknown, summary = "s"): Memo
 const st = (state: MemoryStatus["state"]): MemoryStatus => ({ state, reason: "why", pool: null, sessionTopics: [], denTopics: [], lastPromote: null });
 const rec = (o: Partial<WorkRecordResponse>): WorkRecordResponse => ({ id: "a", title: "A", kind: "task", stage: "plan", plan: "", record: "", ...o });
 
-import { pendingWarning, workApiWarning, nestGroups, type ObservationGroup } from "../../../src/core/kb/memory-panel-model.ts";
+import { pendingWarning, workApiWarning, nestGroups, type ObservationGroup } from "../../../src/shared/kb/memory-panel-model.ts";
 
 describe("nestGroups", () => {
 	const g = (key: string, count: number): ObservationGroup => ({ key, kind: "work", count, latest: "2026-11-01" });
@@ -292,8 +292,8 @@ describe("memory panel model", () => {
 	});
 });
 
-import { memoryActionsFor } from "../../../src/core/kb/memory-panel-model.ts";
-import type { KeyMachine } from "../../../src/core/pack/keys-model.ts";
+import { memoryActionsFor } from "../../../src/shared/kb/memory-panel-model.ts";
+import type { KeyMachine } from "../../../src/shared/pack/keys-model.ts";
 
 describe("memoryActionsFor", () => {
 	const mac = (slots: KeyMachine["slots"]): KeyMachine => ({ hostId: "h1", machine: "mac", online: true, canSetKeys: true, slots });

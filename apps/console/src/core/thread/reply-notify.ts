@@ -29,7 +29,7 @@
  *     needs-you.ts (planNotifications); a `needs-you` status does not end the turn.
  */
 
-import { threadHref } from "./thread-adapter.ts";
+import { threadHref } from "../../shared/thread/thread-adapter.ts";
 
 export interface ReplyNotifyState {
 	/** Threads whose turn is running. */

@@ -3,7 +3,7 @@
  * working document → Record, under a single heading hierarchy (## sections,
  * ### inside them). Pure; callers render the string with KbMarkdown.
  */
-import type { WorkRecordResponse } from "./kb.ts";
+import type { WorkRecordResponse } from "../../shared/kb/kb.ts";
 
 const FENCE = /^\s{0,3}(```|~~~)/;
 const HEADING = /^(#{1,6})\s+(.*)$/;

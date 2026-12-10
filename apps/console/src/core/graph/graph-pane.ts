@@ -4,8 +4,8 @@
  */
 // Must stay the first import: copies the pre-rename localStorage keys before any read.
 import { composeItemDocument } from "../kb/item-document.ts";
-import type { WorkRecordResponse } from "../kb/kb.ts";
-import { isDeliverableKind } from "../work/roles.ts";
+import type { WorkRecordResponse } from "../../shared/kb/kb.ts";
+import { isDeliverableKind } from "../../shared/work/roles.ts";
 
 /** localStorage key of the pane's width (per-device). */
 export const GRAPH_PANE_WIDTH_KEY = "wolfpack.graph.pane-width.v1";

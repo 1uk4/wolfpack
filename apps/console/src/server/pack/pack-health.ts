@@ -49,7 +49,7 @@ import { readFileSync } from "node:fs";
 import { hubdPort, workerdConfigDir, workerdPort } from "@wolfpack/protocol/runtime-home";
 import { machineName, normaliseMachine } from "@wolfpack/protocol/health-lag";
 import { join } from "node:path";
-import { hostId, hostLabel, parseHostLabels, type HostInfo } from "../../core/pack/pack-hosts.ts";
+import { hostId, hostLabel, parseHostLabels, type HostInfo } from "../../systems/pack/model/pack-hosts.ts";
 import { COMMAND_KINDS, probeHealth, type InventoryEntry, DEGRADED_RESPONSE_MS, type ProbeResult } from "@wolfpack/protocol";
 import { HttpConsoleClient } from "@wolfpack/client";
 import { CONSOLE_CLIENT_ID } from "../client-id.ts";

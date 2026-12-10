@@ -5,7 +5,7 @@
  */
 
 import { isCompleteStage, isDoneStage } from "../work/stage-phase.ts";
-import { isContainerKind, isDeliverableKind, isUnitKind } from "../work/roles.ts";
+import { isContainerKind, isDeliverableKind, isUnitKind } from "../../shared/work/roles.ts";
 
 export interface GraduateState {
 	/** A graduate button belongs on this item at all (feature, initiative or loose task/issue/spike). */

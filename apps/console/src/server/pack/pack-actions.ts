@@ -12,7 +12,7 @@ import { execFile } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { UpdateState } from "@wolfpack/protocol/update-state";
-import { isNewerVersion as isNewer } from "../../core/pack/pack-health-view.ts";
+import { isNewerVersion as isNewer } from "../../systems/pack/model/pack-health-view.ts";
 import { execRunner, type CommandRunner, type PackHealth } from "./pack-health.ts";
 
 const ROLLBACK_SERVICES = ["hubd", "workerd", "console"] as const;

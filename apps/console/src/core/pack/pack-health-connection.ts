@@ -8,7 +8,7 @@
  *             meanwhile. Without EventSource it only polls.
  *   stop:     closes the stream, aborts the in-flight poll and clears every timer.
  */
-import type { HealthSnapshotView } from "./pack-health-view";
+import type { HealthSnapshotView } from "../../systems/pack/model/pack-health-view";
 
 export interface EventSourceLike {
 	onmessage: ((e: { data: string }) => void) | null;

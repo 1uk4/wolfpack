@@ -3,7 +3,7 @@
  * metadata, so they are recognised by their text (the patterns of wolfd's subagents.ts and subagent-merge.ts) and the
  * child is resolved by name from the parent's children list. PURE.
  */
-import type { ChildThread } from "./subagents.ts";
+import type { ChildThread } from "../../shared/thread/subagents.ts";
 
 export type SubagentEvent = "result" | "question" | "merge" | "warning" | "error";
 

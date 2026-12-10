@@ -30,7 +30,7 @@
  * The bearer must be the header: the cookie mirror (proxy.ts) never applies to a POST, so a cross-site form cannot restart anything.
  */
 import { bearerOf } from "../../core/ui/hub-auth.ts";
-import { hostLabel } from "../../core/pack/pack-hosts.ts";
+import { hostLabel } from "../../systems/pack/model/pack-hosts.ts";
 import { createPackHealth, createRestarter, healthTargets, hubTarget, type PackHealth, type Restarter } from "./pack-health.ts";
 import { createReleaseReader, createRollbacker, createUpdater, type ReleaseReader, type Rollbacker, type UpdateUnit, type Updater } from "./pack-actions.ts";
 import { DEFAULT_MAIN_MANIFEST_URL, consoleVersion, createUpdatesHandler, worstHostState } from "./updates-api.ts";

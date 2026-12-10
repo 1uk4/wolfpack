@@ -3,8 +3,8 @@
  * frontmatter facts shown in the header, related links and backlinks grouped
  * by `via`. Browser-safe; the reader component is a thin shell over these.
  */
-import { entryHref } from "./kb.ts";
-import type { KbEntryDetail } from "./kb.ts";
+import { entryHref } from "../../shared/kb/kb.ts";
+import type { KbEntryDetail } from "../../shared/kb/kb.ts";
 
 /** href of an unresolved wikilink; the reader renders it as a muted span, not a link. */
 export const UNRESOLVED_HREF = "#kb-unresolved";

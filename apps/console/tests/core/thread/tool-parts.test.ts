@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { quizInputProblems } from "../../../src/core/thread/question-core.ts";
+import { quizInputProblems } from "../../../src/shared/thread/question-core.ts";
 import { Value } from "typebox/value";
 import { restoreMathEscapes } from "../../../src/core/thread/math-delims.ts";
 import {
@@ -18,7 +18,7 @@ import {
 	parseQuizInput,
 	parseExplainInput,
 } from "../../../src/core/thread/tool-parts.ts";
-import { quizInputSchema, probeQuizInputSchema } from "../../../src/core/thread/question-core.ts";
+import { quizInputSchema, probeQuizInputSchema } from "../../../src/shared/thread/question-core.ts";
 
 const TEACHER_QUIZ = {
 	question: "What does Tarski's convention-T define?",

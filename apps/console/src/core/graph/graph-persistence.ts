@@ -12,7 +12,7 @@
  */
 
 // Must stay the first import: copies the pre-rename localStorage keys before any read.
-import type { Position } from "../contracts.ts";
+import type { Position } from "../../shared/contracts.ts";
 import { incrementalLayout } from "./layout.ts";
 
 /** Max |x| or |y| accepted: NaN, Infinity and anything beyond are DROPPED (a runaway body must never be saved or reloaded). */

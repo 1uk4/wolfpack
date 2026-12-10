@@ -14,7 +14,7 @@ import { PATHS } from "../../config.ts";
 import { emit } from "../core/thread/events.ts";
 import type { JobStore } from "../core/ui/ports.ts";
 import type { CreateJobInit, JobPatch } from "../core/ui/ports.ts";
-import type { JobRecord } from "../core/contracts.ts";
+import type { JobRecord } from "../shared/contracts.ts";
 
 /** Background jobs (data/jobs). Not in config.ts PATHS (orchestrator-owned). */
 const JOBS_DIR = path.join(PATHS.data, "jobs");

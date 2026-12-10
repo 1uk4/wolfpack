@@ -13,7 +13,7 @@
  */
 
 // Must stay the first import: copies the pre-rename localStorage keys before any read.
-export * from "./contracts.ts";
+export * from "../shared/contracts.ts";
 export * from "./ui/ports.ts";
 export * from "./graph/render-settings.ts";
 export * from "./graph/privacy.ts";
@@ -35,7 +35,7 @@ export * from "./graph/label-lod.ts";
 export * from "./graph/groups.ts";
 export * from "./ui/mobile-layout.ts";
 
-export * from "./thread/question-core.ts";
+export * from "../shared/thread/question-core.ts";
 // The event bus (push architecture, 2026-10-02): vocabulary + emit/subscribe
 // for every layer; the browser shell consumes the types + the runtime names
 // through this barrel (shell law: pure core via @/src/core only).
@@ -44,13 +44,13 @@ export * from "./graph/layout.ts";
 export { settleAroundHome, homeClearRadius } from "./graph/home-repel.ts";
 export * from "./graph/recentre.ts";
 export * from "./graph/route-layout.ts";
-export * from "./thread/pending.ts";
+export * from "../shared/thread/pending.ts";
 export * from "./thread/math-delims.ts";
 export * from "./ui/escape-html.ts";
 // Wave B (owner-approved 2026-09-26): the native record (LhMessage),
 // compaction and the input-events contract — all pure logic, browser-safe.
-export * from "./thread/native-messages.ts";
-export * from "./thread/compaction.ts";
+export * from "../shared/thread/native-messages.ts";
+export * from "../shared/thread/compaction.ts";
 export * from "./thread/input-events.ts";
 // Wave D (owner-approved 2026-09-26): the client view model — the grouping
 // canon (one continuous assistant document, step separators) ported from
@@ -59,45 +59,45 @@ export * from "./thread/view.ts";
 export * from "./thread/tool-parts.ts";
 export * from "./settings/prices.ts";
 export * from "./ui/fuzzy.ts";
-export * from "./thread/subagents.ts";
+export * from "../shared/thread/subagents.ts";
 export * from "./thread/wolf-pins.ts";
 export * from "./ui/palette.ts";
 // settings.ts + settings-resolution.ts (settings-storage wave, 2026-09-19):
 // the user-settings record's shape/sanitizer (pure) and its fully-resolved
 // view. Browser-safe — the Wave-4 panel imports these directly.
-export * from "./settings/settings.ts";
+export * from "../shared/settings/settings.ts";
 export * from "./settings/settings-resolution.ts";
 export * from "./thread/session-find.ts";
 export * from "./thread/session-navigation.ts";
 // auth-keys.ts: the model-provider key table (provider id → env var) — pure, browser-safe.
 export * from "./settings/auth-keys.ts";
 // keyboard.ts: the shortcut registry + binding normalization (pure, browser-safe).
-export * from "./ui/keyboard.ts";
-export * from "./ui/bar-eye.ts";
-export * from "./ui/bar-geometry.ts";
+export * from "../shared/ui/keyboard.ts";
+export * from "../shared/chat-bar/bar-eye.ts";
+export * from "../shared/chat-bar/bar-geometry.ts";
 export * from "./ui/bar-visibility.ts";
-export * from "./thread/home-thread.ts";
+export * from "../shared/thread/home-thread.ts";
 // Pure, browser-safe.
 // thread-adapter.ts: the ConsoleClient (@wolfpack/client) ↔ session-model
 // seam — ThreadEvent → wire events, ThreadMessage → native record. Pure.
-export * from "./thread/thread-adapter.ts";
+export * from "../shared/thread/thread-adapter.ts";
 export * from "./thread/objects.ts";
 // needs-you.ts: the cross-wolf pending-card list + the notification trigger logic. Pure.
-export * from "./thread/needs-you.ts";
+export * from "../shared/thread/needs-you.ts";
 export * from "./thread/reply-notify.ts";
 
 // chat-bar.ts: the floating chat bar's attached-thread model + switcher list. Pure.
-export * from "./thread/chat-bar.ts";
-export * from "./thread/den-strip.ts";
-export * from "./thread/page-pending.ts";
+export * from "../shared/thread/chat-bar.ts";
+export * from "../shared/thread/den-strip.ts";
+export * from "../shared/thread/page-pending.ts";
 // bar-icon.ts: the collapsed chat icon's position, clamping, edge snapping and drag threshold. Pure.
-export * from "./thread/bar-icon.ts";
-export * from "./thread/phone-viewport.ts";
+export * from "../shared/thread/bar-icon.ts";
+export * from "../shared/thread/phone-viewport.ts";
 export * from "./graph/graph-layout.ts";
 export * from "./thread/thread-cards.ts";
 export * from "./thread/tool-rows.ts";
 export * from "./thread/handoff.ts";
-export * from "./kb/kb.ts";
+export * from "../shared/kb/kb.ts";
 export * from "./graph/graph-activity.ts";
 // The KB graph (graph home): the librarian's graph payload → canvas data,
 // domain colours, node styles, cards; and the console's own persistence
@@ -109,8 +109,8 @@ export * from "./graph/graph-pane.ts";
 export * from "./kb/entry-view.ts";
 export * from "./work/work-view.ts";
 export * from "./kb/item-document.ts";
-export * from "./kb/memory-panel-model.ts";
-export * from "./kb/topics-model.ts";
+export * from "../shared/kb/memory-panel-model.ts";
+export * from "../shared/kb/topics-model.ts";
 export * from "./ui/panel-host.ts";
 export * from "./work/task-graph.ts";
 export * from "./work/task-graph-layout.ts";
@@ -118,8 +118,8 @@ export * from "./work/task-progress.ts";
 export * from "./work/stage-phase.ts";
 export * from "./work/feature-progress.ts";
 export { coalescedRefresh } from "./ui/coalesced-refresh.ts";
-export * from "./thread/thread-lists.ts";
-export * from "./thread/thread-color.ts";
+export * from "../shared/thread/thread-lists.ts";
+export * from "../shared/thread/thread-color.ts";
 export * from "./work/work-table.ts";
 export * from "./kb/graduate.ts";
 export * from "./work/work-select.ts";
@@ -129,26 +129,26 @@ export { graphKey, newestRequest } from "./graph/graph-fetch.ts";
 export * from "./work/work-id-link.ts";
 export * from "./settings/wolf-settings-form.ts";
 // pack-sections.ts: the Pack panel sections, badges and entry summary. Pure.
-export * from "./pack/pack-sections.ts";
-export type { Tone, HealthLink, HealthSnapshotView, InventoryRowView, InventoryState } from "./pack/pack-health-view.ts";
-export { ageText, BACK_MS, packSummary } from "./pack/pack-health-view.ts";
-export { groupByHost, hostId } from "./pack/pack-hosts.ts";
-export type { HostInfo, HostCard } from "./pack/pack-hosts.ts";
+export * from "../systems/pack/model/pack-sections.ts";
+export type { Tone, HealthLink, HealthSnapshotView, InventoryRowView, InventoryState } from "../systems/pack/model/pack-health-view.ts";
+export { ageText, BACK_MS, packSummary } from "../systems/pack/model/pack-health-view.ts";
+export { groupByHost, hostId } from "../systems/pack/model/pack-hosts.ts";
+export type { HostInfo, HostCard } from "../systems/pack/model/pack-hosts.ts";
 export { createHealthConnection } from "./pack/pack-health-connection.ts";
 export type { HealthConnectionDeps } from "./pack/pack-health-connection.ts";
 // machine-card.ts: the Machines section's card rules. Pure.
 export * from "./pack/machine-card.ts";
-export * from "./pack/pack-devices.ts";
+export * from "../systems/pack/model/pack-devices.ts";
 // machine-commands.ts: the browser client for the hub command channel (Machines and Keys sections).
 export * from "./pack/machine-commands.ts";
-export * from "./pack/keys-model.ts";
+export * from "../shared/pack/keys-model.ts";
 export * from "./pack/keys-seal.ts";
 export * from "./pack/wolves-model.ts";
 export * from "./pack/wolf-prompt-scopes.ts";
-export * from "./pack/wolf-path.ts";
+export * from "../systems/pack/model/wolf-path.ts";
 export { buildGraphs, type FlowRow, type PromptGraph } from "./settings/prompt-flows.ts";
-export { behindFromInventory, updateWarnings, updateFinished, updateOffered, updateOutcome, updateQuestion, rollbackOffered, rollbackOutcome, rollbackQuestion } from "./pack/pack-health-view.ts";
-export type { HealthActionsView, UpdateUnitView } from "./pack/pack-health-view.ts";
+export { behindFromInventory, updateWarnings, updateFinished, updateOffered, updateOutcome, updateQuestion, rollbackOffered, rollbackOutcome, rollbackQuestion } from "../systems/pack/model/pack-health-view.ts";
+export type { HealthActionsView, UpdateUnitView } from "../systems/pack/model/pack-health-view.ts";
 // Named re-exports so components/ and app/ import through the barrel (import/no-restricted-paths).
 export { RELAY_ATTACHMENT_BYTES } from "./thread/attachment-budget.ts";
 export { buildDepDrawList } from "./graph/dep-draw-list.ts";
@@ -178,5 +178,5 @@ export { parseThreadMessage } from "./thread/thread-message.ts";
 export type { ThreadMessageOrigin } from "./thread/thread-message.ts";
 export * from "./graph/live/thread-key.ts";
 export * from "./graph/live/focus.ts";
-export * from "./thread/wolf-color.ts";
+export * from "../shared/thread/wolf-color.ts";
 export * from "./activity/history-query.ts";

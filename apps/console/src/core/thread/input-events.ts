@@ -21,8 +21,8 @@
  * turn rides one composition.
  */
 
-import type { QuestionAnswerData } from "./question-core.ts";
-import { type UiAttachment } from "./native-messages.ts";
+import type { QuestionAnswerData } from "../../shared/thread/question-core.ts";
+import { type UiAttachment } from "../../shared/thread/native-messages.ts";
 
 /** One client-originated input event (the POST body's `input`). */
 export type ChatInput =

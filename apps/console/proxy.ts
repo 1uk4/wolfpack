@@ -10,7 +10,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { withCookieBearer } from "@/src/core/ui/hub-auth";
-import { packRedirectTarget } from "@/src/core/pack/pack-redirect";
+import { packRedirectTarget } from "@/src/systems/pack/model/pack-redirect";
 import { isHiddenInSingleMac, isSingleMac, isUnavailableInSingleMac, singleMacBearer } from "@/src/core/single-mac";
 
 let warned = false;

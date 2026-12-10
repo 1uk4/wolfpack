@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatTopicSize, sortedTopics, sourceLabels, topicChip, topicSecondLine, topicsHeader, topicFacts, SECTION_INFO, type MemoryTopicRow } from "../../../src/core/kb/topics-model.ts";
+import { formatTopicSize, sortedTopics, sourceLabels, topicChip, topicSecondLine, topicsHeader, topicFacts, SECTION_INFO, type MemoryTopicRow } from "../../../src/shared/kb/topics-model.ts";
 
 const row = (o: Partial<MemoryTopicRow>): MemoryTopicRow => ({ id: "a", title: "A", bytes: 100, updated: "2026-11-13 10:00", sources: [], state: "active", keepLocal: false, entryIds: [], ...o });
 

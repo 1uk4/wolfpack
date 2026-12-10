@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { resolveConversationSpec, resolveSettings, resolveSlot } from "../../../src/core/settings/settings-resolution.ts";
-import type { UserSettings } from "../../../src/core/settings/settings.ts";
+import type { UserSettings } from "../../../src/shared/settings/settings.ts";
 
 describe("resolveSettings", () => {
 	it("null record (first boot): non-model knobs land on factory defaults; every model view is EMPTY", () => {

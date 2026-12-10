@@ -10,8 +10,8 @@
  *   - log lines are shown exactly as the machine sent them.
  */
 import type { CommandResult } from "./machine-commands.ts";
-import { machineServices, toneOf, type HealthStatus, type Tone } from "./pack-health-view.ts";
-import type { HostCard } from "./pack-hosts.ts";
+import { machineServices, toneOf, type HealthStatus, type Tone } from "../../systems/pack/model/pack-health-view.ts";
+import type { HostCard } from "../../systems/pack/model/pack-hosts.ts";
 import type { UpdateState } from "@wolfpack/protocol/update-state";
 
 const MAC_RESTART_HINT = "Restart isn't available on the Mac app; quit and reopen it";

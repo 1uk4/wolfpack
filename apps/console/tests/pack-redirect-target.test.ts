@@ -1,7 +1,7 @@
 /** Seam: src/core/pack/pack-redirect.ts (work-wolfpack-oz3wvq3): where a page URL with ?pack=<section> goes. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { packRedirectTarget } from "../src/core/pack/pack-redirect.ts";
+import { packRedirectTarget } from "../src/systems/pack/model/pack-redirect.ts";
 
 describe("packRedirectTarget", () => {
 	it("goes to /pack/<section>, keeps wolf/wolfTab/view, and carries the origin page (minus pack params) in from", () => {

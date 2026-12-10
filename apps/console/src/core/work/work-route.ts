@@ -6,7 +6,7 @@
  * `RouteCursor` walks those steps.
  */
 
-import { isContainerKind, isDeliverableKind } from "./roles.ts";
+import { isContainerKind, isDeliverableKind } from "../../shared/work/roles.ts";
 import { isCompleteStage } from "./stage-phase.ts";
 
 export interface WorkNode {

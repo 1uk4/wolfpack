@@ -7,9 +7,9 @@
  */
 
 import type { GraphNodeStatus } from "@wolfpack/protocol/objects";
-import type { WorkRecordResponse } from "../kb/kb.ts";
+import type { WorkRecordResponse } from "../../shared/kb/kb.ts";
 import { isCompleteStage, isDoneStage } from "./stage-phase.ts";
-import { isActiveStage, isDeliverableKind } from "./roles.ts";
+import { isActiveStage, isDeliverableKind } from "../../shared/work/roles.ts";
 
 /** Hidden from the panel: the archived flag (an item that was archived, graduated or not; not a cancel). */
 const isArchived = (it: { archived?: boolean }): boolean => it.archived === true;

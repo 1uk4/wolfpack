@@ -6,7 +6,7 @@
  * version gets no verdict. The whole read (hub fetch and manifest lookups) shares one deadline; a manifest that is late means `latest: null`.
  */
 import type { InventoryListed, ManifestResult, PresenceResponse } from "@wolfpack/protocol";
-import { isNewerVersion } from "../../core/pack/pack-health-view.ts";
+import { isNewerVersion } from "../../systems/pack/model/pack-health-view.ts";
 
 /** How a read of the hub inventory ended: rows, no sign-in (no bearer or the hub said 401/403), or unavailable (anything else). */
 export type InventoryRead = { state: "ok"; rows: RemoteService[]; hubMachine: string | null } | { state: "signed-out" } | { state: "unavailable" };

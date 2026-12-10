@@ -14,7 +14,7 @@ import {
 	FACTORY_SETTINGS,
 	isHexColor,
 	sanitizeUserSettings,
-} from "../../../src/core/settings/settings.ts";
+} from "../../../src/shared/settings/settings.ts";
 
 describe("FACTORY_SETTINGS (the compiled factory layer)", () => {
 	it("pins the owner-decided defaults", () => {

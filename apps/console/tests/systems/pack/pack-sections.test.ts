@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { PACK_SECTIONS, packSectionsFor, packEntrySummary, packSectionFromSearch, parsePackSection, sectionBadges } from "../../../src/core/pack/pack-sections.ts";
-import type { HealthLink, HealthSnapshotView } from "../../../src/core/pack/pack-health-view.ts";
+import { PACK_SECTIONS, packSectionsFor, packEntrySummary, packSectionFromSearch, parsePackSection, sectionBadges } from "../../../src/systems/pack/model/pack-sections.ts";
+import type { HealthLink, HealthSnapshotView } from "../../../src/systems/pack/model/pack-health-view.ts";
 
 const NOW = Date.parse("2026-11-12T10:00:00Z");
 const link = (id: string, host: string, status: HealthLink["status"], over: Partial<HealthLink> = {}): HealthLink => ({

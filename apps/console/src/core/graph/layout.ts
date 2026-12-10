@@ -32,8 +32,8 @@ import {
 	type SimulationLinkDatum,
 	type SimulationNodeDatum,
 } from "d3-force";
-import type { Position } from "../contracts.ts";
-import { seededRandom } from "../thread/question-core.ts";
+import type { Position } from "../../shared/contracts.ts";
+import { seededRandom } from "../../shared/thread/question-core.ts";
 import { DEP_SPRING_STRENGTH } from "./dep-palette.ts";
 import { HOME_CLEAR_RADIUS, homeRepelForce, settleAroundHome } from "./home-repel.ts";
 

@@ -5,7 +5,7 @@
  */
 import { findWorkId, workIdDomain } from "../work/work-id-link.ts";
 import { isCompleteStage } from "../work/stage-phase.ts";
-import { isDeliverableKind } from "../work/roles.ts";
+import { isDeliverableKind } from "../../shared/work/roles.ts";
 
 /** One `git log` row (newest first). */
 export interface RawCommit {

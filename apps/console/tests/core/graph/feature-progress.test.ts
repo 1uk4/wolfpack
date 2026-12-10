@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { featureProgress, progressShare } from "../../../src/core/graph/feature-progress.ts";
 import { rendererFeed, toCanvasData } from "../../../src/core/graph/kb-graph-model.ts";
-import type { KbGraph } from "../../../src/core/kb/kb.ts";
+import type { KbGraph } from "../../../src/shared/kb/kb.ts";
 
 const w = (id: string, stage: string) => ({ id, kind: "work" as const, stage });
 

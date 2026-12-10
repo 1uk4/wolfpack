@@ -6,8 +6,8 @@
  */
 
 import type { DepRouteSelection } from "./dep-draw-list.ts";
-import { isContainerKind, isDeliverableKind, kindOfRole, plannedStage } from "../work/roles.ts";
-import type { KbGraph } from "../kb/kb.ts";
+import { isContainerKind, isDeliverableKind, kindOfRole, plannedStage } from "../../shared/work/roles.ts";
+import type { KbGraph } from "../../shared/kb/kb.ts";
 import { buildTaskGraph, type TaskGraphModel } from "../work/task-graph.ts";
 import { ROUTE_PARENT_MODE, computeWorkRoute, startCursor, type RouteCursor, type WorkNode, type WorkRoute, type RouteParentMode as WorkRouteParentMode } from "../work/work-route.ts";
 

@@ -21,10 +21,10 @@ import { Hint } from "../ui/hint";
 import { useFrameBadges } from "./frame-badges";
 import { cn } from "../ui/cn";
 import { WolfAvatar } from "./bar-head";
-import { buildDenSheet, buildDenStrip } from "../../core/thread/den-strip";
-import { inFrozenOrder, switcherOrder } from "../../core/thread/chat-bar";
-import type { DenRow, DenSheetThread } from "../../core/thread/den-strip";
-import type { NeedsYouItem } from "../../core/thread/needs-you";
+import { buildDenSheet, buildDenStrip } from "../thread/den-strip";
+import { inFrozenOrder, switcherOrder } from "../thread/chat-bar";
+import type { DenRow, DenSheetThread } from "../thread/den-strip";
+import type { NeedsYouItem } from "../thread/needs-you";
 
 interface Props {
 	wolf: string;

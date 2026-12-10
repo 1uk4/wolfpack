@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { activityRedirects } from "./src/core/graph/live/activity-panel.ts";
+import { activityRedirects } from "./src/shared/activity-feed/activity-panel.ts";
 
 const nextConfig: NextConfig = {
 	// Self-contained server in .next/standalone, which the desktop shell spawns.

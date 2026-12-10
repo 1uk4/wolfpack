@@ -64,7 +64,7 @@ export interface ServerEvents {
 	 *  new summary so open views patch in place; consumers that only list refetch. */
 	"thread-updated": {
 		wolf: string;
-		thread: import("./subagents.ts").ChildThread & { wolf?: string; kind?: string; status?: "idle" | "busy" | "needs-you"; closed?: boolean; closedReason?: string };
+		thread: import("../../shared/thread/subagents.ts").ChildThread & { wolf?: string; kind?: string; status?: "idle" | "busy" | "needs-you"; closed?: boolean; closedReason?: string };
 		chatId?: undefined;
 	};
 	/** An owner-approval request was filed or decided (hub `work-request-changed`, written to each connection by its own hub bridge; NEVER on the bus). Consumers refetch the pending requests. */

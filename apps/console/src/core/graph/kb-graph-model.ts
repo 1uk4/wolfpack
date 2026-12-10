@@ -16,9 +16,9 @@
  *   - parseFocusParam: the `/?focus=<nodeId>` URL contract.
  */
 
-import { isActiveStage, isDeliverableKind, plannedStage } from "../work/roles.ts";
-import { entryHref, workHref } from "../kb/kb.ts";
-import type { KbGraph, KbGraphNode, KbNodeKind } from "../kb/kb.ts";
+import { isActiveStage, isDeliverableKind, plannedStage } from "../../shared/work/roles.ts";
+import { entryHref, workHref } from "../../shared/kb/kb.ts";
+import type { KbGraph, KbGraphNode, KbNodeKind } from "../../shared/kb/kb.ts";
 import { subtreeLinkLength } from "./layout.ts";
 import { isCompleteStage, isDoneStage } from "../work/stage-phase.ts";
 import { NODE_ID_PATTERN } from "./graph-persistence.ts";

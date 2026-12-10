@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isPhoneViewport } from "../../../src/core/thread/phone-viewport.ts";
-import { phoneIconPos } from "../../../src/core/thread/bar-icon.ts";
+import { isPhoneViewport } from "../../../src/shared/thread/phone-viewport.ts";
+import { phoneIconPos } from "../../../src/shared/thread/bar-icon.ts";
 import { activityPanelBox } from "../../../src/core/graph/live/activity-panel.ts";
 
 describe("phone viewport", () => {

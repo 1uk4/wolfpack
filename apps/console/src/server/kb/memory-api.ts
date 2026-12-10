@@ -21,7 +21,7 @@
 
 import type { ConsoleClient } from "@wolfpack/client";
 import { HUB_AUTH_HEADER } from "../../core/ui/hub-auth.ts";
-import { findKbSource } from "../../core/kb/kb.ts";
+import { findKbSource } from "../../shared/kb/kb.ts";
 import { getConsoleClient } from "../thread/console-client.ts";
 import type { ClientSource } from "../thread/thread-api.ts";
 

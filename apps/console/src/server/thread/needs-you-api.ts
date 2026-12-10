@@ -10,7 +10,7 @@
  */
 
 import type { ConsoleClient, WolfEvent } from "@wolfpack/client";
-import { buildNeedsYou, type WolfNeedsYou } from "../../core/thread/needs-you.ts";
+import { buildNeedsYou, type WolfNeedsYou } from "../../shared/thread/needs-you.ts";
 import { emit, type ServerEvents } from "../../core/thread/events.ts";
 import { HUB_AUTH_HEADER } from "../../core/ui/hub-auth.ts";
 import { getConsoleClient, isHubAuthError, nextRequestToken } from "./console-client.ts";

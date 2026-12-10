@@ -1,9 +1,9 @@
 /** The health modal's per-host cards (work-wolfpack-w7RPvtd) at their seam: groupByHost over a snapshot. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { groupByHost, type HostCard } from "../../../src/core/pack/pack-hosts.ts";
-import { packMap } from "../../../src/core/pack/pack-map.ts";
-import type { HealthLink, HealthSnapshotView } from "../../../src/core/pack/pack-health-view.ts";
+import { groupByHost, type HostCard } from "../../../src/systems/pack/model/pack-hosts.ts";
+import { packMap } from "../../../src/systems/pack/model/pack-map.ts";
+import type { HealthLink, HealthSnapshotView } from "../../../src/systems/pack/model/pack-health-view.ts";
 
 const link = (id: string, host: string, over: Partial<HealthLink> = {}): HealthLink => ({
 	id,

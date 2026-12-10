@@ -1,5 +1,5 @@
 /** Per-browser pin / hide of wolves in the sessions sidebar (presentation only; nothing goes to the server). */
-import { rowWolf } from "./subagents.ts";
+import { rowWolf } from "../../shared/thread/subagents.ts";
 
 export type WolfPrefs = { pinned: string[]; hidden: string[] };
 export type WolfPrefsStore = { getItem(k: string): string | null; setItem(k: string, v: string): void };

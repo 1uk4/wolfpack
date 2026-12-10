@@ -18,7 +18,7 @@ import { WolfpackMark } from "../ui/wolfpack-mark";
 import { ProgressRing } from "../ui/progress-ring";
 import { WorkingShimmer } from "../ui/working-shimmer";
 import { useBoundProgress } from "../../systems/work/hooks";
-import { isVisibleThread } from "../../core/thread/thread-lists";
+import { isVisibleThread } from "../thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";

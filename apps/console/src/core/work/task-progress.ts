@@ -5,7 +5,7 @@
  * assignee); nothing is generated and nothing leaves the machine.
  */
 
-import { threadHref } from "../thread/thread-adapter.ts";
+import { threadHref } from "../../shared/thread/thread-adapter.ts";
 import type { TaskNode, TaskStatus } from "./task-graph.ts";
 
 export type StageTone = "plan" | "build" | "shipped" | "archived";

@@ -14,7 +14,7 @@ import {
 import type { EffectiveSlot } from "../../../src/core/settings/settings-resolution.ts";
 import type { SettingsValidation } from "../../../src/server/settings/model-catalog.ts";
 import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/pi-ai";
-import { DEFAULT_THINKING_ORDER } from "../../../src/core/settings/settings.ts";
+import { DEFAULT_THINKING_ORDER } from "../../../src/shared/settings/settings.ts";
 import { piEngineForSpec, piModels } from "../../../src/agent/models.ts";
 import { readSettings } from "../../../src/store/settings.ts";
 import { effectiveSettings } from "../../../src/server/settings/stores.ts";

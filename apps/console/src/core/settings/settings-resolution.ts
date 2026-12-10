@@ -21,14 +21,14 @@
  */
 
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
-import type { ChatSettings } from "../contracts/chat.ts";
+import type { ChatSettings } from "../../shared/contracts/chat.ts";
 import {
 	FACTORY_SETTINGS,
 	type FactorySettings,
 	type ModelSlot,
 	type ModelSlotName,
 	type UserSettings,
-} from "./settings.ts";
+} from "../../shared/settings/settings.ts";
 
 /** A configured model slot: the tier's concrete model, with its optional
  *  thinking level. UNSET level is legal — the engine build resolves it

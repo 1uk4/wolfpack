@@ -5,10 +5,10 @@
  * The hub keys graph nodes by the FULL work id (`work:work-<domain>-<id>`); a bare short id (`work:<id>`) is accepted too.
  * When several wolves hold a thread for the feature, `preferWolf` (the owner's own wolf) wins.
  */
-import type { KbGraph } from "../kb/kb.ts";
-import { isDeliverableKind } from "../work/roles.ts";
-import { threadSlug } from "../thread/thread-adapter.ts";
-import type { ThreadsByWolf } from "../thread/chat-bar.ts";
+import type { KbGraph } from "../../shared/kb/kb.ts";
+import { isDeliverableKind } from "../../shared/work/roles.ts";
+import { threadSlug } from "../../shared/thread/thread-adapter.ts";
+import type { ThreadsByWolf } from "../../shared/thread/chat-bar.ts";
 
 const WORK = "work:";
 

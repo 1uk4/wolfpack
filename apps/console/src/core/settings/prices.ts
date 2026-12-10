@@ -16,7 +16,7 @@
  * living in components.
  */
 
-import type { CallUsage, ChatRecord, JobRecord, TurnUsage } from "../contracts.ts";
+import type { CallUsage, ChatRecord, JobRecord, TurnUsage } from "../../shared/contracts.ts";
 
 /** Per-1M-token USD prices for one model. Fields absent where the provider
  *  doesn't bill them (cacheWrite is rare). */

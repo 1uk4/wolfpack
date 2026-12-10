@@ -6,10 +6,10 @@
  */
 
 import { fuzzyScore } from "./fuzzy.ts";
-import { isSettled, type SubagentState } from "../thread/subagents.ts";
-import type { KbGraphNode } from "../kb/kb.ts";
-import { threadColor } from "../thread/thread-color.ts";
-import { threadHref, threadLabel } from "../thread/thread-adapter.ts";
+import { isSettled, type SubagentState } from "../../shared/thread/subagents.ts";
+import type { KbGraphNode } from "../../shared/kb/kb.ts";
+import { threadColor } from "../../shared/thread/thread-color.ts";
+import { threadHref, threadLabel } from "../../shared/thread/thread-adapter.ts";
 
 export type PaletteKind = "command" | "wolf" | "thread" | "entry" | "work";
 

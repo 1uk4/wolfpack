@@ -12,7 +12,7 @@ import * as fs from "node:fs";
 import { chatStore } from "../../../src/store/chats.ts";
 import { PATHS } from "../../../config.ts";
 import { callCost, contextWindow, jobCost, sessionCost, sumSteps, turnCost } from "../../../src/core/settings/prices.ts";
-import type { CallUsage, JobRecord, TurnUsage } from "../../../src/core/contracts.ts";
+import type { CallUsage, JobRecord, TurnUsage } from "../../../src/shared/contracts.ts";
 
 const call = (over: Partial<CallUsage> = {}): CallUsage => ({
 	inputTokens: 0,

@@ -4,7 +4,7 @@ import {
 	firstSourceTextParts, messageAnchorId, messageIdFromHash, textPartMessageId,
 } from "../../../src/core/thread/session-navigation.ts";
 import { projectView } from "../../../src/core/thread/view.ts";
-import type { LhMessage } from "../../../src/core/thread/native-messages.ts";
+import type { LhMessage } from "../../../src/shared/thread/native-messages.ts";
 
 function teacher(id: string, content: unknown[]): LhMessage {
 	return { id, role: "assistant", content, stopReason: "stop", timestamp: 0, provider: "openrouter", model: "test" } as LhMessage;

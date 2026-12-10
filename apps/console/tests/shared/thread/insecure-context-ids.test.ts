@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { newMessageId, newUserMessage, randomHex8 } from "../../../src/core/thread/native-messages.ts";
+import { newMessageId, newUserMessage, randomHex8 } from "../../../src/shared/thread/native-messages.ts";
 
 // A phone opening the console over plain http on a tailnet IP is not a secure
 // context: browsers leave crypto.randomUUID undefined there. Sending a message

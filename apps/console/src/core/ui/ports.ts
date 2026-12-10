@@ -9,7 +9,7 @@
  * adapters may import core; core NEVER imports an adapter.
  */
 
-import type { LhMessage } from "../thread/native-messages.ts";
+import type { LhMessage } from "../../shared/thread/native-messages.ts";
 import type {
 	ChatRecord,
 	ChatSettings,
@@ -17,8 +17,8 @@ import type {
 	JobKind,
 	JobRecord,
 	TurnUsage,
-} from "../contracts.ts";
-import type { UserSettings } from "../settings/settings.ts";
+} from "../../shared/contracts.ts";
+import type { UserSettings } from "../../shared/settings/settings.ts";
 
 // ─── ChatStore — the session record's home (data/chats) ─────────────────────
 

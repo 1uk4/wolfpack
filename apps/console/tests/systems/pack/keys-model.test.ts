@@ -1,7 +1,7 @@
 /** Seam: the Keys grid model (src/core/pack/keys-model.ts). Pure. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { apiWolves, buildGrid, pickerOptions, type KeyMachine } from "../../../src/core/pack/keys-model.ts";
+import { apiWolves, buildGrid, pickerOptions, type KeyMachine } from "../../../src/shared/pack/keys-model.ts";
 
 const m = (hostId: string, over: Partial<KeyMachine> = {}): KeyMachine => ({ hostId, machine: hostId, online: true, canSetKeys: true, slots: [], ...over });
 

@@ -4,7 +4,7 @@
  * Claude subscription never gets the Pack's Anthropic key, so its chat picker offers and requires none. Transport is read only.
  */
 import { PROVIDERS, providersByCapability, type Capability } from "@wolfpack/protocol/providers";
-import { cellOf, type CellState, type KeyMachine } from "./keys-model.ts";
+import { cellOf, type CellState, type KeyMachine } from "../../shared/pack/keys-model.ts";
 
 export type Transport = "api" | "subscription";
 export interface MachineWolf {

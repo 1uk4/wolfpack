@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { pickHomeThread } from "../../../src/core/thread/home-thread.ts";
+import { pickHomeThread } from "../../../src/shared/thread/home-thread.ts";
 import { barHiddenFor } from "../../../src/core/ui/bar-visibility.ts";
 
 const wolves = [{ name: "lib", librarian: true, status: "online" }, { name: "howler", status: "online" }, { name: "remote", status: "offline" }];

@@ -22,17 +22,17 @@ import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { piModels } from "../../agent/models.ts";
 import { effectiveSettings } from "./stores.ts";
 import { keyValue } from "./keys.ts";
-import type { ChatSettings } from "../../core/contracts/chat.ts";
+import type { ChatSettings } from "../../shared/contracts/chat.ts";
 import type {
 	CatalogDefaults,
 	CatalogProvider,
 	ModelCatalogEntry,
 	ModelCatalogResponse,
 	SlotPins,
-} from "../../core/contracts/models.ts";
+} from "../../shared/contracts/models.ts";
 import type { EffectiveSlot } from "../../core/settings/settings-resolution.ts";
 import { AUTH_PROVIDER_KEYS } from "../../core/settings/auth-keys.ts";
-import { MODEL_SLOTS, type ModelSlotName, type ModelsSettings } from "../../core/settings/settings.ts";
+import { MODEL_SLOTS, type ModelSlotName, type ModelsSettings } from "../../shared/settings/settings.ts";
 
 /** The picker's client-safe model entry (contract: core/contracts/models.ts). */
 export type ModelDto = ModelCatalogEntry;

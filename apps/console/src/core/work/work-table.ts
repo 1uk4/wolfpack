@@ -8,10 +8,10 @@
 
 import { fuzzyScore } from "../ui/fuzzy.ts";
 import { isCompleteStage, isDoneStage } from "./stage-phase.ts";
-import { isActiveStage, isContainerKind, isDeliverableKind, isUnitKind, kindOfRole, stageRank } from "./roles.ts";
+import { isActiveStage, isContainerKind, isDeliverableKind, isUnitKind, kindOfRole, stageRank } from "../../shared/work/roles.ts";
 import { stageLabel } from "../graph/kb-graph-model.ts";
 import { graduateState, NO_GRADUATE, type GraduateState } from "../kb/graduate.ts";
-import type { WorkListItem } from "../kb/kb.ts";
+import type { WorkListItem } from "../../shared/kb/kb.ts";
 
 export type WorkSortCol = "name" | "stage" | "created";
 export interface WorkSort {

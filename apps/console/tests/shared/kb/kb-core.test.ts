@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { KB_MIRROR_LABEL, entryHref, findKbSource, findLibrarian, parseMemoryEventFrame, workHref } from "../../../src/core/kb/kb.ts";
+import { KB_MIRROR_LABEL, entryHref, findKbSource, findLibrarian, parseMemoryEventFrame, workHref } from "../../../src/shared/kb/kb.ts";
 
 const base = { wolf: "howler", timestamp: "2026-10-26T00:00:00.000Z", domain: "d" };
 

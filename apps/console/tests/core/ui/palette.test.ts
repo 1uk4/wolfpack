@@ -12,8 +12,8 @@ import {
 	wolfItems,
 	type PaletteItem,
 } from "../../../src/core/ui/palette.ts";
-import { actionForBinding, bindingForAction, KEYBOARD_ACTIONS } from "../../../src/core/ui/keyboard.ts";
-import type { KbGraphNode } from "../../../src/core/kb/kb.ts";
+import { actionForBinding, bindingForAction, KEYBOARD_ACTIONS } from "../../../src/shared/ui/keyboard.ts";
+import type { KbGraphNode } from "../../../src/shared/kb/kb.ts";
 
 const node = (n: Partial<KbGraphNode> & Pick<KbGraphNode, "id" | "kind" | "label">): KbGraphNode =>
 	({ depth: 2, ...n }) as KbGraphNode;

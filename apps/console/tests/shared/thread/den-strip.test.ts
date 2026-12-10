@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Card } from "@wolfpack/client";
-import { buildSwitcher } from "../../../src/core/thread/chat-bar.ts";
-import { buildDenSheet, buildDenStrip, denLabel } from "../../../src/core/thread/den-strip.ts";
-import type { NeedsYouItem } from "../../../src/core/thread/needs-you.ts";
+import { buildSwitcher } from "../../../src/shared/thread/chat-bar.ts";
+import { buildDenSheet, buildDenStrip, denLabel } from "../../../src/shared/thread/den-strip.ts";
+import type { NeedsYouItem } from "../../../src/shared/thread/needs-you.ts";
 
 const card = (title: string): Card => ({ tool: "ask", title, fields: [] }) as unknown as Card;
 const item = (wolf: string, threadId: string, threadTitle: string, headline: string, extra: Partial<NeedsYouItem> = {}): NeedsYouItem => ({

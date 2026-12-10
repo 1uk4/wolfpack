@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { LhViewMessage } from "../../../src/core/thread/view.ts";
-import { streamingToolActivity } from "../../../src/core/thread/pending.ts";
+import { streamingToolActivity } from "../../../src/shared/thread/pending.ts";
 
 function msg(role: string, parts: unknown[]): LhViewMessage {
 	return { id: "m1", role, parts } as unknown as LhViewMessage;

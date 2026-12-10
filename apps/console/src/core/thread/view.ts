@@ -29,11 +29,11 @@
  */
 
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
-import type { LhMarkerMessage, LhMessage, UiAttachment } from "./native-messages.ts";
-import { activeCompactionOf, type CompactionDetails } from "./compaction.ts";
+import type { LhMarkerMessage, LhMessage, UiAttachment } from "../../shared/thread/native-messages.ts";
+import { activeCompactionOf, type CompactionDetails } from "../../shared/thread/compaction.ts";
 import { collapseObjects, isObjectBlock, objectPartOf, type ObjectBlock } from "./objects.ts";
-import { QUESTION_TOOLS } from "./pending.ts";
-import type { SubagentArtifactData, SubagentResultMeta } from "../contracts/jobs.ts";
+import { QUESTION_TOOLS } from "../../shared/thread/pending.ts";
+import type { SubagentArtifactData, SubagentResultMeta } from "../../shared/contracts/jobs.ts";
 
 /** A view part — the loose part vocabulary the renderers consume (the same
  *  shape names the pre-Wave-D UIMessage dialect used, so the renderer

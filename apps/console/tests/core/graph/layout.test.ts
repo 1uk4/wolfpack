@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createGraphSimulation, incrementalLayout } from "../../../src/core/graph/layout.ts";
-import type { Position } from "../../../src/core/contracts.ts";
+import type { Position } from "../../../src/shared/contracts.ts";
 
 const node = (id: string): { id: string } => ({ id });
 /** incrementalLayout's link shape. */

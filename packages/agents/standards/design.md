@@ -76,3 +76,9 @@ Old console = `wolf/1uk4:apps/console/components/`. Class from `docs/provenance/
 Counts: 23 copy, 13 rewrite (rows can group several files). Not found in the old console: standalone slider, switch, select, badge or status-dot files; they sit inside `settings/controls.tsx` and `work-badges.tsx`.
 
 UI guard: `pnpm --filter @wolfpack/console check:ui` (warn only, in CI) flags raw colours, raw range/select/switch, `max-w-*` and `z-[N]` outside `shared/ui`; new UI code must not add offenders (`apps/console/scripts/check-ui.allow.json` may only shrink).
+
+## Safe areas (phone)
+- Every modal, sheet, drawer and full-screen surface respects the device safe areas. Use the shared utilities `pt-safe`, `pb-safe`, `px-safe` (or `max(<gap>, var(--safe-left))` for side gaps), never raw `env(safe-area-inset-*)`.
+- A header with a close or back control clears the top inset. A bottom bar, footer or composer clears the bottom inset. Left and right insets apply in landscape.
+- Backdrops may cover the full screen; mark a pure backdrop `data-safe-backdrop`.
+- `check-ui` flags `fixed inset-0`, `h-screen`, `h-dvh` or `100vh` in a file that uses none of these.

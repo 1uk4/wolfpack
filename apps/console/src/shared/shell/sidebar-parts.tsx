@@ -186,7 +186,7 @@ export function RemoveThreadDialog({ wolf, title, onCancel, onConfirm }: { wolf:
 	cancel.current = onCancel;
 	useEffect(() => pushEscLayer(() => cancel.current()), []);
 	return (
-		<div data-testid="remove-thread-dialog" role="dialog" aria-modal="true" aria-label="Remove this thread?" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+		<div data-testid="remove-thread-dialog" role="dialog" aria-modal="true" aria-label="Remove this thread?" data-safe-backdrop="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))]">
 			<div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-xl">
 				<h2 className="text-base font-medium">Remove this thread?</h2>
 				<p className="mt-2 text-sm text-muted-foreground">The thread is removed from {wolf} and disappears from the list. The work item {title} is not changed.</p>

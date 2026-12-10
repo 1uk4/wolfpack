@@ -286,4 +286,11 @@ describe("AskSheet", () => {
 		assert.equal((calls.save[0] as { body: { goto: number } }).body.goto, 1);
 		assert.equal(getAskAction("t", "c1")!.label, "Submit");
 	});
+
+	it("keeps the header clear of the side safe areas in landscape", async () => {
+		const { host } = await show();
+		const header = host.querySelector("[data-testid=ask-sheet] header")!;
+		assert.match(header.className, /pl-\[max\(1rem,var\(--safe-left\)\)\]/);
+		assert.match(header.className, /pr-\[max\(1rem,var\(--safe-right\)\)\]/);
+	});
 });

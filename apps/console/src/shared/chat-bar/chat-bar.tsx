@@ -474,7 +474,7 @@ function BarLoadState({ error, onRetry }: { error?: boolean; onRetry?: () => voi
 	const w = (typeof window === "undefined" ? 0 : window.innerWidth) || 1280;
 	const geo = barGeometry({ colLeft: 0, colWidth: w, viewportWidth: w });
 	return (
-		<div data-testid="chat-bar" data-state="open" data-loading={error ? undefined : "true"} className={cn("fixed bottom-3 -translate-x-1/2", BAR_Z.chatBar)} style={{ left: geo.left, width: geo.width }}>
+		<div data-testid="chat-bar" data-state="open" data-loading={error ? undefined : "true"} className={cn("fixed -translate-x-1/2", BAR_Z.chatBar)} style={{ left: geo.left, width: geo.width, bottom: "max(0.75rem, var(--safe-bottom))" }}>
 			<div data-testid={error ? "chat-bar-error" : "chat-bar-loading"} role={error ? "alert" : "status"} className="flex flex-col gap-2 rounded-2xl border bg-card p-3 font-ui text-sm text-muted-foreground">
 				<div className="flex min-h-11 items-center justify-between gap-2">
 					<span className="min-w-0 truncate">{error ? "Couldn't load the chat." : "Loading chat…"}</span>

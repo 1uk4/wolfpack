@@ -122,8 +122,8 @@ beforeEach(() => {
   // a developer's KB env must not leak in
   vi.stubEnv("KB_BASE", "");
   vi.stubEnv("KB_OPS", "");
-  // a hub target must never reach the network: the registry lists the test domain; the receipts / check routes do not exist yet (404)
-  vi.stubGlobal("fetch", async (u: string) => (new URL(u).pathname.endsWith("/v1/registry/domains") ? Response.json({ domains: [{ name: "wolfpack" }] }) : Response.json({}, { status: 404 })));
+  // a hub target must never reach the network: the workspace page lists the test domain; the receipts / check routes do not exist yet (404)
+  vi.stubGlobal("fetch", async (u: string) => (new URL(u).pathname.endsWith("/v1/workspaces") ? Response.json({ items: [{ name: "wolfpack" }], next: null }) : Response.json({}, { status: 404 })));
 });
 afterEach(() => {
   vi.unstubAllEnvs();

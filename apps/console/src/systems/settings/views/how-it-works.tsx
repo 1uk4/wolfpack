@@ -13,6 +13,7 @@ import { friendlyLoadError } from "../../../shared/friendly-error";
 import { Button, StateBlock } from "../../../shared/ui/page";
 import { useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts, useWolfTiers } from "../hooks";
 import { routeEdge } from "../model/edge-route";
+import { edgeDashed, edgeText, edgeWord } from "../model/edge-text";
 import { canEditPrompt, estimateTokens, flowLanes, isCoreMap, mapsToShow, modelName, modelRows, nodeOpens, orderParts, type FlowNode } from "../model/system-map";
 import { SelectBox } from "./controls";
 import { PromptSheet, tk } from "../../../shared/ui/prompt-reader";
@@ -175,13 +176,6 @@ function NodeCard({ n, ids, onOpen, refFn }: { n: FlowNode; ids: readonly string
 
 interface Pt { l: number; r: number; t: number; b: number }
 
-const EDGE_WORDS = { triggers: "triggers", sends: "sends", returns: "returns", writes: "writes to", reads: "reads from" } as const;
-/** The label drawn on an edge: "sends prompt + inputs" into a model call, "returns JSON" out of one. */
-function edgeWord(map: SystemMap, e: SystemMap["edges"][number]): string {
-	if (e.label === "sends" && map.modelCalls.some((c) => c.id === e.to)) return "sends prompt + inputs";
-	if (e.label === "returns" && map.modelCalls.some((c) => c.id === e.from)) return "returns JSON";
-	return EDGE_WORDS[e.label];
-}
 
 function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | null; onOpen(n: FlowNode): void }): ReactNode {
 	const lanes = useMemo(() => flowLanes(map), [map]);
@@ -235,9 +229,9 @@ function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | n
 						return (
 							<g key={i} className="pointer-events-auto cursor-pointer" onClick={() => setSel(on ? null : i)}>
 								<title>{e.crosses}</title>
-								<path d={d} fill="none" stroke={on ? "var(--status-online)" : "var(--muted-foreground)"} strokeWidth={on ? 2 : 1.3} markerEnd="url(#ah)" />
+								<path d={d} fill="none" stroke={on ? "var(--status-online)" : "var(--muted-foreground)"} strokeWidth={on ? 2 : 1.3} markerEnd="url(#ah)" strokeDasharray={edgeDashed(e) ? "5 3" : undefined} />
 								<path d={d} fill="none" stroke="transparent" strokeWidth={14} />
-								<text x={lx} y={ly} textAnchor={stacked ? "start" : "middle"} className="fill-current text-[10px] text-muted-foreground" style={{ paintOrder: "stroke", stroke: "var(--background)", strokeWidth: 3 }}>{edgeWord(map, e)}</text>
+								<text x={lx} y={ly} textAnchor={stacked ? "start" : "middle"} className="fill-current text-[10px] text-muted-foreground" style={{ paintOrder: "stroke", stroke: "var(--background)", strokeWidth: 3 }}>{edgeText(map, e)}</text>
 							</g>
 						);
 					})}
@@ -262,7 +256,7 @@ function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | n
 					</div>
 				))}
 			</div>
-			{info ? <div className="mt-2 rounded-lg border border-border p-3 text-sm" role="status"><b>{edgeWord(map, info)}</b> <span className="text-muted-foreground">{label(map, info.from)} → {label(map, info.to)}</span><p className="mt-1">{info.crosses}</p></div> : null}
+			{info ? <div className="mt-2 rounded-lg border border-border p-3 text-sm" role="status"><b>{edgeWord(map, info)}</b>{info.when ? <span> only if {info.when}</span> : null} <span className="text-muted-foreground">{label(map, info.from)} → {label(map, info.to)}</span><p className="mt-1">{info.crosses}</p></div> : null}
 		</>
 	);
 }
@@ -285,8 +279,8 @@ function Steps({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | 
 						<div className="flex items-baseline gap-2"><span className="text-muted-foreground">{i + 1}.</span>
 							{nodeOpens(n, ids) ? <button type="button" onClick={() => onOpen(n)} className="min-h-11 text-left font-medium underline-offset-2 hover:underline md:min-h-0">{n.label}</button> : <b>{n.label}</b>}
 							<span className="text-muted-foreground">{n.kind === "model" ? modelName(n.tier ?? n.sub, tiers) : n.sub}</span></div>
-						{out.map((e, k) => <p key={`o${k}`} className="mt-1">It <b>{edgeWord(map, e)}</b> {label(map, e.to)}: <span className="text-muted-foreground">{e.crosses}</span></p>)}
-						{inn.map((e, k) => <p key={`i${k}`} className="mt-1 text-muted-foreground">From {label(map, e.from)} ({edgeWord(map, e)}): {e.crosses}</p>)}
+						{out.map((e, k) => <p key={`o${k}`} className="mt-1">It <b>{edgeWord(map, e)}</b> {label(map, e.to)}{e.when ? `, only if ${e.when}` : ""}: <span className="text-muted-foreground">{e.crosses}</span></p>)}
+						{inn.map((e, k) => <p key={`i${k}`} className="mt-1 text-muted-foreground">From {label(map, e.from)} ({edgeWord(map, e)}{e.when ? `, only if ${e.when}` : ""}): {e.crosses}</p>)}
 						{n.codeRef ? <code className="mt-1 block truncate text-xs text-muted-foreground">{n.codeRef}</code> : null}
 					</li>
 				);

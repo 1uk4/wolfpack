@@ -41,9 +41,11 @@ export const SystemMapStoreSchema = z.object({
 export const SystemMapEdgeSchema = z.object({
   from: z.string(),
   to: z.string(),
-  label: z.enum(["triggers", "sends", "returns", "writes", "reads"]),
+  label: z.enum(["triggers", "sends", "returns", "writes", "reads", "then"]),
   /** What crosses the edge, in words. */
   crosses: z.string(),
+  /** A short plain-words condition: the edge is followed only then ("no confident section"). Absent: always. */
+  when: z.string().optional(),
 });
 
 export const SystemMapSchema = z

@@ -116,3 +116,18 @@ test("nodeOpens: actor and code nodes are buttons only when a prompt row matches
 	assert.equal(nodeOpens(node("store", "identity"), ids), false);
 	assert.equal(nodeOpens(node("trigger", "identity"), ids), false);
 });
+
+test("the KB curator map is two flows: two triggers, two row bands, three only-if edges, no model-to-model sends", async () => {
+	const { CORE_SYSTEM_MAPS, SystemMapEdgeSchema } = await import("@wolfpack/protocol");
+	const { edgeText } = await import("../../src/systems/settings/model/edge-text.ts");
+	const cur = CORE_SYSTEM_MAPS.find((m) => m.id === "kb-curator")!;
+	assert.equal(cur.triggers.length, 2);
+	assert.equal(new Set(flowLanes(cur).flatMap((l) => l.nodes).filter((n) => n.kind === "trigger").map((n) => n.row)).size, 2);
+	assert.deepEqual(cur.edges.filter((e) => e.when).map((e) => `${e.from}>${e.to}: ${edgeText(cur, e)}`), [
+		"place>section-pick: only if no confident section", "match-subject>confirm-subject: only if borderline match", "label>split: only if section too large",
+	]);
+	const models = new Set(cur.modelCalls.map((c) => c.id));
+	assert.deepEqual(cur.edges.filter((e) => models.has(e.from) && models.has(e.to) && e.label === "sends"), []);
+	assert.equal(SystemMapEdgeSchema.parse({ from: "a", to: "b", label: "then", crosses: "x" }).when, undefined);
+	assert.equal(SystemMapEdgeSchema.parse({ from: "a", to: "b", label: "then", crosses: "x", when: "w" }).when, "w");
+});

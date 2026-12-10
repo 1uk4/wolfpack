@@ -4,8 +4,11 @@ import type { SystemMap } from "../system-map.js";
 export const KB_CURATOR_MAP: SystemMap = {
   id: "kb-curator",
   title: "KB curator (hubd)",
-  summary: "The hub sweep places each inbox contribution in the section tree: embed, place, match and confirm the subject, produce the entry. A maintenance strip summarises, labels and splits sections. Prompts are hub-side and not in the wolf catalog.",
-  triggers: [{ id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hubd poll (default)", codeRef: "packages/hubd/src/curator.ts:68" }],
+  summary: "The hub sweep places each inbox contribution in the section tree: embed, place, match and confirm the subject, produce the entry. Two flows: filing (each contribution) and tidying (a changed section is summarised, labelled and, if too large, split). Prompts are hub-side and not in the wolf catalog.",
+  triggers: [
+    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hubd poll (default)", codeRef: "packages/hubd/src/curator.ts:68" },
+    { id: "t-section", kind: "event", label: "A section changes", description: "after an entry is written", codeRef: "packages/hubd/src/curator.ts:336" },
+  ],
   actors: [{ id: "hubd", kind: "hubd", label: "hubd curator", codeRef: "packages/hubd/src/curator.ts:336" }],
   modelCalls: [
     { id: "section-pick", label: "Pick a section (fallback)", step: "classifyToSection", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/oracles.ts:39" },
@@ -27,16 +30,17 @@ export const KB_CURATOR_MAP: SystemMap = {
   edges: [
     { from: "t-poll", to: "hubd", label: "triggers", crosses: "poll tick" },
     { from: "hubd", to: "inbox", label: "reads", crosses: "pending contributions" },
-    { from: "inbox", to: "embed", label: "sends", crosses: "contribution text" },
+    { from: "hubd", to: "embed", label: "sends", crosses: "pending contribution" },
     { from: "embed", to: "place", label: "returns", crosses: "vector" },
-    { from: "place", to: "section-pick", label: "triggers", crosses: "no confident section" },
+    { from: "place", to: "section-pick", label: "triggers", crosses: "the contribution", when: "no confident section" },
+    { from: "section-pick", to: "match-subject", label: "then", crosses: "chosen section" },
     { from: "place", to: "match-subject", label: "sends", crosses: "candidate entries" },
-    { from: "match-subject", to: "confirm-subject", label: "sends", crosses: "borderline match" },
-    { from: "confirm-subject", to: "produce", label: "sends", crosses: "subject verdict" },
+    { from: "match-subject", to: "confirm-subject", label: "then", crosses: "candidate subject", when: "borderline match" },
+    { from: "confirm-subject", to: "produce", label: "then", crosses: "subject verdict" },
     { from: "produce", to: "kb", label: "writes", crosses: "entry" },
-    { from: "kb", to: "summarise", label: "triggers", crosses: "section changed" },
-    { from: "summarise", to: "label", label: "sends", crosses: "section summary" },
-    { from: "label", to: "split", label: "triggers", crosses: "section too large" },
+    { from: "t-section", to: "summarise", label: "triggers", crosses: "section changed" },
+    { from: "summarise", to: "label", label: "then", crosses: "section summary" },
+    { from: "label", to: "split", label: "then", crosses: "section label", when: "section too large" },
   ],
   verifiedAgainst: "05ed98d4a",
 };

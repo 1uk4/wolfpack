@@ -17,7 +17,7 @@ export const CRAWL_MAP: SystemMap = {
     { from: "t-crawl", to: "owner", label: "triggers", crosses: "crawl request" },
     { from: "owner", to: "run", label: "sends", crosses: "source path" },
     { from: "run", to: "crawl-observe", label: "sends", crosses: "source files" },
-    { from: "crawl-observe", to: "crawl-consolidate", label: "sends", crosses: "observations" },
+    { from: "crawl-observe", to: "crawl-consolidate", label: "then", crosses: "observations" },
     { from: "crawl-consolidate", to: "den", label: "writes", crosses: "topics" },
     { from: "den", to: "crawl-journey", label: "reads", crosses: "topics" },
   ],

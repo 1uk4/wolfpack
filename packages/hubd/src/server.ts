@@ -2466,6 +2466,23 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             }
             return last!.replay(res);
           }
+          if (m.name === "getMemorySettings" || m.name === "patchMemorySettings") {
+            // wolfd has no pack.yaml: overlay the pack's budget for this wolf on its 200 view. Mode `none` (the default) reads as no budget.
+            const buf = new BufferedRes();
+            await relay.handle(req, buf as unknown as ServerResponse, wolf, relayPath, pre);
+            await buf.finished;
+            if (buf.status !== 200) return buf.replay(res);
+            let view: Record<string, unknown>;
+            try { view = JSON.parse(Buffer.concat(buf.chunks).toString("utf8")) as Record<string, unknown>; } catch { return buf.replay(res); }
+            let budget: unknown = null;
+            try {
+              const b = ((await packRoutes.getWolf(wolf)).body.wolf as { budget?: { mode?: string } } | undefined)?.budget;
+              if (b && b.mode !== "none") budget = b;
+            } catch { return buf.replay(res); } // a wolf not in the pack: the view as wolfd sent it
+            const etag = Object.entries(buf.headers).find(([k]) => k.toLowerCase() === "etag")?.[1];
+            if (typeof etag === "string") res.setHeader("ETag", etag); // the PATCH's If-Match comes from it
+            return send(res, 200, { ...view, budget: { value: budget, source: "pack" } });
+          }
           return relay.handle(req, res, wolf, relayPath, pre); // the routed URL, never raw req.url
         }
       }

@@ -318,24 +318,19 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
       },
       extract: null,
     };
-    const pack = { revision: 1, etag: "e", wolf: { budget: { mode: "soft", perDay: 5 } } };
-    const s = seq([200, view], [200, pack], [200, { ...view, appliesOn: "restart" }], [200, pack], [200, plan]);
-    const got = (await make(s).memory.settings({ path: { name: "ranger" } })) as { budget: unknown };
+    const s = seq([200, view], [200, { ...view, appliesOn: "restart" }], [200, plan]);
+    await make(s).memory.settings({ path: { name: "ranger" } });
     await make(s).memory.updateSettings({ path: { name: "ranger" }, body: { consolidate: { threshold: 30000 } } });
     await make(s).memory.plan({ path: { name: "ranger" }, query: { limit: 5, cursor: "c1" } });
     expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual([
       "GET http://hub/v1/wolves/ranger/memory/settings",
-      "GET http://hub/v1/wolves/ranger",
       "PATCH http://hub/v1/wolves/ranger/memory/settings",
-      "GET http://hub/v1/wolves/ranger",
       "GET http://hub/v1/wolves/ranger/memory/plan?limit=5&cursor=c1",
     ]);
-    expect(JSON.parse(s.sent[2]!.body!)).toEqual({ consolidate: { threshold: 30000 } });
-    // wolfd cannot read pack.yaml: the shim overlays the pack's budget (F5) on the view.
-    expect(got.budget).toEqual({ value: { mode: "soft", perDay: 5 }, source: "pack" });
+    expect(JSON.parse(s.sent[1]!.body!)).toEqual({ consolidate: { threshold: 30000 } });
   });
 
-  it("memory settings: the view carries the etag the PATCH needs as If-Match (missing is invalid_request, stale is conflict)", async () => {
+  it("memory settings: the view carries the etag the PATCH needs as If-Match (missing is invalid_request, stale is precondition_failed)", async () => {
     const live = { tokens: null, costUsd: null, costState: "ok" };
     const st = (value: unknown) => ({ value, default: value, source: "default", live });
     const view = (etag: string) => ({
@@ -355,12 +350,11 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
       if (String(input).endsWith("/memory/settings") && method === "PATCH") {
         const m = headers["If-Match"];
         if (m === undefined) return reply(400, { code: "invalid_request", message: "If-Match is required" });
-        if (m !== current) return reply(409, { code: "conflict", message: "stale" });
+        if (m !== current) return reply(412, { code: "precondition_failed", message: "stale" });
         current = "def";
         return reply(200, { ...view(current), appliesOn: "restart" });
       }
-      if (String(input).endsWith("/memory/settings")) return reply(200, view(current));
-      return reply(200, { revision: 1, etag: "p", wolf: {} });
+      return reply(200, view(current));
     }) as unknown as typeof fetch;
     const c = createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: fake });
     const path = { name: "ranger" };
@@ -369,41 +363,10 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     const v = await c.memory.settings({ path });
     expect(v.etag).toBe("abc");
     await expect(c.memory.updateSettings({ path, body })).rejects.toMatchObject({ code: "invalid_request" });
-    await expect(c.memory.updateSettings({ path, body }, { ifMatch: "old" })).rejects.toMatchObject({ code: "conflict" });
+    await expect(c.memory.updateSettings({ path, body }, { ifMatch: "old" })).rejects.toMatchObject({ code: "precondition_failed" });
     const done = await c.memory.updateSettings({ path, body }, { ifMatch: v.etag });
     expect(done.etag).toBe("def");
     expect(sent.filter((x) => x.method === "PATCH").at(-1)!.headers["If-Match"]).toBe("abc");
-  });
-
-  it("memory settings: a caller abort or timeout during the pack budget read is thrown, an ordinary failure of it is not", async () => {
-    const live = { tokens: null, costUsd: null, costState: "ok" };
-    const st = (value: unknown) => ({ value, default: value, source: "default", live });
-    const view = {
-      etag: "abc",
-      observe: st(true),
-      consolidate: { trigger: st("hybrid"), threshold: st(20000), interval: st("4h"), poolTarget: st(10000), maxTopics: st(40), send: st("changed+index") },
-      record: { mode: st("append") }, promote: { auto: st(false), dailyPass: true }, extract: { onThreadEnd: st(false) }, budget: { value: null, source: "pack" },
-    };
-    // The settings call answers; the pack read behaves as `pack` says.
-    const clientWith = (pack: () => Promise<Response>, requestTimeoutMs?: number) =>
-      createV1Client({
-        baseUrl: "http://hub/", token: "tok", ...(requestTimeoutMs ? { requestTimeoutMs } : {}),
-        fetch: ((input: unknown, init?: RequestInit) => {
-          if (String(input).endsWith("/memory/settings")) return Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => view } as unknown as Response);
-          return Promise.race([pack(), new Promise<Response>((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))))]);
-        }) as unknown as typeof fetch,
-      });
-    const path = { name: "ranger" };
-
-    const aborted = clientWith(async () => { throw new DOMException("aborted", "AbortError"); });
-    await expect(aborted.memory.settings({ path })).rejects.toMatchObject({ name: "AbortError" });
-
-    // never answers; like a real fetch it rejects when the client's own timeout aborts its signal
-    const slow = clientWith(() => new Promise<Response>(() => undefined), 20);
-    await expect(slow.memory.settings({ path })).rejects.toMatchObject({ code: "timeout" });
-
-    const gone = clientWith(async () => ({ ok: false, status: 404, headers: { get: () => null }, json: async () => ({ code: "not_found", message: "no wolf" }) }) as unknown as Response);
-    expect((await gone.memory.settings({ path })).budget).toEqual({ value: null, source: "pack" });
   });
 
   it("kb.match turns one text into a candidate and answers the best matches as {id, score}", async () => {

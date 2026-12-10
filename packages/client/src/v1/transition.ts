@@ -12,7 +12,7 @@
  * Verified against packages/protocol/src/routes.ts (legacy ROUTES) and the hubd handlers; see the ADR for what is lossy.
  */
 import { commandResultOf, V1_COMPAT, type V1Route } from "@wolfpack/protocol";
-import { V1ClientError, type ErrorBody } from "./errors.js";
+import type { ErrorBody } from "./errors.js";
 
 export interface LegacyArgs { path?: Record<string, string>; query?: Record<string, unknown>; body?: unknown }
 export interface LegacyCall {
@@ -40,24 +40,6 @@ export type LegacyEntry = "direct" | Outcome | ((args: LegacyArgs) => Outcome);
 const pick = (o: unknown, key: string): unknown[] => ((o as Record<string, unknown>)?.[key] as unknown[]) ?? [];
 const rec = (o: unknown): Record<string, unknown> => (o && typeof o === "object" ? (o as Record<string, unknown>) : {});
 const page = (items: unknown[]) => ({ items, next: null });
-
-/**
- * Put the pack's per-wolf budget into a memory settings view. wolfd answers `budget.value: null` (it has no pack.yaml);
- * the pack entry comes from GET /v1/wolves/:name. Mode `none` (the pack default) reads as null: no budget set. A pack
- * read that fails (an older hub, a wolf not in the pack) leaves the view as wolfd sent it: the budget is read-only context.
- * The caller's own abort and the client's timeout are not such failures: they are thrown.
- */
-async function withPackBudget(view: unknown, exec: Exec, a: LegacyArgs): Promise<unknown> {
-  let budget: Record<string, unknown> | null = null;
-  try {
-    const b = rec(rec(rec(await exec({ method: "GET", path: fill("/v1/wolves/:name", a.path) })).wolf).budget);
-    if (Object.keys(b).length > 0 && b.mode !== "none") budget = b;
-  } catch (e) {
-    if ((e instanceof Error && e.name === "AbortError") || (e instanceof V1ClientError && e.code === "timeout")) throw e;
-    return view;
-  }
-  return { ...rec(view), budget: { value: budget, source: "pack" } };
-}
 
 export function fill(path: string, params: Record<string, string> = {}): string {
   return path.replace(/:([A-Za-z]+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
@@ -242,12 +224,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/wolves/:name/memory/observations": "direct",
   // F9a: wolfd serves these, so the SDK talks to the v1 path directly (the plan pages its topic list with limit and cursor).
   // `budget` is the pack's (pack.yaml wolves.<name>.budget, F5), which wolfd cannot read: the shim overlays it from GET /v1/wolves/:name.
-  "GET /v1/wolves/:name/memory/settings": (a) => ({
-    multi: async (exec) => withPackBudget(await exec({ method: "GET", path: fill("/v1/wolves/:name/memory/settings", a.path) }), exec, a),
-  }),
-  "PATCH /v1/wolves/:name/memory/settings": (a) => ({
-    multi: async (exec) => withPackBudget(await exec({ method: "PATCH", path: fill("/v1/wolves/:name/memory/settings", a.path), body: a.body }), exec, a),
-  }),
+  "GET /v1/wolves/:name/memory/settings": "direct", // the hub overlays the pack's budget on wolfd's view
+  "PATCH /v1/wolves/:name/memory/settings": "direct",
   "GET /v1/wolves/:name/memory/plan": "direct",
   "POST /v1/wolves/:name/memory/consolidate": "direct",
   "POST /v1/wolves/:name/memory/promote": "direct",

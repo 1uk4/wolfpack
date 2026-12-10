@@ -410,37 +410,6 @@ importers:
         specifier: ^0.28.0
         version: 0.28.2
 
-  packages/agent:
-    dependencies:
-      '@wolfpack/engine':
-        specifier: '*'
-        version: link:../engine
-      '@wolfpack/kb':
-        specifier: '*'
-        version: link:../kb
-      '@wolfpack/work-server':
-        specifier: '*'
-        version: link:../work-server
-      express:
-        specifier: ^4.21.0
-        version: 4.22.3(supports-color@10.2.2)
-      nanoid:
-        specifier: ^5.1.0
-        version: 5.1.16
-      yaml:
-        specifier: ^2.6.0
-        version: 2.9.1
-    devDependencies:
-      '@types/express':
-        specifier: ^4.17.21
-        version: 4.17.25
-      '@types/node':
-        specifier: ^22.0.0
-        version: 22.20.5
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-
   packages/agents:
     devDependencies:
       '@types/node':
@@ -603,9 +572,6 @@ importers:
       '@earendil-works/pi-durable':
         specifier: ^1.4.0
         version: 1.4.0(@aws-sdk/credential-provider-node@3.972.87)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.4)(supports-color@10.2.2)(undici@8.10.2)(ws@8.22.0)(zod@4.6.7)
-      '@wolfpack/agent':
-        specifier: '*'
-        version: link:../agent
       '@wolfpack/agents':
         specifier: '*'
         version: link:../agents

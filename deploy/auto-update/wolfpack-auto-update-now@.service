@@ -1,4 +1,4 @@
-# Wolfpack manual update of ONE component (work-wolfpack-pr6t1Y9). Instance = hubd | workerd | console | wolfd. Started by the console Update button on a card (polkit-gated) or by hand. Same as wolfpack-auto-update-now.service but `run --now --only %i`; the failed-hold and kill switch still apply.
+# Wolfpack manual update of ONE component (work-wolfpack-pr6t1Y9). Instance = hubd | workerd | console | wolfd. Started by workerd for an `update.apply` (alias `update.run`) machine command with {component} (the pack panel's Update on a card, through POST /v1/machines/:id/commands; packages/workerd/src/commands.ts; polkit-gated), or by hand. Same as wolfpack-auto-update-now.service but `run --now --only %i`; the failed-hold and kill switch still apply.
 [Unit]
 Description=Wolfpack manual update of %i
 Documentation=file:///opt/wolfpack-auto-update/RUNBOOK.md

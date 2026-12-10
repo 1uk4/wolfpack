@@ -53,7 +53,7 @@ A restart goes through `Supervisor.restartWolf` (the `wolves.restart` path), for
 
 ### Outbox
 
-Built (decision 0032). One workerd-owned queue (`outbox.ts`, `outbox-item.ts`, `outbox-flusher.ts`, `outbox-migrate.ts`, `outbox-routes.ts`) for four item types: `work`, `record`, `activity` and `contribution`.
+Built (decision 0032). One workerd-owned queue (`outbox.ts`, `outbox-item.ts`, `outbox-flusher.ts`, `outbox-routes.ts`) for four item types: `work`, `record`, `activity` and `contribution`.
 
 - **Shape.** The F1c item `{id, type, enqueuedAt, seq, method, path, ifMatch?, body}`. `id` is the Idempotency-Key; order is `seq`. workerd's own fields (`wolf`, `attempts`, `lastError`, `nextAttemptAt`, `held`) sit beside it in the file and are never sent. `enqueue` validates against the contract schema, so settings and secrets are refused and never reach disk.
 - **Replay.** In order, nothing overtakes a failed item. 2xx removes; 409 or 412 sets the item aside (held while the hub's needs-you card is pending, re-sent with the same key); other terminal 4xx rejects; errors, 5xx, 408 and 429 back off from 1 s to 5 min. The flusher owns work, record and activity; contributions ride the worker link with their own ack.

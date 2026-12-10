@@ -98,7 +98,6 @@ describe("no second direct caller of /v1/contributions", () => {
       "packages/protocol/src/v1/routes.ts",
       // the two delivery transports (decision 0084): the machine outbox, and the feeder for a wolf with no workerd
       "packages/harness/src/wolfd/hub-kb.ts",
-      "packages/workerd/src/outbox-migrate.ts",
       "packages/workerd/src/outbox.ts",
     ];
     const extra = named.filter((f) => !ALLOWED.includes(f) && !f.startsWith("packages/hubd/src/"));

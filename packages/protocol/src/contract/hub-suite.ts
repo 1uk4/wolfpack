@@ -88,9 +88,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         const c = contribution("w1");
         const res = await post(c, asWolf());
         expect(res.status).toBe(201);
-        // The hub ack also names the wolf lane and the duplicate flag; the strict V1 entry is `{id}` only (F18-6 settles which side moves), so check its `id` part.
-        const ack = (await res.json()) as { id: string; wolf: string; duplicate: boolean };
-        v1Schema("POST", "/v1/contributions").parse({ id: ack.id });
+        const ack = v1Schema("POST", "/v1/contributions").parse(await res.json()) as { id: string; wolf: string; duplicate: boolean }; // the whole ack, wolf lane and duplicate flag included
         expect(ack).toMatchObject({ wolf: "w1", duplicate: false });
         expect(ack.id).toMatch(new RegExp(`^${c.denTopicId}-[0-9a-f]{10}\\.md$`));
         const again = await post(c, asWolf());

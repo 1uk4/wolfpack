@@ -833,4 +833,24 @@ describe("hub v1 writes relayed to a machine", () => {
     expect(denied.status).toBe(403);
     expect(m.reqs()).toHaveLength(before);
   });
+
+  it("the memory settings view carries the pack's budget for the wolf (wolfd has no pack.yaml); mode none reads as no budget", async () => {
+    const view = { etag: "abc", observe: { value: true }, budget: { value: null, source: "pack" } };
+    const m = await machine("box", ["alpha"], (mm, r) => {
+      mm.send({ t: "res", id: r.id, status: 200, headers: { "content-type": "application/json", etag: "\"abc\"" } });
+      mm.send({ t: "chunk", id: r.id, seq: 0, enc: "b64", data: enc(view) });
+      mm.send({ t: "end", id: r.id });
+    });
+    const none = await get("/v1/wolves/alpha/memory/settings");
+    expect(none.headers.get("etag")).toBe("\"abc\""); // the If-Match source survives the overlay
+    expect(((await none.json()) as { budget: unknown }).budget).toEqual({ value: null, source: "pack" });
+    const etag = (await get("/v1/wolves/alpha")).headers.get("etag")!;
+    const set = await fetch(`${hub.url}/v1/wolves/alpha`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json", "If-Match": etag }, body: JSON.stringify({ budget: { mode: "soft", perDay: 5 } }) });
+    expect(set.status).toBe(200);
+    const read = await get("/v1/wolves/alpha/memory/settings");
+    expect(await read.json()).toEqual({ ...view, budget: { value: { mode: "soft", perDay: 5 }, source: "pack" } });
+    const patched = await fetch(`${hub.url}/v1/wolves/alpha/memory/settings`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json", "If-Match": "\"abc\"" }, body: JSON.stringify({ observe: false }) });
+    expect(((await patched.json()) as { budget: unknown }).budget).toEqual({ value: { mode: "soft", perDay: 5 }, source: "pack" });
+    expect(m.reqs().map((q) => `${q.method} ${q.path}`)).toEqual(["GET /v1/wolves/alpha/memory/settings", "GET /v1/wolves/alpha/memory/settings", "PATCH /v1/wolves/alpha/memory/settings"]);
+  });
 });

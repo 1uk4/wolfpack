@@ -79,12 +79,13 @@ describe("wolfd /prompts", () => {
     expect((await (await send(`${url}/memory.consolidate-legacy-user`, "GET")).json()).source).toBe("default");
   });
 
-  it("answers 409 for a stale etag and keeps the current text", async () => {
+  it("answers 412 precondition_failed for a stale etag and keeps the current text", async () => {
     const { url } = await boot();
     const first = await (await send(`${url}/orchestrator-rules`, "GET")).json();
     await send(`${url}/orchestrator-rules`, "PUT", { text: "one" }, { "If-Match": first.etag });
     const stale = await send(`${url}/orchestrator-rules`, "PUT", { text: "two" }, { "If-Match": first.etag });
-    expect(stale.status).toBe(409);
+    expect(stale.status).toBe(412);
+    expect((await stale.json()).code).toBe("precondition_failed");
     expect((await (await send(`${url}/orchestrator-rules`, "GET")).json()).text).toBe("one");
   });
 

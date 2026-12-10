@@ -185,7 +185,16 @@ function portLegacy(name: string): V1Route {
 }
 
 export const V1_ROUTES: readonly V1Route[] = [
-  r("GET", "/healthz", { response: obj({ ok: z.literal(true), version: z.string().optional(), service: z.string().optional(), host: z.string().optional(), machine: z.string().optional(), uptimeS: z.number().optional(), lag: Bag.optional(), hosts: z.array(Bag).optional() }), minimal: true, note: "Public liveness body as hubd and workerd serve it today (health.ts)." }),
+  r("GET", "/healthz", {
+    response: obj({
+      ok: z.literal(true), version: z.string().optional(), service: z.string().optional(), host: z.string().optional(), machine: z.string().optional(), uptimeS: z.number().optional(), lag: Bag.optional(),
+      hosts: z.array(Bag).optional(), // hubd: the pack's hosts
+      wolf: z.string().optional(), postStartRejections: z.number().int().nonnegative().optional(), threads: z.array(Bag).optional(), // wolfd: its name, the crash-guard count, thread presence (read by workerd)
+      wolves: z.array(Bag).optional(), kb: Bag.optional(), hub: Bag.optional(), hubHostId: z.string().optional(), // workerd: supervised wolves, KB sync, hub link
+    }),
+    minimal: true,
+    note: "Public liveness body (health.ts) with each service's own optional fields: hubd `hosts`; wolfd `wolf`, `postStartRejections`, `threads`; workerd `wolves`, `kb`, `hub`, `hubHostId`.",
+  }),
 
   // Pack (F5)
   r("GET", "/v1/pack", { response: PackRev, minimal: true, note: "F5-4: the pack plus ETag <epoch>.<revision>; revision is the pack.yaml counter, a number." }),
@@ -269,8 +278,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/threads/:id/abort", { body: AbortRequestSchema.omit({ threadId: true }), response: Ok, extra: machineErrs, minimal: true }),
   r("POST", "/v1/threads/:id/submit", { body: SubmitRequestSchema.extend({ threadId: z.string().optional() }), response: SubmitAckSchema, extra: [...machineErrs, "busy", "thread_closed", ...idem], note: "The thread is the path id; a body `threadId` is optional and ignored." }),
   r("DELETE", "/v1/threads/:id/submissions/:messageId", { response: Ok, extra: [...machineErrs, "conflict"], minimal: true, note: "Withdraw a submission that is still queued (a followUp or steer the engine has not taken yet): it never runs. `messageId` is the submit ack's. 409 once it was taken into a turn or already settled; 404 for an unknown id." }),
-  r("POST", "/v1/threads/:id/cards/:callId/answer", { body: AnswerCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: [...machineErrs, ...idem], minimal: true }),
-  r("POST", "/v1/threads/:id/cards/:callId/skip", { body: SkipCardRequestSchema.omit({ threadId: true, callId: true }), response: Ok, extra: machineErrs, minimal: true }),
+  r("POST", "/v1/threads/:id/cards/:callId/answer", { body: AnswerCardRequestSchema.omit({ threadId: true, callId: true }), response: SubmitAckSchema, extra: [...machineErrs, ...idem], minimal: true, note: "The ack of the turn the answer goes into (as submit): `queued` while a sibling card of the turn still waits." }),
+  r("POST", "/v1/threads/:id/cards/:callId/skip", { body: SkipCardRequestSchema.omit({ threadId: true, callId: true }), response: SubmitAckSchema, extra: machineErrs, minimal: true, note: "Ack as the answer route: a skip counts as the card's resolution among its siblings." }),
   // Paged (`ask`) cards: the session is kept on the wolf (drafts survive a reload and show on every device). The three saves answer wolfd's `{accepted: true}`.
   r("GET", "/v1/threads/:id/cards/:callId", { response: PendingCardSchema, extra: machineErrs, note: "The ask session: pages reached, saved page answers, bound-text drafts and the owner's note. 404 for an unknown, closed or answered card." }),
   r("PUT", "/v1/threads/:id/cards/:callId/pages/:page/draft", { body: SaveCardPageBodySchema, response: Accepted, extra: [...machineErrs, "conflict"], note: "Save one page as a draft (Next / Back); nothing reaches the agent. 409 while a submit is in flight or when `stepsKey` no longer matches." }),

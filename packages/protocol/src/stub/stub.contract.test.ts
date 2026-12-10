@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { runContractSuite } from "../contract/index.js";
+import { v1Schema } from "../contract/v1-schema.js";
 import { StubServer } from "./index.js";
 
 const stub = new StubServer({ delayMs: 15 });
@@ -9,7 +10,7 @@ beforeAll(async () => {
 });
 afterAll(() => stub.close());
 
-runContractSuite(() => url, { closeFeatureThread: (id) => stub.closeThread(`${stubWolf()}/feature-${id}`) });
+runContractSuite(() => url, { closeFeatureThread: (id) => stub.closeThread(`${stubWolf()}/feature-${id}`), raiseCard: (id) => stub.raiseCard(id) });
 const stubWolf = () => "howler";
 
 it("stub: memory actions answer the exact memory_unavailable envelope", async () => {
@@ -38,9 +39,9 @@ it("stub: a fixture subagent is listed under its parent, has a ledger and takes 
   });
   const base = await kids.listen();
   try {
-    const list = ROUTES.listChildren.response.schema.parse(await (await fetch(base + buildPath("listChildren", { id: "howler/home" }))).json()) as { threads: { id: string; parentThreadId?: string }[] };
-    expect(list.threads.map((t) => t.id)).toEqual([child]);
-    expect(list.threads[0].parentThreadId).toBe("howler/home");
+    const list = v1Schema("GET", "/v1/threads/:id/children").parse(await (await fetch(base + buildPath("listChildren", { id: "howler/home" }))).json()) as { items: { id: string; parentThreadId?: string }[] };
+    expect(list.items.map((t) => t.id)).toEqual([child]);
+    expect(list.items[0].parentThreadId).toBe("howler/home");
     const ledger = ROUTES.getLedger.response.schema.parse(await (await fetch(base + buildPath("getLedger", { id: child }))).json()) as { entries: { kind: string }[] };
     expect(ledger.entries.map((e) => e.kind)).toEqual(["brief"]);
     const ack = await fetch(base + buildPath("submit", { id: child }), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: "more", whenBusy: "reject" }) });

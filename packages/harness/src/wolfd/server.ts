@@ -1245,7 +1245,7 @@ export class WolfServer {
       return this.json(res, 200, view(id));
     } catch (e) {
       if (e instanceof PromptWriteError && e.code === "placeholder") throw new HttpError("invalid_request", e.message, undefined, { kind: "placeholder", missing: e.placeholders?.missing ?? [], unknown: e.placeholders?.unknown ?? [] });
-      if (e instanceof PromptWriteError) throw new HttpError({ unknown: "not_found", not_editable: "forbidden", too_large: "too_large", stale: "conflict", invalid: "invalid_request", placeholder: "invalid_request" }[e.code] as ErrorCode, e.message);
+      if (e instanceof PromptWriteError) throw new HttpError({ unknown: "not_found", not_editable: "forbidden", too_large: "too_large", stale: "precondition_failed", invalid: "invalid_request", placeholder: "invalid_request" }[e.code] as ErrorCode, e.message);
       throw e;
     }
   }
@@ -1326,7 +1326,11 @@ export class WolfServer {
       case "resetPrompt":
         return this.handlePrompt(req, res, params.name, params.id);
       case "listWolves":
-        return this.json(res, 200, { wolves: [this.wolfSummary()] });
+        {
+          // The v1 page (rows carry `state`); `wolves` stays for the probes that read it (workerd proxy and supervisor, socket checks).
+          const s = this.wolfSummary();
+          return this.json(res, 200, { items: [{ ...s, state: s.status }], next: null, wolves: [s] });
+        }
       case "listThreads":
         this.checkWolf(url.searchParams.get("wolf") ?? this.name);
         {
@@ -1337,7 +1341,7 @@ export class WolfServer {
           const settledChild = (s: AnyThreadSummary) => s.kind === "subagent" && (s.state === "done" || s.state === "failed" || s.state === "stopped");
           const visible = url.searchParams.get("archived") === "1" ? summaries : summaries.filter((s) => !s.archived);
           const listed = all ? visible : visible.filter((s) => !settledChild(s));
-          return this.json(res, 200, { threads: await Promise.all(listed.map((s) => (settledChild(s) ? s : this.withWorkspace(s)))) });
+          return this.json(res, 200, { items: await Promise.all(listed.map((s) => (settledChild(s) ? s : this.withWorkspace(s)))), next: null });
         }
       case "listCards":
         this.checkWolf(params.name);
@@ -1392,8 +1396,10 @@ export class WolfServer {
         return this.json(res, 200, await t.skipCard(params.callId));
       }
       case "createThread": {
-        this.checkWolf(url.searchParams.get("wolf") ?? this.name);
-        const body = CreateThreadBodySchema.safeParse(await readJson(req));
+        // The v1 body names the wolf; the `wolf` query is the older form.
+        const raw = await readJson(req);
+        this.checkWolf(wolfOfCreate(raw, url) ?? this.name);
+        const body = CreateThreadBodySchema.safeParse(raw);
         if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId, firstPrompt?, openerThreadId?}');
         if (body.data.kind === "feature") {
           const { firstPrompt, openerThreadId } = body.data;
@@ -1533,7 +1539,7 @@ export class WolfServer {
         const all = url.searchParams.get("all") === "1";
         const kids = this.subagents?.children(t.summary.id) ?? [];
         const isSettled = (s: AnyThreadSummary) => s.state === "done" || s.state === "failed" || s.state === "stopped";
-        if (all) return this.json(res, 200, { threads: await Promise.all(kids.map((c) => this.withWorkspace(c))) });
+        if (all) return this.json(res, 200, { items: await Promise.all(kids.map((c) => this.withWorkspace(c))), next: null });
         const cutoff = Date.now() - 24 * 3600_000;
         const finished = (s: AnyThreadSummary) => (s.finishedAt ? Date.parse(s.finishedAt) : 0);
         const recent = kids
@@ -1542,7 +1548,7 @@ export class WolfServer {
           .slice(0, 20);
         const keep = new Set(recent.map((s) => s.id));
         const listed = kids.filter((s) => !isSettled(s) || keep.has(s.id));
-        return this.json(res, 200, { threads: await Promise.all(listed.map((s) => (isSettled(s) ? s : this.withWorkspace(s)))) });
+        return this.json(res, 200, { items: await Promise.all(listed.map((s) => (isSettled(s) ? s : this.withWorkspace(s)))), next: null });
       }
       case "getLedger": {
         const t = this.checkThread(params.id);
@@ -2217,6 +2223,12 @@ export class WolfServer {
     req.on("close", gone);
     res.on("close", gone);
   }
+}
+
+/** The wolf a create names: the body's `wolf` (v1), else the `wolf` query. */
+function wolfOfCreate(raw: unknown, url: URL): string | null {
+  const named = raw && typeof raw === "object" ? (raw as { wolf?: unknown }).wolf : undefined;
+  return typeof named === "string" ? named : url.searchParams.get("wolf");
 }
 
 function firstLine(e: unknown): string {

@@ -1644,8 +1644,17 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, { unchanged: unchangedItems(opts.dataDir, wolf, body.items, inboxRoot) });
         }
         case "hubKbMatch": {
-          const body = parseBody(KbMatchBodySchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          const raw = await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
           if (!identity) throw new HubError("unauthorized", "missing or invalid bearer token"); // dispatch already guarantees this; never fall through to "every domain"
+          if (raw && typeof raw === "object" && "text" in raw) {
+            // The v1 body: one text, the best matches as {id, score}. The {candidates} batch below is the release review's older shape.
+            checkV1Body("POST", "/v1/kb/match", raw);
+            const v = raw as { text: string; domain?: string };
+            if (v.domain) requireKbDomain(identity, v.domain);
+            const out = await matchKb(roots, [{ title: v.text.slice(0, 80), body: v.text, ...(v.domain ? { domain: v.domain } : {}) }], opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache);
+            return send(res, 200, { matches: (out.results[0]?.matches ?? []).map((m) => ({ id: m.id, score: m.score })) });
+          }
+          const body = parseBody(KbMatchBodySchema, raw);
           for (const c of body.candidates) if (c.domain) requireKbDomain(identity, c.domain);
           return send(res, 200, await matchKb(roots, body.candidates, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
         }
@@ -2075,7 +2084,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubKbActivity": {
           // the dispatch scope check (ROUTE_SCOPES) admits owner, device and wolf tokens only
           const q = url.searchParams;
-          return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
+          // `cursor` is the v1 page query's name for the decisions cursor (`before`, kept for older callers).
+          return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("cursor") ?? q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
         }
         case "hubMaintenanceKbRetire": {
           // The live-hub form of `wolfpack hub kb-retire` (decision 0003): the owner retire route's preview, then (unless dry-run) its confirm with the preview's hashes.
@@ -2384,10 +2394,16 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Owner-only by owner decision (3 Dec, decision 0027): no wolf role decides a request; the `approve` permission is not consulted here.
           if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can decide an approval request");
           ownerCaller(identity);
-          if (m.name === "hubRejectApproval") checkV1Body("POST", "/v1/work/requests/:rid/reject", await readBody(req)); // the body is `{reason?}` and nothing else
+          let reason: string | undefined;
+          if (m.name === "hubRejectApproval") {
+            const raw = await readBody(req);
+            checkV1Body("POST", "/v1/work/requests/:rid/reject", raw); // the body is `{reason?}` and nothing else
+            const r = (raw as { reason?: unknown } | null)?.reason;
+            if (typeof r === "string" && r.trim() !== "") reason = r;
+          }
           const actor = writeActor(req);
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
-          const done = await writeWork(actor, () => decideRequestOnce(params.rid, m.name === "hubApproveApproval" ? "approve" : "reject", by));
+          const done = await writeWork(actor, () => decideRequestOnce(params.rid, m.name === "hubApproveApproval" ? "approve" : "reject", by, reason));
           await announceRequestDecided(done);
           return send(res, 200, { request: done });
         }
@@ -2459,6 +2475,23 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
               if (buf.status !== 404) break;
             }
             return last!.replay(res);
+          }
+          if (m.name === "getMemorySettings" || m.name === "patchMemorySettings") {
+            // wolfd has no pack.yaml: overlay the pack's budget for this wolf on its 200 view. Mode `none` (the default) reads as no budget.
+            const buf = new BufferedRes();
+            await relay.handle(req, buf as unknown as ServerResponse, wolf, relayPath, pre);
+            await buf.finished;
+            if (buf.status !== 200) return buf.replay(res);
+            let view: Record<string, unknown>;
+            try { view = JSON.parse(Buffer.concat(buf.chunks).toString("utf8")) as Record<string, unknown>; } catch { return buf.replay(res); }
+            let budget: unknown = null;
+            try {
+              const b = ((await packRoutes.getWolf(wolf)).body.wolf as { budget?: { mode?: string } } | undefined)?.budget;
+              if (b && b.mode !== "none") budget = b;
+            } catch { return buf.replay(res); } // a wolf not in the pack: the view as wolfd sent it
+            const etag = Object.entries(buf.headers).find(([k]) => k.toLowerCase() === "etag")?.[1];
+            if (typeof etag === "string") res.setHeader("ETag", etag); // the PATCH's If-Match comes from it
+            return send(res, 200, { ...view, budget: { value: budget, source: "pack" } });
           }
           return relay.handle(req, res, wolf, relayPath, pre); // the routed URL, never raw req.url
         }

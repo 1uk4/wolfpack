@@ -159,6 +159,16 @@ describe("kb/match", () => {
     expect(r.results[2].label).toBe("new");
   });
 
+  it("a v1 {text, domain} body answers the best matches of that one text as {matches: [{id, score}]}", async () => {
+    ollamaUp = true;
+    const res = await post("/v1/kb/match", { text: BODY, domain: "wolfpack" }, cast.operator);
+    expect(res.status).toBe(200);
+    const r = (await res.json()) as { matches: { id: string; score: number }[] };
+    expect(Object.keys(r)).toEqual(["matches"]);
+    expect(r.matches[0]).toEqual({ id: expect.stringMatching(/^kb-alpha-/), score: 1 });
+    expect((await post("/v1/kb/match", { text: BODY, extra: 1 }, cast.operator)).status).toBe(400);
+  });
+
   it("falls back to text matching when Ollama is down, and says so", async () => {
     ollamaUp = false;
     const before = ollamaCalls;

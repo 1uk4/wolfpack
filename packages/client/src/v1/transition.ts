@@ -11,8 +11,8 @@
  * Every v1 response is strict (unknown keys fail), so each mapped entry reshapes the legacy answer until it passes the route schema.
  * Verified against packages/protocol/src/routes.ts (legacy ROUTES) and the hubd handlers; see the ADR for what is lossy.
  */
-import { commandResultOf, ThreadSummarySchema, V1_COMPAT, type V1Route } from "@wolfpack/protocol";
-import { V1ClientError, type ErrorBody } from "./errors.js";
+import { commandResultOf, V1_COMPAT, type V1Route } from "@wolfpack/protocol";
+import type { ErrorBody } from "./errors.js";
 
 export interface LegacyArgs { path?: Record<string, string>; query?: Record<string, unknown>; body?: unknown }
 export interface LegacyCall {
@@ -38,69 +38,18 @@ export type Outcome =
 export type LegacyEntry = "direct" | Outcome | ((args: LegacyArgs) => Outcome);
 
 const pick = (o: unknown, key: string): unknown[] => ((o as Record<string, unknown>)?.[key] as unknown[]) ?? [];
-const rec = (o: unknown): Record<string, unknown> => (o && typeof o === "object" ? (o as Record<string, unknown>) : {});
 const page = (items: unknown[]) => ({ items, next: null });
-/** The hub answers {items, next} (decision 0106); a legacy hub answered {[key]: [...]}. Delete the legacy branch at F18. */
-const pageOrLegacy = (d: unknown, key: string): unknown => (Array.isArray((d as { items?: unknown })?.items) ? d : page(pick(d, key)));
-const ok = () => ({ ok: true });
-
-/**
- * Put the pack's per-wolf budget into a memory settings view. wolfd answers `budget.value: null` (it has no pack.yaml);
- * the pack entry comes from GET /v1/wolves/:name. Mode `none` (the pack default) reads as null: no budget set. A pack
- * read that fails (an older hub, a wolf not in the pack) leaves the view as wolfd sent it: the budget is read-only context.
- * The caller's own abort and the client's timeout are not such failures: they are thrown.
- */
-async function withPackBudget(view: unknown, exec: Exec, a: LegacyArgs): Promise<unknown> {
-  let budget: Record<string, unknown> | null = null;
-  try {
-    const b = rec(rec(rec(await exec({ method: "GET", path: fill("/v1/wolves/:name", a.path) })).wolf).budget);
-    if (Object.keys(b).length > 0 && b.mode !== "none") budget = b;
-  } catch (e) {
-    if ((e instanceof Error && e.name === "AbortError") || (e instanceof V1ClientError && e.code === "timeout")) throw e;
-    return view;
-  }
-  return { ...rec(view), budget: { value: budget, source: "pack" } };
-}
 
 export function fill(path: string, params: Record<string, string> = {}): string {
   return path.replace(/:([A-Za-z]+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
 }
 
-interface SameOpts {
-  /** Forward the v1 query (default: no, legacy routes do not take v1's limit/cursor). */
-  query?: boolean;
-  /** Forward the body (default yes); false drops it; a function reshapes it. */
-  body?: false | ((b: unknown) => unknown);
-  response?: LegacyCall["response"];
-}
-/** The legacy call at `method path` (params filled from the v1 path params). */
-const same = (method: string, path: string, o: SameOpts = {}) => (a: LegacyArgs): Outcome => {
-  const body = o.body === false || a.body === undefined ? undefined : o.body ? o.body(a.body) : a.body;
-  return { call: { method, path: fill(path, a.path), ...(o.query && a.query ? { query: a.query } : {}), ...(body !== undefined ? { body } : {}), ...(o.response ? { response: o.response } : {}) } };
-};
-
-/** A legacy thread detail (or summary) as the v1 summary: protocol's own parse drops the transcript fields. */
-const summary = (d: unknown): unknown => {
-  const r = ThreadSummarySchema.safeParse(d);
-  return r.success ? r.data : d;
-};
-
-/** Health: the v1 body is strict; services add fields of their own (workerd: wolves, kb, hub). */
-const HEALTH_KEYS = ["ok", "version", "service", "host", "machine", "uptimeS", "lag", "hosts"];
-const healthBody = (d: unknown): unknown => Object.fromEntries(Object.entries(rec(d)).filter(([k]) => HEALTH_KEYS.includes(k)));
-
-/** Only the named query keys, when present (legacy routes take a few of v1's list/filter params and no cursor). */
-const only = (a: LegacyArgs, ...keys: string[]): Record<string, unknown> | undefined => {
-  const out = Object.fromEntries(keys.filter((k) => a.query?.[k] !== undefined).map((k) => [k, a.query![k]]));
-  return Object.keys(out).length ? out : undefined;
-};
-
 /** Per v1 route key (`METHOD /path`): how it reaches today's hub/wolfd. Every route in V1_ROUTES needs an entry. */
 export const LEGACY: Record<string, LegacyEntry> = {
-  "GET /healthz": same("GET", "/healthz", { response: healthBody }),
+  "GET /healthz": "direct", // the v1 body lists each service's own fields (hubd, wolfd, workerd)
   // identity
   "POST /v1/pair": "direct",
-  "GET /v1/tokens": same("GET", "/v1/tokens", { response: (d) => pageOrLegacy(d, "devices") }),
+  "GET /v1/tokens": "direct",
   "DELETE /v1/tokens/:id": "direct",
   "POST /v1/tokens/pairing-codes": "direct",
   // machines (create and delete are PATCH /v1/pack; those two routes are not in the table)
@@ -165,10 +114,10 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/work/:id": "direct",
   "PATCH /v1/work/:id": "direct",
   "DELETE /v1/work/:id": "direct",
-  "GET /v1/work/:id/record": same("GET", "/v1/work/:id/record"),
+  "GET /v1/work/:id/record": "direct",
   "POST /v1/work/:id/record": "direct",
   "GET /v1/work/:id/observations": "direct",
-  "POST /v1/work/:id/observations": same("POST", "/v1/work/:id/observations", { query: true }),
+  "POST /v1/work/:id/observations": "direct",
   "POST /v1/work/:id/observations/flush": "direct",
   "PUT /v1/work/:id/hold": "direct",
   "DELETE /v1/work/:id/hold": "direct",
@@ -180,33 +129,28 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/work/:id/graduation/confirm": "direct",
   "POST /v1/work/:id/graduate-direct": "direct",
   "POST /v1/work/:id/requests": "direct",
-  "GET /v1/work/requests": same("GET", "/v1/work/requests"),
+  "GET /v1/work/requests": "direct",
   "POST /v1/work/requests/decide": "direct",
   "POST /v1/work/requests/:rid/approve": "direct",
-  "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),
+  "POST /v1/work/requests/:rid/reject": "direct", // the hub keeps the body's `reason`
   // threads
-  // Native since F15: no `wolf` lists every wolf's threads (the hub relays to each online machine). The answer is `{threads, unavailable?}`; the wolves it could not ask are not part of the v1 page.
-  "GET /v1/threads": (a) => ({ call: { method: "GET", path: "/v1/threads", ...(typeof a.query?.wolf === "string" ? { query: { wolf: a.query.wolf } } : {}), response: (d) => pageOrLegacy(d, "threads") } }),
-  "POST /v1/threads": (a) => {
-    const { wolf, ...rest } = rec(a.body);
-    return { call: { method: "POST", path: "/v1/threads", query: { wolf: String(wolf) }, body: rest } };
-  },
-  // The detail is the thread with its transcript (ThreadDetailSchema); `limit` is the hub's own query.
-  "GET /v1/threads/:id": same("GET", "/v1/threads/:id", { query: true }),
-  // Native since F13 task 4 (ADR 0036): settings, close and reopen in one PATCH; the answer is the thread summary.
-  "PATCH /v1/threads/:id": same("PATCH", "/v1/threads/:id", { response: summary }),
+  // No `wolf` lists every wolf's threads (the hub fans out, F15; the wolves it could not ask ride in X-Wolfpack-Unavailable); with `wolf` the hub relays wolfd's own page.
+  "GET /v1/threads": "direct", // the hub's cross-wolf list and wolfd (dbGLqeS) both answer {items, next}
+  "POST /v1/threads": "direct", // the hub, wolfd and the workerd proxy read `wolf` from the body
+  // wolfd answers the detail (ThreadDetailSchema, `limit`/`before` page it) and the PATCH summary (ThreadSummarySchema) as is.
+  "GET /v1/threads/:id": "direct",
+  "PATCH /v1/threads/:id": "direct",
   "DELETE /v1/threads/:id": "direct",
   "GET /v1/threads/:id/focus": "direct",
   "PUT /v1/threads/:id/focus": "direct",
   "DELETE /v1/threads/:id/focus": "direct",
   "DELETE /v1/threads/:id/submissions/:messageId": "direct",
   "POST /v1/threads/:id/compact": "direct",
-  "POST /v1/threads/:id/abort": same("POST", "/v1/threads/:id/abort", { body: false, response: ok }),
-  // v1's submit body repeats the path's thread id; the legacy body does not have it.
-  "POST /v1/threads/:id/submit": same("POST", "/v1/threads/:id/submit", { body: (b) => { const { threadId: _t, ...rest } = rec(b); return rest; } }),
-  // LOSSY: the legacy ack (`started|steered|queued`) is dropped for v1's `{ok: true}`.
-  "POST /v1/threads/:id/cards/:callId/answer": same("POST", "/v1/threads/:id/cards/:callId/answer", { response: ok }),
-  "POST /v1/threads/:id/cards/:callId/skip": same("POST", "/v1/threads/:id/cards/:callId/skip", { body: false, response: ok }),
+  "POST /v1/threads/:id/abort": "direct",
+  "POST /v1/threads/:id/submit": "direct", // wolfd takes the body's repeated threadId
+  // The ack (`started|steered|queued`) is the v1 answer too, as for the card submit.
+  "POST /v1/threads/:id/cards/:callId/answer": "direct",
+  "POST /v1/threads/:id/cards/:callId/skip": "direct",
   // Paged-ask routes: the hub relays wolfd's own shapes, so v1 calls them as they are.
   "GET /v1/threads/:id/cards/:callId": "direct",
   "PUT /v1/threads/:id/cards/:callId/pages/:page/draft": "direct",
@@ -214,7 +158,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/threads/:id/cards/:callId/submit": "direct",
   "POST /v1/threads/:id/cards/:callId/questions/:qid/text": "direct",
   "GET /v1/threads/:id/stream": "direct",
-  "GET /v1/threads/:id/children": same("GET", "/v1/threads/:id/children", { response: (d) => pageOrLegacy(d, "threads") }),
+  "GET /v1/threads/:id/children": "direct",
   "GET /v1/threads/:id/ledger": "direct",
   "GET /v1/threads/:id/context": "direct",
   "GET /v1/threads/:id/git": "direct",
@@ -232,26 +176,14 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/graph": "direct",
   // activity (work-wolfpack-Oc7PlBj): the hub serves both natively
   "GET /v1/activity/presence": "direct",
-  "GET /v1/activity/history": same("GET", "/v1/activity/history", { query: true }),
+  "GET /v1/activity/history": "direct",
   // kb
   "GET /v1/kb/entries/:id": "direct",
-  "GET /v1/kb/graph": same("GET", "/v1/kb/graph", { query: true }),
-  "GET /v1/kb/commits": same("GET", "/v1/kb/commits", { query: true }),
-  // LOSSY: legacy match takes candidates {title, body}; one v1 text is both, and only the top matches' id and score are kept.
+  "GET /v1/kb/graph": "direct",
+  "GET /v1/kb/commits": "direct",
   "POST /v1/kb/search": "direct",
-  "POST /v1/kb/match": (a) => {
-    const b = rec(a.body);
-    const text = String(b.text ?? "");
-    return {
-      call: {
-        method: "POST", path: "/v1/kb/match",
-        body: { candidates: [{ title: text.slice(0, 80), body: text, ...(typeof b.domain === "string" ? { domain: b.domain } : {}) }] },
-        response: (d) => ({ matches: pick(pick(d, "results")[0], "matches").map((m) => ({ id: String(rec(m).id), score: Number(rec(m).score) })) }),
-      },
-    };
-  },
-  // LOSSY: legacy pages decisions by its own `before` cursor; only `domain` and `limit` are forwarded, `cursor` is dropped.
-  "GET /v1/kb/activity": (a) => ({ call: { method: "GET", path: "/v1/kb/activity", ...(only(a, "domain", "limit") ? { query: only(a, "domain", "limit") } : {}) } }),
+  "POST /v1/kb/match": "direct", // the hub takes the v1 {text, domain} body
+  "GET /v1/kb/activity": "direct", // the hub reads the v1 `cursor`
   // F8-7: the hub serves these routes itself, so the SDK talks to them directly.
   "POST /v1/kb/entries/retire": "direct",
   "POST /v1/kb/entries/move": "direct",
@@ -265,31 +197,27 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // memory and contributions. The typed contribution (protocol contribution.ts, decision 0081) is what the hub takes.
   // F9b-5: the hub serves the typed body itself, so the SDK posts it directly. The list is the hub's receipts (one item per contribution the KB decided on).
   // The hub answers {id, wolf, duplicate}; the v1 answer is the id alone.
-  "POST /v1/contributions": same("POST", "/v1/contributions", { response: (d) => ({ id: String(rec(d).id) }) }),
+  "POST /v1/contributions": "direct",
   "GET /v1/contributions": "direct", // the hub lists its receipts as {items, next}, filtered by workspace
   "GET /v1/wolves/:name/memory/status": "direct", // the hub relays it to the wolf host at its own path
   "GET /v1/wolves/:name/memory/topics": "direct",
   "GET /v1/wolves/:name/memory/observations": "direct",
   // F9a: wolfd serves these, so the SDK talks to the v1 path directly (the plan pages its topic list with limit and cursor).
   // `budget` is the pack's (pack.yaml wolves.<name>.budget, F5), which wolfd cannot read: the shim overlays it from GET /v1/wolves/:name.
-  "GET /v1/wolves/:name/memory/settings": (a) => ({
-    multi: async (exec) => withPackBudget(await exec({ method: "GET", path: fill("/v1/wolves/:name/memory/settings", a.path) }), exec, a),
-  }),
-  "PATCH /v1/wolves/:name/memory/settings": (a) => ({
-    multi: async (exec) => withPackBudget(await exec({ method: "PATCH", path: fill("/v1/wolves/:name/memory/settings", a.path), body: a.body }), exec, a),
-  }),
-  "GET /v1/wolves/:name/memory/plan": same("GET", "/v1/wolves/:name/memory/plan", { query: true }),
+  "GET /v1/wolves/:name/memory/settings": "direct", // the hub overlays the pack's budget on wolfd's view
+  "PATCH /v1/wolves/:name/memory/settings": "direct",
+  "GET /v1/wolves/:name/memory/plan": "direct",
   "POST /v1/wolves/:name/memory/consolidate": "direct",
   "POST /v1/wolves/:name/memory/promote": "direct",
   // F17-7: wolfd serves both at the v1 path (the legacy route has the same path), and the hub relays them as is.
-  "GET /v1/wolves/:name/memory/topics/:id": same("GET", "/v1/wolves/:name/memory/topics/:id", { query: true }),
+  "GET /v1/wolves/:name/memory/topics/:id": "direct",
   "PUT /v1/wolves/:name/memory/topics/:id/keep-local": "direct",
   "GET /v1/wolves/:name/memory/tree": "direct",
   "GET /v1/wolves/:name/memory/tree/:workId": "direct",
   // usage (F10)
   // hubd already serves the strict /v1/usage routes: the query (since, until, filters, by, limit, cursor) goes through as is.
-  "GET /v1/usage": same("GET", "/v1/usage", { query: true }),
-  "GET /v1/usage/stats": same("GET", "/v1/usage/stats", { query: true }),
+  "GET /v1/usage": "direct",
+  "GET /v1/usage/stats": "direct",
   "POST /v1/usage": "direct",
   // events: the hub filters by `types`, `workspace` and `activity` itself (decision 0106); the query goes through.
   "GET /v1/events": "direct",

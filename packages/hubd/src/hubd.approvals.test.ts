@@ -52,7 +52,9 @@ describe("owner approvals", () => {
     const ids = [r.id, await mk("G"), await mk("H")];
     const reqs: string[] = [];
     for (const id of ids) reqs.push(((await (await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "archive" })).json()) as Req).request.id);
-    expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${reqs[1]}/reject`, {})).status).toBe(200);
+    const rejected = await r.api(OP_TOKEN, "POST", `/v1/work/requests/${reqs[1]}/reject`, { reason: "not this one" });
+    expect(rejected.status).toBe(200);
+    expect(((await rejected.json()) as { request: { status: string; reason?: string } }).request).toMatchObject({ status: "rejected", reason: "not this one" }); // the single reject keeps its reason
     const res = await r.api(OP_TOKEN, "POST", "/v1/work/requests/decide", { decisions: [{ id: reqs[0], action: "approve" }, { id: reqs[1], action: "approve" }, { id: reqs[2], action: "reject" }] });
     expect(res.status).toBe(200);
     const { results } = (await res.json()) as { results: { id: string; ok: boolean; request?: { status: string } }[] };

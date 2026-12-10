@@ -84,14 +84,14 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
       return legacy("hubPatchWork", 200, { item: view(entry) });
     }
 
-    if (method === "POST" && path === "/v1/threads" && url.searchParams.get("wolf") === "ranger") {
+    if (method === "POST" && path === "/v1/threads" && body.wolf === "ranger") {
       const t = { id: `t${threads.length + 1}`, wolf: "ranger", kind: body.kind, title: `Feature ${body.workItemId}`, boundWorkItem: body.workItemId };
       threads.push(t);
       return shimShape(201, t);
     }
     if (method === "GET" && path === "/v1/threads") {
       const wolf = url.searchParams.get("wolf");
-      return shimShape(200, { threads: threads.filter((t) => !wolf || t.wolf === wolf), unavailable: [{ wolf: "lu", presence: "offline" }] });
+      return shimShape(200, { items: threads.filter((t) => !wolf || t.wolf === wolf), next: null }); // the hub page; the wolves it could not ask ride in a header
     }
     const th = /^\/v1\/threads\/([^/]+)$/.exec(path);
     if (method === "GET" && th) {

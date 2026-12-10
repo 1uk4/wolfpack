@@ -20,7 +20,7 @@ import { parse as yamlParse, stringify as yamlStringify } from "yaml";
 import { WolfFileSchema } from "@wolfpack/engine";
 import { WolfIdSchema } from "@wolfpack/kb/client";
 import { readableWorkspaces, type LinkWolf, type WolfRole } from "@wolfpack/protocol";
-import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, type RegistryFile } from "@wolfpack/protocol";
+import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, UpdateRegistryHostRequestSchema, UpdateRegistryWolfRequestSchema, UpdateRegistryDomainRequestSchema, type RegistryFile } from "@wolfpack/protocol";
 import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
@@ -601,6 +601,8 @@ export function createRegistry(opts: RegistryOptions): Registry {
         const list = d[c] as { name: string }[];
         const i = list.findIndex((x) => x.name === name);
         if (i < 0) throw notFound(c, name);
+        // The v1 rule: no unknown fields. The update body is checked strictly before it is merged (the merge itself strips).
+        parse<unknown>(c === "hosts" ? UpdateRegistryHostRequestSchema : c === "wolves" ? UpdateRegistryWolfRequestSchema : UpdateRegistryDomainRequestSchema, body);
         const schema = c === "hosts" ? RegistryHostSchema : c === "wolves" ? RegistryWolfSchema : RegistryDomainSchema;
         const merged = strip(parse(schema, { ...list[i], ...body, name }));
         if (c === "hosts" && !HOST_NAME.test(name)) throw bad("invalid host name");

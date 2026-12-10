@@ -105,9 +105,11 @@ export function createMachineOps(opts: MachineOpsOptions) {
     /** Wolf states on a machine (or the whole pack through the hub when no machine is given). A named wolf that is not there is `not_found`. */
     async status(args: StatusArgs = {}, o: MachineCallOptions = {}): Promise<StatusResult> {
       const r = await send(`${hubBase()}/v1/wolves`, { method: "GET", headers: hubHeaders() }, o.signal);
-      let wolves = (rec(r.body).wolves as unknown[] ?? [])
-        .filter((w) => args.machine === undefined || rec(w).host === args.machine)
-        .map((w) => ({ name: String(rec(w).name), state: rec(w).status as WolfState["state"] }));
+      // The v1 page (`items`: machine, state) first; the legacy roster (`wolves`: host, status) until every hub answers v1.
+      const body = rec(r.body);
+      let wolves = (Array.isArray(body.items) ? body.items as unknown[] : body.wolves as unknown[] ?? [])
+        .filter((w) => args.machine === undefined || (rec(w).machine ?? rec(w).host) === args.machine)
+        .map((w) => ({ name: String(rec(w).name), state: (rec(w).state ?? rec(w).status) as WolfState["state"] }));
       if (args.wolf !== undefined) {
         wolves = wolves.filter((w) => w.name === args.wolf);
         if (!wolves.length) throw new V1ClientError("not_found", `no wolf ${args.wolf}${args.machine ? ` on ${args.machine}` : ""}`);

@@ -9,8 +9,9 @@ import {
   BindCardTextBodySchema,
   PutThreadFocusBodySchema,
   CreateThreadBodySchema,
-  matchRoute,
 } from "../routes.js";
+import { createV1RouteMatcher } from "../v1/match.js";
+import { STUB_ROUTE_NAMES, type StubRouteName } from "./route-names.js";
 import { pageRange } from "../paging.js";
 import {
   ATTACHMENT_IMAGE_TYPES,
@@ -38,6 +39,8 @@ import {
 
 /** A stub thread: the shared summary, plus the child fields on a subagent. */
 type StubThreadSummary = ThreadSummary & Partial<SubagentSummary>;
+
+const matchStubRoute = createV1RouteMatcher(STUB_ROUTE_NAMES);
 
 const STUB_TIER_MODELS = { main: "stub-main", smart: "stub-smart", fast: "stub-fast" };
 
@@ -167,7 +170,7 @@ export class StubServer {
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://stub");
     res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
-    const m = matchRoute(req.method ?? "GET", url.pathname);
+    const m = matchStubRoute(req.method ?? "GET", url.pathname);
     if (m === undefined) throw new HttpError("not_found", `no route ${url.pathname}`);
     if (m === "method") throw new HttpError("invalid_request", `method ${req.method} not allowed`);
 
@@ -180,7 +183,8 @@ export class StubServer {
     }
 
     const { params } = m;
-    switch (m.name) {
+    const name: StubRouteName = m.entry;
+    switch (name) {
       case "listWolves":
         return this.json(res, 200, { wolves: this.wolves });
       case "listThreads": {
@@ -347,7 +351,7 @@ export class StubServer {
       case "putCardNote":
       case "bindCardText": {
         const t = this.thread(params.id);
-        if (m.name === "bindCardText") {
+        if (name === "bindCardText") {
           const body = BindCardTextBodySchema.safeParse(await readJson(req));
           if (!body.success) throw new HttpError("invalid_request", "body must be {text?, attachments?: string[]} with at least one non-blank");
           for (const id of body.data.attachments ?? []) if (!this.uploads.has(`${t.summary.id}\n${id}`)) throw new HttpError("invalid_request", `unknown attachment ${id}`);
@@ -422,7 +426,7 @@ export class StubServer {
       case "graduationObservations":
         this.wolf(params.name);
         if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(params.id)) throw new HttpError("invalid_request", "malformed work item id");
-        if (m.name === "confirmGraduation" && !GraduationConfirmBodySchema.safeParse(await readJson(req)).success) throw new HttpError("invalid_request", "body must be {token}");
+        if (name === "confirmGraduation" && !GraduationConfirmBodySchema.safeParse(await readJson(req)).success) throw new HttpError("invalid_request", "body must be {token}");
         // The stub has no Work API: it cannot graduate anything.
         throw new HttpError("memory_unavailable", "no Work API configured on this wolf");
       case "getKbGraph":
@@ -436,6 +440,10 @@ export class StubServer {
         res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
         res.write(": connected\n\n");
         return;
+      }
+      default: {
+        const unserved: never = name; // every STUB_ROUTE_NAMES row has a case (typecheck), and every case a row
+        throw new HttpError("not_found", `no route ${String(unserved)}`);
       }
     }
   }

@@ -54,9 +54,9 @@ describe("dropTarget (TH-01.29)", () => {
 describe("replaceHint (TH-01.37)", () => {
 	it("says what a typed message does to the waiting cards", () => {
 		assert.equal(replaceHint([]), null);
-		assert.equal(replaceHint([{ card: { tool: "ask", paged: true } }]), "Sending a message replaces the open questions.");
+		assert.equal(replaceHint([{ card: { tool: "ask", paged: true } }]), "Sending a message closes the questions. To keep your answers, tap Submit and add a note.");
 		assert.equal(replaceHint([{ card: { tool: "crawl_run" } }]), "Sending a message cancels this confirmation.");
-		assert.equal(replaceHint([{ card: { tool: "crawl_run" } }, { card: { tool: "ask" } }]), "Sending a message replaces the open questions.");
+		assert.equal(replaceHint([{ card: { tool: "crawl_run" } }, { card: { tool: "ask" } }]), "Sending a message closes the questions. To keep your answers, tap Submit and add a note.");
 	});
 });
 

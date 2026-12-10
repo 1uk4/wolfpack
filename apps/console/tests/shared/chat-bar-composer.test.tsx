@@ -195,7 +195,7 @@ describe("ChatBarComposer", () => {
 
 	it("says that a message replaces the open questions, or cancels a confirmation, while cards wait", async () => {
 		await mount({ cards: [{ card: { tool: "ask", paged: true } }] });
-		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message replaces the open questions.");
+		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message closes the questions. To keep your answers, tap Submit and add a note.");
 		await act(async () => root!.unmount());
 		root = null;
 		await mount({ cards: [{ card: { tool: "bash" } }] });

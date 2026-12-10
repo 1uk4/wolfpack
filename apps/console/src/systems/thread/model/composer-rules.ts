@@ -47,5 +47,5 @@ export function mergeEdit(queued: string, draft: string): string {
 /** TH-01.37: the line above the composer while cards wait (null: none). Typing a message replaces open questions or cancels a tool confirmation. */
 export function replaceHint(cards: readonly { card: { tool: string; paged?: boolean } }[]): string | null {
 	if (cards.length === 0) return null;
-	return cards.some((c) => c.card.paged === true || c.card.tool === "ask") ? "Sending a message replaces the open questions." : "Sending a message cancels this confirmation.";
+	return cards.some((c) => c.card.paged === true || c.card.tool === "ask") ? "Sending a message closes the questions. To keep your answers, tap Submit and add a note." : "Sending a message cancels this confirmation.";
 }

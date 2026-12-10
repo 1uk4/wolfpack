@@ -90,3 +90,28 @@ it("typing a note never shows an error when its background save fails: the submi
 	assert.equal((document.body.textContent ?? "").includes("Could not save the note."), false);
 	assert.equal(ta.value, "a note");
 });
+
+const phoneRt = { client: { api: { threads: { putCardNote: async () => ({}) } }, prefs: { read: async () => ({ value: [] }), write: async () => undefined } } } as never;
+const renderSheet = async (cards: unknown[]) => {
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	await act(async () => root!.render(<RuntimeContext.Provider value={phoneRt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={cards as never} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
+};
+
+it("a questionnaire the wolf sent again replaces the older one: one sheet, no '1 of N' queue count (work-wolfpack-MxtERAW)", async () => {
+	const again = (id: string) => ({ ...pending, callId: id });
+	await renderSheet([again("c1"), again("c2"), again("c3")]);
+	assert.equal(document.querySelectorAll('[data-testid="ask-sheet"]').length, 1);
+	assert.equal(document.body.textContent?.includes("1 of 3"), false);
+	assert.equal(document.body.textContent?.includes("· you"), false);
+});
+
+it("a message the owner sent while the questions were put away closes them: nothing is left on screen (work-wolfpack-MxtERAW)", async () => {
+	const { supersedeAsks } = await import("../../../src/shared/chat-bar/ask-note.ts");
+	await renderSheet([{ ...pending, callId: "c9" }]);
+	assert.ok(document.querySelector('[data-testid="ask-sheet"]'));
+	await act(async () => supersedeAsks(["c9"]));
+	assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+	assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null);
+});

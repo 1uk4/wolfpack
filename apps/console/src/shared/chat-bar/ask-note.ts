@@ -109,3 +109,16 @@ export const getAskAction = (threadId: string, callId: string): AskAction | unde
 export function useAskAction(threadId: string, callId: string): AskAction | undefined {
 	return useSyncExternalStore(subscribeAskNote, () => actions.get(keyOf(threadId, callId)), () => undefined);
 }
+
+const supersededIds = new Set<string>();
+/** The owner's plain message closed these questionnaires (the sheet was put away or never answered): their sheets leave the panel at once. */
+export function supersedeAsks(callIds: readonly string[]): void {
+	let changed = false;
+	for (const id of callIds) if (!supersededIds.has(id)) { supersededIds.add(id); changed = true; }
+	if (changed) emit();
+}
+/** The call ids closed by a plain message. Ids are unique per call, so one set serves every thread. */
+export function useSupersededAsks(): ReadonlySet<string> {
+	const key = useSyncExternalStore(subscribeAskNote, () => [...supersededIds].join("|"), () => "");
+	return new Set(key === "" ? [] : key.split("|"));
+}

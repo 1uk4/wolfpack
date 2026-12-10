@@ -11,13 +11,27 @@ import { createDrafts } from "../../model/drafts";
 import { appendTranscript } from "../../model/dictation";
 import { useSharedThreadSession } from "../../model/session";
 import { AskSheet, type KeptAsk } from "./AskSheet";
+import { useSupersededAsks } from "../../../../shared/chat-bar/ask-note";
 import { dockIndex } from "../../model/ask-dock";
 
 /** The oldest paged card waiting on the thread (wolfd order); the cursor is the call id, so a refetch never jumps to another card. */
 export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged);
 
-export function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void; /** Rendered by the floating or docked bar: on a wide screen the sheet opens expanded in the bar's own frame. */ inBar?: boolean; /** The bar dock: a card shows as a chip until the owner taps it, then the bar expands into the question. */ collapsed?: boolean }): ReactNode {
+/**
+ * The paged cards that can still be answered. The wolf asks one questionnaire at a time, so when it sends a new one on this thread
+ * the older ones of the thread itself are replaced (the server only tells us later, and their answers would be refused as gone).
+ * Cards of a subagent or another thread are separate queues and stay.
+ */
+export function livePaged(cards: readonly PendingCard[], threadId: string): PendingCard[] {
 	const paged = cards.filter((c) => c.card.paged);
+	const own = (c: PendingCard) => (!c.threadId || c.threadId === threadId) && c.source?.kind !== "subagent";
+	const newest = paged.filter(own).at(-1);
+	return paged.filter((c) => !own(c) || c === newest);
+}
+
+export function Sheet({ threadId, cards, onSkip, collapsed = false, inBar = false }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void; /** Rendered by the floating or docked bar: on a wide screen the sheet opens expanded in the bar's own frame. */ inBar?: boolean; /** The bar dock: a card shows as a chip until the owner taps it, then the bar expands into the question. */ collapsed?: boolean }): ReactNode {
+	const closed = useSupersededAsks();
+	const paged = livePaged(cards, threadId).filter((c) => !closed.has(c.callId));
 	// The cursor is the call id, so a refetch or a settle elsewhere never jumps to another card.
 	const [cursor, setCursor] = useState<string | null>(null);
 	// Cards the owner put away (TH-11.5, .17): a reopen strip stands in; a new card opens expanded.

@@ -9,7 +9,7 @@ const EXPECTED = [
   // Pack
   "GET /v1/pack", "PUT /v1/pack", "PATCH /v1/pack",
   // Machines
-  "GET /v1/machines", "GET /v1/machines/:id", "PATCH /v1/machines/:id",
+  "GET /v1/machines", "POST /v1/machines", "GET /v1/machines/:id", "PATCH /v1/machines/:id", "DELETE /v1/machines/:id",
   "POST /v1/machines/:id/commands", "GET /v1/machines/:id/keys", "POST /v1/machines/:id/key/ack",
   // Wolves
   "GET /v1/wolves", "POST /v1/wolves", "GET /v1/wolves/:name", "PATCH /v1/wolves/:name", "DELETE /v1/wolves/:name", "POST /v1/wolves/:name/retire",

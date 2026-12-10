@@ -45,6 +45,8 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubPutPack: OWNER,
   hubPatchPack: OWNER,
   hubPatchMachine: OWNER,
+  hubCreateMachine: OWNER,
+  hubDeleteMachine: OWNER,
   hubCreateWolf: OWNER,
   hubPatchWolf: OWNER,
   hubDeleteWolf: OWNER,
@@ -123,7 +125,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubApproveApproval: "owner-only", hubDecideApprovals: "owner-only", hubRejectApproval: "owner-only", hubListApprovals: "owner-only",
   hubIssueToken: "owner-only", hubGateToken: "owner-only", hubMintPairingCode: "owner-only", hubRevokeDevice: "owner-only", hubListDevices: "owner-only",
   // pack edits
-  hubPutPack: "owner-only", hubPatchPack: "owner-only", hubPatchMachine: "owner-only", hubCreateWolf: "owner-only", hubPatchWolf: "owner-only",
+  hubPutPack: "owner-only", hubPatchPack: "owner-only", hubPatchMachine: "owner-only", hubCreateMachine: "owner-only", hubDeleteMachine: "owner-only", hubCreateWolf: "owner-only", hubPatchWolf: "owner-only",
   hubDeleteWolf: "owner-only", hubRetireWolf: "owner-only",
   registryCreateHost: "owner-only", registryUpdateHost: "owner-only", registryDeleteHost: "owner-only", registryCreateWolf: "owner-only",
   registryUpdateWolf: "owner-only", registryDeleteWolf: "owner-only", registryRetireWolf: "owner-only", registryCreateSubscription: "owner-only",

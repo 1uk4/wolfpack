@@ -209,6 +209,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   // Machines
   r("GET", "/v1/machines", { response: obj({ revision: PackNum, etag: Id, machines: z.array(Bag) }), minimal: true, note: "F5-4: the declared machines plus link (online/offline/unknown)." }),
   r("GET", "/v1/machines/:id", { response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, note: "F5-4: the pack machine plus link." }),
+  r("POST", "/v1/machines", { body: obj({ name: Id, roles: z.array(Id).optional(), channel: z.enum(["stable", "main"]).optional(), address: z.string().optional(), notes: z.string().optional() }), response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, extra: ["conflict", "precondition_failed", "precondition_required"], note: "Owner. Adds a pack machine (roles default [\"worker\"]); 409 when it exists. If-Match is required once the hub has a pack; the first create on a hub with no pack writes it. Replaces POST /v1/registry/hosts." }),
+  r("DELETE", "/v1/machines/:id", { response: obj({ revision: PackNum, etag: Id, deleted: Id }), minimal: true, extra: ["conflict", "precondition_failed", "precondition_required"], note: "Owner. 409 while a wolf is on the machine. Replaces DELETE /v1/registry/hosts/:name." }),
   r("PATCH", "/v1/machines/:id", { body: Bag, response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("POST", "/v1/machines/:id/commands", { body: strict(CommandRequestSchema), response: CommandResponseSchema, note: "The hub answers 409 (not_sent_*) and 504 (timeout) with this same body: a result, not an error. Owner devices only.", minimal: true, extra: [...machineErrs, ...idem] }),
   r("GET", "/v1/machines/:id/keys", { response: obj({ keys: z.array(obj({ name: Id, set: z.boolean() })), machineKey: obj({ publicKey: Id, fingerprint: Id, changed: z.boolean() }).optional() }), minimal: true, note: "`machineKey` is the machine's public key to seal a key to, its fingerprint, and `changed` (true until an owner acks a new key)." }),
@@ -216,7 +218,7 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Wolves
   r("GET", "/v1/wolves", { query: ListQ, response: Items(WolfRow).extend({ wolves: z.array(Bag).optional() }), minimal: true, note: "F5-10: pack-backed rows; `wolves` is the legacy roster array, kept until F17." }),
-  r("POST", "/v1/wolves", { body: Bag, response: PackWolfRes, minimal: true, extra: WRITE_EXTRA }),
+  r("POST", "/v1/wolves", { body: Bag, response: PackWolfRes, minimal: true, extra: [...WRITE_EXTRA, "precondition_failed", "precondition_required"], note: "Owner. `machine` is optional: a wolf with none is adopted by the first machine whose link says hello with it. Subscriptions are the wolf's `roles` (workspace -> role): set them here or with PATCH (null removes one). Replaces POST /v1/registry/wolves and /v1/registry/subscriptions." }),
   r("GET", "/v1/wolves/:name", { response: PackWolfRes, minimal: true, note: "F5-4: the pack entry of the wolf plus state; the wolf-host settings view is GET /v1/wolves/:name/settings." }),
   r("PATCH", "/v1/wolves/:name", { body: Bag, response: PackWolfRes, minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("DELETE", "/v1/wolves/:name", { response: obj({ revision: PackNum, etag: Id, deleted: Id }), minimal: true, extra: ["conflict", "precondition_failed", "precondition_required"] }),

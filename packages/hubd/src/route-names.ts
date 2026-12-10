@@ -114,6 +114,8 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "PUT /v1/pack": { name: "hubPutPack", hub: true },
   "PATCH /v1/pack": { name: "hubPatchPack", hub: true },
   "GET /v1/machines": { name: "hubListMachines", hub: true },
+  "POST /v1/machines": { name: "hubCreateMachine", hub: true },
+  "DELETE /v1/machines/:id": { name: "hubDeleteMachine", hub: true },
   "PATCH /v1/machines/:id": { name: "hubPatchMachine", hub: true },
   "GET /v1/wolves/:name": { name: "hubGetWolf", hub: true },
   "POST /v1/wolves": { name: "hubCreateWolf", hub: true },

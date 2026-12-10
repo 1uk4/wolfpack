@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findV1Route } from "@wolfpack/protocol";
-import type { MachineCommandBody, ConsolePresenceBody, ContributionBody, ContributionRef, Focus, Health, KbCommitRef, KbMatchBody, KbMatchResult, NameRef, MachineUpdateBody, PackDoc, PackEntry, PackPatchBody, PackPutBody, UsageRecordBody, UsageRow, UsageStats } from "./wire.js";
+import type { MachineCommandBody, ConsolePresenceBody, ContributionBody, ContributionRef, Focus, Health, KbCommitRef, KbMatchBody, KbMatchResult, NameRef, MachineCreateBody, MachineUpdateBody, PackDoc, PackEntry, PackPatchBody, PackPutBody, UsageRecordBody, UsageRow, UsageStats } from "./wire.js";
 
 /** Placeholder wire types (wire.ts) must keep matching the route schemas they stand for: a sample typed as the placeholder must pass the route's strict schema. */
 function accepts<T>(key: string, side: "body" | "response", sample: T): void {
@@ -15,6 +15,7 @@ describe("placeholder wire types stay in step with the route schemas", () => {
     accepts<Focus>("GET /v1/threads/:id/focus", "response", { workspace: null, itemId: "i" });
     accepts<Health>("GET /healthz", "response", { ok: true, version: "1", service: "hubd", host: "h", machine: "m", uptimeS: 1, lag: {}, hosts: [{}] });
     accepts<MachineUpdateBody>("PATCH /v1/machines/:id", "body", { roles: [], channel: "stable", notes: null });
+    accepts<MachineCreateBody>("POST /v1/machines", "body", { name: "m", roles: ["worker"], channel: "main", address: "10.0.0.1", notes: "n" });
     accepts<MachineCommandBody>("POST /v1/machines/:id/commands", "body", { kind: "key.set", args: { slot: "anthropic" }, sealed: "v1.AAAA", id: "c-1" });
     accepts<{ keys: { name: string; set: boolean }[] }>("GET /v1/machines/:id/keys", "response", { keys: [{ name: "k", set: true }] });
     accepts<{ name: string; machine: string }>("POST /v1/wolves", "body", { name: "w", machine: "m" });

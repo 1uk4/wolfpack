@@ -1479,6 +1479,16 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubGetMachine": {
           return sendPack(req, res, await packRoutes.getMachine(params.id!));
         }
+        case "hubCreateMachine": {
+          packWriter(req, identity);
+          const machineBody = await readBody(req);
+          checkV1Body("POST", "/v1/machines", machineBody);
+          return sendPack(req, res, await packRoutes.createMachine(machineBody, ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubDeleteMachine": {
+          packWriter(req, identity);
+          return sendPack(req, res, await packRoutes.deleteMachine(params.id!, ifMatchOf(req.headers["if-match"])));
+        }
         case "hubPatchMachine": {
           packWriter(req, identity);
           return sendPack(req, res, await packRoutes.patchMachine(params.id!, await readBody(req), ifMatchOf(req.headers["if-match"])));

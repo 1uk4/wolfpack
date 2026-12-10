@@ -2,7 +2,6 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { ATTACHMENT_NAME_HEADER, PORTED_LEGACY_ROUTE_KEYS, V1_ROUTES } from "@wolfpack/protocol";
 import { V1ClientError, createV1Client } from "../index.js";
 import { ops as V1_OPS } from "./ops.js";
-import { LEGACY } from "./transition.js";
 
 // Plain stand-ins for Response (a real Node Response needs Buffer; browser-safety runs without Node globals).
 interface Sent { url: string; method: string; headers: Record<string, string>; body?: string }
@@ -49,13 +48,6 @@ describe("route -> method registry", () => {
   });
 });
 
-describe("transition table", () => {
-  it("has an entry for every V1 route and no entry for a route that does not exist", () => {
-    // Ported-from-legacy routes are exempt (old clients only; F18-5 part b / F18-6).
-    expect(Object.keys(LEGACY).sort()).toEqual(V1_ROUTES.map(KEY).filter((k) => !PORTED_LEGACY_ROUTE_KEYS.has(k)).sort());
-  });
-});
-
 describe("v1 request core", () => {
   it("fills and encodes path params, serialises the query and sends Bearer, version and client headers", async () => {
     const s = stub(200, { items: [], next: null });
@@ -83,7 +75,7 @@ describe("v1 request core", () => {
     expect((await make(wolves).wolves.list()).items).toEqual([row]);
   });
 
-  it("shim (b): a legacy error body becomes the typed v1 error; a v1 envelope keeps its requestId", async () => {
+  it("a flat {code, message} error body becomes the typed v1 error; a v1 envelope keeps its requestId", async () => {
     const legacy = stub(401, { code: "unauthorized", message: "no token", retryable: false });
     await expect(make(legacy).work.list({ query: { workspace: "d" } })).rejects.toMatchObject({ code: "unauthenticated", message: "no token", status: 401 });
     const v1 = stub(404, { error: { code: "not_found", message: "gone", requestId: "r-1" } });
@@ -92,12 +84,12 @@ describe("v1 request core", () => {
     expect(err).toMatchObject({ code: "not_found", requestId: "r-1" });
   });
 
-  it("shim (b): a legacy 409 not_configured stays not_configured, not conflict", async () => {
+  it("a flat 409 not_configured stays not_configured, not conflict", async () => {
     const s = stub(409, { code: "not_configured", message: "no key", retryable: false });
     await expect(make(s).stt.token()).rejects.toMatchObject({ code: "not_configured", status: 409 });
   });
 
-  it("shim (c): a v1 route with a direct legacy equivalent is sent to the legacy path and shape", async () => {
+  it("a v1 route is sent to its own path with its body and query", async () => {
     const get = stub(500, {});
     await make(get).wolves.restart({ path: { name: "ranger" } }).catch(() => undefined);
     expect(get.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/wolves/ranger/settings/restart" });
@@ -146,7 +138,7 @@ describe("v1 request core", () => {
   });
 });
 
-describe("transition shim: response reshapes of mapped routes (literal legacy payloads)", () => {
+describe("route payloads (literal hub answers)", () => {
   const item = { id: "Ab1", title: "T", kind: "task", stage: "todo", domain: "wolfpack" };
 
   it("work.create sends one item as an object and several as an array, to the hub path, and accepts either answer shape", async () => {
@@ -160,18 +152,18 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(JSON.parse(String(many.sent[0]!.body))).toEqual([body, body]);
   });
 
-  it("work.list sends its query to the hub with `domain` (old hubs know only that), which filters and pages", async () => {
+  it("work.list sends its v1 query to the hub unchanged, which filters and pages", async () => {
     const a = { ...item, id: "a", dependsOn: [] };
     const s = stub(200, { items: [a], next: "a" });
     const out = (await make(s).work.list({ query: { workspace: "wolfpack", stage: "todo", limit: 1, cursor: "0" } })) as { items: { id: string }[]; next: string | null };
     const url = new URL(s.sent[0]!.url);
     expect(url.pathname).toBe("/v1/work");
-    expect(Object.fromEntries(url.searchParams)).toEqual({ domain: "wolfpack", stage: "todo", limit: "1", cursor: "0" });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ workspace: "wolfpack", stage: "todo", limit: "1", cursor: "0" });
     expect(out).toEqual({ items: [a], next: "a" });
   });
 
   it("pack writes send If-Match; a stale pack etag surfaces as a PreconditionFailedError carrying the current etag", async () => {
-    const s = stub(409, { code: "conflict", message: "stale", details: { etag: "\"e.4\"" } });
+    const s = stub(412, { error: { code: "precondition_failed", message: "stale", details: { etag: "\"e.4\"" }, requestId: "r" } });
     const err = await make(s).wolves.update({ path: { name: "alpha" }, body: { roles: {} } }, { ifMatch: "\"e.3\"" }).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "precondition_failed", details: { etag: "\"e.4\"" } });
     expect(s.sent[0]).toMatchObject({ method: "PATCH", url: "http://hub/v1/wolves/alpha", headers: { "If-Match": "\"e.3\"" } });
@@ -249,7 +241,7 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
   });
 });
 
-describe("transition shim: the remaining systems (literal legacy payloads)", () => {
+describe("route payloads: the remaining systems (literal hub answers)", () => {
   it("presence.get and presence.setConsole call the native presence routes", async () => {
     const snap = { machines: [], wolves: [], consoles: [], hub: { machine: "alpha", entry: { machine: "alpha", kind: "hubd", id: "hubd" } } };
     const s = stub(200, snap);
@@ -562,7 +554,7 @@ describe("events stream", () => {
   });
 });
 
-describe("stream cleanup and write headers of a fan-out", () => {
+describe("stream cleanup", () => {
   it("a consumer that stops early cancels the body reader and aborts the request", async () => {
     let cancelled = 0;
     let signal: AbortSignal | undefined;

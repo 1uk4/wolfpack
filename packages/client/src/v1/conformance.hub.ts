@@ -1,6 +1,6 @@
 /**
  * A small in-process fake hub for the conformance suite: a stateful `fetch` that answers the handful of routes the suite uses with
- * the shapes today's hub sends (legacy shapes where the transition shim maps them, v1 shapes for `direct` routes). Test support only.
+ * the v1 shapes the hub sends. Test support only.
  */
 import { EventsQuerySchema, V1_ERROR_STATUS, findV1Route, matchesEventFilter, type V1ErrorCode } from "@wolfpack/protocol";
 import type { EventConn, Harness } from "./conformance.suite.js";
@@ -21,9 +21,9 @@ function legacy(name: keyof typeof FAKE_ROUTES, status: number, body: unknown): 
   if (!parsed.success) throw new Error(`fake hub reply for ${name} does not match its route schema: ${parsed.error.message}`.slice(0, 600));
   return reply(status, body);
 }
-/** Thread replies keep today's legacy shapes: the transition shim reshapes them, so there is no V1 schema to check until F18-6 deletes the shim. */
+/** Thread replies are sent unchecked (the suite asserts on them through the client, which validates them). */
 const shimShape = (status: number, body: unknown): Response => reply(status, body);
-/** Codes today's hub sends as a bare `{code, message}` body, not the v1 envelope. */
+/** Codes sent as a flat `{code, message}` body (the workerd proxy's own refusals), not the v1 envelope. */
 const LEGACY_BODY: V1ErrorCode[] = ["machine_offline", "not_found"];
 
 export function createFakeHubHarness(): Harness & { sent: { method: string; path: string; headers: Record<string, string> }[]; openStreams(): number } {

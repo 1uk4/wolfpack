@@ -1,5 +1,5 @@
 import { V1Core, type CallArgs, type CallOptions, type V1ClientOptions } from "./request.js";
-import { ATTACHMENT_NAME_HEADER, kbSearchHubFirst, type Attachment, type KbSearchBody, type KbSearchResult } from "@wolfpack/protocol";
+import { ATTACHMENT_NAME_HEADER, commandResultOf, kbSearchHubFirst, type Attachment, type KbSearchBody, type KbSearchResult } from "@wolfpack/protocol";
 import { ops, type Op } from "./ops.js";
 
 type Rest<A> = [A] extends [void] ? [args?: void, opts?: CallOptions] : void extends A ? [args?: Exclude<A, void>, opts?: CallOptions] : [args: A, opts?: CallOptions];
@@ -45,6 +45,10 @@ export function createV1Client(opts: V1ClientOptions): V1Api {
         : (args?: CallArgs, extra?: CallOptions) => core.call(o.method, o.path, { ...args, ...extra });
     }
   }
+  // A machine command the hub could not deliver (409 not_sent_*) or that got no answer (504 timeout) is a result the caller shows, not an
+  // error: the hub sends it as an envelope whose `error.details` is the CommandResponse.
+  api.machines!.command = (args?: CallArgs, extra?: CallOptions) =>
+    core.call(ops.machines.command.method, ops.machines.command.path, { ...args, ...extra }, { accept: [409, 504], shape: commandResultOf });
   Object.assign(api.attachments!, {
     bytes: (args: { path: { id: string; attachmentId: string } }, o?: CallOptions) =>
       core.bytes(`/v1/threads/${encodeURIComponent(args.path.id)}/attachments/${encodeURIComponent(args.path.attachmentId)}`, o),

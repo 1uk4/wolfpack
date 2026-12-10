@@ -12,8 +12,7 @@
  */
 import { commandResultOf, COMMAND_LOGS_DEFAULT_LINES, COMMAND_LOGS_MAX_LINES, type CommandResponse } from "@wolfpack/protocol";
 import { buildHeaders, resolveClientId } from "./headers.js";
-import { V1ClientError, errorFromBody } from "./v1/errors.js";
-import { normaliseError } from "./v1/transition.js";
+import { V1ClientError, errorFromBody, normaliseError } from "./v1/errors.js";
 
 export interface MachineOpsOptions {
   /** The hub's origin and token. */

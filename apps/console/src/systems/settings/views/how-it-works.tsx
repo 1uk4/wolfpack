@@ -153,7 +153,6 @@ function MapPage({ map, wolf }: { map: SystemMap; wolf: string }): ReactNode {
 						<button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => r.go({ view: v === "flow" ? null : v })} className={`${SEG_BTN} capitalize`}>{v}</button>
 					))}
 				</div>
-				{map.verifiedAgainst ? <span className="ml-auto text-xs text-muted-foreground">Checked against code at {map.verifiedAgainst}</span> : null}
 			</div>
 			{map.layout === "stack" ? <ContextStack map={map} wolf={wolf} steps={view === "steps"} /> : view === "flow" ? <Flow map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} /> : <Steps map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} />}
 			{map.layout !== "stack" && view === "flow" ? <Roster map={map} ids={ids} onPick={(pid) => r.go({ node: map.actors.find((a) => a.choices?.some((c) => c.promptIds?.includes(pid)))?.id ?? null, pid })} /> : null}

@@ -258,7 +258,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
     }
   }
 
-  /** Starts the same units as the console's own Update now / Retry (deploy/auto-update/; polkit allows exactly these starts). Fixed names only: nothing from the request is a shell string. */
+  /** Starts the host's Update now / Retry units (deploy/auto-update/; polkit allows exactly these starts). Fixed names only: nothing from the request is a shell string. */
   async function runUpdate(id: string, args: { component?: unknown; clearFailed?: boolean }, upd: NonNullable<CommandRunnerOptions["update"]>): Promise<LinkCmdResult> {
     const { systemctl } = upd;
     const { component } = args;

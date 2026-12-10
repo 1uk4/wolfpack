@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ERROR_HTTP_STATUS, V1_ERROR_STATUS, V1ErrorEnvelopeSchema, ROUTES, HubEventSchema, buildPath, type ErrorCode } from "../index.js";
+import { ERROR_HTTP_STATUS, V1_ERROR_STATUS, V1ErrorEnvelopeSchema, HubEventSchema, buildPath, type ErrorCode } from "../index.js";
+import { v1Schema } from "./v1-schema.js";
 
 export interface HubSuiteOptions {
   /** Ready-made request headers (a bearer token) for the operator, for the wolf `w1` and for the wolf `w2` (two different hosts). The server must register w1 and w2. The objects are read when requests are made, so a caller may fill them in `beforeAll` (e.g. with Object.assign). */
@@ -35,7 +36,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       it("GET /v1/work?domain= lists the domain's items, matching the schema", async () => {
         const res = await call(`${buildPath("hubListWork")}?domain=${encodeURIComponent(options.domain)}`);
         expect(res.status).toBe(200);
-        const body = ROUTES.hubListWork.response.schema.parse(await res.json()) as { items: { id: string; domain: string }[] };
+        const body = v1Schema("GET", "/v1/work").parse(await res.json()) as { items: { id: string; domain: string }[] };
         expect(body.items.length).toBeGreaterThan(0);
         expect(body.items.every((i) => i.domain === options.domain)).toBe(true);
         expect(body.items.map((i) => i.id)).toContain(options.record().id);
@@ -54,7 +55,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       it("GET /v1/work/:id/record answers the page data", async () => {
         const res = await call(buildPath("hubGetWorkRecord", { id: options.record().id }));
         expect(res.status).toBe(200);
-        const rec = ROUTES.hubGetWorkRecord.response.schema.parse(await res.json()) as { id: string; title: string; kind: string };
+        const rec = v1Schema("GET", "/v1/work/:id/record").parse(await res.json()) as { id: string; title: string; kind: string };
         expect(rec).toMatchObject(options.record());
       });
 
@@ -87,7 +88,9 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         const c = contribution("w1");
         const res = await post(c, asWolf());
         expect(res.status).toBe(201);
-        const ack = ROUTES.submitContribution.response.schema.parse(await res.json()) as { id: string; wolf: string; duplicate: boolean };
+        // The hub ack also names the wolf lane and the duplicate flag; the strict V1 entry is `{id}` only (F18-6 settles which side moves), so check its `id` part.
+        const ack = (await res.json()) as { id: string; wolf: string; duplicate: boolean };
+        v1Schema("POST", "/v1/contributions").parse({ id: ack.id });
         expect(ack).toMatchObject({ wolf: "w1", duplicate: false });
         expect(ack.id).toMatch(new RegExp(`^${c.denTopicId}-[0-9a-f]{10}\\.md$`));
         const again = await post(c, asWolf());
@@ -124,7 +127,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       const create = async (extra: Record<string, unknown> = {}) => {
         const res = await send("POST", buildPath("hubCreateWork"), { kind: "task", domain: options.domain, title: "Suite task", assignee: "howler", ...extra });
         expect(res.status).toBe(201);
-        return ROUTES.hubCreateWork.response.schema.parse(await res.json()) as { id: string; item: { title: string } };
+        return v1Schema("POST", "/v1/work").parse(await res.json()) as { id: string; item: { title: string } };
       };
       const record = async (id: string) => (await (await call(buildPath("hubGetWorkRecord", { id }))).json()) as { stage: string; title: string; plan: string; log?: string[] };
 
@@ -140,7 +143,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         const patch = (body: unknown, actor?: Record<string, string>) => send("PATCH", buildPath("hubPatchWork", { id }), body, actor);
         const st = await patch({ stage: "in_build" });
         expect(st.status).toBe(200);
-        ROUTES.hubPatchWork.response.schema.parse(await st.json());
+        v1Schema("PATCH", "/v1/work/:id").parse(await st.json());
         expect((await patch({ note: "hello from the suite" })).status).toBe(200);
         expect((await patch({ title: "Renamed" }, wolf)).status).toBe(200);
         const rec = await record(id);
@@ -201,7 +204,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         expect((await record(c.id)).stage).toBe("approved");
         const ok = await claim(wolf);
         expect(ok.status).toBe(200);
-        const body = ROUTES.hubHoldWork.response.schema.parse(await ok.json());
+        const body = v1Schema("PUT", "/v1/work/:id/hold").parse(await ok.json());
         expect(body.item.stage).toBe("in_build");
         expect(body.item.assignee).toBe("w1");
         expect((await claim(wolf)).status).toBe(200); // already active: idempotent
@@ -212,7 +215,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         const c = await create();
         const del = await send("DELETE", buildPath("hubDeleteWork", { id: c.id }));
         expect(del.status).toBe(200);
-        expect(ROUTES.hubDeleteWork.response.schema.parse(await del.json())).toEqual({ deleted: [c.id] });
+        expect(v1Schema("DELETE", "/v1/work/:id").parse(await del.json())).toEqual({ deleted: [c.id] });
         await expectError(await call(buildPath("hubGetWorkRecord", { id: c.id })), "not_found");
         const g = await create();
         const res = await send("POST", buildPath("hubGraduateWork", { id: g.id }));
@@ -236,7 +239,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         const path = `entries/${id}.md`;
         const res = await post({ changes: [{ op: "create", domain: options.domain, path, content: v1, contentHash: sha(v1), prevHash: null }] });
         expect(res.status).toBe(200);
-        expect(ROUTES.hubKbCommit.response.schema.parse(await res.json())).toMatchObject({ committed: 1, entryIds: [id], domains: [options.domain] });
+        expect(v1Schema("POST", "/v1/kb/commits").parse(await res.json())).toMatchObject({ committed: 1, entryIds: [id], domains: [options.domain] });
         const v2 = entry(id, "Two");
         const upd = (prev: string) => ({ changes: [{ op: "update", domain: options.domain, path, content: v2, contentHash: sha(v2), prevHash: sha(prev) }] });
         await expectError(await post(upd("not the current content")), "conflict");
@@ -356,16 +359,16 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         expect((await send("POST", buildPath("registryCreateDomain"), { name: dom, label: "Suite" })).status).toBe(201);
         const cw = await send("POST", buildPath("registryCreateWolf"), { name: w, host, domains: [dom], tools: ["coding"] });
         expect(cw.status).toBe(201);
-        expect(ROUTES.registryCreateWolf.response.schema.parse(await cw.json())).toMatchObject({ wolf: { name: w, status: "active" } });
+        expect(v1Schema("POST", "/v1/registry/wolves").parse(await cw.json())).toMatchObject({ wolf: { name: w, status: "active" } });
         await expectError(await send("POST", buildPath("registryCreateWolf"), { name: w }), "conflict");
         await expectError(await send("POST", buildPath("registryCreateWolf"), { name: "Bad Name" }), "invalid_request");
-        const subs = ROUTES.registryListSubscriptions.response.schema.parse(await (await call(buildPath("registryListSubscriptions"))).json()) as { subscriptions: { wolf: string; domain: string }[] };
+        const subs = v1Schema("GET", "/v1/registry/subscriptions").parse(await (await call(buildPath("registryListSubscriptions"))).json()) as { subscriptions: { wolf: string; domain: string }[] };
         expect(subs.subscriptions).toContainEqual({ wolf: w, domain: dom });
         const up = await send("PATCH", buildPath("registryUpdateDomain", { name: dom }), { description: "changed" });
         expect(((await up.json()) as { domain: { description: string } }).domain.description).toBe("changed");
         const rt = await send("POST", buildPath("registryRetireWolf", { name: w }));
         expect(rt.status).toBe(200);
-        expect(ROUTES.registryRetireWolf.response.schema.parse(await rt.json())).toMatchObject({ wolf: { status: "retired" }, released: [] });
+        expect(v1Schema("POST", "/v1/registry/wolves/:name/retire").parse(await rt.json())).toMatchObject({ wolf: { status: "retired" }, released: [] });
         await expectError(await send("POST", buildPath("registryRetireWolf", { name: `nope-${id}` })), "not_found");
         await expectError(await call(buildPath("registryGetHost", { name: "nope" })), "not_found");
         await expectError(await send("DELETE", buildPath("registryDeleteHost", { name: host })), "conflict");

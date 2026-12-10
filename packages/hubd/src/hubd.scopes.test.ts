@@ -15,7 +15,8 @@ import { createHubServer, type HubServer } from "./server.js";
 import { verifySignedToken } from "@wolfpack/protocol/signed-token";
 import { generateHubKeyPair, signToken } from "./signed-token.js";
 import { readSigningKey } from "./signing-key.js";
-import { ROUTES } from "@wolfpack/protocol";
+import { V1_ROUTES } from "@wolfpack/protocol";
+import { HUB_ROUTE_NAMES } from "./route-names.js";
 import { HANDLER_CHECKED, ROUTE_SCOPES, WOLF_VERBS, requireRouteScope } from "./scope-policy.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
@@ -35,6 +36,10 @@ const basePack = (): PackFile => ({
   wolves: { alpha: wolf("demo-mac"), ranger: wolf("other-mac"), howler: wolf("demo-mac", "retired") },
 });
 const BROWSER = { Authorization: "Bearer test-browser-token" };
+
+/** Every V1_ROUTES entry the hub names, keyed by handler name. */
+const NAMED = V1_ROUTES.flatMap((route) => { const n = HUB_ROUTE_NAMES[`${route.method} ${route.path}`]; return n ? [{ name: n.name, hub: n.hub, public: n.public, route }] : []; });
+const BY_NAME = Object.fromEntries(NAMED.map((n) => [n.name, n.route]));
 
 const clock = { t: Date.now() };
 async function start(existing?: string) {
@@ -220,18 +225,18 @@ describe("scoped tokens", () => {
   });
 
   it("every non-public hub route is classified for scopes (default deny) and has an explicit wolf verb entry", () => {
-    const hub = Object.entries(ROUTES).filter(([, r]) => (r as { scope?: string }).scope === "hub" && !(r as { public?: boolean }).public).map(([name]) => name);
+    const hub = NAMED.filter((n) => n.hub && !n.public).map((n) => n.name);
     expect(hub.filter((name) => !(name in ROUTE_SCOPES) && !HANDLER_CHECKED.has(name))).toEqual([]);
     expect(hub.filter((name) => !(name in (WOLF_VERBS ?? {})))).toEqual([]);
     expect(Object.keys(WOLF_VERBS ?? {}).filter((name) => !hub.includes(name))).toEqual([]);
   });
 
   it("every thread relay route has a scope entry: reads for owner, device and wolf; writes for owner and device only", () => {
-    const thread = Object.entries(ROUTES).filter(([, r]) => (r as { path: string }).path.startsWith("/v1/threads"));
+    const thread = NAMED.filter((n) => n.route.path.startsWith("/v1/threads")).map((n) => [n.name, n.route] as const);
     expect(thread.length).toBeGreaterThan(20);
     expect(thread.filter(([name]) => !(name in ROUTE_SCOPES)).map(([name]) => name)).toEqual([]);
     for (const [name, r] of thread) {
-      expect([name, ROUTE_SCOPES[name]]).toEqual([name, (r as { method: string }).method === "GET" ? ["owner", "device", "wolf"] : ["owner", "device"]]);
+      expect([name, ROUTE_SCOPES[name]]).toEqual([name, r.method === "GET" ? ["owner", "device", "wolf"] : ["owner", "device"]]);
     }
   });
 
@@ -373,7 +378,7 @@ describe("scoped tokens", () => {
     const wolfT = await s.issue("wolf:alpha@demo-mac");
     const machT = await s.issue("machine:demo-mac");
     for (const name of [...CLASSIFIED, ...HANDLER_REFUSED]) {
-      const r = (ROUTES as Record<string, { method: string; path: string }>)[name]!;
+      const r = BY_NAME[name]!;
       const path = r.path.replace(/:\w+/g, "x");
       for (const [who, t] of [["wolf", wolfT], ["machine", machT]] as const) {
         const res = await s.call(r.method, path, s.as(t), r.method === "GET" || r.method === "DELETE" ? undefined : {});

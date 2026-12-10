@@ -38,7 +38,6 @@ import {
   WolfGraduationBusyBodySchema,
   WolfGraduationPromoteBodySchema,
   CompactBodySchema,
-  matchRoute,
   type ThreadSettings,
   type ThreadSettingsResponse,
   type ThreadTier,
@@ -55,6 +54,7 @@ import {
   type ThreadColor,
   type WolfSummary,
 } from "@wolfpack/protocol";
+import { matchWolfdRoute } from "./route-names.js";
 import {
   type EngineConversation,
 } from "../engine/index.js";
@@ -1294,7 +1294,7 @@ export class WolfServer {
     const url = new URL(req.url ?? "/", "http://wolfd");
     res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
     if (url.pathname === "/healthz" && req.method === "GET") return this.json(res, 200, { ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }); // no auth, in-memory only
-    const m = matchRoute(req.method ?? "GET", url.pathname);
+    const m = matchWolfdRoute(req.method ?? "GET", url.pathname); // V1_ROUTES through wolfd's name table (route-names.ts)
     if (m === undefined) throw new HttpError("not_found", `no route ${url.pathname}`);
     if (m === "method") throw new HttpError("invalid_request", `method ${req.method} not allowed`);
 
@@ -2018,6 +2018,10 @@ export class WolfServer {
         if (start.status === "started") start.done.catch(() => {});
         const body: PromoteResponse = { jobId: start.jobId, status: start.status };
         return this.json(res, 202, body);
+      }
+      default: {
+        const unserved: never = m.name; // every WOLFD_ROUTE_NAMES row has a case (typecheck), and every case a row
+        throw new HttpError("not_found", `no route ${url.pathname} (${String(unserved)})`);
       }
     }
   }

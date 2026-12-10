@@ -3,7 +3,7 @@ import type { SystemMap } from "../system-map.js";
 /** The hub sweep. Its prompts live on the hub (hubd GET /v1/settings), so promptIds is empty here. */
 export const KB_CURATOR_MAP: SystemMap = {
   id: "kb-curator",
-  title: "KB curator (hubd)",
+  title: "KB curator (hub)",
   summary: "The hub sweep places each inbox contribution in the section tree: embed, place, match and confirm the subject, produce the entry. Two flows: filing (each contribution) and tidying (a changed section is summarised, labelled and, if too large, split). Prompts are hub-side and not in the wolf catalog.",
   triggers: [
     { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll (default)", codeRef: "packages/hubd/src/curator.ts:68" },

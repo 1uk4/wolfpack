@@ -6,7 +6,7 @@ export const WORK_ITEMS_MAP: SystemMap = {
   title: "Work items",
   summary: "While a task is bound, log lines are appended; the Record is rewritten from the log; long logs are compacted; at ship the log is distilled and tidied. Each step is a model call on the engine step named.",
   triggers: [
-    { id: "t-work", kind: "event", label: "Work happens on a bound item", description: "the log flushes in batches (shouldFlushWorkLog)", codeRef: "packages/memory/src/orchestrator.ts:50", row: 0 },
+    { id: "t-work", kind: "event", label: "Work happens on a bound item", description: "the log is written in batches", codeRef: "packages/memory/src/orchestrator.ts:50", row: 0 },
     { id: "t-long", kind: "event", label: "The log grows too long", description: "size cap", codeRef: "packages/memory/src/work/compact.ts:174", row: 1 },
     { id: "t-ship", kind: "event", label: "The item ships", description: "task done", codeRef: "packages/memory/src/work/ship-distill.ts:74", row: 2 },
   ],

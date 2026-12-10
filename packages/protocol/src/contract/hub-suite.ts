@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ERROR_HTTP_STATUS, V1_ERROR_STATUS, V1ErrorEnvelopeSchema, HubEventSchema, buildPath, type ErrorCode } from "../index.js";
-import { v1Schema } from "./v1-schema.js";
+import { ERROR_HTTP_STATUS, V1_ERROR_STATUS, V1ErrorEnvelopeSchema, HubEventSchema, type ErrorCode } from "../index.js";
+import { v1Path, v1Schema } from "./v1-schema.js";
 
 export interface HubSuiteOptions {
   /** Ready-made request headers (a bearer token) for the operator, for the wolf `w1` and for the wolf `w2` (two different hosts). The server must register w1 and w2. The objects are read when requests are made, so a caller may fill them in `beforeAll` (e.g. with Object.assign). */
@@ -34,7 +34,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
   describe("/v1 hub contract", () => {
     describe("work reads", () => {
       it("GET /v1/work?domain= lists the domain's items, matching the schema", async () => {
-        const res = await call(`${buildPath("hubListWork")}?domain=${encodeURIComponent(options.domain)}`);
+        const res = await call(`${v1Path("GET /v1/work")}?domain=${encodeURIComponent(options.domain)}`);
         expect(res.status).toBe(200);
         const body = v1Schema("GET", "/v1/work").parse(await res.json()) as { items: { id: string; domain: string }[] };
         expect(body.items.length).toBeGreaterThan(0);
@@ -43,32 +43,32 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       });
 
       it("another domain lists nothing; the graduated flag is validated", async () => {
-        const other = await call(`${buildPath("hubListWork")}?domain=no-such-domain`);
+        const other = await call(`${v1Path("GET /v1/work")}?domain=no-such-domain`);
         expect(((await other.json()) as { items: unknown[] }).items).toEqual([]);
-        await expectError(await call(`${buildPath("hubListWork")}?domain=${options.domain}&graduated=maybe`), "invalid_request");
+        await expectError(await call(`${v1Path("GET /v1/work")}?domain=${options.domain}&graduated=maybe`), "invalid_request");
       });
 
       it("a missing domain is invalid_request", async () => {
-        await expectError(await call(buildPath("hubListWork")), "invalid_request");
+        await expectError(await call(v1Path("GET /v1/work")), "invalid_request");
       });
 
       it("GET /v1/work/:id/record answers the page data", async () => {
-        const res = await call(buildPath("hubGetWorkRecord", { id: options.record().id }));
+        const res = await call(v1Path("GET /v1/work/:id/record", { id: options.record().id }));
         expect(res.status).toBe(200);
         const rec = v1Schema("GET", "/v1/work/:id/record").parse(await res.json()) as { id: string; title: string; kind: string };
         expect(rec).toMatchObject(options.record());
       });
 
       it("an unknown item is not_found, a malformed id invalid_request", async () => {
-        await expectError(await call(buildPath("hubGetWorkRecord", { id: "work-nope-zzzzzzz" })), "not_found");
-        await expectError(await call(buildPath("hubGetWorkRecord", { id: "../etc" })), "invalid_request");
+        await expectError(await call(v1Path("GET /v1/work/:id/record", { id: "work-nope-zzzzzzz" })), "not_found");
+        await expectError(await call(v1Path("GET /v1/work/:id/record", { id: "../etc" })), "invalid_request");
       });
     });
 
     describe("contributions", () => {
       const asWolf = () => ({ ...options.wolf, "Content-Type": "application/json" });
       const post = (body: unknown, headers: Record<string, string>) =>
-        fetch(baseUrl() + buildPath("submitContribution"), { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body) });
+        fetch(baseUrl() + v1Path("POST /v1/contributions"), { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body) });
       const contribution = (from: string) => {
         const body = `Knowledge ${randomBytes(4).toString("hex")}.`;
         return {
@@ -123,11 +123,11 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
           body: body === undefined ? undefined : JSON.stringify(body),
         });
       const create = async (extra: Record<string, unknown> = {}) => {
-        const res = await send("POST", buildPath("hubCreateWork"), { kind: "task", domain: options.domain, title: "Suite task", assignee: "howler", ...extra });
+        const res = await send("POST", v1Path("POST /v1/work"), { kind: "task", domain: options.domain, title: "Suite task", assignee: "howler", ...extra });
         expect(res.status).toBe(201);
         return v1Schema("POST", "/v1/work").parse(await res.json()) as { id: string; item: { title: string } };
       };
-      const record = async (id: string) => (await (await call(buildPath("hubGetWorkRecord", { id }))).json()) as { stage: string; title: string; plan: string; log?: string[] };
+      const record = async (id: string) => (await (await call(v1Path("GET /v1/work/:id/record", { id }))).json()) as { stage: string; title: string; plan: string; log?: string[] };
 
       it("POST /v1/work creates an item that reads back", async () => {
         const c = await create();
@@ -138,7 +138,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       it("PATCH stage / note / title change the item", async () => {
         const c = await create({ successCriteria: "done when done", assignee: "w1" }); // a wolf changes only the items it holds
         const id = c.id;
-        const patch = (body: unknown, actor?: Record<string, string>) => send("PATCH", buildPath("hubPatchWork", { id }), body, actor);
+        const patch = (body: unknown, actor?: Record<string, string>) => send("PATCH", v1Path("PATCH /v1/work/:id", { id }), body, actor);
         const st = await patch({ stage: "in_build" });
         expect(st.status).toBe(200);
         v1Schema("PATCH", "/v1/work/:id").parse(await st.json());
@@ -156,7 +156,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         const recordText = async () => ((await record(id)) as unknown as { record: string }).record;
         const before = await etagOf();
         expect(typeof before).toBe("string");
-        const patch = (body: unknown, ifMatch?: string) => send("PATCH", buildPath("hubPatchWork", { id }), body, ifMatch === undefined ? op : { ...op, "If-Match": ifMatch });
+        const patch = (body: unknown, ifMatch?: string) => send("PATCH", v1Path("PATCH /v1/work/:id", { id }), body, ifMatch === undefined ? op : { ...op, "If-Match": ifMatch });
         // Another writer changes the Record first: the etag moves.
         expect((await patch({ section: { name: "Record", text: "first writer" } })).status).toBe(200);
         const current = await etagOf();
@@ -170,33 +170,33 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       });
 
       it("a placement violation is rejected (invalid_request) and an unadvanceable stage is not_ready", async () => {
-        await expectError(await send("POST", buildPath("hubCreateWork"), { kind: "initiative", domain: options.domain, title: "x", assignee: "howler", partOf: options.record().id }), "invalid_request");
+        await expectError(await send("POST", v1Path("POST /v1/work"), { kind: "initiative", domain: options.domain, title: "x", assignee: "howler", partOf: options.record().id }), "invalid_request");
         const c = await create(); // no success criteria
-        await expectError(await send("PATCH", buildPath("hubPatchWork", { id: c.id }), { stage: "in_build" }), "not_ready");
-        await expectError(await send("PATCH", buildPath("hubPatchWork", { id: "work-nope-zzzzzzz" }), { note: "x" }), "not_found");
-        await expectError(await send("PATCH", buildPath("hubPatchWork", { id: c.id }), {}), "invalid_request");
+        await expectError(await send("PATCH", v1Path("PATCH /v1/work/:id", { id: c.id }), { stage: "in_build" }), "not_ready");
+        await expectError(await send("PATCH", v1Path("PATCH /v1/work/:id", { id: "work-nope-zzzzzzz" }), { note: "x" }), "not_found");
+        await expectError(await send("PATCH", v1Path("PATCH /v1/work/:id", { id: c.id }), {}), "invalid_request");
       });
 
       it("a missing actor is rejected on every write route", async () => {
         const c = await create();
-        await expectError(await send("POST", buildPath("hubCreateWork"), { kind: "task", domain: options.domain, title: "t", assignee: "a" }, {}), "unauthorized");
-        await expectError(await send("PATCH", buildPath("hubPatchWork", { id: c.id }), { note: "n" }, {}), "unauthorized");
-        await expectError(await send("DELETE", buildPath("hubDeleteWork", { id: c.id }), undefined, {}), "unauthorized");
-        await expectError(await send("POST", buildPath("hubGraduateWork", { id: c.id }), undefined, {}), "unauthorized");
+        await expectError(await send("POST", v1Path("POST /v1/work"), { kind: "task", domain: options.domain, title: "t", assignee: "a" }, {}), "unauthorized");
+        await expectError(await send("PATCH", v1Path("PATCH /v1/work/:id", { id: c.id }), { note: "n" }, {}), "unauthorized");
+        await expectError(await send("DELETE", v1Path("DELETE /v1/work/:id", { id: c.id }), undefined, {}), "unauthorized");
+        await expectError(await send("POST", v1Path("POST /v1/work/:id/graduate", { id: c.id }), undefined, {}), "unauthorized");
       });
 
       it("a non-operator body or assignee write is rejected", async () => {
         const c = await create();
-        await expectError(await send("PATCH", buildPath("hubPatchWork", { id: c.id }), { body: "## Plan\n\nx" }, wolf), "forbidden");
-        await expectError(await send("PATCH", buildPath("hubPatchWork", { id: c.id }), { assignee: "w1" }, wolf), "forbidden");
-        expect((await send("PATCH", buildPath("hubPatchWork", { id: c.id }), { assignee: "w1" })).status).toBe(200);
+        await expectError(await send("PATCH", v1Path("PATCH /v1/work/:id", { id: c.id }), { body: "## Plan\n\nx" }, wolf), "forbidden");
+        await expectError(await send("PATCH", v1Path("PATCH /v1/work/:id", { id: c.id }), { assignee: "w1" }, wolf), "forbidden");
+        expect((await send("PATCH", v1Path("PATCH /v1/work/:id", { id: c.id }), { assignee: "w1" })).status).toBe(200);
       });
 
       it("hold starts the assignee's ready item (never sets an assignee); another wolf is refused and asked to request an assign", async () => {
         const w2 = options.wolf2;
         const c = await create({ assignee: "w1", successCriteria: "claimed in the suite" });
-        const stage = (to: string) => send("PATCH", buildPath("hubPatchWork", { id: c.id }), { stage: to });
-        const claim = (actor: Record<string, string>) => send("PUT", buildPath("hubHoldWork", { id: c.id }), undefined, actor);
+        const stage = (to: string) => send("PATCH", v1Path("PATCH /v1/work/:id", { id: c.id }), { stage: to });
+        const claim = (actor: Record<string, string>) => send("PUT", v1Path("PUT /v1/work/:id/hold", { id: c.id }), undefined, actor);
         expect((await stage("approved")).status).toBe(200);
         await expectError(await claim(w2), "forbidden");
         expect((await record(c.id)).stage).toBe("approved");
@@ -206,17 +206,17 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         expect(body.item.stage).toBe("in_build");
         expect(body.item.assignee).toBe("w1");
         expect((await claim(wolf)).status).toBe(200); // already active: idempotent
-        await expectError(await send("PUT", buildPath("hubHoldWork", { id: c.id }), undefined, {}), "unauthorized");
+        await expectError(await send("PUT", v1Path("PUT /v1/work/:id/hold", { id: c.id }), undefined, {}), "unauthorized");
       });
 
       it("DELETE removes the item; POST graduate marks it graduated", async () => {
         const c = await create();
-        const del = await send("DELETE", buildPath("hubDeleteWork", { id: c.id }));
+        const del = await send("DELETE", v1Path("DELETE /v1/work/:id", { id: c.id }));
         expect(del.status).toBe(200);
         expect(v1Schema("DELETE", "/v1/work/:id").parse(await del.json())).toEqual({ deleted: [c.id] });
-        await expectError(await call(buildPath("hubGetWorkRecord", { id: c.id })), "not_found");
+        await expectError(await call(v1Path("GET /v1/work/:id/record", { id: c.id })), "not_found");
         const g = await create();
-        const res = await send("POST", buildPath("hubGraduateWork", { id: g.id }));
+        const res = await send("POST", v1Path("POST /v1/work/:id/graduate", { id: g.id }));
         expect(res.status).toBe(200);
         expect(((await res.json()) as { item: { graduated?: string } }).item.graduated).toBeTruthy();
       });
@@ -227,7 +227,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       const wolf = options.wolf;
       const sha = (t: string) => "sha256:" + createHash("sha256").update(t, "utf-8").digest("hex");
       const post = (body: unknown, actor: Record<string, string> | undefined = op) =>
-        fetch(baseUrl() + buildPath("hubKbCommit"), { method: "POST", headers: { "Content-Type": "application/json", ...actor }, body: JSON.stringify(body) });
+        fetch(baseUrl() + v1Path("POST /v1/kb/commits"), { method: "POST", headers: { "Content-Type": "application/json", ...actor }, body: JSON.stringify(body) });
       const entryId = () => `kb-${options.domain}-${randomBytes(4).toString("hex").slice(0, 7)}`;
       const entry = (id: string, title: string) => `---\nid: ${id}\ntitle: "${title}"\ndomain: ${options.domain}\n---\n\n# ${title}\n\nBody.\n`;
 
@@ -268,7 +268,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       /** Open /v1/events; `next(n)` resolves the next n data frames. */
       async function open(headers: Record<string, string> = {}) {
         const ctl = new AbortController();
-        const res = await fetch(baseUrl() + buildPath("hubEvents"), { headers: { ...op, ...headers }, signal: ctl.signal });
+        const res = await fetch(baseUrl() + v1Path("GET /v1/events"), { headers: { ...op, ...headers }, signal: ctl.signal });
         expect(res.status).toBe(200);
         expect(res.headers.get("content-type")).toContain("text/event-stream");
         const reader = res.body!.getReader();
@@ -297,7 +297,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         return { next, close: () => ctl.abort() };
       }
       const create = async () => {
-        const res = await fetch(baseUrl() + buildPath("hubCreateWork"), {
+        const res = await fetch(baseUrl() + v1Path("POST /v1/work"), {
           method: "POST",
           headers: { "Content-Type": "application/json", ...op },
           body: JSON.stringify({ kind: "task", domain: options.domain, title: "Events task", assignee: "howler" }),
@@ -340,44 +340,44 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         fetch(baseUrl() + path, { method, headers: { "Content-Type": "application/json", ...actor }, body: body === undefined ? undefined : JSON.stringify(body) });
 
       it("reads are open to any actor; writes need an operator (403 forbidden)", async () => {
-        for (const [r, key] of [["registryListHosts", "hosts"], ["registryListWolves", "wolves"], ["registryListDomains", "domains"], ["registryListSubscriptions", "subscriptions"]] as const) {
-          const res = await call(buildPath(r));
+        for (const [r, key] of [["GET /v1/registry/hosts", "hosts"], ["GET /v1/registry/wolves", "wolves"], ["GET /v1/registry/domains", "domains"], ["GET /v1/registry/subscriptions", "subscriptions"]] as const) {
+          const res = await call(v1Path(r));
           expect(res.status).toBe(200);
           expect(Array.isArray(((await res.json()) as Record<string, unknown>)[key])).toBe(true);
         }
-        await expectError(await send("POST", buildPath("registryCreateDomain"), { name: "suite-dom" }, wolf), "forbidden");
-        await expectError(await send("DELETE", buildPath("registryDeleteDomain", { name: "suite-dom" }), undefined, wolf), "forbidden");
-        await expectError(await send("POST", buildPath("registryCreateDomain"), { name: "suite-dom" }, {}), "unauthorized");
+        await expectError(await send("POST", v1Path("POST /v1/registry/domains"), { name: "suite-dom" }, wolf), "forbidden");
+        await expectError(await send("DELETE", v1Path("DELETE /v1/registry/domains/:name", { name: "suite-dom" }), undefined, wolf), "forbidden");
+        await expectError(await send("POST", v1Path("POST /v1/registry/domains"), { name: "suite-dom" }, {}), "unauthorized");
       });
 
       it("CRUD over host, domain, wolf and subscription; retire marks the wolf retired", async () => {
         const id = randomBytes(3).toString("hex");
         const host = `h-${id}`, dom = `d${id}`, w = `w-${id}`;
-        expect((await send("POST", buildPath("registryCreateHost"), { name: host, address: "10.0.0.1" })).status).toBe(201);
-        expect((await send("POST", buildPath("registryCreateDomain"), { name: dom, label: "Suite" })).status).toBe(201);
-        const cw = await send("POST", buildPath("registryCreateWolf"), { name: w, host, domains: [dom], tools: ["coding"] });
+        expect((await send("POST", v1Path("POST /v1/registry/hosts"), { name: host, address: "10.0.0.1" })).status).toBe(201);
+        expect((await send("POST", v1Path("POST /v1/registry/domains"), { name: dom, label: "Suite" })).status).toBe(201);
+        const cw = await send("POST", v1Path("POST /v1/registry/wolves"), { name: w, host, domains: [dom], tools: ["coding"] });
         expect(cw.status).toBe(201);
         expect(v1Schema("POST", "/v1/registry/wolves").parse(await cw.json())).toMatchObject({ wolf: { name: w, status: "active" } });
-        await expectError(await send("POST", buildPath("registryCreateWolf"), { name: w }), "conflict");
-        await expectError(await send("POST", buildPath("registryCreateWolf"), { name: "Bad Name" }), "invalid_request");
-        const subs = v1Schema("GET", "/v1/registry/subscriptions").parse(await (await call(buildPath("registryListSubscriptions"))).json()) as { subscriptions: { wolf: string; domain: string }[] };
+        await expectError(await send("POST", v1Path("POST /v1/registry/wolves"), { name: w }), "conflict");
+        await expectError(await send("POST", v1Path("POST /v1/registry/wolves"), { name: "Bad Name" }), "invalid_request");
+        const subs = v1Schema("GET", "/v1/registry/subscriptions").parse(await (await call(v1Path("GET /v1/registry/subscriptions"))).json()) as { subscriptions: { wolf: string; domain: string }[] };
         expect(subs.subscriptions).toContainEqual({ wolf: w, domain: dom });
-        const up = await send("PATCH", buildPath("registryUpdateDomain", { name: dom }), { description: "changed" });
+        const up = await send("PATCH", v1Path("PATCH /v1/registry/domains/:name", { name: dom }), { description: "changed" });
         expect(((await up.json()) as { domain: { description: string } }).domain.description).toBe("changed");
-        const rt = await send("POST", buildPath("registryRetireWolf", { name: w }));
+        const rt = await send("POST", v1Path("POST /v1/registry/wolves/:name/retire", { name: w }));
         expect(rt.status).toBe(200);
         expect(v1Schema("POST", "/v1/registry/wolves/:name/retire").parse(await rt.json())).toMatchObject({ wolf: { status: "retired" }, released: [] });
-        await expectError(await send("POST", buildPath("registryRetireWolf", { name: `nope-${id}` })), "not_found");
-        await expectError(await call(buildPath("registryGetHost", { name: "nope" })), "not_found");
-        await expectError(await send("DELETE", buildPath("registryDeleteHost", { name: host })), "conflict");
-        expect((await send("DELETE", buildPath("registryDeleteWolf", { name: w }))).status).toBe(200);
-        expect((await send("DELETE", buildPath("registryDeleteDomain", { name: dom }))).status).toBe(200);
-        expect((await send("DELETE", buildPath("registryDeleteHost", { name: host }))).status).toBe(200);
+        await expectError(await send("POST", v1Path("POST /v1/registry/wolves/:name/retire", { name: `nope-${id}` })), "not_found");
+        await expectError(await call(v1Path("GET /v1/registry/hosts/:name", { name: "nope" })), "not_found");
+        await expectError(await send("DELETE", v1Path("DELETE /v1/registry/hosts/:name", { name: host })), "conflict");
+        expect((await send("DELETE", v1Path("DELETE /v1/registry/wolves/:name", { name: w }))).status).toBe(200);
+        expect((await send("DELETE", v1Path("DELETE /v1/registry/domains/:name", { name: dom }))).status).toBe(200);
+        expect((await send("DELETE", v1Path("DELETE /v1/registry/hosts/:name", { name: host }))).status).toBe(200);
       });
     });
 
     describe.runIf(options.auth !== false)("auth", () => {
-      const path = () => `${buildPath("hubListWork")}?domain=${options.domain}`;
+      const path = () => `${v1Path("GET /v1/work")}?domain=${options.domain}`;
       it("a bad bearer token is 401 unauthorized", async () => {
         const bearer = options.operator.Authorization ?? "";
         await expectError(await call(path(), { Authorization: "Bearer not-a-real-token" }), "unauthorized");
@@ -395,10 +395,10 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       it("a forged X-Wolfpack-Actor with a valid token is ignored: the token's identity wins", async () => {
         const forged = { "X-Wolfpack-Actor": JSON.stringify({ id: "howler", kind: "operator" }) };
         const body = { changes: [{ op: "create", domain: options.domain, path: "INDEX.md", content: "x", contentHash: "sha256:" + createHash("sha256").update("x").digest("hex"), prevHash: null }] };
-        const res = await fetch(baseUrl() + buildPath("hubKbCommit"), { method: "POST", headers: { "Content-Type": "application/json", ...options.wolf, ...forged }, body: JSON.stringify(body) });
+        const res = await fetch(baseUrl() + v1Path("POST /v1/kb/commits"), { method: "POST", headers: { "Content-Type": "application/json", ...options.wolf, ...forged }, body: JSON.stringify(body) });
         await expectError(res, "forbidden"); // still the wolf, not the operator it claims to be
         // a registry write is operator-only: a wolf token with a forged operator header is still refused
-        await expectError(await fetch(baseUrl() + buildPath("registryCreateDomain"), { method: "POST", headers: { "Content-Type": "application/json", ...options.wolf, ...forged }, body: JSON.stringify({ name: "forged-dom" }) }), "forbidden");
+        await expectError(await fetch(baseUrl() + v1Path("POST /v1/registry/domains"), { method: "POST", headers: { "Content-Type": "application/json", ...options.wolf, ...forged }, body: JSON.stringify({ name: "forged-dom" }) }), "forbidden");
       });
     });
   });

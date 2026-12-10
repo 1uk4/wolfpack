@@ -2,7 +2,7 @@
 import { CORE_SYSTEM_MAPS, type PromptView, type SystemMap, type SystemMapChoice } from "@wolfpack/protocol";
 
 export type MapNodeKind = "trigger" | "actor" | "code" | "model" | "store";
-export interface FlowNode { id: string; kind: MapNodeKind; label: string; sub: string; lane: number; row: number; codeRef?: string; promptIds?: string[]; tier?: string; step?: string; choices?: SystemMapChoice[] }
+export interface FlowNode { id: string; kind: MapNodeKind; label: string; sub: string; lane: number; row: number; codeRef?: string; promptIds?: string[]; promptSource?: "wolf" | "hub"; tier?: string; step?: string; choices?: SystemMapChoice[] }
 export interface FlowLane { title: string; nodes: FlowNode[] }
 
 export const LANE_TITLES = ["Trigger", "Agents & services", "Model", "Results & stores"] as const;
@@ -19,7 +19,7 @@ export function flowLanes(m: SystemMap): FlowLane[] {
 		...m.triggers.map((t): Raw => ({ id: t.id, kind: "trigger", label: t.label, sub: t.description, lane: 0, row: t.row, codeRef: t.codeRef })),
 		...m.actors.map((a): Raw => ({ id: a.id, kind: "actor", label: a.label, sub: a.kind, lane: 1, row: a.row, codeRef: a.codeRef, choices: a.choices })),
 		...m.codeSteps.map((c): Raw => ({ id: c.id, kind: "code", label: c.label, sub: "code", lane: 1, row: c.row, codeRef: c.codeRef })),
-		...m.modelCalls.map((c): Raw => ({ id: c.id, kind: "model", label: c.label, sub: c.tier, lane: 2, row: c.row, codeRef: c.codeRef, promptIds: c.promptIds, tier: c.tier, step: c.step, choices: c.choices })),
+		...m.modelCalls.map((c): Raw => ({ id: c.id, kind: "model", label: c.label, sub: c.tier, lane: 2, row: c.row, codeRef: c.codeRef, promptIds: c.promptIds, promptSource: c.promptSource, tier: c.tier, step: c.step, choices: c.choices })),
 		...m.stores.map((s): Raw => ({ id: s.id, kind: "store", label: s.label, sub: s.kind, lane: 3, row: s.row, codeRef: s.codeRef })),
 	];
 	let next = raw.reduce((mx, n) => Math.max(mx, n.row ?? -1), -1) + 1;

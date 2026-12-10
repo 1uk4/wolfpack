@@ -316,7 +316,7 @@ function Steps({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | 
 	);
 }
 
-const isHubNode = (n: FlowNode): boolean => n.kind === "model" && !!n.promptIds?.some((i) => i.startsWith("sweep."));
+const isHubNode = (n: FlowNode): boolean => n.kind === "model" && n.promptSource === "hub";
 const readOnlyHub = (): Promise<never> => Promise.reject(new Error("read-only"));
 
 /** A hub-side prompt (the KB sweep): read from GET /v1/settings, shown read-only with no Edit. */

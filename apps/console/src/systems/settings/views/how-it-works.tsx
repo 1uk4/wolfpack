@@ -245,7 +245,7 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
 			{scrolls ? <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent" /> : null}
 			</div>
 			{lay?.edges.some((e) => e.back) ? (
-				<p className="mt-2 text-sm text-muted-foreground">{lay.edges.flatMap((e, i) => (e.back && edges[i] ? [`${label(map, edges[i]!.from)} ${edgeWord(map, edges[i]!)} ${label(map, edges[i]!.to)} (${edges[i]!.crosses}), which is drawn to the left of it`] : [])).join("; ")}.</p>
+				<p className="mt-2 text-sm text-muted-foreground">{lay.edges.flatMap((e, i) => (e.back && edges[i] ? [`${label(map, edges[i]!.from)} hands the result back to ${label(map, edges[i]!.to)}, shown on the left (${edges[i]!.crosses})`] : [])).join("; ")}.</p>
 			) : null}
 			{/* Phone: lanes stack, edges are a list. */}
 			<div className="flex flex-col gap-4 md:hidden">

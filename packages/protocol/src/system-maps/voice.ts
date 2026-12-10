@@ -9,7 +9,7 @@ export const VOICE_MAP: SystemMap = {
   actors: [{ id: "owner", kind: "owner", label: "Owner" }, { id: "wolf", kind: "wolf", label: "Wolf thread" }],
   modelCalls: [],
   codeSteps: [
-    { id: "transcribe", label: "Download audio and POST to /transcribe", codeRef: "packages/harness/src/telegram/index.ts:615" },
+    { id: "transcribe", label: "Download the voice note and send it for transcription", codeRef: "packages/harness/src/telegram/index.ts:615" },
     { id: "ffmpeg", label: "Convert to mono 16 kHz audio", codeRef: "packages/agent/src/routes/transcribe.ts:109" },
     { id: "whisper", label: "Speech-to-text on this machine (not a model call)", codeRef: "packages/agent/src/routes/transcribe.ts:126" },
   ],

@@ -15,7 +15,7 @@ const map = () => ({
 describe("system map", () => {
   it("core maps carry no code identifiers in their text", async () => {
     const { CORE_SYSTEM_MAPS } = await import("./system-maps/index.js");
-    const bad = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\b[a-z]{2,}[A-Z][A-Za-z]*\b|<id>|system\./;
+    const bad = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\b[a-z]{2,}[A-Z][A-Za-z]*\b|<id>|system\.|\b(GET|POST|PUT|DELETE)\b|(^|\s)\/[a-z]/;
     for (const m of CORE_SYSTEM_MAPS) {
       const texts = [m.title, m.summary, ...[...m.triggers, ...m.actors, ...m.modelCalls, ...m.codeSteps, ...m.stores].flatMap((n) => [n.label, "description" in n ? n.description : ""]), ...m.edges.flatMap((e) => [e.crosses, e.when ?? ""])];
       for (const t of texts) expect(t, m.id).not.toMatch(bad);

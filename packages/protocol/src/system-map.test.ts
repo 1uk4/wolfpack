@@ -16,6 +16,14 @@ describe("system map", () => {
   it("accepts a complete map", () => {
     expect(parseSystemMap(map()).edges).toHaveLength(4);
   });
+  it("accepts choices on an actor and still parses a node without them", () => {
+    const m = map() as any;
+    m.actors[0].choices = [{ id: "a", label: "A", tier: "fast", promptIds: ["agent.a"], role: "r", pane: true, tools: ["read"] }, { id: "b", label: "B" }];
+    expect(parseSystemMap(m).actors[0]!.choices).toHaveLength(2);
+    expect(parseSystemMap(map()).actors[0]!.choices).toBeUndefined();
+    m.actors[0].choices = [{ id: "a" }];
+    expect(() => parseSystemMap(m)).toThrow();
+  });
   it("rejects an edge to an unknown node id", () => {
     const m = map();
     m.edges.push({ from: "m", to: "ghost", label: "returns", crosses: "x" });

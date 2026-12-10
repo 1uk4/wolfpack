@@ -19,7 +19,19 @@ export const SystemMapTriggerSchema = z.object({
   codeRef: codeRef.optional(),
   row,
 });
-export const SystemMapActorSchema = z.object({ id: z.string(), kind: z.enum(["wolf", "sub-agent", "hubd", "owner"]), label: z.string(), codeRef: codeRef.optional(), row });
+/** One of several alternative variants a node can run as (shown as chips inside one node, not as a chain). */
+export const SystemMapChoiceSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  tier: z.string().optional(),
+  promptIds: z.array(z.string()).optional(),
+  /** Short plain-words role, e.g. "Reads code and reports". */
+  role: z.string().optional(),
+  /** True when the variant runs in its own pane, false when in the background. */
+  pane: z.boolean().optional(),
+  tools: z.array(z.string()).optional(),
+});
+export const SystemMapActorSchema = z.object({ id: z.string(), kind: z.enum(["wolf", "sub-agent", "hubd", "owner"]), label: z.string(), choices: z.array(SystemMapChoiceSchema).optional(), codeRef: codeRef.optional(), row });
 export const SystemMapModelCallSchema = z.object({
   id: z.string(),
   label: z.string(),
@@ -27,6 +39,7 @@ export const SystemMapModelCallSchema = z.object({
   step: z.string(),
   tier: z.string(),
   promptIds: z.array(z.string()),
+  choices: z.array(SystemMapChoiceSchema).optional(),
   codeRef: codeRef.optional(),
   row,
 });
@@ -83,6 +96,7 @@ export type SystemMapTrigger = z.infer<typeof SystemMapTriggerSchema>;
 export type SystemMapActor = z.infer<typeof SystemMapActorSchema>;
 export type SystemMapModelCall = z.infer<typeof SystemMapModelCallSchema>;
 export type SystemMapCodeStep = z.infer<typeof SystemMapCodeStepSchema>;
+export type SystemMapChoice = z.infer<typeof SystemMapChoiceSchema>;
 export type SystemMapStore = z.infer<typeof SystemMapStoreSchema>;
 export type SystemMapEdge = z.infer<typeof SystemMapEdgeSchema>;
 

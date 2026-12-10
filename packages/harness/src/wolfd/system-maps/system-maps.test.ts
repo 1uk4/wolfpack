@@ -22,10 +22,11 @@ describe("core system maps", () => {
   });
   it("gives every map its triggers as real nodes with an edge out, and memory has the four chains", () => {
     for (const m of CORE_SYSTEM_MAPS) for (const t of m.triggers) expect(m.edges.some((e) => e.from === t.id), `${m.id}/${t.id}`).toBe(true);
-    expect(Object.fromEntries(CORE_SYSTEM_MAPS.map((m) => [m.id, m.triggers.length]))).toEqual({ memory: 4, "kb-curator": 1, "turn-assembly": 1, "sub-agents": 2, "work-items": 3, crawl: 1, voice: 1 });
+    expect(Object.fromEntries(CORE_SYSTEM_MAPS.map((m) => [m.id, m.triggers.length]))).toEqual({ memory: 4, "kb-curator": 2, "turn-assembly": 1, "sub-agents": 1, "work-items": 3, crawl: 1, voice: 1 });
   });
   it("resolves every cited prompt id in the prompt catalog", () => {
     const cited = CORE_SYSTEM_MAPS.flatMap((m) => m.modelCalls.flatMap((c) => c.promptIds)).concat(
+      CORE_SYSTEM_MAPS.flatMap((m) => m.actors.flatMap((a) => a.choices?.flatMap((c) => c.promptIds ?? []) ?? [])),
       nodes.map((x) => x.n.id).filter((id) => /^(request|delivery|pipeline|agent)\./.test(id)),
     );
     expect(cited.filter((id) => !known.has(id))).toEqual([]);

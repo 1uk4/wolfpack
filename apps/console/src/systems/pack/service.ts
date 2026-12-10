@@ -249,12 +249,12 @@ export const wolfMutations = {
 	putPrompt: (api: Api): MutationDef<{ name: string; id: string; text: string; etag: string }, unknown> => ({
 		mutationFn: (v) => api.wolves.putPrompts({ path: { name: v.name, id: v.id }, body: { text: v.text } }, { ifMatch: v.etag }),
 		invalidate: (v) => [[...promptsKey(v.name)]],
-		invalidateOnError: (v, e) => (e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
+		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
 	}),
 	resetPrompt: (api: Api): MutationDef<{ name: string; id: string; etag: string }, unknown> => ({
 		mutationFn: (v) => api.wolves.resetPrompt({ path: { name: v.name, id: v.id } }, { ifMatch: v.etag }),
 		invalidate: (v) => [[...promptsKey(v.name)]],
-		invalidateOnError: (v, e) => (e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
+		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
 	}),
 	updateWolf: (api: Api): MutationDef<{ name: string; body: Record<string, unknown>; etag: string }, unknown> => ({
 		mutationFn: (v) => api.wolves.update({ path: { name: v.name }, body: v.body }, { ifMatch: v.etag }),

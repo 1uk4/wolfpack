@@ -45,13 +45,6 @@ export function fill(path: string, params: Record<string, string> = {}): string 
   return path.replace(/:([A-Za-z]+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
 }
 
-
-/** Only the named query keys, when present (legacy routes take a few of v1's list/filter params and no cursor). */
-const only = (a: LegacyArgs, ...keys: string[]): Record<string, unknown> | undefined => {
-  const out = Object.fromEntries(keys.filter((k) => a.query?.[k] !== undefined).map((k) => [k, a.query![k]]));
-  return Object.keys(out).length ? out : undefined;
-};
-
 /** Per v1 route key (`METHOD /path`): how it reaches today's hub/wolfd. Every route in V1_ROUTES needs an entry. */
 export const LEGACY: Record<string, LegacyEntry> = {
   "GET /healthz": "direct", // the v1 body lists each service's own fields (hubd, wolfd, workerd)
@@ -202,8 +195,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
       },
     };
   },
-  // LOSSY: legacy pages decisions by its own `before` cursor; only `domain` and `limit` are forwarded, `cursor` is dropped.
-  "GET /v1/kb/activity": (a) => ({ call: { method: "GET", path: "/v1/kb/activity", ...(only(a, "domain", "limit") ? { query: only(a, "domain", "limit") } : {}) } }),
+  "GET /v1/kb/activity": "direct", // the hub reads the v1 `cursor`
   // F8-7: the hub serves these routes itself, so the SDK talks to them directly.
   "POST /v1/kb/entries/retire": "direct",
   "POST /v1/kb/entries/move": "direct",

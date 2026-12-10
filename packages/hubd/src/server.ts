@@ -2075,7 +2075,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubKbActivity": {
           // the dispatch scope check (ROUTE_SCOPES) admits owner, device and wolf tokens only
           const q = url.searchParams;
-          return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
+          // `cursor` is the v1 page query's name for the decisions cursor (`before`, kept for older callers).
+          return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("cursor") ?? q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
         }
         case "hubMaintenanceKbRetire": {
           // The live-hub form of `wolfpack hub kb-retire` (decision 0003): the owner retire route's preview, then (unless dry-run) its confirm with the preview's hashes.

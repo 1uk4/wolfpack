@@ -137,6 +137,16 @@ export const DirectGraduateResponseSchema = z.object({
 export type DirectGraduateResponse = z.infer<typeof DirectGraduateResponseSchema>;
 
 export const ApprovalResponseSchema = z.object({ request: ApprovalRequestSchema });
+/** Batch decide (Needs you): one entry per id, each decided on its own; one failure never aborts the rest. */
+export const DecideRequestsBodySchema = z.object({
+  decisions: z.array(z.object({ id: z.string().min(1), action: z.enum(["approve", "reject"]), reason: z.string().optional() })).min(1).max(100),
+});
+export const DecideRequestsResponseSchema = z.object({
+  results: z.array(z.union([
+    z.object({ id: z.string(), ok: z.literal(true), request: ApprovalRequestSchema }),
+    z.object({ id: z.string(), ok: z.literal(false), error: z.object({ code: z.string(), message: z.string() }) }),
+  ])),
+});
 export const ApprovalListResponseSchema = z.object({ requests: z.array(ApprovalRequestSchema) });
 
 /** The structured line an approval appends to the feature Record (written before the action, so an archive still finds the Record open). */

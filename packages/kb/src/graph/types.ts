@@ -32,6 +32,8 @@ export interface KbGraphNode {
   stage?: string;
   /** Work: the archived flag (present only when true). A flag, not a stage. */
   archived?: boolean;
+  /** Work: the item graduated (present only when true). */
+  graduated?: boolean;
   assignee?: string;
   /** Den topic: the wolf whose den it is. */
   wolf?: string;

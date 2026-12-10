@@ -1110,91 +1110,55 @@ describe("agent slots through `wolfpack run preview -- slot`", () => {
 			expect(r.opened).toEqual(["http://127.0.0.1:3231/#/pair?code=BROWSER-CODE"]);
 		});
 
-		it("mints a browser code with the hub-token file, redeems it as a browser token, opens /pair#token= on the slot port, and prints only the id", async () => {
+		it("mints with the hub-token file and opens the code unredeemed (the page redeems it), printing and storing no code", async () => {
 			await slot("get", "wt-a"); // slot 3231
 			const r = await pair(["3231"]);
 			expect(r.code).toBe(0);
-			expect(r.calls).toEqual([
-				{ url: "http://100.64.0.9:3150/v1/tokens/pairing-codes", auth: "Bearer FILE-TOKEN-0123456789", body: { label: `preview slot 3231 ${os.hostname()}` } },
-				{ url: "http://100.64.0.9:3150/v1/pair", auth: undefined, body: { code: "BROWSER-CODE", label: `preview slot 3231 ${os.hostname()}` } }, // no kind, as `token` does: the code itself is a browser code
-			]);
-			expect(r.opened).toEqual(["http://127.0.0.1:3231/pair#token=SLOT-BROWSER-TOKEN"]);
-			expect(r.out).toEqual(["signed in your browser on :3231 (token id tok_b7)"]);
-			expect([...r.out, ...r.err].join("\n")).not.toContain("SLOT-BROWSER-TOKEN");
-			expect(fs.readFileSync(slotsFile(), "utf8")).not.toContain("SLOT-BROWSER-TOKEN");
+			expect(r.reqs).toEqual(["GET http://100.64.0.9:3150/v1/tokens?limit=100", "POST http://100.64.0.9:3150/v1/tokens/pairing-codes"]); // no /v1/pair
+			expect(r.calls[1]).toEqual({ url: "http://100.64.0.9:3150/v1/tokens/pairing-codes", auth: "Bearer FILE-TOKEN-0123456789", body: { label: `preview slot 3231 owner ${os.hostname()}`.slice(0, 64) } });
+			expect(r.opened).toEqual(["http://127.0.0.1:3231/#/pair?code=BROWSER-CODE"]);
+			expect(r.out).toEqual(["pairing link ready for :3231"]);
+			expect(r.err.join("\n")).not.toContain("BROWSER-CODE");
+			expect(fs.readFileSync(slotsFile(), "utf8")).not.toContain("BROWSER-CODE");
 		});
 
-		it("a second pair revokes the first token id before minting, so one live token per port; a failed revoke warns and still pairs; release revokes the last one", async () => {
+		it("a hub that will not list tokens revokes nothing and still pairs", async () => {
 			await slot("get", "wt-a");
 			fs.mkdirSync(path.join(home, ".wolfpack", "workerd"), { recursive: true });
 			fs.writeFileSync(path.join(home, ".wolfpack", "workerd", "hub.json"), JSON.stringify({ hubUrl: "http://100.64.0.9:3150" }));
+			fs.mkdirSync(path.dirname(tokenFile()), { recursive: true });
 			fs.writeFileSync(tokenFile(), "FILE-TOKEN-0123456789", { mode: 0o600 });
-			const events: string[] = [];
-			const warnings: string[] = [];
-			let revokeStatus = 200;
-			let n = 0;
+			const reqs: string[] = [];
+			const opened: string[] = [];
 			const hub = async (url: string, init: { method?: string }) => {
-				if (init.method === "DELETE") {
-					events.push(`revoke ${url.split("/").pop()}`);
-					return { status: revokeStatus, json: {} };
-				}
+				reqs.push(`${init.method ?? "GET"} ${url.replace("http://100.64.0.9:3150", "")}`);
 				if (url.endsWith("/v1/tokens/pairing-codes")) return { status: 200, json: { code: "C" } };
-				events.push("mint");
-				return { status: 200, json: { token: "SLOT-BROWSER-TOKEN", tokenId: `tok_${++n}` } };
+				return { status: 0, json: {} }; // the token list is unreachable
 			};
-			const slots = (o: object) => fakeSlots({ ...o, hubFetch: hub, warn: (m: string) => warnings.push(m) });
-			const run = (argv: string[]) => runPreview({ argv, env: { HOME: home }, cwd: main, steps: { slots, open: () => 0, hubFetch: hub }, log: () => {}, warn: (m: string) => warnings.push(m) });
-			expect((await run(["slot", "pair", "3231"])).exitCode).toBe(0);
-			expect((await run(["slot", "pair", "3231"])).exitCode).toBe(0);
-			expect(events).toEqual(["mint", "revoke tok_1", "mint"]);
-			revokeStatus = 0; // hub down for the revoke: pairing still works
-			expect((await run(["slot", "pair", "3231"])).exitCode).toBe(0);
-			expect(events.slice(3)).toEqual(["revoke tok_2", "mint"]);
-			expect(warnings.join("\n")).toContain("tok_2");
-			expect(warnings.join("\n")).not.toContain("SLOT-BROWSER-TOKEN");
-			revokeStatus = 200;
-			expect((await run(["slot", "release", "3231"])).exitCode).toBe(0);
-			expect(events.slice(5)).toEqual(["revoke tok_3"]);
+			const r = await runPreview({ argv: ["slot", "pair", "3231"], env: { HOME: home }, cwd: main, steps: { slots: fakeSlots, open: (u: string) => (opened.push(u), 0), hubFetch: hub }, log: () => {}, warn: () => {} });
+			expect(r.exitCode).toBe(0);
+			expect(reqs).toEqual(["GET /v1/tokens?limit=100", "POST /v1/tokens/pairing-codes"]);
+			expect(opened).toEqual(["http://127.0.0.1:3231/#/pair?code=C"]);
 		});
 
-		it("an agent pair (--print-url) and an owner pair do not revoke each other's token; a token that cannot be recorded is revoked, not orphaned", async () => {
+		it("an agent pair (--print-url) and an owner pair each revoke only their own earlier token on the port", async () => {
 			await slot("get", "wt-a");
-			fs.mkdirSync(path.join(home, ".wolfpack", "workerd"), { recursive: true });
-			fs.writeFileSync(path.join(home, ".wolfpack", "workerd", "hub.json"), JSON.stringify({ hubUrl: "http://100.64.0.9:3150" }));
-			fs.writeFileSync(tokenFile(), "FILE-TOKEN-0123456789", { mode: 0o600 });
-			const revoked: string[] = [];
-			let n = 0;
-			const hub = async (url: string, init: { method?: string }) => {
-				if (init.method === "DELETE") return (revoked.push(url.split("/").pop() ?? ""), { status: 200, json: {} });
-				if (url.endsWith("/v1/tokens/pairing-codes")) return { status: 200, json: { code: "C" } };
-				return { status: 200, json: { token: "SLOT-BROWSER-TOKEN", tokenId: `tok_${++n}` } };
-			};
-			let failRecord = false;
-			const slots = (o: object) => {
-				const s = fakeSlots({ ...o, hubFetch: hub, warn: () => {} });
-				const record = s.recordToken;
-				s.recordToken = async (...a: unknown[]) => (failRecord ? Promise.reject(new Error("disk full")) : record(...a));
-				return s;
-			};
-			const run = (argv: string[]) => runPreview({ argv, env: { HOME: home }, cwd: main, steps: { slots, open: () => 0, hubFetch: hub }, log: () => {}, warn: () => {} });
-			await run(["slot", "pair", "3231"]); // owner tok_1
-			await run(["slot", "pair", "3231", "--print-url"]); // agent tok_2
-			expect(revoked).toEqual([]);
-			await run(["slot", "pair", "3231", "--print-url"]); // agent tok_3 replaces tok_2 only
-			expect(revoked).toEqual(["tok_2"]);
-			failRecord = true;
-			expect((await run(["slot", "pair", "3231"])).exitCode).toBe(1); // owner tok_4 replaces tok_1, then cannot be recorded
-			expect(revoked).toEqual(["tok_2", "tok_1", "tok_4"]);
+			const owner = `preview slot 3231 owner ${os.hostname()}`.slice(0, 64);
+			const agent = `preview slot 3231 agent ${os.hostname()}`.slice(0, 64);
+			const listItems = [{ id: "tok_o", label: owner, kind: "browser" }, { id: "tok_a", label: agent, kind: "browser" }];
+			const deletes = (reqs: string[]) => reqs.filter((q) => q.startsWith("DELETE")).map((q) => q.split("/").pop());
+			expect(deletes((await pair(["3231", "--print-url"], { listItems })).reqs)).toEqual(["tok_a"]);
+			expect(deletes((await pair(["3231"], { listItems })).reqs)).toEqual(["tok_o"]);
 		});
 
 		it("--print-url writes only the URL to stdout, opens nothing, and keeps messages on stderr", async () => {
 			await slot("get", "wt-a");
 			const r = await pair(["3231", "--print-url"]);
 			expect(r.code).toBe(0);
-			expect(r.out).toEqual(["http://127.0.0.1:3231/pair#token=SLOT-BROWSER-TOKEN"]);
+			expect(r.out).toEqual(["http://127.0.0.1:3231/#/pair?code=BROWSER-CODE"]);
 			expect(r.opened).toEqual([]);
-			expect(r.err.join("\n")).toContain("tok_b7");
-			expect(r.err.join("\n")).not.toContain("SLOT-BROWSER-TOKEN");
+			expect(r.err.join("\n")).toContain("pairing link ready for :3231");
+			expect(r.err.join("\n")).not.toContain("BROWSER-CODE");
 		});
 
 		it("uses WOLFPACK_HUB_TOKEN when there is no token file", async () => {
@@ -1232,14 +1196,6 @@ describe("agent slots through `wolfpack run preview -- slot`", () => {
 			const r = await runPairWith(calls);
 			expect(r.code).toBe(0);
 			expect(calls).toEqual(["Bearer FILE-TOKEN-0123456789", "Bearer ENV-TOKEN-0123456789"]);
-		});
-
-		it("says the hub answered N when redeeming, not that no token can mint, when the mint worked but the redeem failed", async () => {
-			await slot("get", "wt-a");
-			const r = await pair(["3231", "--print-url"], { redeemStatus: 401 });
-			expect({ code: r.code, out: r.out, opened: r.opened }).toEqual({ code: 1, out: [], opened: [] });
-			expect(r.err.join("\n")).toMatch(/hub answered 401 when redeeming the pairing code/);
-			expect(r.err.join("\n")).not.toMatch(/no token on this Mac/);
 		});
 
 		it("exits 1 when the browser cannot be opened, and the message does not contain the URL or the token", async () => {

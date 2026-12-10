@@ -75,11 +75,11 @@ describe("affected", () => {
     expect(run(["deploy/release/Dockerfile"]).release).toBe(true);
     expect(run(["packages/harness/src/wolfd/server.ts"]).release).toBe(true);
   });
-  it("a console-only change builds every package console declares or imports from dist (client, protocol, harness)", () => {
+  it("a console-only change builds every package console declares or imports from dist (client, protocol, work)", () => {
     const r = run(["apps/console/src/shared/shell/shell.tsx"]);
     expect(r.all).toBe(false);
     expect(r.consoleTests).toBe(true);
-    expect(r.tsProjects).toEqual(expect.arrayContaining(["packages/client", "packages/protocol", "packages/harness"]));
+    expect(r.tsProjects).toEqual(expect.arrayContaining(["packages/client", "packages/protocol", "packages/work"]));
   });
   it("a hubd source change marks every runtime consumer that mints hub tokens: workerd, desktop and cli", () => {
     // desktop and cli only spawn/exercise a built hubd and declare no dependency on it; the real repo's declarations must cover them

@@ -111,7 +111,7 @@ export interface SubscribedDomain {
  * The domains THIS wolf can see — i.e. the ones it is subscribed to.
  *
  * Source of truth, in order:
- *   1. `WOLF_DOMAINS` (comma-separated; exported from wolf.yaml `domains:`)
+ *   1. `WOLF_DOMAINS` (comma-separated; exported from wolf.yaml `workspaces:`)
  *   2. the folders present under `<kbBase>/domains/` (the hub link only mirrors
  *      subscribed domains to a wolf)
  * Labels/descriptions are enriched from `<kbBase>/domains.yaml` when present.

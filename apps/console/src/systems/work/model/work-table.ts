@@ -231,7 +231,7 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 			depth,
 			title: it.title,
 			stage: it.stage,
-			stageLabel: stageLabel(it.stage, it.kind),
+			stageLabel: stageLabel(it.stage, it.kind, { graduated: it.graduated !== undefined, archived: it.archived === true }),
 			assignee: it.assignee ?? "",
 			// The owner can reassign features, and tasks that belong to no feature; not issues/spikes/ideas, a task directly under an initiative, or finished items.
 			assignable: depth === 1 && (isDeliverableKind(it.kind) || (isUnitKind(it.kind) && !underInitiative)) && !isRetired(it),
@@ -287,7 +287,7 @@ function groupOf(allItems: readonly WorkListItem[], init: WorkListItem | null, r
 		depth: 0,
 		title,
 		stage: init?.stage ?? "",
-		stageLabel: init ? stageLabel(init.stage, init.kind) : "",
+		stageLabel: init ? stageLabel(init.stage, init.kind, { graduated: init.graduated !== undefined, archived: init.archived === true }) : "",
 		assignee: init?.assignee ?? "",
 		assignable: false,
 		created: init?.created ?? "",

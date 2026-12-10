@@ -26,7 +26,7 @@ export interface TaskEdge {
 
 /** What the graph needs of the feature and of each child. */
 export interface GraphChild { id: string; title: string; kind: string; stage: string; archived?: boolean; dependsOn?: readonly string[] }
-export interface GraphFeature { id: string; title: string; stage: string; archived?: boolean; container?: boolean; children: readonly GraphChild[] }
+export interface GraphFeature { id: string; title: string; stage: string; archived?: boolean; graduated?: boolean | string | null; container?: boolean; children: readonly GraphChild[] }
 
 export type TaskGraphModel =
 	/** The feature is a holding container (Inbox): too large and unrelated to graph. */
@@ -73,7 +73,7 @@ export function buildTaskGraph(feature: GraphFeature): TaskGraphModel {
 		nodes,
 		edges,
 		progress: { shipped, total: nodes.length },
-		label: `${shipped}/${nodes.length} shipped${isDoneStage(feature.stage) ? READY_SUFFIX : ""}`,
+		label: `${shipped}/${nodes.length} shipped${isDoneStage(feature.stage) && feature.archived !== true && !(feature as { graduated?: unknown }).graduated ? READY_SUFFIX : ""}`,
 	};
 }
 

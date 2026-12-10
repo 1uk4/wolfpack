@@ -57,7 +57,7 @@ function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload
 			<header className="px-4 pt-2">
 				<h1 className="text-lg font-medium">{it.title}</h1>
 				<div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-					<Chip tone={stageTone(it.stage)}>{stageLabel(it.stage, it.kind)}</Chip>
+					<Chip tone={stageTone(it.stage)}>{stageLabel(it.stage, it.kind, { graduated: it.graduated !== undefined, archived: it.archived === true })}</Chip>
 					<Chip>{it.kind}</Chip>
 					<Chip>{it.domain}</Chip>
 					{it.assignee ? <Chip>{it.assignee}</Chip> : null}

@@ -104,6 +104,6 @@ export function buildTaskGraph(bound: WorkRecordResponse | null, feature: WorkRe
 		edges,
 		boundId,
 		progress: { shipped, total: nodes.length },
-		label: `${shipped}/${nodes.length} shipped${isDoneStage(feature.stage) ? READY_SUFFIX : ""}`,
+		label: `${shipped}/${nodes.length} shipped${isDoneStage(feature.stage) && feature.archived !== true && !(feature as { graduated?: unknown }).graduated ? READY_SUFFIX : ""}`,
 	};
 }

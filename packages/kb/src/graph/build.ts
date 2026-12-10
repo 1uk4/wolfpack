@@ -212,6 +212,7 @@ export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphO
         workKind: w.kind || kindOfRole("unit"),
         stage: w.stage || stageNameOfPhase("open", w.kind, undefined, "last"),
         ...(w.archived === true ? { archived: true } : {}),
+        ...(w.graduated !== undefined && w.graduated !== null && w.graduated !== false && w.graduated !== "" ? { graduated: true } : {}),
         ...(w.assignee ? { assignee: w.assignee } : {}),
         ...(w.updated ? { updated: w.updated } : {}),
       });

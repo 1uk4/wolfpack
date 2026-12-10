@@ -21,7 +21,6 @@ const fixtures: Record<string, string> = {};
 fixtures["GET /v1/machines/:id"] = "h1";
 fixtures["GET /v1/machines/:id/keys"] = "h1";
 for (const r of ["GET /v1/wolves/:name/memory/status", "GET /v1/wolves/:name/memory/topics", "PATCH /v1/wolves/:name", "POST /v1/wolves/:name/retire", "GET /v1/wolves/:name", "GET /v1/wolves/:name/prompts", "PUT /v1/wolves/:name/prompts/:id", "GET /v1/wolves/:name/memory/observations", "GET /v1/wolves/:name/memory/settings", "PATCH /v1/wolves/:name/memory/settings", "GET /v1/wolves/:name/memory/plan", "POST /v1/wolves/:name/memory/promote", "GET /v1/wolves/:name/memory/topics/:id", "PUT /v1/wolves/:name/memory/topics/:id/keep-local", "GET /v1/wolves/:name/memory/tree", "GET /v1/wolves/:name/memory/tree/:workId"]) fixtures[r] = "w1";
-fixtures["GET /v1/kb/domains/:d"] = FIXTURE_DOMAIN;
 const KB_ENTRY = `kb-${FIXTURE_DOMAIN}-aaaaaaa`;
 fixtures["GET /v1/kb/entries/:id"] = KB_ENTRY;
 fixtures["GET /v1/kb/entries/:id/history"] = KB_ENTRY;

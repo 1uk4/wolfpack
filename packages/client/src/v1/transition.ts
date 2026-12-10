@@ -261,7 +261,6 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "PATCH /v1/kb/settings": "direct",
   "GET /v1/kb/curation/plan": "direct",
   "GET /v1/kb/domains": "direct",
-  "GET /v1/kb/domains/:d": "direct",
   // memory and contributions. The typed contribution (protocol contribution.ts, decision 0081) is what the hub takes.
   // F9b-5: the hub serves the typed body itself, so the SDK posts it directly. The list is the hub's receipts (one item per contribution the KB decided on).
   // The hub answers {id, wolf, duplicate}; the v1 answer is the id alone.

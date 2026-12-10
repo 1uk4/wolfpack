@@ -313,7 +313,6 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/kb/curation/plan", { response: KbCurationPlanSchema, note: "Read-only; no model call is made to compute it." }),
   r("GET", "/v1/kb/activity", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: KbActivityResponseSchema }),
   r("GET", "/v1/kb/domains", { query: ListQ, response: Items(NameRef), minimal: true }),
-  r("GET", "/v1/kb/domains/:d", { response: NameRef, minimal: true, note: "'domains/*' in 06 §3 is the KB store only; F8 lists the sub-routes." }),
 
   // Memory
   r("POST", "/v1/contributions", { body: ContributionBodySchema, response: obj({ id: Id, wolf: Id.optional(), duplicate: z.boolean().optional() }), minimal: true, extra: [...idem, "conflict"], note: "The typed contribution (contribution.ts, decision 0081). The hub answers 201 (stored) or 200 (duplicate: true) with the stored file id and the submitting wolf's lane." }),

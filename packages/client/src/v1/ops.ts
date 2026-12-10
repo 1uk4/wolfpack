@@ -206,7 +206,6 @@ export const ops = {
     updateSettings: op<{ body: I<typeof KbSettingsPatchSchema> }, I<typeof KbSettingsViewSchema>>("PATCH", "/v1/kb/settings"),
     curationPlan: op<void, I<typeof KbCurationPlanSchema>>("GET", "/v1/kb/curation/plan"),
     listDomains: op<{ query?: PQ } | void, Page<NameRef>>("GET", "/v1/kb/domains"),
-    getDomain: op<{ path: { d: string } }, NameRef>("GET", "/v1/kb/domains/:d"),
   },
   contributions: {
     create: op<{ body: ContributionBody }, { id: string }>("POST", "/v1/contributions"),

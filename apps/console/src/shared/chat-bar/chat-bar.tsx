@@ -42,7 +42,7 @@ import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { BarAsk } from "./bar-ask";
-import { publishBarAskHost, setAskNote, supersedeAsks, useAskAction, useAskNote, useOpenAskCard } from "./ask-note";
+import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskAction, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
@@ -645,11 +645,14 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const openAsk = useOpenAskCard(BAR_EXTRAS.cards || BAR_EXTRAS.ask ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId })) : []);
 	// The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise).
 	// The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
+	const pagedCount = rawCards.pending.filter((p) => p.card.paged).length;
+	/** The minimized icon's count: waiting cards and questions on this thread, or the pack-wide needs-you count when that is higher. */
+	const badgeCount = Math.max(needsYouTotal, rawCards.pending.length);
 	const hostsAsk = !minimized && hasPaged; // every layout draws the ask in the bar (phone dock included), so the page never draws its own
 	useEffect(() => {
 		publishBarAskHost(hostsAsk ? target.threadId : null);
-		return () => publishBarAskHost(null);
-	}, [hostsAsk, target.threadId]);
+		return () => { publishBarAskHost(null); if (!hasPaged) setAskOpened(target.threadId, false); };
+	}, [hostsAsk, hasPaged, target.threadId]);
 	const askNote = useAskNote(openAsk?.threadId ?? "", openAsk?.callId ?? "");
 	const askAction = useAskAction(openAsk?.threadId ?? "", openAsk?.callId ?? "");
 	const noteMode = openAsk && askNote !== undefined ? { note: askNote, onNote: (v: string) => setAskNote(openAsk.threadId, openAsk.callId, v), ...(askAction ? { action: askAction } : {}) } : undefined;
@@ -722,6 +725,12 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const head = (controls: React.ReactNode, isPhone: boolean) => (
 		<BarHead wolf={target.wolf} title={title} working={working} listening={dictation.active} open={switcher !== null} chipRef={chipRef} phone={isPhone} onToggle={toggleSwitcher}>
 			{working && <span data-testid="chat-bar-working" data-ws-text="" className="sr-only">working…</span>}
+			{hasPaged && (
+				<button type="button" data-testid="bar-ask-badge" aria-label={`Open questions (${pagedCount})`} onClick={() => setAskOpened(target.threadId, true)} className={cn(BAR_ICON_BUTTON, "relative")}>
+					<MessageCircleQuestionIcon aria-hidden className={BAR_ICON} />
+					<span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-attention px-1 font-ui text-[10px] font-semibold leading-none text-black">{pagedCount}</span>
+				</button>
+			)}
 			{controls}
 		</BarHead>
 	);
@@ -767,17 +776,15 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	if (minimized) {
 		return (
 			<>
-			{/* The questionnaire lives only in the bar: minimized, a chip stands in and opens the bar on the card. */}
-			{hasPaged && <button type="button" data-testid="bar-ask-chip" onClick={() => setMinimized(false)} className={cn("fixed flex min-h-11 items-center justify-between gap-2 rounded-lg border bg-card px-3 text-left font-ui text-sm", phone ? "left-3 right-3" : "inset-x-3 bottom-3", BAR_Z.chatBar)} style={{ borderColor: color, ...(phone ? { bottom: `calc(${inset}px + var(--safe-bottom, 0px) + ${PHONE_TAB_BAR} + 0.75rem + 3rem + 0.5rem)` } : {}) }}><span className="min-w-0 truncate">Questions waiting</span><span className="shrink-0 text-xs text-muted-foreground">Tap to answer</span></button>}
 			<BarIcon
 				phone={phone}
-				label={needsYouTotal > 0 ? `Expand chat bar (${needsYouTotal} waiting for you)` : "Expand chat bar"}
+				label={badgeCount > 0 ? `Expand chat bar (${badgeCount} waiting for you)` : "Expand chat bar"}
 				color={color}
 				wolfStatus={api.wolves.find((w) => w.name === target.wolf)?.status ?? "online"}
-				needsYou={needsYouTotal}
+				needsYou={badgeCount}
 				working={working}
 				dictation={dictation}
-				onExpand={() => setMinimized(false)}
+				onExpand={() => { if (hasPaged) setAskOpened(target.threadId, true); setMinimized(false); }}
 			/>
 			</>
 		);
@@ -809,7 +816,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{!phoneTree && <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} className={cn("mt-2 mb-0", docked && "mx-2")} />}
 				{!sheet && phoneTree}
 				<div data-testid="chat-bar-card" className={sheet ? "contents" : cn("flex min-h-0 flex-col rounded-2xl border bg-card px-0.5 pt-0.5 pb-1", dropping && "ring-2 ring-(color:--thread-accent)")} style={sheet ? undefined : { borderColor: wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}) }}>
-				{!sheet && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2 max-h-[calc(var(--dvh)-13rem)]"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
+				{!sheet && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2 empty:hidden max-h-[calc(var(--dvh)-13rem)]"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
 				{sheet && (
 					<div
 						data-testid="bar-sheet-handle"

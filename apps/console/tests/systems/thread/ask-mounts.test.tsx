@@ -59,23 +59,19 @@ it("focusing a composer folds the open ask to the reopen strip (TH-14.24)", asyn
 	assert.ok(document.querySelector('textarea[aria-label="Add a note to your answers…"]'));
 	await act(async () => { field.dispatchEvent(new window.Event("focusin", { bubbles: true })); });
 	assert.equal(document.querySelector('textarea[aria-label="Add a note to your answers…"]') === null, true);
-	assert.equal((document.querySelector('[data-testid="ask-reopen"]') as HTMLElement | null)?.textContent, "Questions waitingTap to answer");
+	assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null, "no strip");
+	assert.ok(!(document.body.textContent ?? "").includes("Questions waiting"));
 });
 
-it("on a phone the sheet is a full-screen dialog; putting it away leaves a reopen strip that brings it back", async () => {
+it("on a phone a waiting questionnaire opens no modal and no strip by itself", async () => {
 	const rt = { client: { api: { threads: { putCardNote: async () => ({}) } }, prefs: { read: async () => ({ value: [] }) } } } as never;
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" cards={[pending] as never} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
-	assert.ok(document.querySelector('[data-testid="ask-sheet-modal"][role="dialog"]'));
-	const away = Array.from(document.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === "Collapse the questions")!;
-	await act(async () => { (away as HTMLElement).click(); });
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t" inBar cards={[pending] as never} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
 	assert.equal(document.querySelector('[data-testid="ask-sheet-modal"]'), null);
-	const strip = document.querySelector('[data-testid="ask-reopen"]') as HTMLElement;
-	assert.equal(strip.textContent, "Questions waitingTap to answer");
-	await act(async () => { strip.click(); });
-	assert.ok(document.querySelector('[data-testid="ask-sheet-modal"]'));
+	assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+	assert.ok(!(document.body.textContent ?? "").includes("Questions waiting"));
 });
 
 it("typing a note never shows an error when its background save fails: the submit carries the note", async () => {

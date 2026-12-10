@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHubServer, type HubServer } from "./server.js";
 import { createTokenStore } from "./auth.js";
 import { OP as OP_HEADERS, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -47,9 +48,9 @@ describe("hub KB graph", () => {
     expect(og.nodes.filter((n) => n.kind === "domain").map((n) => n.id).sort()).toEqual(["dom:alpha", "dom:beta"]);
     expect(og.nodes.some((n) => n.id === "ent:kb-beta-bbbbbbb")).toBe(true);
 
-    for (const d of ["alpha", "beta"]) expect((await call("POST", "/v1/registry/domains", OP_HEADERS, { name: d })).status).toBe(201);
-    expect((await call("POST", "/v1/registry/hosts", OP_HEADERS, { name: "h1" })).status).toBe(201);
-    expect((await call("POST", "/v1/registry/wolves", OP_HEADERS, { name: "w1", host: "h1", domains: ["alpha"] })).status).toBe(201);
+    for (const d of ["alpha", "beta"]) expect((await packSeeder(hub.url, OP_HEADERS).workspace(d)).status).toBe(201);
+    expect((await packSeeder(hub.url, OP_HEADERS).machine("h1")).status).toBe(201);
+    expect((await packSeeder(hub.url, OP_HEADERS).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
     const store = createTokenStore(dir);
     const r = await call("POST", "/v1/pair", {}, { code: store.mintPairingCode({ kind: "worker", hostId: "h1" }).code, label: "t", kind: "worker", hostId: "h1" });
     const w1 = { Authorization: `Bearer ${((await r.json()) as { token: string }).token}` };
@@ -65,8 +66,8 @@ describe("hub KB graph", () => {
   });
 
   it("archived and graduated work items, and their children, are hidden unless archivedWork is on (the Work API decides, not the KB copy's files)", async () => {
-    const { dir, call } = await setup();
-    await call("POST", "/v1/registry/domains", OP_HEADERS, { name: "alpha" });
+    const { dir, hub, call } = await setup();
+    await packSeeder(hub.url, OP_HEADERS).workspace("alpha");
     const mk = async (title: string, partOf?: string) =>
       ((await (await call("POST", "/v1/work", OP_HEADERS, { kind: partOf ? "task" : "feature", domain: "alpha", title, assignee: "wa", body: "x", ...(partOf ? { partOf } : {}) })).json()) as { id: string }).id;
     const live = await mk("Live");
@@ -90,7 +91,7 @@ describe("hub KB graph", () => {
   });
 
   it("GET /v1/kb/entries/:id: owner reads either domain; a worker gets 404 outside its grant; 401 without a token; traversal rejected", async () => {
-    const { dir, call } = await setup();
+    const { dir, hub, call } = await setup();
     expect((await call("GET", "/v1/kb/entries/kb-alpha-aaaaaaa", {})).status).toBe(401);
     for (const [id, dom] of [["kb-alpha-aaaaaaa", "alpha"], ["kb-beta-bbbbbbb", "beta"]]) {
       const r = await call("GET", `/v1/kb/entries/${id}`, OP_HEADERS);
@@ -98,9 +99,9 @@ describe("hub KB graph", () => {
       const e = (await r.json()) as { id: string; domain: string; body: string };
       expect([e.id, e.domain]).toEqual([id, dom]);
     }
-    for (const d of ["alpha", "beta"]) expect((await call("POST", "/v1/registry/domains", OP_HEADERS, { name: d })).status).toBe(201);
-    expect((await call("POST", "/v1/registry/hosts", OP_HEADERS, { name: "h1" })).status).toBe(201);
-    expect((await call("POST", "/v1/registry/wolves", OP_HEADERS, { name: "w1", host: "h1", domains: ["alpha"] })).status).toBe(201);
+    for (const d of ["alpha", "beta"]) expect((await packSeeder(hub.url, OP_HEADERS).workspace(d)).status).toBe(201);
+    expect((await packSeeder(hub.url, OP_HEADERS).machine("h1")).status).toBe(201);
+    expect((await packSeeder(hub.url, OP_HEADERS).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
     const store = createTokenStore(dir);
     const r = await call("POST", "/v1/pair", {}, { code: store.mintPairingCode({ kind: "worker", hostId: "h1" }).code, label: "t", kind: "worker", hostId: "h1" });
     const w1 = { Authorization: `Bearer ${((await r.json()) as { token: string }).token}` };
@@ -130,7 +131,7 @@ describe("hub KB graph", () => {
   });
 
   it("when the work state cannot be read it still answers from the KB copy and logs the fallback once", async () => {
-    const { dir, call } = await setup();
+    const { dir, hub, call } = await setup();
     // A domain dir that is not a valid domain id makes the merged work read throw.
     const bad = join(dir, "kb", "base", "domains", "Bad_Domain", "entries");
     mkdirSync(bad, { recursive: true });

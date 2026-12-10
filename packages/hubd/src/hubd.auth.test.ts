@@ -197,8 +197,8 @@ describe("hubd token auth", () => {
 
   it("identity comes from the token: a forged X-Wolfpack-Actor is ignored", async () => {
     const worker = await mint("worker", { hostId: "my-hub" });
-    // a worker token asserting operator is still a wolf: registry writes are operator-only
-    const forged = await fetch(`${hub.url}/v1/registry/hosts`, { method: "POST", headers: { "Content-Type": "application/json", ...bearer(worker.token, { [ACTOR_HEADER]: asOp }) }, body: "{}" });
+    // a worker token asserting operator is still a wolf: pack machine writes are owner-only
+    const forged = await fetch(`${hub.url}/v1/machines`, { method: "POST", headers: { "Content-Type": "application/json", ...bearer(worker.token, { [ACTOR_HEADER]: asOp }) }, body: JSON.stringify({ name: "forged" }) });
     expect(forged.status).toBe(403);
     // and kb commits (operator only) too
     const kb = await fetch(`${hub.url}/v1/kb/commits`, { method: "POST", headers: { "Content-Type": "application/json", ...bearer(worker.token, { [ACTOR_HEADER]: asOp }) }, body: JSON.stringify({ changes: [] }) });
@@ -249,7 +249,7 @@ describe("hubd token auth", () => {
     for (const h of [{ "X-API-Key": OLD_KEY }, { "X-API-Key": OLD_KEY, ...forged }, forged]) {
       expect((await createWork(h)).status).toBe(401);
       expect((await fetch(`${hub.url}/v1/work?domain=${FIXTURE_DOMAIN}`, { headers: h })).status).toBe(401);
-      expect((await fetch(`${hub.url}/v1/registry/hosts`, { method: "POST", headers: { "Content-Type": "application/json", ...h }, body: "{}" })).status).toBe(401);
+      expect((await fetch(`${hub.url}/v1/machines`, { method: "POST", headers: { "Content-Type": "application/json", ...h }, body: JSON.stringify({ name: "forged" }) })).status).toBe(401);
     }
     expect(hub.authenticate({ headers: { "x-api-key": OLD_KEY } } as never)).toBeNull();
     expect(hub.authenticate({ headers: {} } as never)).toBeNull();

@@ -47,7 +47,6 @@ import { GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSch
 import { ListCardsResponseSchema } from "../routes.js";
 import { ArchiveThreadResponseSchema, AttachmentSchema, GraduationJobSchema, SessionSizesSchema, ThreadSettingsResponseSchema, WorkListResponseSchema, WorkspaceStatusSchema } from "../schemas.js";
 import { WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfGraduationPromoteBodySchema, WolfGraduationPromoteResponseSchema } from "../work-observations.js";
-import * as R from "../registry.js";
 import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../activity-record.js";
 import { PresenceSnapshotSchema } from "../activity.js";
 import { ModelCatalogSchema } from "../models.js";
@@ -209,6 +208,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   // Machines
   r("GET", "/v1/machines", { response: obj({ revision: PackNum, etag: Id, machines: z.array(Bag) }), minimal: true, note: "F5-4: the declared machines plus link (online/offline/unknown)." }),
   r("GET", "/v1/machines/:id", { response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, note: "F5-4: the pack machine plus link." }),
+  r("POST", "/v1/machines", { body: obj({ name: Id, roles: z.array(Id).optional(), channel: z.enum(["stable", "main"]).optional(), address: z.string().optional(), notes: z.string().optional() }), response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, extra: ["conflict", "precondition_failed", "precondition_required"], note: "Owner. Adds a pack machine (roles default [\"worker\"]); 409 when it exists. If-Match is required once the hub has a pack; the first create on a hub with no pack writes it. Replaces POST /v1/registry/hosts." }),
+  r("DELETE", "/v1/machines/:id", { response: obj({ revision: PackNum, etag: Id, deleted: Id }), minimal: true, extra: ["conflict", "precondition_failed", "precondition_required"], note: "Owner. 409 while a wolf is on the machine. Replaces DELETE /v1/registry/hosts/:name." }),
   r("PATCH", "/v1/machines/:id", { body: Bag, response: obj({ revision: PackNum, etag: Id, machine: Bag }), minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("POST", "/v1/machines/:id/commands", { body: strict(CommandRequestSchema), response: CommandResponseSchema, note: "The hub answers 409 (not_sent_*) and 504 (timeout) with this same body: a result, not an error. Owner devices only.", minimal: true, extra: [...machineErrs, ...idem] }),
   r("GET", "/v1/machines/:id/keys", { response: obj({ keys: z.array(obj({ name: Id, set: z.boolean() })), machineKey: obj({ publicKey: Id, fingerprint: Id, changed: z.boolean() }).optional() }), minimal: true, note: "`machineKey` is the machine's public key to seal a key to, its fingerprint, and `changed` (true until an owner acks a new key)." }),
@@ -216,7 +217,7 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Wolves
   r("GET", "/v1/wolves", { query: ListQ, response: Items(WolfRow).extend({ wolves: z.array(Bag).optional() }), minimal: true, note: "F5-10: pack-backed rows; `wolves` is the legacy roster array, kept until F17." }),
-  r("POST", "/v1/wolves", { body: Bag, response: PackWolfRes, minimal: true, extra: WRITE_EXTRA }),
+  r("POST", "/v1/wolves", { body: Bag, response: PackWolfRes, minimal: true, extra: [...WRITE_EXTRA, "precondition_failed", "precondition_required"], note: "Owner. `machine` is optional: a wolf with none is adopted by the first machine whose link says hello with it. Subscriptions are the wolf's `roles` (workspace -> role): set them here or with PATCH (null removes one). Replaces POST /v1/registry/wolves and /v1/registry/subscriptions." }),
   r("GET", "/v1/wolves/:name", { response: PackWolfRes, minimal: true, note: "F5-4: the pack entry of the wolf plus state; the wolf-host settings view is GET /v1/wolves/:name/settings." }),
   r("PATCH", "/v1/wolves/:name", { body: Bag, response: PackWolfRes, minimal: true, extra: ["precondition_failed", "precondition_required"] }),
   r("DELETE", "/v1/wolves/:name", { response: obj({ revision: PackNum, etag: Id, deleted: Id }), minimal: true, extra: ["conflict", "precondition_failed", "precondition_required"] }),
@@ -420,26 +421,6 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/wolves/:name/work/:id/graduate/observations", { response: GraduationObservationsSchema }),
   loose("GET", "/v1/wolves/:name/kb/graph", { response: KbGraphSchema }),
   loose("GET", "/v1/wolves/:name/kb/entries/:id", { response: KbEntryDetailSchema }),
-  loose("GET", "/v1/registry/hosts", { hub: true, response: R.RegistryHostsResponseSchema }),
-  loose("GET", "/v1/registry/hosts/:name", { hub: true, response: R.RegistryHostResponseSchema }),
-  loose("POST", "/v1/registry/hosts", { hub: true, body: R.RegistryHostSchema, response: R.RegistryHostResponseSchema }),
-  loose("PATCH", "/v1/registry/hosts/:name", { hub: true, body: R.UpdateRegistryHostRequestSchema, response: R.RegistryHostResponseSchema }),
-  loose("DELETE", "/v1/registry/hosts/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
-  loose("GET", "/v1/registry/wolves", { hub: true, response: R.RegistryWolvesResponseSchema }),
-  loose("GET", "/v1/registry/wolves/:name", { hub: true, response: R.RegistryWolfResponseSchema }),
-  loose("POST", "/v1/registry/wolves", { hub: true, body: R.RegistryWolfSchema, response: R.RegistryWolfResponseSchema }),
-  loose("PATCH", "/v1/registry/wolves/:name", { hub: true, body: R.UpdateRegistryWolfRequestSchema, response: R.RegistryWolfResponseSchema }),
-  loose("DELETE", "/v1/registry/wolves/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
-  loose("POST", "/v1/registry/wolves/:name/retire", { hub: true, response: R.RetireWolfResponseSchema }),
-  loose("GET", "/v1/registry/domains", { hub: true, response: R.RegistryDomainsResponseSchema }),
-  loose("GET", "/v1/registry/domains/:name", { hub: true, response: R.RegistryDomainResponseSchema }),
-  loose("POST", "/v1/registry/domains", { hub: true, body: R.RegistryDomainSchema, response: R.RegistryDomainResponseSchema }),
-  loose("PATCH", "/v1/registry/domains/:name", { hub: true, body: R.UpdateRegistryDomainRequestSchema, response: R.RegistryDomainResponseSchema }),
-  loose("DELETE", "/v1/registry/domains/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
-  loose("GET", "/v1/registry/subscriptions", { hub: true, response: R.RegistrySubscriptionsResponseSchema }),
-  loose("GET", "/v1/registry/subscriptions/:name", { hub: true, response: R.RegistrySubscriptionResponseSchema }),
-  loose("POST", "/v1/registry/subscriptions", { hub: true, body: R.RegistrySubscriptionSchema, response: R.RegistrySubscriptionResponseSchema }),
-  loose("DELETE", "/v1/registry/subscriptions/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
 
   // EXTENSION POINT (F3): hub maintenance routes (export, import, rebuild status, health, ledger). F3's decision record
   // does not exist yet. Add its routes here as `r(...)` entries and extend the covered set in routes.test.ts.
@@ -495,26 +476,6 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/wolves/:name/work/:id/graduate/observations",
   "GET /v1/wolves/:name/kb/graph",
   "GET /v1/wolves/:name/kb/entries/:id",
-  "GET /v1/registry/hosts",
-  "GET /v1/registry/hosts/:name",
-  "POST /v1/registry/hosts",
-  "PATCH /v1/registry/hosts/:name",
-  "DELETE /v1/registry/hosts/:name",
-  "GET /v1/registry/wolves",
-  "GET /v1/registry/wolves/:name",
-  "POST /v1/registry/wolves",
-  "PATCH /v1/registry/wolves/:name",
-  "DELETE /v1/registry/wolves/:name",
-  "POST /v1/registry/wolves/:name/retire",
-  "GET /v1/registry/domains",
-  "GET /v1/registry/domains/:name",
-  "POST /v1/registry/domains",
-  "PATCH /v1/registry/domains/:name",
-  "DELETE /v1/registry/domains/:name",
-  "GET /v1/registry/subscriptions",
-  "GET /v1/registry/subscriptions/:name",
-  "POST /v1/registry/subscriptions",
-  "DELETE /v1/registry/subscriptions/:name",
 ]);
 
 export const V1_ROUTE_KEYS = V1_ROUTES.map((x) => `${x.method} ${x.path}`);

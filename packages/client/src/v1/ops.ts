@@ -10,7 +10,7 @@ import type {
   CreateWorkRequestSchema, DeleteWorkResponseSchema, DirectGraduateBodySchema, DirectGraduateResponseSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   ListPromptsResponseSchema, ListSystemMapsResponseSchema, MachineKeyAckBodySchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PageOf, PairRequestSchema,
   PairResponseSchema, SinglePatchWorkOpSchema, RecordAppendBodySchema, RecordAppendResponseSchema, BatchPatchResponseSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
-  RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
+  RestartResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   AnyThreadSummarySchema, LedgerResponseSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, ThreadDetailSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, RevealBodySchema, RevealResponseSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
   PackGraph, MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
   MemoryStatusSchema, MemoryTopicsSchema, GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
@@ -21,7 +21,7 @@ import type {
   ActivityBatch, ActivityHistoryPageSchema, ActivityHistoryQuery, ActivityIngestResponse, PresenceSnapshotSchema,
   CommandResponseSchema, AbortResponseSchema, ApprovalListResponseSchema, DecideRequestsBodySchema, DecideRequestsResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, WolfCreateBody } from "./wire.js";
+import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineKeys, MachineCreateBody, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, WolfCreateBody } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
 export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
@@ -51,6 +51,10 @@ export const ops = {
   machines: {
     list: op<void, PackRev & { machines: MachineView[] }>("GET", "/v1/machines"),
     get: op<{ path: Id }, PackEntry<"machine">>("GET", "/v1/machines/:id"),
+    /** Owner. Pass the pack ETag as `ifMatch` (not needed on a hub with no pack yet). 409 when the machine exists. */
+    create: op<{ body: MachineCreateBody }, PackEntry<"machine">>("POST", "/v1/machines"),
+    /** Owner. 409 while a wolf is on the machine. */
+    delete: op<{ path: Id }, PackRev & { deleted: string }>("DELETE", "/v1/machines/:id"),
     update: op<{ path: Id; body: MachineUpdateBody }, PackEntry<"machine">>("PATCH", "/v1/machines/:id"),
     command: op<{ path: Id; body: MachineCommandBody }, I<typeof CommandResponseSchema>>("POST", "/v1/machines/:id/commands"),
     keys: op<{ path: Id }, MachineKeys>("GET", "/v1/machines/:id/keys"),

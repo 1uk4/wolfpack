@@ -49,14 +49,16 @@ code() { as hubd HOME=/home/hubd node $APP/packages/hubd/dist/cli.js pair --data
 CCODE=$(code --kind console)
 CTOKEN=$(curl -fsS -H 'Content-Type: application/json' -d "{\"code\":\"$CCODE\",\"label\":\"tracer-console\"}" $HUB/v1/pair | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).token')
 auth=(-H "Authorization: Bearer $CTOKEN" -H 'Content-Type: application/json')
-echo "== register host $HOST_ID and wolf hal2 (by NAME) in the hub registry"
-curl -fsS "${auth[@]}" -d "{\"name\":\"$HOST_ID\"}" $HUB/v1/registry/hosts || [ -n "${TRACER_DURABLE:-}" ]; echo
-curl -fsS "${auth[@]}" -d "{\"name\":\"hal2\",\"host\":\"$HOST_ID\"}" $HUB/v1/registry/wolves || [ -n "${TRACER_DURABLE:-}" ]; echo   # durable restart: already registered (persisted hubd data)
+# Pack writes send the pack ETag as If-Match; a hub with no pack yet has none, and its first machine create needs none.
+ifm() { local t; t=$(curl -sS -D - -o /dev/null -H "Authorization: Bearer $CTOKEN" $HUB/v1/pack | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p'); [ -z "$t" ] || printf '%s\n' -H "If-Match: $t"; }
+echo "== add machine $HOST_ID and wolf hal2 (by NAME) to the pack"
+mapfile -t IM < <(ifm); curl -fsS "${auth[@]}" "${IM[@]}" -d "{\"name\":\"$HOST_ID\"}" $HUB/v1/machines || [ -n "${TRACER_DURABLE:-}" ]; echo
+mapfile -t IM < <(ifm); curl -fsS "${auth[@]}" "${IM[@]}" -d "{\"name\":\"hal2\",\"machine\":\"$HOST_ID\"}" $HUB/v1/wolves || [ -n "${TRACER_DURABLE:-}" ]; echo   # durable restart: already in the pack (persisted hubd data)
 
 if [ -n "$KB" ]; then
-  echo "== kb mode: domain tracerkb in the registry, hal2 subscribed; hubd KB seeded; Work API; wolf-scoped worker token in the wolf's .env"
-  curl -fsS "${auth[@]}" -d '{"name":"tracerkb"}' $HUB/v1/registry/domains >/dev/null; echo
-  curl -fsS -X PATCH "${auth[@]}" -d '{"domains":["tracerkb"]}' $HUB/v1/registry/wolves/hal2 >/dev/null
+  echo "== kb mode: workspace tracerkb, hal2 a contributor on it; hubd KB seeded; Work API; wolf-scoped worker token in the wolf's .env"
+  curl -fsS "${auth[@]}" -d '{"name":"tracerkb"}' $HUB/v1/workspaces >/dev/null; echo
+  mapfile -t IM < <(ifm); curl -fsS -X PATCH "${auth[@]}" "${IM[@]}" -d '{"roles":{"tracerkb":"contributor"}}' $HUB/v1/wolves/hal2 >/dev/null
   SEED=$HUBD_DATA/kb/base/domains/tracerkb/entries; mkdir -p "$SEED"
   printf -- '---\nid: kb-tracerkb-aaaaaaa\ntitle: "Tracer seed"\ndomain: tracerkb\n---\n\n# Tracer seed\n\nTRACER-SEED-ENTRY served by the hub KB mirror.\n' > "$SEED/kb-tracerkb-aaaaaaa.md"
   chown -R hubd:hubd "$HUBD_DATA/kb"; touch -d '1 hour ago' "$SEED/kb-tracerkb-aaaaaaa.md"

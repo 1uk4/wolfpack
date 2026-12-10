@@ -112,7 +112,7 @@ import { cachedWorkState } from "./work-state.js";
 import { buildGraph } from "@wolfpack/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES, type GraphRouteSettings } from "./graph-snapshot.js";
 import { UnknownDomainError, buildKbGraph, type KbWorkSource, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
-import { createRegistry, handOffWolfWork, type Collection, type RegistrySeed } from "./registry.js";
+import { createRegistry, handOffWolfWork, type RegistrySeed } from "./registry.js";
 import { createPackRoutes, noLocal, type PackReply } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
@@ -146,18 +146,6 @@ import { matchV1Route } from "./route-names.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
 
-const singular = (c: Collection) => (c === "wolves" ? "wolf" : c.slice(0, -1));
-type RegRoute = { c: Collection; op: "list" | "get" | "create" | "update" | "delete" | "retire" };
-const REGISTRY_ROUTES: Record<string, RegRoute> = {};
-for (const [c, S, P] of [["hosts", "Host", "Hosts"], ["wolves", "Wolf", "Wolves"], ["domains", "Domain", "Domains"], ["subscriptions", "Subscription", "Subscriptions"]] as const) {
-  REGISTRY_ROUTES[`registryList${P}`] = { c, op: "list" };
-  REGISTRY_ROUTES[`registryGet${S}`] = { c, op: "get" };
-  REGISTRY_ROUTES[`registryCreate${S}`] = { c, op: "create" };
-  REGISTRY_ROUTES[`registryUpdate${S}`] = { c, op: "update" };
-  REGISTRY_ROUTES[`registryDelete${S}`] = { c, op: "delete" };
-}
-REGISTRY_ROUTES.registryRetireWolf = { c: "wolves", op: "retire" };
-const registryRoute = (name: string): RegRoute | undefined => REGISTRY_ROUTES[name];
 
 export interface HubOptions {
   /** Test seam: replaces the archive write of a graduation (to force a failure). */
@@ -1044,26 +1032,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
       },
     });
-    async function registryDispatch(req: IncomingMessage, res: ServerResponse, r: RegRoute, params: Record<string, string>, identity?: AuthIdentity): Promise<void> {
-      if (r.op === "list") return send(res, 200, { [r.c]: registry.list(r.c) });
-      if (r.op === "get") return send(res, 200, { [singular(r.c)]: registry.get(r.c, params.name!) });
-      if (r.c === "domains") ownerCaller(identity); // KB domain changes need an owner device (reads stay open)
-      const actor = writeActor(req);
-      if (actor.kind !== "operator") throw new HubError("forbidden", "registry writes need an operator actor");
-      if (r.op === "create") {
-        const out = await registry.create(r.c, await readBody(req));
-        return send(res, 201, { [singular(r.c)]: out });
-      }
-      if (r.op === "update") {
-        const body = (await readBody(req)) as Record<string, unknown>;
-        if (!body || typeof body !== "object" || Array.isArray(body)) throw new HubError("invalid_request", "body must be an object");
-        // Lenient on purpose in F18-5 part A: old clients may send fields outside the strict v1 body. Strict moves to part b.
-        return send(res, 200, { [singular(r.c)]: await registry.update(r.c, params.name!, body) });
-      }
-      if (r.op === "retire") return send(res, 200, await registry.retire(params.name!));
-      return send(res, 200, { deleted: await registry.remove(r.c, params.name!) });
-    }
-
     /**
      * The wolf a request acts as. Operator/console tokens: the token's actor, unchanged. Worker token: the token's actor is its HOST, so it
      * may act for any ACTIVE wolf the registry places on that host (`named`, or the host's only active wolf when none is named; several = 400); a wolf on
@@ -1485,6 +1453,16 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubGetMachine": {
           return sendPack(req, res, await packRoutes.getMachine(params.id!));
+        }
+        case "hubCreateMachine": {
+          packWriter(req, identity);
+          const machineBody = await readBody(req);
+          checkV1Body("POST", "/v1/machines", machineBody);
+          return sendPack(req, res, await packRoutes.createMachine(machineBody, ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubDeleteMachine": {
+          packWriter(req, identity);
+          return sendPack(req, res, await packRoutes.deleteMachine(params.id!, ifMatchOf(req.headers["if-match"])));
         }
         case "hubPatchMachine": {
           packWriter(req, identity);
@@ -2415,8 +2393,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, { request: done });
         }
         default: {
-          const reg = registryRoute(m.name);
-          if (reg) return registryDispatch(req, res, reg, params, identity);
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
           // A worker token must not reach into any host's wolves; console/browser tokens may.
           let wolf = wolfForRoute(params, url.searchParams);

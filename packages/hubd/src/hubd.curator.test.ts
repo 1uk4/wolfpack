@@ -16,6 +16,7 @@ import { curatorFromEnv } from "./cli.js";
 import { createHubServer, type HubServer, type HubOptions } from "./server.js";
 import { contributionsDir, contributionsRoot, hubRoots } from "./layout.js";
 import { OP, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -42,10 +43,10 @@ async function start(extra: Partial<HubOptions> = {}, dir = mkdtempSync(join(tmp
   seedTokens(dir);
   const hub = await createHubServer({ dataDir: dir, port: 0, receiptPollMs: 40, ...extra });
   servers.push(hub);
-  const post = (path: string, body: unknown) => fetch(hub.url + path, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  await post("/v1/registry/domains", { name: "wp" });
-  await post("/v1/registry/hosts", { name: "box" });
-  await post("/v1/registry/wolves", { name: "alpha", host: "box", domains: ["wp"] });
+  const pack = packSeeder(hub.url, OP);
+  await pack.workspace("wp");
+  await pack.machine("box");
+  await pack.wolf("alpha", { host: "box", domains: ["wp"] });
   return { hub, dir };
 }
 

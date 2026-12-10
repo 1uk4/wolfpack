@@ -8,6 +8,7 @@ import { workLedgerFile } from "@wolfpack/kb/shared";
 import { createHubServer, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
 import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -46,9 +47,9 @@ async function rig() {
   const ids = fabricateLedger(dataDir);
   const hub = await createHubServer({ dataDir });
   servers.push(hub);
-  await fetch(hub.url + "/v1/registry/domains", { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ name: "personal" }) });
-  await fetch(hub.url + "/v1/registry/hosts", { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ name: "hA" }) });
-  await fetch(hub.url + "/v1/registry/wolves", { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ name: "wa", host: "hA", domains: ["personal"] }) });
+  await packSeeder(hub.url, OP).workspace("personal");
+  await packSeeder(hub.url, OP).machine("hA");
+  await packSeeder(hub.url, OP).wolf("wa", { host: "hA", domains: ["personal"] });
   const key = workerTokenFor("hA");
   const get = (path: string) => fetch(`${hub.url}/v1/work${path}`, { headers: { Authorization: `Bearer ${key}` } });
   return { hub, ids, get, dataDir };

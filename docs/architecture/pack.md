@@ -12,7 +12,7 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 
 ## As built: pack.yaml as the registry store (F5-3)
 
-- `<dataDir>/pack/pack.yaml` is the only store for hosts (`machines`), wolves and domains (`workspaces`). Files: `packages/hubd/src/pack-file.ts` (read, write with revision bump), `pack-import.ts` (one-shot importer), `registry.ts` (the `/v1/registry/*` adapter over the pack).
+- `<dataDir>/pack/pack.yaml` is the only store for hosts (`machines`), wolves and domains (`workspaces`). Files: `packages/hubd/src/pack-file.ts` (read, write with revision bump), `pack-import.ts` (one-shot importer), `registry.ts` (the in-memory view of the pack, its one write queue, the seed and the one-time `registry.json` import); the pack routes (`pack-routes.ts`: `/v1/pack`, `/v1/machines`, `/v1/wolves`; `workspace-routes.ts`: `/v1/workspaces`) are the HTTP surface. `/v1/registry/*` is gone: a subscription is a wolf role (`PATCH /v1/wolves/:name` with `roles`).
 - First start with no `pack.yaml` and an old `registry/registry.json`: `importRegistryToPack` builds the pack once (id and name are the hub's pack id, owner is `owner`). A rerun never overwrites. `registry.json` is left on disk and never written again (F18 deletes it).
 - Every registry write re-reads the pack, merges the change (pack-only fields such as machine roles, budgets and roles of kept domains are kept), writes it with revision + 1, then regenerates the domains file.
 - `<kbBase>/domains.yaml` is generated from `pack.workspaces` at start and after every write, with a "generated from pack.yaml" header. Readers parse it unchanged. See [decision 0014](decisions/0014-generated-domains-yaml.md).

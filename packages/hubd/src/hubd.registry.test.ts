@@ -10,6 +10,7 @@ import { readDomainRegistry } from "@wolfpack/kb/shared";
 import { createRegistry } from "./registry.js";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
+import { packSeeder, type WolfSeed } from "./testing/pack-seed.js";
 import { domainsYamlFile, hubRoots, packFile, registryFile } from "./layout.js";
 import { readPack, writePack } from "./pack-file.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
@@ -34,12 +35,13 @@ async function start(dir: string, registrySeed?: Parameters<typeof createHubServ
   servers.push(hub);
   const call = (method: string, path: string, body?: unknown, actor = OP) =>
     fetch(hub.url + path, { method, headers: { "Content-Type": "application/json", ...actor }, body: body === undefined ? undefined : JSON.stringify(body) });
-  /** Register `name` on its own host `h-<name>` (the host is created first). */
-  const place = async (name: string, extra: Record<string, unknown> = {}) => {
-    await call("POST", "/v1/registry/hosts", { name: `h-${name}` });
-    return call("POST", "/v1/registry/wolves", { name, host: `h-${name}`, ...extra });
+  const seed = packSeeder(hub.url, OP);
+  /** Add `name` on its own machine `h-<name>` (the machine is added first). */
+  const place = async (name: string, extra: WolfSeed = {}) => {
+    await seed.machine(`h-${name}`);
+    return seed.wolf(name, { host: `h-${name}`, ...extra });
   };
-  return { hub, call, place };
+  return { hub, call, place, seed };
 }
 function fixtures() {
   const src = mkdir();
@@ -58,22 +60,22 @@ describe("hub registry", () => {
   it("seeds once from domains.yaml and wolf.yaml files; devices.yaml is ignored; a restart does not re-seed", async () => {
     const f = fixtures();
     const dir = mkdir();
-    const { hub, call } = await start(dir, { domainsYaml: f.domains, wolfYamls: f.wolfs });
-    const wolves = ((await (await call("GET", "/v1/registry/wolves", undefined)).json()) as { wolves: { name: string; domains: string[]; status: string }[] }).wolves;
+    const { hub, seed } = await start(dir, { domainsYaml: f.domains, wolfYamls: f.wolfs });
+    const wolves = await seed.list("wolves");
     expect(wolves.map((w) => w.name)).toEqual(["alpha", "beta"]);
-    expect(wolves[0]).toMatchObject({ domains: ["personal", "wolfpack"], status: "active", workspace: "/tmp/x", tiers: { fast: { model: "m1" } } });
-    const subs = ((await (await call("GET", "/v1/registry/subscriptions", undefined)).json()) as { subscriptions: unknown[] }).subscriptions;
-    expect(subs).toHaveLength(3);
-    expect(((await (await call("GET", "/v1/registry/hosts", undefined)).json()) as { hosts: unknown[] }).hosts).toEqual([]);
+    expect(wolves[0]).toMatchObject({ domains: ["personal", "wolfpack"], status: "active", tiers: { fast: { model: "m1" } } }); // the cwd sidecar is covered in "registry over pack.yaml"
+    expect(wolves[1]).toMatchObject({ domains: ["wolfpack"] });
+    expect(await seed.list("machines")).toEqual([]);
     // domains.yaml is generated from pack.yaml: the CLI-format source behind a header comment
     expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe("# generated from pack.yaml \u2014 do not edit\n" + f.domainsText);
     expect(existsSync(registryFile(dir))).toBe(false); // the seed goes to the pack, not to registry.json
     expect(Object.keys((await readPack(dir))!.workspaces!)).toEqual(["personal", "wolfpack"]);
-    await call("DELETE", "/v1/registry/wolves/beta");
+    await seed.must(seed.retire("beta"), "retire beta");
+    await seed.must(seed.deleteWolf("beta"), "delete beta");
     await hub.close();
     servers.pop();
     const again = await start(dir, { domainsYaml: f.domains, wolfYamls: f.wolfs });
-    const names = ((await (await again.call("GET", "/v1/registry/wolves")).json()) as { wolves: { name: string }[] }).wolves.map((w) => w.name);
+    const names = (await again.seed.list("wolves")).map((w) => w.name);
     expect(names).toEqual(["alpha"]);
   });
 
@@ -126,7 +128,7 @@ describe("hub registry", () => {
     const { call } = await start(dir);
     expect(existsSync(packFile(dir))).toBe(false);
     expect(existsSync(domainsYamlFile(dir))).toBe(false);
-    expect((await call("POST", "/v1/registry/domains", { name: "docs", label: "Docs", description: "Docs d" })).status).toBe(201);
+    expect((await call("POST", "/v1/workspaces", { name: "docs", label: "Docs", description: "Docs d" })).status).toBe(201);
     expect(existsSync(packFile(dir))).toBe(true);
     expect(existsSync(registryFile(dir))).toBe(false);
   });
@@ -134,12 +136,12 @@ describe("hub registry", () => {
   it("every write regenerates a domains.yaml the existing reader parses", async () => {
     const dir = mkdir();
     const { call } = await start(dir);
-    await call("POST", "/v1/registry/domains", { name: "docs", label: "Docs", description: "All the docs", color: "#abc" });
-    await call("POST", "/v1/registry/domains", { name: "ops", label: "Ops" });
+    await call("POST", "/v1/workspaces", { name: "docs", label: "Docs", description: "All the docs", color: "#abc" });
+    await call("POST", "/v1/workspaces", { name: "ops", label: "Ops" });
     let reg = readDomainRegistry(hubRoots(dir).kbBase);
     expect(reg).toMatchObject({ docs: { label: "Docs", description: "All the docs", color: "#abc" }, ops: { label: "Ops" } });
-    await call("PATCH", "/v1/registry/domains/ops", { description: "Operations" });
-    await call("DELETE", "/v1/registry/domains/docs");
+    await call("PATCH", "/v1/workspaces/ops", { settings: { description: "Operations" } });
+    await call("DELETE", "/v1/workspaces/docs");
     reg = readDomainRegistry(hubRoots(dir).kbBase);
     expect(Object.keys(reg)).toEqual(["ops"]);
     expect(reg.ops?.description).toBe("Operations");
@@ -148,13 +150,13 @@ describe("hub registry", () => {
   it("creating a domain makes its KB folder at once; bad names and duplicates are refused", async () => {
     const dir = mkdir();
     const { call } = await start(dir);
-    expect((await call("POST", "/v1/registry/domains", { name: "docs", label: "Docs" })).status).toBe(201);
+    expect((await call("POST", "/v1/workspaces", { name: "docs", label: "Docs" })).status).toBe(201);
     const root = join(hubRoots(dir).kbBase, "domains", "docs");
     expect(existsSync(join(root, "entries"))).toBe(true);
     expect(existsSync(join(root, "INDEX.md"))).toBe(true);
-    expect((await call("POST", "/v1/registry/domains", { name: "my-docs" })).status).toBe(400);
+    expect((await call("POST", "/v1/workspaces", { name: "my-docs" })).status).toBe(400);
     expect(existsSync(join(hubRoots(dir).kbBase, "domains", "my-docs"))).toBe(false);
-    expect((await call("POST", "/v1/registry/domains", { name: "docs" })).status).toBe(409);
+    expect((await call("POST", "/v1/workspaces", { name: "docs" })).status).toBe(409);
   });
 
   it("a blocked KB folder gives a plain reason and records no domain", async () => {
@@ -162,36 +164,35 @@ describe("hub registry", () => {
     const { call } = await start(dir);
     mkdirSync(join(hubRoots(dir).kbBase, "domains"), { recursive: true });
     writeFileSync(join(hubRoots(dir).kbBase, "domains", "docs"), "in the way");
-    const r = await call("POST", "/v1/registry/domains", { name: "docs" });
+    const r = await call("POST", "/v1/workspaces", { name: "docs" });
     expect(r.status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(await r.json())).toMatch(/could not create the domain's KB folder: E/);
-    const list = JSON.stringify(await (await call("GET", "/v1/registry/domains")).json());
+    const list = JSON.stringify(await (await call("GET", "/v1/workspaces")).json());
     expect(list).not.toContain("\"docs\"");
   });
 
   it("deleting a domain that wolves subscribe to is 409 and names them; the KB folder is kept on delete", async () => {
     const dir = mkdir();
-    const { call, place } = await start(dir);
-    await call("POST", "/v1/registry/domains", { name: "docs" });
+    const { call, place, seed } = await start(dir);
+    await call("POST", "/v1/workspaces", { name: "docs" });
     await place("w1", { domains: ["docs"] });
-    const r = await call("DELETE", "/v1/registry/domains/docs");
+    const r = await call("DELETE", "/v1/workspaces/docs");
     expect(r.status).toBe(409);
     expect(((await r.json()) as { error: { details?: { wolves?: string } } }).error.details?.wolves).toBe("w1");
-    await call("DELETE", "/v1/registry/subscriptions/w1:docs");
-    expect((await call("DELETE", "/v1/registry/domains/docs")).status).toBe(200);
+    await seed.must(seed.subscribe("w1", []), "unsubscribe w1");
+    expect((await call("DELETE", "/v1/workspaces/docs")).status).toBe(200);
     expect(existsSync(join(hubRoots(dir).kbBase, "domains", "docs", "entries"))).toBe(true);
   });
 
-  it("create wolf writes only the entry; writes by a wolf are 403; reads need a token", async () => {
+  it("create wolf writes only the entry; writes by a wolf are 403; an unknown machine is refused", async () => {
     const dir = mkdir();
-    const { call } = await start(dir);
-    await call("POST", "/v1/registry/domains", { name: "docs" });
-    expect((await call("POST", "/v1/registry/wolves", { name: "newbie", domains: ["docs"] }, as("w1", "wolf"))).status).toBe(403);
-    expect((await call("POST", "/v1/registry/wolves", { name: "newbie", domains: ["docs"], host: "nohost" })).status).toBe(400);
-    expect((await call("POST", "/v1/registry/wolves", { name: "newbie", domains: ["docs"] })).status).toBe(201);
-    expect((await call("POST", "/v1/registry/subscriptions", { wolf: "newbie", domain: "docs" })).status).toBe(409);
+    const { hub, call, seed } = await start(dir);
+    await call("POST", "/v1/workspaces", { name: "docs" });
+    expect((await packSeeder(hub.url, as("w1", "wolf")).wolf("newbie", { domains: ["docs"] })).status).toBe(403);
+    expect((await seed.wolf("newbie", { domains: ["docs"], host: "nohost" })).status).toBe(400);
+    expect((await seed.wolf("newbie", { domains: ["docs"] })).status).toBe(201);
     expect(existsSync(join(dir, "wolves"))).toBe(false);
-    expect(((await (await call("GET", "/v1/registry/wolves/newbie")).json()) as { wolf: { status: string } }).wolf.status).toBe("active");
+    expect((await seed.list("wolves")).find((w) => w.name === "newbie")).toMatchObject({ status: "active", domains: ["docs"] });
   });
 
   it("retire marks the wolf retired; there are no claims to release any more (F7-4)", async () => {
@@ -204,16 +205,16 @@ describe("hub registry", () => {
       return id;
     };
     mk();
-    const { call, place } = await start(dir);
+    const { place, seed } = await start(dir);
     await place("w1");
-    const res = await call("POST", "/v1/registry/wolves/w1/retire");
+    const res = await seed.retire("w1");
     expect(res.status).toBe(200);
     const body = (await res.json()) as { wolf: { status: string }; released: string[] };
     expect(body.wolf.status).toBe("retired");
     expect(body.released).toEqual([]);
     // a retired wolf's entry stays; a second retire is a no-op
-    expect(((await (await call("POST", "/v1/registry/wolves/w1/retire")).json()) as { released: string[] }).released).toEqual([]);
-    expect((await call("POST", "/v1/registry/wolves/ghost/retire")).status).toBe(404);
+    expect(((await (await seed.retire("w1")).json()) as { released: string[] }).released).toEqual([]);
+    expect((await seed.retire("ghost")).status).toBe(404);
   });
 
   it("an invalid seed file fails startup with a clear error", async () => {
@@ -229,7 +230,7 @@ describe("hub registry", () => {
   it("restart regenerates a deleted or corrupted domains.yaml from pack.yaml", async () => {
     const dir = mkdir();
     const a = await start(dir);
-    await a.call("POST", "/v1/registry/domains", { name: "docs", label: "Docs", description: "d" });
+    await a.call("POST", "/v1/workspaces", { name: "docs", label: "Docs", description: "d" });
     const good = readFileSync(domainsYamlFile(dir), "utf8");
     await a.hub.close();
     servers.pop();
@@ -282,7 +283,7 @@ describe("hub registry", () => {
     const dir = mkdir();
     const { call } = await start(dir);
     for (const n of ["_unclassified", "entries", "registry", "domains", "A", "-ab"]) {
-      expect((await call("POST", "/v1/registry/domains", { name: n })).status).toBe(400);
+      expect((await call("POST", "/v1/workspaces", { name: n })).status).toBe(400);
     }
     const src = mkdir();
     const f = join(src, "domains.yaml");
@@ -307,11 +308,11 @@ describe("hub registry", () => {
     const roots = hubRoots(dir);
     const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "howler", successCriteria: "ok" } as never).id as string;
     stageWork(roots, id, "approved");
-    const { call, place } = await start(dir);
-    expect((await call("POST", "/v1/registry/wolves", { name: "w1", status: "retired" })).status).toBe(400);
+    const { place, seed } = await start(dir);
+    expect((await seed.wolf("w1", { status: "retired" })).status).toBe(400);
     expect((await place("w1")).status).toBe(201);
-    await call("POST", "/v1/registry/wolves/w1/retire");
-    expect((await call("DELETE", "/v1/registry/wolves/w1")).status).toBe(200);
+    await seed.retire("w1");
+    expect((await seed.deleteWolf("w1")).status).toBe(200);
   });
 
   it("a retired wolf's claim is 403 forbidden; an unregistered wolf cannot claim through a worker token either", async () => {
@@ -324,9 +325,9 @@ describe("hub registry", () => {
       return id;
     };
     const [a, b] = [mk(), mk()];
-    const { call, place } = await start(dir);
+    const { call, place, seed } = await start(dir);
     await place("wolf-a");
-    await call("POST", "/v1/registry/wolves/wolf-a/retire");
+    await seed.retire("wolf-a");
     const res = await call("PUT", `/v1/work/${a}/hold`, undefined, as("wolf-a", "wolf"));
     expect(res.status).toBe(403);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("forbidden");
@@ -339,10 +340,10 @@ describe("hub registry", () => {
     let fail = true;
     const reg = createRegistry({ dataDir: dir, log: () => {}, handOff: async () => { if (fail) throw new Error("boom"); return { reassigned: ["x"], released: ["x"] }; } });
     await reg.create("wolves", { name: "w1" });
-    await expect(reg.retire("w1")).rejects.toThrow(/not retired.*retrying retire is safe/);
+    await expect(reg.retireWolf("w1")).rejects.toThrow(/not retired.*retrying retire is safe/);
     expect(reg.isRetired("w1")).toBe(false);
     fail = false;
-    expect((await reg.retire("w1")).released).toEqual(["x"]);
+    expect((await reg.retireWolf("w1")).released).toEqual(["x"]);
   });
 });
 

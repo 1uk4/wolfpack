@@ -126,24 +126,28 @@ async function ensureWorkAccess({ wolfDir, wolfId, hubUrl, hubToken, mintToken, 
 	const call = (method, p, body, headers = { authorization: `Bearer ${hubToken}` }) =>
 		fetchImpl(`${hubUrl}${p}`, { method, headers: { ...headers, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10_000) });
 
-	// 1. the default domain and the wolf's subscription to it
-	const dom = await call("GET", `/v1/registry/domains/${encodeURIComponent(wolfId)}`);
+	// 1. the default workspace and the wolf's role on it (its subscription). Pack writes send the pack ETag as If-Match.
+	const dom = await call("GET", `/v1/workspaces/${encodeURIComponent(wolfId)}`);
 	if (dom.status === 404) {
-		const r = await call("POST", "/v1/registry/domains", { name: wolfId, description: `${wolfId}'s own work and notes` });
-		if (!r.ok) throw new Error(`could not create the ${wolfId} domain (${r.status})`);
-		log(`created the default domain "${wolfId}"`);
-	} else if (!dom.ok) throw new Error(`could not read the ${wolfId} domain (${dom.status})`);
-	const wolfRes = await call("GET", `/v1/registry/wolves/${encodeURIComponent(wolfId)}`);
+		const r = await call("POST", "/v1/workspaces", { name: wolfId, description: `${wolfId}'s own work and notes` });
+		if (!r.ok) throw new Error(`could not create the ${wolfId} workspace (${r.status})`);
+		log(`created the default workspace "${wolfId}"`);
+	} else if (!dom.ok) throw new Error(`could not read the ${wolfId} workspace (${dom.status})`);
+	const withTag = (tag) => ({ authorization: `Bearer ${hubToken}`, ...(tag ? { "if-match": tag } : {}) });
+	const wolfRes = await call("GET", `/v1/wolves/${encodeURIComponent(wolfId)}`);
 	if (wolfRes.ok) {
-		const domains = (await wolfRes.json())?.wolf?.domains ?? [];
-		if (!domains.includes(wolfId)) {
-			const r = await call("PATCH", `/v1/registry/wolves/${encodeURIComponent(wolfId)}`, { domains: [...domains, wolfId] });
+		const roles = (await wolfRes.json())?.wolf?.roles ?? {};
+		if (!Object.hasOwn(roles, wolfId)) {
+			const r = await call("PATCH", `/v1/wolves/${encodeURIComponent(wolfId)}`, { roles: { [wolfId]: "contributor" } }, withTag(wolfRes.headers.get("etag")));
 			if (!r.ok) throw new Error(`could not subscribe the wolf to ${wolfId} (${r.status})`);
 		}
 	} else if (wolfRes.status === 404) {
-		const r = await call("POST", "/v1/registry/wolves", { name: wolfId, domains: [...new Set(["personal", wolfId])] });
+		const pack = await call("GET", "/v1/pack");
+		if (!pack.ok) throw new Error(`could not read the pack (${pack.status})`);
+		// No machine: the first machine whose link says hello with this wolf adopts it.
+		const r = await call("POST", "/v1/wolves", { name: wolfId, roles: { personal: "contributor", [wolfId]: "contributor" } }, withTag(pack.headers.get("etag")));
 		if (!r.ok) throw new Error(`could not register the wolf (${r.status})`);
-	} else throw new Error(`could not read the wolf's registry entry (${wolfRes.status})`);
+	} else throw new Error(`could not read the wolf's pack entry (${wolfRes.status})`);
 	if (!addDomainToWolfYaml(path.join(wolfDir, "wolf.yaml"), wolfId)) log(`wolf.yaml's workspaces list has a shape the app does not know: add ${wolfId} to it by hand`);
 
 	// 2. the token: keep a stored one hubd still accepts

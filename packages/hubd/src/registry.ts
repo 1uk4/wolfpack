@@ -210,7 +210,6 @@ export interface Registry {
   update(c: Collection, name: string, body: Record<string, unknown>): Promise<unknown>;
   remove(c: Collection, name: string): Promise<string>;
   isRetired(name: string): boolean;
-  retire(name: string): Promise<{ wolf: unknown; released: string[] }>;
   /**
    * Worker link: a hello from `hostId`. Only wolves the operator pre-registered are accepted, and only when they are unowned or already
    * on this host. Domains are the registry's: reported domains are only compared (domainMismatch), never written. Returns the retired names (never resurrected) and the rejected ones (unknown, or owned by another host).
@@ -231,8 +230,8 @@ export interface Registry {
    * precondition), run `fn` on a copy, validate and write it with exactly one revision bump, regenerate domains.yaml, notify listeners.
    * `fn` returns the whole next pack and the caller's result. Throws not_found when there is no pack yet.
    */
-  mutatePack<T>(fn: (cur: PackFile) => { next: PackFile | undefined; out: T } | Promise<{ next: PackFile | undefined; out: T }>, o?: { check?: (cur: PackFile) => void }): Promise<{ pack: PackFile; out: T; changed: boolean }>;
-  /** Retire a wolf (the one implementation; `retire` below and POST /v1/wolves/:name/retire both use it). */
+  mutatePack<T>(fn: (cur: PackFile) => { next: PackFile | undefined; out: T } | Promise<{ next: PackFile | undefined; out: T }>, o?: { check?: (cur: PackFile) => void; bootstrap?: boolean }): Promise<{ pack: PackFile; out: T; changed: boolean }>;
+  /** Retire a wolf (the one implementation; POST /v1/wolves/:name/retire uses it). */
   retireWolf(name: string, o?: { to?: string; by?: string; check?: (cur: PackFile) => void }): Promise<{ pack: PackFile; reassigned: string[]; released: string[]; changed: boolean }>;
   /** The pack as it is on disk now (queued behind pending writes), or undefined when there is none. */
   readPack(): Promise<PackFile | undefined>;
@@ -432,7 +431,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
   const items = (c: Collection, r: RegistryFile = reg): { name: string }[] =>
     c === "subscriptions" ? r.subscriptions.map((s) => ({ name: `${s.wolf}:${s.domain}`, ...s })) : (r[c] as { name: string }[]);
   const find = (c: Collection, name: string) => items(c).find((x) => x.name === name);
-  /** THE wolf list: GET /v1/wolves and GET /v1/registry/wolves both return it (one projection of the pack, no second list). */
+  /** THE wolf list GET /v1/wolves returns (one projection of the pack, no second list). */
   const wolvesView = (): unknown[] => items("wolves").map((x) => strip2("wolves", x));
   const strip2 = (c: Collection, x: unknown) => (c === "subscriptions" ? { wolf: (x as { wolf: string }).wolf, domain: (x as { domain: string }).domain } : x);
 
@@ -478,17 +477,19 @@ export function createRegistry(opts: RegistryOptions): Registry {
     if (!d.hosts.some((h) => h.name === hostId)) d.hosts.push({ name: hostId });
   };
 
-  function mutatePack<T>(fn: (cur: PackFile) => { next: PackFile | undefined; out: T } | Promise<{ next: PackFile | undefined; out: T }>, o: { check?: (cur: PackFile) => void } = {}): Promise<{ pack: PackFile; out: T; changed: boolean }> {
+  function mutatePack<T>(fn: (cur: PackFile) => { next: PackFile | undefined; out: T } | Promise<{ next: PackFile | undefined; out: T }>, o: { check?: (cur: PackFile) => void; bootstrap?: boolean } = {}): Promise<{ pack: PackFile; out: T; changed: boolean }> {
     const run = tail.then(async () => {
       if (packError) throw new HubError("engine_error", `pack.yaml is not usable (${packError}); fix pack.yaml by hand and restart hubd`);
-      const disk = await readDisk();
-      if (!disk) throw new HubError("not_found", "this hub has no pack yet");
+      const found = await readDisk();
+      if (!found && (!o.bootstrap || curPack)) throw new HubError(curPack ? "conflict" : "not_found", curPack ? "pack.yaml disappeared; restore it and restart hubd" : "this hub has no pack yet");
+      // `bootstrap` (the machine and wolf creates): a hub with no pack yet starts from an empty one at revision 0, the same pack the first registry write makes.
+      const disk: PackFile = found ?? applyToPack(undefined, { version: 1, hosts: [], wolves: [], domains: [], subscriptions: [] }, identity);
       o.check?.(disk);
       const { next, out } = await fn(structuredClone(disk));
       if (!next) return { pack: disk, out, changed: false }; // nothing to change: no write, no revision
       const written = await writePack(opts.dataDir, pinSigning(next), { expectRevision: disk.revision });
       curPack = written;
-      wrote(written.revision, disk.revision);
+      wrote(written.revision, found ? disk.revision : null);
       reg = packToRegistry(written, cwd);
       regenNow(written);
       notify();
@@ -642,11 +643,6 @@ export function createRegistry(opts: RegistryOptions): Registry {
         return name;
       }),
     retireWolf,
-    async retire(name) {
-      const r = await retireWolf(name);
-      const wolf = (reg.wolves.find((w) => w.name === name) ?? { name, domains: [], tools: [], status: "retired" }) as unknown;
-      return { wolf, released: r.released };
-    },
     isRetired: (name) => (reg.wolves.find((w) => w.name === name)?.status === "retired"),
     mutatePack,
     readPack: () => tail.then(() => readDisk()),

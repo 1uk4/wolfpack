@@ -8,6 +8,7 @@ import { contentHash } from "@wolfpack/kb/shared";
 import { createHubServer, type HubOptions, type HubServer } from "./server.js";
 import { createTokenStore } from "./auth.js";
 import { OP as OP_HEADERS, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 let servers: HubServer[] = [];
@@ -345,11 +346,11 @@ describe("KB revisions", () => {
     const call = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
       fetch(s.hub.url + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     const adm = OP_HEADERS;
-    for (const d of ["alpha", "beta"]) expect((await call("POST", "/v1/registry/domains", adm, { name: d })).status).toBe(201);
-    expect((await call("POST", "/v1/registry/hosts", adm, { name: "h1" })).status).toBe(201);
-    expect((await call("POST", "/v1/registry/hosts", adm, { name: "h2" })).status).toBe(201);
-    expect((await call("POST", "/v1/registry/wolves", adm, { name: "w1", host: "h1", domains: ["alpha"] })).status).toBe(201);
-    expect((await call("POST", "/v1/registry/wolves", adm, { name: "w2", host: "h2", domains: ["beta"] })).status).toBe(201);
+    for (const d of ["alpha", "beta"]) expect((await packSeeder(s.hub.url, adm).workspace(d)).status).toBe(201);
+    expect((await packSeeder(s.hub.url, adm).machine("h1")).status).toBe(201);
+    expect((await packSeeder(s.hub.url, adm).machine("h2")).status).toBe(201);
+    expect((await packSeeder(s.hub.url, adm).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
+    expect((await packSeeder(s.hub.url, adm).wolf("w2", { host: "h2", domains: ["beta"] })).status).toBe(201);
     s.write("alpha", `entries/${A1}.md`, entry("alpha", A1));
     s.write("beta", "entries/kb-beta-ccccccc.md", entry("beta", "kb-beta-ccccccc"));
     await s.hub.scanKb();

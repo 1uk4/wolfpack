@@ -10,6 +10,7 @@ import { createTokenStore } from "./auth.js";
 import { packFile } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP as OP_AUTH, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const OP = { ...OP_AUTH, "Content-Type": "application/json" };
 let dir = "";
@@ -86,16 +87,15 @@ async function join_(token: string, hostId: string, extra: Record<string, unknow
   await c.until(() => c.frame("welcome"), "welcome");
   return c;
 }
-const reg = async (p: string) => (await (await fetch(`${hub.url}/v1/registry/${p}`, { headers: OP })).json()) as Record<string, any>;
+const seed = () => packSeeder(hub.url, OP);
 /** The operator creates wolves (and any domains they need) up front. */
 async function register(name: string, domains: string[] = [], host?: string) {
-  const r = await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: OP, body: JSON.stringify({ name, domains, ...(host ? { host } : {}) }) });
-  if (!r.ok) throw new Error(`register ${name}: ${r.status} ${await r.text()}`);
+  await seed().must(seed().wolf(name, { domains, host }), `register ${name}`);
 }
 async function domain(name: string) {
-  expect((await fetch(`${hub.url}/v1/registry/domains`, { method: "POST", headers: OP, body: JSON.stringify({ name }) })).ok).toBe(true);
+  expect((await packSeeder(hub.url, OP).workspace(name)).ok).toBe(true);
 }
-const wolfOf = async (name: string) => (await reg("wolves")).wolves.find((w: any) => w.name === name);
+const wolfOf = async (name: string) => (await seed().list("wolves")).find((w) => w.name === name);
 const watch = () => {
   const seen: Array<[string, LinkPresence]> = [];
   hub.link.onPresence((h, p) => seen.push([h, p]));
@@ -135,7 +135,7 @@ describe("hubd worker link: hello and registration", () => {
     const { token } = await mint("worker", "box");
     const c = await join_(token, "box", { wolves: [{ name: "alpha", domains: [] }] });
     expect(c.frame("welcome")).toMatchObject({ v: LINK_PROTOCOL_VERSION, heartbeatMs: 100, deadAfterMs: 1000, retired: [], rejected: [], domainMismatch: [] });
-    expect((await reg("hosts")).hosts.map((h: any) => h.name)).toEqual(["box"]);
+    expect((await seed().list("machines")).map((h) => h.name)).toEqual(["box"]);
     expect((await wolfOf("alpha")).host).toBe("box");
     expect(hub.link.presence("box")).toBe("online");
     expect(seen).toEqual([["box", "online"]]);
@@ -212,7 +212,7 @@ describe("hubd worker link: hello and registration", () => {
     expect(c.frame("welcome")?.rejected).toEqual(["squat"]);
     c.send({ t: "wolf.add", wolf: { name: "squat2", domains: [] } });
     await c.until(() => c.frames.some((f) => f.t === "error" && f.code === "rejected"), "wolf.add rejected");
-    expect((await reg("wolves")).wolves.map((w: any) => w.name)).toEqual(["alpha"]);
+    expect((await seed().list("wolves")).map((w) => w.name)).toEqual(["alpha"]);
   });
 
   it("two hosts claim one wolf: the second is refused, the wolf stays on the first (even while the first is asleep)", async () => {
@@ -243,8 +243,8 @@ describe("hubd worker link: hello and registration", () => {
     ]);
     expect((await wolfOf("alpha")).domains).toEqual(["wolfpack"]);
     expect((await wolfOf("beta")).domains).toEqual(["wolfpack"]);
-    const subs = (await reg("subscriptions")).subscriptions;
-    expect(subs.filter((s: any) => s.domain === "acme")).toEqual([]);
+    const roles = (await (await fetch(`${hub.url}/v1/wolves/alpha`, { headers: OP })).json()).wolf.roles;
+    expect(Object.keys(roles)).toEqual(["wolfpack"]); // a reported domain never becomes a subscription
     c.send({ t: "wolf.add", wolf: { name: "alpha", domains: ["acme"] } });
     await sleep(100);
     expect((await wolfOf("alpha")).domains).toEqual(["wolfpack"]);
@@ -271,7 +271,7 @@ describe("hubd worker link: hello and registration", () => {
     const { token } = await mint("worker", "box");
     const c = await join_(token, "box", { wolves: [{ name: "alpha", domains: [] }] });
     c.ws.terminate();
-    expect((await fetch(`${hub.url}/v1/registry/wolves/alpha/retire`, { method: "POST", headers: OP })).status).toBe(200);
+    expect((await seed().retire("alpha")).status).toBe(200);
     const d = await join_(token, "box", { wolves: [{ name: "alpha", domains: [] }] });
     expect(d.frame("welcome")?.retired).toEqual(["alpha"]);
     expect((await wolfOf("alpha")).status).toBe("retired");
@@ -358,11 +358,11 @@ describe("hubd /healthz pack summary", () => {
     for (const w of ["beta", "alpha", "old", "lappy"]) await register(w);
     const pair = (hostId: string, label: string) => store.redeem(store.mintPairingCode({ kind: "worker", hostId }).code, label, "worker", hostId).token;
     const box = await join_(pair("sfo", "my-hub"), "sfo", { machine: "my-hub", commands: ["key.set", "wolves.restart", "workerd.restart", "key.remove", "logs.fetch", "update.run"], wolves: [{ name: "beta", domains: [] }, { name: "alpha", domains: [] }, { name: "old", domains: [] }] });
-    expect((await fetch(`${hub.url}/v1/registry/wolves/old/retire`, { method: "POST", headers: OP })).status).toBe(200);
+    expect((await seed().retire("old")).status).toBe(200);
     const lap = await join_(pair("mac", "Alpha MBP"), "mac", { laptop: true, wolves: [{ name: "lappy", domains: [] }] });
     lap.send({ t: "sleep" });
     await lap.until(() => hub.link.presence("mac") === "asleep", "asleep");
-    expect((await fetch(`${hub.url}/v1/registry/hosts`, { method: "POST", headers: OP, body: JSON.stringify({ name: "cron" }) })).status).toBe(201);
+    expect((await packSeeder(hub.url, OP).machine("cron")).status).toBe(201);
     const gone = await join_(pair("cron", "cron-box"), "cron");
     gone.ws.close(1000);
     await gone.until(() => hub.link.presence("cron") === "offline", "offline");
@@ -379,8 +379,8 @@ describe("hubd /healthz pack summary", () => {
     expect(body.hosts.find((h) => h.id === "sfo")?.commands).not.toContain("key.remove");
     // A label that is not hostname-like (a space, a person's name) is never sent on the unauthenticated /healthz.
     expect(body.hosts.find((h) => h.id === "mac")).not.toHaveProperty("label");
-    // A host removed from the registry that is not linked any more leaves the list.
-    expect((await fetch(`${hub.url}/v1/registry/hosts/cron`, { method: "DELETE", headers: OP })).status).toBe(200);
+    // A machine removed from the pack that is not linked any more leaves the list.
+    expect((await seed().deleteMachine("cron")).status).toBe(200);
     await sleep(2100); // past the summary cache
     expect(((await (await fetch(hub.url + "/healthz")).json()) as typeof body).hosts.map((h) => h.id)).toEqual(["mac", "sfo"]);
     box.ws.terminate();

@@ -7,6 +7,7 @@ import type { Engine } from "@wolfpack/engine";
 import { readLedger, membershipOf } from "@wolfpack/kb/librarian";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -60,7 +61,8 @@ async function start(extra: { rebuildWaitMs?: number } = {}) {
   const hub = await createHubServer({ dataDir: dir, port: 0, ...extra, curator: { enabled: true, pollMs: 20, splitAbove: 1000, createEngine: () => engine, getEmbedder: () => embedder } }); // splitAbove: idle ticks would otherwise split the 27-entry root under the rebuild
   servers.push(hub);
   const post = (path: string, body: unknown, headers: Record<string, string> = OP) => fetch(hub.url + path, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  await post("/v1/registry/domains", { name: "wp" });
+  const seed = packSeeder(hub.url, OP);
+  await seed.workspace("wp");
   const get = (path: string, headers: Record<string, string> = OP) => fetch(hub.url + path, { headers });
   const revision = async () => ((await (await get("/v1/kb/domains/wp/manifest")).json()) as { revision: number }).revision;
   const sectionOf = (id: string) => membershipOf(hub.roots, "wp").map.get(id)!; // _sections.json is the membership (a legacy line is the fallback)

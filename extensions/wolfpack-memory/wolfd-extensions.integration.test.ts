@@ -128,7 +128,7 @@ async function waitFor(cond: () => boolean, ms = 8000): Promise<void> {
 }
 
 function wolfYaml(root: string, extra: string): string {
-  return `name: boot\nworkspace: ${root}\ndomains: [wolfpack]\nextensions: [memory]\n${extra}`;
+  return `name: boot\ncwd: ${root}\nworkspaces: [wolfpack]\nextensions: [memory]\n${extra}`;
 }
 
 /** models.json: main on the scripted provider, smart/fast on the real anthropic adapter (answered by the fake). */

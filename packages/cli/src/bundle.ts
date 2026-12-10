@@ -462,7 +462,7 @@ export async function buildHarnessBundle(
   ];
   if (cfg.specialty) wolfYamlLines.push(`specialty: ${cfg.specialty}`);
   if (cfg.domains?.length) {
-    wolfYamlLines.push(`domains:`);
+    wolfYamlLines.push(`workspaces:`);
     for (const d of cfg.domains) wolfYamlLines.push(`  - ${d}`);
   }
   if (included.length) {

@@ -25,6 +25,16 @@ import { nanoid } from "nanoid";
 import { kbBase, kbOps, wolfHome, wolfUser } from "./paths.js";
 import { restoreDenExtensions, snapshotDenExtensions, writeDenExtensions } from "./den-extensions.js";
 import { stringify as yamlStringify, parse as yamlParse } from "yaml";
+
+/** wolf.yaml v2 names the KB workspaces `workspaces:`; this file's WolfConfig still calls them `domains`. Translate at the file boundary. */
+function toWolfFile(config: WolfConfig): string {
+  const { domains, ...rest } = config;
+  return yamlStringify(domains === undefined ? rest : { ...rest, workspaces: domains });
+}
+function fromWolfFile(text: string): WolfConfig {
+  const { workspaces, ...rest } = (yamlParse(text) ?? {}) as Record<string, unknown>;
+  return (Array.isArray(workspaces) ? { ...rest, domains: workspaces } : rest) as unknown as WolfConfig;
+}
 import type {
   WolfConfig,
   WolfStatus,
@@ -169,7 +179,7 @@ export class WolfManager {
       extensions: req.extensions,
       bundle: req.bundleManifest,
     };
-    await fs.writeFile(path.join(home, "wolf.yaml"), yamlStringify(config));
+    await fs.writeFile(path.join(home, "wolf.yaml"), toWolfFile(config));
 
     // 5. Env (secrets + runtime vars). WOLF_DEN drives the launcher + pi.
     await this.writeEnv(home, id, req);
@@ -326,7 +336,7 @@ WantedBy=multi-user.target
     await exec("chown", ["-R", `${user}:${user}`, path.join(home, "agent")]);
 
     config.bundle = manifest;
-    await fs.writeFile(path.join(home, "wolf.yaml"), yamlStringify(config));
+    await fs.writeFile(path.join(home, "wolf.yaml"), toWolfFile(config));
     this.wolvesIndex.set(id, config);
     await this.saveIndex();
 
@@ -397,13 +407,13 @@ WantedBy=multi-user.target
 
     // Update wolf.yaml from bundle (contains updated config)
     const wolfYamlContent = Buffer.from(wolfYamlB64, "base64").toString("utf-8");
-    const newConfig = yamlParse(wolfYamlContent) as WolfConfig;
+    const newConfig = fromWolfFile(wolfYamlContent);
 
     // Merge: keep existing fields, update from bundle. The removed model:/
     // provider: keys are dropped so they can't linger from an older config.
     const { model: _model, provider: _provider, ...kept } = config as WolfConfig & { model?: unknown; provider?: unknown };
     const merged: WolfConfig = { ...kept, ...newConfig, id: config.id, runtime: "pi-durable" };
-    await fs.writeFile(path.join(home, "wolf.yaml"), yamlStringify(merged));
+    await fs.writeFile(path.join(home, "wolf.yaml"), toWolfFile(merged));
     this.wolvesIndex.set(id, merged);
 
     // Install grammy if telegram extension is used
@@ -515,7 +525,7 @@ WantedBy=multi-user.target
       if (await fs.access(saved).then(() => true, () => false)) {
         await fs.copyFile(saved, path.join(home, f));
         await exec("chown", [`${user}:${user}`, path.join(home, f)]);
-        if (f === "wolf.yaml") this.wolvesIndex.set(id, { ...(yamlParse(await fs.readFile(saved, "utf-8")) as WolfConfig), id });
+        if (f === "wolf.yaml") this.wolvesIndex.set(id, { ...fromWolfFile(await fs.readFile(saved, "utf-8")), id });
       } else {
         console.warn(`[agent] ${id}: rollback has no saved ${f}; left as it is`);
       }
@@ -644,7 +654,7 @@ WantedBy=multi-user.target
     }
     const updated = { ...merged, id: config.id, runtime } as WolfConfig;
     const home = wolfHome(id);
-    await fs.writeFile(path.join(home, "wolf.yaml"), yamlStringify(updated));
+    await fs.writeFile(path.join(home, "wolf.yaml"), toWolfFile(updated));
     this.wolvesIndex.set(id, updated);
     await this.saveIndex();
     await this.restart(id);

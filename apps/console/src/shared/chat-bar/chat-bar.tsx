@@ -42,7 +42,6 @@ import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { BarAsk } from "./bar-ask";
-import { useIsWide as usePageWide } from "../ui/use-media";
 import { publishBarAskHost, setAskNote, useAskAction, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
@@ -625,10 +624,8 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// While a sheet is open (expanded) the bar's composer is its note box (TH-14.91); put away, it is the normal composer again and the reopen strip stands in.
 	const openAsk = useOpenAskCard(BAR_EXTRAS.cards || BAR_EXTRAS.ask ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId })) : []);
 	// The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise).
-	const barWide = useWide();
 	// The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
-	const pageWide = usePageWide();
-	const hostsAsk = (barWide || pageWide) && !minimized && hasPaged;
+	const hostsAsk = !minimized && hasPaged; // every layout draws the ask in the bar (phone dock included), so the page never draws its own
 	useEffect(() => {
 		publishBarAskHost(hostsAsk ? target.threadId : null);
 		return () => publishBarAskHost(null);
@@ -790,7 +787,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{!phoneTree && <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} className={cn("mt-2 mb-0", docked && "mx-2")} />}
 				{!sheet && phoneTree}
 				<div data-testid="chat-bar-card" className={sheet ? "contents" : cn("flex min-h-0 flex-col rounded-2xl border bg-card px-0.5 pt-0.5 pb-1", dropping && "ring-2 ring-(color:--thread-accent)")} style={sheet ? undefined : { borderColor: wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}) }}>
-				{!sheet && (pageWide || !docked) && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
+				{!sheet && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
 				{sheet && (
 					<div
 						data-testid="bar-sheet-handle"

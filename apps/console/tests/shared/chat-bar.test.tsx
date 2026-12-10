@@ -449,6 +449,31 @@ describe("the floating chat bar in the shell", () => {
 		} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
 	});
 
+	for (const [name, hash, minimize] of [["on the thread page, docked", `#/threads?id=${encodeURIComponent(THREAD_A)}`, false], ["over another page", "#/work", false], ["minimized", `#/threads?id=${encodeURIComponent(THREAD_A)}`, true]] as const) {
+		it(`on a phone a pending questionnaire reaches the owner: ${name} (work-wolfpack-F6ZzDMk)`, async () => {
+			BAR_EXTRAS.cards = true;
+			setWide(false);
+			const was = win.matchMedia;
+			win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+			globalThis.matchMedia = win.matchMedia as never;
+			try {
+				mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+				const paged = { callId: "c9", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+				await mount(hash, [paged]);
+				if (minimize) {
+					await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
+					await settle();
+					assert.ok(document.querySelector('[data-testid="bar-ask-chip"]'), "minimized: ask chip");
+					return;
+				}
+				const bar = document.querySelector('[data-testid="chat-bar"]')!;
+				const strip = bar.querySelector('[data-testid="ask-reopen"]') as HTMLElement | null;
+				if (strip) { await act(async () => strip.click()); await settle(); }
+				assert.ok(bar.querySelector('[data-testid="ask-sheet"]'), "the pages render in the bar");
+			} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+		});
+	}
+
 	it("a docked bar in the dock layout on a wide page hosts the ask inside its own frame, with no sheet outside it", async () => {
 		BAR_EXTRAS.cards = true;
 		setWide(true);

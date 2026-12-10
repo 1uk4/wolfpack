@@ -1,6 +1,6 @@
 import { request as httpRequest, createServer, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { ERROR_HTTP_STATUS, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, matchRoute, type ErrorCode, type WolfSummary } from "@wolfpack/protocol";
+import { ERROR_HTTP_STATUS, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, V1_ROUTE_KEYS, createV1RouteMatcher, type ErrorCode, type WolfSummary } from "@wolfpack/protocol";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
 import type { WolfRegistry } from "./registry.js";
 import { getJson, socketOf } from "./socket.js";
@@ -41,6 +41,9 @@ export interface WorkerdServerOptions {
 }
 
 /** Release version: the VERSION beside the bundle (workerd.mjs) or the package root (`pnpm runtime:update` stamp), else <package.json>-dev. */
+/** Every V1 route, named by its own `METHOD /path` key: the proxy answers GET /v1/wolves itself and forwards the rest to the wolf they name. */
+const matchAnyV1Route = createV1RouteMatcher(Object.fromEntries(V1_ROUTE_KEYS.map((k) => [k, k])));
+
 export const VERSION = stampedVersion([new URL("./VERSION", import.meta.url), new URL("../VERSION", import.meta.url)], new URL("../package.json", import.meta.url));
 
 /** A loopback peer address (IPv4, IPv6 and IPv4-mapped IPv6). */
@@ -186,7 +189,7 @@ export class WorkerdServer {
       if (!/^\d+$/.test(String(ver))) return sendError(res, "invalid_request", `${PROTOCOL_VERSION_HEADER} must be an integer`);
       if (Number(ver) !== PROTOCOL_VERSION) return sendError(res, "version_mismatch", `server speaks protocol ${PROTOCOL_VERSION}, client sent ${String(ver)}`);
     }
-    const m = matchRoute(method, url.pathname);
+    const m = matchAnyV1Route(method, url.pathname);
     if (m === undefined) return sendError(res, "not_found", `no such path: ${url.pathname}`);
     if (m === "method") return sendError(res, "invalid_request", `method ${method} not allowed on ${url.pathname}`, false, 405);
     // Scope first, before any route (including the aggregate list) answers: a token for another machine gets nothing.
@@ -197,13 +200,13 @@ export class WorkerdServer {
       if (s?.kind === "device" && method !== "GET" && method !== "HEAD" && !DEVICE_WRITE_ROUTES.has(m.name)) return sendError(res, "forbidden", "a device token cannot change wolf configuration");
       only = wolfScopeOf(signedClaims);
     }
-    if (m.name === "listWolves") return this.listWolves(res, only);
+    if (m.name === "GET /v1/wolves") return this.listWolves(res, only);
     const wolf = wolfForRoute(m.params, url.searchParams);
     if (signedClaims && !signedScopeAllows(signedClaims, this.opts.signedAuth?.machine, wolf)) return sendError(res, "forbidden", "token scope does not cover this wolf");
     if (!wolf || !this.opts.registry.has(wolf)) return sendError(res, "not_found", `unknown wolf: ${wolf ?? "(none)"}`);
     const upstream = this.opts.registry.upstream(wolf);
     if (!upstream) return sendError(res, "engine_error", `wolf ${wolf} is offline`, true);
-    this.forward(req, res, upstream, wolf, path, m.name === "putWolfSettings");
+    this.forward(req, res, upstream, wolf, path, m.name === "PUT /v1/wolves/:name/settings");
   }
 
   private forward(req: IncomingMessage, res: ServerResponse, upstream: string, wolf: string, path: string, settingsSave = false): void {

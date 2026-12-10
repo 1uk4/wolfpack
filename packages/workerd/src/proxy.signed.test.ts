@@ -10,7 +10,7 @@ import { verifySignedToken } from "@wolfpack/protocol/signed-token";
 import { DIRECT_TOKEN_HEADER, ensureDirectToken } from "./direct-token.js";
 import { WorkerdServer } from "./proxy.js";
 import { staticRegistry } from "./registry.js";
-import { ROUTES, buildPath, type RouteName } from "@wolfpack/protocol";
+import { V1_ROUTES } from "@wolfpack/protocol";
 import { DEVICE_WRITE_ROUTES, SigningKeyHolder } from "./signed-auth.js";
 
 const NOW = Date.UTC(2026, 11, 3, 12, 0, 0);
@@ -118,21 +118,24 @@ describe("direct path with signed tokens and the KB mirror", () => {
     expect((await get(`${r.url}/direct/v1/threads?wolf=alpha`, mint(r.hub, { scope: "wolf:alpha@ranger" }))).status).toBe(403);
   });
 
+  it("lists every device-writable route as a non-GET V1_ROUTES key", () => {
+    const writes = new Set(V1_ROUTES.filter((x) => x.method !== "GET").map((x) => `${x.method} ${x.path}`));
+    expect([...DEVICE_WRITE_ROUTES].filter((k) => !writes.has(k))).toEqual([]);
+  });
+
   it("lets a device token write only the allowlisted thread routes: every other non-GET route is 403, owner is not restricted", async () => {
     const r = await rig();
     const device = mint(r.hub, { scope: "device" });
     const owner = mint(r.hub, { scope: "owner" });
     const send = (t: string, method: string, path: string) => fetch(`${r.url}/direct${path}`, { method, headers: { authorization: `Bearer ${t}`, "content-type": "application/json" }, body: "{}" });
-    const params = { name: "alpha", id: "alpha/t1", callId: "c1", page: "1", qid: "q1", rid: "r1", domain: "acme", key: "k" };
-    const pathOf = (n: string) => buildPath(n as RouteName, params);
-    const names = Object.entries(ROUTES).filter(([, d]) => d.method !== "GET").map(([n]) => n);
-    for (const n of DEVICE_WRITE_ROUTES) expect(names, `${n} must be a real non-GET route`).toContain(n);
+    const params: Record<string, string> = { name: "alpha", id: "alpha/t1", callId: "c1", page: "1", qid: "q1", rid: "r1", domain: "acme", key: "k" };
+    const pathOf = (p: string) => p.replace(/:(\w+)/g, (_, k: string) => encodeURIComponent(params[k] ?? `p-${k}`));
     const slipped: string[] = [];
-    for (const n of names.filter((x) => !DEVICE_WRITE_ROUTES.has(x))) if ((await send(device, ROUTES[n as RouteName].method, pathOf(n))).status !== 403) slipped.push(n);
+    for (const x of V1_ROUTES) if (x.method !== "GET" && !DEVICE_WRITE_ROUTES.has(`${x.method} ${x.path}`) && (await send(device, x.method, pathOf(x.path))).status !== 403) slipped.push(`${x.method} ${x.path}`);
     expect(slipped).toEqual([]);
-    expect((await send(device, "POST", pathOf("abort"))).status).not.toBe(403);
-    expect((await send(owner, "PUT", pathOf("putWolfSettings"))).status).toBe(200);
-    expect((await send(owner, "PATCH", pathOf("patchMemorySettings"))).status).toBe(200);
+    expect((await send(device, "POST", pathOf("/v1/threads/:id/abort"))).status).not.toBe(403);
+    expect((await send(owner, "PUT", pathOf("/v1/wolves/:name/settings"))).status).toBe(200);
+    expect((await send(owner, "PATCH", pathOf("/v1/wolves/:name/memory/settings"))).status).toBe(200);
   });
 
   it("never forwards a hub bearer to the wolf, with the local token alone or beside a bearer", async () => {

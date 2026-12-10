@@ -123,7 +123,7 @@ const INBOX_TITLE = "Inbox";
 const isInboxContainer = (it: WorkListItem): boolean => it.container === true;
 
 /** Graduated into the KB: the item carries its graduation date. */
-const isGraduated = (it: WorkListItem): boolean => it.graduated !== undefined;
+const isGraduated = (it: WorkListItem): boolean => it.graduated != null;
 /** Archived: the flag (graduation sets it, and so can an owner archive on its own). */
 const isArchived = (it: WorkListItem): boolean => it.archived === true;
 /** Out of the live board: graduated or archived. Hidden unless the toggle is on, greyed when shown. */
@@ -231,7 +231,7 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
 			depth,
 			title: it.title,
 			stage: it.stage,
-			stageLabel: stageLabel(it.stage, it.kind, { graduated: it.graduated !== undefined, archived: it.archived === true }),
+			stageLabel: stageLabel(it.stage, it.kind, { graduated: isGraduated(it), archived: it.archived === true }),
 			assignee: it.assignee ?? "",
 			// The owner can reassign features, and tasks that belong to no feature; not issues/spikes/ideas, a task directly under an initiative, or finished items.
 			assignable: depth === 1 && (isDeliverableKind(it.kind) || (isUnitKind(it.kind) && !underInitiative)) && !isRetired(it),
@@ -277,7 +277,7 @@ function groupOf(allItems: readonly WorkListItem[], init: WorkListItem | null, r
 	const shipped = features.filter((r) => isDoneStage(r.stage) || r.graduated || r.archived).length;
 	// Judged on ALL its features, graduated ones included (the list hides them unless the toggle is on).
 	const graduate = init
-		? graduateState({ kind: init.kind, stage: init.stage, graduated: isGraduated(init), archived: isArchived(init), container: init.container, standing: init.standing }, allItems.filter((it) => it.partOf === init.id).map((it) => ({ stage: it.stage, kind: it.kind, graduated: it.graduated !== undefined, archived: it.archived === true })))
+		? graduateState({ kind: init.kind, stage: init.stage, graduated: isGraduated(init), archived: isArchived(init), container: init.container, standing: init.standing }, allItems.filter((it) => it.partOf === init.id).map((it) => ({ stage: it.stage, kind: it.kind, graduated: isGraduated(it), archived: it.archived === true })))
 		: NO_GRADUATE;
 	return {
 		id,
@@ -287,7 +287,7 @@ function groupOf(allItems: readonly WorkListItem[], init: WorkListItem | null, r
 		depth: 0,
 		title,
 		stage: init?.stage ?? "",
-		stageLabel: init ? stageLabel(init.stage, init.kind, { graduated: init.graduated !== undefined, archived: init.archived === true }) : "",
+		stageLabel: init ? stageLabel(init.stage, init.kind, { graduated: isGraduated(init), archived: init.archived === true }) : "",
 		assignee: init?.assignee ?? "",
 		assignable: false,
 		created: init?.created ?? "",

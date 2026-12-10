@@ -18,7 +18,7 @@ restart) runs `reconcileDen`, which archives the absorbed den topic into `memory
 sandbox/
   snapshot.json            manifest: sources, counts, den path, ledger sha256 (also the "this is a sandbox" marker)
   ledger/work-events.jsonl ONE ledger copy      \  served by ONE work server: an in-process hubd on the root
-  base/domains/<d>/work/*.md  work item files   /  (loopback, owner token in run/work-server.json, mode 0600)
+  base/domains/<d>/work/*.md  work item files   /  (loopback, owner token in run/work-server.json, written by the sandbox, mode 0600)
   kb/base -> ../base       the link that shows hubd the work item files where it looks for them
   auth/ pack/ ...          the sandbox hub's own state (its token store, pack file, caches)
   kb-base/                 COPY of the KB base  -> KB_BASE   (the librarian writes here; no work/ dirs: the work server owns them)

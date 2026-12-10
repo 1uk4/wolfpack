@@ -36,7 +36,7 @@ async function boot(withRepo: boolean) {
   if (withRepo) repo = makeTempRepo("demo");
   const w = await startTestWolf({
     script: Array.from({ length: 30 }, () => step),
-    ...(repo ? { workspace: repo.dir, yaml: `workspaces:\n  root: ${repo.root}\n` } : {}),
+    ...(repo ? { workspace: repo.dir, yaml: `worktree:\n  root: ${repo.root}\n` } : {}),
   });
   const dir = join(w.root, "agent", "agents");
   mkdirSync(dir, { recursive: true });

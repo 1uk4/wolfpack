@@ -199,7 +199,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
         reply("MARK_FORK"),
         reply("MARK_SUB"),
       ],
-      yaml: `domains: [wolfpack, acme]\nsandbox:\n  root: ${live.dev}\nmemory:\n  defaultDomain: wolfpack\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`,
+      yaml: `workspaces: [wolfpack, acme]\nsandbox:\n  root: ${live.dev}\nmemory:\n  defaultDomain: wolfpack\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`,
       hooks: {
         extensions: ({ config, den, env }) => {
           const c = { wolfDen: den, wolfName: "howler", domains: config.identity.domains, wolfConfig: { sandbox: config.sandbox, memory: config.memory }, env: { ...env, KB_BASE: live.kb } };

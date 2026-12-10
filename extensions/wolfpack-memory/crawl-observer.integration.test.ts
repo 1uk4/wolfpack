@@ -245,7 +245,7 @@ describe("planning survives a restart", () => {
       const scripted = createScriptedModel(script);
       const tier = { model: scripted.modelId, modelSource: "default", provider: scripted.provider, piModel: `${scripted.provider}/${scripted.modelId}` };
       writeFileSync(join(root, "models.json"), JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }));
-      writeFileSync(join(root, "wolf.yaml"), `name: testwolf\nworkspace: ${join(root, "work")}\nsandbox:\n  root: ${dev}\n`);
+      writeFileSync(join(root, "wolf.yaml"), `name: testwolf\ncwd: ${join(root, "work")}\nsandbox:\n  root: ${dev}\n`);
       const wolf = await startWolf({
         configPath: join(root, "wolf.yaml"),
         env: { WOLFPACK_MODELS_FILE: join(root, "models.json") },

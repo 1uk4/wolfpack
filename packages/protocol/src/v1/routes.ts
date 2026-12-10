@@ -316,7 +316,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/kb/domains/:d", { response: NameRef, minimal: true, note: "'domains/*' in 06 §3 is the KB store only; F8 lists the sub-routes." }),
 
   // Memory
-  r("POST", "/v1/contributions", { body: ContributionBodySchema, response: obj({ id: Id }), minimal: true, extra: [...idem, "conflict"], note: "The typed contribution (contribution.ts, decision 0081)." }),
+  r("POST", "/v1/contributions", { body: ContributionBodySchema, response: obj({ id: Id, wolf: Id.optional(), duplicate: z.boolean().optional() }), minimal: true, extra: [...idem, "conflict"], note: "The typed contribution (contribution.ts, decision 0081). The hub answers 201 (stored) or 200 (duplicate: true) with the stored file id and the submitting wolf's lane." }),
   r("GET", "/v1/contributions", { query: PageQuerySchema.extend({ workspace: z.string().optional(), wolf: z.string().optional() }), response: Items(obj({ id: Id, workspace: Id.optional() })), minimal: true }),
   r("GET", "/v1/wolves/:name/memory/status", { response: MemoryStatusSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/memory/topics", { query: ListQ, response: MemoryTopicsSchema, extra: machineErrs }),

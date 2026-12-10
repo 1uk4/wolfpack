@@ -82,3 +82,4 @@ UI guard: `pnpm --filter @wolfpack/console check:ui` (warn only, in CI) flags ra
 - A header with a close or back control clears the top inset. A bottom bar, footer or composer clears the bottom inset. Left and right insets apply in landscape.
 - Backdrops may cover the full screen; mark a pure backdrop `data-safe-backdrop`.
 - `check-ui` flags `fixed inset-0`, `h-screen`, `h-dvh` or `100vh` in a file that uses none of these.
+16. **One row per wolf in the chat bar thread menu.** The wolf avatar with its status dot and the wolf name is the home-thread row; no separate header, no house icon, no "home" or "online" words (muted "offline" only when offline). Feature threads indent under it.

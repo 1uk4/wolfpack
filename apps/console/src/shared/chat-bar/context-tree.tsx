@@ -12,7 +12,7 @@
  * thread's visualizations or its page. The model is `buildDenSheet` in src/core/thread/den-strip.ts.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EyeIcon, HomeIcon, MessageCircleQuestionIcon } from "lucide-react";
+import { EyeIcon, MessageCircleQuestionIcon } from "lucide-react";
 import { useAttachedThread } from "./attached-thread";
 import { useLayoutOptional } from "../panes/pane-context";
 import { WorkingShimmer } from "../ui/working-shimmer";
@@ -130,15 +130,10 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 				}}
 				className={cn("max-h-vp-50 shrink-0 overflow-y-auto overflow-x-hidden rounded-2xl border bg-card p-1.5 shadow-lg outline-none", phone ? "mt-2 mb-0" : "mb-2")}
 			>
-				<div data-testid="den-wolf" className="flex items-center gap-2 px-2.5 pt-1 pb-1 font-ui text-xs tracking-wide text-muted-foreground uppercase">
-					<WolfAvatar wolf={wolf} online={sheet.online} />
-					<span>{wolf}</span>
-					<em className="tracking-normal normal-case not-italic">{sheet.online ? "online" : "offline"}</em>
-				</div>
 				<div className="px-0">
 					{sheet.threads.length === 0 && sheet.other.length === 0 && <p className="py-1 text-xs text-muted-foreground">No threads yet.</p>}
 					{sheet.threads.map((t, i) => (
-						<ThreadNode key={t.threadId} wolf={wolf} hex={wolfHex(picked?.color)} divider={i > 0 && sheet.threads[i - 1]!.kind === "home" && t.kind !== "home"} t={t} onAttach={() => attach(t.threadId)} onLeave={(viz) => onLeave(wolf, t.threadId, viz)}>
+						<ThreadNode key={t.threadId} wolf={wolf} hex={wolfHex(picked?.color)} divider={i > 0 && sheet.threads[i - 1]!.kind === "home" && t.kind !== "home"} t={t} online={sheet.online} onAttach={() => attach(t.threadId)} onLeave={(viz) => onLeave(wolf, t.threadId, viz)}>
 							{t.rows.length > 0 && <div className="ml-6">{t.rows.map((r) => card(r))}</div>}
 						</ThreadNode>
 					))}
@@ -152,8 +147,8 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 	);
 }
 
-/** One thread row (the mock-up's .it): home first with the home icon, bold and a "home" tag; "N waiting" in the warn colour; the eye opens the thread's visualizations. Its cards nest under it. */
-function ThreadNode({ wolf, hex, divider, t, onAttach, onLeave, children }: { wolf: string; hex: string | undefined; divider: boolean; t: DenSheetThread; onAttach: () => void; onLeave: (viz: boolean) => void; children?: React.ReactNode }) {
+/** One thread row (the mock-up's .it): home first as the wolf's single row (avatar with status dot, name; muted offline only when offline); "N waiting" in the warn colour; the eye opens the thread's visualizations. Its cards nest under it. */
+function ThreadNode({ wolf, hex, divider, t, online, onAttach, onLeave, children }: { wolf: string; hex: string | undefined; divider: boolean; t: DenSheetThread; online: boolean; onAttach: () => void; onLeave: (viz: boolean) => void; children?: React.ReactNode }) {
 	const frames = useFrameBadges(wolf, t.threadId);
 	const home = t.kind === "home";
 	const iconBtn = "relative flex size-7 shrink-0 items-center justify-center gap-0.5 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:opacity-100 disabled:opacity-40 max-md:before:absolute max-md:before:-inset-2 max-md:before:content-[''] md:opacity-0 md:group-hover/row:opacity-100 md:disabled:group-hover/row:opacity-40";
@@ -172,8 +167,9 @@ function ThreadNode({ wolf, hex, divider, t, onAttach, onLeave, children }: { wo
 					onClick={onAttach}
 					className={cn("flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 text-left font-prose text-sm focus-visible:bg-accent focus-visible:outline-none", home && "font-semibold")}
 				>
-					{home && <HomeIcon aria-hidden data-testid="den-home-icon" className="size-4 shrink-0" />}
-					<span className="min-w-0 truncate">{t.title}{home && <b data-testid="den-home-tag" className="ml-2 text-xs font-normal text-muted-foreground">home</b>}</span>
+					{home && <WolfAvatar wolf={wolf} online={online} />}
+					<span className="min-w-0 truncate">{home ? wolf : t.title}</span>
+					{home && !online && <em className="shrink-0 text-xs font-normal text-muted-foreground not-italic">offline</em>}
 					<span className="flex-1" />
 					{!home && t.status === "busy" && <span className="shrink-0"><WorkingShimmer size="inline" working color={hex ?? "currentColor"} /></span>}
 					{t.needsYou > 0 && <b data-testid="den-thread-count" className="shrink-0 text-xs font-normal text-status-attention">{t.needsYou} waiting</b>}

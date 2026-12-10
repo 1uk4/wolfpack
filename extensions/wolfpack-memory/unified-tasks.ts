@@ -119,6 +119,8 @@ export interface TasksConfig {
   subagentMemory?: "on" | "off";
   /** `memory.consolidation.timeoutMs` (durable.ts copies it): longest a graduation drain may run. Default DEFAULT_CONSOLIDATION.timeoutMs. */
   drainTimeoutMs?: number;
+  /** Base delay between preview retries of a batch graduation (default 3000 ms; attempt n waits n+1 times this). Test seam. */
+  graduationRetryMs?: number;
 }
 
 interface ActiveBinding {
@@ -534,9 +536,13 @@ export default function createTasksExtension(
   // never graduates anything. Without a card surface it files one approval request per eligible item.
   const GRAD_PREVIEW_PARALLEL = 3;
   const GRAD_PREVIEW_RETRIES = 4;
-  const GRAD_RETRY_MS = process.env.VITEST ? 1 : 3000;
+  const GRAD_RETRY_MS = config.graduationRetryMs ?? 3000;
   /** A refusal that passes by itself: the hub queue or a busy curator or a dropped connection. */
-  const transientPreview = (e: unknown): boolean => /rate_limited|429|too many|busy|timed? ?out|ECONNRESET|fetch failed|temporar/i.test(e instanceof Error ? e.message : String(e));
+  const transientPreview = (e: unknown): boolean => {
+    const code = (e as { code?: unknown } | null)?.code;
+    if (typeof code === "string" && /^(rate_limited|busy|timeout|ECONNRESET|ECONNREFUSED)$/.test(code)) return true;
+    return /\b(rate_limited|ECONNRESET|ECONNREFUSED)\b|fetch failed/.test(e instanceof Error ? e.message : String(e));
+  };
   async function previewWithRetry(id: string, conv: number | undefined): Promise<GraduationPreview> {
     for (let n = 0; ; n++) {
       try { return await graduation.preview(id, conv); } catch (e) {

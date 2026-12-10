@@ -135,6 +135,11 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       if (running.has(id) || confirming.has(id)) continue;
       const row = await load(id);
       if (row?.state === "preview_ready" && row.expiresAt && Date.parse(row.expiresAt) <= d.now().getTime()) await rm(file(id), { force: true });
+      // A pending-archive error row is moot once the item is gone, or graduated and archived.
+      else if (row?.state === "error" && row.error?.pendingArchive) {
+        const it = itemNow(id);
+        if (!it || isDone(it)) await rm(file(id), { force: true });
+      }
     }
   };
   const domainOf = (id: string) => /^work-([a-z0-9]+)-/.exec(id)?.[1];
@@ -259,6 +264,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       if (!row) return { state: "none" };
       // An item that is graduated AND archived is graduated, whatever the row says (a late archive-pending row must not show as an error).
       if (row.state !== "graduated" && row.preview && isDone(itemNow(itemId))) {
+        if (row.state === "error" && row.error?.pendingArchive && !confirming.has(itemId)) await rm(file(itemId), { force: true });
         return { state: "graduated", jobId: row.jobId, result: { graduated: true, entries: row.preview.contributions.map((c) => c.id), archived: row.preview.archive.map((a) => a.id), lateFolded: 0, unbound: 0, closedThreads: [] } };
       }
       if (row.state === "preview_ready") {
@@ -299,7 +305,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
           resume = true; // graduated, archive never finished: the caller only archives, never re-sends
         }
         const assignee = String((item as { assignee?: unknown }).assignee ?? "");
-        if (assignee) {
+        if (assignee && !resume) { // a resume only archives: a running thread does not matter
           const b = await d.busy(itemId, assignee);
           if (b.busy) throw new HubError("assignee_busy", `${assignee}'s thread on ${item.title} is running${b.reason ? ` (${b.reason})` : ""}; try again when it is idle`);
         }

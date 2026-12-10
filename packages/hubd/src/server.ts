@@ -1234,7 +1234,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       return { ...identity, tokenId: identity.tokenId };
     }
     /** Decide one request (shared by the single and batch routes). Runs inside writeWork; throws HubError. */
-    function decideRequestOnce(rid: string, action: "approve" | "reject", by: { actor: string; device: string }) {
+    function decideRequestOnce(rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string) {
       if (action === "approve") {
         // A reassign lands only on a wolf that may write items on the workspace (owner-reserved `owner` excepted).
         const pending = approvals.get(rid);
@@ -1245,7 +1245,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (role === undefined || !roleCan(role, "write-items")) throw new HubError("invalid_request", `wolf ${JSON.stringify(pending.target).slice(0, 60)} has no role that writes items on workspace ${JSON.stringify(String(subject.domain)).slice(0, 60)}`);
         }
       }
-      return action === "approve" ? approvals.approve(rid, by) : approvals.reject(rid, by);
+      return action === "approve" ? approvals.approve(rid, by) : approvals.reject(rid, by, reason);
     }
     /** Events after a decision: request changed, requestDecided, graduate-job clear and work-graduated. */
     async function announceRequestDecided(done: ReturnType<typeof decideRequestOnce>) {
@@ -2338,11 +2338,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const actor = writeActor(req);
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
           // One writeWork for the batch; each id has its own try/catch so one failure never aborts the rest.
+          const seen = new Set<string>(); // the first occurrence of an id wins
           const outcomes = await writeWork(actor, () => decisions.map((d) => {
-            try { return { id: d.id, ok: true as const, request: decideRequestOnce(d.id, d.action, by) }; }
+            if (seen.has(d.id)) return { id: d.id, ok: false as const, error: { code: "invalid_request", message: "duplicate in batch" } };
+            seen.add(d.id);
+            try { return { id: d.id, ok: true as const, request: decideRequestOnce(d.id, d.action, by, d.reason) }; }
             catch (e) { return { id: d.id, ok: false as const, error: { code: e instanceof HubError ? e.code : "internal", message: e instanceof Error ? e.message : String(e) } }; }
           }));
-          for (const o of outcomes) if (o.ok) await announceRequestDecided(o.request);
+          for (const o of outcomes) {
+            if (!o.ok) continue;
+            try { await announceRequestDecided(o.request); }
+            catch (e) { console.warn(`[hubd] announce of decided request ${o.id} failed: ${e instanceof Error ? e.message : String(e)}`); }
+          }
           return send(res, 200, { results: outcomes });
         }
         case "hubApproveApproval":

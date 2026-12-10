@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Archive, CheckCircle2, XCircle, ArrowRightLeft, CircleHelp, GitMerge, GraduationCap, type LucideIcon } from "lucide-react";
 import { APPROVAL_KINDS, type ApprovalKind } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
@@ -53,11 +53,15 @@ export function ApprovalsView(): ReactNode {
 	const writes = useWritesEnabled();
 	const batch = useDecideRequests();
 	const [results, setResults] = useState<DecideManyResult["results"]>([]);
+	/** Request id to work item id, remembered across refetches so a result row can still name its item after the request left the list. */
+	const seen = useRef(new Map<string, string>()).current;
 	const [batchError, setBatchError] = useState<string | null>(null);
-	const decideMany = async (ids: string[], action: "approve" | "reject"): Promise<void> => {
+	/** Resolves true when the hub answered; a failed call keeps the caller's selection. */
+	const decideMany = async (ids: string[], action: "approve" | "reject"): Promise<boolean> => {
 		setBatchError(null);
 		const r = await batch.run({ decisions: ids.map((id) => ({ id, action })) });
-		if (r.ok) setResults(r.data.results); else { setResults([]); setBatchError(explainWorkError(r.error)); }
+		if (r.ok) { setResults(r.data.results); return true; }
+		setResults([]); setBatchError(explainWorkError(r.error)); return false;
 	};
 	return (
 		<>
@@ -66,21 +70,21 @@ export function ApprovalsView(): ReactNode {
 			<WaitingCards />
 			<QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
 				{(rows) => (rows.length === 0 ? <StateBlock kind="empty" text="Nothing is waiting for approval." /> : (
-					<Requests rows={rows} off={!writes || busy || batch.busy} onBatch={(ids, action) => void decideMany(ids, action)}
+					<Requests rows={rows} off={!writes || busy || batch.busy} seen={seen} onBatch={decideMany}
 						approve={(r) => void run({ rid: r.id, decision: "approve" }, "Approved.")}
 						reject={(r) => void run({ rid: r.id, decision: "reject" }, "Rejected.")} />
 				))}
 			</QueryView>
 			{batchError ? <p role="alert" className="mt-3 text-sm text-status-error">{batchError}</p> : null}
-			<BatchResults results={results} onClear={() => setResults([])} />
+			<BatchResults seen={seen} results={results} onClear={() => setResults([])} />
 		</>
 	);
 }
 
 /** What the last batch did, per request: decided, or the hub's reason it was not. */
-function BatchResults({ results, onClear }: { results: DecideManyResult["results"]; onClear: () => void }): ReactNode {
+function BatchResults({ seen, results, onClear }: { seen: Map<string, string>; results: DecideManyResult["results"]; onClear: () => void }): ReactNode {
 	const facts = useWorkFacts();
-	const byId = useRequestWorkIds();
+	const byId = seen;
 	if (results.length === 0) return null;
 	return (
 		<section aria-label="Batch result" className="mt-3 overflow-hidden rounded-xl border border-border/60">
@@ -103,12 +107,8 @@ function BatchResults({ results, onClear }: { results: DecideManyResult["results
 	);
 }
 
-/** Request id to work item id, remembered across refetches so a result row can still name its item after the request left the list. */
-const seenRequests = new Map<string, string>();
-function useRequestWorkIds(): Map<string, string> { return seenRequests; }
-
-function Requests({ rows, off, approve, reject, onBatch }: { rows: ApprovalRow[]; off: boolean; approve: (r: ApprovalRow) => void; reject: (r: ApprovalRow) => void; onBatch: (ids: string[], action: "approve" | "reject") => void }): ReactNode {
-	for (const r of rows) seenRequests.set(r.id, r.workId);
+function Requests({ rows, off, seen, approve, reject, onBatch }: { rows: ApprovalRow[]; off: boolean; seen: Map<string, string>; approve: (r: ApprovalRow) => void; reject: (r: ApprovalRow) => void; onBatch: (ids: string[], action: "approve" | "reject") => Promise<boolean> }): ReactNode {
+	for (const r of rows) seen.set(r.id, r.workId);
 	const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
 	const chosen = rows.filter((r) => picked.has(r.id)).map((r) => r.id); // a request that left the list drops out of the selection
 	const all = rows.length > 0 && chosen.length === rows.length;
@@ -128,8 +128,8 @@ function Requests({ rows, off, approve, reject, onBatch }: { rows: ApprovalRow[]
 			{chosen.length > 0 ? (
 				<>
 					<span className="text-sm text-muted-foreground">{chosen.length} selected</span>
-					<Button disabled={off} onClick={() => { onBatch(chosen, "approve"); setPicked(new Set()); }}>Approve selected</Button>
-					<ConfirmButton label="Reject selected" disabled={off} onConfirm={() => { onBatch(chosen, "reject"); setPicked(new Set()); }} />
+					<Button disabled={off} onClick={() => { void onBatch(chosen, "approve").then((ok) => { if (ok) setPicked(new Set()); }); }}>Approve selected</Button>
+					<ConfirmButton label="Reject selected" disabled={off} onConfirm={() => { void onBatch(chosen, "reject").then((ok) => { if (ok) setPicked(new Set()); }); }} />
 				</>
 			) : null}
 		</div>

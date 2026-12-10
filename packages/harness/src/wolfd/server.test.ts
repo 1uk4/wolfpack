@@ -1,13 +1,13 @@
 /** Serving behaviours beyond the contract: snapshots on engine resync, mid-run attach, message reconstruction. */
 import { afterEach, describe, expect, it } from "vitest";
-import { buildPath, parseThreadEvent, type ThreadEvent } from "@wolfpack/protocol";
+import { parseThreadEvent, type ThreadEvent } from "@wolfpack/protocol";
 import { applyEntry, messagesFromEntries } from "./messages.js";
 import { ScriptedEngine } from "./scripted-engine.js";
 import { WolfServer } from "./server.js";
 
-const THREAD = buildPath("getThread", { id: "w/home" });
-const SUBMIT = buildPath("submit", { id: "w/home" });
-const STREAM = buildPath("streamThread", { id: "w/home" });
+const THREAD = `/v1/threads/${encodeURIComponent("w/home")}`;
+const SUBMIT = `${THREAD}/submit`;
+const STREAM = `${THREAD}/stream`;
 const servers: WolfServer[] = [];
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => s.close()));
@@ -283,9 +283,9 @@ describe("workspace branch tree route", () => {
     servers.push(server);
     await server.attach();
     const url = await server.listen();
-    const res = await fetch(url + buildPath("getWorkspaceBranches", { id: "other" }));
+    const res = await fetch(url + "/v1/workspaces/other/branches");
     expect(res.status).toBe(404);
-    const own = await fetch(url + buildPath("getWorkspaceBranches", { id: "mine" }));
+    const own = await fetch(url + "/v1/workspaces/mine/branches");
     expect(own.status).toBe(200);
   });
 
@@ -306,7 +306,7 @@ describe("workspace branch tree route", () => {
       servers.push(server);
       await server.attach();
       const url = await server.listen();
-      const body = (await (await fetch(url + buildPath("getWorkspaceBranches", { id: "my-ws" }))).json()) as { branches: { name: string; workId?: string }[] };
+      const body = (await (await fetch(url + "/v1/workspaces/my-ws/branches")).json()) as { branches: { name: string; workId?: string }[] };
       return body.branches.find((b) => b.name === "feat/aBcDeFg-thing")?.workId;
     };
     expect(await workIds(["acme-app"])).toBe("work-acme-app-aBcDeFg");

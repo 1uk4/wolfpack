@@ -8,7 +8,6 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
 import { HttpConsoleClient } from "@wolfpack/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPath } from "@wolfpack/protocol";
 import { startWolf, type RunningWolf } from "./run.js";
 
 let root: string;
@@ -130,10 +129,10 @@ describe("startWolf", () => {
   it("serves /v1, applies project context + tools to the home conversation, persists across restarts", async () => {
     const w = await start();
     expect(w.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-    const wolves: any = await (await fetch(`${w.url}${buildPath("listWolves")}`)).json();
+    const wolves: any = await (await fetch(`${w.url}/v1/wolves`)).json();
     expect(wolves.wolves).toEqual([{ id: "bootwolf", name: "bootwolf", host: "local", status: "online", librarian: false, kbReadable: false }]);
 
-    const create = () => fetch(`${w.url}${(buildPath("createThread") + "?wolf=" + encodeURIComponent("bootwolf"))}`, { method: "POST", body: '{"kind":"home"}' });
+    const create = () => fetch(`${w.url}/v1/threads?wolf=bootwolf`, { method: "POST", body: '{"kind":"home"}' });
     const thread: any = await (await create()).json();
     expect(thread.id).toBe("bootwolf/home");
 
@@ -167,14 +166,14 @@ describe("startWolf", () => {
     expect(agent.cwd).toBe(join(root, "work"));
     expect(agent.instructions).toContain("BOOT-TEST-AGENTS");
 
-    const detail: any = await (await fetch(`${w.url}${buildPath("getThread", { id: "bootwolf/home" })}`)).json();
+    const detail: any = await (await fetch(`${w.url}/v1/threads/${encodeURIComponent("bootwolf/home")}`)).json();
     expect(detail).toMatchObject({ busy: false, messages: [] });
     await w.close();
     running.length = 0;
 
     // Restart on the same store: same conversation, config unchanged -> still serving.
     const again = await start();
-    const detail2: any = await (await fetch(`${again.url}${buildPath("getThread", { id: "bootwolf/home" })}`)).json();
+    const detail2: any = await (await fetch(`${again.url}/v1/threads/${encodeURIComponent("bootwolf/home")}`)).json();
     expect(detail2.id).toBe("bootwolf/home");
   });
 
@@ -206,7 +205,7 @@ describe("startWolf", () => {
       JSON.stringify({ location: "local", transport: "subscription", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }),
     );
     const w = await start();
-    const detail: any = await (await fetch(`${w.url}${buildPath("getThread", { id: "bootwolf/home" })}`)).json();
+    const detail: any = await (await fetch(`${w.url}/v1/threads/${encodeURIComponent("bootwolf/home")}`)).json();
     expect(detail.id).toBe("bootwolf/home");
     const watch = await w.conversation.watch();
     expect(watch.snapshot.agent.model).toMatchObject({ provider: "claude-stateless", modelId: "claude-haiku-5-5" });

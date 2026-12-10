@@ -1,6 +1,6 @@
 /**
- * The strict /v1 route table (design 06 §3 resource map). Additive: the hub, SDK and CLI keep `ROUTES` in ../routes.ts
- * until F18 moves them here. One entry per method+path.
+ * The /v1 route table (design 06 §3 resource map): the one route table of the hub, wolf hosts, SDK and CLI. One entry
+ * per method+path.
  *
  * Rules:
  * - `/v1` everywhere except `/healthz`; pairing is `/v1/pair`. Auth-exempt is derived from `isAuthExempt` (headers.ts).
@@ -13,7 +13,6 @@
  * - Path params are derived from the path (`:id` -> string).
  */
 import { z } from "zod";
-import { ROUTES as LEGACY_ROUTES, type RouteDef } from "../routes.js";
 import { ContributionBodySchema } from "../contribution.js";
 import { KbCommitListQuerySchema, KbCommitListResponseSchema } from "../kb-commits.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "../kb-search.js";
@@ -38,6 +37,17 @@ import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema,
 import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
 import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
 import { GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema } from "../graph-positions.js";
+import { ActivityBatchSchema, ActivityIngestResponseSchema, ActivityStatsSchema } from "../activity.js";
+import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "../contribution-receipt.js";
+import { MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema } from "../hub-maintenance.js";
+import { KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "../kb-commits.js";
+import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "../kb-rebuild.js";
+import { KbChangesResponseSchema, KbManifestDiffRequestSchema, KbManifestDiffResponseSchema, KbManifestResponseSchema } from "../kb-sync.js";
+import { GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSchema } from "../pairing.js";
+import { ListCardsResponseSchema } from "../routes.js";
+import { ArchiveThreadResponseSchema, AttachmentSchema, GraduationJobSchema, SessionSizesSchema, ThreadSettingsResponseSchema, WorkListResponseSchema, WorkspaceStatusSchema } from "../schemas.js";
+import { WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfGraduationPromoteBodySchema, WolfGraduationPromoteResponseSchema } from "../work-observations.js";
+import * as R from "../registry.js";
 import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../activity-record.js";
 import { PresenceSnapshotSchema } from "../activity.js";
 import { ModelCatalogSchema } from "../models.js";
@@ -162,26 +172,21 @@ const machineErrs = ["machine_offline", "machine_timeout"] as V1ErrorCode[];
 
 
 /**
- * Routes hubd answers (its own handlers, or relayed to the wolf host) that had no entry here: ported from the legacy
- * `ROUTES` table (../routes.ts) with their body and response schemas, so the hub's dispatch table and this one name the same
- * method+path set (F18-5 part A). The legacy table keeps answering until the delete step (F18-6); registry/* goes with it.
+ * Routes that came over from the first route table (F18-5 part A) with their body and response schemas as they were: the
+ * response schema is not strict at the top level yet, and the error set is wide (every code those handlers can send).
+ * F18 tightens each one when its handler moves to a strict schema. `hub`: hubd answers it itself (no machine errors);
+ * `public`: no token needed.
  */
-const PORTED_FROM_LEGACY = ["hubMaintenanceKbRetire", "hubMaintenanceRebuild", "getWorkspaceStatus", "uploadAttachment", "getAttachment", "getDiagram", "getPrompt", "getThreadSettings", "archiveThread", "getSessionSizes", "listCards", "streamWolfEvents", "streamWolfActivity", "flushWorkObservations", "graduationBusy", "graduationPromote", "getMemoryStatus", "getFrameFile", "getMemorySessionTopics", "listWork", "getWorkRecord", "hubContributionReceipts", "hubContributionCheck", "hubGraduateWork", "hubGetApproval", "hubKbCommit", "hubKbRemoveSection", "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList", "hubKbChanges", "hubMachineKeys", "hubKbDomain", "hubKbManifest", "hubKbManifestDiff", "hubIssueToken", "hubGateToken", "hubInstall", "hubPairPage", "hubActivityIngest", "hubActivityStats", "previewGraduation", "confirmGraduation", "graduationStatus", "graduationObservations", "getKbGraph", "getKbEntry", "registryListHosts", "registryGetHost", "registryCreateHost", "registryUpdateHost", "registryDeleteHost", "registryListWolves", "registryGetWolf", "registryCreateWolf", "registryUpdateWolf", "registryDeleteWolf", "registryRetireWolf", "registryListDomains", "registryGetDomain", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain", "registryListSubscriptions", "registryGetSubscription", "registryCreateSubscription", "registryDeleteSubscription"] as const;
-
-function portLegacy(name: string): V1Route {
-  const d = (LEGACY_ROUTES as Record<string, RouteDef>)[name]!;
-  const sse = d.response.kind === "sse";
-  const json = d.response.kind === "json";
-  const route = r(d.method, d.path, {
+function loose(method: V1HttpMethod, path: string, d: { body?: z.ZodType; response: z.ZodType | null; sse?: true; hub?: true; public?: true }): V1Route {
+  const route = r(method, path, {
     ...(d.body ? { body: d.body } : {}),
-    response: json ? (d.response as { schema: z.ZodType }).schema : null,
-    ...(sse ? { stream: "sse" as const } : {}),
+    response: d.response,
+    ...(d.sse ? { stream: "sse" as const } : {}),
     minimal: true,
-    extra: [...(d.scope === "hub" ? [] : machineErrs), "invalid_request", "conflict", "precondition_failed", "precondition_required", "not_configured", "too_large", "thread_closed", "busy", "machine_offline", "machine_timeout", "kb_unavailable", "memory_unavailable", "promote_unavailable", "knowledge_disabled", "thread_open", "thread_graduated", "preview_stale", "engine_error", "request_timeout", ...idem] as V1ErrorCode[],
-    note: `Ported from the legacy route table (${name}); schemas are the legacy ones until F18 tightens them.`,
+    extra: [...(d.hub ? [] : machineErrs), "invalid_request", "conflict", "precondition_failed", "precondition_required", "not_configured", "too_large", "thread_closed", "busy", "machine_offline", "machine_timeout", "kb_unavailable", "memory_unavailable", "promote_unavailable", "knowledge_disabled", "thread_open", "thread_graduated", "preview_stale", "engine_error", "request_timeout", ...idem] as V1ErrorCode[],
+    note: "Loose: schemas carried over from the first route table; F18 tightens them.",
   });
-  const exempt = d.public === true || route.authExempt;
-  return { ...route, authExempt: exempt };
+  return d.public ? { ...route, authExempt: true } : route;
 }
 
 export const V1_ROUTES: readonly V1Route[] = [
@@ -366,20 +371,151 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("DELETE", "/v1/tokens/:id", { response: RevokeDeviceResponseSchema }),
   r("POST", "/v1/tokens/pairing-codes", { body: MintPairingCodeRequestSchema, response: MintPairingCodeResponseSchema }),
 
-  ...PORTED_FROM_LEGACY.map(portLegacy),
+  // Loose routes (see `loose`).
+  loose("POST", "/v1/hub/maintenance/kb-retire", { hub: true, body: MaintenanceKbRetireBodySchema, response: MaintenanceKbRetireResponseSchema }),
+  loose("POST", "/v1/hub/maintenance/rebuild", { hub: true, body: MaintenanceRebuildBodySchema, response: MaintenanceRebuildResponseSchema }),
+  loose("GET", "/v1/threads/:id/workspace/status", { response: WorkspaceStatusSchema }),
+  loose("POST", "/v1/threads/:id/attachments", { response: AttachmentSchema }),
+  loose("GET", "/v1/threads/:id/attachments/:attachmentId", { response: null }),
+  loose("GET", "/v1/threads/:id/diagrams/:diagramId", { response: null }),
+  loose("GET", "/v1/wolves/:name/prompts/:id", { response: PromptViewSchema }),
+  loose("GET", "/v1/threads/:id/settings", { response: ThreadSettingsResponseSchema }),
+  loose("POST", "/v1/threads/:id/archive", { response: ArchiveThreadResponseSchema }),
+  loose("GET", "/v1/wolves/:name/session-sizes", { response: SessionSizesSchema }),
+  loose("GET", "/v1/wolves/:name/cards", { response: ListCardsResponseSchema }),
+  loose("GET", "/v1/wolves/:name/events", { response: null, sse: true }),
+  loose("GET", "/v1/wolves/:name/activity", { response: null, sse: true }),
+  loose("POST", "/v1/wolves/:name/work/observations/flush", { body: WolfFlushObservationsBodySchema, response: WolfFlushObservationsResponseSchema }),
+  loose("POST", "/v1/wolves/:name/work/graduation/busy", { body: WolfGraduationBusyBodySchema, response: WolfGraduationBusyResponseSchema }),
+  loose("POST", "/v1/wolves/:name/work/graduation/promote", { body: WolfGraduationPromoteBodySchema, response: WolfGraduationPromoteResponseSchema }),
+  loose("GET", "/v1/wolves/:name/memory", { response: MemoryStatusSchema }),
+  loose("GET", "/v1/wolves/:name/frame-file", { response: null }),
+  loose("GET", "/v1/wolves/:name/memory/session-topics", { response: MemoryTopicsSchema }),
+  loose("GET", "/v1/wolves/:name/work", { response: WorkListResponseSchema }),
+  loose("GET", "/v1/wolves/:name/work/:id/record", { response: WorkRecordResponseSchema }),
+  loose("GET", "/v1/contributions/receipts", { hub: true, response: ContributionReceiptsResponseSchema }),
+  loose("POST", "/v1/contributions/check", { hub: true, body: ContributionCheckBodySchema, response: ContributionCheckResponseSchema }),
+  loose("POST", "/v1/work/:id/graduate", { hub: true, response: WorkItemResponseSchema }),
+  loose("GET", "/v1/work/requests/:rid", { hub: true, response: ApprovalResponseSchema }),
+  loose("POST", "/v1/kb/commits", { hub: true, body: KbCommitRequestSchema, response: KbCommitResponseSchema }),
+  loose("POST", "/v1/kb/sections/remove", { hub: true, body: KbSectionRemoveRequestSchema, response: KbSectionRemoveResponseSchema }),
+  loose("POST", "/v1/admin/kb/rebuild/preview", { hub: true, body: RebuildPreviewRequestSchema, response: RebuildPreviewResponseSchema }),
+  loose("POST", "/v1/admin/kb/rebuild/apply", { hub: true, body: RebuildApplyRequestSchema, response: RebuildApplyResponseSchema }),
+  loose("POST", "/v1/admin/kb/rebuild/restore", { hub: true, body: RebuildRestoreRequestSchema, response: RebuildRestoreResponseSchema }),
+  loose("GET", "/v1/admin/kb/rebuild/plans", { hub: true, response: RebuildListResponseSchema }),
+  loose("GET", "/v1/kb/domains/:domain/changes", { hub: true, response: KbChangesResponseSchema }),
+  loose("GET", "/v1/machines/keys", { hub: true, response: z.object({ keys: z.record(z.string(), z.object({ pubkey: z.string(), fingerprint: z.string(), changed: z.boolean() })) }) }),
+  loose("GET", "/v1/kb/domains/:domain", { hub: true, response: z.object({ id: z.string(), name: z.string() }) }),
+  loose("GET", "/v1/kb/domains/:domain/manifest", { hub: true, response: KbManifestResponseSchema }),
+  loose("POST", "/v1/kb/domains/:domain/manifest-diff", { hub: true, body: KbManifestDiffRequestSchema, response: KbManifestDiffResponseSchema }),
+  loose("POST", "/v1/tokens", { hub: true, body: IssueTokenRequestSchema, response: IssueTokenResponseSchema }),
+  loose("POST", "/v1/tokens/:id/gate", { hub: true, response: GateTokenResponseSchema }),
+  loose("GET", "/v1/install", { hub: true, public: true, response: null }),
+  loose("GET", "/pair", { hub: true, public: true, response: null }),
+  loose("POST", "/v1/activity", { hub: true, body: ActivityBatchSchema, response: ActivityIngestResponseSchema }),
+  loose("GET", "/v1/activity/stats", { hub: true, response: ActivityStatsSchema }),
+  loose("POST", "/v1/wolves/:name/work/:id/graduate/preview", { response: GraduationJobSchema }),
+  loose("POST", "/v1/wolves/:name/work/:id/graduate/confirm", { body: GraduationConfirmBodySchema, response: GraduationJobSchema }),
+  loose("GET", "/v1/wolves/:name/work/:id/graduate/status", { response: GraduationStatusSchema }),
+  loose("GET", "/v1/wolves/:name/work/:id/graduate/observations", { response: GraduationObservationsSchema }),
+  loose("GET", "/v1/wolves/:name/kb/graph", { response: KbGraphSchema }),
+  loose("GET", "/v1/wolves/:name/kb/entries/:id", { response: KbEntryDetailSchema }),
+  loose("GET", "/v1/registry/hosts", { hub: true, response: R.RegistryHostsResponseSchema }),
+  loose("GET", "/v1/registry/hosts/:name", { hub: true, response: R.RegistryHostResponseSchema }),
+  loose("POST", "/v1/registry/hosts", { hub: true, body: R.RegistryHostSchema, response: R.RegistryHostResponseSchema }),
+  loose("PATCH", "/v1/registry/hosts/:name", { hub: true, body: R.UpdateRegistryHostRequestSchema, response: R.RegistryHostResponseSchema }),
+  loose("DELETE", "/v1/registry/hosts/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
+  loose("GET", "/v1/registry/wolves", { hub: true, response: R.RegistryWolvesResponseSchema }),
+  loose("GET", "/v1/registry/wolves/:name", { hub: true, response: R.RegistryWolfResponseSchema }),
+  loose("POST", "/v1/registry/wolves", { hub: true, body: R.RegistryWolfSchema, response: R.RegistryWolfResponseSchema }),
+  loose("PATCH", "/v1/registry/wolves/:name", { hub: true, body: R.UpdateRegistryWolfRequestSchema, response: R.RegistryWolfResponseSchema }),
+  loose("DELETE", "/v1/registry/wolves/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
+  loose("POST", "/v1/registry/wolves/:name/retire", { hub: true, response: R.RetireWolfResponseSchema }),
+  loose("GET", "/v1/registry/domains", { hub: true, response: R.RegistryDomainsResponseSchema }),
+  loose("GET", "/v1/registry/domains/:name", { hub: true, response: R.RegistryDomainResponseSchema }),
+  loose("POST", "/v1/registry/domains", { hub: true, body: R.RegistryDomainSchema, response: R.RegistryDomainResponseSchema }),
+  loose("PATCH", "/v1/registry/domains/:name", { hub: true, body: R.UpdateRegistryDomainRequestSchema, response: R.RegistryDomainResponseSchema }),
+  loose("DELETE", "/v1/registry/domains/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
+  loose("GET", "/v1/registry/subscriptions", { hub: true, response: R.RegistrySubscriptionsResponseSchema }),
+  loose("GET", "/v1/registry/subscriptions/:name", { hub: true, response: R.RegistrySubscriptionResponseSchema }),
+  loose("POST", "/v1/registry/subscriptions", { hub: true, body: R.RegistrySubscriptionSchema, response: R.RegistrySubscriptionResponseSchema }),
+  loose("DELETE", "/v1/registry/subscriptions/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
 
   // EXTENSION POINT (F3): hub maintenance routes (export, import, rebuild status, health, ledger). F3's decision record
   // does not exist yet. Add its routes here as `r(...)` entries and extend the covered set in routes.test.ts.
 ];
 
 /**
- * `METHOD /path` of the routes ported from the legacy table only so OLD clients keep working on switch day. The new SDK does not
- * call them; F18-5 part b / F18-6 delete or re-spec them. The two hub maintenance routes are new, not legacy, and the activity ingest is
- * what wolfd publishes through the SDK: they need SDK ops.
+ * `METHOD /path` of the loose routes the SDK has no op for: only OLD clients and the wolf hosts' own callers use them.
+ * F18 deletes or re-specs them; the SDK coverage test (client v1/client.test.ts) skips them.
  */
-export const PORTED_LEGACY_ROUTE_KEYS: ReadonlySet<string> = new Set(
-  PORTED_FROM_LEGACY.filter((n) => !n.startsWith("hubMaintenance") && n !== "hubActivityIngest").map((n) => { const d = (LEGACY_ROUTES as Record<string, RouteDef>)[n]!; return `${d.method} ${d.path}`; }),
-);
+export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
+  "GET /v1/threads/:id/workspace/status",
+  "POST /v1/threads/:id/attachments",
+  "GET /v1/threads/:id/attachments/:attachmentId",
+  "GET /v1/threads/:id/diagrams/:diagramId",
+  "GET /v1/wolves/:name/prompts/:id",
+  "GET /v1/threads/:id/settings",
+  "POST /v1/threads/:id/archive",
+  "GET /v1/wolves/:name/session-sizes",
+  "GET /v1/wolves/:name/cards",
+  "GET /v1/wolves/:name/events",
+  "GET /v1/wolves/:name/activity",
+  "POST /v1/wolves/:name/work/observations/flush",
+  "POST /v1/wolves/:name/work/graduation/busy",
+  "POST /v1/wolves/:name/work/graduation/promote",
+  "GET /v1/wolves/:name/memory",
+  "GET /v1/wolves/:name/frame-file",
+  "GET /v1/wolves/:name/memory/session-topics",
+  "GET /v1/wolves/:name/work",
+  "GET /v1/wolves/:name/work/:id/record",
+  "GET /v1/contributions/receipts",
+  "POST /v1/contributions/check",
+  "POST /v1/work/:id/graduate",
+  "GET /v1/work/requests/:rid",
+  "POST /v1/kb/commits",
+  "POST /v1/kb/sections/remove",
+  "POST /v1/admin/kb/rebuild/preview",
+  "POST /v1/admin/kb/rebuild/apply",
+  "POST /v1/admin/kb/rebuild/restore",
+  "GET /v1/admin/kb/rebuild/plans",
+  "GET /v1/kb/domains/:domain/changes",
+  "GET /v1/machines/keys",
+  "GET /v1/kb/domains/:domain",
+  "GET /v1/kb/domains/:domain/manifest",
+  "POST /v1/kb/domains/:domain/manifest-diff",
+  "POST /v1/tokens",
+  "POST /v1/tokens/:id/gate",
+  "GET /v1/install",
+  "GET /pair",
+  "GET /v1/activity/stats",
+  "POST /v1/wolves/:name/work/:id/graduate/preview",
+  "POST /v1/wolves/:name/work/:id/graduate/confirm",
+  "GET /v1/wolves/:name/work/:id/graduate/status",
+  "GET /v1/wolves/:name/work/:id/graduate/observations",
+  "GET /v1/wolves/:name/kb/graph",
+  "GET /v1/wolves/:name/kb/entries/:id",
+  "GET /v1/registry/hosts",
+  "GET /v1/registry/hosts/:name",
+  "POST /v1/registry/hosts",
+  "PATCH /v1/registry/hosts/:name",
+  "DELETE /v1/registry/hosts/:name",
+  "GET /v1/registry/wolves",
+  "GET /v1/registry/wolves/:name",
+  "POST /v1/registry/wolves",
+  "PATCH /v1/registry/wolves/:name",
+  "DELETE /v1/registry/wolves/:name",
+  "POST /v1/registry/wolves/:name/retire",
+  "GET /v1/registry/domains",
+  "GET /v1/registry/domains/:name",
+  "POST /v1/registry/domains",
+  "PATCH /v1/registry/domains/:name",
+  "DELETE /v1/registry/domains/:name",
+  "GET /v1/registry/subscriptions",
+  "GET /v1/registry/subscriptions/:name",
+  "POST /v1/registry/subscriptions",
+  "DELETE /v1/registry/subscriptions/:name",
+]);
 
 export const V1_ROUTE_KEYS = V1_ROUTES.map((x) => `${x.method} ${x.path}`);
 

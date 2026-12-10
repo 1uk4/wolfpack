@@ -99,7 +99,7 @@ On the SDK today:
 
 - `packages/harness/src/wolfd/hub-approvals.ts`: `createV1Client().events.stream`.
 - `packages/cli/src/backend/remote.ts`: remote wolf logs through `createMachineOps().logs` (agent transport).
-- The console still uses the legacy `HttpConsoleClient`: `apps/console/src/server/thread/console-client.ts` (relay), `apps/console/src/server/pack/direct-path.ts` (desktop direct path) and `apps/console/src/server/pack/pack-health.ts`.
+- The console (the static shell) calls the SDK from the browser: `apps/console/src/shared/sdk/` and each system's `service.ts`. The legacy `HttpConsoleClient` callers in the old Next server (`src/server/`) were deleted in F18.
 
 Callers still on `/v1/workapi` or direct HTTP until F18, each with its reason and owner, are in the ADR's section "Callers left on /v1/workapi or direct HTTP until F18 (F2-9)".
 

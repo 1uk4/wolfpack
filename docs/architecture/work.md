@@ -48,7 +48,7 @@ Direct importers of `@wolfpack/work`:
 
 - `packages/protocol/src/work-writes.ts`: `WORK_KINDS`.
 - `packages/kb/src/schema/work.ts`: `WORK_KINDS`, `LEGACY_STAGE_PHASES`, `isDone`, `isComplete`.
-- `apps/console/src/core/work/stage-phase.ts`: `LEGACY_STAGE_PHASES`, `isComplete`, `isDone`.
+- The console: `apps/console/src/systems/graph/model/stage-phase.ts`, `graduate.ts` and `roles.ts`, `apps/console/src/systems/work/model/`, `apps/console/src/systems/thread/model/feature-progress.ts` and `apps/console/src/shared/work/roles.ts` (`DEFAULT_STAGE_PHASES`, `DEFAULT_WORKSPACE_SHAPE`, `isComplete`, `isDone`, `phaseOfStage`, `roleOfKind`).
 
 Everyone else reaches the helpers through kb (`isDoneStage`, `isCompleteStage`, `STAGE_PHASES`): memory (`work-record.ts`, `work/ship-distill.ts`), hubd (`work-writes.ts`, `activity/derive.ts`), cli (`work-doctor`, `work-backfill`), harness (`wolfd/subagents.ts`, `wolfd/task-notice.ts`) and the console work and graph code.
 

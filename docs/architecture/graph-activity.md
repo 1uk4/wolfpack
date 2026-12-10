@@ -50,7 +50,7 @@ Built (`work-wolfpack-jpbE1NJ`; `packages/hubd/src/graph-snapshot.ts`, `server.t
 
 ## As built: the live overlay (task 6)
 
-Built (`work-wolfpack-co8Tvn9`; `apps/console/src/core/graph/live/`, `src/server/pack/live-activity-api.ts`).
+Built (`work-wolfpack-co8Tvn9`; then `apps/console/src/core/graph/live/` and `src/server/pack/live-activity-api.ts`. In the static shell the overlay is `apps/console/src/systems/graph/model/live/` and the snapshot is the hub's `GET /v1/activity/presence`, read by `src/systems/activity/service.ts`; the old server route and its presence join below were deleted in F18).
 
 - **Targets.** `live-targets.ts` maps `machine` and `workspace` Activity targets to `mach:` and `ws:` node ids, so pulses reach those nodes.
 - **Presence join.** The console's presence snapshot route calls `GET /v1/presence` best effort (5 s timeout; any failure answers the snapshot as is) and adds `threadReports` (`{wolf, id, waiting?, step?, task?}`, only threads that report something). `live-state` joins each report onto its live thread: `waiting` and `step` onto the thread, and `task` as its bound work item when the thread is bound to nothing (so the existing work tether finds it). Reports for unknown threads are ignored.
@@ -93,9 +93,9 @@ Built (`work-wolfpack-qzIQfSc`; `server.ts` case `hubActivityHistory`, `routes.t
 
 ## As built: console Activity history page (task 10)
 
-Built (`work-wolfpack-vIPcNeB`; `apps/console/app/activity/page.tsx`, `components/activity/`, `src/core/activity/history-query.ts`, `src/server/pack/activity-history-api.ts`, `app/api/activity/history/route.ts`).
+Built (`work-wolfpack-vIPcNeB`; then in the old Next console. In the static shell: `apps/console/src/systems/activity/views/ActivityPage.tsx`, `model/history-query.ts`, and `service.ts`, which reads `GET /v1/activity/history` directly; the old `app/api/activity/history` proxy was deleted in F18).
 
-- **Page.** `/activity`, reached by URL and from the "History" button on a graph pane card (the new navigation is F16's). The API route proxies `GET /v1/activity/history`.
+- **Page.** `/activity`, reached by URL and from the "History" button on a graph pane card (the new navigation is F16's).
 - **URL contract.** Filters live in the query string: `verb`, `actor`, `workspace`, `target`, `since`, `until` (the form takes dates; `until` runs to the end of that UTC day). `target` accepts a graph node id (`work:`, `ent:`, `mach:`, `ws:`), a bare full work id (`work-demo-Abc1234`) or `kind:id` (`thread:t9`); the console maps it to the hub's `targetKind` and `targetId` with the shared protocol mapping, and drops a value that maps to nothing.
 - **View.** Rows show relative time (`12m ago`, the full time in the `title`, ISO in `dateTime`), actor, verb, target (linked back to its graph node, `/?focus=<node id>`, where the map has one) and workspace. Labelled filter fields, "Load more" on the cursor, empty, loading and error (Retry) states. Controls are 44px targets; the History and Open buttons on the graph pane reach 44px on touch and on phone width.
 

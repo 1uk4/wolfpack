@@ -13,6 +13,14 @@ const map = () => ({
 });
 
 describe("system map", () => {
+  it("core maps carry no code identifiers in their text", async () => {
+    const { CORE_SYSTEM_MAPS } = await import("./system-maps/index.js");
+    const bad = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|<id>|system\./;
+    for (const m of CORE_SYSTEM_MAPS) {
+      const texts = [m.title, m.summary, ...[...m.triggers, ...m.actors, ...m.modelCalls, ...m.codeSteps, ...m.stores].flatMap((n) => [n.label, "description" in n ? n.description : ""]), ...m.edges.flatMap((e) => [e.crosses, e.when ?? ""])];
+      for (const t of texts) expect(t, m.id).not.toMatch(bad);
+    }
+  });
   it("accepts a complete map", () => {
     expect(parseSystemMap(map()).edges).toHaveLength(4);
   });

@@ -40,11 +40,19 @@ export function estimateNodeSize(n: Pick<FlowNode, "label" | "sub" | "choices" |
 	}
 	return { w: NODE_W, h: Math.max(56, h) };
 }
-/** A label chip: text wrapped to LABEL_MAX_W, so a long condition grows the chip downwards, not the gap between layers. */
+/** A label chip: as wide as its longest word (at least LABEL_MAX_W, never narrower than a word), wrapped by word, so no text is ever cut. */
 export function estimateLabelSize(text: string): { w: number; h: number } {
-	const per = Math.floor((LABEL_MAX_W - 10) / SMALL);
-	const lines = Math.max(1, Math.ceil(text.length / per));
-	return { w: lines === 1 ? Math.min(LABEL_MAX_W, Math.ceil(text.length * SMALL) + 10) : LABEL_MAX_W, h: 8 + lines * 14 };
+	const words = text.split(/\s+/).filter(Boolean);
+	const wordW = (t: string): number => Math.ceil(t.length * SMALL) + 10;
+	const w = Math.max(LABEL_MAX_W, ...words.map(wordW));
+	const full = wordW(text);
+	if (full <= w) return { w: full, h: 8 + 14 };
+	let lines = 1, cur = 0;
+	for (const t of words) {
+		const tw = Math.ceil(t.length * SMALL) + (cur ? SMALL : 0);
+		if (cur && cur + tw + 10 > w) { lines++; cur = Math.ceil(t.length * SMALL); } else cur += tw;
+	}
+	return { w, h: 8 + lines * 14 };
 }
 
 const elk = new ELK();

@@ -231,7 +231,7 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
 							})}
 						</svg>
 						{lay.edges.map((le, i) => le.label && edges[i] ? (
-							<button key={`l${le.id}`} type="button" onClick={() => setSel(sel === i ? null : i)} style={{ left: le.label.x, top: le.label.y, width: le.label.w, height: le.label.h }} className="absolute truncate rounded bg-background text-center text-xs text-muted-foreground">{edgeText(map, edges[i]!)}</button>
+							<button key={`l${le.id}`} type="button" onClick={() => setSel(sel === i ? null : i)} style={{ left: le.label.x, top: le.label.y, width: le.label.w, height: le.label.h }} className="absolute flex items-center justify-center rounded bg-background text-center text-xs leading-[14px] text-muted-foreground">{edgeText(map, edges[i]!)}</button>
 						) : null)}
 						{lay.nodes.map((b) => {
 							const n = all.find((x) => x.id === b.id);

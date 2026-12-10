@@ -5,16 +5,16 @@ export const MEMORY_MAP: SystemMap = {
   id: "memory",
   title: "Memory",
   summary:
-    "Each turn is observed into a pool; consolidation folds the pool into den topics; distill turns a topic into a KB contribution sent to the hub inbox, where the curator picks it up. Code defaults: trigger hybrid, 20000 tokens or 4h (DEFAULT_CONSOLIDATION); a wolf.yaml memory.consolidation block overrides them.",
+    "Each turn is observed into a pool; consolidation folds the pool into den topics; distill turns a topic into a KB contribution sent to the hub inbox, where the curator picks it up. By default it runs every 4 hours or after 20k tokens, whichever comes first; each wolf can change this in wolf.yaml.",
   triggers: [
     { id: "t-turn", kind: "event", label: "A turn ends", description: "any thread", codeRef: "packages/memory/src/observer/observe.ts:33", row: 0 },
-    { id: "t-consolidate", kind: "schedule", label: "Every 4h or 20k tokens", description: "per wolf.yaml (code default: hybrid trigger, DEFAULT_CONSOLIDATION)", codeRef: "packages/engine/src/wolfconfig/schema.ts:67", row: 1 },
+    { id: "t-consolidate", kind: "schedule", label: "Every 4h or 20k tokens", description: "Every 4 hours or 20k tokens, whichever comes first (you can change this per wolf)", codeRef: "packages/engine/src/wolfconfig/schema.ts:67", row: 1 },
     { id: "t-promote", kind: "event", label: "Topic ready to promote", description: "changed, not in the KB", codeRef: "packages/harness/src/memory/promote-run.ts:52", row: 2 },
-    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hubd poll", codeRef: "packages/hubd/src/curator.ts:68", row: 3 },
+    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll", codeRef: "packages/hubd/src/curator.ts:68", row: 3 },
   ],
   actors: [
     { id: "wolf", kind: "wolf", label: "wolfd memory extension", codeRef: "packages/memory/src/observer/observe.ts:33", row: 0 },
-    { id: "hubd", kind: "hubd", label: "hubd curator", codeRef: "packages/hubd/src/curator.ts:336", row: 3 },
+    { id: "hubd", kind: "hubd", label: "Hub curator", codeRef: "packages/hubd/src/curator.ts:336", row: 3 },
   ],
   modelCalls: [
     { id: "observe", label: "Observe a turn", step: "classify", tier: "fast", promptIds: ["pipeline.observer", "pipeline.observer-user"], row: 0, codeRef: "packages/memory/src/observer/observe.ts:50" },

@@ -4,14 +4,14 @@ import type { SystemMap } from "../system-map.js";
 export const VOICE_MAP: SystemMap = {
   id: "voice",
   title: "Voice",
-  summary: "A Telegram voice note is downloaded and posted to the agent's /transcribe endpoint, decoded with ffmpeg and transcribed by local whisper.cpp; the transcript becomes the message. No model prompt is used.",
+  summary: "A Telegram voice note is downloaded and sent to the wolf, converted to audio the speech engine can read and transcribed on this machine; the transcript becomes the message. No model prompt is used.",
   triggers: [{ id: "t-voice", kind: "event", label: "A voice message arrives", description: "Telegram", codeRef: "packages/harness/src/telegram/index.ts:653" }],
   actors: [{ id: "owner", kind: "owner", label: "Owner" }, { id: "wolf", kind: "wolf", label: "Wolf thread" }],
   modelCalls: [],
   codeSteps: [
     { id: "transcribe", label: "Download audio and POST to /transcribe", codeRef: "packages/harness/src/telegram/index.ts:615" },
-    { id: "ffmpeg", label: "Decode to mono 16 kHz WAV (ffmpeg)", codeRef: "packages/agent/src/routes/transcribe.ts:109" },
-    { id: "whisper", label: "whisper.cpp speech-to-text (external binary, not a model-tier call)", codeRef: "packages/agent/src/routes/transcribe.ts:126" },
+    { id: "ffmpeg", label: "Convert to mono 16 kHz audio", codeRef: "packages/agent/src/routes/transcribe.ts:109" },
+    { id: "whisper", label: "Speech-to-text on this machine (not a model call)", codeRef: "packages/agent/src/routes/transcribe.ts:126" },
   ],
   stores: [{ id: "thread", kind: "thread", label: "Thread" }],
   edges: [

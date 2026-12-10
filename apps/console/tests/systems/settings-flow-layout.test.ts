@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { edgeText } from "../../src/systems/settings/model/edge-text.ts";
 import { CORE_SYSTEM_MAPS } from "@wolfpack/protocol";
-import { layoutMap, type Box, type Pt } from "../../src/systems/settings/model/flow-layout.ts";
+import { estimateLabelSize, layoutMap, type Box, type Pt } from "../../src/systems/settings/model/flow-layout.ts";
 
 const hitsRect = (a: Pt, b: Pt, r: Box): boolean =>
 	Math.max(a.x, b.x) > r.x + 0.5 && Math.min(a.x, b.x) < r.x + r.w - 0.5 && Math.max(a.y, b.y) > r.y + 0.5 && Math.min(a.y, b.y) < r.y + r.h - 0.5;
@@ -52,4 +53,17 @@ test("sub-agents reads left to right: Parent, Spawn, Sub-agent, Delivery", async
 	const x = (id: string): number => out.nodes.find((n) => n.id === id)!.x;
 	assert.ok(x("parent") < x("spawn") && x("spawn") < x("sub-agent") && x("sub-agent") < x("delivery.subagent-completed"));
 	assert.ok(out.width <= 1000, `${out.width}`);
+});
+
+test("no edge label is shortened: every chip is wide enough for its longest word and tall enough for its wrapped lines", async () => {
+	for (const m of CORE_SYSTEM_MAPS) {
+		const out = await layoutMap(m);
+		out.edges.forEach((e, i) => {
+			if (!e.label) return;
+			const text = edgeText(m, m.edges[i]!);
+			const need = estimateLabelSize(text);
+			assert.ok(e.label.w >= need.w - 0.5 && e.label.h >= need.h - 0.5, `${m.id}: "${text}" is ${e.label.w}x${e.label.h}, needs ${need.w}x${need.h}`);
+			assert.ok(e.label.w >= Math.max(...text.split(/\s+/).map((t) => t.length)) * 5.8, `${m.id}: "${text}" narrower than its longest word`);
+		});
+	}
 });

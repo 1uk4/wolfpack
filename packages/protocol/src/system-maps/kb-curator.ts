@@ -6,10 +6,10 @@ export const KB_CURATOR_MAP: SystemMap = {
   title: "KB curator (hubd)",
   summary: "The hub sweep places each inbox contribution in the section tree: embed, place, match and confirm the subject, produce the entry. Two flows: filing (each contribution) and tidying (a changed section is summarised, labelled and, if too large, split). Prompts are hub-side and not in the wolf catalog.",
   triggers: [
-    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hubd poll (default)", codeRef: "packages/hubd/src/curator.ts:68" },
+    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll (default)", codeRef: "packages/hubd/src/curator.ts:68" },
     { id: "t-section", kind: "event", label: "A section changes", description: "after an entry is written", codeRef: "packages/hubd/src/curator.ts:336" },
   ],
-  actors: [{ id: "hubd", kind: "hubd", label: "hubd curator", codeRef: "packages/hubd/src/curator.ts:336" }],
+  actors: [{ id: "hubd", kind: "hubd", label: "Hub curator", codeRef: "packages/hubd/src/curator.ts:336" }],
   modelCalls: [
     { id: "section-pick", label: "Pick a section (fallback)", step: "classifyToSection", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/oracles.ts:39" },
     { id: "match-subject", label: "Match subject", step: "matchSubject", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/oracles.ts:77" },

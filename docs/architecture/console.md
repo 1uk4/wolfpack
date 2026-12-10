@@ -16,7 +16,7 @@ The console is a static app, split by system, that reaches the hub only through 
 
 ### Build targets
 
-Decision 0061. `output: "export"` rejects `app/api` and `proxy.ts`, which the old console keeps until F17, so the export is its own Next project: `apps/console/static-shell/` (own `next.config.ts`, `tsconfig.json`, `postcss.config.mjs`, one-page `app/`, `public/`). The old `app/`, `next.config.ts` and standalone build are untouched.
+Decision 0061. The console is one Next project with `output: "export"`: `apps/console/static-shell/` (own `next.config.ts`, `tsconfig.json`, `postcss.config.mjs`, one-page `app/`, `public/`). The old Next server console (`app/api`, `proxy.ts`, `src/core`, `src/server`, `src/store`, `src/agent`, the standalone build) was deleted in F18 (work-wolfpack-xiXM3WO); the package's `build` and `dev` scripts run `next build static-shell` and `next dev static-shell`.
 
 - Build: `pnpm --filter @wolfpack/console build:static`, which runs `pnpm --filter "@wolfpack/console^..." build && next build static-shell`: the workspace dependencies are built first. Output `apps/console/static-shell/out/` (`index.html`, `_next/`), gitignored.
 - `turbopack.root` is the repo root (the pnpm store is there).
@@ -109,7 +109,7 @@ Every hub read and write in the console goes through React Query, behind one ser
 ### Hash router and old paths
 
 - `shell/hash-router.ts`: `parseHash` and `resolveHash` (home, `/pair`, a manifest route, or not-found). A route resolves whether or not its system is on. Dynamic pages are query routes (`#/work?id=alpha`). No server routing is needed.
-- `shell/old-paths.ts`: `OLD_PAGES` has a row for every page under `apps/console/app` (a test fails when one is missing), plus the redirects of `proxy.ts` and `next.config.ts`. `oldLocationTarget(pathname, search, hash)` returns the new hash address or null; the app applies it at load. Knowledge registers `/kb/entry`. The old console keeps its own redirects until F18.
+- `shell/old-paths.ts`: `OLD_PAGES` has a row for every page the old console served, plus the redirects its `proxy.ts` and `next.config.ts` made (both deleted in F18). `oldLocationTarget(pathname, search, hash)` returns the new hash address or null; the app applies it at load, so old bookmarks still land. Knowledge registers `/kb/entry`.
 
 ### Modes
 
@@ -117,11 +117,7 @@ Two remain (decision 0062 for the token). `src/shared/modes.ts` `detectMode`: **
 
 Retired from the new path: relay, wolf-direct, hub-reads-only, mock, single-Mac and the direct-fallback overlay.
 
-The old console runs until F18, so its direct-fallback code stays with two changes: it forwards the hub-signed token kept by `/api/pair` (httpOnly cookie; browsers paired earlier must re-pair once) to workerd's `/direct/v1` instead of the local token plus a 24-hour session window (`WOLFPACK_DIRECT_SESSION_TTL_H` is gone), and `getKbEntry` and `getKbGraph` are in its allowlist.
-
-- **F16 stopped using** (the new shell imports none of them): `src/core/single-mac.ts`, `src/core/ui/hub-auth.ts`, `src/server/response-cache.ts`, `src/server/thread/relay-mode.ts`, the mode branches of `src/server/thread/console-client.ts`, and the SDK mock client.
-- **F17 deletes:** `single-mac.ts`, `hub-auth.ts`, `response-cache.ts` with their components and tests, and the rest of `src/server`.
-- **F16 deletes:** nothing.
+The old console's direct-fallback code, relay mode and the files F16 stopped using were deleted with the rest of the old console in F18.
 
 ### Pairing, banner, device store and service worker
 
@@ -152,7 +148,7 @@ Decision 0064; code in hubd (`scope-policy.ts` `isStaticPublicPath` and the stat
 | `/api/activity/history` | `api.activity.history()` (`{items, next}`) | `systems/activity/service.ts` |
 ## Migration (F17)
 
-One row per system. "Old" paths are under `apps/console/` (`app/` pages, `app/api` routes, `src/server` files). "New path" names the `/v1` routes and the SDK `api` methods (`packages/client/src/v1/ops.ts`) the view will use; "none yet: new hub route" marks a gap that needs a hub route before the view can leave `/api`.
+One row per system, kept as the record of the move: every "old" path (under `apps/console/`: `app/` pages, `app/api` routes, `src/server` files) was deleted in F18. "New path" names the `/v1` routes and the SDK `api` methods (`packages/client/src/v1/ops.ts`) the view will use; "none yet: new hub route" marks a gap that needs a hub route before the view can leave `/api`.
 
 | System | Feature/task | Old pages | Old server code | New path | Topics | Notes |
 |---|---|---|---|---|---|---|
@@ -195,8 +191,7 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 
 ## Deferred
 
-- **F17:** the system views; the desktop injecting `window.__WOLFPACK_CONSOLE__`; the desktop "Start local hub" action (it needs a local start endpoint that does not exist); `script-src` with build-time hashes (0064); the composer drafts pref (`console.composer-drafts`) versus the local drafts store; deleting the files listed under Modes and `src/server`.
+- **F17:** the system views; the desktop injecting `window.__WOLFPACK_CONSOLE__`; the desktop "Start local hub" action (it needs a local start endpoint that does not exist); `script-src` with build-time hashes (0064); the composer drafts pref (`console.composer-drafts`) versus the local drafts store.
 - **F13:** thread topics and the thread cursor.
 - **F11/F15:** the v1 events behind `pack.activity` and `memory.observations` (`pack.machines` and `updates.status` already map to emitted v1 groups); hub-side `types` filtering for these topic types.
-- **F18:** retire the old console and its direct-fallback code.
 - Verifying static hosting on a Linux host (the code uses no platform APIs; it was not run on Linux).

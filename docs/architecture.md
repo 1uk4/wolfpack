@@ -36,7 +36,7 @@ The inherited shell (sidebar, composer, settings, keyboard system, tool-card reg
 
 ### Server routes and SSE
 
-Next route files under `apps/console/app/api/threads/...` are one-line wrappers over handlers in `src/server/thread/thread-api.ts`, which take a `ConsoleClient`. Commands are POSTs (submit, abort); the stream is SSE: one frame per event (`id: <event id>`, `data: <json>`), ending with `data: [DONE]`.
+The console has no server routes of its own since F18 (the old `app/api` and `src/server` were deleted); it reads threads through the SDK's `/v1` routes on the hub. Commands are POSTs (submit, abort); the stream is SSE: one frame per event (`id: <event id>`, `data: <json>`), ending with `data: [DONE]`.
 
 **Resume:** a reconnect sends `Last-Event-ID` (or `?from=`); the server replays events with id > that value, then follows live. A non-numeric value is ignored (full replay of the current/last turn).
 

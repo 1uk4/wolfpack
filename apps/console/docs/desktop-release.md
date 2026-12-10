@@ -18,18 +18,16 @@ Icons are per-platform (2026-10-13): macOS compiles the Icon Composer document `
 
 ## Build pipeline
 
-Each OS installs its own dependencies and builds its own Next standalone tree:
+Each OS installs its own dependencies and builds its own runtime (`apps/desktop/scripts/dist.mjs`):
 
-1. `npm ci`
-2. Native PDF/SVG renderer tests for that OS, running in Electron's bundled Node (no display needed).
-3. `npm run build` (`output: "standalone"`).
-4. `node scripts/build-server.mjs` — copy static assets, refuse leaked data/keys, remove only standalone-root `dist/` and `node_modules/electron/` (old installers and the development runtime), check prompt assets. Runtime dependencies' own `dist/` directories and native renderer binaries stay intact.
-5. `node scripts/smoke-server.mjs --electron` — boot the standalone server in Electron's bundled Node, using empty temporary data/auth, then check the home route and GET-only APIs.
-6. `npx electron-builder <platform flags> --publish <policy>`.
+1. Build the workspace packages and the bundled runtime (hubd, workerd, wolfd).
+2. `pnpm run build:console`: the static console export (`apps/console/static-shell/out`), which the app's bundled hubd serves. There is no console server.
+3. Stamp the app's version into the runtime and the export.
+4. `electron-builder <platform flags> --publish <policy>`.
 
-The shell/updater live in `app.asar`; the standalone server and native renderer binaries ship unpacked as `extraResources`. **Do not cross-build the server payload.** Next traces the build machine's native binaries, so a macOS-built standalone tree is not a Windows/Linux payload.
+The shell/updater live in `app.asar`; the runtime and the static export ship as `extraResources`. **Do not cross-build the runtime:** it carries the build machine's native binaries.
 
-`npm run desktop:dist` remains the local macOS signing path, using the `WOLFPACK_NOTARY` keychain profile. For a local Windows/Linux build, run steps 1–5 above, then:
+`npm run desktop:dist` remains the local macOS signing path, using the `WOLFPACK_NOTARY` keychain profile. For a local Windows/Linux build, run steps 1–3 above, then:
 
 ```sh
 # On Windows:
@@ -44,7 +42,7 @@ npx electron-builder --linux --x64 --publish never
 `.github/workflows/ci.yml` runs on main pushes and pull requests:
 
 - Typecheck, full deterministic test suite, and lint on Ubuntu.
-- Native renderer tests plus standalone build/boot-smoke on macOS (`macos-15`), Windows, and Linux. This macOS job does not compile the Icon Composer asset; only release packaging needs the newer runner.
+- Native renderer tests plus the build on macOS (`macos-15`), Windows, and Linux. This macOS job does not compile the Icon Composer asset; only release packaging needs the newer runner.
 
 `.github/workflows/release.yml` has two deliberately separate modes:
 

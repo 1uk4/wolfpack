@@ -913,3 +913,78 @@ What changed:
 - `apps/desktop/build/background.png` and `background@2x.png` (upstream dmg artwork) were deleted with the `dmg.background` setting. `entitlements.mac.plist` was rewritten with two keys: `allow-jit` (V8) and `device.audio-input` (dictation).
 - Deleted as unreferenced: `apps/console/public/fonts/cmunbx.ttf`, `OFL.txt` (no CSS, code or build reference; NOTICE paragraph removed) and `apps/console/components.json` (shadcn CLI config only). Without `components.json`, `npx shadcn add` no longer works; recreate it first if you need the CLI.
 - Kept on purpose: `public/worklets/pcm-capture.js` (knip calls it unused, but `components/composer/dictation.tsx` loads it with `audioWorklet.addModule`), and `apps/console/docs/keyboard.md` and `desktop-release.md` (linked from both READMEs).
+
+## Removed in work-wolfpack-xiXM3WO (F18)
+
+The old Next server console was deleted once the static shell (`apps/console/static-shell`, served by hubd) took over: every route handler under `app/api`, `proxy.ts`, `src/server`, `src/store`, `src/agent`, the rest of `src/core`, the server-only `next.config.ts` and `config.ts`, their tests, and the repo-root `scripts/build-server.mjs` (standalone payload). This removes most of the "Server & API routes" and "Agent / provider layer (src/agent)" components above, and a large part of "App setup, config & storage". Figures are not re-measured against `6cba9c8`; the class lists above still describe the files at the copy commit, which `provenance-check.mjs overlap` reads at the base.
+
+| Class at the copy | Files removed | Lines when deleted |
+|---|---|---|
+| (a) copied, unchanged | 17 | 3198 |
+| (b) copied, modified | 42 | 7538 |
+| (c) new in wolfpack | 85 | 13826 |
+| not listed (added after the snapshot) | 229 | 17220 |
+
+<details><summary>Removed (a) and (b) files (class, lines when deleted)</summary>
+
+- `apps/console/app/api/events/route.ts` (a, 15)
+- `apps/console/app/api/graph/render-settings/route.ts` (a, 16)
+- `apps/console/app/api/settings/[section]/route.ts` (a, 91)
+- `apps/console/app/api/settings/route.ts` (a, 23)
+- `apps/console/app/api/stt/token/route.ts` (a, 48)
+- `apps/console/src/core/settings/prices.ts` (a, 1767)
+- `apps/console/src/core/thread/argument-heal.ts` (a, 96)
+- `apps/console/src/core/thread/math-delims.ts` (a, 572)
+- `apps/console/src/core/thread/session-find.ts` (a, 20)
+- `apps/console/src/core/ui/fuzzy.ts` (a, 38)
+- `apps/console/src/server/settings/keys.ts` (a, 78)
+- `apps/console/src/store/jobs.ts` (a, 119)
+- `apps/console/src/store/settings.ts` (a, 65)
+- `apps/console/tests/core/settings/prices-sync.test.ts` (a, 56)
+- `apps/console/tests/core/ui/fuzzy.test.ts` (a, 42)
+- `apps/console/tests/server/settings/fresh-env-keys.test.ts` (a, 94)
+- `apps/console/tests/server/settings/openrouter-free-models.test.ts` (a, 58)
+- `apps/console/app/api/graph/positions/route.ts` (b, 36)
+- `apps/console/config.ts` (b, 74)
+- `apps/console/next.config.ts` (b, 54)
+- `apps/console/src/agent/models.ts` (b, 114)
+- `apps/console/src/agent/system-prompt.md` (b, 1)
+- `apps/console/src/core/graph/layout.ts` (b, 641)
+- `apps/console/src/core/graph/render-settings.ts` (b, 496)
+- `apps/console/src/core/index.ts` (b, 182)
+- `apps/console/src/core/settings/auth-keys.ts` (b, 81)
+- `apps/console/src/core/settings/settings-resolution.ts` (b, 121)
+- `apps/console/src/core/thread/events.ts` (b, 139)
+- `apps/console/src/core/thread/input-events.ts` (b, 32)
+- `apps/console/src/core/thread/session-navigation.ts` (b, 39)
+- `apps/console/src/core/thread/tool-parts.ts` (b, 133)
+- `apps/console/src/core/thread/view.ts` (b, 425)
+- `apps/console/src/core/ui/ports.ts` (b, 98)
+- `apps/console/src/server/index.ts` (b, 59)
+- `apps/console/src/server/settings/model-catalog.ts` (b, 253)
+- `apps/console/src/server/settings/settings-body.ts` (b, 212)
+- `apps/console/src/server/settings/stores.ts` (b, 22)
+- `apps/console/src/server/thread/events-stream.ts` (b, 183)
+- `apps/console/src/store/chats.ts` (b, 190)
+- `apps/console/src/store/render-settings.ts` (b, 39)
+- `apps/console/tests/core/graph/golden-fixtures.test.ts` (b, 150)
+- `apps/console/tests/core/graph/layout.test.ts` (b, 259)
+- `apps/console/tests/core/graph/render-settings.test.ts` (b, 399)
+- `apps/console/tests/core/settings/auth-provider-keys.test.ts` (b, 97)
+- `apps/console/tests/core/settings/settings-resolution.test.ts` (b, 98)
+- `apps/console/tests/core/settings/usage.test.ts` (b, 238)
+- `apps/console/tests/core/thread/chat-store-events.test.ts` (b, 75)
+- `apps/console/tests/core/thread/compaction.test.ts` (b, 410)
+- `apps/console/tests/core/thread/events.test.ts` (b, 134)
+- `apps/console/tests/core/thread/question-core.test.ts` (b, 772)
+- `apps/console/tests/core/thread/session-navigation.test.ts` (b, 66)
+- `apps/console/tests/core/thread/stream-activity.test.ts` (b, 58)
+- `apps/console/tests/core/thread/tool-parts.test.ts` (b, 442)
+- `apps/console/tests/data-dir-seam.test.ts` (b, 51)
+- `apps/console/tests/desktop-payload.test.ts` (b, 100)
+- `apps/console/tests/schema-stamps.test.ts` (b, 74)
+- `apps/console/tests/server/settings/model-catalog.test.ts` (b, 291)
+- `apps/console/tests/server/settings/settings-body.test.ts` (b, 124)
+- `apps/console/tests/settings-store.test.ts` (b, 76)
+
+</details>

@@ -1644,8 +1644,17 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, { unchanged: unchangedItems(opts.dataDir, wolf, body.items, inboxRoot) });
         }
         case "hubKbMatch": {
-          const body = parseBody(KbMatchBodySchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          const raw = await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
           if (!identity) throw new HubError("unauthorized", "missing or invalid bearer token"); // dispatch already guarantees this; never fall through to "every domain"
+          if (raw && typeof raw === "object" && "text" in raw) {
+            // The v1 body: one text, the best matches as {id, score}. The {candidates} batch below is the release review's older shape.
+            checkV1Body("POST", "/v1/kb/match", raw);
+            const v = raw as { text: string; domain?: string };
+            if (v.domain) requireKbDomain(identity, v.domain);
+            const out = await matchKb(roots, [{ title: v.text.slice(0, 80), body: v.text, ...(v.domain ? { domain: v.domain } : {}) }], opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache);
+            return send(res, 200, { matches: (out.results[0]?.matches ?? []).map((m) => ({ id: m.id, score: m.score })) });
+          }
+          const body = parseBody(KbMatchBodySchema, raw);
           for (const c of body.candidates) if (c.domain) requireKbDomain(identity, c.domain);
           return send(res, 200, await matchKb(roots, body.candidates, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
         }

@@ -38,7 +38,6 @@ export type Outcome =
 export type LegacyEntry = "direct" | Outcome | ((args: LegacyArgs) => Outcome);
 
 const pick = (o: unknown, key: string): unknown[] => ((o as Record<string, unknown>)?.[key] as unknown[]) ?? [];
-const rec = (o: unknown): Record<string, unknown> => (o && typeof o === "object" ? (o as Record<string, unknown>) : {});
 const page = (items: unknown[]) => ({ items, next: null });
 
 export function fill(path: string, params: Record<string, string> = {}): string {
@@ -182,19 +181,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/kb/entries/:id": "direct",
   "GET /v1/kb/graph": "direct",
   "GET /v1/kb/commits": "direct",
-  // LOSSY: legacy match takes candidates {title, body}; one v1 text is both, and only the top matches' id and score are kept.
   "POST /v1/kb/search": "direct",
-  "POST /v1/kb/match": (a) => {
-    const b = rec(a.body);
-    const text = String(b.text ?? "");
-    return {
-      call: {
-        method: "POST", path: "/v1/kb/match",
-        body: { candidates: [{ title: text.slice(0, 80), body: text, ...(typeof b.domain === "string" ? { domain: b.domain } : {}) }] },
-        response: (d) => ({ matches: pick(pick(d, "results")[0], "matches").map((m) => ({ id: String(rec(m).id), score: Number(rec(m).score) })) }),
-      },
-    };
-  },
+  "POST /v1/kb/match": "direct", // the hub takes the v1 {text, domain} body
   "GET /v1/kb/activity": "direct", // the hub reads the v1 `cursor`
   // F8-7: the hub serves these routes itself, so the SDK talks to them directly.
   "POST /v1/kb/entries/retire": "direct",

@@ -369,13 +369,6 @@ describe("transition shim: the remaining systems (literal legacy payloads)", () 
     expect(sent.filter((x) => x.method === "PATCH").at(-1)!.headers["If-Match"]).toBe("abc");
   });
 
-  it("kb.match turns one text into a candidate and answers the best matches as {id, score}", async () => {
-    const legacy = { method: "text", results: [{ title: "t", label: "update", matches: [{ domain: "d", id: "e1", title: "T", score: 0.9, bodySimilarity: 0.5 }] }] };
-    const s = stub(200, legacy);
-    expect(await make(s).kb.match({ body: { text: "hello world", domain: "d" } })).toEqual({ matches: [{ id: "e1", score: 0.9 }] });
-    expect(JSON.parse(s.sent[0]!.body!)).toEqual({ candidates: [{ title: "hello world", body: "hello world", domain: "d" }] });
-  });
-
   it("kb.listCommits asks the hub's own commit list with its query and answers the page as is", async () => {
     const commit = { commit: "alpha:1", domain: "alpha", at: "2026-12-01T10:00:00.000Z", message: "1 file changed", revisions: { from: 1, to: 1 }, files: [{ path: "entries/kb-alpha-aaaaaaa.md", op: "create" }] };
     const s = stub(200, { items: [commit], next: "c1" });

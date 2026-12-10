@@ -46,7 +46,7 @@ import {
   toV1ErrorBody,
 } from "@wolfpack/protocol";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
-import { acquireWorkWriterLock } from "@wolfpack/engine";
+import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError } from "./errors.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
@@ -163,6 +163,11 @@ export interface HubOptions {
   /** Test seam: replaces the archive write of a graduation (to force a failure). */
   archiveItem?: (roots: KbRoots, id: string) => void;
   dataDir: string;
+  /**
+   * The work-ledger writer lock of `dataDir`, when the caller already holds it (a dev sandbox takes it before it starts the hub, then
+   * publishes the hub's URL in it). The hub then neither takes nor releases it: the caller releases it after close().
+   */
+  writerLock?: WriterLock;
   /** Where the pairing page sends the browser after a successful pair (the console's base URL; it receives the token in the URL fragment at /pair). Unset: the page just reports the token saved. */
   consoleUrl?: string;
   /** Directory of the console's static export, served at `/` with no token (static-host.ts, decision 0064). Unset: nothing is hosted. hubd env HUBD_STATIC_DIR. */
@@ -470,7 +475,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   mkdirSync(`${opts.dataDir}/ledger`, { recursive: true });
   // hubd is the ONLY writer of the work ledger. Take the cross-process lock before anything listens; a live second hubd on this
   // dataDir throws here (SandboxError, with a clear message).
-  const writerLock = acquireWorkWriterLock(opts.dataDir);
+  const heldLock = opts.writerLock;
+  const ownLock = heldLock ?? acquireWorkWriterLock(opts.dataDir);
+  const writerLock = { release: () => { if (!heldLock) ownLock.release(); } };
   // The write probe never climbs above <kb>/domains, so a fresh hub needs it to exist. Best effort (a read-only store already has it).
   try { mkdirSync(`${roots.kbBase}/domains`, { recursive: true }); } catch { /* read-only: nothing to create */ }
   { const n = sweepProbeFiles(roots); if (n > 0) console.error(`hubd: removed ${n} stale .probe-* file(s) from the work dirs`); } // stale .probe-* files of a crashed write probe

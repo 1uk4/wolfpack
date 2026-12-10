@@ -1,6 +1,6 @@
 /**
  * Seam: ensureWorkAccess (electron/work-access.cjs), driven against a fake hubd on 127.0.0.1 and a temp wolf folder.
- * Catches: what lands in the wolf's .env, the default domain and subscription, re-minting a refused token.
+ * Catches: what lands in the wolf's .env, the default workspace and the wolf's role on it (with the pack ETag), re-minting a refused token.
  * Misses: that real hubd accepts the console token on /v1/work (the supervisor integration test needs apps/desktop/runtime built).
  */
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -17,13 +17,15 @@ let hubUrl: string;
 let wolfDir: string;
 let validTokens: Set<string>;
 let domains: Set<string>;
-let wolfDomains: string[] | null;
+let wolfRoles: Record<string, string> | null;
+let packRev: number;
 let minted: number;
 
 beforeEach(async () => {
 	validTokens = new Set(["good-token"]);
 	domains = new Set(["personal"]);
-	wolfDomains = ["personal"];
+	wolfRoles = { personal: "contributor" };
+	packRev = 1;
 	minted = 0;
 	wolfDir = mkdtempSync(join(tmpdir(), "work-access-"));
 	writeFileSync(join(wolfDir, "wolf.yaml"), "id: luka\nworkspaces: [personal]\nmemory:\n  live: true\n");
@@ -35,13 +37,26 @@ beforeEach(async () => {
 			const u = new URL(req.url ?? "/", "http://x");
 			if (u.pathname === "/v1/work") return validTokens.has(String(req.headers.authorization).replace(/^Bearer /, "")) ? json(200, { items: [] }) : json(401, { code: "unauthenticated", message: "no" });
 			if (req.headers.authorization !== "Bearer hub-token") return json(401, { error: "no" });
-			const dm = /^\/v1\/registry\/domains\/(.+)$/.exec(u.pathname);
-			if (dm) return domains.has(dm[1]) ? json(200, { domain: { name: dm[1] } }) : json(404, { error: "nf" });
-			if (u.pathname === "/v1/registry/domains" && req.method === "POST") return domains.add(JSON.parse(body).name), json(201, {});
-			if (u.pathname === "/v1/registry/wolves" && req.method === "POST") return (wolfDomains = JSON.parse(body).domains), json(201, {});
-			if (u.pathname === "/v1/registry/wolves/luka") {
-				if (req.method === "PATCH") return (wolfDomains = JSON.parse(body).domains), json(200, {});
-				return wolfDomains ? json(200, { wolf: { name: "luka", domains: wolfDomains } }) : json(404, { error: "nf" });
+			// pack writes need the current pack ETag (428 without, 412 stale), as hubd
+			const tag = () => `"e.${packRev}"`;
+			const precondition = () => (req.headers["if-match"] === undefined ? (json(428, { error: { code: "precondition_required" } }), false) : req.headers["if-match"] !== tag() ? (json(412, { error: { code: "precondition_failed" } }), false) : true);
+			const packed = (s: number, o: unknown) => res.writeHead(s, { "content-type": "application/json", etag: tag() }).end(JSON.stringify(o));
+			const dm = /^\/v1\/workspaces\/(.+)$/.exec(u.pathname);
+			if (dm) return domains.has(dm[1]) ? json(200, { id: dm[1] }) : json(404, { error: "nf" });
+			if (u.pathname === "/v1/workspaces" && req.method === "POST") return domains.add(JSON.parse(body).name), packRev++, json(201, {});
+			if (u.pathname === "/v1/pack") return packed(200, { revision: packRev, etag: tag(), pack: {} });
+			if (u.pathname === "/v1/wolves" && req.method === "POST") {
+				if (!precondition()) return;
+				const b = JSON.parse(body);
+				if (b.machine !== undefined) return json(400, { error: "the desktop does not name a machine" });
+				return (wolfRoles = b.roles), packRev++, packed(201, { wolf: b });
+			}
+			if (u.pathname === "/v1/wolves/luka") {
+				if (req.method === "PATCH") {
+					if (!precondition()) return;
+					return (wolfRoles = { ...wolfRoles, ...JSON.parse(body).roles }), packRev++, packed(200, {});
+				}
+				return wolfRoles ? packed(200, { wolf: { name: "luka", roles: wolfRoles } }) : json(404, { error: "nf" });
 			}
 			json(404, { error: "nf" });
 		});
@@ -60,7 +75,7 @@ describe("work access for the app's wolf", () => {
 		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_ENDPOINT=${hubUrl}\nWORK_TOKEN=fresh-token\n`);
 		expect(statSync(join(wolfDir, ".env")).mode & 0o777).toBe(0o600);
 		expect(domains.has("luka")).toBe(true);
-		expect(wolfDomains).toEqual(["personal", "luka"]);
+		expect(wolfRoles).toEqual({ personal: "contributor", luka: "contributor" });
 		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toContain("workspaces: [personal, luka]");
 	});
 
@@ -77,7 +92,7 @@ describe("work access for the app's wolf", () => {
 		await run();
 		expect(minted).toBe(0);
 		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_TOKEN=good-token\nWORK_ENDPOINT=${hubUrl}\n`);
-		expect(wolfDomains).toEqual(["personal", "luka"]);
+		expect(wolfRoles).toEqual({ personal: "contributor", luka: "contributor" });
 	});
 
 	it("re-mints when hubd rejects the stored token, replacing it in place (a new port updates the endpoint too)", async () => {
@@ -107,8 +122,8 @@ describe("work access for the app's wolf", () => {
 	});
 
 	it("registers the wolf with the default domain when the hub has no entry for it", async () => {
-		wolfDomains = null;
+		wolfRoles = null;
 		await run();
-		expect(wolfDomains).toEqual(["personal", "luka"]);
+		expect(wolfRoles).toEqual({ personal: "contributor", luka: "contributor" });
 	});
 });

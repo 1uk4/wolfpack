@@ -50,10 +50,11 @@ describe("Pack wolf page", () => {
 		assert.deepEqual(f.calls.put[0], [{ path: { name: "alpha", id: "wolf.greeting" }, body: { text: "Hi" } }, { ifMatch: "p1" }]);
 	});
 
-	it("retires with the wolf to reassign work to, and labels the wolf-host settings as missing an op", async () => {
+	it("retires with the wolf to reassign work to, and shows plain text when the wolf-host settings fail to load", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api: f.api });
-		assert.match(text(m.host), /GET\/PUT \/v1\/wolves\/:name\/settings/);
+		assert.match(text(m.host), /Couldn.t load this wolf.s model settings/);
+		assert.doesNotMatch(text(m.host), /\/v1\//);
 		const reassign = m.host.querySelector("input[aria-label='Reassign work to']") as HTMLInputElement;
 		await act(async () => { typeInto(reassign, "beta"); await tick(); });
 		await act(async () => { button(m.host, /^retire$/i)!.click(); await tick(); });

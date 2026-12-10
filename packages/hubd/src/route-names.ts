@@ -99,6 +99,7 @@ export const HUB_ROUTE_NAMES: Readonly<Record<string, { name: string; hub: boole
   "GET /v1/work/requests/:rid": { name: "hubGetApproval", hub: true },
   "POST /v1/work/requests/:rid/approve": { name: "hubApproveApproval", hub: true },
   "POST /v1/work/requests/:rid/reject": { name: "hubRejectApproval", hub: true },
+  "POST /v1/work/requests/decide": { name: "hubDecideApprovals", hub: true },
   "GET /v1/work/:id": { name: "hubGetWork", hub: true },
   "POST /v1/kb/commits": { name: "hubKbCommit", hub: true },
   "POST /v1/kb/sections/remove": { name: "hubKbRemoveSection", hub: true },

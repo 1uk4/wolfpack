@@ -123,7 +123,7 @@ USAGE
   }
 
   # --rollback (work-wolfpack-yM3uTlj): owner-initiated swap back to the kept previous release of hubd|workerd|console; nothing downloaded.
-  # Started by the console's pack-health modal through the oneshot unit wolfpack-rollback@<comp>.service (deploy/console/), or by hand:
+  # Started by root through the oneshot unit wolfpack-rollback@<comp>.service (deploy/console/), or by hand:
   #   deploy-release.sh <hubd|workerd|console> --rollback [--health-timeout SEC] [--settle SEC]
   # Takes the same per-component lock as a deploy (never races one), runs the installed $OPT/setup.sh rollback (swaps current/previous,
   # restarts the unit if active); only when there is NO installed setup.sh does it swap the links itself and restart. When the installed

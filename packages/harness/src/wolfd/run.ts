@@ -94,7 +94,7 @@ export interface StartWolfOptions {
    * read them at construction see the sandbox, not the live roots.
    */
   extraExtensions?: readonly Extension[] | ((rt: ExtensionRuntime) => readonly Extension[]);
-  /** @internal test seam: how the sandbox's local Work server is started (default: @wolfpack/agent). */
+  /** @internal test seam: how the sandbox's local Work server is started (default: @wolfpack/work-server). */
   startWorkServer?: StartWorkServer;
   /** @internal test seam: replaces the librarian sweep's tick (see SweepWorkerConfig.sweepTick). */
   sweepTick?: SweepWorkerConfig["sweepTick"];

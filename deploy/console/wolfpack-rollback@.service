@@ -1,7 +1,6 @@
 # Owner-initiated rollback of one pack service to its kept previous release (work-wolfpack-yM3uTlj).
-# Instance = hubd | workerd | console. Started ONLY by the console's pack-health modal (POST /api/health/rollback, a signed-in device) via
-# `systemctl start wolfpack-rollback@<svc>.service`, which polkit (50-console-restart.rules) allows for exactly those three instances; or by
-# root by hand. Never started automatically: no [Install] section, no timer, no OnFailure= anywhere points here.
+# Instance = hubd | workerd | console. Started by root by hand (`systemctl start wolfpack-rollback@<svc>.service`); the console server that
+# started it through polkit was deleted in F18. Never started automatically: no [Install] section, no timer, no OnFailure= anywhere points here.
 # Runs as root in its OWN unit, so rolling back the console (which swaps the static files) does not kill the rollback half-way.
 # console-rollback-release.sh (the console bundle's copy of deploy/release/deploy-release.sh) --rollback validates the instance again (hubd|workerd|console only), takes the deploy lock, swaps current/previous,
 # restarts the service and checks it settles. Output: journalctl -u wolfpack-rollback@<svc> (also shown in the modal's Logs) and

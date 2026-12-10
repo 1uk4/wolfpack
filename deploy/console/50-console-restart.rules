@@ -1,25 +1,11 @@
-// Pack health (work-wolfpack-LUQ7C2B, work-wolfpack-yM3uTlj): the console user may RESTART hubd, the workerd units and wolfd@<name>, and
-// START the rollback oneshot wolfpack-rollback@{hubd,workerd,console}.service, and START exactly wolfpack-auto-update-now.service (the Update
-// button, work-wolfpack-7eP9W3Z; not the timer-driven wolfpack-auto-update.service). Nothing else: no stop, no other unit, no other verb.
-// Installed to /etc/polkit-1/rules.d/ by deploy/console/setup.sh.
-// The `console` user rule below served the old Next console server (apps/console/src/server/pack/, deleted in F18), which ran
-// `systemctl --no-ask-password --no-block restart|start <unit>.service` with no shell. Nothing runs as that user any more; the rule is kept
-// until the console unit and user are removed from hosts.
-// Remote Update now (work-wolfpack-NqEVJAU): workerd runs the update.run command from another console's Machines panel, so the workerd user may START
-// the same update units (and nothing else: no restart, no rollback). workerd starts them with `systemctl --no-ask-password --no-block start <unit>`.
+// Remote Update now (work-wolfpack-NqEVJAU): workerd runs the update.run command from a console's Machines panel, so the workerd user may START
+// the update units (and nothing else: no restart, no rollback). workerd starts them with `systemctl --no-ask-password --no-block start <unit>`.
+// Install by hand to /etc/polkit-1/rules.d/ (no setup script installs it). The rule for the `console` user served the old Next console server and
+// was removed in F18 with that server; nothing runs as `console` any more.
 polkit.addRule(function (action, subject) {
   if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "workerd" && action.lookup("verb") == "start") {
     var u = action.lookup("unit");
     if (u == "wolfpack-auto-update-now.service" || u == "wolfpack-auto-update-retry.service") return polkit.Result.YES;
     if (/^wolfpack-auto-update-(now|retry)@(hubd|workerd|console|wolfd)\.service$/.test(u)) return polkit.Result.YES;
-  }
-});
-polkit.addRule(function (action, subject) {
-  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "console") {
-    var unit = action.lookup("unit"), verb = action.lookup("verb");
-    if (verb == "restart" && /^(hubd|workerd(-[a-z0-9]+)*|wolfd@[a-z0-9][a-z0-9-]*)\.service$/.test(unit)) return polkit.Result.YES;
-    if (verb == "start" && (unit == "wolfpack-auto-update-now.service" || unit == "wolfpack-auto-update-retry.service")) return polkit.Result.YES;
-    if (verb == "start" && /^wolfpack-auto-update-(now|retry)@(hubd|workerd|console|wolfd)\.service$/.test(unit)) return polkit.Result.YES;
-    if (verb == "start" && /^wolfpack-rollback@(hubd|workerd|console)\.service$/.test(unit)) return polkit.Result.YES;
   }
 });

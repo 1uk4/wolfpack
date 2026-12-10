@@ -68,7 +68,8 @@ describe("the chat bar's name row", () => {
 
 	it("shows the wolf's name for the home thread, never the bare word home", async () => {
 		await mount(false, "howler");
-		assert.equal(host.querySelector('[data-testid="chat-bar-chip-title"]')!.textContent, "· howler");
+		assert.equal(host.querySelector('[data-testid="chat-bar-chip-title"]'), null, "wide: the name shows once");
+		assert.equal(host.querySelector('[data-testid="chat-bar-chip"]')!.textContent, "howler");
 		await mount(true, "howler");
 		assert.equal(host.querySelector('[data-testid="chat-bar-chip-title"]')!.textContent, "howler");
 	});

@@ -533,6 +533,18 @@ export default function createTasksExtension(
   // pendingPreview reads), then raises ONE multi-select card. The owner's console graduates the picked ones; this wolf
   // never graduates anything. Without a card surface it files one approval request per eligible item.
   const GRAD_PREVIEW_PARALLEL = 3;
+  const GRAD_PREVIEW_RETRIES = 4;
+  const GRAD_RETRY_MS = process.env.VITEST ? 1 : 3000;
+  /** A refusal that passes by itself: the hub queue or a busy curator or a dropped connection. */
+  const transientPreview = (e: unknown): boolean => /rate_limited|429|too many|busy|timed? ?out|ECONNRESET|fetch failed|temporar/i.test(e instanceof Error ? e.message : String(e));
+  async function previewWithRetry(id: string, conv: number | undefined): Promise<GraduationPreview> {
+    for (let n = 0; ; n++) {
+      try { return await graduation.preview(id, conv); } catch (e) {
+        if (n >= GRAD_PREVIEW_RETRIES || !transientPreview(e)) throw e;
+        await new Promise((r) => setTimeout(r, GRAD_RETRY_MS * (n + 1)));
+      }
+    }
+  }
   const kindRank = (k: string): number => (isDeliverable(k) ? 0 : isContainer(k) ? 1 : 2);
   /** When the item finished, as a timestamp (shipped date, else last update); the dates are compared as instants, not as text. Unparseable = oldest. */
   const finishedAt = (i: WorkItem): number => {
@@ -562,9 +574,19 @@ export default function createTasksExtension(
           picked = Array.isArray(v) && v.includes(id);
         }
       } catch { /* the card is not readable: say so below */ }
-      lines.push(picked === true
-        ? `${id}: picked but NOT graduated (the owner's console could not finish it; the answer note says why): still eligible, offer it again later`
-        : picked === false
+      if (picked === true) {
+        // The owner picked it, but nothing graduates until a request is filed and approved: file it now from the stored preview and say what happened.
+        try {
+          const pending = await graduation.actions.pendingPreview(id);
+          if (!pending) throw new Error("its stored preview expired; offer it again to get a fresh one");
+          const done = await graduation.actions.confirm(id, pending.token, ctx.conversationId);
+          lines.push(`${id}: picked, approval request ${done.requestId} ${done.status === "pending" ? "already pending" : "filed"}; it graduates when the owner approves it (Needs you)`);
+        } catch (err) {
+          lines.push(`${id}: picked but NOT graduated: ${err instanceof Error ? err.message : err}; still eligible, offer it again later`);
+        }
+        continue;
+      }
+      lines.push(picked === false
           ? `${id}: not picked: still eligible, offer it again later`
           : `${id}: NOT graduated (the card answer could not be read, so picked or not is unknown): still eligible`);
     }
@@ -600,7 +622,7 @@ export default function createTasksExtension(
     const worker = async () => {
       while (next < eligible.length) {
         const item = eligible[next++];
-        const [res] = await Promise.allSettled([graduation.preview(item.id as string, ctx.conversationId)]);
+        const [res] = await Promise.allSettled([previewWithRetry(item.id as string, ctx.conversationId)]);
         if (res.status === "rejected") lines.push(`${item.id}: could not be prepared (${res.reason instanceof Error ? res.reason.message : res.reason})`);
         else if (res.value.blocked) lines.push(`${item.id}: blocked (${res.value.blocked})`);
         else previews.set(item.id as string, res.value);

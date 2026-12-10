@@ -88,13 +88,13 @@ export interface GraduationJobsDeps {
   ttlMs?: number;
   /** Called once when a preview job ends (stored preview or stored error). Cheap and sync: it only emits an event. */
   onSettled?: (itemId: string, status: "preview_ready" | "error") => void;
-  /** Jobs allowed at once (running plus waiting for the lane); a start over this is refused 429 rate_limited. Default 4: each job is a model call. */
+  /** Hard cap on jobs running plus waiting; a start over it is refused 429 rate_limited. Default 100: overflow normally just waits its turn. */
   maxQueued?: number;
   /** Clear the hub's observation pool for these items after a graduation. */
   clearObservations?: (itemIds: string[]) => Promise<void>;
 }
 
-export const GRADUATION_MAX_QUEUED_DEFAULT = 4;
+export const GRADUATION_MAX_QUEUED_DEFAULT = 100;
 
 export function createGraduationJobs(d: GraduationJobsDeps) {
   const dir = join(d.dataDir, "graduation");
@@ -104,7 +104,19 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
   const running = new Map<string, { jobId: string; startedAt: string }>();
   /** Items whose stored preview a confirm has taken and not yet finished: the take is atomic (checked and set with no await between). */
   const confirming = new Set<string>();
-  let lane: Promise<unknown> = Promise.resolve();
+  /** Waiting jobs start in order as running ones finish; `concurrency` (KB graduation settings, default 1) jobs run at once. */
+  let active = 0;
+  const waiting: Array<() => void> = [];
+  const slot = async (): Promise<void> => {
+    const limit = Math.max(1, d.settings().concurrency ?? 1);
+    if (active < limit) { active++; return; }
+    await new Promise<void>((r) => waiting.push(r));
+  };
+  const freeSlot = () => {
+    const next = waiting.shift();
+    if (next) next(); // the slot passes straight to the next waiting job
+    else active--;
+  };
 
   const settle = (id: string, status: "preview_ready" | "error") => { try { d.onSettled?.(id, status); } catch { /* an event must never fail the job */ } };
   const load = async (id: string): Promise<StoredRow | undefined> => {
@@ -222,7 +234,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
     async start(itemId: string, o: { flush?: boolean } = {}): Promise<{ jobId: string }> {
       const live = running.get(itemId);
       if (live) return { jobId: live.jobId };
-      if (running.size >= maxQueued) throw new HubError("rate_limited", `${running.size} graduation previews are already queued (each is a model call); try again when one finishes`, { retryAfterSeconds: "60" });
+      if (running.size >= maxQueued) throw new HubError("rate_limited", `${running.size} graduation previews are already queued; try again when some finish`, { retryAfterSeconds: "60" });
       await sweepExpired();
       const { item, all } = scope(itemId);
       const ready = readinessOf(item, all);
@@ -236,8 +248,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       }
       const jobId = `grad-${randomBytes(4).toString("hex")}`;
       running.set(itemId, { jobId, startedAt: d.now().toISOString() });
-      const job = lane.then(() => run(itemId, jobId, { flush: o.flush === true, warnings }));
-      lane = job.catch(() => undefined);
+      void slot().then(() => run(itemId, jobId, { flush: o.flush === true, warnings })).catch(() => undefined).finally(freeSlot);
       return { jobId };
     },
 

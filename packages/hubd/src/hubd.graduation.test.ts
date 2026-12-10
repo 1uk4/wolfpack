@@ -391,7 +391,19 @@ describe("graduation job on the hub", () => {
     expect((await s.status(id)).state).toBe("none");
   });
 
-  it("a new preview is refused 429 rate_limited while the queue is full", async () => {
+  it("six previews started at once all queue and complete: none is refused rate_limited", async () => {
+    const s = await setup();
+    const ids = ["a", "b", "c", "d", "e", "f"].map((n) => s.item(n));
+    let release!: () => void;
+    s.fake.state.hold = new Promise<void>((r) => (release = r));
+    const started = [];
+    for (const id of ids) started.push((await s.call(s.cast.operator, "POST", id, "/preview", {})).status);
+    expect(started).toEqual([202, 202, 202, 202, 202, 202]);
+    release();
+    for (const id of ids) expect((await s.ready(id)).state).toBe("preview_ready");
+  });
+
+  it("a start over the hard cap is refused 429 rate_limited", async () => {
     const s = await setup({ maxQueued: 1 });
     const a = s.item("first");
     const b = s.item("second");

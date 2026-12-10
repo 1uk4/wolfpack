@@ -160,7 +160,7 @@ describe("first-run setup", () => {
     const hubd = (...args: string[]) => spawnSync(nodeBin, [join(runtimeDir, "hubd.mjs"), ...args, "--data-dir", hubDir], { encoding: "utf8", timeout: 30_000, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).stdout;
     const first = await runSetup({ apiKey: "sk-ok", wolfName: "Upgrade", domains: [] }, opts);
     await first.stop();
-    // What 0.4.0 left behind: tokens that are not owners (hubd answers 403 to a domain create), and no wolf-named domain. Hubd keeps that in pack.yaml now (it imports a 0.4.0 registry.json once), so the fixture removes it there.
+    // What 0.4.0 left behind: tokens that are not owners (hubd answers 403 to a domain create), and no wolf-named domain. Hubd keeps that in pack.yaml now, so the fixture removes it there.
     for (const l of hubd("tokens", "list").split("\n").filter((x) => /isOwner=true/.test(x))) hubd("tokens", "owner", l.split(/\s+/)[0], "--unset");
     expect(hubd("tokens", "list")).not.toContain("isOwner=true");
     const pack = readPackFile(stateDir);

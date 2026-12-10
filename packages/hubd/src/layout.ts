@@ -32,12 +32,12 @@ export function contributionsDir(dataDir: string, wolf: string): string {
   return join(contributionsRoot(dataDir), wolf);
 }
 
-/** The hub-owned registry (hosts, wolves, domains, subscriptions): `<dataDir>/registry/registry.json`. Seeded once, then hubd is its only writer. */
+/** The OLD hub registry file `<dataDir>/registry/registry.json`. hubd no longer reads it; only `hubd cutover` (pack-import) and export/import carry it, for a late migration. */
 export function registryFile(dataDir: string): string {
   return join(dataDir, "registry", "registry.json");
 }
 
-/** The pack file (shared config, no secrets): `<dataDir>/pack/pack.yaml`. Replaces registry.json and domains.yaml (F18 deletes the old file). */
+/** The pack file (shared config, no secrets): `<dataDir>/pack/pack.yaml`. Replaces registry.json; domains.yaml is generated from it. */
 export function packFile(dataDir: string): string {
   return join(dataDir, "pack", "pack.yaml");
 }

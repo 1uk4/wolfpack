@@ -3,7 +3,7 @@
  *
  * The rule that makes a rerun safe: a pack file that exists is never touched ("exists"). The pack is created exclusively
  * (a synced temp file is hard-linked into place; where links are unsupported, it is opened with `wx`), so concurrent imports
- * have one winner. registry.json is never modified or deleted (F18).
+ * have one winner. registry.json is never modified or deleted. Only `hubd cutover` calls it; hubd itself never reads registry.json.
  * Fields registry.json has no source for take defaults: no signing key, devices, keys, plugins, channels or models; no librarian role.
  * The registry's subscriptions mirror each wolf's `domains`, so they are not read separately: every domain a wolf lists becomes
  * a `contributor` role.

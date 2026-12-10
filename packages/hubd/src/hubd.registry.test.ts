@@ -12,6 +12,7 @@ import { createHubServer as createRawHubServer, type HubServer } from "./server.
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 import { domainsYamlFile, hubRoots, packFile, registryFile } from "./layout.js";
 import { readPack, writePack } from "./pack-file.js";
+import { importRegistryToPack } from "./pack-import.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 
 /** Wolves the tests act as: each has a worker token for its own host `h-<wolf>` (the wolf must be registered there, see `place`). */
@@ -243,15 +244,6 @@ describe("hub registry", () => {
     expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe(good);
   });
 
-  it("a corrupt registry.json fails startup with an error naming the file, and releases the lock", async () => {
-    const dir = mkdir();
-    mkdirSync(join(dir, "registry"), { recursive: true });
-    writeFileSync(registryFile(dir), "{not json");
-    await expect(createHubServer({ dataDir: dir })).rejects.toThrow(/registry\.json is not valid JSON/);
-    rmSync(registryFile(dir));
-    await start(dir);
-  });
-
   it("memory follows disk when the domains.yaml regeneration fails; the next write or restart repairs it", async () => {
     const dir = mkdir();
     const logs: string[] = [];
@@ -369,10 +361,25 @@ describe("registry over pack.yaml", () => {
     writeFileSync(registryFile(dir), JSON.stringify(OLD, null, 2) + "\n");
     return dir;
   };
+  /** A pack migrated by the cutover's importer (hubd itself no longer reads registry.json). */
+  const withImportedPack = async () => {
+    const dir = withOldRegistry();
+    await importRegistryToPack(dir, { packId: "demo", name: "Demo", owner: "owner" });
+    return dir;
+  };
 
-  it("imports registry.json once at start, then a domain add writes pack.yaml (revision bump, pack-only fields kept) and the generated domains.yaml, never registry.json", async () => {
+  it("hubd never reads registry.json: unmigrated, it logs the cutover, serves nothing and refuses writes; once imported, a domain add writes pack.yaml (revision bump, pack-only fields kept) and the generated domains.yaml, never registry.json", async () => {
     const dir = withOldRegistry();
     const before = readFileSync(registryFile(dir), "utf8");
+    const logs: string[] = [];
+    const unmigrated = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: (m) => logs.push(m), pack: { id: "demo", name: "Demo", owner: "owner" } });
+    await unmigrated.idle();
+    expect(logs.some((l) => /ERROR .*registry\.json.*hubd cutover/.test(l))).toBe(true);
+    expect(unmigrated.list("domains")).toEqual([]);
+    await expect(unmigrated.create("domains", { name: "ranger" })).rejects.toThrow(/hubd cutover/);
+    expect(existsSync(packFile(dir))).toBe(false);
+
+    await importRegistryToPack(dir, { packId: "demo", name: "Demo", owner: "owner" });
     const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {}, pack: { id: "demo", name: "Demo", owner: "owner" } });
     await reg.idle();
     const imported = (await readPack(dir))!;
@@ -399,7 +406,7 @@ describe("registry over pack.yaml", () => {
   });
 
   it("a pack write landing between registry writes loses nothing; a deleted pack is a conflict, never a reset to revision 1; an invalid pack at runtime is engine_error", async () => {
-    const dir = withOldRegistry();
+    const dir = await withImportedPack();
     const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {} });
     await reg.idle();
     await Promise.all([reg.create("domains", { name: "ranger" }), reg.create("domains", { name: "howler" })]);
@@ -419,7 +426,7 @@ describe("registry over pack.yaml", () => {
   });
 
   it("a role is the grant: a librarian role survives a registry write, a workspace with role holders cannot be deleted, and dropping the grant drops the role", async () => {
-    const dir = withOldRegistry();
+    const dir = await withImportedPack();
     const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {} });
     await reg.idle();
     await reg.create("domains", { name: "ranger" });
@@ -452,8 +459,8 @@ describe("registry over pack.yaml", () => {
     expect(JSON.stringify(await readPack(dir))).not.toContain("/work/alpha");
   });
 
-  it("an invalid pack.yaml at start does not crash: it is logged, registry.json is served, writes are refused, the generated yaml is left alone", async () => {
-    const dir = withOldRegistry();
+  it("an invalid pack.yaml at start does not crash: it is logged, nothing is served, writes are refused, the generated yaml is left alone", async () => {
+    const dir = mkdir();
     mkdirSync(dirname(packFile(dir)), { recursive: true });
     writeFileSync(packFile(dir), "version: 1\nrevision: nope\n");
     mkdirSync(hubRoots(dir).kbBase, { recursive: true });
@@ -462,7 +469,7 @@ describe("registry over pack.yaml", () => {
     const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: (m) => logs.push(m) });
     await reg.idle();
     expect(logs.some((l) => /ERROR .*is invalid/.test(l))).toBe(true);
-    expect(reg.list("domains")).toEqual([{ name: "acme", label: "Acme", description: "Acme things", created: "2026-01-02" }]);
+    expect(reg.list("domains")).toEqual([]);
     await expect(reg.create("domains", { name: "ranger" })).rejects.toThrow(/pack\.yaml is not usable/);
     expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe("domains:\n  keep: {}\n");
   });

@@ -28,7 +28,7 @@ export function SubscriptionControl({ machine, canAsk, writes, reported }: { mac
 		<>
 			<label className={row}>
 				Update channel
-				<select aria-label={`Update channel for ${machine}`} className="min-h-9 rounded-md border border-border bg-transparent px-2" value={cur.channel} disabled={off} onChange={(e) => run({ ...cur, channel: e.target.value === "main" ? "main" : "stable" })}>
+				<select aria-label={`Update channel for ${machine}`} className="min-h-11 rounded-md border border-border bg-transparent px-2 sm:min-h-9" value={cur.channel} disabled={off} onChange={(e) => run({ ...cur, channel: e.target.value === "main" ? "main" : "stable" })}>
 					<option value="stable">stable</option>
 					<option value="main">main (testing)</option>
 				</select>
@@ -38,7 +38,7 @@ export function SubscriptionControl({ machine, canAsk, writes, reported }: { mac
 				Update automatically
 			</label>
 			{!saved && !d.exists ? <span className="text-xs text-muted-foreground">not set (defaults)</span> : null}
-			{save.notice ? <div className="basis-full"><Notice notice={save.notice} /></div> : null}
+			{save.notice ? <div className="order-last basis-full"><Notice notice={save.notice} /></div> : null}
 		</>
 	);
 }

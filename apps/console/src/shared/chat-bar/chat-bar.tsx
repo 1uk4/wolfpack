@@ -63,7 +63,7 @@ import { isSupersedable, useBarCards, type BarCards } from "./chat-bar-cards";
 import { ContextTree } from "./context-tree";
 import { useNeedsYouItems } from "./needs-you-items";
 import { useDockSlot } from "./dock-slot";
-import { FocusThreadButton } from "./focus-button";
+import { FocusThreadButton, MoveChatButton } from "./focus-button";
 import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
 import { zClass } from "../ui/z-layers";
@@ -717,6 +717,8 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const subagentChip = vizOn ? null : <SubagentBadges api={threadApi} threadId={target.threadId} busy={working} />;
 	const chipRow = <ChipRow wolf={target.wolf} threadId={target.threadId} vizOn={vizOn} lead={subagentChip} />;
 	const toggleSwitcher = () => (vizOn ? undefined : setSwitcher((s) => (s ? null : target.wolf)));
+	// Over another thread's page the icon moves the bar to that thread; on the bar's own thread (or a non-thread page) it locates the thread on the graph.
+	const locate = swap ? <MoveChatButton onMove={() => doSwap()} /> : <FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />;
 	const head = (controls: React.ReactNode, isPhone: boolean) => (
 		<BarHead wolf={target.wolf} title={title} working={working} listening={dictation.active} open={switcher !== null} chipRef={chipRef} phone={isPhone} onToggle={toggleSwitcher}>
 			{working && <span data-testid="chat-bar-working" data-ws-text="" className="sr-only">working…</span>}
@@ -852,7 +854,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				<div className="px-2 pt-2">
 					{head(
 						<>
-							<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
+							{locate}
 							<BarSettings threadId={target.threadId} phone buttonClass={BAR_ICON_BUTTON} extra={sheet ? undefined : (close) => (
 								<button type="button" aria-label="Open full screen" data-testid="bar-sheet-open" onClick={() => { close(); openSheet(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/60">
 									<ChevronUpIcon aria-hidden className="size-4" />
@@ -879,7 +881,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// The header's secondary controls: inline on a wide area, inside the ⋯ menu on a narrow one (where the swap pill joins them).
 	const deskControls = (
 		<>
-			<FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />
+			{locate}
 			<BarSettings threadId={target.threadId} phone={false} buttonClass={BAR_ICON_BUTTON} />
 			{!swap && (
 				<Hint label="Minimize">

@@ -724,3 +724,32 @@ describe("the floating chat bar before its thread has loaded", () => {
 		assert.equal(bars().length, 1);
 	});
 });
+
+describe("the icon beside the thread chip", () => {
+	const icons = () => ({ move: document.querySelector('[aria-label="Move chat to this thread"]') as HTMLElement | null, focus: document.querySelector('[data-testid="focus-thread"]') });
+	for (const wide of [true, false]) {
+		it(`${wide ? "wide" : "phone"}: offers Move chat on another thread's page, and Focus thread once the bar is attached to the viewed thread`, async () => {
+			setWide(wide);
+			const was = win.matchMedia;
+			if (!wide) { win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} }); globalThis.matchMedia = win.matchMedia as never; }
+			try {
+				await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+				assert.equal(icons().move, null);
+				assert.ok(icons().focus, "matched: target icon");
+				await act(async () => (document.querySelector('[data-testid="chat-bar-chip"]') as HTMLElement).click());
+				await settle();
+				const bravo = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="den-thread"]')).find((e) => /Bravo/.test(e.textContent ?? "")) ?? assert.fail("no Bravo row");
+				await act(async () => bravo.click());
+				await settle();
+				assert.match(chip(), /Bravo/);
+				assert.ok(icons().move, "mismatched: chat icon");
+				assert.equal(icons().focus, null);
+				await act(async () => icons().move!.click());
+				await settle();
+				assert.match(chip(), /Alpha/, "retargeted to the viewed thread");
+				assert.equal(icons().move, null);
+				assert.ok(icons().focus);
+			} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+		});
+	}
+});

@@ -47,7 +47,7 @@ export function BarHead({ wolf, title, working, listening, open, chipRef, phone,
 	const api = useAttachedThread()!;
 	const online = (name: string) => (api.wolves.find((w) => w.name === name)?.status ?? "online") !== "offline";
 	const others = api.wolves.filter((w) => !w.librarian && w.name !== wolf);
-	const label = title === wolf ? "home" : title; // the home thread is titled with the wolf name
+	const label = title; // the home thread is titled with the wolf name, and shows it
 	const home = (name: string) => api.threads[name]?.find((t) => t.kind === "home" && attachable(t));
 	return (
 		<div className="flex h-8 items-center gap-2">

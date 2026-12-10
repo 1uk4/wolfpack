@@ -11,7 +11,7 @@
  * Every v1 response is strict (unknown keys fail), so each mapped entry reshapes the legacy answer until it passes the route schema.
  * Verified against packages/protocol/src/routes.ts (legacy ROUTES) and the hubd handlers; see the ADR for what is lossy.
  */
-import { commandResultOf, ThreadSummarySchema, V1_COMPAT, type V1Route } from "@wolfpack/protocol";
+import { commandResultOf, V1_COMPAT, type V1Route } from "@wolfpack/protocol";
 import { V1ClientError, type ErrorBody } from "./errors.js";
 
 export interface LegacyArgs { path?: Record<string, string>; query?: Record<string, unknown>; body?: unknown }
@@ -77,12 +77,6 @@ interface SameOpts {
 const same = (method: string, path: string, o: SameOpts = {}) => (a: LegacyArgs): Outcome => {
   const body = o.body === false || a.body === undefined ? undefined : o.body ? o.body(a.body) : a.body;
   return { call: { method, path: fill(path, a.path), ...(o.query && a.query ? { query: a.query } : {}), ...(body !== undefined ? { body } : {}), ...(o.response ? { response: o.response } : {}) } };
-};
-
-/** A legacy thread detail (or summary) as the v1 summary: protocol's own parse drops the transcript fields. */
-const summary = (d: unknown): unknown => {
-  const r = ThreadSummarySchema.safeParse(d);
-  return r.success ? r.data : d;
 };
 
 /** Health: the v1 body is strict; services add fields of their own (workerd: wolves, kb, hub). */
@@ -188,10 +182,9 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // No `wolf` lists every wolf's threads (the hub fans out, F15; the wolves it could not ask ride in X-Wolfpack-Unavailable); with `wolf` the hub relays wolfd's own page.
   "GET /v1/threads": "direct", // the hub's cross-wolf list and wolfd (dbGLqeS) both answer {items, next}
   "POST /v1/threads": "direct", // the hub, wolfd and the workerd proxy read `wolf` from the body
-  // The detail is the thread with its transcript (ThreadDetailSchema); `limit` is the hub's own query.
-  "GET /v1/threads/:id": same("GET", "/v1/threads/:id", { query: true }),
-  // Native since F13 task 4 (ADR 0036): settings, close and reopen in one PATCH; the answer is the thread summary.
-  "PATCH /v1/threads/:id": same("PATCH", "/v1/threads/:id", { response: summary }),
+  // wolfd answers the detail (ThreadDetailSchema, `limit`/`before` page it) and the PATCH summary (ThreadSummarySchema) as is.
+  "GET /v1/threads/:id": "direct",
+  "PATCH /v1/threads/:id": "direct",
   "DELETE /v1/threads/:id": "direct",
   "GET /v1/threads/:id/focus": "direct",
   "PUT /v1/threads/:id/focus": "direct",

@@ -20,7 +20,7 @@ echo "== roster: bundled agent profiles present"
 node --input-type=module -e "const m=await import(\"/opt/wolfd/packages/agents/dist/index.js\");const a=m.discoverAgents({cwd:\"/tmp\",agentDir:\"/tmp/none\"}).map(x=>x.name);console.log(\"roster:\",a.join(\",\"));if(!a.includes(\"worker\")){console.error(\"FAIL roster empty or worker missing\");process.exit(1)}"
 H=/home/wolf-smoke
 cp /opt/wolfd/templates/models.json $H/models.json
-printf "name: smoke\nworkspace: $H/work\n" > $H/wolf.yaml; mkdir -p $H/work
+printf "name: smoke\ncwd: $H/work\n" > $H/wolf.yaml; mkdir -p $H/work
 printf "CLAUDE_CODE_OAUTH_TOKEN=smoke-dummy-not-a-secret\n" > $H/.env; chmod 600 $H/.env; chown -R wolf-smoke:wolf-smoke $H
 L="runuser -u wolf-smoke -- env HOME=$H /opt/wolfd/launch.sh"
 echo "== guard: ANTHROPIC_API_KEY refuses"

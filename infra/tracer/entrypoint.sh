@@ -22,9 +22,9 @@ fi
 KB="${TRACER_KB:-}"   # kb mode: memory + KB through the hub (see kb-proof.sh)
 cat > "$WOLVES/hal2/wolf.yaml" <<YAML
 name: hal2
-workspace: $WOLVES/hal2/work
+cwd: $WOLVES/hal2/work
 YAML
-[ -z "$KB" ] || printf "domains: [tracerkb]\nextensions: [memory]\nmemory:\n  live: true\n" >> "$WOLVES/hal2/wolf.yaml"   # memory is inert on a non-sandbox wolf unless memory.live
+[ -z "$KB" ] || printf "workspaces: [tracerkb]\nextensions: [memory]\nmemory:\n  live: true\n" >> "$WOLVES/hal2/wolf.yaml"   # memory is inert on a non-sandbox wolf unless memory.live
 if [ "$MODE" = max ]; then
   tier='{"model":"claude-haiku-5-5","modelSource":"default","provider":"claude-agent-sdk","piModel":"claude-stateless/claude-haiku-5-5"}'
   echo "{\"location\":\"local\",\"transport\":\"subscription\",\"transportSource\":\"default\",\"tiers\":{\"main\":$tier,\"smart\":$tier,\"fast\":$tier},\"steps\":{},\"warnings\":[]}" > "$WOLVES/hal2/models.json"

@@ -124,9 +124,9 @@ export function wolfYaml(name, dir) {
 	return `# Scaffolded by \`pnpm run dev:stack\`: minimal sandbox wolf, no memory/KB, no secrets.
 id: ${id}
 name: ${name}
-domains: []
+workspaces: []
 identity: ${path.join(dir, "agent/AGENTS.md")}
-workspace: ${path.join(dir, "workspace")}
+cwd: ${path.join(dir, "workspace")}
 extensions: []
 models:
   smart:

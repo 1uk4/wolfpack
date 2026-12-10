@@ -66,8 +66,8 @@ function wolfYaml(name, dir, domains) {
 	return [
 		`id: ${name}`,
 		`name: ${name}`,
-		`domains: [${domains.map((d) => d.name).join(", ")}]`,
-		`workspace: ${path.join(dir, "workspace")}`,
+		`workspaces: [${domains.map((d) => d.name).join(", ")}]`,
+		`cwd: ${path.join(dir, "workspace")}`,
 		"extensions: [memory]",
 		"memory:",
 		"  live: true",

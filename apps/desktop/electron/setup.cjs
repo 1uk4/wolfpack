@@ -213,12 +213,14 @@ function mergeWolfDomains(wolfYamlPath, domains) {
 	}
 	let have = null;
 	let oneLine = null;
-	const flow = /^domains:[ \t]*\[([^\]]*)\][ \t]*(?:#.*)?$/m.exec(text);
+	let key = "workspaces"; // the file's own key is kept
+	const flow = /^(workspaces|domains):[ \t]*\[([^\]]*)\][ \t]*(?:#.*)?$/m.exec(text);
 	if (flow) {
-		have = flow[1].split(",").map(unquote).filter(Boolean);
-		if (!flow[1].includes("\n")) oneLine = flow[0];
+		have = flow[2].split(",").map(unquote).filter(Boolean);
+		key = flow[1];
+		if (!flow[2].includes("\n")) oneLine = flow[0];
 	} else {
-		const block = /^domains:[ \t]*(?:#.*)?\n((?:[ \t]*-[^\n]*\n?|[ \t]*#[^\n]*\n?)+)/m.exec(text);
+		const block = /^(?:workspaces|domains):[ \t]*(?:#.*)?\n((?:[ \t]*-[^\n]*\n?|[ \t]*#[^\n]*\n?)+)/m.exec(text);
 		if (block) have = block[1].split("\n").filter((l) => /^\s*-/.test(l)).map((l) => unquote(l.replace(/^\s*-/, "").replace(/\s+#.*$/, "")));
 	}
 	if (!have?.length || have.some((n) => !/^[A-Za-z0-9_-]+$/.test(n))) {
@@ -232,7 +234,7 @@ function mergeWolfDomains(wolfYamlPath, domains) {
 	if (added.length && !oneLine) {
 		throw new Error(`This wolf's settings file ${wolfYamlPath} has a domains list the app can't update. Edit it to one line like domains: [personal] and try again.`);
 	}
-	const rewrite = oneLine && added.length ? text.replace(oneLine, `domains: [${final.map((d) => d.name).join(", ")}]`) : null;
+	const rewrite = oneLine && added.length ? text.replace(oneLine, `${key}: [${final.map((d) => d.name).join(", ")}]`) : null;
 	return { domains: final, rewrite };
 }
 
@@ -269,7 +271,7 @@ async function runSetup(answers, opts) {
 	if (folderPreexisted) ({ domains, rewrite } = mergeWolfDomains(wolfYamlPath, chosen)); // before any write: an unusable wolf.yaml fails setup cleanly
 	else if (fs.existsSync(wolfYamlPath)) {
 		// Setup made this folder on an earlier attempt: this attempt's domains replace its line.
-		rewrite = fs.readFileSync(wolfYamlPath, "utf8").replace(/^domains:.*$/m, `domains: [${chosen.map((d) => d.name).join(", ")}]`);
+		rewrite = fs.readFileSync(wolfYamlPath, "utf8").replace(/^(workspaces|domains):.*$/m, (_, k) => `${k}: [${chosen.map((d) => d.name).join(", ")}]`);
 	}
 	// No key is allowed (the wizard's "Skip"): the file then holds no ANTHROPIC_API_KEY and the key is added later in Pack → Keys.
 	const key = apiKey || storedKey(opts.stateDir);

@@ -4,7 +4,7 @@
 // Used by How it works (its prompt drawer) and by the Prompts list, so a prompt reads the same everywhere. Saves go through the existing prompt mutations.
 import type { PromptView } from "@wolfpack/protocol";
 import { Copy, X } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../app/app";
 import { lineDiff } from "./line-diff";
 import { Button } from "./page";
@@ -12,17 +12,27 @@ import { estimateTokens, orderParts } from "./prompt-text";
 
 export const tk = (n: number): string => `≈${n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "")}k` : n}`;
 
-/** The sheet around a reader: a wide pane on desktop, full screen on the phone. */
+/** The modal around a reader: a centred card on desktop (Esc and a click on the backdrop close it), full screen on the phone. */
 export function PromptSheet({ title, label, onClose, children }: { title: string; label: string; onClose(): void; children: ReactNode }): ReactNode {
+	useEffect(() => {
+		const key = (e: KeyboardEvent): void => { if (e.key === "Escape") onClose(); };
+		window.addEventListener("keydown", key);
+		return () => window.removeEventListener("keydown", key);
+	}, [onClose]);
 	return (
-		<div className="fixed inset-0 z-45 flex justify-end bg-black/40" role="dialog" aria-label={label} onClick={onClose}>
-			<aside className="flex h-full w-full flex-col overflow-hidden bg-background shadow-xl md:w-[min(960px,92vw)]" onClick={(e) => e.stopPropagation()}>
+		<div className="fixed inset-0 z-45 grid place-items-center bg-black/40 md:p-4" role="dialog" aria-modal="true" aria-label={label} onClick={onClose}>
+			<div className="flex h-full w-full flex-col overflow-hidden bg-card shadow-xl md:h-auto md:max-h-[85vh] md:w-[min(900px,92vw)] md:rounded-xl md:border md:border-border" onClick={(e) => e.stopPropagation()}>
 				<header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-border px-4"><h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
 					<button type="button" aria-label="Close" onClick={onClose} className="inline-flex size-11 items-center justify-center rounded-md hover:bg-accent"><X className="size-5" /></button></header>
 				<div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
-			</aside>
+			</div>
 		</div>
 	);
+}
+
+/** The line under a prompt's title: what it is, its size and whether it was edited. Never a file path or id. */
+export function promptMeta(p: PromptView): string {
+	return [p.shape === "fragment" ? `Fragment of ${p.partOf ?? "another prompt"}${p.position ? `, ${p.position}` : ""}` : p.shape === "complete" ? "Complete prompt" : p.group, `${tk(estimateTokens(p.text))} tokens`, p.source === "override" ? "edited" : "built in"].filter(Boolean).join(" · ");
 }
 
 const FAIL = "Couldn't save. Reopen the prompt and try again.";
@@ -53,7 +63,7 @@ export function PromptReader({ p, canEdit, onSave, onReset }: { p: PromptView; c
 	const run = async (job: () => Promise<unknown>): Promise<void> => { setMsg(null); try { await job(); setEditing(false); } catch { setMsg(FAIL); } };
 	const area = useRef<HTMLTextAreaElement>(null);
 	const font = mono ? "font-mono text-[13px]" : "font-sans text-[15px]";
-	const meta = [p.shape === "fragment" ? `Fragment of ${p.partOf ?? "another prompt"}${p.position ? `, ${p.position}` : ""}` : p.shape === "complete" ? "Complete prompt" : p.group, `${tk(estimateTokens(p.text))} tokens`, p.source === "override" ? "edited" : "built in", (p as { file?: string }).file ?? null].filter(Boolean).join(" · ");
+	const meta = promptMeta(p);
 	return (
 		<div className="flex flex-1 flex-col gap-4 p-4 text-sm" data-testid="prompt-view">
 			<div className="w-full" style={{ maxWidth: "70ch" }}>

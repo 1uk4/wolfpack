@@ -153,7 +153,7 @@ function MapPage({ map, wolf }: { map: SystemMap; wolf: string }): ReactNode {
 				{map.verifiedAgainst ? <span className="ml-auto text-xs text-muted-foreground">Checked against code at {map.verifiedAgainst}</span> : null}
 			</div>
 			{view === "flow" ? <Flow map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} /> : <Steps map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} />}
-			{node ? <PromptDrawer node={node} wolf={wolf} onClose={() => r.go({ node: null, pid: null })} /> : null}
+			{node ? <PromptModal node={node} wolf={wolf} onClose={() => r.go({ node: null, pid: null })} /> : null}
 		</>
 	);
 }
@@ -295,7 +295,7 @@ function Steps({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | 
 	);
 }
 
-function PromptDrawer({ node, wolf, onClose }: { node: FlowNode; wolf: string; onClose(): void }): ReactNode {
+function PromptModal({ node, wolf, onClose }: { node: FlowNode; wolf: string; onClose(): void }): ReactNode {
 	const r = useRoute();
 	const q = useWolfPrompts(wolf);
 	const load = loadOf(q);
@@ -311,7 +311,7 @@ function PromptDrawer({ node, wolf, onClose }: { node: FlowNode; wolf: string; o
 	else if (!prompt) body = <StateBlock kind="empty" text={`Prompt not found: ${pid}`} />;
 	else body = (
 		<>
-			{ids.length > 1 ? <div className="flex flex-wrap gap-1 px-4 pt-3">{ids.map((i) => <button key={i} type="button" aria-pressed={i === pid} onClick={() => r.go({ pid: i })} className="min-h-11 rounded-md px-2 text-xs hover:bg-accent aria-pressed:bg-accent md:min-h-8">{i}</button>)}</div> : null}
+			{ids.length > 1 ? <div className="flex flex-wrap gap-1 px-4 pt-3">{ids.map((i) => <button key={i} type="button" aria-pressed={i === pid} onClick={() => r.go({ pid: i })} className="min-h-11 rounded-md px-2 text-xs hover:bg-accent aria-pressed:bg-accent md:min-h-8">{rows?.find((x) => x.id === i)?.label ?? i}</button>)}</div> : null}
 			<SettingsPromptReader key={prompt.id} p={prompt} wolf={wolf} canEdit={canEditPrompt(prompt.id) && prompt.editable} />
 		</>
 	);

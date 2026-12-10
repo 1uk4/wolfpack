@@ -938,6 +938,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     /** F9d: the item graduated. Announce it, and note the promote its holder machine owes (delivered now if the machine is up, else when it reports in; decision 0088). Never delays or fails the approval. */
     const announceGraduated = (itemId: string, contributionIds: string[], domain: string | undefined): void => {
       bus.workGraduated({ itemId, contributionIds }, domain);
+      workRevision++; bus.graphChanged(["work-item"]); // bust the graph cache (its key holds workRevision) and tell consoles
       try {
         const assignee = (loadWorkState(roots).get(itemId as never) as { assignee?: string } | undefined)?.assignee;
         for (const h of graduationHolders(assignee, OWNER_ASSIGNEE, registry.list("wolves") as { name: string; host?: string }[])) {
@@ -2330,6 +2331,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const doneDomain = itemDomain(done.workId);
           bus.requestDecided(done, doneDomain);
           if (done.kind === "graduate" && done.status === "approved") await graduationJobs.clear(done.workId).catch(() => undefined);
+          workRevision++; bus.graphChanged(["work-item"]); // a decision changes the graph: bust the cache, tell consoles
           if (done.kind === "graduate" && done.status === "approved") announceGraduated(done.workId, (done.preview?.contributions ?? []).map((c) => c.id), doneDomain);
           return send(res, 200, { request: done });
         }

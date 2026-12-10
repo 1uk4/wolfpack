@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 const startHub = async (dataDir: string) => {
-  const hub = await createRaw({ dataDir });
+  const hub = await createRaw({ dataDir, graphEventCoalesceMs: 0 });
   servers.push(hub);
   return hub;
 };
@@ -201,6 +201,14 @@ describe("owner approvals", () => {
     const evs = await eventsDuring(r, () => direct(r, OP_TOKEN, { contributions: preview.contributions, via: "graph" }));
     expect(evs.filter((e) => e.type === "work-graduated")).toEqual([expect.objectContaining({ type: "work-graduated", itemId: r.id, domain: "personal", via: "graph" })]);
     expect(evs.some((e) => e.type === "work-request-changed")).toBe(false);
+  });
+
+  it("approving a graduate request emits work.graduated and graph.changed for work items", async () => {
+    const r = await rig();
+    const q = ((await (await r.file({ kind: "graduate", preview })).json()) as Req).request;
+    const evs = await eventsDuring(r, async () => expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/approve`)).status).toBe(200));
+    expect(evs.filter((e) => e.type === "work.graduated")).toEqual([expect.objectContaining({ data: expect.objectContaining({ itemId: r.id }) })]);
+    expect(evs.filter((e) => e.type === "graph.changed").map((e) => (e.data as { kinds: string[] }).kinds)).toContainEqual(["work-item"]);
   });
 
   it("a direct graduate closes the item's pending graduate request as rejected (superseded) and announces it with work-request-changed", async () => {

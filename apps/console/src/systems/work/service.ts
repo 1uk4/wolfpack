@@ -226,6 +226,10 @@ export const events: ServiceEvents = {
 		"work.items": {
 			keys: (ev) => {
 				const id = itemIdOf(ev);
+				if (ev.type === "work.graduated" || ev.type === "request.decided") {
+					// The event names no parent, so every open item refetches (the parent's children and progress change too); the graph keys are the graph system's (its `keys.all`).
+					return [keys.allLists(), keys.requests(), keys.allItems(), ...(id ? [keys.graduation(id)] : []), ["graph"]];
+				}
 				return [keys.allLists(), keys.requests(), ...(id ? [keys.item(id), keys.graduation(id)] : [keys.allItems()])];
 			},
 		},

@@ -270,11 +270,10 @@ beforeAll(() => {
 describe("guarded_bash prepare", () => {
   const ex = (command: string) => ({ command, cwd: "/tmp", env: {} as Record<string, string>, inheritEnv: true });
 
-  it("marks the shell as an agent's and routes a direct test run through `wolfpack run test`", () => {
-    const e = ex("pnpm exec vitest run packages/cli/src/pm.test.ts");
+  it("marks the shell as an agent's", () => {
+    const e = ex("ls");
     prepareGuardedBash(e);
     expect(e.env.WOLFPACK_AGENT_RUN).toBe("1");
-    expect(e.command).toMatch(/routed through the test queue.*; wolfpack run test -- run packages\/cli\/src\/pm\.test\.ts$/);
   });
 
   it("still refuses what the read-only guard blocks, and leaves other commands as written", () => {

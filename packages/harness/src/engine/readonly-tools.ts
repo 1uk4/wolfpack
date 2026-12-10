@@ -12,7 +12,8 @@ import { getOrThrow, type ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { createBashTool, type BashExecution } from "@earendil-works/pi-durable/tools";
 import type { Extension } from "@earendil-works/pi-durable";
 import { fenceReadTool } from "./fence.js";
-import { checkReadOnlyCommand, routeTestCommand } from "@wolfpack/agents";
+import { checkReadOnlyCommand } from "@wolfpack/agents";
+import { checkWorkspaceTests } from "./test-rules.js";
 
 export const READONLY_TOOL_NAMES = ["ls", "grep", "find", "guarded_bash"] as const;
 
@@ -259,11 +260,12 @@ const grepTool = defineTool({
 
 /**
  * Runs before every `guarded_bash` command. This is an agent's shell, so it carries the agent-run marker and a direct
- * test run becomes `wolfpack run test -- …`; the read-only guard then checks what will actually run.
+ * test run is refused when the workspace declares `tests:` rules; the read-only guard then checks the command.
  */
 export function prepareGuardedBash(execution: BashExecution): void {
   execution.env.WOLFPACK_AGENT_RUN = "1";
-  execution.command = routeTestCommand(execution.command, { ...process.env, ...execution.env }).command;
+  const testRefused = checkWorkspaceTests(execution.command, execution.cwd);
+  if (testRefused) throw new Error(testRefused);
   const blocked = checkReadOnlyCommand(execution.command, execution.cwd);
   if (blocked) throw new Error(blocked);
 }

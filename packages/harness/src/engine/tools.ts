@@ -5,7 +5,8 @@ import { defineExtension, type Extension } from "@earendil-works/pi-durable";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkWorkerCommand, routeTestCommand } from "@wolfpack/agents";
+import { checkWorkerCommand } from "@wolfpack/agents";
+import { checkWorkspaceTests } from "./test-rules.js";
 import { bashViolation, fenceReadTool, fenceWriteTool, isSubagentConversation, threadIdOfConversation } from "./fence.js";
 import { READONLY_TOOL_NAMES, ReadOnlyTools } from "./readonly-tools.js";
 
@@ -132,8 +133,9 @@ export function prepareCodingBash(execution: BashExecution, api?: { conversation
     if (blocked) throw new Error(blocked);
     withoutGitHubCredentials(execution);
   }
-  // a direct vitest run becomes `wolfpack run test -- …` (queued, capped, cached); rewrite only, never a refusal
-  execution.command = routeTestCommand(execution.command, { ...process.env, ...execution.env }).command;
+  // the workspace's own tests rule (workspace.yaml `tests:`): every agent shell, subagent or not, runs tests the way the workspace says
+  const testRefused = checkWorkspaceTests(execution.command, execution.cwd);
+  if (testRefused) throw new Error(testRefused);
 }
 
 /**

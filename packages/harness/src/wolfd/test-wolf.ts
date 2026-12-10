@@ -75,7 +75,7 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
     JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }),
   );
   mkdirSync(join(root, "work"), { recursive: true });
-  writeFileSync(join(root, "wolf.yaml"), `name: ${name}\nworkspace: ${opts.workspace ?? join(root, "work")}\n${opts.yaml ?? ""}`);
+  writeFileSync(join(root, "wolf.yaml"), `name: ${name}\ncwd: ${opts.workspace ?? join(root, "work")}\n${opts.yaml ?? ""}`);
 
   const afterResponse: AfterResponseCall[] = [];
   const recorder = defineExtension({

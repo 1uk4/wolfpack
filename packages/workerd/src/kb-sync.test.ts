@@ -88,6 +88,35 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     expect(existsSync(join(flat.mirrorDir, "domains"))).toBe(false);
   });
 
+  it("writes the hub's workspaces to <mirror>/workspaces.json on a sync, and keeps the last good file when the hub is unreachable", async () => {
+    const r = await rig({ kbDomains: ["alpha", "beta"], grants: { alpha: ["alpha"] } });
+    const tag = (await fetch(`${r.hub.url}/v1/pack`, { headers: r.operator })).headers.get("etag")!;
+    const patched = await fetch(`${r.hub.url}/v1/pack`, { method: "PATCH", headers: { ...r.operator, "Content-Type": "application/json", "If-Match": tag }, body: JSON.stringify({ patch: { workspaces: { beta: { label: "Beta", description: "The beta one", color: "#336699" } } } }) });
+    expect(patched.status).toBe(200);
+    await r.kbWrite("alpha", `entries/${E1}.md`, entry(E1));
+    await online(r);
+    const { sync, mirrorDir } = direct(r, ["alpha"], { layout: "base" });
+    sync.start();
+    const file = join(mirrorDir, "workspaces.json");
+    await r.eventually(() => existsSync(file), "workspaces.json written");
+    const doc = JSON.parse(readFileSync(file, "utf8")) as { generatedAt: string; workspaces: { name: string; label?: string; description?: string; color?: string }[] };
+    expect(doc.workspaces.map((w) => w.name).sort()).toEqual(["alpha", "beta", "wolfpack"]); // the rig also declares the default workspace
+    expect(doc.workspaces.find((w) => w.name === "beta")).toEqual({ name: "beta", label: "Beta", description: "The beta one", color: "#336699" });
+    expect(Number.isNaN(Date.parse(doc.generatedAt))).toBe(false);
+    sync.stop();
+
+    const before = readFileSync(file, "utf8");
+    const logs: string[] = [];
+    const down = direct(r, ["alpha"], {
+      layout: "base",
+      log: (m) => logs.push(m),
+      fetchImpl: (async (u: string, init?: RequestInit) => (new URL(u).pathname === "/v1/workspaces" ? new Response("no", { status: 503 }) : fetch(u, init))) as typeof fetch,
+    }, mirrorDir);
+    down.sync.start();
+    await r.eventually(() => logs.some((m) => m.includes("workspaces.json")), "the workspaces refresh has failed");
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
   it("resumes from the saved revision without a manifest diff", async () => {
     const r = await rig({ kbDomains: ["alpha"], grants: { alpha: ["alpha"] } });
     await r.kbWrite("alpha", `entries/${E1}.md`, entry(E1));

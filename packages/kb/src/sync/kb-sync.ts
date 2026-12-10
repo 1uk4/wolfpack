@@ -28,6 +28,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { constants as FS, existsSync, closeSync, fchmodSync, fchownSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync, lstatSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { createV1Client } from "@wolfpack/client";
 import { KB_SYNC_PATH, KbChangesResponseSchema, KbManifestDiffResponseSchema, type KbSyncFile } from "@wolfpack/protocol";
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;
@@ -35,6 +36,9 @@ const hashOf = (text: string): string => "sha256:" + createHash("sha256").update
 /** A relative KB path with no `.`/`..`/empty segments that matches the sync grammar. */
 const safeRel = (p: string): boolean => KB_SYNC_PATH.test(p) && p.split("/").every((x) => x !== "" && x !== "." && x !== "..");
 const MAX_BYTES = 2 * 1024 * 1024;
+
+/** The wolf-side copy of the hub's declared workspaces, at the mirror root (KbSync writes it on every sync). */
+export const WORKSPACES_FILE = "workspaces.json";
 
 export type KbMirrorLayout = "flat" | "base";
 
@@ -131,6 +135,8 @@ export class KbSync {
   private pollTicks = 0;
   private ac = new AbortController();
   private granted: string[] = [];
+  private workspacesRunning = false;
+  private workspacesError?: string;
   private stopped = true;
   private readonly f: typeof fetch;
 
@@ -350,6 +356,38 @@ export class KbSync {
     this.refresh();
   }
 
+  /**
+   * Write `<mirrorDir>/workspaces.json` from the hub's GET /v1/workspaces (the pack's declared workspaces): the wolf-side declared set
+   * (readDomainRegistry). Atomic; refreshed after every successful domain sync; a failed fetch keeps the last good file and is logged once per distinct error.
+   */
+  private async writeWorkspaces(): Promise<void> {
+    if (this.workspacesRunning) return;
+    this.workspacesRunning = true;
+    try {
+      const client = createV1Client({ baseUrl: this.o.hubUrl.replace(/\/+$/, ""), token: this.o.token, client: "kb-sync/1.0.0", fetch: this.f, requestTimeoutMs: 30_000 });
+      const workspaces: { name: string; label?: string; description?: string; color?: string }[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 100; page++) {
+        const res = await client.workspaces.list({ query: { limit: 200, ...(cursor ? { cursor } : {}) } });
+        for (const w of res.items) {
+          if (!DOMAIN.test(w.name)) continue;
+          workspaces.push({ name: w.name, ...(w.label ? { label: w.label } : {}), ...(w.description ? { description: w.description } : {}), ...(w.color ? { color: w.color } : {}) });
+        }
+        if (!res.next) break;
+        cursor = res.next;
+      }
+      if (this.stopped) return;
+      this.writeAtomic(join(this.o.mirrorDir, WORKSPACES_FILE), JSON.stringify({ generatedAt: new Date().toISOString(), workspaces }, null, 2) + "\n");
+      this.workspacesError = undefined;
+    } catch (e) {
+      const m = `could not refresh ${WORKSPACES_FILE} (the last good file is kept): ${(e as Error).message}`;
+      if (m !== this.workspacesError) this.log(m);
+      this.workspacesError = m;
+    } finally {
+      this.workspacesRunning = false;
+    }
+  }
+
   /** Recompute the subscribed set; start new domains, deactivate removed ones (mirror kept), and pull everything now. */
   refresh(): void {
     if (this.stopped) return;
@@ -425,6 +463,7 @@ export class KbSync {
           await this.syncOnce(d);
           this.failures.delete(d);
           this.errors.delete(d);
+          void this.writeWorkspaces(); // the hub answered: refresh the declared set beside the mirror
         } catch (e) {
           if (e instanceof Abandon) break;
           this.fail(d, e as Error);

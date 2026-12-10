@@ -6,6 +6,7 @@
 import { execFile } from "node:child_process";
 import { open } from "node:fs/promises";
 import type { MacUpdate } from "./mac-update.js";
+import { readSubscriptionFile, writeSubscriptionFile, type SubscriptionResult } from "./subscription.js";
 import {
   COMMAND_LOGS_MAX_BYTES,
   UPDATE_COMPONENTS,
@@ -112,6 +113,8 @@ export interface CommandRunnerOptions {
     /** Enables graduation.promote (F9d): ask the wolf's wolfd to promote its topics for a graduated item, once. */
     promote?(wolf: string, workId: string): Promise<{ status: "started" | "already" | "failed"; error?: string }>;
   };
+  /** Enables subscription.get / subscription.set (work-wolfpack-j5cXJoQ): the update subscription file this machine's updater reads. */
+  subscription?: { file: string };
   /** The wolves this workerd supervises. Absent (link-only: it supervises none) = wolves.restart is not advertised. */
   wolves?: WolfControl;
   platform?: NodeJS.Platform;
@@ -289,7 +292,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
   }
 
   return {
-    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run", "update.apply"] as const) : o.macUpdate ? (["update.run"] as const) : []), ...(o.observations ? (["observations.flush"] as const) : []), ...(o.graduation ? (["graduation.busy"] as const) : []), ...(o.graduation?.promote ? (["graduation.promote"] as const) : [])],
+    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run", "update.apply"] as const) : o.macUpdate ? (["update.run"] as const) : []), ...(o.observations ? (["observations.flush"] as const) : []), ...(o.graduation ? (["graduation.busy"] as const) : []), ...(o.graduation?.promote ? (["graduation.promote"] as const) : []), ...(o.subscription ? (["subscription.get", "subscription.set"] as const) : [])],
     afterSend(cmd, result) {
       if (cmd.kind === "workerd.restart" && result.ok && o.restartSelf) {
         const { stop, exit, fallbackMs = 10_000 } = o.restartSelf;
@@ -353,6 +356,11 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
             log(`graduation.promote ${a.workId} for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
             return fail(cmd.id, "internal", "the wolf could not take the promote");
           }
+        }
+        if ((cmd.kind === "subscription.get" || cmd.kind === "subscription.set") && o.subscription) {
+          const r: SubscriptionResult = cmd.kind === "subscription.get" ? readSubscriptionFile(o.subscription.file) : writeSubscriptionFile(o.subscription.file, cmd.args);
+          if (r.ok && cmd.kind === "subscription.set") log(`subscription.set: ${r.data.channel}/${r.data.mode}`);
+          return r.ok ? ok(cmd.id, r.data) : fail(cmd.id, r.code, r.message);
         }
         if (cmd.kind === "update.run" && o.macUpdate && !o.update) return await runMacUpdate(cmd.id, o.macUpdate);
         if ((cmd.kind === "update.run" || cmd.kind === "update.apply") && o.update) return await runUpdate(cmd.id, cmd.args as { component?: unknown; clearFailed?: boolean }, o.update);

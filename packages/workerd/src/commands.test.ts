@@ -1,5 +1,5 @@
 /** Machine-side command handlers. Fakes only: an injected journalctl runner, a temp log file. */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -414,5 +414,44 @@ describe("observations.flush", () => {
   it("answers a failure (not a throw) when the wolf cannot flush", async () => {
     const r = createCommandRunner({ observations: { flush: async () => { throw new Error("wolfd down"); } } });
     expect(await r.handle({ t: "cmd", id: "c-31", kind: "observations.flush", args: { workId: "work-demo-aaaa111", wolf: "alpha" } })).toMatchObject({ ok: false, code: "internal" });
+  });
+});
+
+describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
+  const set = (args: unknown): LinkCmd => ({ t: "cmd", id: "c-40", kind: "subscription.set", args }) as LinkCmd;
+  const get: LinkCmd = { t: "cmd", id: "c-41", kind: "subscription.get", args: {} };
+
+  it("writes {schema:1, channel, mode} atomically, group-writable 0664, and reads it back", async () => {
+    const d = tmp();
+    const file = join(d, "subscription.json");
+    const r = createCommandRunner({ subscription: { file } });
+    expect(r.supported()).toEqual(expect.arrayContaining(["subscription.get", "subscription.set"]));
+    expect(await r.handle(get)).toEqual({ t: "cmd.result", id: "c-41", ok: true, data: { exists: false, channel: "stable", mode: "button" } });
+    writeFileSync(file, `${JSON.stringify({ schema: 1, channel: "stable", mode: "off" })}\n`);
+    expect(await r.handle(set({ channel: "main", mode: "auto" }))).toEqual({ t: "cmd.result", id: "c-40", ok: true, data: { channel: "main", mode: "auto" } });
+    expect(readFileSync(file, "utf8")).toBe('{"schema":1,"channel":"main","mode":"auto"}\n');
+    expect(statSync(file).mode & 0o777).toBe(0o664);
+    expect(readdirSync(d)).toEqual(["subscription.json"]); // no temp file left behind
+    expect(await r.handle(get)).toMatchObject({ ok: true, data: { exists: true, channel: "main", mode: "auto" } });
+  });
+
+  it("rejects a bad channel or mode without touching the file", async () => {
+    const d = tmp();
+    const file = join(d, "subscription.json");
+    writeFileSync(file, "keep");
+    const r = createCommandRunner({ subscription: { file } });
+    expect(await r.handle(set({ channel: "beta", mode: "auto" }))).toMatchObject({ ok: false, code: "invalid_args" });
+    expect(await r.handle(set({ channel: "main", mode: "sometimes" }))).toMatchObject({ ok: false, code: "invalid_args" });
+    expect(readFileSync(file, "utf8")).toBe("keep");
+  });
+
+  it("answers not_managed, creating nothing, when the subscription directory does not exist; without a file option it is not advertised", async () => {
+    const d = tmp();
+    const file = join(d, "missing", "subscription.json");
+    const r = createCommandRunner({ subscription: { file } });
+    expect(await r.handle(set({ channel: "main", mode: "auto" }))).toMatchObject({ ok: false, code: "not_managed", message: "updates are not managed on this machine" });
+    expect(await r.handle(get)).toMatchObject({ ok: false, code: "not_managed" });
+    expect(readdirSync(d)).toEqual([]);
+    expect(createCommandRunner({}).supported()).not.toContain("subscription.set");
   });
 });

@@ -6,7 +6,7 @@ import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { UpdatesView } from "../../shared/sdk";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
-import { keyMutations, keyQueries, machineMutations, mutations, queries, wolfMutations, wolfQueries, type DocRevisions, type InstructionsData, type MachineKeyList, type PromptRow, type WolfEntry, type WorkspaceRow } from "./service";
+import { keyMutations, keyQueries, machineMutations, machineQueries, mutations, queries, wolfMutations, wolfQueries, type DocRevisions, type InstructionsData, type MachineKeyList, type PromptRow, type SubscriptionView, type WolfEntry, type WorkspaceRow } from "./service";
 
 export type { MachineKeyList, PromptRow, WolfEntry, WorkspaceRow };
 
@@ -120,8 +120,13 @@ export function useHealthRefresh(q: Pick<QueryShape<unknown>, "refresh" | "error
 	}, [baseMs]);
 }
 
-export function useSetChannel() {
-	return useServiceMutation(machineMutations.setChannel(useRuntime().client.api));
+/** A machine's update subscription; `null`: nothing to ask (offline, or the machine cannot answer). */
+export function useSubscription(machine: string | null): QueryShape<SubscriptionView> {
+	const api = useApi();
+	return useServiceQuery(machine ? machineQueries.subscription(api, machine) : null);
+}
+export function useSetSubscription() {
+	return useServiceMutation(machineMutations.setSubscription(useApi()));
 }
 
 // --- Wolf page

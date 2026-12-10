@@ -9,13 +9,18 @@ const { HealthSection } = await import("../../src/systems/pack/views/machines.ts
 const { MachinesSection } = await import("../../src/systems/pack/views/sections.tsx");
 afterEach(unmountView);
 
-function fakeApi(opts: { commands?: string[]; state?: string | null; available?: string | null } = {}) {
+function fakeApi(opts: { commands?: string[]; state?: string | null; available?: string | null; subscription?: Record<string, unknown> } = {}) {
 	const calls = { updatesGet: 0, commands: [] as unknown[], healthGet: 0, machineUpdate: [] as unknown[], wolfRestart: [] as unknown[] };
 	const api = {
 		machines: {
 			list: async () => ({ revision: 1, etag: "e", machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker", "hub"] }] }),
 			update: async (a: unknown) => { calls.machineUpdate.push(a); return {}; },
-			command: async (a: unknown) => { calls.commands.push(a); return { id: "c", ok: true }; },
+			command: async (a: { body: { kind: string; args?: { channel?: string; mode?: string } } }) => {
+				calls.commands.push(a);
+				if (a.body.kind === "subscription.get") return { id: "c", ok: true, data: { exists: true, channel: "stable", mode: "button" }, ...opts.subscription };
+				if (a.body.kind === "subscription.set") return { id: "c", ok: true, data: { channel: a.body.args!.channel, mode: a.body.args!.mode } };
+				return { id: "c", ok: true };
+			},
 		},
 		wolves: {
 			list: async () => ({ items: [{ id: "alpha", name: "alpha", machine: "acme", state: "offline", status: "online" }], next: null }),
@@ -52,13 +57,34 @@ describe("Pack machine cards", () => {
 		assert.match(text(m.host), /can't restart it from here/);
 	});
 
-	it("saves the channel of the machine through the machine update", async () => {
-		const f = fakeApi();
+	it("shows the machine's saved channel and auto switch, and saves both to the machine's subscription (work-wolfpack-j5cXJoQ)", async () => {
+		const f = fakeApi({ commands: ["update.run", "subscription.get", "subscription.set"] });
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
 		await openAcme(m.host);
+		await act(async () => { await tick(); });
 		const select = m.host.querySelector("select[aria-label='Update channel for acme']") as HTMLSelectElement;
+		const auto = m.host.querySelector("input[aria-label='Update acme automatically']") as HTMLInputElement;
+		assert.equal(select.value, "stable");
+		assert.equal(auto.checked, false);
 		await act(async () => { Object.defineProperty(select, "value", { value: "main", configurable: true }); select.dispatchEvent(new window.Event("change", { bubbles: true })); await tick(); });
-		assert.deepEqual(f.calls.machineUpdate, [{ path: { id: "acme" }, body: { channel: "main" } }]);
+		// linkedom does not toggle a checkbox on click: set it, then send the click React listens to.
+		await act(async () => { Object.defineProperty(auto, "checked", { value: true, configurable: true }); auto.dispatchEvent(new window.Event("click", { bubbles: true })); await tick(); });
+		const sets = f.calls.commands.filter((c) => (c as { body: { kind: string } }).body.kind === "subscription.set");
+		assert.deepEqual(sets, [
+			{ path: { id: "acme" }, body: { kind: "subscription.set", args: { channel: "main", mode: "button" } } },
+			{ path: { id: "acme" }, body: { kind: "subscription.set", args: { channel: "main", mode: "auto" } } },
+		]);
+		assert.deepEqual(f.calls.machineUpdate, []);
+		assert.match(text(m.host), /Saved: main, update automatically/);
+	});
+
+	it("says updates are not managed, with no channel control, on a machine without an updater", async () => {
+		const f = fakeApi({ commands: ["update.run", "subscription.get", "subscription.set"], subscription: { ok: false, code: "not_managed", message: "updates are not managed on this machine", data: undefined } });
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		await openAcme(m.host);
+		await act(async () => { await tick(); });
+		assert.equal(m.host.querySelector("select[aria-label='Update channel for acme']"), null);
+		assert.match(text(m.host), /Updates are not managed on this machine/);
 	});
 
 	it("the Health section reads the health again on its refresh interval", async () => {

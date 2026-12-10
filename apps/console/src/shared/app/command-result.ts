@@ -12,6 +12,7 @@ const WORDS: Record<string, string> = {
 	bad_seal: "The machine could not open the key. Try again.",
 	replay: "The machine had already seen that request. Try again.",
 	store_failed: "The machine could not store the key.",
+	not_managed: "Updates are not managed on that machine.",
 };
 
 /** The command's result when the machine ran it; throws the failure in plain words otherwise. */

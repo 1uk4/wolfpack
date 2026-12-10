@@ -965,7 +965,7 @@ export class WolfServer {
         if (r.kind === "not_found") return { state: "done" };
         if (r.kind !== "ok") return { state: "unknown" };
         const it = r.item as { archived?: boolean; graduated?: boolean; stage?: string; title?: string };
-        return it.archived || it.graduated || it.stage === "shipped" || it.stage === "done" || it.stage === "cancelled" ? { state: "done", ...(it.title ? { title: it.title } : {}) } : { state: "live" };
+        return it.archived || it.graduated || it.stage === "shipped" || it.stage === "live" || it.stage === "cancelled" ? { state: "done", ...(it.title ? { title: it.title } : {}) } : { state: "live" };
       },
       ...(this.opts.classifierModel ? { model: this.opts.classifierModel } : {}),
       holdStamps: async (threadId, on) => void (await memoryActionsFor(den)?.holdStamps?.(threadId, on).catch(() => undefined)),

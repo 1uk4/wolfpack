@@ -83,11 +83,6 @@ describe("v1 request core", () => {
     expect((await make(wolves).wolves.list()).items).toEqual([row]);
   });
 
-  it("shim (a): a legacy {items} list without next answers {items, next: null}; a legacy named list is mapped to items", async () => {
-    const devices = stub(200, { devices: [] });
-    expect(await make(devices).identity.listTokens()).toEqual({ items: [], next: null });
-  });
-
   it("shim (b): a legacy error body becomes the typed v1 error; a v1 envelope keeps its requestId", async () => {
     const legacy = stub(401, { code: "unauthorized", message: "no token", retryable: false });
     await expect(make(legacy).work.list({ query: { workspace: "d" } })).rejects.toMatchObject({ code: "unauthenticated", message: "no token", status: 401 });
@@ -126,11 +121,10 @@ describe("v1 request core", () => {
     expect(got).toEqual([{ n: 1 }, { n: 2 }]);
   });
 
-  it("threads.abort without a body is sent (the route body is optional)", async () => {
+  it("threads.abort without a body sends the empty v1 body (the route body is optional)", async () => {
     const s = stub(200, { ok: true });
     expect(await make(s).threads.abort({ path: { id: "t1" } })).toEqual({ ok: true });
-    expect(s.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/threads/t1/abort" });
-    expect(s.sent[0]!.headers["Content-Type"]).toBeUndefined();
+    expect(s.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/threads/t1/abort", body: "{}" });
   });
 
   it("a Retry-After header reaches the typed error", async () => {

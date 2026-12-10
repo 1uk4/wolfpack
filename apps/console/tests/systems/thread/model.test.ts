@@ -55,6 +55,17 @@ describe("reduceThread", () => {
 		assert.equal(next.live?.text, "new");
 	});
 
+	it("a mid-turn snapshot whose detail already holds the turn's corrected text shows it once, after turn-end too", () => {
+		const before = { id: "m0", role: "assistant", text: "earlier answer", at: "2026-12-03T09:10:00.000Z" };
+		const final = { id: "m2", role: "assistant", text: "the real answer", at: "2026-12-03T09:30:05.000Z" };
+		const thread = { ...detail, busy: true, lastEventId: 9, turnStartedAt: "2026-12-03T09:30:00.000Z", messages: [...detail.messages, before, final] };
+		let s = reduceThread(emptyThreadView, ev(1, { type: "snapshot", upToId: 9, thread, inFlight: { turnId: "t2", text: "the real answer" } }));
+		assert.deepEqual(s.messages.map((m) => m.text), ["hi", "earlier answer"]);
+		assert.equal(s.live?.text, "the real answer");
+		s = reduceThread(s, ev(10, { type: "turn-end", turnId: "t2", reason: "complete" }));
+		assert.deepEqual(s.messages.map((m) => m.text), ["hi", "earlier answer", "the real answer"]);
+	});
+
 	it("a snapshot with a turn in flight keeps the tools the detail carries for that turn", () => {
 		const running = { id: "live-t2", role: "assistant", text: "", at: "2026-12-03T09:30:00.000Z", tools: [{ callId: "c9", name: "bash", args: { cmd: "ls" } }] };
 		let s = reduceThread(emptyThreadView, ev(1, { type: "snapshot", upToId: 9, thread: { ...detail, busy: true, lastEventId: 9, messages: [...detail.messages, running] }, inFlight: { turnId: "t2", text: "so far" } }));

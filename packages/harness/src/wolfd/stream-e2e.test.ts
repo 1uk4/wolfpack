@@ -1,9 +1,9 @@
 /**
- * End to end: ScriptedEngine -> WolfServer -> HttpConsoleClient.watch -> console SSE handler -> ThreadEventAdapter.
+ * End to end: ScriptedEngine -> WolfServer -> HttpConsoleClient.watch (snapshots in order) -> the console's thread reducer.
  * The view must finish with the full stored text, even when the provider restreamed or diverged.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { HttpConsoleClient, type SnapshotEvent, type ThreadEvent } from "@wolfpack/client";
 import { ScriptedEngine } from "./scripted-engine.js";
 import { WolfServer } from "./server.js";
 
@@ -12,7 +12,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => s.close()));
 });
 
-// The adapter and handlers live in the console app (outside this package's rootDir): load them dynamically.
+// The reducer lives in the console app (outside this package's rootDir): load it dynamically.
 const consoleSrc = "../../../../apps/console/src";
 const load = (p: string) => import(/* @vite-ignore */ `${consoleSrc}/${p}`);
 
@@ -22,21 +22,16 @@ async function runThroughView(engine: ScriptedEngine): Promise<{ viewText: strin
   await server.attach();
   const url = await server.listen();
   const client = new HttpConsoleClient({ baseUrl: url, retryDelayMs: 5 });
-  const [{ ThreadEventAdapter }, { createThreadApi }] = await Promise.all([load("core/thread/thread-adapter.ts"), load("server/thread/thread-api.ts")]);
+  const { emptyThreadView, reduceThread } = await load("systems/thread/model/index.ts");
   const thread = (await client.listThreads("w"))[0];
   await client.submit(thread.id, "hi");
-  const res: Response = await createThreadApi(() => client).stream({ id: thread.id }, new Request("http://t/stream"));
-  const adapter = new ThreadEventAdapter();
-  const messages: string[] = [];
-  for (const chunk of (await res.text()).split("\n\n").filter(Boolean)) {
-    const data = chunk.split("\n").find((l) => l.startsWith("data: "))!.slice(6);
-    if (data === "[DONE]") continue;
-    for (const w of adapter.apply(JSON.parse(data))) {
-      if (w.type === "message_end") messages.push((w.message as any).content.map((b: any) => b.text ?? "").join(""));
-    }
-  }
+  // A snapshot is reported the instant the client reads it, between yielded events: fold both in arrival order.
+  let view = emptyThreadView;
+  const fold = (e: ThreadEvent | SnapshotEvent) => { view = reduceThread(view, e); };
+  for await (const e of client.watch(thread.id, { onSnapshot: fold })) fold(e);
   const detail = await client.getThread(thread.id);
-  return { viewText: messages.join(""), stored: detail.messages.filter((m) => m.role === "assistant").map((m) => m.text).join("") };
+  const text = (ms: { role: string; text: string }[]) => ms.filter((m) => m.role === "assistant").map((m) => m.text).join("");
+  return { viewText: text(view.messages), stored: text(detail.messages) };
 }
 
 describe("live view end to end", () => {

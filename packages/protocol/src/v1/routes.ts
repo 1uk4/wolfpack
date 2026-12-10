@@ -185,7 +185,16 @@ function portLegacy(name: string): V1Route {
 }
 
 export const V1_ROUTES: readonly V1Route[] = [
-  r("GET", "/healthz", { response: obj({ ok: z.literal(true), version: z.string().optional(), service: z.string().optional(), host: z.string().optional(), machine: z.string().optional(), uptimeS: z.number().optional(), lag: Bag.optional(), hosts: z.array(Bag).optional() }), minimal: true, note: "Public liveness body as hubd and workerd serve it today (health.ts)." }),
+  r("GET", "/healthz", {
+    response: obj({
+      ok: z.literal(true), version: z.string().optional(), service: z.string().optional(), host: z.string().optional(), machine: z.string().optional(), uptimeS: z.number().optional(), lag: Bag.optional(),
+      hosts: z.array(Bag).optional(), // hubd: the pack's hosts
+      wolf: z.string().optional(), postStartRejections: z.number().int().nonnegative().optional(), threads: z.array(Bag).optional(), // wolfd: its name, the crash-guard count, thread presence (read by workerd)
+      wolves: z.array(Bag).optional(), kb: Bag.optional(), hub: Bag.optional(), hubHostId: z.string().optional(), // workerd: supervised wolves, KB sync, hub link
+    }),
+    minimal: true,
+    note: "Public liveness body (health.ts) with each service's own optional fields: hubd `hosts`; wolfd `wolf`, `postStartRejections`, `threads`; workerd `wolves`, `kb`, `hub`, `hubHostId`.",
+  }),
 
   // Pack (F5)
   r("GET", "/v1/pack", { response: PackRev, minimal: true, note: "F5-4: the pack plus ETag <epoch>.<revision>; revision is the pack.yaml counter, a number." }),

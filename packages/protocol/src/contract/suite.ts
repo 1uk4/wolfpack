@@ -148,6 +148,11 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     let wolf = "";
     let threadId = "";
 
+    it("GET /healthz answers the v1 health body", async () => {
+      const body = await expectJson(await call("/healthz"), v1Schema("GET", "/healthz"));
+      expect(body.ok).toBe(true);
+    });
+
     itW("GET /v1/wolves lists wolves", async () => {
       const body = await expectJson(await call(buildPath("listWolves")), v1Schema("GET", "/v1/wolves"));
       expect(body.items.length).toBeGreaterThan(0);

@@ -172,6 +172,7 @@ export class StubServer {
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://stub");
     res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
+    if (url.pathname === "/healthz" && req.method === "GET") return this.json(res, 200, { ok: true, service: "stub" }); // no auth, like wolfd's
     const m = matchStubRoute(req.method ?? "GET", url.pathname);
     if (m === undefined) throw new HttpError("not_found", `no route ${url.pathname}`);
     if (m === "method") throw new HttpError("invalid_request", `method ${req.method} not allowed`);

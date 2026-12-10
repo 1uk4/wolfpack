@@ -193,8 +193,9 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     expect(err).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
   });
 
-  it("health.get keeps only the v1 health fields (workerd adds more)", async () => {
-    expect(await make(stub(200, { ok: true, service: "workerd", wolves: [1], kb: {} })).health.get()).toEqual({ ok: true, service: "workerd" });
+  it("health.get passes a service's own health fields through (workerd: wolves, kb)", async () => {
+    const body = { ok: true, service: "workerd", wolves: [{ name: "w", state: "running" }], kb: {} };
+    expect(await make(stub(200, body)).health.get()).toEqual(body);
   });
 
   it("threads.get: the hub's thread detail keeps its transcript, and no limit is invented", async () => {

@@ -79,10 +79,6 @@ const same = (method: string, path: string, o: SameOpts = {}) => (a: LegacyArgs)
   return { call: { method, path: fill(path, a.path), ...(o.query && a.query ? { query: a.query } : {}), ...(body !== undefined ? { body } : {}), ...(o.response ? { response: o.response } : {}) } };
 };
 
-/** Health: the v1 body is strict; services add fields of their own (workerd: wolves, kb, hub). */
-const HEALTH_KEYS = ["ok", "version", "service", "host", "machine", "uptimeS", "lag", "hosts"];
-const healthBody = (d: unknown): unknown => Object.fromEntries(Object.entries(rec(d)).filter(([k]) => HEALTH_KEYS.includes(k)));
-
 /** Only the named query keys, when present (legacy routes take a few of v1's list/filter params and no cursor). */
 const only = (a: LegacyArgs, ...keys: string[]): Record<string, unknown> | undefined => {
   const out = Object.fromEntries(keys.filter((k) => a.query?.[k] !== undefined).map((k) => [k, a.query![k]]));
@@ -91,7 +87,7 @@ const only = (a: LegacyArgs, ...keys: string[]): Record<string, unknown> | undef
 
 /** Per v1 route key (`METHOD /path`): how it reaches today's hub/wolfd. Every route in V1_ROUTES needs an entry. */
 export const LEGACY: Record<string, LegacyEntry> = {
-  "GET /healthz": same("GET", "/healthz", { response: healthBody }),
+  "GET /healthz": "direct", // the v1 body lists each service's own fields (hubd, wolfd, workerd)
   // identity
   "POST /v1/pair": "direct",
   "GET /v1/tokens": same("GET", "/v1/tokens", { response: (d) => pageOrLegacy(d, "devices") }),

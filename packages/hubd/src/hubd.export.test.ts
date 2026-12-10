@@ -114,7 +114,7 @@ describe("hubd export / import", () => {
     expect(manifest.lastEventSequence).toBe(readFileSync(join(s.dir, "ledger", "work-events.jsonl"), "utf8").trim().split("\n").length);
     expect(manifest.kbLedgerLines).toBe(1);
     expect(readTar(readFileSync(out))[0]!.path).toBe("manifest.json");
-    expect(manifest.files.map((f) => f.path)).toEqual(expect.arrayContaining(["pack/pack.yaml", "pack/wolf-cwd.json", "ledger/events.jsonl", "kb/base/domains.yaml", "kb/ops/contributions/alpha/_bad/bad-1.md", "kb/ops/contributions/alpha/_processed/old-1.md"]));
+    expect(manifest.files.map((f) => f.path)).toEqual(expect.arrayContaining(["pack/pack.yaml", "pack/wolf-cwd.json", "ledger/events.jsonl", "kb/ops/contributions/alpha/_bad/bad-1.md", "kb/ops/contributions/alpha/_processed/old-1.md"]));
     expect(skipped).toEqual(expect.arrayContaining(["run"]));
     expect(manifest.files.some((f) => f.path.startsWith("run/") || f.path.startsWith("tmp/"))).toBe(false);
     // deterministic bytes apart from createdAt

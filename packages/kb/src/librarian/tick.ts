@@ -11,8 +11,8 @@
  */
 import { performance } from "node:perf_hooks";
 import { SWEEP, type Engine } from "@wolfpack/engine";
-import { DomainsFileError } from "../shared/domain-registry.js";
 import { readDeclaredDomains } from "./domains.js";
+import { WORKSPACES_FILE } from "../shared/domain-registry.js";
 import { rebuildJournalPresent } from "../store/index.js";
 import { tryRecoverAndRender, badJournalNote } from "./rebuild-recover.js";
 import type { KbRoots, KbEvent } from "../shared/index.js";
@@ -91,8 +91,8 @@ export interface SweepTickOptions {
   /** Effective merge tuning for this tick (the hub KB settings); each absent value falls back to SWEEP. */
   tuning?: Partial<SweepTuning>;
   /**
-   * The declared domains the sweep may commit into (read once per tick). hubd passes its pack.yaml `workspaces`. Unset: the KB's own
-   * registry (readDeclaredDomains), with the fail-closed skip below.
+   * The declared domains the sweep may commit into (read once per tick). hubd passes its pack.yaml `workspaces`. Unset: the wolf's
+   * <kbBase>/workspaces.json (readDeclaredDomains), with the fail-closed skip below.
    */
   declared?: () => ReadonlySet<string>;
 }
@@ -191,7 +191,7 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
     if (opts.idleBacklog !== true) return { outcome: "idle", sweep: emptyResult() };
     // Nothing queued: only the backlog step can run (one split of a due oversized section). A settled KB costs stat calls: the engine
     // and embedder are built only when a section is due, and nothing is logged or committed when nothing split.
-    // Deliberately skipped here, unlike a working tick: the WOLFPACK_DOMAINS_FILE gate (nothing from the inbox is admitted, so there
+    // Deliberately skipped here, unlike a working tick: the workspaces.json gate (nothing from the inbox is admitted, so there
     // is nothing to fail closed on) and noteDrainProgress (no item was drained). An idle split can make a pending rebuild plan stale
     // (its apply answers 409); accepted, because the sweep replaces rebuilds.
     // A kept verdict only writes keptDirectCount to _sections.json; that file lives outside the git-committed KB base (see
@@ -203,13 +203,12 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
     }
   }
 
-  // Fail closed: an unusable WOLFPACK_DOMAINS_FILE skips this tick (logged, retried next run), it never opens the gate or crashes the loop.
-  try {
-    if (!opts.declared) readDeclaredDomains(roots);
-  } catch (err) {
-    if (!(err instanceof DomainsFileError)) throw err;
-    opts.notify?.(`sweep: skipped, ${err.message}`);
-    return { outcome: "backoff", sweep: { ...emptyResult(), remaining: countPending(roots.opsRoot, { lane: opts.lane }).total, paused: err.message } };
+  // Fail closed: a wolf without a usable <kbBase>/workspaces.json (KbSync has not reached the hub yet) skips this tick (logged,
+  // retried next run). Nothing is committed or quarantined, so the inbox waits for the declared set instead of opening the gate.
+  if (!opts.declared && readDeclaredDomains(roots) === null) {
+    const why = `no declared workspaces: ${WORKSPACES_FILE} is missing or unreadable in ${roots.kbBase} (KbSync writes it after a sync with the hub)`;
+    opts.notify?.(`sweep: skipped, ${why}`);
+    return { outcome: "backoff", sweep: { ...emptyResult(), remaining: countPending(roots.opsRoot, { lane: opts.lane }).total, paused: why } };
   }
 
   try {

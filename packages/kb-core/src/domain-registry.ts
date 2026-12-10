@@ -1,13 +1,10 @@
 /**
- * Declared-domain registry resolution and reading: each domain's label and
- * description, as written by `wolfpack workspace`. The file comes from
- * `WOLFPACK_DOMAINS_FILE`, `<kbBase>/domains.yaml`, or (label readers only) the
- * CLI's own registry; see resolveDomainsFile / resolveGateDomainsFile.
+ * The declared-domain registry on a wolf: `<kbBase>/workspaces.json`, which KbSync writes from the hub's GET /v1/workspaces (the
+ * pack's `workspaces`) after each sync. Each domain's label, description and colour. The hub itself reads pack.yaml directly.
+ * See docs/architecture/decisions/0014-generated-domains-yaml.md (superseded in part).
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
-import { cliDomainsFile } from "./registry-paths.js";
-import { parse as yamlParse } from "yaml";
+import { join } from "node:path";
 
 export interface DomainRegistryEntry {
   label?: string;
@@ -16,89 +13,41 @@ export interface DomainRegistryEntry {
   color?: string;
 }
 
-/** Thrown by the sweep-gate resolver when `WOLFPACK_DOMAINS_FILE` is set but unusable: the gate must not fail open. */
-export class DomainsFileError extends Error {}
+/** The file name, at the mirror root (`<kbBase>/workspaces.json`). */
+export const WORKSPACES_FILE = "workspaces.json";
 
-/**
- * `WOLFPACK_DOMAINS_FILE` when set. It must be an absolute path: a relative one is warned about and ignored
- * (it would resolve against whatever cwd the process happens to have).
- */
-export function domainsFileOverride(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const v = env.WOLFPACK_DOMAINS_FILE?.trim();
-  if (!v) return undefined;
-  if (!isAbsolute(v)) {
-    console.warn(`wolfpack: ignoring WOLFPACK_DOMAINS_FILE=${v} (must be an absolute path)`);
-    return undefined;
-  }
-  return v;
+/** `<kbBase>/workspaces.json` when it exists, else null. */
+export function resolveDomainsFile(kbBase?: string): string | null {
+  if (!kbBase) return null;
+  const f = join(kbBase, WORKSPACES_FILE);
+  return existsSync(f) ? f : null;
 }
 
-/**
- * Resolver for LABEL / SUBSCRIPTION readers (readDomainRegistry, listSubscribedDomains, dashboard). Order:
- *   1. `WOLFPACK_DOMAINS_FILE` (absolute; if missing: warn and return null, no fall-through)
- *   2. `<kbBase>/domains.yaml` when it exists
- *   3. `<registry dir>/domains.yaml` (the CLI's own registry, same format; see wolfpackRegistryDir) when it exists
- * Returns null when none applies. A hub mirror carries no top-level domains.yaml, hence the fallback.
- * The sweep gate must NOT use this: see resolveGateDomainsFile.
- */
-export function resolveDomainsFile(kbBase?: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  const explicit = domainsFileOverride(env);
-  if (explicit) {
-    if (existsSync(explicit)) return explicit;
-    console.warn(`wolfpack: WOLFPACK_DOMAINS_FILE=${explicit} not found; no domain labels`);
-    return null; // an explicit choice never falls through to another registry
-  }
-  if (kbBase) {
-    const inBase = join(kbBase, "domains.yaml");
-    if (existsSync(inBase)) return inBase;
-  }
-  const cli = cliDomainsFile(env);
-  return existsSync(cli) ? cli : null;
-}
-
-/**
- * Resolver for the SWEEP GATE (readDeclaredDomains): `WOLFPACK_DOMAINS_FILE`, else `<kbBase>/domains.yaml`, else null
- * (unconstrained, as before). Never the ~/.wolfpack fallback. An override that is missing, empty or unparseable throws
- * DomainsFileError: an explicit choice that cannot be honoured must not silently open the gate.
- */
-export function resolveGateDomainsFile(kbBase: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  const explicit = domainsFileOverride(env);
-  if (explicit) {
-    if (!existsSync(explicit)) throw new DomainsFileError(`WOLFPACK_DOMAINS_FILE=${explicit} does not exist`);
-    let names: string[];
-    try {
-      const parsed = (yamlParse(readFileSync(explicit, "utf-8")) ?? {}) as { domains?: Record<string, unknown> };
-      names = Object.keys(parsed.domains ?? {});
-    } catch (e) {
-      throw new DomainsFileError(`WOLFPACK_DOMAINS_FILE=${explicit} is unreadable: ${(e as Error).message.split("\n")[0]}`);
-    }
-    if (names.length === 0) throw new DomainsFileError(`WOLFPACK_DOMAINS_FILE=${explicit} declares no domains`);
-    return explicit;
-  }
-  const inBase = join(kbBase, "domains.yaml");
-  return existsSync(inBase) ? inBase : null;
-}
-
-/** Domain name → label/description. Empty when the registry is missing or unreadable. */
-export function readDomainRegistry(kbBase: string, env: NodeJS.ProcessEnv = process.env): Record<string, DomainRegistryEntry> {
-  const file = resolveDomainsFile(kbBase, env);
-  if (!file) return {};
+/** Domain name -> label/description/colour, or null when `<kbBase>/workspaces.json` is missing, unreadable or malformed. */
+export function readWorkspacesFile(kbBase: string): Record<string, DomainRegistryEntry> | null {
+  const file = resolveDomainsFile(kbBase);
+  if (!file) return null;
   try {
-    const parsed = (yamlParse(readFileSync(file, "utf-8")) ?? {}) as {
-      domains?: Record<string, DomainRegistryEntry | null>;
-    };
+    const parsed = JSON.parse(readFileSync(file, "utf-8")) as { workspaces?: unknown };
+    if (!Array.isArray(parsed.workspaces)) return null;
     const out: Record<string, DomainRegistryEntry> = {};
-    for (const [name, v] of Object.entries(parsed.domains ?? {})) {
-      out[name] = {
-        label: v?.label ? String(v.label) : undefined,
-        description: v?.description ? String(v.description).trim() : undefined,
-        ...(v?.color ? { color: String(v.color).trim() } : {}),
+    for (const w of parsed.workspaces as Array<Record<string, unknown> | null>) {
+      if (!w || typeof w.name !== "string" || !w.name) continue;
+      out[w.name] = {
+        ...(typeof w.label === "string" && w.label ? { label: w.label } : {}),
+        ...(typeof w.description === "string" && w.description.trim() ? { description: w.description.trim() } : {}),
+        ...(typeof w.color === "string" && w.color.trim() ? { color: w.color.trim() } : {}),
       };
     }
     return out;
   } catch {
-    return {};
+    return null;
   }
+}
+
+/** Domain name -> label/description. Empty when the file is missing or unreadable. */
+export function readDomainRegistry(kbBase: string): Record<string, DomainRegistryEntry> {
+  return readWorkspacesFile(kbBase) ?? {};
 }
 
 export interface SubscribedDomain {
@@ -114,7 +63,7 @@ export interface SubscribedDomain {
  *   1. `WOLF_DOMAINS` (comma-separated; exported from wolf.yaml `workspaces:`)
  *   2. the folders present under `<kbBase>/domains/` (the hub link only mirrors
  *      subscribed domains to a wolf)
- * Labels/descriptions are enriched from `<kbBase>/domains.yaml` when present.
+ * Labels/descriptions are enriched from `<kbBase>/workspaces.json` when present.
  * Returns [] when nothing is configured — callers must stay generic then.
  */
 export function listSubscribedDomains(
@@ -122,7 +71,7 @@ export function listSubscribedDomains(
   env: NodeJS.ProcessEnv = process.env,
 ): SubscribedDomain[] {
   const kbBase = kbBaseArg ?? env.KB_BASE;
-  const registry = kbBase ? readDomainRegistry(kbBase, env) : {};
+  const registry = kbBase ? readDomainRegistry(kbBase) : {};
   let names = (env.WOLF_DOMAINS ?? "")
     .split(",")
     .map((s) => s.trim())

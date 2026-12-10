@@ -64,6 +64,7 @@ describe("runSweepTick", () => {
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(inbox(), { recursive: true });
     mkdirSync(join(roots.kbBase, "domains", "wp", "entries"), { recursive: true });
+    writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wp" }] })); // the declared set KbSync writes
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] })));
     vi.stubGlobal("fetch", fetchMock);
     mode = "ok";
@@ -201,14 +202,13 @@ describe("runSweepTick", () => {
     expect(r.due).toEqual(["wp"]);
   });
 
-  it("a missing WOLFPACK_DOMAINS_FILE skips the tick (logged, nothing consumed), never fails open", async () => {
+  it("a wolf without workspaces.json skips the tick (logged, nothing consumed), never fails open", async () => {
     drop("a");
-    vi.stubEnv("WOLFPACK_DOMAINS_FILE", join(base, "nope.yaml"));
+    rmSync(join(roots.kbBase, "workspaces.json"));
     const msgs: string[] = [];
     const t = await runSweepTick({ roots, createEngine, notify: (m) => void msgs.push(m), alert: () => {}, budgetMs: 1000 });
-    vi.unstubAllEnvs();
     expect(t.outcome).toBe("backoff");
-    expect(t.sweep.paused).toMatch(/WOLFPACK_DOMAINS_FILE/);
+    expect(t.sweep.paused).toMatch(/workspaces\.json/);
     expect(msgs.join("\n")).toMatch(/skipped/);
     expect(createEngine).not.toHaveBeenCalled();
     expect(queued()).toEqual(["a.md"]);

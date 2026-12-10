@@ -567,7 +567,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const presence = createPresenceStore({ now: opts.now });
   const activityStats = createActivityStats();
   const activityStore = createActivityStore({ dataDir: opts.dataDir, now: opts.now, recentMax: opts.activityRecentIds, tailRows: opts.activityTailRows });
-  // A KB domain IS its workspace (pack.yaml `workspaces` keys generate domains.yaml, so domain id == workspace id): the workspace of a domain is itself when the pack still lists it.
+  // A KB domain IS its workspace (pack.yaml `workspaces` keys are the declared domains, so domain id == workspace id): the workspace of a domain is itself when the pack still lists it.
   const activityHistory = createActivityHistory({
     roots,
     store: activityStore,
@@ -737,7 +737,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const liveState = createLiveState(presenceStore); // the only liveness the machine and wolf routes read
   const packRoutes = createPackRoutes(registry, opts.dataDir, liveState);
   const workspaceRoutes = createWorkspaceRoutes({ dataDir: opts.dataDir, registry, wolves: async () => (await registry.readPack())?.wolves ?? {}, onShapeChanged: (e) => bus.emitV1("workspace.shape-changed", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, e.workspace) });
-  await registry.idle(); // the one-shot registry.json import / seed into pack.yaml, and the generated domains.yaml, are done before serving
+  await registry.idle(); // the one-shot registry.json import / seed into pack.yaml is done before serving
   let server!: Server;
   let port = 0;
   let socketId: SocketIdentity | undefined;

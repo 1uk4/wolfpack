@@ -43,7 +43,7 @@ export async function registerWolfOnHost(hub: Pick<HubServer, "url" | "dataDir">
 /** Headers for the standard test cast: operator + wolves w1 (host h1) and w2 (host h2). */
 export async function standardCast(hub: Pick<HubServer, "url" | "dataDir">, domain?: string): Promise<{ operator: Record<string, string>; wolf: Record<string, string>; wolf2: Record<string, string> }> {
   const operator = bearer(mintOperatorToken(hub.dataDir));
-  // Registry writes regenerate domains.yaml from the registry, so a test's domain must be registered here to stay declared.
+  // The pack's workspaces are the declared domains, so a test's domain is registered here to be declared.
   if (domain) await fetch(`${hub.url}/v1/registry/domains`, { method: "POST", headers: { "Content-Type": "application/json", ...operator }, body: JSON.stringify({ name: domain }) });
   const wolf = await registerWolfOnHost(hub, operator, "w1", "h1");
   const wolf2 = await registerWolfOnHost(hub, operator, "w2", "h2");

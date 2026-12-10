@@ -1,6 +1,6 @@
 /**
  * The KB graph builder: pure files -> JSON. Ported from the agent dashboard's `buildDomainDataset`, reading
- * `domains.yaml`, each domain's `_digest.json` (section tree), entry frontmatter and work item frontmatter.
+ * the declared workspaces (hubd's pack.yaml, or a wolf's `workspaces.json`), each domain's `_digest.json` (section tree), entry frontmatter and work item frontmatter.
  * Never writes. Positions are not computed here.
  */
 import { join } from "node:path";

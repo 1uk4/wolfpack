@@ -29,6 +29,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { constants as FS, existsSync, closeSync, fchmodSync, fchownSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync, lstatSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { createV1Client } from "@wolfpack/client";
+import { WORKSPACES_FILE } from "../shared/domain-registry.js";
 import { KB_SYNC_PATH, KbChangesResponseSchema, KbManifestDiffResponseSchema, type KbSyncFile } from "@wolfpack/protocol";
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;
@@ -36,9 +37,6 @@ const hashOf = (text: string): string => "sha256:" + createHash("sha256").update
 /** A relative KB path with no `.`/`..`/empty segments that matches the sync grammar. */
 const safeRel = (p: string): boolean => KB_SYNC_PATH.test(p) && p.split("/").every((x) => x !== "" && x !== "." && x !== "..");
 const MAX_BYTES = 2 * 1024 * 1024;
-
-/** The wolf-side copy of the hub's declared workspaces, at the mirror root (KbSync writes it on every sync). */
-export const WORKSPACES_FILE = "workspaces.json";
 
 export type KbMirrorLayout = "flat" | "base";
 

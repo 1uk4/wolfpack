@@ -1,4 +1,4 @@
-/** Registry: one-time seed, domains.yaml regeneration (parsed by the existing readers), create/retire wolf, claim release. */
+/** Registry: one-time seed (a domains.yaml seed file), the declared KB domains, create/retire wolf, claim release. */
 import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync, mkdirSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -6,12 +6,11 @@ import { stringify } from "yaml";
 import { afterEach, describe, expect, it } from "vitest";
 import { appendWorkLedger, loadWorkState, stageWork } from "@wolfpack/kb/client";
 import { createWork } from "@wolfpack/kb/client";
-import { readDomainRegistry } from "@wolfpack/kb/shared";
 import { createRegistry } from "./registry.js";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
-import { domainsYamlFile, hubRoots, packFile, registryFile } from "./layout.js";
-import { readPack, writePack } from "./pack-file.js";
+import { hubRoots, packFile, registryFile } from "./layout.js";
+import { declaredWorkspaces, readPack, writePack } from "./pack-file.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 
 /** Wolves the tests act as: each has a worker token for its own host `h-<wolf>` (the wolf must be registered there, see `place`). */
@@ -65,8 +64,6 @@ describe("hub registry", () => {
     const subs = ((await (await call("GET", "/v1/registry/subscriptions", undefined)).json()) as { subscriptions: unknown[] }).subscriptions;
     expect(subs).toHaveLength(3);
     expect(((await (await call("GET", "/v1/registry/hosts", undefined)).json()) as { hosts: unknown[] }).hosts).toEqual([]);
-    // domains.yaml is generated from pack.yaml: the CLI-format source behind a header comment
-    expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe("# generated from pack.yaml \u2014 do not edit\n" + f.domainsText);
     expect(existsSync(registryFile(dir))).toBe(false); // the seed goes to the pack, not to registry.json
     expect(Object.keys((await readPack(dir))!.workspaces!)).toEqual(["personal", "wolfpack"]);
     await call("DELETE", "/v1/registry/wolves/beta");
@@ -125,22 +122,21 @@ describe("hub registry", () => {
     const dir = mkdir();
     const { call } = await start(dir);
     expect(existsSync(packFile(dir))).toBe(false);
-    expect(existsSync(domainsYamlFile(dir))).toBe(false);
     expect((await call("POST", "/v1/registry/domains", { name: "docs", label: "Docs", description: "Docs d" })).status).toBe(201);
     expect(existsSync(packFile(dir))).toBe(true);
     expect(existsSync(registryFile(dir))).toBe(false);
   });
 
-  it("every write regenerates a domains.yaml the existing reader parses", async () => {
+  it("every registry write keeps the declared KB domains (labels, descriptions, colours) in step", async () => {
     const dir = mkdir();
     const { call } = await start(dir);
     await call("POST", "/v1/registry/domains", { name: "docs", label: "Docs", description: "All the docs", color: "#abc" });
     await call("POST", "/v1/registry/domains", { name: "ops", label: "Ops" });
-    let reg = readDomainRegistry(hubRoots(dir).kbBase);
+    let reg = declaredWorkspaces(dir);
     expect(reg).toMatchObject({ docs: { label: "Docs", description: "All the docs", color: "#abc" }, ops: { label: "Ops" } });
     await call("PATCH", "/v1/registry/domains/ops", { description: "Operations" });
     await call("DELETE", "/v1/registry/domains/docs");
-    reg = readDomainRegistry(hubRoots(dir).kbBase);
+    reg = declaredWorkspaces(dir);
     expect(Object.keys(reg)).toEqual(["ops"]);
     expect(reg.ops?.description).toBe("Operations");
   });
@@ -224,43 +220,6 @@ describe("hub registry", () => {
     // the failed start released the writer lock
     const { hub } = await start(dir);
     expect(hub.url).toBeTruthy();
-  });
-
-  it("restart regenerates a deleted or corrupted domains.yaml from pack.yaml", async () => {
-    const dir = mkdir();
-    const a = await start(dir);
-    await a.call("POST", "/v1/registry/domains", { name: "docs", label: "Docs", description: "d" });
-    const good = readFileSync(domainsYamlFile(dir), "utf8");
-    await a.hub.close();
-    servers.pop();
-    rmSync(domainsYamlFile(dir));
-    const b = await start(dir);
-    expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe(good);
-    await b.hub.close();
-    servers.pop();
-    writeFileSync(domainsYamlFile(dir), "garbage: [");
-    await start(dir);
-    expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe(good);
-  });
-
-  it("memory follows disk when the domains.yaml regeneration fails; the next write or restart repairs it", async () => {
-    const dir = mkdir();
-    const logs: string[] = [];
-    let fail = false;
-    const real = (f: string, t: string) => {
-      mkdirSync(join(f, ".."), { recursive: true });
-      writeFileSync(f, t);
-    };
-    const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: (m) => logs.push(m), writeDomainsYaml: (f, t) => (fail ? (() => { throw new Error("disk full"); })() : real(f, t)) });
-    fail = true;
-    await reg.create("domains", { name: "docs", label: "Docs" }); // resolves: pack.yaml committed
-    expect(reg.list("domains")).toHaveLength(1);
-    expect(Object.keys((await readPack(dir))!.workspaces!)).toEqual(["docs"]);
-    expect(logs.some((l) => /regeneration failed.*disk full/.test(l))).toBe(true);
-    expect(existsSync(domainsYamlFile(dir))).toBe(false);
-    fail = false;
-    await reg.create("domains", { name: "ops" });
-    expect(Object.keys(readDomainRegistry(hubRoots(dir).kbBase))).toEqual(["docs", "ops"]);
   });
 
   // chmod is a no-op as root, so the test cannot fail the write there
@@ -376,8 +335,7 @@ describe("registry over pack.yaml", () => {
     expect(imported.revision).toBe(1);
     expect(imported.pack).toEqual({ id: "demo", name: "Demo", owner: "owner" });
     expect(Object.keys(imported.workspaces!)).toEqual(["acme"]);
-    expect(readDomainRegistry(hubRoots(dir).kbBase).acme?.label).toBe("Acme");
-    expect(readFileSync(domainsYamlFile(dir), "utf8").startsWith("# generated from pack.yaml")).toBe(true);
+    expect(declaredWorkspaces(dir).acme?.label).toBe("Acme");
 
     // a rerun does not overwrite: a pack-only edit survives the next start
     await writePack(dir, { ...imported, machines: { h1: { ...imported.machines.h1!, roles: ["worker", "gpu"] } } });
@@ -391,7 +349,7 @@ describe("registry over pack.yaml", () => {
     expect(after.revision).toBe(3);
     expect(Object.keys(after.workspaces!)).toEqual(["acme", "ranger"]);
     expect(after.machines.h1!.roles).toEqual(["worker", "gpu"]);
-    expect(Object.keys(readDomainRegistry(hubRoots(dir).kbBase))).toEqual(["acme", "ranger"]);
+    expect(Object.keys(declaredWorkspaces(dir))).toEqual(["acme", "ranger"]);
     expect(readFileSync(registryFile(dir), "utf8")).toBe(before);
   });
 
@@ -462,18 +420,15 @@ describe("registry over pack.yaml", () => {
     expect(existsSync(packFile(dir))).toBe(false);
   });
 
-  it("an invalid pack.yaml at start does not crash: it is logged, nothing is served (registry.json is not a fallback), writes are refused, the generated yaml is left alone", async () => {
+  it("an invalid pack.yaml at start does not crash: it is logged, nothing is served (registry.json is not a fallback), writes are refused", async () => {
     const dir = withOldRegistry();
     mkdirSync(dirname(packFile(dir)), { recursive: true });
     writeFileSync(packFile(dir), "version: 1\nrevision: nope\n");
-    mkdirSync(hubRoots(dir).kbBase, { recursive: true });
-    writeFileSync(domainsYamlFile(dir), "domains:\n  keep: {}\n");
     const logs: string[] = [];
     const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: (m) => logs.push(m) });
     await reg.idle();
     expect(logs.some((l) => /ERROR .*is invalid/.test(l))).toBe(true);
     expect(reg.list("domains")).toEqual([]);
     await expect(reg.create("domains", { name: "ranger" })).rejects.toThrow(/pack\.yaml is not usable/);
-    expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe("domains:\n  keep: {}\n");
   });
 });

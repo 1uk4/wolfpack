@@ -31,6 +31,8 @@ function setup(lane: string): KbRoots {
   const roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
   mkdirSync(join(roots.opsRoot, lane, "w1"), { recursive: true });
   mkdirSync(join(roots.opsRoot, "ledger"), { recursive: true });
+  mkdirSync(roots.kbBase, { recursive: true });
+  writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "sj" }] })); // the declared set KbSync writes
   writeFileSync(join(roots.opsRoot, lane, "w1", "t.md"), `---\nfrom: w1\nden_topic_id: t\ncontent_hash: c0de\nprev_hash: null\ndomain_hint: sj\n---\n\n# A title\n\nbody\n`);
   return roots;
 }

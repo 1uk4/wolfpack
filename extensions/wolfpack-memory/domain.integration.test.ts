@@ -35,12 +35,12 @@ afterEach(async () => {
 
 const say = (marker: string) => `${marker}: we decided to cache the session lookups for five minutes because the profile endpoint was the hot path.`;
 
-/** A KB_BASE fixture shaped like the real one: domains.yaml registry plus per-domain digests. */
+/** A KB_BASE fixture shaped like the real one: workspaces.json registry plus per-domain digests. */
 function kbFixture(): string {
   const kb = tmp("kb");
   writeFileSync(
-    join(kb, "domains.yaml"),
-    "domains:\n  billing:\n    label: Billing\n    description: Invoices, payments and ledgers\n  devtools:\n    label: Devtools\n    description: Build tooling and CI\n",
+    join(kb, "workspaces.json"),
+    JSON.stringify({ workspaces: [{ name: "billing", label: "Billing", description: "Invoices, payments and ledgers" }, { name: "devtools", label: "Devtools", description: "Build tooling and CI" }] }),
   );
   for (const d of ["billing", "devtools"]) mkdirSync(join(kb, "domains", d, "entries"), { recursive: true });
   return kb;

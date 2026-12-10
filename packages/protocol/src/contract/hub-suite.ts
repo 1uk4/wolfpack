@@ -14,7 +14,7 @@ export interface HubSuiteOptions {
   record: () => { id: string; title: string; kind: string };
   /** Run the "no/bad credentials is 401" checks (the server enforces auth). Default true. */
   auth?: boolean;
-  /** Run the "kb commits" group (`domain` must be declared in the hub's domains.yaml). Default true. */
+  /** Run the "kb commits" group (`domain` must be a workspace in the hub's pack.yaml). Default true. */
   kbCommits?: boolean;
 }
 

@@ -1,6 +1,6 @@
+"use client";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
-"use client";
 // Settings > Models: the hub's model catalog (GET /v1/models) and the new-session default model, stored as `defaultModel` in `console.settings`.
 import { useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";

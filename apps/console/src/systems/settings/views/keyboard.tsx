@@ -1,5 +1,5 @@
-import { SettingsGroup } from "../../../shared/ui/settings-rows";
 "use client";
+import { SettingsGroup } from "../../../shared/ui/settings-rows";
 // Settings > Keyboard: the shortcuts grouped by where they work, with a per-action rebind kept on this device.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";

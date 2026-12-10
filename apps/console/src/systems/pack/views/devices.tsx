@@ -1,5 +1,5 @@
-import { SettingsGroup } from "../../../shared/ui/settings-rows";
 "use client";
+import { SettingsGroup } from "../../../shared/ui/settings-rows";
 // The Pack Devices section (work-wolfpack-6HekjhV, PK-08.6): the paired devices with Revoke, and pairing with a QR of the link.
 import { Copy, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";

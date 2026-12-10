@@ -1,6 +1,6 @@
+"use client";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
-"use client";
 // Settings > Hub: the hub's version, minimum client and which secrets are set (never a value). Read-only: the hub has no settings write yet.
 import type { ReactNode } from "react";
 import { loadOf } from "../../../shared/query/hooks";

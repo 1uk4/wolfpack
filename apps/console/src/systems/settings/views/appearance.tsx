@@ -1,6 +1,6 @@
+"use client";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
-"use client";
 // Settings > Appearance: background, reading font and the other reading-surface choices, each saved on its own.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";

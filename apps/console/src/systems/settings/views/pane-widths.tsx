@@ -1,6 +1,6 @@
+"use client";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
-"use client";
 // Settings > Pane widths: one row per routed view, listed from the manifests. The override is the `paneWidths` key of the hub pref
 // `console.settings` (route path -> {px} or {ratio}), mirrored on this device (`wolfpack:pane-widths`) so a pane can read it when it opens.
 // Dragging a divider still wins for the layout on screen; this only sets how a view opens beside another.

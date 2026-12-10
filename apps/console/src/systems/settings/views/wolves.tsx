@@ -1,5 +1,5 @@
-import { friendlyLoadError } from "../../../shared/friendly-error";
 "use client";
+import { friendlyLoadError } from "../../../shared/friendly-error";
 // Settings > Wolves: the memory model and the three tier models of one wolf, picked from the hub's catalog and saved to the pack with its etag.
 // The hub refuses a model outside the catalog too; the menus only offer catalog models.
 import { useState, type ReactNode } from "react";

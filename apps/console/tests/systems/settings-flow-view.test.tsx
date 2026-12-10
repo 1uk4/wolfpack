@@ -21,6 +21,13 @@ it("draws every core map, switching from a bigger map to a smaller one, without 
 	for (let i = 0; i < CORE_SYSTEM_MAPS.length; i++) {
 		await act(async () => { pick(i); });
 		for (let k = 0; k < 100 && host.querySelectorAll("path[marker-end]").length !== (await layoutMap(CORE_SYSTEM_MAPS[i]!)).edges.filter((e) => !e.back).length; k++) await act(async () => { await tick(30, { settle: false }); });
+		const lay = await layoutMap(CORE_SYSTEM_MAPS[i]!);
+		for (const c of host.querySelectorAll("[data-layout-h]")) {
+			const h = Number(c.getAttribute("data-layout-h"));
+			assert.equal((c as HTMLElement).style.height, `${h}px`, "card is clamped to its layout height");
+			assert.match(c.firstElementChild!.className, /overflow-hidden/);
+		}
+		assert.equal(host.querySelectorAll("[data-layout-h]").length, lay.nodes.length);
 		const drawn = (await layoutMap(CORE_SYSTEM_MAPS[i]!)).edges.filter((e) => !e.back).length;
 		assert.equal(host.querySelectorAll("path[marker-end]").length, drawn, CORE_SYSTEM_MAPS[i]!.id);
 	}

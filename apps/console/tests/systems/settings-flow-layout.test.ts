@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { edgeText } from "../../src/systems/settings/model/edge-text.ts";
 import { CORE_SYSTEM_MAPS } from "@wolfpack/protocol";
-import { estimateLabelSize, layoutMap, type Box, type Pt } from "../../src/systems/settings/model/flow-layout.ts";
+import { estimateNodeSize, estimateLabelSize, layoutMap, type Box, type Pt } from "../../src/systems/settings/model/flow-layout.ts";
 
 const hitsRect = (a: Pt, b: Pt, r: Box): boolean =>
 	Math.max(a.x, b.x) > r.x + 0.5 && Math.min(a.x, b.x) < r.x + r.w - 0.5 && Math.max(a.y, b.y) > r.y + 0.5 && Math.min(a.y, b.y) < r.y + r.h - 0.5;
@@ -65,5 +65,19 @@ test("no edge label is shortened: every chip is wide enough for its longest word
 			assert.ok(e.label.w >= need.w - 0.5 && e.label.h >= need.h - 0.5, `${m.id}: "${text}" is ${e.label.w}x${e.label.h}, needs ${need.w}x${need.h}`);
 			assert.ok(e.label.w >= Math.max(...text.split(/\s+/).map((t) => t.length)) * 5.8, `${m.id}: "${text}" narrower than its longest word`);
 		});
+	}
+});
+
+test("a card's size grows with its subtitle, so a three-line trigger gets room for all three lines", () => {
+	const short = estimateNodeSize({ label: "Work happens", sub: "bound", kind: "trigger" });
+	const long = estimateNodeSize({ label: "Work happens on a bound item", sub: "An item is claimed, then everything the wolf does is logged against it", kind: "trigger" });
+	assert.ok(long.h >= short.h + 3 * 16, `${short.h} vs ${long.h}`);
+});
+
+test("a back edge is only an edge whose target is drawn left of its source", async () => {
+	for (const m of CORE_SYSTEM_MAPS) {
+		const out = await layoutMap(m);
+		const x = (id: string): number => out.nodes.find((n) => n.id === id)!.x;
+		out.edges.forEach((e, i) => { if (e.back) assert.ok(x(m.edges[i]!.to) < x(m.edges[i]!.from) + 128, `${m.id}: ${m.edges[i]!.from}>${m.edges[i]!.to} is forward`); });
 	}
 });

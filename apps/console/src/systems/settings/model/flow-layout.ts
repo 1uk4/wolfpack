@@ -12,7 +12,7 @@ export interface FlowLayout {
 	width: number;
 	height: number;
 	nodes: (Box & { id: string })[];
-	/** `back` edges close a cycle (a return to a node drawn at the start): they are not routed, the view says so in words. */
+	/** `back` edges really run against the drawing (their target is drawn left of their source): they are not routed, the view says so in words. */
 	edges: { id: string; points: Pt[]; label: Box | null; back: boolean }[];
 	/** Left edge and width of each lane's column, for the headers. */
 	lanes: { x: number; w: number }[];
@@ -24,20 +24,34 @@ export const LABEL_MAX_W = 48;
 export const LABEL_H = 20;
 export const HEADER_H = 28;
 
-/** A text-width estimate for a card: wrapped label lines plus sub line plus choice chips. */
+/** Lines a text takes when wrapped by word at `width` px with `per` px per character (a generous per-character width, so the estimate is never short). */
+function wrapLines(text: string, width: number, per: number): number {
+	let lines = 1, cur = 0;
+	for (const t of text.split(/\s+/).filter(Boolean)) {
+		const tw = Math.ceil(t.length * per);
+		if (cur && cur + per + tw > width) { lines++; cur = tw; } else cur += (cur ? per : 0) + tw;
+	}
+	return lines;
+}
+const TITLE_PX = 7.6, SUB_PX = 6.6;
+
+/**
+ * A conservative height for a card: wrapped title (14px lines of 20px) plus the sub line (12px lines of 16px) plus choice chips, plus padding.
+ * The card is drawn at exactly this height with its overflow hidden, so it can never grow into its neighbour.
+ */
 export function estimateNodeSize(n: Pick<FlowNode, "label" | "sub" | "choices" | "kind">): { w: number; h: number } {
-	const per = Math.floor((NODE_W - PAD) / CHAR);
-	const lines = Math.max(1, Math.ceil(n.label.length / per));
-	let h = 16 + lines * 20 + 18;
+	const inner = NODE_W - (n.kind === "trigger" ? 36 : 28);
+	const title = n.choices?.length ? `${n.label} (one of ${n.choices.length} types)` : n.label;
+	let h = 20 + wrapLines(title, inner, TITLE_PX) * 20;
 	if (n.choices?.length) {
 		let x = 0, rows = 1;
 		for (const c of n.choices) {
-			const cw = Math.ceil(c.label.length * SMALL) + 18;
-			if (x + cw > NODE_W - PAD && x > 0) { rows++; x = 0; }
+			const cw = Math.ceil(c.label.length * SUB_PX) + 18;
+			if (x + cw > inner && x > 0) { rows++; x = 0; }
 			x += cw + 4;
 		}
 		h += rows * 28 + 4;
-	}
+	} else h += wrapLines(n.kind === "model" ? `${n.sub} · smart` : n.sub, inner, SUB_PX) * 16;
 	return { w: NODE_W, h: Math.max(56, h) };
 }
 /** A label chip: as wide as its longest word (at least LABEL_MAX_W, never narrower than a word), wrapped by word, so no text is ever cut. */
@@ -79,7 +93,15 @@ function backEdges(nodes: LayoutNodeIn[], edges: LayoutEdgeIn[]): Set<string> {
 /** Lay out nodes (with sizes and a lane) and labelled edges. Triggers (lane 0) are pinned to the first layer and stores (last lane) to the last, the rest flows by edges; all coordinates are >= 0. */
 export async function layoutFlow(nodes: LayoutNodeIn[], allEdges: LayoutEdgeIn[]): Promise<FlowLayout> {
 	const backIds = backEdges(nodes, allEdges);
-	const edges = allEdges.filter((e) => !backIds.has(e.id));
+	let g = await runElk(nodes, allEdges.filter((e) => !backIds.has(e.id)));
+	// A loop-closing edge that still points forward in the drawing (a store pinned last) is routed too; only real backward ones stay unrouted.
+	const pos = new Map((g.children ?? []).map((c) => [c.id, c]));
+	const forward = allEdges.filter((e) => backIds.has(e.id) && (pos.get(e.to)?.x ?? 0) >= (pos.get(e.from)?.x ?? 0) + (pos.get(e.from)?.width ?? 0));
+	if (forward.length) g = await runElk(nodes, allEdges.filter((e) => !backIds.has(e.id) || forward.includes(e)));
+	return assemble(nodes, allEdges, g);
+}
+
+async function runElk(nodes: LayoutNodeIn[], edges: LayoutEdgeIn[]): Promise<ElkNode> {
 	const last = Math.max(...nodes.map((n) => n.lane));
 	const input: ElkNode = {
 		id: "root",
@@ -104,7 +126,10 @@ export async function layoutFlow(nodes: LayoutNodeIn[], allEdges: LayoutEdgeIn[]
 			return { id: e.id, sources: [e.from], targets: [e.to], labels: [{ id: `${e.id}#l`, text: e.label, width: s.w, height: s.h, layoutOptions: { "elk.edgeLabels.placement": "CENTER" } }] };
 		}),
 	};
-	const g = await elk.layout(input);
+	return elk.layout(input);
+}
+
+function assemble(nodes: LayoutNodeIn[], allEdges: LayoutEdgeIn[], g: ElkNode): FlowLayout {
 	const outNodes = (g.children ?? []).map((c) => ({ id: c.id, x: c.x ?? 0, y: c.y ?? 0, w: c.width ?? 0, h: c.height ?? 0 }));
 	const laid = new Map((g.edges ?? []).map((e) => [e.id, e]));
 	const outEdges = allEdges.map((def) => {

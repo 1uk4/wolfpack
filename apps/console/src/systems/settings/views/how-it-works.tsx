@@ -161,10 +161,10 @@ function MapPage({ map, wolf }: { map: SystemMap; wolf: string }): ReactNode {
 	);
 }
 
-function NodeCard({ n, ids, onOpen, refFn }: { n: FlowNode; ids: readonly string[] | null; onOpen(n: FlowNode): void; refFn?: (el: HTMLElement | null) => void }): ReactNode {
+function NodeCard({ n, ids, onOpen, refFn, fill }: { fill?: boolean; n: FlowNode; ids: readonly string[] | null; onOpen(n: FlowNode): void; refFn?: (el: HTMLElement | null) => void }): ReactNode {
 	const tiers = useContext(TiersCtx);
 	const tone = n.kind === "model" ? "border-primary/50" : n.kind === "store" ? "border-status-attention/50" : n.kind === "trigger" ? "border-dashed border-status-online/60 px-4" : "border-border";
-	const cls = `min-h-11 w-full border bg-card px-3 py-2 text-left ${n.kind === "trigger" ? "rounded-2xl" : "rounded-lg"} min-w-0 break-words ${tone}`;
+	const cls = `min-h-11 w-full border bg-card px-3 py-2 text-left ${n.kind === "trigger" ? "rounded-2xl" : "rounded-lg"} min-w-0 break-words ${tone}${fill ? " h-full overflow-hidden" : ""}`;
 	const body = (
 		<>
 			<span className="block break-words text-sm font-medium">{n.choices?.length ? `${n.label} (one of ${n.choices.length} types)` : n.label}</span>
@@ -200,9 +200,9 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
 		ro.observe(el);
 		return () => ro.disconnect();
 	}, []);
-	// Wider than the container: scale down to fit, never below 0.75 (text stays legible); past that the map scrolls as one unit.
+	// Wider than the container: scale down to fit, never below 0.85: the 14px title stays at least 11px and the 12px subtitle at least 10px; past that the map scrolls as one unit.
 	const full = lay ? lay.width + 8 : 0;
-	const scale = lay && cw > 0 && full > cw ? Math.max(0.75, cw / full) : 1;
+	const scale = lay && cw > 0 && full > cw ? Math.max(0.85, cw / full) : 1;
 	const scrolls = lay !== null && cw > 0 && full * scale > cw + 1;
 	const all = useMemo(() => lanes.flatMap((l) => l.nodes), [lanes]);
 	const edges = map.edges;
@@ -236,7 +236,7 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
 						{lay.nodes.map((b) => {
 							const n = all.find((x) => x.id === b.id);
 							if (!n) return null;
-							return <div key={b.id} className="absolute" style={{ left: b.x, top: b.y, width: b.w, minHeight: b.h }}><NodeCard n={n} ids={ids} onOpen={onOpen} /></div>;
+							return <div key={b.id} className="absolute" style={{ left: b.x, top: b.y, width: b.w, height: b.h }} data-layout-h={b.h}><NodeCard fill n={n} ids={ids} onOpen={onOpen} /></div>;
 						})}
 					</div>
 					</div>
@@ -245,7 +245,7 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
 			{scrolls ? <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent" /> : null}
 			</div>
 			{lay?.edges.some((e) => e.back) ? (
-				<p className="mt-2 text-sm text-muted-foreground">{lay.edges.flatMap((e, i) => (e.back && edges[i] ? [`${label(map, edges[i]!.from)} ${edgeWord(map, edges[i]!)} ${label(map, edges[i]!.to)} (${edges[i]!.crosses}), which is drawn at the start`] : [])).join("; ")}.</p>
+				<p className="mt-2 text-sm text-muted-foreground">{lay.edges.flatMap((e, i) => (e.back && edges[i] ? [`${label(map, edges[i]!.from)} ${edgeWord(map, edges[i]!)} ${label(map, edges[i]!.to)} (${edges[i]!.crosses}), which is drawn to the left of it`] : [])).join("; ")}.</p>
 			) : null}
 			{/* Phone: lanes stack, edges are a list. */}
 			<div className="flex flex-col gap-4 md:hidden">

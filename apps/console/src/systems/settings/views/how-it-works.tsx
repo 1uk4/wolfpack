@@ -179,13 +179,15 @@ function NodeCard({ n, ids, onOpen, refFn }: { n: FlowNode; ids: readonly string
 
 const CHIP = "rounded border border-border bg-background px-1.5 py-0.5 text-xs";
 
-function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | null; onOpen(n: FlowNode): void }): ReactNode {
+export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | null; onOpen(n: FlowNode): void }): ReactNode {
 	const lanes = useMemo(() => flowLanes(map), [map]);
 	const [sel, setSel] = useState<number | null>(null);
-	const [lay, setLay] = useState<FlowLayout | null>(null);
+	const [done, setDone] = useState<{ map: SystemMap; lay: FlowLayout } | null>(null);
+	// A layout drawn for another map (a tab switch before the new one is ready) is never used.
+	const lay = done?.map === map ? done.lay : null;
 	useEffect(() => {
 		let live = true;
-		void layoutMap(map).then((l) => { if (live) setLay(l); }, () => { if (live) setLay(null); });
+		void layoutMap(map).then((l) => { if (live) setDone({ map, lay: l }); }, () => { if (live) setDone(null); });
 		return () => { live = false; };
 	}, [map]);
 	const all = useMemo(() => lanes.flatMap((l) => l.nodes), [lanes]);
@@ -199,7 +201,8 @@ function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | n
 						<svg className="absolute inset-0 overflow-visible" width={lay.width + 8} height={lay.height + 8} aria-hidden="true">
 							<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="var(--muted-foreground)" /></marker></defs>
 							{lay.edges.map((le, i) => {
-								const e = edges[i]!;
+								const e = edges[i];
+								if (!e || le.points.length < 2) return null;
 								const on = sel === i;
 								const d = le.points.map((q, k) => `${k ? "L" : "M"}${q.x} ${q.y}`).join(" ");
 								return (
@@ -211,11 +214,12 @@ function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | n
 								);
 							})}
 						</svg>
-						{lay.edges.map((le, i) => le.label ? (
+						{lay.edges.map((le, i) => le.label && edges[i] ? (
 							<button key={`l${le.id}`} type="button" onClick={() => setSel(sel === i ? null : i)} style={{ left: le.label.x, top: le.label.y, width: le.label.w, height: le.label.h }} className="absolute truncate rounded bg-background text-center text-xs text-muted-foreground">{edgeText(map, edges[i]!)}</button>
 						) : null)}
 						{lay.nodes.map((b) => {
-							const n = all.find((x) => x.id === b.id)!;
+							const n = all.find((x) => x.id === b.id);
+							if (!n) return null;
 							return <div key={b.id} className="absolute" style={{ left: b.x, top: b.y, width: b.w, minHeight: b.h }}><NodeCard n={n} ids={ids} onOpen={onOpen} /></div>;
 						})}
 					</div>

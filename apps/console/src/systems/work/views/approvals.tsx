@@ -84,7 +84,7 @@ function BatchResults({ results, onClear }: { results: DecideManyResult["results
 	const byId = useRequestWorkIds();
 	if (results.length === 0) return null;
 	return (
-		<section aria-label="Batch result" className="mt-3 rounded-xl border border-border/60">
+		<section aria-label="Batch result" className="mt-3 overflow-hidden rounded-xl border border-border/60">
 			<div className="flex items-center justify-between gap-2 px-4 py-2 text-sm font-medium">
 				<span>{results.filter((r) => r.ok).length} of {results.length} decided</span>
 				<Button onClick={onClear}>Dismiss</Button>
@@ -94,7 +94,7 @@ function BatchResults({ results, onClear }: { results: DecideManyResult["results
 					<li key={r.id} data-ok={r.ok ? "true" : "false"} className="flex min-w-0 items-start gap-2 px-4 py-2 text-sm">
 						{r.ok ? <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-status-online" /> : <XCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-status-error" />}
 						<span className="min-w-0 flex-1 break-words">
-							{byId.get(r.id) ? <RequestTitle id={byId.get(r.id)!} load={facts} /> : <span className="font-medium">{r.id}</span>}
+							<span className="flex min-w-0">{byId.get(r.id) ? <RequestTitle id={byId.get(r.id)!} load={facts} /> : <span className="truncate font-medium">{r.id}</span>}</span>
 							<span className="block text-xs text-muted-foreground">{r.ok ? "Done" : r.error.message}</span>
 						</span>
 					</li>
@@ -121,9 +121,9 @@ function Requests({ rows, off, approve, reject, onBatch }: { rows: ApprovalRow[]
 	const box = "size-5 shrink-0 accent-current";
 	return (
 		<>
-		<div className="mb-2 flex flex-wrap items-center gap-2">
+		<div className="mb-2 flex flex-wrap items-center gap-2 px-4">
 			<label className="inline-flex min-h-11 items-center gap-2 pr-2 text-sm">
-				<input type="checkbox" className={box} checked={all} disabled={off} onChange={() => setPicked(all ? new Set() : new Set(rows.map((r) => r.id)))} />
+				<span className="inline-flex size-11 items-center justify-center"><input type="checkbox" className={box} checked={all} disabled={off} onChange={() => setPicked(all ? new Set() : new Set(rows.map((r) => r.id)))} /></span>
 				Select all
 			</label>
 			{chosen.length > 0 ? (

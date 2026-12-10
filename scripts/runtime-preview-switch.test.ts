@@ -36,11 +36,12 @@ const sw = (o: { bootstrapResults?: number[]; healthy?: boolean; okPhase?: strin
 		});
 	return { calls, logs, run, full };
 };
-/** Outputs captured from the live console. */
-const realConsole = async (url: string): Promise<Json> =>
-	url.endsWith("/api/wolves")
-		? { wolves: [{ id: "ddkyhT", name: "howler", host: "local", status: "busy", librarian: false, kbReadable: true }] }
-		: { chats: [{ id: "chat_1", title: "t", createdAt: "2026-11-06T00:00:00Z", updatedAt: "2026-11-06T00:00:00Z", version: 1, messageCount: 0, pendingQuestion: false, busy: false, compacting: false }] };
+/** v1 answers through the console's proxy (GET /v1/wolves, GET /v1/threads); anything else is a route the shell does not serve. */
+const realConsole = async (url: string): Promise<Json> => {
+	if (url.endsWith("/v1/wolves")) return { wolves: [{ id: "ddkyhT", name: "howler", host: "local", status: "busy", librarian: false, kbReadable: true }] };
+	if (url.endsWith("/v1/threads")) return { threads: [{ id: "howler/home", wolf: "howler", kind: "home", title: "Home" }] };
+	throw new Error(`${url} answered 404`);
+};
 const state = () => JSON.parse(fs.readFileSync(stateFile, "utf8"));
 const phase = () => JSON.parse(fs.readFileSync(stateFile, "utf8")).phase;
 
@@ -106,11 +107,11 @@ describe("runtime-preview-switch", () => {
 
 		it("an empty wolf list rolls back: rollback runs, the stack restarts, and the state ends rolled-back with the reason", async () => {
 			let rolled = 0;
-			const s = sw({ deep: deep(async (u) => (u.endsWith("/api/wolves") ? { wolves: [] } : { chats: [] }), async () => (rolled++, true)) });
+			const s = sw({ deep: deep(async (u) => (u.endsWith("/v1/wolves") ? { wolves: [] } : { threads: [] }), async () => (rolled++, true)) });
 			expect(await s.run()).toBe(1);
 			expect(rolled).toBe(1);
 			expect(s.calls).toEqual(["bootout", "bootstrap", "bootout", "bootstrap"]);
-			expect(state()).toMatchObject({ phase: "rolled-back", reason: expect.stringContaining("/api/wolves") });
+			expect(state()).toMatchObject({ phase: "rolled-back", reason: expect.stringContaining("/v1/wolves") });
 		});
 
 		it("a rollback that fails ends stack-down with the manual way back", async () => {

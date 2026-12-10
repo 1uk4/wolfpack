@@ -359,11 +359,8 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 			log(`worktree: ${shortName(b.ok && b.out !== "HEAD" ? b.out : null, wtDir)} (${wtDir})`);
 		}
 		if (cons) {
-			let up = false;
-			try {
-				const w = (await st.fetchJson(`${consoleUrl}/api/wolves`))?.wolves;
-				up = Array.isArray(w);
-			} catch {}
+			// Up = the static shell serves index.html and its proxy reaches the hub or wolfd (/healthz is unauthenticated).
+			const up = (await st.probe(`${consoleUrl}/`)) === 200 && (await st.probe(`${consoleUrl}/healthz`)) === 200;
 			log(`console: ${consoleUrl} (${up ? "up" : "down"})`);
 			const hub = resolveHub({ home, env });
 			log(hub ? `hub: ${hub.url}` : "hub: none (local wolves only)");
@@ -418,7 +415,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		return { exitCode: 0 };
 	}
 
-	/** Serve `next dev` from wtDir under the preview-console agent, wait for it to list a wolf, then record it in the state (the app's Preview window reads that). */
+	/** Serve `next dev` from wtDir under the preview-console agent, wait for it to serve the shell and list a wolf through its /v1 proxy, then record it in the state (the app's Preview window reads that). */
 	const serveDev = async (wtDir, cur) => {
 		const consolePort = String(cur?.consolePort ?? env.PREVIEW_CONSOLE_PORT ?? 3230);
 		const url = `http://127.0.0.1:${consolePort}`;
@@ -445,13 +442,14 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		let up = false;
 		for (let i = 0; i < 45 && !up; i++) {
 			try {
-				if (hub) {
-					// Hub relay mode: /api/wolves is 401 until the browser is paired, so "up" is "compiled and answering": 200 or 401.
-					// A 5xx (compile error, crash) or a refused connection (0) is not up.
-					const code = await st.probe(`${url}/api/wolves`);
+				// The shell must serve index.html (a 5xx is a compile error, 0 a refused connection), and its proxy must reach /v1.
+				if ((await st.probe(`${url}/`)) !== 200) up = false;
+				else if (hub) {
+					// Hub relay mode: the proxied /v1/wolves is 401 until the browser is paired, so "up" is "answering": 200 or 401.
+					const code = await st.probe(`${url}/v1/wolves`);
 					up = code === 200 || code === 401;
 				} else {
-					const w = (await st.fetchJson(`${url}/api/wolves`))?.wolves;
+					const w = (await st.fetchJson(`${url}/v1/wolves`))?.wolves;
 					up = Array.isArray(w) && w.length > 0;
 				}
 			} catch {}
@@ -459,7 +457,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 		}
 		if (!up) {
 			tearDown();
-			return fail(`${url}/api/wolves ${hub ? "did not answer" : "listed no wolf"} within 90 s; the dev console was stopped. See ${path.join(dir, "console.log")}`);
+			return fail(`${url}/v1/wolves ${hub ? "did not answer" : "listed no wolf"} within 90 s; the dev console was stopped. See ${path.join(dir, "console.log")}`);
 		}
 		writeState({ ...(cur ?? { phase: "dev", startedAt: new Date().toISOString() }), consolePort: Number(consolePort), console: { mode: "dev", dir: wtDir } });
 		log(`live console from ${wtDir} on ${url}. The app's main window is untouched. \`wolfpack run preview -- off\` when done.`);

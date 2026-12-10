@@ -37,8 +37,8 @@ The verified hash is passed to `deploy-release.sh --sha256 <hex>`, which require
   units: { <id>: { component, current, target, state: idle|updating|updated|failed|disabled, code?, message?, failedTarget?, startedAt?, finishedAt? } } }
 ```
 - my-hub: `/var/lib/wolfpack-auto-update/status.json` (0644).
-- The console on my-hub reads it on every `GET /api/updates`. Set `WOLFPACK_AUTO_UPDATE_STATUS` to override the path. Each component's `updateStatus` comes from its worst unit: `workerd` covers workerd and workerd-wolves, `wolfd` covers each `wolfd@<name>`.
-- Mac: `~/.wolfpack/auto-update/status.json`, shown by `pnpm stack status` (`updates:` line). The my-hub console cannot read Mac files, so the Mac status is not in `/api/updates`.
+- workerd on my-hub reads it (packages/workerd/src/host-update.ts) into the machine inventory it reports to the hub; the console's Machines panel shows it. Set `WOLFPACK_AUTO_UPDATE_STATUS` (workerd's env) to override the path. Each component's `updateStatus` comes from its worst unit: `workerd` covers workerd and workerd-wolves, `wolfd` covers each `wolfd@<name>`.
+- Mac: `~/.wolfpack/auto-update/status.json`, shown by `pnpm stack status` (`updates:` line). The my-hub console cannot read Mac files, so the Mac status shows only in `pnpm stack status`.
 
 ## my-hub: turn it on (owner)
 1. Copy the repo (at the release commit) to the host, then run `bash deploy/auto-update/setup.sh --dry-run install`, then the same without `--dry-run`.
@@ -90,7 +90,7 @@ To turn it on:
 - Log: `~/wolves/local/logs/auto-update.log`.
 
 ## Troubleshooting
-- **Stale `lastCheck`.** Readers mark the updater stale when `lastCheck` is older than two timer intervals (70 min: 30 min plus up to 5 min randomised delay, twice). `/api/updates` sets `updateStatus.stale: true`, the sidebar shows "Auto-update hasn't run since <age>", and `pnpm stack status` shows `updates: stale (last check <age>)`. With no status file at all, auto-update was never set up; that is not stale. Steps:
+- **Stale `lastCheck`.** Readers mark the updater stale when `lastCheck` is older than two timer intervals (70 min: 30 min plus up to 5 min randomised delay, twice). The inventory marks it stale, the sidebar shows "Auto-update hasn't run since <age>", and `pnpm stack status` shows `updates: stale (last check <age>)`. With no status file at all, auto-update was never set up; that is not stale. Steps:
   1. Check that the job runs: `systemctl list-timers wolfpack-auto-update.timer` and `journalctl -u wolfpack-auto-update` on my-hub; `launchctl print gui/$(id -u)/com.wolfpack.auto-update` and the log on the Mac.
   2. If the log says `another run holds ...` or `... .takeover was left by a run that died mid-takeover`, check for a leftover `.takeover`: `cat /run/wolfpack-auto-update.lock.takeover` (my-hub) or `cat ~/.wolfpack/auto-update/run.lock.takeover` (Mac). Its first field is a pid.
   3. If that pid is dead (`kill -0 <pid>` fails, or `ps -p <pid>` shows nothing), remove the file by hand: `rm /run/wolfpack-auto-update.lock.takeover` or `rm ~/.wolfpack/auto-update/run.lock.takeover`. Never remove it while the pid is alive. The next run takes over the dead lock and writes a fresh `lastCheck`.

@@ -110,8 +110,8 @@ const harness = (opts: { buildFails?: boolean; checkoutFails?: boolean; noWolves
 			kills.push(`${sig} ${pid}`);
 			strays.delete(pid);
 		},
-		probe: async () => 401, // hub mode: compiled, not paired yet
-		fetchJson: async (u: string) => (u.endsWith("/api/wolves") ? { wolves: opts.noWolves ? [] : [{ id: "ddkyhT", name: "howler", host: "local", status: "busy", librarian: false, kbReadable: true }] } : { chats: [] }),
+		probe: async (u: string) => (new URL(u).pathname === "/" || new URL(u).pathname === "/healthz" ? 200 : 401), // the shell answers; hub mode: /v1 is 401 until paired
+		fetchJson: async (u: string) => (u.endsWith("/v1/wolves") ? { wolves: opts.noWolves ? [] : [{ id: "ddkyhT", name: "howler", host: "local", status: "busy", librarian: false, kbReadable: true }] } : { threads: [] }),
 	};
 	const run = (argv: string[]) =>
 		runPreview({ argv, env: { HOME: home, WOLVES_DIR: path.join(tmp, "wolves"), PREVIEW_USERDATA_ROOT: ud() }, cwd: rtWt, steps, log: (m: string) => logs.push(m), warn: (m: string) => logs.push(m) });
@@ -328,7 +328,7 @@ describe("runtime-preview", () => {
 				launchctl: () => 0, sleep: async () => {}, health: async () => true, log: () => {}, portFree: async () => true,
 				localConsole: { port: "3230", home, userDataRoot: ud, runtimeDir: rtWt, node: "/usr/bin/node" },
 				deep: { consoleUrl: "http://127.0.0.1:3230" }, rollback: async () => true,
-				fetchJson: async (u: string) => (u.endsWith("/api/wolves") ? { wolves: [{ id: "ddkyhT", name: "howler" }] } : { chats: [] }),
+				fetchJson: async (u: string) => (u.endsWith("/v1/wolves") ? { wolves: [{ id: "ddkyhT", name: "howler" }] } : { threads: [] }),
 			});
 		await h.run(["feat/x"]);
 		await helper(false);

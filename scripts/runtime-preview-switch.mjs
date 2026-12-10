@@ -39,14 +39,15 @@ const MANUAL_WAY_BACK = (plist, { loaded = false, worktree = false } = {}) =>
 			].join("\n");
 
 /**
- * Deep health: prove the app reaches real data, not just /healthz. The console must list at least one wolf and answer a chat list;
+ * Deep health: prove the app reaches real data, not just /healthz. Through the console's proxy (the static shell sends /v1 to the
+ * hub or wolfd) GET /v1/wolves must list at least one wolf and GET /v1/threads must answer a thread list;
  * when the console is down, wolfd's /v1/wolves tells the two failures apart. Returns {ok, reason}.
  */
 async function deepCheck({ consoleUrl, port, fetchJson }) {
 	try {
-		const wolves = (await fetchJson(`${consoleUrl}/api/wolves`))?.wolves;
-		if (!Array.isArray(wolves) || wolves.length === 0) return { ok: false, reason: `${consoleUrl}/api/wolves listed no wolves` };
-		if (!Array.isArray((await fetchJson(`${consoleUrl}/api/chats`))?.chats)) return { ok: false, reason: `${consoleUrl}/api/chats did not return a chat list` };
+		const wolves = (await fetchJson(`${consoleUrl}/v1/wolves`))?.wolves;
+		if (!Array.isArray(wolves) || wolves.length === 0) return { ok: false, reason: `${consoleUrl}/v1/wolves listed no wolves` };
+		if (!Array.isArray((await fetchJson(`${consoleUrl}/v1/threads`))?.threads)) return { ok: false, reason: `${consoleUrl}/v1/threads did not return a thread list` };
 		return { ok: true };
 	} catch (err) {
 		let wolfd = "wolfd did not answer either";

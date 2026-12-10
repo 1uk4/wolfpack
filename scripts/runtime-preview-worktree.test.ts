@@ -104,7 +104,8 @@ const harness = (o: { confirm?: boolean | "none"; pick?: (items: Item[]) => unkn
 			signals.push(`${sig} ${pid}`);
 			if (sig === "SIGKILL" || (sig === "SIGTERM" && !flags.stubborn)) flags.stray = null;
 		},
-		probe: async () => (flags.consoleDown ? 0 : flags.probeStatus),
+		// The shell itself (index.html, the proxied /healthz) answers 200; probeStatus is what the proxied /v1 routes answer.
+		probe: async (u: string) => (flags.consoleDown ? 0 : ["/", "/healthz"].includes(new URL(u).pathname) ? 200 : flags.probeStatus),
 		hubFetch: async (url: string, init: { method: string; headers?: Record<string, string>; body?: string }) => {
 			hubCalls.push({ url, method: init.method, auth: init.headers?.Authorization, body: init.body ? JSON.parse(init.body) : undefined });
 			if (url.endsWith("/v1/tokens/pairing-codes")) return flags.mintStatus === 200 ? { status: 200, json: { code: "ONE-TIME-CODE", expiresAt: "x" } } : { status: flags.mintStatus, json: { error: "forbidden" } };
@@ -113,7 +114,7 @@ const harness = (o: { confirm?: boolean | "none"; pick?: (items: Item[]) => unkn
 		fetchJson: async () => {
 			if (flags.consoleDown) throw new Error("connection refused");
 			if (flags.unpaired) throw new Error("answered 401"); // what the real step does for a non-2xx
-			return { wolves: [{ id: "x", name: "howler" }], chats: [] };
+			return { wolves: [{ id: "x", name: "howler" }], threads: [] };
 		},
 		build: (dir: string, b?: { logFile?: string }) => (builds.push({ dir, logFile: b?.logFile }), markBuilt(dir)),
 		health: async () => true,
@@ -967,7 +968,7 @@ describe("automatic browser sign-in in hub mode", () => {
 describe("hub mode health", () => {
 	const ready = (h: ReturnType<typeof harness>) => h.run(["dev", wtA]);
 
-	it("in hub mode a console that compiles and answers /api/wolves 401 (not paired yet) is up and stays running", async () => {
+	it("in hub mode a console that compiles and answers /v1/wolves 401 (not paired yet) is up and stays running", async () => {
 		pairHub();
 		const h = harness();
 		h.flags.unpaired = true;

@@ -135,6 +135,18 @@ describe("event bridge", () => {
 	};
 	const invalidated = (c: QueryClient) => [work.keys.list("alpha", { retired: false }), work.keys.requests(), work.keys.item("work-alpha-A"), work.keys.item("work-alpha-B"), work.keys.moves("alpha"), work.keys.wolves(), work.keys.workspaces()].filter((k) => c.getQueryState(k)?.isInvalidated).map((k) => k.join("."));
 
+	it("work.graduated and request.decided invalidate lists, requests, every item, the graduation status and the graph", () => {
+		for (const type of ["work.graduated", "request.decided"]) {
+			const c = new QueryClient();
+			const ks = [["work", "list", "alpha"], ["work", "requests"], ["work", "item", "work-alpha-B"], ["work", "graduation", "work-alpha-A"], ["graph", "map"], ["work", "wolves"]];
+			for (const k of ks) c.setQueryData(k, 1);
+			const hub = fakeHub();
+			startEventBridge(hub, c, [work.events], { debounceMs: 0 });
+			hub.emit({ type, data: { itemId: "work-alpha-A" } });
+			assert.deepEqual(ks.filter((k) => c.getQueryState(k)?.isInvalidated).map((k) => k.join(".")), ["work.list.alpha", "work.requests", "work.item.work-alpha-B", "work.graduation.work-alpha-A", "graph.map"]);
+		}
+	});
+
 	it("a work event invalidates the lists, the requests and the item it names, not the move choices, wolves or workspaces", () => {
 		const c = seeded();
 		const hub = fakeHub();

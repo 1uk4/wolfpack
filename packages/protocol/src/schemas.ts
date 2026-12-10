@@ -1959,6 +1959,7 @@ export const KbGraphNodeSchema = z.object({
   workKind: z.string().optional(),
   stage: z.string().optional(),
   archived: z.boolean().optional(),
+  graduated: z.boolean().optional(),
   assignee: z.string().optional(),
   wolf: z.string().optional(),
   promotable: z.boolean().optional(),

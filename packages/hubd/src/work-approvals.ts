@@ -27,6 +27,8 @@ import { workEtag } from "./work-reads.js";
 export const approvalsFile = (dataDir: string): string => join(dataDir, "link", "work-approvals.json");
 
 export interface ApprovalDeps {
+  /** Replaces the archive write of a graduation (a test seam to force a failure). */
+  archive?: (roots: KbRoots, id: string) => void;
   roots: KbRoots;
   dataDir: string;
   /** Librarian inbox root the stored graduation set is delivered into (as for POST /v1/contributions). */
@@ -86,7 +88,11 @@ export function createApprovalStore(d: ApprovalDeps) {
     afterSend?.();
     for (const id of toArchive) {
       try {
-        applyOps(d.roots, id, [{ op: "archive" }]);
+        const arch = () => (d.archive ? d.archive(d.roots, id) : void applyOps(d.roots, id, [{ op: "archive" }]));
+        try { arch(); } catch (e1) {
+          if (id !== workId || e1 instanceof HubError) throw e1; // a guard refusal is deterministic: no retry
+          arch(); // the item's own archive: one retry before giving up
+        }
       } catch (e) {
         // A descendant that refuses (guard error) is skipped; the rest, and the item, still archive.
         if (id === workId) throw e;
@@ -317,7 +323,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       return done;
     },
     /** Inside the write queue. */
-    reject(rid: string, by: Decider): ApprovalRequest {
+    reject(rid: string, by: Decider, reason?: string): ApprovalRequest {
       const all = load();
       const req = all.find((r) => r.id === rid);
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
@@ -325,7 +331,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       // A conflict card stays decidable even when its item is gone, so the store probe is for the other kinds only.
       if (req.kind !== "conflict" && closeGone(all, rid).length) throw new HubError("not_found", `request ${rid} closed: ${GONE} (${req.workId})`);
       if (req.kind !== "conflict") probeWorkStore(d.roots, String(itemOf(req.workId).domain));
-      const done: ApprovalRequest = { ...req, status: "rejected", decidedAt: now().toISOString(), decidedBy: { device: by.device, actor: by.actor } };
+      const done: ApprovalRequest = { ...req, status: "rejected", decidedAt: now().toISOString(), decidedBy: { device: by.device, actor: by.actor }, ...(reason ? { reason } : {}) };
       // Keep theirs: the key's final answer is a terminal 409, so the machine moves the held item to rejected/ and never re-applies it.
       if (req.kind === "conflict") d.idempotency?.add(req.conflict!.scope, { status: 409, body: { error: "the owner kept the other version; this write was not applied", code: "conflict", details: { requestId: rid, status: "rejected" } }, hash: req.conflict!.hash });
       save(all.map((r) => (r.id === rid ? done : r)));

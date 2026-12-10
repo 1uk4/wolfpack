@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canEditPrompt, estimateTokens, flowLanes, isMissingRoute, modelName, modelRows, orderParts } from "../../src/systems/settings/model/system-map.ts";
+import { canEditPrompt, estimateTokens, flowLanes, isMissingRoute, modelName, modelRows, nodeOpens, orderParts } from "../../src/systems/settings/model/system-map.ts";
 
 const map = {
 	id: "m", title: "M", summary: "s",
@@ -102,4 +102,17 @@ test("diffs an edited prompt line by line", async () => {
 	assert.deepEqual(lineDiff("a\nb\nc", "a\nB\nc\nd"), [
 		{ kind: "same", text: "a" }, { kind: "del", text: "b" }, { kind: "add", text: "B" }, { kind: "same", text: "c" }, { kind: "add", text: "d" },
 	]);
+});
+
+test("nodeOpens: actor and code nodes are buttons only when a prompt row matches; model nodes always, even while prompts load", () => {
+	const node = (kind: "actor" | "code" | "model" | "trigger" | "store", id: string) => ({ id, kind, label: id, sub: "", lane: 1, row: 0 });
+	const ids = ["identity", "memory.consolidate-a"];
+	assert.equal(nodeOpens(node("actor", "identity"), ids), true);
+	assert.equal(nodeOpens(node("actor", "wolf-thread"), ids), false);
+	assert.equal(nodeOpens(node("code", "wolf-thread"), ids), false);
+	assert.equal(nodeOpens(node("actor", "identity"), null), false);
+	assert.equal(nodeOpens(node("model", "call"), null), true);
+	assert.equal(nodeOpens(node("model", "call"), ids), true);
+	assert.equal(nodeOpens(node("store", "identity"), ids), false);
+	assert.equal(nodeOpens(node("trigger", "identity"), ids), false);
 });

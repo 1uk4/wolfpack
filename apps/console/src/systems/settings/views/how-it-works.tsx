@@ -12,7 +12,7 @@ import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { Button, StateBlock } from "../../../shared/ui/page";
 import { useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts, useWolfTiers } from "../hooks";
-import { canEditPrompt, estimateTokens, flowLanes, isCoreMap, mapsToShow, modelName, modelRows, orderParts, type FlowNode } from "../model/system-map";
+import { canEditPrompt, estimateTokens, flowLanes, isCoreMap, mapsToShow, modelName, modelRows, nodeOpens, orderParts, type FlowNode } from "../model/system-map";
 import { SelectBox } from "./controls";
 import { PromptSheet, tk } from "../../../shared/ui/prompt-reader";
 import { SettingsPromptReader } from "./prompt-reader-bound";
@@ -136,6 +136,9 @@ function MapPage({ map, wolf }: { map: SystemMap; wolf: string }): ReactNode {
 	const r = useRoute();
 	const view = r.get("view") === "steps" ? "steps" : "flow";
 	const nodeId = r.get("node");
+	const pq = useWolfPrompts(wolf);
+	const pl = loadOf(pq);
+	const ids = pl.status === "ready" ? (pl.data.prompts as PromptView[]).map((p) => p.id) : null;
 	const node = nodeId ? flowLanes(map).flatMap((l) => l.nodes).find((n) => n.id === nodeId) ?? null : null;
 	return (
 		<>
@@ -148,16 +151,13 @@ function MapPage({ map, wolf }: { map: SystemMap; wolf: string }): ReactNode {
 				</div>
 				{map.verifiedAgainst ? <span className="ml-auto text-xs text-muted-foreground">Checked against code at {map.verifiedAgainst}</span> : null}
 			</div>
-			{view === "flow" ? <Flow map={map} onOpen={(n) => r.go({ node: n.id, pid: null })} /> : <Steps map={map} onOpen={(n) => r.go({ node: n.id, pid: null })} />}
+			{view === "flow" ? <Flow map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} /> : <Steps map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} />}
 			{node ? <PromptDrawer node={node} wolf={wolf} onClose={() => r.go({ node: null, pid: null })} /> : null}
 		</>
 	);
 }
 
-/** Nodes that open the prompt viewer: model calls, and any node whose id is a catalog prompt id (checked in the drawer). */
-const opens = (n: FlowNode): boolean => n.kind === "model" || n.kind === "actor" || n.kind === "code";
-
-function NodeCard({ n, onOpen, refFn }: { n: FlowNode; onOpen(n: FlowNode): void; refFn?: (el: HTMLElement | null) => void }): ReactNode {
+function NodeCard({ n, ids, onOpen, refFn }: { n: FlowNode; ids: readonly string[] | null; onOpen(n: FlowNode): void; refFn?: (el: HTMLElement | null) => void }): ReactNode {
 	const tiers = useContext(TiersCtx);
 	const tone = n.kind === "model" ? "border-primary/50" : n.kind === "store" ? "border-status-attention/50" : n.kind === "trigger" ? "border-dashed border-status-online/60 px-4" : "border-border";
 	const cls = `min-h-11 w-full border bg-card px-3 py-2 text-left ${n.kind === "trigger" ? "rounded-2xl" : "rounded-lg"} min-w-0 break-words ${tone}`;
@@ -167,7 +167,7 @@ function NodeCard({ n, onOpen, refFn }: { n: FlowNode; onOpen(n: FlowNode): void
 			<span className="block break-words text-xs text-muted-foreground">{n.kind === "model" ? modelName(n.tier ?? n.sub, tiers) : n.sub}</span>
 		</>
 	);
-	return opens(n)
+	return nodeOpens(n, ids)
 		? <button ref={refFn} type="button" data-id={n.id} onClick={() => onOpen(n)} className={`${cls} hover:bg-accent`}>{body}</button>
 		: <div ref={refFn} data-id={n.id} className={cls}>{body}</div>;
 }
@@ -182,7 +182,7 @@ function edgeWord(map: SystemMap, e: SystemMap["edges"][number]): string {
 	return EDGE_WORDS[e.label];
 }
 
-function Flow({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): ReactNode {
+function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | null; onOpen(n: FlowNode): void }): ReactNode {
 	const lanes = useMemo(() => flowLanes(map), [map]);
 	const box = useRef<HTMLDivElement>(null);
 	const els = useRef(new Map<string, HTMLElement>());
@@ -243,7 +243,7 @@ function Flow({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): R
 					const cell = l.nodes.filter((n) => n.row === rk);
 					return cell.length === 0 ? null : (
 						<div key={`${c}-${rk}`} style={{ gridColumn: c + 1, gridRow: rowKeys.indexOf(rk) + 2 }} className="flex flex-col gap-4">
-							{cell.map((n) => <NodeCard key={n.id} n={n} onOpen={onOpen} refFn={(el) => { if (el) els.current.set(n.id, el); else els.current.delete(n.id); }} />)}
+							{cell.map((n) => <NodeCard key={n.id} n={n} ids={ids} onOpen={onOpen} refFn={(el) => { if (el) els.current.set(n.id, el); else els.current.delete(n.id); }} />)}
 						</div>
 					);
 				}))}
@@ -254,7 +254,7 @@ function Flow({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): R
 				{lanes.map((l) => (
 					<div key={l.title} className="flex flex-col gap-2">
 						<div className="text-xs uppercase tracking-wide text-muted-foreground">{l.title}</div>
-						{l.nodes.map((n) => <NodeCard key={n.id} n={n} onOpen={onOpen} />)}
+						{l.nodes.map((n) => <NodeCard key={n.id} n={n} ids={ids} onOpen={onOpen} />)}
 					</div>
 				))}
 			</div>
@@ -268,7 +268,7 @@ function label(map: SystemMap, id: string): string {
 }
 
 /** The same nodes and edges in prose: one step per node, chain band by chain band, left to right, with what it sends and reads. */
-function Steps({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): ReactNode {
+function Steps({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | null; onOpen(n: FlowNode): void }): ReactNode {
 	const tiers = useContext(TiersCtx);
 	const nodes = flowLanes(map).flatMap((l) => l.nodes).sort((a, b) => a.row - b.row || a.lane - b.lane);
 	return (
@@ -279,7 +279,7 @@ function Steps({ map, onOpen }: { map: SystemMap; onOpen(n: FlowNode): void }): 
 				return (
 					<li key={n.id} className="rounded-lg border border-border p-3 text-sm">
 						<div className="flex items-baseline gap-2"><span className="text-muted-foreground">{i + 1}.</span>
-							{opens(n) ? <button type="button" onClick={() => onOpen(n)} className="min-h-11 text-left font-medium underline-offset-2 hover:underline md:min-h-0">{n.label}</button> : <b>{n.label}</b>}
+							{nodeOpens(n, ids) ? <button type="button" onClick={() => onOpen(n)} className="min-h-11 text-left font-medium underline-offset-2 hover:underline md:min-h-0">{n.label}</button> : <b>{n.label}</b>}
 							<span className="text-muted-foreground">{n.kind === "model" ? modelName(n.tier ?? n.sub, tiers) : n.sub}</span></div>
 						{out.map((e, k) => <p key={`o${k}`} className="mt-1">It <b>{edgeWord(map, e)}</b> {label(map, e.to)}: <span className="text-muted-foreground">{e.crosses}</span></p>)}
 						{inn.map((e, k) => <p key={`i${k}`} className="mt-1 text-muted-foreground">From {label(map, e.from)} ({edgeWord(map, e)}): {e.crosses}</p>)}

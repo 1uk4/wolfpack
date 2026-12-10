@@ -84,3 +84,13 @@ export function canEditPrompt(id: string): boolean {
 	return id.startsWith("memory.consolidate-");
 }
 export { estimateTokens, orderParts } from "../../../shared/ui/prompt-text";
+
+/**
+ * Whether a node is a button. A model call always is (it shows its prompts, or says the prompt lives on the hub). An actor or code node is only
+ * when its id is a prompt row of the wolf; `promptIds` is null while the prompts load or failed, and then it is not (the match is unknown).
+ */
+export function nodeOpens(n: Pick<FlowNode, "id" | "kind">, promptIds: readonly string[] | null): boolean {
+	if (n.kind === "model") return true;
+	if (n.kind === "actor" || n.kind === "code") return !!promptIds?.includes(n.id);
+	return false;
+}

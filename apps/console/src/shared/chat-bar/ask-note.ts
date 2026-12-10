@@ -124,3 +124,15 @@ export function useSupersededAsks(): ReadonlySet<string> {
 	const key = useSyncExternalStore(subscribeAskNote, () => [...supersededIds].join("|"), () => "");
 	return new Set(key === "" ? [] : key.split("|"));
 }
+
+const openedAsks = new Set<string>();
+/** The owner opened this thread's questionnaire in the bar (badge or minimized-icon tap). A card arriving never does; it only moves the badge. */
+export function setAskOpened(threadId: string, open: boolean): void {
+	if (open === openedAsks.has(threadId)) return;
+	if (open) openedAsks.add(threadId);
+	else openedAsks.delete(threadId);
+	emit();
+}
+export function useAskOpened(threadId: string): boolean {
+	return useSyncExternalStore(subscribeAskNote, () => openedAsks.has(threadId), () => false);
+}

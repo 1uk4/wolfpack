@@ -45,6 +45,25 @@ export interface AdapterConfig {
   instructions?: "hub" | "repo";
 }
 
+/**
+ * `tests:` in workspace.yaml: how agents run tests in this workspace. Optional; without it nothing is enforced.
+ *
+ *   tests:
+ *     run: node packages/cli/dist/bin/wolfpack.js run test -- run <files>   # the one approved command, shown to the agent
+ *     direct: ["pnpm * test", "vitest", "node --test"]                      # commands that bypass it and are refused
+ *
+ * Pattern syntax (no regex): space-separated words matched against the leading words of each simple command
+ * (split at `;` `&&` `||` `|` `&` and newlines; leading VAR=x assignments skipped; the first word may carry a
+ * path, so `./node_modules/.bin/vitest` matches `vitest`). A word matches exactly; `*` matches any number of words
+ * (including none). A pattern matches when it is a prefix of the command's words, so `pnpm * test` matches
+ * `pnpm test`, `pnpm -r test` and `pnpm --filter x test` but not `pnpm test:live`. Only command position is
+ * looked at, so `grep vitest x` never matches.
+ */
+export interface TestRules {
+  run: string;
+  direct: string[];
+}
+
 export interface WorkspaceFile {
   name: string;
   title?: string;
@@ -54,6 +73,9 @@ export interface WorkspaceFile {
   standards: Record<string, string>;
   /** `standards.needs`: capabilities each named standard requires (default: git needs status and history). */
   standardNeeds: Record<string, string[]>;
+  /** The `tests:` block when valid. A bad block is dropped with an entry in `testRuleWarnings`. */
+  testRules?: TestRules;
+  testRuleWarnings: string[];
   /** The hub-bound part: kinds, stages, placement, gates, adapter kind and capabilities. */
   shape: PushedShape;
 }
@@ -65,7 +87,7 @@ export class WorkspaceFileError extends Error {
   }
 }
 
-const TOP_KEYS = new Set(["version", "name", "title", "area", "adapter", "standards", "kinds", "stages", "placement", "requires", "roles", "gates", "record", "graduation", "systems"]);
+const TOP_KEYS = new Set(["version", "name", "title", "area", "adapter", "standards", "kinds", "stages", "placement", "requires", "roles", "gates", "record", "graduation", "systems", "tests"]);
 const CONFIG_KEYS = new Set(["homeBranch", "releaseBranch", "merge", "worktrees", "autosquash", "instructions"]);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -178,6 +200,19 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
     record = { ...limitsOf(doc.record, "record"), ...(Object.keys(kindsOut).length ? { kinds: kindsOut } : {}) };
   }
 
+  // `tests:` is advisory: a bad block warns and is dropped, it never rejects the file.
+  const testRuleWarnings: string[] = [];
+  let testRules: TestRules | undefined;
+  if (doc.tests !== undefined) {
+    const t = isObj(doc.tests) ? doc.tests : {};
+    if (!isObj(doc.tests)) testRuleWarnings.push("tests must be a mapping with run and direct");
+    else {
+      if (!isStr(t.run)) testRuleWarnings.push("tests.run must be a non-empty command");
+      if (!Array.isArray(t.direct) || !t.direct.every(isStr)) testRuleWarnings.push("tests.direct must be a list of command patterns");
+    }
+    if (testRuleWarnings.length === 0) testRules = { run: (t.run as string).trim(), direct: (t.direct as string[]).map((d) => d.trim()) };
+  }
+
   const shape: PushedShape = {
     version: SHAPE_VERSION,
     kinds,
@@ -199,6 +234,8 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
     adapter: { kind, config },
     standards,
     standardNeeds,
+    ...(testRules ? { testRules } : {}),
+    testRuleWarnings,
     shape,
   };
 }

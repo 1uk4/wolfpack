@@ -83,3 +83,4 @@ UI guard: `pnpm --filter @wolfpack/console check:ui` (warn only, in CI) flags ra
 - Backdrops may cover the full screen; mark a pure backdrop `data-safe-backdrop`.
 - `check-ui` flags `fixed inset-0`, `h-screen`, `h-dvh` or `100vh` in a file that uses none of these.
 16. **One row per wolf in the chat bar thread menu.** The wolf avatar with its status dot and the wolf name is the home-thread row; no separate header, no house icon, no "home" or "online" words (muted "offline" only when offline). Feature threads indent under it.
+17. **No "Questions waiting" strip, sheet or modal.** A waiting questionnaire or card is shown only by a count badge: on the minimized round chat button, and (expanded) on a question icon in the bar's top row (`Open questions (N)`). The owner taps it to open the questionnaire inline; collapsed, the badge remains. A new card never expands the bar, opens a sheet or modal, or takes focus.

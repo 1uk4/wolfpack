@@ -216,11 +216,11 @@ export function RemoveThreadDialog({ wolf, title, onCancel, onConfirm }: { wolf:
 	);
 }
 
-/** The footer's notification opt-in. It asks the browser for permission; the needs-you notifier raises the notification once it is granted, so there is one notifier. */
+/** The footer's notification opt-in. It asks the browser for permission; the needs-you notifier raises the notification once it is granted, so there is one notifier. Hidden when the browser blocks notifications: nothing to do there (owner rule). */
 export function NotifyToggle(): ReactNode {
 	const [perm, setPerm] = useState<NotificationPermission | "none">("none");
 	useEffect(() => setPerm(typeof Notification === "undefined" ? "none" : Notification.permission), []);
-	if (perm === "none") return null;
+	if (perm === "none" || perm === "denied") return null;
 	const on = perm === "granted";
 	return (
 		<div data-testid="needs-you-notify">
@@ -234,7 +234,6 @@ export function NotifyToggle(): ReactNode {
 			>
 				{on ? "Notifications on" : "Notify me"}
 			</button>
-			{perm === "denied" ? <p data-testid="needs-you-notify-denied" className="px-2 pb-1 text-xs normal-case text-muted-foreground">Notifications are blocked in your browser settings. Allow them for this site, then try again.</p> : null}
 		</div>
 	);
 }

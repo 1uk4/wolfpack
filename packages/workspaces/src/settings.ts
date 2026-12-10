@@ -57,6 +57,7 @@ export function loadWorkspaceSettings(opts: LoadSettingsOptions): WorkspaceSetti
       const file = readWorkspaceFile(filePath);
       const c = file.adapter.config;
       const cfg: WorkspacesConfig = { workspaces: { ...(c.worktrees ? { root: c.worktrees } : {}), ...(c.autosquash ? { autosquash: true } : {}) } };
+      for (const w of file.testRuleWarnings) warnings.push(`${filePath}: ${w}; the tests block is ignored`);
       return {
         source: "workspace.yaml",
         root: resolveWorkspacesRoot(opts.wolfHome, cfg),

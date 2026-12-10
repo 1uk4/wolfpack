@@ -1,10 +1,10 @@
-import { V1_ROUTES, type V1Route } from "@wolfpack/protocol";
+import { createV1RouteMatcher, type V1Route, type V1RouteNameTable } from "@wolfpack/protocol";
 
 /**
  * The hub's handler name for each `METHOD /path` of V1_ROUTES (the one route table). Dispatch matches V1_ROUTES; this table only names the
  * handler and says whether the hub answers it itself (`hub: true`) or relays it to the wolf host. `public` routes take no token.
  */
-export const HUB_ROUTE_NAMES: Readonly<Record<string, { name: string; hub: boolean; public?: true }>> = {
+export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; public?: true }> = {
   "GET /v1/wolves": { name: "listWolves", hub: false },
   "GET /v1/threads": { name: "listThreads", hub: false },
   "POST /v1/threads": { name: "createThread", hub: false },
@@ -218,42 +218,13 @@ export interface HubRouteMatch {
   params: Record<string, string>;
 }
 
-/** A literal segment beats a `:param` at the same position (`/v1/machines/keys` before `/v1/machines/:id`). */
-const bySpecificity = (a: { segments: string[] }, b: { segments: string[] }): number => {
-  for (let i = 0; i < Math.min(a.segments.length, b.segments.length); i++) {
-    const pa = a.segments[i]!.startsWith(":"), pb = b.segments[i]!.startsWith(":");
-    if (pa !== pb) return pa ? 1 : -1;
-  }
-  return 0;
-};
+const match = createV1RouteMatcher(HUB_ROUTE_NAMES);
 
-const compiled = V1_ROUTES.flatMap((route) => {
-  const named = HUB_ROUTE_NAMES[`${route.method} ${route.path}`];
-  return named ? [{ name: named.name, route: { ...route, ...(named.public ? { public: true } : {}) }, segments: route.path.split("/").filter(Boolean) }] : [];
-});
-
-/** Match a request against V1_ROUTES. `undefined` = no such path; `"method"` = the path exists, another method. */
+/** Match a request against the V1_ROUTES the hub names (the shared matcher). `undefined` = no such path; `"method"` = the path exists, another method. */
 export function matchV1Route(method: string, pathname: string): HubRouteMatch | "method" | undefined {
-  const parts = pathname.split("/").filter(Boolean);
-  let pathHit = false;
-  let best: (typeof compiled)[number] | undefined;
-  let bestParams: Record<string, string> = {};
-  for (const c of compiled) {
-    if (c.segments.length !== parts.length) continue;
-    const params: Record<string, string> = {};
-    let ok = true;
-    for (let i = 0; i < parts.length && ok; i++) {
-      const seg = c.segments[i]!;
-      if (seg.startsWith(":")) {
-        try { params[seg.slice(1)] = decodeURIComponent(parts[i]!); } catch { ok = false; }
-      } else ok = seg === parts[i];
-    }
-    if (!ok) continue;
-    pathHit = true;
-    if (c.route.method === method && (!best || bySpecificity(c, best) < 0)) { best = c; bestParams = params; }
-  }
-  if (best) return { name: best.name, route: best.route, params: bestParams };
-  return pathHit ? "method" : undefined;
+  const m = match(method, pathname);
+  if (typeof m !== "object") return m;
+  return { name: m.name, route: m.entry.public ? { ...m.route, public: true } : m.route, params: m.params };
 }
 
 /** True when the hub itself serves the named route (not a relay to the wolf host). */

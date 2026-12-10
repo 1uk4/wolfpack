@@ -1,9 +1,9 @@
 /** Machine-side command handlers. Fakes only: an injected journalctl runner, a temp log file. */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LinkCmd, LinkCmdResult } from "@wolfpack/protocol";
+import { type LinkCmd, type LinkCmdResult, UPDATE_COMPONENTS } from "@wolfpack/protocol";
 import { canRestartSelf, type KeyHandler, createCommandRunner, readWolfStatus, restartWolves, type WolfControl } from "./commands.js";
 
 const dirs: string[] = [];
@@ -149,6 +149,25 @@ describe("update.run", () => {
     await r.handle(upd({ component: "hubd", clearFailed: true }));
     expect(starts(c.calls)).toEqual(["wolfpack-auto-update-now.service", "wolfpack-auto-update-retry.service", "wolfpack-auto-update-now@workerd.service", "wolfpack-auto-update-retry@hubd.service"]);
     expect(c.calls.find((a) => a.includes("start"))).toEqual(["--no-ask-password", "--no-block", "start", "wolfpack-auto-update-now.service"]);
+  });
+
+  it("every unit it starts is one the host's polkit rule lets workerd-wolves start", async () => {
+    // Evaluate the real rule file (deploy/auto-update/50-workerd-wolves.rules) in a stand-in polkit, so the rule and runUpdate cannot drift.
+    const src = readFileSync(join(import.meta.dirname, "..", "..", "..", "deploy", "auto-update", "50-workerd-wolves.rules"), "utf8");
+    const rules: Array<(a: unknown, s: unknown) => unknown> = [];
+    const polkit = { Result: { YES: "yes" }, addRule: (f: (a: unknown, s: unknown) => unknown) => rules.push(f) };
+    new Function("polkit", src)(polkit);
+    const allows = (unit: string, verb: string) => {
+      const action = { id: "org.freedesktop.systemd1.manage-units", lookup: (k: string) => (k === "unit" ? unit : k === "verb" ? verb : undefined) };
+      return rules.some((f) => f(action, { user: "workerd-wolves" }) === "yes");
+    };
+    const c = fakeCtl();
+    const r = createCommandRunner({ update: c.update });
+    for (const component of [undefined, ...UPDATE_COMPONENTS]) for (const clearFailed of [false, true]) expect(await r.handle(upd({ component, clearFailed }))).toMatchObject({ ok: true });
+    const units = starts(c.calls);
+    expect(units).toHaveLength(10);
+    expect(units.filter((u) => !allows(u!, "start"))).toEqual([]);
+    expect([allows("wolfpack-auto-update-retry@hubd.service", "stop"), allows("wolfpack-rollback@hubd.service", "start"), allows("wolfpack-auto-update.service", "start")]).toEqual([false, false, false]);
   });
 
   it("refuses a component outside the allowlist without running systemctl", async () => {

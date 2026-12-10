@@ -42,7 +42,6 @@
     "@wolfpack/kb": "*",
     "@wolfpack/memory": "*",
     "@wolfpack/protocol": "*",
-    "@wolfpack/work-server": "*",
     "@wolfpack/workspaces": "*",
     "@resvg/resvg-js": "^2.6.2",
     "esbuild": "^0.28.0",

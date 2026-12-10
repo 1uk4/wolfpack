@@ -2,6 +2,7 @@
 // The one prompt reader: a wide sheet with a readable column (~70ch), the proportional font by default (mono toggle), an outline of the parts, search and
 // copy. Edit swaps the column for a full-width editor; Save, Reset to default and Cancel sit in one toolbar row, with a diff against the text it opened with.
 // Used by How it works (its prompt drawer) and by the Prompts list, so a prompt reads the same everywhere. Saves go through the existing prompt mutations.
+import { tokenCount } from "../../systems/settings/model/context-stack";
 import type { PromptView } from "@wolfpack/protocol";
 import { Copy, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -10,7 +11,7 @@ import { lineDiff } from "./line-diff";
 import { Button } from "./page";
 import { estimateTokens, orderParts } from "./prompt-text";
 
-export const tk = (n: number): string => `≈${n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "")}k` : n}`;
+export const tk = (n: number): string => `≈${tokenCount(n)}`;
 
 /** The modal around a reader: a centred card on desktop (Esc and a click on the backdrop close it), full screen on the phone. */
 export function PromptSheet({ title, label, onClose, children }: { title: string; label: string; onClose(): void; children: ReactNode }): ReactNode {

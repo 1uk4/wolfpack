@@ -14,6 +14,8 @@ export interface StackRow {
 	tag: "live" | "cached";
 	/** Where the text comes from, in words. */
 	source: string;
+	/** Plain words shown instead of a size when there is none; null when a size shows or sizes are still loading. */
+	sizeNote: string | null;
 	/** The prompt has text in the catalog, so the row can open the reader. */
 	openable: boolean;
 }
@@ -32,8 +34,16 @@ export function sourceWord(p: Pick<PromptView, "id" | "source" | "file" | "scope
 	if (!p) return "built in";
 	if (p.id.startsWith("plugin.") || p.file?.includes("/extensions/")) return "plugin";
 	if (p.source === "override") return "wolf file";
-	if (p.id === "system.agents-md" || p.id === "system.claude-md" || p.id === "system.workspace-instructions") return "workspace file";
 	return "built in";
+}
+
+const WORKSPACE_FILES = new Set(["system.agents-md", "system.claude-md", "system.workspace-instructions"]);
+
+/** Token count in short words: 850, 7.5k, 200k, 1M. */
+export function tokenCount(n: number): string {
+	const short = (v: number, unit: string) => `${v.toFixed(v >= 10 ? 0 : 1).replace(/\.0$/, "")}${unit}`;
+	if (n >= 1_000_000) return short(n / 1_000_000, "M");
+	return n >= 1000 ? short(n / 1000, "k") : String(n);
 }
 
 /** Group the map's blocks and the catalog's tool schemas into bands. `prompts` null means the catalog has not loaded: sizes stay pending. */
@@ -42,13 +52,14 @@ export function buildStack(steps: readonly { id: string; label: string }[], prom
 	const mk = (id: string, label: string, band: BandId, tag: StackRow["tag"]): StackRow => {
 		const p = byId.get(id);
 		const tokens = p ? estimateTokens(p.text) : null;
-		return { id, label, band, tokens, share: null, tag, source: sourceWord(p), openable: !!p && p.text.length > 0 };
+		const source = WORKSPACE_FILES.has(id) && sourceWord(p) === "built in" ? "workspace file" : sourceWord(p);
+		return { id, label, band, tokens, share: null, tag, source, sizeNote: prompts && tokens === null ? "size varies" : null, openable: !!p && p.text.length > 0 };
 	};
 	const rows: Record<BandId, StackRow[]> = {
 		system: steps.filter((s) => s.id.startsWith("system.")).map((s) => mk(s.id, s.label, "system", "cached")),
 		request: steps.filter((s) => s.id.startsWith("request.")).map((s) => mk(s.id, s.label, "request", "live")),
 		tools: (prompts ?? []).filter((p) => p.kind === "tool").map((p) => mk(p.id, p.label, "tools", "cached")),
-		conversation: [{ id: "thread", label: "Thread history, grows each turn", band: "conversation", tokens: null, share: null, tag: "live", source: "thread", openable: false }],
+		conversation: [{ id: "thread", label: "Thread history", band: "conversation", tokens: null, share: null, tag: "live", source: "thread", sizeNote: "grows each turn", openable: false }],
 	};
 	const all = Object.values(rows).flat();
 	const total = prompts ? all.reduce((n, r) => n + (r.tokens ?? 0), 0) : null;

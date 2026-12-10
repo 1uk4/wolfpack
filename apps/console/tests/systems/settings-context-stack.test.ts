@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildStack, windowFor } from "../../src/systems/settings/model/context-stack.ts";
+import { buildStack, tokenCount, windowFor } from "../../src/systems/settings/model/context-stack.ts";
 
 const steps = [
 	{ id: "system.header", label: "Header" },
@@ -49,5 +49,32 @@ describe("context stack model", () => {
 		assert.equal(windowFor(cat, "m2"), null);
 		assert.equal(windowFor(cat, "zz"), null);
 		assert.equal(windowFor(undefined, "m1"), null);
+	});
+	it("writes token counts as 7.5k, 200k and 1M", () => {
+		assert.equal(tokenCount(7500), "7.5k");
+		assert.equal(tokenCount(200000), "200k");
+		assert.equal(tokenCount(1000000), "1M");
+		assert.equal(tokenCount(850), "850");
+	});
+	it("calls project files workspace files even without catalog text, and the rest built in", () => {
+		const all = [
+			"system.workspace-instructions", "system.agents-md", "system.claude-md", "system.skills", "system.identity", "request.kb_access",
+		].map((id) => ({ id, label: id }));
+		const rows = buildStack(all, []).bands.flatMap((b) => b.rows);
+		const src = (id: string) => rows.find((r) => r.id === id)!.source;
+		assert.equal(src("system.claude-md"), "workspace file");
+		assert.equal(src("system.agents-md"), "workspace file");
+		assert.equal(src("system.workspace-instructions"), "workspace file");
+		assert.equal(src("system.skills"), "built in");
+		assert.equal(src("system.identity"), "built in");
+		assert.equal(src("request.kb_access"), "built in");
+	});
+	it("says why a row has no size once the catalog loaded", () => {
+		const loaded = buildStack(steps, [p("system.header", "abcd", "system-block")]).bands;
+		assert.equal(loaded[0]!.rows[0]!.sizeNote, null);
+		assert.equal(loaded[0]!.rows[1]!.sizeNote, "size varies");
+		assert.equal(loaded[3]!.rows[0]!.sizeNote, "grows each turn");
+		assert.equal(loaded[3]!.rows[0]!.label, "Thread history");
+		assert.equal(buildStack(steps, null).bands[0]!.rows[1]!.sizeNote, null);
 	});
 });

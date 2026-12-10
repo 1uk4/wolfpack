@@ -65,8 +65,8 @@ export function ContextStack({ map, wolf, steps }: { map: SystemMap; wolf: strin
 			<>
 				<span className="min-w-0 flex-1 truncate">{r.label}</span>
 				<span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{r.source}</span>
-				<span className="w-14 shrink-0 text-right text-xs text-muted-foreground">{r.tokens === null ? (load.status === "loading" ? "…" : "") : tk(r.tokens)}</span>
-				<span aria-hidden="true" className="hidden h-1 w-16 shrink-0 overflow-hidden rounded bg-accent sm:block"><span className={`block h-full ${BAND_BG[r.band]}`} style={{ width: `${Math.round((r.share ?? 0) * 100)}%` }} /></span>
+				<span className="w-24 shrink-0 text-right text-xs text-muted-foreground">{r.tokens === null ? (r.sizeNote ?? (load.status === "loading" ? "…" : "")) : tk(r.tokens)}</span>
+				{r.tokens === null ? <span aria-hidden="true" className="hidden w-16 shrink-0 sm:block" /> : <span aria-hidden="true" className="hidden h-1 w-16 shrink-0 overflow-hidden rounded bg-accent sm:block"><span className={`block h-full ${BAND_BG[r.band]}`} style={{ width: `${Math.round((r.share ?? 0) * 100)}%` }} /></span>}
 				<span className="w-12 shrink-0 text-right text-[11px] uppercase text-muted-foreground">{r.tag}</span>
 			</>
 		);

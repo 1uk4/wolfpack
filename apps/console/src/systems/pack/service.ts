@@ -23,6 +23,7 @@ export const keys = {
 	workspaces: (): QueryKey => ["pack", "workspaces"],
 	updates: (): QueryKey => ["pack", "updates"],
 	machineKeys: (machine: string): QueryKey => ["pack", "keys", machine],
+	subscription: (machine: string): QueryKey => ["pack", "subscription", machine],
 	instructions: (workspace: string): QueryKey => ["pack", "instructions", workspace],
 	docRevisions: (workspace: string, name: string): QueryKey => ["pack", "instructions", workspace, "revisions", name],
 };
@@ -210,10 +211,31 @@ export const keyMutations = {
 
 // --- Machine cards
 
+/** A machine's update subscription (work-wolfpack-j5cXJoQ): the channel and mode its updater reads. `managed: false`: the machine has no updater. */
+export type SubscriptionView = { managed: false } | { managed: true; channel: "stable" | "main"; mode: "off" | "button" | "auto"; exists: boolean };
+type SubscriptionData = { channel: "stable" | "main"; mode: "off" | "button" | "auto"; exists?: boolean };
+
+export const machineQueries = {
+	/** Read over the command channel (subscription.get); never kept on the device: it is the machine's own file. */
+	subscription: (api: Api, machine: string): QueryDef<SubscriptionView> => ({
+		queryKey: keys.subscription(machine),
+		queryFn: async () => {
+			const r = (await api.machines.command({ path: { id: machine }, body: { kind: "subscription.get", args: {} } as Command })) as CommandResult & { data?: SubscriptionData };
+			if (!r.ok && r.code === "not_managed") return { managed: false };
+			const d = (await ranCommand(Promise.resolve(r))) as CommandResult & { data?: SubscriptionData };
+			return { managed: true, channel: d.data?.channel === "main" ? "main" : "stable", mode: d.data?.mode ?? "button", exists: d.data?.exists !== false };
+		},
+	}),
+};
+
 export const machineMutations = {
-	setChannel: (api: Api): MutationDef<{ machine: string; channel: "stable" | "main" }, unknown> => ({
-		mutationFn: (v) => api.machines.update({ path: { id: v.machine }, body: { channel: v.channel } }),
-		invalidate: () => [keys.machines()],
+	/** Saves channel and mode together (subscription.set): the machine writes the file its updater reads. Answers what was saved. */
+	setSubscription: (api: Api): MutationDef<{ machine: string; channel: "stable" | "main"; mode: "off" | "button" | "auto" }, SubscriptionData> => ({
+		mutationFn: async (v) => {
+			const r = (await ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "subscription.set", args: { channel: v.channel, mode: v.mode } } as Command }))) as CommandResult & { data?: SubscriptionData };
+			return { channel: r.data?.channel ?? v.channel, mode: r.data?.mode ?? v.mode };
+		},
+		invalidate: () => [keys.updates()],
 	}),
 };
 

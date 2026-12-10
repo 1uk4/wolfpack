@@ -8,10 +8,11 @@ import { QueryView } from "../../../shared/query/query-view";
 import type { UpdatesView } from "../../../shared/sdk";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
 import { useHealth, useRestartMachine, useRestartWolf } from "../hooks";
-import { UPDATE_POLL_MS, UPDATE_POLL_RUNNING_MS, useHealthRefresh, useRetryUpdate, useSetChannel, useUpdatesView } from "../hooks";
+import { UPDATE_POLL_MS, UPDATE_POLL_RUNNING_MS, useHealthRefresh, useRetryUpdate, useUpdatesView } from "../hooks";
 import { healthTone, linkTone, type HealthView, type MachineRow, type WolfRowView } from "../model";
 import { AppUpdateBlock } from "./machine-app";
 import { Notice } from "./notice";
+import { SubscriptionControl } from "./machine-subscription";
 import { RUN_LABEL, useSentState } from "./update-all";
 import { runState } from "../model/update-all";
 import { ChevronRight } from "lucide-react";
@@ -61,7 +62,6 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 	const retry = useNoticedHook(useRetryUpdate());
 	const restartMachine = useNoticedHook(useRestartMachine());
 	const restartWolf = useNoticedHook(useRestartWolf());
-	const channel = useNoticedHook(useSetChannel());
 	// "Check now" asks the hub again (it re-reads the release manifest); the line is read from the fresh rows, not from what was cached.
 	const [open, setOpen] = useState(false);
 	const [check, setCheck] = useState<"idle" | "checking" | "done" | "failed">("idle");
@@ -144,18 +144,12 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 			<Notice inset notice={restartMachine.notice ?? restartWolf.notice} />
 			{online ? (
 				<div className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
-					<label className="flex min-h-9 flex-1 items-center justify-between gap-2">
-						Update channel
-						<select aria-label={`Update channel for ${machine.id}`} className="min-h-9 rounded-md border border-border bg-transparent px-2" value={machine.channel === "main" ? "main" : "stable"} disabled={!writes || channel.busy} onChange={(e) => void channel.run({ machine: machine.id, channel: e.target.value === "main" ? "main" : "stable" }, `Channel of ${machine.id} saved.`)}>
-							<option value="stable">stable</option>
-							<option value="main">main (testing)</option>
-						</select>
-					</label>
+					<SubscriptionControl machine={machine.id} canAsk={commands.has("subscription.get") && commands.has("subscription.set")} writes={writes} reported={machine.channel} />
 					<Button disabled={check === "checking"} onClick={() => void checkNow()}>Check now</Button>
 					{checked ? <span role="status" className="text-xs text-muted-foreground">{checked}</span> : null}
 				</div>
 			) : null}
-			<Notice inset notice={channel.notice ?? retry.notice} />
+			<Notice inset notice={retry.notice} />
 			{installing ? <p role="status" className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">{reconnecting ? "Updating; reconnecting…" : "Installing…"}</p> : null}
 			{failed.map((u) => (
 				<div key={`f-${u.name}`} className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { acquireLock, createReleaseVerifier, exitCodeFor, holdUnits, readStatus, readSubscription, resolveUpdateRepo, runAutoUpdate, sfoDeps, sfoUnits, systemdTimerEnabled, updateHost, versionAtLeast } from "./auto-update.mjs";
 
@@ -433,6 +434,14 @@ describe("readSubscription", () => {
 		expect(readSubscription(f)).toEqual({ channel: "stable", mode: "auto" });
 		fs.writeFileSync(f, JSON.stringify({ schema: 1, channel: "main", mode: "off" }));
 		expect(readSubscription(f)).toEqual({ channel: "main", mode: "off" });
+	});
+
+	it("reads what workerd's subscription.set wrote (work-wolfpack-j5cXJoQ)", async () => {
+		const { createCommandRunner } = await import(pathToFileURL(path.join(fileURLToPath(new URL("..", import.meta.url)), "packages/workerd/dist/commands.js")).href);
+		const f = path.join(dir, "subscription.json");
+		const r = await createCommandRunner({ subscription: { file: f } }).handle({ t: "cmd", id: "c-1", kind: "subscription.set", args: { channel: "main", mode: "auto" } });
+		expect(r).toMatchObject({ ok: true });
+		expect(readSubscription(f)).toEqual({ channel: "main", mode: "auto" });
 	});
 });
 

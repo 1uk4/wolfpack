@@ -86,7 +86,10 @@ export function createApprovalStore(d: ApprovalDeps) {
     afterSend?.();
     for (const id of toArchive) {
       try {
-        applyOps(d.roots, id, [{ op: "archive" }]);
+        try { applyOps(d.roots, id, [{ op: "archive" }]); } catch (e1) {
+          if (id !== workId) throw e1;
+          applyOps(d.roots, id, [{ op: "archive" }]); // the item's own archive: one retry before giving up
+        }
       } catch (e) {
         // A descendant that refuses (guard error) is skipped; the rest, and the item, still archive.
         if (id === workId) throw e;

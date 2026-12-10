@@ -311,6 +311,31 @@ describe("graduation job on the hub", () => {
     expect(await res.json()).toMatchObject({ error: { code: "preview_stale" } });
   });
 
+  it("a confirm after a half-finished graduation (graduated, never archived) resumes: archives, sends nothing, the job ends graduated", async () => {
+    const s = await setup();
+    const id = s.item();
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    // the half-finished state: marked graduated, not archived
+    expect((await fetch(`${s.hub.url}/v1/work/${id}/graduate`, { method: "POST", headers: { "Content-Type": "application/json", ...s.cast.operator } })).status).toBe(200);
+    const res = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(res.status).toBe(200);
+    expect((await s.status(id)).state).toBe("graduated");
+    expect(s.laneFiles()).toEqual([]);
+    const item = ((await (await fetch(`${s.hub.url}/v1/work/${id}`, { headers: s.cast.operator })).json()) as { item: { archived?: boolean } }).item;
+    expect(item.archived).toBe(true);
+  });
+
+  it("a direct graduate leaves no preview_ready row behind", async () => {
+    const s = await setup();
+    const id = s.item();
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    await s.ready(id);
+    const direct = await fetch(`${s.hub.url}/v1/work/${id}/graduate-direct`, { method: "POST", headers: { "Content-Type": "application/json", ...s.cast.operator }, body: JSON.stringify({ contributions: [{ id: "howto", title: "Howto", summary: "s", body: "## How\n\nx", initiative: false, history: [] }], via: "work" }) });
+    expect(direct.status).toBe(200);
+    expect((await s.status(id)).state).toBe("none");
+  });
+
   it("a new preview is refused 429 rate_limited while the queue is full", async () => {
     const s = await setup({ maxQueued: 1 });
     const a = s.item("first");

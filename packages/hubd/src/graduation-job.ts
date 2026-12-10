@@ -257,17 +257,26 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
      * Take the stored, unexpired preview when `token` matches (or any, when no token is given); 409 preview_stale otherwise. Taking consumes it: a second
      * take (a concurrent confirm) finds none until `release` puts it back. An item already graduated, or whose assignee is busy again, is refused.
      */
-    async take(itemId: string, token?: string): Promise<{ jobId: string; preview: GraduationPreview; tidy?: PendingTidy }> {
+    async take(itemId: string, token?: string): Promise<{ jobId: string; preview: GraduationPreview; tidy?: PendingTidy; resume?: true }> {
       await sweepExpired();
       const s = await this.status(itemId);
-      if (confirming.has(itemId) || s.state !== "preview_ready") throw new HubError("preview_stale", "there is no ready preview for this item (it expired, was used or none was made): preview again");
-      if (token !== undefined && s.preview.token !== token) throw new HubError("preview_stale", "the preview token is unknown, used or for another preview: preview again");
+      const row0 = await load(itemId);
+      // A confirm that graduated but could not archive leaves an error row that keeps the preview: confirming again resumes it.
+      const pending = row0?.state === "error" && row0.error?.kind === "confirm" && row0.preview ? row0 : undefined;
+      if (confirming.has(itemId) || (s.state !== "preview_ready" && !pending)) throw new HubError("preview_stale", "there is no ready preview for this item (it expired, was used or none was made): preview again");
+      const prev = pending ? pending.preview! : (s as { preview: GraduationPreview }).preview;
+      const jobIdOut = pending ? pending.jobId : (s as { jobId?: string }).jobId ?? "";
+      let resume = false;
+      if (token !== undefined && prev.token !== token) throw new HubError("preview_stale", "the preview token is unknown, used or for another preview: preview again");
       confirming.add(itemId); // no await between the check above and here: two confirms cannot both pass
       try {
         const { item } = scope(itemId);
         if ((item as { graduated?: unknown }).graduated) {
-          await rm(file(itemId), { force: true }); // graduated already (a crash before `finish`): the preview is spent
-          throw new HubError("preview_stale", `${item.title} is already graduated: nothing to confirm`);
+          if ((item as { archived?: unknown }).archived === true) {
+            await rm(file(itemId), { force: true }); // graduated and archived (a crash before `finish`): the preview is spent
+            throw new HubError("preview_stale", `${item.title} is already graduated: nothing to confirm`);
+          }
+          resume = true; // graduated, archive never finished: the caller only archives, never re-sends
         }
         const assignee = String((item as { assignee?: unknown }).assignee ?? "");
         if (assignee) {
@@ -279,7 +288,18 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
         throw e;
       }
       const held = (await load(itemId))?.tidy;
-      return { jobId: s.jobId ?? "", preview: s.preview, ...(held ? { tidy: held } : {}) };
+      return { jobId: jobIdOut, preview: prev, ...(held ? { tidy: held } : {}), ...(resume ? { resume: true as const } : {}) };
+    },
+
+    /** A confirm graduated the item but the archive failed: keep the preview so the next confirm resumes. */
+    async markArchivePending(itemId: string, jobId: string, preview: GraduationPreview, tidy?: PendingTidy): Promise<void> {
+      await save(itemId, { jobId, state: "error", preview, ...(tidy ? { tidy } : {}), error: { kind: "confirm", code: "internal" as ErrorCode, message: "graduated, archive pending; confirm again to resume" } });
+      confirming.delete(itemId);
+    },
+
+    /** A direct graduate settled the item: drop any stored preview row for it. */
+    async clear(itemId: string): Promise<void> {
+      if (!confirming.has(itemId)) await rm(file(itemId), { force: true });
     },
 
     /** Put a taken preview back (the confirm failed before it graduated or filed anything). */

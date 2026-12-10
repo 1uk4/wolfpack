@@ -2227,13 +2227,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             return send(res, 202, await graduationJobs.start(params.id, body));
           }
           const token = m.name === "hubConfirmGraduation" ? parseBody(GraduationConfirmBodySchema, await readBody(req)).token : undefined;
-          const { jobId, preview, tidy } = await graduationJobs.take(params.id, token);
+          const { jobId, preview, tidy, resume } = await graduationJobs.take(params.id, token);
           try {
           const domain = String(item.domain ?? "");
           const gates = (await readWorkspaceShape(opts.dataDir, domain).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
           const direct = !worker || gates.graduate === "none"; // a non-worker caller passed ownerCaller above
           let result: GraduationResult;
-          if (direct) {
+          if (direct || resume) {
             const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
             const body = { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), via: "work" as const, wolf: String(item.assignee ?? "") || actor.id };
             const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id, tidy));
@@ -2248,7 +2248,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             result = { graduated: false, requestId: made.id, status: "filed", entries: [], archived: [], lateFolded: 0, unbound: 0, closedThreads: [] };
           }
           await graduationJobs.finish(params.id, jobId, result);
-          } catch (e) { graduationJobs.release(params.id); throw e; }
+          } catch (e) {
+            const now = loadWorkState(roots).get(params.id as never) as { graduated?: unknown; archived?: unknown } | undefined;
+            if (now?.graduated && now.archived !== true) await graduationJobs.markArchivePending(params.id, jobId, preview, tidy).catch(() => undefined);
+            graduationJobs.release(params.id);
+            throw e;
+          }
           return send(res, 200, await graduationJobs.status(params.id));
         }
         case "hubCreateApproval": {
@@ -2282,6 +2287,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const body = parseBody(DirectGraduateBodySchema, await readBody(req));
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
           const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id));
+          await graduationJobs.clear(params.id).catch(() => undefined);
           for (const c of closed) { bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status }); bus.requestDecided(c, done.domain); }
           bus.emit({ type: "work-graduated", itemId: params.id, domain: done.domain, via: done.via });
           announceGraduated(params.id, body.contributions.map((c) => c.id), done.domain);

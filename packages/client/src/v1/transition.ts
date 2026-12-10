@@ -204,9 +204,9 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/threads/:id/abort": same("POST", "/v1/threads/:id/abort", { body: false, response: ok }),
   // v1's submit body repeats the path's thread id; the legacy body does not have it.
   "POST /v1/threads/:id/submit": same("POST", "/v1/threads/:id/submit", { body: (b) => { const { threadId: _t, ...rest } = rec(b); return rest; } }),
-  // LOSSY: the legacy ack (`started|steered|queued`) is dropped for v1's `{ok: true}`.
-  "POST /v1/threads/:id/cards/:callId/answer": same("POST", "/v1/threads/:id/cards/:callId/answer", { response: ok }),
-  "POST /v1/threads/:id/cards/:callId/skip": same("POST", "/v1/threads/:id/cards/:callId/skip", { body: false, response: ok }),
+  // The ack (`started|steered|queued`) is the v1 answer too, as for the card submit.
+  "POST /v1/threads/:id/cards/:callId/answer": "direct",
+  "POST /v1/threads/:id/cards/:callId/skip": "direct",
   // Paged-ask routes: the hub relays wolfd's own shapes, so v1 calls them as they are.
   "GET /v1/threads/:id/cards/:callId": "direct",
   "PUT /v1/threads/:id/cards/:callId/pages/:page/draft": "direct",

@@ -234,8 +234,8 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
     // wolfd answers the v1 page (dbGLqeS); the hub relays it as is, cursor included.
     expect(await make(stub(200, { items: [t], next: "t1" })).threads.children({ path: { id: "t0" } })).toEqual({ items: [t], next: "t1" });
     const ack = { disposition: "queued", messageId: "m" };
-    expect(await make(stub(200, ack)).threads.answerCard({ path: { id: "t1", callId: "c" }, body: { answers: {} } })).toEqual({ ok: true });
-    expect(await make(stub(200, ack)).threads.skipCard({ path: { id: "t1", callId: "c" } })).toEqual({ ok: true });
+    expect(await make(stub(200, ack)).threads.answerCard({ path: { id: "t1", callId: "c" }, body: { answers: {} } })).toEqual(ack);
+    expect(await make(stub(200, ack)).threads.skipCard({ path: { id: "t1", callId: "c" } })).toEqual(ack);
   });
 
   it("the paged-ask ops call the five card routes and return the shapes wolfd answers", async () => {

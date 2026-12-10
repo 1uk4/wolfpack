@@ -10,7 +10,7 @@ beforeAll(async () => {
 });
 afterAll(() => stub.close());
 
-runContractSuite(() => url, { closeFeatureThread: (id) => stub.closeThread(`${stubWolf()}/feature-${id}`) });
+runContractSuite(() => url, { closeFeatureThread: (id) => stub.closeThread(`${stubWolf()}/feature-${id}`), raiseCard: (id) => stub.raiseCard(id) });
 const stubWolf = () => "howler";
 
 it("stub: memory actions answer the exact memory_unavailable envelope", async () => {

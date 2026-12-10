@@ -141,8 +141,8 @@ export const ops = {
     submit: op<{ path: Id; body: Omit<I<typeof SubmitRequestSchema>, "threadId"> & { threadId?: string } }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/submit"),
     /** Withdraw a still-queued submission (the submit ack's messageId). 409 `conflict` once it was taken; 404 unknown. */
     withdrawSubmission: op<{ path: { id: string; messageId: string } }, Ok>("DELETE", "/v1/threads/:id/submissions/:messageId"),
-    answerCard: op<{ path: { id: string; callId: string }; body: Omit<I<typeof AnswerCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/answer"),
-    skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/skip"),
+    answerCard: op<{ path: { id: string; callId: string }; body: Omit<I<typeof AnswerCardRequestSchema>, "threadId" | "callId"> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/cards/:callId/answer"),
+    skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/cards/:callId/skip"),
     /** The ask session of a paged card: reached page, saved page answers, bound-text drafts and the note, kept on the wolf. */
     getCard: op<{ path: { id: string; callId: string } }, I<typeof PendingCardSchema>>("GET", "/v1/threads/:id/cards/:callId"),
     /** Save one page as a draft (Next / Back); nothing reaches the agent. 409 while a submit is in flight or the pages were revised (`stepsKey`). */

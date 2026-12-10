@@ -130,6 +130,8 @@ export class StubServer {
   private readonly compactions = new Map<string, { count: number; lastAt?: string }>();
   private readonly uploads = new Map<string, { att: Attachment; bytes: Uint8Array }>();
   private baseUrl = "";
+  /** Cards raised through the `raiseCard` test hook: `<threadId>\n<callId>`. The scripted turns raise none. */
+  private readonly cards = new Set<string>();
 
   constructor(private readonly opts: StubOptions = {}) {
     const fx = opts.fixture ?? DEFAULT_FIXTURE;
@@ -292,10 +294,10 @@ export class StubServer {
         this.wolf(params.name);
         return this.json(res, 200, { cards: [] });
       case "answerCard": {
-        this.thread(params.id);
+        const t = this.thread(params.id);
         if (!AnswerCardBodySchema.safeParse(await readJson(req)).success) throw new HttpError("invalid_request", "body must be {answers}");
-        // The stub's scripted turns raise no cards: every card id is unknown.
-        throw new HttpError("not_found", `card ${params.callId}`);
+        // Only cards raised through the `raiseCard` hook are known; the scripted turns raise none.
+        return this.json(res, 200, this.settleCard(t, params.callId, `answered card ${params.callId}`));
       }
       case "getThreadSettings": {
         const t = this.thread(params.id);
@@ -344,8 +346,9 @@ export class StubServer {
       case "getDiagram":
         this.thread(params.id);
         throw new HttpError("not_found", `unknown diagram ${params.diagramId}`);
-      case "getCard":
       case "skipCard":
+        return this.json(res, 200, this.settleCard(this.thread(params.id), params.callId, `skipped card ${params.callId}`));
+      case "getCard":
       case "saveCardPage":
       case "submitCard":
       case "putCardNote":
@@ -464,6 +467,20 @@ export class StubServer {
     const w = this.wolves.find((x) => x.name === name || x.id === name);
     if (!w) throw new HttpError("not_found", `wolf ${name}`);
     return w;
+  }
+
+  /** Test hook: raise a pending card on a thread (as an agent's ask would); answer or skip it once. Returns its call id. */
+  raiseCard(threadId: string): string {
+    const t = this.thread(threadId);
+    const callId = `call-stub-${++this.counter}`;
+    this.cards.add(`${t.summary.id}\n${callId}`);
+    return callId;
+  }
+
+  /** Settle a raised card: the answer (or skip) is the next turn's input, like wolfd's card-answer entry. */
+  private settleCard(t: ThreadState, callId: string, input: string): SubmitAck {
+    if (!this.cards.delete(`${t.summary.id}\n${callId}`)) throw new HttpError("not_found", `card ${callId}`);
+    return this.submit(t, input, "followUp");
   }
 
   /** Test hook: mark a feature thread read-only history (its feature graduated). */

@@ -28,6 +28,8 @@ export interface ContractOptions {
    * memory, KB, ...) and keeps the transport-level checks (unknown routes, protocol version). Default true.
    */
   wolfRuntime?: boolean;
+  /** Servers that can raise a pending card on a thread (a test seam): returns its call id. Enables the answer/skip success checks. */
+  raiseCard?: (threadId: string) => Promise<string> | string;
   /** Extra headers sent on every request (e.g. an extra client header). */
   headers?: Record<string, string>;
 }
@@ -605,6 +607,22 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       const skip = (id: string) => post(buildPath("skipCard", { id, callId: "call-x" }), {});
       await expectError(await skip("nope/nope"), "not_found");
       await expectError(await skip(threadId), "not_found");
+    });
+
+    it.runIf(wolfRuntime && !!options.raiseCard)("cards: answering and skipping a pending card answer the submit ack; the card is then gone", async () => {
+      await waitIdle(threadId);
+      const answered = await options.raiseCard!(threadId);
+      const ack = await expectJson(await post(buildPath("answerCard", { id: threadId, callId: answered }), { answers: { answer: { value: "main" } } }), v1Schema("POST", "/v1/threads/:id/cards/:callId/answer"));
+      expect(["started", "steered", "queued"]).toContain(ack.disposition);
+      await expectError(await post(buildPath("answerCard", { id: threadId, callId: answered }), { answers: { answer: { value: "again" } } }), "not_found");
+      await readStream(streamPath(threadId));
+      await waitIdle(threadId);
+      const skipped = await options.raiseCard!(threadId);
+      const skipAck = await expectJson(await post(buildPath("skipCard", { id: threadId, callId: skipped }), {}), v1Schema("POST", "/v1/threads/:id/cards/:callId/skip"));
+      expect(["started", "steered", "queued"]).toContain(skipAck.disposition);
+      await expectError(await post(buildPath("skipCard", { id: threadId, callId: skipped }), {}), "not_found");
+      await readStream(streamPath(threadId));
+      await waitIdle(threadId);
     });
 
     itW("settings: defaults, PATCH merges and persists, bad bodies are invalid_request, unknown thread is not_found", async () => {

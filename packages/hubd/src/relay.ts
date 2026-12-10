@@ -1062,9 +1062,11 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
           continue;
         }
         try {
-          const body = JSON.parse(r.body.toString("utf8")) as { threads?: unknown };
-          if (r.status !== 200 || !Array.isArray(body.threads)) throw new Error(`status ${r.status}`);
-          answers[at] = body.threads;
+          // A wolf answers the v1 page {items,next}; an older wolfd still answers {threads} (until every machine runs dbGLqeS step 3).
+          const body = JSON.parse(r.body.toString("utf8")) as { items?: unknown; threads?: unknown };
+          const list = Array.isArray(body.items) ? body.items : body.threads;
+          if (r.status !== 200 || !Array.isArray(list)) throw new Error(`status ${r.status}`);
+          answers[at] = list;
         } catch (e) {
           unavailable.push({ wolf: w.name, presence: "online", error: `bad list answer: ${(e as Error).message}`.slice(0, 200) });
         }

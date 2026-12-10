@@ -490,6 +490,19 @@ describe("hub thread relay", () => {
     expect(r.headers.get("x-wolfpack-unavailable")).toBeNull();
   });
 
+  it("merges a wolf that answers the v1 {items,next} page with one that still answers the legacy {threads} list", async () => {
+    await machine("box", ["alpha", "beta"], (m, r) => {
+      const wolf = new URL(r.path, "http://x").searchParams.get("wolf");
+      const t = [{ id: `${wolf}/home`, wolf, kind: "home", title: "Home" }];
+      json(m, r, 200, wolf === "alpha" ? { items: t, next: null } : { threads: t });
+    });
+    const r = await get("/v1/threads");
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as { items: { id: string }[]; next: string | null };
+    expect(body.items.map((t) => t.id).sort()).toEqual(["alpha/home", "beta/home"]);
+    expect(r.headers.get("x-wolfpack-unavailable")).toBeNull();
+  });
+
   /** A machine whose list answer is 200 with a body that is not JSON: the hub reports it as unavailable with the parser's words. */
   const garbled = (text: string) => (m: Machine, r: Req) => {
     m.send({ t: "res", id: r.id, status: 200, headers: { "content-type": "application/json" } });

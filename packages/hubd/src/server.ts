@@ -970,11 +970,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     };
     relay = createRelay({ onThreadEvent: (wolf, threadId, type) => { if (type === "turn-start" || type === "turn-end" || type === "message") bus.emitV1("thread.changed", { wolf, threadId, kind: type === "message" ? "message" : "turn" }, { kind: "system", id: "hub" }); }, link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
     // Decision 0072: needs-you is built on read (fan-out over the relay collector, approvals store), with a 60 s last-good cache per wolf.
+    /** A wolf's thread list: the v1 page {items,next}, or the legacy {threads} of an older wolfd. */
+    const threadList = (b: unknown): unknown[] => { const o = b as { items?: unknown; threads?: unknown } | null; return Array.isArray(o?.items) ? o.items : Array.isArray(o?.threads) ? o.threads : []; };
     const needsYou = createNeedsYou({
       readWolves: async () => {
         const r = await relay.readWolves((w) => [`/v1/wolves/${encodeURIComponent(w)}/cards`, "/v1/threads"]);
         const answers = new Map<string, { cards: unknown[]; threads: unknown[] }>();
-        for (const [name, b] of r.answers) answers.set(name, { cards: (b[0] as { cards?: unknown[] } | null)?.cards ?? [], threads: (b[1] as { threads?: unknown[] } | null)?.threads ?? [] });
+        for (const [name, b] of r.answers) answers.set(name, { cards: (b[0] as { cards?: unknown[] } | null)?.cards ?? [], threads: threadList(b[1]) });
         return { answers, unavailable: r.unavailable, wolves: r.wolves };
       },
       pendingRequests: () => approvals.list({ status: "pending" }),

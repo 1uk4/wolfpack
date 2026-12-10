@@ -125,27 +125,13 @@ Register the host and its wolves on the hub first (domains, then host, then wolv
 
 ## 5. Console
 
-The console is a Next.js standalone server. It listens on loopback only and expects HTTPS in front of it, because its cookies are `__Host-` prefixed.
+The console is a static export that hubd serves at `/` (`HUBD_STATIC_DIR=/opt/wolfpack-console/current`). There is no console service. Install the release bundle as root:
 
 ```sh
-sudo bash /tmp/console-bundle/console/setup.sh setup
-sudo bash /tmp/console-bundle/console/setup.sh install --bundle /tmp/console-bundle/console
+bash /tmp/console-bundle/console/setup.sh install --bundle /tmp/console-bundle/console
 ```
 
-`setup` copies `console.env.example` to `/etc/wolfpack/console.env` (root-owned, mode 600) if missing; edit the `CHANGE-ME` host names before starting. The unit refuses to start unless `CONSOLE_HOST` is `127.0.0.1` and the public origin starts with `https://`. Contents:
-
-```sh
-CONSOLE_HOST=127.0.0.1
-CONSOLE_PORT=3200                                           # 1024-65535, not 3141 or 3150
-WOLFPACK_CONSOLE_PUBLIC_ORIGIN=https://my-hub.example.ts.net  # the origin your browser sees; required
-WOLFPACK_HUB_URL=http://<tailnet-ip>:3150                  # server-side address of hubd
-HUBD_PUBLIC_URL=https://my-hub.example.ts.net/hub          # same value as in hubd.env
-WOLFPACK_DATA_DIR=/var/lib/console/data
-WOLFPACK_MACHINE=my-hub                                     # same value as in hubd.env and workerd.env
-#WOLFPACK_HEALTH_WORKERDS=<name>=http://127.0.0.1:7142
-```
-
-The console forwards each browser's own device token to the hub, so it needs no hub token of its own.
+Browsers pair once with `hubd pair --kind browser --url <base>`; the console then sends each browser's own device token to the hub. Put HTTPS in front of hubd.
 
 ### HTTPS with Tailscale (optional)
 
@@ -153,11 +139,10 @@ Enable MagicDNS and HTTPS certificates in your tailnet's admin console, then pub
 
 ```sh
 sudo tailscale serve --bg --https=443 --set-path=/hub http://<tailnet-ip>:3150
-sudo tailscale serve --bg --https=443 http://127.0.0.1:3200
 tailscale serve status
 ```
 
-hubd lives under `/hub`, the console at the root. Check the syntax with `tailscale serve --help` for your Tailscale version, and confirm that `/hub/v1/events` (server-sent events) streams without buffering. Remove the routes later with `tailscale serve --https=443 --set-path=/hub off` and `tailscale serve --https=443 off`.
+hubd serves the console at the root and its API under `/hub`. Check the syntax with `tailscale serve --help` for your Tailscale version, and confirm that `/hub/v1/events` (server-sent events) streams without buffering. Remove the routes later with `tailscale serve --https=443 --set-path=/hub off` and `tailscale serve --https=443 off`.
 
 Without Tailscale, run any reverse proxy that terminates TLS and forwards `/hub/` to hubd (stripping the prefix) and everything else to the console, and set the two public URLs above to match.
 

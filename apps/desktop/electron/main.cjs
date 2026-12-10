@@ -2,11 +2,10 @@
  * Wolfpack Console — the Electron shell (wrapper milestone, 2026-09-17).
  *
  * What this process is and is not:
- *   IS:  a thin launcher + security guard around the app's real server —
- *        `next build`'s standalone server.js (Next 16), spawned as a child
- *        on 127.0.0.1 with the BYOK auth file and the WOLFPACK_DATA_DIR seam.
- *   NOT: a host for any app logic. Everything — teacher turns, extraction,
- *        the graph — runs in the Next server, unchanged.
+ *   IS:  a thin launcher + security guard. It starts the app's own hubd + workerd
+ *        + wolfd (supervisor.cjs); hubd serves the static console export
+ *        (resources/console, HUBD_STATIC_DIR) and the window loads it and pairs.
+ *   NOT: a host for any app logic, and no Next server runs here any more.
  *
  * Pattern (fact-checked 2026-09-17 against current Electron 44 / Next 16
  * docs — see .memory release-strategy + electron-wrapper notes):
@@ -27,8 +26,6 @@
 const { app, BrowserWindow, Menu, Notification, Tray, nativeImage, ipcMain, session, shell, dialog, clipboard } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
-const http = require("node:http");
-const net = require("node:net");
 const path = require("node:path");
 const { createNeedsYouNotifier } = require("./notify.cjs");
 const { resolveConsoleTarget, errorPageHtml, pairUrl } = require("./remote.cjs");
@@ -38,7 +35,6 @@ const { shouldCurate, parseBatteryPercent } = require("./curator-gate.cjs");
 const { updateCheckMessage } = require("./update-message.cjs");
 const { resolveWolvesDir, needsSetup, readSetup, readWolfId, storedKey, checkKey, resolveFinishKey, runSetup, wolfIdFor } = require("./setup.cjs");
 const { suggestedWolfName } = require("./wolf-name.cjs");
-const { consoleEnv } = require("./console-env.cjs");
 const { windowAllClosedAction, focusFirstWindow, createTray } = require("./tray.cjs");
 const { createAppSettings } = require("./app-settings.cjs");
 const { createUpdateChannel } = require("./update-channel.cjs");
@@ -57,16 +53,10 @@ const PRODUCT_NAME = "Wolfpack Console";
 // Must run before the WOLFPACK_DEV_URL suffix below — dev becomes
 // "Wolfpack Console-dev".
 app.setName(PRODUCT_NAME);
-const AUTH_FILE = () => path.join(app.getPath("userData"), "auth.json");
-const DATA_DIR = () => path.join(app.getPath("userData"), "data");
 
-/** The packaged standalone server (extraResources → Resources/server).
- *  In dev WOLFPACK_DEV_URL short-circuits everything: no spawn, no packaging —
- *  the window points at the running `next dev` server (full HMR). */
-function serverEntry() {
-	// extraResources ships the whole .next payload under server/standalone/
-	// (copied from .next with an explicit filter — see electron-builder.yml).
-	return path.join(process.resourcesPath, "server", "standalone", "apps", "console", "server.js");
+/** The static console export hubd serves (extraResources → Resources/console; in a dev checkout the build:static output). */
+function consoleStaticDir() {
+	return app.isPackaged ? path.join(process.resourcesPath, "console") : path.join(__dirname, "..", "..", "console", "static-shell", "out");
 }
 
 // ─── Single instance: two instances would fight over the data dir ─────────
@@ -89,7 +79,6 @@ if (!app.requestSingleInstanceLock()) {
 	main();
 }
 
-let serverProcess = null;
 let supervisor = null; // hubd + workerd + wolfd, this Mac only (supervisor.cjs)
 let appRuntime = false; // true once the app runs its own services (menu-bar app); remote/dev modes stay false
 let tray = null;
@@ -242,6 +231,7 @@ async function startRuntime() {
 		stateDir,
 		wolvesDir,
 		runtimeDir,
+		staticDir: consoleStaticDir(), // hubd serves the static console here
 		// The bundled nomic model (staged by dist); without model.onnx there the supervisor leaves KB curation off.
 		embedModelDir: process.env.WOLFPACK_APP_EMBED_MODEL_DIR || path.join(runtimeDir, "embed-model"),
 		nodeBin: process.execPath,
@@ -304,27 +294,6 @@ process.on("uncaughtException", (err) => {
 	}
 });
 
-/** A free TCP port (listen(0) → the kernel assigns one). The close→spawn
- *  race is theoretical; localhost ports are rarely contended, and a failed
- *  spawn surfaces in the health check with the child's stderr in the log. */
-function freePort() {
-	return new Promise((resolve, reject) => {
-		const srv = net.createServer();
-		srv.listen(0, "127.0.0.1", () => {
-			const { port } = srv.address();
-			srv.close(() => resolve(port));
-		});
-		srv.on("error", reject);
-	});
-}
-
-/** BYOK keys: auth.json in userData, flat {VAR: value} map, 0600 —
- *  SERVER-MANAGED since the auth-keys wave (2026-09-19). This shell no
- *  longer reads or injects it: the child gets WOLFPACK_AUTH_FILE below and does
- *  its own read/reflect/write, so a key saved in the settings page takes
- *  effect on the next model call — no restart. Real environment variables
- *  still win over the file inside the child (its documented rule). */
-
 function log(line) {
 	const stamp = new Date().toISOString();
 	// The stdout write is guarded (EPIPE hardening, 2026-10-10): a packaged
@@ -345,73 +314,6 @@ function log(line) {
 	} catch {
 		/* best effort */
 	}
-}
-
-function startServer(port, extraEnv = {}, { appRuntime = false } = {}) {
-	return new Promise((resolve, reject) => {
-		const child = spawn(
-			process.execPath,
-			[serverEntry()],
-			{
-				cwd: path.dirname(serverEntry()),
-				// App runtime: allowlisted env (console-env.cjs), so nothing from the owner's shell can point the console off this Mac.
-				env: appRuntime ? consoleEnv(process.env, { PORT: String(port), WOLFPACK_DATA_DIR: DATA_DIR(), WOLFPACK_AUTH_FILE: AUTH_FILE(), ...extraEnv }) : {
-					...process.env,
-					ELECTRON_RUN_AS_NODE: "1",
-					NODE_ENV: "production",
-					PORT: String(port),
-					HOSTNAME: "127.0.0.1", // the server defaults to 0.0.0.0 — never
-					WOLFPACK_DATA_DIR: DATA_DIR(),
-					// The auth/keys store — the child reads AND writes this file itself
-					// (no env injection anymore: a spawn-time copy would shadow every
-					// settings-page key change until restart; env wins over file).
-					WOLFPACK_AUTH_FILE: AUTH_FILE(),
-					...extraEnv,
-				},
-				stdio: ["ignore", "pipe", "pipe"],
-			},
-		);
-		serverProcess = child;
-		const fwd = (buf) => buf.toString().trimEnd().split("\n").forEach((l) => l && log(`server: ${l}`));
-		child.stdout.on("data", fwd);
-		child.stderr.on("data", fwd);
-		child.on("exit", (code, signal) => {
-			log(`server exited (code=${code} signal=${signal})`);
-			serverProcess = null;
-		});
-		resolve(child);
-	});
-}
-
-/** No "ready" event exists — poll until the server answers (docs-confirmed). */
-function waitUntilUp(url, tries = 150) {
-	return new Promise((resolve, reject) => {
-		const attempt = (n) => {
-			const req = http.get(url, (res) => {
-				res.resume();
-				resolve(res.statusCode !== undefined);
-			});
-			req.on("error", () => {
-				if (n <= 0) reject(new Error(`server never answered on ${url}`));
-				else setTimeout(() => attempt(n - 1), 200);
-			});
-		};
-		attempt(tries);
-	});
-}
-
-function killServer() {
-	if (!serverProcess) return;
-	const child = serverProcess;
-	serverProcess = null;
-	child.kill("SIGTERM");
-	setTimeout(() => {
-		try {
-			child.kill("SIGKILL");
-		} catch {
-			/* already gone */
-		}
-	}, 3000);
 }
 
 /** Security posture (all defaults asserted explicitly; the guards are the
@@ -644,8 +546,7 @@ function installUpdateNow() {
 	updateEvents?.record({ type: "installing", at: Date.now() });
 	// Kill the server BEFORE the quit-and-install (see block comment).
 	try {
-		killServer();
-	} catch {
+			} catch {
 		/* already dead */
 	}
 	try {
@@ -781,8 +682,7 @@ async function main() {
 	// The child must not outlive us — cover every quit path.
 	app.on("before-quit", (e) => {
 		if (updateDialogOpen) return app.exit(0); // quit while the dialog is open: nothing was started, nothing to stop
-		killServer();
-		try { tray?.destroy(); } catch { /* already gone */ }
+				try { tray?.destroy(); } catch { /* already gone */ }
 		tray = null;
 		if (!supervisor) return;
 		if (systemShutdown) return; // logout/shutdown: never hold it; the children were already sent SIGTERM and exit with the parent
@@ -793,9 +693,7 @@ async function main() {
 		supervisor = null;
 		s.stop().finally(() => app.quit());
 	});
-	process.on("exit", killServer);
-	process.on("SIGHUP", killServer);
-	process.on("SIGTERM", () => (updateDialogOpen ? app.exit(0) : app.quit())); // quit cleanly: before-quit stops the children
+			process.on("SIGTERM", () => (updateDialogOpen ? app.exit(0) : app.quit())); // quit cleanly: before-quit stops the children
 
 	await app.whenReady();
 
@@ -813,13 +711,13 @@ async function main() {
 	const devUrl = process.env.WOLFPACK_DEV_URL || undefined;
 	const target = devUrl ? { mode: "local" } : resolveConsoleTarget({ env: process.env, userDataDir: app.getPath("userData"), log });
 	remoteTarget = target.mode === "remote";
+	let landingUrl;
 	if (remoteTarget) remoteUrl = target.url;
-	const url = devUrl ?? (remoteTarget ? target.url : `http://127.0.0.1:${await freePort()}`);
+	let url = devUrl ?? (remoteTarget ? target.url : '');
 	if (remoteTarget) {
 		log(`remote mode: ${url} (from ${target.source})`);
 	} else if (!devUrl) {
-		log(`starting server: ${serverEntry()}`);
-		log(`data dir: ${DATA_DIR()}${fs.existsSync(AUTH_FILE()) ? " · auth.json: present" : " · auth.json: ABSENT (no BYOK keys yet)"}`);
+		log(`console static dir: ${consoleStaticDir()}`);
 		try {
 			await startRuntime();
 		} catch (err) {
@@ -837,19 +735,16 @@ async function main() {
 		// The console talks to the app's own workerd and hubd only (loopback), with its own console-kind hub token (a pack of one Mac).
 		// A quit during startup nulls `supervisor` (before-quit): stop here instead of touching it.
 		if (!supervisor) return;
-		await startServer(new URL(url).port, { WOLFPACK_API_URL: supervisor.urls.workerd, WOLFPACK_WORKERD_DIRECT_URL: supervisor.urls.workerd, WOLFPACK_KEY_FILE: path.join(appStateDir(), KEYS_FILE), WOLFPACK_HUB_URL: supervisor.urls.hubd, WOLFPACK_HUB_TOKEN: supervisor.consoleToken, WORKERD_CONFIG_DIR: path.join(appStateDir(), "workerd") }, { appRuntime: true });
-		await waitUntilUp(url).catch((err) => {
-			if (supervisor) throw err;
-		});
-		if (!supervisor) return;
-		log(`server up: ${url}`);
+		url = `${supervisor.urls.hubd}/`;
+		landingUrl = `${url}#/pair?code=${encodeURIComponent(supervisor.mintWindowCode())}`;
+		log(`console up: ${url}`);
 		appRuntime = true;
 	} else {
 		log(`dev mode: ${devUrl}`);
 	}
 
 	// App runtime: open on the chosen wolf's chat; every other mode opens the root exactly as before.
-	const landingUrl = appRuntime ? `${url}/wolf/${encodeURIComponent(chatWolf)}/thread/home` : url;
+	landingUrl = landingUrl ?? url;
 	installMenu();
 
 	// Auto-update (Wave C): wire the updater before the window so the

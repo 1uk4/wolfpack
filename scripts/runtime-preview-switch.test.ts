@@ -140,12 +140,9 @@ describe("runtime-preview-switch", () => {
 		});
 		beforeEach(() => {
 			ud = path.join(tmp, "Application Support");
-			const server = path.join(tmp, "rt", "apps", "console", ".next", "standalone", "apps", "console");
-			fs.mkdirSync(server, { recursive: true });
-			fs.writeFileSync(path.join(server, "server.js"), "// fake");
-			fs.mkdirSync(path.join(tmp, "rt", "apps", "console", ".next", "static"), { recursive: true });
-			fs.writeFileSync(path.join(tmp, "rt", "apps", "console", ".next", "static", "a.js"), "a");
-			fs.mkdirSync(path.join(tmp, "rt", "apps", "console", "public"), { recursive: true });
+			const out = path.join(tmp, "rt", "apps", "console", "static-shell", "out");
+			fs.mkdirSync(out, { recursive: true });
+			fs.writeFileSync(path.join(out, "index.html"), "<html></html>");
 			fs.mkdirSync(path.join(ud, "Wolfpack Console"), { recursive: true });
 			fs.writeFileSync(path.join(ud, "Wolfpack Console", "console.json"), JSON.stringify({ consoleUrl: "https://my-hub.example", theme: "dark" }));
 			local = { port: "3230", home: path.join(tmp, "home"), userDataRoot: ud, runtimeDir: path.join(tmp, "rt"), node: "/usr/bin/node" };
@@ -165,9 +162,9 @@ describe("runtime-preview-switch", () => {
 			const plistPath = path.join(local.home, "Library", "LaunchAgents", "com.wolfpack.preview-console.plist");
 			const text = fs.readFileSync(plistPath, "utf8");
 			expect(text).toContain("<string>http://127.0.0.1:7141</string>");
-			expect(text).toContain("apps/console/server.js");
+			expect(text).toContain("runtime-preview-shell.mjs</string><string>static</string><string>3230</string>");
+			expect(text).toContain("apps/console/static-shell/out");
 			expect(s.full).toContainEqual(["bootstrap", `gui/501`, plistPath]);
-			expect(fs.existsSync(path.join(tmp, "rt", "apps", "console", ".next", "standalone", "apps", "console", ".next", "static", "a.js"))).toBe(true);
 			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://my-hub.example", theme: "dark" });
 			expect(s.logs.join("\n")).not.toContain("reopen");
 		});

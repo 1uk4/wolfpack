@@ -20,7 +20,7 @@ import { parseEnv } from "node:util";
 import { liveWolvesDir, packHome } from "./live-paths.mjs";
 
 export const APPS = ["console", "none"];
-/** Live ports: workerd 7141, the standalone console build 3210, the `wolfpack run preview` console 3230 and the agent preview slots 3231-3234. */
+/** Live ports: workerd 7141, the desktop dev console 3210, the `wolfpack run preview` console 3230 and the agent preview slots 3231-3234. */
 export const LIVE_PORTS = [7141, 3210, 3230, 3231, 3232, 3233, 3234];
 
 export const ACTIONS = ["start", "stop", "status"];
@@ -290,7 +290,7 @@ export function main(argv, env = process.env) {
 	process.on("SIGHUP", () => stop(0));
 
 	run("workerd", process.execPath, [path.join(root, "packages/workerd/dist/bin/workerd.js"), "--wolves", cfg.wolves, "--port", String(cfg.workerdPort)]);
-	if (app === "console") run("console", "pnpm", ["--filter", "@wolfpack/console", "run", "dev", "-p", String(cfg.consolePort)], { CONSOLE_PORT: String(cfg.consolePort) });
+	if (app === "console") run("console", process.execPath, [path.join(root, "scripts/runtime-preview-shell.mjs"), "dev", String(cfg.consolePort), path.join(root, "apps/console"), path.join(root, "apps/console/node_modules/next/dist/bin/next")], { WOLFPACK_API_URL: `http://127.0.0.1:${cfg.workerdPort}` });
 	console.log("dev-stack: Ctrl-C stops everything");
 	return 0;
 }

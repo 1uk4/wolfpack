@@ -1,4 +1,7 @@
+import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
+import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script
@@ -22,5 +25,21 @@ describe("static-shell slot proxy", () => {
 		expect(await get("/v1/health")).toBe("hub /v1/health auth=Bearer T1");
 		expect(await get("/v1/health", { authorization: "Bearer own" })).toBe("hub /v1/health auth=Bearer own");
 		expect(await get("/v1x")).toBe("UI");
+	});
+
+	it("serves a built export from disk (index.html for a navigation path, 404 for a missing asset or a path outside) and still sends /v1 to the hub", async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slot-static-"));
+		fs.writeFileSync(path.join(dir, "index.html"), "SHELL");
+		fs.mkdirSync(path.join(dir, "_next"));
+		fs.writeFileSync(path.join(dir, "_next", "a.js"), "JS");
+		const hub = await listen(http.createServer((q, r) => r.end(`hub ${q.url}`)));
+		const front = await listen(createSlotProxy({ staticDir: dir, hub: { url: `http://127.0.0.1:${hub}` } }));
+		const get = (p: string) => fetch(`http://127.0.0.1:${front}${p}`).then(async (r) => [r.status, await r.text()]);
+		expect(await get("/")).toEqual([200, "SHELL"]);
+		expect(await get("/wolf/alpha")).toEqual([200, "SHELL"]);
+		expect(await get("/_next/a.js")).toEqual([200, "JS"]);
+		expect(await get("/_next/missing.js")).toEqual([404, "not found"]);
+		expect(await get("/v1/health")).toEqual([200, "hub /v1/health"]);
+		fs.rmSync(dir, { recursive: true });
 	});
 });

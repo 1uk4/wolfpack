@@ -1,5 +1,5 @@
 /**
- * Local console for `wolfpack run preview`: serve the preview build's standalone console on 127.0.0.1 under its own launchd agent
+ * Local console for `wolfpack run preview`: serve the preview build's static console shell on 127.0.0.1 under its own launchd agent
  * (com.wolfpack.preview-console, so it outlives the wolf session and the CLI, and survives a reboot), and point the desktop app's
  * console.json at it. Node builtins only: copied next to the switch helper under ~/.wolfpack/preview/bin/.
  */
@@ -11,16 +11,14 @@ export const CONSOLE_LABEL = "com.wolfpack.preview-console";
 const APP_FOLDERS = ["Wolfpack Console"];
 const xml = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** The directory holding Next's standalone server.js (monorepo trace first), with .next/static and public copied in as Next requires. */
+/** The static console export of a preview build (pnpm --filter @wolfpack/console build:static). */
 function prepareConsole(runtimeDir) {
-	const app = path.join(runtimeDir, "apps", "console");
-	const standalone = path.join(app, ".next", "standalone");
-	const dir = [path.join(standalone, "apps", "console"), standalone].find((d) => fs.existsSync(path.join(d, "server.js")));
-	if (!dir) throw new Error(`no standalone console build under ${standalone}`);
-	if (fs.existsSync(path.join(app, ".next", "static"))) fs.cpSync(path.join(app, ".next", "static"), path.join(dir, ".next", "static"), { recursive: true });
-	if (fs.existsSync(path.join(app, "public"))) fs.cpSync(path.join(app, "public"), path.join(dir, "public"), { recursive: true });
+	const dir = path.join(runtimeDir, "apps", "console", "static-shell", "out");
+	if (!fs.existsSync(path.join(dir, "index.html"))) throw new Error(`no static console build under ${dir}`);
 	return dir;
 }
+
+const SHELL = path.join(path.dirname(new URL(import.meta.url).pathname), "runtime-preview-shell.mjs");
 
 const plistPath = (home) => path.join(home, "Library", "LaunchAgents", `${CONSOLE_LABEL}.plist`);
 
@@ -108,10 +106,10 @@ function loadAgent({ home, env: hostEnv = {}, args, workingDir, port, stackPort,
 
 export function startConsole({ home, env, runtimeDir, port, stackPort, node, uid, launchctl }) {
 	const dir = prepareConsole(runtimeDir);
-	loadAgent({ home, env, args: [node, path.join(dir, "server.js")], workingDir: dir, port, stackPort, uid, launchctl });
+	loadAgent({ home, env, args: [node, SHELL, "static", port, dir], workingDir: dir, port, stackPort, uid, launchctl });
 }
 
-/** `next dev` from a worktree's apps/console (hot reload), under the same agent. Returns the app dir; throws with a hint when it can't run. */
+/** `next dev static-shell` from a worktree's apps/console (hot reload), under the same agent. Returns the app dir; throws with a hint when it can't run. */
 export function devConsoleApp(dir) {
 	const app = path.join(dir, "apps", "console");
 	const next = path.join(app, "node_modules", "next", "dist", "bin", "next");
@@ -122,7 +120,7 @@ export function devConsoleApp(dir) {
 
 export function startDevConsole({ home, env, dir, port, stackPort, node, uid, launchctl }) {
 	const { app, next } = devConsoleApp(dir);
-	loadAgent({ home, env, args: [node, next, "dev", "--hostname", "127.0.0.1", "--port", port], workingDir: app, port, stackPort, uid, launchctl });
+	loadAgent({ home, env, args: [node, SHELL, "dev", port, app, next], workingDir: app, port, stackPort, uid, launchctl });
 }
 
 /**

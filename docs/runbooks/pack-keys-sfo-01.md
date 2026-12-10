@@ -23,12 +23,11 @@ Turns on the Pack's Keys page for sfo-01: keys sent from the Pack are stored in 
 | workerd for VPS wolves | unit `workerd-wolves.service`, user/group `workerd-wolves`, state `/var/lib/workerd-wolves` (StateDirectoryMode 0700), env `/etc/wolfpack/workerd-wolves.env` | `infra/wolves/workerd-wolves.service` |
 | link-only workerd | unit `workerd.service`, user `workerd` | `deploy/workerd/workerd.service` (not touched here: it supervises nothing, no wolves) |
 | wolves | unit `wolfd@<name>.service`, user/group `wolf-<name>`, `/home/wolf-<name>/.env` mode 600 | `infra/wolves/wolfd@.service`, `provision-wolf.sh` |
-| console | unit `console.service`, user/group `console`, env `/etc/wolfpack/console.env` | `deploy/console/console.service` |
 | hubd | unit `hubd.service`, user/group `hubd`, env `/etc/wolfpack/hubd.env` | `deploy/hubd/hubd.service` |
 
 List what is really on the box (names may differ):
 ```
-systemctl list-units 'wolfd@*' workerd-wolves.service workerd.service console.service hubd.service --no-pager
+systemctl list-units 'wolfd@*' workerd-wolves.service workerd.service hubd.service --no-pager
 getent passwd | grep -E '^(wolf-|workerd|console|hubd)' | cut -d: -f1
 ```
 
@@ -92,17 +91,6 @@ Environment=WORKERD_KEY_FILE_MODE=640
 SupplementaryGroups=workerd-keys
 ReadWritePaths=/var/lib/wolfpack-keys
 ```
-**console** (reads the file; `WOLFPACK_KEY_FILE` is the console's explicit location):
-```
-systemctl edit console.service
-```
-```
-[Service]
-Environment=WOLFPACK_KEY_FILE=/var/lib/wolfpack-keys/keys.env
-SupplementaryGroups=workerd-keys
-```
-(`console.service` already sets `SupplementaryGroups=systemd-journal`; a drop-in line **adds** to it. Verify below.)
-
 **hubd** (curator/sweep read keys from env only):
 ```
 systemctl edit hubd.service
@@ -119,7 +107,7 @@ systemd reads `EnvironmentFile=` as root, so the group is not strictly needed fo
 Then:
 ```
 systemctl daemon-reload
-systemctl cat workerd-wolves.service console.service hubd.service | grep -E 'WORKERD_KEY|WOLFPACK_KEY|keys.env|SupplementaryGroups|ReadWritePaths'
+systemctl cat workerd-wolves.service hubd.service | grep -E 'WORKERD_KEY|WOLFPACK_KEY|keys.env|SupplementaryGroups|ReadWritePaths'
 ```
 
 ## 4. One-time migration (optional; usually skip on sfo-01)
@@ -138,8 +126,7 @@ It runs once (marker `/var/lib/workerd-wolves/keys-migrated.json`), only fills s
 ```
 systemctl restart workerd-wolves.service     # wolves keep running (KillMode=control-group, wolfd@ units are left alone; workerd re-adopts them)
 systemctl restart hubd.service
-systemctl restart console.service
-systemctl is-active workerd-wolves hubd console 'wolfd@*'
+systemctl is-active workerd-wolves hubd 'wolfd@*'
 ```
 If the console is the one you are using, expect a short drop.
 
@@ -163,9 +150,9 @@ journalctl -u workerd-wolves -u console -u hubd --since '30 min ago' --no-pager 
 ## 7. Rollback
 The old `.env` files were never touched, so:
 ```
-systemctl revert workerd-wolves.service console.service hubd.service    # removes the drop-ins
+systemctl revert workerd-wolves.service hubd.service    # removes the drop-ins
 systemctl daemon-reload
-systemctl restart workerd-wolves.service hubd.service console.service
+systemctl restart workerd-wolves.service hubd.service
 systemctl cat workerd-wolves.service | grep -c keys.env                 # 0
 ```
 The key file and group can stay (unused) or be removed later: `rm /var/lib/wolfpack-keys/keys.env` only after the owner confirms. Never delete the backup directory from step 1 until the owner says so.
@@ -180,7 +167,6 @@ The key file and group can stay (unused) or be removed later: `rm /var/lib/wolfp
 ## Could not verify (check on the box)
 - Port 7143 for the healthz probe and that `curl` to it is allowed (from `infra/wolves/README.md`).
 - That `workerd-wolves` runs the new workerd bundle with `WORKERD_KEY_FILE` honoured (needs the release build).
-- That `SupplementaryGroups=` in a drop-in adds to (not replaces) `console.service`'s `systemd-journal`; confirm with `systemctl show console -p SupplementaryGroups`.
 - That `ReadWritePaths=` in the drop-in is enough under `ProtectSystem=strict` for the atomic temp-file + rename in `/var/lib/wolfpack-keys` (look for EACCES/EROFS in `journalctl -u workerd-wolves`).
 - The real unit/user names on the box (listing commands above), and that no extra wolves or consoles exist beyond `infra/`.
 - Whether sfo-01's console holds keys in `auth.json`: see step 0.

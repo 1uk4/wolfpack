@@ -537,20 +537,6 @@ USAGE
         done
         log "hubd on $h:$p answered HTTP '${code:-none}' to /healthz (expected 200)"; return 1
       fi
-      if [ "$COMP" = console ]; then
-        # The console serves /api/health (200 when its hub link is healthy, else 502/503) and the shell at / (200, no hub needed). Either 200 proves the Next server is up.
-        command -v curl >/dev/null 2>&1 || { log "note: curl is missing; console HTTP probe skipped (port check only)"; return 0; }
-        local path
-        tries=0
-        while ((tries < 8)); do
-          for path in /api/health /; do
-            code=$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' "http://$h:$p$path" </dev/null 9>&- 2>/dev/null || true)
-            [ "$code" = 200 ] && return 0
-          done
-          tries=$((tries + 1)); sleep 1
-        done
-        log "console on $h:$p answered HTTP '${code:-none}' to /api/health and / (expected 200)"; return 1
-      fi
       return 0
     }
     unit_healthy() { # <i>

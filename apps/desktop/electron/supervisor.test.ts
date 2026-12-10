@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HttpConsoleClient } from "@wolfpack/client";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { createSupervisor } = createRequire(import.meta.url)("./supervisor.cjs");
@@ -66,8 +66,11 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "app-sup-"));
 });
 const made: Array<ReturnType<typeof createSupervisor>> = [];
+// One stack alive at a time: stop each test's supervisor as soon as the test ends.
+afterEach(async () => {
+  await Promise.all(made.splice(0).map((m) => m.stop()));
+});
 afterAll(async () => {
-  await Promise.all(made.map((m) => m.stop()));
   // fake is unset when beforeAll threw (no Electron binary, runtime not built): never wait on it, or this hook times out and hides that error
   if (fake) await new Promise((r) => fake.close(r));
   if (root) rmSync(root, { recursive: true, force: true });

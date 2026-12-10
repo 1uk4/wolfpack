@@ -460,6 +460,7 @@ function createSupervisor(opts) {
 			"hubd.mjs",
 			["serve", "--data-dir", hubDir, "--port", String(hubPort), "--host", "127.0.0.1", "--seed-domains", path.join(stateDir, "seed", "domains.yaml"), "--seed-wolf", path.join(sup.wolfDir, "wolf.yaml")],
 			base({
+				...(opts.staticDir ? { HUBD_STATIC_DIR: opts.staticDir } : {}), // hubd hosts the static console at / (the app's window loads it)
 				HUBD_CURATOR: curatorOn ? "1" : "0",
 				HUBD_CURATOR_POLL_MS: "0",
 				HUBD_CURATOR_WINDOW_MAX: String(opts.curateWindowMax ?? DEFAULT_WINDOW_MAX),
@@ -637,6 +638,14 @@ function createSupervisor(opts) {
 		log("keys.env changed: restarting hubd with the new key");
 		sup.restart("hubd").catch((e) => log(`hubd restart after a key change failed: ${String(e?.message ?? e).split("\n")[0]}`));
 	}
+
+	/** A fresh single-use owner pairing code for the app window's browser session (the static console pairs at #/pair?code=…). */
+	sup.mintWindowCode = () => {
+		const r = spawnSync(nodeBin, [path.join(runtimeDir, "hubd.mjs"), "pair", "--kind", "console", "--owner", "--label", "app window", "--data-dir", hubDir], { env: base({}), encoding: "utf8" });
+		const m = /pairing code: (\S+)/.exec(`${r.stdout}`);
+		if (!m) throw new Error(`could not mint a pairing code for the window: ${redact(String(r.stderr || r.stdout).split("\n")[0])}`);
+		return m[1];
+	};
 
 	sup.start = async () => {
 		stopping = false;

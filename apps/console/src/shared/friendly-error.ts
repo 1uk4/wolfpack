@@ -13,7 +13,7 @@ export function isOlderDaemon(err: Failure): boolean {
 export function friendlyLoadError(err: Failure, what: string): string {
 	if (isOlderDaemon(err)) return `Needs a newer wolf to show ${what}. Update this machine from Pack.`;
 	const code = typeof err === "object" && err ? err.code : undefined;
-	if (code === "forbidden" || (typeof err === "object" && err?.status === 403)) return `Only the owner can see ${what}.`;
+	if (code === "forbidden" || (typeof err === "object" && err?.status === 403) || (typeof err === "string" && /only the owner/i.test(err))) return `Only the owner can see ${what}.`;
 	if (/network|failed to fetch|offline|timeout|timed out/i.test(text(err))) return `Can't reach this machine to load ${what}. Check the connection and retry.`;
 	return `Couldn't load ${what}. Try again in a moment.`;
 }

@@ -93,7 +93,7 @@ function EntryPanel({ name, etag, wolf, embedded }: { name: string; etag: string
 				<span style={{ ...wolfColorStyle(current), color: "var(--wolf-accent)" }} className="inline-flex" aria-hidden="true"><WolfpackMark className="size-4" /></span>
 				<span role="radiogroup" aria-label="Colour" className="flex flex-wrap justify-end gap-1.5">
 					{colourSwatches().map((s) => (
-						<button key={s.key} type="button" role="radio" aria-checked={s.key === current} aria-label={s.key} title={s.key} disabled={!writes || update.busy} onClick={() => pick(s.key)} style={{ background: s.hex }} className={`size-6 rounded-full ${s.key === current ? "ring-2 ring-foreground ring-offset-2 ring-offset-card" : ""}`} />
+						<button key={s.key} type="button" role="radio" aria-checked={s.key === current} aria-label={s.key} title={s.key} disabled={!writes || update.busy} onClick={() => pick(s.key)} style={{ background: s.hex }} className={`hit-area size-6 rounded-full ${s.key === current ? "ring-2 ring-foreground ring-offset-2 ring-offset-card" : ""}`} />
 					))}
 				</span>
 			</FieldRow>

@@ -80,8 +80,9 @@ export function HowItWorks({ promptsHref }: { promptsHref: string }): ReactNode 
 
 function InfoSheet({ promptsHref, onClose }: { promptsHref: string; onClose(): void }): ReactNode {
 	return (
-		<div className="fixed inset-0 z-45 flex justify-end bg-black/40" role="dialog" aria-label="About How it works" onClick={onClose}>
-			<aside className="flex h-full w-full flex-col overflow-hidden bg-background shadow-xl md:w-[420px]" onClick={(e) => e.stopPropagation()}>
+		<div className="fixed inset-0 z-45 flex justify-end bg-black/40" role="dialog" aria-label="About How it works">
+			<button type="button" aria-label="Close" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default" />
+			<aside className="relative flex h-full w-full flex-col overflow-hidden bg-background shadow-xl md:w-[420px]">
 				<header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-border px-4"><h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">How it works</h2>
 					<button type="button" aria-label="Close" onClick={onClose} className="inline-flex size-11 items-center justify-center"><X className="size-5" /></button></header>
 				<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4 text-sm">

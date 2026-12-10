@@ -1,7 +1,7 @@
 "use client";
 // "Update everything" (settings header) and the pending-update badge (Settings sidebar). Progress per machine is kept in a small shared store so
 // the machine cards show queued / running / done / failed; `running` and `done` come from the hub's updates rows, which the cards already poll.
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { useNoticed } from "../../../shared/query/hooks";
 import { ConfirmButton } from "../../../shared/ui/page";
@@ -40,7 +40,7 @@ export function UpdateEverything(): ReactNode {
 	const writes = useWritesEnabled();
 	const update = useNoticed(useRunUpdate());
 	const running = useRef(false);
-	const rows = upd.data?.components ?? [];
+	const rows = useMemo(() => upd.data?.components ?? [], [upd.data]);
 	const list = machines.data?.machines ?? [];
 	const targets = updateTargets(list, rows);
 	const n = pendingCount(list, rows);

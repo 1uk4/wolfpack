@@ -153,7 +153,7 @@ export function SettingsPage(): ReactNode {
 			<div className={`${phoneOnList ? "hidden md:flex" : "flex"} min-w-0 flex-1 flex-col`}>
 				<header className="h-[54px] shrink-0 border-b border-border px-4 md:px-7"><div className={`${"mx-auto flex h-full w-full items-center gap-2.5"} ${"max-w-[720px]"}`}>
 					<a href={r.back ?? "#/settings"} aria-label="Back" className={`${r.back ? "" : "md:hidden"} inline-flex size-11 items-center justify-center`}><ChevronLeft className="size-5" /></a>
-					<h1 className="text-[17px] font-semibold">{r.title}</h1>
+					<h2 className="text-[17px] font-semibold">{r.title}</h2>
 					<div data-slot="settings-actions" className="ml-auto flex items-center gap-2">{shown.id === "pack" && tabs.has("pack-update-all") ? (() => { const V = tabs.get("pack-update-all")!; return <V />; })() : null}</div></div>
 				</header>
 				<div className="min-h-0 flex-1 overflow-auto px-4 py-6 md:px-7">

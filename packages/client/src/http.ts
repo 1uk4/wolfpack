@@ -153,7 +153,7 @@ export class HttpConsoleClient implements ConsoleClient {
 
   async listThreads(wolf: string, opts: { all?: boolean; archived?: boolean } = {}): Promise<AnyThreadSummary[]> {
     const r = await this.json("listThreads", {}, ROUTES.listThreads.response.schema, undefined, undefined, `?wolf=${encodeURIComponent(wolf)}${opts.all ? "&all=1" : ""}${opts.archived ? "&archived=1" : ""}`);
-    return (r as { threads: AnyThreadSummary[] }).threads;
+    { const l = r as { items?: AnyThreadSummary[]; threads?: AnyThreadSummary[] }; return l.items ?? l.threads ?? []; }
   }
 
   async createThread(wolf: string, body: CreateThreadBody): Promise<ThreadSummary> {
@@ -169,7 +169,7 @@ export class HttpConsoleClient implements ConsoleClient {
 
   async listChildren(threadId: string, opts: { all?: boolean } = {}): Promise<SubagentSummary[]> {
     const r = await this.json("listChildren", { id: threadId }, ROUTES.listChildren.response.schema, undefined, threadId, opts.all ? "?all=1" : "");
-    return (r as { threads: SubagentSummary[] }).threads;
+    { const l = r as { items?: SubagentSummary[]; threads?: SubagentSummary[] }; return l.items ?? l.threads ?? []; }
   }
 
   async getLedger(threadId: string): Promise<LedgerEntry[]> {

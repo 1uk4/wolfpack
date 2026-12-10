@@ -99,7 +99,7 @@ describe("thread settings", () => {
     expect(h.engines.get("101")!.configured).toHaveLength(1);
     // the list and the detail carry the settings
     const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
-    expect(list.threads.map((t: { settings: unknown }) => t.settings)).toEqual([{ tier: "smart", autoShip: false, steer: true }, { tier: "fast", autoShip: false, steer: true }]);
+    expect(list.items.map((t: { settings: unknown }) => t.settings)).toEqual([{ tier: "smart", autoShip: false, steer: true }, { tier: "fast", autoShip: false, steer: true }]);
   });
 
   it("rejects bad bodies and unknown threads", async () => {

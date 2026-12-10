@@ -91,7 +91,7 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
     }
     if (method === "GET" && path === "/v1/threads") {
       const wolf = url.searchParams.get("wolf");
-      return shimShape(200, { threads: threads.filter((t) => !wolf || t.wolf === wolf), unavailable: [{ wolf: "lu", presence: "offline" }] });
+      return shimShape(200, { items: threads.filter((t) => !wolf || t.wolf === wolf), next: null }); // the hub page; the wolves it could not ask ride in a header
     }
     const th = /^\/v1\/threads\/([^/]+)$/.exec(path);
     if (method === "GET" && th) {

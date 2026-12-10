@@ -1326,7 +1326,11 @@ export class WolfServer {
       case "resetPrompt":
         return this.handlePrompt(req, res, params.name, params.id);
       case "listWolves":
-        return this.json(res, 200, { wolves: [this.wolfSummary()] });
+        {
+          // The v1 page (rows carry `state`); `wolves` stays for the probes that read it (workerd proxy and supervisor, socket checks).
+          const s = this.wolfSummary();
+          return this.json(res, 200, { items: [{ ...s, state: s.status }], next: null, wolves: [s] });
+        }
       case "listThreads":
         this.checkWolf(url.searchParams.get("wolf") ?? this.name);
         {
@@ -1337,7 +1341,7 @@ export class WolfServer {
           const settledChild = (s: AnyThreadSummary) => s.kind === "subagent" && (s.state === "done" || s.state === "failed" || s.state === "stopped");
           const visible = url.searchParams.get("archived") === "1" ? summaries : summaries.filter((s) => !s.archived);
           const listed = all ? visible : visible.filter((s) => !settledChild(s));
-          return this.json(res, 200, { threads: await Promise.all(listed.map((s) => (settledChild(s) ? s : this.withWorkspace(s)))) });
+          return this.json(res, 200, { items: await Promise.all(listed.map((s) => (settledChild(s) ? s : this.withWorkspace(s)))), next: null });
         }
       case "listCards":
         this.checkWolf(params.name);
@@ -1533,7 +1537,7 @@ export class WolfServer {
         const all = url.searchParams.get("all") === "1";
         const kids = this.subagents?.children(t.summary.id) ?? [];
         const isSettled = (s: AnyThreadSummary) => s.state === "done" || s.state === "failed" || s.state === "stopped";
-        if (all) return this.json(res, 200, { threads: await Promise.all(kids.map((c) => this.withWorkspace(c))) });
+        if (all) return this.json(res, 200, { items: await Promise.all(kids.map((c) => this.withWorkspace(c))), next: null });
         const cutoff = Date.now() - 24 * 3600_000;
         const finished = (s: AnyThreadSummary) => (s.finishedAt ? Date.parse(s.finishedAt) : 0);
         const recent = kids
@@ -1542,7 +1546,7 @@ export class WolfServer {
           .slice(0, 20);
         const keep = new Set(recent.map((s) => s.id));
         const listed = kids.filter((s) => !isSettled(s) || keep.has(s.id));
-        return this.json(res, 200, { threads: await Promise.all(listed.map((s) => (isSettled(s) ? s : this.withWorkspace(s)))) });
+        return this.json(res, 200, { items: await Promise.all(listed.map((s) => (isSettled(s) ? s : this.withWorkspace(s)))), next: null });
       }
       case "getLedger": {
         const t = this.checkThread(params.id);

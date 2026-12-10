@@ -87,7 +87,7 @@ describe("feature threads on a real wolf", () => {
     };
     bodies.forEach((b, i) => walk(b, `body${i}`));
     expect(leaks).toEqual([]);
-    expect(bodies[0].threads.map((t: { id: string }) => t.id)).toEqual([tw.home, feat.id]);
+    expect(bodies[0].items.map((t: { id: string }) => t.id)).toEqual([tw.home, feat.id]);
     expect(feat.id).toBe("testwolf/feature-work-wolfpack-feat0001");
   });
 
@@ -203,7 +203,7 @@ describe("feature threads survive a restart", () => {
 
       const second = await boot();
       const list = await (await fetch(`${second.url}/v1/threads?wolf=w`)).json();
-      expect(list.threads.map((t: { id: string }) => t.id)).toEqual(["w/home", summary.id]);
+      expect(list.items.map((t: { id: string }) => t.id)).toEqual(["w/home", summary.id]);
       expect((await post(second.url)).status).toBe(200); // idempotent across the restart
       await second.s.close();
     } finally {
@@ -283,7 +283,7 @@ describe("feature thread robustness", () => {
       const url = await s.listen();
       try {
         const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
-        expect(list.threads.map((t: { id: string }) => t.id)).toEqual(["w/home", "w/feature-work-wolfpack-feat0002"]);
+        expect(list.items.map((t: { id: string }) => t.id)).toEqual(["w/home", "w/feature-work-wolfpack-feat0002"]);
         expect(f2.errors.join("\n")).toMatch(/feature-work-wolfpack-feat0001 not attached: reconcile blew up/);
       } finally {
         await s.close();
@@ -302,7 +302,7 @@ describe("feature thread robustness", () => {
         expect(res.status).toBe(502);
         expect(existsSync(join(den, "wolfd", "threads.json")) ? JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads : []).toEqual([]);
         expect(readFocus(den, "w/feature-work-wolfpack-feat0001")).toBeNull();
-        expect((await (await fetch(`${url}/v1/threads?wolf=w`)).json()).threads).toHaveLength(1); // home only
+        expect((await (await fetch(`${url}/v1/threads?wolf=w`)).json()).items).toHaveLength(1); // home only
       } finally {
         await s.close();
       }

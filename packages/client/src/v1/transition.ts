@@ -185,8 +185,8 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/work/requests/:rid/approve": "direct",
   "POST /v1/work/requests/:rid/reject": same("POST", "/v1/work/requests/:rid/reject", { body: false }),
   // threads
-  // Native since F15: no `wolf` lists every wolf's threads (the hub relays to each online machine). The answer is `{threads, unavailable?}`; the wolves it could not ask are not part of the v1 page.
-  "GET /v1/threads": (a) => ({ call: { method: "GET", path: "/v1/threads", ...(typeof a.query?.wolf === "string" ? { query: { wolf: a.query.wolf } } : {}), response: (d) => pageOrLegacy(d, "threads") } }),
+  // No `wolf` lists every wolf's threads (the hub fans out, F15; the wolves it could not ask ride in X-Wolfpack-Unavailable); with `wolf` the hub relays wolfd's own page.
+  "GET /v1/threads": "direct", // the hub's cross-wolf list and wolfd (dbGLqeS) both answer {items, next}
   "POST /v1/threads": (a) => {
     const { wolf, ...rest } = rec(a.body);
     return { call: { method: "POST", path: "/v1/threads", query: { wolf: String(wolf) }, body: rest } };
@@ -214,7 +214,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "POST /v1/threads/:id/cards/:callId/submit": "direct",
   "POST /v1/threads/:id/cards/:callId/questions/:qid/text": "direct",
   "GET /v1/threads/:id/stream": "direct",
-  "GET /v1/threads/:id/children": same("GET", "/v1/threads/:id/children", { response: (d) => pageOrLegacy(d, "threads") }),
+  "GET /v1/threads/:id/children": "direct",
   "GET /v1/threads/:id/ledger": "direct",
   "GET /v1/threads/:id/context": "direct",
   "GET /v1/threads/:id/git": "direct",

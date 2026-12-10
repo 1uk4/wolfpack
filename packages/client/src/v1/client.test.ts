@@ -106,7 +106,7 @@ describe("v1 request core", () => {
     const get = stub(500, {});
     await make(get).wolves.restart({ path: { name: "ranger" } }).catch(() => undefined);
     expect(get.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/wolves/ranger/settings/restart" });
-    const list = stub(200, { threads: [] });
+    const list = stub(200, { items: [], next: null });
     expect(await make(list).threads.list({ query: { wolf: "ranger" } })).toEqual({ items: [], next: null });
     expect(list.sent[0]!.url).toBe("http://hub/v1/threads?wolf=ranger");
     const create = stub(500, {});
@@ -231,8 +231,7 @@ describe("transition shim: response reshapes of mapped routes (literal legacy pa
 
   it("threads.children and the card answer/skip routes answer the v1 shapes", async () => {
     const t = { id: "t1", wolf: "ranger", kind: "subagent", title: "scout", parentThreadId: "t0" };
-    expect(await make(stub(200, { threads: [t] })).threads.children({ path: { id: "t0" } })).toEqual({ items: [t], next: null });
-    // A wolfd that already answers the v1 page is passed through, cursor included.
+    // wolfd answers the v1 page (dbGLqeS); the hub relays it as is, cursor included.
     expect(await make(stub(200, { items: [t], next: "t1" })).threads.children({ path: { id: "t0" } })).toEqual({ items: [t], next: "t1" });
     const ack = { disposition: "queued", messageId: "m" };
     expect(await make(stub(200, ack)).threads.answerCard({ path: { id: "t1", callId: "c" }, body: { answers: {} } })).toEqual({ ok: true });

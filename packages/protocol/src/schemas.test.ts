@@ -100,7 +100,7 @@ describe("resources", () => {
     const t = "2026-10-27T12:00:00.000Z";
     const child = { ...summary, id: "alpha/sub-1a2b3c4d", kind: "subagent", parentThreadId: "alpha/home", agent: "worker", state: "running", startedAt: t, runStartedAt: t, step: "bash", tokens: 12, taskId: "work-acme-x1" };
     expect(SubagentSummarySchema.parse(child)).toEqual(child);
-    expect(ListChildrenResponseSchema.parse({ threads: [child] }).threads[0]).toMatchObject({ state: "running", tokens: 12 });
+    expect(ListChildrenResponseSchema.parse({ threads: [child] }).threads?.[0]).toMatchObject({ state: "running", tokens: 12 });
     expect(SubagentSummarySchema.safeParse({ ...child, parentThreadId: undefined }).success).toBe(false);
     expect(ThreadSummarySchema.parse(child)).not.toHaveProperty("state");
   });

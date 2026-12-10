@@ -149,11 +149,14 @@ export const KbMatchResponseSchema = z.object({
 
 export const ListWolvesResponseSchema = z.object({ wolves: z.array(WolfSummarySchema), items: z.array(z.unknown()).optional(), next: z.string().nullable().optional() });
 export const ListThreadsResponseSchema = z.object({
-  threads: z.array(AnyThreadSummarySchema),
+  /** wolfd and the stub answer the v1 page `{items, next}` (work-wolfpack-dbGLqeS); `threads` is the older answer. */
+  threads: z.array(AnyThreadSummarySchema).optional(),
+  items: z.array(AnyThreadSummarySchema).optional(),
+  next: z.string().nullable().optional(),
   /** Additive (hub cross-wolf list only): wolves whose threads are missing: host offline/asleep (from presence), or online but did not answer (`error`). */
   unavailable: z.array(z.object({ wolf: z.string(), presence: z.enum(["online", "asleep", "offline"]), error: z.string().optional() })).optional(),
 });
-export const ListChildrenResponseSchema = z.object({ threads: z.array(SubagentSummarySchema) });
+export const ListChildrenResponseSchema = z.object({ threads: z.array(SubagentSummarySchema).optional(), items: z.array(SubagentSummarySchema).optional(), next: z.string().nullable().optional() });
 export const AbortResponseSchema = z.object({ ok: z.literal(true) });
 
 export interface RouteDef {

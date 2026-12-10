@@ -257,7 +257,7 @@ export class WorkerdServer {
         return { ...base, status: "online" };
       }),
     );
-    const body = JSON.stringify({ wolves });
+    const body = JSON.stringify({ items: wolves.map((w) => ({ ...w, state: w.status })), next: null, wolves }); // the v1 page; `wolves` for older readers
     res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
     res.end(body);
   }

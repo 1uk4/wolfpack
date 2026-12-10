@@ -186,10 +186,10 @@ export class StubServer {
     const name: StubRouteName = m.entry;
     switch (name) {
       case "listWolves":
-        return this.json(res, 200, { wolves: this.wolves });
+        return this.json(res, 200, { items: this.wolves.map((w) => ({ ...w, state: w.status })), next: null, wolves: this.wolves });
       case "listThreads": {
         const listed = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
-        return this.json(res, 200, { threads: [...this.threads.values()].filter((t) => t.summary.wolf === listed.id && (url.searchParams.get("archived") === "1" || !t.summary.archived)).map((t) => t.summary) });
+        return this.json(res, 200, { next: null, items: [...this.threads.values()].filter((t) => t.summary.wolf === listed.id && (url.searchParams.get("archived") === "1" || !t.summary.archived)).map((t) => t.summary) });
       }
       case "createThread": {
         const wolf = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
@@ -220,7 +220,7 @@ export class StubServer {
       }
       case "listChildren": {
         const parent = this.thread(params.id);
-        return this.json(res, 200, { threads: [...this.threads.values()].filter((t) => t.summary.parentThreadId === parent.summary.id).map((t) => t.summary) });
+        return this.json(res, 200, { items: [...this.threads.values()].filter((t) => t.summary.parentThreadId === parent.summary.id).map((t) => t.summary), next: null });
       }
       case "getLedger": {
         const t = this.thread(params.id);

@@ -194,8 +194,11 @@ export class StubServer {
         return this.json(res, 200, { next: null, items: [...this.threads.values()].filter((t) => t.summary.wolf === listed.id && (url.searchParams.get("archived") === "1" || !t.summary.archived)).map((t) => t.summary) });
       }
       case "createThread": {
-        const wolf = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
-        const body = CreateThreadBodySchema.safeParse(await readJson(req));
+        // The v1 body names the wolf; the `wolf` query is the older form.
+        const raw = await readJson(req);
+        const named = raw && typeof raw === "object" && typeof (raw as { wolf?: unknown }).wolf === "string" ? (raw as { wolf: string }).wolf : url.searchParams.get("wolf");
+        const wolf = this.wolf(named ?? this.wolves[0]!.name);
+        const body = CreateThreadBodySchema.safeParse(raw);
         if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId}');
         if (body.data.kind === "feature") {
           const id = `${wolf.id}/feature-${body.data.workItemId}`;

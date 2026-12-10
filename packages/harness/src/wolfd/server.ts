@@ -1396,8 +1396,10 @@ export class WolfServer {
         return this.json(res, 200, await t.skipCard(params.callId));
       }
       case "createThread": {
-        this.checkWolf(url.searchParams.get("wolf") ?? this.name);
-        const body = CreateThreadBodySchema.safeParse(await readJson(req));
+        // The v1 body names the wolf; the `wolf` query is the older form.
+        const raw = await readJson(req);
+        this.checkWolf(wolfOfCreate(raw, url) ?? this.name);
+        const body = CreateThreadBodySchema.safeParse(raw);
         if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId, firstPrompt?, openerThreadId?}');
         if (body.data.kind === "feature") {
           const { firstPrompt, openerThreadId } = body.data;
@@ -2221,6 +2223,12 @@ export class WolfServer {
     req.on("close", gone);
     res.on("close", gone);
   }
+}
+
+/** The wolf a create names: the body's `wolf` (v1), else the `wolf` query. */
+function wolfOfCreate(raw: unknown, url: URL): string | null {
+  const named = raw && typeof raw === "object" ? (raw as { wolf?: unknown }).wolf : undefined;
+  return typeof named === "string" ? named : url.searchParams.get("wolf");
 }
 
 function firstLine(e: unknown): string {

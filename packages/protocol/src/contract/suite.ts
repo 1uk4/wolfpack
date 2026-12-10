@@ -136,7 +136,8 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
   /** Submit on an idle thread and read its stream to the end. */
   async function runTurn(id: string, input = "hi"): Promise<ThreadEvent[]> {
     await waitIdle(id);
-    const ack = await expectJson(await submit(id, input, "reject"), v1Schema("POST", "/v1/threads/:id/submit"));
+    // The v1 submit body repeats the path's thread id.
+    const ack = await expectJson(await post(buildPath("submit", { id }), { threadId: id, input, whenBusy: "reject" }), v1Schema("POST", "/v1/threads/:id/submit"));
     expect(ack.disposition).toBe("started");
     const s = await readStream(streamPath(id));
     expect(s.done).toBe(true);
@@ -161,6 +162,10 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       expect(first.wolf).toBe(wolf);
       const second = await expectJson(await post(path, { kind: "home" }), v1Schema("POST", "/v1/threads"), [200]);
       expect(second).toEqual(first);
+      // The v1 body names the wolf (the query is the fallback).
+      const byBody = await expectJson(await post(buildPath("createThread"), { kind: "home", wolf }), v1Schema("POST", "/v1/threads"), [200]);
+      expect(byBody).toEqual(first);
+      await expectError(await post(buildPath("createThread"), { kind: "home", wolf: "no-such-wolf" }), "not_found");
       threadId = first.id;
       const list = await expectJson(await call((buildPath("listThreads") + "?wolf=" + encodeURIComponent(wolf))), v1Schema("GET", "/v1/threads"));
       expect(list.items.filter((t: any) => t.kind === "home")).toHaveLength(1);

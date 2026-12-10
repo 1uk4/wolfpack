@@ -111,8 +111,8 @@ describe("v1 request core", () => {
     expect(list.sent[0]!.url).toBe("http://hub/v1/threads?wolf=ranger");
     const create = stub(500, {});
     await make(create).threads.create({ body: { kind: "feature", wolf: "ranger", workItemId: "w1" } }).catch(() => undefined);
-    expect(create.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/threads?wolf=ranger" });
-    expect(JSON.parse(create.sent[0]!.body!)).not.toHaveProperty("wolf");
+    expect(create.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/threads" });
+    expect(JSON.parse(create.sent[0]!.body!)).toMatchObject({ wolf: "ranger" });
   });
 
   it("the thread stream yields each SSE frame's JSON and stops at [DONE]", async () => {

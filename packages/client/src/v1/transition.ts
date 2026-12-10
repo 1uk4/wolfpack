@@ -187,10 +187,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   // threads
   // No `wolf` lists every wolf's threads (the hub fans out, F15; the wolves it could not ask ride in X-Wolfpack-Unavailable); with `wolf` the hub relays wolfd's own page.
   "GET /v1/threads": "direct", // the hub's cross-wolf list and wolfd (dbGLqeS) both answer {items, next}
-  "POST /v1/threads": (a) => {
-    const { wolf, ...rest } = rec(a.body);
-    return { call: { method: "POST", path: "/v1/threads", query: { wolf: String(wolf) }, body: rest } };
-  },
+  "POST /v1/threads": "direct", // the hub, wolfd and the workerd proxy read `wolf` from the body
   // The detail is the thread with its transcript (ThreadDetailSchema); `limit` is the hub's own query.
   "GET /v1/threads/:id": same("GET", "/v1/threads/:id", { query: true }),
   // Native since F13 task 4 (ADR 0036): settings, close and reopen in one PATCH; the answer is the thread summary.
@@ -202,8 +199,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "DELETE /v1/threads/:id/submissions/:messageId": "direct",
   "POST /v1/threads/:id/compact": "direct",
   "POST /v1/threads/:id/abort": same("POST", "/v1/threads/:id/abort", { body: false, response: ok }),
-  // v1's submit body repeats the path's thread id; the legacy body does not have it.
-  "POST /v1/threads/:id/submit": same("POST", "/v1/threads/:id/submit", { body: (b) => { const { threadId: _t, ...rest } = rec(b); return rest; } }),
+  "POST /v1/threads/:id/submit": "direct", // wolfd takes the body's repeated threadId
   // The ack (`started|steered|queued`) is the v1 answer too, as for the card submit.
   "POST /v1/threads/:id/cards/:callId/answer": "direct",
   "POST /v1/threads/:id/cards/:callId/skip": "direct",

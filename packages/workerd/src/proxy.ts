@@ -83,6 +83,31 @@ function forwardHeaders(h: IncomingHttpHeaders): IncomingHttpHeaders {
 }
 
 /** Which wolf a /v1 request belongs to: the name in `wolves/:name/*`, or the prefix of the thread id `<wolf>/<rest>`. */
+/** A thread create body is small (a brief at most); a bigger one is refused rather than buffered. */
+const CREATE_BODY_MAX = 1024 * 1024;
+
+/** The whole request body, or undefined past `max` bytes. */
+async function readCapped(req: IncomingMessage, max: number): Promise<Buffer | undefined> {
+  const chunks: Buffer[] = [];
+  let n = 0;
+  for await (const c of req) {
+    n += (c as Buffer).length;
+    if (n > max) return undefined;
+    chunks.push(c as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** The `wolf` a JSON body names, if any. */
+function bodyWolf(body: Buffer): string | undefined {
+  try {
+    const w = (JSON.parse(body.toString("utf8")) as { wolf?: unknown } | null)?.wolf;
+    return typeof w === "string" && w !== "" ? w : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function wolfForRoute(params: Record<string, string>, query?: URLSearchParams): string | undefined {
   if (params.name !== undefined) return params.name;
   const q = query?.get("wolf");
@@ -201,15 +226,22 @@ export class WorkerdServer {
       only = wolfScopeOf(signedClaims);
     }
     if (m.name === "GET /v1/wolves") return this.listWolves(res, only);
-    const wolf = wolfForRoute(m.params, url.searchParams);
+    let body: Buffer | undefined;
+    let wolf = wolfForRoute(m.params, url.searchParams);
+    if (m.name === "POST /v1/threads") {
+      // The v1 create names its wolf in the body (the query is the older form): read it to route, then forward the same bytes.
+      body = await readCapped(req, CREATE_BODY_MAX);
+      if (body === undefined) return sendError(res, "invalid_request", "body too large");
+      wolf = bodyWolf(body) ?? wolf;
+    }
     if (signedClaims && !signedScopeAllows(signedClaims, this.opts.signedAuth?.machine, wolf)) return sendError(res, "forbidden", "token scope does not cover this wolf");
     if (!wolf || !this.opts.registry.has(wolf)) return sendError(res, "not_found", `unknown wolf: ${wolf ?? "(none)"}`);
     const upstream = this.opts.registry.upstream(wolf);
     if (!upstream) return sendError(res, "engine_error", `wolf ${wolf} is offline`, true);
-    this.forward(req, res, upstream, wolf, path, m.name === "PUT /v1/wolves/:name/settings");
+    this.forward(req, res, upstream, wolf, path, m.name === "PUT /v1/wolves/:name/settings", body);
   }
 
-  private forward(req: IncomingMessage, res: ServerResponse, upstream: string, wolf: string, path: string, settingsSave = false): void {
+  private forward(req: IncomingMessage, res: ServerResponse, upstream: string, wolf: string, path: string, settingsSave = false, body?: Buffer): void {
     const sock = socketOf(upstream);
     const target = new URL(path, sock ? "http://wolf" : upstream);
     const where = sock ? { socketPath: sock } : { hostname: target.hostname, port: target.port };
@@ -233,7 +265,8 @@ export class WorkerdServer {
     );
     up.on("error", (e) => sendError(res, "engine_error", `wolf ${wolf} unreachable: ${e.message}`, true));
     res.on("close", () => up.destroy());
-    req.pipe(up);
+    if (body) up.end(body);
+    else req.pipe(up);
   }
 
   /**

@@ -84,7 +84,7 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
       return legacy("hubPatchWork", 200, { item: view(entry) });
     }
 
-    if (method === "POST" && path === "/v1/threads" && url.searchParams.get("wolf") === "ranger") {
+    if (method === "POST" && path === "/v1/threads" && body.wolf === "ranger") {
       const t = { id: `t${threads.length + 1}`, wolf: "ranger", kind: body.kind, title: `Feature ${body.workItemId}`, boundWorkItem: body.workItemId };
       threads.push(t);
       return shimShape(201, t);

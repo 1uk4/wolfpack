@@ -27,7 +27,7 @@ describe("console relay through the hub", () => {
     const { get } = await rig();
     const ok = await get("/v1/threads?wolf=alpha");
     expect(ok.status).toBe(200);
-    expect(((await ok.json()) as any).threads[0].id).toBe("alpha/home");
+    expect(((await ok.json()) as any).items[0].id).toBe("alpha/home");
     // POST /v1/threads is checked against its strict body; the hub takes `wolf` out of the body and relays the rest.
     const rest = { kind: "feature", workItemId: "w1", firstPrompt: "héllo" + "x".repeat(300_000) };
     const post = await get("/v1/threads", undefined, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...rest, wolf: "alpha" }) });

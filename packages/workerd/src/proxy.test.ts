@@ -40,7 +40,7 @@ describe("workerd proxy", () => {
   it("routes wolves/:name/* by path and threads/:id by id prefix", async () => {
     for (const n of ["alpha", "beta"]) {
       const t = await (await fetch(`${base}/v1/threads?wolf=${n}`)).json();
-      expect(t.threads[0].wolf).toBe(n);
+      expect(t.items[0].wolf).toBe(n);
       const d = await (await fetch(`${base}/v1/threads/${encodeURIComponent(`${n}/home`)}`)).json();
       expect(d.served_by).toBe(n);
     }

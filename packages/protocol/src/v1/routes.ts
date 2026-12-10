@@ -374,10 +374,11 @@ export const V1_ROUTES: readonly V1Route[] = [
 
 /**
  * `METHOD /path` of the routes ported from the legacy table only so OLD clients keep working on switch day. The new SDK does not
- * call them; F18-5 part b / F18-6 delete or re-spec them. The two hub maintenance routes are new, not legacy: they need SDK ops.
+ * call them; F18-5 part b / F18-6 delete or re-spec them. The two hub maintenance routes are new, not legacy, and the activity ingest is
+ * what wolfd publishes through the SDK: they need SDK ops.
  */
 export const PORTED_LEGACY_ROUTE_KEYS: ReadonlySet<string> = new Set(
-  PORTED_FROM_LEGACY.filter((n) => !n.startsWith("hubMaintenance")).map((n) => { const d = (LEGACY_ROUTES as Record<string, RouteDef>)[n]!; return `${d.method} ${d.path}`; }),
+  PORTED_FROM_LEGACY.filter((n) => !n.startsWith("hubMaintenance") && n !== "hubActivityIngest").map((n) => { const d = (LEGACY_ROUTES as Record<string, RouteDef>)[n]!; return `${d.method} ${d.path}`; }),
 );
 
 export const V1_ROUTE_KEYS = V1_ROUTES.map((x) => `${x.method} ${x.path}`);

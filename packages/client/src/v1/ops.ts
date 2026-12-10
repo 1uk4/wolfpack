@@ -18,7 +18,7 @@ import type {
   WorkspaceBranchesSchema, WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceDocPutBody, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema,
-  ActivityHistoryPageSchema, ActivityHistoryQuery, PresenceSnapshotSchema,
+  ActivityBatch, ActivityHistoryPageSchema, ActivityHistoryQuery, ActivityIngestResponse, PresenceSnapshotSchema,
   CommandResponseSchema, AbortResponseSchema, ApprovalListResponseSchema, DecideRequestsBodySchema, DecideRequestsResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
 import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, WolfCreateBody } from "./wire.js";
@@ -191,6 +191,8 @@ export const ops = {
   activity: {
     presence: op<void, I<typeof PresenceSnapshotSchema>>("GET", "/v1/activity/presence"),
     history: op<{ query?: ActivityHistoryQuery } | void, I<typeof ActivityHistoryPageSchema>>("GET", "/v1/activity/history"),
+    /** A wolf's live-map events (`{v: 1, events}`); the hub answers 202 with how many it kept. */
+    publish: op<{ body: ActivityBatch }, ActivityIngestResponse>("POST", "/v1/activity"),
   },
   kb: {
     getEntry: op<{ path: Id }, I<typeof KbEntryDetailSchema>>("GET", "/v1/kb/entries/:id"),

@@ -68,7 +68,7 @@ function reachable(entry: string): string[] {
 describe("browser safety", () => {
   it("runs JSON, stream and byte requests and the mock with Node's globals removed", async () => {
     const replies: Response[] = [
-      reply("application/json", { json: { wolves: [{ id: "w", name: "w", host: "h", status: "online" }] } }),
+      reply("application/json", { json: { items: [{ id: "w", name: "w", host: "h", status: "online", state: "online" }], next: null, wolves: [{ id: "w", name: "w", host: "h", status: "online" }] } }),
       reply("text/event-stream", { frames: ['data: {"type":"turn-end","id":1,"threadId":"w/home","at":"2026-01-01T00:00:00Z","actor":{"id":"w","kind":"wolf"},"turnId":"t","reason":"complete"}\n\n'] }),
       reply("image/png", { bytes: new Uint8Array([1, 2, 3]) }),
     ];

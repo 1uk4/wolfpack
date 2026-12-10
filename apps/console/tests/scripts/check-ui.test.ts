@@ -41,6 +41,13 @@ describe("check-ui", () => {
 		});
 	}
 
+	it("flags a \"use client\" that is not the first statement, and accepts one after comments", () => {
+		const bad = fixture({ "src/app/a.tsx": `import x from "y";\n"use client";\nexport const a = 1;\n` }).run();
+		assert.match(bad.stdout, /src\/app\/a\.tsx:2 use-client-first /);
+		const ok = fixture({ "src/app/b.tsx": `// header\n/* c\n d */\n"use client";\nimport x from "y";\n` }).run();
+		assert.match(ok.stdout, /0 new offender/);
+	});
+
 	it("leaves max-w-full and shared/ui alone", () => {
 		const r = fixture({ "src/app/a.tsx": `const a = <div className="max-w-full" />;`, "src/shared/ui/x.tsx": cases["raw-colour"]! }).run();
 		assert.match(r.stdout, /0 new offender/);

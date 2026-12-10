@@ -27,8 +27,8 @@ export function PackPage({ embedded = false, section: forced }: { embedded?: boo
 	const tabs: { id: string; label: string; href: string }[] = own.map((s) => ({ id: s.id, label: s.label, href: hashRoute("/pack", { section: s.id }) }));
 	if (!embedded) tabs.push({ id: "updates", label: "Updates", href: "#/pack/updates" });
 	const body = (): ReactNode => {
-		if (section === "wolves" && query.get("wolf")) return <WolfPage name={query.get("wolf")!} />;
-		if (section === "wolves") return <WolvesSection />;
+		if (section === "wolves" && query.get("wolf")) return <WolfPage name={query.get("wolf")!} embedded={embedded} />;
+		if (section === "wolves") return <WolvesSection embedded={embedded} />;
 		if (section === "devices") return <DevicesSection />;
 		if (section === "keys") return <KeysSection />;
 		if (section === "domains") return <DomainsSection />;
@@ -47,3 +47,13 @@ export function PackPage({ embedded = false, section: forced }: { embedded?: boo
 
 /** The Settings Workspace tab: Pack's domains section on its own. */
 export const WorkspaceTab = (): ReactNode => <PackPage embedded section="domains" />;
+
+/** The Pack sections as Settings pages: each is the Pack page forced to one section. */
+export const SectionTabs = {
+	machines: (): ReactNode => <PackPage embedded section="machines" />,
+	wolves: (): ReactNode => <PackPage embedded section="wolves" />,
+	devices: (): ReactNode => <PackPage embedded section="devices" />,
+	keys: (): ReactNode => <PackPage embedded section="keys" />,
+	thisDevice: (): ReactNode => <PackPage embedded section="this-device" />,
+	health: (): ReactNode => <PackPage embedded section="health" />,
+};

@@ -66,6 +66,7 @@ describe("Pack page on a fake SDK client", () => {
 		const f = fakeApi();
 		f.api.pack.health = async () => ({ ...health, machines: [{ id: "acme", machine: "acme", status: "down", reason: "offline", ageS: 4 }] });
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		await act(async () => { m.host.querySelector<HTMLButtonElement>("button[aria-label='Open acme']")!.click(); await tick(); });
 		await act(async () => { button(m.host, /^restart workerd$/i)!.click(); await tick(); });
 		await act(async () => { button(m.host, /^confirm restart workerd$/i)!.click(); await tick(); });
 		assert.deepEqual(f.calls.command, [{ path: { id: "acme" }, body: { kind: "workerd.restart" } }]);
@@ -136,7 +137,7 @@ describe("Pack page on a fake SDK client", () => {
 		const f = fakeApi();
 		f.api.machines.list = async () => { throw new V1ClientError("forbidden", "not allowed here", undefined, undefined, 403); };
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api, storage });
-		assert.match(text(m.host), /Only the owner can do that/);
+		assert.match(text(m.host), /Only the owner can see machines/);
 		assert.doesNotMatch(text(m.host), /As of/);
 	});
 
@@ -146,6 +147,7 @@ describe("Pack page on a fake SDK client", () => {
 		const down = fakeApi();
 		down.api.pack.health = async () => ({ ...health, machines: [{ id: "acme", machine: "acme", status: "down", reason: "offline", ageS: 4 }] });
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: down.api, connection });
+		await act(async () => { m.host.querySelector<HTMLButtonElement>("button[aria-label='Open acme']")!.click(); await tick(); });
 		assert.equal(button(m.host, /restart workerd/i)!.disabled, true);
 		unmountView();
 		const d = await mountView(<PackPage />, { hash: "#/pack?section=devices", api: fakeApi().api, connection });
@@ -158,7 +160,7 @@ describe("Pack page on a fake SDK client", () => {
 		let n = 0;
 		f.api.machines.list = async () => { n++; throw new Error("hub down"); };
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
-		assert.match(text(m.host), /hub down/);
+		assert.match(text(m.host), /Couldn't load machines/);
 		assert.equal(n, 1);
 		await act(async () => { button(m.host, /retry/i)!.click(); await tick(); });
 		assert.equal(n, 2);

@@ -7,7 +7,7 @@ Values live in `apps/console/src/shared/theme/tokens.css`; parts live in `apps/c
 
 ## Rules
 
-1. **Width.** Fill the container on desktop. Only long reading text is capped at about 72ch. Check every screen at 390 and 1440.
+1. **Width.** Fill the container on desktop. Only long reading text is capped at about 72ch. Exception: the Settings page keeps its approved mock-up column (720px, centred; `docs/design/settings-mockup.html`). Check every screen at 390 and 1440. Colour exception: the Settings sidebar tiles keep the inline hex colours ported from the same mock-up (macOS-style icon squares); they are allowlisted in `check-ui.allow.json`.
 2. **Touch targets.** 44px on a phone (`--hit`), but the visible control stays compact: slider thumb 14px, track 4px. Use the hit-area trick, not bigger controls.
 3. **One row style per control type.** Label and value on one line, the control below.
 4. **Hierarchy** is a header plus indent. Children don't repeat the parent's identity. Show names, not icons alone.

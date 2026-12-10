@@ -89,7 +89,7 @@ describe("Knowledge entry page on a fake SDK client", () => {
 		assert.match(text(down.host), /no wolf can read it right now/);
 		unmountView();
 		const bad = await mountView(<EntryPage />, { hash: "#/kb/entry?id=x", api: fakeApi({ entryError: new Error("boom") }).api });
-		assert.match(text(bad.host), /boom/);
+		assert.match(text(bad.host), /Couldn't load entry/);
 		assert.ok(button(bad.host, /Retry/));
 	});
 

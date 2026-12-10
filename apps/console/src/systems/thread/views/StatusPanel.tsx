@@ -7,9 +7,9 @@ import { Ban, ChevronDown, ChevronRight, Circle, CircleCheck, CircleDot, CircleS
 /** Task status as an icon (the status word stays in the label for screen readers and the tooltip). */
 const statusIcon = (s: string): ReactNode => {
 	const c = "size-3.5 shrink-0";
-	if (s === "done") return <CircleCheck aria-hidden className={`${c} text-emerald-500`} />;
-	if (s === "doing") return <CircleDot aria-hidden className={`${c} text-sky-500`} />;
-	if (s === "blocked") return <Ban aria-hidden className={`${c} text-amber-500`} />;
+	if (s === "done") return <CircleCheck aria-hidden className={`${c} text-status-online`} />;
+	if (s === "doing") return <CircleDot aria-hidden className={`${c} text-primary`} />;
+	if (s === "blocked") return <Ban aria-hidden className={`${c} text-status-attention`} />;
 	if (s === "skipped") return <CircleSlash aria-hidden className={`${c} text-muted-foreground`} />;
 	return <Circle aria-hidden className={`${c} text-muted-foreground`} />;
 };
@@ -88,7 +88,7 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, on
 							{view && context ? (
 								<div className="flex flex-col gap-1">
 									<div aria-label="Context used" aria-valuemin={0} aria-valuemax={100} {...(view.percent !== null ? { role: "meter", "aria-valuenow": view.percent } : {})} className="h-1.5 w-full overflow-hidden rounded bg-muted">
-										<div className={cn("h-full", view.warn ? "bg-amber-500" : "bg-primary")} style={{ width: `${Math.min(view.percent ?? 0, 100)}%` }} />
+										<div className={cn("h-full", view.warn ? "bg-status-attention" : "bg-primary")} style={{ width: `${Math.min(view.percent ?? 0, 100)}%` }} />
 									</div>
 									<div className="flex flex-wrap items-center gap-2">
 										<p className="text-xs text-muted-foreground">{context.compacting ? "Compacting…" : view.label}</p>

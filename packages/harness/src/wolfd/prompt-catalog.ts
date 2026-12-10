@@ -70,6 +70,71 @@ export interface CatalogEntry {
   placeholders: string[];
   /** Exported constant names behind the text (the source-scan guard checks every *_SYSTEM against these). */
   constants?: string[];
+  /** A whole prompt sent as is, or a fragment assembled into another one. */
+  shape?: "complete" | "fragment";
+  /** Fragments: the id of what it is assembled into. */
+  partOf?: string;
+  position?: string;
+  /** When the text is sent to the model. */
+  sentWhen?: string;
+  /** Typed parts found by heading or marker in the text; omitted when there are none. */
+  parts?: CatalogPart[];
+  /** What each `{{placeholder}}` stands for. */
+  placeholderNotes?: Record<string, string>;
+}
+
+export type CatalogPartKind = "role" | "task" | "inputs" | "rules" | "examples" | "output" | "body";
+export interface CatalogPart {
+  kind: CatalogPartKind;
+  /** The heading or marker line that opens the part. */
+  marker: string;
+  start: number;
+  end: number;
+}
+
+const PART_HEADING = /^(#{1,4})[ \t]*(role|task|inputs?|rules?|examples?|output)\b[^\n]*$/gim;
+
+/** Parts located by markdown headings named like a part kind. Never inferred from prose: no heading, no parts. */
+export function partsByHeading(text: string): CatalogPart[] | undefined {
+  const hits = [...text.matchAll(PART_HEADING)];
+  if (hits.length === 0) return undefined;
+  return hits.map((m, i) => {
+    const name = m[2]!.toLowerCase();
+    const kind = (name === "input" ? "inputs" : name === "rule" ? "rules" : name === "example" ? "examples" : name) as CatalogPartKind;
+    return { kind, marker: m[0].trim(), start: m.index!, end: hits[i + 1]?.index ?? text.length };
+  });
+}
+
+const PIPELINE_FRAGMENTS: Record<string, string> = {
+  "pipeline.distill-graduation": "pipeline.distill",
+  "pipeline.distill-graduation-standing": "pipeline.distill",
+  "pipeline.observer-user": "pipeline.observer",
+  "pipeline.crawl-observer-user": "pipeline.crawl-observer",
+  "pipeline.crawl-consolidate-user": "pipeline.crawl-consolidate",
+  "pipeline.crawl-journey-user": "pipeline.crawl-journey",
+};
+
+/** Fill shape, partOf, position, sentWhen and parts from what the kind and id determine. */
+function withShape(e: CatalogEntry): CatalogEntry {
+  const parts = partsByHeading(e.text);
+  const base = { ...e, ...(parts ? { parts } : {}) };
+  switch (e.kind) {
+    case "system-block":
+      return { ...base, shape: "fragment", partOf: "system-prompt", position: "start-up block, in listed order", sentWhen: "every request, as part of the system prompt" };
+    case "request-section":
+      return { ...base, shape: "fragment", partOf: "system-prompt", position: "after the start-up blocks", sentWhen: "every request, re-rendered" };
+    case "tool":
+      return { ...base, shape: "fragment", partOf: "tool-list", sentWhen: "every request, in the tool list" };
+    case "compaction":
+      return { ...base, shape: "fragment", partOf: "compaction", position: e.id.endsWith("-system") ? "system message" : "user message", sentWhen: "when a thread is compacted" };
+    case "delivery":
+      return { ...base, shape: "complete", sentWhen: "when the event happens, as a user-role message or tool result" };
+    case "pipeline": {
+      const parent = PIPELINE_FRAGMENTS[e.id];
+      if (parent) return { ...base, shape: "fragment", partOf: parent, position: e.id.endsWith("-user") ? "user message" : "appended to the system prompt", sentWhen: "each pipeline run" };
+      return { ...base, shape: "complete", sentWhen: "each pipeline run" };
+    }
+  }
 }
 
 export interface ToolInfo {
@@ -274,5 +339,5 @@ export function readOnlyCatalog(input: { blocks: readonly PromptBlock[]; tools: 
     { id: "compaction.pi-durable-system", group: "Compaction", label: "Wolf thread compaction: summarizer system prompt", kind: "compaction", user: "wolfd (pi-durable), every wolf's threads, automatic and manual", scope: "global", file: `${pd.file} SUMMARIZATION_SYSTEM_PROMPT`, text: pd.system, placeholders: placeholdersOf(pd.system) },
     { id: "compaction.pi-durable-instructions", group: "Compaction", label: "Wolf thread compaction: summary instructions", kind: "compaction", user: "wolfd (pi-durable), every wolf's threads, automatic and manual", scope: "global", file: `${pd.file} SUMMARIZATION_PROMPT`, text: pd.instructions, placeholders: placeholdersOf(pd.instructions) },
   ];
-  return [...blocks, ...requestSectionEntries(), ...tools, ...deliveryEntries(), ...pipelineEntries(), ...compaction];
+  return [...blocks, ...requestSectionEntries(), ...tools, ...deliveryEntries(), ...pipelineEntries(), ...compaction].map(withShape);
 }

@@ -57,8 +57,21 @@ if (existsSync(src)) {
 	for (const abs of walk(src)) {
 		const file = relative(root, abs).split("\\").join("/");
 		if (EXEMPT_DIRS.some((d) => file.startsWith(d)) || SKIP_FILES.has(file)) continue;
-		readFileSync(abs, "utf8").split("\n").forEach((text, i) => {
+		const lines = readFileSync(abs, "utf8").split("\n");
+		lines.forEach((text, i) => {
 			for (const [rule, re, msg] of RULES) if (re.test(text)) found.push({ file, line: i + 1, rule, msg });
+		});
+		// "use client" must be the first statement (only blank lines and comments before it), or Next refuses to build.
+		let inBlock = false, first = -1;
+		for (let i = 0; i < lines.length && first < 0; i++) {
+			const t = lines[i].trim();
+			if (inBlock) { if (t.includes("*/")) inBlock = false; continue; }
+			if (t === "" || t.startsWith("//")) continue;
+			if (t.startsWith("/*")) { if (!t.includes("*/")) inBlock = true; continue; }
+			first = i;
+		}
+		lines.forEach((text, i) => {
+			if (/^\s*["']use client["'];?\s*$/.test(text) && i !== first) found.push({ file, line: i + 1, rule: "use-client-first", msg: '"use client" must be the first statement in the file' });
 		});
 	}
 }

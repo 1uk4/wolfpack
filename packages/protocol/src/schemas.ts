@@ -860,6 +860,10 @@ export const ThreadCostSchema = z.object({
   cacheWrite: z.number().nonnegative(),
   calls: z.number().int().nonnegative(),
   usd: z.number().nullable(),
+  /** `usd` split by billing (absent from older wolves): real API spend, subscription estimate, other providers. Never sum them. */
+  apiUsd: z.number().nonnegative().optional(),
+  notionalUsd: z.number().nonnegative().optional(),
+  otherUsd: z.number().nonnegative().optional(),
   partial: z.boolean(),
   since: IsoSchema.optional(),
 }).strict();

@@ -53,6 +53,19 @@ describe("ViewerPanel", () => {
 		assert.deepEqual(opened, [["viewer", { kind: "kb", id: "kb-x", title: "The note" }]]);
 	});
 
+	it("on a phone the full-screen frame viewer keeps its close button below the status-bar inset and closes on tap", async () => {
+		const mq = (dom.window as unknown as { matchMedia: unknown }).matchMedia;
+		(dom.window as unknown as Record<string, unknown>).matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+		try {
+			vs.openView("w", "w/t", { kind: "frame", id: "plans/a.html", wolf: "w", rev: 1 });
+			const host = await show();
+			assert.match(q(host, "viewer-header")!.getAttribute("style") ?? "", /padding-top:\s*var\(--safe-top\)/);
+			assert.equal(q(host, "viewer-close")!.getAttribute("aria-label"), "Close viewer");
+			await click(q(host, "viewer-close"));
+			assert.equal(q(host, "viewer-panel"), null);
+		} finally { (dom.window as unknown as Record<string, unknown>).matchMedia = mq; }
+	});
+
 	it("draws nothing while closed", async () => {
 		const host = await show();
 		assert.equal(q(host, "viewer-panel"), null);

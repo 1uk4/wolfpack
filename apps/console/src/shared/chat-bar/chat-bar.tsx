@@ -21,7 +21,7 @@ import { ArrowLeftRightIcon, ChevronDownIcon, UploadIcon, ChevronUpIcon, Message
 import { actionForBinding, eventBinding, kbdEventForAction } from "../../core/ui/keyboard";
 import { barGeometry } from "../../core/ui/bar-geometry";
 import { BAR_EXTRAS } from "../../core/thread/chat-bar";
-import { effectiveWolfColor, hasWolfColor, wolfAccentForeground, wolfColorStyle } from "../../core/thread/wolf-color";
+import { wolfColorOf, hasWolfColor, wolfAccentForeground, wolfColorStyle } from "../../core/thread/wolf-color";
 import { hasPagePendingAsk, subscribePagePending } from "../../core/thread/page-pending";
 import { PHONE_QUERY } from "../../core/thread/phone-viewport";
 import { pickHomeThread } from "../../core/thread/home-thread";
@@ -600,7 +600,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	// Visualization mode on this thread: the bar replaces the page's hidden composer; no switcher, den strip or sub-agent chips there, and the frame chips lead with "Show the chat".
 	const vizActive = useVizActive();
 	const vizOn = !!vizActive && vizActive.wolf === target.wolf && vizActive.threadId === target.threadId;
-	const wolfKey = effectiveWolfColor({ name: target.wolf, color: wolfColor }, api.threads[target.wolf]?.find((t) => t.kind === "home")?.id);
+	const wolfKey = wolfColorOf({ name: target.wolf, color: wolfColor }, api.threads[target.wolf]);
 	const wolfTint = hasWolfColor(wolfKey);
 	const openThread = useOpenThread();
 	const rawCards = useBarCards(`${target.wolf}:${target.threadId}`, snapshot, working);
@@ -701,7 +701,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const chipRow = <ChipRow wolf={target.wolf} threadId={target.threadId} vizOn={vizOn} lead={subagentChip} />;
 	const toggleSwitcher = () => (vizOn ? undefined : setSwitcher((s) => (s ? null : target.wolf)));
 	const head = (controls: React.ReactNode, isPhone: boolean) => (
-		<BarHead wolf={target.wolf} title={title} working={working} listening={dictation.active} open={switcher !== null} chipRef={chipRef} phone={isPhone} onToggle={toggleSwitcher} fallbackColor={color}>
+		<BarHead wolf={target.wolf} title={title} working={working} listening={dictation.active} open={switcher !== null} chipRef={chipRef} phone={isPhone} onToggle={toggleSwitcher}>
 			{working && <span data-testid="chat-bar-working" data-ws-text="" className="sr-only">working…</span>}
 			{controls}
 		</BarHead>
@@ -790,7 +790,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{!phoneTree && <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} className={cn("mt-2 mb-0", docked && "mx-2")} />}
 				{!sheet && phoneTree}
 				<div data-testid="chat-bar-card" className={sheet ? "contents" : cn("flex min-h-0 flex-col rounded-2xl border bg-card px-0.5 pt-0.5 pb-1", dropping && "ring-2 ring-(color:--thread-accent)")} style={sheet ? undefined : { borderColor: wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}) }}>
-				{!sheet && pageWide && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
+				{!sheet && (pageWide || !docked) && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
 				{sheet && (
 					<div
 						data-testid="bar-sheet-handle"

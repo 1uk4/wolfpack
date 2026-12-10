@@ -1,0 +1,46 @@
+import type { SystemMap } from "../system-map.js";
+
+/** The hub sweep. Its prompts live on the hub (hubd GET /v1/settings), so promptIds is empty here. */
+export const KB_CURATOR_MAP: SystemMap = {
+  id: "kb-curator",
+  title: "KB curator (hub)",
+  summary: "The hub sweep places each inbox contribution in the section tree: embed, place, match and confirm the subject, produce the entry. Two flows: filing (each contribution) and tidying (a changed section is summarised, labelled and, if too large, split). Prompts are hub-side and not in the wolf catalog.",
+  triggers: [
+    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll (default)", codeRef: "packages/hubd/src/curator.ts:68" },
+    { id: "t-section", kind: "event", label: "A section changes", description: "after an entry is written", codeRef: "packages/hubd/src/curator.ts:336" },
+  ],
+  actors: [{ id: "hubd", kind: "hubd", label: "Hub curator", codeRef: "packages/hubd/src/curator.ts:336" }],
+  modelCalls: [
+    { id: "section-pick", label: "Pick a section (fallback)", step: "classifyToSection", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/oracles.ts:39" },
+    { id: "match-subject", label: "Match subject", step: "matchSubject", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/oracles.ts:77" },
+    { id: "confirm-subject", label: "Confirm subject", step: "confirmSubject", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/oracles.ts:114" },
+    { id: "produce", label: "Produce the entry", step: "produce", tier: "smart", promptIds: [], codeRef: "packages/kb/src/librarian/produce.ts:231" },
+    { id: "summarise", label: "Summarise a section", step: "sectionSummary", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/summarize.ts:46" },
+    { id: "label", label: "Label a section", step: "labelSection", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/summarize.ts:81" },
+    { id: "split", label: "Split a section", step: "splitSection", tier: "fast", promptIds: [], codeRef: "packages/kb/src/librarian/summarize.ts:111" },
+  ],
+  codeSteps: [
+    { id: "embed", label: "Embed the contribution", codeRef: "packages/kb/src/librarian/sweep.ts:645" },
+    { id: "place", label: "Place in the section tree", codeRef: "packages/kb/src/librarian/section-tree.ts:476" },
+  ],
+  stores: [
+    { id: "inbox", kind: "hub-inbox", label: "Hub inbox", codeRef: "packages/hubd/src/contributions.ts:126" },
+    { id: "kb", kind: "kb", label: "Knowledge base", codeRef: "packages/kb/src/librarian/sweep.ts:334" },
+  ],
+  edges: [
+    { from: "t-poll", to: "hubd", label: "triggers", crosses: "poll tick" },
+    { from: "hubd", to: "inbox", label: "reads", crosses: "pending contributions" },
+    { from: "hubd", to: "embed", label: "sends", crosses: "pending contribution" },
+    { from: "embed", to: "place", label: "returns", crosses: "vector" },
+    { from: "place", to: "section-pick", label: "triggers", crosses: "the contribution", when: "no confident section" },
+    { from: "section-pick", to: "match-subject", label: "then", crosses: "chosen section" },
+    { from: "place", to: "match-subject", label: "sends", crosses: "candidate entries" },
+    { from: "match-subject", to: "confirm-subject", label: "then", crosses: "candidate subject", when: "borderline match" },
+    { from: "confirm-subject", to: "produce", label: "then", crosses: "subject verdict" },
+    { from: "produce", to: "kb", label: "writes", crosses: "entry" },
+    { from: "t-section", to: "summarise", label: "triggers", crosses: "section changed" },
+    { from: "summarise", to: "label", label: "then", crosses: "section summary" },
+    { from: "label", to: "split", label: "then", crosses: "section label", when: "section too large" },
+  ],
+  verifiedAgainst: "05ed98d4a",
+};

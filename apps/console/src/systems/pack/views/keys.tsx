@@ -7,12 +7,16 @@ import { seal, supportsX25519 } from "@wolfpack/protocol/seal";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
+import { SettingsGroup } from "../../../shared/ui/settings-rows";
 import { Button, StateBlock } from "../../../shared/ui/page";
 import { useAckKeyChange, useKeyMachines, useSendKeyCommand } from "../hooks";
 import { apiWolves, buildGrid, CHANGED_TEXT, cellText, NO_KEYS_TEXT, outcomeText, pickerOptions, whyNotTarget, type CommandResult, type GridGroup, type KeyMachine } from "../model/keys";
 
 const X25519_MISSING = "This browser can't seal keys (it lacks X25519 in WebCrypto), so keys can't be edited here. Use a current Chrome, Edge, Safari or Firefox.";
 const tone = (c: GridGroup["rows"][number]["cells"][number]): string => (c.missing ? "text-destructive" : c.state === "unknown" || c.state === "subscription" ? "text-muted-foreground" : "");
+
+/** One calm line of a server refusal: the first line, never JSON or a route. */
+const oneLine = (m: string): string => { const t = (m.split("\n")[0] ?? "").trim(); return !t || /^[{[]|\/v1\//.test(t) ? "Not saved. Try again." : t.slice(0, 140); };
 
 type Outcome = { state: "sending" } | { state: "done"; result: CommandResult };
 type Editing = { slot: string; name: string; hostId?: string };
@@ -40,25 +44,25 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
 		if (!r.ok) setAckError(r.error.message || "Not saved.");
 	};
 	return (
-		<div data-testid="pack-keys" className="flex flex-col gap-3 px-4 pt-3 text-sm">
-			{ackError ? <p data-testid="keys-ack-error" role="alert" className="text-destructive">{ackError}</p> : null}
+		<div data-testid="pack-keys" className="flex flex-col gap-6 text-sm">
+			{ackError ? <p data-testid="keys-ack-error" role="alert" className="text-destructive">{oneLine(ackError)}</p> : null}
 			{machines.filter((m) => m.keyChanged).map((m) => (
-				<p key={m.hostId} data-testid={`keys-changed-${m.hostId}`} className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted p-2">
+				<p key={m.hostId} data-testid={`keys-changed-${m.hostId}`} className="flex min-h-[42px] flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2">
 					<span>{m.machine}&apos;s key changed (now {m.fingerprint}). Check it&apos;s the same machine before sending keys.</span>
 					<Button disabled={!writes || ack.busy} onClick={() => void acknowledge(m)}>It&apos;s expected</Button>
 				</p>
 			))}
-			<div data-testid="keys-list" className="flex flex-col gap-4 md:hidden">
+			<div data-testid="keys-list" className="flex flex-col gap-6 md:hidden">
 				{grid.map((g) => (
-					<section key={g.capability} data-testid={`keys-list-group-${g.capability}`} className="flex flex-col gap-2">
-						<h3 className="text-xs uppercase tracking-wide text-muted-foreground">{g.label}</h3>
+					<section key={g.capability} data-testid={`keys-list-group-${g.capability}`} >
+						<SettingsGroup title={g.label}>
 						{g.rows.map((r) => (
-							<div key={r.slot} data-testid={`keys-card-${g.capability}-${r.slot}`} className="overflow-hidden rounded-md border border-border">
-								<button type="button" data-testid={`keys-name-${g.capability}-${r.slot}`} onClick={() => setEditing({ slot: r.slot, name: r.name })} className="flex min-h-11 w-full items-center border-b border-border bg-muted px-3 py-2 text-left font-medium hover:bg-foreground/10">{r.name}</button>
+							<div key={r.slot} data-testid={`keys-card-${g.capability}-${r.slot}`} className="border-t border-border first:border-t-0">
+								<button type="button" data-testid={`keys-name-${g.capability}-${r.slot}`} onClick={() => setEditing({ slot: r.slot, name: r.name })} className="flex min-h-11 w-full items-center px-3.5 py-2 text-left text-sm font-medium hover:bg-accent">{r.name}</button>
 								<ul className="divide-y divide-border">
 									{r.cells.map((c) => {
 										const why = whyNotTarget(machines.find((x) => x.hostId === c.hostId));
-										const rowClass = "flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left";
+										const rowClass = "flex min-h-[42px] w-full items-center justify-between gap-3 px-3.5 py-2 text-left";
 										const body = (
 											<>
 												<span className="min-w-0 truncate font-medium">{c.hostId}</span>
@@ -78,29 +82,30 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
 								</ul>
 							</div>
 						))}
+						</SettingsGroup>
 					</section>
 				))}
 			</div>
-			<table className="hidden w-full border-collapse md:table">
+			<div className="hidden md:block"><SettingsGroup><table className="w-full border-collapse text-sm">
 				<thead>
-					<tr><th className="p-1 text-left font-normal text-muted-foreground" />{machines.map((m) => <th key={m.hostId} className="p-1 text-left font-medium">{m.machine}</th>)}</tr>
+					<tr><th className="px-3.5 py-2 text-left font-normal text-muted-foreground" />{machines.map((m) => <th key={m.hostId} className="px-3.5 py-2 text-left font-medium">{m.machine}</th>)}</tr>
 				</thead>
 				{grid.map((g) => (
 					<tbody key={g.capability} data-testid={`keys-group-${g.capability}`}>
-						<tr><td colSpan={machines.length + 1} className="pt-3 text-xs uppercase tracking-wide text-muted-foreground">{g.label}</td></tr>
+						<tr><td colSpan={machines.length + 1} className="px-3.5 pt-3 text-xs uppercase tracking-wide text-muted-foreground">{g.label}</td></tr>
 						{g.rows.map((r) => (
 							<tr key={r.slot} className="border-t border-border">
-								<td className="p-1"><button type="button" className="min-h-11 underline-offset-2 hover:underline" onClick={() => setEditing({ slot: r.slot, name: r.name })}>{r.name}</button></td>
-								{r.cells.map((c) => <td key={c.hostId} data-testid={`keys-cell-${g.capability}-${r.slot}-${c.hostId}`} title={c.note} className={`p-1 ${tone(c)}`}>{cellText(c)}</td>)}
+								<td className="px-3.5 py-1"><button type="button" className="min-h-9 underline-offset-2 hover:underline" onClick={() => setEditing({ slot: r.slot, name: r.name })}>{r.name}</button></td>
+								{r.cells.map((c) => <td key={c.hostId} data-testid={`keys-cell-${g.capability}-${r.slot}-${c.hostId}`} title={c.note} className={`px-3.5 py-2 ${tone(c)}`}>{cellText(c)}</td>)}
 							</tr>
 						))}
 					</tbody>
 				))}
-			</table>
+			</table></SettingsGroup></div>
 			<div>
 				<Button onClick={() => setPicker((p) => !p)}>+ Add a provider key</Button>
 				{picker ? (
-					<div data-testid="keys-picker" className="mt-1 rounded-md border border-border p-2">
+					<div data-testid="keys-picker" className="mt-2 rounded-xl border border-border bg-card p-3.5">
 						{options.length === 0 ? <p className="text-muted-foreground">Every provider is already in the grid.</p> : null}
 						{options.map((o) => (
 							<div key={o.capability}>
@@ -152,19 +157,19 @@ function KeyEditor({ editing, machines, onClose }: { editing: Editing; machines:
 
 	if (sealable === false) {
 		return (
-			<div data-testid="keys-editor" className="rounded-md border border-border bg-muted p-3 text-sm">
+			<div data-testid="keys-editor" className="rounded-xl border border-border bg-card p-3.5 text-sm">
 				<p data-testid="keys-no-x25519">{X25519_MISSING}</p>
 				<div className="pt-2"><Button onClick={onClose}>Close</Button></div>
 			</div>
 		);
 	}
 	return (
-		<div data-testid="keys-editor" className="flex flex-col gap-3 rounded-md border border-border p-3 text-sm">
+		<div data-testid="keys-editor" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 text-sm">
 			<div className="flex items-center justify-between">
 				<p className="font-medium">{name} key</p>
 				<Button onClick={onClose}>Close</Button>
 			</div>
-			<input aria-label={`${name} key`} type="password" autoComplete="off" spellCheck={false} className="min-h-11 w-full rounded-md border border-border bg-transparent px-2 font-mono text-base" value={value} onChange={(e) => setValue(e.target.value)} onInput={(e) => setValue((e.target as HTMLInputElement).value)} placeholder="Paste the key" />
+			<input aria-label={`${name} key`} type="password" autoComplete="off" spellCheck={false} className="min-h-9 w-full rounded-md border border-border bg-transparent px-2 font-mono text-base" value={value} onChange={(e) => setValue(e.target.value)} onInput={(e) => setValue((e.target as HTMLInputElement).value)} placeholder="Paste the key" />
 			{shape && !shape.ok ? <p data-testid="keys-shape" className="text-destructive">{shape.reason}</p> : shape ? <p>Looks right. The machine checks it with {name} before saving.</p> : null}
 			<p className="text-muted-foreground">Sealed in transit: the console and the hub can&apos;t read it on the way.</p>
 			<ul className="flex flex-col gap-2">

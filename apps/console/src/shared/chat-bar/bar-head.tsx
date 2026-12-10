@@ -12,13 +12,14 @@ import { threadSlug } from "../../core/thread/thread-adapter";
 import { WorkingShimmer } from "../ui/working-shimmer";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { cn } from "../ui/cn";
-import { wolfHex } from "../shell/sidebar-parts";
+import { wolfHexOf } from "../wolf-color";
 import { useAttachedThread } from "./attached-thread";
 
 /** A wolf's round mark in its colour, with the presence dot on its corner. */
-export function WolfAvatar({ wolf, online, working = false, markTestId, fallback }: { wolf: string; online: boolean; working?: boolean; markTestId?: string; fallback?: string }): ReactNode {
+export function WolfAvatar({ wolf, online, working = false, markTestId }: { wolf: string; online: boolean; working?: boolean; markTestId?: string }): ReactNode {
 	const api = useAttachedThread();
-	const color = wolfHex(api?.wolves.find((w) => w.name === wolf)?.color) ?? fallback ?? "var(--ring)";
+	// Same function and inputs as the Settings rows: configured colour, else the hash of the home thread id (or `<name>/home` for a remote wolf).
+	const color = wolfHexOf({ name: wolf, color: api?.wolves.find((w) => w.name === wolf)?.color }, api?.threads[wolf]);
 	return (
 		<span data-testid="wolf-avatar" data-wolf={wolf} className="relative inline-flex shrink-0">
 			<span className="grid size-[22px] place-items-center rounded-full text-card" style={{ background: color }}>
@@ -38,12 +39,11 @@ interface Props {
 	chipRef: Ref<HTMLButtonElement>;
 	phone: boolean;
 	onToggle: () => void;
-	fallbackColor: string;
 	/** The right-hand icon group (locate, settings, collapse). */
 	children: ReactNode;
 }
 
-export function BarHead({ wolf, title, working, listening, open, chipRef, phone, onToggle, fallbackColor, children }: Props) {
+export function BarHead({ wolf, title, working, listening, open, chipRef, phone, onToggle, children }: Props) {
 	const api = useAttachedThread()!;
 	const online = (name: string) => (api.wolves.find((w) => w.name === name)?.status ?? "online") !== "offline";
 	const others = api.wolves.filter((w) => !w.librarian && w.name !== wolf);
@@ -62,7 +62,7 @@ export function BarHead({ wolf, title, working, listening, open, chipRef, phone,
 				title={`${wolf}: ${title}. Switch thread`}
 				className={cn("flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 font-ui text-sm font-semibold text-foreground transition-colors duration-(--motion-fast) hover:bg-accent", open && "bg-accent", phone && "relative flex-1 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']")}
 			>
-				<WolfAvatar wolf={wolf} online={online(wolf)} working={working} markTestId={working ? undefined : "chat-bar-wolf-mark"} fallback={fallbackColor} />
+				<WolfAvatar wolf={wolf} online={online(wolf)} working={working} markTestId={working ? undefined : "chat-bar-wolf-mark"} />
 				{!phone && <span className="shrink-0">{wolf}</span>}
 				<span data-testid="chat-bar-chip-title" className={cn("min-w-0 truncate font-normal text-muted-foreground", phone && "flex-1 text-left")}>{phone ? label : `· ${label}`}</span>
 				<ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

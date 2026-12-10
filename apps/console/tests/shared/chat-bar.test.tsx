@@ -431,6 +431,24 @@ describe("the floating chat bar in the shell", () => {
 		} finally { win.matchMedia = wideQuery; globalThis.matchMedia = wideQuery as never; setWide(true); }
 	});
 
+	it("on a phone the floating bar over another page shows the pending questionnaire", async () => {
+		BAR_EXTRAS.cards = false;
+		setWide(false);
+		const was = win.matchMedia;
+		win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+		globalThis.matchMedia = win.matchMedia as never;
+		try {
+			mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+			const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+			await mount("#/work", [paged]);
+			const strip = document.querySelector('[data-testid="chat-bar"] [data-testid="ask-reopen"]') as HTMLElement | null;
+			assert.ok(strip, "the bar shows the waiting questionnaire");
+			await act(async () => strip!.click());
+			await settle();
+			assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet"]'), "tapping it opens the pages");
+		} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+	});
+
 	it("a docked bar in the dock layout on a wide page hosts the ask inside its own frame, with no sheet outside it", async () => {
 		BAR_EXTRAS.cards = true;
 		setWide(true);

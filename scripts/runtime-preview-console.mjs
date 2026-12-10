@@ -125,7 +125,7 @@ export function startDevConsole({ home, env, dir, port, stackPort, node, uid, la
 
 /**
  * After a runtime update: restart the preview console agent when it serves this runtime checkout, so it stops handing out HTML
- * for chunks the new build replaced. Refreshes the standalone copy of .next/static first. Does nothing when no agent is installed
+ * for chunks the new build replaced. Checks the static export first. Does nothing when no agent is installed
  * or it serves another checkout (a preview worktree, a dev console). → "none" | "other-build" | "restarted" | "failed".
  */
 export function restartConsole({ home, runtimeDir, uid, launchctl, prepare = prepareConsole }) {
@@ -136,7 +136,7 @@ export function restartConsole({ home, runtimeDir, uid, launchctl, prepare = pre
 	try {
 		prepare(runtimeDir);
 	} catch {
-		/* no standalone build: the kickstart below still reloads whatever is there */
+		/* no static export: the kickstart below still reloads whatever is there */
 	}
 	return launchctl("kickstart", "-k", `gui/${uid}/${CONSOLE_LABEL}`) === 0 ? "restarted" : "failed";
 }

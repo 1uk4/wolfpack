@@ -24,7 +24,6 @@ const allowGrow = args.includes("--allow-grow");
 // Exempt: the primitives and tokens themselves, plus the graph canvas colour model, which legitimately holds palettes.
 const EXEMPT_DIRS = ["src/shared/ui/", "src/shared/theme/", "src/shared/design/"];
 const SKIP_FILES = new Set([
-	"src/core/graph/dep-palette.ts",
 	"src/systems/graph/model/dep-palette.ts",
 	"src/systems/graph/model/thread-color.ts",
 	"src/systems/graph/model/wolf-color.ts",

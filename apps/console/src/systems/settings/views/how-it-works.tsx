@@ -12,6 +12,7 @@ import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { Button, StateBlock } from "../../../shared/ui/page";
 import { useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts, useWolfTiers } from "../hooks";
+import { routeEdge } from "../model/edge-route";
 import { canEditPrompt, estimateTokens, flowLanes, isCoreMap, mapsToShow, modelName, modelRows, nodeOpens, orderParts, type FlowNode } from "../model/system-map";
 import { SelectBox } from "./controls";
 import { PromptSheet, tk } from "../../../shared/ui/prompt-reader";
@@ -189,6 +190,7 @@ function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | n
 	const [pts, setPts] = useState<Record<string, Pt>>({});
 	const [sel, setSel] = useState<number | null>(null);
 	const rowOf = useMemo(() => new Map(lanes.flatMap((l) => l.nodes).map((n) => [n.id, n.row])), [lanes]);
+	const laneOf = useMemo(() => new Map(lanes.flatMap((l, c) => l.nodes.map((n) => [n.id, c] as const))), [lanes]);
 	const rowKeys = useMemo(() => [...new Set(lanes.flatMap((l) => l.nodes.map((n) => n.row)))].sort((a, b) => a - b), [lanes]);
 	useLayoutEffect(() => {
 		const measure = (): void => {
@@ -224,7 +226,9 @@ function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | n
 							d = `M${x} ${y1} L${x} ${y2}`; lx = x + 6; ly = (y1 + y2) / 2;
 						} else {
 							const x1 = fwd ? a.r : a.l, y1 = (a.t + a.b) / 2, x2 = fwd ? b.l : b.r, y2 = (b.t + b.b) / 2, mx = (x1 + x2) / 2;
-							if (sameRow) { d = `M${x1} ${y1} L${x2} ${y1}`; lx = mx; ly = y1 - 5; }
+							const routed = !fwd || Math.abs((laneOf.get(e.from) ?? 0) - (laneOf.get(e.to) ?? 0)) > 1 ? routeEdge({ id: e.from, ...a }, { id: e.to, ...b }, Object.entries(pts).map(([id, p]) => ({ id, ...p }))) : null;
+							if (routed) { d = routed.points.map((q, k) => `${k ? "L" : "M"}${q.x} ${q.y}`).join(" "); lx = routed.label.x; ly = routed.label.y; }
+							else if (sameRow) { d = `M${x1} ${y1} L${x2} ${y1}`; lx = mx; ly = y1 - 5; }
 							else { d = `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`; lx = mx; ly = (y1 + y2) / 2 - 4; }
 						}
 						const on = sel === i;

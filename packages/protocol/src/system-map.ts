@@ -60,6 +60,8 @@ export const SystemMapSchema = z
     codeSteps: z.array(SystemMapCodeStepSchema),
     stores: z.array(SystemMapStoreSchema),
     edges: z.array(SystemMapEdgeSchema),
+    /** How the console draws the map: lane flow (default) or a stacked context (one prompt built from blocks). */
+    layout: z.enum(["flow", "stack"]).optional(),
     /** Commit or date the map was last checked against the code. */
     verifiedAgainst: z.string().optional(),
   })

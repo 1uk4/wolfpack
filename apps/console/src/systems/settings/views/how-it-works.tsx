@@ -17,6 +17,7 @@ import { edgeDashed, edgeText, edgeWord } from "../model/edge-text";
 import { canEditPrompt, estimateTokens, flowLanes, isCoreMap, mapsToShow, modelName, modelRows, nodeOpens, orderParts, type FlowNode } from "../model/system-map";
 import { SelectBox } from "./controls";
 import { PromptSheet, tk } from "../../../shared/ui/prompt-reader";
+import { ContextStack } from "./context-stack";
 import { SettingsPromptReader } from "./prompt-reader-bound";
 
 /** tier -> resolved model id of the wolf being viewed; undefined while loading or when the route is missing. */
@@ -153,7 +154,7 @@ function MapPage({ map, wolf }: { map: SystemMap; wolf: string }): ReactNode {
 				</div>
 				{map.verifiedAgainst ? <span className="ml-auto text-xs text-muted-foreground">Checked against code at {map.verifiedAgainst}</span> : null}
 			</div>
-			{view === "flow" ? <Flow map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} /> : <Steps map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} />}
+			{map.layout === "stack" ? <ContextStack map={map} wolf={wolf} steps={view === "steps"} /> : view === "flow" ? <Flow map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} /> : <Steps map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} />}
 			{node ? <PromptModal node={node} wolf={wolf} onClose={() => r.go({ node: null, pid: null })} /> : null}
 		</>
 	);

@@ -7,6 +7,7 @@ const step = (id: string, label: string, codeRef: string) => ({ id, label, codeR
 export const TURN_ASSEMBLY_MAP: SystemMap = {
   id: "turn-assembly",
   title: "Turn assembly",
+  layout: "stack",
   summary: "Start-up blocks (header, identity, orchestrator, workspace instructions, AGENTS.md, CLAUDE.md, skills, structured output, ending a turn) then the per-request sections (memory, KB access, tasks). Block ids are system.<id>; section ids are catalog ids. The main model call is not an engine step, so only the focus classifier appears as a model call.",
   triggers: [{ id: "t-message", kind: "owner-action", label: "The owner sends a message", description: "any thread", codeRef: CTX }],
   actors: [{ id: "wolf", kind: "wolf", label: "Wolf thread" }],

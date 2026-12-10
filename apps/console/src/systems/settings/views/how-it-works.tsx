@@ -80,10 +80,10 @@ export function HowItWorks({ promptsHref }: { promptsHref: string }): ReactNode 
 
 function InfoSheet({ promptsHref, onClose }: { promptsHref: string; onClose(): void }): ReactNode {
 	return (
-		<div className="fixed inset-0 z-45 flex justify-end bg-black/40" role="dialog" aria-label="About How it works">
+		<div data-safe-backdrop="" className="fixed inset-0 z-45 flex justify-end bg-black/40" role="dialog" aria-label="About How it works">
 			<button type="button" aria-label="Close" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default" />
-			<aside className="relative flex h-full w-full flex-col overflow-hidden bg-background shadow-xl md:w-[420px]">
-				<header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-border px-4"><h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">How it works</h2>
+			<aside className="relative flex h-full w-full flex-col overflow-hidden bg-background pb-safe shadow-xl md:w-[420px]">
+				<header className="box-content flex h-[54px] shrink-0 items-center gap-2 border-b border-border pt-safe pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))]"><h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">How it works</h2>
 					<button type="button" aria-label="Close" onClick={onClose} className="inline-flex size-11 items-center justify-center"><X className="size-5" /></button></header>
 				<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4 text-sm">
 					<p>Each tab is one system, drawn from a map declared next to the code. Triggers start a chain; each chain sits on its own row, left to right: the trigger, who acts, the model call, what is stored.</p>

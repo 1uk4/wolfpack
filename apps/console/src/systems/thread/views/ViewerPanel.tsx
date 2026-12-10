@@ -90,7 +90,7 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 			ref={panelRef}
 			data-testid="viewer-panel"
 			data-kind={top.kind}
-			className={`relative flex ${fill ? "min-w-0 flex-1" : "shrink-0"} flex-col border-l border-border bg-background text-sm text-foreground max-md:fixed max-md:inset-0 max-md:z-40 max-md:w-full max-md:border-l-0`}
+			className={`relative flex ${fill ? "min-w-0 flex-1" : "shrink-0"} flex-col border-l border-border bg-background text-sm text-foreground max-md:fixed max-md:inset-0 max-md:z-40 max-md:pb-safe max-md:w-full max-md:border-l-0`}
 			style={desktop && !fill ? { width } : undefined}
 		>
 			{desktop && !fill && (
@@ -107,7 +107,7 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 					onDoubleClick={() => { setWidth(DEFAULT_VIEWER_WIDTH); writeViewerWidth(window.localStorage, DEFAULT_VIEWER_WIDTH); }}
 				/>
 			)}
-			<div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border px-1" data-testid="viewer-header" style={desktop ? undefined : { paddingTop: "var(--safe-top)" }}>
+			<div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border pt-safe pl-[max(0.25rem,var(--safe-left))] pr-[max(0.25rem,var(--safe-right))]" data-testid="viewer-header">
 				{v.stack.length > 1 && <button type="button" aria-label="Back" data-testid="viewer-back" onClick={v.backView} className={btn}><ArrowLeft className="size-4" aria-hidden /></button>}
 				<span className="min-w-0 flex-1 truncate px-1 font-medium" data-testid="viewer-title">{title}</span>
 				{headerExtra}

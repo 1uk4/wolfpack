@@ -21,10 +21,10 @@ export function PromptSheet({ title, label, onClose, children }: { title: string
 		return () => window.removeEventListener("keydown", key);
 	}, [onClose]);
 	return (
-		<div className="fixed inset-0 z-45 grid place-items-center bg-black/40 md:p-4" role="dialog" aria-modal="true" aria-label={label}>
+		<div className="fixed inset-0 z-45 grid place-items-center bg-black/40 md:p-4" data-safe-backdrop="" role="dialog" aria-modal="true" aria-label={label}>
 			<button type="button" aria-label="Close" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default" />
-			<div className="relative flex h-full w-full flex-col overflow-hidden bg-card shadow-xl md:h-auto md:max-h-[85vh] md:w-[min(900px,92vw)] md:rounded-xl md:border md:border-border">
-				<header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-border px-4"><h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
+			<div className="relative flex h-full w-full flex-col overflow-hidden bg-card pb-safe shadow-xl md:h-auto md:max-h-[85vh] md:w-[min(900px,92vw)] md:rounded-xl md:border md:border-border">
+				<header className="box-content flex h-[54px] shrink-0 items-center gap-2 border-b border-border pt-safe pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))]"><h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
 					<button type="button" aria-label="Close" onClick={onClose} className="inline-flex size-11 items-center justify-center rounded-md hover:bg-accent"><X className="size-5" /></button></header>
 				<div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
 			</div>

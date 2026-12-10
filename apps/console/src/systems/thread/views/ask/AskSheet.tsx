@@ -228,7 +228,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 			<div role="progressbar" aria-label="Progress through the questions" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(card, draft)} data-testid="ask-progress" className="h-0.5 w-full shrink-0 bg-border">
 				<div className="h-full bg-(color:--wolf-accent,var(--primary)) transition-[width]" style={{ width: `${progressPercent(card, draft)}%` }} />
 			</div>
-			<header className="flex shrink-0 items-center justify-between gap-2 border-b px-4 pb-2.5 pt-3">
+			<header className="flex shrink-0 items-center justify-between gap-2 border-b pb-2.5 pt-3 pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))]">
 				<span className="flex min-w-0 items-center gap-1">
 					{cur > 0 && <button type="button" data-testid="ask-back" disabled={busy} onClick={() => void move(cur - 1)} className="-ml-1.5 flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-1 font-ui text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40 max-md:min-h-11 max-md:min-w-11 max-md:justify-center"><ChevronLeftIcon aria-hidden className="size-3.5" />Back</button>}
 					<span data-testid="ask-page-title" className="truncate text-sm font-semibold">{steps[cur]?.title ?? card.title ?? "Questions waiting"}</span>

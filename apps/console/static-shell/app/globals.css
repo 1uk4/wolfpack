@@ -36,6 +36,10 @@
 @utility pb-safe {
 	padding-bottom: var(--safe-bottom);
 }
+@utility px-safe {
+	padding-left: var(--safe-left);
+	padding-right: var(--safe-right);
+}
 /* Exactly the visible viewport tall (the sidebar uses it to stay in view while the page scrolls). */
 @utility h-viewport {
 	height: var(--viewport-h);

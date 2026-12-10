@@ -59,7 +59,9 @@ describe("ViewerPanel", () => {
 		try {
 			vs.openView("w", "w/t", { kind: "frame", id: "plans/a.html", wolf: "w", rev: 1 });
 			const host = await show();
-			assert.match(q(host, "viewer-header")!.getAttribute("style") ?? "", /padding-top:\s*var\(--safe-top\)/);
+			assert.match(q(host, "viewer-header")!.className, /\bpt-safe\b/);
+			assert.match(q(host, "viewer-header")!.className, /pl-\[max\(0\.25rem,var\(--safe-left\)\)\]/);
+			assert.match(q(host, "viewer-panel")!.className, /\bpb-safe\b/);
 			assert.equal(q(host, "viewer-close")!.getAttribute("aria-label"), "Close viewer");
 			await click(q(host, "viewer-close"));
 			assert.equal(q(host, "viewer-panel"), null);

@@ -8,7 +8,7 @@ const keyOf = (threadId: string, callId: string) => `${threadId}\u0000${callId}`
 const emit = () => subs.forEach((f) => f());
 const inline = new Set<string>();
 /** What the bar's send button does while the sheet is open: the old chat bar's labelled Next / Submit. */
-export interface AskAction { label: string; ariaLabel: string; disabled: boolean; busy: boolean; press(): void }
+export interface AskAction { label: string; ariaLabel: string; disabled: boolean; busy: boolean; /** At least one question has an answer: Send is then Submit with the note; before that it is a plain message. */ answered: boolean; press(): void }
 const actions = new Map<string, AskAction>();
 const inlineSinks = new Map<string, (files: File[]) => void>();
 
@@ -117,6 +117,8 @@ export function supersedeAsks(callIds: readonly string[]): void {
 	for (const id of callIds) if (!supersededIds.has(id)) { supersededIds.add(id); changed = true; }
 	if (changed) emit();
 }
+/** Test reset for the superseded set. */
+export function resetSupersededAsks(): void { supersededIds.clear(); }
 /** The call ids closed by a plain message. Ids are unique per call, so one set serves every thread. */
 export function useSupersededAsks(): ReadonlySet<string> {
 	const key = useSyncExternalStore(subscribeAskNote, () => [...supersededIds].join("|"), () => "");

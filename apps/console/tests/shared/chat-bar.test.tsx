@@ -26,6 +26,7 @@ Object.assign(win, {
 });
 Object.assign(globalThis, { ResizeObserver: FakeResizeObserver, matchMedia: win.matchMedia, getComputedStyle: () => ({ getPropertyValue: () => "" }), requestAnimationFrame: (cb: () => void) => setTimeout(cb, 0), cancelAnimationFrame: (h: number) => clearTimeout(h) });
 
+const { resetSupersededAsks } = await import("../../src/shared/chat-bar/ask-note.ts");
 const { Shell } = await import("../../src/shared/shell/shell.tsx");
 const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
 const { SystemsContext: SlotSystems } = await import("../../src/shared/slots.tsx");
@@ -66,7 +67,7 @@ function fakeClient(cards: unknown[] = []) {
 		saveCardPage: async () => ({}),
 		putCardNote: async () => ({}),
 		submitCard: async ({ path, body }: { path: { callId: string }; body: unknown }) => void calls.push(`submitCard ${path.callId} ${JSON.stringify(body)}`),
-		submit: async () => ({ messageId: "m", disposition: "started" }),
+		submit: async (a?: { body?: { input?: string } }) => { calls.push(`submit ${a?.body?.input ?? ""}`); return { messageId: "m", disposition: "started" }; },
 		abort: async ({ path }: { path: { id: string } }) => void calls.push(`abort ${path.id}`),
 		update: async ({ path, body }: { path: { id: string }; body: unknown }) => void calls.push(`update ${path.id} ${JSON.stringify(body)}`),
 		getFocus: async () => ({ workspace: null, itemId: null }),
@@ -130,6 +131,7 @@ beforeEach(() => {
 	BAR_EXTRAS.cards = false;
 	rowA = {};
 	calls.length = 0;
+	resetSupersededAsks();
 });
 afterEach(() => {
 	unmountView();
@@ -304,7 +306,7 @@ describe("the floating chat bar in the shell", () => {
 	it("an open ask on the thread page, the bar row and the composer all sit in ONE bordered frame; the composer is the note box and its send button is Next/Submit", async () => {
 		BAR_EXTRAS.cards = false; // the shipped default: paged asks show in the bar through `ask`
 		setWide(true);
-		const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }, { id: "b", kind: "free-text", label: "Why?" }], steps: [{ fields: ["a"] }, { fields: ["b"] }] } };
+		const paged = { callId: "c2", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "single", label: "Name?", options: [{ value: "x", label: "X" }] }, { id: "b", kind: "free-text", label: "Why?" }], steps: [{ fields: ["a"] }, { fields: ["b"] }] } };
 		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
 		const bar = document.querySelector('[data-testid="chat-bar"]')!;
 		const frame = bar.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
@@ -326,8 +328,10 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(send.textContent, "Next");
 		const lower = frame.querySelector('[data-testid="chat-bar-lower"]')!;
 		assert.doesNotMatch(lower.className, /rounded|border-x|border-b/);
-		// Typing in the bar's composer sets the ask's note.
+		// Typing in the bar's composer sets the ask's note (once a question has an answer; before that Send is a plain message).
 		const f = field as HTMLTextAreaElement;
+		await act(async () => void (sheet.querySelector('[data-testid="ask-option"]') as HTMLElement).click());
+		await settle();
 		await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, "a note"); f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await tick(10); });
 		await settle();
 		const { getAskNote } = await import("../../src/shared/chat-bar/ask-note.ts");
@@ -416,6 +420,47 @@ describe("the floating chat bar in the shell", () => {
 		await settle();
 		assert.equal(document.querySelector('[data-testid="bar-ask-chip"]') === null, true);
 		assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "the bar is open on the card");
+	});
+
+	const typeInto = async (f: HTMLTextAreaElement, v: string) => {
+		await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, v); f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await tick(10); });
+		await settle();
+	};
+
+	it("on a phone, sending a message while the questions are put away closes them: no strip, no sheet (work-wolfpack-MxtERAW)", async () => {
+		BAR_EXTRAS.cards = false;
+		setWide(false);
+		const was = win.matchMedia;
+		win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+		globalThis.matchMedia = win.matchMedia as never;
+		try {
+			mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+			const paged = { callId: "c7", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+			await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+			assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-reopen"]'), "the strip stands in for the put-away questions");
+			await typeInto(document.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement, "never mind");
+			await act(async () => void (document.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
+			await settle();
+			assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null);
+			assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+		} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+	});
+
+	it("with the questions open and nothing answered, Send is a plain message that closes them; after an answer it stays Submit with the note (work-wolfpack-MxtERAW)", async () => {
+		BAR_EXTRAS.cards = false;
+		setWide(true);
+		const paged = { callId: "c8", threadId: THREAD_A, card: { title: "Lamp", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", optional: true, label: "One?" }] } };
+		await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+		const frame = document.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
+		const field = () => frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement;
+		const hint = () => frame.querySelector('[data-testid="replace-hint"]')?.textContent ?? null;
+		await typeInto(field(), "forget the lamp");
+		assert.equal(hint(), "Message the thread (closes the questions)");
+		await act(async () => void (frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
+		await settle();
+		assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+		assert.equal(calls.some((c) => c.startsWith("submitCard c8")), false, "no answers were sent");
+		assert.ok(calls.includes("submit forget the lamp"), "the text went to the thread as a plain message");
 	});
 
 	it("on a phone the bar's composer is never joined to an ask", async () => {

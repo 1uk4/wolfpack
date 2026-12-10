@@ -68,7 +68,7 @@ interface StoredRow {
   expiresAt?: string;
   warnings?: string[];
   result?: GraduationResult;
-  error?: { kind: "preview" | "confirm"; code: ErrorCode; message: string };
+  error?: { kind: "preview" | "confirm"; code: ErrorCode; message: string; /** Set by a confirm that graduated but could not archive: the preview is kept and the next confirm resumes. */ pendingArchive?: true };
 }
 
 export interface GraduationJobsDeps {
@@ -144,6 +144,10 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
     walk(item);
     return out;
   };
+
+  /** The item as it is now, or undefined when it is gone. */
+  const itemNow = (id: string): WorkItem | undefined => { try { return scope(id).item; } catch { return undefined; } };
+  const isDone = (i: WorkItem | undefined) => !!i && !!(i as { graduated?: unknown }).graduated && (i as { archived?: unknown }).archived === true;
 
   async function run(itemId: string, jobId: string, o: { flush: boolean; warnings: string[] }): Promise<void> {
     const warnings = [...o.warnings];
@@ -242,6 +246,10 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       if (live) return { jobId: live.jobId, kind: "preview", state: "running", startedAt: live.startedAt };
       const row = await load(itemId);
       if (!row) return { state: "none" };
+      // An item that is graduated AND archived is graduated, whatever the row says (a late archive-pending row must not show as an error).
+      if (row.state !== "graduated" && row.preview && isDone(itemNow(itemId))) {
+        return { state: "graduated", jobId: row.jobId, result: { graduated: true, entries: row.preview.contributions.map((c) => c.id), archived: row.preview.archive.map((a) => a.id), lateFolded: 0, unbound: 0, closedThreads: [] } };
+      }
       if (row.state === "preview_ready") {
         if (row.expiresAt && Date.parse(row.expiresAt) <= d.now().getTime()) {
           await rm(file(itemId), { force: true });
@@ -262,10 +270,11 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       const s = await this.status(itemId);
       const row0 = await load(itemId);
       // A confirm that graduated but could not archive leaves an error row that keeps the preview: confirming again resumes it.
-      const pending = row0?.state === "error" && row0.error?.kind === "confirm" && row0.preview ? row0 : undefined;
+      const graduatedNow = !!(itemNow(itemId) as { graduated?: unknown } | undefined)?.graduated;
+      const pending = graduatedNow && row0?.state === "error" && row0.error?.kind === "confirm" && row0.error.pendingArchive && row0.preview ? row0 : undefined;
       if (confirming.has(itemId) || (s.state !== "preview_ready" && !pending)) throw new HubError("preview_stale", "there is no ready preview for this item (it expired, was used or none was made): preview again");
-      const prev = pending ? pending.preview! : (s as { preview: GraduationPreview }).preview;
-      const jobIdOut = pending ? pending.jobId : (s as { jobId?: string }).jobId ?? "";
+      const prev = pending ? pending.preview! : (s as Extract<GraduationStatus, { state: "preview_ready" }>).preview;
+      const jobIdOut: string = pending ? pending.jobId : (s as Extract<GraduationStatus, { state: "preview_ready" }>).jobId ?? "";
       let resume = false;
       if (token !== undefined && prev.token !== token) throw new HubError("preview_stale", "the preview token is unknown, used or for another preview: preview again");
       confirming.add(itemId); // no await between the check above and here: two confirms cannot both pass
@@ -293,8 +302,9 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
 
     /** A confirm graduated the item but the archive failed: keep the preview so the next confirm resumes. */
     async markArchivePending(itemId: string, jobId: string, preview: GraduationPreview, tidy?: PendingTidy): Promise<void> {
-      await save(itemId, { jobId, state: "error", preview, ...(tidy ? { tidy } : {}), error: { kind: "confirm", code: "internal" as ErrorCode, message: "graduated, archive pending; confirm again to resume" } });
       confirming.delete(itemId);
+      if (isDone(itemNow(itemId))) { await rm(file(itemId), { force: true }); return; } // the archive landed after all: nothing is pending
+      await save(itemId, { jobId, state: "error", preview, ...(tidy ? { tidy } : {}), error: { kind: "confirm", code: "internal" as ErrorCode, message: "graduated, archive pending; confirm again to resume", pendingArchive: true } });
     },
 
     /** A direct graduate settled the item: drop any stored preview row for it. */

@@ -159,6 +159,8 @@ REGISTRY_ROUTES.registryRetireWolf = { c: "wolves", op: "retire" };
 const registryRoute = (name: string): RegRoute | undefined => REGISTRY_ROUTES[name];
 
 export interface HubOptions {
+  /** Test seam: replaces the archive write of a graduation (to force a failure). */
+  archiveItem?: (roots: KbRoots, id: string) => void;
   dataDir: string;
   /** Where the pairing page sends the browser after a successful pair (the console's base URL; it receives the token in the URL fragment at /pair). Unset: the page just reports the token saved. */
   consoleUrl?: string;
@@ -673,7 +675,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const knownWolfOrThrow = (n: string): void => {
     if (n !== OWNER_ASSIGNEE && !(registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active")) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`);
   };
-  const approvals = createApprovalStore({ roots, dataDir: opts.dataDir, idempotency: workIdempotency, inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  const approvals = createApprovalStore({ archive: opts.archiveItem, roots, dataDir: opts.dataDir, idempotency: workIdempotency, inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
   /** The domain of a work item for the typed request events (cache first, one fold otherwise). */
   const itemDomain = (id: string): string | undefined => {
     const hit = domainCache.get(id);
@@ -2250,7 +2252,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           await graduationJobs.finish(params.id, jobId, result);
           } catch (e) {
             const now = loadWorkState(roots).get(params.id as never) as { graduated?: unknown; archived?: unknown } | undefined;
-            if (now?.graduated && now.archived !== true) await graduationJobs.markArchivePending(params.id, jobId, preview, tidy).catch(() => undefined);
+            if (now?.graduated && now.archived !== true) await graduationJobs.markArchivePending(params.id, jobId, preview, tidy).catch((e2: unknown) => console.warn(`[hubd] graduation ${params.id}: could not record the pending archive: ${e2 instanceof Error ? e2.message : String(e2)}`));
+            else if (now?.graduated && now.archived === true) await graduationJobs.clear(params.id).catch(() => undefined);
             graduationJobs.release(params.id);
             throw e;
           }
@@ -2326,6 +2329,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });
           const doneDomain = itemDomain(done.workId);
           bus.requestDecided(done, doneDomain);
+          if (done.kind === "graduate" && done.status === "approved") await graduationJobs.clear(done.workId).catch(() => undefined);
           if (done.kind === "graduate" && done.status === "approved") announceGraduated(done.workId, (done.preview?.contributions ?? []).map((c) => c.id), doneDomain);
           return send(res, 200, { request: done });
         }

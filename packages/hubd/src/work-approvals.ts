@@ -27,6 +27,8 @@ import { workEtag } from "./work-reads.js";
 export const approvalsFile = (dataDir: string): string => join(dataDir, "link", "work-approvals.json");
 
 export interface ApprovalDeps {
+  /** Replaces the archive write of a graduation (a test seam to force a failure). */
+  archive?: (roots: KbRoots, id: string) => void;
   roots: KbRoots;
   dataDir: string;
   /** Librarian inbox root the stored graduation set is delivered into (as for POST /v1/contributions). */
@@ -86,9 +88,10 @@ export function createApprovalStore(d: ApprovalDeps) {
     afterSend?.();
     for (const id of toArchive) {
       try {
-        try { applyOps(d.roots, id, [{ op: "archive" }]); } catch (e1) {
-          if (id !== workId) throw e1;
-          applyOps(d.roots, id, [{ op: "archive" }]); // the item's own archive: one retry before giving up
+        const arch = () => (d.archive ? d.archive(d.roots, id) : void applyOps(d.roots, id, [{ op: "archive" }]));
+        try { arch(); } catch (e1) {
+          if (id !== workId || e1 instanceof HubError) throw e1; // a guard refusal is deterministic: no retry
+          arch(); // the item's own archive: one retry before giving up
         }
       } catch (e) {
         // A descendant that refuses (guard error) is skipped; the rest, and the item, still archive.

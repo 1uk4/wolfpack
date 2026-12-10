@@ -79,7 +79,8 @@ async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number;
   tmp.push(dir);
   const roots = hubRoots(dir);
   const fake = fakeEngine({ costUsd: o.cost });
-  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, commandTimeoutMs: o.busyTimeoutMs, graduationPreviewTtlMs: o.ttlMs, graduationMaxQueued: o.maxQueued, pendingPromoteRetryMs: 0, curator: o.sweeping ? { enabled: true, pollMs: 0, closeWaitMs: 50, createEngine: () => fake.engine, getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as never } : { enabled: false, createEngine: () => fake.engine } });
+  const archive = { fail: 0 };
+  const hub = await createHubServer({ archiveItem: (r, id) => { if (archive.fail > 0) { archive.fail--; throw new Error("disk full"); } applyOps(r, id, [{ op: "archive" }]); }, dataDir: dir, authPollMs: 30, commandTimeoutMs: o.busyTimeoutMs, graduationPreviewTtlMs: o.ttlMs, graduationMaxQueued: o.maxQueued, pendingPromoteRetryMs: 0, curator: o.sweeping ? { enabled: true, pollMs: 0, closeWaitMs: 50, createEngine: () => fake.engine, getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as never } : { enabled: false, createEngine: () => fake.engine } });
   servers.push(hub);
   const cast = await wolfCast(hub, ["alpha", "ranger"], FIXTURE_DOMAIN);
   const json = { "Content-Type": "application/json" };
@@ -108,7 +109,7 @@ async function setup(o: { cost?: number; ttlMs?: number; busyTimeoutMs?: number;
     return { setBusy: (b: boolean) => { busy = b; }, drop: () => new Promise<void>((r) => (ws.once("close", () => r()), ws.close())), cmds: () => frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[] };
   }
   const laneFiles = () => { try { return readdirSync(join(dir, "kb", "ops", "contributions")).flatMap((w) => readdirSync(join(dir, "kb", "ops", "contributions", w))); } catch { return []; } };
-  return { hub, dir, roots, cast, item, call, status, ready, machine, fake, laneFiles };
+  return { archive, hub, dir, roots, cast, item, call, status, ready, machine, fake, laneFiles };
 }
 
 describe("graduation job on the hub", () => {
@@ -324,6 +325,60 @@ describe("graduation job on the hub", () => {
     expect(s.laneFiles()).toEqual([]);
     const item = ((await (await fetch(`${s.hub.url}/v1/work/${id}`, { headers: s.cast.operator })).json()) as { item: { archived?: boolean } }).item;
     expect(item.archived).toBe(true);
+  });
+
+  const archivedOf = async (s: Awaited<ReturnType<typeof setup>>, id: string) => ((await (await fetch(`${s.hub.url}/v1/work/${id}`, { headers: s.cast.operator })).json()) as { item: { archived?: boolean } }).item.archived === true;
+
+  it("a confirm whose archive fails keeps the preview; the second confirm archives without sending again", async () => {
+    const s = await setup();
+    const id = s.item();
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    s.archive.fail = 2; // the attempt and its one retry
+    const first = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(first.status).toBeGreaterThanOrEqual(500);
+    expect(await s.status(id)).toMatchObject({ state: "error", kind: "confirm" });
+    expect(s.laneFiles().length).toBe(1);
+    const second = await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
+    expect(second.status).toBe(200);
+    expect(s.laneFiles().length).toBe(1);
+    expect(await archivedOf(s, id)).toBe(true);
+    expect((await s.status(id)).state).toBe("graduated");
+  });
+
+  it("one transient archive failure is retried once and the item ends archived", async () => {
+    const s = await setup();
+    const id = s.item();
+    await s.call(s.cast.operator, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    s.archive.fail = 1;
+    expect((await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token })).status).toBe(200);
+    expect(await archivedOf(s, id)).toBe(true);
+  });
+
+  it("approving a filed graduate request settles the job row as graduated, not preview_ready", async () => {
+    const s = await setup();
+    const id = s.item();
+    await s.call(s.cast.wolves.alpha!, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    const filed = (await (await s.call(s.cast.wolves.alpha!, "POST", id, "/confirm", { token: done.preview.token })).json()) as { result: { requestId: string } };
+    expect((await fetch(`${s.hub.url}/v1/work/requests/${filed.result.requestId}/approve`, { method: "POST", headers: s.cast.operator })).status).toBe(200);
+    expect(["graduated", "none"]).toContain((await s.status(id)).state);
+  });
+
+  it("an approve whose archive fails can be approved again: it resumes, archives, and sends nothing twice", async () => {
+    const s = await setup();
+    const id = s.item();
+    await s.call(s.cast.wolves.alpha!, "POST", id, "/preview", {});
+    const done = await s.ready(id);
+    const filed = (await (await s.call(s.cast.wolves.alpha!, "POST", id, "/confirm", { token: done.preview.token })).json()) as { result: { requestId: string } };
+    const approve = () => fetch(`${s.hub.url}/v1/work/requests/${filed.result.requestId}/approve`, { method: "POST", headers: s.cast.operator });
+    s.archive.fail = 2;
+    expect((await approve()).status).toBeGreaterThanOrEqual(400);
+    expect(s.laneFiles().length).toBe(1);
+    expect((await approve()).status).toBe(200);
+    expect(s.laneFiles().length).toBe(1);
+    expect(await archivedOf(s, id)).toBe(true);
   });
 
   it("a direct graduate leaves no preview_ready row behind", async () => {

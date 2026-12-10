@@ -13,7 +13,7 @@ import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { domainOfWorkId, tasksByParent, type Tally } from "./model/thread-progress";
 import { keys, mutations, queries, type DecideManyResult, type WriteResult, type UpdateVars, type WorkDetail, type WorkList, type WorkspaceOption } from "./service";
 
-export type { WorkDetail, WorkList, WorkspaceOption, UpdateVars, WriteResult };
+export type { DecideManyResult, WorkDetail, WorkList, WorkspaceOption, UpdateVars, WriteResult };
 
 function useApi() {
 	return useRuntime().client.api;

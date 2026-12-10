@@ -437,7 +437,8 @@ export async function buildHarnessBundle(
     platform: "node",
     format: "cjs",
     target: "node20",
-    external: ["@anthropic-ai/claude-agent-sdk", "grammy"],
+    // hubd is loaded only by the sandbox path (dynamic import in wolfd/sandbox.ts); keep it out of the bundle.
+    external: ["@anthropic-ai/claude-agent-sdk", "grammy", "@wolfpack/hubd"],
     plugins: [stubBridgeSdkPlugin()],
     // import.meta.url is empty in CJS and pi-durable is not on the VPS disk: bake its version in (engine/version.ts).
     define: { __PI_DURABLE_VERSION__: JSON.stringify(piDurableVersion(repoRoot)) },

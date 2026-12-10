@@ -96,6 +96,8 @@ describe("no second direct caller of /v1/contributions", () => {
       "packages/protocol/src/routes.ts",
       "packages/protocol/src/v1/outbox.ts",
       "packages/protocol/src/v1/routes.ts",
+      // the shared hub contract suite looks the response schema up by route (it states the contract, it is not a delivery path)
+      "packages/protocol/src/contract/hub-suite.ts",
       // the two delivery transports (decision 0084): the machine outbox, and the feeder for a wolf with no workerd
       "packages/harness/src/wolfd/hub-kb.ts",
       "packages/workerd/src/outbox.ts",

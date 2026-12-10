@@ -16,7 +16,7 @@ describe("prompt modal", () => {
 		assert.equal(dialog.getAttribute("aria-label"), "Prompt T");
 		await act(async () => { host.querySelector("h2")!.dispatchEvent(new (Ev())("click", { bubbles: true })); await tick(); });
 		assert.equal(closed, 0);
-		await act(async () => { dialog.dispatchEvent(new (Ev())("click", { bubbles: true })); await tick(); });
+		await act(async () => { (dialog.firstElementChild as Element).dispatchEvent(new (Ev())("click", { bubbles: true })); await tick(); });
 		assert.equal(closed, 1);
 		await act(async () => { window.dispatchEvent(Object.assign(new (Ev())("keydown", { bubbles: true }), { key: "Escape" })); await tick(); });
 		assert.equal(closed, 2);

@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/api (SDK wrapper, source switch, watch runner) against a fake V1 client. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createSdkThreadApi, runThreadWatch, selectThreadApi, threadSourceFrom, type ThreadApi, type WatchState } from "../../../src/systems/thread/api/index.ts";
+import { createSdkThreadApi, runThreadWatch, type ThreadApi, type WatchState } from "../../../src/systems/thread/api/index.ts";
 
 const ev = (id: number, rest: Record<string, unknown>) => ({ id, threadId: "t1", at: "2026-12-03T10:00:00.000Z", actor: { kind: "wolf" }, ...rest });
 const detail = { id: "t1", wolf: "howler", kind: "home", title: "T", messages: [], busy: false, lastEventId: 2 };
@@ -292,18 +292,6 @@ describe("runThreadWatch", () => {
 		});
 		assert.deepEqual(states, ["connecting", "offline"]);
 		assert.equal(errors.length, 1);
-	});
-});
-
-describe("thread source switch", () => {
-	const sdk = { tag: "sdk" } as unknown as ThreadApi;
-	const old = { tag: "api" } as unknown as ThreadApi;
-	it("console.thread-source selects the adapter, sdk by default", () => {
-		assert.equal(selectThreadApi("api", { sdk, api: old }), old);
-		assert.equal(selectThreadApi("sdk", { sdk, api: old }), sdk);
-		assert.equal(threadSourceFrom(undefined), "sdk");
-		assert.equal(threadSourceFrom("nonsense"), "sdk");
-		assert.equal(threadSourceFrom("api"), "api");
 	});
 });
 

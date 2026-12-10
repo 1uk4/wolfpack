@@ -11,7 +11,7 @@ import { queries as frameQueries, type FrameWolf } from "../query/frame-service"
 import { NEEDS_YOU_TOPIC } from "../query/needs-you-service";
 import { useNeedsYou, type NeedsYouList } from "../query/needs-you-hooks";
 import type { UpdatesView } from "../sdk";
-import { createSdkThreadApi, createSettingsWriter, sharedThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "../../systems/thread/api";
+import { createSettingsWriter, sharedThreadApi, type ThreadApi } from "../../systems/thread/api";
 import { createBrowserEnv } from "../../systems/thread/model/dictation";
 import { createWarmMinter } from "../../systems/thread/model/warm-minter";
 import type { ComposerDeps } from "../../systems/thread/views/ThreadPage";
@@ -50,19 +50,10 @@ export function useFrameNeedsYou(): { load: Load<NeedsYouList>; reload: Reload }
 	return { load: loadOf(q), reload: q.refresh };
 }
 
-/** The thread api the hub pref `console.thread-source` selects (the same switch the thread page makes). Null until the pref is read: the floating bar waits on it. */
-export function useFrameThreadApi(): ThreadApi | null {
+/** The thread api: the v1 SDK adapter. */
+export function useFrameThreadApi(): ThreadApi {
 	const rt = useRuntime();
-	const [source, setSource] = useState<ThreadSource | null>(null);
-	useEffect(() => {
-		let gone = false;
-		rt.client.prefs.read(PREF_KEYS.threadSource).then(
-			(r) => { if (!gone) setSource(threadSourceFrom(r.value)); },
-			() => { if (!gone) setSource("sdk"); },
-		);
-		return () => { gone = true; };
-	}, [rt]);
-	return useMemo(() => (source === null ? null : sharedThreadApi(source, rt.client.api)), [rt, source]);
+	return useMemo(() => sharedThreadApi(rt.client.api), [rt]);
 }
 
 /** What a composer needs beyond the thread api: draft storage (hub pref), thread settings, and dictation with its warm speech-to-text token (the SDK's stt.token). */
@@ -117,7 +108,7 @@ export function useFrameWolfPrefs(): { prefs: WolfPrefs; save: (next: WolfPrefs)
 export function useFrameThreadActions(): { close: (id: string) => Promise<void>; reopen: (id: string) => Promise<void>; remove: (id: string) => Promise<void> } {
 	const rt = useRuntime();
 	return useMemo(() => {
-		const api = createSdkThreadApi(rt.client.api);
+		const api = sharedThreadApi(rt.client.api);
 		const change = async (id: string, patch: { closed: boolean }) => {
 			if (!api.update) throw new Error("This source cannot change threads.");
 			await api.update(id, patch);

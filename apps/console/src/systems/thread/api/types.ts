@@ -66,4 +66,3 @@ export interface ThreadApi {
 	diagramUrl?(threadId: string, diagramId: string): string;
 }
 
-export type ThreadSource = "sdk" | "api";

@@ -192,7 +192,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 			sending.current = false;
 			onSending?.(false);
 		}
-	}, [api, busy, chips, onReplied, onSending, put, session]);
+	}, [api, busy, chips, onReplied, onSending, plain, put, session]);
 
 	// Space-hold dictation: the press names this thread and the draft (typed text means Space is typing); the release fires the autosend for it.
 	const sendRef = useRef<() => Promise<void>>(async () => {});

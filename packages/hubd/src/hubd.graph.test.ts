@@ -9,6 +9,7 @@ import { hubRoots } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { createTokenStore } from "./auth.js";
 import { OP as OP_HEADERS, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -46,13 +47,13 @@ async function setup() {
   servers.push(hub);
   const call = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
     fetch(hub.url + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
-  for (const d of ["alpha", "beta"]) expect((await call("POST", "/v1/registry/domains", OP_HEADERS, { name: d })).status).toBe(201);
-  for (const h of ["h1", "h2"]) expect((await call("POST", "/v1/registry/hosts", OP_HEADERS, { name: h })).status).toBe(201);
-  expect((await call("POST", "/v1/registry/wolves", OP_HEADERS, { name: "w1", host: "h1", domains: ["alpha"] })).status).toBe(201);
-  expect((await call("POST", "/v1/registry/wolves", OP_HEADERS, { name: "w2", host: "h2", domains: ["beta"] })).status).toBe(201);
+  for (const d of ["alpha", "beta"]) expect((await packSeeder(hub.url, OP_HEADERS).workspace(d)).status).toBe(201);
+  for (const h of ["h1", "h2"]) expect((await packSeeder(hub.url, OP_HEADERS).machine(h)).status).toBe(201);
+  expect((await packSeeder(hub.url, OP_HEADERS).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
+  expect((await packSeeder(hub.url, OP_HEADERS).wolf("w2", { host: "h2", domains: ["beta"] })).status).toBe(201);
   const r = await call("POST", "/v1/pair", {}, { code: createTokenStore(dir).mintPairingCode({ kind: "worker", hostId: "h1" }).code, label: "t", kind: "worker", hostId: "h1" });
   const w1 = { Authorization: `Bearer ${((await r.json()) as { token: string }).token}` };
-  return { dir, clock, call, w1, work };
+  return { dir, hub, clock, call, w1, work };
 }
 
 type G = { v: number; nodes: { id: string; kind: string }[]; edges: { from: string; to: string; kind: string }[] };
@@ -103,7 +104,7 @@ describe("GET /v1/graph", () => {
   });
 
   it("serves the cached body for 5 s; a KB commit or a new wolf shows at once; the owner's snapshot never reaches a worker", async () => {
-    const { dir, clock, call, w1 } = await setup();
+    const { dir, clock, call, w1, hub } = await setup();
     const get = async (h: Record<string, string>) => (await (await call("GET", "/v1/graph", h)).json()) as G;
     const first = await get(OP_HEADERS);
     // a file dropped in without a revision bump: still the cached body inside the window
@@ -117,7 +118,7 @@ describe("GET /v1/graph", () => {
     expect(commit.status).toBe(200);
     expect(ids(await get(OP_HEADERS))).toContain("ent:kb-alpha-ddddddd");
     // the inventory revision
-    expect((await call("POST", "/v1/registry/wolves", OP_HEADERS, { name: "w3", host: "h1", domains: ["alpha"] })).status).toBe(201);
+    expect((await packSeeder(hub.url, OP_HEADERS).wolf("w3", { host: "h1", domains: ["alpha"] })).status).toBe(201);
     expect(ids(await get(OP_HEADERS))).toContain("wolf:w3");
     clock.t += 5_001;
     expect(ids(await get(OP_HEADERS))).toContain("ent:kb-alpha-ccccccc");

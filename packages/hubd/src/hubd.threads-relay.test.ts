@@ -11,6 +11,7 @@ import { findV1Route, LINK_PROTOCOL_VERSION, LINK_RELAY_MAX_BODY, LINK_RELAY_CHU
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 type Req = Extract<LinkFrame, { t: "req" }>;
 let dir = "";
@@ -49,9 +50,9 @@ const ev = (id: string, o: unknown) => `id: ${id}\ndata: ${JSON.stringify(o)}\n\
 
 /** A fake machine: serves `wolves` on host `hostId`; `onReq` answers each relayed request. */
 async function machine(hostId: string, wolves: string[], onReq: (m: Machine, r: Req) => void = () => {}, helloExtra: Record<string, unknown> = {}) {
-  const r = await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ name: wolves[0], domains: [] }) });
+  const r = await packSeeder(hub.url, OP).wolf(wolves[0], { domains: [] });
   if (!r.ok && r.status !== 409) throw new Error(`register: ${r.status}`);
-  for (const w of wolves.slice(1)) await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ name: w, domains: [] }) });
+  for (const w of wolves.slice(1)) await packSeeder(hub.url, OP).wolf(w, { domains: [] });
   const ws = new WebSocket(hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: `Bearer ${mint("worker", hostId)}` } });
   open.push(ws);
   const frames: LinkFrame[] = [];
@@ -349,7 +350,7 @@ describe("hub thread relay", () => {
   });
 
   it("answers an offline machine's thread at once with 503 naming the presence, never hanging", async () => {
-    await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ name: "ranger", domains: [] }) });
+    await packSeeder(hub.url, OP).wolf("ranger", { domains: [] });
     const r = await get("/v1/threads/ranger%2Fhome");
     expect(r.status).toBe(503);
     expect(await r.json()).toMatchObject({ error: { code: "machine_offline", details: { presence: "offline" } } });
@@ -380,7 +381,7 @@ describe("hub thread relay", () => {
     const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
     expect((await post("/v1/workspaces", { name: "empty" })).status).toBe(201);
-    expect((await post("/v1/registry/wolves", { name: "alpha", domains: ["ranger"] })).status).toBe(201);
+    expect((await packSeeder(hub.url, OP).wolf("alpha", { domains: ["ranger"] })).status).toBe(201);
     const tree = { workspace: "ranger", home: "main", branches: [] };
     const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, tree), { wolves: [{ name: "alpha", domains: ["ranger"] }] });
     const r = await get("/v1/workspaces/ranger/branches");
@@ -395,8 +396,8 @@ describe("hub thread relay", () => {
   it("branch tree prefers a connected wolf over an earlier offline one, and is 503 when none is connected", async () => {
     const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
-    expect((await post("/v1/registry/wolves", { name: "alpha", domains: ["ranger"] })).status).toBe(201);
-    expect((await post("/v1/registry/wolves", { name: "beta", domains: ["ranger"] })).status).toBe(201);
+    expect((await packSeeder(hub.url, OP).wolf("alpha", { domains: ["ranger"] })).status).toBe(201);
+    expect((await packSeeder(hub.url, OP).wolf("beta", { domains: ["ranger"] })).status).toBe(201);
     const tree = { workspace: "ranger", home: "main", branches: [] };
     const a = await machine("box1", ["alpha"], (mm, r) => json(mm, r, 200, tree), { wolves: [{ name: "alpha", domains: ["ranger"] }] });
     const b = await machine("box2", ["beta"], (mm, r) => json(mm, r, 200, tree), { wolves: [{ name: "beta", domains: ["ranger"] }] });
@@ -413,8 +414,8 @@ describe("hub thread relay", () => {
   it("branch tree moves past a wolf that does not serve the workspace to the one with the checkout; all 404 stays 404", async () => {
     const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
-    expect((await post("/v1/registry/wolves", { name: "alpha", domains: ["ranger"] })).status).toBe(201);
-    expect((await post("/v1/registry/wolves", { name: "beta", domains: ["ranger"] })).status).toBe(201);
+    expect((await packSeeder(hub.url, OP).wolf("alpha", { domains: ["ranger"] })).status).toBe(201);
+    expect((await packSeeder(hub.url, OP).wolf("beta", { domains: ["ranger"] })).status).toBe(201);
     const tree = { workspace: "ranger", home: "main", branches: [{ name: "feat/x" }] };
     const notServed = (mm: Machine, r: Req) => json(mm, r, 404, { error: { code: "not_found", message: "workspace ranger is not served by this wolf" } });
     const a = await machine("box1", ["alpha"], notServed, { wolves: [{ name: "alpha", domains: ["ranger"] }] });
@@ -429,8 +430,8 @@ describe("hub thread relay", () => {
   it("branch tree is 404 when every subscribed wolf answers not served", async () => {
     const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
-    expect((await post("/v1/registry/wolves", { name: "alpha", domains: ["ranger"] })).status).toBe(201);
-    expect((await post("/v1/registry/wolves", { name: "beta", domains: ["ranger"] })).status).toBe(201);
+    expect((await packSeeder(hub.url, OP).wolf("alpha", { domains: ["ranger"] })).status).toBe(201);
+    expect((await packSeeder(hub.url, OP).wolf("beta", { domains: ["ranger"] })).status).toBe(201);
     const notServed = (mm: Machine, r: Req) => json(mm, r, 404, { error: { code: "not_found", message: "workspace ranger is not served by this wolf" } });
     await machine("box1", ["alpha"], notServed, { wolves: [{ name: "alpha", domains: ["ranger"] }] });
     await machine("box2", ["beta"], notServed, { wolves: [{ name: "beta", domains: ["ranger"] }] });

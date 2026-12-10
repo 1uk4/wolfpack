@@ -333,46 +333,48 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       });
     });
 
-    describe("registry", () => {
+    describe("pack registry", () => {
       const op = options.operator;
       const wolf = options.wolf;
-      const send = (method: string, path: string, body?: unknown, actor: Record<string, string> = op) =>
-        fetch(baseUrl() + path, { method, headers: { "Content-Type": "application/json", ...actor }, body: body === undefined ? undefined : JSON.stringify(body) });
+      const send = async (method: string, path: string, body?: unknown, actor: Record<string, string> = op, packWrite = false) => {
+        const tag = packWrite ? (await call(v1Path("GET /v1/pack"))).headers.get("etag") : null;
+        return fetch(baseUrl() + path, { method, headers: { "Content-Type": "application/json", ...actor, ...(tag ? { "If-Match": tag } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+      };
+      const write = (method: string, path: string, body?: unknown) => send(method, path, body, op, true);
 
-      it("reads are open to any actor; writes need an operator (403 forbidden)", async () => {
-        for (const [r, key] of [["GET /v1/registry/hosts", "hosts"], ["GET /v1/registry/wolves", "wolves"], ["GET /v1/registry/domains", "domains"], ["GET /v1/registry/subscriptions", "subscriptions"]] as const) {
+      it("reads are open to any actor; writes need an owner (403 forbidden)", async () => {
+        for (const [r, key] of [["GET /v1/machines", "machines"], ["GET /v1/wolves", "wolves"], ["GET /v1/workspaces", "items"]] as const) {
           const res = await call(v1Path(r));
           expect(res.status).toBe(200);
           expect(Array.isArray(((await res.json()) as Record<string, unknown>)[key])).toBe(true);
         }
-        await expectError(await send("POST", v1Path("POST /v1/registry/domains"), { name: "suite-dom" }, wolf), "forbidden");
-        await expectError(await send("DELETE", v1Path("DELETE /v1/registry/domains/:name", { name: "suite-dom" }), undefined, wolf), "forbidden");
-        await expectError(await send("POST", v1Path("POST /v1/registry/domains"), { name: "suite-dom" }, {}), "unauthorized");
+        await expectError(await send("POST", v1Path("POST /v1/workspaces"), { name: "suite-dom" }, wolf), "forbidden");
+        await expectError(await send("DELETE", v1Path("DELETE /v1/workspaces/:id", { id: "suite-dom" }), undefined, wolf), "forbidden");
+        await expectError(await send("POST", v1Path("POST /v1/machines"), { name: "suite-host" }, wolf), "forbidden");
+        await expectError(await send("POST", v1Path("POST /v1/workspaces"), { name: "suite-dom" }, {}), "unauthorized");
       });
 
-      it("CRUD over host, domain, wolf and subscription; retire marks the wolf retired", async () => {
+      it("CRUD over machine, workspace, wolf and its subscription (role); retire marks the wolf retired", async () => {
         const id = randomBytes(3).toString("hex");
         const host = `h-${id}`, dom = `d${id}`, w = `w-${id}`;
-        expect((await send("POST", v1Path("POST /v1/registry/hosts"), { name: host, address: "10.0.0.1" })).status).toBe(201);
-        expect((await send("POST", v1Path("POST /v1/registry/domains"), { name: dom, label: "Suite" })).status).toBe(201);
-        const cw = await send("POST", v1Path("POST /v1/registry/wolves"), { name: w, host, domains: [dom], tools: ["coding"] });
+        expect((await write("POST", v1Path("POST /v1/machines"), { name: host, address: "10.0.0.1" })).status).toBe(201);
+        expect((await send("POST", v1Path("POST /v1/workspaces"), { name: dom, label: "Suite" })).status).toBe(201);
+        const cw = await write("POST", v1Path("POST /v1/wolves"), { name: w, machine: host, roles: { [dom]: "contributor" } });
         expect(cw.status).toBe(201);
-        expect(v1Schema("POST", "/v1/registry/wolves").parse(await cw.json())).toMatchObject({ wolf: { name: w, status: "active" } });
-        await expectError(await send("POST", v1Path("POST /v1/registry/wolves"), { name: w }), "conflict");
-        await expectError(await send("POST", v1Path("POST /v1/registry/wolves"), { name: "Bad Name" }), "invalid_request");
-        const subs = v1Schema("GET", "/v1/registry/subscriptions").parse(await (await call(v1Path("GET /v1/registry/subscriptions"))).json()) as { subscriptions: { wolf: string; domain: string }[] };
-        expect(subs.subscriptions).toContainEqual({ wolf: w, domain: dom });
-        const up = await send("PATCH", v1Path("PATCH /v1/registry/domains/:name", { name: dom }), { description: "changed" });
-        expect(((await up.json()) as { domain: { description: string } }).domain.description).toBe("changed");
-        const rt = await send("POST", v1Path("POST /v1/registry/wolves/:name/retire", { name: w }));
+        expect(v1Schema("POST", "/v1/wolves").parse(await cw.json())).toMatchObject({ wolf: { name: w, machine: host } });
+        await expectError(await write("POST", v1Path("POST /v1/wolves"), { name: w }), "conflict");
+        await expectError(await write("POST", v1Path("POST /v1/wolves"), { name: "Bad Name" }), "invalid_request");
+        const got = (await (await call(v1Path("GET /v1/wolves/:name", { name: w }))).json()) as { wolf: { roles?: Record<string, string> } };
+        expect(got.wolf.roles).toEqual({ [dom]: "contributor" });
+        const rt = await write("POST", v1Path("POST /v1/wolves/:name/retire", { name: w }));
         expect(rt.status).toBe(200);
-        expect(v1Schema("POST", "/v1/registry/wolves/:name/retire").parse(await rt.json())).toMatchObject({ wolf: { status: "retired" }, released: [] });
-        await expectError(await send("POST", v1Path("POST /v1/registry/wolves/:name/retire", { name: `nope-${id}` })), "not_found");
-        await expectError(await call(v1Path("GET /v1/registry/hosts/:name", { name: "nope" })), "not_found");
-        await expectError(await send("DELETE", v1Path("DELETE /v1/registry/hosts/:name", { name: host })), "conflict");
-        expect((await send("DELETE", v1Path("DELETE /v1/registry/wolves/:name", { name: w }))).status).toBe(200);
-        expect((await send("DELETE", v1Path("DELETE /v1/registry/domains/:name", { name: dom }))).status).toBe(200);
-        expect((await send("DELETE", v1Path("DELETE /v1/registry/hosts/:name", { name: host }))).status).toBe(200);
+        expect(v1Schema("POST", "/v1/wolves/:name/retire").parse(await rt.json())).toMatchObject({ wolf: { status: "retired" }, released: [] });
+        await expectError(await write("POST", v1Path("POST /v1/wolves/:name/retire", { name: `nope-${id}` })), "not_found");
+        await expectError(await call(v1Path("GET /v1/machines/:id", { id: "nope" })), "not_found");
+        await expectError(await write("DELETE", v1Path("DELETE /v1/machines/:id", { id: host })), "conflict");
+        expect((await write("DELETE", v1Path("DELETE /v1/wolves/:name", { name: w }))).status).toBe(200);
+        expect((await send("DELETE", v1Path("DELETE /v1/workspaces/:id", { id: dom }))).status).toBe(200);
+        expect((await write("DELETE", v1Path("DELETE /v1/machines/:id", { id: host }))).status).toBe(200);
       });
     });
 
@@ -397,8 +399,8 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         const body = { changes: [{ op: "create", domain: options.domain, path: "INDEX.md", content: "x", contentHash: "sha256:" + createHash("sha256").update("x").digest("hex"), prevHash: null }] };
         const res = await fetch(baseUrl() + v1Path("POST /v1/kb/commits"), { method: "POST", headers: { "Content-Type": "application/json", ...options.wolf, ...forged }, body: JSON.stringify(body) });
         await expectError(res, "forbidden"); // still the wolf, not the operator it claims to be
-        // a registry write is operator-only: a wolf token with a forged operator header is still refused
-        await expectError(await fetch(baseUrl() + v1Path("POST /v1/registry/domains"), { method: "POST", headers: { "Content-Type": "application/json", ...options.wolf, ...forged }, body: JSON.stringify({ name: "forged-dom" }) }), "forbidden");
+        // a workspace write is owner-only: a wolf token with a forged operator header is still refused
+        await expectError(await fetch(baseUrl() + v1Path("POST /v1/workspaces"), { method: "POST", headers: { "Content-Type": "application/json", ...options.wolf, ...forged }, body: JSON.stringify({ name: "forged-dom" }) }), "forbidden");
       });
     });
   });

@@ -7,6 +7,7 @@ import { contentHash } from "@wolfpack/kb/shared";
 import { contributionsDir } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { bearer, mintOperatorToken, registerWolfOnHost } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-domainhint-"));
 let hub: HubServer;
@@ -16,7 +17,7 @@ beforeAll(async () => {
   hub = await createHubServer({ dataDir });
   operator = bearer(mintOperatorToken(dataDir));
   const json = { "Content-Type": "application/json", ...operator };
-  for (const name of ["personal", "wolfpack"]) await fetch(`${hub.url}/v1/registry/domains`, { method: "POST", headers: json, body: JSON.stringify({ name }) });
+  for (const name of ["personal", "wolfpack"]) await packSeeder(hub.url, json).workspace(name);
   alpha = await registerWolfOnHost(hub, operator, "my-host-2", "h-my-host-2", { domains: ["personal"] });
 });
 afterAll(async () => {

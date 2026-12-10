@@ -349,17 +349,6 @@ describe("machine and wolf routes", () => {
     expect(await etag()).toBe(tag);
   });
 
-  it("a registry write and a pack-route write share one revision sequence, and the registry list sees a pack-route write", async () => {
-    const { call, etag } = await start();
-    const viaRegistry = await call("POST", "/v1/registry/hosts", { name: "beta" });
-    expect(viaRegistry.status).toBe(201);
-    expect(await etag()).toMatch(/\.2"?$/);
-    expect((await call("POST", "/v1/wolves", { name: "ranger", machine: "beta" }, { "If-Match": await etag() })).status).toBe(201);
-    const list = await json(await call("GET", "/v1/registry/wolves"));
-    expect(list.wolves.map((w: { name: string }) => w.name).sort()).toEqual(["alpha", "ranger"]);
-    expect(await etag()).toMatch(/\.3"?$/);
-  });
-
   it("DELETE refuses an active wolf (409) and removes a retired one", async () => {
     const { call, etag } = await start();
     expect((await call("DELETE", "/v1/wolves/alpha", undefined, { "If-Match": await etag() })).status).toBe(409);
@@ -370,12 +359,11 @@ describe("machine and wolf routes", () => {
     expect((await call("GET", "/v1/wolves/alpha")).status).toBe(404);
   });
 
-  it("GET /v1/wolves and GET /v1/registry/wolves list the same wolves", async () => {
+  it("GET /v1/wolves lists the pack's wolves with their machine as host", async () => {
     const { call } = await start();
     const hub = await json(await call("GET", "/v1/wolves"));
     expect(hub.wolves.map((w: { name: string }) => w.name)).toEqual(["alpha"]);
     expect(hub.wolves[0]).toMatchObject({ id: "alpha", host: "acme", status: "offline" });
-    expect((await json(await call("GET", "/v1/registry/wolves"))).wolves.map((w: { name: string }) => w.name)).toEqual(["alpha"]);
   });
 });
 

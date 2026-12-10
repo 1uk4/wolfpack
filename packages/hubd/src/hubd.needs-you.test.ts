@@ -8,6 +8,7 @@ import { LINK_PROTOCOL_VERSION, NeedsYouSchema, parseLinkFrame, type LinkFrame }
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, registerWolfOnHost, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 type Req = Extract<LinkFrame, { t: "req" }>;
 let dir = "";
@@ -34,7 +35,7 @@ const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64");
 
 /** A fake machine hosting `wolf`: `answer` returns the body for each relayed path, or undefined to stay silent. */
 async function machine(hostId: string, wolf: string, answer: (path: string) => unknown) {
-  await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ name: wolf, domains: [] }) });
+  await packSeeder(hub.url, OP).wolf(wolf, { domains: [] });
   const ws = new WebSocket(hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: `Bearer ${mintWorker(hostId)}` } });
   open.push(ws);
   let welcomed = false;

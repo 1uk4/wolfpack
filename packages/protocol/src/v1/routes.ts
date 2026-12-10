@@ -47,7 +47,6 @@ import { GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSch
 import { ListCardsResponseSchema } from "../routes.js";
 import { ArchiveThreadResponseSchema, AttachmentSchema, GraduationJobSchema, SessionSizesSchema, ThreadSettingsResponseSchema, WorkListResponseSchema, WorkspaceStatusSchema } from "../schemas.js";
 import { WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfGraduationPromoteBodySchema, WolfGraduationPromoteResponseSchema } from "../work-observations.js";
-import * as R from "../registry.js";
 import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../activity-record.js";
 import { PresenceSnapshotSchema } from "../activity.js";
 import { ModelCatalogSchema } from "../models.js";
@@ -422,26 +421,6 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/wolves/:name/work/:id/graduate/observations", { response: GraduationObservationsSchema }),
   loose("GET", "/v1/wolves/:name/kb/graph", { response: KbGraphSchema }),
   loose("GET", "/v1/wolves/:name/kb/entries/:id", { response: KbEntryDetailSchema }),
-  loose("GET", "/v1/registry/hosts", { hub: true, response: R.RegistryHostsResponseSchema }),
-  loose("GET", "/v1/registry/hosts/:name", { hub: true, response: R.RegistryHostResponseSchema }),
-  loose("POST", "/v1/registry/hosts", { hub: true, body: R.RegistryHostSchema, response: R.RegistryHostResponseSchema }),
-  loose("PATCH", "/v1/registry/hosts/:name", { hub: true, body: R.UpdateRegistryHostRequestSchema, response: R.RegistryHostResponseSchema }),
-  loose("DELETE", "/v1/registry/hosts/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
-  loose("GET", "/v1/registry/wolves", { hub: true, response: R.RegistryWolvesResponseSchema }),
-  loose("GET", "/v1/registry/wolves/:name", { hub: true, response: R.RegistryWolfResponseSchema }),
-  loose("POST", "/v1/registry/wolves", { hub: true, body: R.RegistryWolfSchema, response: R.RegistryWolfResponseSchema }),
-  loose("PATCH", "/v1/registry/wolves/:name", { hub: true, body: R.UpdateRegistryWolfRequestSchema, response: R.RegistryWolfResponseSchema }),
-  loose("DELETE", "/v1/registry/wolves/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
-  loose("POST", "/v1/registry/wolves/:name/retire", { hub: true, response: R.RetireWolfResponseSchema }),
-  loose("GET", "/v1/registry/domains", { hub: true, response: R.RegistryDomainsResponseSchema }),
-  loose("GET", "/v1/registry/domains/:name", { hub: true, response: R.RegistryDomainResponseSchema }),
-  loose("POST", "/v1/registry/domains", { hub: true, body: R.RegistryDomainSchema, response: R.RegistryDomainResponseSchema }),
-  loose("PATCH", "/v1/registry/domains/:name", { hub: true, body: R.UpdateRegistryDomainRequestSchema, response: R.RegistryDomainResponseSchema }),
-  loose("DELETE", "/v1/registry/domains/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
-  loose("GET", "/v1/registry/subscriptions", { hub: true, response: R.RegistrySubscriptionsResponseSchema }),
-  loose("GET", "/v1/registry/subscriptions/:name", { hub: true, response: R.RegistrySubscriptionResponseSchema }),
-  loose("POST", "/v1/registry/subscriptions", { hub: true, body: R.RegistrySubscriptionSchema, response: R.RegistrySubscriptionResponseSchema }),
-  loose("DELETE", "/v1/registry/subscriptions/:name", { hub: true, response: R.RegistryDeleteResponseSchema }),
 
   // EXTENSION POINT (F3): hub maintenance routes (export, import, rebuild status, health, ledger). F3's decision record
   // does not exist yet. Add its routes here as `r(...)` entries and extend the covered set in routes.test.ts.
@@ -497,26 +476,6 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/wolves/:name/work/:id/graduate/observations",
   "GET /v1/wolves/:name/kb/graph",
   "GET /v1/wolves/:name/kb/entries/:id",
-  "GET /v1/registry/hosts",
-  "GET /v1/registry/hosts/:name",
-  "POST /v1/registry/hosts",
-  "PATCH /v1/registry/hosts/:name",
-  "DELETE /v1/registry/hosts/:name",
-  "GET /v1/registry/wolves",
-  "GET /v1/registry/wolves/:name",
-  "POST /v1/registry/wolves",
-  "PATCH /v1/registry/wolves/:name",
-  "DELETE /v1/registry/wolves/:name",
-  "POST /v1/registry/wolves/:name/retire",
-  "GET /v1/registry/domains",
-  "GET /v1/registry/domains/:name",
-  "POST /v1/registry/domains",
-  "PATCH /v1/registry/domains/:name",
-  "DELETE /v1/registry/domains/:name",
-  "GET /v1/registry/subscriptions",
-  "GET /v1/registry/subscriptions/:name",
-  "POST /v1/registry/subscriptions",
-  "DELETE /v1/registry/subscriptions/:name",
 ]);
 
 export const V1_ROUTE_KEYS = V1_ROUTES.map((x) => `${x.method} ${x.path}`);

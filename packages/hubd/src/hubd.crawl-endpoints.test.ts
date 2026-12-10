@@ -13,6 +13,7 @@ import { contributionsDir, hubRoots } from "./layout.js";
 import { DUPLICATE_BODY_SIMILARITY, EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, bodySimilarity, createEmbeddingCache, matchKb, type OllamaConfig } from "./crawl-endpoints.js";
 import { storeContribution, ContributionError } from "./contributions.js";
 import { patternsIn, MAX_SCAN_CHARS, UNSCANNED } from "@wolfpack/kb/shared";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-crawlep-"));
 let hub: HubServer;
@@ -200,7 +201,7 @@ describe("kb/match", () => {
 
   it("scopes a worker to its subscribed domains and validates the body", async () => {
     // w1's host subscribes to no domain (the cast grants test wolves "wolfpack" so they can contribute; take it away here)
-    await fetch(`${hub.url}/v1/registry/wolves/w1`, { method: "PATCH", headers: { "Content-Type": "application/json", ...cast.operator }, body: JSON.stringify({ domains: [] }) });
+    await packSeeder(hub.url, cast.operator).subscribe("w1", []);
     const r = await (await post("/v1/kb/match", { candidates: [dup] }, cast.wolves.w1)).json();
     expect(r.results[0]).toMatchObject({ label: "new", matches: [] });
     expect((await post("/v1/kb/match", { candidates: [{ ...dup, domain: "wolfpack" }] }, cast.wolves.w1)).status).toBe(403);

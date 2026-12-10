@@ -365,12 +365,12 @@ describe("scoped tokens", () => {
     "hubKbRemoveSection", "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList",
     "hubMachineKeys", "hubSettings", "hubGetPref", "hubPutPref", "hubGetGraphPositions", "hubPutGraphPositions", "hubSttToken", "hubListDevices", "hubRevokeDevice", "hubMintPairingCode",
     "hubActivityPresence",
-    "registryCreateHost", "registryUpdateHost", "registryDeleteHost", "registryCreateWolf", "registryUpdateWolf", "registryDeleteWolf", "registryRetireWolf",
-    "registryCreateSubscription", "registryDeleteSubscription",
+    // the pack routes that replaced /v1/registry/* (hosts, wolves, subscriptions as wolf roles, domains as workspaces)
+    "hubCreateMachine", "hubDeleteMachine", "hubCreateWolf", "hubPatchWolf", "hubDeleteWolf", "hubRetireWolf",
+    "hubCreateWorkspace", "hubPatchWorkspace", "hubDeleteWorkspace",
   ];
   const HANDLER_REFUSED = [
     "hubKbCommit", "hubMachineCommand", "hubMachineKeyAck", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect",
-    "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain",
   ];
 
   it("a wolf token and a machine token are refused on every console-only route (the scope check itself for the classified ones)", async () => {

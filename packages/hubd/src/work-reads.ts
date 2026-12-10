@@ -4,7 +4,7 @@
  * of the ledger and folded by the one kb fold (`foldWork`), so ledger precedence (stage, unlink, unschedule, delete ...) is the fold's.
  * The shaping is the one in @wolfpack/memory (`work-shape.ts`), shared with the wolf-side reader in @wolfpack/harness.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -287,16 +287,11 @@ export function workEpoch(roots: KbRoots): string {
 
 /**
  * The ETag is `<epoch>.<revision>`: THE value for If-Match. The `revision` integer in the read shape is informational; clients echo the etag.
- * Legacy: before revisions the etag was a body hash; assertIfMatch still accepts one from a client that read it before the upgrade.
  */
 function etagOf(roots: KbRoots, revision: number): string {
   return formatEtag(workEpoch(roots), revision);
 }
 
-/** The legacy etag: the first 16 hex chars of the sha-256 of the item's file body. It cannot see a stage or field-only change. */
-export function etagOfBody(body: string): string {
-  return createHash("sha256").update(body).digest("hex").slice(0, 16);
-}
 
 /** The current etag (and plain revision) of an already-loaded work item, from one file read. */
 export function etagOfItem(roots: KbRoots, item: WorkItem): { etag: string; revision: number } {
@@ -310,23 +305,17 @@ export function workEtag(roots: KbRoots, id: string): string | undefined {
 }
 
 /**
- * Throws 409 conflict (details.etag = the current etag) when `ifMatch` is given and is not the item's current etag. Call inside the write queue.
- * TODO(F18): a stale If-Match becomes 412 precondition_failed at cutover (06-contract.md); it is 409 conflict until then.
- * TODO(F18): remove the body-hash fallback below.
+ * Throws 412 precondition_failed (details.etag = the current etag) when `ifMatch` is given and is not the item's current etag. Call inside the write queue.
  */
 export function assertIfMatch(roots: KbRoots, id: string, ifMatch: string | undefined): void {
   if (ifMatch === undefined) return;
   const item = cachedWorkState(roots).get(id as never);
   if (!item) return;
-  const { body, revision } = readItemFile(roots, item as Item);
+  const { revision } = readItemFile(roots, item as Item);
   const current = etagOf(roots, revision);
   const wanted = parseIfMatch(ifMatch); // the protocol grammar: <epoch>.<revision> (quotes optional) or *
   if (wanted && ifMatchHolds(wanted, { epoch: workEpoch(roots), revision })) return;
-  if (/^[0-9a-f]{16}$/.test(ifMatch) && etagOfBody(body) === ifMatch) {
-    console.warn(`hubd: ${id}: If-Match matched by the legacy body-hash etag (pre-upgrade client); it gives no protection against stage or field-only changes`);
-    return;
-  }
-  throw new HubError("conflict", `work item ${id} changed since it was read (etag ${current})`, { etag: current });
+  throw new HubError("precondition_failed", `work item ${id} changed since it was read (etag ${current})`, { etag: current });
 }
 
 /** Parses an If-Match header value (quotes and a weak prefix stripped); undefined when absent. */

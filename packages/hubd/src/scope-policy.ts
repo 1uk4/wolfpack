@@ -6,7 +6,8 @@
  * Scopes: owner (an owner-flagged console/browser token), device (any other console/browser token), wolf:<name>@<machine>,
  * machine:<id>. A legacy host-scoped worker token reads as machine:<hostId> until F18 retires it.
  */
-import { ROUTES, type ParsedTokenScope } from "@wolfpack/protocol";
+import { type ParsedTokenScope } from "@wolfpack/protocol";
+import { HUB_ROUTE_NAMES, hubServes } from "./route-names.js";
 import { HubError } from "./errors.js";
 
 export type ScopeKind = ParsedTokenScope["kind"];
@@ -195,13 +196,12 @@ export function requireScope(identity: { scope: ParsedTokenScope }, allowed: rea
  * a plain Error (a 500), never a silent pass. A wolfd-only route (no `scope: "hub"`) is not served here: the dispatch answers 404 after this returns.
  */
 export function requireRouteScope(identity: { scope: ParsedTokenScope; gate?: boolean }, name: string): void {
-  const route = (ROUTES as Record<string, { scope?: string } | undefined>)[name];
-  if (route === undefined) throw new Error(`requireRouteScope: ${name} is not a protocol route`);
+  if (!Object.values(HUB_ROUTE_NAMES).some((v) => v.name === name)) throw new Error(`requireRouteScope: ${name} is not a protocol route`);
   if (identity.gate && GATE_DENIED.has(name)) throw new HubError("forbidden", "a gate token cannot manage tokens or devices");
   if (identity.scope.kind === "wolf" && WOLF_VERBS[name] === "owner-only") throw new HubError("forbidden", `a wolf-scoped token cannot do this: ${name} is owner-only`);
   const allowed = ROUTE_SCOPES[name];
   if (allowed) return requireScope(identity, allowed);
-  if (route.scope !== "hub") return;
+  if (!hubServes(name)) return;
   if (!HANDLER_CHECKED.has(name)) throw new HubError("forbidden", `route ${name} is not classified for token scopes`);
 }
 

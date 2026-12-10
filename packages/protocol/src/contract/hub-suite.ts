@@ -148,7 +148,7 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         expect(rec.title).toBe("Renamed");
       });
 
-      it("PATCH honours If-Match: a stale etag is 409 conflict naming the current one, a matching or absent one is applied", async () => {
+      it("PATCH honours If-Match: a stale etag is 412 precondition_failed naming the current one, a matching or absent one is applied", async () => {
         const c = await create();
         const id = c.id;
         const etagOf = async () => ((await record(id)) as unknown as { etag?: string }).etag;
@@ -161,8 +161,8 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         const current = await etagOf();
         expect(current).not.toBe(before);
         const stale = await patch({ section: { name: "Record", text: "stale writer" } }, before);
-        expect(stale.status).toBe(409);
-        expect(await stale.json()).toMatchObject({ error: { code: "conflict", details: { etag: current } } });
+        expect(stale.status).toBe(412);
+        expect(await stale.json()).toMatchObject({ error: { code: "precondition_failed", details: { etag: current } } });
         expect(await recordText()).toContain("first writer");
         expect((await patch({ section: { name: "Record", text: "matching writer" } }, current)).status).toBe(200);
         expect(await recordText()).toContain("matching writer");

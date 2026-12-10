@@ -65,15 +65,15 @@ describe("PATCH /v1/work (batch)", () => {
     expect(ledgerHash(r)).not.toBe(hash);
   });
 
-  it("a stale if_match is 409 conflict naming the first failing op and its current etag, and applies nothing", async () => {
+  it("a stale if_match is 412 precondition_failed naming the first failing op and its current etag, and applies nothing", async () => {
     const r = await rig();
     const e1 = await etagOf(r, r.t1);
     const e2 = await etagOf(r, r.t2);
     expect((await call(r, "PATCH", `/v1/work/${r.t2}`, { note: "moves the revision" })).status).toBe(200);
     const hash = ledgerHash(r);
     const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, note: "x" }, { id: r.t2, if_match: e2, note: "y" }] });
-    expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ error: { code: "conflict", details: { index: "1", id: r.t2, etag: await etagOf(r, r.t2) } } });
+    expect(res.status).toBe(412);
+    expect(await res.json()).toMatchObject({ error: { code: "precondition_failed", details: { index: "1", id: r.t2, etag: await etagOf(r, r.t2) } } });
     expect(ledgerHash(r)).toBe(hash);
   });
 

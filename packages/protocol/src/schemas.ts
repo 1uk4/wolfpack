@@ -71,6 +71,8 @@ export const ErrorCodeSchema = z.enum([
   "rate_limited",
   /** A pack write (PUT/PATCH /v1/pack, machine and wolf writes) arrived without If-Match: read first, then send the ETag back. */
   "precondition_required",
+  /** A write's If-Match is stale (the item or pack changed since it was read): `details.etag` is the current one. */
+  "precondition_failed",
   /** knowledge.enabled is off on the hub: contributions and graduation are refused; reads keep working. */
   "knowledge_disabled",
   /** Graduation (F7-9): the assignee's live thread on the item is running; wait until it is idle. */
@@ -129,6 +131,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   too_large: 413,
   rate_limited: 429,
   precondition_required: 428,
+  precondition_failed: 412,
   knowledge_disabled: 409,
   assignee_busy: 409,
   cost_cap_exceeded: 422,

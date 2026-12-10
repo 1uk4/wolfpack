@@ -40,7 +40,6 @@ import {
   ERROR_HTTP_STATUS,
   PROTOCOL_VERSION,
   PROTOCOL_VERSION_HEADER,
-  matchRoute,
   type Actor,
   type EventActor,
   type ErrorCode,
@@ -143,7 +142,8 @@ import { createRelay, type Relay } from "./relay.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
 import { isStaticPublicPath } from "./scope-policy.js";
 import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, loadMergedWorkStateAsync, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";
-import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, legacyScopeOf, requestHash } from "./work-idempotency.js";
+import { matchV1Route } from "./route-names.js";
+import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
 
 const singular = (c: Collection) => (c === "wolves" ? "wolf" : c.slice(0, -1));
@@ -669,15 +669,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     if (rawKey && TOKEN_INFO.get(actor)?.hostId) { const named = req.headers["x-wolf"]; scope = wolfActorLate!(actor, typeof named === "string" ? named : undefined); } // a wolf that cannot be resolved refuses the write: never fall back to the token's scope
     const key = rawKey ? JSON.stringify([scope.kind, scope.id, rawKey]) : undefined;
     const hash = key ? requestHash(req.method ?? "", pathname, raw) : undefined;
-    // Records written by the proxy before F7-11 hashed its own route (/v1/workapi/work/...): the same request after the upgrade still replays.
-    const legacyHashes = key ? [requestHash(req.method ?? "", pathname.replace(/^\/v1\/work(?=\/|$)/, "/v1/workapi/work"), raw), requestHash(req.method ?? "", pathname.replace(/^\/v1\/work(?=\/|$)/, "/work"), raw)] : [];
-    const legacyScope = key ? legacyScopeOf(key) : undefined;
-    const replayed = key !== undefined && (workIdempotency.get(key) !== undefined || (legacyScope !== undefined && workIdempotency.get(legacyScope) !== undefined));
+    const replayed = key !== undefined && workIdempotency.get(key) !== undefined;
     if (gate && !replayed) await gate(); // a replayed answer is returned as first given, before any gate is asked again
     return writeWork(actor, () => {
-      const legacy = legacyScope;
-      const seen = key ? workIdempotency.get(key) ?? (legacy ? workIdempotency.get(legacy) : undefined) : undefined;
-      if (seen && seen.hash && seen.hash !== hash && !legacyHashes.includes(seen.hash)) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
+      const seen = key ? workIdempotency.get(key) : undefined;
+      if (seen && seen.hash && seen.hash !== hash) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
       if (seen) return { status: seen.status, body: seen.body };
       const ctx: ConflictCtx = { scope: key, hash };
       const body = fn(ctx);
@@ -1301,7 +1297,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const url = new URL(req.url ?? "/", "http://hubd");
       res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
       if (url.pathname === "/healthz" && req.method === "GET") return send(res, 200, health!.body()); // no auth, no KB/disk (health.ts)
-      const m = matchRoute(req.method ?? "GET", url.pathname);
+      const m = matchV1Route(req.method ?? "GET", url.pathname);
       // Static console at `/`: only a GET/HEAD no protocol route owns, never under /v1 (scope-policy.ts isStaticPublicPath). No token.
       if (staticHost && m === undefined && isStaticPublicPath(req.method ?? "GET", url.pathname) && staticHost.handle(req, res, url.pathname)) return;
       const isPublic = typeof m === "object" && m.route.public === true;

@@ -242,7 +242,7 @@ export class ThreadSession {
 		for (const e of all) {
 			if (done.has(e.id)) continue;
 			const want = e.text.trim();
-			const hit = real.find((m) => m.role === "user" && !claimed.has(m.id) && !e.known.has(m.id) && endsWithText(userText(m.text, (m.attachments?.length ?? 0) > 0).trim(), want));
+			const hit = real.find((m) => m.role === "user" && !claimed.has(m.id) && !e.known.has(m.id) && endsWithText(userText(m.text).trim(), want));
 			if (hit) {
 				done.add(e.id);
 				claimed.add(hit.id);

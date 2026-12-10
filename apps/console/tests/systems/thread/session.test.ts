@@ -78,6 +78,21 @@ describe("ThreadSession echoes", () => {
 		assert.equal(s.getSnapshot().messages[1]!.id, "m-ack");
 	});
 
+	it("shows one block when the server copy carries the attached-image line without attachment metadata", async () => {
+		const f = fake();
+		let ack!: (v: unknown) => void;
+		f.submit = () => new Promise((r) => { ack = r; });
+		const s = session(f);
+		s.applyDetail(detail([]));
+		const att = { id: "att1", name: "p.png", mimeType: "image/png", size: 3 };
+		const sent = s.send({ text: "one row", attachments: [att] });
+		s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("m2", "user", "one row\n[Attached image: /d/p.png]")]) }));
+		assert.equal(s.getSnapshot().messages.filter((m) => m.role === "user").length, 1);
+		ack({ messageId: "m9", disposition: "started" });
+		await sent;
+		assert.equal(s.getSnapshot().messages.filter((m) => m.role === "user").length, 1);
+	});
+
 	it("absorbs by identical text when the record arrives before the ack, but never a message that was already in history", async () => {
 		const f = fake();
 		let ack!: (v: unknown) => void;

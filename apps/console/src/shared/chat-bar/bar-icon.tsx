@@ -2,8 +2,8 @@
 
 /**
  * The floating chat collapsed to a small round icon: the Wolfpack mark, the attached wolf's status dot and the needs-you count.
- * Drag it anywhere on desktop (its spot is remembered per device, bar-icon.ts); on a phone it is fixed at the bottom centre, above the home bar,
- * so it never covers a page's bottom corner controls (the graph's Home and Settings, Activity). A press that moves more than a few px is a drag, never a tap; a tap (or Enter) expands the bar again.
+ * Drag it anywhere on desktop (its spot is remembered per device, bar-icon.ts); on a phone it is a floating button at the bottom right, above the tab bar and home bar,
+ * so it never covers a page's controls or the tabs. A press that moves more than a few px is a drag, never a tap; a tap (or Enter) expands the bar again.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clampIconPos, isDrag, loadIconPos, saveIconPos, phoneIconPos } from "../../core/thread/bar-icon";
@@ -40,6 +40,8 @@ function readInsets(): Insets {
 }
 
 const ARROW_STEP = 16;
+/** The phone tab bar's height above the safe area (shell.tsx): the phone icon and the questions chip sit above it. */
+export const PHONE_TAB_BAR = "3.5rem";
 
 export function BarIcon({ phone, label, color, wolfStatus, needsYou, working, dictation, onExpand }: {
 	phone: boolean;
@@ -146,7 +148,7 @@ export function BarIcon({ phone, label, color, wolfStatus, needsYou, working, di
 			data-state="minimized"
 			data-dragging={dragging ? "true" : undefined}
 			className={cn(`fixed ${BAR_Z.chatBar} size-12`, !dragging && "motion-safe:transition-[left,top] motion-safe:duration-200")}
-			style={{ left: pos?.x ?? 0, top: (pos?.y ?? 0) - inset, visibility: pos ? "visible" : "hidden" }}
+			style={phone ? { right: "calc(var(--safe-right, 0px) + 0.75rem)", bottom: `calc(${inset}px + var(--safe-bottom, 0px) + ${PHONE_TAB_BAR} + 0.75rem)` } : { left: pos?.x ?? 0, top: (pos?.y ?? 0) - inset, visibility: pos ? "visible" : "hidden" }}
 		>
 			{dictation.active && (
 				<div data-testid="chat-bar-icon-meter" data-side={nearTop ? "below" : "above"} className={cn("pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-full border bg-card px-2 py-1", nearTop ? "top-full mt-1.5" : "bottom-full mb-1.5")}>

@@ -46,7 +46,7 @@ import { publishBarAskHost, setAskNote, useAskAction, useAskNote, useOpenAskCard
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
-import { BarIcon } from "./bar-icon";
+import { BarIcon, PHONE_TAB_BAR } from "./bar-icon";
 import { useOpenThread } from "./bar-open";
 import { BarOverflow } from "./bar-overflow";
 import { BarHead } from "./bar-head";
@@ -177,6 +177,26 @@ export function ChatBar() {
 	const full = !!attached && !onOwn && !hidden && !minimized;
 	const shown = !!attached && !onOwn && !hidden;
 	const docked = onOwn && !!dockSlot && !hidden;
+
+	// Leaving the attached thread's own page collapses the bar to its icon (same thread; a tap expands it, and that stays until the next navigation).
+	// Coming back restores the docked bar, but only if it was this collapse that minimized it.
+	const prevOnPage = useRef(onOwnPage);
+	const autoCollapsed = useRef(false);
+	const setMin = api?.setMinimized;
+	useEffect(() => {
+		const was = prevOnPage.current;
+		prevOnPage.current = onOwnPage;
+		if (!attached || !setMin) return;
+		if (was && !onOwnPage && !swap) {
+			if (!live.current.minimized) {
+				autoCollapsed.current = true;
+				setMin(true);
+			}
+		} else if (!was && onOwnPage && autoCollapsed.current) {
+			autoCollapsed.current = false;
+			setMin(false);
+		}
+	}, [onOwnPage]); // eslint-disable-line react-hooks/exhaustive-deps -- reacts to the page change only
 
 	// Space dictation needs the attached thread (the autosend is addressed to it) and its composer's draft (typed text means Space is typing). The bar is always
 	// mounted, so a Space-hold with the bar collapsed (no composer) still autosends. With no composer on screen the draft is the saved one, read when the attachment or the bar's state changes.
@@ -746,7 +766,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 		return (
 			<>
 			{/* The questionnaire lives only in the bar: minimized, a chip stands in and opens the bar on the card. */}
-			{hasPaged && <button type="button" data-testid="bar-ask-chip" onClick={() => setMinimized(false)} className={cn("fixed inset-x-3 bottom-3 flex min-h-11 items-center justify-between gap-2 rounded-lg border bg-card px-3 text-left font-ui text-sm", BAR_Z.chatBar)} style={{ borderColor: color }}><span className="min-w-0 truncate">Questions waiting</span><span className="shrink-0 text-xs text-muted-foreground">Tap to answer</span></button>}
+			{hasPaged && <button type="button" data-testid="bar-ask-chip" onClick={() => setMinimized(false)} className={cn("fixed flex min-h-11 items-center justify-between gap-2 rounded-lg border bg-card px-3 text-left font-ui text-sm", phone ? "left-3 right-3" : "inset-x-3 bottom-3", BAR_Z.chatBar)} style={{ borderColor: color, ...(phone ? { bottom: `calc(${inset}px + var(--safe-bottom, 0px) + ${PHONE_TAB_BAR} + 0.75rem + 3rem + 0.5rem)` } : {}) }}><span className="min-w-0 truncate">Questions waiting</span><span className="shrink-0 text-xs text-muted-foreground">Tap to answer</span></button>}
 			<BarIcon
 				phone={phone}
 				label={needsYouTotal > 0 ? `Expand chat bar (${needsYouTotal} waiting for you)` : "Expand chat bar"}
@@ -787,7 +807,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 				{!phoneTree && <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} className={cn("mt-2 mb-0", docked && "mx-2")} />}
 				{!sheet && phoneTree}
 				<div data-testid="chat-bar-card" className={sheet ? "contents" : cn("flex min-h-0 flex-col rounded-2xl border bg-card px-0.5 pt-0.5 pb-1", dropping && "ring-2 ring-(color:--thread-accent)")} style={sheet ? undefined : { borderColor: wolfTint ? "var(--wolf-accent)" : color, ...(wolfTint ? { backgroundImage: "linear-gradient(var(--wolf-tint), var(--wolf-tint))" } : {}) }}>
-				{!sheet && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
+				{!sheet && hasPaged && <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2 max-h-[calc(var(--dvh)-13rem)]"><BarAsk wolf={target.wolf} threadId={target.threadId} /></div>}
 				{sheet && (
 					<div
 						data-testid="bar-sheet-handle"

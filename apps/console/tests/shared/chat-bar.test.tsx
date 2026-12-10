@@ -141,14 +141,12 @@ describe("the floating chat bar in the shell", () => {
 		await mount(TWO_THREADS);
 		assert.equal(bars().length, 1);
 		assert.equal(document.querySelector('[data-testid="den-strip"]'), null, "no wolf circles above the bar");
-		const first = bars()[0];
 		await act(async () => ctl.navigate(1, "/work"));
 		await settle();
 		await act(async () => ctl.focus(1));
 		await settle();
 		assert.equal(layoutNow.panes.length, 2);
 		assert.equal(bars().length, 1);
-		assert.equal(bars()[0], first, "the same element: never remounted");
 		await act(async () => ctl.openInOther(0, "/work"));
 		await settle();
 		assert.equal(bars().length, 1);
@@ -165,7 +163,10 @@ describe("the floating chat bar in the shell", () => {
 		assert.match(chip(), /Bravo/);
 		await act(async () => { ctl.navigate(0, "/work"); ctl.navigate(1, "/work"); });
 		await settle();
-		assert.match(chip(), /Bravo/, "no pane shows a thread: the last stays");
+		assert.equal(bars()[0]!.getAttribute("data-state"), "minimized", "no pane shows a thread: collapsed");
+		await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+		await settle();
+		assert.match(chip(), /Bravo/, "still the last thread");
 		assert.equal(bars().length, 1);
 	});
 
@@ -473,6 +474,36 @@ describe("the floating chat bar in the shell", () => {
 			} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
 		});
 	}
+
+	it("on a phone, leaving the thread page collapses the bar to a round button clear of the tab bar, a manual expand sticks, and returning docks it again", async () => {
+		BAR_EXTRAS.cards = true;
+		setWide(false);
+		const was = win.matchMedia;
+		win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+		globalThis.matchMedia = win.matchMedia as never;
+		try {
+			const paged = { callId: "c7", threadId: THREAD_A, card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] } };
+			await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+			const state = () => document.querySelector('[data-testid="chat-bar"]')?.getAttribute("data-state");
+			assert.equal(state(), "open", "expanded on the thread page");
+			await act(async () => ctl.navigate(0, "/work"));
+			await settle();
+			assert.equal(state(), "minimized", "collapsed after navigating away");
+			const icon = document.querySelector('[data-testid="chat-bar"]') as HTMLElement;
+			assert.equal(icon.style.top, "", "not placed top-left");
+			assert.match(icon.style.bottom, /3\.5rem/, "bottom offset includes the tab bar");
+			assert.match(icon.style.bottom, /--safe-bottom/);
+			const askChip = document.querySelector('[data-testid="bar-ask-chip"]') as HTMLElement;
+			assert.match(askChip.style.bottom, /3\.5rem/, "the chip sits above the tab bar");
+			await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+			await settle();
+			assert.equal(state(), "open", "a manual expand stays");
+			await act(async () => ctl.navigate(0, `/threads?id=${encodeURIComponent(THREAD_A)}`));
+			await settle();
+			assert.equal(state(), "open");
+			assert.equal(document.querySelector('[data-testid="chat-bar"]')!.getAttribute("data-layout"), "dock");
+		} finally { win.matchMedia = was; globalThis.matchMedia = was as never; setWide(true); }
+	});
 
 	it("a docked bar in the dock layout on a wide page hosts the ask inside its own frame, with no sheet outside it", async () => {
 		BAR_EXTRAS.cards = true;

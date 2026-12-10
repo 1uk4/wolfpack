@@ -61,16 +61,25 @@ export function parsePnpmLock(text) {
 
 const list = (s) => [...s].sort().join(", ");
 
+/** Names some package bundles (bundleDependencies): npm hoists them to their own entries, pnpm keeps them inside the bundling package. */
+function bundledNames(npmText) {
+  const out = new Set();
+  for (const e of Object.values(JSON.parse(npmText).packages ?? {})) for (const n of Array.isArray(e.bundleDependencies) ? e.bundleDependencies : []) out.add(n);
+  return out;
+}
+
 /** Pure: both lock texts -> problems [{kind, name, detail}]. */
 export function compareLocks(npmText, pnpmText) {
   const npm = parseNpmLock(npmText);
   const pnpm = parsePnpmLock(pnpmText);
+  const bundled = bundledNames(npmText);
   const problems = [];
   const seen = new Set();
   for (const [name, versions] of npm) {
     const other = NAME_EXCEPTIONS[name] ?? name;
     seen.add(other);
     const theirs = pnpm.get(other);
+    if (!theirs && bundled.has(name)) continue;
     if (!theirs) { problems.push({ kind: "missing-in-pnpm", name, detail: `${name} (${list(versions)}) is in package-lock.json but not in pnpm-lock.yaml` }); continue; }
     if (list(versions) !== list(theirs)) problems.push({ kind: "version-mismatch", name, detail: `${name}: package-lock.json has ${list(versions)}, pnpm-lock.yaml has ${list(theirs)}` });
   }

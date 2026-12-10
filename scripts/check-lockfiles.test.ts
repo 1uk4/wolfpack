@@ -65,6 +65,12 @@ describe("compareLocks: pnpm-lock.yaml and package-lock.json must resolve the sa
     const n = npmLock({ "node_modules/@x/a": { resolved: "packages/a", link: true }, "packages/a": { name: "@x/a", version: "0.0.1" }, "node_modules/foo": { version: "1.0.0" } });
     expect(compareLocks(n, pnpmLock(["foo@1.0.0"]))).toEqual([]);
   });
+
+  it("accepts a bundled dependency that npm lists as its own entry and pnpm keeps inside the bundling package", () => {
+    const n = npmLock({ "node_modules/host": { version: "4.0.0", bundleDependencies: ["inner"] }, "node_modules/inner": { version: "1.2.5" }, "node_modules/stray": { version: "1.0.0" } });
+    const out = compareLocks(n, pnpmLock(["host@4.0.0"])) as Problem[];
+    expect(out.map((p) => `${p.kind}:${p.name}`)).toEqual(["missing-in-pnpm:stray"]);
+  });
 });
 
 describe("checkLockfiles: package-lock.json must be what npm would write for the package.json files", () => {

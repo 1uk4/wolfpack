@@ -60,6 +60,18 @@ const ALLOWED = [
   "echo gh_token; ssh_config=1 ls",
 ];
 
+const QUEUE_ALLOWED = [
+  "pnpm typecheck", "pnpm build", "pnpm run build", "pnpm test:live", "turbo run build", "turbo run typecheck --filter=@wolfpack/cli",
+  "node scripts/turbo.mjs run build --filter=@wolfpack/cli --filter=@wolfpack/agents",
+  "node packages/cli/dist/bin/wolfpack.js run test -- run packages/agents/src/a.test.ts", "wolfpack run test -- related a.ts",
+  "node packages/devtools/dist/bin.js test run a.test.ts", "grep -rn 'pnpm test' docs", "cat vitest.config.ts", "ls packages/x/test", "grep -n vitest package.json",
+];
+const QUEUE_BLOCKED = [
+  "pnpm test", "pnpm -r test", "pnpm run test", "npm test", "npm run test", "pnpm --filter @wolfpack/cli test", "cd x && pnpm test",
+  "npx vitest", "vitest run a.ts", "pnpm vitest", "pnpm exec vitest run", "./node_modules/.bin/vitest",
+  "node --test a.test.js", "node --test-only x", "turbo run test", "npx turbo run test --filter=x", "node scripts/turbo.mjs run test",
+];
+
 const BLOCKED = [
   "git push", "git push origin HEAD", "git -C /w/x push", "git merge main", "git fetch", "git pull --rebase",
   "git commit --amend", "git commit -m x --amend", "git rebase -i abc", "git rebase --onto a b", "git rebase -x 'git push' main",
@@ -88,6 +100,11 @@ const BLOCKED = [
 ];
 
 describe("worker command guard", () => {
+  it.each(QUEUE_ALLOWED)("allows %s", (c) => expect(checkWorkerCommand(c)).toBeNull());
+  it.each(QUEUE_BLOCKED)("blocks a direct test run: %s", (c) => expect(checkWorkerCommand(c)).toMatch(/^Blocked by bash/));
+  it("names the queue command for a direct test run", () => {
+    expect(checkWorkerCommand("pnpm test")).toContain("node packages/cli/dist/bin/wolfpack.js run test -- run <files>");
+  });
   it.each(ALLOWED)("allows %s", (c) => expect(checkWorkerCommand(c)).toBeNull());
   it.each(BLOCKED)("blocks %s", (c) => expect(checkWorkerCommand(c)).toMatch(/^Blocked by bash/));
   it("says what was blocked and what to do instead", () => {

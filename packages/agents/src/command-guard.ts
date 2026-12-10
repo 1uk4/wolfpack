@@ -626,6 +626,17 @@ function splitHeredocs(src: string): { stripped: string; bodies: Array<{ header:
 const PRE = String.raw`\bgit(?:[ \t]+(?:--(?:git-dir|work-tree|namespace|exec-path|super-prefix|config-env)[ \t]+\S+|--[\w-]+(?:=\S+)?|-[pP]|-C[ \t]+\S+))*[ \t]+`;
 const END = String.raw`(?![-\w])`;
 const SHARED = "branches and tags are shared by every worktree; create a branch with plain `git branch <name>` and leave tags and ref rewrites to the orchestrator";
+/** A test runner at command position (after `;`, `&&`, `|`, `(` or a line start, optional VAR=x prefixes), never a word in a path or grep pattern. */
+const CMD_POS = String.raw`(?:^|[;&|(\n\x60])[ \t]*(?:[A-Za-z_]\w*=\S*[ \t]+)*`;
+const DIRECT_TEST_RUN = new RegExp(
+	[
+		String.raw`(?:pnpm|npm)(?:[ \t]+(?:-r|--recursive|run|--filter[ \t]+\S+|-F[ \t]+\S+|-C[ \t]+\S+|--dir[ \t]+\S+|-w[ \t]+\S+|--workspace=\S+))*[ \t]+test(?![\w:-])`,
+		String.raw`(?:npx[ \t]+|pnpm[ \t]+(?:exec[ \t]+)?)?(?:\S*/)?vitest(?![\w.-])`,
+		String.raw`node[ \t]+(?:--[\w-]+[ \t]+)*--test(?!\w)`,
+		String.raw`(?:npx[ \t]+|pnpm[ \t]+(?:exec[ \t]+)?)?(?:\S*/)?turbo[ \t]+run[ \t]+test(?![\w:-])`,
+		String.raw`node[ \t]+(?:\S*/)?scripts/turbo\.mjs[ \t]+run[ \t]+test(?![\w:-])`,
+	].map((r) => `${CMD_POS}${r}`).join("|"),
+);
 const HARD_BLOCKS: Array<{ re: RegExp; what: string; instead: string }> = [
 	{ re: new RegExp(`${PRE}(push|merge|fetch|pull)${END}`), what: "git push, merge, fetch and pull", instead: "pushing and merging are done by the orchestrator; report the branch" },
 	{ re: new RegExp(`${PRE}stash[ \\t]+(drop|clear|pop)${END}`), what: "git stash drop, clear and pop", instead: "refs/stash is shared by every worktree; use `git stash list|show|apply|push`, or commit instead" },
@@ -659,6 +670,7 @@ const HARD_BLOCKS: Array<{ re: RegExp; what: string; instead: string }> = [
 	},
 	{ re: new RegExp(`${PRE}-c(?:[ \\t]|[\\w.-]+=)`), what: "git -c", instead: "configuration is fixed; report what you need to the orchestrator" },
 	{ re: /(?<![\w-])tsx\b[^;&|\n]*--test\b|(?:^|[;&|(\n`]|(?<![\w./-])(?:bash|sh|zsh|source|\.))[ \t]*(?:\S*\/)?scripts\/test\.sh\b/, what: "running the console tests with tsx --test or scripts/test.sh", instead: "use `wolfpack run test -- run apps/console/tests/<file>` (named files only)" },
+	{ re: DIRECT_TEST_RUN, what: "running tests directly (pnpm/npm test, vitest, node --test, turbo run test)", instead: "use `node packages/cli/dist/bin/wolfpack.js run test -- run <files>` (or `-- related <files>`): it queues, caps CPU and caches" },
 	{ re: /(?:^|[\s;&|(`/"'])gh(?=[\s;&|)]|$)/, what: "`gh`", instead: "GitHub (PRs, CI, issues) is handled by the orchestrator; report what you need" },
 	{
 		re: /(?:~|\$HOME|\$\{HOME\}|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/\.wolfpack\b|LaunchAgents|\blaunchctl\b/,

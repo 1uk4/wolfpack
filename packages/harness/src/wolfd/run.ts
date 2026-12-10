@@ -626,11 +626,11 @@ async function reconcile(conv: EngineConversation, want: ConfigureOptions, onIns
   if (have.instructions !== want.instructions) await onInstructionsChanged?.();
 }
 
-/** The worktree block of wolf.yaml (its root): a top-level `worktree:` mapping (what workerd generates), else the legacy `workspaces:` mapping; the engine's config loader ignores both. A list under `workspaces:` is the KB workspace list, not this block: null. The one place that knows where the block lives (F6 re-points it to workspace.yaml). */
+/** The `worktree:` block of wolf.yaml (root, autosquash; what workerd generates), the fallback when no workspace.yaml is found; the engine's config loader ignores it. The one place that knows where the block lives. */
 export function readWorkspacesConfig(file: string): { workspaces?: { root?: string; autosquash?: boolean } } | null {
   try {
-    const doc = parseYaml(readFileSync(file, "utf8")) as { worktree?: { root?: unknown; autosquash?: unknown }; workspaces?: { root?: unknown; autosquash?: unknown } } | null;
-    const w = doc?.worktree && typeof doc.worktree === "object" ? doc.worktree : doc?.workspaces;
+    const doc = parseYaml(readFileSync(file, "utf8")) as { worktree?: { root?: unknown; autosquash?: unknown } } | null;
+    const w = doc?.worktree;
     if (!w || typeof w !== "object" || Array.isArray(w)) return null;
     return {
       workspaces: {

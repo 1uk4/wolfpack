@@ -18,7 +18,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as yamlParse, stringify as yamlStringify } from "yaml";
-import { WolfFileSchema } from "@wolfpack/engine";
+import { legacyKeyProblem, WolfFileSchema } from "@wolfpack/engine";
 import { WolfIdSchema } from "@wolfpack/kb/client";
 import { readableWorkspaces, type LinkWolf, type WolfRole } from "@wolfpack/protocol";
 import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, UpdateRegistryHostRequestSchema, UpdateRegistryWolfRequestSchema, UpdateRegistryDomainRequestSchema, type RegistryFile } from "@wolfpack/protocol";
@@ -119,12 +119,14 @@ export function buildSeed(seed: RegistrySeed): RegistryFile {
     } catch (e) {
       throw bad(`seed wolf.yaml unreadable: ${(e as Error).message.split("\n")[0]}`);
     }
+    const legacy = raw && typeof raw === "object" && !Array.isArray(raw) ? legacyKeyProblem(raw as Record<string, unknown>) : null;
+    if (legacy) throw bad(`seed ${legacy}`);
     const p = WolfFileSchema.safeParse(raw);
     if (!p.success) throw bad(`seed wolf.yaml invalid: ${p.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")}`);
     const w = p.data;
     if (!WolfIdSchema.safeParse(w.name).success) throw bad(`seed wolf name "${w.name}" is not a valid wolf id`);
     if (reg.wolves.some((x) => x.name === w.name)) throw bad(`seed wolf "${w.name}" appears twice`);
-    reg.wolves.push(strip({ name: w.name, domains: (Array.isArray(w.workspaces) ? w.workspaces : w.domains) ?? [], tools: w.tools, workspace: w.cwd ?? w.workspace, tiers: w.tiers, status: "active" as const }));
+    reg.wolves.push(strip({ name: w.name, domains: w.workspaces ?? [], tools: w.tools, workspace: w.cwd, tiers: w.tiers, status: "active" as const }));
   }
   for (const w of reg.wolves) {
     for (const d of w.domains) {

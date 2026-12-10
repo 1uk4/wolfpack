@@ -4,7 +4,7 @@
 // Generic over any valid SystemMap. Address: `#/settings?page=how[&map=<id>][&view=steps][&show=models][&node=<id>[&pid=<prompt id>]][&wolf=<name>]`.
 import type { PromptView, SystemMap } from "@wolfpack/protocol";
 import { Copy, Info, X } from "lucide-react";
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { loadOf, unwrap } from "../../../shared/query/hooks";
@@ -12,7 +12,7 @@ import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { Button, StateBlock } from "../../../shared/ui/page";
 import { useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts, useWolfTiers } from "../hooks";
-import { routeEdge } from "../model/edge-route";
+import { layoutMap, type FlowLayout } from "../model/flow-layout";
 import { edgeDashed, edgeText, edgeWord } from "../model/edge-text";
 import { canEditPrompt, estimateTokens, flowLanes, isCoreMap, mapsToShow, modelName, modelRows, nodeOpens, orderParts, type FlowNode } from "../model/system-map";
 import { SelectBox } from "./controls";
@@ -155,6 +155,7 @@ function MapPage({ map, wolf }: { map: SystemMap; wolf: string }): ReactNode {
 				{map.verifiedAgainst ? <span className="ml-auto text-xs text-muted-foreground">Checked against code at {map.verifiedAgainst}</span> : null}
 			</div>
 			{map.layout === "stack" ? <ContextStack map={map} wolf={wolf} steps={view === "steps"} /> : view === "flow" ? <Flow map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} /> : <Steps map={map} ids={ids} onOpen={(n) => r.go({ node: n.id, pid: null })} />}
+			{map.layout !== "stack" && view === "flow" ? <Roster map={map} ids={ids} onPick={(pid) => r.go({ node: map.actors.find((a) => a.choices?.some((c) => c.promptIds?.includes(pid)))?.id ?? null, pid })} /> : null}
 			{node ? <PromptModal node={node} wolf={wolf} onClose={() => r.go({ node: null, pid: null })} /> : null}
 		</>
 	);
@@ -166,8 +167,9 @@ function NodeCard({ n, ids, onOpen, refFn }: { n: FlowNode; ids: readonly string
 	const cls = `min-h-11 w-full border bg-card px-3 py-2 text-left ${n.kind === "trigger" ? "rounded-2xl" : "rounded-lg"} min-w-0 break-words ${tone}`;
 	const body = (
 		<>
-			<span className="block break-words text-sm font-medium">{n.label}</span>
-			<span className="block break-words text-xs text-muted-foreground">{n.kind === "model" ? modelName(n.tier ?? n.sub, tiers) : n.sub}</span>
+			<span className="block break-words text-sm font-medium">{n.choices?.length ? `${n.label} (one of ${n.choices.length} types)` : n.label}</span>
+			{n.choices?.length ? <span className="mt-1 flex flex-wrap gap-1">{n.choices.map((c) => <span key={c.id} className={CHIP}>{c.label}</span>)}</span>
+				: <span className="block break-words text-xs text-muted-foreground">{n.kind === "model" ? modelName(n.tier ?? n.sub, tiers) : n.sub}</span>}
 		</>
 	);
 	return nodeOpens(n, ids)
@@ -175,78 +177,49 @@ function NodeCard({ n, ids, onOpen, refFn }: { n: FlowNode; ids: readonly string
 		: <div ref={refFn} data-id={n.id} className={cls}>{body}</div>;
 }
 
-interface Pt { l: number; r: number; t: number; b: number }
-
+const CHIP = "rounded border border-border bg-background px-1.5 py-0.5 text-xs";
 
 function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | null; onOpen(n: FlowNode): void }): ReactNode {
 	const lanes = useMemo(() => flowLanes(map), [map]);
-	const box = useRef<HTMLDivElement>(null);
-	const els = useRef(new Map<string, HTMLElement>());
-	const [pts, setPts] = useState<Record<string, Pt>>({});
 	const [sel, setSel] = useState<number | null>(null);
-	const rowOf = useMemo(() => new Map(lanes.flatMap((l) => l.nodes).map((n) => [n.id, n.row])), [lanes]);
-	const laneOf = useMemo(() => new Map(lanes.flatMap((l, c) => l.nodes.map((n) => [n.id, c] as const))), [lanes]);
-	const rowKeys = useMemo(() => [...new Set(lanes.flatMap((l) => l.nodes.map((n) => n.row)))].sort((a, b) => a - b), [lanes]);
-	useLayoutEffect(() => {
-		const measure = (): void => {
-			const root = box.current;
-			if (!root) return;
-			const o = root.getBoundingClientRect();
-			const next: Record<string, Pt> = {};
-			els.current.forEach((el, id) => { const b = el.getBoundingClientRect(); next[id] = { l: b.left - o.left, r: b.right - o.left, t: b.top - o.top, b: b.bottom - o.top }; });
-			setPts(next);
-		};
-		measure();
-		const ro = new ResizeObserver(measure);
-		if (box.current) ro.observe(box.current);
-		return () => ro.disconnect();
+	const [lay, setLay] = useState<FlowLayout | null>(null);
+	useEffect(() => {
+		let live = true;
+		void layoutMap(map).then((l) => { if (live) setLay(l); }, () => { if (live) setLay(null); });
+		return () => { live = false; };
 	}, [map]);
+	const all = useMemo(() => lanes.flatMap((l) => l.nodes), [lanes]);
 	const edges = map.edges;
 	const info = sel !== null ? edges[sel] : null;
 	return (
 		<>
-			<div className="hidden overflow-x-auto md:block"><div ref={box} className="relative grid min-w-[1056px] grid-cols-[repeat(4,minmax(180px,1fr))] items-center gap-x-28 gap-y-6" data-testid="flow">
-				<svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
-					<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="var(--muted-foreground)" /></marker></defs>
-					{edges.map((e, i) => {
-						const a = pts[e.from], b = pts[e.to];
-						if (!a || !b) return null;
-						const sameRow = rowOf.get(e.from) === rowOf.get(e.to);
-						const fwd = b.l >= a.r - 1;
-						const stacked = Math.abs(a.l - b.l) < 4;
-						let d: string, lx: number, ly: number;
-						if (stacked) {
-							const x = (a.l + a.r) / 2, down = b.t >= a.b;
-							const y1 = down ? a.b : a.t, y2 = down ? b.t : b.b;
-							d = `M${x} ${y1} L${x} ${y2}`; lx = x + 6; ly = (y1 + y2) / 2;
-						} else {
-							const x1 = fwd ? a.r : a.l, y1 = (a.t + a.b) / 2, x2 = fwd ? b.l : b.r, y2 = (b.t + b.b) / 2, mx = (x1 + x2) / 2;
-							const routed = !fwd || Math.abs((laneOf.get(e.from) ?? 0) - (laneOf.get(e.to) ?? 0)) > 1 ? routeEdge({ id: e.from, ...a }, { id: e.to, ...b }, Object.entries(pts).map(([id, p]) => ({ id, ...p }))) : null;
-							if (routed) { d = routed.points.map((q, k) => `${k ? "L" : "M"}${q.x} ${q.y}`).join(" "); lx = routed.label.x; ly = routed.label.y; }
-							else if (sameRow) { d = `M${x1} ${y1} L${x2} ${y1}`; lx = mx; ly = y1 - 5; }
-							else { d = `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`; lx = mx; ly = (y1 + y2) / 2 - 4; }
-						}
-						const on = sel === i;
-						return (
-							<g key={i} className="pointer-events-auto cursor-pointer" onClick={() => setSel(on ? null : i)}>
-								<title>{e.crosses}</title>
-								<path d={d} fill="none" stroke={on ? "var(--status-online)" : "var(--muted-foreground)"} strokeWidth={on ? 2 : 1.3} markerEnd="url(#ah)" strokeDasharray={edgeDashed(e) ? "5 3" : undefined} />
-								<path d={d} fill="none" stroke="transparent" strokeWidth={14} />
-								<text x={lx} y={ly} textAnchor={stacked ? "start" : "middle"} className="fill-current text-[10px] text-muted-foreground" style={{ paintOrder: "stroke", stroke: "var(--background)", strokeWidth: 3 }}>{edgeText(map, e)}</text>
-							</g>
-						);
-					})}
-				</svg>
-				{lanes.map((l, c) => <div key={l.title} style={{ gridColumn: c + 1, gridRow: 1 }} className="text-xs uppercase tracking-wide text-muted-foreground">{l.title}</div>)}
-				{lanes.flatMap((l, c) => rowKeys.map((rk) => {
-					const cell = l.nodes.filter((n) => n.row === rk);
-					return cell.length === 0 ? null : (
-						<div key={`${c}-${rk}`} style={{ gridColumn: c + 1, gridRow: rowKeys.indexOf(rk) + 2 }} className="flex flex-col gap-4">
-							{cell.map((n) => <NodeCard key={n.id} n={n} ids={ids} onOpen={onOpen} refFn={(el) => { if (el) els.current.set(n.id, el); else els.current.delete(n.id); }} />)}
-						</div>
-					);
-				}))}
-			</div>
+			<div className="hidden overflow-x-auto md:block" data-testid="flow">
+				{lay ? (
+					<div className="relative" style={{ width: lay.width + 8, height: lay.height + 8 }}>
+						<svg className="absolute inset-0 overflow-visible" width={lay.width + 8} height={lay.height + 8} aria-hidden="true">
+							<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="var(--muted-foreground)" /></marker></defs>
+							{lay.edges.map((le, i) => {
+								const e = edges[i]!;
+								const on = sel === i;
+								const d = le.points.map((q, k) => `${k ? "L" : "M"}${q.x} ${q.y}`).join(" ");
+								return (
+									<g key={le.id} className="cursor-pointer" onClick={() => setSel(on ? null : i)}>
+										<title>{e.crosses}</title>
+										<path d={d} fill="none" stroke={on ? "var(--status-online)" : "var(--muted-foreground)"} strokeWidth={on ? 2 : 1.3} markerEnd="url(#ah)" strokeDasharray={edgeDashed(e) ? "5 3" : undefined} />
+										<path d={d} fill="none" stroke="transparent" strokeWidth={14} />
+									</g>
+								);
+							})}
+						</svg>
+						{lay.edges.map((le, i) => le.label ? (
+							<button key={`l${le.id}`} type="button" onClick={() => setSel(sel === i ? null : i)} style={{ left: le.label.x, top: le.label.y, width: le.label.w, height: le.label.h }} className="absolute truncate rounded bg-background text-center text-xs text-muted-foreground">{edgeText(map, edges[i]!)}</button>
+						) : null)}
+						{lay.nodes.map((b) => {
+							const n = all.find((x) => x.id === b.id)!;
+							return <div key={b.id} className="absolute" style={{ left: b.x, top: b.y, width: b.w, minHeight: b.h }}><NodeCard n={n} ids={ids} onOpen={onOpen} /></div>;
+						})}
+					</div>
+				) : <p className="p-4 text-sm text-muted-foreground">Drawing the map…</p>}
 			</div>
 			{/* Phone: lanes stack, edges are a list. */}
 			<div className="flex flex-col gap-4 md:hidden">
@@ -259,6 +232,33 @@ function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | n
 			</div>
 			{info ? <div className="mt-2 rounded-lg border border-border p-3 text-sm" role="status"><b>{edgeWord(map, info)}</b>{info.when ? <span> only if {info.when}</span> : null} <span className="text-muted-foreground">{label(map, info.from)} → {label(map, info.to)}</span><p className="mt-1">{info.crosses}</p></div> : null}
 		</>
+	);
+}
+
+/** The compact roster under a map whose nodes offer choices (the seven sub-agent types): role, tier, pane or background, tools; a row opens its profile prompt when the wolf has it. */
+function Roster({ map, ids, onPick }: { map: SystemMap; ids: readonly string[] | null; onPick(promptId: string): void }): ReactNode {
+	const tiers = useContext(TiersCtx);
+	const choices = map.actors.flatMap((a) => a.choices ?? []);
+	if (choices.length === 0) return null;
+	return (
+		<section className="mt-6" aria-label="Types">
+			<h3 className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">Types</h3>
+			<ul className="flex flex-col">
+				{choices.map((c) => {
+					const pid = c.promptIds?.find((p) => ids?.includes(p));
+					const body = (
+						<>
+							<span className="w-28 shrink-0 font-medium">{c.label}</span>
+							<span className="min-w-0 flex-1 text-muted-foreground">{c.role}</span>
+							<span className="shrink-0 text-muted-foreground">{c.tier ? modelName(c.tier, tiers) : ""} · {c.pane ? "pane" : "background"}</span>
+							<span className="hidden shrink-0 text-xs text-muted-foreground lg:block lg:w-64 lg:truncate">{c.tools?.join(", ")}</span>
+						</>
+					);
+					const row = "flex min-h-11 w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t border-border py-2 text-left text-sm md:min-h-9";
+					return <li key={c.id}>{pid ? <button type="button" onClick={() => onPick(pid)} className={`${row} hover:bg-accent`}>{body}</button> : <div className={row}>{body}</div>}</li>;
+				})}
+			</ul>
+		</section>
 	);
 }
 
@@ -295,7 +295,7 @@ function PromptModal({ node, wolf, onClose }: { node: FlowNode; wolf: string; on
 	const q = useWolfPrompts(wolf);
 	const load = loadOf(q);
 	const rows = load.status === "ready" ? (load.data.prompts as PromptView[]) : null;
-	const ids = node.kind === "model" ? node.promptIds ?? [] : rows?.some((p) => p.id === node.id) ? [node.id] : [];
+	const ids = node.choices?.length ? node.choices.flatMap((c) => c.promptIds ?? []).filter((p) => rows?.some((x) => x.id === p)) : node.kind === "model" ? node.promptIds ?? [] : rows?.some((p) => p.id === node.id) ? [node.id] : [];
 	const pid = ids.includes(r.get("pid") ?? "") ? r.get("pid")! : ids[0] ?? null;
 	const prompt = rows?.find((p) => p.id === pid) ?? null;
 	let body: ReactNode;

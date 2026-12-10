@@ -1,8 +1,8 @@
 // Pure logic for the "How it works" page: lanes of a SystemMap, token estimate, edit gating, part order. Renderers stay generic over any valid map.
-import { CORE_SYSTEM_MAPS, type PromptView, type SystemMap } from "@wolfpack/protocol";
+import { CORE_SYSTEM_MAPS, type PromptView, type SystemMap, type SystemMapChoice } from "@wolfpack/protocol";
 
 export type MapNodeKind = "trigger" | "actor" | "code" | "model" | "store";
-export interface FlowNode { id: string; kind: MapNodeKind; label: string; sub: string; lane: number; row: number; codeRef?: string; promptIds?: string[]; tier?: string; step?: string }
+export interface FlowNode { id: string; kind: MapNodeKind; label: string; sub: string; lane: number; row: number; codeRef?: string; promptIds?: string[]; tier?: string; step?: string; choices?: SystemMapChoice[] }
 export interface FlowLane { title: string; nodes: FlowNode[] }
 
 export const LANE_TITLES = ["Trigger", "Agents & services", "Model", "Results & stores"] as const;
@@ -17,9 +17,9 @@ type Raw = Omit<FlowNode, "row"> & { row?: number };
 export function flowLanes(m: SystemMap): FlowLane[] {
 	const raw: Raw[] = [
 		...m.triggers.map((t): Raw => ({ id: t.id, kind: "trigger", label: t.label, sub: t.description, lane: 0, row: t.row, codeRef: t.codeRef })),
-		...m.actors.map((a): Raw => ({ id: a.id, kind: "actor", label: a.label, sub: a.kind, lane: 1, row: a.row, codeRef: a.codeRef })),
+		...m.actors.map((a): Raw => ({ id: a.id, kind: "actor", label: a.label, sub: a.kind, lane: 1, row: a.row, codeRef: a.codeRef, choices: a.choices })),
 		...m.codeSteps.map((c): Raw => ({ id: c.id, kind: "code", label: c.label, sub: "code", lane: 1, row: c.row, codeRef: c.codeRef })),
-		...m.modelCalls.map((c): Raw => ({ id: c.id, kind: "model", label: c.label, sub: c.tier, lane: 2, row: c.row, codeRef: c.codeRef, promptIds: c.promptIds, tier: c.tier, step: c.step })),
+		...m.modelCalls.map((c): Raw => ({ id: c.id, kind: "model", label: c.label, sub: c.tier, lane: 2, row: c.row, codeRef: c.codeRef, promptIds: c.promptIds, tier: c.tier, step: c.step, choices: c.choices })),
 		...m.stores.map((s): Raw => ({ id: s.id, kind: "store", label: s.label, sub: s.kind, lane: 3, row: s.row, codeRef: s.codeRef })),
 	];
 	let next = raw.reduce((mx, n) => Math.max(mx, n.row ?? -1), -1) + 1;
@@ -89,8 +89,9 @@ export { estimateTokens, orderParts } from "../../../shared/ui/prompt-text";
  * Whether a node is a button. A model call always is (it shows its prompts, or says the prompt lives on the hub). An actor or code node is only
  * when its id is a prompt row of the wolf; `promptIds` is null while the prompts load or failed, and then it is not (the match is unknown).
  */
-export function nodeOpens(n: Pick<FlowNode, "id" | "kind">, promptIds: readonly string[] | null): boolean {
+export function nodeOpens(n: Pick<FlowNode, "id" | "kind" | "choices">, promptIds: readonly string[] | null): boolean {
 	if (n.kind === "model") return true;
+	if (n.choices?.length) return !!promptIds && n.choices.some((c) => c.promptIds?.some((p) => promptIds.includes(p)));
 	if (n.kind === "actor" || n.kind === "code") return !!promptIds?.includes(n.id);
 	return false;
 }

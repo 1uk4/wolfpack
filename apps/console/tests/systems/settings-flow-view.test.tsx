@@ -19,6 +19,7 @@ function Switch() {
 it("draws every core map, switching from a bigger map to a smaller one, without throwing", async () => {
 	const { host } = await mountView(<Switch />, { hash: "#/settings?page=how", api: {} });
 	for (let i = 0; i < CORE_SYSTEM_MAPS.length; i++) {
+		if (CORE_SYSTEM_MAPS[i]!.layout === "stack") continue;
 		await act(async () => { pick(i); });
 		for (let k = 0; k < 100 && host.querySelectorAll("path[marker-end]").length !== (await layoutMap(CORE_SYSTEM_MAPS[i]!)).edges.filter((e) => !e.back).length; k++) await act(async () => { await tick(30, { settle: false }); });
 		const lay = await layoutMap(CORE_SYSTEM_MAPS[i]!);

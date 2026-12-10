@@ -8,7 +8,8 @@ const hitsRect = (a: Pt, b: Pt, r: Box): boolean =>
 	Math.max(a.x, b.x) > r.x + 0.5 && Math.min(a.x, b.x) < r.x + r.w - 0.5 && Math.max(a.y, b.y) > r.y + 0.5 && Math.min(a.y, b.y) < r.y + r.h - 0.5;
 const overlap = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-for (const map of CORE_SYSTEM_MAPS) {
+const FLOW_MAPS = CORE_SYSTEM_MAPS.filter((m) => m.layout !== "stack");
+for (const map of FLOW_MAPS) {
 	test(`${map.id}: no edge crosses a node, no label overlaps a node or label, nothing is negative`, async () => {
 		const out = await layoutMap(map);
 		const byId = new Map(out.nodes.map((n) => [n.id, n]));
@@ -40,9 +41,9 @@ test("triggers sit left of every other node and stores right of the nodes that w
 	for (const st of map.stores) for (const n of out.nodes) assert.ok(x(st.id) >= n.x, `${st.id} after ${n.id}`);
 });
 
-test("every core map is compact: at most 1300px wide (turn-assembly, a context stack, and the long kb-curator chain excepted)", async () => {
-	for (const m of CORE_SYSTEM_MAPS) {
-		if (m.id === "turn-assembly" || m.id === "kb-curator") continue;
+test("every core map is compact: at most 1300px wide (the long kb-curator chain excepted; stack maps are not drawn as a flow)", async () => {
+	for (const m of FLOW_MAPS) {
+		if (m.id === "kb-curator") continue;
 		const out = await layoutMap(m);
 		assert.ok(out.width <= 1300, `${m.id} is ${Math.round(out.width)}px`);
 	}
@@ -56,7 +57,7 @@ test("sub-agents reads left to right: Parent, Spawn, Sub-agent, Delivery", async
 });
 
 test("no edge label is shortened: every chip is wide enough for its longest word and tall enough for its wrapped lines", async () => {
-	for (const m of CORE_SYSTEM_MAPS) {
+	for (const m of FLOW_MAPS) {
 		const out = await layoutMap(m);
 		out.edges.forEach((e, i) => {
 			if (!e.label) return;
@@ -75,7 +76,7 @@ test("a card's size grows with its subtitle, so a three-line trigger gets room f
 });
 
 test("a back edge is only an edge whose target is drawn left of its source", async () => {
-	for (const m of CORE_SYSTEM_MAPS) {
+	for (const m of FLOW_MAPS) {
 		const out = await layoutMap(m);
 		const x = (id: string): number => out.nodes.find((n) => n.id === id)!.x;
 		out.edges.forEach((e, i) => { if (e.back) assert.ok(x(m.edges[i]!.to) < x(m.edges[i]!.from) + 128, `${m.id}: ${m.edges[i]!.from}>${m.edges[i]!.to} is forward`); });

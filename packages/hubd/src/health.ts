@@ -2,6 +2,7 @@ import type { InventoryEntry } from "@wolfpack/protocol";
 import { baseHealth, createLagMonitor, machineName, normaliseMachine, readMachineChannel, type LagMonitor } from "@wolfpack/protocol/health-lag";
 import { HUB_HEALTH_MAX_HOSTS, HUB_HEALTH_MAX_WOLVES, type HealthBody, type CommandKind, type HubHealthHost, type LinkPresence } from "@wolfpack/protocol";
 import { hubVersion } from "./settings.js";
+import { activity } from "./activity-tracker.js";
 
 /**
  * GET /healthz for hubd. Unauthenticated on purpose: it leaks liveness numbers, the package version, and the pack summary
@@ -46,24 +47,26 @@ export interface StallWatchOptions {
   intervalMs?: number;
   now?: () => number;
   warn?: (line: string) => void;
+  /** Appended to the warning: what was in flight (default: the hub activity tracker). */
+  describe?: () => string;
 }
 
 /**
  * Logs one warning line when the event loop stalls: a timer scheduled every `intervalMs` fires late by more than `thresholdMs`.
- * A stall surfaces once, when it ends (the late tick), so a long stall never floods the journal. What was in flight is not
- * logged: hubd keeps no cheap counter of curator or Work API reads in progress. The timer is unref'd.
+ * A stall surfaces once, when it ends (the late tick), so a long stall never floods the journal. The line appends the tracker's in-flight labels and the last begun one. The timer is unref'd.
  */
 export function createStallWatch(opts: StallWatchOptions = {}): { tick(): void; stop(): void } {
   const threshold = opts.thresholdMs ?? DEFAULT_STALL_MS;
   const interval = opts.intervalMs ?? 1_000;
   const now = opts.now ?? Date.now;
+  const describe = opts.describe ?? (() => activity.describe());
   const warn = opts.warn ?? ((l: string) => console.error(l));
   let last = now();
   const tick = () => {
     const t = now();
     const lag = t - last - interval;
     last = t;
-    if (lag > threshold) warn(`${new Date(t).toISOString()} hubd: event loop stalled for ${Math.round(lag)} ms (threshold ${threshold} ms)`);
+    if (lag > threshold) warn(`${new Date(t).toISOString()} hubd: event loop stalled for ${Math.round(lag)} ms (threshold ${threshold} ms)${(d => (d ? `; ${d}` : ""))(describe())}`);
   };
   const timer = setInterval(tick, interval);
   timer.unref();

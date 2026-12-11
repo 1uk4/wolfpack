@@ -13,7 +13,8 @@ export interface Timings {
   line(steps: readonly string[]): string;
 }
 
-export function createTimings(): Timings {
+/** `track(label)` marks a step in flight and returns its end (the hub passes its activity tracker). */
+export function createTimings(track?: (label: string) => () => void): Timings {
   const ms = new Map<string, number>();
   const hist = monitorEventLoopDelay({ resolution: 5 });
   hist.enable();
@@ -34,9 +35,11 @@ export function createTimings(): Timings {
     add,
     time(step, fn) {
       const t0 = performance.now();
+      const end = track?.(`curator:${step}`);
       try {
         return fn();
       } finally {
+        end?.();
         add(step, performance.now() - t0);
       }
     },

@@ -37,6 +37,8 @@ const DEFAULT_IDLE_GAP_MS = 25;
 const idleGap = (ms = DEFAULT_IDLE_GAP_MS) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
 
 export interface SweepTickOptions {
+  /** Optional: marks a tick or step as in flight and returns its end (the hub's stall attribution; kb does not depend on hubd). */
+  track?: (label: string) => () => void;
   /** Pause after each tick, in ms (default 25; 0 disables). */
   idleGapMs?: number;
   roots: KbRoots;
@@ -313,7 +315,7 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
   let embedder: CachedEmbedder | undefined;
   const getEmbedder = () => (embedder ??= opts.getEmbedder?.() ?? createEmbedder(roots));
   let liveEntries = 0;
-  const timings = createTimings();
+  const timings = createTimings(opts.track);
   // The ledger is parsed once per tick; the sweep's duplicate check and the vectors share it (nothing appends before both ran).
   let ledgerMemo: Promise<KbEvent[]> | undefined;
   const readLog = () => (ledgerMemo ??= readLedgerAsync(roots));
@@ -328,12 +330,14 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
   // while the tick's run budget lasts. Report only (no merge or move), no model call (cached vectors only); a failure never fails the tick.
   const overlapStep = async () => {
     const t0 = performance.now();
+    const endTrack = opts.track?.("curator:overlap");
     try {
       const loadVectors = async () => buildEntryVectors(roots, foldRegistry(await readLog()), getEmbedder(), undefined, undefined, true);
       await runOverlapStep({ roots, loadVectors, deadlineAt: tickStartedAt + (opts.budgetMs ?? SWEEP.runBudgetMs), notify });
     } catch (err) {
       notify?.(`overlap: ${err instanceof Error ? err.message : err}`);
     } finally {
+      endTrack?.();
       timings.add("overlap", performance.now() - t0);
     }
   };

@@ -197,9 +197,10 @@ export function createEmbedder(
     state = { mtimeMs: 0, size: 0, model: cacheModel, vectors: new Map(), lines: 0, queue: Promise.resolve(), loaded: false, pending: new Set(), dirty: false, needsNewline: false };
     loadedCaches.set(cachePath, state);
   } else if (state.model !== cacheModel) {
-    Object.assign(state, { mtimeMs: 0, size: 0, model: cacheModel, lines: 0, loaded: false, dirty: false, needsNewline: false });
-    state.vectors.clear();
-    state.pending.clear();
+    // The old embedder keeps its own (now stale) state and Map. The new state's queue starts after the old one drains, and a stale append is skipped, so no old-model vector reaches the new file.
+    const old = state;
+    state = { mtimeMs: 0, size: 0, model: cacheModel, vectors: new Map(), lines: 0, queue: old.queue, loaded: false, pending: new Set(), dirty: false, needsNewline: false };
+    loadedCaches.set(cachePath, state);
   }
   const st0 = state;
   const cache = st0.vectors;
@@ -314,14 +315,22 @@ export function createEmbedder(
       cache.set(hash, vec);
 
       // Persist incrementally (append the vector) + keep meta current; disk work is queued behind any compact.
-      await enqueue(async () => {
+      try {
+        await enqueue(async () => {
+        if (loadedCaches.get(cachePath) !== st0) return; // a newer embedder (other model) owns the file now
         const prefix = st0.needsNewline ? "\n" : "";
         await appendStateAsync(cachePath, prefix + JSON.stringify({ hash, vec }) + "\n");
         st0.needsNewline = false;
         st0.pending.delete(hash);
         st0.lines++;
         await refreshStamp();
-      });
+        });
+      } catch (err) {
+        // The vector never reached the file: forget it so a later embed retries and the line count stays true.
+        st0.pending.delete(hash);
+        cache.delete(hash);
+        throw err;
+      }
       // The meta file is rewritten only when its identity changed (first vector, new dim); `updated` is not worth a write per vector.
       if (!meta || meta.dim !== vec.length) {
         const next: CacheMeta = { model: cacheModel, inputVersion: EMBED_INPUT_VERSION, dim: vec.length, updated: now() };

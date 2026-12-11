@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { buildEntryVectors, createEmbedder, currentEntryHashes, embedInput, entrySummary, resolveEmbedConfig, EMBED_INPUT_VERSION } from "./embed.js";
@@ -147,6 +147,27 @@ describe("vector cache", () => {
     await e.embed("n", "n");
     expect(await e.compact(new Set(["z", "n"]))).toBe(0);
     expect(lines().map((l) => l.hash)).toEqual(["z", "n"]);
+  });
+
+  it("a failed append is forgotten, so a later embed retries and writes it once", async () => {
+    const e = createEmbedder(roots);
+    await e.embed("a", "a");
+    chmodSync(cacheFile(), 0o400);
+    await expect(e.embed("b", "b")).rejects.toThrow();
+    chmodSync(cacheFile(), 0o600);
+    expect(e.peek!("b")).toBeUndefined();
+    await e.embed("b", "b");
+    expect(lines().map((l) => l.hash)).toEqual(["a", "b"]);
+  });
+
+  it("a model switch leaves the old embedder's later vectors out of the new cache", async () => {
+    const cfg = { baseUrl: "http://127.0.0.1:9", model: "m1" };
+    const old = createEmbedder(roots, cfg);
+    await old.embed("a", "a");
+    const fresh = createEmbedder(roots, { ...cfg, model: "m2" });
+    await old.embed("late", "late");
+    await fresh.embed("n", "n");
+    expect(lines().map((l) => l.hash)).toEqual(["n"]);
   });
 
   it("currentEntryHashes hashes the text an entry's vector is cached under", () => {

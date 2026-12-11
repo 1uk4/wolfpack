@@ -127,6 +127,7 @@ export async function runOverlapStep(opts: OverlapStepOptions): Promise<OverlapS
   report.domains[domain] = applyPass(report.domains[domain], { strays: found.strays, overlaps: found.overlaps, scannedAt: new Date().toISOString() }, signatures[domain]);
   writeOverlapReport(roots, report);
   const d = report.domains[domain];
-  opts.notify?.(`overlap: ${domain}: fast-path miss, pending ${Object.keys(d.pending).length}, missing ${Object.keys(d.missing).length}, ${passes === 0 ? "changed pass" : `settling pass ${passes}/${MAX_SETTLING_PASSES}`}, ${d.strays.length} stray(s), ${d.overlaps.length} overlapping pair(s) reported`);
+  opts.notify?.(`overlap: ${domain}: full check, pending ${Object.keys(d.pending).length}, missing ${Object.keys(d.missing).length}, ${passes === 0 ? "changed pass" : `settling pass ${passes}/${MAX_SETTLING_PASSES}`}, ${d.strays.length} stray(s), ${d.overlaps.length} overlapping pair(s) reported`);
+  if (passes >= MAX_SETTLING_PASSES) opts.notify?.(`overlap: ${domain}: settled after ${passes} passes; report frozen until the domain changes (pending ${Object.keys(d.pending).length}, missing ${Object.keys(d.missing).length})`);
   return { domain };
 }

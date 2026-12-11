@@ -27,7 +27,8 @@ describe("runOverlapStep", () => {
   let roots: KbRoots;
   let loads: number;
   const far = () => Date.now() + 60_000;
-  const step = (deadlineAt = far(), vectors = VECTORS) => runOverlapStep({ roots, deadlineAt, loadVectors: async () => { loads++; return vectors; } });
+  const notes: string[] = [];
+  const step = (deadlineAt = far(), vectors = VECTORS) => runOverlapStep({ roots, deadlineAt, notify: (m) => notes.push(m), loadVectors: async () => { loads++; return vectors; } });
   /** Steps until a pass finds nothing to do; fails when that takes more than `cap` passes. */
   const settle = async (cap = 20) => {
     for (let i = 0; i < cap; i++) if (Object.keys(await step()).length === 0) return i;
@@ -121,6 +122,7 @@ describe("runOverlapStep", () => {
     const d1Passes = async () => { let n = 0; for (let i = 0; i < 12; i++) { const r = await flip(); if (r.domain === "d1") n++; } return n; };
     expect(await d1Passes()).toBe(5); // the changed pass plus 4 settling passes
     expect(await d1Passes()).toBe(0);
+    expect(notes.filter((m) => m.startsWith("overlap: d1: settled after 4 passes; report frozen until the domain changes"))).toHaveLength(1);
     writeSections(roots, [section("S1", "d1", S1.filter((i) => i !== "a3")), section("T", "d2", T)]);
     expect(await d1Passes()).toBe(5);
   });

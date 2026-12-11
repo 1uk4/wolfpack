@@ -24,7 +24,7 @@ sandbox/
   kb-base/                 COPY of the KB base  -> KB_BASE   (the librarian writes here; no work/ dirs: the work server owns them)
   ops/{inbox,receipts,parked}/<wolf>/             -> KB_OPS    (lanes are named by wolf NAME: howler-dev, librarian-dev)
   dens/<wolf>/             a separate den per wolf -> WOLF_DEN; den-local KB state at dens/<wolf>/kb (KB_DEN_LOCAL)
-  run/work-server.{json,lock}  the single writer's run file + lock
+  run/work-server.{json,lock}  the single writer's run file + lock (names kept on purpose after the work-server package was removed: persisted files)
   .staging-*/ .replaced-*/     snapshot working dirs (see "Refreshing")
 ```
 

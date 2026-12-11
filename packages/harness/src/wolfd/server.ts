@@ -114,6 +114,7 @@ import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.
 import { prUrlOf } from "./thread-review-tool.js";
 import { sessionSizesByType } from "./session-sizes.js";
 import { withThreadMessageMarker } from "./thread-message-marker.js";
+import { effectiveThreadModel } from "./thread-model-resolve.js";
 import { setThreadArchived, type SavedThread, focusFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadHomeSettings, loadThreadModel, saveThreadModel, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unfocusThread } from "./threads.js";
 
 export interface WolfServerOptions {
@@ -212,7 +213,7 @@ export interface ThreadConversations {
   create(): Promise<EngineConversation>;
   get(id: string): Promise<EngineConversation | undefined>;
   /** Switch a conversation to a model tier (configure with the tier's resolved model). Unset: no tier switching. */
-  setTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
+  setTier?(conv: EngineConversation, tier: ThreadTier, stored?: { provider: string; id: string } | null): Promise<void>;
 }
 
 /** Release version: VERSION next to the bundle (the desktop app's <runtime>/wolfd/VERSION), else packages/harness/VERSION (`pnpm runtime:update` stamp), else the release tarball root VERSION (src/wolfd and dist/wolfd sit four levels below it), else <package.json>-dev. */
@@ -558,7 +559,7 @@ export class WolfServer {
       onError: (e) => this.opts.onError?.(e),
       classifierSuperseded: (id) => void this.classifier?.skip(id).catch((e) => this.opts.onError?.(e)),
       ...(this.opts.beforeSubmit ? { beforeTurn: (id: string) => this.opts.beforeSubmit?.(id) } : {}),
-      applyTier: (c, tier) => (this.opts.conversations?.setTier ? this.opts.conversations.setTier(c, tier) : Promise.resolve()),
+      applyTier: (c, tier) => (this.opts.conversations?.setTier ? this.opts.conversations.setTier(c, tier, this.opts.den && summary.kind !== "process" ? loadThreadModel(this.opts.den, summary.id, summary.kind === "home") : null) : Promise.resolve()),
       ...(this.opts.den ? { taskNotice: (cid: string, deadlineMs?: number) => pendingNotices(this.opts.den as string, cid, this.opts.work?.endpoint ? workApiReader(this.opts.work) : undefined, deadlineMs) } : {}),
     });
     this.threads.set(summary.id, t);
@@ -635,6 +636,16 @@ export class WolfServer {
   private focusView(t: ThreadRuntime): { workspace: string | null; itemId: string | null } {
     const f = this.opts.den ? readFocus(this.opts.den, t.summary.id) : null;
     return { workspace: f?.workspace ?? null, itemId: f?.itemId ?? null };
+  }
+
+  /** The model the thread's turns run on and whether the stored pick was passed over (extra fields beside `model`). */
+  private effectiveModelView(t: ThreadRuntime, stored: { provider: string; id: string } | null): { effective?: { provider: string; id: string }; fallback?: boolean } {
+    const tier = t.settings.tier;
+    const modelId = this.opts.tierModels?.[tier];
+    const provider = this.opts.tierProviders?.[tier];
+    if (!modelId || !provider) return {};
+    const r = effectiveThreadModel({ stored, tier: { provider, modelId } });
+    return { effective: { provider: r.model.provider, id: r.model.modelId }, fallback: r.fallback };
   }
 
   private settingsResponse(t: ThreadRuntime): ThreadSettingsResponse {
@@ -1527,7 +1538,8 @@ export class WolfServer {
       case "getThreadModel": {
         const t = this.checkThread(params.id);
         const den = this.opts.den;
-        return this.json(res, 200, { model: den ? loadThreadModel(den, t.summary.id, t.summary.kind === "home") : null });
+        const stored = den ? loadThreadModel(den, t.summary.id, t.summary.kind === "home") : null;
+        return this.json(res, 200, { model: stored, ...this.effectiveModelView(t, stored) });
       }
       case "putThreadModel": {
         const t = this.checkThread(params.id);
@@ -1538,8 +1550,10 @@ export class WolfServer {
         if (!den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a model in");
         if (body.data.model) await this.assertPickableModel(body.data.model);
         if (!saveThreadModel(den, t.summary.id, t.summary.kind === "home", body.data.model, (e) => this.opts.onError?.(e))) throw new HttpError("invalid_request", `thread ${t.summary.id} keeps no settings`);
+        // Takes effect from the next turn; a running turn finishes on the model it started with.
+        await t.refreshModel().catch((e) => this.opts.onError?.(e));
         this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
-        return this.json(res, 200, body.data);
+        return this.json(res, 200, { ...body.data, ...this.effectiveModelView(t, body.data.model) });
       }
       // --- thread focus ---
       case "getThreadFocus": {

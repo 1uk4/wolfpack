@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScriptedEngine } from "./scripted-engine.js";
 import { WolfServer } from "./server.js";
 
@@ -22,7 +22,7 @@ afterEach(async () => {
   await server?.close();
   await new Promise<void>((r) => (hub ? hub.close(() => r()) : r()));
   if (den) rmSync(den, { recursive: true, force: true });
-  hub = den = server = undefined;
+  hub = den = server = home = undefined;
 });
 
 const engines = new Map<string, ScriptedEngine>();
@@ -30,11 +30,12 @@ let n = 0;
 const conversations = {
   create: async () => { const e = new ScriptedEngine({ delayMs: 1, id: `${100 + ++n}` }); engines.set(e.id, e); return e; },
   get: async (id: string) => engines.get(id),
-  setTier: async (conv: ScriptedEngine, tier: string) => conv.configure({ model: { provider: "scripted", modelId: tier } }),
+  setTier: async (conv: ScriptedEngine, tier: string, stored?: { provider: string; id: string } | null) => conv.configure({ model: { provider: "scripted", modelId: stored ? stored.id : tier } }),
 };
 
+let home: ScriptedEngine | undefined;
 async function start(work?: { endpoint: string; token: string }): Promise<string> {
-  server = new WolfServer({ name: "w", den: den!, conversation: new ScriptedEngine({ delayMs: 1, id: "900" }), conversations, ...(work ? { work } : {}) });
+  server = new WolfServer({ name: "w", den: den!, conversation: home ?? new ScriptedEngine({ delayMs: 1, id: "900" }), conversations, ...(home ? { tierModels: { main: "m-main", smart: "m-smart", fast: "m-fast" }, tierProviders: { main: "anthropic", smart: "anthropic", fast: "anthropic" } } : {}), ...(work ? { work } : {}) });
   await server.attach();
   return server.listen();
 }
@@ -102,5 +103,19 @@ describe("thread model", () => {
     const r = await put(url, "w/home", { model: { provider: "anthropic", id: "good" } });
     expect(r.status).toBe(502);
     expect((await put(url, "w/home", { model: null })).status).toBe(200);
+  });
+
+  it("a model PUT configures an idle thread now, waits for the next turn while one runs, and null returns to the tier model", async () => {
+    home = new ScriptedEngine({ delayMs: 80, id: "900" });
+    const url = await boot();
+    const good = { provider: "anthropic", id: "good" };
+    expect(await (await put(url, "w/home", { model: good })).json()).toEqual({ model: good, effective: { provider: "anthropic", id: "good" }, fallback: false });
+    expect(home.configured).toEqual([{ model: { provider: "scripted", modelId: "good" } }]);
+    expect(await get(url, "w/home")).toEqual({ model: good, effective: { provider: "anthropic", id: "good" }, fallback: false });
+    await fetch(`${url}/v1/threads/w%2Fhome/submit`, { method: "POST", body: JSON.stringify({ input: "go", whenBusy: "reject" }) });
+    expect((await put(url, "w/home", { model: null })).status).toBe(200);
+    expect(home.configured).toHaveLength(1); // the running turn keeps its model
+    await vi.waitFor(() => expect(home!.configured[1]).toEqual({ model: { provider: "scripted", modelId: "main" } }), { timeout: 5000 });
+    expect(await get(url, "w/home")).toEqual({ model: null, effective: { provider: "anthropic", id: "m-main" }, fallback: false });
   });
 });

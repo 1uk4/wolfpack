@@ -199,11 +199,26 @@ export class ThreadRuntime {
     if (next.tier !== this.settings.tier) {
       if (this.running || this.answering > 0) this.pendingTier = next.tier;
       else {
-        await this.host.applyTier?.(this.conv, next.tier);
+        await this.configureNow(next.tier);
         this.pendingTier = undefined;
       }
     }
     this.settings = next;
+  }
+
+  /** Re-apply the thread's model (after a model PUT): now when idle, else from the next turn; a running turn is not interrupted. */
+  async refreshModel(): Promise<void> {
+    if (this.running || this.answering > 0) this.pendingTier = this.settings.tier;
+    else await this.configureNow(this.settings.tier);
+  }
+
+  /** An idle configure in flight: submit() waits for it so a turn never starts on the old model. */
+  private configuring?: Promise<void>;
+  private async configureNow(tier: ThreadTier): Promise<void> {
+    const p = this.host.applyTier?.(this.conv, tier) ?? Promise.resolve();
+    const settled = p.then(() => {}, () => {}).then(() => { if (this.configuring === settled) this.configuring = undefined; });
+    this.configuring = settled;
+    await p;
   }
 
   private flushPendingTier(): void {
@@ -858,6 +873,7 @@ export class ThreadRuntime {
   }
 
   async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean; fromOwner?: boolean } = {}): Promise<SubmitAck> {
+    await this.configuring;
     const before = this.turnStarts;
     if (!this.isChild && this.host.beforeTurn) { try { await this.host.beforeTurn(this.summary.id); } catch (e) { this.host.onError(e); } }
     const textOnly = text;

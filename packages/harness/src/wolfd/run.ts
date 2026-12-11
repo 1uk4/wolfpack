@@ -66,7 +66,8 @@ import { prepareSocketPath } from "./socket.js";
 import { createUsageIngester, mirroredHosts, type UsageIngestCall } from "./usage-ingest.js";
 import { createWolfStamper } from "./usage-stamp.js";
 import { ThreadCosts } from "./thread-cost.js";
-import { loadHomeSettings, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads.js";
+import { effectiveThreadModel } from "./thread-model-resolve.js";
+import { loadHomeSettings, loadThreadModel, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads.js";
 
 export interface StartWolfOptions {
   /** Path to wolf.yaml. */
@@ -338,8 +339,20 @@ async function startConfigured(
       const m = resolveWolfModel(config, tier, table);
       return { model: { provider: m.provider, modelId: m.modelId }, thinkingLevel: m.thinking ? (m.thinking as ThinkingLevel) : null };
     };
-    const withTier = (base: ConfigureOptions, tier: ThreadTier): ConfigureOptions => (tier === "main" ? base : { ...base, ...modelFor(tier) });
-    const homeTier = loadHomeSettings(config.den).tier;
+    // The tier's model, or the thread's stored pick when it can run on the wolf's provider (effectiveThreadModel; else the tier's).
+    const loggedFallbacks = new Set<string>();
+    const modelForThread = (tier: ThreadTier, stored: { provider: string; id: string } | null | undefined): Pick<ConfigureOptions, "model" | "thinkingLevel"> => {
+      const m = resolveWolfModel(config, tier, table);
+      const r = effectiveThreadModel({ stored, tier: { provider: m.provider, modelId: m.modelId, thinking: m.thinking } });
+      const key = `${tier}|${stored?.provider}/${stored?.id}`;
+      if (r.fallback && !loggedFallbacks.has(key)) log(`thread model ${stored?.provider}/${stored?.id} cannot run on ${m.provider}; using the ${tier} tier's ${m.modelId}`), loggedFallbacks.add(key);
+      if (!r.fallback) loggedFallbacks.delete(key);
+      return { model: r.model, thinkingLevel: r.thinkingLevel as ThinkingLevel | null };
+    };
+    const withTier = (base: ConfigureOptions, tier: ThreadTier, stored?: { provider: string; id: string } | null): ConfigureOptions => (tier === "main" && !stored ? base : { ...base, ...modelForThread(tier, stored) });
+    const homeSettings = loadHomeSettings(config.den);
+    const homeTier = homeSettings.tier;
+    const homeStored = loadThreadModel(config.den, "", true);
     const conversation = await engine.conversations.root(desired);
     // Best-effort cleanup: it must never fail startup or a thread open.
     const dropProviderSession = (conv: EngineConversation) => async () => {
@@ -350,7 +363,7 @@ async function startConfigured(
         log(`server error: could not drop the provider session of ${conv.id} after an instructions change: ${e instanceof Error ? e.message : String(e)}`);
       }
     };
-    await reconcile(conversation, withTier(desired, homeTier), dropProviderSession(conversation));
+    await reconcile(conversation, withTier(desired, homeTier, homeStored), dropProviderSession(conversation));
 
     const stallEnv = Number(env.WOLFPACK_STALL_TIMEOUT_MS);
     // One-time, fire-and-forget: drop the retired hourly usage launchd job on an old Mac. Never throws.
@@ -396,10 +409,10 @@ async function startConfigured(
           workspace = undefined;
         }
         const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : desired;
-        if (conv) await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main"), dropProviderSession(conv));
+        if (conv) await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main", saved?.model), dropProviderSession(conv));
         return conv;
       },
-      setTier: (conv, tier) => conv.configure(modelFor(tier)),
+      setTier: (conv, tier, stored) => conv.configure(modelForThread(tier, stored)),
     };
     const server = new WolfServer({
       threadCosts,
@@ -481,7 +494,8 @@ async function startConfigured(
               if (!snap || next === desired.instructions) return;
               desired.instructions = next;
               log(`workspace ${wsId}: instructions now r${snap.instructions?.revision ?? "none"}; applied to the next turn`);
-              if (threadId === conversation.id) await reconcile(conversation, withTier(desired, homeTier), dropProviderSession(conversation));
+              // Read the home thread's tier and model now, not as of boot: a pick made since must survive the instructions change.
+              if (threadId === conversation.id) await reconcile(conversation, withTier(desired, loadHomeSettings(config.den).tier, loadThreadModel(config.den, "", true)), dropProviderSession(conversation));
               else await convs.get(threadId);
             },
           }

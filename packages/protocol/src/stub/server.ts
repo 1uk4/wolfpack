@@ -350,13 +350,13 @@ export class StubServer {
         return this.json(res, 200, t.focus);
       }
       case "getThreadModel":
-        return this.json(res, 200, { model: this.thread(params.id).model ?? null });
+        return this.json(res, 200, { model: this.thread(params.id).model ?? null }); // no tier models known: no effective/fallback
       case "putThreadModel": {
         const t = this.thread(params.id);
         const body = ThreadModelSchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", "body must be {model: {provider, id} | null}");
         t.model = body.data.model;
-        return this.json(res, 200, body.data);
+        return this.json(res, 200, { model: body.data.model });
       }
       case "getDiagram":
         this.thread(params.id);

@@ -5,7 +5,7 @@
 import type { QueryKey } from "@tanstack/react-query";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
-import { ranCommand } from "../../shared/app/command-result";
+import { ranCommand, ranUpdate } from "../../shared/app/command-result";
 import type { Api, UpdatesView } from "../../shared/sdk";
 import { keyMachineOf, type CommandResult, type KeyMachine } from "./model/keys";
 import { machineRows, wolfRows, type DeviceRow, type HealthView, type MachinesData, type WolvesData } from "./model";
@@ -133,12 +133,12 @@ export const mutations = {
 	}),
 	/** Starts an update of one component (`update.run`) on a machine. The hub's answer for a machine that did not run it throws in plain words. */
 	runUpdate: (api: Api): MutationDef<{ machine: string; component?: string }, unknown> => ({
-		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: v.component ? { component: v.component } : {} } as Command })),
+		mutationFn: (v) => ranUpdate(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: v.component ? { component: v.component } : {} } as Command })),
 		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	/** Retry a failed update: `update.run` with `clearFailed`, which clears the held failure on the machine and tries again. */
 	retryUpdate: (api: Api): MutationDef<{ machine: string; component: string }, unknown> => ({
-		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component, clearFailed: true } } as Command })),
+		mutationFn: (v) => ranUpdate(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component, clearFailed: true } } as Command })),
 		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	restartWolf: (api: Api): MutationDef<{ name: string }, unknown> => ({

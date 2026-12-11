@@ -9,7 +9,7 @@ const { HealthSection } = await import("../../src/systems/pack/views/machines.ts
 const { MachinesSection } = await import("../../src/systems/pack/views/sections.tsx");
 afterEach(unmountView);
 
-function fakeApi(opts: { commands?: string[]; state?: string | null; available?: string | null; subscription?: Record<string, unknown> } = {}) {
+function fakeApi(opts: { busy?: boolean; commands?: string[]; state?: string | null; available?: string | null; subscription?: Record<string, unknown> } = {}) {
 	const calls = { updatesGet: 0, commands: [] as unknown[], healthGet: 0, machineUpdate: [] as unknown[], wolfRestart: [] as unknown[] };
 	const api = {
 		machines: {
@@ -19,6 +19,7 @@ function fakeApi(opts: { commands?: string[]; state?: string | null; available?:
 				calls.commands.push(a);
 				if (a.body.kind === "subscription.get") return { id: "c", ok: true, data: { exists: true, channel: "stable", mode: "button" }, ...opts.subscription };
 				if (a.body.kind === "subscription.set") return { id: "c", ok: true, data: { channel: a.body.args!.channel, mode: a.body.args!.mode } };
+				if (opts.busy && a.body.kind === "update.run") return { id: "c", ok: false, code: "update_busy", message: "an update is already running" };
 				return { id: "c", ok: true };
 			},
 		},
@@ -136,5 +137,26 @@ describe("Pack machine cards", () => {
 		await mountView(<MachinesSection updatePollMs={20} />, { hash: "#/pack", api: f.api });
 		await act(async () => { await tick(150); });
 		assert.ok(f.calls.updatesGet >= 3);
+	});
+
+	it("a machine whose updater is running shows Updating… with a spinner on its folded row and locks Update (work-wolfpack-Wbo2sx0)", async () => {
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ state: "installing", available: "0.1.6" }).api });
+		const chip = m.host.querySelector("[data-testid='machine-updating-acme']");
+		assert.match(chip?.textContent ?? "", /Updating…/);
+		assert.ok(chip?.querySelector("[data-spinner]"));
+		await openAcme(m.host);
+		assert.equal(button(m.host, /^update\b/i)?.disabled ?? true, true);
+		assert.equal(m.host.querySelector("[data-testid='machine-updating-acme']") !== null, true);
+	});
+
+	it("an already-running answer to Update now is not a red error: the row keeps reading Updating… (work-wolfpack-Wbo2sx0)", async () => {
+		const f = fakeApi({ busy: true, available: "0.1.6" });
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		await openAcme(m.host);
+		await act(async () => { button(m.host, /^update all|^update workerd/i)!.click(); await tick(); });
+		await act(async () => { button(m.host, /^confirm update/i)!.click(); await tick(); });
+		assert.equal(m.host.querySelector("[role='alert']"), null);
+		assert.equal(f.calls.commands.length > 0, true);
+		assert.doesNotMatch(text(m.host), /already running on that machine/);
 	});
 });

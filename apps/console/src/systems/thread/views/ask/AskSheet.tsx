@@ -15,7 +15,7 @@ import { imagesOf, withImages } from "../../model/ask-images";
 import { createAttachments, fetchedBlob, localBlob, type Attachments } from "../../model/attachments";
 import { sessionEntry } from "../../model/session-registry";
 import { AskControl } from "./AskControl";
-import { AskInlineComposer } from "./AskInlineComposer";
+import { AskDockSlot } from "./AskDockSlot";
 import { draftAnswers, initialDraft, visibleSteps, type CardDraft } from "../../model/thread-cards";
 import { appendTranscript, type DictationEnv } from "../../model/dictation";
 import { ASK_NOTE_FIELD, askDraftKey, clearAskDrafts, loadAskDrafts } from "../../model/ask-drafts";
@@ -23,7 +23,7 @@ import { createDrafts, type Drafts } from "../../model/drafts";
 import { MicButton } from "../MicButton";
 import { useBlobUrl } from "../useBlobUrl";
 import { useDictation } from "../useDictation";
-import { closeAskNote, openAskNote, setAskAction, setAskInline, setAskInlineSink, setAskNote, useAskNote } from "../../../../shared/chat-bar/ask-note";
+import { closeAskNote, openAskNote, setAskAction, setAskDock, setAskInline, setAskInlineSink, setAskNote, useAskNote } from "../../../../shared/chat-bar/ask-note";
 
 const NOTE_DEBOUNCE_MS = 400;
 const heldText = (d: string | undefined): string | null => d === "queued" ? "Held until the other cards are answered. You can still change it." : d === "steered" ? "Sent into the running turn." : null;
@@ -69,6 +69,8 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 	const [picked, setDraft] = useState<CardDraft>(() => { const server = initialDraft(card, pending.pageAnswers ?? pending.draft); if (!kept) return server; const served = pending.pageAnswers ?? pending.draft ?? {}; const own = Object.fromEntries(Object.entries(kept.draft).filter(([id]) => !(id in served))); return { ...server, ...own }; });
 	// Text typed in an in-place answer box counts as that question's answer at once (applyTyped); Send binds it (and its images) on the wolf.
 	const [answering, setAnswering] = useState<string | null>(null);
+	// Submit was pressed and the card has not moved on yet: the whole panel is greyed and locked (an error restores it).
+	const [submitting, setSubmitting] = useState(false);
 	const [typed, setTyped] = useState<Record<string, string>>({});
 	const [inlineError, setInlineError] = useState<Record<string, string>>({});
 	const [skippedIds, setSkippedIds] = useState<ReadonlySet<string>>(new Set());
@@ -112,10 +114,6 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 		setAskInlineSink(threadId, callId, (fs) => filesFor(answering)?.add(fs));
 		return () => setAskInlineSink(threadId, callId, null);
 	}, [answering, threadId, callId]); // eslint-disable-line react-hooks/exhaustive-deps
-	// The answer box's mic: the finished transcript joins that question's text.
-	const answeringRef = useRef<string | null>(null);
-	answeringRef.current = answering;
-	const answerDictation = useDictation(dictationEnv, (words) => { const q = answeringRef.current; if (q) setTyped((t) => ({ ...t, [q]: appendTranscript(t[q] ?? "", words) })); });
 	// A refetch or an ask_revise brings the card again: local answers that still fit stay, the rest follow the wolf.
 	const seen = useRef(card);
 	useEffect(() => {
@@ -125,8 +123,6 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 		const kept = pruneLocal(card.fields.map((f) => f.id), { typed, answering, skippedIds, inlineError, files: files.current });
 		setTyped(kept.typed); setAnswering(kept.answering); setSkippedIds(kept.skippedIds); setInlineError(kept.inlineError); files.current = kept.files;
 	}, [card, pending]); // eslint-disable-line react-hooks/exhaustive-deps
-	// Dictation into an answer box ends when the box closes, the page changes or another question opens: its words must not land elsewhere.
-	useEffect(() => () => answerDictation.cancel(), [answering, page, callId]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { setAskNote(threadId, callId, note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { if (shared !== undefined && shared !== noteRef.current) { noteRef.current = shared; setNote(shared); } }, [shared]);
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
@@ -156,7 +152,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 	const missing = missingNames(card, draft, cur);
 	const last = cur >= steps.length - 1;
 	const key = stepsKeyOf(card);
-	const busy = save.busy || submit.busy;
+	const busy = save.busy || submit.busy || submitting;
 	// TH-14.102/.104: a brief has no questions (OK acknowledges it); one required confirm (task_done) cannot be skipped or waved through with a note.
 	const brief = card.fields.length === 0 ? card.brief : undefined;
 	const onlyField = card.fields.length === 1 ? card.fields[0] : undefined;
@@ -205,11 +201,13 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 			if (!armed) { setArmed(true); return; }
 		}
 		sending.current = true;
+		setSubmitting(true);
+		setAnswering(null); // the composer goes back to the bar
 		// The answers show as a Queued row above the bar until the submit settles.
 		const untrack = api ? sessionEntry(api, threadId).session.trackPendingAnswers(callId, Object.keys(draftAnswers(card, draft)).length) : () => {};
 		try {
 			const r = await submit.run({ answers: draftAnswers(card, draft), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
-			if (r.ok) { submitted.current = true; void clearAskDrafts(askDrafts, threadId, callId, fieldIds); skipNoteSave.current = note !== ""; setNote(""); setError(null); setHeld(heldText((r.data as { disposition?: string } | null)?.disposition)); } else setError(errorText(r.error, "Could not send. Your note and answers are kept."));
+			if (r.ok) { submitted.current = true; void clearAskDrafts(askDrafts, threadId, callId, fieldIds); skipNoteSave.current = note !== ""; setNote(""); setError(null); setHeld(heldText((r.data as { disposition?: string } | null)?.disposition)); } else { setSubmitting(false); setError(errorText(r.error, "Could not send. Your note and answers are kept.")); }
 		} finally { untrack(); sending.current = false; }
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
@@ -224,8 +222,20 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 		setAskAction(threadId, callId, { label, ariaLabel, disabled, busy, answered, press: () => press.current() });
 	}, [bare, threadId, callId, label, ariaLabel, disabled, busy, answered]);
 	useEffect(() => () => setAskAction(threadId, callId, null), [threadId, callId]);
+	// The bar's composer docks into the open answer: the text, images and mic it carries are this question's, and its send saves the answer (no thread message).
+	const dockOps = useRef({ send: (_q: string) => {}, close: () => {} });
+	dockOps.current = { send: (q) => void sendInline(q), close: () => setAnswering(null) };
+	const answeringField = answering === null ? undefined : card.fields.find((f) => f.id === answering);
+	const answeringText = answering === null ? "" : (typed[answering] ?? "");
+	const answeringError = answering === null ? undefined : inlineError[answering];
+	useEffect(() => {
+		if (!answeringField) { setAskDock(threadId, callId, null); return; }
+		const qid = answeringField.id;
+		setAskDock(threadId, callId, { qid, label: replyLabel(answeringField), text: answeringText, files: filesFor(qid), error: answeringError, busy: bind.busy, onText: (v) => setTyped((t) => ({ ...t, [qid]: v })), onCommit: () => dockOps.current.send(qid), onClose: () => dockOps.current.close() });
+		return () => setAskDock(threadId, callId, null);
+	}, [answeringField, answeringText, answeringError, bind.busy, threadId, callId]); // eslint-disable-line react-hooks/exhaustive-deps
 	return (
-		<section role="group" aria-label={card.title ?? "Questions waiting"} data-testid="ask-sheet" data-call-id={callId} data-page={cur} className={cn("flex min-h-0 flex-col overflow-hidden bg-card text-sm text-card-foreground", !bare && "rounded-xl border")}>
+		<section role="group" aria-label={card.title ?? "Questions waiting"} data-testid="ask-sheet" aria-busy={submitting || undefined} data-call-id={callId} data-page={cur} className={cn("flex min-h-0 flex-col overflow-hidden bg-card text-sm text-card-foreground", !bare && "rounded-xl border")}>
 			<div role="progressbar" aria-label="Progress through the questions" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(card, draft)} data-testid="ask-progress" className="h-0.5 w-full shrink-0 bg-border">
 				<div className="h-full bg-(color:--wolf-accent,var(--primary)) transition-[width]" style={{ width: `${progressPercent(card, draft)}%` }} />
 			</div>
@@ -244,10 +254,10 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 						</span>
 					)}
 					{!brief && <span data-testid="ask-page-count" className="font-ui text-xs text-muted-foreground">{cur + 1} of {steps.length}</span>}
-					{onCollapse && <button type="button" data-testid="ask-collapse" aria-label="Collapse the questions" onClick={() => { if (note.trim() !== "") { handedOff.current = true; askDrafts.set(askDraftKey(threadId, callId, ASK_NOTE_FIELD), ""); } onCollapse(note); skipNoteSave.current = note !== ""; setNote(""); void noteSave.run({}); }} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:min-w-11"><ChevronDownIcon aria-hidden className="size-4" /></button>}
+					{onCollapse && <button type="button" data-testid="ask-collapse" disabled={busy} aria-label="Collapse the questions" onClick={() => { if (note.trim() !== "") { handedOff.current = true; askDrafts.set(askDraftKey(threadId, callId, ASK_NOTE_FIELD), ""); } onCollapse(note); skipNoteSave.current = note !== ""; setNote(""); void noteSave.run({}); }} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:min-w-11"><ChevronDownIcon aria-hidden className="size-4" /></button>}
 				</span>
 			</header>
-			<div data-testid="ask-body" key={cur} className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-4 motion-safe:duration-200 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
+			<div data-testid="ask-body" key={cur} className={cn("motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-4 motion-safe:duration-200 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4", submitting && "pointer-events-none opacity-50")}>
 			{brief && <p className="font-medium">{brief.headline}</p>}
 			{(steps[cur]?.fields ?? []).map((f) => {
 				const n = card.fields.findIndex((x) => x.id === f.id) + 1;
@@ -257,7 +267,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 				const skipIt = () => { setDraft((d) => { const { [f.id]: _g, ...rest } = d; return rest; }); setTyped(({ [f.id]: _t, ...rest }) => rest); setSkippedIds((x) => new Set(x).add(f.id)); };
 				const chips = filesFor(f.id);
 				const unsent = { text: typed[f.id] ?? "", images: chips?.items().length ?? 0 };
-				const composer = answering === f.id ? <AskInlineComposer label={replyLabel(f)} text={typed[f.id] ?? ""} files={chips} error={inlineError[f.id]} busy={bind.busy} {...(dictationEnv ? { mic: <MicButton wide phase={answerDictation.phase} keyMissing={answerDictation.keyMissing} onToggle={answerDictation.toggle} /> } : {})} onText={(v) => setTyped((t) => ({ ...t, [f.id]: v }))} onSend={() => void sendInline(f.id)} onClose={() => setAnswering(null)} /> : null;
+				const composer = answering === f.id ? <AskDockSlot threadId={threadId} callId={callId} label={replyLabel(f)} onClose={() => setAnswering(null)} /> : null;
 				const diagram = (f as { diagram?: string }).diagram;
 				const diagramSrc = diagram && api?.diagramUrl ? api.diagramUrl(threadId, diagram) : undefined;
 				return (
@@ -293,7 +303,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 				</div>
 			) : (
 			<div className="flex shrink-0 flex-col gap-2 border-t p-3">
-			<textarea aria-label="Add a note to your answers…" placeholder="Add a note to your answers…" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
+			<textarea aria-label="Add a note to your answers…" placeholder="Add a note to your answers…" value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} className="min-h-11 rounded-md border border-input bg-background p-2 text-sm" />
 			{dictationEnv && <div className="flex items-center gap-2"><MicButton wide phase={dictation.phase} keyMissing={dictation.keyMissing} onToggle={dictation.toggle} /></div>}
 			{missing.length > 0 && <p role="status" className="text-xs text-muted-foreground">{missingHint(missing, armed)}</p>}
 			{held && <p role="status" className="text-xs text-muted-foreground">{held}</p>}

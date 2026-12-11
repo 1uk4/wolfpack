@@ -28,6 +28,7 @@ const { RuntimeContext } = await import("../../src/shared/app/app.tsx");
 const { SystemsContext } = await import("../../src/shared/slots.tsx");
 const { useAttachedThread } = await import("../../src/shared/chat-bar/attached-thread.tsx");
 const { createDrafts } = await import("../../src/systems/thread/model/drafts.ts");
+const { createAttachments } = await import("../../src/systems/thread/model/attachments.ts");
 type Systems = Parameters<typeof PaneProvider>[0]["systems"];
 type Dictation = Parameters<typeof ChatBarComposer>[0]["dictation"];
 
@@ -60,11 +61,12 @@ afterEach(() => {
 	if (root) act(() => root!.unmount());
 	root = null;
 	host?.remove();
+	document.querySelectorAll("[data-testid=slot]").forEach((e) => e.remove());
 });
 
-async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void; action?: { label: string; ariaLabel: string; disabled: boolean; busy: boolean; answered: boolean; press(): void } }; hold?: boolean; running?: boolean } = {}) {
+async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void; action?: { label: string; ariaLabel: string; disabled: boolean; busy: boolean; answered: boolean; press(): void } }; hold?: boolean; running?: boolean; answerDock?: unknown; onAppend?: (fn: ((t: string) => void) | null) => void } = {}) {
 	const store = new Map<string, unknown>();
-	const drafts = createDrafts({ read: async () => (store.get("v") as never) ?? (opts.draft ? { "howler:howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
+	const drafts = createDrafts({ read: async () => (store.get("v") as never) ?? (opts.draft ? { "howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
 	let refusal: ((text: string) => void) | null = null;
 	const session = {
 		send: async (i: { text: string }) => { sent.push(i.text); if (opts.refuse) refusal?.(i.text); if (opts.hold) await new Promise<void>((r) => { releaseSend = r; }); },
@@ -79,17 +81,17 @@ async function mount(opts: { upload?: boolean; sendError?: string; refuse?: bool
 		<RuntimeContext.Provider value={rt as never}><SystemsContext.Provider value={slotSystems}><SystemsProvider systems={systems} hidden={[]}>
 			<PaneProvider systems={systems}>
 				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
-					{opts.upload && <Probe />}<ChatBarComposer {...(opts.running ? { running: true } : {})} {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})} registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} phone={opts.phone ?? false} target={curTarget} title="A" dictation={opts.dictation ?? idle()} registerAppend={() => {}} session={session as never} drafts={drafts} />
+					{opts.upload && <Probe />}<ChatBarComposer {...(opts.running ? { running: true } : {})} {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})} registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} {...(opts.answerDock ? { answerDock: opts.answerDock as never } : {})} phone={opts.phone ?? false} target={curTarget} title="A" dictation={opts.dictation ?? idle()} registerAppend={opts.onAppend ?? (() => {})} session={session as never} drafts={drafts} />
 				</AttachedThreadState>
 			</PaneProvider>
 		</SystemsProvider></SystemsContext.Provider></RuntimeContext.Provider>,
 	));
 	await render();
 	await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
-	return { drafts, rerender: async () => { await render(); await act(async () => void (await new Promise((r) => setTimeout(r, 5)))); } };
+	return { drafts, rerender: async (patch: Partial<typeof opts> = {}) => { Object.assign(opts, patch); await render(); await act(async () => void (await new Promise((r) => setTimeout(r, 5)))); } };
 }
 const enter = () => act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "Enter" })));
-const field = () => host.querySelector("[data-testid=chat-bar-field]") as HTMLTextAreaElement;
+const field = () => document.body.querySelector("[data-testid=chat-bar-field]") as HTMLTextAreaElement;
 const autosend = (detail: unknown) => act(async () => {
 	window.dispatchEvent(new (dom.window as unknown as { CustomEvent: typeof CustomEvent }).CustomEvent("wolfpack:dictation-autosend", { detail }));
 	await new Promise((r) => setTimeout(r, 5));
@@ -105,7 +107,53 @@ const type = async (text: string) => {
 	});
 };
 
+function dockOf(over: Record<string, unknown> = {}) {
+	const slot = document.createElement("div");
+	slot.setAttribute("data-testid", "slot");
+	document.body.appendChild(slot);
+	const log = { text: [] as string[], committed: 0, closed: 0 };
+	const files = createAttachments(() => new Promise<never>(() => {}));
+	const dock = { qid: "q1", label: "Name?", slot, text: "", files, error: undefined, busy: false, onText: (v: string) => void log.text.push(v), onCommit: () => void log.committed++, onClose: () => void log.closed++, ...over };
+	return { dock, slot, log, files };
+}
+
 describe("ChatBarComposer", () => {
+	it("docked into a question the composer moves into its slot, typing writes that answer, Enter commits it, and the thread draft is untouched", async () => {
+		const { dock, slot, log } = dockOf({ text: "Ad" });
+		const { drafts } = await mount({ draft: "my chat draft", answerDock: dock });
+		assert.equal(slot.contains(field()), true);
+		assert.equal(field().value, "Ad");
+		await type("Ada");
+		await enter();
+		assert.deepEqual(log.text, ["Ada"]);
+		assert.equal(log.committed, 1);
+		assert.deepEqual(sent, []);
+		assert.equal(await drafts.load("howler/a"), "my chat draft");
+	});
+
+	it("when the dock goes away the composer is back in the bar with its own draft exactly as it was", async () => {
+		const { dock, slot } = dockOf();
+		const m = await mount({ draft: "my chat draft", answerDock: dock });
+		assert.equal(slot.contains(field()), true);
+		await m.rerender({ answerDock: undefined });
+		assert.equal(slot.contains(field()), false);
+		// What a send now carries is the untouched thread draft (the field's own value is read back from state, not the DOM node, which is new).
+		await enter();
+		assert.deepEqual(sent, ["my chat draft"]);
+	});
+
+	it("while docked, dictated words and dropped or pasted images go to the answer, not the bar", async () => {
+		const { dock, log, files } = dockOf({ text: "Hello" });
+		let append: ((t: string) => void) | null = null;
+		await mount({ answerDock: dock, upload: true, onAppend: (fn) => { if (fn) append = fn; } });
+		act(() => append!("there"));
+		assert.deepEqual(log.text, ["Hello there"]);
+		const png = new (dom.window as unknown as { File: typeof File }).File([new Uint8Array([1])], "a.png", { type: "image/png" });
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("paste", { bubbles: true }), { clipboardData: { files: [png] } })));
+		assert.equal(files.items().length, 1);
+		assert.equal(host.querySelector("[data-testid=chip], [data-testid=attachment-chip]"), null);
+	});
+
 	it("sends the draft when the Space-hold autosend names its own thread, and ignores another thread's", async () => {
 		await mount();
 		await type("hello there");

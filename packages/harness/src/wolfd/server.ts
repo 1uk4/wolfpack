@@ -1562,6 +1562,8 @@ export class WolfServer {
         for (const t of [...this.threads.values()]) {
           if (t.threadSummary().archived) continue;
           const ws = await this.workspaceOf(t).catch(() => undefined);
+          // Gone: archived above, or its checkout no longer exists on disk. The branch row stays; only the thread link goes.
+          if (ws && !existsSync(ws.path)) continue;
           const b = ws?.branch;
           if (b && (!live.has(b) || t.threadSummary().kind !== "subagent")) live.set(b, t.summary.id);
           if (b && ws?.base) baseOf.set(b, ws.base.replace(/^origin\//, ""));

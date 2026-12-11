@@ -42,9 +42,9 @@ const card = {
 const pending = { callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card } as never;
 
 interface Calls { save: unknown[]; submit: unknown[]; bind: unknown[]; skip: unknown[] }
-async function show(opts: { bare?: boolean; save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void; dictationEnv?: unknown; skipForeign?: boolean; onCollapse?: (note: string) => void } = {}): Promise<{ host: HTMLElement; calls: Calls; rerender(pageIndex: number): Promise<void> }> {
+async function show(opts: { bare?: boolean; save?: () => Promise<unknown>; submit?: () => Promise<unknown>; card?: unknown; onSkip?: () => void; kept?: unknown; onKeep?: (k: unknown) => void; dictationEnv?: unknown; connection?: string; callId?: string; skipForeign?: boolean; onCollapse?: (note: string) => void } = {}): Promise<{ host: HTMLElement; calls: Calls; rerender(pageIndex: number): Promise<void> }> {
 	const calls: Calls = { save: [], submit: [], bind: [], skip: [] };
-	const shown = opts.card ? ({ callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card: opts.card } as never) : pending;
+	const shown = opts.card ? ({ callId: (opts as { demo?: boolean }).demo ? "demo-ask" : "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card: opts.card } as never) : pending;
 	const threads = {
 		saveCardPage: async (a: unknown) => { calls.save.push(a); return opts.save ? opts.save() : {}; },
 		submitCard: async (a: unknown) => { calls.submit.push(a); return opts.submit ? opts.submit() : {}; },
@@ -53,7 +53,7 @@ async function show(opts: { bare?: boolean; save?: () => Promise<unknown>; submi
 		bindCardText: async (a: unknown) => { calls.bind.push(a); return {}; },
 		getCard: async () => pending,
 	};
-	const rt = { client: { api: { threads }, prefs: { read: async () => ({ value: [] }) } } } as never;
+	const rt = { client: { api: { threads }, prefs: { read: async () => ({ value: [] }) } }, ...(opts.connection ? { connection: { subscribe: () => () => {}, get: () => ({ status: opts.connection }) } } : {}) } as never;
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -188,6 +188,23 @@ describe("AskSheet", () => {
 		await answer(host, "because");
 		await press(host, /^Submit$/);
 		assert.equal(host.querySelector("[data-testid=ask-sheet]")!.getAttribute("aria-busy"), "true");
+	});
+
+	it("a real answer committed while the hub is unreachable keeps the text and shows why, and sends nothing", async () => {
+		const { host, calls } = await show({ connection: "reconnecting" });
+		await answer(host, "Ada");
+		await act(async () => getAskDock("t", "c1")!.onCommit());
+		assert.equal(calls.bind.length, 0);
+		assert.match(getAskDock("t", "c1")!.error ?? "", /Offline: changes are off until the hub answers/);
+		assert.equal(getAskDock("t", "c1")!.text, "Ada");
+	});
+
+	it("the dev demo card commits while the hub is unreachable (it never uses the hub)", async () => {
+		const { host } = await show({ connection: "reconnecting", card: { tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] }, demo: true } as never);
+		await act(async () => void (host.querySelector("[data-testid=ask-free]") as HTMLElement).click());
+		await act(async () => getAskDock("t", "demo-ask")!.onText("Ada"));
+		await act(async () => getAskDock("t", "demo-ask")!.onCommit());
+		assert.equal(getAskDock("t", "demo-ask"), undefined);
 	});
 
 	it("leaving a card hands its answers, page and note to the host, and reopening with them restores all three (TH-11.18)", async () => {

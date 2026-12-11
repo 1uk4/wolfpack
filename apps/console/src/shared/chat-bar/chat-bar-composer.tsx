@@ -82,7 +82,8 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const key = target.threadId;
 	// An open ask with no answer yet: the composer is a plain line to the thread (the message closes the questions). With an answer, it is the note.
 	const plain = !!noteMode?.action && !noteMode.action.answered;
-	const asNote = !!noteMode && !plain;
+	// Docked into an answer, the composer is that answer's, never the note: its Done must not be swallowed by note mode.
+	const asNote = !!noteMode && !plain && !answerDock;
 	const [draftValue, setValue] = useState("");
 	const dock = answerDock;
 	const dockRef = useRef(dock);

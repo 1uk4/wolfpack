@@ -1,12 +1,14 @@
 "use client";
 // The paged ask sheet (TH-11, TH-14.91): one page at a time, Next saves the page as a draft, Submit sends the page on screen with the note.
 // Data goes through the thread hooks only (useSaveCardPage, useCardNote, useSubmitCard). Images in an answer box bind with that answer.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Loader2Icon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { PendingCard } from "@wolfpack/protocol";
 import { cn } from "../../../../shared/ui/cn";
 import { MessageResponse } from "../../../../shared/ui/message";
 import { escapeRawHtml } from "../../../../shared/ui/markdown/escape-html";
+import { useRuntime } from "../../../../shared/app/app";
+import { DEMO_CALL_ID } from "../../../../shared/chat-bar/ask-demo";
 import { useDraftPort, useThreadApi, useBindCardText, useCardNote, useSkipCard, useSaveCardPage, useSubmitCard } from "../../hooks";
 import { actionLabel, missingHint, missingNames, progressPercent, stepsKeyOf } from "../../model/ask-flow";
 import { clampPage } from "../../model/ask-dock";
@@ -176,7 +178,12 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 		if (!r.ok) { setPage(from); setError(errorText(r.error, `Could not save the page (${(r.error as { status?: number }).status ?? "error"}).`)); } else setError(null);
 	};
 	/** Send in an answer box: the text and ready images bind to the question on the wolf; the answer shows here at once. */
+	// The hub is unreachable (the connection banner's "changes are off"): a real answer is kept and says why; the dev demo card never uses the hub.
+	const conn = useRuntime().connection;
+	const link = useSyncExternalStore(conn?.subscribe ?? (() => () => {}), () => conn?.get().status ?? "connected", () => "connected");
+	const offline = link !== "connected" && link !== "connecting" && callId !== DEMO_CALL_ID;
 	const sendInline = async (qid: string) => {
+		if (offline) { setInlineError((e) => ({ ...e, [qid]: "Offline: changes are off until the hub answers. Your answer is kept." })); return; }
 		const f = card.fields.find((x) => x.id === qid);
 		const chips = files.current.get(qid);
 		const text = (typed[qid] ?? "").trim();

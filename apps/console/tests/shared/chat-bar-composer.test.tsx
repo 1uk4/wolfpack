@@ -131,6 +131,14 @@ describe("ChatBarComposer", () => {
 		assert.equal(await drafts.load("howler/a"), "my chat draft");
 	});
 
+	it("Done commits the docked answer even while the open ask counts as answered (the bar is also in note mode)", async () => {
+		const { dock, log } = dockOf({ text: "Ada" });
+		await mount({ answerDock: dock, noteMode: { note: "", onNote: () => {}, action: { label: "Submit", ariaLabel: "Submit", disabled: false, busy: false, answered: true, press: () => {} } } });
+		await act(async () => void (host.ownerDocument.querySelector("[data-testid=chat-bar-send]") as HTMLElement).click());
+		assert.equal(log.committed, 1);
+		assert.deepEqual(sent, []);
+	});
+
 	it("when the dock goes away the composer is back in the bar with its own draft exactly as it was", async () => {
 		const { dock, slot } = dockOf();
 		const m = await mount({ draft: "my chat draft", answerDock: dock });

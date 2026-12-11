@@ -32,7 +32,9 @@ export function markPendingUpdate(machine: string): void {
 
 export function setPendingBase(machine: string, base: NonNullable<PendingUpdate["base"]>): void {
 	const e = entries[machine];
-	if (e) publish({ ...entries, [machine]: { ...e, base } });
+	if (!e) return;
+	if (e.base && e.base.versions === base.versions && e.base.failed.length === base.failed.length && e.base.failed.every((n, i) => n === base.failed[i])) return;
+	publish({ ...entries, [machine]: { ...e, base } });
 }
 
 export function clearPendingUpdate(machine: string): void {

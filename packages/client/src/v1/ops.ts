@@ -83,7 +83,7 @@ export const ops = {
   },
   workspaces: {
     list: op<{ query?: PQ } | void, Page<I<typeof WorkspaceSummarySchema>>>("GET", "/v1/workspaces"),
-    /** Owner. Creates the registry entry, its KB folder and the default shape (replaces the CLI's POST /v1/registry/domains). */
+    /** Owner. Creates the registry entry, its KB folder and the default shape (the old POST /v1/registry/domains is gone). */
     create: op<{ body: WorkspaceCreateBody }, I<typeof WorkspaceViewSchema>>("POST", "/v1/workspaces"),
     get: op<{ path: Id }, I<typeof WorkspaceViewSchema>>("GET", "/v1/workspaces/:id"),
     update: op<{ path: Id; body: WorkspaceUpdateBody }, I<typeof WorkspaceViewSchema>>("PATCH", "/v1/workspaces/:id"),

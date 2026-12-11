@@ -1,4 +1,4 @@
-/** Hub-scoped work WRITE bodies and responses (hubd). Ported from the agent Work API; see ROUTES.hubCreateWork etc. */
+/** Hub-scoped work WRITE bodies and responses (hubd). Ported from the agent Work API; the routes are in packages/hubd/src/server.ts. */
 import { z } from "zod";
 import { WORK_KINDS } from "@wolfpack/work";
 

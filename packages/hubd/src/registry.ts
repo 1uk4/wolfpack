@@ -5,7 +5,7 @@
  * - First start with no pack.yaml and an old `registry/registry.json` (an install that never ran `hubd cutover`, e.g. a 0.4.x desktop):
  *   the one-shot importer that `hubd cutover` uses builds the pack (pack-import.ts); registry.json is then left untouched and never read
  *   again. A failed import is logged as an ERROR and writes are refused. This startup import is removed at 1.0.0 (F18-12).
- * - Seeded ONCE: when neither file exists and explicit seed sources are given (a domains.yaml and/or wolf.yaml v2 files); the seed is
+ * - Seeded ONCE: when neither file exists and explicit seed sources are given (a domains.yaml-format file, read only as the one-shot `hubd --seed-domains <file>` input, and/or wolf.yaml v2 files); the seed is
  *   written as the pack. devices.yaml is not read. Without seed sources nothing is created until the first write.
  * - Every write goes through one promise queue, re-reads the pack, merges the registry change into it (pack-only fields are kept),
  *   writes it atomically with a bumped revision. The KB's declared domains are `pack.workspaces` (pack-file.ts declaredWorkspaces); no

@@ -48,7 +48,7 @@ export interface StallWatchOptions {
   now?: () => number;
   warn?: (line: string) => void;
   /** Appended to the warning: what was in flight (default: the hub activity tracker). */
-  describe?: () => string;
+  describe?: (lagMs: number) => string;
 }
 
 /**
@@ -59,14 +59,14 @@ export function createStallWatch(opts: StallWatchOptions = {}): { tick(): void; 
   const threshold = opts.thresholdMs ?? DEFAULT_STALL_MS;
   const interval = opts.intervalMs ?? 1_000;
   const now = opts.now ?? Date.now;
-  const describe = opts.describe ?? (() => activity.describe());
+  const describe = opts.describe ?? ((lagMs: number) => activity.describe(lagMs));
   const warn = opts.warn ?? ((l: string) => console.error(l));
   let last = now();
   const tick = () => {
     const t = now();
     const lag = t - last - interval;
     last = t;
-    if (lag > threshold) warn(`${new Date(t).toISOString()} hubd: event loop stalled for ${Math.round(lag)} ms (threshold ${threshold} ms)${(d => (d ? `; ${d}` : ""))(describe())}`);
+    if (lag > threshold) warn(`${new Date(t).toISOString()} hubd: event loop stalled for ${Math.round(lag)} ms (threshold ${threshold} ms)${(d => (d ? `; ${d}` : ""))(describe(lag))}`);
   };
   const timer = setInterval(tick, interval);
   timer.unref();

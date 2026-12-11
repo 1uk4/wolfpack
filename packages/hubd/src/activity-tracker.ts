@@ -8,11 +8,15 @@ export interface ActivityTracker {
   begin(label: string): () => void;
   /** Run `fn` (sync or async) under `label`. */
   wrap<T>(label: string, fn: () => T): T;
-  /** `in flight: a 7.0s, b 6.9s; last begun: b`, or "" when nothing was ever begun. */
-  describe(): string;
+  /**
+   * For a stall of `stallMs`: labels begun within the stall window plus 1 s, newest first, at most 8, then "(+N older)" for the rest
+   * (long-lived streams stay out of the way). `in flight: b 6.9s, a 7.0s; last begun (hint): b`; "" when nothing was ever begun.
+   */
+  describe(stallMs?: number): string;
 }
 
 const MAX_IN_FLIGHT = 64;
+const MAX_SHOWN = 8;
 
 export function createActivityTracker(now: () => number = Date.now): ActivityTracker {
   const live = new Set<{ label: string; at: number }>();
@@ -39,11 +43,13 @@ export function createActivityTracker(now: () => number = Date.now): ActivityTra
       end();
       return r;
     },
-    describe() {
+    describe(stallMs = 0) {
       if (last === undefined) return "";
       const t = now();
-      const flight = [...live].sort((a, b) => a.at - b.at).map((e) => `${e.label} ${((t - e.at) / 1000).toFixed(1)}s`);
-      return `in flight: ${flight.length ? flight.join(", ") : "none"}; last begun: ${last}`;
+      const recent = [...live].filter((e) => t - e.at <= stallMs + 1_000).sort((a, b) => b.at - a.at);
+      const shown = recent.slice(0, MAX_SHOWN).map((e) => `${e.label} ${((t - e.at) / 1000).toFixed(1)}s`);
+      const older = live.size - shown.length;
+      return `in flight: ${shown.length ? shown.join(", ") : "none"}${older > 0 ? ` (+${older} older)` : ""}; last begun (hint): ${last}`;
     },
   };
 }

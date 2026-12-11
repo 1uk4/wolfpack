@@ -24,7 +24,7 @@ describe("stall line attribution", () => {
     let t = Date.parse("2026-11-10T15:33:00.000Z");
     const tr = createActivityTracker(() => t);
     const lines: string[] = [];
-    const w = createStallWatch({ now: () => t, warn: (l) => lines.push(l), describe: () => tr.describe() });
+    const w = createStallWatch({ now: () => t, warn: (l) => lines.push(l), describe: (lag) => tr.describe(lag) });
     const endA = tr.begin("curator:overlap(wolfpack)");
     t += 100;
     tr.begin("http:GET /v1/graph");
@@ -33,7 +33,7 @@ describe("stall line attribution", () => {
     t += 7_000;
     w.tick();
     w.stop();
-    expect(lines[0]).toMatch(/stalled for 6100 ms \(threshold 5000 ms\); in flight: curator:overlap\(wolfpack\) 7\.1s, http:GET \/v1\/graph 7\.0s; last begun: http:GET \/healthz$/);
+    expect(lines[0]).toMatch(/stalled for 6100 ms \(threshold 5000 ms\); in flight: http:GET \/v1\/graph 7\.0s, curator:overlap\(wolfpack\) 7\.1s; last begun \(hint\): http:GET \/healthz$/);
     endA();
   });
 });
@@ -42,12 +42,36 @@ describe("createActivityTracker", () => {
   it("wrap ends the label when a sync fn throws or an async fn settles", async () => {
     const tr = createActivityTracker(() => 0);
     expect(() => tr.wrap("a", () => { throw new Error("x"); })).toThrow("x");
-    expect(tr.describe()).toBe("in flight: none; last begun: a");
+    expect(tr.describe()).toBe("in flight: none; last begun (hint): a");
     let release!: () => void;
     const p = tr.wrap("b", () => new Promise<void>((r) => (release = r)));
-    expect(tr.describe()).toBe("in flight: b 0.0s; last begun: b");
+    expect(tr.describe()).toBe("in flight: b 0.0s; last begun (hint): b");
     release();
     await p;
-    expect(tr.describe()).toBe("in flight: none; last begun: b");
+    expect(tr.describe()).toBe("in flight: none; last begun (hint): b");
+  });
+});
+
+describe("activity tracker limits", () => {
+  it("omits a long-lived label older than the stall window and counts it as older", () => {
+    let t = 0;
+    const tr = createActivityTracker(() => t);
+    tr.begin("http:GET /v1/events (sse)");
+    t += 600_000;
+    tr.begin("curator:scan");
+    t += 6_000;
+    expect(tr.describe(6_000)).toBe("in flight: curator:scan 6.0s (+1 older); last begun (hint): curator:scan");
+  });
+
+  it("end() twice is harmless and the 64-label cap drops the oldest", () => {
+    let t = 0;
+    const tr = createActivityTracker(() => t);
+    const end = tr.begin("x");
+    end();
+    end();
+    expect(tr.describe(0)).toBe("in flight: none; last begun (hint): x");
+    for (let i = 0; i < 70; i++) { t += 1; tr.begin(`l${i}`); }
+    // 64 kept (l6..l69), all within the 1 s window: newest 8 shown, the other 56 counted
+    expect(tr.describe(0)).toBe("in flight: l69 0.0s, l68 0.0s, l67 0.0s, l66 0.0s, l65 0.0s, l64 0.0s, l63 0.0s, l62 0.0s (+56 older); last begun (hint): l69");
   });
 });

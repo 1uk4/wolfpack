@@ -15,7 +15,7 @@ import { Notice } from "./notice";
 import { SubscriptionControl } from "./machine-subscription";
 import { RUN_LABEL, useSentState } from "./update-all";
 import { runState } from "../model/update-all";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
 import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
@@ -88,6 +88,7 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 				<span className="font-semibold">{machine.id}</span>
 				<Chip tone={linkTone(machine.link)}>{online ? "Online" : "Offline"}</Chip>
 				<span className="text-xs text-muted-foreground">{machine.roles.join(", ")}</span>
+				{installing ? <span data-testid={`machine-updating-${machine.id}`} role="status" className="inline-flex items-center gap-1 rounded-full bg-status-attention/15 px-2 py-0.5 text-xs text-status-attention"><Loader2 data-spinner className="size-3 animate-spin" aria-hidden="true" />Updating…</span> : null}
 				{run ? <Chip tone={run === "failed" ? "bad" : run === "done" ? "ok" : "idle"}>{RUN_LABEL[run]}</Chip> : null}
 				{run === "failed" && sentState?.error ? <span className="text-xs text-destructive">{sentState.error}</span> : null}
 				<span className="ml-auto text-sm text-muted-foreground">{where}</span>
@@ -154,13 +155,13 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 			{failed.map((u) => (
 				<div key={`f-${u.name}`} className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
 					<span className="text-destructive">Update of {u.name} failed</span>
-					{u.commands.includes("update.run") ? <ConfirmButton label="Retry" disabled={!writes || !online || retry.busy} onConfirm={() => retry.run({ machine: machine.id, component: u.name }, `Retry of ${u.name} sent to ${machine.id}.`)} /> : <span className="text-xs text-muted-foreground">Update it from that machine's console</span>}
+					{u.commands.includes("update.run") ? <ConfirmButton label="Retry" disabled={!writes || !online || retry.busy || installing} onConfirm={() => retry.run({ machine: machine.id, component: u.name }, `Retry of ${u.name} sent to ${machine.id}.`)} /> : <span className="text-xs text-muted-foreground">Update it from that machine's console</span>}
 				</div>
 			))}
 			{behind.length > 0 && failed.length === 0 && !installing ? (
 				<div className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
 					<span>Update available</span>
-					{behind.length > 1 ? <ConfirmButton label={`Update all (${behind.length})`} disabled={!writes || !online || update.busy || !behind.every((u) => u.commands.includes("update.run"))} onConfirm={() => update.run({ machine: machine.id }, `Update of every component started on ${machine.id}.`)} /> : null}
+					{behind.length > 1 ? <ConfirmButton label={`Update all (${behind.length})`} disabled={!writes || !online || update.busy || installing || !behind.every((u) => u.commands.includes("update.run"))} onConfirm={() => update.run({ machine: machine.id }, `Update of every component started on ${machine.id}.`)} /> : null}
 					{behind.map((u) => (
 						<ConfirmButton key={u.name} label={`Update ${u.name} v${u.current ?? "unknown"} → v${u.available}`} disabled={!writes || !online || update.busy || !u.commands.includes("update.run")} onConfirm={() => update.run({ machine: machine.id, component: u.name }, `Update of ${u.name} started on ${machine.id}.`)} />
 					))}

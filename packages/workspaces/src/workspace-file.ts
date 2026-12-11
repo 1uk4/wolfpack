@@ -12,6 +12,7 @@ import {
   ADAPTER_KINDS,
   CAPABILITIES,
   DEFAULT_MAX_DELIVERABLE_DEPTH,
+  DEFAULT_WORKSPACE_SHAPE,
   GATES,
   GATE_VALUES,
   PHASES,
@@ -82,7 +83,7 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
   const issues: string[] = [];
   if (!isObj(doc)) throw new WorkspaceFileError(["the file must be a YAML mapping"]);
   for (const k of Object.keys(doc)) if (!TOP_KEYS.has(k)) issues.push(`unknown key "${k}"`);
-  if (doc.version !== SHAPE_VERSION) issues.push(`version must be ${SHAPE_VERSION}`);
+  if ((doc.version ?? SHAPE_VERSION) !== SHAPE_VERSION) issues.push(`version must be ${SHAPE_VERSION}`);
   if (!isStr(doc.name)) issues.push("name is required");
   if (doc.roles !== undefined && !(isObj(doc.roles) && Object.keys(doc.roles).length === 0)) {
     issues.push("roles are derived from pack.yaml and never edited here: remove the roles block");
@@ -131,8 +132,9 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
   }
 
   const kinds: KindDef[] = [];
-  if (!Array.isArray(doc.kinds)) issues.push("kinds must be a list of { name, role, parents?, needsCriteria?, stages? }");
-  else for (const [i, k] of doc.kinds.entries()) {
+  const kindsIn = doc.kinds ?? DEFAULT_WORKSPACE_SHAPE.kinds;
+  if (!Array.isArray(kindsIn)) issues.push("kinds must be a list of { name, role, parents?, needsCriteria?, stages? }");
+  else for (const [i, k] of kindsIn.entries()) {
     if (!isObj(k) || !isStr(k.name) || !isStr(k.role)) { issues.push(`kinds[${i}] needs a name and a role (${ROLES.join(", ")})`); continue; }
     kinds.push({
       name: k.name,
@@ -143,8 +145,9 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
     });
   }
   const stages: StageDef[] = [];
-  if (!Array.isArray(doc.stages)) issues.push(`stages must be a list of { name, phase } in pipeline order (phases: ${PHASES.join(", ")})`);
-  else for (const [i, s] of doc.stages.entries()) {
+  const stagesIn = doc.stages ?? DEFAULT_WORKSPACE_SHAPE.stages;
+  if (!Array.isArray(stagesIn)) issues.push(`stages must be a list of { name, phase } in pipeline order (phases: ${PHASES.join(", ")})`);
+  else for (const [i, s] of stagesIn.entries()) {
     if (!isObj(s) || !isStr(s.name) || !isStr(s.phase)) { issues.push(`stages[${i}] needs a name and a phase`); continue; }
     stages.push({ name: s.name, phase: s.phase as StageDef["phase"] });
   }

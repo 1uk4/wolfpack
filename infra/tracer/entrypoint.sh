@@ -46,7 +46,7 @@ as hubd HOME=/home/hubd node $APP/packages/hubd/dist/cli.js serve --data-dir "$H
 wait_for "grep -q 'hubd listening' $D/log/hubd.log" || { cat $D/log/hubd.log >&2; exit 1; }
 
 code() { as hubd HOME=/home/hubd node $APP/packages/hubd/dist/cli.js pair --data-dir "$HUBD_DATA" "$@" | sed -n 's/^pairing code: //p'; }
-CCODE=$(code --kind console)
+CCODE=$(code --kind console --owner)
 CTOKEN=$(curl -fsS -H 'Content-Type: application/json' -d "{\"code\":\"$CCODE\",\"label\":\"tracer-console\"}" $HUB/v1/pair | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).token')
 auth=(-H "Authorization: Bearer $CTOKEN" -H 'Content-Type: application/json')
 # Pack writes send the pack ETag as If-Match; a hub with no pack yet has none, and its first machine create needs none.

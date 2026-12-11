@@ -32,6 +32,8 @@ export const WOLFD_ROUTE_NAMES = {
   "POST /v1/threads/:id/archive": "archiveThread",
   "GET /v1/wolves/:name/session-sizes": "getSessionSizes",
   "DELETE /v1/threads/:id": "removeThread",
+  "GET /v1/threads/:id/model": "getThreadModel",
+  "PUT /v1/threads/:id/model": "putThreadModel",
   "GET /v1/threads/:id/focus": "getThreadFocus",
   "PUT /v1/threads/:id/focus": "putThreadFocus",
   "DELETE /v1/threads/:id/focus": "deleteThreadFocus",

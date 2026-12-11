@@ -2034,6 +2034,11 @@ export type SubmitAck = z.infer<typeof SubmitAckSchema>;
 /** What a thread works on. `null` fields: no focus. Same shape as the v1 SDK catalogue (`GET /v1/threads/:id/focus`). */
 export const ThreadFocusSchema = z.object({ workspace: z.string().nullable(), itemId: z.string().nullable() });
 export type ThreadFocus = z.infer<typeof ThreadFocusSchema>;
+
+// --- per-thread model (work-wolfpack-3RNYZis): the model a thread runs on, null = the wolf's default ---
+export const ThreadModelRefSchema = z.object({ provider: z.string().min(1), id: z.string().min(1) }).strict();
+export const ThreadModelSchema = z.object({ model: ThreadModelRefSchema.nullable() }).strict();
+export type ThreadModel = z.infer<typeof ThreadModelSchema>;
 /** Set the focus: a workspace, an item (its workspace is then the item's), or both. At least one. */
 export const PutThreadFocusBodySchema = z.object({ workspace: z.string().min(1).optional(), itemId: z.string().min(1).optional() })
   .refine((b) => b.workspace !== undefined || b.itemId !== undefined, { message: "workspace or itemId is required" });

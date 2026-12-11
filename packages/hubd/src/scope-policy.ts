@@ -95,11 +95,11 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubSettings: DEVICE_UP,
   // F15 thread relay (/v1/threads/*, served through the link): reads (a wolf token may read), then writes (console and browser tokens only)
   listThreads: DEVICE_WOLF, listChildren: DEVICE_WOLF, getLedger: DEVICE_WOLF, getWorkspaceStatus: DEVICE_WOLF, getWorkspaceBranches: DEVICE_WOLF, getThreadGit: DEVICE_WOLF, getThreadCost: DEVICE_WOLF, getThread: DEVICE_WOLF,
-  getAttachment: DEVICE_WOLF, getDiagram: DEVICE_WOLF, getThreadSettings: DEVICE_WOLF, getThreadContext: DEVICE_WOLF, getThreadFocus: DEVICE_WOLF, getCard: DEVICE_WOLF,
+  getAttachment: DEVICE_WOLF, getDiagram: DEVICE_WOLF, getThreadSettings: DEVICE_WOLF, getThreadContext: DEVICE_WOLF, getThreadFocus: DEVICE_WOLF, getThreadModel: DEVICE_WOLF, getCard: DEVICE_WOLF,
   streamThread: DEVICE_WOLF,
   createThread: DEVICE_UP, submit: DEVICE_UP, uploadAttachment: DEVICE_UP, answerCard: DEVICE_UP, skipCard: DEVICE_UP, saveCardPage: DEVICE_UP,
   submitCard: DEVICE_UP, putCardNote: DEVICE_UP, bindCardText: DEVICE_UP, patchThread: DEVICE_UP, compactThread: DEVICE_UP, removeThread: DEVICE_UP,
-  archiveThread: DEVICE_UP, putThreadFocus: DEVICE_UP, deleteThreadFocus: DEVICE_UP, abort: DEVICE_UP, withdrawSubmission: DEVICE_UP,
+  archiveThread: DEVICE_UP, putThreadFocus: DEVICE_UP, putThreadModel: DEVICE_UP, deleteThreadFocus: DEVICE_UP, abort: DEVICE_UP, withdrawSubmission: DEVICE_UP,
   // F17-7: the one memory write the console makes through the relay besides consolidate and promote; the memory GETs stay open to every paired scope
   putMemoryKeepLocal: DEVICE_UP,
   getMemoryTree: DEVICE_UP, getMemoryNodeObservations: DEVICE_UP, // memory tree reads: console and browser tokens only

@@ -684,6 +684,16 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       expect(cleared).toEqual({ workspace: null, itemId: null });
     });
 
+    itW("model: unknown thread is not_found, a bad body is invalid_request, a null model clears and reads back", async () => {
+      const put = (id: string, body: unknown) => call(v1Path("PUT /v1/threads/:id/model", { id }), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      await expectError(await call(v1Path("GET /v1/threads/:id/model", { id: "nope/nope" })), "not_found");
+      await expectError(await put("nope/nope", { model: null }), "not_found");
+      await expectError(await put(threadId, {}), "invalid_request");
+      await expectError(await put(threadId, { model: { provider: "p" } }), "invalid_request");
+      await expectJson(await put(threadId, { model: null }), v1Schema("PUT", "/v1/threads/:id/model"));
+      expect(await expectJson(await call(v1Path("GET /v1/threads/:id/model", { id: threadId })), v1Schema("GET", "/v1/threads/:id/model"))).toEqual({ model: null });
+    });
+
     itW("kb routes: unknown wolf is not_found; otherwise a valid graph / entry, or kb_unavailable when not the librarian", async () => {
       for (const path of [v1Path("GET /v1/wolves/:name/kb/graph", { name: "no-such-wolf" }), v1Path("GET /v1/wolves/:name/kb/entries/:id", { name: "no-such-wolf", id: "kb-x-1234567" })]) {
         await expectError(await call(path), "not_found");

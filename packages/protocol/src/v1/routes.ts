@@ -26,7 +26,7 @@ import {
   MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateResponseSchema, ConsolidateStartedResponseSchema, CreateThreadBodyVariantsSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
-  ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, LedgerResponseSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
+  ThreadModelSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, LedgerResponseSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schemas.js";
 import { DecideRequestsBodySchema, DecideRequestsResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "../work-approvals.js";
 import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
@@ -280,6 +280,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: machineErrs }),
   r("PUT", "/v1/threads/:id/focus", { body: obj({ workspace: Id, itemId: Id }), response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: [...machineErrs, "thread_closed"] }),
   r("DELETE", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: machineErrs }),
+  r("GET", "/v1/threads/:id/model", { response: ThreadModelSchema, extra: machineErrs, note: "The thread's model {provider,id}, or {model:null} for the wolf default or for a subagent/process thread (nothing to set). 404 for an unknown thread." }),
+  r("PUT", "/v1/threads/:id/model", { body: ThreadModelSchema, response: ThreadModelSchema, extra: machineErrs, note: "Set or clear (model:null) the thread's model. Refused (400) when it is not a coding chat model or the wolf's machine cannot reach it. Stored only. 400 invalid_request: bad body, subagent/process thread, non-coding or unreachable model; 404 unknown thread; 502 engine_error when the hub cannot be asked or is not configured." }),
   r("POST", "/v1/threads/:id/compact", { body: CompactBodySchema, response: CompactAckSchema, extra: [...machineErrs, "busy"] }),
   r("POST", "/v1/threads/:id/abort", { body: AbortRequestSchema.omit({ threadId: true }), response: Ok, extra: machineErrs, minimal: true }),
   r("POST", "/v1/threads/:id/submit", { body: SubmitRequestSchema.extend({ threadId: z.string().optional() }), response: SubmitAckSchema, extra: [...machineErrs, "busy", "thread_closed", ...idem], note: "The thread is the path id; a body `threadId` is optional and ignored." }),

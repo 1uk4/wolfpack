@@ -13,6 +13,7 @@ import {
 import { createV1RouteMatcher } from "../v1/match.js";
 import { STUB_ROUTE_NAMES, type StubRouteName } from "./route-names.js";
 import { pageRange } from "../paging.js";
+import { ThreadModelSchema } from "../schemas.js";
 import {
   ATTACHMENT_IMAGE_TYPES,
   ATTACHMENT_MAX_BYTES,
@@ -102,6 +103,7 @@ interface ThreadState {
   followUps: string[];
   subs: Set<Sub>;
   focus?: { workspace: string | null; itemId: string | null };
+  model?: { provider: string; id: string } | null;
 }
 
 class HttpError extends Error {
@@ -346,6 +348,15 @@ export class StubServer {
         const t = this.thread(params.id);
         t.focus = { workspace: null, itemId: null };
         return this.json(res, 200, t.focus);
+      }
+      case "getThreadModel":
+        return this.json(res, 200, { model: this.thread(params.id).model ?? null });
+      case "putThreadModel": {
+        const t = this.thread(params.id);
+        const body = ThreadModelSchema.safeParse(await readJson(req));
+        if (!body.success) throw new HttpError("invalid_request", "body must be {model: {provider, id} | null}");
+        t.model = body.data.model;
+        return this.json(res, 200, body.data);
       }
       case "getDiagram":
         this.thread(params.id);

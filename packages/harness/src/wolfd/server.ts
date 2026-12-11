@@ -25,6 +25,7 @@ import {
   CardNoteBodySchema,
   BindCardTextBodySchema,
   PutThreadFocusBodySchema,
+  ThreadModelSchema,
   CreateThreadBodySchema,
   GraduationConfirmBodySchema,
   ERROR_HTTP_STATUS,
@@ -113,7 +114,7 @@ import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.
 import { prUrlOf } from "./thread-review-tool.js";
 import { sessionSizesByType } from "./session-sizes.js";
 import { withThreadMessageMarker } from "./thread-message-marker.js";
-import { setThreadArchived, type SavedThread, focusFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadHomeSettings, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unfocusThread } from "./threads.js";
+import { setThreadArchived, type SavedThread, focusFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadHomeSettings, loadThreadModel, saveThreadModel, loadThreads, removeThread, saveHomeSettings, saveThread, setThreadSettings, settingsOfSaved, unfocusThread } from "./threads.js";
 
 export interface WolfServerOptions {
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */
@@ -611,6 +612,23 @@ export class WolfServer {
     const f = this.opts.den ? readFocus(this.opts.den, t.summary.id) : null;
     const focus = f ? { workspace: f.workspace, itemId: f.itemId ?? null, since: Date.parse(f.since) || Date.now() } : null;
     this.emitWolf({ type: "thread.focus-changed", data: { threadId: t.summary.id, focus, previousItemId } });
+  }
+
+  /** A thread's model must be a coding chat model the hub lists and this wolf's machine can call. Asks the hub as the wolf; with no hub reachable the pick is refused (502), never stored unchecked. */
+  private async assertPickableModel(m: { provider: string; id: string }): Promise<void> {
+    const hub = workHub(this.opts.work ?? {}, 5000, this.name);
+    if (!hub) throw new HttpError("engine_error", "this wolf has no hub configured, so the model cannot be checked");
+    let rows;
+    try {
+      rows = (await hub.models.list({ query: { wolf: this.name } })).models;
+    } catch (e) {
+      throw new HttpError("engine_error", `could not check the model with the hub: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const row = rows.find((r) => r.provider === m.provider && r.id === m.id);
+    if (!row) throw new HttpError("invalid_request", `${m.provider}/${m.id} is not in the model catalog`);
+    if (row.kind !== "chat" || !row.codingChat) throw new HttpError("invalid_request", `${m.provider}/${m.id} cannot drive a coding thread`);
+    if (row.reachable === undefined) throw new HttpError("invalid_request", `the hub did not say whether ${m.provider}/${m.id} is reachable from this wolf's machine (hub too old to check reachability)`);
+    if (row.reachable !== true) throw new HttpError("invalid_request", `${m.provider}/${m.id} is not reachable from this wolf's machine${row.reason ? ` (${row.reason})` : ""}`);
   }
 
   /** The thread's focus as the wire shows it: both fields null when it focuses nothing. */
@@ -1505,6 +1523,23 @@ export class WolfServer {
         this.closeChecks.delete(t.summary.id);
         this.emitWolf({ type: "thread-updated", thread: { ...t.threadSummary(), closed: true } });
         return this.json(res, 200, { removed: true });
+      }
+      case "getThreadModel": {
+        const t = this.checkThread(params.id);
+        const den = this.opts.den;
+        return this.json(res, 200, { model: den ? loadThreadModel(den, t.summary.id, t.summary.kind === "home") : null });
+      }
+      case "putThreadModel": {
+        const t = this.checkThread(params.id);
+        if (t.isChild || t.summary.kind === "process") throw new HttpError("invalid_request", `a ${t.summary.kind} thread has no model setting`);
+        const body = ThreadModelSchema.safeParse(await readJson(req));
+        if (!body.success) throw new HttpError("invalid_request", "body must be {model: {provider, id} | null}");
+        const den = this.opts.den;
+        if (!den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a model in");
+        if (body.data.model) await this.assertPickableModel(body.data.model);
+        if (!saveThreadModel(den, t.summary.id, t.summary.kind === "home", body.data.model, (e) => this.opts.onError?.(e))) throw new HttpError("invalid_request", `thread ${t.summary.id} keeps no settings`);
+        this.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
+        return this.json(res, 200, body.data);
       }
       // --- thread focus ---
       case "getThreadFocus": {

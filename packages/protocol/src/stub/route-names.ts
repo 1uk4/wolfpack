@@ -23,6 +23,8 @@ export const STUB_ROUTE_NAMES = {
   "GET /v1/threads/:id/focus": "getThreadFocus",
   "PUT /v1/threads/:id/focus": "putThreadFocus",
   "DELETE /v1/threads/:id/focus": "deleteThreadFocus",
+  "GET /v1/threads/:id/model": "getThreadModel",
+  "PUT /v1/threads/:id/model": "putThreadModel",
   "GET /v1/threads/:id/children": "listChildren",
   "GET /v1/threads/:id/ledger": "getLedger",
   "GET /v1/threads/:id": "getThread",

@@ -293,6 +293,16 @@ describe("machine and wolf routes", () => {
     expect(wolf.machine).toBeUndefined();
   });
 
+  it("two concurrent first creates on a pack-less hub never lose a machine: each 201 is in the pack, a loser gets 428 or 412", async () => {
+    const { call } = await start(null);
+    const [a, b] = await Promise.all([call("POST", "/v1/machines", { name: "m-a" }), call("POST", "/v1/machines", { name: "m-b" })]);
+    const won = [["m-a", a.status], ["m-b", b.status]].filter(([, st]) => st === 201).map(([n]) => n as string);
+    expect(won.length).toBeGreaterThanOrEqual(1);
+    for (const st of [a.status, b.status]) expect([201, 412, 428]).toContain(st);
+    const machines = Object.keys((await json(await call("GET", "/v1/pack"))).pack.machines).sort();
+    expect(machines).toEqual(won.sort());
+  });
+
   it("GET /v1/machines/keys is the keys route, not a machine named keys; GET /v1/machines/acme is the pack machine", async () => {
     const { call } = await start();
     expect(await json(await call("GET", "/v1/machines/keys"))).toHaveProperty("keys");

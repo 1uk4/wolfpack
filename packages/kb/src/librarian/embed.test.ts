@@ -125,6 +125,30 @@ describe("vector cache", () => {
     expect(e.peek!("z")).toEqual([0, 0, 1]);
   });
 
+  it("a vector embedded while a reload runs stays in memory and is on disk once", async () => {
+    const e = createEmbedder(roots);
+    await e.embed("a", "a");
+    // another writer changes the file, so the next queued step reloads it
+    writeFileSync(cacheFile(), JSON.stringify({ hash: "z", vec: [0, 0, 1] }) + "\n");
+    await Promise.all([e.embed("b", "b"), e.embed("c", "c")]);
+    fetchMock.mockClear();
+    await e.embed("b", "b");
+    await e.embed("z", "z");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(lines().map((l) => l.hash).sort()).toEqual(["b", "c", "z"]);
+  });
+
+  it("skips a truncated line, keeps embedding, and the next compact rewrites the file clean", async () => {
+    mkdirSync(vectorsDir(roots), { recursive: true });
+    writeFileSync(cacheFile(), JSON.stringify({ hash: "z", vec: [0, 0, 1] }) + "\n" + '{"hash":"half","ve');
+    const e = createEmbedder(roots);
+    await e.ready!();
+    expect(e.peek!("z")).toEqual([0, 0, 1]);
+    await e.embed("n", "n");
+    expect(await e.compact(new Set(["z", "n"]))).toBe(0);
+    expect(lines().map((l) => l.hash)).toEqual(["z", "n"]);
+  });
+
   it("currentEntryHashes hashes the text an entry's vector is cached under", () => {
     const dir = join(roots.kbBase, "domains", "wp", "entries");
     mkdirSync(dir, { recursive: true });

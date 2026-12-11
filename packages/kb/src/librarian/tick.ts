@@ -373,6 +373,7 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
     try {
       const live = embedder;
       const tCompact = performance.now();
+      // TODO: label this sync scan for the loop-lag tracker (curator:compact-hashes) once the tracker hook is on this branch.
       const keep = currentEntryHashes(roots);
       const dropped = await Promise.resolve(live.compact(keep)).finally(() => timings.add("compact", performance.now() - tCompact));
       if (dropped > 0) notify?.(`Vector cache compacted: dropped ${dropped} stale vector(s)`);

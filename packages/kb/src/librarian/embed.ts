@@ -156,6 +156,12 @@ interface LoadedCache {
   queue: Promise<void>;
   /** The file was read or written by us at this stamp: a different stamp means someone else changed it. */
   loaded: boolean;
+  /** Hashes set in memory whose append is still queued: a reload must keep them. */
+  pending: Set<string>;
+  /** The file held unparseable lines (crash mid-append): the next compact rewrites it clean. */
+  dirty: boolean;
+  /** The file does not end in a newline: the next append starts with one so it is not glued to a half line. */
+  needsNewline: boolean;
 }
 const loadedCaches = new Map<string, LoadedCache>();
 
@@ -186,9 +192,14 @@ export function createEmbedder(
   }
 
   let state = loadedCaches.get(cachePath);
-  if (!state || state.model !== cacheModel) {
-    state = { mtimeMs: 0, size: 0, model: cacheModel, vectors: new Map(), lines: 0, queue: Promise.resolve(), loaded: false };
+  // One state (and one write queue) per file. A different model means the file was just discarded above, so the shared state is reset in place rather than a second queue made on the same file.
+  if (!state) {
+    state = { mtimeMs: 0, size: 0, model: cacheModel, vectors: new Map(), lines: 0, queue: Promise.resolve(), loaded: false, pending: new Set(), dirty: false, needsNewline: false };
     loadedCaches.set(cachePath, state);
+  } else if (state.model !== cacheModel) {
+    Object.assign(state, { mtimeMs: 0, size: 0, model: cacheModel, lines: 0, loaded: false, dirty: false, needsNewline: false });
+    state.vectors.clear();
+    state.pending.clear();
   }
   const st0 = state;
   const cache = st0.vectors;
@@ -217,6 +228,7 @@ export function createEmbedder(
     const text = (await readStateAsync(cachePath)) ?? "";
     const vectors = new Map<string, Vector>();
     let lines = 0;
+    let bad = 0;
     let pos = 0;
     let sinceYield = 0;
     while (pos < text.length) {
@@ -225,17 +237,25 @@ export function createEmbedder(
       const line = text.slice(pos, end);
       pos = end + 1;
       if (!line.trim()) continue;
-      const { hash, vec } = JSON.parse(line) as { hash: string; vec: Vector };
-      vectors.set(hash, vec);
+      try {
+        const { hash, vec } = JSON.parse(line) as { hash: string; vec: Vector };
+        if (typeof hash !== "string" || !Array.isArray(vec)) throw new Error("bad record");
+        vectors.set(hash, vec);
+      } catch {
+        bad++;
+      }
       lines++;
       if (++sinceYield >= 100) {
         sinceYield = 0;
         await yieldToLoop();
       }
     }
+    // Build from the file, then keep vectors embedded but not yet appended (their append is queued).
+    const mine = [...st0.pending].filter((h) => cache.has(h) && !vectors.has(h)).map((h) => [h, cache.get(h)!] as const);
     cache.clear();
     for (const [h, v] of vectors) cache.set(h, v);
-    Object.assign(st0, st, { lines, loaded: true });
+    for (const [h, v] of mine) cache.set(h, v);
+    Object.assign(st0, st, { lines, loaded: true, dirty: bad > 0, needsNewline: text.length > 0 && !text.endsWith("\n") });
   }
   const readyP = (): Promise<void> => enqueue(reloadIfChanged);
   // Start loading now; embed/compact/ready wait on the same queue.
@@ -290,42 +310,54 @@ export function createEmbedder(
       if (cached) return cached;
 
       const vec = await (onnx ? callOnnx(text) : callOllama(text));
+      st0.pending.add(hash);
       cache.set(hash, vec);
 
       // Persist incrementally (append the vector) + keep meta current; disk work is queued behind any compact.
       await enqueue(async () => {
-        await appendStateAsync(cachePath, JSON.stringify({ hash, vec }) + "\n");
+        const prefix = st0.needsNewline ? "\n" : "";
+        await appendStateAsync(cachePath, prefix + JSON.stringify({ hash, vec }) + "\n");
+        st0.needsNewline = false;
+        st0.pending.delete(hash);
         st0.lines++;
         await refreshStamp();
       });
       // The meta file is rewritten only when its identity changed (first vector, new dim); `updated` is not worth a write per vector.
       if (!meta || meta.dim !== vec.length) {
-        meta = { model: cacheModel, inputVersion: EMBED_INPUT_VERSION, dim: vec.length, updated: now() };
-        await writeStateAtomicAsync(metaPath, JSON.stringify(meta, null, 2));
+        const next: CacheMeta = { model: cacheModel, inputVersion: EMBED_INPUT_VERSION, dim: vec.length, updated: now() };
+        await writeStateAtomicAsync(metaPath, JSON.stringify(next, null, 2));
+        meta = next;
       }
       return vec;
     },
 
     compact(keep: Set<string>): Promise<number> {
       return enqueue(async () => {
-        await reloadIfChanged();
-        const snapshot = new Set(cache.keys());
-        const kept: [string, Vector][] = [];
-        for (const e of cache) if (keep.has(e[0])) kept.push(e);
-        const dropped = cache.size - kept.length;
-        if (dropped === 0 && st0.lines === cache.size) return 0;
-        const chunks: string[] = [];
-        for (let i = 0; i < kept.length; i += 100) {
-          chunks.push(kept.slice(i, i + 100).map(([h, v]) => JSON.stringify({ hash: h, vec: v }) + "\n").join(""));
-          await yieldToLoop();
+        // Another process may append while we build the string; a changed stamp before the rename means redo from a fresh reload.
+        // (A write landing between that check and the rename is still lost: the window is two syscalls, and the cache is derived data that is re-embedded.)
+        for (let attempt = 0; ; attempt++) {
+          await reloadIfChanged();
+          const snapshot = [...cache.keys()].filter((h) => !st0.pending.has(h));
+          const kept: [string, Vector][] = [];
+          for (const h of snapshot) if (keep.has(h)) kept.push([h, cache.get(h)!]);
+          const dropped = snapshot.length - kept.length;
+          if (dropped === 0 && st0.lines === cache.size - st0.pending.size && !st0.dirty) return 0;
+          const chunks: string[] = [];
+          for (let i = 0; i < kept.length; i += 100) {
+            chunks.push(kept.slice(i, i + 100).map(([h, v]) => JSON.stringify({ hash: h, vec: v }) + "\n").join(""));
+            await yieldToLoop();
+          }
+          const now = await statStateAsync(cachePath);
+          if (attempt < 3 && now && (now.mtimeMs !== st0.mtimeMs || now.size !== st0.size)) continue;
+          await writeStateAtomicAsync(cachePath, chunks.join(""));
+          const keptSet = new Set(kept.map(([h]) => h));
+          for (const h of snapshot) if (!keptSet.has(h)) cache.delete(h);
+          st0.lines = kept.length;
+          st0.dirty = false;
+          st0.needsNewline = false;
+          await refreshStamp();
+          return dropped;
         }
-        await writeStateAtomicAsync(cachePath, chunks.join(""));
-        // Vectors embedded while we built the string are not in `kept`: they stay in memory and their appends are queued after this rename.
-        const keptSet = new Set(kept.map(([h]) => h));
-        for (const h of snapshot) if (!keptSet.has(h)) cache.delete(h);
-        st0.lines = kept.length;
-        await refreshStamp();
-        return dropped;
       });
     },
 

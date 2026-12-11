@@ -61,6 +61,9 @@ interface Pending {
   stallTimer?: NodeJS.Timeout;
   /** An error answer (status 400 and up) held back until its end, to be re-sent as the v1 envelope. */
   err?: { status: number; headers: Record<string, string>; chunks: Buffer[]; size: number };
+  /** Set for routes whose answer is reshaped to the v1 body (an older wolfd answers another shape); the 2xx answer is held whole, then re-sent. */
+  reshape?: (body: unknown) => unknown;
+  held?: { status: number; headers: Record<string, string>; chunks: Buffer[]; size: number };
   /** A `pause` is outstanding (no `resume` sent yet). */
   paused?: boolean;
   drainWatch?: boolean;
@@ -78,6 +81,22 @@ const ERR_BODY_MAX = 64 * 1024;
 /** The unavailable-wolves header: percent-encoded JSON, at most this many entries, each message cut to this many characters. */
 const UNAVAILABLE_MAX_ENTRIES = 50;
 const UNAVAILABLE_MAX_MESSAGE = 120;
+/**
+ * A wolfd released before the v1 page shape (e.g. 0.9.0-main.10) answers the children list as `{threads}`; the SDK reads `{items, next}`
+ * (listThreads reshapes the same way). The other thread routes of that wolfd already match the v1 schemas (checked against
+ * wolfd/v0.9.0-main.10: thread detail, PATCH, submit, card answer and skip), so only this one is reshaped.
+ */
+const CHILDREN_PATH = /^\/v1\/threads\/[^/?]+\/children(\?|$)/;
+function reshapeFor(path: string): ((body: unknown) => unknown) | undefined {
+  if (!CHILDREN_PATH.test(path)) return undefined;
+  return (body) => {
+    const b = body as { items?: unknown; threads?: unknown } | null;
+    const list = Array.isArray(b?.items) ? b.items : b?.threads;
+    if (!Array.isArray(list)) throw new Error("no list");
+    return { items: list, next: null };
+  };
+}
+
 function encodeUnavailable(list: ThreadListEntry[]): string {
   const cut = list.slice(0, UNAVAILABLE_MAX_ENTRIES).map((e) => (e.error === undefined ? e : { ...e, error: e.error.slice(0, UNAVAILABLE_MAX_MESSAGE) }));
   return encodeURIComponent(JSON.stringify(cut));
@@ -311,7 +330,7 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
       headers[k.toLowerCase()] = Array.isArray(v) ? v.join(", ") : v;
     }
     const id = `h-${++n}`;
-    const p: Pending = { res, hostId, epoch, started: false, done: false };
+    const p: Pending = { res, hostId, epoch, started: false, done: false, ...((req.method ?? "GET") === "GET" ? { reshape: reshapeFor(path) } : {}) };
     pending.set(id, p);
     bump(hostId, 1);
     // Client went away (or finished): stop the worker's work. `close` also fires after a normal end; abort() ignores a finished request.
@@ -504,6 +523,11 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
         p.err = { status: f.status, headers: out, chunks: [], size: 0 };
         return;
       }
+      if (p.reshape) {
+        for (const k of Object.keys(out)) if (k.toLowerCase() === "content-type") delete out[k];
+        p.held = { status: f.status, headers: out, chunks: [], size: 0 };
+        return;
+      }
       try {
         res.writeHead(f.status, out);
         res.flushHeaders();
@@ -519,6 +543,12 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
       if (f.data.length > (utf8 ? LINK_RELAY_CHUNK_BYTES : Math.ceil((LINK_RELAY_CHUNK_BYTES * 4) / 3) + 4)) return tooBigChunk(f.id, p, hostId);
       const buf = utf8 ? Buffer.from(f.data, "utf8") : Buffer.from(f.data, "base64");
       if (buf.length > LINK_RELAY_CHUNK_BYTES) return tooBigChunk(f.id, p, hostId);
+      if (p.held) {
+        p.held.size += buf.length;
+        if (p.held.size > COLLECT_MAX_BYTES) return abort(f.id, p, () => envelope(res, 502, "engine_error", "worker answer too large to reshape", true));
+        p.held.chunks.push(buf);
+        return;
+      }
       if (p.err) {
         // Held, not written to the client: nothing queues there, so no pause/resume credit is owed; the body past ERR_BODY_MAX is dropped.
         p.err.size += buf.length;
@@ -585,17 +615,30 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     sendV1Error(res, err.status, parsed, err.headers);
   }
 
+  /** A held 2xx answer, parsed, reshaped to the v1 body and sent. An unreadable body is a 502, never passed through in the wrong shape. */
+  function answerReshaped(res: ServerResponse, held: { status: number; headers: Record<string, string>; chunks: Buffer[] }, fn: (body: unknown) => unknown): void {
+    let out: string;
+    try {
+      out = JSON.stringify(fn(JSON.parse(Buffer.concat(held.chunks).toString("utf8"))));
+    } catch {
+      return envelope(res, 502, "engine_error", "worker answered a body the hub could not read", true);
+    }
+    res.writeHead(held.status, { ...held.headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(out) });
+    res.end(out);
+  }
+
   function onEndOrErr(f: Extract<LinkFrame, { t: "end" | "rerr" }>, p: Pending): void {
     const res = p.res;
     if (f.t === "end") {
       finish(f.id, p);
       if (!p.started) return envelope(res, 502, "engine_error", "worker ended the request without a response", true);
       if (p.err) return answerWorkerError(res, p.err);
+      if (p.held) return answerReshaped(res, p.held, p.reshape!);
       return void res.end();
     }
     // rerr
     finish(f.id, p);
-    if (p.err) return envelope(res, 502, "engine_error", `worker failed the request: ${f.code}`, true);
+    if (p.err || p.held) return envelope(res, 502, "engine_error", `worker failed the request: ${f.code}`, true);
     if (!p.started) return envelope(res, 502, "engine_error", `worker failed the request: ${f.code}${f.message ? `: ${f.message.slice(0, 200)}` : ""}`, true, { code: f.code.slice(0, 40) });
     res.destroy();
   }

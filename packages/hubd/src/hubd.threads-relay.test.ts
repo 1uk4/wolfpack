@@ -116,6 +116,13 @@ describe("hub thread relay", () => {
     expect(m.reqs()[0]!.path).toMatch(/\/git$/);
   });
 
+  it("answers the children list as a v1 page whether the machine answers {items} or an older wolfd's {threads}", async () => {
+    const kid = { id: "alpha/sub1", wolf: "alpha", title: "sub" };
+    await machine("box", ["alpha", "wolf2"], (mm, r) => json(mm, r, 200, r.path.includes("wolf2") ? { items: [kid], next: null } : { threads: [kid] }));
+    expect(await (await get("/v1/threads/alpha%2Fhome/children")).json()).toEqual({ items: [kid], next: null });
+    expect(await (await get("/v1/threads/wolf2%2Fhome/children?all=1")).json()).toEqual({ items: [kid], next: null });
+  });
+
   it("relays the thread cost totals from the machine that owns the wolf", async () => {
     const cost = { input: 15, output: 30, cacheRead: 45, cacheWrite: 60, calls: 2, usd: 0.75, partial: true, since: "2026-12-01T00:00:00.000Z" };
     const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, cost));

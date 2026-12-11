@@ -54,4 +54,4 @@ export function createTimings(track?: (label: string) => () => void): Timings {
   };
 }
 
-export const TICK_STEPS = ["ledger", "scan", "sections", "oversized", "writeSections", "render", "compact", "overlap", "commit"] as const;
+export const TICK_STEPS = ["ledger", "scan", "sections", "oversized", "writeSections", "render", "compact-hashes", "compact", "overlap", "commit"] as const;

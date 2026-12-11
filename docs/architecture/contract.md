@@ -91,7 +91,7 @@ Five routes under `/v1/workspaces/:id/instructions` (list, get, put, delete, rev
 
 ## Route table
 
-`V1_ROUTES`: 89 entries, one per method and path, following the 06 resource map. Each has `params`, optional `query`, `body`, `response` (null for SSE), `errors` (derived from the shape: auth, version gate, body, `:id`, extras), `permission`, and `shape`:
+`V1_ROUTES`: one entry per method and path (the only route table), following the 06 resource map. Each has `params`, optional `query`, `body`, `response` (null for SSE), `errors` (derived from the shape: auth, version gate, body, `:id`, extras), `permission`, and `shape`:
 
 - `existing`: built from a schema already in protocol, made strict at the top level only. Nested objects keep their own strictness.
 - `minimal`: no schema existed; a minimal strict one is defined in `routes.ts`, with the owner of the real shape named in `note`.

@@ -90,6 +90,20 @@ describe("install-updater.sh update units", () => {
     expect(reloads()).toBe(2);
   });
 
+  it("ships and installs every unit name the polkit rule allows", () => {
+    const rule = fs.readFileSync(path.join(path.dirname(script), "50-workerd-wolves.rules"), "utf8");
+    const m = /\^wolfpack-auto-update-\((\w+(?:\|\w+)*)\)(?:\[@\]|\(@\(([\w|]+)\)\)\?)?/.exec(rule);
+    expect(m).not.toBeNull();
+    const kinds = m![1].split("|");
+    const allowed = kinds.flatMap((k) => [`wolfpack-auto-update-${k}.service`, `wolfpack-auto-update-${k}@.service`]);
+    expect(allowed.filter((u) => !UNITS.includes(u))).toEqual([]); // the rule never allows a template the updater does not install
+    expect(UNITS.filter((u) => !allowed.includes(u))).toEqual([]);
+    const build = fs.readFileSync(path.join(import.meta.dirname, "release-build.sh"), "utf8");
+    expect(build).toContain("wolfpack-auto-update-{now,retry}{,@}.service"); // shipped in the hubd/workerd bundles
+    expect(install(bundle("v1"), path.join(tmp, "d1")).status).toBe(0);
+    expect(allowed.filter((u) => !fs.existsSync(path.join(tmp, "systemd", u)))).toEqual([]);
+  });
+
   it("removes the dead console-user polkit rule", () => {
     const old = path.join(tmp, "50-console-restart.rules");
     fs.writeFileSync(old, "old\n");

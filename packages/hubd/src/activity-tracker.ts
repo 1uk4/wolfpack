@@ -9,7 +9,7 @@ export interface ActivityTracker {
   /** Run `fn` (sync or async) under `label`. */
   wrap<T>(label: string, fn: () => T): T;
   /**
-   * For a stall of `stallMs`: labels begun within the stall window plus 1 s, newest first, at most 8, then "(+N older)" for the rest
+   * For a stall of `stallMs`: non-http labels of any age plus http labels begun within the stall window plus 1 s, newest first, at most 8, then "(+N older)" for the rest
    * (long-lived streams stay out of the way). `in flight: b 6.9s, a 7.0s; last begun (hint): b`; "" when nothing was ever begun.
    */
   describe(stallMs?: number): string;
@@ -46,7 +46,8 @@ export function createActivityTracker(now: () => number = Date.now): ActivityTra
     describe(stallMs = 0) {
       if (last === undefined) return "";
       const t = now();
-      const recent = [...live].filter((e) => t - e.at <= stallMs + 1_000).sort((a, b) => b.at - a.at);
+      // Non-http labels (curator:*, graph:*) are always listed: a long step that began before the stall is the likely culprit. http labels only inside the window.
+      const recent = [...live].filter((e) => !e.label.startsWith("http:") || t - e.at <= stallMs + 1_000).sort((a, b) => b.at - a.at);
       const shown = recent.slice(0, MAX_SHOWN).map((e) => `${e.label} ${((t - e.at) / 1000).toFixed(1)}s`);
       const older = live.size - shown.length;
       return `in flight: ${shown.length ? shown.join(", ") : "none"}${older > 0 ? ` (+${older} older)` : ""}; last begun (hint): ${last}`;

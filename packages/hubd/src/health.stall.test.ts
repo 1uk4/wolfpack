@@ -63,6 +63,15 @@ describe("activity tracker limits", () => {
     expect(tr.describe(6_000)).toBe("in flight: curator:scan 6.0s (+1 older); last begun (hint): curator:scan");
   });
 
+  it("lists a curator step begun before the stall window but omits an old http stream", () => {
+    let t = 0;
+    const tr = createActivityTracker(() => t);
+    tr.begin("http:GET /v1/events");
+    tr.begin("curator:compact");
+    t += 10_000;
+    expect(tr.describe(5_000)).toBe("in flight: curator:compact 10.0s (+1 older); last begun (hint): curator:compact");
+  });
+
   it("end() twice is harmless and the 64-label cap drops the oldest", () => {
     let t = 0;
     const tr = createActivityTracker(() => t);

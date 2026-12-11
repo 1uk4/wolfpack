@@ -2,6 +2,7 @@
 // the Pack page. Nothing here reads the route or the runtime. The machines, wolves and health lists are kept on the device for offline reading; the
 // devices list and the key names never are (tokens and secrets are not worth keeping). A key's value is never held here: the view seals it and the
 // service only sends what the view hands over.
+import { markPendingUpdate } from "./pending-update";
 import type { QueryKey } from "@tanstack/react-query";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
@@ -133,12 +134,12 @@ export const mutations = {
 	}),
 	/** Starts an update of one component (`update.run`) on a machine. The hub's answer for a machine that did not run it throws in plain words. */
 	runUpdate: (api: Api): MutationDef<{ machine: string; component?: string }, unknown> => ({
-		mutationFn: (v) => ranUpdate(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: v.component ? { component: v.component } : {} } as Command })),
+		mutationFn: async (v) => { const r = await ranUpdate(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: v.component ? { component: v.component } : {} } as Command })); markPendingUpdate(v.machine); return r; },
 		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	/** Retry a failed update: `update.run` with `clearFailed`, which clears the held failure on the machine and tries again. */
 	retryUpdate: (api: Api): MutationDef<{ machine: string; component: string }, unknown> => ({
-		mutationFn: (v) => ranUpdate(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component, clearFailed: true } } as Command })),
+		mutationFn: async (v) => { const r = await ranUpdate(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component, clearFailed: true } } as Command })); markPendingUpdate(v.machine); return r; },
 		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	restartWolf: (api: Api): MutationDef<{ name: string }, unknown> => ({

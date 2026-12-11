@@ -1,15 +1,16 @@
 import { button, mountView, text, tick, unmountView } from "../helpers/mount-view.tsx";
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import { act } from "react";
 
 const { PackPage } = await import("../../src/systems/pack/views/index.tsx");
 const { HealthSection } = await import("../../src/systems/pack/views/machines.tsx");
 const { MachinesSection } = await import("../../src/systems/pack/views/sections.tsx");
-afterEach(unmountView);
+const { clearAllPendingUpdates } = await import("../../src/systems/pack/pending-update.ts");
+afterEach(() => { clearAllPendingUpdates(); mock.timers.reset(); unmountView(); });
 
-function fakeApi(opts: { busy?: boolean; commands?: string[]; state?: string | null; available?: string | null; subscription?: Record<string, unknown> } = {}) {
+function fakeApi(opts: { busy?: boolean; commands?: string[]; state?: string | null; current?: string; available?: string | null; subscription?: Record<string, unknown> } = {}) {
 	const calls = { updatesGet: 0, commands: [] as unknown[], healthGet: 0, machineUpdate: [] as unknown[], wolfRestart: [] as unknown[] };
 	const api = {
 		machines: {
@@ -29,7 +30,7 @@ function fakeApi(opts: { busy?: boolean; commands?: string[]; state?: string | n
 		},
 		presence: { get: async () => ({ machines: [{ id: "acme", machine: "acme", link: "online", at: 1, ageS: 4, versions: { workerd: "0.1.5" }, entries: [] }], wolves: [], consoles: [], hub: {} }) },
 		pack: { health: async () => { calls.healthGet++; return { status: "down", at: 1, hub: { status: "ok" }, machines: [{ id: "acme", machine: "acme", status: "ok", ageS: 1 }], wolves: [{ name: "alpha", machine: "acme", status: "down", reason: "offline" }] }; } },
-		updates: { get: async () => { calls.updatesGet++; return ({ channel: "stable", checkedAt: null, outdated: false, components: [{ name: "workerd", machine: "acme", channel: "stable", current: "0.1.5", available: opts.available ?? null, notesUrl: null, state: opts.state ?? null, online: true, commands: opts.commands ?? ["wolves.restart", "update.run"] }] }); } },
+		updates: { get: async () => { calls.updatesGet++; return ({ channel: "stable", checkedAt: null, outdated: false, components: [{ name: "workerd", machine: "acme", channel: "stable", current: opts.current ?? "0.1.5", available: opts.available ?? null, notesUrl: null, state: opts.state ?? null, online: true, commands: opts.commands ?? ["wolves.restart", "update.run"] }] }); } },
 	};
 	return { api, calls };
 }
@@ -158,5 +159,68 @@ describe("Pack machine cards", () => {
 		assert.equal(m.host.querySelector("[role='alert']"), null);
 		assert.equal(f.calls.commands.length > 0, true);
 		assert.doesNotMatch(text(m.host), /already running on that machine/);
+	});
+
+	/** Opens the card, clicks Update for workerd and confirms. */
+	async function clickUpdate(host: HTMLElement): Promise<void> {
+		await openAcme(host);
+		await act(async () => { button(host, /^update workerd/i)!.click(); await tick(); });
+		await act(async () => { button(host, /^confirm update/i)!.click(); await tick(); });
+	}
+	const chip = (host: HTMLElement) => host.querySelector("[data-testid='machine-updating-acme']");
+
+	it("an accepted Update shows Updating… at once, locks the buttons and reads the updates on the fast interval (work-wolfpack-Wbo2sx0)", async () => {
+		const f = fakeApi({ available: "0.1.6" });
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		assert.equal(chip(m.host), null);
+		await clickUpdate(m.host);
+		assert.match(chip(m.host)?.textContent ?? "", /Updating…/);
+		assert.equal(button(m.host, /^update workerd/i)?.disabled ?? true, true);
+		const before = f.calls.updatesGet;
+		await act(async () => { await tick(4300); });
+		assert.ok(f.calls.updatesGet - before >= 2);
+	});
+
+	it("an update_busy answer also shows Updating… (work-wolfpack-Wbo2sx0)", async () => {
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ busy: true, available: "0.1.6" }).api });
+		await clickUpdate(m.host);
+		assert.match(chip(m.host)?.textContent ?? "", /Updating…/);
+	});
+
+	it("the machine's real installing state takes over from the local one (work-wolfpack-Wbo2sx0)", async () => {
+		const opts: Parameters<typeof fakeApi>[0] = { available: "0.1.6" };
+		const f = fakeApi(opts);
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		await clickUpdate(m.host);
+		opts.state = "installing";
+		await act(async () => { await tick(2600); });
+		assert.match(chip(m.host)?.textContent ?? "", /Updating…/);
+		opts.state = null; opts.available = null; opts.current = "0.1.6";
+		await act(async () => { await tick(2600); });
+		assert.equal(chip(m.host), null);
+	});
+
+	it("a new version for the unit clears the local Updating… (work-wolfpack-Wbo2sx0)", async () => {
+		const opts: Parameters<typeof fakeApi>[0] = { available: "0.1.6" };
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi(opts).api });
+		await clickUpdate(m.host);
+		assert.notEqual(chip(m.host), null);
+		opts.current = "0.1.6"; opts.available = null;
+		await act(async () => { await tick(2600); });
+		assert.equal(chip(m.host), null);
+	});
+
+	it("with no change after about 90 s the chip goes and a neutral line says no progress was reported (work-wolfpack-Wbo2sx0)", async () => {
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ available: "0.1.6" }).api });
+		const { markPendingUpdate } = await import("../../src/systems/pack/pending-update.ts");
+		mock.timers.enable({ apis: ["setTimeout"] });
+		await act(async () => { markPendingUpdate("acme"); });
+		assert.notEqual(chip(m.host), null);
+		await act(async () => { mock.timers.tick(91_000); });
+		mock.timers.reset();
+		assert.equal(chip(m.host), null);
+		await openAcme(m.host);
+		assert.match(text(m.host), /No update progress reported yet/);
+		assert.equal(m.host.querySelector("[role='alert']"), null);
 	});
 });

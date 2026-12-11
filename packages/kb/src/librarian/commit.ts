@@ -96,4 +96,4 @@ export function quarantine(
   atomicWrite(join(dir, `${safeSegment(c.denTopicId, "den topic id")}-${hashTag(c.contentHash)}.md`), body);
 }
 
-export { gitCommit, renderEntry, commitEntry } from "../store/index.js";
+export { renderEntry, commitEntry } from "../store/index.js";

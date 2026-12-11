@@ -391,7 +391,7 @@ describe("hub curator: failures", () => {
   }, 30_000);
 
   it("a throw mid-tick (outside any item) still pairs sweep_started with sweep_finished", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, renderDomain: () => { throw new Error("render blew up"); }, gitCommit: () => { throw new Error("late blow up"); } }) }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, renderDomain: () => { throw new Error("render blew up"); } }) }) });
     const events = followEvents(hub);
     await new Promise((r) => setTimeout(r, 100));
     drop(dir, 1);
@@ -414,7 +414,7 @@ describe("hub curator: failures", () => {
 
   it("onSplitDue is NOT fired when the tick throws mid-sweep", async () => {
     const calls: string[] = [];
-    const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d), wrapWriter: (w: any) => ({ ...w, renderDomain: () => { throw new Error("render blew up"); }, gitCommit: () => { throw new Error("late blow up"); }, appendLedger: () => { throw new Error("ledger blew up"); } }) }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d), wrapWriter: (w: any) => ({ ...w, renderDomain: () => { throw new Error("render blew up"); }, appendLedger: () => { throw new Error("ledger blew up"); } }) }) });
     seedOversize(dir);
     drop(dir, 1);
     await hub.runCuratorOnce();

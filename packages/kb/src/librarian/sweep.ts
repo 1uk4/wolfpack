@@ -415,7 +415,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     }
     // Strip the legacy section: line once every entry is listed (bounded chunk, backed up, verified).
     try {
-      await stripSectionLines({ roots, writer: { patchEntry: (r, d, id, c) => (w.patchMaintenance ?? w.patchEntry).call(w, r, d, id, c), gitCommit: w.gitCommit }, notify: ctx.notify });
+      await stripSectionLines({ roots, writer: { patchEntry: (r, d, id, c) => (w.patchMaintenance ?? w.patchEntry).call(w, r, d, id, c) }, notify: ctx.notify });
     } catch (err) {
       ctx.notify?.(`sweep: section: line strip failed (next tick retries): ${cleanError(err)}`);
     }
@@ -423,7 +423,6 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     if (r.splitDomain) {
       try {
         await w.renderDomain(roots, r.splitDomain);
-        await w.gitCommit(roots, `sweep: split ${r.splitDomain}`);
       } catch (err) {
         ctx.notify?.(`sweep: backlog render/commit failed (next tick or reorg re-renders): ${cleanError(err)}`);
       }
@@ -1280,7 +1279,6 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       const tc = performance.now();
       if (batch.length > 0) await append(batch);
       await w.renderRegistry(roots, foldRegistry([...log, ...batch]));
-      await w.gitCommit(roots, `sweep: ${result.created}c ${result.merged}m ${result.rejected}r`);
       T?.add("commit", performance.now() - tc);
     }
   } finally {

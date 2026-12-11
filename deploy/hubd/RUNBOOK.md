@@ -80,8 +80,8 @@ journalctl -k | grep -i seccomp                                      # nothing a
 ss -ltnp | grep -E 'hubd|:3150'                                      # ONLY <tailnet-ip>:3150; no 0.0.0.0, *, or [::]
 ps -o user= -p "$(systemctl show -p MainPID --value hubd)"            # hubd (never a wolf user)
 stat -c '%U:%G %a' /etc/wolfpack/hubd.env                            # root:root 600
-curl -s -o /dev/null -w '%{http_code}\n' http://<tailnet-ip>:3150/v1/registry/wolves       # 401: up, tokens enforced (no unauthenticated health route)
-curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3150/v1/registry/wolves       # 000: not on loopback
+curl -s -o /dev/null -w '%{http_code}\n' http://<tailnet-ip>:3150/v1/wolves                # 401: up, tokens enforced (no unauthenticated health route)
+curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3150/v1/wolves                # 000: not on loopback
 # as the hubd user (outside the sandbox these test plain file permissions)
 runuser -u hubd -- test -w /var/lib/hubd/kb/base/domains && echo kb-write ok
 systemctl cat hubd | grep -c /home                                  # 0: no wolf paths in the unit; also no drop-ins (systemctl show hubd -p DropInPaths)
@@ -148,7 +148,7 @@ The other way round works: a notify-aware bundle under the old `Type=simple` uni
 ## 5. Register, pair, go online (host `<mac-host>`, wolf `<wolf>`, domains personal, acme, wolfpack)
 workerd announces wolves by **name** (`<wolf>`), not by id (ddkyhT). Wolves must be registered, with their domains, before the Mac connects; order: domains → host → wolves → pair → workerd.
 
-1. A console (owner) token for the registry calls. On my-hub (single-use, 10 minutes):
+1. A console (owner) token for the pack calls. On my-hub (single-use, 10 minutes):
 ```
 umask 077; runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind console --data-dir /var/lib/hubd
 H=http://<tailnet-ip>:3150
@@ -157,10 +157,12 @@ A="Authorization: Bearer $TOKEN"; J='Content-Type: application/json'
 ```
 2. Register (each returns 201):
 ```
-for d in personal acme wolfpack; do curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/domains -d "{\"name\":\"$d\"}"; echo; done
-curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/hosts  -d '{"name":"<mac-host>"}'
-curl -sS -H "$A" -H "$J" -X POST $H/v1/registry/wolves -d '{"name":"<wolf>","host":"<mac-host>","domains":["personal","acme","wolfpack"]}'
-curl -sS -H "$A" $H/v1/registry/wolves
+for d in personal acme wolfpack; do curl -sS -H "$A" -H "$J" -X POST $H/v1/workspaces -d "{\"name\":\"$d\"}"; echo; done
+M="If-Match: $(curl -sS -D - -o /dev/null -H "$A" $H/v1/pack | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"   # pack writes send the pack ETag; re-read it after each write
+curl -sS -H "$A" -H "$J" -H "$M" -X POST $H/v1/machines -d '{"name":"<mac-host>"}'
+M="If-Match: $(curl -sS -D - -o /dev/null -H "$A" $H/v1/pack | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
+curl -sS -H "$A" -H "$J" -H "$M" -X POST $H/v1/wolves -d '{"name":"<wolf>","machine":"<mac-host>","roles":{"personal":"contributor","acme":"contributor","wolfpack":"contributor"}}'
+curl -sS -H "$A" $H/v1/wolves
 ```
 3. Pair the Mac (single-use code for exactly this host id). On my-hub:
 ```
@@ -185,7 +187,7 @@ runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs tokens revo
 ```
 **Pair rate limit and the proxy:** failed exchanges are limited per socket peer address (10 failures per minute, then 429). Behind `tailscale serve` (or any local reverse proxy) every request arrives from 127.0.0.1, so the bucket is GLOBAL: someone guessing codes can lock out your own pairing for a minute. Codes are 96-bit random, so guessing is not a real risk; just retry after a minute. `X-Forwarded-For` / `Tailscale-User-Login` are deliberately not trusted (no trusted-proxy flag yet).
 The hub warns at startup when `HUBD_CONSOLE_URL` is plain http on a non-loopback host.
-The console forwards each browser's own token verbatim. It no longer uses a `WOLFPACK_HUB_TOKEN` of its own: `GET /api/health` probes hubd's unauthenticated `/healthz`, so leave the variable unset in `console.env` (it is read only by resolver-less scripts and tests). A browser without (or with a revoked) token gets 401 and is sent to `/pair`.
+The console is a static app served by hubd (next section): each browser calls `/v1` with its own paired token, and there is no console server with a `WOLFPACK_HUB_TOKEN` of its own (the old server's `GET /api/health` is gone; probe hubd's unauthenticated `/healthz`). A browser without (or with a revoked) token gets 401 and is sent to `/pair`.
 
 ### Hosting the console (`HUBD_STATIC_DIR`, work-wolfpack-HGo7YBr)
 hubd serves the static console at `/` from `/opt/wolfpack-console/current` (the `console` release; no console service). The unit file sets `Environment=HUBD_STATIC_DIR=/opt/wolfpack-console/current`. hubd no longer refuses to start when the directory has no `index.html` (a hub-first deploy, or a console rollback or uninstall, cannot take the hub down): it logs one warning, serves the API normally and answers `/` with 503 "Console not installed" until the files appear (checked per request, no restart). **Owner step by hand on switch day:** (1) copy the new `hubd.service` to `/etc/systemd/system/` (replace `@NODE@` as setup does), `systemctl daemon-reload && systemctl restart hubd`; (2) install the console release (`deploy/console/RUNBOOK.md`: `setup.sh setup`, `setup.sh install --bundle`); (3) `curl -s http://<HUBD_HOST>:<HUBD_PORT>/` returns the html shell. **The old Node `console.service` runs from the same `/opt/wolfpack-console/current`**, so installing the static bundle replaces what that service runs: stop it first (`systemctl disable --now console`). Rollback to the Node console = flip `current` back to the Node release (`setup.sh rollback`, while it is still `previous`) and start `console.service`. `hubd pair --kind browser` then prints `<url>/#/pair?code=...`.

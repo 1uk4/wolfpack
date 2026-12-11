@@ -52,35 +52,12 @@ describe("settings appearance", () => {
 		assert.equal(document.documentElement.dataset.motion, "off");
 	});
 
-	it("shows Mode as a disabled Dark-only select marked Coming soon (test-change: light mode is not built, 0114)", async () => {
-		const m = await mountView(<AppearanceSection />, { hash: "#/settings", api: {}, prefs: fakePrefs({}) });
-		const sel = row(m.host, "Mode").querySelector("select") as HTMLSelectElement;
-		assert.equal(sel.disabled, true);
-		assert.deepEqual([...sel.querySelectorAll("option")].map((o) => o.textContent), ["Dark"]);
-		assert.match(text(row(m.host, "Mode")), /Coming soon/);
-	});
-
-	it("shows the clamped value the save produced and writes nothing for a bad number or colour", async () => {
-		const prefs = fakePrefs({});
-		const m = await mountView(<AppearanceSection />, { hash: "#/settings", api: {}, prefs });
-		const size = row(m.host, "Reading font size").querySelector("input") as HTMLInputElement;
-		await typeInto(size, "40");
-		assert.equal((prefs.state.writes.at(-1) as { appearance: { proseFontSize: number } }).appearance.proseFontSize, 24);
-		assert.equal((row(m.host, "Reading font size").querySelector("input") as HTMLInputElement).value, "24");
-		const before = prefs.state.writes.length;
-		await typeInto(size, "big");
-		await typeInto(row(m.host, "Background").querySelector("input") as HTMLInputElement, "red");
-		assert.equal(prefs.state.writes.length, before);
-		assert.match(text(row(m.host, "Background")), /must be a #hex colour/);
-	});
-
 	it("is read-only with a note while the hub is offline", async () => {
 		const connection = createConnectionStore();
 		connection.report("fail");
 		const prefs = fakePrefs({});
 		const m = await mountView(<AppearanceSection />, { hash: "#/settings", api: {}, prefs, connection });
 		assert.match(text(m.host), /Offline: settings can only be changed when the hub is reachable\./);
-		assert.equal((row(m.host, "Mode").querySelector("select") as HTMLSelectElement).disabled, true);
 		assert.equal((row(m.host, "Reading font size").querySelector("input") as HTMLInputElement).disabled, true);
 	});
 

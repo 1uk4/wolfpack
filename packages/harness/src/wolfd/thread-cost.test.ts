@@ -34,9 +34,15 @@ describe("thread cost", () => {
     const other = (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" })).id;
     appendLedger(dir, [row("e1", "testwolf/home", 10, 0.5), row("e2", "testwolf/home", 5, 0.25), row("e3", other, 100, 9)]);
     const first = await tw.client.getThreadCost!(tw.home);
-    expect(first).toEqual({ input: 15, output: 30, cacheRead: 45, cacheWrite: 60, calls: 2, usd: 0.75, partial: false, since: first.since });
+    expect(first).toEqual({ input: 15, output: 30, cacheRead: 45, cacheWrite: 60, calls: 2, usd: 0.75, apiUsd: 0.75, notionalUsd: 0, otherUsd: 0, partial: false, since: first.since });
     expect(typeof first.since).toBe("string");
     expect((await tw.client.getThreadCost!(other)).input).toBe(100);
+    // A subscription row lands in notionalUsd, never in apiUsd.
+    appendLedger(dir, [{ ...row("e5", other, 1, 2), provider: "claude-stateless", billing: "subscription" }]);
+    await tw.client.submit(tw.home, "split", { whenBusy: "reject" });
+    for await (const _ of tw.client.watch(tw.home));
+    await expect.poll(async () => (await tw!.client.getThreadCost!(other)).notionalUsd).toBe(2);
+    expect((await tw.client.getThreadCost!(other)).apiUsd).toBe(9);
 
     appendLedger(dir, [row("e4", "testwolf/home", 1, 0.1)]);
     await tw.client.submit(tw.home, "go", { whenBusy: "reject" });
@@ -49,5 +55,17 @@ describe("thread cost", () => {
     tw = await startTestWolf({ script: [], usageLedgerDir: dir, usageIngest: async () => {} });
     expect(await tw.client.getThreadCost!(tw.home)).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false });
     await expect(tw.client.getThreadCost!("nope/nope")).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("counts rows without a billing tag in the total only, and drops the split for that thread", async () => {
+    dir = mkdtempSync(join(tmpdir(), "wolf-cost-"));
+    tw = await startTestWolf({ script: [fauxAssistantMessage("ok")], usageLedgerDir: dir, usageIngest: async () => {}, usageIngestDebounceMs: 0 });
+    const old = { ...row("o1", "testwolf/home", 1, 0.5) } as Partial<UsageEvent>;
+    delete old.billing;
+    appendLedger(dir, [old as UsageEvent, row("o2", "testwolf/home", 1, 0.25)]);
+    const c = await tw.client.getThreadCost!(tw.home);
+    expect(c.usd).toBe(0.75);
+    expect(c.otherUsd).toBeUndefined();
+    expect(c.apiUsd).toBeUndefined();
   });
 });

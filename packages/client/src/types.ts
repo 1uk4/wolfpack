@@ -217,6 +217,8 @@ export interface ConsoleClient {
   // --- end thread focus ---
   /** Cards waiting for the operator on this wolf (the needs-you list). Optional like answerCard. */
   listCards?(wolf: string): Promise<PendingCard[]>;
+  /** Remove a still-queued submission (the submit ack's messageId) so it never runs. Rejects ProtocolError `conflict` once it was taken, NotFoundError for an unknown id. Optional like answerCard. */
+  withdrawSubmission?(threadId: string, messageId: string): Promise<void>;
   /** Ends the running turn; the event stream finishes with turn-end (reason "aborted"). */
   abort(threadId: string): Promise<void>;
   /** Replays from `from`, then continues live until turn-end (inclusive). */

@@ -1,8 +1,8 @@
 /**
  * A small in-process fake hub for the conformance suite: a stateful `fetch` that answers the handful of routes the suite uses with
- * the shapes today's hub sends (legacy shapes where the transition shim maps them, v1 shapes for `direct` routes). Test support only.
+ * the v1 shapes the hub sends. Test support only.
  */
-import { EventsQuerySchema, ROUTES, V1_ERROR_STATUS, matchesEventFilter, type RouteName, type V1ErrorCode } from "@wolfpack/protocol";
+import { EventsQuerySchema, V1_ERROR_STATUS, findV1Route, matchesEventFilter, type V1ErrorCode } from "@wolfpack/protocol";
 import type { EventConn, Harness } from "./conformance.suite.js";
 import { createV1Client } from "./client.js";
 
@@ -10,15 +10,20 @@ interface Stored { status: number; body: unknown }
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
   ({ ok: status < 300, status, headers: { get: (k: string) => headers[k.toLowerCase()] ?? null }, json: async () => body }) as unknown as Response;
 
-/** A success reply, parsed with the legacy route's response schema first: a fake that drifts from the real shape fails here. */
-function legacy(name: RouteName, status: number, body: unknown): Response {
-  const r = ROUTES[name].response;
-  if (r.kind !== "json") throw new Error(`${name} is not a JSON route`);
-  const parsed = r.schema.safeParse(body);
+const FAKE_ROUTES = {
+  listWolves: ["GET", "/v1/wolves"], hubCreateWork: ["POST", "/v1/work"], hubListWork: ["GET", "/v1/work"], hubPatchWork: ["PATCH", "/v1/work/:id"],
+} as const;
+/** A success reply, parsed with the V1_ROUTES response schema first: a fake that drifts from the real shape fails here. */
+function legacy(name: keyof typeof FAKE_ROUTES, status: number, body: unknown): Response {
+  const r = findV1Route(...FAKE_ROUTES[name])?.response;
+  if (!r) throw new Error(`${name} is not a JSON route`);
+  const parsed = r.safeParse(body);
   if (!parsed.success) throw new Error(`fake hub reply for ${name} does not match its route schema: ${parsed.error.message}`.slice(0, 600));
   return reply(status, body);
 }
-/** Codes today's hub sends as a bare `{code, message}` body, not the v1 envelope. */
+/** Thread replies are sent unchecked (the suite asserts on them through the client, which validates them). */
+const shimShape = (status: number, body: unknown): Response => reply(status, body);
+/** Codes sent as a flat `{code, message}` body (the workerd proxy's own refusals), not the v1 envelope. */
 const LEGACY_BODY: V1ErrorCode[] = ["machine_offline", "not_found"];
 
 export function createFakeHubHarness(): Harness & { sent: { method: string; path: string; headers: Record<string, string> }[]; openStreams(): number } {
@@ -79,19 +84,19 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
       return legacy("hubPatchWork", 200, { item: view(entry) });
     }
 
-    if (method === "POST" && path === "/v1/threads" && url.searchParams.get("wolf") === "ranger") {
+    if (method === "POST" && path === "/v1/threads" && body.wolf === "ranger") {
       const t = { id: `t${threads.length + 1}`, wolf: "ranger", kind: body.kind, title: `Feature ${body.workItemId}`, boundWorkItem: body.workItemId };
       threads.push(t);
-      return legacy("createThread", 201, t);
+      return shimShape(201, t);
     }
     if (method === "GET" && path === "/v1/threads") {
       const wolf = url.searchParams.get("wolf");
-      return legacy("listThreads", 200, { threads: threads.filter((t) => !wolf || t.wolf === wolf), unavailable: [{ wolf: "lu", presence: "offline" }] });
+      return shimShape(200, { items: threads.filter((t) => !wolf || t.wolf === wolf), next: null }); // the hub page; the wolves it could not ask ride in a header
     }
     const th = /^\/v1\/threads\/([^/]+)$/.exec(path);
     if (method === "GET" && th) {
       const t = threads.find((x) => x.id === th[1]);
-      return t ? legacy("getThread", 200, { ...t, messages: [], busy: false, lastEventId: 0 }) : err("not_found", "no such thread");
+      return t ? shimShape(200, { ...t, messages: [], busy: false, lastEventId: 0 }) : err("not_found", "no such thread");
     }
 
     if (method === "GET" && path === "/v1/events") {

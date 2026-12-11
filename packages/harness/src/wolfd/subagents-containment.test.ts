@@ -120,7 +120,7 @@ function scripted(mainDir: () => string, gate?: Promise<void>) {
 async function boot(o: { root?: string; repo?: TempRepo; gate?: Promise<void> } = {}) {
   const r = (repo = o.repo ?? makeTempRepo("demo"));
   const s = scripted(() => r.dir, o.gate);
-  const w = await startTestWolf({ script: Array.from({ length: 80 }, () => s.step), workspace: r.dir, yaml: `workspaces:\n  root: ${r.root}\n`, ...(o.root ? { root: o.root } : {}) });
+  const w = await startTestWolf({ script: Array.from({ length: 80 }, () => s.step), workspace: r.dir, yaml: `worktree:\n  root: ${r.root}\n`, ...(o.root ? { root: o.root } : {}) });
   const dir = join(w.root, "agent", "agents");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "editor.md"), "---\nname: editor\ndescription: scripted editor\nmodel: fast\ntools: read, write, edit, bash\n---\n\nYou are a test agent.\n");

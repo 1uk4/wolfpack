@@ -39,6 +39,8 @@ export interface TranscriptProps {
 	renderTool(message: ViewMessage, item: ToolRenderItem): ReactNode;
 	/** Reads the bytes of a sent image this page did not upload (after a reload); absent: such images show as file chips. */
 	readAttachment?: ((id: string) => Promise<Blob>) | undefined;
+	/** The thread shown: a show_view card taps through to its page when no viewer panel is mounted. */
+	threadId?: string | undefined;
 	/** Keys (`<messageId>:r<partIndex>`) of reasoning blocks find opened. */
 	revealed?: ReadonlySet<string> | undefined;
 	/** The message an opened link points at: shown with a brief highlight. */
@@ -81,7 +83,7 @@ const sentAttachments = (m: ViewMessage): Attachment[] | null => {
 	return Array.isArray(data) && data.length > 0 ? (data as Attachment[]) : null;
 };
 
-function MessageBody({ message, renderTool, revealed, subagents, onOpenChild, standalone }: { message: ViewMessage; standalone?: ReadonlySet<string> | undefined; renderTool: TranscriptProps["renderTool"]; revealed?: ReadonlySet<string> | undefined; subagents?: readonly ChildThread[] | undefined; onOpenChild?: ((id: string) => void) | undefined }): ReactNode {
+function MessageBody({ message, renderTool, revealed, subagents, onOpenChild, standalone, threadId }: { message: ViewMessage; threadId?: string | undefined; standalone?: ReadonlySet<string> | undefined; renderTool: TranscriptProps["renderTool"]; revealed?: ReadonlySet<string> | undefined; subagents?: readonly ChildThread[] | undefined; onOpenChild?: ((id: string) => void) | undefined }): ReactNode {
 	return renderItems(message.parts, message.id.startsWith("live-"), standalone).map((item) => {
 		if (item.kind === "text" && message.role === "user") {
 			const text = item.part.text ?? "";
@@ -101,7 +103,7 @@ function MessageBody({ message, renderTool, revealed, subagents, onOpenChild, st
 			);
 		}
 		if (item.kind === "tool" || item.kind === "group") return renderTool(message, item);
-		if (item.kind === "object" && item.part.objectType === "view") return <ViewCard key={`o${item.index}`} data={item.part.data} />;
+		if (item.kind === "object" && item.part.objectType === "view") return <ViewCard key={`o${item.index}`} data={item.part.data} {...(threadId ? { threadId } : {})} />;
 		if (item.kind === "object") {
 			const p = item.part;
 			return <ObjectCard key={`o${item.index}`} objectId={String(p.objectId ?? p.id ?? item.index)} objectType={String(p.objectType ?? "")} rev={typeof p.rev === "number" ? p.rev : 1} data={p.data} />;
@@ -111,11 +113,11 @@ function MessageBody({ message, renderTool, revealed, subagents, onOpenChild, st
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, messageClass, userBlock, standalone, children }: TranscriptProps): ReactNode {
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, messageClass, userBlock, standalone, threadId, children }: TranscriptProps): ReactNode {
 	return (
 		<Conversation className="min-h-0 flex-1">
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
-			<ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-4 md:px-6">
+			<ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-[calc(1rem+var(--status-offset,0px))] md:px-6">
 				{(hasMore || loadingEarlier) && (
 					<button
 						type="button"
@@ -153,7 +155,7 @@ export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, lo
 					return (
 						<Message key={m.id} from={m.role === "user" ? "assistant" : m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}>
 							<MessageContent>
-								<MessageBody message={m} renderTool={renderTool} revealed={revealed} subagents={subagents} onOpenChild={onOpenChild} standalone={standalone} />
+								<MessageBody message={m} renderTool={renderTool} revealed={revealed} subagents={subagents} onOpenChild={onOpenChild} standalone={standalone} threadId={threadId} />
 								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}
 							</MessageContent>
 						</Message>

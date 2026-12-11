@@ -7,7 +7,8 @@
  * and exits 7 (`gate_required`). Entries run as an argv, never through a shell.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { CliError } from "../cli/errors.js";
@@ -26,6 +27,8 @@ export interface RunDeps {
   spawn: (argv: string[], o: { cwd: string; env: NodeJS.ProcessEnv }) => Promise<number>;
   /** Wolf side, file not approved: tell the owner. */
   gate: (info: { file: string; hash: string; names: string[] }) => Promise<void>;
+  /** Identity of the repository a file belongs to (its resolved git common dir); undefined when unknown. Injected in tests. */
+  repoId?: (file: string) => string | undefined;
 }
 
 interface Entry { run: string | string[]; description?: string; cwd?: string }
@@ -99,6 +102,17 @@ function storeTrust(file: string, key: string, hash: string): void {
   writeFileAtomic(file, JSON.stringify({ approved }, null, 2) + "\n");
 }
 
+/** The resolved `git rev-parse --git-common-dir` of the directory holding `file`; undefined outside a repo. */
+function gitCommonDir(file: string): string | undefined {
+  try {
+    const dir = path.dirname(file);
+    const out = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return out ? realpathSync(path.resolve(dir, out)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function realRunDeps(): Promise<RunDeps> {
   const { spawn } = await import("node:child_process");
   const os = await import("node:os");
@@ -123,6 +137,22 @@ export async function realRunDeps(): Promise<RunDeps> {
       console.error(`gate: the owner approves it once with: wolfpack run <name> (entries: ${info.names.join(", ")})`);
     },
   };
+}
+
+/**
+ * Trust follows content: a file passes when another trusted entry has the same hash and belongs to the same repository
+ * (same git common dir), so a new worktree of an approved repo is not gated again. Computed, never stored: revoking the
+ * original revokes the copies.
+ */
+function trustedByContent(d: RunDeps, tf: string, file: string, hash: string): boolean {
+  const cache = new Map<string, string | undefined>();
+  const idOf = (f: string): string | undefined => {
+    if (!cache.has(f)) cache.set(f, (d.repoId ?? gitCommonDir)(f));
+    return cache.get(f);
+  };
+  const mine = idOf(file);
+  if (!mine) return false;
+  return Object.entries(readTrust(tf)).some(([f, h]) => h === hash && f !== file && existsSync(f) && idOf(f) === mine);
 }
 
 const argvOf = (e: Entry): string[] => (typeof e.run === "string" ? e.run.trim().split(/\s+/) : [...e.run]);
@@ -152,7 +182,7 @@ export async function runCmd(d: RunDeps, o: { name?: string; list?: boolean; arg
 
   const hash = createHash("sha256").update(text).digest("hex");
   const tf = trustFile(d);
-  if (readTrust(tf)[file] !== hash) {
+  if (readTrust(tf)[file] !== hash && !trustedByContent(d, tf, file, hash)) {
     const inWolf = d.env.WOLFPACK_AGENT_RUN === "1";
     if (inWolf) {
       await d.gate({ file, hash, names });

@@ -6,7 +6,8 @@
  * Scopes: owner (an owner-flagged console/browser token), device (any other console/browser token), wolf:<name>@<machine>,
  * machine:<id>. A legacy host-scoped worker token reads as machine:<hostId> until F18 retires it.
  */
-import { ROUTES, type ParsedTokenScope } from "@wolfpack/protocol";
+import { type ParsedTokenScope } from "@wolfpack/protocol";
+import { HUB_ROUTE_NAMES, hubServes } from "./route-names.js";
 import { HubError } from "./errors.js";
 
 export type ScopeKind = ParsedTokenScope["kind"];
@@ -44,6 +45,8 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubPutPack: OWNER,
   hubPatchPack: OWNER,
   hubPatchMachine: OWNER,
+  hubCreateMachine: OWNER,
+  hubDeleteMachine: OWNER,
   hubCreateWolf: OWNER,
   hubPatchWolf: OWNER,
   hubDeleteWolf: OWNER,
@@ -90,22 +93,13 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubMintPairingCode: DEVICE_UP,
   hubRevokeDevice: DEVICE_UP,
   hubSettings: DEVICE_UP,
-  registryCreateHost: DEVICE_UP,
-  registryUpdateHost: DEVICE_UP,
-  registryDeleteHost: DEVICE_UP,
-  registryCreateWolf: DEVICE_UP,
-  registryUpdateWolf: DEVICE_UP,
-  registryDeleteWolf: DEVICE_UP,
-  registryRetireWolf: DEVICE_UP,
-  registryCreateSubscription: DEVICE_UP,
-  registryDeleteSubscription: DEVICE_UP,
   // F15 thread relay (/v1/threads/*, served through the link): reads (a wolf token may read), then writes (console and browser tokens only)
   listThreads: DEVICE_WOLF, listChildren: DEVICE_WOLF, getLedger: DEVICE_WOLF, getWorkspaceStatus: DEVICE_WOLF, getWorkspaceBranches: DEVICE_WOLF, getThreadGit: DEVICE_WOLF, getThreadCost: DEVICE_WOLF, getThread: DEVICE_WOLF,
   getAttachment: DEVICE_WOLF, getDiagram: DEVICE_WOLF, getThreadSettings: DEVICE_WOLF, getThreadContext: DEVICE_WOLF, getThreadFocus: DEVICE_WOLF, getCard: DEVICE_WOLF,
   streamThread: DEVICE_WOLF,
   createThread: DEVICE_UP, submit: DEVICE_UP, uploadAttachment: DEVICE_UP, answerCard: DEVICE_UP, skipCard: DEVICE_UP, saveCardPage: DEVICE_UP,
   submitCard: DEVICE_UP, putCardNote: DEVICE_UP, bindCardText: DEVICE_UP, patchThread: DEVICE_UP, compactThread: DEVICE_UP, removeThread: DEVICE_UP,
-  archiveThread: DEVICE_UP, putThreadFocus: DEVICE_UP, deleteThreadFocus: DEVICE_UP, abort: DEVICE_UP,
+  archiveThread: DEVICE_UP, putThreadFocus: DEVICE_UP, deleteThreadFocus: DEVICE_UP, abort: DEVICE_UP, withdrawSubmission: DEVICE_UP,
   // F17-7: the one memory write the console makes through the relay besides consolidate and promote; the memory GETs stay open to every paired scope
   putMemoryKeepLocal: DEVICE_UP,
   getMemoryTree: DEVICE_UP, getMemoryNodeObservations: DEVICE_UP, // memory tree reads: console and browser tokens only
@@ -119,14 +113,11 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
  */
 export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   // approval decisions, gate and token actions
-  hubApproveApproval: "owner-only", hubRejectApproval: "owner-only", hubListApprovals: "owner-only",
+  hubApproveApproval: "owner-only", hubDecideApprovals: "owner-only", hubRejectApproval: "owner-only", hubListApprovals: "owner-only",
   hubIssueToken: "owner-only", hubGateToken: "owner-only", hubMintPairingCode: "owner-only", hubRevokeDevice: "owner-only", hubListDevices: "owner-only",
   // pack edits
-  hubPutPack: "owner-only", hubPatchPack: "owner-only", hubPatchMachine: "owner-only", hubCreateWolf: "owner-only", hubPatchWolf: "owner-only",
+  hubPutPack: "owner-only", hubPatchPack: "owner-only", hubPatchMachine: "owner-only", hubCreateMachine: "owner-only", hubDeleteMachine: "owner-only", hubCreateWolf: "owner-only", hubPatchWolf: "owner-only",
   hubDeleteWolf: "owner-only", hubRetireWolf: "owner-only",
-  registryCreateHost: "owner-only", registryUpdateHost: "owner-only", registryDeleteHost: "owner-only", registryCreateWolf: "owner-only",
-  registryUpdateWolf: "owner-only", registryDeleteWolf: "owner-only", registryRetireWolf: "owner-only", registryCreateSubscription: "owner-only",
-  registryDeleteSubscription: "owner-only", registryCreateDomain: "owner-only", registryUpdateDomain: "owner-only", registryDeleteDomain: "owner-only",
   // workspace writes, observation flush
   hubCreateWorkspace: "owner-only", hubPatchWorkspace: "owner-only", hubDeleteWorkspace: "owner-only", hubPutWorkspaceShape: "owner-only", hubPutWorkspaceDoc: "owner-only", hubDeleteWorkspaceDoc: "owner-only",
   hubFlushWorkObservations: "owner-only",
@@ -152,8 +143,6 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubListWorkspaces: "allow", hubGetWorkspace: "allow", hubGetWorkspaceInstructions: "allow", hubGetWorkspaceDoc: "allow", hubListWorkspaceDocRevisions: "allow",
   hubEvents: "allow", hubActivityIngest: "allow", hubActivityHistory: "allow", hubUsagePost: "allow",
   hubUsage: "allow", hubUsageStats: "allow", hubKbHistory: "allow", hubKbActivity: "allow", hubActivityStats: "allow", // pure reads the CLI exposes (usage, usage stats, kb activity)
-  registryListHosts: "allow", registryGetHost: "allow", registryListWolves: "allow", registryGetWolf: "allow", registryListDomains: "allow",
-  registryGetDomain: "allow", registryListSubscriptions: "allow", registryGetSubscription: "allow",
 };
 
 /**
@@ -167,11 +156,8 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "hubGetApproval", "hubKbGraph", "hubGraph", "hubKbEntry", "hubEvents", "hubActivityIngest", "hubActivityHistory",
   // handler-refused for a wolf or machine token with their own error codes (request_forbidden, the key-ack and domain-write messages) or, for the
   // KB manifest, diff and changes, a per-domain grant check that lets a granted worker sync
-  "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubKbCommitList", "hubKbSearch", "hubUsagePost", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect", "hubPreviewGraduation", "hubGraduationStatus", "hubGraduationObservations", "hubConfirmGraduation", "hubGraduateWorkNow",
-  "hubMachineKeyAck", "hubMachineCommand", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain",
-  // the registry collection reads
-  "registryListHosts", "registryGetHost", "registryListWolves", "registryGetWolf", "registryListDomains", "registryGetDomain",
-  "registryListSubscriptions", "registryGetSubscription",
+  "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubKbCommitList", "hubKbSearch", "hubUsagePost", "hubListApprovals", "hubDecideApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect", "hubPreviewGraduation", "hubGraduationStatus", "hubGraduationObservations", "hubConfirmGraduation", "hubGraduateWorkNow",
+  "hubMachineKeyAck", "hubMachineCommand",
 ]);
 
 /**
@@ -195,13 +181,12 @@ export function requireScope(identity: { scope: ParsedTokenScope }, allowed: rea
  * a plain Error (a 500), never a silent pass. A wolfd-only route (no `scope: "hub"`) is not served here: the dispatch answers 404 after this returns.
  */
 export function requireRouteScope(identity: { scope: ParsedTokenScope; gate?: boolean }, name: string): void {
-  const route = (ROUTES as Record<string, { scope?: string } | undefined>)[name];
-  if (route === undefined) throw new Error(`requireRouteScope: ${name} is not a protocol route`);
+  if (!Object.values(HUB_ROUTE_NAMES).some((v) => v.name === name)) throw new Error(`requireRouteScope: ${name} is not a protocol route`);
   if (identity.gate && GATE_DENIED.has(name)) throw new HubError("forbidden", "a gate token cannot manage tokens or devices");
   if (identity.scope.kind === "wolf" && WOLF_VERBS[name] === "owner-only") throw new HubError("forbidden", `a wolf-scoped token cannot do this: ${name} is owner-only`);
   const allowed = ROUTE_SCOPES[name];
   if (allowed) return requireScope(identity, allowed);
-  if (route.scope !== "hub") return;
+  if (!hubServes(name)) return;
   if (!HANDLER_CHECKED.has(name)) throw new HubError("forbidden", `route ${name} is not classified for token scopes`);
 }
 

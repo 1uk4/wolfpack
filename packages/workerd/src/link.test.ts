@@ -9,6 +9,7 @@ import { insecureHubWarning, loadHubConfig, pairWithHub } from "./hub-config.js"
 import { startWakeMonitor } from "./wake.js";
 import { makeWolves, until } from "./testing/helpers.js";
 import { startLinkRig, type LinkRig } from "./testing/link-rig.js";
+import { packSeeder } from "../../hubd/src/testing/pack-seed.js";
 
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -48,7 +49,7 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
   it("a retired wolf is not resurrected on reconnect and stays retired", async () => {
     const r = await rig({ wolves: ["alpha"] });
     await r.waitPresence("online");
-    expect((await fetch(`${r.hub.url}/v1/registry/wolves/alpha/retire`, { method: "POST", headers: r.operator })).status).toBe(200);
+    expect((await packSeeder(r.hub.url, r.operator).retire("alpha")).status).toBe(200);
     r.workerd.link!.kick();
     await r.eventually(async () => r.presence() === "online" && (await r.registry("wolves"))[0].status === "retired", "reconnected, still retired");
   });

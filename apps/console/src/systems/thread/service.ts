@@ -1,4 +1,4 @@
-// Thread's service (decision 0105): which source serves the threads (the hub pref `console.thread-source`), the adapter built for it, and the composer's
+// Thread's service (decision 0105): the SDK thread adapter, and the composer's
 // plain reads and writes (the settings write, the dictation token, the draft store). Nothing here reads the route or the runtime.
 // The thread list and one thread's view go through the `ThreadApi` port this builds: it carries the SSE watch (`runThreadWatch` in ./api, a stream that
 // folds frames into a view and resumes from a cursor, not a cached read), so those views read through the port, not through the query cache.
@@ -10,13 +10,12 @@ import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
 import type { Api } from "../../shared/sdk";
 import { PREF_KEYS } from "../../shared/prefs/keys";
-import { createApiThreadApi, createSdkThreadApi, createSettingsWriter, selectThreadApi, threadSourceFrom, type ThreadApi, type ThreadSource } from "./api";
+import { createSettingsWriter, sharedThreadApi, type ThreadApi } from "./api";
 
 type Prefs = BrowserClient["prefs"];
 
 export const keys = {
 	all: ["thread"] as const,
-	source: (): QueryKey => ["thread", "source"],
 	/** One thread's detail (the page's view of it); a submitted card refreshes it. */
 	detail: (id: string): QueryKey => ["thread", id, "detail"],
 	/** Every card of one thread. */
@@ -93,17 +92,6 @@ export const queries = {
 		queryKey: keys.children(threadId),
 		queryFn: () => read(threadId),
 	}),
-	/** The thread source. A hub that cannot be read means the SDK source. Read once per session: the pref is a switch an owner flips by hand. */
-	source: (prefs: Prefs): QueryDef<ThreadSource> => ({
-		queryKey: keys.source(),
-		queryFn: async () => {
-			try {
-				return threadSourceFrom((await prefs.read(PREF_KEYS.threadSource)).value);
-			} catch {
-				return "sdk";
-			}
-		},
-	}),
 	/** The ask session of one paged card, kept on the wolf. */
 	card: (api: Api, id: string, cardId: string): QueryDef<Awaited<ReturnType<Threads["getCard"]>>> => ({
 		queryKey: keys.card(id, cardId),
@@ -173,16 +161,29 @@ const gitRule: EventRule = {
 	},
 };
 
+/** `thread.changed {threadId}` (hub, coalesced): the thread's detail, children, git row and cost are read again. */
+const changedRule: EventRule = {
+	keys: (ev) => {
+		if (ev.type !== "thread.changed") return [];
+		const data = ev["data"] as { threadId?: unknown } | undefined;
+		const id = str(data?.threadId) ?? str(ev["threadId"]);
+		return id === undefined ? [] : [keys.detail(id), keys.children(id), keys.git(id), keys.cost(id)];
+	},
+};
+
+/** `work.changed` (hub, topic work.items): every cached work record is read again. Not narrowed to `itemId`: a task change also changes its feature's record (progress), and the event carries no feature id. The `["thread","work-record"]` prefix matches `keys.workRecord(id)` for every id. */
+const workRule: EventRule = { keys: (ev) => (ev.type === "work.changed" || ev.type === "stream.resync" ? [["thread", "work-record"]] : []) };
+
 /** A card raised or settled on a thread reads its cards again; a child update, a git-relevant frame or a resync reads the children and git again. */
 export const events: ServiceEvents = {
 	debounceMs: 300,
-	topics: { "thread.events": { keys: (ev) => [...(cardRule.keys?.(ev) ?? []), ...(childrenRule.keys?.(ev) ?? []), ...(gitRule.keys?.(ev) ?? [])] } },
+	topics: { "work.items": workRule, "thread.events": { keys: (ev) => [...(cardRule.keys?.(ev) ?? []), ...(childrenRule.keys?.(ev) ?? []), ...(changedRule.keys?.(ev) ?? []), ...(gitRule.keys?.(ev) ?? [])] } },
 };
 export const threadEvents = events;
 
-/** The adapter for a source. */
-export function threadApiFor(source: ThreadSource, api: Api): ThreadApi {
-	return selectThreadApi(source, { sdk: createSdkThreadApi(api), api: createApiThreadApi() });
+/** The thread adapter: every read and the watch go through the v1 SDK; one instance per client. */
+export function threadApiFor(api: Api): ThreadApi {
+	return sharedThreadApi(api);
 }
 
 /** Saves a thread's tier and/or auto-ship. */

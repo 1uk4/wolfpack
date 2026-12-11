@@ -5,7 +5,7 @@ import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { hashRoute, type PanelViewProps } from "../../../shared/manifest";
 import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-header";
-import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
+import { goTo, openPane, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, Chip, Filters, List, PageHeader, Row, StateBlock } from "../../../shared/ui/page";
 import { useKbCommits, useKbDomains, useKbSearch, useReadingLocalCopy } from "../hooks";
 import { changeKind, entryHref, kbRelativeTime, type ChangeKind } from "../model";
@@ -95,13 +95,13 @@ export function KnowledgePanel({ focusNode, onFocusNode }: PanelViewProps): Reac
 	const field = useRef<HTMLInputElement>(null);
 	const [submitted, setSubmitted] = useState("");
 	const entry = focusNode?.startsWith("ent:") ? decodeURIComponent(focusNode.slice(4)) : null;
-	// An entry link inside the list opens in the panel, not on a separate page.
+	// An entry link inside the list opens in a pane beside the page; the drawer stays.
 	const open = (e: React.MouseEvent): void => {
 		const a = (e.target as Element).closest?.("a");
 		const m = /^#\/kb\/entry\?id=([^&]+)/.exec(a?.getAttribute("href") ?? "");
 		if (!m || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
 		e.preventDefault();
-		onFocusNode?.(`ent:${m[1]}`);
+		openPane(`/kb/entry?id=${m[1]}`);
 	};
 	if (entry) {
 		return (

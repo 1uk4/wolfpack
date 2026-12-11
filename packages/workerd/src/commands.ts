@@ -6,6 +6,7 @@
 import { execFile } from "node:child_process";
 import { open } from "node:fs/promises";
 import type { MacUpdate } from "./mac-update.js";
+import { readSubscriptionFile, writeSubscriptionFile, type SubscriptionResult } from "./subscription.js";
 import {
   COMMAND_LOGS_MAX_BYTES,
   UPDATE_COMPONENTS,
@@ -26,7 +27,7 @@ export interface LogSource {
 }
 
 /** The services `logs.fetch` may read on a machine without any configuration. A fixed allowlist: the name is never used as a path or a unit by itself. */
-export const DEFAULT_LOG_UNITS: Readonly<Record<string, string>> = { workerd: "workerd.service", hubd: "hubd.service", console: "console.service" };
+export const DEFAULT_LOG_UNITS: Readonly<Record<string, string>> = { workerd: "workerd.service", hubd: "hubd.service" };
 
 /** What wolves.restart needs from the supervisor. Exported so the Keys editor can restart wolves after a key change. */
 export interface WolfControl {
@@ -101,7 +102,7 @@ export interface CommandRunnerOptions {
   /** Present only when workerd can be respawned (see canRestartSelf): enables workerd.restart. `stop` is workerd's normal shutdown; `exit` ends the process after it (or after `fallbackMs`, default 10 s, if stop hangs). */
   restartSelf?: { stop: () => Promise<void>; exit: (code: number) => void; fallbackMs?: number };
   /** Enables update.run: runs `systemctl` with this argv (no shell). Present only on a systemd host that has the wolfpack-auto-update units. */
-  update?: { systemctl: (argv: string[]) => Promise<{ code: number; stdout: string }>; /** Per-read limit for the busy check (default 2000 ms; the hub gives a command 8 s to ack). */ showTimeoutMs?: number };
+  update?: { systemctl: (argv: string[]) => Promise<{ code: number; stdout: string; stderr?: string }>; /** Per-read limit for the busy check (default 2000 ms; the hub gives a command 8 s to ack). */ showTimeoutMs?: number };
   /** Enables update.run on a Mac (decision 0071): starts the launchd updater agent. Only one of `update` and `macUpdate` is set per machine. */
   macUpdate?: MacUpdate;
   /** Enables observations.flush (F7-8): ask the named wolf's wolfd to push its pooled observations for `workId` to the hub. Rejects when the wolf cannot. */
@@ -112,6 +113,8 @@ export interface CommandRunnerOptions {
     /** Enables graduation.promote (F9d): ask the wolf's wolfd to promote its topics for a graduated item, once. */
     promote?(wolf: string, workId: string): Promise<{ status: "started" | "already" | "failed"; error?: string }>;
   };
+  /** Enables subscription.get / subscription.set (work-wolfpack-j5cXJoQ): the update subscription file this machine's updater reads. */
+  subscription?: { file: string };
   /** The wolves this workerd supervises. Absent (link-only: it supervises none) = wolves.restart is not advertised. */
   wolves?: WolfControl;
   platform?: NodeJS.Platform;
@@ -137,9 +140,9 @@ const ok = (id: string, data?: unknown): LinkCmdResult => ({ t: "cmd.result", id
 const fail = (id: string, code: CommandResultCode, message: string): LinkCmdResult => ({ t: "cmd.result", id, ok: false, code, message });
 
 /** `systemctl` with this argv, no shell (update.run). A failure to run it at all is a non-zero code. */
-export function execSystemctl(argv: string[]): Promise<{ code: number; stdout: string }> {
+export function execSystemctl(argv: string[]): Promise<{ code: number; stdout: string; stderr?: string }> {
   return new Promise((resolve) => {
-    execFile("systemctl", argv, { timeout: 10_000, windowsHide: true }, (err, stdout) => resolve({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? ((err as { code: number }).code) : 1) : 0, stdout: String(stdout ?? "") }));
+    execFile("systemctl", argv, { timeout: 10_000, windowsHide: true }, (err, stdout, stderr) => resolve({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? ((err as { code: number }).code) : 1) : 0, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") }));
   });
 }
 
@@ -258,7 +261,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
     }
   }
 
-  /** Starts the same units as the console's own Update now / Retry (deploy/auto-update/; polkit allows exactly these starts). Fixed names only: nothing from the request is a shell string. */
+  /** Starts the host's Update now / Retry units (deploy/auto-update/; polkit allows exactly these starts). Fixed names only: nothing from the request is a shell string. */
   async function runUpdate(id: string, args: { component?: unknown; clearFailed?: boolean }, upd: NonNullable<CommandRunnerOptions["update"]>): Promise<LinkCmdResult> {
     const { systemctl } = upd;
     const { component } = args;
@@ -282,14 +285,14 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       if (states.some((s) => s && s.code === 0 && s.stdout.trim() === "activating")) return fail(id, "update_busy", "an update is already running");
       const r = await systemctl(["--no-ask-password", "--no-block", "start", unit]);
       log(`update.run: ${unit} ${r.code === 0 ? "started" : `FAILED (exit ${r.code})`}`);
-      return r.code === 0 ? ok(id, { unit }) : fail(id, "update_failed", `systemctl exited ${r.code}`);
+      return r.code === 0 ? ok(id, { unit }) : fail(id, "update_failed", `systemctl exited ${r.code}${r.stderr?.trim() ? `: ${r.stderr.trim().slice(0, 300)}` : ""}`);
     } finally {
       updateStarting = false;
     }
   }
 
   return {
-    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run", "update.apply"] as const) : o.macUpdate ? (["update.run"] as const) : []), ...(o.observations ? (["observations.flush"] as const) : []), ...(o.graduation ? (["graduation.busy"] as const) : []), ...(o.graduation?.promote ? (["graduation.promote"] as const) : [])],
+    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run", "update.apply"] as const) : o.macUpdate ? (["update.run"] as const) : []), ...(o.observations ? (["observations.flush"] as const) : []), ...(o.graduation ? (["graduation.busy"] as const) : []), ...(o.graduation?.promote ? (["graduation.promote"] as const) : []), ...(o.subscription ? (["subscription.get", "subscription.set"] as const) : [])],
     afterSend(cmd, result) {
       if (cmd.kind === "workerd.restart" && result.ok && o.restartSelf) {
         const { stop, exit, fallbackMs = 10_000 } = o.restartSelf;
@@ -353,6 +356,11 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
             log(`graduation.promote ${a.workId} for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
             return fail(cmd.id, "internal", "the wolf could not take the promote");
           }
+        }
+        if ((cmd.kind === "subscription.get" || cmd.kind === "subscription.set") && o.subscription) {
+          const r: SubscriptionResult = cmd.kind === "subscription.get" ? readSubscriptionFile(o.subscription.file) : writeSubscriptionFile(o.subscription.file, cmd.args);
+          if (r.ok && cmd.kind === "subscription.set") log(`subscription.set: ${r.data.channel}/${r.data.mode}`);
+          return r.ok ? ok(cmd.id, r.data) : fail(cmd.id, r.code, r.message);
         }
         if (cmd.kind === "update.run" && o.macUpdate && !o.update) return await runMacUpdate(cmd.id, o.macUpdate);
         if ((cmd.kind === "update.run" || cmd.kind === "update.apply") && o.update) return await runUpdate(cmd.id, cmd.args as { component?: unknown; clearFailed?: boolean }, o.update);

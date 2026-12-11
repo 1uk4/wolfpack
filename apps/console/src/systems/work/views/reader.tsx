@@ -35,9 +35,9 @@ export function WorkReader({ id }: { id: string }): ReactNode {
 			aria-label="Work item reader"
 			data-testid="work-reader"
 			data-work={id}
-			className={cn("fixed inset-0 flex flex-col overflow-y-auto border-border bg-background outline-none md:inset-y-0 md:left-auto md:right-0 md:w-[min(52rem,70vw)] md:border-l", zClass.sheet)}
+			className={cn("fixed inset-0 flex flex-col overflow-y-auto pb-safe border-border bg-background outline-none md:inset-y-0 md:left-auto md:right-0 md:w-[min(52rem,70vw)] md:border-l", zClass.sheet)}
 		>
-			<div className="sticky top-0 z-10 flex shrink-0 items-center justify-end gap-1 border-b border-border bg-background/95 px-2">
+			<div className="sticky top-0 z-10 flex shrink-0 items-center justify-end gap-1 border-b border-border bg-background/95 pt-safe pl-[max(0.5rem,var(--safe-left))] pr-[max(0.5rem,var(--safe-right))]">
 				<a href={workLinks.item(id)} aria-label="Open as a page" title="Open as a page" className={cn("inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-accent", hitArea)}><ExternalLink aria-hidden="true" className="size-4" /></a>
 				<button type="button" data-testid="work-reader-close" aria-label="Close" onClick={() => close.current()} className={cn("inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-accent", hitArea)}><X aria-hidden="true" className="size-5" /></button>
 			</div>

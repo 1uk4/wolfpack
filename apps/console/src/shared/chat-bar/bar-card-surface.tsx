@@ -12,7 +12,7 @@ import type { CardAnswers } from "@wolfpack/protocol";
 import type { ThreadSession } from "../../systems/thread/model/session";
 import { CardView, cardKindOf } from "../../systems/thread/views/CardRegistry";
 import { MessageResponse } from "../ui/message";
-import type { AttachedRef } from "../../core/thread/chat-bar";
+import type { AttachedRef } from "../thread/chat-bar";
 import type { BarCards } from "./chat-bar-cards";
 import { useOpenThread } from "./bar-open";
 

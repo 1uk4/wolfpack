@@ -2,7 +2,7 @@
 # own name, own user (workerd-wolves), own state dir (/var/lib/workerd-wolves), own env file, own port (7143), own bundle dir.
 # It supervises the wolves registered in /etc/wolfpack/wolves/<name>/wolf.yaml (name + serve.socket only; the real config lives in the
 # wolf's home), and "starts" each by running wolfd-unit.sh, which asks systemd for wolfd@<name>.service (user wolf-<name>, MemoryMax).
-# workerd itself needs no root and no access to /home: the polkit rule infra/wolves/50-workerd-wolves.rules lets it manage wolfd@*.service only.
+# workerd itself needs no root and no access to /home: the polkit rule deploy/auto-update/50-workerd-wolves.rules lets it manage wolfd@*.service only.
 [Unit]
 Description=Wolfpack workerd (supervises wolfd@ units for VPS wolves)
 After=network-online.target dbus.service

@@ -19,7 +19,7 @@ export function sectionOf(query: URLSearchParams): SectionId {
 	return SECTIONS.find((x) => x.id === s)?.id ?? "machines";
 }
 
-export interface MachineRow { id: string; link: string; channel: string; roles: string[]; /** The workerd version the machine reported, when presence has it. */ workerd: string | null; ageS: number | null }
+export interface MachineRow { id: string; link: string; channel: string; roles: string[]; /** The workerd version the machine reported, when presence has it. */ workerd: string | null; /** Every version the machine reported: workerd, console, hubd, `wolfd/<wolf>`. */ versions: Record<string, string>; ageS: number | null }
 export interface WolfRowView { name: string; machine: string; state: string; retired: boolean }
 export interface DeviceRow { id: string; label: string; kind: string; self: boolean; lastUsedAt: string | null }
 export type HealthView = PackHealthView;
@@ -30,7 +30,7 @@ export interface WolvesData { etag: string; wolves: WolfRowView[] }
 export function machineRows(machines: MachineListView["machines"], presence: PresenceView | null): MachineRow[] {
 	return machines.map((m) => {
 		const p = presence?.machines.find((x) => x.id === m.name || x.machine === m.name);
-		return { id: m.name, link: m.link, channel: m.channel, roles: m.roles, workerd: p?.versions.workerd ?? null, ageS: p ? p.ageS : null };
+		return { id: m.name, link: m.link, channel: m.channel, roles: m.roles, workerd: p?.versions.workerd ?? null, versions: p?.versions ?? {}, ageS: p ? p.ageS : null };
 	});
 }
 

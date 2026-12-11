@@ -71,6 +71,8 @@ export const ErrorCodeSchema = z.enum([
   "rate_limited",
   /** A pack write (PUT/PATCH /v1/pack, machine and wolf writes) arrived without If-Match: read first, then send the ETag back. */
   "precondition_required",
+  /** A write's If-Match is stale (the item or pack changed since it was read): `details.etag` is the current one. */
+  "precondition_failed",
   /** knowledge.enabled is off on the hub: contributions and graduation are refused; reads keep working. */
   "knowledge_disabled",
   /** Graduation (F7-9): the assignee's live thread on the item is running; wait until it is idle. */
@@ -129,6 +131,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   too_large: 413,
   rate_limited: 429,
   precondition_required: 428,
+  precondition_failed: 412,
   knowledge_disabled: 409,
   assignee_busy: 409,
   cost_cap_exceeded: 422,
@@ -430,9 +433,11 @@ export const ThreadSettingsSchema = z.object({
   tier: ThreadTierSchema,
   /** true: task_done ships in this thread without raising a ship card. false: it asks (one multi-select card). */
   autoShip: z.boolean(),
+  /** true (also when absent): a console message sent while the wolf works steers the current turn. false: it queues (followUp) and runs after the turn. */
+  steer: z.boolean().optional(),
 });
 export type ThreadSettings = z.infer<typeof ThreadSettingsSchema>;
-export const DEFAULT_THREAD_SETTINGS: ThreadSettings = { tier: "main", autoShip: false };
+export const DEFAULT_THREAD_SETTINGS: ThreadSettings = { tier: "main", autoShip: false, steer: true };
 /** What GET/PUT settings answer: the settings plus the model each tier resolves to (a hint for the picker). */
 export const ThreadSettingsResponseSchema = ThreadSettingsSchema.extend({
   models: z.object({ main: z.string().optional(), smart: z.string().optional(), fast: z.string().optional() }).optional(),
@@ -480,14 +485,14 @@ export type SessionSizes = z.infer<typeof SessionSizesSchema>;
 export const ThreadSettingsPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional() })
-  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.color !== undefined, { message: "tier, autoShip or color is required" });
+  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined, { message: "tier, autoShip or color is required" });
 export type ThreadSettingsPatch = z.infer<typeof ThreadSettingsPatchSchema>;
 
 /** `PATCH /v1/threads/:id`: settings plus close (`closed: true`) or reopen (`closed: false`); the rest is kept. */
 export const ThreadPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional(), closed: z.boolean().optional() })
-  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autoShip, color or closed is required" });
+  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autoShip, color or closed is required" });
 export type ThreadPatch = z.infer<typeof ThreadPatchSchema>;
 // ---- /composer controls ---------------------------------------------------------------------------------------------
 
@@ -858,6 +863,10 @@ export const ThreadCostSchema = z.object({
   cacheWrite: z.number().nonnegative(),
   calls: z.number().int().nonnegative(),
   usd: z.number().nullable(),
+  /** `usd` split by billing (absent from older wolves): real API spend, subscription estimate, other providers. Never sum them. */
+  apiUsd: z.number().nonnegative().optional(),
+  notionalUsd: z.number().nonnegative().optional(),
+  otherUsd: z.number().nonnegative().optional(),
   partial: z.boolean(),
   since: IsoSchema.optional(),
 }).strict();
@@ -975,6 +984,8 @@ export type CardOutcome = z.infer<typeof CardOutcomeSchema>;
 /** `closed` is additive and finer than `outcome` (a skip and a supersede are both `dismissed`, so older clients keep working). */
 export const CardSettledEventSchema = base.extend({ type: z.literal("card-settled"), callId: z.string(), outcome: CardOutcomeSchema, closed: CardClosedSchema.optional() });
 
+/** A message entry was stored (the owner's text, a steer, a report or sub-agent message): fold by `message.id`. Assistant text still streams as deltas. */
+export const MessageEventSchema = base.extend({ type: z.literal("message"), message: ThreadMessageSchema });
 export const ThreadEventSchema = z.discriminatedUnion("type", [
   TurnStartEventSchema,
   TextDeltaEventSchema,
@@ -988,6 +999,7 @@ export const ThreadEventSchema = z.discriminatedUnion("type", [
   ObjectPinEventSchema,
   CardPendingEventSchema,
   CardSettledEventSchema,
+  MessageEventSchema,
   SnapshotEventSchema,
 ]);
 export type ThreadEvent = z.infer<typeof ThreadEventSchema>;
@@ -1950,6 +1962,7 @@ export const KbGraphNodeSchema = z.object({
   workKind: z.string().optional(),
   stage: z.string().optional(),
   archived: z.boolean().optional(),
+  graduated: z.boolean().optional(),
   assignee: z.string().optional(),
   wolf: z.string().optional(),
   promotable: z.boolean().optional(),

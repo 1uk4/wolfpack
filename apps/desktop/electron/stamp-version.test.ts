@@ -13,17 +13,17 @@ it("stamps every bundled component with the app's own version where the service 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stamp-version-"));
   try {
     const runtime = path.join(dir, "runtime");
-    const payload = path.join(dir, "standalone");
+    const payload = path.join(dir, "console");
     fs.mkdirSync(path.join(runtime, "wolfd"), { recursive: true });
-    fs.mkdirSync(path.join(payload, "apps", "console"), { recursive: true });
+    fs.mkdirSync(payload, { recursive: true });
     const r = spawnSync(process.execPath, [path.join(__dirname, "../scripts/stamp-version.mjs"), runtime, payload], { encoding: "utf8" });
     expect(r.status, r.stderr).toBe(0);
     const pkg = pathToFileURL(path.join(dir, "no-package.json"));
     const beside = (file: string) => stampedVersion([pathToFileURL(path.join(path.dirname(file), "VERSION"))], pkg);
-    // hubd.mjs and workerd.mjs read ./VERSION; wolfd.mjs reads ./VERSION in its own folder; the console (cwd apps/console) reads ../../VERSION.
+    // hubd.mjs and workerd.mjs read ./VERSION; wolfd.mjs reads ./VERSION in its own folder; the static console export carries ./VERSION.
     expect(beside(path.join(runtime, "hubd.mjs"))).toBe(appVersion);
     expect(beside(path.join(runtime, "wolfd", "wolfd.mjs"))).toBe(appVersion);
-    expect(stampedVersion([pathToFileURL(path.join(payload, "apps", "console", "VERSION")), pathToFileURL(path.join(payload, "VERSION"))], pkg)).toBe(appVersion);
+    expect(stampedVersion([pathToFileURL(path.join(payload, "VERSION"))], pkg)).toBe(appVersion);
     expect(appVersion).toMatch(/^\d+\.\d+\.\d+$/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

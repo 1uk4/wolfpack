@@ -14,7 +14,7 @@ Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 
 const { ThreadPage } = await import("../../../src/systems/thread/views/index.ts");
 const { ThreadProviders } = await import("../../helpers/thread-providers.tsx");
-const { hasPagePendingAsk } = await import("../../../src/core/thread/page-pending.ts");
+const { hasPagePendingAsk } = await import("../../../src/shared/thread/page-pending.ts");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
 
 const tick = () => new Promise((r) => setTimeout(r, 20));

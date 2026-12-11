@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACTIVITY_BATCH_MAX, ACTIVITY_TTL_MAX_MS, sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityTarget, type ActivityVerb } from "@wolfpack/protocol";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { createV1Client, isV1Error } from "@wolfpack/client";
 import type { HubEventsTarget } from "./hub-approvals.js";
 
 /** Default time-to-live per verb (ms). thread-active is refreshed by a heartbeat while the thread is busy. */
@@ -156,10 +156,16 @@ export class ActivityPublisher {
       let status = 0;
       try {
         const url = this.o.target.url.replace(/\/$/, "");
-        const hub = new HttpConsoleClient({ baseUrl: url, token: this.o.target.token, hub: { baseUrl: url, token: this.o.target.token }, fetch: this.o.fetchImpl, requestTimeoutMs: timeoutMs });
-        const res = await hub.postActivity({ v: 1, events: batch });
-        status = res.status;
-        ok = res.ok;
+        const hub = createV1Client({ baseUrl: url, ...(this.o.target.token ? { token: this.o.target.token } : {}), ...(this.o.fetchImpl ? { fetch: this.o.fetchImpl } : {}), requestTimeoutMs: timeoutMs });
+        try {
+          await hub.activity.publish({ body: { v: 1, events: batch } });
+          ok = true;
+        } catch (e) {
+          // 401/403/404 are answers the breaker below reads (an old hub, a refused token); a 2xx the SDK could not parse was still accepted.
+          if (isV1Error(e) && (e.status === 401 || e.status === 403 || e.status === 404)) status = e.status;
+          else if (isV1Error(e, "bad_response") && (e.status ?? 0) >= 200 && (e.status ?? 0) < 300) ok = true;
+          else throw e;
+        }
       } catch (e) {
         if (!this.loggedFail) { this.loggedFail = true; this.o.log?.(`activity publish: ${e instanceof Error ? e.message.slice(0, 120) : "failed"}`); }
       }

@@ -8,6 +8,7 @@ import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hub
 import { LINK_PROTOCOL_VERSION, type LinkFrame, type LinkPresence, parseLinkFrame } from "@wolfpack/protocol";
 import type { KbSyncOptions } from "../kb-sync.js";
 import { runWorkerd, type RunningWorkerd } from "../run.js";
+import { packSeeder } from "../../../hubd/src/testing/pack-seed.js";
 import { FAKE_COMMAND, makeWolves, until } from "./helpers.js";
 
 export interface LinkRig {
@@ -89,7 +90,7 @@ export interface LinkRigOptions {
   kbDomains?: string[];
   /** Registry-granted domains per wolf (operator side). */
   grants?: Record<string, string[]>;
-  /** `domains:` written into each wolf's wolf.yaml (what the worker reports). Default: the grants. */
+  /** `workspaces:` written into each wolf's wolf.yaml (what the worker reports). Default: the grants. */
   wolfDomains?: Record<string, string[]>;
   /** KB sync timing seams. */
   kbSync?: Partial<Omit<KbSyncOptions, "hubUrl" | "token" | "mirrorDir">>;
@@ -117,11 +118,8 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
   const opTok = store.redeem(store.mintPairingCode({ kind: "console" }).code, "rig-operator", "console");
   store.setOwner(opTok.tokenId, true); // registry domain writes need an owner device (hubd ownerCaller)
   const operator = { Authorization: `Bearer ${opTok.token}` };
-  const op = { ...operator, "Content-Type": "application/json" };
-  const addDomain = async (name: string) => {
-    const r = await fetch(`${hub.url}/v1/registry/domains`, { method: "POST", headers: op, body: JSON.stringify({ name }) });
-    if (!r.ok) throw new Error(`create domain ${name} failed: ${r.status} ${await r.text()}`);
-  };
+  const seed = packSeeder(hub.url, operator);
+  const addDomain = async (name: string) => void (await seed.must(seed.workspace(name), `create workspace ${name}`));
   await addDomain("wolfpack");
   for (const name of o.kbDomains ?? []) {
     await addDomain(name);
@@ -137,15 +135,9 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
     if (ds.length) writeFileSync(join(root, n, "wolf.yaml"), `name: ${n}\nworkspaces: [${ds.join(", ")}]\nserve:\n  socket: ${join(root, `${n}.sock`)}\n`);
   }
   // The operator pre-registers wolves; a worker cannot create them.
-  const registerWolf = async (name: string) => {
-    const r = await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: op, body: JSON.stringify({ name, domains: [] }) });
-    if (!r.ok) throw new Error(`pre-register ${name} failed: ${r.status}`);
-  };
+  const registerWolf = async (name: string) => void (await seed.must(seed.wolf(name), `pre-register ${name}`));
   for (const n of [...wolfNames, ...(o.preRegister ?? [])]) await registerWolf(n);
-  const grant = async (wolf: string, domains: string[]) => {
-    const r = await fetch(`${hub.url}/v1/registry/wolves/${wolf}`, { method: "PATCH", headers: op, body: JSON.stringify({ domains }) });
-    if (!r.ok) throw new Error(`grant ${wolf} failed: ${r.status} ${await r.text()}`);
-  };
+  const grant = async (wolf: string, domains: string[]) => void (await seed.must(seed.subscribe(wolf, domains), `grant ${wolf}`));
   // A wolf with no grant at all may not contribute (an empty list is no access), so the contribution tests get the default workspace unless a test grants otherwise.
   for (const n of wolfNames) await grant(n, o.grants?.[n] ?? ["wolfpack"]);
   for (const [w, ds] of Object.entries(o.grants ?? {})) if (!wolfNames.includes(w)) await grant(w, ds);
@@ -186,10 +178,7 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
     store,
     presence: () => rig.hub.link.presence(hostId),
     waitPresence: (p, ms = 8000) => until(() => rig.hub.link.presence(hostId) === p, ms, `presence ${p} (is ${rig.hub.link.presence(hostId)})`),
-    async registry(c) {
-      const r = await fetch(`${hub.url}/v1/registry/${c}`, { headers: operator });
-      return ((await r.json()) as Record<string, any[]>)[c]!;
-    },
+    registry: (c) => seed.list(c === "hosts" ? "machines" : "wolves"),
     mintWorker,
     operator,
     registerWolf,

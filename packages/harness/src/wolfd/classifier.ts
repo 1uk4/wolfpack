@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { readFocus } from "@wolfpack/memory";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { ClassifierSlots } from "./classifier-slots.js";
-import { MidBuildCards, MID_BUILD_TOOL, type MidBuildOutcome, type MidBuildWork, type MidBuildProposal } from "./mid-build-card.js";
+import { MidBuildCards, MID_BUILD_TOOL, type MidBuildDeps, type MidBuildOutcome, type MidBuildWork, type MidBuildProposal } from "./mid-build-card.js";
 import { writeHomeSettingsKeys } from "./threads.js";
 
 export const SWITCH_TOOL = "switch_focus";
@@ -89,6 +89,7 @@ export interface ClassifierDeps {
   /** A switch card is pending (true) or settled (false): stamping of the thread's messages waits for the answer. */
   holdStamps?(threadId: string, on: boolean): Promise<void>;
   detour?(threadId: string, proposal: MidBuildProposal): Promise<void>;
+  itemState?: MidBuildDeps["itemState"];
 }
 
 export type ClassifierRaise = { kind: "card"; card: Card } | { kind: "auto"; outcome: MidBuildOutcome } | { kind: "none" };
@@ -144,7 +145,7 @@ export class FocusClassifier {
   private readonly cooldown = new Map<string, number>();
 
   constructor(private readonly deps: ClassifierDeps) {
-    this.cards = new MidBuildCards({ den: deps.den, work: deps.work, slots: this.slots, ...(deps.detour ? { detour: deps.detour } : {}) });
+    this.cards = new MidBuildCards({ den: deps.den, work: deps.work, slots: this.slots, ...(deps.detour ? { detour: deps.detour } : {}), ...(deps.itemState ? { itemState: deps.itemState } : {}) });
   }
 
   /** The pending classifier card's kind, if any. */
@@ -169,8 +170,9 @@ export class FocusClassifier {
     const none: ClassifierRaise = { kind: "none" };
     if (text === undefined || !this.deps.model || this.slots.has(threadId)) return none;
     const settings = loadClassifierSettings(this.deps.den);
-    const focus = readFocus(this.deps.den, threadId);
-    if (!settings.enabled || !focus) return none;
+    if (!settings.enabled) return none;
+    const focus = await this.cards.liveFocus(threadId);
+    if (!focus || focus === "unavailable") return none;
     const cooling = this.cooldown.get(threadId) ?? 0;
     if (cooling > 0) this.cooldown.set(threadId, cooling - 1);
     let verdict: Verdict;

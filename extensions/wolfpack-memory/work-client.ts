@@ -12,10 +12,27 @@ import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readF
 import { join } from "node:path";
 import { answerFromCopy, copyEtag, copyLine, loadCopy } from "./work-copy.js";
 
-/** This package's version, for the client id the SDK sends ("0" when package.json is not beside the bundle). */
+/** Set by the extension bundler (esbuild define) to this package's version: a bundled CommonJS build has no import.meta.url. */
+declare const __WOLFPACK_EXT_VERSION__: string | undefined;
+
+/** This package's version for the client id the SDK sends (`name/semver`): baked in at bundle time, else read beside the source, else a valid placeholder. Never a non-semver. */
 const CLIENT_VERSION: string = (() => {
-  try { return String((JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version?: string }).version ?? "0"); } catch { return "0"; }
+  const SEMVER = /^\d+\.\d+\.\d+/;
+  if (typeof __WOLFPACK_EXT_VERSION__ === "string" && SEMVER.test(__WOLFPACK_EXT_VERSION__)) return __WOLFPACK_EXT_VERSION__;
+  try {
+    const v = String((JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version?: string }).version ?? "");
+    if (SEMVER.test(v)) return v;
+  } catch { /* bundled without the define, or no package.json beside it */ }
+  return "0.0.0";
 })();
+
+/** Causes already warned about, so a 30 s flush does not repeat itself. */
+const warned = new Set<string>();
+function warnOnce(cause: string, text: string): void {
+  if (warned.has(cause)) return;
+  warned.add(cause);
+  console.warn(`[work-client] ${text}`);
+}
 
 /** Every Work call gives up after this long: binding self-detection must never hang a prompt or a tool. */
 export const WORK_TIMEOUT_MS = 3000;
@@ -60,6 +77,9 @@ export class WorkRefusedError extends Error {
 /** A (method, path) the SDK has no op for: a caller bug or an old queued file. Never a hub fault, so never queued or replayed. */
 class NoSdkOpError extends Error {}
 
+/** The SDK client could not be built (e.g. a malformed client id): a local fault, never a hub outage. */
+class LocalSdkError extends Error {}
+
 /** What the model sees for a write that was saved for later instead of reaching the hub. */
 export const QUEUED_TEXT = "Queued, hub unreachable: the change is saved on this host and will be sent, in order, once the hub is back. Do not retry it.";
 
@@ -76,7 +96,7 @@ export class WorkQueuedError extends Error {
 interface QueuedWrite { key: string; method: string; path: string; body?: unknown; ifMatch?: string }
 type Sent =
   | { ok: true; data: Record<string, unknown> }
-  | { ok: false; status: number; data: Record<string, unknown> }
+  | { ok: false; status: number; data: Record<string, unknown>; local?: true }
   | { unreachable: true; error: unknown; status?: number };
 
 /** `<hybrid ms, 15>-<pid, 10>-<seq, 6>-<key>.json`: sorted by name = the order the writes were made in (see stamp). */
@@ -242,6 +262,11 @@ export class WorkClient {
       data = await this.viaSdk(method, path, body, key, extraHeaders);
     } catch (e) {
       if (e instanceof NoSdkOpError) return { ok: false, status: 400, data: { error: e.message, code: "no_sdk_op" } }; // a refusal: never queued, never replayed
+      if (e instanceof LocalSdkError || (e instanceof V1ClientError && e.code === "invalid_local")) {
+        // The SDK refused the request itself (bad client id, request off the schema): our bug, not a hub outage. Never queued as unreachable.
+        warnOnce(`local:${e.message}`, `the request failed locally, not at the hub: ${e.message}`);
+        return { ok: false, status: 0, local: true, data: { error: e.message, code: "invalid_local" } };
+      }
       if (!(e instanceof V1ClientError)) return { unreachable: true, error: e }; // no answer: a connection error
       if (e.code === "timeout") return { unreachable: true, error: e };
       // No status: the SDK gave up on the answer itself (e.g. malformed). Kept visible as status 0 with the SDK's code, not passed off as a 400.
@@ -271,7 +296,8 @@ export class WorkClient {
    * (the SDK only keys POSTs) ride on the SDK's fetch.
    */
   private async viaSdk(method: string, path: string, body: unknown, key: string | undefined, extra: Record<string, string>): Promise<Record<string, unknown>> {
-    const api = this.sdk(key, extra);
+    let api: ReturnType<WorkClient["sdk"]>;
+    try { api = this.sdk(key, extra); } catch (e) { throw new LocalSdkError(e instanceof Error ? e.message : String(e)); }
     const [pathname = "", qs = ""] = path.split("?");
     const [id = "", tail] = pathname.slice(1).split("/");
     const b = body as never;
@@ -363,7 +389,11 @@ export class WorkClient {
    */
   async flush(): Promise<void> {
     const dir = this.outboxDir;
-    if (!dir || !this.configured || flushingDirs.has(dir)) return;
+    if (!dir || flushingDirs.has(dir)) return;
+    if (!this.configured) {
+      if (this.pending().length) warnOnce("unconfigured", "queued writes cannot be sent: WORK_ENDPOINT / WORK_TOKEN missing");
+      return;
+    }
     flushingDirs.add(dir);
     try {
       let swept = false;
@@ -401,7 +431,9 @@ export class WorkClient {
             if (s && s < 500) this.resetAttempts(f); // 408/429: an answer, not a failure of this write
             return;
           }
+          if (!r.ok && r.local) return; // already warned in send: keep the write, it is not the write's fault
           if (!r.ok && r.status === 401) {
+            warnOnce("401", "the hub answered 401 to a queued write: the Work token is wrong or expired; writes stay queued");
             this.resetAttempts(f);
             return;
           }

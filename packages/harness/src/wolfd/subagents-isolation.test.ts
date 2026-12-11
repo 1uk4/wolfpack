@@ -83,7 +83,7 @@ async function boot(opts: { gate?: Promise<void>; repo?: TempRepo | null; root?:
   const w = await startTestWolf({
     script: Array.from({ length: 60 }, () => s.step),
     ...(opts.root ? { root: opts.root } : {}),
-    ...(r ? { workspace: r.dir, yaml: opts.yaml ?? `workspaces:\n  root: ${r.root}\n` } : {}),
+    ...(r ? { workspace: r.dir, yaml: opts.yaml ?? `worktree:\n  root: ${r.root}\n` } : {}),
   });
   const dir = join(w.root, "agent", "agents");
   mkdirSync(dir, { recursive: true });
@@ -439,7 +439,7 @@ describe("rollback and edge repos", () => {
     const linked = join(r.base, "linked");
     r.git(["worktree", "add", "-b", "side", linked]);
     const s = scripted();
-    tw = await startTestWolf({ script: Array.from({ length: 30 }, () => s.step), workspace: linked, yaml: `workspaces:\n  root: ${r.root}\n` });
+    tw = await startTestWolf({ script: Array.from({ length: 30 }, () => s.step), workspace: linked, yaml: `worktree:\n  root: ${r.root}\n` });
     const dir = join(tw.root, "agent", "agents");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "writer.md"), agentFile("writer", "read, write, bash"));
@@ -456,7 +456,7 @@ describe("rollback and edge repos", () => {
     mkdirSync(bare);
     r.git(["init", "-q", "-b", "main"], bare);
     const s = scripted();
-    tw = await startTestWolf({ script: Array.from({ length: 30 }, () => s.step), workspace: bare, yaml: `workspaces:\n  root: ${r.root}\n` });
+    tw = await startTestWolf({ script: Array.from({ length: 30 }, () => s.step), workspace: bare, yaml: `worktree:\n  root: ${r.root}\n` });
     const dir = join(tw.root, "agent", "agents");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "writer.md"), agentFile("writer", "read, write, bash"));
@@ -552,7 +552,7 @@ describe("dependencies in a new worktree", () => {
     let open!: () => void;
     const gate = new Promise<void>((r) => (open = r));
     const r = lockedRepo();
-    const { w } = await boot({ gate, repo: r, yaml: `workspaces:\n  root: ${r.root}\nsubagents:\n  maxRunning: 1\n` });
+    const { w } = await boot({ gate, repo: r, yaml: `worktree:\n  root: ${r.root}\nsubagents:\n  maxRunning: 1\n` });
     await say(w, "spawn writer name=one: SLOW first");
     await say(w, "spawn writer name=two: PWD second");
     await vi.waitFor(async () => expect((await kids(w)).map((k) => k.state).sort()).toEqual(["queued", "running"]));
@@ -645,7 +645,7 @@ describe("dependencies in a new worktree", () => {
     const root = mkdtempSync(join(tmpdir(), "iso-deps-queued-"));
     cleanups.push(() => rmSync(root, { recursive: true, force: true }));
     const r = lockedRepo();
-    const yaml = `workspaces:\n  root: ${r.root}\nsubagents:\n  maxRunning: 1\n`;
+    const yaml = `worktree:\n  root: ${r.root}\nsubagents:\n  maxRunning: 1\n`;
     const first = await boot({ root, repo: r, yaml });
     await say(first.w, "spawn writer name=one: PWD first");
     await say(first.w, "spawn writer name=two: PWD second");

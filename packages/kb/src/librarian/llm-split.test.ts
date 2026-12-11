@@ -390,7 +390,7 @@ describe("rebuild and insert path with an LLM partitioner", () => {
     const part = vi.fn(async () => ideal(es, SZ.slice(0, 3), ["e018"]));
     const asked: Array<{ fixed?: string }> = [];
     const namer: Namer = async (c) => { asked.push({ fixed: c.fixedTitle }); return { title: c.fixedTitle ?? "Platform Services", summary: "s" }; };
-    const plan = await planRebuild({ domain: "wp", entries: es, namer, start: one(es), partitioner: part, diagnostics: true });
+    const plan = await planRebuild({ domain: "wp", entries: es, namer, start: one(es), partitioner: part, diagnostics: true, rules: { ...DEFAULT_RULES, dissolveEmptyRoot: false } });
     expect(part).toHaveBeenCalledTimes(1);
     expect(plan.state.sections.filter((s) => s.parent).map((s) => s.title).sort()).toEqual([...names].sort());
     expect(asked.filter((a) => a.fixed).length).toBe(3);
@@ -549,8 +549,8 @@ describe("dry run and --yes share a file-backed split cache", () => {
       await reorg({ ...common, notify: (m) => notes.push(m) });
       expect(splitCalls).toBe(1); // served from the dry run's cache
       expect(notes.some((m) => /LLM was asked again/.test(m))).toBe(false);
-      expect(dry.plans![0].state.sections.length).toBe(4);
-      expect(JSON.parse(readFileSync(join(roots.denLocal, "sections", "_sections.json"), "utf-8")).filter((s: { domain: string }) => s.domain === "wp").length).toBe(4);
+      expect(dry.plans![0].state.sections.length).toBe(3); // three clusters; the lone scratch root is dissolved
+      expect(JSON.parse(readFileSync(join(roots.denLocal, "sections", "_sections.json"), "utf-8")).filter((s: { domain: string }) => s.domain === "wp").length).toBe(3);
 
       // a different entry set (one entry added) is a different cache key: --yes aborts before any write, naming the fix
       const cacheFile = join(roots.denLocal, "split-cache.json");

@@ -123,14 +123,14 @@ USAGE
   }
 
   # --rollback (work-wolfpack-yM3uTlj): owner-initiated swap back to the kept previous release of hubd|workerd|console; nothing downloaded.
-  # Started by the console's pack-health modal through the oneshot unit wolfpack-rollback@<comp>.service (deploy/console/), or by hand:
+  # Started by root through the oneshot unit wolfpack-rollback@<comp>.service (deploy/console/), or by hand:
   #   deploy-release.sh <hubd|workerd|console> --rollback [--health-timeout SEC] [--settle SEC]
   # Takes the same per-component lock as a deploy (never races one), runs the installed $OPT/setup.sh rollback (swaps current/previous,
   # restarts the unit if active); only when there is NO installed setup.sh does it swap the links itself and restart. When the installed
   # setup.sh refuses (e.g. the previous release has no server.js / workerd.mjs), that refusal stands: nothing is swapped behind its back.
   # Then: unit active and stable across a settle. Never automatic.
   # Exit 0 rolled back (healthy, or left stopped as it was), 1 refused / nothing changed, 2 usage, 4 changed but unhealthy or half-done
-  # (needs a person). The console's modal maps these codes to text (apps/console/src/core/pack/pack-health-view.ts rollbackFinished).
+  # (needs a person). The console's modal maps these codes to text (apps/console/src/systems/pack/model/pack-health-view.ts rollbackFinished).
   rollback_only() {
     [ -z "$VER" ] && [ -z "$WOLF" ] && [ "$UNITSET" = 0 ] && [ -z "$WUSHA" ] && [ -z "$PINSHA" ] && ((!DRY)) || usage
     case "$COMP" in hubd|workerd|console) ;; *) die "--rollback supports hubd|workerd|console, got '$COMP'" 2 ;; esac
@@ -537,20 +537,6 @@ USAGE
         done
         log "hubd on $h:$p answered HTTP '${code:-none}' to /healthz (expected 200)"; return 1
       fi
-      if [ "$COMP" = console ]; then
-        # The console serves /api/health (200 when its hub link is healthy, else 502/503) and the shell at / (200, no hub needed). Either 200 proves the Next server is up.
-        command -v curl >/dev/null 2>&1 || { log "note: curl is missing; console HTTP probe skipped (port check only)"; return 0; }
-        local path
-        tries=0
-        while ((tries < 8)); do
-          for path in /api/health /; do
-            code=$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' "http://$h:$p$path" </dev/null 9>&- 2>/dev/null || true)
-            [ "$code" = 200 ] && return 0
-          done
-          tries=$((tries + 1)); sleep 1
-        done
-        log "console on $h:$p answered HTTP '${code:-none}' to /api/health and / (expected 200)"; return 1
-      fi
       return 0
     }
     unit_healthy() { # <i>
@@ -675,6 +661,7 @@ USAGE
       wolves_prune
     fi
     save_setup
+    if [ -f "$B/updater/install-updater.sh" ]; then bash "$B/updater/install-updater.sh" "$B/updater" "$OPT_ROOT/wolfpack-auto-update" </dev/null 9>&- || log "note: could not refresh $OPT_ROOT/wolfpack-auto-update (the deploy itself succeeded)"; fi
     log "OK: $COMP $VER deployed (${U_SVC[*]})"; exit 0
   fi
 

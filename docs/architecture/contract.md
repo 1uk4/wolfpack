@@ -2,7 +2,7 @@
 
 Status: as built after F1b (`work-wolfpack-0eXKunq`). F1c (events payloads), F3, F5, F7 and F18 (hub cutover) update it.
 
-This page describes how the `/v1` wire contract is defined in code. It is additive: the hub, SDK and CLI still use the old `ROUTES` table (`packages/protocol/src/routes.ts`) and `ERROR_HTTP_STATUS` (`schemas.ts`) until F18 moves them onto `v1/`. The design is frozen:
+This page describes how the `/v1` wire contract is defined in code. `V1_ROUTES` (`packages/protocol/src/v1/routes.ts`) is the only route table: the old `ROUTES` table, `matchRoute` and `buildPath` were deleted in F18. The routes carried over from it are `loose(...)` entries there (top-level schemas not strict yet, wide error set). `ERROR_HTTP_STATUS` (`schemas.ts`) still maps the flat error codes. The design is frozen:
 
 - [06. Contract](../design/restructure/06-contract.md): conventions, resource map, events, decisions.
 - [07. CLI](../design/restructure/07-cli.md): the CLI surface, including exit codes (section 2).
@@ -91,7 +91,7 @@ Five routes under `/v1/workspaces/:id/instructions` (list, get, put, delete, rev
 
 ## Route table
 
-`V1_ROUTES`: 89 entries, one per method and path, following the 06 resource map. Each has `params`, optional `query`, `body`, `response` (null for SSE), `errors` (derived from the shape: auth, version gate, body, `:id`, extras), `permission`, and `shape`:
+`V1_ROUTES`: one entry per method and path (the only route table), following the 06 resource map. Each has `params`, optional `query`, `body`, `response` (null for SSE), `errors` (derived from the shape: auth, version gate, body, `:id`, extras), `permission`, and `shape`:
 
 - `existing`: built from a schema already in protocol, made strict at the top level only. Nested objects keep their own strictness.
 - `minimal`: no schema existed; a minimal strict one is defined in `routes.ts`, with the owner of the real shape named in `note`.
@@ -127,13 +127,13 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 - Nested-schema strictness is tightened route by route in F18.
 - Event payloads (`data`) are owned by F1c (not done in the reliability-shapes task; still open).
 - `EVENT_SCOPE_ALLOW` rows for `wolf` and `machine` need owner review.
-- Duplicate status tables remain until F18: `packages/hubd/src/work-proxy.ts`, `apps/console/src/server/pack/devices-api.ts`, `apps/console/src/server/settings/prompts-api.ts`, plus `ERROR_HTTP_STATUS` in `schemas.ts`.
+- Duplicate status tables: the old console's copies (`devices-api.ts`, `prompts-api.ts`) and `packages/hubd/src/work-proxy.ts` are deleted; `ERROR_HTTP_STATUS` in `schemas.ts` is the table left, and F18-5 removes what the hub still duplicates.
 
 ### A3 memory tree and child events
 
 (work-wolfpack-5eQKjRQ) `GET /v1/wolves/:name/memory/tree` and `GET /v1/wolves/:name/memory/tree/:workId` (query `limit`) are V1 routes, relayed to the wolf host like the other memory reads; console and browser tokens only (a worker token gets 403). SDK: `memory.tree`, `memory.nodeObservations`. Event `thread.child-updated` `{threadId, childId, change: "spawned"|"finished"}` fires when a subagent starts or ends (from the persisted `subagent-spawned` and `subagent-finished` activity records); refetch `GET /v1/threads/:id/children`. The pack graph (`GET /v1/graph`, `graph.changed`) and activity (`GET /v1/activity/presence`, `GET /v1/activity/history`, `activity.recorded`) were already V1 routes; the history page moved to `{items, next}` (see below).
 
-**Activity history is a page.** `GET /v1/activity/history` answers `{items, next}` (`next` is null on the last page; pass it back as `cursor`), replacing `{rows, nextCursor}`. B3 kept the legacy proxy `GET /api/activity/history`, which maps the page back to `{rows, nextCursor}`, for the legacy console until F18. The new console's activity service reads `/v1/activity/history` directly.
+**Activity history is a page.** `GET /v1/activity/history` answers `{items, next}` (`next` is null on the last page; pass it back as `cursor`), replacing `{rows, nextCursor}`. B3 kept a legacy proxy `GET /api/activity/history` (the page mapped back to `{rows, nextCursor}`) for the old console; it went with that console in F18. The console's activity service reads `/v1/activity/history` directly.
 
 ## Thread git row (A3b)
 

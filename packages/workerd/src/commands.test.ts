@@ -1,9 +1,9 @@
 /** Machine-side command handlers. Fakes only: an injected journalctl runner, a temp log file. */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LinkCmd, LinkCmdResult } from "@wolfpack/protocol";
+import { type LinkCmd, type LinkCmdResult, UPDATE_COMPONENTS } from "@wolfpack/protocol";
 import { canRestartSelf, type KeyHandler, createCommandRunner, readWolfStatus, restartWolves, type WolfControl } from "./commands.js";
 
 const dirs: string[] = [];
@@ -135,6 +135,11 @@ describe("update.run", () => {
   };
   const starts = (calls: string[][]) => calls.filter((a) => a.includes("start")).map((a) => a.at(-1));
 
+  it("puts systemctl's stderr in the update_failed message", async () => {
+    const update = { systemctl: async (argv: string[]) => (argv[0] === "show" ? { code: 0, stdout: "inactive\n" } : { code: 1, stdout: "", stderr: "Access denied\n" }) };
+    expect(await createCommandRunner({ update }).handle(upd({}))).toMatchObject({ ok: false, code: "update_failed", message: "systemctl exited 1: Access denied" });
+  });
+
   it("starts the normal unit, the retry unit when clearFailed, and the per-component template, by fixed name", async () => {
     const c = fakeCtl();
     const r = createCommandRunner({ update: c.update });
@@ -144,6 +149,25 @@ describe("update.run", () => {
     await r.handle(upd({ component: "hubd", clearFailed: true }));
     expect(starts(c.calls)).toEqual(["wolfpack-auto-update-now.service", "wolfpack-auto-update-retry.service", "wolfpack-auto-update-now@workerd.service", "wolfpack-auto-update-retry@hubd.service"]);
     expect(c.calls.find((a) => a.includes("start"))).toEqual(["--no-ask-password", "--no-block", "start", "wolfpack-auto-update-now.service"]);
+  });
+
+  it("every unit it starts is one the host's polkit rule lets workerd-wolves start", async () => {
+    // Evaluate the real rule file (deploy/auto-update/50-workerd-wolves.rules) in a stand-in polkit, so the rule and runUpdate cannot drift.
+    const src = readFileSync(join(import.meta.dirname, "..", "..", "..", "deploy", "auto-update", "50-workerd-wolves.rules"), "utf8");
+    const rules: Array<(a: unknown, s: unknown) => unknown> = [];
+    const polkit = { Result: { YES: "yes" }, addRule: (f: (a: unknown, s: unknown) => unknown) => rules.push(f) };
+    new Function("polkit", src)(polkit);
+    const allows = (unit: string, verb: string) => {
+      const action = { id: "org.freedesktop.systemd1.manage-units", lookup: (k: string) => (k === "unit" ? unit : k === "verb" ? verb : undefined) };
+      return rules.some((f) => f(action, { user: "workerd-wolves" }) === "yes");
+    };
+    const c = fakeCtl();
+    const r = createCommandRunner({ update: c.update });
+    for (const component of [undefined, ...UPDATE_COMPONENTS]) for (const clearFailed of [false, true]) expect(await r.handle(upd({ component, clearFailed }))).toMatchObject({ ok: true });
+    const units = starts(c.calls);
+    expect(units).toHaveLength(10);
+    expect(units.filter((u) => !allows(u!, "start"))).toEqual([]);
+    expect([allows("wolfpack-auto-update-retry@hubd.service", "stop"), allows("wolfpack-rollback@hubd.service", "start"), allows("wolfpack-auto-update.service", "start")]).toEqual([false, false, false]);
   });
 
   it("refuses a component outside the allowlist without running systemctl", async () => {
@@ -390,5 +414,44 @@ describe("observations.flush", () => {
   it("answers a failure (not a throw) when the wolf cannot flush", async () => {
     const r = createCommandRunner({ observations: { flush: async () => { throw new Error("wolfd down"); } } });
     expect(await r.handle({ t: "cmd", id: "c-31", kind: "observations.flush", args: { workId: "work-demo-aaaa111", wolf: "alpha" } })).toMatchObject({ ok: false, code: "internal" });
+  });
+});
+
+describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
+  const set = (args: unknown): LinkCmd => ({ t: "cmd", id: "c-40", kind: "subscription.set", args }) as LinkCmd;
+  const get: LinkCmd = { t: "cmd", id: "c-41", kind: "subscription.get", args: {} };
+
+  it("writes {schema:1, channel, mode} atomically, group-writable 0664, and reads it back", async () => {
+    const d = tmp();
+    const file = join(d, "subscription.json");
+    const r = createCommandRunner({ subscription: { file } });
+    expect(r.supported()).toEqual(expect.arrayContaining(["subscription.get", "subscription.set"]));
+    expect(await r.handle(get)).toEqual({ t: "cmd.result", id: "c-41", ok: true, data: { exists: false, channel: "stable", mode: "button" } });
+    writeFileSync(file, `${JSON.stringify({ schema: 1, channel: "stable", mode: "off" })}\n`);
+    expect(await r.handle(set({ channel: "main", mode: "auto" }))).toEqual({ t: "cmd.result", id: "c-40", ok: true, data: { channel: "main", mode: "auto" } });
+    expect(readFileSync(file, "utf8")).toBe('{"schema":1,"channel":"main","mode":"auto"}\n');
+    expect(statSync(file).mode & 0o777).toBe(0o664);
+    expect(readdirSync(d)).toEqual(["subscription.json"]); // no temp file left behind
+    expect(await r.handle(get)).toMatchObject({ ok: true, data: { exists: true, channel: "main", mode: "auto" } });
+  });
+
+  it("rejects a bad channel or mode without touching the file", async () => {
+    const d = tmp();
+    const file = join(d, "subscription.json");
+    writeFileSync(file, "keep");
+    const r = createCommandRunner({ subscription: { file } });
+    expect(await r.handle(set({ channel: "beta", mode: "auto" }))).toMatchObject({ ok: false, code: "invalid_args" });
+    expect(await r.handle(set({ channel: "main", mode: "sometimes" }))).toMatchObject({ ok: false, code: "invalid_args" });
+    expect(readFileSync(file, "utf8")).toBe("keep");
+  });
+
+  it("answers not_managed, creating nothing, when the subscription directory does not exist; without a file option it is not advertised", async () => {
+    const d = tmp();
+    const file = join(d, "missing", "subscription.json");
+    const r = createCommandRunner({ subscription: { file } });
+    expect(await r.handle(set({ channel: "main", mode: "auto" }))).toMatchObject({ ok: false, code: "not_managed", message: "updates are not managed on this machine" });
+    expect(await r.handle(get)).toMatchObject({ ok: false, code: "not_managed" });
+    expect(readdirSync(d)).toEqual([]);
+    expect(createCommandRunner({}).supported()).not.toContain("subscription.set");
   });
 });

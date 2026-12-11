@@ -6,10 +6,14 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../../../shared/ui/page";
+import { SettingsGoRow, SettingsGroup } from "../../../shared/ui/settings-rows";
+import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
+import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
+import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { useHashQuery } from "../../../shared/shell/route-seam";
 
 import { hashRoute } from "../../../shared/manifest";
-import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useCreateWorkspace, useDeleteWorkspace, useUpdateWorkspace, useWorkspaces, useDevices, useUpdatesView, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolves } from "../hooks";
+import { type MachineKeyList, useRunUpdate, useAcknowledgeKey, useCreateWorkspace, useDeleteWorkspace, useUpdateWorkspace, useWorkspaces, useDevices, useUpdatesView, useHealth, useMachineKeys, useMachines, useMintPairingCode, useRestartMachine, useRestartWolf, useRetireWolf, useRevokeDevice, useSendKey, useWolf, useWolves } from "../hooks";
 
 import { InstructionsPanel } from "./instructions";
 import { MachineCards } from "./machines";
@@ -58,12 +62,54 @@ function MachineList({ machines, updatePollMs }: { machines: MachineRow[]; updat
 	);
 }
 
-export function WolvesSection(): ReactNode {
+export function WolvesSection({ embedded = false }: { embedded?: boolean } = {}): ReactNode {
 	const q = useWolves();
 	return (
 		<QueryView load={loadOf(q)} loadingText="Loading wolves…" onRetry={q.refresh}>
-			{(d) => <WolfList wolves={d.wolves} etag={d.etag} />}
+			{(d) => (embedded ? <SettingsWolfList wolves={d.wolves} /> : <WolfList wolves={d.wolves} etag={d.etag} />)}
 		</QueryView>
+	);
+}
+
+/** The wolves as a Settings group: a small toolbar (Show retired, Machine) above inset rows that open the wolf's page inside Settings. Restart and Retire live on that page. */
+function SettingsWolfList({ wolves }: { wolves: WolfRowView[] }): ReactNode {
+	const [showRetired, setShowRetired] = useState(false);
+	const [machine, setMachine] = useState("");
+	const machines = [...new Set(wolves.map((w) => w.machine))].sort();
+	const shown = wolves.filter((w) => (showRetired || !w.retired) && (machine === "" || w.machine === machine));
+	return (
+		<>
+			<div className="mb-5 flex flex-wrap items-center gap-x-4 text-sm">
+				<label className="flex min-h-11 items-center gap-2">
+					<input type="checkbox" className="size-4" checked={showRetired} onChange={(e) => setShowRetired(e.target.checked)} />
+					Show retired
+				</label>
+				<label className="flex min-h-11 items-center gap-2 text-muted-foreground">
+					Machine
+					<select aria-label="Machine" className="min-h-8 rounded-lg border border-border bg-card px-2 text-sm text-foreground" value={machine} onChange={(e) => setMachine(e.target.value)}>
+						<option value="">All</option>
+						{machines.map((m) => <option key={m} value={m}>{m}</option>)}
+					</select>
+				</label>
+			</div>
+			{shown.length === 0 ? <StateBlock kind="empty" text="No wolves match." /> : <SettingsGroup>{shown.map((w) => <SettingsWolfRow key={w.name} w={w} />)}</SettingsGroup>}
+		</>
+	);
+}
+
+function SettingsWolfRow({ w }: { w: WolfRowView }): ReactNode {
+	const q = useWolf(w.name);
+	const presence = useFramePresence().load;
+	// The switcher pills read the colour from the presence roster; read it from there first so both surfaces take the same input.
+	const rosterColor = presence.status === "ready" ? presence.data.find((p) => p.name === w.name)?.color : undefined;
+	const configured = rosterColor ?? (q.data ? (q.data.wolf.persona as { color?: string } | undefined)?.color : undefined);
+	const threads = useFrameThreads().load;
+	const key = wolfColorOf({ name: w.name, color: configured }, threads.status === "ready" ? threads.data.filter((t) => t.wolf === w.name) : undefined);
+	return (
+		<SettingsGoRow href={hashRoute("/settings", { page: "wolves", wolf: w.name })} detail={<><span className="text-xs">on {w.machine}</span><Chip tone={w.retired ? "idle" : w.state === "online" ? "ok" : "bad"}>{w.retired ? "retired" : w.state}</Chip></>}>
+			<span style={{ ...wolfColorStyle(key), color: "var(--wolf-accent)" }} className="inline-flex"><WolfpackMark className="size-[18px]" /></span>
+			{w.name}
+		</SettingsGoRow>
 	);
 }
 
@@ -96,7 +142,7 @@ function WolfList({ wolves, etag }: { wolves: WolfRowView[]; etag: string }): Re
 			{shown.length === 0 ? (
 				<StateBlock kind="empty" text="No wolves match." />
 			) : (
-				<List label="Wolves">
+				<SettingsGroup><List label="Wolves">
 					{shown.map((w) => (
 						<Row key={w.name} title={w.name} detail={`on ${w.machine}`} status={<Chip tone={w.retired ? "idle" : w.state === "online" ? "ok" : "bad"}>{w.retired ? "retired" : w.state}</Chip>}>
 							<a href={hashRoute("/pack", { section: "wolves", wolf: w.name })} className="inline-flex min-h-11 items-center px-2 text-sm underline">Open</a>
@@ -110,7 +156,7 @@ function WolfList({ wolves, etag }: { wolves: WolfRowView[]; etag: string }): Re
 							)}
 						</Row>
 					))}
-				</List>
+				</List></SettingsGroup>
 			)}
 		</>
 	);
@@ -127,14 +173,14 @@ export function DomainsSection(): ReactNode {
 	const [editing, setEditing] = useState<string | null>(null);
 	const [rules, setRules] = useState<string | null>(null);
 	const label = useRef<HTMLInputElement | null>(null);
-	const field = "min-h-11 rounded-md border border-border bg-transparent px-2";
+	const field = "min-h-9 rounded-md border border-border bg-transparent px-2";
 	return (
 		<QueryView load={loadOf(q)} loadingText="Loading domains…" onRetry={q.refresh}>
 			{(rows) => (
 				<>
 					<Notice notice={del.notice ?? update.notice ?? create.notice} />
 					<form
-						className="flex flex-wrap items-center gap-2 px-4 pt-3 text-sm"
+						className="mb-4 flex flex-wrap items-center gap-2 text-sm"
 						onSubmit={(e) => {
 							e.preventDefault();
 							const v = name.current?.value.trim() ?? "";
@@ -144,7 +190,7 @@ export function DomainsSection(): ReactNode {
 						<input aria-label="Domain name" placeholder="New domain name" className={field} ref={name} />
 						<Button type="submit" disabled={!writes || create.busy}>Add domain</Button>
 					</form>
-					<List label="Domains">
+					<SettingsGroup><List label="Domains">
 						{rows.map((w) => (
 							<Fragment key={w.id}>
 							<Row title={w.label ?? w.name} detail={w.label ? w.name : w.description}>
@@ -162,8 +208,8 @@ export function DomainsSection(): ReactNode {
 							{rules === w.id ? <li className="list-none"><InstructionsPanel workspace={w.id} /></li> : null}
 							</Fragment>
 						))}
-					</List>
-					<p className="px-4 pt-2 text-xs text-muted-foreground">Which wolves read a domain is set in each wolf's settings. Deleting a domain keeps its knowledge files.</p>
+					</List></SettingsGroup>
+					<p className="mx-1 pt-2 text-xs text-muted-foreground">Which wolves read a domain is set in each wolf's settings. Deleting a domain keeps its knowledge files.</p>
 				</>
 			)}
 		</QueryView>
@@ -173,7 +219,7 @@ export function DomainsSection(): ReactNode {
 /** This device: appearance and keyboard live on the Settings page; the Mac app groups need the desktop bridge. */
 export function ThisDeviceSection(): ReactNode {
 	return (
-		<div className="flex flex-col gap-2 px-4 pt-3 text-sm">
+		<div className="flex flex-col gap-2 text-sm">
 			<p>Appearance and keyboard are stored on this device and live in Settings.</p>
 			<a href="#/settings" className="inline-flex min-h-11 w-fit items-center rounded-md border border-border px-3 hover:bg-foreground/10">Open Settings</a>
 		</div>

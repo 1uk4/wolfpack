@@ -16,6 +16,7 @@ import { curatorFromEnv } from "./cli.js";
 import { createHubServer, type HubServer, type HubOptions } from "./server.js";
 import { contributionsDir, contributionsRoot, hubRoots } from "./layout.js";
 import { OP, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -42,10 +43,10 @@ async function start(extra: Partial<HubOptions> = {}, dir = mkdtempSync(join(tmp
   seedTokens(dir);
   const hub = await createHubServer({ dataDir: dir, port: 0, receiptPollMs: 40, ...extra });
   servers.push(hub);
-  const post = (path: string, body: unknown) => fetch(hub.url + path, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  await post("/v1/registry/domains", { name: "wp" });
-  await post("/v1/registry/hosts", { name: "box" });
-  await post("/v1/registry/wolves", { name: "alpha", host: "box", domains: ["wp"] });
+  const pack = packSeeder(hub.url, OP);
+  await pack.workspace("wp");
+  await pack.machine("box");
+  await pack.wolf("alpha", { host: "box", domains: ["wp"] });
   return { hub, dir };
 }
 
@@ -390,7 +391,7 @@ describe("hub curator: failures", () => {
   }, 30_000);
 
   it("a throw mid-tick (outside any item) still pairs sweep_started with sweep_finished", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, renderDomain: () => { throw new Error("render blew up"); }, gitCommit: () => { throw new Error("late blow up"); } }) }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, renderDomain: () => { throw new Error("render blew up"); } }) }) });
     const events = followEvents(hub);
     await new Promise((r) => setTimeout(r, 100));
     drop(dir, 1);
@@ -413,7 +414,7 @@ describe("hub curator: failures", () => {
 
   it("onSplitDue is NOT fired when the tick throws mid-sweep", async () => {
     const calls: string[] = [];
-    const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d), wrapWriter: (w: any) => ({ ...w, renderDomain: () => { throw new Error("render blew up"); }, gitCommit: () => { throw new Error("late blow up"); }, appendLedger: () => { throw new Error("ledger blew up"); } }) }) });
+    const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d), wrapWriter: (w: any) => ({ ...w, renderDomain: () => { throw new Error("render blew up"); }, appendLedger: () => { throw new Error("ledger blew up"); } }) }) });
     seedOversize(dir);
     drop(dir, 1);
     await hub.runCuratorOnce();

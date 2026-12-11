@@ -1,24 +1,11 @@
-/** store/commit — write one entry file (flat, section-aware) and the per-sweep git commit. */
+/** store/commit — write one entry file (flat, section-aware). */
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
 import { atomicWrite } from "@wolfpack/engine";
 import { type KbRoots, entriesDir } from "../shared/index.js";
 import type { Entry } from "../schema/knowledge.js";
 import { snapshotIfChanged } from "./versions.js";
 import { recordEntryMoves } from "./sections.js";
-
-/** Single commit per sweep. Best-effort; no-op if not a git repo. */
-export function gitCommit(roots: KbRoots, message: string): void {
-  try {
-    execFileSync("git", ["-C", roots.kbBase, "add", "-A"], { stdio: "ignore" });
-    execFileSync("git", ["-C", roots.kbBase, "commit", "-m", message], {
-      stdio: "ignore",
-    });
-  } catch {
-    /* not a git repo or nothing to commit — fine for scaffold */
-  }
-}
 
 // ============================================================================
 // Section-aware frontmatter (section, placement, typed relations)

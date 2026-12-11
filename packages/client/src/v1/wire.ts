@@ -9,7 +9,7 @@ export type Rev = { revision: string };
 export type PackRev = { revision: number; etag: string };
 export type Focus = { workspace: string | null; itemId: string | null };
 export type Health = { ok: true; version?: string; service?: string; host?: string; machine?: string; uptimeS?: number; lag?: Record<string, unknown>; hosts?: Record<string, unknown>[] };
-export type MachineCreateBody = { name: string };
+export type MachineCreateBody = { name: string; roles?: string[]; channel?: "stable" | "main"; address?: string; notes?: string };
 export type MachineUpdateBody = { roles?: string[]; channel?: string; address?: string | null; notes?: string | null };
 export type PackList<K extends string> = PackRev & { [P in K]: Record<string, unknown>[] };
 export type PackEntry<K extends string> = PackRev & { [P in K]: Record<string, unknown> };
@@ -20,7 +20,8 @@ export type WolfItem = { id: string; name: string; machine?: string; state: stri
 /** The hub's command body (protocol `CommandRequestSchema`): `kind` names the command; `sealed` is the opaque sealed key payload (key.set only); `id` is a client-chosen `c-...` id that the seal binds to. */
 export type MachineCommandBody = { kind: CommandKind; args?: Record<string, unknown>; sealed?: string; id?: string };
 export type MachineKeys = { keys: { name: string; set: boolean }[]; machineKey?: { publicKey: string; fingerprint: string; changed: boolean } };
-export type WolfCreateBody = { name: string; machine: string; [field: string]: unknown };
+/** `machine` is optional: a wolf with none is adopted by the first machine whose link says hello with it. `roles` (workspace -> role) are its subscriptions. */
+export type WolfCreateBody = { name: string; machine?: string; [field: string]: unknown };
 export type RecordLine = { kind: "decision" | "change" | "finding" | "problem"; text: string };
 export type AppendRecordBody = { lines: RecordLine[] };
 export type RejectRequestBody = { reason?: string };

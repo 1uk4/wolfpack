@@ -43,7 +43,7 @@ export function CardFacts({ card }: { card: NodeCard }) {
 			{card.section && <Field label="Section">{card.section.label}</Field>}
 			{card.entryKind && <Field label="Kind">{card.entryKind}</Field>}
 			{card.maturity && <Field label="Maturity">{card.maturity}</Field>}
-			{card.stage && <Field label="Stage">{stageLabel(card.stage, card.workKind)}</Field>}
+			{card.stage && <Field label="Stage">{stageLabel(card.stage, card.workKind, card)}</Field>}
 			{card.workKind && <Field label="Type">{card.workKind}</Field>}
 			{card.assignee && <Field label="Assignee">{card.assignee}</Field>}
 			{card.wolf && <Field label="Wolf">{card.wolf}</Field>}

@@ -32,6 +32,8 @@ export interface KbGraphNode {
   stage?: string;
   /** Work: the archived flag (present only when true). A flag, not a stage. */
   archived?: boolean;
+  /** Work: the item graduated (present only when true). */
+  graduated?: boolean;
   assignee?: string;
   /** Den topic: the wolf whose den it is. */
   wolf?: string;
@@ -57,7 +59,7 @@ export interface KbGraphLayers {
 export interface KbGraphDomain {
   name: string;
   label: string;
-  /** From domains.yaml `color`, when the owner set one. */
+  /** The workspace's `color` (pack.yaml), when the owner set one. */
   color?: string;
 }
 

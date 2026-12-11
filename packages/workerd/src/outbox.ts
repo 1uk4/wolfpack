@@ -3,8 +3,8 @@
  *
  * The single machine outbox: contribution, work, record and activity items share one directory, one id scheme and enqueue order.
  * Items are the F1c contract shape (outbox-item.ts); `seq` is the order, a per-machine counter that a clock jump cannot reorder.
- * One file per item: `<dir>/<ms15>-<seq6>-<id>.json`. Files written before F12 are migrated on load (outbox-migrate.ts); one that
- * cannot be mapped moves, untouched, to `<dir>/legacy/` and is never dropped.
+ * One file per item: `<dir>/<ms15>-<seq6>-<id>.json`. A file that is not a contract item, or whose id differs from its name, is
+ * left in place and not queued.
  * A 409/412 conflict moves the item to `<dir>/conflicts/` with the hub's answer; it is HELD there (re-sent later, see resendHeld) until the owner decides.
  * Written with write-to-temp, fsync, rename,
  * fsync of the directory, so a crash leaves either the whole item or nothing. An item leaves the outbox only when the hub
@@ -12,11 +12,10 @@
  * The `id` is the Idempotency-Key: it is generated once at enqueue and survives restarts, so a replay is recognised by the hub.
  */
 import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
+import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { LINK_CONTRIBUTION_MAX_BYTES, REPLAY_HEADER, type ContributionQueuedBody } from "@wolfpack/protocol";
 import { compareOutbox, idempotencyKeyOf, outboxRefusal, parseStoredItem, type OutboxEnqueue, type OutboxItem } from "./outbox-item.js";
-import { migrateLegacyItem } from "./outbox-migrate.js";
 import { wireRequestOf } from "./outbox-routes.js";
 
 export * from "./outbox-item.js";
@@ -92,74 +91,25 @@ export class Outbox {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (const f of readdirSync(dir)) if (/^\..*\.tmp$/.test(f)) rmSync(join(dir, f), { force: true }); // leftovers of a crash mid-write
     for (const f of readdirSync(dir).filter((x) => FILE_RE.test(x)).sort()) {
-      const loaded = this.loadFile(dir, f, this.seqNext);
-      if (!loaded) continue;
-      if (this.index.has(loaded.item.id)) {
-        this.park(dir, loaded.file, "legacy"); // two files claim one id: keep the second aside
-        continue;
-      }
+      const loaded = this.loadFile(dir, f);
+      if (!loaded || this.index.has(loaded.item.id)) continue;
       this.index.set(loaded.item.id, loaded);
       const m = FILE_RE.exec(loaded.file)!;
       if (m[1]! + m[2]! > this.last) this.last = m[1]! + m[2]!;
       if (loaded.item.seq >= this.seqNext) this.seqNext = loaded.item.seq + 1;
     }
-    // Held items under conflicts/ may also be in an older shape: bring them forward in place.
-    const cdir = join(dir, "conflicts");
-    let cnames: string[] = [];
-    try {
-      cnames = readdirSync(cdir).filter((x) => FILE_RE.test(x)).sort();
-    } catch {
-      /* none */
-    }
-    for (const f of cnames) this.loadFile(cdir, f, 0);
   }
 
   /** Next `seq`: one above the highest loaded or handed out. */
   private seqNext = 0;
 
-  private park(dir: string, file: string, folder: string): void {
+  /** Read one file of `dir`: a contract item whose id matches its name, or undefined (torn or foreign file, left in place). */
+  private loadFile(dir: string, f: string): { file: string; item: OutboxItem } | undefined {
     try {
-      const dest = join(dir, folder);
-      mkdirSync(dest, { recursive: true });
-      renameSync(join(dir, file), join(dest, file));
+      const cur = parseStoredItem(JSON.parse(readFileSync(join(dir, f), "utf8")));
+      return cur && cur.id === FILE_RE.exec(f)![3] ? { file: f, item: cur } : undefined;
     } catch {
-      /* the file stays where it is */
-    }
-  }
-
-  /**
-   * Read one file of `dir`: a current item is returned as is; an older shape is rewritten in the contract shape (same position,
-   * `seq` assigned in name order); a file that cannot be mapped is moved to `legacy/`. A foreign file (id differs from its name)
-   * is left alone.
-   */
-  private loadFile(dir: string, f: string, seq: number): { file: string; item: OutboxItem } | undefined {
-    try {
-      const raw = JSON.parse(readFileSync(join(dir, f), "utf8")) as Record<string, unknown>;
-      const m = FILE_RE.exec(f)!;
-      const cur = parseStoredItem(raw);
-      if (cur && cur.id === m[3]) return { file: f, item: cur };
-      if (!raw || typeof raw !== "object" || raw.id !== m[3]) return undefined;
-      const at = new Date(Number(m[1])).toISOString();
-      const mig = migrateLegacyItem(raw, m[3]!, seq, at);
-      if (!mig) {
-        this.park(dir, f, "legacy");
-        return undefined;
-      }
-      const extras: Record<string, unknown> = {};
-      for (const k of ["conflictedAt", "response", "rejectedAt", "reason"]) if (raw[k] !== undefined) extras[k] = raw[k];
-      const name = mig.id === m[3] ? f : `${m[1]}-${m[2]}-${mig.id}.json`;
-      if (!ID_RE.test(mig.id) || (name !== f && existsSync(join(dir, name)))) {
-        this.park(dir, f, "legacy");
-        return undefined;
-      }
-      writeFileDurable(join(dir, name), JSON.stringify({ ...mig, ...extras }));
-      if (name !== f) {
-        rmSync(join(dir, f), { force: true });
-        fsyncDir(dir);
-      }
-      return { file: name, item: mig };
-    } catch {
-      return undefined; // torn or foreign file
+      return undefined;
     }
   }
 
@@ -267,7 +217,7 @@ export class Outbox {
     for (const f of names) {
       try {
         const item = parseStoredItem(JSON.parse(readFileSync(join(dir, f), "utf8")));
-        if (item?.held) out.push({ item, file: f }); // a legacy or non-card file has no `held`: never re-sent
+        if (item?.held) out.push({ item, file: f }); // a non-card file has no `held`: never re-sent
       } catch {
         /* torn or foreign file */
       }

@@ -28,6 +28,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { constants as FS, existsSync, closeSync, fchmodSync, fchownSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync, lstatSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { createV1Client } from "@wolfpack/client";
+import { WORKSPACES_FILE } from "../shared/domain-registry.js";
 import { KB_SYNC_PATH, KbChangesResponseSchema, KbManifestDiffResponseSchema, type KbSyncFile } from "@wolfpack/protocol";
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;
@@ -59,6 +61,8 @@ export interface KbSyncOptions {
   capMs?: number;
   /** Test hook: random source (0..1) for backoff jitter. */
   rand?: () => number;
+  /** Test hook: clock in ms for the workspaces.json failure rate limit. */
+  now?: () => number;
   /** Safety poll interval; 0 disables. Default 5 min. */
   pollMs?: number;
   /** Run a manifest diff on the first sync after start even with a saved revision. Default true. */
@@ -131,6 +135,9 @@ export class KbSync {
   private pollTicks = 0;
   private ac = new AbortController();
   private granted: string[] = [];
+  private workspacesRunning = false;
+  /** When the current failure streak of the workspaces.json refresh was last logged (undefined = healthy). */
+  private workspacesLoggedAt?: number;
   private stopped = true;
   private readonly f: typeof fetch;
 
@@ -350,6 +357,42 @@ export class KbSync {
     this.refresh();
   }
 
+  /**
+   * Write `<mirrorDir>/workspaces.json` from the hub's GET /v1/workspaces (the pack's declared workspaces): the wolf-side declared set
+   * (readDomainRegistry). Atomic; refreshed after every successful domain sync; a failed fetch keeps the last good file; it is logged on the first failure, then at most every 10 minutes while failing, then one "recovered" line.
+   */
+  private async writeWorkspaces(): Promise<void> {
+    if (this.workspacesRunning) return;
+    this.workspacesRunning = true;
+    try {
+      const client = createV1Client({ baseUrl: this.o.hubUrl.replace(/\/+$/, ""), token: this.o.token, client: "kb-sync/1.0.0", fetch: this.f, requestTimeoutMs: 30_000 });
+      const workspaces: { name: string; label?: string; description?: string; color?: string }[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 100; page++) {
+        const res = await client.workspaces.list({ query: { limit: 200, ...(cursor ? { cursor } : {}) } });
+        for (const w of res.items) {
+          if (!DOMAIN.test(w.name)) continue;
+          workspaces.push({ name: w.name, ...(w.label ? { label: w.label } : {}), ...(w.description ? { description: w.description } : {}), ...(w.color ? { color: w.color } : {}) });
+        }
+        if (!res.next) break;
+        cursor = res.next;
+      }
+      if (this.stopped) return;
+      this.writeAtomic(join(this.o.mirrorDir, WORKSPACES_FILE), JSON.stringify({ generatedAt: new Date().toISOString(), workspaces }, null, 2) + "\n");
+      if (this.workspacesLoggedAt !== undefined) this.log(`${WORKSPACES_FILE} refreshed again (recovered)`);
+      this.workspacesLoggedAt = undefined;
+    } catch (e) {
+      const m = `could not refresh ${WORKSPACES_FILE} (the last good file is kept): ${(e as Error).message}`;
+      const now = (this.o.now ?? Date.now)();
+      if (this.workspacesLoggedAt === undefined || now - this.workspacesLoggedAt >= 10 * 60_000) {
+        this.log(m);
+        this.workspacesLoggedAt = now;
+      }
+    } finally {
+      this.workspacesRunning = false;
+    }
+  }
+
   /** Recompute the subscribed set; start new domains, deactivate removed ones (mirror kept), and pull everything now. */
   refresh(): void {
     if (this.stopped) return;
@@ -425,6 +468,7 @@ export class KbSync {
           await this.syncOnce(d);
           this.failures.delete(d);
           this.errors.delete(d);
+          void this.writeWorkspaces(); // the hub answered: refresh the declared set beside the mirror
         } catch (e) {
           if (e instanceof Abandon) break;
           this.fail(d, e as Error);

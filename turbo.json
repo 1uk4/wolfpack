@@ -5,7 +5,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", "tsconfig.tsbuildinfo", ".next/**", "!.next/cache/**"]
+      "outputs": ["dist/**", "tsconfig.tsbuildinfo", "static-shell/out/**"]
     },
     "typecheck": {
       "dependsOn": ["^build"],

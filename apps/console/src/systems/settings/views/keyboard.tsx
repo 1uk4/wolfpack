@@ -1,9 +1,10 @@
 "use client";
+import { SettingsGroup } from "../../../shared/ui/settings-rows";
 // Settings > Keyboard: the shortcuts grouped by where they work, with a per-action rebind kept on this device.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { effectiveBindings, eventBinding, formatBinding, type Keymap } from "../model/keymap";
-import { SectionTitle, SettingsRow } from "./controls";
+import { SettingsRow } from "./controls";
 
 export type KeyScope = "Global" | "Chat" | "Graph" | "Chat bar";
 
@@ -89,19 +90,18 @@ export function KeyboardSection({ actions = KEY_ACTIONS, storage, mac, touchOnly
 		return () => { window.removeEventListener("keydown", onKey, opts); };
 	}, [listening, overrides, update]);
 
-	if (touchOnly ?? detectTouchOnly()) return <p className="px-(--gutter,1rem) text-sm text-muted-foreground">Keyboard shortcuts are for devices with a keyboard.</p>;
+	if (touchOnly ?? detectTouchOnly()) return <p className="text-sm text-muted-foreground">Keyboard shortcuts are for devices with a keyboard.</p>;
 
 	const bound = effectiveBindings(Object.fromEntries(actions.map((a) => [a.id, a.binding])), overrides);
 
 	return (
 		<div className="pb-6">
-			<SectionTitle>Keyboard</SectionTitle>
-			{SCOPES.map((scope) => {
+						{SCOPES.map((scope) => {
 				const inScope = actions.filter((a) => a.scope === scope);
 				if (inScope.length === 0) return null;
 				return (
 					<div key={scope} role="group" aria-label={scope}>
-						<div className="px-(--gutter,1rem) pt-3 text-xs uppercase tracking-wide text-muted-foreground">{scope}</div>
+						<SettingsGroup title={scope}>
 						{inScope.map((a) => {
 							const hearing = listening === a.id;
 							return (
@@ -124,12 +124,13 @@ export function KeyboardSection({ actions = KEY_ACTIONS, storage, mac, touchOnly
 								</SettingsRow>
 							);
 						})}
+						</SettingsGroup>
 					</div>
 				);
 			})}
-			<div className="flex flex-wrap items-center gap-3 border-t border-border px-(--gutter,1rem) py-3">
+			<div className="flex flex-wrap items-center gap-3 px-1 py-1">
 				<button type="button" className={BTN} disabled={Object.keys(overrides).length === 0} onClick={() => update({})}>Reset all to defaults</button>
-				<span className="text-xs text-muted-foreground">Stored on this device (wolfpack:keymap) — overrides only.</span>
+				<span className="text-xs text-muted-foreground">Saved on this device.</span>
 			</div>
 		</div>
 	);

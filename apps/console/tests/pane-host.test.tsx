@@ -17,7 +17,7 @@ Object.assign(dom.window, { localStorage, location: loc, history: hist });
 
 const { PaneHost } = await import("../src/shared/panes/pane-host.tsx");
 const { PaneProvider } = await import("../src/shared/panes/pane-context.tsx");
-const { useHashQuery } = await import("../src/shared/shell/route-seam.ts");
+const { useHashQuery, openPane } = await import("../src/shared/shell/route-seam.ts");
 type Systems = Parameters<typeof PaneHost>[0]["systems"];
 
 function ThreadView() {
@@ -38,7 +38,21 @@ function WorkView() {
 		</div>
 	);
 }
+/** A docked panel's rows: a KB entry and a work item, both opened beside the page (the drawer stays). */
+function DrawerView() {
+	return (
+		<div>
+			<span>drawer</span>
+			<button type="button" onClick={() => openPane("/kb/entry?id=e1")}>entry</button>
+			<button type="button" onClick={() => openPane("/work?id=9")}>item</button>
+		</div>
+	);
+}
+function EntryView() {
+	return <span>entry:{useHashQuery().get("id")}</span>;
+}
 const systems = [
+	{ id: "knowledge", nav: [], routes: [{ id: "kb", path: "/kb", title: "Knowledge", view: DrawerView }, { id: "entry", path: "/kb/entry", title: "Entry", view: EntryView }] },
 	{ id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: ThreadView }] },
 	{ id: "work", nav: [], routes: [{ id: "work", path: "/work", title: "Work", view: WorkView }] },
 ] as unknown as Systems;
@@ -75,7 +89,7 @@ const fire = (el: Element, type: string, extra: Record<string, unknown>) => act(
 /** A Radix menu trigger opens on Enter; anything else is clicked. The menu is portalled to the body, so queries look there. */
 const click = (el: Element) => (el.getAttribute("aria-haspopup") === "menu" ? fire(el, "keydown", { key: "Enter" }) : fire(el, "click", { button: 0 }));
 const text = () => document.body.textContent ?? "";
-const button = (label: string) => document.body.querySelector(`button[aria-label="${label}"]`)!;
+const button = (label: string) => document.body.querySelector(`[aria-label="${label}"]`)!;
 
 describe("pane host", () => {
 	it("a link to another system opens in a new pane beside it, a same-system link stays in its pane", async () => {
@@ -89,6 +103,20 @@ describe("pane host", () => {
 		assert.match(text(), /work:8/);
 		assert.match(text(), /thread:a/);
 		assert.doesNotMatch(text(), /work:7/);
+	});
+
+	it("openPane opens a KB entry or a work item in a new pane and leaves the opener showing, even for a same-system route", async () => {
+		await mount("#/kb");
+		await click([...host.querySelectorAll("button")].find((b) => b.textContent === "entry")!);
+		assert.match(text(), /drawer/);
+		assert.match(text(), /entry:e1/);
+		act(() => root!.unmount());
+		root = null;
+		host.remove();
+		await mount("#/kb");
+		await click([...host.querySelectorAll("button")].find((b) => b.textContent === "item")!);
+		assert.match(text(), /drawer/);
+		assert.match(text(), /work:9/);
 	});
 
 	it("on desktop the host and every pane are height-bounded so each pane scrolls itself, not the page", async () => {
@@ -113,12 +141,15 @@ describe("pane host", () => {
 
 	it("full screen shows one pane and close leaves the other alone in the address", async () => {
 		await mount("#/~p=%2Fthreads%3Fid%3Da~%2Fwork%3Fid%3D7&r=0.5&o=0");
-		await click(host.querySelectorAll('button[aria-label="Full screen"]')[0]!);
+		await click(host.querySelectorAll('button[aria-label="Pane menu"]')[0]!);
+		await click(button("Full screen"));
 		assert.match(text(), /thread:a/);
 		assert.doesNotMatch(text(), /work:7/);
+		await click(button("Pane menu"));
 		await click(button("Show both panes"));
 		assert.match(text(), /work:7/);
-		await click(host.querySelectorAll('button[aria-label="Close pane"]')[0]!);
+		await click(host.querySelectorAll('button[aria-label="Pane menu"]')[0]!);
+		await click(button("Close pane"));
 		assert.doesNotMatch(text(), /thread:a/);
 		assert.match(text(), /work:7/);
 		assert.equal(loc.hash, "#/work?id=7");

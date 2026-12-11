@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acquireLock, createReleaseVerifier, exitCodeFor, holdUnits, readStatus, readSubscription, resolveUpdateRepo, runAutoUpdate, sfoDeps, systemdTimerEnabled, updateHost, versionAtLeast } from "./auto-update.mjs";
+import { acquireLock, createReleaseVerifier, exitCodeFor, holdUnits, readStatus, readSubscription, resolveUpdateRepo, runAutoUpdate, sfoDeps, sfoUnits, systemdTimerEnabled, updateHost, versionAtLeast } from "./auto-update.mjs";
 
 type Entry = { version: string; tag: string };
 type Unit = { id: string; component: string };
@@ -434,6 +435,14 @@ describe("readSubscription", () => {
 		fs.writeFileSync(f, JSON.stringify({ schema: 1, channel: "main", mode: "off" }));
 		expect(readSubscription(f)).toEqual({ channel: "main", mode: "off" });
 	});
+
+	it("reads what workerd's subscription.set wrote (work-wolfpack-j5cXJoQ)", async () => {
+		const { createCommandRunner } = await import(pathToFileURL(path.join(fileURLToPath(new URL("..", import.meta.url)), "packages/workerd/dist/commands.js")).href);
+		const f = path.join(dir, "subscription.json");
+		const r = await createCommandRunner({ subscription: { file: f } }).handle({ t: "cmd", id: "c-1", kind: "subscription.set", args: { channel: "main", mode: "auto" } });
+		expect(r).toMatchObject({ ok: true });
+		expect(readSubscription(f)).toEqual({ channel: "main", mode: "auto" });
+	});
 });
 
 describe("exitCodeFor", () => {
@@ -476,5 +485,27 @@ describe("resolveUpdateRepo", () => {
 		expect(warned).toHaveLength(1);
 		for (const bad of ["../x", "x/..", "./x"]) expect(resolveUpdateRepo({ WOLFPACK_UPDATE_REPO: bad }, warn)).toBe("1uk4/wolfpack");
 		expect(warned).toHaveLength(4);
+	});
+});
+
+describe("sfoUnits on a switched host", () => {
+	it("updates workerd as the wolves unit, wolfd once per wolfd@<name> unit found on the host, and the console as static files", () => {
+		const units = sfoUnits({}, { discover: () => ["alpha", "beta", "../bad"] });
+		expect(units.map((u) => [u.id, u.component, u.args])).toEqual([
+			["hubd", "hubd", []],
+			["workerd", "workerd", ["--unit", "wolves"]],
+			["wolfd@alpha", "wolfd", ["--wolf", "alpha"]],
+			["wolfd@beta", "wolfd", ["--wolf", "beta"]],
+			["console", "console", []],
+		]);
+		expect(units.find((u) => u.id === "workerd")).toMatchObject({ versionFile: "/opt/wolfpack-workerd-wolves/current/VERSION", envFile: "/etc/wolfpack/workerd-wolves.env" });
+		expect(units.find((u) => u.id === "console")).toMatchObject({ static: true });
+	});
+
+	it("skips a retired or unknown unit name with a log line instead of failing", () => {
+		const logs: string[] = [];
+		const units = sfoUnits({ WOLFPACK_AUTO_UPDATE_UNITS: "hubd old-thing console" }, { discover: () => [], log: (m: string) => logs.push(m) });
+		expect(units.map((u) => u.id)).toEqual(["hubd", "console"]);
+		expect(logs.join("\n")).toContain("old-thing");
 	});
 });

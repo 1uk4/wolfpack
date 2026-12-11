@@ -234,7 +234,7 @@ describe("Supervisor (real wolfd bin)", () => {
     mkdirSync(join(root, "realwolf", "work"));
     writeFileSync(
       join(root, "realwolf", "wolf.yaml"),
-      `name: realwolf\nworkspace: ${join(root, "realwolf", "work")}\nserve:\n  socket: ${join(root, "realwolf.sock")}\n`,
+      `name: realwolf\ncwd: ${join(root, "realwolf", "work")}\nserve:\n  socket: ${join(root, "realwolf.sock")}\n`,
     );
     const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "anthropic", piModel: "anthropic/claude-haiku-5-5" };
     writeFileSync(

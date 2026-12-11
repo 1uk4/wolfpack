@@ -12,6 +12,7 @@
  * `usage context` reads live session files (not the ledger): per tool, how
  * much result text landed in the main agent's context, vs subagent sessions.
  */
+import { costCells } from "./cost-cells.js";
 import path from "node:path";
 import { loadConfig, localWolfDir, LOCAL_HOST } from "../config.js";
 import { c } from "../render.js";
@@ -53,9 +54,7 @@ export function shortNumber(v: number): string {
   return String(v);
 }
 
-const usd = (v: number): string => `$${v.toFixed(2)}`;
-
-const HEADERS = ["", "CALLS", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE", "TOTAL", "API $", "NOTIONAL $", "OTHER $"];
+const HEADERS = ["", "CALLS", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE", "TOTAL", "COST API", "COST SUBSCRIPTION · EST.", "COST OTHER"];
 
 function cells(r: UsageRow): string[] {
   return [
@@ -66,9 +65,7 @@ function cells(r: UsageRow): string[] {
     shortNumber(r.cacheRead),
     shortNumber(r.cacheWrite),
     shortNumber(r.totalTokens),
-    usd(r.apiUsd),
-    usd(r.notionalUsd),
-    usd(r.otherUsd),
+    ...costCells(r),
   ];
 }
 
@@ -148,5 +145,5 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
   console.log();
   if (unpriced > 0) console.log(c.yellow(`  ${unpriced} call(s) unpriced (model not in the pi-ai catalog)`));
   console.log(c.dim(`  ledger: ${ledgerDir}`));
-  console.log(c.dim("  API $ = metered spend · notional $ = API-equivalent of subscription calls") + "\n");
+  console.log(c.dim("  Cost API = real price paid · Cost subscription · est. = API-equivalent of subscription calls (not paid) · local models are free · the kinds are never summed") + "\n");
 }

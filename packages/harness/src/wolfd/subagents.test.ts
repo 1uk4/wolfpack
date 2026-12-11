@@ -693,7 +693,7 @@ describe("a steer-triggered turn is as visible as a submitted one", () => {
     // a console attaching on that busy reads the turn from its first event to its end
     const events = [];
     for await (const ev of tw.client.watch(tw.home)) events.push(ev);
-    expect(events[0]?.type).toBe("turn-start");
+    expect(events.find((e) => e.type !== "message")?.type).toBe("turn-start"); // a stored user message may stream first
     expect(events.at(-1)?.type).toBe("turn-end");
     expect(events.filter((e) => e.type === "text-delta").map((e) => (e as { text: string }).text).join("")).toBe("parent saw the result");
   });

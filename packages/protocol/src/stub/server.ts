@@ -9,8 +9,9 @@ import {
   BindCardTextBodySchema,
   PutThreadFocusBodySchema,
   CreateThreadBodySchema,
-  matchRoute,
 } from "../routes.js";
+import { createV1RouteMatcher } from "../v1/match.js";
+import { STUB_ROUTE_NAMES, type StubRouteName } from "./route-names.js";
 import { pageRange } from "../paging.js";
 import {
   ATTACHMENT_IMAGE_TYPES,
@@ -38,6 +39,8 @@ import {
 
 /** A stub thread: the shared summary, plus the child fields on a subagent. */
 type StubThreadSummary = ThreadSummary & Partial<SubagentSummary>;
+
+const matchStubRoute = createV1RouteMatcher(STUB_ROUTE_NAMES);
 
 const STUB_TIER_MODELS = { main: "stub-main", smart: "stub-smart", fast: "stub-fast" };
 
@@ -127,6 +130,8 @@ export class StubServer {
   private readonly compactions = new Map<string, { count: number; lastAt?: string }>();
   private readonly uploads = new Map<string, { att: Attachment; bytes: Uint8Array }>();
   private baseUrl = "";
+  /** Cards raised through the `raiseCard` test hook: `<threadId>\n<callId>`. The scripted turns raise none. */
+  private readonly cards = new Set<string>();
 
   constructor(private readonly opts: StubOptions = {}) {
     const fx = opts.fixture ?? DEFAULT_FIXTURE;
@@ -167,7 +172,8 @@ export class StubServer {
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://stub");
     res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
-    const m = matchRoute(req.method ?? "GET", url.pathname);
+    if (url.pathname === "/healthz" && req.method === "GET") return this.json(res, 200, { ok: true, service: "stub" }); // no auth, like wolfd's
+    const m = matchStubRoute(req.method ?? "GET", url.pathname);
     if (m === undefined) throw new HttpError("not_found", `no route ${url.pathname}`);
     if (m === "method") throw new HttpError("invalid_request", `method ${req.method} not allowed`);
 
@@ -180,16 +186,20 @@ export class StubServer {
     }
 
     const { params } = m;
-    switch (m.name) {
+    const name: StubRouteName = m.entry;
+    switch (name) {
       case "listWolves":
-        return this.json(res, 200, { wolves: this.wolves });
+        return this.json(res, 200, { items: this.wolves.map((w) => ({ ...w, state: w.status })), next: null, wolves: this.wolves });
       case "listThreads": {
         const listed = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
-        return this.json(res, 200, { threads: [...this.threads.values()].filter((t) => t.summary.wolf === listed.id && (url.searchParams.get("archived") === "1" || !t.summary.archived)).map((t) => t.summary) });
+        return this.json(res, 200, { next: null, items: [...this.threads.values()].filter((t) => t.summary.wolf === listed.id && (url.searchParams.get("archived") === "1" || !t.summary.archived)).map((t) => t.summary) });
       }
       case "createThread": {
-        const wolf = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
-        const body = CreateThreadBodySchema.safeParse(await readJson(req));
+        // The v1 body names the wolf; the `wolf` query is the older form.
+        const raw = await readJson(req);
+        const named = raw && typeof raw === "object" && typeof (raw as { wolf?: unknown }).wolf === "string" ? (raw as { wolf: string }).wolf : url.searchParams.get("wolf");
+        const wolf = this.wolf(named ?? this.wolves[0]!.name);
+        const body = CreateThreadBodySchema.safeParse(raw);
         if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId}');
         if (body.data.kind === "feature") {
           const id = `${wolf.id}/feature-${body.data.workItemId}`;
@@ -216,7 +226,7 @@ export class StubServer {
       }
       case "listChildren": {
         const parent = this.thread(params.id);
-        return this.json(res, 200, { threads: [...this.threads.values()].filter((t) => t.summary.parentThreadId === parent.summary.id).map((t) => t.summary) });
+        return this.json(res, 200, { items: [...this.threads.values()].filter((t) => t.summary.parentThreadId === parent.summary.id).map((t) => t.summary), next: null });
       }
       case "getLedger": {
         const t = this.thread(params.id);
@@ -288,10 +298,10 @@ export class StubServer {
         this.wolf(params.name);
         return this.json(res, 200, { cards: [] });
       case "answerCard": {
-        this.thread(params.id);
+        const t = this.thread(params.id);
         if (!AnswerCardBodySchema.safeParse(await readJson(req)).success) throw new HttpError("invalid_request", "body must be {answers}");
-        // The stub's scripted turns raise no cards: every card id is unknown.
-        throw new HttpError("not_found", `card ${params.callId}`);
+        // Only cards raised through the `raiseCard` hook are known; the scripted turns raise none.
+        return this.json(res, 200, this.settleCard(t, params.callId, `answered card ${params.callId}`));
       }
       case "getThreadSettings": {
         const t = this.thread(params.id);
@@ -300,7 +310,7 @@ export class StubServer {
       case "patchThread": {
         const t = this.thread(params.id);
         const body = ThreadPatchSchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
+        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autoShip?: boolean, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
         if (t.summary.kind === "subagent") throw new HttpError("invalid_request", "a subagent thread's model comes from its profile");
         const { color, closed, ...rest } = body.data;
         if (closed === true) t.summary = { ...t.summary, closed: true, closedReason: "Closed by you" };
@@ -340,19 +350,32 @@ export class StubServer {
       case "getDiagram":
         this.thread(params.id);
         throw new HttpError("not_found", `unknown diagram ${params.diagramId}`);
-      case "getCard":
       case "skipCard":
+        return this.json(res, 200, this.settleCard(this.thread(params.id), params.callId, `skipped card ${params.callId}`));
+      case "getCard":
       case "saveCardPage":
       case "submitCard":
       case "putCardNote":
       case "bindCardText": {
         const t = this.thread(params.id);
-        if (m.name === "bindCardText") {
+        if (name === "bindCardText") {
           const body = BindCardTextBodySchema.safeParse(await readJson(req));
           if (!body.success) throw new HttpError("invalid_request", "body must be {text?, attachments?: string[]} with at least one non-blank");
           for (const id of body.data.attachments ?? []) if (!this.uploads.has(`${t.summary.id}\n${id}`)) throw new HttpError("invalid_request", `unknown attachment ${id}`);
         }
         throw new HttpError("not_found", `card ${params.callId}`);
+      }
+      case "withdrawSubmission": {
+        const t = this.thread(params.id);
+        const i = t.followUps.indexOf(params.messageId);
+        if (i < 0) {
+          // Taken (a turn started with it, or it was steered in): too late. Never admitted: unknown.
+          if (t.messages.some((m) => m.id === `entry-${params.messageId}`)) throw new HttpError("conflict", `submission ${params.messageId} was already taken`);
+          throw new HttpError("not_found", `submission ${params.messageId}`);
+        }
+        t.followUps.splice(i, 1);
+        t.messages = t.messages.filter((m) => m.id !== `entry-${params.messageId}`);
+        return this.json(res, 200, { ok: true });
       }
       case "abort": {
         const t = this.thread(params.id);
@@ -410,7 +433,7 @@ export class StubServer {
       case "graduationObservations":
         this.wolf(params.name);
         if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(params.id)) throw new HttpError("invalid_request", "malformed work item id");
-        if (m.name === "confirmGraduation" && !GraduationConfirmBodySchema.safeParse(await readJson(req)).success) throw new HttpError("invalid_request", "body must be {token}");
+        if (name === "confirmGraduation" && !GraduationConfirmBodySchema.safeParse(await readJson(req)).success) throw new HttpError("invalid_request", "body must be {token}");
         // The stub has no Work API: it cannot graduate anything.
         throw new HttpError("memory_unavailable", "no Work API configured on this wolf");
       case "getKbGraph":
@@ -424,6 +447,10 @@ export class StubServer {
         res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
         res.write(": connected\n\n");
         return;
+      }
+      default: {
+        const unserved: never = name; // every STUB_ROUTE_NAMES row has a case (typecheck), and every case a row
+        throw new HttpError("not_found", `no route ${String(unserved)}`);
       }
     }
   }
@@ -444,6 +471,20 @@ export class StubServer {
     const w = this.wolves.find((x) => x.name === name || x.id === name);
     if (!w) throw new HttpError("not_found", `wolf ${name}`);
     return w;
+  }
+
+  /** Test hook: raise a pending card on a thread (as an agent's ask would); answer or skip it once. Returns its call id. */
+  raiseCard(threadId: string): string {
+    const t = this.thread(threadId);
+    const callId = `call-stub-${++this.counter}`;
+    this.cards.add(`${t.summary.id}\n${callId}`);
+    return callId;
+  }
+
+  /** Settle a raised card: the answer (or skip) is the next turn's input, like wolfd's card-answer entry. */
+  private settleCard(t: ThreadState, callId: string, input: string): SubmitAck {
+    if (!this.cards.delete(`${t.summary.id}\n${callId}`)) throw new HttpError("not_found", `card ${callId}`);
+    return this.submit(t, input, "followUp");
   }
 
   /** Test hook: mark a feature thread read-only history (its feature graduated). */
@@ -488,16 +529,17 @@ export class StubServer {
     if (whenBusy === "reject") throw new HttpError("busy", `thread ${t.summary.id} is busy`);
     const messageId = this.addUserMessage(t, input, atts);
     if (whenBusy === "followUp") {
-      t.followUps.push(input);
+      t.followUps.push(messageId);
       return { messageId, disposition: "queued" };
     }
     return { messageId, disposition: "steered" };
   }
 
   private addUserMessage(t: ThreadState, text: string, atts: Attachment[] = []): string {
-    const id = `msg-${++this.counter}`;
+    const id = `entry-${++this.counter}`;
     t.messages.push({ id, role: "user", text, at: new Date().toISOString(), ...(atts.length ? { attachments: atts } : {}) });
-    return id;
+    // Production acks the engine's numeric submission id while the record shows `entry-<id>`; mirror that.
+    return id.slice("entry-".length);
   }
 
   private emit(t: ThreadState, ev: EventInput): void {

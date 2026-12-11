@@ -29,9 +29,11 @@ export const emptyThreadView: ThreadView = { thread: null, messages: [], live: n
 /** A thread read through getThread: the same rebuild a snapshot does. */
 export function viewFromDetail(detail: ThreadDetail, inFlight?: { turnId: string; text: string; thinking?: string }): ThreadView {
 	const { messages, pendingCards, ...thread } = detail;
-	// The detail may carry the turn in flight as its trailing assistant message: its tools belong to the live turn, not the transcript.
+	// The detail may carry the turn in flight as its trailing assistant message (its tools so far, or the corrected text of a
+	// diverged final written since the turn started): it belongs to the live turn, not the transcript, or turn-end adds it twice.
 	const tail = messages[messages.length - 1];
-	const partial = inFlight && detail.busy && tail?.role === "assistant" && tail.tools && tail.tools.length > 0 ? tail : undefined;
+	const ofThisTurn = (t: ThreadMessage) => (t.tools !== undefined && t.tools.length > 0) || (detail.turnStartedAt !== undefined && Date.parse(t.at) >= Date.parse(detail.turnStartedAt));
+	const partial = inFlight && detail.busy && tail?.role === "assistant" && ofThisTurn(tail) ? tail : undefined;
 	return {
 		thread,
 		messages: partial ? messages.slice(0, -1) : messages,
@@ -86,6 +88,8 @@ export function reduceThread(state: ThreadView, event: ThreadEvent): ThreadView 
 		}
 		case "card-settled":
 			return { ...s, cards: s.cards.filter((c) => c.callId !== event.callId) };
+		case "message":
+			return s.messages.some((m) => m.id === event.message.id) ? s : { ...s, messages: [...s.messages, event.message] };
 		default:
 			// object-upsert and object-pin: structured objects are rendered with the turn work (task 10).
 			return s;

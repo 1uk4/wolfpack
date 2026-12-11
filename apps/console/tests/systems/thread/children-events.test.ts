@@ -32,6 +32,17 @@ describe("thread children refresh", () => {
 		assert.deepEqual(stale(c), ["t1"]);
 	});
 
+	it("a thread.changed event refreshes that thread's detail, children, git row and cost, and no other thread's", () => {
+		const c = new QueryClient();
+		for (const id of ["t1", "t2"]) for (const k of [thread.keys.detail(id), thread.keys.children(id), thread.keys.git(id), thread.keys.cost(id)]) c.setQueryData(k, null);
+		const hub = fakeHub();
+		startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+		hub.emit({ type: "thread.changed", data: { wolf: "w", threadId: "t1", kind: "turn" } });
+		const hit = (id: string) => [thread.keys.detail(id), thread.keys.children(id), thread.keys.git(id), thread.keys.cost(id)].map((k) => c.getQueryState(k)?.isInvalidated);
+		assert.deepEqual(hit("t1"), [true, true, true, true]);
+		assert.deepEqual(hit("t2"), [false, false, false, false]);
+	});
+
 	it("a stream reconnect (resync) invalidates every thread's children", () => {
 		const c = seeded();
 		const hub = fakeHub();
@@ -46,5 +57,22 @@ describe("thread children refresh", () => {
 		assert.deepEqual(def.queryKey, thread.keys.children("t1"));
 		assert.deepEqual(await def.queryFn({ signal: new AbortController().signal }), [{ id: "c1" }]);
 		assert.deepEqual(seen, ["t1"]);
+	});
+});
+
+describe("thread work-record refresh", () => {
+	it("work.changed and a work.items resync invalidate every cached work record by key prefix", () => {
+		const c = new QueryClient();
+		c.setQueryData(thread.keys.workRecord("w1"), null);
+		c.setQueryData(thread.keys.workRecord("w2"), null);
+		const hub = fakeHub();
+		startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+		const invalid = () => ["w1", "w2"].filter((id) => c.getQueryState(thread.keys.workRecord(id))?.isInvalidated);
+		hub.emit({ type: "work.changed", itemId: "w1", event: "updated" });
+		assert.deepEqual(invalid(), ["w1", "w2"]);
+		c.setQueryData(thread.keys.workRecord("w1"), null);
+		c.setQueryData(thread.keys.workRecord("w2"), null);
+		hub.resync();
+		assert.deepEqual(invalid(), ["w1", "w2"]);
 	});
 });

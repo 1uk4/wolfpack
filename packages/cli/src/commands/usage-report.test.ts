@@ -54,15 +54,15 @@ describe("wolfpack usage report", () => {
       "
         Model usage — all time, by wolf
 
-        WOLF    CALLS  INPUT  OUTPUT  CACHE READ  CACHE WRITE  TOTAL  API $  NOTIONAL $  OTHER $
-        alpha       2   2.1k      3k          2k           20   7.2k  $0.50       $1.25    $0.00
-        ranger      2    200     100          2k           20   2.3k  $0.00       $0.00    $0.10
-        ──────  ─────  ─────  ──────  ──────────  ───────────  ─────  ─────  ──────────  ───────
-        TOTAL       4   2.3k    3.1k          4k           40   9.5k  $0.50       $1.25    $0.10
+        WOLF    CALLS  INPUT  OUTPUT  CACHE READ  CACHE WRITE  TOTAL  COST API  COST SUBSCRIPTION · EST.  COST OTHER
+        alpha       2   2.1k      3k          2k           20   7.2k     $0.50                     $1.25       $0.00
+        ranger      2    200     100          2k           20   2.3k     $0.00                     $0.00       $0.10
+        ──────  ─────  ─────  ──────  ──────────  ───────────  ─────  ────────  ────────────────────────  ──────────
+        TOTAL       4   2.3k    3.1k          4k           40   9.5k     $0.50                     $1.25       $0.10
 
         1 call(s) unpriced (model not in the pi-ai catalog)
         ledger: <ledger>
-        API $ = metered spend · notional $ = API-equivalent of subscription calls
+        Cost API = real price paid · Cost subscription · est. = API-equivalent of subscription calls (not paid) · local models are free · the kinds are never summed
 
       "
     `);
@@ -72,16 +72,16 @@ describe("wolfpack usage report", () => {
       "
         Model usage — all time, by model
 
-        MODEL    CALLS  INPUT  OUTPUT  CACHE READ  CACHE WRITE  TOTAL  API $  NOTIONAL $  OTHER $
-        m2           1     2k      3k          1k           10     6k  $0.00       $1.25    $0.00
-        m1           2    200     100          2k           20   2.3k  $0.50       $0.00    $0.10
-        mystery      1    100      50          1k           10   1.2k  $0.00       $0.00    $0.00
-        ───────  ─────  ─────  ──────  ──────────  ───────────  ─────  ─────  ──────────  ───────
-        TOTAL        4   2.3k    3.1k          4k           40   9.5k  $0.50       $1.25    $0.10
+        MODEL    CALLS  INPUT  OUTPUT  CACHE READ  CACHE WRITE  TOTAL  COST API  COST SUBSCRIPTION · EST.  COST OTHER
+        m2           1     2k      3k          1k           10     6k     $0.00                     $1.25       $0.00
+        m1           2    200     100          2k           20   2.3k     $0.50                     $0.00       $0.10
+        mystery      1    100      50          1k           10   1.2k     $0.00                     $0.00       $0.00
+        ───────  ─────  ─────  ──────  ──────────  ───────────  ─────  ────────  ────────────────────────  ──────────
+        TOTAL        4   2.3k    3.1k          4k           40   9.5k     $0.50                     $1.25       $0.10
 
         1 call(s) unpriced (model not in the pi-ai catalog)
         ledger: <ledger>
-        API $ = metered spend · notional $ = API-equivalent of subscription calls
+        Cost API = real price paid · Cost subscription · est. = API-equivalent of subscription calls (not paid) · local models are free · the kinds are never summed
 
       "
     `);

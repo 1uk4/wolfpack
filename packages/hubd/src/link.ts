@@ -53,6 +53,8 @@ export interface LinkOptions {
   /** Why `authenticate` refused a request that carried a valid-looking token (a refused legacy host token): the upgrade 401 then carries it as a JSON body. */
   refusalOf?: (req: IncomingMessage) => { message: string; reason: string } | undefined;
   registry: Registry;
+  /** Is this machine declared in the pack? A hello or wolf claim from an explicitly machine-scoped token is refused when it is not (a legacy scope-less host token may still introduce its machine). */
+  machineInPack?: (hostId: string) => boolean;
   /** @internal TEST-ONLY: shrink the heartbeat / dead / hello timers. */
   timers?: Partial<LinkTimers>;
   log?: (m: string) => void;
@@ -113,6 +115,8 @@ interface Conn {
   ws: WebSocket;
   tokenId: string;
   hostId: string;
+  /** The token names its scope itself (machine:<id>), so its machine must already be in the pack. */
+  scoped: boolean;
   hello?: LinkHello;
   sleeping: boolean;
   /** Last time a frame other than ping/pong/sleep arrived (ms), 0 = never. */
@@ -257,6 +261,10 @@ export function createLink(opts: LinkOptions): Link {
       sendError(c, "unauthorized", "hello.hostId does not match the token");
       return hubClose(c, LINK_CLOSE.unauthorized, "unauthorized");
     }
+    if (c.scoped && opts.machineInPack && !opts.machineInPack(c.hostId)) {
+      sendError(c, "unauthorized", "this machine is not in the pack");
+      return hubClose(c, LINK_CLOSE.unauthorized, "unauthorized");
+    }
     // Register FIRST: if that fails the existing connection (if any) stays untouched and this one is dropped.
     let result: { retired: string[]; rejected: string[]; domainMismatch: { wolf: string; reported: string[]; granted: string[] }[] };
     try {
@@ -346,6 +354,7 @@ export function createLink(opts: LinkOptions): Link {
         return;
       case "wolf.add":
         {
+          if (c.scoped && opts.machineInPack && !opts.machineInPack(c.hostId)) return sendError(c, "rejected", "this machine is not in the pack");
           const r = await opts.registry.addWolf(c.hostId, f.wolf);
           if (r !== "ok") {
             log(`hubd: link ${c.hostId}: wolf ${q(f.wolf.name)} not registered (${r})`);
@@ -378,7 +387,7 @@ export function createLink(opts: LinkOptions): Link {
   }
 
   function connect(ws: WebSocket, id: AuthIdentity & { tokenId: string; hostId: string }) {
-    const c: Conn = { ws, tokenId: id.tokenId, hostId: id.hostId, sleeping: false, activeAt: 0, sleptAt: 0, bye: false, hubClosed: false, queue: Promise.resolve(), epoch: ++epochs };
+    const c: Conn = { ws, tokenId: id.tokenId, hostId: id.hostId, scoped: id.explicitScope === true, sleeping: false, activeAt: 0, sleptAt: 0, bye: false, hubClosed: false, queue: Promise.resolve(), epoch: ++epochs };
     conns.add(c);
     c.helloTimer = setTimeout(() => hubClose(c, LINK_CLOSE.noHello, "no hello"), t.helloTimeoutMs);
     c.helloTimer.unref();

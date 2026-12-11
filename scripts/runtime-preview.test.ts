@@ -110,8 +110,8 @@ const harness = (opts: { buildFails?: boolean; checkoutFails?: boolean; noWolves
 			kills.push(`${sig} ${pid}`);
 			strays.delete(pid);
 		},
-		probe: async () => 401, // hub mode: compiled, not paired yet
-		fetchJson: async (u: string) => (u.endsWith("/api/wolves") ? { wolves: opts.noWolves ? [] : [{ id: "ddkyhT", name: "howler", host: "local", status: "busy", librarian: false, kbReadable: true }] } : { chats: [] }),
+		probe: async (u: string) => (new URL(u).pathname === "/" || new URL(u).pathname === "/healthz" ? 200 : 401), // the shell answers; hub mode: /v1 is 401 until paired
+		fetchJson: async (u: string) => (u.endsWith("/v1/wolves") ? { wolves: opts.noWolves ? [] : [{ id: "ddkyhT", name: "howler", host: "local", status: "busy", librarian: false, kbReadable: true }] } : { threads: [] }),
 	};
 	const run = (argv: string[]) =>
 		runPreview({ argv, env: { HOME: home, WOLVES_DIR: path.join(tmp, "wolves"), PREVIEW_USERDATA_ROOT: ud() }, cwd: rtWt, steps, log: (m: string) => logs.push(m), warn: (m: string) => logs.push(m) });
@@ -317,8 +317,8 @@ describe("runtime-preview", () => {
 		const cj = path.join(ud, "Wolfpack Console", "console.json");
 		fs.writeFileSync(cj, JSON.stringify({ consoleUrl: "https://my-hub.example" }));
 		const app = path.join(rtWt, "apps", "console");
-		fs.mkdirSync(path.join(app, ".next", "standalone", "apps", "console"), { recursive: true });
-		fs.writeFileSync(path.join(app, ".next", "standalone", "apps", "console", "server.js"), "//");
+		fs.mkdirSync(path.join(app, "static-shell", "out"), { recursive: true });
+		fs.writeFileSync(path.join(app, "static-shell", "out", "index.html"), "<html></html>");
 		const plist = path.join(tmp, "stack.plist");
 		fs.writeFileSync(plist, "<plist/>");
 		const h = harness();
@@ -328,7 +328,7 @@ describe("runtime-preview", () => {
 				launchctl: () => 0, sleep: async () => {}, health: async () => true, log: () => {}, portFree: async () => true,
 				localConsole: { port: "3230", home, userDataRoot: ud, runtimeDir: rtWt, node: "/usr/bin/node" },
 				deep: { consoleUrl: "http://127.0.0.1:3230" }, rollback: async () => true,
-				fetchJson: async (u: string) => (u.endsWith("/api/wolves") ? { wolves: [{ id: "ddkyhT", name: "howler" }] } : { chats: [] }),
+				fetchJson: async (u: string) => (u.endsWith("/v1/wolves") ? { wolves: [{ id: "ddkyhT", name: "howler" }] } : { threads: [] }),
 			});
 		await h.run(["feat/x"]);
 		await helper(false);
@@ -358,13 +358,13 @@ describe("runtime-preview", () => {
 			expect(fs.existsSync(stateFile())).toBe(false);
 		});
 
-		it("serves next dev from the worktree under the preview-console agent and leaves the app on its own console", async () => {
+		it("serves next dev static-shell from the worktree under the preview-console agent and leaves the app on its own console", async () => {
 			const h = harness();
 			const d = devDir("wt");
 			expect((await h.run(["dev", d])).exitCode).toBe(0);
 			const t = plistText();
 			const app = path.join(fs.realpathSync(d), "apps", "console");
-			expect(t).toContain(`<string>${path.join(app, "node_modules", "next", "dist", "bin", "next")}</string><string>dev</string>`);
+			expect(t).toContain(`<string>dev</string><string>3230</string><string>${app}</string><string>${path.join(app, "node_modules", "next", "dist", "bin", "next")}</string>`);
 			expect(t).toContain(`<key>WorkingDirectory</key><string>${app}</string>`);
 			expect(t).toContain("<key>WOLFPACK_API_URL</key><string>http://127.0.0.1:7141</string>");
 			expect(t).toContain("<key>HOSTNAME</key><string>127.0.0.1</string>");

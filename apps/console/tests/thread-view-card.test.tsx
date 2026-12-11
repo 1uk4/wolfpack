@@ -22,6 +22,7 @@ type Systems = Parameters<typeof PaneHost>[0]["systems"];
 
 const WorkCard = () => <ViewCard data={{ kind: "work", id: "work-wolfpack-AbC1234", title: "Fix the bar" }} />;
 const KbCard = () => <ViewCard data={{ kind: "kb", id: "kb-wolfpack-x1" }} />;
+const FrameCard = () => <ViewCard threadId="w/t" data={{ kind: "frame", id: "plans/a.html", title: "Plan" }} />;
 const Blank = () => <p>blank</p>;
 const systems = [
 	{
@@ -30,6 +31,7 @@ const systems = [
 		routes: [
 			{ id: "chat", path: "/chat", title: "Chat", view: WorkCard },
 			{ id: "chat2", path: "/chat2", title: "Chat2", view: KbCard },
+			{ id: "chat3", path: "/chat3", title: "Chat3", view: FrameCard },
 			{ id: "work", path: "/work", title: "Work", view: Blank },
 			{ id: "entry", path: "/kb/entry", title: "Entry", view: Blank },
 		],
@@ -78,6 +80,12 @@ describe("show_view card", () => {
 		await click(host.querySelector('[data-testid="view-card"]')!);
 		assert.deepEqual(titles(), ["Chat", "Work"]);
 		assert.match(decodeURIComponent(loc.hash), /\/work\?id=work-wolfpack-AbC1234/);
+	});
+
+	it("a tap on a frame card with no viewer panel opens the thread page with the viewer on that frame", async () => {
+		await mount("#/chat3");
+		await click(host.querySelector('[data-testid="view-card"]')!);
+		assert.equal(loc.hash, "#/threads?id=w%2Ft&view=frame%3Aplans%2Fa.html");
 	});
 
 	it("a tap on a KB card opens the entry in the other pane", async () => {

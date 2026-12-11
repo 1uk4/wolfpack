@@ -8,6 +8,7 @@ import { LINK_PROTOCOL_VERSION, NeedsYouSchema, parseLinkFrame, type LinkFrame }
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, registerWolfOnHost, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 type Req = Extract<LinkFrame, { t: "req" }>;
 let dir = "";
@@ -34,7 +35,7 @@ const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64");
 
 /** A fake machine hosting `wolf`: `answer` returns the body for each relayed path, or undefined to stay silent. */
 async function machine(hostId: string, wolf: string, answer: (path: string) => unknown) {
-  await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ name: wolf, domains: [] }) });
+  await packSeeder(hub.url, OP).wolf(wolf, { domains: [] });
   const ws = new WebSocket(hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: `Bearer ${mintWorker(hostId)}` } });
   open.push(ws);
   let welcomed = false;
@@ -77,6 +78,15 @@ describe("GET /v1/needs-you", () => {
     const res = NeedsYouSchema.parse(await (await get("/v1/needs-you")).json());
     expect(res.items.map((i) => i.key)).toEqual(["card:alpha:alpha/live:c2"]);
     expect(res.counts).toEqual({ total: 1, card: 1, approval: 0, conflict: 0 });
+  });
+
+  it("reads a wolf's thread list in the v1 {items,next} page too: a closed thread's card is left out, an open one's titled", async () => {
+    const card = (callId: string, threadId: string) => ({ callId, threadId, raisedAt: "2026-12-01T10:00:00.000Z", card: { tool: "ask", title: callId, fields: [{ id: "q", kind: "text", label: "Q" }] } });
+    const items = [{ id: "alpha/old", wolf: "alpha", kind: "feature", title: "Old", closed: true }, { id: "alpha/live", wolf: "alpha", kind: "feature", title: "Live", closed: false }];
+    await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? { cards: [card("c1", "alpha/old"), card("c2", "alpha/live")] } : { items, next: null }));
+    const res = NeedsYouSchema.parse(await (await get("/v1/needs-you")).json());
+    expect(res.items.map((i) => i.key)).toEqual(["card:alpha:alpha/live:c2"]);
+    expect(res.items[0]).toMatchObject({ threadTitle: "Live" });
   });
 
   it("shows a machine token only the cards of wolves on its own host", async () => {

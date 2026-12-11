@@ -36,7 +36,7 @@ describe("runWorkerd shared sandbox", () => {
     const lines: string[] = [];
     const startWorkServer = async () => {
       started.push("x");
-      return { url: "http://127.0.0.1:45001", close: async () => {} };
+      return { url: "http://127.0.0.1:45001", token: "t", close: async () => {} };
     };
     const w: RunningWorkerd = await runWorkerd({ wolvesDir: f.wolves, port: 0, command: FAKE_COMMAND, hub: false, startWorkServer, log: (l) => lines.push(l) });
     cleanup.push(() => w.close());

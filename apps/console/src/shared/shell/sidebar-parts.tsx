@@ -186,7 +186,7 @@ export function RemoveThreadDialog({ wolf, title, onCancel, onConfirm }: { wolf:
 	cancel.current = onCancel;
 	useEffect(() => pushEscLayer(() => cancel.current()), []);
 	return (
-		<div data-testid="remove-thread-dialog" role="dialog" aria-modal="true" aria-label="Remove this thread?" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+		<div data-testid="remove-thread-dialog" role="dialog" aria-modal="true" aria-label="Remove this thread?" data-safe-backdrop="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))]">
 			<div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-xl">
 				<h2 className="text-base font-medium">Remove this thread?</h2>
 				<p className="mt-2 text-sm text-muted-foreground">The thread is removed from {wolf} and disappears from the list. The work item {title} is not changed.</p>
@@ -216,11 +216,11 @@ export function RemoveThreadDialog({ wolf, title, onCancel, onConfirm }: { wolf:
 	);
 }
 
-/** The footer's notification opt-in. It asks the browser for permission; the needs-you notifier raises the notification once it is granted, so there is one notifier. */
+/** The footer's notification opt-in. It asks the browser for permission; the needs-you notifier raises the notification once it is granted, so there is one notifier. Hidden when the browser blocks notifications: nothing to do there (owner rule). */
 export function NotifyToggle(): ReactNode {
 	const [perm, setPerm] = useState<NotificationPermission | "none">("none");
 	useEffect(() => setPerm(typeof Notification === "undefined" ? "none" : Notification.permission), []);
-	if (perm === "none") return null;
+	if (perm === "none" || perm === "denied") return null;
 	const on = perm === "granted";
 	return (
 		<div data-testid="needs-you-notify">
@@ -234,7 +234,6 @@ export function NotifyToggle(): ReactNode {
 			>
 				{on ? "Notifications on" : "Notify me"}
 			</button>
-			{perm === "denied" ? <p data-testid="needs-you-notify-denied" className="px-2 pb-1 text-xs normal-case text-muted-foreground">Notifications are blocked in your browser settings. Allow them for this site, then try again.</p> : null}
 		</div>
 	);
 }

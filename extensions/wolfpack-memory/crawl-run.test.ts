@@ -81,7 +81,7 @@ function setup(opts: { cards?: boolean; opsRoot?: string | null; env?: Record<st
   };
   // a declared-domain source: with a release target and no readable domains the service fails closed
   const kbBase = tmp("kbbase");
-  writeFileSync(join(kbBase, "domains.yaml"), "domains:\n  wolfpack: {}\n");
+  writeFileSync(join(kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
   const env: NodeJS.ProcessEnv = { WOLFPACK_CRAWL_HOME: crawlHome, KB_BASE: kbBase, KB_OPS: ops ?? "", ...opts.env };
   const ext = createCrawlExtension({ runner }, { wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env, ...(opts.cards === false ? {} : { capabilities: { askCards: true } }) } as never);
   const cardLog: FakeCard[] = [];
@@ -122,8 +122,8 @@ beforeEach(() => {
   // a developer's KB env must not leak in
   vi.stubEnv("KB_BASE", "");
   vi.stubEnv("KB_OPS", "");
-  // a hub target must never reach the network: the registry lists the test domain; the receipts / check routes do not exist yet (404)
-  vi.stubGlobal("fetch", async (u: string) => (new URL(u).pathname.endsWith("/v1/registry/domains") ? Response.json({ domains: [{ name: "wolfpack" }] }) : Response.json({}, { status: 404 })));
+  // a hub target must never reach the network: the workspace page lists the test domain; the receipts / check routes do not exist yet (404)
+  vi.stubGlobal("fetch", async (u: string) => (new URL(u).pathname.endsWith("/v1/workspaces") ? Response.json({ items: [{ name: "wolfpack" }], next: null }) : Response.json({}, { status: 404 })));
 });
 afterEach(() => {
   vi.unstubAllEnvs();

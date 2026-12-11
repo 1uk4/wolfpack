@@ -25,6 +25,7 @@ import { GraduationPanel } from "./graduation";
 import { ProgressBar, TaskGraph } from "./task-graph";
 import { Notice } from "./notice";
 import { FeatureThreadButtons, NodeProgress } from "./feature-threads";
+import { stripHtmlComments, tidyWorkBody } from "../model/work-body";
 
 /** One item: `#/work?id=<full id>`. */
 export function WorkDetailView({ id, embedded = false }: { id: string; embedded?: boolean }): ReactNode {
@@ -45,7 +46,8 @@ function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload
 	const x = itemFields(d.item);
 	const it = d.item;
 	const retired = isRetired({ archived: x.archived || undefined, graduated: x.graduated });
-	const record = d.record?.record.trim() ?? "";
+	const record = stripHtmlComments(d.record?.record ?? "").trim();
+	const body = d.body ? tidyWorkBody(d.body).trim() : "";
 	/** The knowledge entries (`kb-<domain>-<id>`) the working document and the Record mention. */
 	const { systems, hidden } = useSystems();
 	/** Knowledge's `links.entry`, from the manifests the shell passes in; none when the system is absent or switched off on this device. */
@@ -57,11 +59,10 @@ function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload
 			<header className="px-4 pt-2">
 				<h1 className="text-lg font-medium">{it.title}</h1>
 				<div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-					<Chip tone={stageTone(it.stage)}>{stageLabel(it.stage, it.kind)}</Chip>
+					<Chip tone={stageTone(it.stage)}>{stageLabel(it.stage, it.kind, { graduated: x.graduated !== undefined, archived: x.archived })}</Chip>
 					<Chip>{it.kind}</Chip>
 					<Chip>{it.domain}</Chip>
 					{it.assignee ? <Chip>{it.assignee}</Chip> : null}
-					{retired ? <Chip>{x.graduated !== undefined ? "graduated" : "archived"}</Chip> : null}
 					{it.partOf ? <span className="inline-flex items-center gap-1">Part of <WorkIdChip id={it.partOf} href={workLinks.item(it.partOf)} load={facts} /></span> : null}
 				</div>
 				{x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{x.successCriteria}</p> : null}
@@ -70,7 +71,7 @@ function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload
 			{it.kind === "feature" && !x.container && !retired ? <FeatureThreadButtons featureId={id} /> : null}
 			<TasksSection d={d} />
 			<Section title="Working document">
-				{d.body ? <KbMarkdown text={d.body} /> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
+				{body ? <KbMarkdown text={body} /> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
 			</Section>
 			<Section title="Record">
 				{record ? <pre className="whitespace-pre-wrap break-words text-sm font-sans">{record}</pre> : <p className="text-sm text-muted-foreground">The Record is empty.</p>}
@@ -229,7 +230,7 @@ function TasksSection({ d }: { d: WorkDetail }): ReactNode {
 	const [selected, setSelected] = useState<string | null>(null);
 	const it = d.item;
 	const x = itemFields(it);
-	const model = hasTaskGraph(it.kind) && d.children.length > 0 ? buildTaskGraph({ id: it.id, title: it.title, stage: it.stage, archived: x.archived, container: x.container, children: d.children.map((c) => ({ id: c.id, title: c.title, kind: c.kind, stage: c.stage, archived: c.archived === true, dependsOn: itemFields(c).dependsOn })) }) : null;
+	const model = hasTaskGraph(it.kind) && d.children.length > 0 ? buildTaskGraph({ id: it.id, title: it.title, stage: it.stage, archived: x.archived, graduated: x.graduated, container: x.container, children: d.children.map((c) => ({ id: c.id, title: c.title, kind: c.kind, stage: c.stage, archived: c.archived === true, dependsOn: itemFields(c).dependsOn })) }) : null;
 	if (!model || model.kind !== "graph") return null;
 	return (
 		<Section title="Tasks">

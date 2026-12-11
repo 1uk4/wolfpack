@@ -20,7 +20,7 @@ export interface PlaceUnplacedDeps {
   roots: KbRoots;
   sections: Section[];
   loadEntryVectors: () => Promise<EntryVector[]>;
-  writer: Pick<SweepWriter, "writeSectionsMerged" | "gitCommit">;
+  writer: Pick<SweepWriter, "writeSectionsMerged">;
   notify?: (msg: string) => void;
   limit?: number;
 }
@@ -66,7 +66,6 @@ export async function placeUnplaced(deps: PlaceUnplacedDeps): Promise<Array<{ id
   }
   if (!moves.length) return [];
   await writer.writeSectionsMerged(roots, sections, new Set(), moves);
-  await writer.gitCommit(roots, `sweep: placed ${moves.length} unplaced entr${moves.length === 1 ? "y" : "ies"}`);
   deps.notify?.(`sweep: idle tick placed ${moves.length} unplaced entr${moves.length === 1 ? "y" : "ies"}`);
   return moves;
 }

@@ -3,6 +3,7 @@
 import type { QueryKey } from "@tanstack/react-query";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { Api } from "../../shared/sdk";
+import { transportsOf } from "../../shared/pack/wolf-transports";
 
 type Of<K extends keyof Api["memory"]> = Api["memory"][K] extends (...a: never[]) => Promise<infer R> ? R : never;
 export type Status = Of<"status">;
@@ -21,7 +22,7 @@ export type Observations = Of<"observations">;
 export type WorkRecord = Awaited<ReturnType<Api["work"]["getRecord"]>>;
 export type ThreadContext = Awaited<ReturnType<Api["threads"]["context"]>>;
 /** One machine's chat-key state, as the memory buttons read it: the key names the machine holds. */
-export interface MachineKeyState { machine: string; keys: { name: string; set: boolean }[] }
+export interface MachineKeyState { machine: string; keys: { name: string; set: boolean }[]; /** Every wolf on the machine runs on the Claude subscription, so it needs no API key. */ subscription?: boolean }
 
 export const keys = {
 	all: ["memory"] as const,
@@ -64,9 +65,13 @@ export const queries = {
 	machineKeys: (api: Api): QueryDef<MachineKeyState[]> => ({
 		queryKey: keys.machineKeys(),
 		queryFn: async ({ signal }) => {
-			const list = await api.machines.list(undefined, { signal });
+			const [list, presence] = await Promise.all([api.machines.list(undefined, { signal }), api.presence.get(undefined, { signal }).catch((e: unknown) => { if (signal.aborted) throw e; return null; })]);
 			const out = await Promise.all(list.machines.map(async (m) => {
-				try { return { machine: m.name, keys: (await api.machines.keys({ path: { id: m.name } }, { signal })).keys }; } catch { return null; }
+				try {
+					const keys = (await api.machines.keys({ path: { id: m.name } }, { signal })).keys;
+					const w = transportsOf(m.name, presence).wolves;
+					return { machine: m.name, keys, ...(w && w.length > 0 && w.every((x) => x.transport === "subscription") ? { subscription: true } : {}) };
+				} catch { return null; }
 			}));
 			return out.filter((m): m is MachineKeyState => m !== null);
 		},

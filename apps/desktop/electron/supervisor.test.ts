@@ -4,6 +4,7 @@
  * Needs `node apps/desktop/scripts/build-runtime.mjs` first. The children run under Electron's own Node (the electron
  * binary in node_modules) unless WOLFPACK_DESKTOP_TEST_NODE=1 selects this process's Node (CI has no Electron binary).
  * The three tests share one run: start, chat, stop, start again (test 1); inspect it while up (test 2); stop it (test 3).
+ * That shared stack is kept apart and stopped in afterAll; every other supervisor a test builds is stopped in afterEach.
  */
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -14,10 +15,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HttpConsoleClient } from "@wolfpack/client";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { createSupervisor } = createRequire(import.meta.url)("./supervisor.cjs");
+const { createSupervisor: createSupervisorRaw } = createRequire(import.meta.url)("./supervisor.cjs");
 const runtimeDir = join(here, "..", "runtime");
 
 function nodeBin(): string {
@@ -65,18 +66,35 @@ beforeAll(async () => {
   fakeUrl = `http://127.0.0.1:${(fake.address() as { port: number }).port}`;
   root = mkdtempSync(join(tmpdir(), "app-sup-"));
 });
-const made: Array<ReturnType<typeof createSupervisor>> = [];
+type Supervisor = ReturnType<typeof createSupervisorRaw>;
+/** Supervisors the running test built; afterEach stops them all (stop() is idempotent, so a test's own stop() is fine). */
+const perTest: Supervisor[] = [];
+/** The stack the tests share (see the header): stopped once, after the last test. */
+const shared: Supervisor[] = [];
+const createSupervisor = (opts: Parameters<typeof createSupervisorRaw>[0]): Supervisor => {
+  const s = createSupervisorRaw(opts);
+  perTest.push(s);
+  return s;
+};
+/** Moves a supervisor from this test's teardown to the end of the file. */
+const share = (s: Supervisor): Supervisor => {
+  perTest.splice(perTest.indexOf(s), 1);
+  shared.push(s);
+  return s;
+};
+const stopAll = (list: Supervisor[]) => Promise.all(list.splice(0).map((m) => m.stop().catch(() => undefined)));
+afterEach(async () => {
+  await stopAll(perTest);
+}, 60_000);
 afterAll(async () => {
-  await Promise.all(made.map((m) => m.stop()));
+  await stopAll(shared);
   // fake is unset when beforeAll threw (no Electron binary, runtime not built): never wait on it, or this hook times out and hides that error
   if (fake) await new Promise((r) => fake.close(r));
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
 const make = () => {
-  const s = createSupervisor({ stateDir: join(root, "state"), wolvesDir: join(root, "Wolves"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl });
-  made.push(s);
-  return s;
+  return createSupervisor({ stateDir: join(root, "state"), wolvesDir: join(root, "Wolves"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl });
 };
 
 const alive = (pid: number) => {
@@ -145,7 +163,6 @@ describe("app runtime on one Mac", () => {
     // The 2nd pick (workerd's) hands out the occupied port: the port is taken between pick and bind.
     const pickPort = async (free: () => Promise<number>) => (++calls === 2 ? taken : free());
     const s = createSupervisor({ stateDir: join(root, "state-busy"), wolvesDir: join(root, "WolvesBusy"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl, pickPort });
-    made.push(s);
     try {
       await s.start();
       expect(s.status().running).toBe(true);
@@ -168,7 +185,6 @@ describe("app runtime on one Mac", () => {
     const pickPort = async (free: () => Promise<number>) => (calls++, free());
     // An invalid NODE_OPTIONS makes every child exit at once with its own error, not a bind error.
     const s = createSupervisor({ stateDir, wolvesDir: join(root, "WolvesCrash"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl, extraEnv: { NODE_OPTIONS: "--no-such-flag" }, pickPort });
-    made.push(s);
     await expect(s.start()).rejects.toThrow(/exited before it came up/);
     expect(calls).toBe(2); // hubd's and workerd's picks, once: no second attempt
   }, 60_000);
@@ -185,7 +201,7 @@ describe("app runtime on one Mac", () => {
     await first.stop();
     writeFileSync(join(root, "state", "hub-token.json"), "{ not json"); // a torn write: the next start must set it aside and mint a fresh one
 
-    second = make();
+    second = share(make());
     await second.start();
     secondPids = second.allPids();
     const thread = await new HttpConsoleClient({ baseUrl: second.urls.workerd }).getThread("wolf/home");
@@ -207,7 +223,7 @@ describe("app runtime on one Mac", () => {
     const id = ((await made.json()) as { item: { id: string } }).item.id;
     const list = (await (await fetch(`${endpoint}/v1/work?domain=wolf`, { headers: h })).json()) as { items?: { id: string }[] };
     expect((list.items ?? []).map((i) => i.id)).toContain(id);
-    expect(readFileSync(join(root, "Wolves", "wolf", "wolf.yaml"), "utf8")).toContain("domains: [personal, wolf]");
+    expect(readFileSync(join(root, "Wolves", "wolf", "wolf.yaml"), "utf8")).toContain("workspaces: [personal, wolf]");
   }, 60_000);
 
   it.sequential("keeps everything on this Mac: loopback listeners and peers only, the fake model got the key, keys.env is 0600 and credentials.json is never written", () => {
@@ -228,7 +244,6 @@ describe("app runtime on one Mac", () => {
     const dir = mkdtempSync(join(tmpdir(), "app-model-"));
     writeFileSync(join(dir, "model.onnx"), ""); // curation only needs the file to exist to be on
     const s = createSupervisor({ stateDir: join(root, "state-curate"), wolvesDir: join(root, "Wolves2"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl, embedModelDir: dir });
-    made.push(s);
     await s.start();
     const p = s.curate();
     await s.stop();
@@ -243,7 +258,6 @@ describe("app runtime on one Mac", () => {
 
   it.sequential("restart(\"wolfd\") keeps the ports and hubd, hands the new key to the wolf, and stays running after the old workerd's late exit", async () => {
     const s = createSupervisor({ stateDir: join(root, "state-restart"), wolvesDir: join(root, "Wolves3"), runtimeDir, nodeBin: nodePath, apiKey: "sk-old-key", modelBaseUrl: fakeUrl });
-    made.push(s);
     await s.start();
     const ports = { ...s.ports };
     const hubPid = s.allPids()[0]; // hubd is launched first
@@ -263,7 +277,6 @@ describe("app runtime on one Mac", () => {
   it.sequential("restart(\"hubd\") relaunches hubd on its port with the key that keys.env holds now, where it had none before", async () => {
     const dir = join(root, "state-hubrestart");
     const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves6"), runtimeDir, nodeBin: nodePath, modelBaseUrl: fakeUrl });
-    made.push(s);
     await s.start();
     const ports = { ...s.ports };
     const oldPid = hubPid(s.ports.hubd);
@@ -284,7 +297,6 @@ describe("app runtime on one Mac", () => {
     writeFileSync(join(dir, "credentials.json"), "ANTHROPIC_API_KEY=sk-stale-old\n");
     writeFileSync(join(dir, "keys.env"), "ANTHROPIC_API_KEY=sk-from-keys-env\n", { mode: 0o600 });
     const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves9"), runtimeDir, nodeBin: nodePath, modelBaseUrl: fakeUrl });
-    made.push(s);
     await s.start();
     const hubEnv = procEnv(hubPid(s.ports.hubd));
     expect(hubEnv).toContain("ANTHROPIC_API_KEY=sk-from-keys-env");
@@ -311,7 +323,6 @@ describe("app runtime on one Mac", () => {
       if (/^hubd exited \(code=[1-9]/.test(l) && ++failedExits === 1) heal?.(); // the first relaunch died: the data dir is fine for the second
     };
     const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves10"), runtimeDir, nodeBin: nodePath, apiKey: "sk-retry-key", modelBaseUrl: fakeUrl, log });
-    made.push(s);
     await s.start();
     heal = breakHubDir(dir);
     await s.restart("hubd");
@@ -323,7 +334,6 @@ describe("app runtime on one Mac", () => {
   it.sequential("when hubd cannot come back, restart(\"wolfd\") still gives the wolf the new key and status() says the app is not fully running", async () => {
     const dir = join(root, "state-hubdown");
     const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves11"), runtimeDir, nodeBin: nodePath, apiKey: "sk-down-old", modelBaseUrl: fakeUrl });
-    made.push(s);
     await s.start();
     const heal = breakHubDir(dir);
     try {
@@ -346,7 +356,6 @@ describe("app runtime on one Mac", () => {
       if (/^hubd exited \(code=[1-9]/.test(l)) failedExits++;
     };
     const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves12"), runtimeDir, nodeBin: nodePath, apiKey: "sk-stop-key", modelBaseUrl: fakeUrl, termGraceMs: 500, log });
-    made.push(s);
     await s.start();
     const oldPid = hubPid(s.ports.hubd);
     process.kill(oldPid, "SIGSTOP"); // SIGTERM stays pending: only SIGKILL ends it
@@ -361,7 +370,6 @@ describe("app runtime on one Mac", () => {
     const modelDir = mkdtempSync(join(tmpdir(), "app-model-"));
     writeFileSync(join(modelDir, "model.onnx"), "");
     const s = createSupervisor({ stateDir: join(root, "state-curate-restart"), wolvesDir: join(root, "Wolves13"), runtimeDir, nodeBin: nodePath, apiKey: "sk-curate-key", modelBaseUrl: fakeUrl, embedModelDir: modelDir });
-    made.push(s);
     await s.start();
     const restarting = s.restart("hubd");
     expect(await s.curate()).toEqual({ skipped: "hubd is restarting" });
@@ -372,7 +380,6 @@ describe("app runtime on one Mac", () => {
   it.sequential("a key written to keys.env behind the app's back (Pack → Keys) restarts hubd with it, and not the wolf", async () => {
     const dir = join(root, "state-packwrite");
     const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves14"), runtimeDir, nodeBin: nodePath, apiKey: "sk-pack-old", modelBaseUrl: fakeUrl, pollMs: 300 });
-    made.push(s);
     await s.start();
     const oldPid = hubPid(s.ports.hubd);
     const workerdPid = s.allPids().find((p: number) => p !== oldPid && procEnv(p).includes("WORKERD_KEY_FILE="));
@@ -399,7 +406,6 @@ describe("app runtime on one Mac", () => {
 
   it("start() with an unsafe key fails with a plain message that does not contain the key, and starts nothing", async () => {
     const s = createSupervisor({ stateDir: join(root, "state-badkey"), wolvesDir: join(root, "Wolves7"), runtimeDir, nodeBin: nodePath, apiKey: 'sk-bad"key-zzz', modelBaseUrl: fakeUrl });
-    made.push(s);
     const err = await s.start().then(() => null, (e: Error) => e);
     expect(err?.message).toMatch(/not allowed/);
     expect(err?.message).not.toContain("sk-bad");
@@ -414,7 +420,6 @@ describe("app runtime on one Mac", () => {
     writeFileSync(file, "DEEPGRAM_API_KEY=dg-keepme\n", { mode: 0o600 });
     chmodSync(file, 0o000);
     const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves8"), runtimeDir, nodeBin: nodePath, apiKey: "sk-fresh-key", modelBaseUrl: fakeUrl });
-    made.push(s);
     try {
       const err = await s.start().then(() => null, (e: Error) => e);
       expect(err?.message).toMatch(/cannot be read/);
@@ -439,7 +444,6 @@ describe("app runtime on one Mac", () => {
     let restartPicks = 0;
     const pickPort = async (free: () => Promise<number>) => (restarting && ++restartPicks === 1 ? takenPick : free());
     const s = createSupervisor({ stateDir: join(root, "state-restart-busy"), wolvesDir: join(root, "Wolves4"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl, pickPort });
-    made.push(s);
     try {
       await s.start();
       const old = s.ports.workerd;
@@ -463,7 +467,6 @@ describe("app runtime on one Mac", () => {
 
   it.sequential("starts with no API key: services run with no key in their env, the chat says to add one in Pack → Keys, and the key added later reaches the wolf after restart(\"wolfd\")", async () => {
     const s = createSupervisor({ stateDir: join(root, "state-nokey"), wolvesDir: join(root, "Wolves4"), runtimeDir, nodeBin: nodePath, modelBaseUrl: fakeUrl });
-    made.push(s);
     await s.start();
     expect(s.status().running).toBe(true);
     const before = seenKeys.length;
@@ -483,7 +486,6 @@ describe("app runtime on one Mac", () => {
     const dir = mkdtempSync(join(tmpdir(), "app-model-"));
     writeFileSync(join(dir, "model.onnx"), "");
     const s = createSupervisor({ stateDir: join(root, "state-nokey-curate"), wolvesDir: join(root, "Wolves5"), runtimeDir, nodeBin: nodePath, modelBaseUrl: fakeUrl, embedModelDir: dir });
-    made.push(s);
     await s.start();
     expect(await s.curate()).toEqual({ skipped: "no API key" }); // returns at once: no SIGUSR2 window, so nothing waits for hubd's 'window done' line
     rmSync(dir, { recursive: true, force: true });
@@ -493,7 +495,6 @@ describe("app runtime on one Mac", () => {
     const dir = join(root, "state-register");
     const make2 = () => {
       const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves7"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl });
-      made.push(s);
       return s;
     };
     const hubJson = join(dir, "workerd", "hub.json");
@@ -535,7 +536,6 @@ describe("app runtime on one Mac", () => {
     const dir = join(root, "state-consoletoken");
     const mk = () => {
       const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves8"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl });
-      made.push(s);
       return s;
     };
     const file = join(dir, "console-hub-token.json");
@@ -560,7 +560,6 @@ describe("app runtime on one Mac", () => {
     const dir = join(root, "state-hubreset");
     const mk = () => {
       const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves15"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl });
-      made.push(s);
       return s;
     };
     const first = mk();
@@ -588,7 +587,6 @@ describe("app runtime on one Mac", () => {
     const dir = join(root, "state-renamed");
     const mk = (name: string) => {
       const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves16"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl, hostname: () => name });
-      made.push(s);
       return s;
     };
     const machineOf = (s: ReturnType<typeof createSupervisor>) => {
@@ -609,7 +607,6 @@ describe("app runtime on one Mac", () => {
   it.sequential("workerd gets the app's plugins dir", async () => {
     const dir = join(root, "state-plugins");
     const s = createSupervisor({ stateDir: dir, wolvesDir: join(root, "Wolves17"), runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl });
-    made.push(s);
     await s.start();
     const pid = s.allPids().find((p: number) => procEnv(p).includes("WORKERD_KEY_FILE="));
     expect(procEnv(pid)).toContain(`WOLFPACK_PLUGINS_DIR=${join(dir, "plugins")}`);
@@ -621,7 +618,6 @@ describe("app runtime on one Mac", () => {
     const wolves = join(root, "Wolves18");
     const mk = () => {
       const s = createSupervisor({ stateDir: dir, wolvesDir: wolves, runtimeDir, nodeBin: nodePath, apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl });
-      made.push(s);
       return s;
     };
     const s = mk();

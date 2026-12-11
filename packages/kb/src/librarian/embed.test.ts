@@ -147,9 +147,14 @@ describe("vector cache", () => {
     vi.stubEnv("WOLFPACK_EMBED_MODEL", undefined);
     vi.stubEnv("WOLFPACK_EMBED_MODEL_DIR", undefined);
     vi.stubEnv("WOLFPACK_EMBED_THREADS", undefined);
-    expect(resolveEmbedConfig()).toEqual({ baseUrl: "http://localhost:11434", model: "nomic-embed-text", provider: "ollama" });
+    expect(resolveEmbedConfig()).toEqual({ baseUrl: "http://localhost:11434", model: "nomic-embed-text", provider: "ollama", threads: 1 });
     await createEmbedder(roots, resolveEmbedConfig()).embed("a", "a");
     expect(JSON.parse(readFileSync(join(vectorsDir(roots), "meta.json"), "utf-8")).model).toBe("nomic-embed-text");
+  });
+
+  it("lets WOLFPACK_EMBED_THREADS override the one-thread default", () => {
+    vi.stubEnv("WOLFPACK_EMBED_THREADS", "4");
+    expect(resolveEmbedConfig().threads).toBe(4);
   });
 
   it("fails with an InfraError naming the missing model file when the onnx model dir is empty, and keeps failing without touching Ollama", async () => {

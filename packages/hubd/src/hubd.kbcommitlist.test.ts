@@ -7,6 +7,8 @@ import { contentHash } from "@wolfpack/kb/shared";
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
+import { writeTestPack } from "./testing/fixture.js";
 
 const dirs: string[] = [];
 const hubs: HubServer[] = [];
@@ -29,7 +31,7 @@ async function start() {
   dirs.push(dir);
   mkdirSync(join(dir, "kb", "base", "domains", "alpha", "entries"), { recursive: true });
   mkdirSync(join(dir, "kb", "base", "domains", "beta", "entries"), { recursive: true });
-  writeFileSync(join(dir, "kb", "base", "domains.yaml"), "domains:\n  alpha:\n    label: Alpha\n  beta:\n    label: Beta\n");
+  writeTestPack(dir, { alpha: { label: "Alpha" }, beta: { label: "Beta" } });
   seedTokens(dir);
   const hub = await createHubServer({ dataDir: dir, port: 0, kbPollMs: 0, kbSettleMs: -1 });
   hubs.push(hub);
@@ -99,9 +101,8 @@ describe("GET /v1/kb/commits", () => {
     const body = { ids: [A], reason: "private note" };
     const pv = (await (await t.call("POST", "/v1/kb/entries/retire", t.owner, body)).json()) as { entries: { id: string; hash: string }[] };
     expect((await t.call("POST", "/v1/kb/entries/retire", t.owner, { ...body, confirm: true, expect: Object.fromEntries(pv.entries.map((e) => [e.id, e.hash])) })).status).toBe(200);
-    for (const d of ["alpha"]) expect((await t.call("POST", "/v1/registry/domains", t.owner, { name: d })).status).toBe(201);
-    expect((await t.call("POST", "/v1/registry/hosts", t.owner, { name: "h1" })).status).toBe(201);
-    expect((await t.call("POST", "/v1/registry/wolves", t.owner, { name: "w1", host: "h1", domains: ["alpha"] })).status).toBe(201);
+    expect((await packSeeder(t.hub.url, t.owner).machine("h1")).status).toBe(201);
+    expect((await packSeeder(t.hub.url, t.owner).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
     const seen = (await list(t, "", t.mk("worker", false, "h1"))).body.items[0]!;
     expect(seen.action).toBe("retire");
     expect(seen.actor).toMatch(/^operator:/);
@@ -116,9 +117,8 @@ describe("GET /v1/kb/commits", () => {
     const t = await start();
     await t.commit(create("alpha", A));
     await t.commit(create("beta", Z));
-    for (const d of ["alpha", "beta"]) expect((await t.call("POST", "/v1/registry/domains", t.owner, { name: d })).status).toBe(201);
-    expect((await t.call("POST", "/v1/registry/hosts", t.owner, { name: "h1" })).status).toBe(201);
-    expect((await t.call("POST", "/v1/registry/wolves", t.owner, { name: "w1", host: "h1", domains: ["alpha"] })).status).toBe(201);
+    expect((await packSeeder(t.hub.url, t.owner).machine("h1")).status).toBe(201);
+    expect((await packSeeder(t.hub.url, t.owner).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
     const w = t.mk("worker", false, "h1");
     expect((await list(t, "", w)).body.items.map((c) => c.domain)).toEqual(["alpha"]);
     const denied = await t.call("GET", "/v1/kb/commits?domain=beta", w);

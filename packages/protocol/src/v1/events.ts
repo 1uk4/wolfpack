@@ -39,6 +39,8 @@ const DATA = {
   "request.created": z.object({ requestId: Id, itemId: Id, kind: Id }).strict(),
   "request.decided": z.object({ requestId: Id, itemId: Id, kind: Id, decision: z.enum(["approved", "rejected"]) }).strict(),
   // thread. `work.bound` / `work.unbound` are gone: focus lives on the thread. itemId is null when focus is cleared.
+  // Something on the thread changed (a turn started or ended, a message was stored, status or card changed, it closed). Content-light and coalesced per thread: refetch what shows it.
+  "thread.changed": z.object({ wolf: Id, threadId: Id, kind: z.enum(["status", "turn", "message", "closed", "updated"]) }).strict(),
   "thread.opened": z.object({ threadId: Id, wolf: Id }).strict(),
   "thread.focus-changed": z.object({ threadId: Id, workspace: Id, itemId: Id.nullable() }).strict(),
   "thread.closed": z.object({ threadId: Id }).strict(), // 08 flush; new in F13

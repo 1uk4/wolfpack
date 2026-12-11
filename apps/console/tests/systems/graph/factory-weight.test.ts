@@ -82,7 +82,7 @@ describe("Factory weight", () => {
 		assert.deepEqual([small.w, big.w], [20, 20]); // half of the plain 40 a section link gets
 	});
 
-	it("weighs the Factory like a first-level section: same drawn size, and its child links take the same degree-split strength", () => {
+	it("weighs the Factory like a first-level section: same drawn size, while its child link pulls at full strength rather than degree-split", () => {
 		assert.equal(nodeStyle({ kind: "factory" }).radius, nodeStyle({ kind: "section" }).radius);
 		// A Factory and a section, each under its domain with two children of equal weight (3 neighbours each).
 		const nodes = ["dom:a", "fac:a", "facw:a", "x0", "sec:a-s", "ent:a-1", "ent:a-2", ...[0, 1, 2, 3].flatMap((i) => [`w${i}`, `e${i}`])].map((id) => ({ id }));
@@ -97,7 +97,21 @@ describe("Factory weight", () => {
 		const str = (a: string, b: string) => { const i = all.findIndex((l) => l.source.id === a && l.target.id === b); return link.strength()(all[i], i, all); };
 		const f = str("fac:a", "facw:a");
 		const sec = str("sec:a-s", "ent:a-1");
-		assert.ok(Math.abs(f - sec) / sec < 0.1, `fac→child strength ${f} vs sec→child ${sec}`);
+		assert.ok(f > sec * 2, `fac→child strength ${f} should be full, section child ${sec} degree-split`);
+	});
+
+	it("pulls every work item to its Factory at the same strength, however many other edges the item has", () => {
+		const nodes = ["fac:a", "facw:a", "work:1", "work:2", "work:3", "work:x", "work:y"].map((id) => ({ id }));
+		const edges = [
+			{ from: "fac:a", to: "facw:a" },
+			...["work:1", "work:2", "work:3"].map((to) => ({ from: "facw:a", to })),
+			{ from: "work:1", to: "work:x" }, { from: "work:1", to: "work:y" },
+		];
+		const link = createGraphSimulation(nodes, edges).force("link") as unknown as { links(): Array<{ source: { id: string }; target: { id: string } }>; strength(): (l: unknown, i: number, all: unknown[]) => number };
+		const all = link.links();
+		const str = (a: string, b: string) => { const i = all.findIndex((l) => l.source.id === a && l.target.id === b); return link.strength()(all[i], i, all); };
+		assert.equal(str("facw:a", "work:1"), str("facw:a", "work:2"));
+		assert.equal(str("facw:a", "work:1"), str("facw:a", "work:3"));
 	});
 
 	// TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)

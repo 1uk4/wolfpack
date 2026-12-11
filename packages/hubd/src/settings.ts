@@ -16,7 +16,7 @@ import {
   SECTION_SUMMARY_SYSTEM,
   SPLIT_SECTION_SYSTEM,
 } from "@wolfpack/engine";
-import { maskSecrets, type HubPrompt, type HubSettings } from "@wolfpack/protocol";
+import { HUB_PROMPT_IDS, maskSecrets, type HubPrompt, type HubSettings } from "@wolfpack/protocol";
 
 export { maskSecrets };
 
@@ -24,7 +24,7 @@ const GROUP = "KB sweep";
 
 /** The prompts of the sweep path: kb/src/librarian oracles.ts, produce.ts and summarize.ts. A test fails when one is added there and not here. */
 export function hubPrompts(): HubPrompt[] {
-  return [
+  const rows: Array<HubPrompt & { id: (typeof HUB_PROMPT_IDS)[number] }> = [
     { id: "sweep.produce", group: GROUP, label: "Write the entry (produce)", text: PRODUCE_SYSTEM },
     { id: "sweep.section-pick", group: GROUP, label: "Pick the section", text: SECTION_PICK_SYSTEM },
     { id: "sweep.match-subject", group: GROUP, label: "Match the subject", text: MATCH_SUBJECT_SYSTEM },
@@ -33,6 +33,7 @@ export function hubPrompts(): HubPrompt[] {
     { id: "sweep.label-section", group: GROUP, label: "Section label", text: LABEL_SECTION_SYSTEM },
     { id: "sweep.split-section", group: GROUP, label: "Split an oversized section", text: SPLIT_SECTION_SYSTEM },
   ];
+  return rows;
 }
 
 let cachedVersion: string | undefined;

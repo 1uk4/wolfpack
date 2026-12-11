@@ -63,6 +63,7 @@ function tuningOf(s: KbSettingsValues) {
 import { watchSweepProgress } from "./sweep-progress.js";
 import { resolveEntrySection } from "./entry-section.js";
 import { CONTRIBUTIONS_LANE } from "./layout.js";
+import { declaredWorkspaces } from "./pack-file.js";
 
 export const SYSTEM_ACTOR: Actor = { id: "system", kind: "system" };
 export const DEFAULT_CURATOR_POLL_MS = 60_000;
@@ -305,7 +306,6 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
     markProcessed: defaultSweepWriter.markProcessed,
     quarantine: defaultSweepWriter.quarantine,
     // The hub's KB is not a git repo of its own (and `git -C` would climb into whatever repo holds the data dir): never commit.
-    gitCommit: () => undefined,
   };
   // Closing gate. Once the curator is closing, only writes that OPEN a new item are refused (commitEntry, patchEntry, quarantine,
   // and a writeReceipt / markProcessed with no committed item: the reject and duplicate paths). After an item has committed
@@ -458,6 +458,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         writer,
         createEngine: curatorEngineFactory(o),
         leaseOwner: "none", // the hub lease is held by this curator for its whole life
+        declared: () => new Set(Object.keys(declaredWorkspaces(deps.dataDir))), // the gate is the pack's workspaces
         idleBacklog: true, // only the hub spends LLM calls on the split backlog with nothing queued; wolves never do
         ...(o.getEmbedder ? { getEmbedder: o.getEmbedder } : o.embedUrl || o.embedModel ? { getEmbedder: () => { const env = resolveEmbedConfig(); return createEmbedder(deps.roots, { ...env, baseUrl: o.embedUrl ?? env.baseUrl, model: o.embedModel ?? env.model }); } } : {}),
         budgetMs: o.budgetMs,

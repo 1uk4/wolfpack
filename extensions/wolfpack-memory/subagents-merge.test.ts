@@ -163,7 +163,7 @@ async function start() {
     root: wolfRoot,
     env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
     workspace: repo!.dir,
-    yaml: `workspaces:\n  root: ${repo.root}\n`,
+    yaml: `worktree:\n  root: ${repo.root}\n`,
     hooks: {
       extensions: (rt) => [
         adaptToDurable(

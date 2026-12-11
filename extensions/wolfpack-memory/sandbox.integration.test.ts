@@ -4,13 +4,13 @@
  * read or written.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
-import { takeSnapshot } from "@wolfpack/engine";
-import { startLocalWorkServer } from "@wolfpack/work-server";
+import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
+import { startSandboxHub } from "../../packages/harness/src/wolfd/sandbox.js";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
 import { getSweepManager } from "../../packages/harness/src/sweep-worker.js";
@@ -50,14 +50,16 @@ function stubEngine(): { engine: Engine; calls: string[] } {
 async function liveFixture(): Promise<{ root: string; source: Parameters<typeof takeSnapshot>[0]["source"] }> {
   const root = tmp("live");
   const work = join(root, "work");
-  const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
+  const lock = acquireWorkWriterLock(work);
+  const srv = await startSandboxHub({ ledgerDir: work, writerLock: lock }); // a hub stands in for the live one
   const res = await fetch(`${srv.url}/v1/work`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer live-fixture` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` },
     body: JSON.stringify({ kind: "task", domain: "wolfpack", title: "live task", assignee: "owner", successCriteria: "ok" }),
   });
   expect(res.status).toBe(201);
   await srv.close();
+  lock.release();
   mkdirSync(join(root, "ops/inbox/testwolf"), { recursive: true });
   writeFileSync(join(root, "ops/inbox/testwolf/c1.md"), "contribution\n");
   mkdirSync(join(root, "ops/receipts/testwolf"), { recursive: true });
@@ -75,7 +77,8 @@ function hashTree(dir: string): Record<string, string> {
       if (e.isDirectory()) {
         out[p + "/"] = "dir";
         walk(p);
-      } else out[p] = createHash("sha256").update(readFileSync(p)).digest("hex") + ":" + statSync(p).size;
+      } else if (e.isSymbolicLink()) out[p] = `link:${readlinkSync(p)}`; // the hub fixture links kb/base to the work files
+      else out[p] = createHash("sha256").update(readFileSync(p)).digest("hex") + ":" + statSync(p).size;
     }
   };
   walk(dir);
@@ -160,7 +163,7 @@ describe("sandbox over a snapshot", () => {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-    const listed = JSON.stringify(await (await call("GET", "")).json());
+    const listed = JSON.stringify(await (await call("GET", "?domain=wolfpack")).json()); // the hub lists one domain at a time for an owner token
     expect(listed).toContain("live task");
     const created = await call("POST", "", { kind: "task", domain: "wolfpack", title: "sandbox only", assignee: "owner", successCriteria: "ok" });
     expect(created.status).toBe(201);
@@ -255,7 +258,7 @@ describe("sandbox: KB_BASE and task tools", () => {
     const kbLive = join(live.root, "kbbase");
     mkdirSync(join(kbLive, "domains/wolfpack/entries"), { recursive: true });
     writeFileSync(join(kbLive, "domains/wolfpack/entries/kb-wolfpack-x.md"), "entry\n");
-    writeFileSync(join(kbLive, "domains.yaml"), "domains: [wolfpack]\n");
+    writeFileSync(join(kbLive, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
     const kbBefore = hashTree(kbLive);
 
     const dev = join(tmp("dev"), "snap");

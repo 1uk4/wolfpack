@@ -1,5 +1,5 @@
 /**
- * Work writes for hubd, ported from the agent Work API router (packages/agent/src/routes/work.ts) onto the kb work-ops, in-process.
+ * Work writes for hubd, ported from the old agent server's Work API router (deleted in F18) onto the kb work-ops, in-process.
  *
  * - A PATCH request (one op, or a batch `{ops:[...]}`) is normalised into a list of ops (`normalisePatch`) and applied by ONE
  *   function (`applyBatch`) that the server runs under the write queue. A batch is all-or-nothing: every op runs against an in-memory

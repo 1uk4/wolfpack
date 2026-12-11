@@ -126,12 +126,12 @@ function bridgeStamp(root: string): string {
 
 /**
  * Config files under the home config dir (~/.wolfpack) that the code reads: config.yaml (CLI config and the pack
- * models: block), domains.yaml (the domain registry), devices.yaml (the mesh), .env (global secrets; only hashed, never
+ * models: block), devices.yaml (the mesh), .env (global secrets; only hashed, never
  * stored). Run state, logs, keys and the usage and workerd dirs are not config and are left out.
  * Blind spot, on purpose: a test that reads any OTHER file under the home directory is not covered by this hash;
  * such tests are listed in HOME_CONFIG_TESTS, which are never cached.
  */
-export const HOME_CONFIG_FILES = ["config.yaml", "domains.yaml", "devices.yaml", ".env"] as const;
+export const HOME_CONFIG_FILES = ["config.yaml", "devices.yaml", ".env"] as const;
 
 function configHash(configDir: string): string {
   const h = createHash("sha256");

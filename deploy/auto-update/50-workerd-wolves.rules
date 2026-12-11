@@ -1,0 +1,10 @@
+// workerd-wolves may start/stop/restart wolfd@<name>.service, and start the update units for the machine command channel's update.run /
+// update.apply (packages/workerd/src/commands.ts runUpdate): wolfpack-auto-update-(now|retry)[@<component>].service. Nothing else: no stop,
+// no rollback, no timer. install-updater.sh keeps this file current; packages/workerd/src/commands.test.ts checks every unit runUpdate starts.
+polkit.addRule(function (action, subject) {
+  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "workerd-wolves") {
+    var unit = action.lookup("unit"), verb = action.lookup("verb");
+    if (/^wolfd@[a-z0-9][a-z0-9-]*\.service$/.test(unit) && (verb == "start" || verb == "stop" || verb == "restart")) return polkit.Result.YES;
+    if (/^wolfpack-auto-update-(now|retry)(@(hubd|workerd|console|wolfd))?\.service$/.test(unit) && verb == "start") return polkit.Result.YES;
+  }
+});

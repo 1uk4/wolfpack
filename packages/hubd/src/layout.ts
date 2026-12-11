@@ -32,19 +32,14 @@ export function contributionsDir(dataDir: string, wolf: string): string {
   return join(contributionsRoot(dataDir), wolf);
 }
 
-/** The hub-owned registry (hosts, wolves, domains, subscriptions): `<dataDir>/registry/registry.json`. Seeded once, then hubd is its only writer. */
+/** The OLD hub registry file `<dataDir>/registry/registry.json`. Read only by the importer (pack-import.ts: `hubd cutover`, and the one-time startup import until 1.0.0, F18-12); export/import carry it for a late migration. */
 export function registryFile(dataDir: string): string {
   return join(dataDir, "registry", "registry.json");
 }
 
-/** The pack file (shared config, no secrets): `<dataDir>/pack/pack.yaml`. Replaces registry.json and domains.yaml (F18 deletes the old file). */
+/** The pack file (shared config, no secrets): `<dataDir>/pack/pack.yaml`. Replaces registry.json; its `workspaces` are the KB's declared domains. */
 export function packFile(dataDir: string): string {
   return join(dataDir, "pack", "pack.yaml");
-}
-
-/** The generated domains.yaml, regenerated from the registry on every write: `<kbBase>/domains.yaml`, where `readDomainRegistry(hubRoots(dataDir).kbBase)` looks. */
-export function domainsYamlFile(dataDir: string): string {
-  return join(hubRoots(dataDir).kbBase, "domains.yaml");
 }
 
 /** Device tokens (hashes only) and pending pairing codes (hashes only): `<dataDir>/auth/tokens.json`. Written by hubd and by the local `hubd pair|tokens` CLI. */

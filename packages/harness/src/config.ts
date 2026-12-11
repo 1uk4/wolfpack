@@ -2,13 +2,14 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { defaultDomainProblem, loadModelTable, MODELS_FILE_ENV, normalizeSandbox, type ModelTable } from "@wolfpack/engine";
+import { loadWolfConfig as loadEngineWolfConfig, loadModelTable, MODELS_FILE_ENV, normalizeSandbox, type ModelTable } from "@wolfpack/engine";
 
 export interface WolfConfig {
   id?: string;
   name: string;
   role?: string;
   specialty?: string;
+  /** The wolf's KB domains, read from wolf.yaml `workspaces:` (the legacy `domains:` key is refused). */
   domains?: string[];
   extensions?: string[];
   /** Provider plug-ins to load from the plugins folder (folder names). */
@@ -33,7 +34,7 @@ export interface WolfConfig {
     };
     /** Librarian mode - enables KB inbox tools and sweep */
     librarian?: boolean;
-    /** Domain for observations the observer leaves untagged; one of `domains` (default: the first). */
+    /** Domain for observations the observer leaves untagged; one of `domains`. loadWolfConfig fills in the first when unset. */
     defaultDomain?: string;
     /** Sweep interval (e.g., "15m", "1h") - auto-triggers sweep on timer */
     sweepInterval?: string;
@@ -71,8 +72,13 @@ export async function loadWolfConfig(): Promise<WolfConfig> {
   if (rawDefault !== undefined && (typeof rawDefault !== "string" || !rawDefault)) {
     throw new Error(`invalid wolf.yaml: memory.defaultDomain must be a non-empty string, got ${JSON.stringify(rawDefault)}`);
   }
-  const badDefault = defaultDomainProblem(config.memory?.defaultDomain, config.domains ?? []);
-  if (badDefault) throw new Error(`invalid wolf.yaml: ${badDefault}`);
+  // The engine loader owns the wolf.yaml contract: it refuses a legacy key (`domains:`, `workspace:`, a `workspaces:`
+  // mapping) with the rename, validates the schema and memory.defaultDomain, and derives the domains from `workspaces:`.
+  const { config: engine } = loadEngineWolfConfig(configPath);
+  const domains = engine.identity.domains;
+  config.domains = domains;
+  const defaultDomain = engine.memory.defaultDomain ?? domains[0];
+  if (defaultDomain) config.memory = { ...config.memory, defaultDomain };
   // Throws on a malformed value: it must never silently run live.
   const sandbox = normalizeSandbox(config.sandbox as unknown, homeDir);
   if (sandbox) config.sandbox = sandbox;

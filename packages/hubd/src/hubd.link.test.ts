@@ -498,3 +498,17 @@ describe("hubd worker link: presence", () => {
     await c.until(() => c.closed !== undefined, "closed");
   });
 });
+
+describe("hubd worker link: a deleted machine stays deleted", () => {
+  it("DELETE /v1/machines/:id revokes the machine's legacy host token: its link closes and it cannot hello the machine back into the pack", async () => {
+    const { token } = await mint("worker", "box");
+    const c = await join_(token, "box");
+    expect((await seed().list("machines")).map((h) => h.name)).toEqual(["box"]);
+    const pack = await fetch(`${hub.url}/v1/pack`, { headers: OP });
+    const del = await fetch(`${hub.url}/v1/machines/box`, { method: "DELETE", headers: { ...OP, "If-Match": pack.headers.get("etag")! } });
+    expect(del.status).toBe(200);
+    await c.until(() => c.closed !== undefined, "the old link is closed");
+    expect(await rejectedWith({ Authorization: `Bearer ${token}` })).toBe(401);
+    expect((await seed().list("machines")).map((h) => h.name)).toEqual([]);
+  });
+});

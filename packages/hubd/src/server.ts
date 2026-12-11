@@ -900,7 +900,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       seenMax: opts.linkSeenMax,
       faults: opts.linkFaults,
     });
-    link = createLink({ authenticate, refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e, dead) => { relay.onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
+    link = createLink({ authenticate, machineInPack: (h) => (registry.list("hosts") as { name: string }[]).some((x) => x.name === h), refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e, dead) => { relay.onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
     linkRef = link;
     link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
     link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
@@ -1463,7 +1463,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubDeleteMachine": {
           packWriter(req, identity);
-          return sendPack(req, res, await packRoutes.deleteMachine(params.id!, ifMatchOf(req.headers["if-match"])));
+          const deleted = await packRoutes.deleteMachine(params.id!, ifMatchOf(req.headers["if-match"]));
+          // A deleted machine stays deleted: its legacy (scope-less) host tokens are not covered by the scope sweep in registry.onChange and
+          // would otherwise hello it back into the pack. Scope-less tokens of a machine never created stay accepted; only a delete revokes them.
+          const gone = tokens.revokeWhere((t) => t.kind === "worker" && t.hostId === params.id);
+          for (const tid of gone) fireRevoked(tid);
+          return sendPack(req, res, deleted);
         }
         case "hubPatchMachine": {
           packWriter(req, identity);

@@ -36,7 +36,7 @@ import { useFrameComposerDeps, useFrameThreadApi, useFrameThreads } from "../she
 import { useSystems } from "../shell/systems-context";
 import { cn } from "../ui/cn";
 import { QueuedStack } from "./queued-stack";
-import { askDemoPending } from "./ask-demo";
+import { useAskDemo } from "./ask-demo";
 import { dismissQueuedDemo, queuedDemoRows } from "./queued-demo";
 import { Hint } from "../ui/hint";
 import { RuntimeContext } from "../app/app";
@@ -624,7 +624,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const wolfTint = hasWolfColor(wolfKey);
 	const openThread = useOpenThread();
 	const realCards = useBarCards(`${target.wolf}:${target.threadId}`, snapshot, working);
-	const demoAsk = askDemoPending(target.threadId);
+	const demoAsk = useAskDemo(target.threadId);
 	const rawCards = demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards;
 	const cards: BarCards = {
 		...rawCards,

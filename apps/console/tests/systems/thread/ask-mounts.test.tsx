@@ -111,3 +111,30 @@ it("a message the owner sent while the questions were put away closes them: noth
 	assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
 	assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null);
 });
+
+/** The dev fixture: localStorage wolfpack.dev.askDemo=1 puts a sample questionnaire at the source the sheet reads (Sheet's cards), never at the hub. */
+it("with the dev demo flag the sheet renders 'Sample questions' once the badge opens it, and Submit never reaches the hub: it resolves after 1.5 s and clears the card", async () => {
+	const store = new Map<string, string>([["wolfpack.dev.askDemo", "1"]]);
+	Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: () => {}, removeItem: () => {} } });
+	const { setAskOpened } = await import("../../../src/shared/chat-bar/ask-note.ts");
+	const { resetAskDemo } = await import("../../../src/shared/chat-bar/ask-demo.ts");
+	resetAskDemo();
+	const hubCalls: string[] = [];
+	const trap = new Proxy({}, { get: (_t, name) => async () => { hubCalls.push(String(name)); return {}; } });
+	const rt = { client: { api: { threads: trap }, prefs: { read: async () => ({ value: [] }), write: async () => undefined } } } as never;
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Sheet threadId="t9" inBar cards={[]} onSkip={() => undefined} /></QueryClientProvider></RuntimeContext.Provider>));
+	assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null, "closed until the badge opens it");
+	await act(async () => setAskOpened("t9", true)); // the badge's "Open questions" press
+	assert.match(document.body.textContent ?? "", /Sample questions/);
+	const submit = () => Array.from(document.querySelectorAll("button")).find((b) => /^Submit$/.test(b.textContent ?? ""))!;
+	await act(async () => { (submit() as HTMLElement).click(); await new Promise((r) => setTimeout(r, 300)); });
+	assert.equal(document.querySelector('[data-testid="ask-sheet"]')!.getAttribute("aria-busy"), "true", "the loader shows while the demo submit waits");
+	await act(async () => { await new Promise((r) => setTimeout(r, 1500)); });
+	assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null, "the demo card is cleared");
+	assert.deepEqual(hubCalls, []);
+	delete (globalThis as Record<string, unknown>).localStorage;
+	resetAskDemo();
+});

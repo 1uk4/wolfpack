@@ -7,6 +7,7 @@ import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
 import type { ThreadApi } from "./api";
+import { DEMO_CALL_ID, demoRun } from "../../shared/chat-bar/ask-demo";
 import { createBrowserEnv } from "./model/dictation";
 import { createWarmMinter } from "./model/warm-minter";
 import { COST_SETTLE_MS, featureThreadQuery, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
@@ -28,27 +29,32 @@ export function useCard(threadId: string, cardId: string): QueryShape<CardData> 
 
 /** Saves one page as a draft (Next / Back): `run({page, body})`. */
 export function useSaveCardPage(threadId: string, cardId: string): MutationShape<SaveCardPageInput, unknown> {
-	return useServiceMutation(mutations.savePage(useRuntime().client.api, threadId, cardId));
+	const real = useServiceMutation(mutations.savePage(useRuntime().client.api, threadId, cardId));
+	return cardId === DEMO_CALL_ID ? { ...real, run: (() => demoRun(false)) as never } : real; // the dev demo card never reaches the hub
 }
 
 /** Stores the note typed beside the questionnaire (empty clears it): `run({text?, attachments?})`. */
 export function useCardNote(threadId: string, cardId: string): MutationShape<Body<"note">, unknown> {
-	return useServiceMutation(mutations.note(useRuntime().client.api, threadId, cardId));
+	const real = useServiceMutation(mutations.note(useRuntime().client.api, threadId, cardId));
+	return cardId === DEMO_CALL_ID ? { ...real, run: (() => demoRun(false)) as never } : real; // the dev demo card never reaches the hub
 }
 
 /** Submits the card once; also refreshes the thread detail: `run({answers?, note?, stepsKey?})`. */
 export function useSubmitCard(threadId: string, cardId: string): MutationShape<Body<"submit">, unknown> {
-	return useServiceMutation(mutations.submit(useRuntime().client.api, threadId, cardId));
+	const real = useServiceMutation(mutations.submit(useRuntime().client.api, threadId, cardId));
+	return cardId === DEMO_CALL_ID ? { ...real, run: (() => demoRun(true)) as never } : real; // the dev demo card never reaches the hub
 }
 
 /** Skips the card through its own thread (a card raised by another thread): `run()`. */
 export function useSkipCard(threadId: string, cardId: string): MutationShape<void, unknown> {
-	return useServiceMutation(mutations.skip(useRuntime().client.api, threadId, cardId));
+	const real = useServiceMutation(mutations.skip(useRuntime().client.api, threadId, cardId));
+	return cardId === DEMO_CALL_ID ? { ...real, run: (() => demoRun(false)) as never } : real; // the dev demo card never reaches the hub
 }
 
 /** Holds typed text or images as one question's free-text answer: `run({qid, body})`. */
 export function useBindCardText(threadId: string, cardId: string): MutationShape<BindCardTextInput, unknown> {
-	return useServiceMutation(mutations.bindText(useRuntime().client.api, threadId, cardId));
+	const real = useServiceMutation(mutations.bindText(useRuntime().client.api, threadId, cardId));
+	return cardId === DEMO_CALL_ID ? { ...real, run: (() => demoRun(false)) as never } : real; // the dev demo card never reaches the hub
 }
 
 /** One thread's git row (null: no worktree, or the server does not know the thread). Kept fresh by that thread's events and by `useThreadTurnEnd`. */

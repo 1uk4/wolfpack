@@ -2,21 +2,31 @@
 // Add a model by adding a row. Exactly one row carries `default`, and it is a codingChat row.
 // Reachability is computed per request from the presence reports (workerd's key presence, each wolfd's transport): no new report, no probe.
 // OpenAI chat rows are deliberately absent: the engine cannot run OpenAI and the provider registry has no OpenAI key slot, so a row could never be reachable.
+import { DEFAULT_PRICES } from "@wolfpack/usage";
 import { providerForSlot, type InventoryEntry, type ModelCatalog, type ModelCatalogQuery, type ModelRow } from "@wolfpack/protocol";
 
 const ONE_M = 1_000_000;
 const chat = (r: Omit<ModelRow, "kind" | "codingChat">): ModelRow => ({ ...r, kind: "chat", codingChat: true });
 
-export const BUILTIN_MODELS: ModelRow[] = [
-  chat({ provider: "anthropic", id: "claude-opus-5-5", label: "Claude Opus 5.5", contextWindow: ONE_M }),
-  chat({ provider: "anthropic", id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", contextWindow: ONE_M, default: true }),
-  chat({ provider: "anthropic", id: "claude-haiku-5-5", label: "Claude Haiku 5.5", contextWindow: ONE_M }),
+const priced = (r: ModelRow): ModelRow => {
+  const p = DEFAULT_PRICES.models[`${r.provider}/${r.id}`];
+  return p ? { ...r, price: { input: p.input, output: p.output } } : r;
+};
+
+const RAW_MODELS: ModelRow[] = [
+  chat({ provider: "anthropic", id: "claude-opus-5-5", hint: "Deepest reasoning", label: "Claude Opus 5.5", contextWindow: ONE_M }),
+  chat({ provider: "anthropic", id: "claude-sonnet-5-5", hint: "Balanced, everyday coding", label: "Claude Sonnet 5.5", contextWindow: ONE_M, default: true }),
+  chat({ provider: "anthropic", id: "claude-haiku-5-5", hint: "Fast", label: "Claude Haiku 5.5", contextWindow: ONE_M }),
+  chat({ provider: "anthropic", id: "claude-fable-5-1", hint: "Most capable, long tasks", label: "Claude Fable 5.1", contextWindow: ONE_M }),
+  chat({ provider: "anthropic", id: "claude-fable-5", label: "Claude Fable 5", contextWindow: ONE_M }),
   chat({ provider: "anthropic", id: "claude-opus-4-6", label: "Claude Opus 4.6", contextWindow: 200_000 }),
   chat({ provider: "anthropic", id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", contextWindow: 200_000 }),
   chat({ provider: "anthropic", id: "claude-haiku-4-5", label: "Claude Haiku 4.5", contextWindow: 200_000 }),
   // Dictation service: listed so the Keys and model views can name it, never a thread model.
   { provider: "deepgram", id: "nova-3", label: "Deepgram Nova 3", kind: "speech", codingChat: false },
 ];
+
+export const BUILTIN_MODELS: ModelRow[] = RAW_MODELS.map(priced);
 
 /** A machine as the presence snapshot lists it (the part this file reads). */
 export interface CatalogMachine {

@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { InventoryEntry } from "@wolfpack/protocol";
-import { modelCatalog, modelQueryAllowed, type CatalogMachine } from "./model-catalog.js";
+import { DEFAULT_PRICES } from "@wolfpack/usage";
+import { KNOWN_MODELS } from "@wolfpack/engine";
+import { BUILTIN_MODELS, modelCatalog, modelQueryAllowed, type CatalogMachine } from "./model-catalog.js";
 
 const workerd = (keys: { slot: string; present: boolean }[]): InventoryEntry => ({ machine: "m", kind: "workerd", id: "m", keys } as InventoryEntry);
 const wolfd = (id: string, transport?: "api" | "subscription"): InventoryEntry => ({ machine: "m", kind: "wolfd", id, ...(transport ? { transport } : {}) } as InventoryEntry);
 const mach = (id: string, machine: string, entries: InventoryEntry[], extra: Partial<CatalogMachine> = {}): CatalogMachine => ({ id, machine, entries, link: "online", at: 100, ...extra });
 const row = (c: ReturnType<typeof modelCatalog>, id: string) => c.models.find((m) => m.id === id)!;
+
+describe("model catalog prices", () => {
+  it("builtin rows carry the rate from DEFAULT_PRICES; a row without a rate has none", () => {
+    const sonnet = BUILTIN_MODELS.find((m) => m.id === "claude-sonnet-5-5")!;
+    const rate = DEFAULT_PRICES.models["anthropic/claude-sonnet-5-5"]!;
+    expect(sonnet.price).toEqual({ input: rate.input, output: rate.output });
+    expect(BUILTIN_MODELS.find((m) => m.id === "nova-3")!.price).toBeUndefined();
+  });
+});
 
 describe("model catalog reachability", () => {
   it("marks kind and codingChat: Deepgram is speech and never a coding chat model", () => {
@@ -53,5 +64,13 @@ describe("model catalog reachability", () => {
     expect(modelQueryAllowed({ wolf: "beta" }, ms, me)).toBe(false);
     expect(modelQueryAllowed({ wolf: "alpha" }, ms, me)).toBe(true);
     expect(modelQueryAllowed({ wolf: "alpha" }, ms, { hostId: "h1", wolf: "other", placed: () => true })).toBe(false);
+  });
+});
+
+describe("model catalog ids", () => {
+  it("every Claude chat id is one the engine knows, so a picked model resolves on the wolf", () => {
+    const ids = BUILTIN_MODELS.filter((m) => m.provider === "anthropic" && m.kind === "chat").map((m) => m.id);
+    expect(ids).toContain("claude-fable-5-1");
+    expect(ids.filter((id) => !KNOWN_MODELS.includes(id))).toEqual([]);
   });
 });

@@ -22,6 +22,10 @@ export const ModelRowSchema = z.object({
   reachable: z.boolean().optional(),
   /** Why `reachable` is false: no key on the machine, the engine cannot run this provider yet, or the machine is not known to the hub. */
   reason: z.enum(["no-key", "not-supported", "machine-unknown"]).optional(),
+  /** A few words on what the model is for (shown in the picker). Absent when the hub has none. */
+  hint: z.string().optional(),
+  /** USD per million tokens (input, output), from the hub's default price table. Absent when the table has no rate for the model. */
+  price: z.object({ input: z.number(), output: z.number() }).optional(),
   /** The model new wolves and threads start on. Exactly one row has it. */
   default: z.boolean().optional(),
 }).transform((r) => ({ ...r, codingChat: r.kind === "chat" && (r.codingChat ?? true) }));

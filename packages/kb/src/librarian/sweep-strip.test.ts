@@ -21,7 +21,7 @@ describe("strip the section: line", () => {
   let notes: string[];
   const file = (id: string) => join(entriesDir(roots, "wp"), `${id}.md`);
   const text = (id: string) => readFileSync(file(id), "utf8");
-  const run = (writer: Pick<SweepWriter, "patchEntry" | "gitCommit"> = defaultSweepWriter, now = () => "2026-12-01T00-00-00Z") =>
+  const run = (writer: Pick<SweepWriter, "patchEntry"> = defaultSweepWriter, now = () => "2026-12-01T00-00-00Z") =>
     stripSectionLines({ roots, writer, notify: (m) => notes.push(m), now });
   const backups = () => (existsSync(join(roots.denLocal, STRIP_BACKUP_DIR)) ? readdirSync(join(roots.denLocal, STRIP_BACKUP_DIR)).sort() : []);
 
@@ -66,8 +66,7 @@ describe("strip the section: line", () => {
 
   it("restores the original and stops the pass when the written file is not the original minus the line", async () => {
     const before = [text("e-00"), text("e-01")];
-    const bad: Pick<SweepWriter, "patchEntry" | "gitCommit"> = {
-      gitCommit: defaultSweepWriter.gitCommit,
+    const bad: Pick<SweepWriter, "patchEntry"> = {
       patchEntry: (r, d, id, content) => defaultSweepWriter.patchEntry(r, d, id, content.includes("sec-wp-aaaaaa") ? content : content + "garbage\n"),
     };
     expect(await run(bad)).toBe(0);
@@ -133,8 +132,7 @@ describe("strip the section: line", () => {
 
   it("a patch that throws is reported with the entry id and the backup dir, and the entries already stripped are kept", async () => {
     let n = 0;
-    const flaky: Pick<SweepWriter, "patchEntry" | "gitCommit"> = {
-      gitCommit: defaultSweepWriter.gitCommit,
+    const flaky: Pick<SweepWriter, "patchEntry"> = {
       patchEntry: (r, d, id, c) => { if (++n === 2) throw new Error("stale write: changed"); return defaultSweepWriter.patchEntry(r, d, id, c); },
     };
     expect(await run(flaky)).toBe(1);

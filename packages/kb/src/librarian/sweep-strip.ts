@@ -22,7 +22,7 @@ export const STRIP_PER_TICK = 20;
 
 export interface StripDeps {
   roots: KbRoots;
-  writer: Pick<SweepWriter, "patchEntry" | "gitCommit">;
+  writer: Pick<SweepWriter, "patchEntry">;
   notify?: (msg: string) => void;
   limit?: number;
   /** Run id (UTC timestamp, file-name safe); injectable for tests. */
@@ -132,7 +132,6 @@ export async function stripSectionLines(deps: StripDeps): Promise<number> {
     done++;
   }
   if (done) {
-    await writer.gitCommit(roots, `sweep: stripped the section: line from ${done} entr${done === 1 ? "y" : "ies"}`);
     deps.notify?.(`sweep: stripped the section: line from ${done} ${done === 1 ? "entry" : "entries"} (backup: ${backupDir})`);
   }
   return done;

@@ -306,7 +306,6 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
     markProcessed: defaultSweepWriter.markProcessed,
     quarantine: defaultSweepWriter.quarantine,
     // The hub's KB is not a git repo of its own (and `git -C` would climb into whatever repo holds the data dir): never commit.
-    gitCommit: () => undefined,
   };
   // Closing gate. Once the curator is closing, only writes that OPEN a new item are refused (commitEntry, patchEntry, quarantine,
   // and a writeReceipt / markProcessed with no committed item: the reject and duplicate paths). After an item has committed

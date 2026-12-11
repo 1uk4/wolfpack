@@ -32,7 +32,13 @@ import { runOverlapStep } from "./overlap-pass.js";
 import { DEFAULT_RULES } from "./tree-rules.js";
 import { acquireLease, freshLeaseIn, wolfLeaseDirs } from "../store/index.js";
 
+/** Minimum pause (ms) after a tick, so queued HTTP requests get served before the next one starts. */
+const DEFAULT_IDLE_GAP_MS = 25;
+const idleGap = (ms = DEFAULT_IDLE_GAP_MS) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
+
 export interface SweepTickOptions {
+  /** Pause after each tick, in ms (default 25; 0 disables). */
+  idleGapMs?: number;
   roots: KbRoots;
   /** Builds the engine; called once per tick, and only when the inbox has work. */
   createEngine: () => Engine;
@@ -359,7 +365,7 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
 
   // Cache upkeep: after a reorg (entries were rewritten) or once the file
   // holds far more vectors than there are entries.
-  if (embedder && (reorged || embedder.shouldCompact(liveEntries))) {
+  if (embedder && swept.remaining === 0 && (reorged || embedder.shouldCompact(liveEntries))) {
     try {
       const live = embedder;
       const dropped = timings.time("compact", () => live.compact(currentEntryHashes(roots)));
@@ -369,7 +375,9 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
     }
   }
 
-  await overlapStep();
+  // A queued item means more ticks follow: the report only needs to settle once the queue is empty.
+  if (swept.remaining === 0) await overlapStep();
   notify?.(timings.line(TICK_STEPS));
+  await idleGap(opts.idleGapMs);
   return { outcome: "ran", sweep: swept, reorg: reorged };
 }

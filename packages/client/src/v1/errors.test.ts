@@ -30,8 +30,13 @@ describe("typed errors", () => {
   it("a legacy body maps through the compat table; requestId comes from X-Request-Id or is undefined", async () => {
     expect(await getWolf([401, { code: "unauthorized", message: "no" }])).toMatchObject({ code: "unauthenticated", requestId: undefined });
     expect(await getWolf([409, { code: "not_ready", message: "n" }, { "x-request-id": "hdr-1" }])).toMatchObject({ code: "not_ready", requestId: "hdr-1" });
-    expect(await getWolf([409, { code: "conflict", message: "stale", details: { etag: "W/2" } }])).toBeInstanceOf(PreconditionFailedError);
     expect(await getWolf([409, { code: "conflict", message: "claimed" }])).toMatchObject({ code: "conflict" });
+  });
+
+  it("a 409 conflict carrying details.etag (a queued write the owner must settle) stays a conflict, not a stale If-Match", async () => {
+    const e = await getWolf([409, env("conflict", { etag: "W/2", status: "pending" })]);
+    expect(e).toMatchObject({ code: "conflict", status: 409, details: { etag: "W/2" } });
+    expect(e).not.toBeInstanceOf(PreconditionFailedError);
   });
 
   it("a stale If-Match (412) and a version mismatch (426) are different catchable errors", async () => {

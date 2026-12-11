@@ -11,7 +11,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { readStamps, threadOfConversation } from "@wolfpack/memory";
-import { startLocalWorkServer } from "@wolfpack/work-server";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { memoryActionsFor } from "../../packages/harness/src/memory/actions.js";
 import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
@@ -72,8 +71,7 @@ function withLateCommit(ext: ReturnType<typeof createMemoryExtension>): ReturnTy
 async function start(engine: Engine, script: string[], opts: { lateCommit?: boolean } = {}): Promise<TestWolf> {
   const live = mkdtempSync(join(tmpdir(), "fc-live-"));
   const work = join(live, "work");
-  const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
-  await srv.close();
+  mkdirSync(join(work, "ledger"), { recursive: true }); // an empty live ledger
   mkdirSync(join(live, "ops"), { recursive: true });
   mkdirSync(join(live, "den"), { recursive: true });
   const dev = join(mkdtempSync(join(tmpdir(), "fc-dev-")), "snap");

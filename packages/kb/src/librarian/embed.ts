@@ -41,13 +41,13 @@ export interface EmbedConfig {
   provider?: "ollama" | "onnx";
   /** onnx only: directory holding tokenizer.json, tokenizer_config.json and the .onnx file (scripts/fetch-embed-model.mjs). */
   modelDir?: string;
-  /** onnx only: onnxruntime intra-op threads (WOLFPACK_EMBED_THREADS). Unset = onnxruntime's own default. */
+  /** onnx only: onnxruntime intra-op threads (WOLFPACK_EMBED_THREADS). Default 1. */
   threads?: number;
 }
 
 /**
  * Resolve config from env with lean local defaults. WOLFPACK_EMBED_PROVIDER=onnx + WOLFPACK_EMBED_MODEL_DIR selects the in-process embedder;
- * WOLFPACK_EMBED_THREADS (a positive integer) sets its onnxruntime intra-op threads, unset leaves onnxruntime's default.
+ * WOLFPACK_EMBED_THREADS (a positive integer) sets its onnxruntime intra-op threads, unset means 1.
  */
 export function resolveEmbedConfig(): EmbedConfig {
   const threads = Number(process.env.WOLFPACK_EMBED_THREADS);
@@ -57,7 +57,8 @@ export function resolveEmbedConfig(): EmbedConfig {
     model: process.env.WOLFPACK_EMBED_MODEL ?? EMBED.model,
     provider,
     ...(process.env.WOLFPACK_EMBED_MODEL_DIR ? { modelDir: process.env.WOLFPACK_EMBED_MODEL_DIR } : {}),
-    ...(Number.isInteger(threads) && threads > 0 ? { threads } : {}),
+    // One thread unless configured: in-process inference must not take every core of a small host.
+    threads: Number.isInteger(threads) && threads > 0 ? threads : 1,
   };
 }
 
@@ -257,8 +258,11 @@ export function createEmbedder(
       appendState(cachePath, JSON.stringify({ hash, vec }) + "\n");
       state.lines++;
       refreshStamp();
-      meta = { model: cacheModel, inputVersion: EMBED_INPUT_VERSION, dim: vec.length, updated: now() };
-      writeStateAtomic(metaPath, JSON.stringify(meta, null, 2));
+      // The meta file is rewritten only when its identity changed (first vector, new dim); `updated` is not worth an atomic write per vector.
+      if (!meta || meta.dim !== vec.length) {
+        meta = { model: cacheModel, inputVersion: EMBED_INPUT_VERSION, dim: vec.length, updated: now() };
+        writeStateAtomic(metaPath, JSON.stringify(meta, null, 2));
+      }
       return vec;
     },
 

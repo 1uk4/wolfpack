@@ -2,10 +2,11 @@
 // the Pack page. Nothing here reads the route or the runtime. The machines, wolves and health lists are kept on the device for offline reading; the
 // devices list and the key names never are (tokens and secrets are not worth keeping). A key's value is never held here: the view seals it and the
 // service only sends what the view hands over.
+import { markPendingUpdate } from "./pending-update";
 import type { QueryKey } from "@tanstack/react-query";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
-import { ranCommand } from "../../shared/app/command-result";
+import { ranCommand, ranUpdate } from "../../shared/app/command-result";
 import type { Api, UpdatesView } from "../../shared/sdk";
 import { keyMachineOf, type CommandResult, type KeyMachine } from "./model/keys";
 import { machineRows, wolfRows, type DeviceRow, type HealthView, type MachinesData, type WolvesData } from "./model";
@@ -23,6 +24,7 @@ export const keys = {
 	workspaces: (): QueryKey => ["pack", "workspaces"],
 	updates: (): QueryKey => ["pack", "updates"],
 	machineKeys: (machine: string): QueryKey => ["pack", "keys", machine],
+	subscription: (machine: string): QueryKey => ["pack", "subscription", machine],
 	instructions: (workspace: string): QueryKey => ["pack", "instructions", workspace],
 	docRevisions: (workspace: string, name: string): QueryKey => ["pack", "instructions", workspace, "revisions", name],
 };
@@ -132,12 +134,12 @@ export const mutations = {
 	}),
 	/** Starts an update of one component (`update.run`) on a machine. The hub's answer for a machine that did not run it throws in plain words. */
 	runUpdate: (api: Api): MutationDef<{ machine: string; component?: string }, unknown> => ({
-		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: v.component ? { component: v.component } : {} } as Command })),
+		mutationFn: async (v) => { const r = await ranUpdate(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: v.component ? { component: v.component } : {} } as Command })); markPendingUpdate(v.machine); return r; },
 		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	/** Retry a failed update: `update.run` with `clearFailed`, which clears the held failure on the machine and tries again. */
 	retryUpdate: (api: Api): MutationDef<{ machine: string; component: string }, unknown> => ({
-		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component, clearFailed: true } } as Command })),
+		mutationFn: async (v) => { const r = await ranUpdate(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component, clearFailed: true } } as Command })); markPendingUpdate(v.machine); return r; },
 		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
 	}),
 	restartWolf: (api: Api): MutationDef<{ name: string }, unknown> => ({
@@ -210,10 +212,31 @@ export const keyMutations = {
 
 // --- Machine cards
 
+/** A machine's update subscription (work-wolfpack-j5cXJoQ): the channel and mode its updater reads. `managed: false`: the machine has no updater. */
+export type SubscriptionView = { managed: false } | { managed: true; channel: "stable" | "main"; mode: "off" | "button" | "auto"; exists: boolean };
+type SubscriptionData = { channel: "stable" | "main"; mode: "off" | "button" | "auto"; exists?: boolean };
+
+export const machineQueries = {
+	/** Read over the command channel (subscription.get); never kept on the device: it is the machine's own file. */
+	subscription: (api: Api, machine: string): QueryDef<SubscriptionView> => ({
+		queryKey: keys.subscription(machine),
+		queryFn: async () => {
+			const r = (await api.machines.command({ path: { id: machine }, body: { kind: "subscription.get", args: {} } as Command })) as CommandResult & { data?: SubscriptionData };
+			if (!r.ok && r.code === "not_managed") return { managed: false };
+			const d = (await ranCommand(Promise.resolve(r))) as CommandResult & { data?: SubscriptionData };
+			return { managed: true, channel: d.data?.channel === "main" ? "main" : "stable", mode: d.data?.mode ?? "button", exists: d.data?.exists !== false };
+		},
+	}),
+};
+
 export const machineMutations = {
-	setChannel: (api: Api): MutationDef<{ machine: string; channel: "stable" | "main" }, unknown> => ({
-		mutationFn: (v) => api.machines.update({ path: { id: v.machine }, body: { channel: v.channel } }),
-		invalidate: () => [keys.machines()],
+	/** Saves channel and mode together (subscription.set): the machine writes the file its updater reads. Answers what was saved. */
+	setSubscription: (api: Api): MutationDef<{ machine: string; channel: "stable" | "main"; mode: "off" | "button" | "auto" }, SubscriptionData> => ({
+		mutationFn: async (v) => {
+			const r = (await ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "subscription.set", args: { channel: v.channel, mode: v.mode } } as Command }))) as CommandResult & { data?: SubscriptionData };
+			return { channel: r.data?.channel ?? v.channel, mode: r.data?.mode ?? v.mode };
+		},
+		invalidate: () => [keys.updates()],
 	}),
 };
 
@@ -249,12 +272,12 @@ export const wolfMutations = {
 	putPrompt: (api: Api): MutationDef<{ name: string; id: string; text: string; etag: string }, unknown> => ({
 		mutationFn: (v) => api.wolves.putPrompts({ path: { name: v.name, id: v.id }, body: { text: v.text } }, { ifMatch: v.etag }),
 		invalidate: (v) => [[...promptsKey(v.name)]],
-		invalidateOnError: (v, e) => (e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
+		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
 	}),
 	resetPrompt: (api: Api): MutationDef<{ name: string; id: string; etag: string }, unknown> => ({
 		mutationFn: (v) => api.wolves.resetPrompt({ path: { name: v.name, id: v.id } }, { ifMatch: v.etag }),
 		invalidate: (v) => [[...promptsKey(v.name)]],
-		invalidateOnError: (v, e) => (e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
+		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
 	}),
 	updateWolf: (api: Api): MutationDef<{ name: string; body: Record<string, unknown>; etag: string }, unknown> => ({
 		mutationFn: (v) => api.wolves.update({ path: { name: v.name }, body: v.body }, { ifMatch: v.etag }),

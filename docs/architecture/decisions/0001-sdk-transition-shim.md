@@ -1,6 +1,6 @@
 # 0001. The SDK is typed from V1_ROUTES; a transition shim bridges today's hub
 
-Status: accepted (owner decision, work-wolfpack-GM2Rwa4, feature F2). Deleted at F18.
+Status: superseded (F18, work-wolfpack-dbGLqeS): `v1/transition.ts` and the legacy `ROUTES` table are deleted and the SDK sends every route direct; see [sdk.md](../sdk.md). Was: accepted (owner decision, work-wolfpack-GM2Rwa4, feature F2).
 
 ## Context
 

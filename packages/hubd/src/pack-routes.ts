@@ -1,8 +1,8 @@
 /**
  * /v1/pack, /v1/machines, /v1/wolves: the hub's only pack writers (docs/architecture/decisions/0015-pack-etag-and-cwd.md).
  *
- * Every write goes through `registry.mutatePack` (one queue, one read, one validated atomic write, exactly one revision bump, domains.yaml
- * regenerated). The ETag of the pack is `<epoch>.<revision>`; the epoch lives in `<dataDir>/pack/epoch` and is NOT part of an export, so
+ * Every write goes through `registry.mutatePack` (one queue, one read, one validated atomic write, exactly one revision bump).
+ * The ETag of the pack is `<epoch>.<revision>`; the epoch lives in `<dataDir>/pack/epoch` and is NOT part of an export, so
  * an imported hub starts a new one. A write needs `If-Match`: missing is 428 `precondition_required`, stale is 412 `precondition_failed` with
  * `details.etag` (hubd answers 409 until F18, contract.md).
  */
@@ -78,7 +78,9 @@ export interface PackRoutes {
   etagOf(revision: number): string;
   listMachines(): Promise<PackReply<{ revision: number; etag: string; machines: unknown[] }>>;
   getMachine(name: string): Promise<PackReply<{ revision: number; etag: string; machine: unknown }>>;
+  createMachine(body: unknown, ifMatch: string | undefined): Promise<PackReply<{ revision: number; etag: string; machine: unknown }>>;
   patchMachine(name: string, patch: unknown, ifMatch: string | undefined): Promise<PackReply<{ revision: number; etag: string; machine: unknown }>>;
+  deleteMachine(name: string, ifMatch: string | undefined): Promise<PackReply<{ revision: number; etag: string; deleted: string }>>;
   getWolf(name: string): Promise<PackReply<{ revision: number; etag: string; wolf: unknown }>>;
   createWolf(body: unknown, ifMatch: string | undefined): Promise<PackReply<{ revision: number; etag: string; wolf: unknown }>>;
   patchWolf(name: string, patch: unknown, ifMatch: string | undefined): Promise<PackReply<{ revision: number; etag: string; wolf: unknown }>>;
@@ -90,6 +92,8 @@ export interface PackRoutes {
 }
 
 const MACHINE_FIELDS = new Set(["roles", "channel", "address", "notes"]);
+/** A machine id: the host id its link and machine token name (same rule the link hello applies). */
+const MACHINE_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
 /** A machine-local path has no place in the shared pack: it belongs in the machine's local.yaml (F12; until then the hub keeps it in a sidecar the new routes do not expose). */
 const LOCAL_ONLY = ["cwd", "workspace"];
 export const noLocal = (o: Record<string, unknown>) => {
@@ -131,6 +135,11 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
     if (want && ifMatchHolds(want, { epoch: packEpoch(dataDir), revision: cur.revision })) return;
     throw new HubError("precondition_failed", `the pack changed since it was read (etag ${current})`, { etag: current });
   };
+  /** The precondition of a create: as `check`, except on a hub with no pack yet (revision 0, nothing written), where there is no ETag to send. */
+  const checkCreate = (ifMatch: string | undefined) => (cur: PackFile) => {
+    if (cur.revision === 0 && ifMatch === undefined) return;
+    check(ifMatch)(cur);
+  };
   const reply = (status: number, pack: PackFile) => ({ status, etag: etagOf(pack.revision), body: { revision: pack.revision, etag: etagOf(pack.revision), pack } });
   const wolfView = (pack: PackFile, name: string) => {
     const w = pack.wolves[name]!;
@@ -162,6 +171,27 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
       if (!Object.hasOwn(pack.machines, name)) throw new HubError("not_found", `machine ${name} not found`);
       return wrap(200, pack, { machine: machineView(name, pack.machines[name]!) });
     },
+    async createMachine(body, ifMatch) {
+      if (!isObject(body)) throw new HubError("invalid_request", "body must be an object");
+      const { name, ...fields } = body;
+      if (typeof name !== "string" || !MACHINE_NAME.test(name) || FORBIDDEN_KEYS.has(name)) throw new HubError("invalid_request", "name must be a machine id (letters, digits, dot, underscore, hyphen; 1-63 chars)");
+      for (const k of Object.keys(fields)) if (!MACHINE_FIELDS.has(k)) throw new HubError("invalid_request", `machine field "${k}" is not known (roles, channel, address, notes)`);
+      const { pack } = await registry.mutatePack((cur) => {
+        if (Object.hasOwn(cur.machines, name)) throw new HubError("conflict", `machine ${name} exists`);
+        return { next: parsePack({ ...cur, machines: { ...cur.machines, [name]: { roles: ["worker"], ...fields } } }, "pack"), out: undefined };
+      }, { check: checkCreate(ifMatch), bootstrap: true });
+      return wrap(201, pack, { machine: machineView(name, pack.machines[name]!) });
+    },
+    async deleteMachine(name, ifMatch) {
+      const { pack } = await registry.mutatePack((cur) => {
+        if (!Object.hasOwn(cur.machines, name)) throw new HubError("not_found", `machine ${name} not found`);
+        const on = Object.entries(cur.wolves).filter(([, w]) => w.machine === name).map(([n]) => n);
+        if (on.length) throw new HubError("conflict", `machine ${name} still has wolves: ${on.join(", ")}`);
+        const { [name]: _gone, ...rest } = cur.machines;
+        return { next: { ...cur, machines: rest }, out: undefined };
+      }, { check: check(ifMatch) });
+      return wrap(200, pack, { deleted: name });
+    },
     async patchMachine(name, patch, ifMatch) {
       if (isObject(patch)) {
         for (const k of Object.keys(patch)) if (!MACHINE_FIELDS.has(k)) throw new HubError("invalid_request", `machine field "${k}" cannot be patched (roles, channel, address, notes)`);
@@ -182,12 +212,12 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
       const { name, ...fields } = body;
       if (typeof name !== "string") throw new HubError("invalid_request", "name is required");
       if (FORBIDDEN_KEYS.has(name)) throw new HubError("invalid_request", `"${name}" is not a usable wolf name`);
-      if (typeof fields.machine !== "string") throw new HubError("invalid_request", "machine is required");
+      if (fields.machine !== undefined && typeof fields.machine !== "string") throw new HubError("invalid_request", "machine must be a string");
       if ("status" in fields) throw new HubError("invalid_request", "status cannot be set on create (new wolves are active; use retire)");
       const { pack } = await registry.mutatePack((cur) => {
         if (Object.hasOwn(cur.wolves, name)) throw new HubError("conflict", `wolf ${name} exists`);
         return { next: parsePack({ ...cur, wolves: { ...cur.wolves, [name]: fields } }, "pack"), out: undefined };
-      }, { check: check(ifMatch) });
+      }, { check: checkCreate(ifMatch), bootstrap: true });
       return wrap(201, pack, { wolf: wolfView(pack, name) });
     },
     async patchWolf(name, patch, ifMatch) {

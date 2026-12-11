@@ -41,7 +41,7 @@ describe("thread_review over a real wolf", () => {
         },
       ],
       workspace: repo.dir,
-      yaml: `workspaces:\n  root: ${repo.root}\n`,
+      yaml: `worktree:\n  root: ${repo.root}\n`,
       env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
     });
     const t = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "build it", openerThreadId: tw.home });

@@ -59,7 +59,7 @@ No CLI source spawns or names `ssh`, `scp` or `rsync`; machines are changed thro
 
 ## Decision records
 
-- [0001](decisions/0001-sdk-transition-shim.md): the SDK shim and the callers left on legacy HTTP.
+- [0001](decisions/0001-sdk-transition-shim.md): the SDK shim and the callers left on legacy HTTP (superseded in F18: the shim is deleted).
 - [0003](decisions/0003-hub-maintenance-routes.md): names of the folded `hubd` verbs, the hub maintenance routes and the workspace doctor route.
 - [0004](decisions/0004-token-order.md): token lookup order (a deviation from 07 section 6).
 - [0005](decisions/0005-local-hub-port.md): the implicit `local` profile is loopback port 3142, not 7420.

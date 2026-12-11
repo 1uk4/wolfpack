@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { startLocalWorkServer } from "@wolfpack/work-server";
 import { HttpConsoleClient } from "@wolfpack/client";
 import { startWolf } from "../../packages/harness/src/wolfd/run.js";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
@@ -69,8 +68,7 @@ function stubEngine(opts: { failClassifyCall?: number; gateFirstClassify?: Promi
 async function devRoot(): Promise<string> {
   const live = tmp("live");
   const work = join(live, "work");
-  const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
-  await srv.close();
+  mkdirSync(join(work, "ledger"), { recursive: true }); // an empty live ledger
   mkdirSync(join(live, "ops"), { recursive: true });
   mkdirSync(join(live, "den"), { recursive: true });
   const dev = join(tmp("dev"), "snap");
@@ -245,7 +243,7 @@ describe("planning survives a restart", () => {
       const scripted = createScriptedModel(script);
       const tier = { model: scripted.modelId, modelSource: "default", provider: scripted.provider, piModel: `${scripted.provider}/${scripted.modelId}` };
       writeFileSync(join(root, "models.json"), JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }));
-      writeFileSync(join(root, "wolf.yaml"), `name: testwolf\nworkspace: ${join(root, "work")}\nsandbox:\n  root: ${dev}\n`);
+      writeFileSync(join(root, "wolf.yaml"), `name: testwolf\ncwd: ${join(root, "work")}\nsandbox:\n  root: ${dev}\n`);
       const wolf = await startWolf({
         configPath: join(root, "wolf.yaml"),
         env: { WOLFPACK_MODELS_FILE: join(root, "models.json") },

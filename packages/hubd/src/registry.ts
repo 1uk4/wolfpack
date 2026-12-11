@@ -5,20 +5,20 @@
  * - First start with no pack.yaml and an old `registry/registry.json` (an install that never ran `hubd cutover`, e.g. a 0.4.x desktop):
  *   the one-shot importer that `hubd cutover` uses builds the pack (pack-import.ts); registry.json is then left untouched and never read
  *   again. A failed import is logged as an ERROR and writes are refused. This startup import is removed at 1.0.0 (F18-12).
- * - Seeded ONCE: when neither file exists and explicit seed sources are given (a domains.yaml and/or wolf.yaml v2 files); the seed is
+ * - Seeded ONCE: when neither file exists and explicit seed sources are given (a domains.yaml-format file, read only as the one-shot `hubd --seed-domains <file>` input, and/or wolf.yaml v2 files); the seed is
  *   written as the pack. devices.yaml is not read. Without seed sources nothing is created until the first write.
  * - Every write goes through one promise queue, re-reads the pack, merges the registry change into it (pack-only fields are kept),
- *   writes it atomically with a bumped revision, and then regenerates `<kbBase>/domains.yaml` from `pack.workspaces` (generated, never edited).
- * - An invalid pack.yaml at start is logged loudly; hubd serves an empty registry, the generated yaml is left
- *   as it is, and writes are refused until the pack is fixed.
+ *   writes it atomically with a bumped revision. The KB's declared domains are `pack.workspaces` (pack-file.ts declaredWorkspaces); no
+ *   domains.yaml is generated any more (ADR 0014, superseded in part).
+ * - An invalid pack.yaml at start is logged loudly; hubd serves an empty registry and writes are refused until the pack is fixed.
  * - Wolf `workspace` (a machine-local path) is not in the pack: it lives in `pack/wolf-cwd.json` until local.yaml readers land (F5-4).
  * - Subscriptions mirror each wolf's `domains`; writing either side keeps the other in step.
  * - "Create wolf" writes only the entry. "Retire wolf" marks it retired and releases its claims through `releaseClaims`.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parse as yamlParse, stringify as yamlStringify } from "yaml";
-import { WolfFileSchema } from "@wolfpack/engine";
+import { parse as yamlParse } from "yaml";
+import { legacyKeyProblem, WolfFileSchema } from "@wolfpack/engine";
 import { WolfIdSchema } from "@wolfpack/kb/client";
 import { readableWorkspaces, type LinkWolf, type WolfRole } from "@wolfpack/protocol";
 import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, UpdateRegistryHostRequestSchema, UpdateRegistryWolfRequestSchema, UpdateRegistryDomainRequestSchema, type RegistryFile } from "@wolfpack/protocol";
@@ -26,10 +26,10 @@ import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
 import { applyPatchOps } from "./work-writes.js";
-import { domainsYamlFile, hubRoots, packFile, registryFile } from "./layout.js";
+import { hubRoots, packFile, registryFile } from "./layout.js";
 import { parsePack, readPack, writePack } from "./pack-file.js";
 import { importRegistryToPack } from "./pack-import.js";
-import { GENERATED_DOMAINS_HEADER, OWNER_ASSIGNEE, type PackFile } from "@wolfpack/protocol";
+import { OWNER_ASSIGNEE, type PackFile } from "@wolfpack/protocol";
 
 export interface RegistrySeed {
   /** A domains.yaml (the `wolfpack workspace` registry). */
@@ -53,10 +53,8 @@ export interface RegistryOptions {
   signing?: () => { alg: "ed25519"; publicKey: string; kid: string } | undefined;
   /** Called once per pack write that changed the pack (registry writes, pack routes, the signing publish, the startup seed or import), after the write landed. Never throws into the write. `previous` is null for a first revision. */
   onWrite?: (e: { revision: number; previous: number | null }) => void;
-  /** Log sink (seed applied, domains.yaml regeneration failures). Default console. */
+  /** Log sink (seed applied, sidecar write failures). Default console. */
   log?: (m: string) => void;
-  /** @internal TEST-ONLY seam: replaces the atomic domains.yaml write (failure injection). */
-  writeDomainsYaml?: (file: string, text: string) => void;
 }
 
 /** Mirrors the CLI's `assertValidDomainName` (the CLI's domain-name rule): hubd does not depend on the cli package. */
@@ -119,12 +117,14 @@ export function buildSeed(seed: RegistrySeed): RegistryFile {
     } catch (e) {
       throw bad(`seed wolf.yaml unreadable: ${(e as Error).message.split("\n")[0]}`);
     }
+    const legacy = raw && typeof raw === "object" && !Array.isArray(raw) ? legacyKeyProblem(raw as Record<string, unknown>) : null;
+    if (legacy) throw bad(`seed ${legacy}`);
     const p = WolfFileSchema.safeParse(raw);
     if (!p.success) throw bad(`seed wolf.yaml invalid: ${p.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")}`);
     const w = p.data;
     if (!WolfIdSchema.safeParse(w.name).success) throw bad(`seed wolf name "${w.name}" is not a valid wolf id`);
     if (reg.wolves.some((x) => x.name === w.name)) throw bad(`seed wolf "${w.name}" appears twice`);
-    reg.wolves.push(strip({ name: w.name, domains: (Array.isArray(w.workspaces) ? w.workspaces : w.domains) ?? [], tools: w.tools, workspace: w.cwd ?? w.workspace, tiers: w.tiers, status: "active" as const }));
+    reg.wolves.push(strip({ name: w.name, domains: w.workspaces ?? [], tools: w.tools, workspace: w.cwd, tiers: w.tiers, status: "active" as const }));
   }
   for (const w of reg.wolves) {
     for (const d of w.domains) {
@@ -138,16 +138,6 @@ export function buildSeed(seed: RegistrySeed): RegistryFile {
 /** subscriptions = wolves x domains (keeps existing order where possible). */
 function resync(reg: RegistryFile): void {
   reg.subscriptions = reg.wolves.flatMap((w) => [...new Set(w.domains)].map((domain) => ({ wolf: w.name, domain })));
-}
-
-/**
- * The generated `<kbBase>/domains.yaml` text, from `pack.workspaces`: the `domains:` format the KB readers and the librarian gate parse
- * (label, description, created, color). A comment header says it is generated. See docs/architecture/decisions/0014-generated-domains-yaml.md.
- */
-export function renderDomainsYaml(pack: Pick<PackFile, "workspaces">): string {
-  const domains: Record<string, Record<string, string>> = {};
-  for (const [name, w] of Object.entries(pack.workspaces ?? {})) domains[name] = strip({ label: w.label, description: w.description, created: w.created, color: w.color }) as Record<string, string>;
-  return `${GENERATED_DOMAINS_HEADER} \u2014 do not edit\n` + yamlStringify({ domains });
 }
 
 /** The registry view of a pack. `cwd` is the wolf-cwd sidecar (workspace paths are not in the pack). */
@@ -208,7 +198,6 @@ export interface Registry {
   update(c: Collection, name: string, body: Record<string, unknown>): Promise<unknown>;
   remove(c: Collection, name: string): Promise<string>;
   isRetired(name: string): boolean;
-  retire(name: string): Promise<{ wolf: unknown; released: string[] }>;
   /**
    * Worker link: a hello from `hostId`. Only wolves the operator pre-registered are accepted, and only when they are unowned or already
    * on this host. Domains are the registry's: reported domains are only compared (domainMismatch), never written. Returns the retired names (never resurrected) and the rejected ones (unknown, or owned by another host).
@@ -226,11 +215,11 @@ export interface Registry {
   idle(): Promise<void>;
   /**
    * THE one pack write path (pack routes and registry writes share its queue): under the queue, read pack.yaml, run `check` (the If-Match
-   * precondition), run `fn` on a copy, validate and write it with exactly one revision bump, regenerate domains.yaml, notify listeners.
+   * precondition), run `fn` on a copy, validate and write it with exactly one revision bump, notify listeners.
    * `fn` returns the whole next pack and the caller's result. Throws not_found when there is no pack yet.
    */
-  mutatePack<T>(fn: (cur: PackFile) => { next: PackFile | undefined; out: T } | Promise<{ next: PackFile | undefined; out: T }>, o?: { check?: (cur: PackFile) => void }): Promise<{ pack: PackFile; out: T; changed: boolean }>;
-  /** Retire a wolf (the one implementation; `retire` below and POST /v1/wolves/:name/retire both use it). */
+  mutatePack<T>(fn: (cur: PackFile) => { next: PackFile | undefined; out: T } | Promise<{ next: PackFile | undefined; out: T }>, o?: { check?: (cur: PackFile) => void; bootstrap?: boolean }): Promise<{ pack: PackFile; out: T; changed: boolean }>;
+  /** Retire a wolf (the one implementation; POST /v1/wolves/:name/retire uses it). */
   retireWolf(name: string, o?: { to?: string; by?: string; check?: (cur: PackFile) => void }): Promise<{ pack: PackFile; reassigned: string[]; released: string[]; changed: boolean }>;
   /** The pack as it is on disk now (queued behind pending writes), or undefined when there is none. */
   readPack(): Promise<PackFile | undefined>;
@@ -261,8 +250,6 @@ export function createRegistry(opts: RegistryOptions): Registry {
     }
   };
   const log = opts.log ?? ((m: string) => console.log(m));
-  const writeYaml = opts.writeDomainsYaml ?? atomicWrite;
-  const yamlFile = domainsYamlFile(opts.dataDir);
   const identity = opts.pack ?? { id: "default", name: "default", owner: "owner" };
   const cwdFile = join(dirname(packFile(opts.dataDir)), "wolf-cwd.json");
   const readCwd = (): Record<string, string> => {
@@ -284,7 +271,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
       curPack = parsePack(yamlParse(readFileSync(packFile(opts.dataDir), "utf8")));
     } catch (e) {
       packError = (e as Error).message.split("\n")[0] ?? "invalid";
-      log(`hubd: ERROR ${packFile(opts.dataDir)} is invalid (${packError}). To repair: fix pack.yaml by hand and restart hubd. Until then registry writes are refused, the generated domains.yaml is left as it is, and wolves are refused (they are unknown to the hub).`);
+      log(`hubd: ERROR ${packFile(opts.dataDir)} is invalid (${packError}). To repair: fix pack.yaml by hand and restart hubd. Until then registry writes are refused and wolves are refused (they are unknown to the hub).`);
     }
   }
   if (curPack) {
@@ -299,15 +286,6 @@ export function createRegistry(opts: RegistryOptions): Registry {
     cwd = cwdOf(reg);
     if (!packError) startup = "seed";
   } else reg = empty();
-  // pack.yaml is the source; domains.yaml is derived. Regenerate it at every start so a lost or hand-edited file is repaired.
-  const regenNow = (pack: PackFile) => {
-    try {
-      writeYaml(yamlFile, renderDomainsYaml(pack));
-    } catch (e) {
-      log(`hubd: domains.yaml regeneration failed (will retry on the next registry write or at startup): ${(e as Error).message}`);
-    }
-  };
-  if (curPack) regenNow(curPack);
   // A registry domain with no KB folder at all (seeded domains, installs made before this existed) gets one at start, because KB
   // revisions only know domains that have a folder, so the wolf's kb sync would get 404 forever. A folder that already exists is
   // never touched (no entries/, no stub INDEX.md: revisions would commit it). Failures are logged; startup never crashes.
@@ -366,7 +344,6 @@ export function createRegistry(opts: RegistryOptions): Registry {
       curPack = await readPack(opts.dataDir);
       if (curPack) {
         reg = packToRegistry(curPack, cwd);
-        regenNow(curPack);
         if (startup === "import") ensureKbFolders();
         if (importedPack) wrote(curPack.revision, null);
       }
@@ -409,7 +386,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
         const before = curPack?.revision ?? null;
         curPack = written;
         wrote(written.revision, before);
-        // The machine-local sidecar follows the pack write; a failure is logged like a domains.yaml failure and retried on the next write.
+        // The machine-local sidecar follows the pack write; a failure is logged and retried on the next write.
         const nextCwd = cwdOf(draft);
         try {
           if (JSON.stringify(nextCwd) !== JSON.stringify(cwd)) writeCwd(nextCwd);
@@ -418,7 +395,6 @@ export function createRegistry(opts: RegistryOptions): Registry {
           log(`hubd: wolf-cwd.json write failed (will retry on the next registry write): ${(e as Error).message}`);
         }
         reg = packToRegistry(written, nextCwd); // disk now has the new state: memory must follow it immediately
-        regenNow(written);
         notify();
         return out;
       }
@@ -430,7 +406,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
   const items = (c: Collection, r: RegistryFile = reg): { name: string }[] =>
     c === "subscriptions" ? r.subscriptions.map((s) => ({ name: `${s.wolf}:${s.domain}`, ...s })) : (r[c] as { name: string }[]);
   const find = (c: Collection, name: string) => items(c).find((x) => x.name === name);
-  /** THE wolf list: GET /v1/wolves and GET /v1/registry/wolves both return it (one projection of the pack, no second list). */
+  /** THE wolf list GET /v1/wolves returns (one projection of the pack, no second list). */
   const wolvesView = (): unknown[] => items("wolves").map((x) => strip2("wolves", x));
   const strip2 = (c: Collection, x: unknown) => (c === "subscriptions" ? { wolf: (x as { wolf: string }).wolf, domain: (x as { domain: string }).domain } : x);
 
@@ -476,19 +452,20 @@ export function createRegistry(opts: RegistryOptions): Registry {
     if (!d.hosts.some((h) => h.name === hostId)) d.hosts.push({ name: hostId });
   };
 
-  function mutatePack<T>(fn: (cur: PackFile) => { next: PackFile | undefined; out: T } | Promise<{ next: PackFile | undefined; out: T }>, o: { check?: (cur: PackFile) => void } = {}): Promise<{ pack: PackFile; out: T; changed: boolean }> {
+  function mutatePack<T>(fn: (cur: PackFile) => { next: PackFile | undefined; out: T } | Promise<{ next: PackFile | undefined; out: T }>, o: { check?: (cur: PackFile) => void; bootstrap?: boolean } = {}): Promise<{ pack: PackFile; out: T; changed: boolean }> {
     const run = tail.then(async () => {
       if (packError) throw new HubError("engine_error", `pack.yaml is not usable (${packError}); fix pack.yaml by hand and restart hubd`);
-      const disk = await readDisk();
-      if (!disk) throw new HubError("not_found", "this hub has no pack yet");
+      const found = await readDisk();
+      if (!found && (!o.bootstrap || curPack)) throw new HubError(curPack ? "conflict" : "not_found", curPack ? "pack.yaml disappeared; restore it and restart hubd" : "this hub has no pack yet");
+      // `bootstrap` (the machine and wolf creates): a hub with no pack yet starts from an empty one at revision 0, the same pack the first registry write makes.
+      const disk: PackFile = found ?? applyToPack(undefined, { version: 1, hosts: [], wolves: [], domains: [], subscriptions: [] }, identity);
       o.check?.(disk);
       const { next, out } = await fn(structuredClone(disk));
       if (!next) return { pack: disk, out, changed: false }; // nothing to change: no write, no revision
       const written = await writePack(opts.dataDir, pinSigning(next), { expectRevision: disk.revision });
       curPack = written;
-      wrote(written.revision, disk.revision);
+      wrote(written.revision, found ? disk.revision : null);
       reg = packToRegistry(written, cwd);
-      regenNow(written);
       notify();
       return { pack: written, out, changed: true };
     });
@@ -640,11 +617,6 @@ export function createRegistry(opts: RegistryOptions): Registry {
         return name;
       }),
     retireWolf,
-    async retire(name) {
-      const r = await retireWolf(name);
-      const wolf = (reg.wolves.find((w) => w.name === name) ?? { name, domains: [], tools: [], status: "retired" }) as unknown;
-      return { wolf, released: r.released };
-    },
     isRetired: (name) => (reg.wolves.find((w) => w.name === name)?.status === "retired"),
     mutatePack,
     readPack: () => tail.then(() => readDisk()),

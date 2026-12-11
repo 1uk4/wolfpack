@@ -5,7 +5,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const script = path.join(import.meta.dirname, "..", "deploy", "auto-update", "install-updater.sh");
-const rules = fs.readFileSync(path.join(import.meta.dirname, "..", "deploy", "auto-update", "50-workerd-wolves.rules"), "utf8");
+const lib = path.join(import.meta.dirname, "..", "deploy", "auto-update", "updater-lib.sh");
+const UNITS = ["wolfpack-auto-update-now.service", "wolfpack-auto-update-now@.service", "wolfpack-auto-update-retry.service", "wolfpack-auto-update-retry@.service"];
 let tmp: string;
 beforeEach(() => (tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "updater-install-")))));
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -14,9 +15,21 @@ function bundle(tag: string) {
   const src = path.join(tmp, `src-${tag}`);
   fs.mkdirSync(src, { recursive: true });
   for (const f of ["auto-update.mjs", "release-components.json", "deploy-release.sh", "50-workerd-wolves.rules"]) fs.writeFileSync(path.join(src, f), `${f} ${tag}\n`);
+  for (const u of UNITS) fs.writeFileSync(path.join(src, u), `ExecStart=@NODE@ ${u} ${tag}\n`);
+  fs.copyFileSync(lib, path.join(src, "updater-lib.sh"));
   return src;
 }
-const install = (src: string, dest: string, rulesTarget?: string) => spawnSync("bash", [script, src, dest, ...(rulesTarget ? [rulesTarget] : [])], { encoding: "utf8" });
+/** Host paths all point into tmp; systemctl is a stub that logs its argv (a system boundary). */
+function hostEnv() {
+  const units = path.join(tmp, "systemd");
+  fs.mkdirSync(units, { recursive: true });
+  const ctl = path.join(tmp, "systemctl");
+  fs.writeFileSync(ctl, `#!/bin/sh\necho "$@" >> "${tmp}/systemctl.log"\n`, { mode: 0o755 });
+  return { WOLFPACK_UNIT_DIR: units, WOLFPACK_SYSTEMCTL: ctl, WOLFPACK_NODE: "/opt/node/bin/node", WOLFPACK_OLD_CONSOLE_RULE: path.join(tmp, "50-console-restart.rules"), WOLFPACK_SUBSCRIPTION_DIR: path.join(tmp, "sub") };
+}
+const install = (src: string, dest: string, rulesTarget?: string) =>
+  spawnSync("bash", [script, src, dest, rulesTarget ?? path.join(tmp, "rules.d", "50-workerd-wolves.rules")], { encoding: "utf8", env: { ...process.env, ...hostEnv() } });
+const reloads = () => (fs.existsSync(path.join(tmp, "systemctl.log")) ? fs.readFileSync(path.join(tmp, "systemctl.log"), "utf8").split("\n").filter((l) => l === "daemon-reload").length : 0);
 
 describe("install-updater.sh", () => {
   it("puts the release's updater files in place and keeps the previous set in <dest>.prev", () => {
@@ -62,8 +75,39 @@ describe("install-updater.sh polkit rule", () => {
   });
 });
 
-describe("50-workerd-wolves.rules", () => {
-  it("lets workerd-wolves start the update-now units, and the pattern names only those four components", () => {
-    expect(rules).toContain("wolfpack-auto-update-now@(hubd|workerd|console|wolfd)\\.service");
+describe("install-updater.sh update units", () => {
+  it("writes the four update units with the host's node, and reloads systemd only when one changed", () => {
+    const units = path.join(tmp, "systemd");
+    expect(install(bundle("v1"), path.join(tmp, "d1")).status).toBe(0);
+    expect(fs.readFileSync(path.join(units, "wolfpack-auto-update-retry@.service"), "utf8")).toBe("ExecStart=/opt/node/bin/node wolfpack-auto-update-retry@.service v1\n");
+    expect(UNITS.filter((u) => !fs.existsSync(path.join(units, u)))).toEqual([]);
+    expect(reloads()).toBe(1);
+    const again = install(bundle("v1"), path.join(tmp, "d2"));
+    expect(again.stdout).not.toContain("systemd");
+    expect(reloads()).toBe(1);
+    expect(install(bundle("v2"), path.join(tmp, "d3")).status).toBe(0);
+    expect(fs.readFileSync(path.join(units, "wolfpack-auto-update-now.service"), "utf8")).toBe("ExecStart=/opt/node/bin/node wolfpack-auto-update-now.service v2\n");
+    expect(reloads()).toBe(2);
+  });
+
+  it("ships and installs every unit name the polkit rule allows", () => {
+    const rule = fs.readFileSync(path.join(path.dirname(script), "50-workerd-wolves.rules"), "utf8");
+    const m = /\^wolfpack-auto-update-\((\w+(?:\|\w+)*)\)(?:\[@\]|\(@\(([\w|]+)\)\)\?)?/.exec(rule);
+    expect(m).not.toBeNull();
+    const kinds = m![1].split("|");
+    const allowed = kinds.flatMap((k) => [`wolfpack-auto-update-${k}.service`, `wolfpack-auto-update-${k}@.service`]);
+    expect(allowed.filter((u) => !UNITS.includes(u))).toEqual([]); // the rule never allows a template the updater does not install
+    expect(UNITS.filter((u) => !allowed.includes(u))).toEqual([]);
+    const build = fs.readFileSync(path.join(import.meta.dirname, "release-build.sh"), "utf8");
+    expect(build).toContain("wolfpack-auto-update-{now,retry}{,@}.service"); // shipped in the hubd/workerd bundles
+    expect(install(bundle("v1"), path.join(tmp, "d1")).status).toBe(0);
+    expect(allowed.filter((u) => !fs.existsSync(path.join(tmp, "systemd", u)))).toEqual([]);
+  });
+
+  it("removes the dead console-user polkit rule", () => {
+    const old = path.join(tmp, "50-console-restart.rules");
+    fs.writeFileSync(old, "old\n");
+    expect(install(bundle("v1"), path.join(tmp, "d1")).status).toBe(0);
+    expect(fs.existsSync(old)).toBe(false);
   });
 });

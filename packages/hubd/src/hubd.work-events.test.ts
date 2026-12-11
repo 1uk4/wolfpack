@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -20,11 +21,11 @@ async function rig() {
   seedTokens(dataDir, ["hA"]);
   const hub = await createHubServer({ dataDir });
   servers.push(hub);
-  const post = (p: string, b: unknown) => fetch(hub.url + p, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(b) });
-  await post("/v1/registry/domains", { name: "personal" });
-  await post("/v1/registry/hosts", { name: "hA" });
-  await post("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
-  await post("/v1/registry/wolves", { name: "wb", host: "hA", domains: ["personal"] });
+  const seed = packSeeder(hub.url, OP);
+  await seed.workspace("personal");
+  await seed.machine("hA");
+  await seed.wolf("wa", { host: "hA", domains: ["personal"] });
+  await seed.wolf("wb", { host: "hA", domains: ["personal"] });
   const W = workerTokenFor("hA");
   const api = (key: string, method: string, path: string, body?: unknown) =>
     fetch(hub.url + path, { method, headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });

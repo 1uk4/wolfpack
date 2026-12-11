@@ -77,8 +77,8 @@ describe("close, reopen and remove a feature thread", () => {
     const shown = await get(url, t.id).then((r) => r.json());
     expect(shown.closed).toBeUndefined();
     expect(shown.closedReason).toBeUndefined();
-    const listed = (await (await fetch(`${url}/v1/threads?wolf=w`)).json()) as { threads: { id: string; closed?: boolean }[] };
-    expect(listed.threads.find((x) => x.id === t.id)?.closed).toBeUndefined();
+    const listed = (await (await fetch(`${url}/v1/threads?wolf=w`)).json()) as { items: { id: string; closed?: boolean }[] };
+    expect(listed.items.find((x) => x.id === t.id)?.closed).toBeUndefined();
     expect((await send(url, t.id)).status).not.toBe(409);
   });
 
@@ -118,7 +118,7 @@ describe("close, reopen and remove a feature thread", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ archived: true });
 
-    const listed = async (q: string) => ((await (await fetch(`${url}/v1/threads?wolf=w${q}`)).json()) as { threads: { id: string; archived?: boolean }[] }).threads;
+    const listed = async (q: string) => ((await (await fetch(`${url}/v1/threads?wolf=w${q}`)).json()) as { items: { id: string; archived?: boolean }[] }).items;
     expect((await listed("")).map((x) => x.id)).not.toContain(t.id);
     expect((await listed("&archived=1")).find((x) => x.id === t.id)?.archived).toBe(true);
     const shown = await get(url, t.id);
@@ -136,7 +136,7 @@ describe("close, reopen and remove a feature thread", () => {
   it("refuses close and remove on the home thread (400) and an unknown thread (404)", async () => {
     const url = await boot();
     const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
-    const home = (Array.isArray(list) ? list : list.threads).find((x: { kind: string }) => x.kind === "home");
+    const home = (Array.isArray(list) ? list : list.items).find((x: { kind: string }) => x.kind === "home");
     expect((await act(url, home.id, "close")).status).toBe(400);
     expect((await remove(url, home.id)).status).toBe(400);
     expect((await act(url, "w/feature-nope", "close")).status).toBe(404);

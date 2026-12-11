@@ -131,13 +131,29 @@ export function signedScopeAllows(claims: TokenClaims, machine: string | undefin
 }
 
 /**
- * The non-GET routes a device token may call on the direct path: thread, turn and card routes by name (decision 0016 §6: a device does
- * no wolf or pack writes). Data, not code. Reads (GET/HEAD) are always allowed; every other write is 403 for a device, so a new write
- * route is denied until it is listed here. owner and machine:<id> (on its own machine) are unrestricted; a wolf token is limited to its own wolf.
+ * The non-GET routes a device token may call on the direct path, as V1_ROUTES keys (`METHOD /path`): thread, turn and card routes
+ * (decision 0016 §6: a device does no wolf or pack writes). Data, not code. Reads (GET/HEAD) are always allowed; every other write is 403
+ * for a device, so a new write route is denied until it is listed here. owner and machine:<id> (on its own machine) are unrestricted; a
+ * wolf token is limited to its own wolf.
  */
 export const DEVICE_WRITE_ROUTES: ReadonlySet<string> = new Set([
-  "createThread", "submit", "withdrawSubmission", "uploadAttachment", "abort", "compactThread", "patchThread", "archiveThread", "removeThread", "putThreadFocus", "deleteThreadFocus",
-  "answerCard", "skipCard", "saveCardPage", "submitCard", "putCardNote", "bindCardText",
+  "POST /v1/threads",
+  "POST /v1/threads/:id/submit",
+  "DELETE /v1/threads/:id/submissions/:messageId",
+  "POST /v1/threads/:id/attachments",
+  "POST /v1/threads/:id/abort",
+  "POST /v1/threads/:id/compact",
+  "PATCH /v1/threads/:id",
+  "POST /v1/threads/:id/archive",
+  "DELETE /v1/threads/:id",
+  "PUT /v1/threads/:id/focus",
+  "DELETE /v1/threads/:id/focus",
+  "POST /v1/threads/:id/cards/:callId/answer",
+  "POST /v1/threads/:id/cards/:callId/skip",
+  "PUT /v1/threads/:id/cards/:callId/pages/:page/draft",
+  "POST /v1/threads/:id/cards/:callId/submit",
+  "PUT /v1/threads/:id/cards/:callId/note",
+  "POST /v1/threads/:id/cards/:callId/questions/:qid/text",
 ]);
 
 /** The wolf a wolf-scoped token names on this machine, or undefined for any other scope. */

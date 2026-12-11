@@ -77,8 +77,8 @@ describe("memory settings route", () => {
     expect(missing.status).toBe(400);
     expect((await missing.json()).code).toBe("invalid_request");
     const stale = await patch(url, { observe: false }, "\"0000000000000000\"");
-    expect(stale.status).toBe(409);
-    expect((await stale.json()).code).toBe("conflict");
+    expect(stale.status).toBe(412);
+    expect((await stale.json()).code).toBe("precondition_failed");
     expect(readFileSync(configFile, "utf8")).toBe("name: w\n");
     const ok = await patch(url, { observe: false }, etag);
     expect(ok.status).toBe(200);
@@ -93,8 +93,8 @@ describe("memory settings route", () => {
     const { url, configFile } = await boot("name: w\n");
     const etag = (await fetch(url)).headers.get("etag")!;
     const stale = await patch(url, {}, "\"0000000000000000\"");
-    expect(stale.status).toBe(409);
-    expect((await stale.json()).code).toBe("conflict");
+    expect(stale.status).toBe(412);
+    expect((await stale.json()).code).toBe("precondition_failed");
     expect((await patch(url, {}, etag)).status).toBe(200);
     const weak = await patch(url, { observe: false }, `W/${etag}`);
     expect(weak.status).toBe(200);

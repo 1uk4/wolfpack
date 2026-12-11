@@ -10,7 +10,7 @@ import type {
   CreateWorkRequestSchema, DeleteWorkResponseSchema, DirectGraduateBodySchema, DirectGraduateResponseSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   ListPromptsResponseSchema, ListSystemMapsResponseSchema, MachineKeyAckBodySchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PageOf, PairRequestSchema,
   PairResponseSchema, SinglePatchWorkOpSchema, RecordAppendBodySchema, RecordAppendResponseSchema, BatchPatchResponseSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
-  RestartResponseSchema, RetireWolfResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
+  RestartResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   AnyThreadSummarySchema, LedgerResponseSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, ThreadDetailSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, RevealBodySchema, RevealResponseSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
   PackGraph, MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
   MemoryStatusSchema, MemoryTopicsSchema, GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
@@ -18,10 +18,10 @@ import type {
   WorkspaceBranchesSchema, WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceDocPutBody, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema,
-  ActivityHistoryPageSchema, ActivityHistoryQuery, PresenceSnapshotSchema,
+  ActivityBatch, ActivityHistoryPageSchema, ActivityHistoryQuery, ActivityIngestResponse, PresenceSnapshotSchema,
   CommandResponseSchema, AbortResponseSchema, ApprovalListResponseSchema, DecideRequestsBodySchema, DecideRequestsResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineKeys, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, WolfCreateBody } from "./wire.js";
+import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineKeys, MachineCreateBody, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, WolfCreateBody } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
 export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
@@ -51,6 +51,10 @@ export const ops = {
   machines: {
     list: op<void, PackRev & { machines: MachineView[] }>("GET", "/v1/machines"),
     get: op<{ path: Id }, PackEntry<"machine">>("GET", "/v1/machines/:id"),
+    /** Owner. Pass the pack ETag as `ifMatch` (not needed on a hub with no pack yet). 409 when the machine exists. */
+    create: op<{ body: MachineCreateBody }, PackEntry<"machine">>("POST", "/v1/machines"),
+    /** Owner. 409 while a wolf is on the machine. */
+    delete: op<{ path: Id }, PackRev & { deleted: string }>("DELETE", "/v1/machines/:id"),
     update: op<{ path: Id; body: MachineUpdateBody }, PackEntry<"machine">>("PATCH", "/v1/machines/:id"),
     command: op<{ path: Id; body: MachineCommandBody }, I<typeof CommandResponseSchema>>("POST", "/v1/machines/:id/commands"),
     keys: op<{ path: Id }, MachineKeys>("GET", "/v1/machines/:id/keys"),
@@ -79,7 +83,7 @@ export const ops = {
   },
   workspaces: {
     list: op<{ query?: PQ } | void, Page<I<typeof WorkspaceSummarySchema>>>("GET", "/v1/workspaces"),
-    /** Owner. Creates the registry entry, its KB folder and the default shape (replaces the CLI's POST /v1/registry/domains). */
+    /** Owner. Creates the registry entry, its KB folder and the default shape (the old POST /v1/registry/domains is gone). */
     create: op<{ body: WorkspaceCreateBody }, I<typeof WorkspaceViewSchema>>("POST", "/v1/workspaces"),
     get: op<{ path: Id }, I<typeof WorkspaceViewSchema>>("GET", "/v1/workspaces/:id"),
     update: op<{ path: Id; body: WorkspaceUpdateBody }, I<typeof WorkspaceViewSchema>>("PATCH", "/v1/workspaces/:id"),
@@ -141,8 +145,8 @@ export const ops = {
     submit: op<{ path: Id; body: Omit<I<typeof SubmitRequestSchema>, "threadId"> & { threadId?: string } }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/submit"),
     /** Withdraw a still-queued submission (the submit ack's messageId). 409 `conflict` once it was taken; 404 unknown. */
     withdrawSubmission: op<{ path: { id: string; messageId: string } }, Ok>("DELETE", "/v1/threads/:id/submissions/:messageId"),
-    answerCard: op<{ path: { id: string; callId: string }; body: Omit<I<typeof AnswerCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/answer"),
-    skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, Ok>("POST", "/v1/threads/:id/cards/:callId/skip"),
+    answerCard: op<{ path: { id: string; callId: string }; body: Omit<I<typeof AnswerCardRequestSchema>, "threadId" | "callId"> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/cards/:callId/answer"),
+    skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/cards/:callId/skip"),
     /** The ask session of a paged card: reached page, saved page answers, bound-text drafts and the note, kept on the wolf. */
     getCard: op<{ path: { id: string; callId: string } }, I<typeof PendingCardSchema>>("GET", "/v1/threads/:id/cards/:callId"),
     /** Save one page as a draft (Next / Back); nothing reaches the agent. 409 while a submit is in flight or the pages were revised (`stepsKey`). */
@@ -191,6 +195,8 @@ export const ops = {
   activity: {
     presence: op<void, I<typeof PresenceSnapshotSchema>>("GET", "/v1/activity/presence"),
     history: op<{ query?: ActivityHistoryQuery } | void, I<typeof ActivityHistoryPageSchema>>("GET", "/v1/activity/history"),
+    /** A wolf's live-map events (`{v: 1, events}`); the hub answers 202 with how many it kept. */
+    publish: op<{ body: ActivityBatch }, ActivityIngestResponse>("POST", "/v1/activity"),
   },
   kb: {
     getEntry: op<{ path: Id }, I<typeof KbEntryDetailSchema>>("GET", "/v1/kb/entries/:id"),

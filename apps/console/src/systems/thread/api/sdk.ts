@@ -3,7 +3,7 @@ import { mergeChildren } from "../model/children";
 import type { V1Api } from "@wolfpack/client";
 import type { SubagentSummary, ThreadEvent } from "@wolfpack/protocol";
 import { backoffMs, sleep as realSleep } from "./sleep";
-import type { CardAck, ResyncSignal, ThreadApi, WatchOptions } from "./types";
+import type { ResyncSignal, ThreadApi, WatchOptions } from "./types";
 
 /** The slice of the V1 client this wrapper uses. */
 export type SdkClient = Pick<V1Api, "threads"> & Partial<Pick<V1Api, "attachments" | "frames">>;
@@ -30,8 +30,8 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 		remove: (id) => client.threads.delete({ path: { id } }),
 		compact: (id) => client.threads.compact({ path: { id }, body: {} }),
 		getContext: (id) => client.threads.context({ path: { id } }),
-		answerCard: async (id, callId, answers) => ((await client.threads.answerCard({ path: { id, callId }, body: { answers } })) ?? {}) as CardAck,
-		skipCard: async (id, callId) => ((await client.threads.skipCard({ path: { id, callId } })) ?? {}) as CardAck,
+		answerCard: (id, callId, answers) => client.threads.answerCard({ path: { id, callId }, body: { answers } }),
+		skipCard: (id, callId) => client.threads.skipCard({ path: { id, callId } }),
 		getThreadFocus: (id) => client.threads.getFocus({ path: { id } }),
 		listChildren: async (id) => {
 			let out: SubagentSummary[] = [];

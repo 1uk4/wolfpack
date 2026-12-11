@@ -1,4 +1,4 @@
-/** Hub registry (hubd): hosts, wolves, domains and subscriptions. Reads: any actor. Writes: operator only (403 `forbidden`). */
+/** The hub registry shapes (hubd registry.ts, its seed and the registry.json import): hosts, wolves, domains and subscriptions. No route serves them: the pack routes (/v1/machines, /v1/wolves, /v1/workspaces) do. */
 import { z } from "zod";
 
 const Name = z.string().min(1).max(64);
@@ -51,15 +51,3 @@ export type RegistryFile = z.infer<typeof RegistryFileSchema>;
 export const UpdateRegistryHostRequestSchema = RegistryHostSchema.omit({ name: true }).strict();
 export const UpdateRegistryWolfRequestSchema = RegistryWolfSchema.omit({ name: true, status: true }).partial().strict();
 export const UpdateRegistryDomainRequestSchema = RegistryDomainSchema.omit({ name: true }).strict();
-
-export const RegistryHostsResponseSchema = z.object({ hosts: z.array(RegistryHostSchema) });
-export const RegistryWolvesResponseSchema = z.object({ wolves: z.array(RegistryWolfSchema) });
-export const RegistryDomainsResponseSchema = z.object({ domains: z.array(RegistryDomainSchema) });
-export const RegistrySubscriptionsResponseSchema = z.object({ subscriptions: z.array(RegistrySubscriptionSchema) });
-export const RegistryHostResponseSchema = z.object({ host: RegistryHostSchema });
-export const RegistryWolfResponseSchema = z.object({ wolf: RegistryWolfSchema });
-export const RegistryDomainResponseSchema = z.object({ domain: RegistryDomainSchema });
-export const RegistrySubscriptionResponseSchema = z.object({ subscription: RegistrySubscriptionSchema });
-/** Retire answers with the entry and the work items whose claims were released. */
-export const RetireWolfResponseSchema = z.object({ wolf: RegistryWolfSchema, released: z.array(z.string()) });
-export const RegistryDeleteResponseSchema = z.object({ deleted: z.string() });

@@ -66,7 +66,7 @@ it("(f) the createWolfHarness path tags per observation with domain context, and
   dir = mkdtempSync(join(tmpdir(), "host-domain-"));
   const kb = join(dir, "kb");
   mkdirSync(kb);
-  writeFileSync(join(kb, "domains.yaml"), "domains:\n  billing:\n    description: Invoices and payments\n  devtools:\n    description: Build tooling\n");
+  writeFileSync(join(kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "billing", description: "Invoices and payments" }, { name: "devtools", description: "Build tooling" }] }));
   const systems: string[] = [];
   const engine = {
     call: async (_s: string, schema: { parse: (v: unknown) => unknown }, a: { system: string; prompt: string }) => {

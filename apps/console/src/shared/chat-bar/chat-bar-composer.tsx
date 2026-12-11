@@ -12,8 +12,10 @@
  * opened or has text, and while a run is live the transcript heard so far stands where the field is (with the meter).
  * Space (hold to dictate and send on release) fires `wolfpack:dictation-autosend`, which this composer answers for its own thread.
  *
- * F17e: not carried over yet: the questionnaire note mode (the sheet's note box taking this field).
+ * Docked into a questionnaire field (`answerDock`): the form renders into the field's slot and its text, images, mic, paste/drop and send are that
+ * answer's; the bar's own thread draft and chips are left exactly as they were, and come back when the dock goes away.
  */
+import { createPortal } from "react-dom";
 import { ArrowUpIcon, Loader2Icon, PaperclipIcon, SquareIcon } from "lucide-react";
 import type { Attachment } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -27,7 +29,7 @@ import type { ThreadSession } from "../../systems/thread/model/session";
 import { AttachmentChips } from "../../systems/thread/views/AttachmentChips";
 import { cn } from "../ui/cn";
 import { useAttachedThread } from "./attached-thread";
-import type { AskAction } from "./ask-note";
+import type { AskAction, AskDock } from "./ask-note";
 import { useRegisterBarDrop } from "./bar-drop";
 import { DICTATION_KEYLESS, DictationMicButton, ElapsedTime, LiveMeter, openDeepgramKeyInPack, setDictationFocus, type BarDictation } from "./bar-dictation";
 import { DICTATION_AUTOSEND_EVENT, setSpaceContext } from "./space-dictation";
@@ -69,39 +71,46 @@ export interface ChatBarComposerProps {
 	upload?: (file: File) => Promise<Attachment>;
 	drafts: Drafts;
 	/** A paged ask waits (TH-14.25, .49, .112): the field writes the ask's note instead of the draft, and nothing is sent from here. */
-	noteMode?: { note: string; onNote(v: string): void; /** The open sheet's Next / Submit: the send button turns into it (old chat bar). */ action?: AskAction };
+	/** The sheet's open answer (a free-text or Other field) the composer is docked into. Wins over noteMode. */
+	answerDock?: AskDock;
+	noteMode?: { /** The open sheet's Next / Submit: with nothing typed the send button is it. The bar's text is never the questionnaire's note: it stays a thread message. */ action?: AskAction };
 }
 
-export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, steerOn = true, registerRestore, registerEdit, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode }: ChatBarComposerProps) {
+export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, steerOn = true, registerRestore, registerEdit, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode, answerDock }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
 	const busy = api.working || running;
 	const key = target.threadId;
-	// An open ask with no answer yet: the composer is a plain line to the thread (the message closes the questions). With an answer, it is the note.
+	// An open ask: the bar stays a chat line to the thread (a message closes the questions). With nothing answered yet, typing makes Send a plain message; once answered, the button is Submit and the bar's text is left alone.
 	const plain = !!noteMode?.action && !noteMode.action.answered;
-	const asNote = !!noteMode && !plain;
+	// Docked into an answer, the composer is that answer's, never the note: its Done must not be swallowed by note mode.
 	const [draftValue, setValue] = useState("");
-	const value = noteMode ? noteMode.note : draftValue;
+	const dock = answerDock;
+	const dockRef = useRef(dock);
+	dockRef.current = dock;
+	const value = dock ? dock.text : draftValue;
 	const valueRef = useRef("");
-	const noteRef = useRef(noteMode);
-	noteRef.current = noteMode;
 	const fieldRef = useRef<HTMLTextAreaElement | null>(null);
 	const picker = useRef<HTMLInputElement | null>(null);
 	const sending = useRef(false);
 	const [error, setError] = useState<string | null>(null);
 	const chips = useMemo(() => createAttachments((f) => (upload ? upload(f) : Promise.reject(new Error("Attaching is not available.")))), [upload]);
 	useEffect(() => () => chips.clear(), [chips, key]);
-	const items = useSyncExternalStore(chips.subscribe, chips.items, chips.items);
-	const waiting = api.pageAttachments?.threadId === target.threadId && items.length === 0 ? api.pageAttachments.count : 0;
+	const ownItems = useSyncExternalStore(chips.subscribe, chips.items, chips.items);
+	const shown = dock ? dock.files : chips;
+	const noItems: ReturnType<typeof chips.items> = [];
+	const shownItems = useSyncExternalStore(shown?.subscribe ?? ((): (() => void) => () => {}), shown?.items ?? (() => noItems), shown?.items ?? (() => noItems));
+	const items = dock ? shownItems : ownItems;
+	const waiting = !dock && api.pageAttachments?.threadId === target.threadId && items.length === 0 ? api.pageAttachments.count : 0;
 	const text = value.trim();
-	const hint = asNote ? (noteMode?.action?.answered ? "Add a note to your answers" : null) : plain ? (text !== "" ? "Message the thread (closes the questions)" : null) : replaceHint(openCards);
+	const hint = dock ? null : plain ? (text !== "" ? "Message the thread (closes the questions)" : null) : replaceHint(openCards);
 	// The count of images held (error chips excluded) is the thread's pending attachments, as the page composer published it (TH-01.35).
-	const pending = items.filter((c) => c.status !== "error").length;
+	const pending = ownItems.filter((c) => c.status !== "error").length;
 	const { setPageAttachments } = api;
 	useEffect(() => {
 		setPageAttachments(key, pending);
 		return () => setPageAttachments(key, 0);
 	}, [setPageAttachments, key, pending]);
-	const canSend = !asNote && (text !== "" || items.length > 0);
+	const canSend = !dock && (text !== "" || items.length > 0);
 	const held = canSend && chips.take() === null;
 
 	const put = useCallback((next: string) => {
@@ -129,7 +138,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	// Dictation: the transcript lands here while mounted; starting a run moves the caret into the field.
 	useEffect(() => {
-		registerAppend((words) => { const n = noteRef.current; if (n) n.onNote(appendTranscript(n.note, words)); else put(appendTranscript(valueRef.current, words)); });
+		registerAppend((words) => { const d = dockRef.current; if (d) { d.onText(appendTranscript(d.text, words)); return; } put(appendTranscript(valueRef.current, words)); });
 		return () => registerAppend(null);
 	}, [registerAppend, put]);
 	useEffect(() => {
@@ -143,7 +152,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	}, []);
 
 	// A drop on the bar (or, docked, anywhere on the page) attaches here.
-	const addFiles = useCallback((files: File[]) => chips.add(files), [chips]);
+	const addFiles = useCallback((files: File[]) => { const d = dockRef.current; if (d) d.files?.add(files); else chips.add(files); }, [chips]);
 	useRegisterBarDrop(addFiles, docked);
 
 	// A send the wolf refused (busy, offline): the text and images come back, then whatever was typed since.
@@ -170,11 +179,11 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	const send = useCallback(async () => {
 		if (sending.current) return;
-		const out = (plain ? noteRef.current?.note ?? "" : valueRef.current).trim();
+		const out = valueRef.current.trim();
 		const refs = chips.take();
 		if (refs === null || (out === "" && refs.length === 0)) return;
 		sending.current = true;
-		if (plain) noteRef.current?.onNote(""); else put("");
+		put("");
 		chips.clear();
 		setError(null);
 		api.markSent();
@@ -192,7 +201,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 			sending.current = false;
 			onSending?.(false);
 		}
-	}, [api, busy, chips, onReplied, onSending, plain, put, session]);
+	}, [api, busy, chips, onReplied, onSending, put, session]);
 
 	// Space-hold dictation: the press names this thread and the draft (typed text means Space is typing); the release fires the autosend for it.
 	const sendRef = useRef<() => Promise<void>>(async () => {});
@@ -213,16 +222,18 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	// Send while dictating only finishes the run (its last words land in the field); the next press sends.
 	const act = (a: "send" | "stop" | "none") => {
-		if (a === "none" || asNote) return;
+		if (a === "none") return;
 		if (dictation.active) return void dictation.finish();
+		if (dock) return void dock.onCommit();
 		if (a === "stop") return void session.abort();
 		void send();
 	};
 
-	const placeholder = asNote ? "Add a note to your answers…" : phone ? `Message ${target.wolf}…` : `Message ${title}…`;
+	const placeholder = dock ? "Your answer…" : phone ? `Message ${target.wolf}…` : `Message ${title}…`;
 	const stopMode = busy && !canSend && !dictation.active;
 	// The send button is accent ("go") only with something to send; empty it is a muted round button.
-	const go = !noteMode && canSend && !held;
+	const go = !noteMode && !dock && canSend && !held;
+	const canAttach = dock ? !!dock.files : !!upload;
 	const keyless = dictation.error === DICTATION_KEYLESS || dictation.keyMissing;
 	const dictate = () => {
 		if (keyless) {
@@ -230,8 +241,9 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 			openDeepgramKeyInPack();
 		} else dictation.toggle();
 	};
-	return (
+	const body = (
 		<>
+			{dock?.error && <p role="alert" className="px-3 pt-1 font-ui text-xs text-destructive">{dock.error}</p>}
 			{(error ?? sendError) && <p role="alert" className="px-3 pt-1 font-ui text-xs text-destructive">{error ?? sendError}</p>}
 			{hint && <p data-testid="replace-hint" className="px-3 pt-1 font-ui text-xs text-muted-foreground">{hint}</p>}
 			{waiting > 0 && (
@@ -254,7 +266,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 				}}
 				className="flex flex-col gap-1.5 px-2 pt-2 pb-2"
 			>
-				<AttachmentChips compact items={items} onRemove={chips.remove} />
+				<AttachmentChips compact items={items} onRemove={(k) => (dock ? dock.files?.remove(k) : chips.remove(k))} />
 				{/* One input pill, one step darker than the bar: mic, text (borderless), paperclip, round send. The bar's own outline is the only border. */}
 				<div data-testid="input-pill" className="group/pill flex min-h-12 items-center gap-1.5 rounded-md bg-background py-1 pr-1.5 pl-1">
 					<DictationMicButton dictation={dictation} />
@@ -272,13 +284,13 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 						aria-label="Message"
 						placeholder={placeholder}
 						className={cn("field-sizing-content max-h-48 min-h-9 min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm", dictation.active && "hidden")}
-						onChange={(e) => (noteMode ? noteMode.onNote(e.target.value) : put(e.target.value))}
+						onChange={(e) => (dock ? dock.onText(e.target.value) : put(e.target.value))}
 						onPaste={(e) => {
-							if (!upload) return;
+							if (!canAttach) return;
 							const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
 							if (files.length === 0) return;
 							e.preventDefault();
-							chips.add(files);
+							(dock ? dock.files : chips)?.add(files);
 						}}
 						onKeyDown={(e) => {
 							if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
@@ -291,22 +303,30 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 								dictation.cancel();
 								return;
 							}
-							const a = keyAction({ key: e.key, shift: e.shiftKey, mod: e.metaKey || e.ctrlKey, busy, canSend: canSend || dictation.active, touch: isTouch(), composing: e.nativeEvent.isComposing === true });
+							if (e.key === "Escape" && dock) {
+								e.preventDefault();
+								e.stopPropagation();
+								dock.onClose();
+								return;
+							}
+							const a = keyAction({ key: e.key, shift: e.shiftKey, mod: e.metaKey || e.ctrlKey, busy, canSend: canSend || dictation.active || !!dock, touch: isTouch(), composing: e.nativeEvent.isComposing === true });
 							if (a === "newline") return;
 							e.preventDefault();
 							act(a);
 						}}
 					/>
-					{!dictation.active && !phone && !noteMode && <kbd data-testid="kbd-hint" aria-hidden className="pointer-events-none shrink-0 rounded-sm border px-1.5 font-mono text-[11px] text-muted-foreground opacity-0 transition-opacity duration-(--motion-fast) group-focus-within/pill:opacity-100 group-hover/pill:opacity-100">{formatBinding(bindingForAction("focus-chat-bar"))}</kbd>}
-					{upload && !dictation.active && (
+					{!dictation.active && !phone && !noteMode && !dock && <kbd data-testid="kbd-hint" aria-hidden className="pointer-events-none shrink-0 rounded-sm border px-1.5 font-mono text-[11px] text-muted-foreground opacity-0 transition-opacity duration-(--motion-fast) group-focus-within/pill:opacity-100 group-hover/pill:opacity-100">{formatBinding(bindingForAction("focus-chat-bar"))}</kbd>}
+					{canAttach && !dictation.active && (
 						<>
-							<input ref={picker} type="file" multiple accept={PICKER_ACCEPT} data-testid="attachment-picker" className="hidden" tabIndex={-1} onChange={(e) => { chips.add(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+							<input ref={picker} type="file" multiple accept={PICKER_ACCEPT} data-testid="attachment-picker" className="hidden" tabIndex={-1} onChange={(e) => { (dock ? dock.files : chips)?.add(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
 							<button type="button" aria-label="Attach images" title="Attach images (or drop them here)" data-testid="attach-button" onClick={() => picker.current?.click()} className="relative flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground max-md:before:absolute max-md:before:-inset-2 max-md:before:content-['']">
 								<PaperclipIcon className="size-4" />
 							</button>
 						</>
 					)}
-					{noteMode?.action && !(plain && canSend) ? (
+					{dock ? (
+						<button type="button" data-testid="chat-bar-send" data-mode="answer" aria-label="Save answer" disabled={dock.busy || ((dock.text.trim() === "" && !items.some((c) => c.status === "ready")) || items.some((c) => c.status === "uploading")) && !dictation.active} onClick={() => act("send")} className="flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--thread-accent,var(--primary))] px-5 font-medium text-[var(--thread-accent-foreground,var(--primary-foreground))] hover:opacity-90 disabled:opacity-40 md:min-h-10">{dock.busy ? <Loader2Icon data-testid="busy-spinner" aria-hidden className="size-4 animate-spin" /> : null}Done</button>
+					) : noteMode?.action && !(plain && canSend) ? (
 						<button type="button" data-testid="chat-bar-send" data-mode="ask" aria-label={noteMode.action.ariaLabel} disabled={noteMode.action.disabled} onClick={noteMode.action.press} className="flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--thread-accent,var(--primary))] px-5 font-medium text-[var(--thread-accent-foreground,var(--primary-foreground))] hover:opacity-90 disabled:opacity-40 md:min-h-10">{noteMode.action.busy ? <Loader2Icon data-testid="busy-spinner" aria-hidden className="size-4 animate-spin" /> : null}{noteMode.action.label}</button>
 					) : (
 					<button
@@ -326,4 +346,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 			</form>
 		</>
 	);
+	// Docked: the form is the answer field's own composer; the bar keeps only a slim note where it stood.
+	if (dock?.slot) return <>{createPortal(body, dock.slot)}<p data-testid="bar-docked-note" className="px-3 py-2 font-ui text-xs text-muted-foreground">Answering “{dock.label}” above. Your message here is kept.</p></>;
+	return body;
 }

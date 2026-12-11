@@ -12,7 +12,7 @@
       "path": "../protocol"
     },
     {
-      "path": "../work-server"
+      "path": "../hubd"
     },
     {
       "path": "../agents"

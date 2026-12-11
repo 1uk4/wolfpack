@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { writeSections } from "@wolfpack/kb/librarian";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import { hubRoots } from "./layout.js";
+import { writeTestPack } from "./testing/fixture.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -20,7 +21,7 @@ function setup(sections: unknown[]) {
   const roots = hubRoots(dir);
   const d = join(roots.kbBase, "domains", "alpha");
   mkdirSync(join(d, "entries"), { recursive: true });
-  writeFileSync(join(roots.kbBase, "domains.yaml"), "domains:\n  alpha:\n    label: Alpha\n");
+  writeTestPack(dir, { alpha: { label: "Alpha" } });
   writeFileSync(join(d, "entries", "kb-alpha-aaaaaaa.md"), entry);
   writeSections(roots, [sec("sec-alpha-real001")]);
   const file = join(d, "_digest.json");

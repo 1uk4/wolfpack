@@ -46,7 +46,7 @@ import {
   toV1ErrorBody,
 } from "@wolfpack/protocol";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
-import { acquireWorkWriterLock } from "@wolfpack/engine";
+import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError } from "./errors.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
@@ -112,7 +112,7 @@ import { cachedWorkState } from "./work-state.js";
 import { buildGraph } from "@wolfpack/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES, type GraphRouteSettings } from "./graph-snapshot.js";
 import { UnknownDomainError, buildKbGraph, type KbWorkSource, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
-import { createRegistry, handOffWolfWork, type Collection, type RegistrySeed } from "./registry.js";
+import { createRegistry, handOffWolfWork, type RegistrySeed } from "./registry.js";
 import { createPackRoutes, noLocal, type PackReply } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
@@ -138,6 +138,7 @@ import { createGraphPositionsStore } from "./graph-positions.js";
 import { createKbSettingsStore } from "./kb-settings.js";
 import { MaintenanceKbRetireBodySchema, MaintenanceRebuildBodySchema, RebuildFlagsSchema, KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
+import { declaredWorkspaces } from "./pack-file.js";
 import { createRelay, type Relay } from "./relay.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
 import { isStaticPublicPath } from "./scope-policy.js";
@@ -146,23 +147,16 @@ import { matchV1Route } from "./route-names.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
 
-const singular = (c: Collection) => (c === "wolves" ? "wolf" : c.slice(0, -1));
-type RegRoute = { c: Collection; op: "list" | "get" | "create" | "update" | "delete" | "retire" };
-const REGISTRY_ROUTES: Record<string, RegRoute> = {};
-for (const [c, S, P] of [["hosts", "Host", "Hosts"], ["wolves", "Wolf", "Wolves"], ["domains", "Domain", "Domains"], ["subscriptions", "Subscription", "Subscriptions"]] as const) {
-  REGISTRY_ROUTES[`registryList${P}`] = { c, op: "list" };
-  REGISTRY_ROUTES[`registryGet${S}`] = { c, op: "get" };
-  REGISTRY_ROUTES[`registryCreate${S}`] = { c, op: "create" };
-  REGISTRY_ROUTES[`registryUpdate${S}`] = { c, op: "update" };
-  REGISTRY_ROUTES[`registryDelete${S}`] = { c, op: "delete" };
-}
-REGISTRY_ROUTES.registryRetireWolf = { c: "wolves", op: "retire" };
-const registryRoute = (name: string): RegRoute | undefined => REGISTRY_ROUTES[name];
 
 export interface HubOptions {
   /** Test seam: replaces the archive write of a graduation (to force a failure). */
   archiveItem?: (roots: KbRoots, id: string) => void;
   dataDir: string;
+  /**
+   * The work-ledger writer lock of `dataDir`, when the caller already holds it (a dev sandbox takes it before it starts the hub, then
+   * publishes the hub's URL in it). The hub then neither takes nor releases it: the caller releases it after close().
+   */
+  writerLock?: WriterLock;
   /** Where the pairing page sends the browser after a successful pair (the console's base URL; it receives the token in the URL fragment at /pair). Unset: the page just reports the token saved. */
   consoleUrl?: string;
   /** Directory of the console's static export, served at `/` with no token (static-host.ts, decision 0064). Unset: nothing is hosted. hubd env HUBD_STATIC_DIR. */
@@ -470,7 +464,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   mkdirSync(`${opts.dataDir}/ledger`, { recursive: true });
   // hubd is the ONLY writer of the work ledger. Take the cross-process lock before anything listens; a live second hubd on this
   // dataDir throws here (SandboxError, with a clear message).
-  const writerLock = acquireWorkWriterLock(opts.dataDir);
+  const heldLock = opts.writerLock;
+  const ownLock = heldLock ?? acquireWorkWriterLock(opts.dataDir);
+  const writerLock = { release: () => { if (!heldLock) ownLock.release(); } };
   // The write probe never climbs above <kb>/domains, so a fresh hub needs it to exist. Best effort (a read-only store already has it).
   try { mkdirSync(`${roots.kbBase}/domains`, { recursive: true }); } catch { /* read-only: nothing to create */ }
   { const n = sweepProbeFiles(roots); if (n > 0) console.error(`hubd: removed ${n} stale .probe-* file(s) from the work dirs`); } // stale .probe-* files of a crashed write probe
@@ -566,7 +562,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const presence = createPresenceStore({ now: opts.now });
   const activityStats = createActivityStats();
   const activityStore = createActivityStore({ dataDir: opts.dataDir, now: opts.now, recentMax: opts.activityRecentIds, tailRows: opts.activityTailRows });
-  // A KB domain IS its workspace (pack.yaml `workspaces` keys generate domains.yaml, so domain id == workspace id): the workspace of a domain is itself when the pack still lists it.
+  // A KB domain IS its workspace (pack.yaml `workspaces` keys are the declared domains, so domain id == workspace id): the workspace of a domain is itself when the pack still lists it.
   const activityHistory = createActivityHistory({
     roots,
     store: activityStore,
@@ -736,7 +732,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const liveState = createLiveState(presenceStore); // the only liveness the machine and wolf routes read
   const packRoutes = createPackRoutes(registry, opts.dataDir, liveState);
   const workspaceRoutes = createWorkspaceRoutes({ dataDir: opts.dataDir, registry, wolves: async () => (await registry.readPack())?.wolves ?? {}, onShapeChanged: (e) => bus.emitV1("workspace.shape-changed", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, e.workspace) });
-  await registry.idle(); // the one-shot registry.json import / seed into pack.yaml, and the generated domains.yaml, are done before serving
+  await registry.idle(); // the one-shot registry.json import / seed into pack.yaml is done before serving
   let server!: Server;
   let port = 0;
   let socketId: SocketIdentity | undefined;
@@ -770,7 +766,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     let packSummary: PackSummary | undefined; // built once the link exists (below)
     health = createHubHealth(() => packSummary?.hosts() ?? []);
     kbWriter = createKbWriter({ dataDir: opts.dataDir, roots, onChanged: (ids, domain) => { bus.emitKbChanged(ids, domain); bus.graphChanged(["kb-domain", "kb-entry"]); derive.onKb(ids, domain); }, faults: opts.kbFaults, onCommitted: (out) => revisions.record(out) });
-    kbManage = createKbManage({ roots, commit: (a, r) => kbWriter!.commit(a, r) });
+    kbManage = createKbManage({ dataDir: opts.dataDir, roots, commit: (a, r) => kbWriter!.commit(a, r) });
     // Startup scan after KB recovery, before listening: records edits made while the hub was down (and the first-ever baseline).
     await kbWriter.exclusive(() => revisions.init());
     // Failed-redeem limiter, in memory, keyed by the socket peer address (behind a reverse proxy every client shares the proxy's
@@ -904,7 +900,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       seenMax: opts.linkSeenMax,
       faults: opts.linkFaults,
     });
-    link = createLink({ authenticate, refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e, dead) => { relay.onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
+    link = createLink({ authenticate, machineInPack: (h) => (registry.list("hosts") as { name: string }[]).some((x) => x.name === h), refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e, dead) => { relay.onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
     linkRef = link;
     link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
     link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
@@ -970,11 +966,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     };
     relay = createRelay({ onThreadEvent: (wolf, threadId, type) => { if (type === "turn-start" || type === "turn-end" || type === "message") bus.emitV1("thread.changed", { wolf, threadId, kind: type === "message" ? "message" : "turn" }, { kind: "system", id: "hub" }); }, link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
     // Decision 0072: needs-you is built on read (fan-out over the relay collector, approvals store), with a 60 s last-good cache per wolf.
+    /** A wolf's thread list: the v1 page {items,next}, or the legacy {threads} of an older wolfd. */
+    const threadList = (b: unknown): unknown[] => { const o = b as { items?: unknown; threads?: unknown } | null; return Array.isArray(o?.items) ? o.items : Array.isArray(o?.threads) ? o.threads : []; };
     const needsYou = createNeedsYou({
       readWolves: async () => {
         const r = await relay.readWolves((w) => [`/v1/wolves/${encodeURIComponent(w)}/cards`, "/v1/threads"]);
         const answers = new Map<string, { cards: unknown[]; threads: unknown[] }>();
-        for (const [name, b] of r.answers) answers.set(name, { cards: (b[0] as { cards?: unknown[] } | null)?.cards ?? [], threads: (b[1] as { threads?: unknown[] } | null)?.threads ?? [] });
+        for (const [name, b] of r.answers) answers.set(name, { cards: (b[0] as { cards?: unknown[] } | null)?.cards ?? [], threads: threadList(b[1]) });
         return { answers, unavailable: r.unavailable, wolves: r.wolves };
       },
       pendingRequests: () => approvals.list({ status: "pending" }),
@@ -1035,26 +1033,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
       },
     });
-    async function registryDispatch(req: IncomingMessage, res: ServerResponse, r: RegRoute, params: Record<string, string>, identity?: AuthIdentity): Promise<void> {
-      if (r.op === "list") return send(res, 200, { [r.c]: registry.list(r.c) });
-      if (r.op === "get") return send(res, 200, { [singular(r.c)]: registry.get(r.c, params.name!) });
-      if (r.c === "domains") ownerCaller(identity); // KB domain changes need an owner device (reads stay open)
-      const actor = writeActor(req);
-      if (actor.kind !== "operator") throw new HubError("forbidden", "registry writes need an operator actor");
-      if (r.op === "create") {
-        const out = await registry.create(r.c, await readBody(req));
-        return send(res, 201, { [singular(r.c)]: out });
-      }
-      if (r.op === "update") {
-        const body = (await readBody(req)) as Record<string, unknown>;
-        if (!body || typeof body !== "object" || Array.isArray(body)) throw new HubError("invalid_request", "body must be an object");
-        // Lenient on purpose in F18-5 part A: old clients may send fields outside the strict v1 body. Strict moves to part b.
-        return send(res, 200, { [singular(r.c)]: await registry.update(r.c, params.name!, body) });
-      }
-      if (r.op === "retire") return send(res, 200, await registry.retire(params.name!));
-      return send(res, 200, { deleted: await registry.remove(r.c, params.name!) });
-    }
-
     /**
      * The wolf a request acts as. Operator/console tokens: the token's actor, unchanged. Worker token: the token's actor is its HOST, so it
      * may act for any ACTIVE wolf the registry places on that host (`named`, or the host's only active wolf when none is named; several = 400); a wolf on
@@ -1204,7 +1182,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         work = undefined;
         if (!kbGraphFallbackLogged) { kbGraphFallbackLogged = true; console.error(`hubd: kb graph: work state unreadable, falling back to the KB copy's work files: ${(e as Error).message}`); }
       }
-      const body = JSON.stringify(buildKbGraph(roots, { onlyDomains: domains, ...(domain ? { domain } : {}), archivedWork, ...(work ? { work } : {}) }));
+      const body = JSON.stringify(buildKbGraph(roots, { declared: declaredWorkspaces(opts.dataDir), onlyDomains: domains, ...(domain ? { domain } : {}), archivedWork, ...(work ? { work } : {}) }));
       if (kbGraphCache.size >= 16) kbGraphCache.delete(kbGraphCache.keys().next().value as string);
       kbGraphCache.set(key, { at: now, body });
       return body;
@@ -1237,7 +1215,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           for (const m of Object.keys(pack?.machines ?? {})) machineIds.add(m);
         }
         if (worker && id?.hostId !== undefined) machineIds.add(id.hostId);
-        const kb = visible.length === 0 ? undefined : buildKbGraph(roots, { onlyDomains: visible });
+        const kb = visible.length === 0 ? undefined : buildKbGraph(roots, { declared: declaredWorkspaces(opts.dataDir), onlyDomains: visible });
         const entries = (kb?.nodes ?? []).filter((n) => n.kind === "entry" && n.domain !== undefined).map((n) => ({ id: n.id.slice(4), domain: n.domain as string, title: n.label, ...(n.updated ? { updated: n.updated } : {}) }));
         return JSON.stringify(buildGraph({
           pack: pack?.pack.id ?? "pack",
@@ -1477,6 +1455,21 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubGetMachine": {
           return sendPack(req, res, await packRoutes.getMachine(params.id!));
         }
+        case "hubCreateMachine": {
+          packWriter(req, identity);
+          const machineBody = await readBody(req);
+          checkV1Body("POST", "/v1/machines", machineBody);
+          return sendPack(req, res, await packRoutes.createMachine(machineBody, ifMatchOf(req.headers["if-match"])));
+        }
+        case "hubDeleteMachine": {
+          packWriter(req, identity);
+          const deleted = await packRoutes.deleteMachine(params.id!, ifMatchOf(req.headers["if-match"]));
+          // A deleted machine stays deleted: its legacy (scope-less) host tokens are not covered by the scope sweep in registry.onChange and
+          // would otherwise hello it back into the pack. Scope-less tokens of a machine never created stay accepted; only a delete revokes them.
+          const gone = tokens.revokeWhere((t) => t.kind === "worker" && t.hostId === params.id);
+          for (const tid of gone) fireRevoked(tid);
+          return sendPack(req, res, deleted);
+        }
         case "hubPatchMachine": {
           packWriter(req, identity);
           return sendPack(req, res, await packRoutes.patchMachine(params.id!, await readBody(req), ifMatchOf(req.headers["if-match"])));
@@ -1642,8 +1635,17 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, { unchanged: unchangedItems(opts.dataDir, wolf, body.items, inboxRoot) });
         }
         case "hubKbMatch": {
-          const body = parseBody(KbMatchBodySchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+          const raw = await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
           if (!identity) throw new HubError("unauthorized", "missing or invalid bearer token"); // dispatch already guarantees this; never fall through to "every domain"
+          if (raw && typeof raw === "object" && "text" in raw) {
+            // The v1 body: one text, the best matches as {id, score}. The {candidates} batch below is the release review's older shape.
+            checkV1Body("POST", "/v1/kb/match", raw);
+            const v = raw as { text: string; domain?: string };
+            if (v.domain) requireKbDomain(identity, v.domain);
+            const out = await matchKb(roots, [{ title: v.text.slice(0, 80), body: v.text, ...(v.domain ? { domain: v.domain } : {}) }], opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache);
+            return send(res, 200, { matches: (out.results[0]?.matches ?? []).map((m) => ({ id: m.id, score: m.score })) });
+          }
+          const body = parseBody(KbMatchBodySchema, raw);
           for (const c of body.candidates) if (c.domain) requireKbDomain(identity, c.domain);
           return send(res, 200, await matchKb(roots, body.candidates, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
         }
@@ -2073,7 +2075,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubKbActivity": {
           // the dispatch scope check (ROUTE_SCOPES) admits owner, device and wolf tokens only
           const q = url.searchParams;
-          return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
+          // `cursor` is the v1 page query's name for the decisions cursor (`before`, kept for older callers).
+          return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("cursor") ?? q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
         }
         case "hubMaintenanceKbRetire": {
           // The live-hub form of `wolfpack hub kb-retire` (decision 0003): the owner retire route's preview, then (unless dry-run) its confirm with the preview's hashes.
@@ -2382,16 +2385,20 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           // Owner-only by owner decision (3 Dec, decision 0027): no wolf role decides a request; the `approve` permission is not consulted here.
           if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can decide an approval request");
           ownerCaller(identity);
-          if (m.name === "hubRejectApproval") checkV1Body("POST", "/v1/work/requests/:rid/reject", await readBody(req)); // the body is `{reason?}` and nothing else
+          let reason: string | undefined;
+          if (m.name === "hubRejectApproval") {
+            const raw = await readBody(req);
+            checkV1Body("POST", "/v1/work/requests/:rid/reject", raw); // the body is `{reason?}` and nothing else
+            const r = (raw as { reason?: unknown } | null)?.reason;
+            if (typeof r === "string" && r.trim() !== "") reason = r;
+          }
           const actor = writeActor(req);
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
-          const done = await writeWork(actor, () => decideRequestOnce(params.rid, m.name === "hubApproveApproval" ? "approve" : "reject", by));
+          const done = await writeWork(actor, () => decideRequestOnce(params.rid, m.name === "hubApproveApproval" ? "approve" : "reject", by, reason));
           await announceRequestDecided(done);
           return send(res, 200, { request: done });
         }
         default: {
-          const reg = registryRoute(m.name);
-          if (reg) return registryDispatch(req, res, reg, params, identity);
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
           // A worker token must not reach into any host's wolves; console/browser tokens may.
           let wolf = wolfForRoute(params, url.searchParams);
@@ -2457,6 +2464,23 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
               if (buf.status !== 404) break;
             }
             return last!.replay(res);
+          }
+          if (m.name === "getMemorySettings" || m.name === "patchMemorySettings") {
+            // wolfd has no pack.yaml: overlay the pack's budget for this wolf on its 200 view. Mode `none` (the default) reads as no budget.
+            const buf = new BufferedRes();
+            await relay.handle(req, buf as unknown as ServerResponse, wolf, relayPath, pre);
+            await buf.finished;
+            if (buf.status !== 200) return buf.replay(res);
+            let view: Record<string, unknown>;
+            try { view = JSON.parse(Buffer.concat(buf.chunks).toString("utf8")) as Record<string, unknown>; } catch { return buf.replay(res); }
+            let budget: unknown = null;
+            try {
+              const b = ((await packRoutes.getWolf(wolf)).body.wolf as { budget?: { mode?: string } } | undefined)?.budget;
+              if (b && b.mode !== "none") budget = b;
+            } catch { return buf.replay(res); } // a wolf not in the pack: the view as wolfd sent it
+            const etag = Object.entries(buf.headers).find(([k]) => k.toLowerCase() === "etag")?.[1];
+            if (typeof etag === "string") res.setHeader("ETag", etag); // the PATCH's If-Match comes from it
+            return send(res, 200, { ...view, budget: { value: budget, source: "pack" } });
           }
           return relay.handle(req, res, wolf, relayPath, pre); // the routed URL, never raw req.url
         }

@@ -6,13 +6,13 @@
  * Idempotent. A snapshot whose anchor a live entry holds is skipped and listed.
  */
 import { migrateRetiredFromVersions, type RetiredMigration } from "@wolfpack/kb/librarian";
-import { readDomainRegistry } from "@wolfpack/kb/shared";
 import { acquireKbWriterLock, recoverKbCommit } from "./kb-commits.js";
 import { hubRoots } from "./layout.js";
+import { declaredWorkspaces } from "./pack-file.js";
 
 export function kbMigrateRetired(o: { dataDir: string; dryRun?: boolean }): RetiredMigration[] {
   const roots = hubRoots(o.dataDir);
-  const domains = Object.keys(readDomainRegistry(roots.kbBase));
+  const domains = Object.keys(declaredWorkspaces(o.dataDir));
   const run = () => domains.flatMap((d) => migrateRetiredFromVersions(roots, d, { dryRun: o.dryRun }));
   if (o.dryRun) return run();
   const lock = acquireKbWriterLock(o.dataDir); // throws while a hub is running

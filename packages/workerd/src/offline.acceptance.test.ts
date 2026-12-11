@@ -18,6 +18,7 @@ import { WorkerdServer } from "./proxy.js";
 import { staticRegistry } from "./registry.js";
 import { SigningKeyHolder } from "./signed-auth.js";
 import { readWorkCopy, syncWorkCopy } from "./work-copy.js";
+import { packSeeder } from "../../hubd/src/testing/pack-seed.js";
 
 const temps: string[] = [];
 const hubs: HubServer[] = [];
@@ -53,7 +54,10 @@ async function rig() {
   const device = store.redeem(store.mintPairingCode({ kind: "console", signed: true }).code, "phone", "console").signedToken!;
   const call = (token: string, method: string, path: string, body?: unknown) =>
     fetch(url + path, { method, headers: { Authorization: `Bearer ${token}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  for (const [p, b] of [["/v1/registry/domains", { name: "personal" }], ["/v1/registry/hosts", { name: "ha" }], ["/v1/registry/wolves", { name: "wa", host: "ha", domains: ["personal"] }]] as const) await call(op.token, "POST", p, b);
+  const seed = packSeeder(url, { Authorization: `Bearer ${op.token}` });
+  await seed.must(seed.workspace("personal"), "workspace personal");
+  await seed.must(seed.machine("ha"), "machine ha");
+  await seed.must(seed.wolf("wa", { host: "ha", domains: ["personal"] }), "wolf wa");
   const mk = async (title: string) => ((await (await call(op.token, "POST", "/v1/work", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { id: string }).id;
   const a = await mk("Alpha plan");
   const b = await mk("Howler plan");

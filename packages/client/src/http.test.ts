@@ -478,7 +478,7 @@ describe("HttpConsoleClient hub work reads", () => {
       const req = new Request(input as string, init);
       seen.push({ url: req.url, key: req.headers.get("authorization") });
       if (req.url.includes("/record")) return Response.json({ id: "work-x-1234567", title: "T", kind: "task", stage: "plan", plan: "p", record: "" });
-      return Response.json({ items: [{ id: "work-x-1234567", title: "T", kind: "task", stage: "plan", domain: "x", dependsOn: [] }] });
+      return Response.json({ items: [{ id: "work-x-1234567", title: "T", kind: "task", stage: "plan", domain: "x", dependsOn: [] }], next: null });
     };
     const c = new HttpConsoleClient({ baseUrl: "http://wolf.invalid", hub: { baseUrl: "http://hub.invalid/", token: "sekret" }, fetch: f });
     expect((await c.listWork("any", { domain: "x y", graduated: true })).items).toHaveLength(1);
@@ -491,7 +491,7 @@ describe("HttpConsoleClient hub work reads", () => {
     const f: typeof fetch = async (input, init) => {
       const h = new Request(input as string, init).headers;
       seen.push([h.get("authorization"), h.get("x-api-key"), h.get("x-wolfpack-actor")]);
-      return Response.json({ items: [] });
+      return Response.json({ items: [], next: null });
     };
     await new HttpConsoleClient({ baseUrl: "http://wolf.invalid", hub: { baseUrl: "http://hub.invalid" }, fetch: f }).listWork("w", { domain: "x" });
     await new HttpConsoleClient({ baseUrl: "http://wolf.invalid", hub: { baseUrl: "http://hub.invalid", token: "t" }, fetch: f }).listWork("w", { domain: "x" });

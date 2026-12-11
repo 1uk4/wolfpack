@@ -173,7 +173,7 @@ function defaultKbBase(config: CliConfig, env: NodeJS.ProcessEnv): string {
 }
 
 /**
- * The KB base the CLI WRITES to (domain scaffolds, domains.yaml, local librarian, setup). Ignores `WOLFPACK_KB_BASE` and
+ * The KB base the CLI WRITES to (domain scaffolds, local librarian, setup). Ignores `WOLFPACK_KB_BASE` and
  * config `kbBase` on purpose: those point READERS (a wolf's .env KB_BASE) at a hub mirror, and a writer must never follow them.
  */
 export function kbWriteBaseDir(config: CliConfig): string {

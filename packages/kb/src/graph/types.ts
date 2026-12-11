@@ -59,7 +59,7 @@ export interface KbGraphLayers {
 export interface KbGraphDomain {
   name: string;
   label: string;
-  /** From domains.yaml `color`, when the owner set one. */
+  /** The workspace's `color` (pack.yaml), when the owner set one. */
   color?: string;
 }
 

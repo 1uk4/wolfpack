@@ -337,17 +337,16 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(send.textContent, "Next");
 		const lower = frame.querySelector('[data-testid="chat-bar-lower"]')!;
 		assert.doesNotMatch(lower.className, /rounded|border-x|border-b/);
-		// Typing in the bar's composer sets the ask's note (once a question has an answer; before that Send is a plain message).
+		// Typing in the bar's composer stays the bar's own thread draft, answered or not.
 		const f = field as HTMLTextAreaElement;
 		await act(async () => void (sheet.querySelector('[data-testid="ask-option"]') as HTMLElement).click());
 		await settle();
 		await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, "a note"); f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); await tick(10); });
 		await settle();
 		const { getAskNote } = await import("../../src/shared/chat-bar/ask-note.ts");
-		assert.equal(getAskNote(THREAD_A, "c2"), "a note");
-		await act(async () => void send.click());
-		await settle();
-		assert.equal((frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).textContent, "Submit");
+		assert.equal(getAskNote(THREAD_A, "c2"), "", "the bar's text is never the ask's note");
+		assert.equal(f.value, "a note");
+		assert.equal(f.getAttribute("placeholder")?.startsWith("Message"), true, "the bar keeps its normal placeholder");
 	});
 
 	it("on a wide feature thread with the side panel open and the shipped bar defaults (cards off), the one ask sits inside the docked bar's frame, with no replace hint", async () => {
@@ -366,7 +365,7 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(document.querySelector('[data-testid="replace-hint"]')?.textContent ?? null, null);
 	});
 
-	it("with the shipped defaults the bar's composer drives a paged ask: one Next, Next/Back/Skip work after the pointer focuses the composer, and Submit sends the typed note", async () => {
+	it("with the shipped defaults the bar's composer drives a paged ask: one Next, Next/Back/Skip work after the pointer focuses the composer, and Submit leaves the bar's draft out of it", async () => {
 		BAR_EXTRAS.cards = false;
 		BAR_EXTRAS.ask = true;
 		setWide(true);
@@ -398,7 +397,8 @@ describe("the floating chat bar in the shell", () => {
 		await press(send());
 		const sub = calls.find((c) => c.startsWith("submitCard c3"));
 		assert.ok(sub, "submitted");
-		assert.match(sub!, /my note/);
+		assert.doesNotMatch(sub!, /my note/);
+		assert.equal((frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement | null)?.value, "my note", "the bar draft is intact after Submit");
 	});
 
 	it("an ask put away leaves the composer a full rounded box with the badge staying in the top row", async () => {

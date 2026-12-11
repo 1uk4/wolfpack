@@ -8,6 +8,7 @@ import { createHubServer, type HubServer } from "../../packages/hubd/src/server.
 import { hubRoots } from "../../packages/hubd/src/layout.js";
 import { FIXTURE_DOMAIN, seedFixture } from "../../packages/hubd/src/testing/fixture.js";
 import { OP, seedTokens, workerTokenFor } from "../../packages/hubd/src/testing/tokens.js";
+import { packSeeder } from "../../packages/hubd/src/testing/pack-seed.js";
 import createTasksExtension, { hubErrorText } from "./unified-tasks.js";
 
 const KEY = workerTokenFor("h-wolf-a"); // wolf-a's worker token: must never show up in error text
@@ -58,12 +59,11 @@ beforeEach(async () => {
   seedTokens(dir, ["h-wolf-a", "h-wolf-b"]);
   hub = await createHubServer({ dataDir: dir, host: "127.0.0.1", port: 0 });
   // each wolf is registered on its own host, so its host's worker token may act for it
-  const postTo = (path: string, body: unknown) => realFetch(`${hub.url}${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(body) });
-  await postTo("/v1/registry/domains", { name: FIXTURE_DOMAIN }); // the wolves below hold a role on it (claim needs write-items)
+  const seed = packSeeder(hub.url, OP);
+  expect((await seed.workspace(FIXTURE_DOMAIN)).status).toBe(201); // the wolves below hold a role on it (claim needs write-items)
   for (const n of ["wolf-a", "wolf-b"]) {
-    const post = postTo;
-    expect((await post("/v1/registry/hosts", { name: `h-${n}` })).status).toBe(201);
-    expect((await post("/v1/registry/wolves", { name: n, host: `h-${n}`, domains: [FIXTURE_DOMAIN] })).status).toBe(201);
+    expect((await seed.machine(`h-${n}`)).status).toBe(201);
+    expect((await seed.wolf(n, { host: `h-${n}`, domains: [FIXTURE_DOMAIN] })).status).toBe(201);
   }
   local = new Map([
     [featureId, { id: featureId, kind: "feature", title: "feature x", stage: "approved", domain: FIXTURE_DOMAIN, log: [], container: true, partOf: null, body: null }],

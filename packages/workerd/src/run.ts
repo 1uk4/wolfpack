@@ -3,7 +3,7 @@ import { kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/
 import { startSharedWorkServer, type SharedWorkServer, type StartWorkServer } from "@wolfpack/harness/sandbox";
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "./proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "./presence.js";
-import { machineName, readMachineChannel } from "@wolfpack/protocol/health-lag";
+import { machineName, readMachineChannel, subscriptionFile } from "@wolfpack/protocol/health-lag";
 import { HubLink, type LinkStatus } from "./link.js";
 import { createMacUpdate } from "./mac-update.js";
 import { canRestartSelf, createCommandRunner, execSystemctl, restartWolves, type KeyHandler, type WolfControl } from "./commands.js";
@@ -367,6 +367,9 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       ...(canRestartSelf() ? { update: { systemctl: execSystemctl } } : {}),
       // On a Mac the same command starts the launchd updater agent (mac-update.ts); undefined elsewhere.
       ...(!canRestartSelf() && macUpdate ? { macUpdate } : {}),
+      // subscription.get/set: the channel/mode file this machine's updater reads (subscriptionFile: WOLFPACK_SUBSCRIPTION_FILE, the Mac's release-channel.json,
+      // else /var/lib/wolfpack-subscription). Not in the desktop app: its own updater owns the channel. A host without the directory answers not_managed.
+      ...(env.WOLFPACK_SINGLE_MAC === "1" ? {} : { subscription: { file: subscriptionFile(env) } }),
       ...(canRestartSelf() ? { restartSelf: { stop: () => shutdown(), exit: (code: number) => process.exit(code) } } : {}),
       // Link-only supervises no wolves (they run from their own units), so there is nothing to restart: wolves.restart is not advertised.
       ...(linkOnly

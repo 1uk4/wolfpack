@@ -11,6 +11,7 @@ import { useSharedThreadSession } from "../../model/session";
 import { AskSheet, type KeptAsk } from "./AskSheet";
 import { setAskOpened, useAskOpened, useSupersededAsks } from "../../../../shared/chat-bar/ask-note";
 import { dockIndex } from "../../model/ask-dock";
+import { useAskDemo } from "../../../../shared/chat-bar/ask-demo";
 
 /** The oldest paged card waiting on the thread (wolfd order); the cursor is the call id, so a refetch never jumps to another card. */
 export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged);
@@ -27,7 +28,10 @@ export function livePaged(cards: readonly PendingCard[], threadId: string): Pend
 	return paged.filter((c) => !own(c) || c === newest);
 }
 
-export function Sheet({ threadId, cards, onSkip, inBar = false }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void; /** Rendered by the floating or docked bar: on a wide screen the sheet opens expanded in the bar's own frame. */ inBar?: boolean; }): ReactNode {
+export function Sheet({ threadId, cards: realCards, onSkip, inBar = false }: { threadId: string; cards: readonly PendingCard[]; onSkip(callId: string): void; /** Rendered by the floating or docked bar: on a wide screen the sheet opens expanded in the bar's own frame. */ inBar?: boolean; }): ReactNode {
+	// Dev fixture (wolfpack.dev.askDemo): a sample card joins the real ones at this source; empty unless the flag is set.
+	const demo = useAskDemo(threadId);
+	const cards = useMemo(() => (demo.length ? [...realCards, ...demo] : realCards), [realCards, demo]);
 	const closed = useSupersededAsks();
 	const paged = livePaged(cards, threadId).filter((c) => !closed.has(c.callId));
 	// The cursor is the call id, so a refetch or a settle elsewhere never jumps to another card.

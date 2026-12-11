@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readHostUpdateState } from "./host-update.js";
+import { autoUpdateStatusFile, readHostUpdateState } from "./host-update.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -39,5 +39,16 @@ describe("readHostUpdateState", () => {
   it("is undefined for a missing or unreadable file", () => {
     expect(readHostUpdateState("/nonexistent/status.json", "stable", NOW)).toBeUndefined();
     expect(readHostUpdateState(status("{nope"), "stable", NOW)).toBeUndefined();
+  });
+
+  it("reports a running unit as installing with its unit and target", () => {
+    const f = status({ host: "m", enabled: true, lastCheck: "2026-11-26T11:55:00.000Z", units: { workerd: { component: "workerd", current: "0.1.9", target: "0.1.10", state: "updating", startedAt: "2026-11-26T11:59:00.000Z" } } });
+    expect(readHostUpdateState(f, "main", NOW)).toMatchObject({ state: "installing", component: "workerd", current: "0.1.9", latest: "0.1.10" });
+  });
+
+  it("on a Mac the updater status is the one auto-update-mac writes under the pack home", () => {
+    expect(autoUpdateStatusFile({ WOLFPACK_HOME: "/h/.wolfpack" }, "darwin")).toBe("/h/.wolfpack/auto-update/status.json");
+    expect(autoUpdateStatusFile({ WOLFPACK_AUTO_UPDATE_STATUS: "/x/s.json" }, "darwin")).toBe("/x/s.json");
+    expect(autoUpdateStatusFile({}, "linux")).toBe("/var/lib/wolfpack-auto-update/status.json");
   });
 });

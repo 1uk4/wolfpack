@@ -112,7 +112,7 @@ export function kbShade(domainHueHex: string): string {
 	return hslToHex(h, s, Math.min(0.92, l + KB_SHADE_LIGHTNESS_RAISE));
 }
 
-/** A domain's colour: the owner's override (domains.yaml `color`, a valid
+/** A domain's colour: the owner's override (the workspace's `color`, a valid
  *  hex) wins; then its pinned palette slot; then a stable hash-derived hue. */
 export function domainHue(name: string, override?: string | null): string {
 	const fixed = normalizeHex(override);

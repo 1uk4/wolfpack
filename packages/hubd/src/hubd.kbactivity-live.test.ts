@@ -9,6 +9,7 @@ import { contentHash } from "@wolfpack/kb/shared";
 import { createHubServer, type HubServer } from "./server.js";
 import { contributionsDir } from "./layout.js";
 import { OP, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -49,10 +50,10 @@ describe("GET /v1/kb/activity while the curator works", () => {
     const gated = { ...engine, call: async (...a: [string, any]) => { entered(); await gate; return (engine as any).call(...a); } } as unknown as Engine;
     const hub = await createHubServer({ dataDir: dir, port: 0, curator: { enabled: true, pollMs: 0, createEngine: () => gated, getEmbedder: () => embedder } });
     servers.push(hub);
-    const post = (path: string, body: unknown) => fetch(hub.url + path, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    await post("/v1/registry/domains", { name: "wp" });
-    await post("/v1/registry/hosts", { name: "box" });
-    await post("/v1/registry/wolves", { name: "alpha", host: "box", domains: ["wp"] });
+    const seed = packSeeder(hub.url, OP);
+    await seed.workspace("wp");
+    await seed.machine("box");
+    await seed.wolf("alpha", { host: "box", domains: ["wp"] });
 
     let buf = "";
     const ctl = new AbortController();

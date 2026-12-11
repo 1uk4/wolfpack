@@ -1,8 +1,9 @@
 /** Read and write `<dataDir>/pack/pack.yaml`. Every read validates; every write is atomic and bumps the revision. */
+import { readFileSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
-import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
+import { PackFileSchema, PackWorkspaceSchema, type PackFile } from "@wolfpack/protocol";
 import { parse, stringify } from "yaml";
 import { HubError } from "./errors.js";
 import { packFile } from "./layout.js";
@@ -18,6 +19,37 @@ export function parsePack(doc: unknown, where = "pack.yaml"): PackFile {
 
 export function serializePack(pack: PackFile): string {
   return stringify(pack);
+}
+
+/** A workspace's KB metadata as the KB readers use it (graph labels and colours). */
+export interface DeclaredWorkspace {
+  label?: string;
+  description?: string;
+  color?: string;
+}
+
+/**
+ * The KB's declared domains: `pack.yaml` `workspaces`, read from disk on every call (the registry writes it atomically, so a read never
+ * sees a half-written pack). The one source for every hub-side "is this domain declared?" check: the KB commit and manage routes, the
+ * curator's sweep gate, the KB graph and the offline `hubd kb-retire` / `kb-migrate-retired`. Only `workspaces` is read (the rest of the
+ * pack is the registry's business). Missing or unreadable file: no domains (fail closed: every KB write is refused); an invalid entry declares nothing.
+ */
+export function declaredWorkspaces(dataDir: string): Record<string, DeclaredWorkspace> {
+  let raw: unknown;
+  try {
+    raw = (parse(readFileSync(packFile(dataDir), "utf8")) as { workspaces?: unknown } | null)?.workspaces;
+  } catch {
+    return {};
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const out: Record<string, DeclaredWorkspace> = {};
+  for (const [name, v] of Object.entries(raw)) {
+    const r = PackWorkspaceSchema.safeParse(v ?? {});
+    if (!r.success) continue; // an invalid entry declares nothing
+    const w = r.data;
+    out[name] = { ...(w.label ? { label: w.label } : {}), ...(w.description ? { description: w.description.trim() } : {}), ...(w.color ? { color: w.color.trim() } : {}) };
+  }
+  return out;
 }
 
 /** The pack, or undefined when no pack file exists yet. Throws HubError when the file is unreadable or invalid. */

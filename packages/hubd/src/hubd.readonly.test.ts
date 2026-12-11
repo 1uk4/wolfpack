@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
 import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 import { DEFAULT_WORKSPACE_SHAPE } from "@wolfpack/protocol";
 import { hubRoots } from "./layout.js";
 import { cleanOrphans, overLimit } from "./work-orphans.js";
@@ -41,10 +42,10 @@ async function rig() {
   seedTokens(dataDir, ["hA"]);
   const hub = await createRaw({ dataDir });
   servers.push(hub);
-  const reg = (p: string, b: unknown) => fetch(hub.url + p, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(b) });
-  await reg("/v1/registry/domains", { name: "personal" });
-  await reg("/v1/registry/hosts", { name: "hA" });
-  await reg("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
+  const seed = packSeeder(hub.url, OP);
+  await seed.workspace("personal");
+  await seed.machine("hA");
+  await seed.wolf("wa", { host: "hA", domains: ["personal"] });
   const call = (method: string, path: string, body?: unknown) =>
     fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${workerTokenFor("hA")}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { hub, dataDir, call };

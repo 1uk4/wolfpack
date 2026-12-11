@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHubServer, type HubServer } from "./server.js";
 import { bearer, mintOperatorToken, registerWolfOnHost } from "./testing/tokens.js";
 import { hubRoots } from "./layout.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-kbsearch-"));
 let hub: HubServer;
@@ -34,7 +35,7 @@ beforeAll(async () => {
   seed("other", "kb-other-ddddddd", "Other pizza", "Not for this wolf", "Pizza dough elsewhere.");
   hub = await createHubServer({ dataDir, ollama: { url: "http://ollama.invalid", fetch: fakeFetch, model: "m" } });
   const operator = bearer(mintOperatorToken(hub.dataDir));
-  for (const name of ["wolfpack", "other"]) await fetch(`${hub.url}/v1/registry/domains`, { method: "POST", headers: { "Content-Type": "application/json", ...operator }, body: JSON.stringify({ name }) });
+  for (const name of ["wolfpack", "other"]) await packSeeder(hub.url, operator).workspace(name);
   cast = { operator, wolves: { w1: await registerWolfOnHost(hub, operator, "w1", "h-w1", { domains: ["wolfpack"] }) } };
 });
 afterAll(async () => {

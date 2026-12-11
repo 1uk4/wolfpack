@@ -12,6 +12,7 @@ import { hubRoots } from "./layout.js";
 import { OP as OP_HEADERS, seedTokens, workerHeaders } from "./testing/tokens.js";
 import { createTokenStore } from "./auth.js";
 import { applyKbCommit, acquireKbWriterLock, kbJournalFile, recoverKbCommit } from "./kb-commits.js";
+import { writeTestPack } from "./testing/fixture.js";
 
 /** createHubServer on a data dir that already holds the test operator token and a worker token for host h1. */
 const createHubServer = (o: Parameters<typeof createRawHubServer>[0]) => (seedTokens(o.dataDir, ["h1"]), createRawHubServer(o));
@@ -39,9 +40,12 @@ async function setup(kbFaults?: Parameters<typeof createHubServer>[0]["kbFaults"
   tmp.push(dir);
   const base = join(dir, "kb", "base");
   mkdirSync(base, { recursive: true });
-  writeFileSync(join(base, "domains.yaml"), "domains:\n  alpha:\n    label: Alpha\n  beta:\n    label: Beta\n  wp:\n    label: WP\n");
   const hub = await createHubServer({ dataDir: dir, kbFaults });
   servers.push(hub);
+  // Declared after the start, so the hub does not create the domain folders the tests below build by hand (symlinks, fresh INDEX.md).
+  // beta and wp get an (empty) folder here, so a restart does not create theirs either.
+  writeTestPack(dir, { alpha: { label: "Alpha" }, beta: { label: "Beta" }, wp: { label: "WP" } });
+  for (const d of ["beta", "wp"]) mkdirSync(join(base, "domains", d, "entries"), { recursive: true });
   const post = (body: unknown, actor?: object) =>
     fetch(hub.url + "/v1/kb/commits", { method: "POST", headers: { "Content-Type": "application/json", ...credsFor(actor) }, body: JSON.stringify(body) });
   const file = (d: string, p: string) => join(base, "domains", d, p);
@@ -292,7 +296,7 @@ describe("POST /v1/kb/commits", () => {
     tmp.push(dir);
     const roots = hubRoots(dir);
     mkdirSync(roots.kbBase, { recursive: true });
-    writeFileSync(join(roots.kbBase, "domains.yaml"), "domains:\n  alpha: {}\n");
+    writeTestPack(dir, { alpha: {} });
     mkdirSync(join(dir, "sections"), { recursive: true });
     writeFileSync(join(dir, "sections", "_sections.json"), "[]");
     applyKbCommit(roots, dir, { changes: [append(evLine("kb-alpha-xxxxxxx"))] });
@@ -439,7 +443,7 @@ describe("ledger-level atomicity", () => {
       const roots = hubRoots(dir);
       mkdirSync(roots.kbBase, { recursive: true });
       mkdirSync(join(dir, "run"), { recursive: true });
-      writeFileSync(join(roots.kbBase, "domains.yaml"), "domains:\n  alpha: {}\n");
+      writeTestPack(dir, { alpha: {} });
       const prior = entry("alpha", ID1);
       applyKbCommit(roots, dir, { changes: [create("alpha", ID1, prior)] });
       const snap = () => ({ f: readFileSync(join(roots.kbBase, "domains/alpha/entries", `${ID1}.md`), "base64"), has2: existsSync(join(roots.kbBase, "domains/alpha/entries", `${ID2}.md`)), led: readFileSync(ledgerFile(roots), "base64") });
@@ -465,7 +469,7 @@ describe("ledger-level atomicity", () => {
     tmp.push(dir);
     const roots = hubRoots(dir);
     mkdirSync(roots.kbBase, { recursive: true });
-    writeFileSync(join(roots.kbBase, "domains.yaml"), "domains:\n  alpha: {}\n");
+    writeTestPack(dir, { alpha: {} });
     expect(() => applyKbCommit(roots, dir, { changes: [create("alpha", ID1)] }, { crash: true, at: (st) => { if (st === "ledger") throw new Error("crash"); } })).toThrow();
     expect(existsSync(join(roots.kbBase, "domains/alpha/entries", `${ID1}.md`))).toBe(true);
     const hub = await createHubServer({ dataDir: dir });
@@ -522,7 +526,7 @@ describe("ledger-level atomicity", () => {
     const roots = hubRoots(dir);
     mkdirSync(join(dir, "run"), { recursive: true });
     mkdirSync(roots.kbBase, { recursive: true });
-    writeFileSync(join(roots.kbBase, "domains.yaml"), "domains:\n  alpha: {}\n");
+    writeTestPack(dir, { alpha: {} });
     writeFileSync(kbJournalFile(dir), "{\"keep\":1}");
     expect(() => applyKbCommit(roots, dir, { changes: [create("alpha", ID1)] })).toThrow(/awaiting recovery/);
     expect(readFileSync(kbJournalFile(dir), "utf8")).toBe("{\"keep\":1}");
@@ -552,7 +556,7 @@ describe("ledger-level atomicity", () => {
     tmp.push(dir);
     const roots = hubRoots(dir);
     mkdirSync(roots.kbBase, { recursive: true });
-    writeFileSync(join(roots.kbBase, "domains.yaml"), "domains:\n  alpha: {}\n");
+    writeTestPack(dir, { alpha: {} });
     expect(() => applyKbCommit(roots, dir, { changes: [create("alpha", ID1)] }, { crash: true, at: (st) => { if (st === "ledger") throw new Error("crash"); } })).toThrow();
     const stale = join(roots.kbBase, "domains/alpha/entries", `${ID2}.md.tmp-123-deadbeef`);
     writeFileSync(stale, "partial");
@@ -591,13 +595,13 @@ describe("ledger-level atomicity", () => {
     servers.push(hub);
   });
 
-  const bare = (name: string, yaml = "domains:\n  alpha: {}\n") => {
+  const bare = (name: string) => {
     const dir = mkdtempSync(join(tmpdir(), `hubd-kb-${name}-`));
     tmp.push(dir);
     const roots = hubRoots(dir);
     mkdirSync(roots.kbBase, { recursive: true });
     mkdirSync(join(dir, "run"), { recursive: true });
-    writeFileSync(join(roots.kbBase, "domains.yaml"), yaml);
+    writeTestPack(dir, { alpha: {} });
     return { dir, roots };
   };
   const crashAt = (st: string) => ({ crash: true, at: (x: string) => { if (x === st) throw new Error("crash"); } });

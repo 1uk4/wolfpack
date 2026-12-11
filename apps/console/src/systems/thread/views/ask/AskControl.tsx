@@ -50,7 +50,7 @@ export function AskControl({ field, labelId, qn, locked = false, composer, unsen
 		return (
 			<div role="presentation" onClick={stop} className="relative">
 				<PencilIcon aria-hidden className="pointer-events-none absolute left-2.5 top-3 size-3.5 text-muted-foreground" />
-				<textarea data-testid="ask-free" aria-labelledby={labelId} className={cn(PREVIEW, "min-h-20 rounded-lg border bg-background", v !== "" && "border-solid text-foreground", FOCUS)} value={v} onChange={() => {}} readOnly {...replyKeys} placeholder="Tap to answer" />
+				<textarea data-testid="ask-free" aria-labelledby={labelId} className={cn(PREVIEW, "min-h-20 rounded-lg border bg-background", v !== "" && "border-solid text-foreground", FOCUS)} value={v} onChange={() => {}} readOnly disabled={locked} {...replyKeys} placeholder="Tap to answer" />
 				{v !== "" && <span data-testid="ask-replace-answer-hint" className="mt-0.5 block font-ui text-xs text-muted-foreground">Tap to replace this answer</span>}
 				{unsentNote}
 			</div>
@@ -94,7 +94,7 @@ export function AskControl({ field, labelId, qn, locked = false, composer, unsen
 	const otherPreview = (
 		<div className="relative">
 			<PencilIcon aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-			<input type="text" data-testid="ask-other" aria-label={`${qn} Other`} className={cn(PREVIEW, "rounded-lg border bg-background", FOCUS, !multi && otherText(value) !== undefined && cn(ACCENT_TINT, "border-solid"))} placeholder={multi && custom.length ? "Add another answer" : "Other: tap to answer"} value={multi ? "" : (otherText(value) ?? "")} onChange={() => {}} readOnly {...replyKeys} />
+			<input type="text" data-testid="ask-other" aria-label={`${qn} Other`} className={cn(PREVIEW, "rounded-lg border bg-background", FOCUS, !multi && otherText(value) !== undefined && cn(ACCENT_TINT, "border-solid"))} placeholder={multi && custom.length ? "Add another answer" : "Other: tap to answer"} value={multi ? "" : (otherText(value) ?? "")} onChange={() => {}} readOnly disabled={locked} {...replyKeys} />
 			{unsentNote}
 		</div>
 	);

@@ -8,7 +8,6 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
 import { HttpConsoleClient } from "@wolfpack/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPath } from "@wolfpack/protocol";
 import { startWolf, type RunningWolf } from "./run.js";
 
 let root: string;
@@ -35,7 +34,7 @@ beforeEach(() => {
   );
   mkdirSync(join(root, "work"));
   writeFileSync(join(root, "work", "AGENTS.md"), "BOOT-TEST-AGENTS");
-  writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\nworkspace: ${join(root, "work")}\n`);
+  writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\ncwd: ${join(root, "work")}\n`);
   env = { WOLFPACK_MODELS_FILE: join(root, "models.json") };
 });
 afterEach(async () => {
@@ -96,7 +95,7 @@ describe("startWolf", () => {
 
   it("never puts the agent marker into wolfd's own process.env, with two wolves running", async () => {
     mkdirSync(join(root, "work2"));
-    writeFileSync(join(root, "wolf2.yaml"), `name: bootwolf2\nworkspace: ${join(root, "work2")}\n`);
+    writeFileSync(join(root, "wolf2.yaml"), `name: bootwolf2\ncwd: ${join(root, "work2")}\n`);
     // (inherited env: the path that patches process.env for the wolf's lifetime)
     const w1 = await startWolf({ configPath: join(root, "wolf.yaml"), home: root });
     running.push(w1);
@@ -110,7 +109,7 @@ describe("startWolf", () => {
   });
 
   it("exports the wolf's subscriptions as WOLF_DOMAINS, overriding an inherited value, restored on close", async () => {
-    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\nworkspace: ${join(root, "work")}\ndomains: [personal, acme]\n`);
+    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\ncwd: ${join(root, "work")}\nworkspaces: [personal, acme]\n`);
     const saved = process.env.WOLF_DOMAINS;
     process.env.WOLF_DOMAINS = "stale";
     try {
@@ -130,10 +129,10 @@ describe("startWolf", () => {
   it("serves /v1, applies project context + tools to the home conversation, persists across restarts", async () => {
     const w = await start();
     expect(w.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-    const wolves: any = await (await fetch(`${w.url}${buildPath("listWolves")}`)).json();
+    const wolves: any = await (await fetch(`${w.url}/v1/wolves`)).json();
     expect(wolves.wolves).toEqual([{ id: "bootwolf", name: "bootwolf", host: "local", status: "online", librarian: false, kbReadable: false }]);
 
-    const create = () => fetch(`${w.url}${(buildPath("createThread") + "?wolf=" + encodeURIComponent("bootwolf"))}`, { method: "POST", body: '{"kind":"home"}' });
+    const create = () => fetch(`${w.url}/v1/threads?wolf=bootwolf`, { method: "POST", body: '{"kind":"home"}' });
     const thread: any = await (await create()).json();
     expect(thread.id).toBe("bootwolf/home");
 
@@ -167,21 +166,21 @@ describe("startWolf", () => {
     expect(agent.cwd).toBe(join(root, "work"));
     expect(agent.instructions).toContain("BOOT-TEST-AGENTS");
 
-    const detail: any = await (await fetch(`${w.url}${buildPath("getThread", { id: "bootwolf/home" })}`)).json();
+    const detail: any = await (await fetch(`${w.url}/v1/threads/${encodeURIComponent("bootwolf/home")}`)).json();
     expect(detail).toMatchObject({ busy: false, messages: [] });
     await w.close();
     running.length = 0;
 
     // Restart on the same store: same conversation, config unchanged -> still serving.
     const again = await start();
-    const detail2: any = await (await fetch(`${again.url}${buildPath("getThread", { id: "bootwolf/home" })}`)).json();
+    const detail2: any = await (await fetch(`${again.url}/v1/threads/${encodeURIComponent("bootwolf/home")}`)).json();
     expect(detail2.id).toBe("bootwolf/home");
   });
 
   it("memory.model reaches the sweep's engine (smart steps only); the chat keeps its own model", async () => {
     const t = (model: string) => ({ model, modelSource: "default", provider: "anthropic", piModel: `anthropic/${model}` });
     writeFileSync(join(root, "models.json"), JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: t("claude-haiku-5-5"), smart: t("claude-sonnet-5-5"), fast: t("claude-haiku-5-5") }, steps: {}, warnings: [] }));
-    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\nworkspace: ${join(root, "work")}\nmemory:\n  librarian: true\n  sweepInterval: 1s\n  model: claude-opus-5-5\n`);
+    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\ncwd: ${join(root, "work")}\nmemory:\n  librarian: true\n  sweepInterval: 1s\n  model: claude-opus-5-5\n`);
     mkdirSync(join(root, "kb"));
     env = { ...env, KB_BASE: join(root, "kb"), KB_OPS: join(root, "kb"), ANTHROPIC_API_KEY: "sk-ant-test-not-real-0000000000000000" };
     let engine: { config: { defaultModel?: string; steps?: Record<string, { model?: string }> } } | undefined;
@@ -206,7 +205,7 @@ describe("startWolf", () => {
       JSON.stringify({ location: "local", transport: "subscription", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }),
     );
     const w = await start();
-    const detail: any = await (await fetch(`${w.url}${buildPath("getThread", { id: "bootwolf/home" })}`)).json();
+    const detail: any = await (await fetch(`${w.url}/v1/threads/${encodeURIComponent("bootwolf/home")}`)).json();
     expect(detail.id).toBe("bootwolf/home");
     const watch = await w.conversation.watch();
     expect(watch.snapshot.agent.model).toMatchObject({ provider: "claude-stateless", modelId: "claude-haiku-5-5" });

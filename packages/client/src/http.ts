@@ -8,10 +8,9 @@ import {
   type V1ErrorCode,
   commandResultOf,
   LAST_EVENT_ID_HEADER,
-  ROUTES,
-  type RouteDef,
   SSE_DONE,
-  buildPath,
+  findV1Route,
+  type V1Route,
   parseMemoryEvent,
   parseThreadEvent,
   parseWolfEvent,
@@ -26,7 +25,6 @@ import {
   type WolfSettingsView,
   type RevealResponse,
   type RestartResponse,
-  type RouteName,
   type KbCommitRequest,
   type KbCommitResponse,
   DeviceList,
@@ -124,7 +122,106 @@ interface Frame {
   data: string;
 }
 
-/** ConsoleClient over the /v1 HTTP+SSE protocol. Interchangeable with MockConsoleClient. */
+/**
+ * What each client method calls: the V1 route KEY (method, path and response schema come from V1_ROUTES) plus what V1 does not
+ * carry: `hub` (a hub-scoped route; it needs `HttpClientOptions.hub`) and `sse` (a long-lived stream, exempt from the request timeout).
+ */
+const CALLS = {
+  abort: { key: "POST /v1/threads/:id/abort" },
+  answerCard: { key: "POST /v1/threads/:id/cards/:callId/answer" },
+  archiveThread: { key: "POST /v1/threads/:id/archive" },
+  bindCardText: { key: "POST /v1/threads/:id/cards/:callId/questions/:qid/text" },
+  compactThread: { key: "POST /v1/threads/:id/compact" },
+  confirmGraduation: { key: "POST /v1/wolves/:name/work/:id/graduate/confirm" },
+  consolidateMemory: { key: "POST /v1/wolves/:name/memory/consolidate" },
+  createThread: { key: "POST /v1/threads" },
+  deleteThreadFocus: { key: "DELETE /v1/threads/:id/focus" },
+  getAttachment: { key: "GET /v1/threads/:id/attachments/:attachmentId" },
+  getCard: { key: "GET /v1/threads/:id/cards/:callId" },
+  getDiagram: { key: "GET /v1/threads/:id/diagrams/:diagramId" },
+  getFrameFile: { key: "GET /v1/wolves/:name/frame-file" },
+  getKbEntry: { key: "GET /v1/wolves/:name/kb/entries/:id" },
+  getKbGraph: { key: "GET /v1/wolves/:name/kb/graph" },
+  getLedger: { key: "GET /v1/threads/:id/ledger" },
+  getMemoryNodeObservations: { key: "GET /v1/wolves/:name/memory/tree/:workId" },
+  getMemoryObservations: { key: "GET /v1/wolves/:name/memory/observations" },
+  getMemorySessionTopics: { key: "GET /v1/wolves/:name/memory/session-topics" },
+  getMemoryStatus: { key: "GET /v1/wolves/:name/memory" },
+  getMemoryTopic: { key: "GET /v1/wolves/:name/memory/topics/:id" },
+  getMemoryTree: { key: "GET /v1/wolves/:name/memory/tree" },
+  getSessionSizes: { key: "GET /v1/wolves/:name/session-sizes" },
+  getThread: { key: "GET /v1/threads/:id" },
+  getThreadContext: { key: "GET /v1/threads/:id/context" },
+  getThreadCost: { key: "GET /v1/threads/:id/cost" },
+  getThreadFocus: { key: "GET /v1/threads/:id/focus" },
+  getThreadGit: { key: "GET /v1/threads/:id/git" },
+  getThreadSettings: { key: "GET /v1/threads/:id/settings" },
+  getWolfSettings: { key: "GET /v1/wolves/:name/settings" },
+  getWorkRecord: { key: "GET /v1/wolves/:name/work/:id/record" },
+  getWorkspaceBranches: { key: "GET /v1/workspaces/:id/branches" },
+  getWorkspaceStatus: { key: "GET /v1/threads/:id/workspace/status" },
+  graduationObservations: { key: "GET /v1/wolves/:name/work/:id/graduate/observations" },
+  graduationStatus: { key: "GET /v1/wolves/:name/work/:id/graduate/status" },
+  hubActivityHistory: { key: "GET /v1/activity/history", hub: true },
+  hubActivityIngest: { key: "POST /v1/activity", hub: true },
+  hubEvents: { key: "GET /v1/events", hub: true, sse: true },
+  hubGetWorkRecord: { key: "GET /v1/work/:id/record", hub: true },
+  hubGraph: { key: "GET /v1/graph", hub: true },
+  hubHoldWork: { key: "PUT /v1/work/:id/hold", hub: true },
+  hubKbActivity: { key: "GET /v1/kb/activity", hub: true },
+  hubKbCommit: { key: "POST /v1/kb/commits", hub: true },
+  hubKbEntry: { key: "GET /v1/kb/entries/:id", hub: true },
+  hubKbGraph: { key: "GET /v1/kb/graph", hub: true },
+  hubListDevices: { key: "GET /v1/tokens", hub: true },
+  hubListWork: { key: "GET /v1/work", hub: true },
+  hubMachineCommand: { key: "POST /v1/machines/:id/commands", hub: true },
+  hubMintPairingCode: { key: "POST /v1/tokens/pairing-codes", hub: true },
+  hubPatchWork: { key: "PATCH /v1/work/:id", hub: true },
+  hubRevokeDevice: { key: "DELETE /v1/tokens/:id", hub: true },
+  hubSettings: { key: "GET /v1/settings", hub: true },
+  hubUnholdWork: { key: "DELETE /v1/work/:id/hold", hub: true },
+  listCards: { key: "GET /v1/wolves/:name/cards" },
+  listChildren: { key: "GET /v1/threads/:id/children" },
+  listPrompts: { key: "GET /v1/wolves/:name/prompts" },
+  listThreads: { key: "GET /v1/threads" },
+  listWolves: { key: "GET /v1/wolves" },
+  listWork: { key: "GET /v1/wolves/:name/work" },
+  patchThread: { key: "PATCH /v1/threads/:id" },
+  previewGraduation: { key: "POST /v1/wolves/:name/work/:id/graduate/preview" },
+  promoteMemory: { key: "POST /v1/wolves/:name/memory/promote" },
+  putCardNote: { key: "PUT /v1/threads/:id/cards/:callId/note" },
+  putMemoryKeepLocal: { key: "PUT /v1/wolves/:name/memory/topics/:id/keep-local" },
+  putPrompt: { key: "PUT /v1/wolves/:name/prompts/:id" },
+  putThreadFocus: { key: "PUT /v1/threads/:id/focus" },
+  putWolfSettings: { key: "PUT /v1/wolves/:name/settings" },
+  removeThread: { key: "DELETE /v1/threads/:id" },
+  resetPrompt: { key: "DELETE /v1/wolves/:name/prompts/:id" },
+  restartWolf: { key: "POST /v1/wolves/:name/settings/restart" },
+  revealWolfSetting: { key: "POST /v1/wolves/:name/settings/reveal" },
+  saveCardPage: { key: "PUT /v1/threads/:id/cards/:callId/pages/:page/draft" },
+  skipCard: { key: "POST /v1/threads/:id/cards/:callId/skip" },
+  streamThread: { key: "GET /v1/threads/:id/stream", sse: true },
+  streamWolfActivity: { key: "GET /v1/wolves/:name/activity", sse: true },
+  streamWolfEvents: { key: "GET /v1/wolves/:name/events", sse: true },
+  submit: { key: "POST /v1/threads/:id/submit" },
+  submitCard: { key: "POST /v1/threads/:id/cards/:callId/submit" },
+  uploadAttachment: { key: "POST /v1/threads/:id/attachments" },
+  withdrawSubmission: { key: "DELETE /v1/threads/:id/submissions/:messageId" },
+} as const satisfies Record<string, { key: string; hub?: true; sse?: true }>;
+type CallName = keyof typeof CALLS;
+
+const routeOf = (name: CallName): V1Route => {
+  const [method, path] = CALLS[name].key.split(" ") as [string, string];
+  const route = findV1Route(method, path);
+  if (!route) throw new Error(`no /v1 route ${CALLS[name].key} for ${name}`);
+  return route;
+};
+const fillPath = (path: string, params: Record<string, string>): string => path.replace(/:([A-Za-z]+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
+
+/**
+ * TEST-RIG CLIENT: the ConsoleClient over the /v1 HTTP+SSE protocol, used by the wolfd and workerd test rigs. Production code uses the
+ * V1 SDK (`createV1Client`); a guard test (no-production-import.test.ts) keeps it that way. Interchangeable with MockConsoleClient.
+ */
 export class HttpConsoleClient implements ConsoleClient {
   private readonly base: string;
   private readonly token?: string;
@@ -147,48 +244,48 @@ export class HttpConsoleClient implements ConsoleClient {
   }
 
   async listWolves(): Promise<WolfSummary[]> {
-    const r = await this.json("listWolves", {}, ROUTES.listWolves.response.schema);
+    const r = await this.json("listWolves", {});
     return (r as { wolves: WolfSummary[] }).wolves;
   }
 
   async listThreads(wolf: string, opts: { all?: boolean; archived?: boolean } = {}): Promise<AnyThreadSummary[]> {
-    const r = await this.json("listThreads", {}, ROUTES.listThreads.response.schema, undefined, undefined, `?wolf=${encodeURIComponent(wolf)}${opts.all ? "&all=1" : ""}${opts.archived ? "&archived=1" : ""}`);
-    return (r as { threads: AnyThreadSummary[] }).threads;
+    const r = await this.json("listThreads", {}, undefined, undefined, `?wolf=${encodeURIComponent(wolf)}${opts.all ? "&all=1" : ""}${opts.archived ? "&archived=1" : ""}`);
+    { const l = r as { items?: AnyThreadSummary[]; threads?: AnyThreadSummary[] }; return l.items ?? l.threads ?? []; }
   }
 
   async createThread(wolf: string, body: CreateThreadBody): Promise<ThreadSummary> {
-    return (await this.json("createThread", {}, ROUTES.createThread.response.schema, body, undefined, `?wolf=${encodeURIComponent(wolf)}`)) as ThreadSummary;
+    return (await this.json("createThread", {}, body, undefined, `?wolf=${encodeURIComponent(wolf)}`)) as ThreadSummary;
   }
 
   async getThread(threadId: string, opts: { limit?: number; before?: string } = {}): Promise<ThreadDetail> {
     const q = new URLSearchParams();
     if (opts.limit !== undefined) q.set("limit", String(opts.limit));
     if (opts.before !== undefined) q.set("before", opts.before);
-    return (await this.json("getThread", { id: threadId }, ROUTES.getThread.response.schema, undefined, threadId, q.toString() ? `?${q}` : "")) as ThreadDetail;
+    return (await this.json("getThread", { id: threadId }, undefined, threadId, q.toString() ? `?${q}` : "")) as ThreadDetail;
   }
 
   async listChildren(threadId: string, opts: { all?: boolean } = {}): Promise<SubagentSummary[]> {
-    const r = await this.json("listChildren", { id: threadId }, ROUTES.listChildren.response.schema, undefined, threadId, opts.all ? "?all=1" : "");
-    return (r as { threads: SubagentSummary[] }).threads;
+    const r = await this.json("listChildren", { id: threadId }, undefined, threadId, opts.all ? "?all=1" : "");
+    { const l = r as { items?: SubagentSummary[]; threads?: SubagentSummary[] }; return l.items ?? l.threads ?? []; }
   }
 
   async getLedger(threadId: string): Promise<LedgerEntry[]> {
-    const r = await this.json("getLedger", { id: threadId }, ROUTES.getLedger.response.schema, undefined, threadId);
+    const r = await this.json("getLedger", { id: threadId }, undefined, threadId);
     return (r as { entries: LedgerEntry[] }).entries;
   }
 
   // ---- header git tree ----
   async getThreadCost(threadId: string): Promise<ThreadCost> {
-    return (await this.json("getThreadCost", { id: threadId }, ROUTES.getThreadCost.response.schema, undefined, threadId)) as ThreadCost;
+    return (await this.json("getThreadCost", { id: threadId }, undefined, threadId)) as ThreadCost;
   }
   async getThreadGit(threadId: string): Promise<ThreadGit> {
-    return (await this.json("getThreadGit", { id: threadId }, ROUTES.getThreadGit.response.schema, undefined, threadId)) as ThreadGit;
+    return (await this.json("getThreadGit", { id: threadId }, undefined, threadId)) as ThreadGit;
   }
   async getWorkspaceBranches(workspaceId: string): Promise<WorkspaceBranches> {
-    return (await this.json("getWorkspaceBranches", { id: workspaceId }, ROUTES.getWorkspaceBranches.response.schema)) as WorkspaceBranches;
+    return (await this.json("getWorkspaceBranches", { id: workspaceId })) as WorkspaceBranches;
   }
   async getWorkspaceStatus(threadId: string): Promise<WorkspaceStatus> {
-    return (await this.json("getWorkspaceStatus", { id: threadId }, ROUTES.getWorkspaceStatus.response.schema, undefined, threadId)) as WorkspaceStatus;
+    return (await this.json("getWorkspaceStatus", { id: threadId }, undefined, threadId)) as WorkspaceStatus;
   }
   // ---- /header git tree ----
 
@@ -198,7 +295,7 @@ export class HttpConsoleClient implements ConsoleClient {
       whenBusy: opts.whenBusy ?? "reject",
       ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
     };
-    return (await this.json("submit", { id: threadId }, ROUTES.submit.response.schema, body, threadId)) as SubmitAck;
+    return (await this.json("submit", { id: threadId }, body, threadId)) as SubmitAck;
   }
 
   async uploadAttachment(threadId: string, data: Uint8Array | Blob, opts: UploadOptions): Promise<Attachment> {
@@ -211,7 +308,7 @@ export class HttpConsoleClient implements ConsoleClient {
     } catch {
       throw new ProtocolError("engine_error", "response is not JSON", false);
     }
-    const parsed = ROUTES.uploadAttachment.response.schema.safeParse(json);
+    const parsed = routeOf("uploadAttachment").response!.safeParse(json);
     if (!parsed.success) throw new ProtocolError("engine_error", `unexpected response shape: ${parsed.error.message}`, false);
     return parsed.data as Attachment;
   }
@@ -222,28 +319,28 @@ export class HttpConsoleClient implements ConsoleClient {
   }
 
   async answerCard(threadId: string, callId: string, answers: CardAnswers, tool?: string): Promise<SubmitAck> {
-    return (await this.json("answerCard", { id: threadId, callId }, ROUTES.answerCard.response.schema, { answers, ...(tool ? { tool } : {}) }, threadId)) as SubmitAck;
+    return (await this.json("answerCard", { id: threadId, callId }, { answers, ...(tool ? { tool } : {}) }, threadId)) as SubmitAck;
   }
 
   async saveCardPage(threadId: string, callId: string, page: number, answers: CardAnswers, opts: { goto?: number; stepsKey?: string } = {}): Promise<void> {
-    await this.json("saveCardPage", { id: threadId, callId, page: String(page) }, ROUTES.saveCardPage.response.schema, { answers, ...(opts.goto !== undefined ? { goto: opts.goto } : {}), ...(opts.stepsKey ? { stepsKey: opts.stepsKey } : {}) }, threadId);
+    await this.json("saveCardPage", { id: threadId, callId, page: String(page) }, { answers, ...(opts.goto !== undefined ? { goto: opts.goto } : {}), ...(opts.stepsKey ? { stepsKey: opts.stepsKey } : {}) }, threadId);
   }
 
   async submitCard(threadId: string, callId: string, body: { answers?: CardAnswers; tool?: string; note?: { text?: string; attachments?: string[] }; stepsKey?: string } = {}): Promise<SubmitAck> {
-    return (await this.json("submitCard", { id: threadId, callId }, ROUTES.submitCard.response.schema, body, threadId)) as SubmitAck;
+    return (await this.json("submitCard", { id: threadId, callId }, body, threadId)) as SubmitAck;
   }
 
   async getCard(threadId: string, callId: string): Promise<PendingCard> {
-    return (await this.json("getCard", { id: threadId, callId }, ROUTES.getCard.response.schema, undefined, threadId)) as PendingCard;
+    return (await this.json("getCard", { id: threadId, callId }, undefined, threadId)) as PendingCard;
   }
 
   async putCardNote(threadId: string, callId: string, note: { text?: string; attachments?: string[] }): Promise<void> {
-    await this.json("putCardNote", { id: threadId, callId }, ROUTES.putCardNote.response.schema, { ...(note.text ? { text: note.text } : {}), ...(note.attachments?.length ? { attachments: note.attachments } : {}) }, threadId);
+    await this.json("putCardNote", { id: threadId, callId }, { ...(note.text ? { text: note.text } : {}), ...(note.attachments?.length ? { attachments: note.attachments } : {}) }, threadId);
   }
 
   async bindCardText(threadId: string, callId: string, qid: string, text: string, attachments?: string[], multi?: { picked: string[]; others: string[] }, stepsKey?: string): Promise<void> {
     // Empty text and empty attachments are left out of the body, so "neither" reaches the server as `{}` and is refused there (400).
-    await this.json("bindCardText", { id: threadId, callId, qid }, ROUTES.bindCardText.response.schema, { ...(text ? { text } : {}), ...(attachments?.length ? { attachments } : {}), ...(multi ?? {}), ...(stepsKey ? { stepsKey } : {}) }, threadId);
+    await this.json("bindCardText", { id: threadId, callId, qid }, { ...(text ? { text } : {}), ...(attachments?.length ? { attachments } : {}), ...(multi ?? {}), ...(stepsKey ? { stepsKey } : {}) }, threadId);
   }
 
   async getFrameFile(wolf: string, path: string, ifNoneMatch?: string): Promise<{ bytes: Uint8Array; mimeType: string; etag?: string; notModified?: boolean }> {
@@ -259,94 +356,94 @@ export class HttpConsoleClient implements ConsoleClient {
   }
 
   async skipCard(threadId: string, callId: string): Promise<SubmitAck> {
-    return (await this.json("skipCard", { id: threadId, callId }, ROUTES.skipCard.response.schema, undefined, threadId)) as SubmitAck;
+    return (await this.json("skipCard", { id: threadId, callId }, undefined, threadId)) as SubmitAck;
   }
 
   /** Start the work-creation flow on the wolf's home thread with the wolf's own resolved prompts. */
 
   async listPrompts(wolf: string): Promise<PromptView[]> {
-    return ((await this.json("listPrompts", { name: wolf }, ROUTES.listPrompts.response.schema, undefined, wolf)) as ListPromptsResponse).prompts;
+    return ((await this.json("listPrompts", { name: wolf }, undefined, wolf)) as ListPromptsResponse).prompts;
   }
 
   /** `ifMatch`: the etag the caller loaded; a stale one is a ProtocolError `conflict`. */
   async putPrompt(wolf: string, id: string, text: string, ifMatch: string): Promise<PromptView> {
-    return (await this.json("putPrompt", { name: wolf, id }, ROUTES.putPrompt.response.schema, { text }, wolf, "", { "If-Match": ifMatch })) as PromptView;
+    return (await this.json("putPrompt", { name: wolf, id }, { text }, wolf, "", { "If-Match": ifMatch })) as PromptView;
   }
 
   async resetPrompt(wolf: string, id: string, ifMatch: string): Promise<PromptView> {
-    return (await this.json("resetPrompt", { name: wolf, id }, ROUTES.resetPrompt.response.schema, undefined, wolf, "", { "If-Match": ifMatch })) as PromptView;
+    return (await this.json("resetPrompt", { name: wolf, id }, undefined, wolf, "", { "If-Match": ifMatch })) as PromptView;
   }
 
   async getWolfSettings(wolf: string): Promise<WolfSettingsView> {
-    return (await this.json("getWolfSettings", { name: wolf }, ROUTES.getWolfSettings.response.schema, undefined, wolf)) as WolfSettingsView;
+    return (await this.json("getWolfSettings", { name: wolf }, undefined, wolf)) as WolfSettingsView;
   }
 
   async putWolfSettings(wolf: string, set: Record<string, unknown>, ifMatch: string): Promise<WolfSettingsView> {
-    return (await this.json("putWolfSettings", { name: wolf }, ROUTES.putWolfSettings.response.schema, { set }, wolf, "", { "If-Match": ifMatch })) as WolfSettingsView;
+    return (await this.json("putWolfSettings", { name: wolf }, { set }, wolf, "", { "If-Match": ifMatch })) as WolfSettingsView;
   }
 
   async revealWolfSetting(wolf: string, source: "env" | "config", name: string): Promise<RevealResponse> {
-    return (await this.json("revealWolfSetting", { name: wolf }, ROUTES.revealWolfSetting.response.schema, { source, name }, wolf)) as RevealResponse;
+    return (await this.json("revealWolfSetting", { name: wolf }, { source, name }, wolf)) as RevealResponse;
   }
 
   async restartWolf(wolf: string): Promise<RestartResponse> {
-    return (await this.json("restartWolf", { name: wolf }, ROUTES.restartWolf.response.schema, undefined, wolf)) as RestartResponse;
+    return (await this.json("restartWolf", { name: wolf }, undefined, wolf)) as RestartResponse;
   }
 
   async getThreadSettings(threadId: string): Promise<ThreadSettingsResponse> {
-    return (await this.json("getThreadSettings", { id: threadId }, ROUTES.getThreadSettings.response.schema, undefined, threadId)) as ThreadSettingsResponse;
+    return (await this.json("getThreadSettings", { id: threadId }, undefined, threadId)) as ThreadSettingsResponse;
   }
 
   async getThreadContext(threadId: string): Promise<ThreadContext> {
-    return (await this.json("getThreadContext", { id: threadId }, ROUTES.getThreadContext.response.schema, undefined, threadId)) as ThreadContext;
+    return (await this.json("getThreadContext", { id: threadId }, undefined, threadId)) as ThreadContext;
   }
 
   async compactThread(threadId: string, instructions?: string): Promise<void> {
-    await this.json("compactThread", { id: threadId }, ROUTES.compactThread.response.schema, instructions ? { instructions } : {}, threadId);
+    await this.json("compactThread", { id: threadId }, instructions ? { instructions } : {}, threadId);
   }
 
   async removeThread(threadId: string): Promise<void> {
-    await this.json("removeThread", { id: threadId }, ROUTES.removeThread.response.schema, undefined, threadId);
+    await this.json("removeThread", { id: threadId }, undefined, threadId);
   }
 
   /** Change the thread: settings and/or close (`closed: true`) / reopen (`closed: false`) in one call: `PATCH /v1/threads/:id`. Answers the thread summary. */
   async patchThread(threadId: string, patch: ThreadPatch): Promise<ThreadSummary> {
-    return (await this.json("patchThread", { id: threadId }, ROUTES.patchThread.response.schema, patch, threadId)) as ThreadSummary;
+    return (await this.json("patchThread", { id: threadId }, patch, threadId)) as ThreadSummary;
   }
 
   async archiveThread(threadId: string): Promise<void> {
-    await this.json("archiveThread", { id: threadId }, ROUTES.archiveThread.response.schema, {}, threadId);
+    await this.json("archiveThread", { id: threadId }, {}, threadId);
   }
 
   async getSessionSizes(wolf: string): Promise<SessionSizes> {
-    return (await this.json("getSessionSizes", { name: wolf }, ROUTES.getSessionSizes.response.schema, undefined, wolf)) as SessionSizes;
+    return (await this.json("getSessionSizes", { name: wolf }, undefined, wolf)) as SessionSizes;
   }
 
   // --- thread focus ---
   async getThreadFocus(threadId: string): Promise<ThreadFocus> {
-    return (await this.json("getThreadFocus", { id: threadId }, ROUTES.getThreadFocus.response.schema, undefined, threadId)) as ThreadFocus;
+    return (await this.json("getThreadFocus", { id: threadId }, undefined, threadId)) as ThreadFocus;
   }
 
   async setThreadFocus(threadId: string, focus: PutThreadFocusBody): Promise<ThreadFocus> {
-    return (await this.json("putThreadFocus", { id: threadId }, ROUTES.putThreadFocus.response.schema, focus, threadId)) as ThreadFocus;
+    return (await this.json("putThreadFocus", { id: threadId }, focus, threadId)) as ThreadFocus;
   }
 
   async clearThreadFocus(threadId: string): Promise<ThreadFocus> {
-    return (await this.json("deleteThreadFocus", { id: threadId }, ROUTES.deleteThreadFocus.response.schema, undefined, threadId)) as ThreadFocus;
+    return (await this.json("deleteThreadFocus", { id: threadId }, undefined, threadId)) as ThreadFocus;
   }
   // --- end thread focus ---
 
   async listCards(wolf: string): Promise<PendingCard[]> {
-    const r = await this.json("listCards", { name: wolf }, ROUTES.listCards.response.schema, undefined, wolf);
+    const r = await this.json("listCards", { name: wolf }, undefined, wolf);
     return (r as { cards: PendingCard[] }).cards;
   }
 
   async withdrawSubmission(threadId: string, messageId: string): Promise<void> {
-    await this.json("withdrawSubmission", { id: threadId, messageId }, ROUTES.withdrawSubmission.response.schema, undefined, threadId);
+    await this.json("withdrawSubmission", { id: threadId, messageId }, undefined, threadId);
   }
 
   async abort(threadId: string): Promise<void> {
-    await this.json("abort", { id: threadId }, ROUTES.abort.response.schema, undefined, threadId);
+    await this.json("abort", { id: threadId }, undefined, threadId);
   }
 
   async *watch(threadId: string, opts: WatchOptions = {}): AsyncGenerator<ThreadEvent> {
@@ -550,61 +647,61 @@ export class HttpConsoleClient implements ConsoleClient {
   }
 
   async consolidateMemory(wolf: string): Promise<ConsolidateAnswer> {
-    return (await this.json("consolidateMemory", { name: wolf }, ROUTES.consolidateMemory.response.schema, undefined, wolf)) as ConsolidateAnswer;
+    return (await this.json("consolidateMemory", { name: wolf }, undefined, wolf)) as ConsolidateAnswer;
   }
 
   /** Never waits for the job. `already_running` (the running job's id) is a normal 202 answer, not an error. */
   async promoteMemory(wolf: string, opts: { ids?: string[] } = {}): Promise<PromoteResponse> {
-    return (await this.json("promoteMemory", { name: wolf }, ROUTES.promoteMemory.response.schema, opts.ids?.length ? { ids: opts.ids } : undefined, wolf)) as PromoteResponse;
+    return (await this.json("promoteMemory", { name: wolf }, opts.ids?.length ? { ids: opts.ids } : undefined, wolf)) as PromoteResponse;
   }
 
   async getMemoryStatus(wolf: string, opts: { thread?: string } = {}): Promise<MemoryStatus> {
     const query = opts.thread ? `?thread=${encodeURIComponent(opts.thread)}` : "";
-    return (await this.json("getMemoryStatus", { name: wolf }, ROUTES.getMemoryStatus.response.schema, undefined, wolf, query)) as MemoryStatus;
+    return (await this.json("getMemoryStatus", { name: wolf }, undefined, wolf, query)) as MemoryStatus;
   }
 
   async getMemoryTopic(wolf: string, topicId: string, opts: { scope?: "den" | "session" } = {}): Promise<MemoryTopic> {
     const query = opts.scope ? `?scope=${opts.scope}` : "";
-    return (await this.json("getMemoryTopic", { name: wolf, id: topicId }, ROUTES.getMemoryTopic.response.schema, undefined, wolf, query)) as MemoryTopic;
+    return (await this.json("getMemoryTopic", { name: wolf, id: topicId }, undefined, wolf, query)) as MemoryTopic;
   }
 
   async getMemoryObservations(wolf: string, opts: { limit?: number } = {}): Promise<MemoryObservations> {
     const query = opts.limit !== undefined ? `?limit=${encodeURIComponent(String(opts.limit))}` : "";
-    return (await this.json("getMemoryObservations", { name: wolf }, ROUTES.getMemoryObservations.response.schema, undefined, wolf, query)) as MemoryObservations;
+    return (await this.json("getMemoryObservations", { name: wolf }, undefined, wolf, query)) as MemoryObservations;
   }
 
   async getMemorySessionTopics(wolf: string): Promise<MemoryTopics> {
-    return (await this.json("getMemorySessionTopics", { name: wolf }, ROUTES.getMemorySessionTopics.response.schema, undefined, wolf)) as MemoryTopics;
+    return (await this.json("getMemorySessionTopics", { name: wolf }, undefined, wolf)) as MemoryTopics;
   }
 
   async putMemoryKeepLocal(wolf: string, topicId: string, keepLocal: boolean): Promise<KeepLocalResponse> {
-    return (await this.json("putMemoryKeepLocal", { name: wolf, id: topicId }, ROUTES.putMemoryKeepLocal.response.schema, { keepLocal }, wolf)) as KeepLocalResponse;
+    return (await this.json("putMemoryKeepLocal", { name: wolf, id: topicId }, { keepLocal }, wolf)) as KeepLocalResponse;
   }
 
   async getMemoryTree(wolf: string): Promise<MemoryTree> {
-    return (await this.json("getMemoryTree", { name: wolf }, ROUTES.getMemoryTree.response.schema, undefined, wolf)) as MemoryTree;
+    return (await this.json("getMemoryTree", { name: wolf }, undefined, wolf)) as MemoryTree;
   }
 
   async getMemoryNodeObservations(wolf: string, workId: string, opts: { limit?: number } = {}): Promise<MemoryNodeObservations> {
     const query = opts.limit !== undefined ? `?limit=${encodeURIComponent(String(opts.limit))}` : "";
-    return (await this.json("getMemoryNodeObservations", { name: wolf, workId }, ROUTES.getMemoryNodeObservations.response.schema, undefined, wolf, query)) as MemoryNodeObservations;
+    return (await this.json("getMemoryNodeObservations", { name: wolf, workId }, undefined, wolf, query)) as MemoryNodeObservations;
   }
 
   async listWork(wolf: string, opts: { domain: string; graduated?: boolean }): Promise<WorkListResponse> {
     const query = `?domain=${encodeURIComponent(opts.domain)}${opts.graduated ? "&graduated=true" : ""}`;
-    if (this.hub) return (await this.json("hubListWork", {}, ROUTES.hubListWork.response.schema, undefined, undefined, query)) as WorkListResponse;
-    return (await this.json("listWork", { name: wolf }, ROUTES.listWork.response.schema, undefined, wolf, query)) as WorkListResponse;
+    if (this.hub) return (await this.json("hubListWork", {}, undefined, undefined, query)) as WorkListResponse;
+    return (await this.json("listWork", { name: wolf }, undefined, wolf, query)) as WorkListResponse;
   }
 
   async getWorkRecord(wolf: string, workId: string): Promise<WorkRecordResponse> {
-    if (this.hub) return (await this.json("hubGetWorkRecord", { id: workId }, ROUTES.hubGetWorkRecord.response.schema)) as WorkRecordResponse;
-    return (await this.json("getWorkRecord", { name: wolf, id: workId }, ROUTES.getWorkRecord.response.schema, undefined, wolf)) as WorkRecordResponse;
+    if (this.hub) return (await this.json("hubGetWorkRecord", { id: workId })) as WorkRecordResponse;
+    return (await this.json("getWorkRecord", { name: wolf, id: workId }, undefined, wolf)) as WorkRecordResponse;
   }
 
   /** Hub only: the paired console/browser devices (label, lastUsedAt, `self`; never a secret). */
   async listDevices(): Promise<DeviceList> {
     if (!this.hub) throw new ProtocolError("invalid_request", "listDevices needs a hub client", false);
-    const page = (await this.json("hubListDevices", {}, ROUTES.hubListDevices.response.schema)) as { items: DeviceList["devices"] };
+    const page = (await this.json("hubListDevices", {})) as { items: DeviceList["devices"] };
     return { devices: page.items };
   }
 
@@ -614,58 +711,58 @@ export class HttpConsoleClient implements ConsoleClient {
    */
   async machineCommand(hostId: string, cmd: { kind: CommandKind; args?: unknown; sealed?: string; id?: string }): Promise<CommandResponse> {
     if (!this.hub) throw new ProtocolError("invalid_request", "machineCommand needs a hub client", false);
-    return (await this.json("hubMachineCommand", { id: hostId }, ROUTES.hubMachineCommand.response.schema, { kind: cmd.kind, args: cmd.args ?? {}, ...(cmd.sealed !== undefined ? { sealed: cmd.sealed } : {}), ...(cmd.id !== undefined ? { id: cmd.id } : {}) }, undefined, "", {}, [409, 504], MACHINE_COMMAND_TIMEOUT_MS)) as CommandResponse;
+    return (await this.json("hubMachineCommand", { id: hostId }, { kind: cmd.kind, args: cmd.args ?? {}, ...(cmd.sealed !== undefined ? { sealed: cmd.sealed } : {}), ...(cmd.id !== undefined ? { id: cmd.id } : {}) }, undefined, "", {}, [409, 504], MACHINE_COMMAND_TIMEOUT_MS)) as CommandResponse;
   }
 
   /** Hub only: revoke a device (may be this one); `cascade` also revokes the devices it added. 409 `conflict` when it would remove the last console token. */
   async revokeDevice(id: string, opts: { cascade?: boolean } = {}): Promise<{ revoked: string; self: boolean; cascaded: string[] }> {
     if (!this.hub) throw new ProtocolError("invalid_request", "revokeDevice needs a hub client", false);
-    return (await this.json("hubRevokeDevice", { id }, ROUTES.hubRevokeDevice.response.schema, undefined, undefined, opts.cascade ? "?cascade=1" : "")) as { revoked: string; self: boolean; cascaded: string[] };
+    return (await this.json("hubRevokeDevice", { id }, undefined, undefined, opts.cascade ? "?cascade=1" : "")) as { revoked: string; self: boolean; cascaded: string[] };
   }
 
   /** Hub only: mint a single-use browser pairing code for a new device. */
   async mintPairingCode(label?: string): Promise<MintPairingCodeResponse> {
     if (!this.hub) throw new ProtocolError("invalid_request", "mintPairingCode needs a hub client", false);
-    return (await this.json("hubMintPairingCode", {}, ROUTES.hubMintPairingCode.response.schema, label ? { label } : {})) as MintPairingCodeResponse;
+    return (await this.json("hubMintPairingCode", {}, label ? { label } : {})) as MintPairingCodeResponse;
   }
 
   /** Hub only: one single-field PATCH of a work item (the caller passes the op; the hub gates it by the token's identity). */
   async patchWork(workId: string, op: { assignee: string } | { moveTo: string | null }): Promise<WorkItemResponse> {
     if (!this.hub) throw new ProtocolError("invalid_request", "patchWork needs a hub client", false);
-    return (await this.json("hubPatchWork", { id: workId }, ROUTES.hubPatchWork.response.schema, op)) as WorkItemResponse;
+    return (await this.json("hubPatchWork", { id: workId }, op)) as WorkItemResponse;
   }
 
   /** Start (PUT /v1/work/:id/hold, assignee-only). `wolf`: which wolf a worker token acts for (sent as the `{wolf}` body); omit for operator tokens. */
   async claimWork(workId: string, wolf?: string): Promise<WorkItemResponse> {
     if (!this.hub) throw new ProtocolError("invalid_request", "claimWork needs a hub client", false);
-    return (await this.json("hubHoldWork", { id: workId }, ROUTES.hubHoldWork.response.schema, wolf === undefined ? undefined : { wolf })) as WorkItemResponse;
+    return (await this.json("hubHoldWork", { id: workId }, wolf === undefined ? undefined : { wolf })) as WorkItemResponse;
   }
 
   /** Hub only: commit a KB batch (operator actor; the hub's all-or-nothing POST /v1/kb/commits). 409 `conflict` on a stale prevHash. */
   async commitKb(req: KbCommitRequest): Promise<KbCommitResponse> {
     if (!this.hub) throw new ProtocolError("invalid_request", "commitKb needs a hub client", false);
-    return (await this.json("hubKbCommit", {}, ROUTES.hubKbCommit.response.schema, req)) as KbCommitResponse;
+    return (await this.json("hubKbCommit", {}, req)) as KbCommitResponse;
   }
 
   async releaseWork(workId: string, wolf?: string): Promise<WorkItemResponse> {
     if (!this.hub) throw new ProtocolError("invalid_request", "releaseWork needs a hub client", false);
-    return (await this.json("hubUnholdWork", { id: workId }, ROUTES.hubUnholdWork.response.schema, wolf === undefined ? undefined : { wolf })) as WorkItemResponse;
+    return (await this.json("hubUnholdWork", { id: workId }, wolf === undefined ? undefined : { wolf })) as WorkItemResponse;
   }
 
   async startGraduationPreview(wolf: string, workId: string): Promise<GraduationJob> {
-    return (await this.json("previewGraduation", { name: wolf, id: workId }, ROUTES.previewGraduation.response.schema, {}, wolf)) as GraduationJob;
+    return (await this.json("previewGraduation", { name: wolf, id: workId }, {}, wolf)) as GraduationJob;
   }
 
   async startGraduationConfirm(wolf: string, workId: string, token: string): Promise<GraduationJob> {
-    return (await this.json("confirmGraduation", { name: wolf, id: workId }, ROUTES.confirmGraduation.response.schema, { token }, wolf)) as GraduationJob;
+    return (await this.json("confirmGraduation", { name: wolf, id: workId }, { token }, wolf)) as GraduationJob;
   }
 
   async graduationStatus(wolf: string, workId: string): Promise<GraduationStatus> {
-    return (await this.json("graduationStatus", { name: wolf, id: workId }, ROUTES.graduationStatus.response.schema, undefined, wolf)) as GraduationStatus;
+    return (await this.json("graduationStatus", { name: wolf, id: workId }, undefined, wolf)) as GraduationStatus;
   }
 
   async graduationObservations(wolf: string, workId: string): Promise<GraduationObservations> {
-    return (await this.json("graduationObservations", { name: wolf, id: workId }, ROUTES.graduationObservations.response.schema, undefined, wolf)) as GraduationObservations;
+    return (await this.json("graduationObservations", { name: wolf, id: workId }, undefined, wolf)) as GraduationObservations;
   }
 
   async getKbGraph(wolf: string, opts: { domain?: string; archivedWork?: boolean; denTopics?: boolean } = {}): Promise<KbGraph> {
@@ -673,7 +770,7 @@ export class HttpConsoleClient implements ConsoleClient {
     if (opts.domain) q.set("domain", opts.domain);
     for (const k of ["archivedWork", "denTopics"] as const) if (opts[k] !== undefined) q.set(k, String(opts[k]));
     const query = q.size ? `?${q}` : "";
-    return (await this.json("getKbGraph", { name: wolf }, ROUTES.getKbGraph.response.schema, undefined, wolf, query)) as KbGraph;
+    return (await this.json("getKbGraph", { name: wolf }, undefined, wolf, query)) as KbGraph;
   }
 
   /** True in relay mode: the KB graph is served by the hub from its own KB copy (see getHubKbGraph). */
@@ -686,20 +783,20 @@ export class HttpConsoleClient implements ConsoleClient {
     const q = new URLSearchParams();
     if (opts.domain) q.set("domain", opts.domain);
     if (opts.archivedWork !== undefined) q.set("archivedWork", String(opts.archivedWork));
-    return (await this.json("hubKbGraph", {}, ROUTES.hubKbGraph.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as KbGraph;
+    return (await this.json("hubKbGraph", {}, undefined, undefined, q.size ? `?${q}` : "")) as KbGraph;
   }
 
   /** The pack structure snapshot (GET /v1/graph): structure only, scoped to what this token may see. `workspace` narrows to one workspace (404 when unknown or not visible). */
   async getGraph(opts: { workspace?: string } = {}): Promise<PackGraph> {
     const q = new URLSearchParams();
     if (opts.workspace) q.set("workspace", opts.workspace);
-    return (await this.json("hubGraph", {}, ROUTES.hubGraph.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as PackGraph;
+    return (await this.json("hubGraph", {}, undefined, undefined, q.size ? `?${q}` : "")) as PackGraph;
   }
 
   /** The hub curator's KB activity from the hub's own ledger (GET /v1/kb/activity). Hub clients only. */
   async getHubSettings(): Promise<HubSettings> {
     if (!this.hub) throw new ProtocolError("invalid_request", "getHubSettings needs a hub client", false);
-    return (await this.json("hubSettings", {}, ROUTES.hubSettings.response.schema)) as HubSettings;
+    return (await this.json("hubSettings", {})) as HubSettings;
   }
 
   async getKbActivity(query: KbActivityQuery = {}): Promise<KbActivityResponse> {
@@ -709,7 +806,7 @@ export class HttpConsoleClient implements ConsoleClient {
     if (query.before) q.set("before", query.before);
     if (query.limit !== undefined) q.set("limit", String(query.limit));
     if (query.domain) q.set("domain", query.domain);
-    return (await this.json("hubKbActivity", {}, ROUTES.hubKbActivity.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as KbActivityResponse;
+    return (await this.json("hubKbActivity", {}, undefined, undefined, q.size ? `?${q}` : "")) as KbActivityResponse;
   }
 
   /** Merged Activity history (GET /v1/activity/history), newest first, as `{items, next}`; pass `next` back as `cursor`. A worker token sees only its subscribed workspaces. */
@@ -717,7 +814,7 @@ export class HttpConsoleClient implements ConsoleClient {
     if (!this.hub) throw new ProtocolError("invalid_request", "getActivityHistory needs a hub client", false);
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") q.set(k, String(v));
-    return (await this.json("hubActivityHistory", {}, ROUTES.hubActivityHistory.response.schema, undefined, undefined, q.size ? `?${q}` : "")) as ActivityHistoryPage;
+    return (await this.json("hubActivityHistory", {}, undefined, undefined, q.size ? `?${q}` : "")) as ActivityHistoryPage;
   }
 
   /**
@@ -731,17 +828,17 @@ export class HttpConsoleClient implements ConsoleClient {
       void res.body?.cancel().catch(() => {});
       return { status: res.status, ok: false };
     }
-    const parsed = ROUTES.hubActivityIngest.response.schema.safeParse(await res.json().catch(() => undefined));
-    return { status: res.status, ok: true, ...(parsed.success ? parsed.data : {}) };
+    const parsed = routeOf("hubActivityIngest").response?.safeParse(await res.json().catch(() => undefined));
+    return { status: res.status, ok: true, ...(parsed?.success ? (parsed.data as object) : {}) };
   }
 
   /** One KB entry from the HUB's read-only KB copy (GET /v1/kb/entries/:id), scoped to the token's readable domains. */
   async getHubKbEntry(id: string): Promise<KbEntryDetail> {
-    return (await this.json("hubKbEntry", { id }, ROUTES.hubKbEntry.response.schema)) as KbEntryDetail;
+    return (await this.json("hubKbEntry", { id })) as KbEntryDetail;
   }
 
   async getKbEntry(wolf: string, id: string): Promise<KbEntryDetail> {
-    return (await this.json("getKbEntry", { name: wolf, id }, ROUTES.getKbEntry.response.schema, undefined, wolf)) as KbEntryDetail;
+    return (await this.json("getKbEntry", { name: wolf, id }, undefined, wolf)) as KbEntryDetail;
   }
 
   /** Live, metadata-only MemoryEvents of a wolf. Reconnects on a dropped stream (no replay: events in the gap are lost). */
@@ -795,21 +892,22 @@ export class HttpConsoleClient implements ConsoleClient {
     return buildHeaders(token, this.clientId, own);
   }
 
-  private async request(name: RouteName, params: Record<string, string>, init: RequestInit & { headers?: Record<string, string> } = {}, threadId?: string, query = "", accept: number[] = [], timeoutMs: number = this.requestTimeoutMs): Promise<Response> {
-    const route: RouteDef = ROUTES[name];
-    const hubRoute = route.scope === "hub";
+  private async request(name: CallName, params: Record<string, string>, init: RequestInit & { headers?: Record<string, string> } = {}, threadId?: string, query = "", accept: number[] = [], timeoutMs: number = this.requestTimeoutMs): Promise<Response> {
+    const call = CALLS[name] as { key: string; hub?: true; sse?: true };
+    const route = routeOf(name);
+    const hubRoute = call.hub === true;
     if (hubRoute && !this.hub) throw new ProtocolError("engine_error", `${name} needs a hub (HttpClientOptions.hub)`, false);
     const viaHub = hubRoute || this.hub?.relay === true; // relay mode: every route goes through the hub
     const origin = viaHub ? this.hub!.base : this.base;
     // Streams (SSE routes) are long-lived and run their own idle timeouts; every other request is bounded.
-    const bounded = route.response.kind !== "sse";
+    const bounded = call.sse !== true;
     const timer = bounded ? new AbortController() : undefined;
     let timedOut = false;
     const handle = timer ? setTimeout(() => { timedOut = true; timer.abort(); }, timeoutMs) : undefined;
     const signal = timer ? (init.signal ? AbortSignal.any([init.signal, timer.signal]) : timer.signal) : init.signal;
     let res: Response;
     try {
-      res = await this.fetchFn(origin + buildPath(name, params) + query, {
+      res = await this.fetchFn(origin + fillPath(route.path, params) + query, {
         ...init,
         ...(signal ? { signal } : {}),
         method: route.method,
@@ -830,7 +928,7 @@ export class HttpConsoleClient implements ConsoleClient {
     throw await this.toError(res, threadId);
   }
 
-  private async json(name: RouteName, params: Record<string, string>, schema: { parse(x: unknown): unknown }, body?: unknown, threadId?: string, query = "", extraHeaders: Record<string, string> = {}, accept: number[] = [], timeoutMs?: number): Promise<unknown> {
+  private async json(name: CallName, params: Record<string, string>, body?: unknown, threadId?: string, query = "", extraHeaders: Record<string, string> = {}, accept: number[] = [], timeoutMs?: number): Promise<unknown> {
     const headers: Record<string, string> = { ...extraHeaders };
     const init: RequestInit & { headers: Record<string, string> } = { headers };
     if (body !== undefined) {
@@ -845,6 +943,8 @@ export class HttpConsoleClient implements ConsoleClient {
       throw new ProtocolError("engine_error", "response is not JSON", false);
     }
     if (name === "hubMachineCommand") data = commandResultOf(data); // a refused command is an envelope with the result in error.details
+    const schema = routeOf(name).response;
+    if (!schema) return data;
     try {
       return schema.parse(data);
     } catch (e) {

@@ -2,8 +2,8 @@
  * Dev-root layout shared by the snapshot command and the sandbox resolver.
  *
  *   <root>/snapshot.json                     manifest (also the "this is a snapshot" marker)
- *   <root>/ledger/work-events.jsonl          work ledger  -> local work server `--ledger-dir <root>`
- *   <root>/base/domains/<d>/work/*.md        materialized work items (served by the same server)
+ *   <root>/ledger/work-events.jsonl          work ledger  -> the sandbox work server (an in-process hubd on <root>)
+ *   <root>/base/domains/<d>/work/*.md        materialized work items (served by the same server, through <root>/kb/base -> ../base)
  *   <root>/ops/{inbox,receipts,parked}/...   KB_OPS
  *   <root>/den/                              the wolf's den (WOLF_DEN; KB_DEN_LOCAL = den/kb), single-wolf layout
  *   <root>/dens/<wolf>/                      per-wolf dens, shared layout: used instead of den/ when dens/ exists

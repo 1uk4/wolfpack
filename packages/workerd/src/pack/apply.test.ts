@@ -40,7 +40,7 @@ function machine() {
     mkdirSync(join(dir, name));
     files[name] = join(dir, name, "wolf.yaml");
   }
-  writeFileSync(files.alpha, "name: alpha\nworkspaces:\n  root: /work/trees\n  autosquash: true\ndomains: [acme]\n");
+  writeFileSync(files.alpha, "name: alpha\nworktree:\n  root: /work/trees\n  autosquash: true\nworkspaces: [acme]\n");
   writeFileSync(files.ranger, "name: ranger\nworkspaces: [acme]\n");
   const restarts: string[] = [];
   const host = { wolves: () => Object.entries(files).map(([name, file]) => ({ name, file })), restart: async (n: string) => void restarts.push(n) };

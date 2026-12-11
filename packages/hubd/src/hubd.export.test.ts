@@ -17,6 +17,7 @@ import { main, parseArgs } from "./cli.js";
 import { kbJournalFile } from "./kb-commits.js";
 import { seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const ALPHA = workerHeaders("h-alpha");
 
@@ -53,15 +54,16 @@ async function seed() {
   const dir = mk();
   const src = mk();
   writeFileSync(join(src, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n    description: The pack\n    created: 2026-01-03\n");
-  writeFileSync(join(src, "a.yaml"), "name: alpha\ndomains: [wolfpack]\n");
+  writeFileSync(join(src, "a.yaml"), "name: alpha\nworkspaces: [wolfpack]\n");
   const seeded = seedFixture(dir);
   seedTokens(dir, ["h-alpha"]);
   const hub = await createHubServer({ dataDir: dir, registrySeed: { domainsYaml: join(src, "domains.yaml"), wolfYamls: [join(src, "a.yaml")] } });
   const call = (h: HubServer, method: string, path: string, body?: unknown, hdr: Record<string, string> = OP) =>
     fetch(h.url + path, { method, headers: { "Content-Type": "application/json", ...hdr }, body: body === undefined ? undefined : JSON.stringify(body) });
   // alpha (seeded without a host) is placed on host h-alpha, whose worker token then acts for it
-  expect((await call(hub, "POST", "/v1/registry/hosts", { name: "h-alpha" })).status).toBe(201);
-  expect((await call(hub, "PATCH", "/v1/registry/wolves/alpha", { host: "h-alpha" })).status).toBe(200);
+  const seed = packSeeder(hub.url, OP);
+  expect((await seed.machine("h-alpha")).status).toBe(201);
+  expect((await seed.patchWolf("alpha", { machine: "h-alpha" })).status).toBe(200);
   // work: stage + claim
   await call(hub, "PATCH", `/v1/work/${seeded.tasks[0]}`, { stage: "approved" });
   expect((await call(hub, "PATCH", `/v1/work/${seeded.tasks[0]}`, { assignee: "alpha" })).status).toBe(200);
@@ -114,7 +116,7 @@ describe("hubd export / import", () => {
     expect(manifest.lastEventSequence).toBe(readFileSync(join(s.dir, "ledger", "work-events.jsonl"), "utf8").trim().split("\n").length);
     expect(manifest.kbLedgerLines).toBe(1);
     expect(readTar(readFileSync(out))[0]!.path).toBe("manifest.json");
-    expect(manifest.files.map((f) => f.path)).toEqual(expect.arrayContaining(["pack/pack.yaml", "pack/wolf-cwd.json", "ledger/events.jsonl", "kb/base/domains.yaml", "kb/ops/contributions/alpha/_bad/bad-1.md", "kb/ops/contributions/alpha/_processed/old-1.md"]));
+    expect(manifest.files.map((f) => f.path)).toEqual(expect.arrayContaining(["pack/pack.yaml", "pack/wolf-cwd.json", "ledger/events.jsonl", "kb/ops/contributions/alpha/_bad/bad-1.md", "kb/ops/contributions/alpha/_processed/old-1.md"]));
     expect(skipped).toEqual(expect.arrayContaining(["run"]));
     expect(manifest.files.some((f) => f.path.startsWith("run/") || f.path.startsWith("tmp/"))).toBe(false);
     // deterministic bytes apart from createdAt
@@ -128,6 +130,7 @@ describe("hubd export / import", () => {
     for (const k of Object.keys(a)) if (k === "run" || k.startsWith("run/") || k === "tmp" || k.startsWith("tmp/") || (k.startsWith("link/") && k !== "link/work-idempotency.jsonl")) delete a[k]; // other link/ files are transient link state, not exported; the Idempotency-Key store is
     // import gives every KB revision log a NEW epoch (a new lineage); everything else is byte-identical
     delete a["work-epoch"]; // the hub epoch is never exported: an import starts a new epoch (every pre-import If-Match goes stale)
+    delete a["pack/epoch"]; // nor is the pack ETag epoch (the setup's pack-route writes made it): an imported pack starts a new one
     for (const k of Object.keys(a)) if (k === "auth" || k.startsWith("auth/")) delete a[k]; // device tokens are not exported
     const b = tree(target);
     const stateKeys = Object.keys(a).filter((k) => /^kb-rev\/[^/]+\/state\.json$/.test(k));

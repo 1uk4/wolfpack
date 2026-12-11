@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
 import { setWorkStoreProbe } from "./work-writes.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -26,11 +27,11 @@ async function rig() {
   tmp.push(dataDir);
   seedTokens(dataDir, ["hA"]);
   const hub = await startHub(dataDir);
-  const reg = (p: string, b: unknown) => fetch(hub.url + p, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(b) });
-  await reg("/v1/registry/domains", { name: "personal" });
-  await reg("/v1/registry/hosts", { name: "hA" });
-  await reg("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
-  await reg("/v1/registry/wolves", { name: "wb", host: "hA", domains: ["personal"] });
+  const seed = packSeeder(hub.url, OP);
+  await seed.workspace("personal");
+  await seed.machine("hA");
+  await seed.wolf("wa", { host: "hA", domains: ["personal"] });
+  await seed.wolf("wb", { host: "hA", domains: ["personal"] });
   const W = workerTokenFor("hA");
   const api = (key: string, method: string, path: string, body?: unknown) =>
     fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -52,7 +53,9 @@ describe("owner approvals", () => {
     const ids = [r.id, await mk("G"), await mk("H")];
     const reqs: string[] = [];
     for (const id of ids) reqs.push(((await (await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "archive" })).json()) as Req).request.id);
-    expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${reqs[1]}/reject`, {})).status).toBe(200);
+    const rejected = await r.api(OP_TOKEN, "POST", `/v1/work/requests/${reqs[1]}/reject`, { reason: "not this one" });
+    expect(rejected.status).toBe(200);
+    expect(((await rejected.json()) as { request: { status: string; reason?: string } }).request).toMatchObject({ status: "rejected", reason: "not this one" }); // the single reject keeps its reason
     const res = await r.api(OP_TOKEN, "POST", "/v1/work/requests/decide", { decisions: [{ id: reqs[0], action: "approve" }, { id: reqs[1], action: "approve" }, { id: reqs[2], action: "reject" }] });
     expect(res.status).toBe(200);
     const { results } = (await res.json()) as { results: { id: string; ok: boolean; request?: { status: string } }[] };

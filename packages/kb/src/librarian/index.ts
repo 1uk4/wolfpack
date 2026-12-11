@@ -54,7 +54,6 @@ export {
   commitEntry,
   readEntryMarkdown,
   writeReceipt,
-  gitCommit,
 } from "./commit.js";
 export { renderRegistry } from "../store/index.js";
 export {

@@ -64,7 +64,7 @@ afterEach(() => {
 	document.querySelectorAll("[data-testid=slot]").forEach((e) => e.remove());
 });
 
-async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { note: string; onNote(v: string): void; action?: { label: string; ariaLabel: string; disabled: boolean; busy: boolean; answered: boolean; press(): void } }; hold?: boolean; running?: boolean; answerDock?: unknown; onAppend?: (fn: ((t: string) => void) | null) => void } = {}) {
+async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { action?: { label: string; ariaLabel: string; disabled: boolean; busy: boolean; answered: boolean; press(): void } }; hold?: boolean; running?: boolean; answerDock?: unknown; onAppend?: (fn: ((t: string) => void) | null) => void } = {}) {
 	const store = new Map<string, unknown>();
 	const drafts = createDrafts({ read: async () => (store.get("v") as never) ?? (opts.draft ? { "howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
 	let refusal: ((text: string) => void) | null = null;
@@ -133,7 +133,7 @@ describe("ChatBarComposer", () => {
 
 	it("Done commits the docked answer even while the open ask counts as answered (the bar is also in note mode)", async () => {
 		const { dock, log } = dockOf({ text: "Ada" });
-		await mount({ answerDock: dock, noteMode: { note: "", onNote: () => {}, action: { label: "Submit", ariaLabel: "Submit", disabled: false, busy: false, answered: true, press: () => {} } } });
+		await mount({ answerDock: dock, noteMode: { action: { label: "Submit", ariaLabel: "Submit", disabled: false, busy: false, answered: true, press: () => {} } } });
 		await act(async () => void (host.ownerDocument.querySelector("[data-testid=chat-bar-send]") as HTMLElement).click());
 		assert.equal(log.committed, 1);
 		assert.deepEqual(sent, []);
@@ -171,21 +171,19 @@ describe("ChatBarComposer", () => {
 		assert.deepEqual(sent, ["hello there"]);
 	});
 
-	it("in note mode the field writes the ask's note, never the draft, and Enter sends nothing (TH-14.25, .49, .112)", async () => {
-		const notes: string[] = [];
-		const { drafts } = await mount({ noteMode: { note: "first", onNote: (v) => void notes.push(v) } });
-		assert.equal(field().value, "first");
-		assert.equal(field().getAttribute("placeholder"), "Add a note to your answers…");
-		await type("first thought");
-		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "Enter" })));
-		assert.deepEqual(notes, ["first thought"]);
+	it("with an ask open the bar's text stays a thread draft: it keeps the normal placeholder, is never the ask's note, and Submit leaves it intact", async () => {
+		let pressed = 0;
+		const { drafts } = await mount({ draft: "bar draft keep me", noteMode: { action: { label: "Submit", ariaLabel: "Submit", disabled: false, busy: false, answered: true, press: () => void pressed++ } } });
+		assert.equal(field().value, "bar draft keep me");
+		assert.equal(field().getAttribute("placeholder"), "Message A…");
+		await type("bar draft keep me too");
+		assert.equal(await drafts.load("howler/a"), "bar draft keep me too");
 		assert.deepEqual(sent, []);
-		assert.equal(await drafts.load("howler:howler/a"), "");
 	});
 
 	it("in note mode with an ask action the send button is the labelled Next and clicking it presses the action; no second Next link", async () => {
 		let pressed = 0;
-		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Next", ariaLabel: "Next", disabled: false, busy: false, answered: false, press: () => void pressed++ } } });
+		await mount({ noteMode: { action: { label: "Next", ariaLabel: "Next", disabled: false, busy: false, answered: false, press: () => void pressed++ } } });
 		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLElement;
 		assert.equal(send.textContent, "Next");
 		await act(async () => void send.click());
@@ -195,7 +193,7 @@ describe("ChatBarComposer", () => {
 	});
 
 	it("in note mode a busy ask action shows a spinner beside its label and the button is disabled", async () => {
-		await mount({ noteMode: { note: "", onNote: () => {}, action: { label: "Submit", ariaLabel: "Submit", disabled: true, busy: true, answered: true, press: () => {} } } });
+		await mount({ noteMode: { action: { label: "Submit", ariaLabel: "Submit", disabled: true, busy: true, answered: true, press: () => {} } } });
 		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLButtonElement;
 		assert.equal(send.disabled, true);
 		assert.equal(send.querySelector("[data-testid=busy-spinner]") !== null, true);

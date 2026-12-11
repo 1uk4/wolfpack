@@ -151,6 +151,16 @@ describe("AskSheet", () => {
 		assert.equal(getAskDock("t", "c1"), undefined);
 	});
 
+	it("tapping the Other box of a choice question docks the composer exactly like a free-text field", async () => {
+		const { host } = await show({ card: { tool: "ask", paged: true, fields: [{ id: "env", kind: "single", label: "Where?", options: [{ value: "s", label: "Staging" }] }] } });
+		const other = host.querySelector("[data-testid=ask-other]") as HTMLElement;
+		assert.match(other.getAttribute("placeholder") ?? "", /^Other/);
+		await act(async () => void other.click());
+		assert.equal(getAskDock("t", "c1")!.qid, "env");
+		assert.equal(host.querySelector("[data-testid=ask-dock-slot]") !== null, true);
+		assert.equal(host.querySelector("[data-testid=ask-other]"), null);
+	});
+
 	it("committing a docked answer binds it to that question on the wolf and undocks; no thread message is involved", async () => {
 		const { host, calls } = await show();
 		await answer(host, "Ada");

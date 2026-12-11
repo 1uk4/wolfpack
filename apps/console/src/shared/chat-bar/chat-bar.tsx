@@ -659,7 +659,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const askNote = useAskNote(openAsk?.threadId ?? "", openAsk?.callId ?? "");
 	const askDock = useAskDock(openAsk?.threadId ?? "", openAsk?.callId ?? "");
 	const askAction = useAskAction(openAsk?.threadId ?? "", openAsk?.callId ?? "");
-	const noteMode = openAsk && askNote !== undefined ? { note: askNote, onNote: (v: string) => setAskNote(openAsk.threadId, openAsk.callId, v), ...(askAction ? { action: askAction } : {}) } : undefined;
+	const noteMode = openAsk && askNote !== undefined ? { ...(askAction ? { action: askAction } : {}) } : undefined;
 	useEffect(() => {
 		// Answering the last card closes a sheet that was opened for it; a sheet opened to type stays.
 		if (sheet && openedForCard.current && pendingCount === 0) {

@@ -73,25 +73,22 @@ export interface ChatBarComposerProps {
 	/** A paged ask waits (TH-14.25, .49, .112): the field writes the ask's note instead of the draft, and nothing is sent from here. */
 	/** The sheet's open answer (a free-text or Other field) the composer is docked into. Wins over noteMode. */
 	answerDock?: AskDock;
-	noteMode?: { note: string; onNote(v: string): void; /** The open sheet's Next / Submit: the send button turns into it (old chat bar). */ action?: AskAction };
+	noteMode?: { /** The open sheet's Next / Submit: with nothing typed the send button is it. The bar's text is never the questionnaire's note: it stays a thread message. */ action?: AskAction };
 }
 
 export default function ChatBarComposer({ docked = false, phone = false, target, title, cardOpen = false, openCards = [], sendError = null, running = false, steerOn = true, registerRestore, registerEdit, onSending, onReplied, dictation, registerAppend, session, upload, drafts, noteMode, answerDock }: ChatBarComposerProps) {
 	const api = useAttachedThread()!;
 	const busy = api.working || running;
 	const key = target.threadId;
-	// An open ask with no answer yet: the composer is a plain line to the thread (the message closes the questions). With an answer, it is the note.
+	// An open ask: the bar stays a chat line to the thread (a message closes the questions). With nothing answered yet, typing makes Send a plain message; once answered, the button is Submit and the bar's text is left alone.
 	const plain = !!noteMode?.action && !noteMode.action.answered;
 	// Docked into an answer, the composer is that answer's, never the note: its Done must not be swallowed by note mode.
-	const asNote = !!noteMode && !plain && !answerDock;
 	const [draftValue, setValue] = useState("");
 	const dock = answerDock;
 	const dockRef = useRef(dock);
 	dockRef.current = dock;
-	const value = dock ? dock.text : noteMode ? noteMode.note : draftValue;
+	const value = dock ? dock.text : draftValue;
 	const valueRef = useRef("");
-	const noteRef = useRef(noteMode);
-	noteRef.current = noteMode;
 	const fieldRef = useRef<HTMLTextAreaElement | null>(null);
 	const picker = useRef<HTMLInputElement | null>(null);
 	const sending = useRef(false);
@@ -105,7 +102,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const items = dock ? shownItems : ownItems;
 	const waiting = !dock && api.pageAttachments?.threadId === target.threadId && items.length === 0 ? api.pageAttachments.count : 0;
 	const text = value.trim();
-	const hint = dock ? null : asNote ? (noteMode?.action?.answered ? "Add a note to your answers" : null) : plain ? (text !== "" ? "Message the thread (closes the questions)" : null) : replaceHint(openCards);
+	const hint = dock ? null : plain ? (text !== "" ? "Message the thread (closes the questions)" : null) : replaceHint(openCards);
 	// The count of images held (error chips excluded) is the thread's pending attachments, as the page composer published it (TH-01.35).
 	const pending = ownItems.filter((c) => c.status !== "error").length;
 	const { setPageAttachments } = api;
@@ -113,7 +110,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		setPageAttachments(key, pending);
 		return () => setPageAttachments(key, 0);
 	}, [setPageAttachments, key, pending]);
-	const canSend = !asNote && !dock && (text !== "" || items.length > 0);
+	const canSend = !dock && (text !== "" || items.length > 0);
 	const held = canSend && chips.take() === null;
 
 	const put = useCallback((next: string) => {
@@ -141,7 +138,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	// Dictation: the transcript lands here while mounted; starting a run moves the caret into the field.
 	useEffect(() => {
-		registerAppend((words) => { const d = dockRef.current; if (d) { d.onText(appendTranscript(d.text, words)); return; } const n = noteRef.current; if (n) n.onNote(appendTranscript(n.note, words)); else put(appendTranscript(valueRef.current, words)); });
+		registerAppend((words) => { const d = dockRef.current; if (d) { d.onText(appendTranscript(d.text, words)); return; } put(appendTranscript(valueRef.current, words)); });
 		return () => registerAppend(null);
 	}, [registerAppend, put]);
 	useEffect(() => {
@@ -182,11 +179,11 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	const send = useCallback(async () => {
 		if (sending.current) return;
-		const out = (plain ? noteRef.current?.note ?? "" : valueRef.current).trim();
+		const out = valueRef.current.trim();
 		const refs = chips.take();
 		if (refs === null || (out === "" && refs.length === 0)) return;
 		sending.current = true;
-		if (plain) noteRef.current?.onNote(""); else put("");
+		put("");
 		chips.clear();
 		setError(null);
 		api.markSent();
@@ -204,7 +201,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 			sending.current = false;
 			onSending?.(false);
 		}
-	}, [api, busy, chips, onReplied, onSending, plain, put, session]);
+	}, [api, busy, chips, onReplied, onSending, put, session]);
 
 	// Space-hold dictation: the press names this thread and the draft (typed text means Space is typing); the release fires the autosend for it.
 	const sendRef = useRef<() => Promise<void>>(async () => {});
@@ -225,14 +222,14 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	// Send while dictating only finishes the run (its last words land in the field); the next press sends.
 	const act = (a: "send" | "stop" | "none") => {
-		if (a === "none" || asNote) return;
+		if (a === "none") return;
 		if (dictation.active) return void dictation.finish();
 		if (dock) return void dock.onCommit();
 		if (a === "stop") return void session.abort();
 		void send();
 	};
 
-	const placeholder = dock ? "Your answer…" : asNote ? "Add a note to your answers…" : phone ? `Message ${target.wolf}…` : `Message ${title}…`;
+	const placeholder = dock ? "Your answer…" : phone ? `Message ${target.wolf}…` : `Message ${title}…`;
 	const stopMode = busy && !canSend && !dictation.active;
 	// The send button is accent ("go") only with something to send; empty it is a muted round button.
 	const go = !noteMode && !dock && canSend && !held;
@@ -287,7 +284,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 						aria-label="Message"
 						placeholder={placeholder}
 						className={cn("field-sizing-content max-h-48 min-h-9 min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm", dictation.active && "hidden")}
-						onChange={(e) => (dock ? dock.onText(e.target.value) : noteMode ? noteMode.onNote(e.target.value) : put(e.target.value))}
+						onChange={(e) => (dock ? dock.onText(e.target.value) : put(e.target.value))}
 						onPaste={(e) => {
 							if (!canAttach) return;
 							const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));

@@ -27,7 +27,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubPresence: READERS, // pack-wide for every paired scope, by design
   hubUpdates: READERS, // versions and the newer release; no work ids
   hubUpdateNotes: READERS, // public release notes, fetched by the hub and cached
-  hubModels: READERS, // the static model list; no secrets
+  hubModels: READERS, // the plain list is static; ?wolf=/?machine= reveal key presence and transport, so the handler allows the owner, a device token (the console) or a wolf/machine asking about its own host
   hubNeedsYou: READERS, // owner check inside the handler; other scopes see only what they can read (decision 0072)
   hubPackHealth: READERS, // the same presence store graded; names and states only, no work ids
   hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding

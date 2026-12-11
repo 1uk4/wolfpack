@@ -451,8 +451,12 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
   it("models.list reads GET /v1/models and answers the catalog; a row outside the schema is refused", async () => {
     const catalog = { models: [{ provider: "anthropic", id: "m1", label: "M One", contextWindow: 1000, default: true }], source: "builtin" };
     const ok = stub(200, catalog);
-    expect(await make(ok).models.list()).toEqual(catalog);
+    // An older hub sends no kind or codingChat: readers default them (chat, coding) and strip keys they do not know.
+    expect(await make(ok).models.list()).toEqual({ ...catalog, models: [{ ...catalog.models[0], kind: "chat", codingChat: true }] });
     expect(ok.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/models" });
+    // A kind from a newer hub is dropped, never offered.
+    const future = stub(200, { models: [...catalog.models, { provider: "x", id: "v1", label: "V", kind: "video" }], source: "builtin" });
+    expect((await make(future).models.list()).models.map((m) => m.id)).toEqual(["m1"]);
     await expect(make(stub(200, { models: [{ provider: "anthropic", id: "m1" }], source: "builtin" })).models.list()).rejects.toThrow();
   });
 });

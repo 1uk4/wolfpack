@@ -13,7 +13,7 @@ import type {
   RestartResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   AnyThreadSummarySchema, LedgerResponseSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, ThreadDetailSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, RevealBodySchema, RevealResponseSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
   PackGraph, MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
-  MemoryStatusSchema, MemoryTopicsSchema, GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
+  MemoryStatusSchema, MemoryTopicsSchema, GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, ModelCatalogQuerySchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
   WorkspaceBranchesSchema, WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceDocPutBody, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
@@ -176,7 +176,7 @@ export const ops = {
   },
   models: {
     /** The hub's model catalog: provider, id, label and more per model. */
-    list: op<void, I<typeof ModelCatalogSchema>>("GET", "/v1/models"),
+    list: op<{ query?: I<typeof ModelCatalogQuerySchema> } | void, I<typeof ModelCatalogSchema>>("GET", "/v1/models"),
   },
   needsYou: {
     /** What waits for the owner: pending cards, approvals and conflict cards, oldest first. `stale` lists wolves the hub could not read. */

@@ -125,11 +125,11 @@ import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DecideRequ
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, PackWolfSchema, V1_ROUTES, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
 import { gradePackHealth } from "./pack-health.js";
-import { modelCatalog } from "./model-catalog.js";
+import { modelCatalog, modelQueryAllowed } from "./model-catalog.js";
 import { createNeedsYou } from "./needs-you.js";
 import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
-import { GraphPositionsBodySchema, NeedsYouQuerySchema, findV1Route } from "@wolfpack/protocol";
+import { ModelCatalogQuerySchema, GraphPositionsBodySchema, NeedsYouQuerySchema, findV1Route } from "@wolfpack/protocol";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher, UpdateNotesQuerySchema } from "@wolfpack/protocol";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createStt, type SttOptions } from "./stt.js";
@@ -1926,8 +1926,17 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
           return send(res, 200, { ...snap, wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })) });
         }
-        case "hubModels":
-          return send(res, 200, modelCatalog());
+        case "hubModels": {
+          const q = parseBody(ModelCatalogQuerySchema, Object.fromEntries(url.searchParams));
+          const machines = presenceStore.snapshot(health!.self()).machines;
+          const sc = identity?.scope;
+          if ((q.wolf || q.machine) && identity && (sc!.kind === "wolf" || sc!.kind === "machine")) {
+            // Machine-scoped answers reveal key presence and transport: a wolf or machine may ask only about its own host. Owner and device tokens (the console's path) are owner-equivalent.
+            const placed = (n: string) => (registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === n && w.host === identity.hostId);
+            if (!modelQueryAllowed(q, machines, { hostId: identity.hostId, wolf: sc!.kind === "wolf" ? sc!.wolf : undefined, placed })) throw new HubError("forbidden", "machine-scoped model reachability is for the owner, or a wolf or machine asking about itself");
+          }
+          return send(res, 200, modelCatalog(q, machines));
+        }
         case "hubNeedsYou": {
           // The owner (an owner or device token) sees everything; a wolf or machine token only its own wolves' cards and the workspaces it can read.
           const q = parseBody(NeedsYouQuerySchema, Object.fromEntries(url.searchParams));

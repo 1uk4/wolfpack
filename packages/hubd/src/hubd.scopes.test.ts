@@ -402,6 +402,23 @@ describe("scoped tokens", () => {
     expect(() => requireRouteScope({ scope: { kind: "wolf" } } as never, "putMemoryKeepLocal")).toThrow(/cannot do this/);
   });
 
+  it("model reachability (?wolf=, ?machine=) reveals key presence: owner and device, or a wolf or machine asking about itself; the plain list stays open to readers", async () => {
+    const s = await start();
+    const wolfT = await s.issue("wolf:alpha@demo-mac");
+    const machT = await s.issue("machine:demo-mac");
+    const status = async (q: string, h: Record<string, string>) => (await s.call("GET", "/v1/models" + q, h)).status;
+    expect(await status("?wolf=alpha", s.as(wolfT))).toBe(200);
+    expect(await status("?wolf=ranger", s.as(wolfT))).toBe(403);
+    expect(await status("?machine=other-box", s.as(wolfT))).toBe(403);
+    expect(await status("?machine=demo-mac", s.as(machT))).toBe(200);
+    expect(await status("?machine=other-box", s.as(machT))).toBe(403);
+    expect(await status("?wolf=alpha", s.as(machT))).toBe(200);
+    expect(await status("?wolf=ranger", s.as(machT))).toBe(403);
+    expect(await status("?wolf=alpha", BROWSER)).toBe(200); // device: the console, owner-equivalent
+    expect(await status("?wolf=alpha", OP)).toBe(200);
+    expect(await status("", BROWSER)).toBe(200);
+  });
+
   it("requireRouteScope throws on a route name that is not a protocol route", () => {
     expect(() => requireRouteScope({ scope: { kind: "owner" } }, "noSuchRoute")).toThrow(/not a protocol route/);
   });

@@ -24,7 +24,7 @@ beforeEach(() => {
   den = mkdtempSync(join(tmpdir(), "tree-"));
   mkdirSync(join(den, ".memory", "pool"), { recursive: true });
   vi.stubGlobal("fetch", async (url: string) => {
-    const d = new URL(String(url)).searchParams.get("domain");
+    const d = new URL(String(url)).searchParams.get("workspace");
     const items = Object.values(ITEMS).filter((i) => (i as { id: string }).id.startsWith(`work-${d}-`));
     return reply(items);
   });
@@ -99,7 +99,7 @@ describe("readMemoryNode", () => {
 });
 
 describe("work lookups cost at most one Work API request per domain (work-wolfpack-b6Vllz7)", () => {
-  /** A hub that serves `GET /work?domain=<d>` lists only; records every request URL. */
+  /** A hub that serves `GET /work?workspace=<d>` lists only; records every request URL. */
   const tid = (d: string, i: number) => `work-${d}-T${String(i).padStart(3, "0")}`;
   const idsOf = (url: string) => new URL(url).searchParams.get("ids")?.split(",") ?? [];
   /** `oldHub`: ignores the `ids` filter and returns the whole domain, as a hub before work-wolfpack-4NCfshp does. */
@@ -109,7 +109,7 @@ describe("work lookups cost at most one Work API request per domain (work-wolfpa
       urls.push(String(url));
       if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
       if (opts.fail) return fail(503);
-      const d = new URL(String(url)).searchParams.get("domain");
+      const d = new URL(String(url)).searchParams.get("workspace");
       if (!d) return fail(404);
       const want = opts.oldHub ? undefined : new URL(String(url)).searchParams.get("ids")?.split(",");
       const items = [
@@ -126,7 +126,7 @@ describe("work lookups cost at most one Work API request per domain (work-wolfpa
     pool(["a", "b"].flatMap((d) => Array.from({ length: 20 }, (_, i) => obs(`o${d}${i}`, { work: tid(d, i) }))));
     const t = await readMemoryTree(den, work, NOW);
     const q = urls.map((u) => new URL(u).searchParams);
-    expect(q.map((p) => p.get("domain"))).toEqual(["a", "b", "a", "b"]);
+    expect(q.map((p) => p.get("workspace"))).toEqual(["a", "b", "a", "b"]);
     expect(q.map((p) => p.get("fields"))).toEqual(["summary", "summary", "summary", "summary"]); // titles and stages only: no log or criteria
     expect(idsOf(urls[0]!)).toEqual(Array.from({ length: 20 }, (_, i) => tid("a", i)));
     expect(idsOf(urls[2]!)).toEqual(["work-a-FEAT"]);

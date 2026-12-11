@@ -34,7 +34,7 @@ describe("fetchWorkSources scoping", () => {
     const paths: string[] = [];
     server = createServer((req, res) => {
       paths.push(req.url ?? "");
-      const d = new URL(req.url!, "http://x").searchParams.get("domain");
+      const d = new URL(req.url!, "http://x").searchParams.get("workspace");
       if (d === "bad") return void res.writeHead(500).end();
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items: d ? [{ id: `w-${d}`, domain: d, title: "T", kind: "task", stage: "plan", dependsOn: [] }] : [] }));
     });
@@ -44,10 +44,10 @@ describe("fetchWorkSources scoping", () => {
   it("asks for one domain, or one request per domain merged, never the whole list; any failure is undefined", async () => {
     const { url, paths } = await recorder();
     expect(await fetchWorkSources(url, "tok", ["a"])).toEqual([{ id: "w-a", domain: "a", title: "T", kind: "task", stage: "plan", dependsOn: [] }]);
-    expect(paths).toEqual(["/v1/work?domain=a&fields=summary&archived=1"]);
+    expect(paths).toEqual(["/v1/work?workspace=a&fields=summary&archived=1"]);
     paths.length = 0;
     expect(await fetchWorkSources(url, "tok", ["a", "b"])).toEqual([{ id: "w-a", domain: "a", title: "T", kind: "task", stage: "plan", dependsOn: [] }, { id: "w-b", domain: "b", title: "T", kind: "task", stage: "plan", dependsOn: [] }]);
-    expect([...paths].sort()).toEqual(["/v1/work?domain=a&fields=summary&archived=1", "/v1/work?domain=b&fields=summary&archived=1"]);
+    expect([...paths].sort()).toEqual(["/v1/work?workspace=a&fields=summary&archived=1", "/v1/work?workspace=b&fields=summary&archived=1"]);
     expect(await fetchWorkSources(url, "tok", ["a", "bad"])).toBeUndefined();
   });
 });

@@ -168,7 +168,7 @@ wolfpack run preview -- off             # stop the console
 - **A name** picks directly: an exact match on the folder or branch (with or without `feat/`) wins, else a substring. An ambiguous
   name lists the matches and exits 1; no match says so (a git ref with no worktree still previews the old way, see below).
 - **What it does.** If `<worktree>/apps/console` has no `node_modules` it runs `pnpm install --frozen-lockfile --prefer-offline`
-  there first (one status line, output in `~/.wolfpack/preview/last-run.log`). Then it serves `next dev` from
+  there first (one status line, output in `~/.wolfpack/preview/last-run.log`). Then it serves `next dev static-shell` (behind the hub proxy) from
   `<worktree>/apps/console` on `127.0.0.1:3230` (`PREVIEW_CONSOLE_PORT`) against the local wolfd
   (`WOLFPACK_API_URL=http://127.0.0.1:7141`) under the launchd agent `com.wolfpack.preview-console` (log
   `~/.wolfpack/preview/console.log`), waits up to 90 s for `/api/wolves` to list a wolf (the first request compiles), and runs
@@ -196,7 +196,7 @@ wolfpack run preview -- off             # stop the console
 
 ### Agent slots: a thread checks its own worktree's console
 
-An agent that needs to look at its own worktree gets a private `next dev` console, so the owner's preview on 3230 is never touched.
+An agent that needs to look at its own worktree gets a private static-shell dev console (`next dev static-shell` behind a hub proxy), so the owner's preview on 3230 is never touched.
 
 ```sh
 wolfpack run preview -- slot get detach-chat [--json]   # prints http://127.0.0.1:3231 (3231 and up), starting it if needed
@@ -236,14 +236,14 @@ so, or, with no stamp, when its `workerd.js` and cli `dist` are newer than its H
 Moving the wolves runs them **straight from the worktree**: no copy and no rebuild. `~/Library/LaunchAgents/com.wolfpack.stack.plist`
 is rewritten so its working directory and `workerd.js` path point at the worktree (everything else is kept); the original bytes
 are recorded in the state file and in `~/.wolfpack/preview/stack.plist.orig`, and restored exactly by `off --all` and by an
-automatic rollback. The live console (`next dev`, as above) is served from the same worktree. The runtime checkout is
+automatic rollback. The live console (`next dev static-shell`, as above) is served from the same worktree. The runtime checkout is
 not touched. Because this restarts the wolves (and ends the wolf session running the command), it asks y/N first; with no terminal
 it needs `--yes`. Explicit forms: `wolfpack run preview -- --wolves <name or worktree dir> [--build] [--yes]`; `wolfpack run preview -- <ref>` still works for a
 commit with no worktree (it asks y/N too).
 
 While a worktree preview runs:
 
-- **Console edits** are live through `next dev`; nothing to do.
+- **Console edits** are live through `next dev static-shell`; nothing to do.
 - **Backend edits** are rebuilt in the background by the launchd agent `com.wolfpack.preview-watch` (`tsc --build --watch` on the
   worktree, log `~/.wolfpack/preview/watch.log`). The wolves keep running the old code until you restart them: `status` (and
   `status --json`, field `restartNeeded`) says **restart needed** once a rebuild finished after the wolves started, and
@@ -277,8 +277,8 @@ clear state. Both take `--dry-run` (print the plan, change nothing). It never pu
 
 Beyond the switch itself:
 
-- **Local console and the desktop app.** After a good switch the helper starts the preview build's standalone console
-  (`apps/console/.next/standalone/apps/console/server.js`, with `.next/static` and `public` copied in) on `127.0.0.1:3230`
+- **Local console and the desktop app.** After a good switch the helper serves the preview build's static console shell
+  (`apps/console/static-shell/out`, built with `pnpm --filter @wolfpack/console build:static`; `scripts/runtime-preview-shell.mjs`) on `127.0.0.1:3230`
   (`PREVIEW_CONSOLE_PORT`), with `WOLFPACK_API_URL=http://127.0.0.1:7141`. It runs as its own launchd agent,
   `com.wolfpack.preview-console` (plist in `~/Library/LaunchAgents`), so it outlives the wolf session and the CLI, and survives a
   reboot; its log is `~/.wolfpack/preview/console.log`. Then, in `~/Library/Application Support/Wolfpack Console`, if it exists, `console.json` is backed up (`console.json.preview-backup`), its old `consoleUrl` (or its

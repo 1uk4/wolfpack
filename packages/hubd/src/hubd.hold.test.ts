@@ -103,13 +103,13 @@ describe("PUT /v1/work/:id/hold", () => {
     expect((await s.hold("work-wolfpack-nope0000", "w1")).status).toBe(404);
   });
 
-  it("a stale If-Match is a plain 409 live; replayed from the outbox it files a conflict card that approve applies as the start", async () => {
+  it("a stale If-Match is a plain 412 live; replayed from the outbox it files a conflict card that approve applies as the start", async () => {
     const s = await setup();
     const id = s.mk("task");
     stageWork(s.roots, id, "approved");
     const stale = await s.etag(id);
     await fetch(`${s.hub.url}/v1/work/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json", ...s.as("operator") }, body: JSON.stringify({ title: "Renamed" }) });
-    expect((await s.hold(id, "w1", "PUT", { "If-Match": stale })).status).toBe(409);
+    expect((await s.hold(id, "w1", "PUT", { "If-Match": stale })).status).toBe(412);
     expect(loadWorkState(s.roots).get(id as never)!.stage).toBe("approved");
     const replay = await s.hold(id, "w1", "PUT", { "If-Match": stale, "Idempotency-Key": "k-hold", "Wolfpack-Replay": "1" });
     expect(replay.status).toBe(409);

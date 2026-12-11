@@ -66,8 +66,9 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "app-sup-"));
 });
 const made: Array<ReturnType<typeof createSupervisor>> = [];
+// The tests share one running stack (see the header), so it is stopped only once, after the last test.
 afterAll(async () => {
-  await Promise.all(made.map((m) => m.stop()));
+  await Promise.all(made.splice(0).map((m) => m.stop()));
   // fake is unset when beforeAll threw (no Electron binary, runtime not built): never wait on it, or this hook times out and hides that error
   if (fake) await new Promise((r) => fake.close(r));
   if (root) rmSync(root, { recursive: true, force: true });
@@ -207,7 +208,7 @@ describe("app runtime on one Mac", () => {
     const id = ((await made.json()) as { item: { id: string } }).item.id;
     const list = (await (await fetch(`${endpoint}/v1/work?domain=wolf`, { headers: h })).json()) as { items?: { id: string }[] };
     expect((list.items ?? []).map((i) => i.id)).toContain(id);
-    expect(readFileSync(join(root, "Wolves", "wolf", "wolf.yaml"), "utf8")).toContain("domains: [personal, wolf]");
+    expect(readFileSync(join(root, "Wolves", "wolf", "wolf.yaml"), "utf8")).toContain("workspaces: [personal, wolf]");
   }, 60_000);
 
   it.sequential("keeps everything on this Mac: loopback listeners and peers only, the fake model got the key, keys.env is 0600 and credentials.json is never written", () => {

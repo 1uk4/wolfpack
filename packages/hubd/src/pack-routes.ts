@@ -3,7 +3,7 @@
  *
  * Every write goes through `registry.mutatePack` (one queue, one read, one validated atomic write, exactly one revision bump, domains.yaml
  * regenerated). The ETag of the pack is `<epoch>.<revision>`; the epoch lives in `<dataDir>/pack/epoch` and is NOT part of an export, so
- * an imported hub starts a new one. A write needs `If-Match`: missing is 428 `precondition_required`, stale is 409 `conflict` with
+ * an imported hub starts a new one. A write needs `If-Match`: missing is 428 `precondition_required`, stale is 412 `precondition_failed` with
  * `details.etag` (hubd answers 409 until F18, contract.md).
  */
 import { randomBytes } from "node:crypto";
@@ -129,7 +129,7 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
     const current = etagOf(cur.revision);
     const want = parseIfMatch(ifMatch);
     if (want && ifMatchHolds(want, { epoch: packEpoch(dataDir), revision: cur.revision })) return;
-    throw new HubError("conflict", `the pack changed since it was read (etag ${current})`, { etag: current });
+    throw new HubError("precondition_failed", `the pack changed since it was read (etag ${current})`, { etag: current });
   };
   const reply = (status: number, pack: PackFile) => ({ status, etag: etagOf(pack.revision), body: { revision: pack.revision, etag: etagOf(pack.revision), pack } });
   const wolfView = (pack: PackFile, name: string) => {

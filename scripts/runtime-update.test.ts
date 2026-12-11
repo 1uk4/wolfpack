@@ -215,7 +215,7 @@ describe("runtime-update", () => {
 	});
 
 	it("dry-run does not fetch, changes no refs and runs no steps", async () => {
-		ownerMerges("packages/agent/src/a.ts");
+		ownerMerges("packages/harness/src/a.ts");
 		g(main, "fetch", "-q", "origin", "+refs/heads/stable:refs/remotes/origin/stable");
 		ownerMerges("later.txt");
 		const refs = () => g(main, "for-each-ref", "--format=%(refname) %(objectname)");
@@ -225,7 +225,6 @@ describe("runtime-update", () => {
 		expect(refs()).toBe(before);
 		expect(s.build).not.toHaveBeenCalled();
 		expect(logs.join("\n")).toContain("would fast-forward stable to origin/stable");
-		expect(logs.join("\n")).toContain("my-hub runs packages/agent");
 	});
 
 	it("reports already up to date", async () => {
@@ -294,7 +293,7 @@ describe("restartConsole (launchctl stubbed)", () => {
 	};
 
 	it("kicks the agent when it serves the updated runtime, so it stops serving stale HTML against new chunks", () => {
-		const o = setup(path.join(rtWt, "apps/console/.next/standalone"));
+		const o = setup(path.join(rtWt, "apps/console/static-shell/out"));
 		expect(restartConsole({ home: o.home, runtimeDir: rtWt, uid: 501, launchctl: o.launchctl, prepare: o.prepare })).toBe("restarted");
 		expect(o.calls).toEqual([["kickstart", "-k", "gui/501/com.wolfpack.preview-console"]]);
 		expect(o.prepare).toHaveBeenCalledWith(rtWt);
@@ -318,8 +317,5 @@ describe("classify", () => {
 		for (const f of ["packages/harness/src/a.ts", "packages/workerd/src/a.ts", "packages/protocol/src/a.ts", "packages/client/src/a.ts", "packages/engine/src/a.ts", "packages/memory/src/a.ts", "packages/kb/src/a.ts", "extensions/wolfpack-memory/index.ts"])
 			expect(classify(["apps/console/a.tsx", f]).lines[0]).toContain("restart the stack");
 		expect(classify([], ["howler"]).action).toBe("restart");
-	});
-	it("agent adds the redeploy note", () => {
-		expect(classify(["packages/agent/src/a.ts"]).lines).toEqual(["restart the stack: npm run stack -- restart", "my-hub runs packages/agent: redeploy needed"]);
 	});
 });

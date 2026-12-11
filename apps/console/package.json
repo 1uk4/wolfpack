@@ -11,17 +11,15 @@
 	"type": "module",
 	"private": true,
 	"scripts": {
-		"dev": "next dev",
-		"build": "next build",
+		"dev": "next dev static-shell",
+		"build": "next build static-shell",
 		"build:static": "pnpm --filter \"@wolfpack/console^...\" build && next build static-shell",
 		"build:static:design": "NEXT_PUBLIC_DESIGN_CATALOGUE=1 pnpm build:static",
-		"start": "next start",
 		"test": "bash scripts/test.sh",
 		"test:smoke": "node scripts/smoke-390.mjs",
 		"lint": "eslint .",
 		"check:ui": "node scripts/check-ui.mjs",
-		"typecheck": "tsc --noEmit",
-		"dev:fresh": "bash scripts/dev-fresh.sh"
+		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
 		"@earendil-works/pi-agent-core": "1.4.0",
@@ -66,8 +64,6 @@
 		"@types/react-dom": "^19.3.0",
 		"@typescript-eslint/parser": "^8.68.0",
 		"eslint": "^9.39.5",
-		"eslint-import-resolver-typescript": "^4.4.5",
-		"eslint-plugin-import": "^2.32.0",
 		"eslint-plugin-jsx-a11y": "^6.10.2",
 		"eslint-plugin-react-hooks": "^7.1.1",
 		"js-yaml": "^4.1.0",

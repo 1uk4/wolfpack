@@ -26,7 +26,7 @@ export interface ConflictCtx {
 
 export interface ConflictFiling {
   roots: KbRoots;
-  /** True when this request is an outbox replay by a worker token (Wolfpack-Replay: 1). A live write keeps the plain 409. */
+  /** True when this request is an outbox replay by a worker token (Wolfpack-Replay: 1). A live write keeps the plain 412. */
   replay: boolean;
   fileConflict?: (workId: string, conflict: ConflictPayload, wolf: string) => { id: string; conflict?: { hash?: string } };
   actorId: string;
@@ -67,16 +67,16 @@ export const buildConflictPayload = (roots: KbRoots, id: string, q: QueuedWrite,
 /**
  * Check `If-Match` for one queued write. Fresh: returns false and the caller goes on. Stale on a replay: files the card (one per scope), sets
  * `ctx.unstored` to the pending 409 (or 422 when the pending card belongs to another body) and returns true; the caller returns null and
- * applies nothing. Stale and live: the plain 409 `conflict` rethrown. TODO(F18): the plain answer becomes 412.
+ * applies nothing. Stale and live: the plain 412 `precondition_failed` rethrown.
  */
 export function fileStaleWrite(f: ConflictFiling, ctx: ConflictCtx, id: string, q: QueuedWrite, mismatch: { status: number; body: unknown }, ifMatch: string | undefined, index?: number): boolean {
   try {
     assertIfMatch(f.roots, id, ifMatch);
     return false;
   } catch (e) {
-    if (!(e instanceof HubError) || e.code !== "conflict") throw e;
+    if (!(e instanceof HubError) || e.code !== "precondition_failed") throw e;
     const batch: Record<string, string> = index === undefined ? {} : { index: String(index), id };
-    const plain = index === undefined ? e : new HubError("conflict", `${e.message} (op ${index}); no op was applied`, { ...(e.details ?? {}), ...batch });
+    const plain = index === undefined ? e : new HubError("precondition_failed", `${e.message} (op ${index}); no op was applied`, { ...(e.details ?? {}), ...batch });
     if (!f.replay || !ctx.scope || !ctx.hash || !f.key || !ifMatch || !f.fileConflict) throw plain;
     const payload = buildConflictPayload(f.roots, id, q, { key: f.key, scope: ctx.scope, hash: ctx.hash, ifMatch, machine: f.actorId });
     if (!payload) throw plain;

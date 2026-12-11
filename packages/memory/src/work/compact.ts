@@ -142,7 +142,7 @@ export async function compactRecord(opts: {
   cap: number;
   src: string;
 }): Promise<CompactResult> {
-  // A write refused because the item changed since the re-read (hub 409 conflict) is retried once on the fresh Record.
+  // A write refused because the item changed since the re-read (hub 412 precondition_failed) is retried once on the fresh Record.
   const first = await compactOnce(opts);
   if (first !== "conflict") return first;
   const second = await compactOnce(opts);
@@ -192,7 +192,7 @@ async function compactOnce(opts: {
     await store.setRecord(id, rendered, again.etag ? { ifMatch: again.etag } : {});
     return { ok: true, before: before.length, after: rendered.length, mode };
   } catch (err) {
-    if (err instanceof WorkApiError && err.status === 409 && err.code === "conflict") return "conflict";
+    if (err instanceof WorkApiError && err.status === 412 && err.code === "precondition_failed") return "conflict";
     return { ok: false, reason: err instanceof Error ? err.message : String(err) };
   }
 }

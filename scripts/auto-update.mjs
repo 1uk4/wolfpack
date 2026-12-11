@@ -18,7 +18,7 @@
  *   - Targets must be plain X.Y.Z (no prerelease GitHub release, no +build); a running X.Y.Z+build is read as X.Y.Z. A dev build
  *     (-dev) or anything unreadable is never touched.
  *   - The sha256 checked against GitHub's asset digest is passed to deploy-release.sh as --sha256, so it installs exactly that tarball.
- *   - No alerts: the result goes to a status file (shape: `AutoUpdateStatus` below), which the console's /api/updates shows.
+ *   - No alerts: the result goes to a status file (shape: `AutoUpdateStatus` below), which workerd reads (packages/workerd/src/host-update.ts) into the machine inventory the console's Machines panel shows.
  *
  * Status file (schema 1):
  *   { schema, host, enabled, disabledReason?, lastCheck, result: ok|updated|failed|disabled|manifest-error, error?,
@@ -55,7 +55,7 @@ export const MAIN_MANIFEST_URL = `https://github.com/${REPO}/releases/download/m
  * Status readers call the updater stale when `lastCheck` is older than this: two timer intervals. Both timers run every 30 min
  * (wolfpack-auto-update.timer OnUnitActiveSec=30min plus up to 5 min RandomizedDelaySec; the Mac plist StartInterval 1800), so
  * 2 x 35 min. A run that finds the lock held writes nothing, so a stuck `<lock>.takeover` shows up here.
- * The console keeps its own copy (apps/console/src/server/pack/updates-api.ts STALE_AFTER_MS): this file is copied to hosts on its own.
+ * @wolfpack/protocol keeps its own copy (packages/protocol/src/update-state.ts STALE_AFTER_MS): this file is copied to hosts on its own.
  */
 export const STALE_AFTER_MS = 2 * 35 * 60_000;
 

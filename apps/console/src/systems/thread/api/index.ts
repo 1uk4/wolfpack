@@ -1,23 +1,12 @@
-// Calls through the SDK client (shared/sdk), plus the source switch and the watch runner.
+// Calls through the SDK client (shared/sdk), plus the watch runner.
 import type { ThreadDetail, ThreadEvent } from "@wolfpack/protocol";
 import { sleep } from "./sleep";
-import type { ThreadApi, ThreadSource, WatchState } from "./types";
+import type { ThreadApi, WatchState } from "./types";
 
-export type { ResyncSignal, ThreadApi, ThreadFocus, ThreadSource, WatchOptions, WatchState } from "./types";
+export type { ResyncSignal, ThreadApi, ThreadFocus, WatchOptions, WatchState } from "./types";
 export { createSdkThreadApi, type SdkClient } from "./sdk";
 import { createSdkThreadApi, type SdkClient } from "./sdk";
-import { createApiThreadApi } from "./fallback";
-export { createApiThreadApi } from "./fallback";
 export { createSettingsWriter } from "./settings";
-
-/** The value of the hub pref `console.thread-source`: "api" selects the old /api routes, anything else (or unset) the SDK. */
-export function threadSourceFrom(value: unknown): ThreadSource {
-	return value === "api" ? "api" : "sdk";
-}
-
-export function selectThreadApi(source: ThreadSource, adapters: { sdk: ThreadApi; api: ThreadApi }): ThreadApi {
-	return source === "api" ? adapters.api : adapters.sdk;
-}
 
 export interface WatchRun {
 	api: ThreadApi;
@@ -112,13 +101,11 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
 }
 
 const sdkApis = new WeakMap<object, ThreadApi>();
-let routeApi: ThreadApi | null = null;
 /**
- * The ONE thread api per client for a source. The session registry keys a session on the api object, so the page and the floating bar
+ * The ONE thread api per client. The session registry keys a session on the api object, so the page and the floating bar
  * must receive the same instance; each building its own gave two sessions and a sent message never reached the page.
  */
-export function sharedThreadApi(source: ThreadSource, client: SdkClient): ThreadApi {
-	if (source === "api") return (routeApi ??= createApiThreadApi());
+export function sharedThreadApi(client: SdkClient): ThreadApi {
 	let a = sdkApis.get(client as object);
 	if (!a) sdkApis.set(client as object, (a = createSdkThreadApi(client)));
 	return a;

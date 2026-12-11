@@ -6,9 +6,9 @@
  * so it never covers a page's controls or the tabs. A press that moves more than a few px is a drag, never a tap; a tap (or Enter) expands the bar again.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { clampIconPos, isDrag, loadIconPos, saveIconPos, phoneIconPos } from "../../core/thread/bar-icon";
-import type { Insets, IconPos, Viewport } from "../../core/thread/bar-icon";
-import type { KeyValueStore } from "../../core/thread/chat-bar";
+import { clampIconPos, isDrag, loadIconPos, saveIconPos, phoneIconPos } from "../thread/bar-icon";
+import type { Insets, IconPos, Viewport } from "../thread/bar-icon";
+import type { KeyValueStore } from "../thread/chat-bar";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { Hint } from "../ui/hint";
 import { cn } from "../ui/cn";

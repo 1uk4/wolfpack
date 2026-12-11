@@ -30,7 +30,6 @@
     { "path": "packages/work" },
     { "path": "packages/graph" },
     { "path": "packages/work-server" },
-    { "path": "packages/agent" },
     { "path": "packages/cli" },
     { "path": "packages/devtools" },
     { "path": "packages/workspaces" }

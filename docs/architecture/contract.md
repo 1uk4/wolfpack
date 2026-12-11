@@ -127,13 +127,13 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 - Nested-schema strictness is tightened route by route in F18.
 - Event payloads (`data`) are owned by F1c (not done in the reliability-shapes task; still open).
 - `EVENT_SCOPE_ALLOW` rows for `wolf` and `machine` need owner review.
-- Duplicate status tables remain until F18: `packages/hubd/src/work-proxy.ts`, `apps/console/src/server/pack/devices-api.ts`, `apps/console/src/server/settings/prompts-api.ts`, plus `ERROR_HTTP_STATUS` in `schemas.ts`.
+- Duplicate status tables: the old console's copies (`devices-api.ts`, `prompts-api.ts`) and `packages/hubd/src/work-proxy.ts` are deleted; `ERROR_HTTP_STATUS` in `schemas.ts` is the table left, and F18-5 removes what the hub still duplicates.
 
 ### A3 memory tree and child events
 
 (work-wolfpack-5eQKjRQ) `GET /v1/wolves/:name/memory/tree` and `GET /v1/wolves/:name/memory/tree/:workId` (query `limit`) are V1 routes, relayed to the wolf host like the other memory reads; console and browser tokens only (a worker token gets 403). SDK: `memory.tree`, `memory.nodeObservations`. Event `thread.child-updated` `{threadId, childId, change: "spawned"|"finished"}` fires when a subagent starts or ends (from the persisted `subagent-spawned` and `subagent-finished` activity records); refetch `GET /v1/threads/:id/children`. The pack graph (`GET /v1/graph`, `graph.changed`) and activity (`GET /v1/activity/presence`, `GET /v1/activity/history`, `activity.recorded`) were already V1 routes; the history page moved to `{items, next}` (see below).
 
-**Activity history is a page.** `GET /v1/activity/history` answers `{items, next}` (`next` is null on the last page; pass it back as `cursor`), replacing `{rows, nextCursor}`. B3 kept the legacy proxy `GET /api/activity/history`, which maps the page back to `{rows, nextCursor}`, for the legacy console until F18. The new console's activity service reads `/v1/activity/history` directly.
+**Activity history is a page.** `GET /v1/activity/history` answers `{items, next}` (`next` is null on the last page; pass it back as `cursor`), replacing `{rows, nextCursor}`. B3 kept a legacy proxy `GET /api/activity/history` (the page mapped back to `{rows, nextCursor}`) for the old console; it went with that console in F18. The console's activity service reads `/v1/activity/history` directly.
 
 ## Thread git row (A3b)
 

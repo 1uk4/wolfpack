@@ -101,7 +101,7 @@ describe("agent slots", () => {
 		await s.get("/wt/a");
 		clock += 1000;
 		await s.get("/wt/a");
-		expect(await s.list()).toEqual([{ port: 3231, worktree: "/wt/a", pid: 500, startedAt: 1_000_000, lastUsed: 1_001_000 }]);
+		expect(await s.list()).toEqual([{ port: 3231, worktree: "/wt/a", pid: 500, startedAt: 1_000_000, lastUsed: 1_001_000, static: true }]);
 	});
 
 	it("makes a concurrent get wait for the lock, so two gets never share a port", async () => {

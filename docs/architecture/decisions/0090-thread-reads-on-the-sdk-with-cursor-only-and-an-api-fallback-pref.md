@@ -20,3 +20,7 @@ The old console reads threads through its own `/api/threads` routes and resumes 
 - Nothing is added to `app/api` or `src/server`; the old console keeps working until F18.
 - Sending, cancelling and answering cards stay out of this step (task 10); the cards show read-only.
 - The pref is read once when the page opens; changing it takes effect on the next load.
+
+## Update (F18)
+
+The `console.thread-source` pref and the `/api` thread source are removed (work-wolfpack-2yRW1b6), and the old console's `/api` thread routes with it (work-wolfpack-xiXM3WO). Threads read only through the SDK; the rest of this record is history.

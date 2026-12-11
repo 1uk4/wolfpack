@@ -17,8 +17,8 @@
 import { ArrowUpIcon, Loader2Icon, PaperclipIcon, SquareIcon } from "lucide-react";
 import type { Attachment } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { bindingForAction, formatBinding } from "../../core/ui/keyboard";
-import type { AttachedRef } from "../../core/thread/chat-bar";
+import { bindingForAction, formatBinding } from "../ui/keyboard";
+import type { AttachedRef } from "../thread/chat-bar";
 import { appendTranscript } from "../../systems/thread/model/dictation";
 import { createAttachments, PICKER_ACCEPT } from "../../systems/thread/model/attachments";
 import { keyAction, mergeEdit, mergeRestore, replaceHint } from "../../systems/thread/model/composer-rules";

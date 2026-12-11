@@ -160,7 +160,7 @@ describe("first-run setup", () => {
     const hubd = (...args: string[]) => spawnSync(nodeBin, [join(runtimeDir, "hubd.mjs"), ...args, "--data-dir", hubDir], { encoding: "utf8", timeout: 30_000, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).stdout;
     const first = await runSetup({ apiKey: "sk-ok", wolfName: "Upgrade", domains: [] }, opts);
     await first.stop();
-    // What 0.4.0 left behind: tokens that are not owners (hubd answers 403 to a domain create), and no wolf-named domain. Hubd keeps that in pack.yaml now (it imports a 0.4.0 registry.json once), so the fixture removes it there.
+    // What 0.4.0 left behind: tokens that are not owners (hubd answers 403 to a domain create), and no wolf-named domain. Hubd keeps that in pack.yaml now (it imports a 0.4.0 registry.json once at startup, until 1.0.0), so the fixture removes it there.
     for (const l of hubd("tokens", "list").split("\n").filter((x) => /isOwner=true/.test(x))) hubd("tokens", "owner", l.split(/\s+/)[0], "--unset");
     expect(hubd("tokens", "list")).not.toContain("isOwner=true");
     const pack = readPackFile(stateDir);
@@ -251,7 +251,7 @@ describe("first-run setup", () => {
     try {
       // Setup made the folder on attempt 1, so the retry's domains replace recipes everywhere.
       expect(domainNames(stateDir)).toEqual(["personal", "garden", "late"]); // plus the wolf-named default domain
-      expect(readFileSync(join(wolvesDir, "late", "wolf.yaml"), "utf8")).toContain("domains: [personal, garden, late]");
+      expect(readFileSync(join(wolvesDir, "late", "wolf.yaml"), "utf8")).toContain("workspaces: [personal, garden, late]");
       expect(JSON.parse(readFileSync(join(stateDir, "setup.json"), "utf8")).domains.map((d: { name: string }) => d.name)).toEqual(["personal", "garden"]);
     } finally {
       await sup.stop();
@@ -295,7 +295,7 @@ describe("first-run setup", () => {
       const wolves = (await (await fetch(`${sup.urls.workerd}/v1/wolves`)).json()).wolves;
       expect(wolves.map((w: { name: string }) => w.name)).toEqual(["mayas-wolf"]);
       const yaml = readFileSync(join(wolvesDir, "mayas-wolf", "wolf.yaml"), "utf8");
-      expect(yaml).toContain("domains: [personal, recipes]");
+      expect(yaml).toContain("workspaces: [personal, recipes]");
       // Side-channel read: the hub API needs a token this test does not have (the supervisor keeps its own), so read the seeded pack file.
       const pack = readPackFile(stateDir);
       expect(Object.entries(pack.workspaces ?? {}).map(([n, d]) => [n, d.description])).toEqual([["personal", undefined], ["recipes", "Family dinners"]]);

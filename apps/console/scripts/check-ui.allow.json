@@ -5,16 +5,16 @@
 	"src/core/graph/live/feed.ts": {
 		"raw-colour": 2
 	},
-	"src/core/settings/settings.ts": {
+	"src/shared/settings/settings.ts": {
 		"raw-colour": 3
 	},
-	"src/core/thread/question-core.ts": {
+	"src/shared/thread/question-core.ts": {
 		"raw-colour": 1
 	},
-	"src/core/thread/thread-color.ts": {
+	"src/shared/thread/thread-color.ts": {
 		"raw-colour": 1
 	},
-	"src/core/thread/wolf-color.ts": {
+	"src/shared/thread/wolf-color.ts": {
 		"raw-colour": 22
 	},
 	"src/server/pack/domains-api.ts": {

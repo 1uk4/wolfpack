@@ -30,7 +30,7 @@ type PassOpts = {
   now?: () => Date;
 };
 
-/** A write refused with 409 conflict (the Record changed after the re-read) is retried once on the fresh Record; a second one is `{ok:false, reason:"conflict"}`. */
+/** A write refused with 412 precondition_failed (the Record changed after the re-read) is retried once on the fresh Record; a second one is `{ok:false, reason:"conflict"}`. */
 export async function finalFeaturePass(opts: PassOpts): Promise<FinalPassResult> {
   const first = await finalPassOnce(opts);
   if (first !== "conflict") return first;
@@ -63,7 +63,7 @@ async function finalPassOnce(opts: PassOpts): Promise<FinalPassResult | "conflic
     await store.setRecord(featureId, t.record, again.etag ? { ifMatch: again.etag } : {});
     return { ok: true, status: "tidied", before: t.before, after: t.after };
   } catch (err) {
-    if (err instanceof WorkApiError && err.status === 409 && err.code === "conflict") return "conflict";
+    if (err instanceof WorkApiError && err.status === 412 && err.code === "precondition_failed") return "conflict";
     return { ok: false, reason: err instanceof Error ? err.message : String(err) };
   }
 }

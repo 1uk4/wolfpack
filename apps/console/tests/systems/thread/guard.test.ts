@@ -7,7 +7,6 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const FALLBACK = "src/systems/thread/api/fallback.ts";
 const files = execFileSync("git", ["ls-files", "src/systems/thread"], { cwd: root, encoding: "utf8" })
 	.split("\n")
 	.filter((f) => /\.(ts|tsx)$/.test(f));
@@ -15,7 +14,6 @@ const files = execFileSync("git", ["ls-files", "src/systems/thread"], { cwd: roo
 describe("src/systems/thread", () => {
 	it("tracks source files to check", () => {
 		assert.ok(files.length > 0);
-		assert.ok(files.includes(FALLBACK));
 	});
 	it("never sends the numeric from", () => {
 		const bad = files.filter((f) => /[?&]from=|\bfrom\s*:\s*(\d|[a-zA-Z_$][\w$.]*\s*[,}])/.test(readFileSync(join(root, f), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
@@ -25,8 +23,8 @@ describe("src/systems/thread", () => {
 		const bad = files.filter((f) => /["'](@\/(src\/server|app)|(\.\.\/)+(src\/)?server\/|(\.\.\/)+app\/)/.test(readFileSync(join(root, f), "utf8")));
 		assert.deepEqual(bad, []);
 	});
-	it("names /api/ only in the fallback adapter", () => {
-		const bad = files.filter((f) => f !== FALLBACK && /["'`]\/api\//.test(readFileSync(join(root, f), "utf8")));
+	it("names no /api/ route", () => {
+		const bad = files.filter((f) => /["'`]\/api\//.test(readFileSync(join(root, f), "utf8")));
 		assert.deepEqual(bad, []);
 	});
 });

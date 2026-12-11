@@ -12,11 +12,10 @@ import { createWarmMinter } from "./model/warm-minter";
 import { COST_SETTLE_MS, featureThreadQuery, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
 import type { ComposerDeps } from "./views/ThreadPage";
 
-/** The adapter for the thread source the hub pref names; null until the pref is read. */
-export function useThreadApi(): ThreadApi | null {
+/** The thread adapter (the v1 SDK). */
+export function useThreadApi(): ThreadApi {
 	const rt = useRuntime();
-	const source = useServiceQuery(queries.source(rt.client.prefs)).data ?? null;
-	return useMemo(() => (source === null ? null : threadApiFor(source, rt.client.api)), [rt, source]);
+	return useMemo(() => threadApiFor(rt.client.api), [rt]);
 }
 
 type CardData = Awaited<ReturnType<ReturnType<typeof queries.card>["queryFn"]>>;

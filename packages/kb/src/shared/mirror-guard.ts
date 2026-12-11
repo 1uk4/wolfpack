@@ -7,7 +7,7 @@
  *   (b) an ancestor dir holding workerd sync state: `.sync/<domain>.json` that parses as `{epoch: string, rev: number}` (kb-sync.ts DomState).
  *       A bare `.sync/` dir (Resilio, other tools) is NOT a mirror.
  *
- * Opt-out: WOLFPACK_KB_WRITER=1 disables the guard. Hub and agent hosts (hubd, wolfpack-agent), which legitimately write the KB tree, may set it.
+ * Opt-out: WOLFPACK_KB_WRITER=1 disables the guard. The hub (hubd), which legitimately writes the KB tree, may set it.
  */
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";

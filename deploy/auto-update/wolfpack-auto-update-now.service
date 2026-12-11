@@ -1,5 +1,5 @@
-# Wolfpack manual update (work-wolfpack-7eP9W3Z). UNVERIFIED until run on the host. No timer: started only by the console's Update button
-# (POST /api/health/update -> `systemctl start wolfpack-auto-update-now`, allowed by polkit rule deploy/console/50-console-restart.rules)
+# Wolfpack manual update (work-wolfpack-7eP9W3Z). UNVERIFIED until run on the host. No timer: started only by workerd's update.run command
+# (a console's Update button -> `systemctl start wolfpack-auto-update-now`, allowed by polkit rule deploy/console/50-console-restart.rules)
 # or by hand. Same pass as wolfpack-auto-update.service, but `run --now` works without WOLFPACK_AUTO_UPDATE=1. The kill switch
 # (<state>/auto-update.disabled) and the failed-hold still apply; --clear-failed is deliberately NOT passed.
 [Unit]

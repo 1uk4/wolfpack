@@ -68,17 +68,25 @@ export function entryRef(denTopicId: string): string {
   return createHash("sha256").update(denTopicId).digest("hex").slice(0, 8);
 }
 
-/** The domains registered on the hub (GET /v1/registry/domains), or null when the hub cannot be read. */
+/** The workspaces (KB domains) declared on the hub (GET /v1/workspaces, paged), or null when the hub cannot be read. */
 export async function listDomainsOnHub(hub: HubTarget): Promise<Set<string> | null> {
   try {
-    const res = await (hub.fetch ?? fetch)(`${redactUrl(hub.baseUrl)}/v1/registry/domains`, {
-      headers: hub.token ? { Authorization: `Bearer ${hub.token}` } : {},
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (res.status !== 200) return null;
-    const list = ((await res.json().catch(() => ({}))) as { domains?: { name?: unknown }[] }).domains;
-    if (!Array.isArray(list)) return null;
-    return new Set(list.map((d) => d.name).filter((n): n is string => typeof n === "string"));
+    const names = new Set<string>();
+    let cursor: string | null = null;
+    for (let page = 0; page < 20; page++) {
+      const q: string = `limit=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+      const res: Response = await (hub.fetch ?? fetch)(`${redactUrl(hub.baseUrl)}/v1/workspaces?${q}`, {
+        headers: hub.token ? { Authorization: `Bearer ${hub.token}` } : {},
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (res.status !== 200) return null;
+      const body = (await res.json().catch(() => ({}))) as { items?: { name?: unknown }[]; next?: string | null };
+      if (!Array.isArray(body.items)) return null;
+      for (const w of body.items) if (typeof w.name === "string") names.add(w.name);
+      if (!body.next) return names;
+      cursor = body.next;
+    }
+    return null;
   } catch {
     return null;
   }

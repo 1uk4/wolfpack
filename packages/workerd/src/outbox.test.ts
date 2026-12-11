@@ -1,5 +1,5 @@
-/** The single machine outbox on the F1c item: order across lanes, id = Idempotency-Key, legacy migration, never settings or secrets, conflict set-aside, transient stop and backoff. */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+/** The single machine outbox on the F1c item: order across lanes, id = Idempotency-Key, never settings or secrets, conflict set-aside, transient stop and backoff. */
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -29,9 +29,6 @@ const put = (ob: Outbox, type: OutboxItem["type"], id: string, extra: { ifMatch?
   }
 };
 const fileOf = (n: number, seq: number, id: string) => `${String(n).padStart(15, "0")}-${String(seq).padStart(6, "0")}-${id}.json`;
-const legacyContribution = (id: string) => JSON.stringify({ id, wolf: "alpha", contribution: { denTopicId: "t" }, queuedAt: "2026-11-01T00:00:00.000Z" });
-/** The F4 widened item as it sits on disk today, with the legacy hub paths. */
-const legacyItem = (o: Record<string, unknown>) => JSON.stringify({ order: "ignored", wolf: "alpha", method: "PATCH", queuedAt: "2026-11-01T00:00:00.000Z", ...o });
 
 describe("machine outbox", () => {
   it("lists items of every type in enqueue order, also after a reload and a clock step back", () => {
@@ -144,66 +141,14 @@ describe("machine outbox", () => {
     ]);
   });
 
-  it("migrates a legacy contribution file in place; a reload reads it in the contract shape at the same position", () => {
-    const dir = tmp();
-    writeFileSync(join(dir, fileOf(1_700_000_000_000, 0, "old1")), legacyContribution("old1"));
-    const ob = new Outbox(dir);
-    put(ob, "work", "w1");
-    expect(ob.list()[0]).toEqual({ id: "old1", type: "contribution", wolf: "alpha", method: "POST", path: "/v1/contributions", body: { denTopicId: "t" }, enqueuedAt: "2026-11-01T00:00:00.000Z", seq: 0 });
-    const reloaded = new Outbox(dir);
-    expect(reloaded.list().map((i) => i.id)).toEqual(["old1", "w1"]);
-    expect(reloaded.list()[0]).toEqual(ob.list()[0]);
-  });
-
-  it("migrates the F4 widened items: legacy paths move to /v1, a Record PATCH becomes the record route, the old idempotency key becomes the id, bookkeeping stays", () => {
-    const dir = tmp();
-    const at = 1_700_000_000_000;
-    writeFileSync(join(dir, fileOf(at, 0, "w1")), legacyItem({ id: "w1", type: "work", path: "/v1/workapi/work/A", body: { note: "n" }, ifMatch: E, idempotencyKey: "w1", attempts: 2, lastError: "http 503", nextAttemptAt: "2026-11-01T00:05:00.000Z" }));
-    writeFileSync(join(dir, fileOf(at, 1, "r1")), legacyItem({ id: "r1", type: "record", path: "/work/B", body: { op: "recordAppend", lines: [{ kind: "decision", text: "d" }] }, ifMatch: E, idempotencyKey: "r1" }));
-    writeFileSync(join(dir, fileOf(at, 2, "a1")), legacyItem({ id: "a1", type: "activity", method: "POST", path: "/activity", body: { n: 1 }, idempotencyKey: "a1" }));
-    writeFileSync(join(dir, fileOf(at, 3, "c1")), legacyItem({ id: "c1", type: "contribution", method: "POST", path: "/contributions", body: { denTopicId: "t" }, idempotencyKey: "custom-key" }));
-    const ob = new Outbox(dir);
-    expect(ob.list().map((i) => [i.seq, i.id, i.type, i.method, i.path, i.ifMatch])).toEqual([
-      [0, "w1", "work", "PATCH", "/v1/work/A", E],
-      [1, "r1", "record", "POST", "/v1/work/B/record", E],
-      [2, "a1", "activity", "POST", "/v1/activity", undefined],
-      [3, "custom-key", "contribution", "POST", "/v1/contributions", undefined], // the key the hub may already know is now the id
-    ]);
-    expect(ob.list()[0]).toMatchObject({ attempts: 2, lastError: "http 503", nextAttemptAt: "2026-11-01T00:05:00.000Z" });
-    expect(ob.list()[1]!.body).toEqual({ lines: [{ kind: "decision", text: "d" }] });
-    expect(readdirSync(dir).sort()).toEqual([fileOf(at, 0, "w1"), fileOf(at, 1, "r1"), fileOf(at, 2, "a1"), fileOf(at, 3, "custom-key")]);
-    expect(new Outbox(dir).list()).toEqual(ob.list()); // a second load reads the migrated files as they are
-  });
-
-  it("a legacy file that has no faithful F1c shape moves to legacy/ untouched instead of being dropped", () => {
-    const dir = tmp();
-    const name = fileOf(1_700_000_000_000, 0, "g1");
-    const raw = legacyItem({ id: "g1", type: "record", path: "/work/B", body: { op: "recordAppend", lines: [], group: "Decisions" }, ifMatch: E, idempotencyKey: "g1" }); // a `group` has no v1 home
-    writeFileSync(join(dir, name), raw);
-    expect(new Outbox(dir).list()).toEqual([]);
-    expect(readFileSync(join(dir, "legacy", name), "utf8")).toBe(raw);
-    expect(existsSync(join(dir, name))).toBe(false);
-  });
-
-  it("migrates a held legacy item under conflicts/ in place and keeps the hub's answer", () => {
-    const dir = tmp();
-    const name = fileOf(1_700_000_000_000, 0, "w1");
-    const response = { status: 409, body: { code: "conflict", details: { requestId: "q1", status: "pending" } } };
-    const cdir = join(dir, "conflicts");
-    mkdirSync(cdir); // as a pre-F12 outbox left it
-    writeFileSync(join(cdir, name), legacyItem({ id: "w1", type: "work", path: "/v1/workapi/work/A", body: { note: "n" }, ifMatch: E, idempotencyKey: "w1", held: { requestId: "q1" }, conflictedAt: "2026-11-02T00:00:00.000Z", response }));
-    const ob = new Outbox(dir);
-    expect(ob.held().map((h) => [h.item.id, h.item.path, h.item.held])).toEqual([["w1", "/v1/work/A", { requestId: "q1" }]]);
-    expect(JSON.parse(readFileSync(join(cdir, name), "utf8"))).toMatchObject({ response, conflictedAt: "2026-11-02T00:00:00.000Z", type: "work" });
-  });
-
-  it("leaves a legacy file whose id differs from its file name untouched and does not queue it", () => {
+  it("leaves a file whose id differs from its file name untouched and does not queue it", () => {
     const dir = tmp();
     const name = fileOf(1_700_000_000_000, 0, "name-id");
-    writeFileSync(join(dir, name), legacyContribution("other-id"));
+    const raw = JSON.stringify({ id: "other-id", type: "contribution", wolf: "alpha", enqueuedAt: "2026-11-01T00:00:00.000Z", seq: 0, method: "POST", path: "/v1/contributions", body: { denTopicId: "t" } });
+    writeFileSync(join(dir, name), raw);
     const ob = new Outbox(dir);
     expect(ob.list()).toEqual([]);
-    expect(readFileSync(join(dir, name), "utf8")).toBe(legacyContribution("other-id"));
+    expect(readFileSync(join(dir, name), "utf8")).toBe(raw);
   });
 
   it("sets a 409/412 item aside with the hub's answer and keeps replaying the rest", async () => {

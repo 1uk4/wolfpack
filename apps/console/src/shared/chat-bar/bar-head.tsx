@@ -7,8 +7,8 @@
  */
 import { ChevronDownIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
-import { attachable } from "../../core/thread/chat-bar";
-import { threadSlug } from "../../core/thread/thread-adapter";
+import { attachable } from "../thread/chat-bar";
+import { threadSlug } from "../thread/thread-adapter";
 import { WorkingShimmer } from "../ui/working-shimmer";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { cn } from "../ui/cn";

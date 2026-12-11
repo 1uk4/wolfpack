@@ -1,4 +1,4 @@
-# Wolfpack Retry of ONE failed component (work-wolfpack-s0Tnbth). Instance = hubd | workerd | console | wolfd. Same as wolfpack-auto-update-now@.service plus --clear-failed (lifts the held failure first). Started by the console Retry button (polkit-gated).
+# Wolfpack Retry of ONE failed component (work-wolfpack-s0Tnbth). Instance = hubd | workerd | console | wolfd. Same as wolfpack-auto-update-now@.service plus --clear-failed (lifts the held failure first). Started by workerd for an `update.apply` (alias `update.run`) machine command with {component, clearFailed:true} (the pack panel's Retry on a card, through POST /v1/machines/:id/commands; packages/workerd/src/commands.ts; polkit-gated).
 [Unit]
 Description=Wolfpack update retry after failure of %i
 Documentation=file:///opt/wolfpack-auto-update/RUNBOOK.md

@@ -133,7 +133,7 @@ describe("pack routes", () => {
     expect(body.wolves.map((w: any) => [w.name, w.host, w.status])).toEqual(body.items.map((w: any) => [w.name, w.host, w.status]));
   });
 
-  it("a write without If-Match is 428; a stale one is 409 with the current etag", async () => {
+  it("a write without If-Match is 428; a stale one is 412 with the current etag", async () => {
     const { call, etag } = await start();
     const tag = await etag();
     const none = await call("PATCH", "/v1/pack", { patch: { pack: { name: "x" } } });
@@ -141,7 +141,7 @@ describe("pack routes", () => {
     expect((await json(none)).error.code).toBe("precondition_required");
     expect((await call("PATCH", "/v1/pack", { patch: { pack: { name: "one" } } }, { "If-Match": tag })).status).toBe(200);
     const stale = await call("PATCH", "/v1/pack", { patch: { pack: { name: "two" } } }, { "If-Match": tag });
-    expect(stale.status).toBe(409);
+    expect(stale.status).toBe(412);
     expect((await json(stale)).error.details.etag).toMatch(/\.2$/);
   });
 
@@ -241,7 +241,7 @@ describe("pack routes", () => {
     importHub({ dataDir: first.dir, in: out });
     const again = await start(null, first.dir);
     const stale = await again.call("PATCH", "/v1/pack", { patch: { pack: { name: "x" } } }, { "If-Match": old });
-    expect(stale.status).toBe(409);
+    expect(stale.status).toBe(412);
     expect(await again.etag()).not.toBe(old);
   });
 });

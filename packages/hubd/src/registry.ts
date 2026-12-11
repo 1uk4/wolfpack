@@ -2,13 +2,14 @@
  * The hub registry: hosts, wolves, domains, subscriptions. An adapter over `<dataDir>/pack/pack.yaml` (see pack-file.ts): the
  * registry-shaped API and routes are unchanged, the pack is the only store.
  *
- * - First start with no pack.yaml and an old `registry/registry.json`: the one-shot importer builds the pack (pack-import.ts);
- *   registry.json is then left untouched on disk (F18 removes it) and never written again.
+ * - First start with no pack.yaml and an old `registry/registry.json` (an install that never ran `hubd cutover`, e.g. a 0.4.x desktop):
+ *   the one-shot importer that `hubd cutover` uses builds the pack (pack-import.ts); registry.json is then left untouched and never read
+ *   again. A failed import is logged as an ERROR and writes are refused. This startup import is removed at 1.0.0 (F18-12).
  * - Seeded ONCE: when neither file exists and explicit seed sources are given (a domains.yaml and/or wolf.yaml v2 files); the seed is
  *   written as the pack. devices.yaml is not read. Without seed sources nothing is created until the first write.
  * - Every write goes through one promise queue, re-reads the pack, merges the registry change into it (pack-only fields are kept),
  *   writes it atomically with a bumped revision, and then regenerates `<kbBase>/domains.yaml` from `pack.workspaces` (generated, never edited).
- * - An invalid pack.yaml at start is logged loudly; hubd keeps serving the registry.json state (or an empty one), the generated yaml is left
+ * - An invalid pack.yaml at start is logged loudly; hubd serves an empty registry, the generated yaml is left
  *   as it is, and writes are refused until the pack is fixed.
  * - Wolf `workspace` (a machine-local path) is not in the pack: it lives in `pack/wolf-cwd.json` until local.yaml readers land (F5-4).
  * - Subscriptions mirror each wolf's `domains`; writing either side keeps the other in step.
@@ -20,7 +21,7 @@ import { parse as yamlParse, stringify as yamlStringify } from "yaml";
 import { WolfFileSchema } from "@wolfpack/engine";
 import { WolfIdSchema } from "@wolfpack/kb/client";
 import { readableWorkspaces, type LinkWolf, type WolfRole } from "@wolfpack/protocol";
-import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, type RegistryFile } from "@wolfpack/protocol";
+import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, UpdateRegistryHostRequestSchema, UpdateRegistryWolfRequestSchema, UpdateRegistryDomainRequestSchema, type RegistryFile } from "@wolfpack/protocol";
 import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
@@ -259,7 +260,6 @@ export function createRegistry(opts: RegistryOptions): Registry {
       /* an observer never breaks a registry write */
     }
   };
-  const file = registryFile(opts.dataDir);
   const log = opts.log ?? ((m: string) => console.log(m));
   const writeYaml = opts.writeDomainsYaml ?? atomicWrite;
   const yamlFile = domainsYamlFile(opts.dataDir);
@@ -284,24 +284,16 @@ export function createRegistry(opts: RegistryOptions): Registry {
       curPack = parsePack(yamlParse(readFileSync(packFile(opts.dataDir), "utf8")));
     } catch (e) {
       packError = (e as Error).message.split("\n")[0] ?? "invalid";
-      log(`hubd: ERROR ${packFile(opts.dataDir)} is invalid (${packError}). To repair: fix pack.yaml by hand and restart hubd. Until then registry writes are refused, the generated domains.yaml is left as it is, and if registry.json is gone wolves will be refused (they are unknown to the hub).`);
+      log(`hubd: ERROR ${packFile(opts.dataDir)} is invalid (${packError}). To repair: fix pack.yaml by hand and restart hubd. Until then registry writes are refused, the generated domains.yaml is left as it is, and wolves are refused (they are unknown to the hub).`);
     }
   }
   if (curPack) {
     cwd = readCwd();
     reg = packToRegistry(curPack, cwd);
-  } else if (existsSync(file)) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(readFileSync(file, "utf8"));
-    } catch (e) {
-      throw new Error(`hubd: registry file ${file} is not valid JSON: ${(e as Error).message}`);
-    }
-    const p = RegistryFileSchema.safeParse(parsed);
-    if (!p.success) throw new Error(`hubd: registry file ${file} is invalid: ${p.error.issues[0]?.path.join(".")}: ${p.error.issues[0]?.message}`);
-    reg = p.data;
-    cwd = cwdOf(reg);
-    if (!packError) startup = "import";
+  } else if (!packError && existsSync(registryFile(opts.dataDir))) {
+    // F18-12 (work-wolfpack-f0DJwKr): remove this one-time startup migration at 1.0.0; until then installs that never ran `hubd cutover` migrate here.
+    reg = empty();
+    startup = "import";
   } else if (opts.seed && (opts.seed.domainsYaml || opts.seed.wolfYamls?.length)) {
     reg = buildSeed(opts.seed);
     cwd = cwdOf(reg);
@@ -320,19 +312,22 @@ export function createRegistry(opts: RegistryOptions): Registry {
   // revisions only know domains that have a folder, so the wolf's kb sync would get 404 forever. A folder that already exists is
   // never touched (no entries/, no stub INDEX.md: revisions would commit it). Failures are logged; startup never crashes.
   const startKbBase = hubRoots(opts.dataDir).kbBase;
-  for (const d of reg.domains) {
-    const shown = JSON.stringify(String(d.name).slice(0, 64));
-    if (!DOMAIN_NAME.test(d.name)) {
-      log(`hubd: could not create the KB folder for domain ${shown}: not a valid domain name`);
-      continue;
+  const ensureKbFolders = () => {
+    for (const d of reg.domains) {
+      const shown = JSON.stringify(String(d.name).slice(0, 64));
+      if (!DOMAIN_NAME.test(d.name)) {
+        log(`hubd: could not create the KB folder for domain ${shown}: not a valid domain name`);
+        continue;
+      }
+      if (existsSync(join(startKbBase, "domains", d.name))) continue;
+      try {
+        makeDomainFolder(startKbBase, d.name);
+      } catch (e) {
+        log(`hubd: could not create the KB folder for domain ${shown}: ${(e as Error).message}`);
+      }
     }
-    if (existsSync(join(startKbBase, "domains", d.name))) continue;
-    try {
-      makeDomainFolder(startKbBase, d.name);
-    } catch (e) {
-      log(`hubd: could not create the KB folder for domain ${shown}: ${(e as Error).message}`);
-    }
-  }
+  };
+  ensureKbFolders();
 
   const changeListeners = new Set<() => void>();
   const notify = () => {
@@ -347,32 +342,37 @@ export function createRegistry(opts: RegistryOptions): Registry {
   // The in-memory registry is a CACHE of pack.yaml. Its write path (mutate, mutatePack) replaces it from the file it just wrote, so reads never
   // poll the disk. Another writer of pack.yaml is outside the contract (decision 0015): restart hubd after a hand edit.
   // One queue for every registry write; a failed write does not poison the next. The first queue entry is the startup import / seed.
-  let importedPack = false;
   let tail: Promise<unknown> = (async () => {
     if (startup === "none") return;
     try {
+      let importedPack = false;
       if (startup === "import") {
+        // F18-12 (work-wolfpack-f0DJwKr): the one-time startup migration of registry.json, removed at 1.0.0. Same importer as `hubd cutover`.
+        // "exists": a concurrent `hubd cutover` won the race; its pack is loaded below. "nothing": the file went away; nothing to serve.
         const r = await importRegistryToPack(opts.dataDir, { packId: identity.id, name: identity.name, owner: identity.owner });
         if (r.status === "imported") {
-          log(`hubd: imported registry.json into pack.yaml (pack "${identity.id}", owner "${identity.owner}"; ${r.machines} machines, ${r.wolves} wolves, ${r.workspaces} workspaces)`);
-          importedPack = true;
+          log(`hubd: migrated registry.json into pack.yaml at startup (pack "${identity.id}", owner "${identity.owner}"; ${r.machines} machines, ${r.wolves} wolves, ${r.workspaces} workspaces); registry.json is left on disk and not read again`);
           for (const [w, h] of Object.entries(r.danglingHosts)) log(`hubd: import: wolf ${JSON.stringify(w)} named host ${JSON.stringify(h)}, which is not a registered host; imported with a bare machine entry for it`);
-        }
+          cwd = r.localCwd;
+          writeCwd(cwd);
+          importedPack = true;
+        } else cwd = readCwd();
       } else {
         const written = await writePack(opts.dataDir, pinSigning(applyToPack(undefined, reg, identity)), { expectRevision: 0 });
         log(`hubd: registry seeded (${reg.domains.length} domains, ${reg.wolves.length} wolves) into ${packFile(opts.dataDir)} (revision ${written.revision})`);
         wrote(written.revision, null);
+        writeCwd(cwd);
       }
-      writeCwd(cwd);
       curPack = await readPack(opts.dataDir);
       if (curPack) {
         reg = packToRegistry(curPack, cwd);
         regenNow(curPack);
+        if (startup === "import") ensureKbFolders();
         if (importedPack) wrote(curPack.revision, null);
       }
     } catch (e) {
       packError = (e as Error).message;
-      log(`hubd: ERROR startup ${startup} into pack.yaml failed: ${packError}. Serving the existing state; registry writes are refused. To repair: fix pack.yaml by hand (or remove a half-written one) and restart hubd; if registry.json is gone, wolves will be refused until then.`);
+      log(`hubd: ERROR startup ${startup === "import" ? `import of ${registryFile(opts.dataDir)}` : "seed"} into pack.yaml failed: ${packError}. Serving the existing state; registry writes are refused. To repair: fix the file by hand (or remove a half-written pack.yaml) and restart hubd, or run \`hubd cutover\`.`);
     }
   })();
   /** Read the pack; a pack that turned invalid or unreadable at runtime is an engine_error (server side), not the caller's invalid_request. */
@@ -601,6 +601,8 @@ export function createRegistry(opts: RegistryOptions): Registry {
         const list = d[c] as { name: string }[];
         const i = list.findIndex((x) => x.name === name);
         if (i < 0) throw notFound(c, name);
+        // The v1 rule: no unknown fields. The update body is checked strictly before it is merged (the merge itself strips).
+        parse<unknown>(c === "hosts" ? UpdateRegistryHostRequestSchema : c === "wolves" ? UpdateRegistryWolfRequestSchema : UpdateRegistryDomainRequestSchema, body);
         const schema = c === "hosts" ? RegistryHostSchema : c === "wolves" ? RegistryWolfSchema : RegistryDomainSchema;
         const merged = strip(parse(schema, { ...list[i], ...body, name }));
         if (c === "hosts" && !HOST_NAME.test(name)) throw bad("invalid host name");

@@ -397,7 +397,7 @@ describe("release target + guards", () => {
     const { runner, gates } = holdRunner();
     let emitted = 2;
     const env = { WOLFPACK_HUB_URL: "https://u:p@hub.example", WOLFPACK_HUB_TOKEN: "tok-secret", KB_OPS: tmp("ops") };
-    vi.stubGlobal("fetch", async () => Response.json({ domains: [{ name: "wolfpack" }] }));
+    vi.stubGlobal("fetch", async () => Response.json({ items: [{ id: "wolfpack", name: "wolfpack" }], next: null }));
     const svc = svcOf(f, { runner: { ...runner, emit: () => ({ emitted, skipped: 1, dest: "https://hub.example/v1/contributions", dir: f.runDir, contributions: [], delta: [] }) as never }, env });
     const { runDir } = await svc.startRun({ planPath: f.planPath, wolf: "w" });
     gates[0]({ ok: true, dir: runDir });
@@ -529,7 +529,7 @@ describe("hub seams, domains", () => {
     const f = fixture();
     const svc = svcOf(f, { env: hubEnv });
     expect(svc.declaredDomains()).toBeNull();
-    vi.stubGlobal("fetch", jsonFetch({ "/v1/registry/domains": { status: 200, body: { domains: [{ name: "wolfpack" }, { name: "acme" }] } } }));
+    vi.stubGlobal("fetch", jsonFetch({ "/v1/workspaces": { status: 200, body: { items: [{ id: "wolfpack", name: "wolfpack" }, { id: "acme", name: "acme" }], next: null } } }));
     expect([...(await svc.refreshDomains())!].sort()).toEqual(["acme", "wolfpack"]);
     expect(svc.declaredDomains()!.has("acme")).toBe(true);
     const local = svcOf(f, { env: hubEnv, localDomains: () => new Set(["only-local"]) });
@@ -552,7 +552,7 @@ describe("hub seams, domains", () => {
     let t = 0;
     let calls = 0;
     let up = true;
-    vi.stubGlobal("fetch", async () => (calls++, up ? Response.json({ domains: [{ name: "wolfpack" }] }) : Response.json({}, { status: 503 })));
+    vi.stubGlobal("fetch", async () => (calls++, up ? Response.json({ items: [{ id: "wolfpack", name: "wolfpack" }], next: null }) : Response.json({}, { status: 503 })));
     const svc = svcOf(f, { env: hubEnv, now: () => t, domainsTtlMs: 1000 });
     await svc.refreshDomains();
     await svc.refreshDomains();
@@ -648,7 +648,7 @@ describe("review round 2: reservation, cancel marker, resume vs release, domains
     let up = true;
     vi.stubGlobal("fetch", async () => {
       calls++;
-      return up ? Response.json({ domains: [{ name: "wolfpack" }] }) : new Response("no", { status: 503 });
+      return up ? Response.json({ items: [{ id: "wolfpack", name: "wolfpack" }], next: null }) : new Response("no", { status: 503 });
     });
     const svc = svcOf(f, { env: { WOLFPACK_HUB_URL: "https://hub.example", WOLFPACK_HUB_TOKEN: "x" }, now: () => t, domainsTtlMs: 100, domainsRetryMs: 5_000, domainsMaxAgeMs: 60_000 });
     expect([...(await svc.refreshDomains())!]).toEqual(["wolfpack"]);

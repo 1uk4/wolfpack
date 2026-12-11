@@ -243,15 +243,6 @@ describe("hub registry", () => {
     expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe(good);
   });
 
-  it("a corrupt registry.json fails startup with an error naming the file, and releases the lock", async () => {
-    const dir = mkdir();
-    mkdirSync(join(dir, "registry"), { recursive: true });
-    writeFileSync(registryFile(dir), "{not json");
-    await expect(createHubServer({ dataDir: dir })).rejects.toThrow(/registry\.json is not valid JSON/);
-    rmSync(registryFile(dir));
-    await start(dir);
-  });
-
   it("memory follows disk when the domains.yaml regeneration fails; the next write or restart repairs it", async () => {
     const dir = mkdir();
     const logs: string[] = [];
@@ -370,11 +361,17 @@ describe("registry over pack.yaml", () => {
     return dir;
   };
 
-  it("imports registry.json once at start, then a domain add writes pack.yaml (revision bump, pack-only fields kept) and the generated domains.yaml, never registry.json", async () => {
+
+  it("an unmigrated registry.json (no pack.yaml) is imported once at start and served; then a domain add writes pack.yaml (revision bump, pack-only fields kept) and the generated domains.yaml, never registry.json", async () => {
     const dir = withOldRegistry();
     const before = readFileSync(registryFile(dir), "utf8");
-    const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {}, pack: { id: "demo", name: "Demo", owner: "owner" } });
+    const logs: string[] = [];
+    const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: (m) => logs.push(m), pack: { id: "demo", name: "Demo", owner: "owner" } });
     await reg.idle();
+    expect(logs.some((l) => /migrated registry\.json into pack\.yaml/.test(l))).toBe(true);
+    expect(reg.list("domains")).toEqual([{ name: "acme", label: "Acme", description: "Acme things", created: "2026-01-02" }]);
+    expect(reg.list("wolves").map((w) => w.name)).toEqual(["alpha"]);
+    expect(existsSync(join(hubRoots(dir).kbBase, "domains", "acme"))).toBe(true);
     const imported = (await readPack(dir))!;
     expect(imported.revision).toBe(1);
     expect(imported.pack).toEqual({ id: "demo", name: "Demo", owner: "owner" });
@@ -452,7 +449,20 @@ describe("registry over pack.yaml", () => {
     expect(JSON.stringify(await readPack(dir))).not.toContain("/work/alpha");
   });
 
-  it("an invalid pack.yaml at start does not crash: it is logged, registry.json is served, writes are refused, the generated yaml is left alone", async () => {
+  it("a registry.json the startup import cannot read is logged as an ERROR; nothing is served, writes are refused, no pack.yaml is written", async () => {
+    const dir = mkdir();
+    mkdirSync(join(dir, "registry"), { recursive: true });
+    writeFileSync(registryFile(dir), "{not json");
+    const logs: string[] = [];
+    const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: (m) => logs.push(m), pack: { id: "demo", name: "Demo", owner: "owner" } });
+    await reg.idle();
+    expect(logs.some((l) => /ERROR .*registry\.json is not valid JSON/.test(l))).toBe(true);
+    expect(reg.list("domains")).toEqual([]);
+    await expect(reg.create("domains", { name: "ranger" })).rejects.toThrow(/registry\.json/);
+    expect(existsSync(packFile(dir))).toBe(false);
+  });
+
+  it("an invalid pack.yaml at start does not crash: it is logged, nothing is served (registry.json is not a fallback), writes are refused, the generated yaml is left alone", async () => {
     const dir = withOldRegistry();
     mkdirSync(dirname(packFile(dir)), { recursive: true });
     writeFileSync(packFile(dir), "version: 1\nrevision: nope\n");
@@ -462,7 +472,7 @@ describe("registry over pack.yaml", () => {
     const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: (m) => logs.push(m) });
     await reg.idle();
     expect(logs.some((l) => /ERROR .*is invalid/.test(l))).toBe(true);
-    expect(reg.list("domains")).toEqual([{ name: "acme", label: "Acme", description: "Acme things", created: "2026-01-02" }]);
+    expect(reg.list("domains")).toEqual([]);
     await expect(reg.create("domains", { name: "ranger" })).rejects.toThrow(/pack\.yaml is not usable/);
     expect(readFileSync(domainsYamlFile(dir), "utf8")).toBe("domains:\n  keep: {}\n");
   });

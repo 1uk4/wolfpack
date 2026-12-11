@@ -85,7 +85,6 @@ const isTest = (f) => /\.test\.[cm]?[tj]sx?$/.test(f) || /(^|\/)(__tests__|fixtu
 /** Classify changed paths. `refreshedExtensions`: names of rebuilt bundles. */
 export function classify(files, refreshedExtensions = [], pm = "npm") {
 	const relevant = files.filter((f) => !isDoc(f) && !isTest(f));
-	const agent = relevant.some((f) => f.startsWith("packages/agent/"));
 	const console_ = relevant.filter((f) => f.startsWith("apps/console/"));
 	const other = relevant.filter((f) => !f.startsWith("apps/console/"));
 	let action = "none";
@@ -96,8 +95,7 @@ export function classify(files, refreshedExtensions = [], pm = "npm") {
 	if (action === "restart") lines.push(pm === "pnpm" ? "restart the stack: pnpm stack restart" : "restart the stack: npm run stack -- restart");
 	else if (action === "reload") lines.push("console only: reload the window (Cmd-R)");
 	else lines.push(files.length ? "docs/tests only: nothing to restart" : "already up to date");
-	if (agent) lines.push("my-hub runs packages/agent: redeploy needed");
-	return { action, agent, lines };
+	return { action, lines };
 }
 
 /**

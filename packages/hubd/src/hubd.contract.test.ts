@@ -21,7 +21,6 @@ const fixtures: Record<string, string> = {};
 fixtures["GET /v1/machines/:id"] = "h1";
 fixtures["GET /v1/machines/:id/keys"] = "h1";
 for (const r of ["GET /v1/wolves/:name/memory/status", "GET /v1/wolves/:name/memory/topics", "PATCH /v1/wolves/:name", "POST /v1/wolves/:name/retire", "GET /v1/wolves/:name", "GET /v1/wolves/:name/prompts", "PUT /v1/wolves/:name/prompts/:id", "GET /v1/wolves/:name/memory/observations", "GET /v1/wolves/:name/memory/settings", "PATCH /v1/wolves/:name/memory/settings", "GET /v1/wolves/:name/memory/plan", "POST /v1/wolves/:name/memory/promote", "GET /v1/wolves/:name/memory/topics/:id", "PUT /v1/wolves/:name/memory/topics/:id/keep-local", "GET /v1/wolves/:name/memory/tree", "GET /v1/wolves/:name/memory/tree/:workId"]) fixtures[r] = "w1";
-fixtures["GET /v1/kb/domains/:d"] = FIXTURE_DOMAIN;
 const KB_ENTRY = `kb-${FIXTURE_DOMAIN}-aaaaaaa`;
 fixtures["GET /v1/kb/entries/:id"] = KB_ENTRY;
 fixtures["GET /v1/kb/entries/:id/history"] = KB_ENTRY;
@@ -67,7 +66,5 @@ afterAll(async () => {
 // hubd is not a wolf host: the wolf-runtime groups are skipped, the transport checks (unknown routes, protocol version) run.
 runContractSuite(() => url, { wolfRuntime: false, headers: operator });
 // Conformance, strict (decision 0106) over every route in V1_ROUTES: no exemptions. A route that cannot be probed needs a fixture above, not an entry here.
-// The registry PATCH routes stay lenient in part A (old clients); their strict body check moves to F18-5 part b.
-const LENIENT_UNTIL_PART_B = new Set(["PATCH /v1/registry/hosts/:name", "PATCH /v1/registry/wolves/:name", "PATCH /v1/registry/domains/:name"]);
-runConformanceSuite(() => url, { headers: operator, mode: "strict", fixtures, routes: V1_ROUTES.filter((r) => !LENIENT_UNTIL_PART_B.has(`${r.method} ${r.path}`)) });
+runConformanceSuite(() => url, { headers: operator, mode: "strict", fixtures, routes: V1_ROUTES });
 runHubSuite(() => url, { operator, wolf, wolf2, domain: FIXTURE_DOMAIN, record: () => feature });

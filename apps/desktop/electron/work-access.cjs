@@ -52,9 +52,9 @@ const unq = (x) => x.trim().replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1
  * -> { names, flow } / { names, block } with the matched text, or null for anything else (no list, or a shape this does not know).
  */
 function findDomains(text) {
-	const flow = /^domains:[ \t]*\[([^\]]*)\][ \t]*(?:#.*)?$/m.exec(text);
+	const flow = /^(?:workspaces|domains):[ \t]*\[([^\]]*)\][ \t]*(?:#.*)?$/m.exec(text);
 	if (flow) return { names: flow[1].split(",").map(unq).filter(Boolean), flow };
-	const block = /^domains:[ \t]*(?:#.*)?\n((?:[ \t]*-[^\n]*\n?)+)/m.exec(text);
+	const block = /^(?:workspaces|domains):[ \t]*(?:#.*)?\n((?:[ \t]*-[^\n]*\n?)+)/m.exec(text);
 	if (block) return { names: block[1].split("\n").filter((l) => /^\s*-/.test(l)).map((l) => unq(l.replace(/^\s*-/, ""))), block };
 	return null;
 }

@@ -17,7 +17,19 @@ export function createTimings(): Timings {
   const ms = new Map<string, number>();
   const hist = monitorEventLoopDelay({ resolution: 5 });
   hist.enable();
-  const add = (step: string, d: number) => void ms.set(step, (ms.get(step) ?? 0) + d);
+  const lag = new Map<string, number>();
+  let overall = 0;
+  // The histogram is reset at every step boundary: the longest loop block since the previous boundary belongs to this step.
+  const takeLoopMax = () => {
+    const m = Number.isFinite(hist.max) ? hist.max / 1e6 : 0;
+    hist.reset();
+    overall = Math.max(overall, m);
+    return m;
+  };
+  const add = (step: string, d: number) => {
+    ms.set(step, (ms.get(step) ?? 0) + d);
+    lag.set(step, Math.max(lag.get(step) ?? 0, takeLoopMax()));
+  };
   return {
     add,
     time(step, fn) {
@@ -29,10 +41,11 @@ export function createTimings(): Timings {
       }
     },
     line(steps) {
+      const tail = takeLoopMax(); // after the last step: work no step claims
       hist.disable();
-      const loopMax = Number.isFinite(hist.max) ? hist.max / 1e6 : 0;
-      const parts = steps.map((s) => `${s} ${Math.round(ms.get(s) ?? 0)}ms`);
-      parts.push(`loopMax ${Math.round(loopMax)}ms`);
+      const parts = steps.map((s) => `${s} ${Math.round(ms.get(s) ?? 0)}ms (lag ${Math.round(lag.get(s) ?? 0)}ms)`);
+      parts.push(`other (lag ${Math.round(tail)}ms)`);
+      parts.push(`loopMax ${Math.round(overall)}ms`);
       return `tick timings: ${parts.join(" · ")}`;
     },
   };

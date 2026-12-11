@@ -291,6 +291,15 @@ describe("runSweepTick", () => {
     expect(lines.some((l) => l.startsWith("overlap:"))).toBe(true);
   });
 
+  it("skips the overlap report while contributions are still queued", async () => {
+    drop("a"); drop("b");
+    mkdirSync(join(roots.denLocal, "sections", "_overlap-report.json"), { recursive: true }); // would make the overlap step fail loudly if it ran
+    const lines: string[] = [];
+    const t = await runSweepTick({ roots, createEngine, notify: (m) => void lines.push(m), alert: () => {}, budgetMs: 1000, maxItems: 1 } as never);
+    expect(t.sweep.remaining).toBeGreaterThan(0);
+    expect(lines.some((l) => l.startsWith("overlap:"))).toBe(false);
+  });
+
   it("logs exactly one timings line per working tick", async () => {
     drop("a");
     const msgs: string[] = [];

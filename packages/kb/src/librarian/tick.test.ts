@@ -209,9 +209,11 @@ describe("runSweepTick", () => {
     const t = await runSweepTick({ roots, createEngine, notify: (m) => void msgs.push(m), alert: () => {}, budgetMs: 1000 });
     expect(t.outcome).toBe("backoff");
     expect(t.sweep.paused).toMatch(/workspaces\.json/);
-    expect(msgs.join("\n")).toMatch(/skipped/);
+    expect(msgs).toEqual(["sweep disabled until workspaces.json exists (written by KB sync from the hub's /v1/workspaces)"]);
     expect(createEngine).not.toHaveBeenCalled();
     expect(queued()).toEqual(["a.md"]);
+    await runSweepTick({ roots, createEngine, notify: (m) => void msgs.push(m), alert: () => {}, budgetMs: 1000 });
+    expect(msgs).toHaveLength(1); // one line per process, not one per tick
   });
 
   it("skips the tick inside a backoff window without building an engine", async () => {

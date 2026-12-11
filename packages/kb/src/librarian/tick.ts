@@ -207,7 +207,10 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
   // retried next run). Nothing is committed or quarantined, so the inbox waits for the declared set instead of opening the gate.
   if (!opts.declared && readDeclaredDomains(roots) === null) {
     const why = `no declared workspaces: ${WORKSPACES_FILE} is missing or unreadable in ${roots.kbBase} (KbSync writes it after a sync with the hub)`;
-    opts.notify?.(`sweep: skipped, ${why}`);
+    if (!warnedNoWorkspaces.has(roots.kbBase)) {
+      warnedNoWorkspaces.add(roots.kbBase); // one line per process, not per tick; the paused reason still carries the detail
+      opts.notify?.(`sweep disabled until ${WORKSPACES_FILE} exists (written by KB sync from the hub's /v1/workspaces)`);
+    }
     return { outcome: "backoff", sweep: { ...emptyResult(), remaining: countPending(roots.opsRoot, { lane: opts.lane }).total, paused: why } };
   }
 
@@ -221,6 +224,9 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
     return infraBackoff(opts, err);
   }
 }
+
+/** kbBase dirs already told that the sweep waits for workspaces.json (once per process). */
+const warnedNoWorkspaces = new Set<string>();
 
 /** An infrastructure error enters the shared backoff and comes back as "backoff"; any other error is rethrown. */
 async function infraBackoff(opts: SweepTickOptions, err: unknown): Promise<SweepTickResult> {

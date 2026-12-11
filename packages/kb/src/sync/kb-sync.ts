@@ -61,6 +61,8 @@ export interface KbSyncOptions {
   capMs?: number;
   /** Test hook: random source (0..1) for backoff jitter. */
   rand?: () => number;
+  /** Test hook: clock in ms for the workspaces.json failure rate limit. */
+  now?: () => number;
   /** Safety poll interval; 0 disables. Default 5 min. */
   pollMs?: number;
   /** Run a manifest diff on the first sync after start even with a saved revision. Default true. */
@@ -134,7 +136,8 @@ export class KbSync {
   private ac = new AbortController();
   private granted: string[] = [];
   private workspacesRunning = false;
-  private workspacesError?: string;
+  /** When the current failure streak of the workspaces.json refresh was last logged (undefined = healthy). */
+  private workspacesLoggedAt?: number;
   private stopped = true;
   private readonly f: typeof fetch;
 
@@ -356,7 +359,7 @@ export class KbSync {
 
   /**
    * Write `<mirrorDir>/workspaces.json` from the hub's GET /v1/workspaces (the pack's declared workspaces): the wolf-side declared set
-   * (readDomainRegistry). Atomic; refreshed after every successful domain sync; a failed fetch keeps the last good file and is logged once per distinct error.
+   * (readDomainRegistry). Atomic; refreshed after every successful domain sync; a failed fetch keeps the last good file; it is logged on the first failure, then at most every 10 minutes while failing, then one "recovered" line.
    */
   private async writeWorkspaces(): Promise<void> {
     if (this.workspacesRunning) return;
@@ -376,11 +379,15 @@ export class KbSync {
       }
       if (this.stopped) return;
       this.writeAtomic(join(this.o.mirrorDir, WORKSPACES_FILE), JSON.stringify({ generatedAt: new Date().toISOString(), workspaces }, null, 2) + "\n");
-      this.workspacesError = undefined;
+      if (this.workspacesLoggedAt !== undefined) this.log(`${WORKSPACES_FILE} refreshed again (recovered)`);
+      this.workspacesLoggedAt = undefined;
     } catch (e) {
       const m = `could not refresh ${WORKSPACES_FILE} (the last good file is kept): ${(e as Error).message}`;
-      if (m !== this.workspacesError) this.log(m);
-      this.workspacesError = m;
+      const now = (this.o.now ?? Date.now)();
+      if (this.workspacesLoggedAt === undefined || now - this.workspacesLoggedAt >= 10 * 60_000) {
+        this.log(m);
+        this.workspacesLoggedAt = now;
+      }
     } finally {
       this.workspacesRunning = false;
     }

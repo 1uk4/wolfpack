@@ -145,7 +145,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		setDictationFocus(() => {
 			const el = fieldRef.current;
 			if (!el) return;
-			el.focus();
+			el.focus({ preventScroll: true });
 			el.setSelectionRange(el.value.length, el.value.length);
 		});
 		return () => setDictationFocus(null);
@@ -170,7 +170,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 			requestAnimationFrame(() => {
 				const el = fieldRef.current;
 				if (!el) return;
-				el.focus();
+				el.focus({ preventScroll: true });
 				el.setSelectionRange(el.value.length, el.value.length);
 			});
 		});

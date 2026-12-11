@@ -421,9 +421,9 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 			{write.error && <p role="alert" className="px-4 py-1 text-sm text-destructive">{write.error}</p>}
 			{find.open && <FindBar query={find.query} onQuery={find.setQuery} count={find.count} index={find.index} onStep={find.step} onClose={find.close} inputRef={find.inputRef} />}
 			<div className="flex min-h-0 flex-1">
-				<div data-testid="thread-column" onClickCapture={openLinkInViewer} hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
+				<div data-testid="thread-column" onClickCapture={openLinkInViewer} hidden={viz} className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col overflow-clip"}>
 			{/* The status panel floats over the top of the transcript with no band behind it (owner, 2026-12-09); the transcript pads its top by --status-offset so the first message clears the collapsed card. */}
-			<div className="relative flex min-h-0 flex-1 flex-col" style={statusPanel ? ({ "--status-offset": "3.5rem" } as CSSProperties) : undefined}>
+			<div className="relative flex min-h-0 flex-1 flex-col overflow-clip" style={statusPanel ? ({ "--status-offset": "3.5rem" } as CSSProperties) : undefined}>
 				{statusPanel && <div data-testid="status-column" className="pointer-events-none absolute inset-x-0 top-0 z-10 flex min-w-0 flex-col">{statusPanel}</div>}
 				{body}
 			</div>

@@ -257,7 +257,7 @@ export function ChatBar() {
 	useEffect(() => {
 		const focusInput = (n = 0) => {
 			const el = document.querySelector('[data-testid="chat-bar"] textarea') as HTMLTextAreaElement | null;
-			if (el) el.focus();
+			if (el) el.focus({ preventScroll: true });
 			else if (n < 30) requestAnimationFrame(() => focusInput(n + 1));
 		};
 		const onFocus = (e: Event) => {
@@ -276,7 +276,7 @@ export function ChatBar() {
 				const field = (document.querySelector('[data-testid="chat-bar"] textarea') ?? document.querySelector('[data-testid="composer"] textarea')) as HTMLTextAreaElement | null;
 				if (!field) return;
 				kev?.preventDefault();
-				field.focus();
+				field.focus({ preventScroll: true });
 				return;
 			}
 			if (!l.wide) return;

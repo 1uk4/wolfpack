@@ -36,13 +36,14 @@ import { useFrameComposerDeps, useFrameThreadApi, useFrameThreads } from "../she
 import { useSystems } from "../shell/systems-context";
 import { cn } from "../ui/cn";
 import { QueuedStack } from "./queued-stack";
+import { askDemoPending } from "./ask-demo";
 import { dismissQueuedDemo, queuedDemoRows } from "./queued-demo";
 import { Hint } from "../ui/hint";
 import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { BarAsk } from "./bar-ask";
-import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskAction, useAskNote, useOpenAskCard } from "./ask-note";
+import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskAction, useAskDock, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
@@ -622,7 +623,9 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 	const wolfKey = wolfColorOf({ name: target.wolf, color: wolfColor }, api.threads[target.wolf]);
 	const wolfTint = hasWolfColor(wolfKey);
 	const openThread = useOpenThread();
-	const rawCards = useBarCards(`${target.wolf}:${target.threadId}`, snapshot, working);
+	const realCards = useBarCards(`${target.wolf}:${target.threadId}`, snapshot, working);
+	const demoAsk = askDemoPending(target.threadId);
+	const rawCards = demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards;
 	const cards: BarCards = {
 		...rawCards,
 		pending: BAR_EXTRAS.cards ? rawCards.pending.filter((p) => !p.card.paged) : [],
@@ -654,6 +657,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 		return () => { publishBarAskHost(null); if (!hasPaged) setAskOpened(target.threadId, false); };
 	}, [hostsAsk, hasPaged, target.threadId]);
 	const askNote = useAskNote(openAsk?.threadId ?? "", openAsk?.callId ?? "");
+	const askDock = useAskDock(openAsk?.threadId ?? "", openAsk?.callId ?? "");
 	const askAction = useAskAction(openAsk?.threadId ?? "", openAsk?.callId ?? "");
 	const noteMode = openAsk && askNote !== undefined ? { note: askNote, onNote: (v: string) => setAskNote(openAsk.threadId, openAsk.callId, v), ...(askAction ? { action: askAction } : {}) } : undefined;
 	useEffect(() => {
@@ -768,7 +772,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			<BarClosedNotice reason={api.closedReason} running={working} onStop={() => void session.abort()} onReopen={() => void Promise.resolve(threadApi.update?.(target.threadId, { closed: false })).then(api.refresh, () => undefined)} />
 		) : (
 			<Suspense fallback={null}>
-				<BarComposer {...extra} steerOn={steerOn} running={snapshot.status === "streaming" || snapshot.status === "submitted"} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} sendError={snapshot.error?.message ?? null} registerRestore={registerRestore} registerEdit={registerEdit} onReplied={() => { supersedeAsks(rawCards.pending.filter((p) => p.card.paged && isSupersedable(p)).map((p) => p.callId)); cards.replied(); }} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} />
+				<BarComposer {...extra} steerOn={steerOn} running={snapshot.status === "streaming" || snapshot.status === "submitted"} docked={docked} target={target} onSending={setSending} title={title} cardOpen={pendingCount > 0} openCards={rawCards.pending} sendError={snapshot.error?.message ?? null} registerRestore={registerRestore} registerEdit={registerEdit} onReplied={() => { supersedeAsks(rawCards.pending.filter((p) => p.card.paged && isSupersedable(p)).map((p) => p.callId)); cards.replied(); }} dictation={dictation} registerAppend={registerAppend} session={session} upload={upload} drafts={drafts} {...(noteMode ? { noteMode } : {})} {...(askDock ? { answerDock: askDock } : {})} />
 			</Suspense>
 		);
 

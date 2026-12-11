@@ -1,6 +1,7 @@
 // The open questionnaire's note, shared between the sheet (Thread system) and the bar's composer in note mode (TH-14.49, .91).
 // Shell code can't import systems, so the sheet publishes its note here while it is expanded; the bar reads and writes the same value.
 import { useSyncExternalStore } from "react";
+import type { Attachments } from "../../systems/thread/model/attachments";
 
 const notes = new Map<string, string>();
 const subs = new Set<() => void>();
@@ -22,6 +23,7 @@ export function closeAskNote(threadId: string, callId: string): void {
 	if (actions.delete(keyOf(threadId, callId))) emit();
 	inline.delete(keyOf(threadId, callId));
 	inlineSinks.delete(keyOf(threadId, callId));
+	if (docks.delete(keyOf(threadId, callId))) emit();
 	if (notes.delete(keyOf(threadId, callId))) emit();
 }
 export function setAskNote(threadId: string, callId: string, note: string): void {
@@ -135,4 +137,48 @@ export function setAskOpened(threadId: string, open: boolean): void {
 }
 export function useAskOpened(threadId: string): boolean {
 	return useSyncExternalStore(subscribeAskNote, () => openedAsks.has(threadId), () => false);
+}
+
+/**
+ * The question the bar's composer is docked into: the sheet publishes it while an answer is open, the bar's composer reads it, moves into `slot`
+ * and swaps its text, images, mic and send for the answer's. The bar's own thread draft is never touched while docked.
+ */
+export interface AskDock {
+	qid: string;
+	/** "Name?": what the owner is answering, shown above the field. */
+	label: string;
+	/** The field's empty box in the sheet; the composer renders into it. */
+	slot: HTMLElement | null;
+	text: string;
+	files: Attachments | undefined;
+	error: string | undefined;
+	busy: boolean;
+	onText(v: string): void;
+	/** The send button / Enter: saves the answer on the wolf (Next for the question, not a thread message). */
+	onCommit(): void;
+	/** Esc: the dock goes back to the bar. */
+	onClose(): void;
+}
+const docks = new Map<string, AskDock>();
+const slotEls = new Map<string, HTMLElement>();
+
+/** The open answer's dock for a card (null when none is open). */
+export function setAskDock(threadId: string, callId: string, d: Omit<AskDock, "slot"> | null): void {
+	const k = keyOf(threadId, callId);
+	if (d) docks.set(k, { ...d, slot: slotEls.get(k) ?? null });
+	else docks.delete(k);
+	emit();
+}
+/** The sheet's field box registers where the composer lands (null on unmount). */
+export function setAskDockSlot(threadId: string, callId: string, el: HTMLElement | null): void {
+	const k = keyOf(threadId, callId);
+	if (el) slotEls.set(k, el);
+	else slotEls.delete(k);
+	const d = docks.get(k);
+	if (d && d.slot !== (el ?? null)) docks.set(k, { ...d, slot: el });
+	emit();
+}
+export const getAskDock = (threadId: string, callId: string): AskDock | undefined => docks.get(keyOf(threadId, callId));
+export function useAskDock(threadId: string, callId: string): AskDock | undefined {
+	return useSyncExternalStore(subscribeAskNote, () => docks.get(keyOf(threadId, callId)), () => undefined);
 }

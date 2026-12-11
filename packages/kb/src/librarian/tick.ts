@@ -372,7 +372,9 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
   if (embedder && swept.remaining === 0 && (reorged || embedder.shouldCompact(liveEntries))) {
     try {
       const live = embedder;
-      const dropped = timings.time("compact", () => live.compact(currentEntryHashes(roots)));
+      const tCompact = performance.now();
+      const keep = currentEntryHashes(roots);
+      const dropped = await Promise.resolve(live.compact(keep)).finally(() => timings.add("compact", performance.now() - tCompact));
       if (dropped > 0) notify?.(`Vector cache compacted: dropped ${dropped} stale vector(s)`);
     } catch (err) {
       notify?.(`Vector cache compaction failed: ${err instanceof Error ? err.message : err}`);

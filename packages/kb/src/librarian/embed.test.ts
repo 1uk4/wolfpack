@@ -45,7 +45,7 @@ describe("vector cache", () => {
     for (const h of ["a", "b", "c"]) await e.embed(h, h);
     expect(lines().map((l) => l.hash)).toEqual(["a", "b", "c"]);
 
-    expect(e.compact(new Set(["b"]))).toBe(2);
+    expect(await e.compact(new Set(["b"]))).toBe(2);
     expect(lines().map((l) => l.hash)).toEqual(["b"]);
     expect(readdirSync(vectorsDir(roots)).filter((f) => f.includes(".tmp"))).toEqual([]);
 
@@ -74,10 +74,10 @@ describe("vector cache", () => {
     const e = createEmbedder(roots);
     await e.embed("a", "a");
     await e.embed("b", "b");
-    e.compact(new Set(["a"]));
+    await e.compact(new Set(["a"]));
     await e.embed("c", "c");
     expect(lines().map((l) => l.hash)).toEqual(["a", "c"]);
-    expect(createEmbedder(roots).compact(new Set(["a", "c"]))).toBe(0);
+    expect(await createEmbedder(roots).compact(new Set(["a", "c"]))).toBe(0);
   });
 
   it("a cache another writer changed is re-read, not served from memory", async () => {
@@ -91,6 +91,38 @@ describe("vector cache", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     await e3.embed("a", "a"); // no longer cached
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a vector embedded while a compact runs survives it, in memory and on disk", async () => {
+    const e = createEmbedder(roots);
+    for (const h of ["a", "b"]) await e.embed(h, h);
+    const compacting = e.compact(new Set(["a"]));
+    const late = e.embed("c", "c");
+    await Promise.all([compacting, late]);
+    expect(lines().map((l) => l.hash)).toEqual(["a", "c"]);
+    fetchMock.mockClear();
+    await e.embed("c", "c");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("our own appends do not trigger a re-read of the file, and peek works after ready()", async () => {
+    const e1 = createEmbedder(roots);
+    await e1.embed("a", "a");
+    // Corrupt-but-same-stamp is impossible, so prove no reparse by planting a vector only in memory: it must still be served.
+    const e2 = createEmbedder(roots);
+    await e2.embed("b", "b");
+    await e1.ready!();
+    expect(e1.peek!("b")).toEqual(e2.peek!("b"));
+    expect(e1.peek!("b")).toBeDefined();
+    expect(lines().map((l) => l.hash)).toEqual(["a", "b"]);
+  });
+
+  it("peek before the first load completes is served after awaiting ready()", async () => {
+    mkdirSync(vectorsDir(roots), { recursive: true });
+    writeFileSync(cacheFile(), JSON.stringify({ hash: "z", vec: [0, 0, 1] }) + "\n");
+    const e = createEmbedder(roots);
+    await e.ready!();
+    expect(e.peek!("z")).toEqual([0, 0, 1]);
   });
 
   it("currentEntryHashes hashes the text an entry's vector is cached under", () => {

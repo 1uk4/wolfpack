@@ -13,7 +13,7 @@ import { EMBED, SWEEP } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
 import type { Timings } from "./timings.js";
 import { listEntryFiles, readEntryCached, listDomainDirs, hasEntriesDir } from "../store/index.js";
-import { ensureDir, removeState, appendState, writeStateAtomic, readState, statState } from "./curator-state.js";
+import { ensureDir, removeState, writeStateAtomic, readState, statState, appendStateAsync, writeStateAtomicAsync, readStateAsync, statStateAsync } from "./curator-state.js";
 import { InfraError } from "./backoff.js";
 import { createOnnxEmbedFn } from "./embed-onnx.js";
 import { entrySummary } from "../store/index.js";
@@ -129,11 +129,13 @@ interface CacheMeta {
 export interface CachedEmbedder extends Embedder {
   /** Rewrite the cache keeping only vectors whose hash is in `keep` (atomic).
    *  Returns how many vectors were dropped. */
-  compact(keep: Set<string>): number;
+  compact(keep: Set<string>): number | Promise<number>;
   /** True when the cache file holds far more lines than `live` entries need. */
   shouldCompact(live: number): boolean;
   /** The cached vector for `hash`, or undefined. Never embeds and never touches the network. */
   peek?(hash: string): Vector | undefined;
+  /** Resolves once the cache is loaded from disk (a changed file is re-read asynchronously). `peek` is only complete after this. */
+  ready?(): Promise<void>;
 }
 
 /** Compact once the file holds this many times the live entries, plus slack. */
@@ -150,6 +152,10 @@ interface LoadedCache {
   vectors: Map<string, Vector>;
   /** Lines in the file, duplicates included. */
   lines: number;
+  /** Serialises disk work (reload, append, compact) so they never interleave. */
+  queue: Promise<void>;
+  /** The file was read or written by us at this stamp: a different stamp means someone else changed it. */
+  loaded: boolean;
 }
 const loadedCaches = new Map<string, LoadedCache>();
 
@@ -179,30 +185,61 @@ export function createEmbedder(
     meta = null;
   }
 
-  let loaded = loadedCaches.get(cachePath);
-  const st = statCache(cachePath);
-  if (!st) {
-    loaded = undefined;
-  } else if (!loaded || loaded.model !== cacheModel || loaded.mtimeMs !== st.mtimeMs || loaded.size !== st.size) {
+  let state = loadedCaches.get(cachePath);
+  if (!state || state.model !== cacheModel) {
+    state = { mtimeMs: 0, size: 0, model: cacheModel, vectors: new Map(), lines: 0, queue: Promise.resolve(), loaded: false };
+    loadedCaches.set(cachePath, state);
+  }
+  const st0 = state;
+  const cache = st0.vectors;
+
+  /** Run `fn` after every earlier disk operation on this cache. */
+  function enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = st0.queue.then(fn);
+    st0.queue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  /** Re-stamp the memo after we changed the file ourselves. */
+  async function refreshStamp(): Promise<void> {
+    const now = await statStateAsync(cachePath);
+    if (now) Object.assign(st0, now);
+  }
+
+  /** Re-read the file when its stamp is not the one we last wrote or read (async, yielding). */
+  async function reloadIfChanged(): Promise<void> {
+    const st = await statStateAsync(cachePath);
+    if (!st) {
+      if (!st0.loaded) st0.loaded = true;
+      return;
+    }
+    if (st0.loaded && st0.mtimeMs === st.mtimeMs && st0.size === st.size) return;
+    const text = (await readStateAsync(cachePath)) ?? "";
     const vectors = new Map<string, Vector>();
     let lines = 0;
-    for (const line of (readState(cachePath) ?? "").split("\n")) {
+    let pos = 0;
+    let sinceYield = 0;
+    while (pos < text.length) {
+      let end = text.indexOf("\n", pos);
+      if (end < 0) end = text.length;
+      const line = text.slice(pos, end);
+      pos = end + 1;
       if (!line.trim()) continue;
       const { hash, vec } = JSON.parse(line) as { hash: string; vec: Vector };
       vectors.set(hash, vec);
       lines++;
+      if (++sinceYield >= 100) {
+        sinceYield = 0;
+        await yieldToLoop();
+      }
     }
-    loaded = { ...st, model: cacheModel, vectors, lines };
+    cache.clear();
+    for (const [h, v] of vectors) cache.set(h, v);
+    Object.assign(st0, st, { lines, loaded: true });
   }
-  const state: LoadedCache = loaded ?? { mtimeMs: 0, size: 0, model: cacheModel, vectors: new Map(), lines: 0 };
-  loadedCaches.set(cachePath, state);
-  const cache = state.vectors;
-
-  /** Re-stamp the memo after we changed the file ourselves. */
-  function refreshStamp(): void {
-    const now = statCache(cachePath);
-    if (now) Object.assign(state, now);
-  }
+  const readyP = (): Promise<void> => enqueue(reloadIfChanged);
+  // Start loading now; embed/compact/ready wait on the same queue.
+  void readyP().catch(() => undefined);
 
   // Built once; a failure (missing files or packages) is kept too, so each embed doesn't retry the import.
   // A new embedder (new config) tries again.
@@ -248,35 +285,51 @@ export function createEmbedder(
 
   return {
     async embed(text: string, hash: string): Promise<Vector> {
+      await readyP();
       const cached = cache.get(hash);
       if (cached) return cached;
 
       const vec = await (onnx ? callOnnx(text) : callOllama(text));
       cache.set(hash, vec);
 
-      // Persist incrementally (append the vector) + keep meta current.
-      appendState(cachePath, JSON.stringify({ hash, vec }) + "\n");
-      state.lines++;
-      refreshStamp();
-      // The meta file is rewritten only when its identity changed (first vector, new dim); `updated` is not worth an atomic write per vector.
+      // Persist incrementally (append the vector) + keep meta current; disk work is queued behind any compact.
+      await enqueue(async () => {
+        await appendStateAsync(cachePath, JSON.stringify({ hash, vec }) + "\n");
+        st0.lines++;
+        await refreshStamp();
+      });
+      // The meta file is rewritten only when its identity changed (first vector, new dim); `updated` is not worth a write per vector.
       if (!meta || meta.dim !== vec.length) {
         meta = { model: cacheModel, inputVersion: EMBED_INPUT_VERSION, dim: vec.length, updated: now() };
-        writeStateAtomic(metaPath, JSON.stringify(meta, null, 2));
+        await writeStateAtomicAsync(metaPath, JSON.stringify(meta, null, 2));
       }
       return vec;
     },
 
-    compact(keep: Set<string>): number {
-      const kept = [...cache].filter(([hash]) => keep.has(hash));
-      const dropped = cache.size - kept.length;
-      if (dropped === 0 && state.lines === cache.size) return 0;
-      writeStateAtomic(cachePath, kept.map(([hash, vec]) => JSON.stringify({ hash, vec }) + "\n").join(""));
-      cache.clear();
-      for (const [hash, vec] of kept) cache.set(hash, vec);
-      state.lines = kept.length;
-      refreshStamp();
-      return dropped;
+    compact(keep: Set<string>): Promise<number> {
+      return enqueue(async () => {
+        await reloadIfChanged();
+        const snapshot = new Set(cache.keys());
+        const kept: [string, Vector][] = [];
+        for (const e of cache) if (keep.has(e[0])) kept.push(e);
+        const dropped = cache.size - kept.length;
+        if (dropped === 0 && st0.lines === cache.size) return 0;
+        const chunks: string[] = [];
+        for (let i = 0; i < kept.length; i += 100) {
+          chunks.push(kept.slice(i, i + 100).map(([h, v]) => JSON.stringify({ hash: h, vec: v }) + "\n").join(""));
+          await yieldToLoop();
+        }
+        await writeStateAtomicAsync(cachePath, chunks.join(""));
+        // Vectors embedded while we built the string are not in `kept`: they stay in memory and their appends are queued after this rename.
+        const keptSet = new Set(kept.map(([h]) => h));
+        for (const h of snapshot) if (!keptSet.has(h)) cache.delete(h);
+        st0.lines = kept.length;
+        await refreshStamp();
+        return dropped;
+      });
     },
+
+    ready: readyP,
 
     peek(hash: string): Vector | undefined {
       return cache.get(hash);
@@ -365,6 +418,8 @@ export async function buildEntryVectors(
     for (const id of topic.entries) canonicalOf.set(id, topic.canonicalId);
   }
 
+  // peek() serves from memory: wait for the (async) cache load first.
+  if (cacheOnly) await (embedder as Partial<CachedEmbedder>).ready?.();
   const out: EntryVector[] = [];
   const it = scanEntries(roots, model);
   let scanned = 0;

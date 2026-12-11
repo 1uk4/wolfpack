@@ -189,10 +189,10 @@ export const keyQueries = {
 	keyMachines: (api: Api): QueryDef<KeyMachine[]> => ({
 		queryKey: keyGridKey(),
 		queryFn: async ({ signal }) => {
-			const list = await api.machines.list(undefined, { signal });
+			const [list, presence] = await Promise.all([api.machines.list(undefined, { signal }), api.presence.get(undefined, { signal }).catch((e: unknown) => { if (signal.aborted) throw e; return null; })]);
 			return Promise.all(list.machines.map(async (m) => {
 				const answer = await api.machines.keys({ path: { id: m.name } }, { signal }).catch((e: unknown) => { if (signal.aborted) throw e; return null; });
-				return keyMachineOf({ id: m.name, link: m.link, roles: m.roles }, answer);
+				return keyMachineOf({ id: m.name, link: m.link, roles: m.roles }, answer, presence);
 			}));
 		},
 	}),

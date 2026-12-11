@@ -37,6 +37,7 @@ describe("SweepManager alerts", () => {
     base = mkdtempSync(join(tmpdir(), "kb-harness-"));
     mkdirSync(inbox(), { recursive: true });
     mkdirSync(join(base, "kb", "domains", "wp", "entries"), { recursive: true });
+    writeFileSync(join(base, "kb", "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wp" }] })); // the declared set KbSync writes; the sweep gate fails closed without it
     writeFileSync(
       join(inbox(), "bad.md"),
       "---\nfrom: w1\nden_topic_id: bad\nchange: create\ncontent_hash: ba0d\nprev_hash: null\ndomain_hint: wp\nsubmitted: 2026-10-10T01:00:00Z\n---\n\n# bad\n\nbody\n"

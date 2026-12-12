@@ -117,6 +117,8 @@ interface Sub {
   backlog?: string[];
   backlogBytes: number;
   backlogCap: number;
+  /** Largest oversize frame (a snapshot) written since the socket last drained: allowed on top of stallBytes (see noteBig). */
+  bigMax: number;
 }
 
 /** The one upstream stream per live thread (hub -> machine, over the link) fanned out to its subscribers, with the resume ring. */
@@ -707,7 +709,7 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     const cursor = (Array.isArray(lastId) ? lastId[0] : lastId) || from || undefined;
     const upPath = u.pathname + u.search;
     const key = `${hostId}\n${wolf}\n${upPath}`;
-    const sub: Sub = { res, lastWrite: Date.now(), headSent: false, closed: false, backlogBytes: 0, backlogCap: 0 };
+    const sub: Sub = { res, lastWrite: Date.now(), headSent: false, closed: false, backlogBytes: 0, backlogCap: 0, bigMax: 0 };
     let up = ups.get(key);
     const replay: string[] = [];
     if (!up) {
@@ -850,12 +852,27 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     // Judge the backlog the client already had BEFORE this frame: one large frame (a long thread's snapshot) must not trip the rule by itself.
     // A reader that never drains it is still cut by the no-progress timer (armStallSub).
     const queuedBefore = res.writableLength;
-    if (queuedBefore > settings.stallBytes) {
+    if (queuedBefore > settings.stallBytes + sub.bigMax) {
       log(`hubd: relay ${up.id} to ${up.hostId}: thread client stalled (${queuedBefore} bytes queued); closing it`);
       return dropSub(up, sub, true);
     }
+    noteBig(sub, text);
     const ok = res.write(text);
     if (!ok) armStallSub(up, sub);
+  }
+
+  /**
+   * A frame larger than stallBytes (a long thread's snapshot) is not a stall by itself: the frames right behind it find it still queued.
+   * The largest such frame since the last drain is allowed on top of stallBytes, so repeated big frames to a client that does not drain are
+   * cut by size. Bounded: a block is at most SSE_BLOCK_MAX plus one link chunk (upChunk rejects an unfinished block over SSE_BLOCK_MAX; no other frame cap).
+   * Assumes write() of a big frame returns false (stallBytes > the socket highWaterMark), so "drain" fires and resets it.
+   * A slow client that never fully drains keeps bigMax high; that is bounded and armStallSub still cuts it. writeSub and pumpSub both call it.
+   */
+  function noteBig(sub: Sub, text: string): void {
+    const bytes = Buffer.byteLength(text);
+    if (bytes <= settings.stallBytes) return;
+    if (!sub.bigMax) sub.res.once("drain", () => (sub.bigMax = 0));
+    sub.bigMax = Math.max(sub.bigMax, bytes);
   }
 
   function armStallSub(up: Upstream, sub: Sub): void {
@@ -890,6 +907,7 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
     while (sub.backlog.length && res.writableLength <= settings.stallBytes) {
       const t = sub.backlog.shift()!;
       sub.backlogBytes -= t.length;
+      noteBig(sub, t);
       if (!res.write(t)) armStallSub(up, sub);
     }
     if (sub.backlog.length) res.once("drain", () => pumpSub(up, sub));

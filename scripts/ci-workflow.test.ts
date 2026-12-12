@@ -118,12 +118,12 @@ describe("shared setup: pnpm, restore-only caches", () => {
 		expect(install.if).toBe(`steps.${nm.id}.outputs.cache-hit != 'true'`);
 	});
 
-	it("caches are saved only on a push to wolf/1uk4, by the after-merge workflow", () => {
+	it("caches are saved only on a push to the home branch or stable, by the after-merge workflow", () => {
 		const save = parse(load("actions/save-caches/action.yml")) as { runs: { steps: Step[] } };
 		expect(save.runs.steps.length).toBe(2);
 		for (const s of save.runs.steps) {
 			expect(s.uses).toMatch(/^actions\/cache\/save@/);
-			expect(s.if).toMatch(/github\.event_name == 'push' && github\.ref == 'refs\/heads\/wolf\/1uk4'/);
+			expect(s.if).toMatch(/github\.event_name == 'push' && \(github\.ref == 'refs\/heads\/[\w\/-]+' \|\| github\.ref == 'refs\/heads\/stable'\)/);
 		}
 		expect(raw).not.toMatch(/save-caches/);
 		expect(Object.values(am.jobs).some((j) => (j.steps ?? []).some((s) => s.uses === "./.github/actions/save-caches"))).toBe(true);

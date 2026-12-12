@@ -1,7 +1,7 @@
 "use client";
 // Thread's hooks: what /threads calls to get its adapter and the composer's ports.
 import { useQueryClient } from "@tanstack/react-query";
-import type { ModelRow, ThreadCost, ThreadGit } from "@wolfpack/protocol";
+import type { ModelRow, ThreadCost, ThreadGit, ThreadModel } from "@wolfpack/protocol";
 import { useEffect, useMemo, useRef } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
@@ -144,3 +144,18 @@ export function useFeatureRecords(boundId: string | undefined, refreshKey: unkno
 }
 /** One settings controller per thread, shared by the page and the bar (TH-15.3). */
 export { sharedThreadSettings } from "./model/thread-settings";
+
+/** The catalog with `reachable` for one wolf's machine. */
+export function useWolfModelCatalog(wolf: string): QueryShape<ModelRow[]> {
+	return useServiceQuery(queries.wolfModels(useRuntime().client.api, wolf));
+}
+
+/** One thread's model (stored pick, the model turns run on, fallback flag). */
+export function useThreadModel(threadId: string): QueryShape<ThreadModel> {
+	return useServiceQuery(queries.threadModel(useRuntime().client.api, threadId));
+}
+
+/** Sets the thread's model: `run({model: {provider, id}})`, or `run({model: null})` for the wolf default. */
+export function useSetThreadModel(threadId: string): MutationShape<ThreadModel, ThreadModel> {
+	return useServiceMutation(mutations.setModel(useRuntime().client.api, threadId));
+}

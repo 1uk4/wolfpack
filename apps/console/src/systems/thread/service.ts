@@ -4,7 +4,7 @@
 // folds frames into a view and resumes from a cursor, not a cached read), so those views read through the port, not through the query cache.
 import type { QueryKey } from "@tanstack/react-query";
 import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
-import type { ModelRow, SubagentSummary, ThreadCost, ThreadGit } from "@wolfpack/protocol";
+import type { ModelRow, SubagentSummary, ThreadCost, ThreadGit, ThreadModel } from "@wolfpack/protocol";
 import type { EventRule, ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
@@ -31,6 +31,10 @@ export const keys = {
 	workRecord: (workId: string): QueryKey => ["thread", "work-record", workId],
 	/** The hub's model catalog (the composer's tier hint). */
 	models: (): QueryKey => ["thread", "models"],
+	/** The catalog as one wolf's machine sees it (`reachable` per row). */
+	wolfModels: (wolf: string): QueryKey => ["thread", "models", wolf],
+	/** One thread's model (stored, effective, fallback). */
+	model: (id: string): QueryKey => ["thread", id, "model"],
 };
 
 /** The cost read once more this long after a turn ends: the usage ledger lands a moment after the turn. */
@@ -87,6 +91,17 @@ export const queries = {
 		staleTime: 300_000,
 		queryFn: async ({ signal }) => (await api.models.list(undefined, { signal })).models,
 	}),
+	/** The catalog with `reachable` for one wolf's machine. */
+	wolfModels: (api: Api, wolf: string): QueryDef<ModelRow[]> => ({
+		queryKey: keys.wolfModels(wolf),
+		staleTime: 60_000,
+		queryFn: async ({ signal }) => (await api.models.list({ query: { wolf } }, { signal })).models,
+	}),
+	/** One thread's model: GET /v1/threads/:id/model. */
+	threadModel: (api: Api, id: string): QueryDef<ThreadModel> => ({
+		queryKey: keys.model(id),
+		queryFn: ({ signal }) => api.threads.getModel({ path: { id } }, { signal }),
+	}),
 	/** One thread's children, read through the thread port's reader. */
 	children: (read: (id: string) => Promise<SubagentSummary[]>, threadId: string): QueryDef<SubagentSummary[]> => ({
 		queryKey: keys.children(threadId),
@@ -101,6 +116,11 @@ export const queries = {
 
 /** The paged ask's writes. Each refreshes the card; a submit also refreshes the thread (the next turn starts); a refused write reads the card again (409: the questions changed). */
 export const mutations = {
+	/** Pins the thread to a model, or null for the wolf's default. */
+	setModel: (api: Api, id: string): MutationDef<ThreadModel, ThreadModel> => ({
+		mutationFn: (body) => api.threads.setModel({ path: { id }, body }),
+		invalidate: () => [keys.model(id)],
+	}),
 	savePage: (api: Api, id: string, cardId: string): MutationDef<SaveCardPageInput, unknown> => ({
 		mutationFn: (v) => api.threads.saveCardPage({ path: { id, callId: cardId, page: String(v.page) }, body: v.body }),
 		invalidate: () => [keys.card(id, cardId)],

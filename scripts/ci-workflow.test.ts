@@ -50,10 +50,10 @@ describe("ci.yml is the fast PR gate", () => {
 		expect(am.on).not.toHaveProperty("pull_request");
 	});
 
-	it("the ci aggregate always runs, needs every other job and fails on failure or cancellation", () => {
+	it("the ci aggregate always runs, needs every other job and fails on any result other than success or skipped", () => {
 		expect(ci.jobs.ci.if).toBe("always()");
 		expect([ci.jobs.ci.needs].flat().sort()).toEqual(Object.keys(ci.jobs).filter((n) => n !== "ci").sort());
-		expect(runsOf(ci).find((r) => r.job === "ci" && /failure\|cancelled/.test(r.run))).toBeDefined();
+		expect(runsOf(ci).find((r) => r.job === "ci" && /select\(\. != "success" and \. != "skipped"\)/.test(r.run))).toBeDefined();
 	});
 
 	it("typecheck is its own job; checks runs the guards and lint, and its final fail step accounts for them", () => {
@@ -66,6 +66,10 @@ describe("ci.yml is the fast PR gate", () => {
 		expect(fail.run).toMatch(/\$LINT" != success/);
 		expect(steps.some((s) => s.run && /pnpm check:lockfiles/.test(s.run))).toBe(true);
 		expect(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts["check:lockfiles"]).toBe("node scripts/check-lockfiles.mjs .");
+	});
+
+	it("console tests are split over 5 shards", () => {
+		expect(ci.jobs["console-tests"].strategy?.matrix?.shard).toEqual(["1/5", "2/5", "3/5", "4/5", "5/5"]);
 	});
 
 	it("the console tests run through pnpm --filter", () => {

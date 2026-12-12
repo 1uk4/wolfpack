@@ -131,12 +131,12 @@ jobs:
 
   console-tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    # 3 shards of the sorted test-file list (apps/console/scripts/shard-files.mjs)
+    timeout-minutes: 4
+    # 5 shards of the sorted test-file list (apps/console/scripts/shard-files.mjs)
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/3', '2/3', '3/3']
+        shard: ['1/5', '2/5', '3/5', '4/5', '5/5']
     name: console-tests (${{ matrix.shard }})
     env:
       CONSOLE_TEST_SHARD: ${{ matrix.shard }}
@@ -178,4 +178,5 @@ jobs:
       - name: all required jobs passed or were skipped
         run: |
           echo '${{ toJSON(needs.*.result) }}'
-          if echo '${{ toJSON(needs.*.result) }}' | grep -Eq 'failure|cancelled'; then exit 1; fi
+          bad=$(echo '${{ toJSON(needs.*.result) }}' | jq -r '[.[] | select(. != "success" and . != "skipped")] | length')
+          if [ "$bad" != 0 ]; then exit 1; fi

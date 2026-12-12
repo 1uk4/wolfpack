@@ -61,7 +61,7 @@ Each job's `timeout-minutes` is a budget, not a ceiling: ceil(2 x expected wall 
 | ci / checks | 3 | ~50 s expected |
 | ci / typecheck | 3 | ~55 s expected |
 | ci / vitest (per shard) | 5 | ~2.5 min expected |
-| ci / console-tests | 8 | old p95 4.7 min, setup now faster |
+| ci / console-tests (per shard, 5 shards) | 4 | ~1 min tests + ~40 s setup per shard |
 | ci / ci | 5 | aggregate, small fixed value |
 | after-merge / slow | 9 | old vitest p95 4.4 min, 2x |
 | after-merge / console-smoke, tracer, release-smoke, eval | 6, 8, 7, 4 | unchanged from the 2026-11-20 measurements (2 x p95) |

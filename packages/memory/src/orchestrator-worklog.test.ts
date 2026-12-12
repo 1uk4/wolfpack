@@ -27,7 +27,6 @@ describe("orchestrator workLog append mode", () => {
 
   function setup(opts: { mode?: "fold" | "append"; appendResult?: () => AppendRecordResult } = {}) {
     const calls: Array<{ id: string; lines: RecordAppendLine[] }> = [];
-    const steps: string[] = [];
     const queue: RawObs[][] = [];
     const inner = new InMemoryWorkRecordStore({ "work-t1": mkItem("work-t1", "task"), "work-f1": mkItem("work-f1", "feature") });
     const store = Object.assign(Object.create(inner) as InMemoryWorkRecordStore, {
@@ -38,7 +37,6 @@ describe("orchestrator workLog append mode", () => {
     });
     const engine = {
       call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
-        steps.push(step);
         if (step === "classify") return schema.parse({ observations: queue.shift() ?? [] });
         if (step === "workLog") return schema.parse({ lines: [{ kind: "change", text: "did a thing", from: ["o1"] }] });
         if (step === "workRecord") return schema.parse({ decisions: [], changes: [], findings: [], problems: [] });
@@ -52,7 +50,7 @@ describe("orchestrator workLog append mode", () => {
       getBoundWork: () => bound, workRecordStore: store,
     });
     return {
-      orch, calls, steps, inner,
+      orch, calls, inner,
       feed: async (o: RawObs[]) => { queue.push(o); await orch.processChunks([chunk]); },
       advance: (ms: number) => { clock += ms; },
       bind: (b: typeof bound) => { bound = b; },
@@ -64,8 +62,7 @@ describe("orchestrator workLog append mode", () => {
     await t.feed(obs(2));
     await t.orch.consolidateNow();
     expect(t.calls).toEqual([]);
-    expect(t.steps).toContain("workRecord");
-    expect(t.steps).not.toContain("workLog");
+    expect(t.orch.getActiveObservations()).toEqual([]); // consolidated, not logged
   });
 
   it("flushes a task's log at the 6th pending observation, not before, and only on the task", async () => {
@@ -75,8 +72,8 @@ describe("orchestrator workLog append mode", () => {
     expect(t.orch.getActiveObservations()).toHaveLength(5);
     await t.feed(obs(1, 5));
     expect(t.calls.map((c) => c.id)).toEqual(["work-t1"]);
-    expect(t.steps).not.toContain("workRecord");
     expect(t.orch.getActiveObservations()).toEqual([]);
+    expect((await t.inner.get("work-t1"))!.body).toContain("did a thing");
     expect((await t.inner.get("work-f1"))!.body).toBe("");
   });
 

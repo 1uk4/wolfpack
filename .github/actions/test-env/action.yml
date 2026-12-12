@@ -1,0 +1,13 @@
+# Some suites commit in temp repos and resolve models from the pack config in the home directory, which a dev box has and a runner does not. No secrets.
+name: test-env
+description: git identity + pack models block for tests
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        git config --global user.name ci
+        git config --global user.email ci@example.invalid
+        git config --global init.defaultBranch main
+        mkdir -p ~/.wolfpack
+        printf 'models:\n  main:  { model: claude-opus-5-5 }\n  smart: { model: claude-sonnet-5-5 }\n  fast:  { model: claude-haiku-5-5 }\n  transport:\n    local: subscription\n    vps: api\n' > ~/.wolfpack/config.yaml

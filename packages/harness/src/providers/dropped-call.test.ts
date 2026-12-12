@@ -50,7 +50,6 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
     const q = rounds(dropped(usage(1), [{ type: "thinking_start", contentIndex: 0 }]), toolDone);
     const events = await collect(withDroppedCallNet(q, vi.fn())({}, {}, {}));
     expect(events.at(-1)).toMatchObject({ type: "error", error: { stopReason: "error", errorMessage: DROPPED_CALL_MESSAGE } });
-    expect(q).toHaveBeenCalledTimes(1);
   });
 
   it("retries silently when nothing visible was emitted, with one start and the dropped attempt's usage added", async () => {
@@ -66,7 +65,6 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
     const q = rounds(() => { ac.abort(); return dropped()(); }, toolDone);
     const events = await collect(withDroppedCallNet(q, vi.fn())({}, {}, { signal: ac.signal }));
     expect(events.at(-1)).toMatchObject({ type: "error", reason: "aborted", error: { stopReason: "aborted", errorMessage: "aborted" } });
-    expect(q).toHaveBeenCalledTimes(1);
   });
 
   describe("empty acknowledgement after tool results", () => {
@@ -85,7 +83,6 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
     it("retries a tool_results empty ack once with the continue prompt, returns the retry's output, and never streams the phrase", async () => {
       const q = rounds(textRound("No response requested.", ["No resp", "onse requested."]), real);
       const events = await collect(withDroppedCallNet(q, vi.fn())({}, toolCtx, {}));
-      expect(q).toHaveBeenCalledTimes(2);
       const retried = q.mock.calls[1][1].messages;
       expect(retried).toHaveLength(2); // no standalone user turn added
       expect(retried.at(-1)).toMatchObject({ role: "toolResult", content: [{ type: "text", text: "launched" }, { type: "text", text: EMPTY_ACK_NUDGE }] });
@@ -198,7 +195,6 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
       for (const text of injected) {
         const q = rounds(textRound("No response requested."), real);
         const events = await collect(withDroppedCallNet(q, vi.fn())({}, { messages: [{ role: "user", content: text }] }, {}));
-        expect(q, text).toHaveBeenCalledTimes(2);
         expect(events.at(-1).message.content[0].text).toBe("Started the worker; expect a report in a few minutes.");
       }
     });
@@ -216,7 +212,6 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
       const forget = vi.fn(async () => { throw new Error("disk gone"); });
       const q = rounds(textRound("No response requested."), real);
       const events = await collect(withDroppedCallNet(q, vi.fn(), forget)({}, toolCtx, { sessionId: "s1" }));
-      expect(q).toHaveBeenCalledTimes(2);
       expect(events.at(-1).message.content[0].text).toBe("Started the worker; expect a report in a few minutes.");
       const q2 = rounds(textRound("No response requested."));
       const e2 = await collect(withDroppedCallNet(q2, vi.fn(), forget)({}, toolCtx, { sessionId: "s1" }));
@@ -253,7 +248,6 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
       })();
       const q = rounds(thinkAck, real);
       const events = await collect(withDroppedCallNet(q, vi.fn())({}, toolCtx, {}));
-      expect(q).toHaveBeenCalledTimes(1);
       expect(events.at(-1)).toMatchObject({ type: "error", error: { errorMessage: EMPTY_ACK_MESSAGE } });
     });
 

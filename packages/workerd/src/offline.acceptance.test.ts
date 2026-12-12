@@ -130,7 +130,7 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     expect((await flushOutbox(outbox, http, { now: () => t })).done).toBe(0); // nothing overtakes the head
     expect(outbox.list().map((i) => i.id)).toEqual(["w1", "w2", "ev-3", "c4"]);
 
-    // The hub returns. The first attempt applies the work update and loses its ack; contributions ride the worker link (real delivery: contributions.link.test.ts), so this pass only drains them through a stand-in.
+    // The hub returns. The first attempt applies the work update and loses its ack; contributions ride the worker link (real delivery: contributions.link.integration.test.ts), so this pass only drains them through a stand-in.
     await r.start();
     const applied: string[] = []; // the order the hub applied items, by id
     const send = async (item: OutboxItem) => {
@@ -149,7 +149,7 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     let done = 0;
     for (let pass = 0; pass < 6 && outbox.list().length; pass++) {
       t += 10 * 60_000;
-      // the real flusher leaves contributions to the worker link (contributions.link.test.ts), so this pass takes them too
+      // the real flusher leaves contributions to the worker link (contributions.link.integration.test.ts), so this pass takes them too
       done += (await flushOutbox(outbox, send, { now: () => t, types: ["work", "record", "activity", "contribution"] })).done;
     }
     expect(outbox.list()).toEqual([]);

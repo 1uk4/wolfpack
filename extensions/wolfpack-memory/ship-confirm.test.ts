@@ -134,7 +134,7 @@ describe("durable task_done ship gate (confirm card)", () => {
   });
 
   // The tool's cwd here is the wolf den (a temp dir, not a git repo), so these tests exercise the title rule only;
-  // the git rule is covered in ship-checklist.test.ts.
+  // the git rule is covered in ship-checklist.integration.test.ts.
   const CHECKLIST = "Pre-ship UI checklist";
   const shipOnce = async (title: string): Promise<{ hold: string; shipped: string; id: string }> => {
     const t = add({ kind: "task", title });

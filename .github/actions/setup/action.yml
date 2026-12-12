@@ -1,7 +1,15 @@
-# Shared setup for every CI job that installs: pnpm, node (pnpm store cached), node_modules cache, tsc output cache, install.
-# The caller keeps `actions/checkout` and runs `tsc --build` itself AFTER this action: tsc is the correctness check and is never skipped on a cache hit.
+# Shared setup for every CI job that installs: pnpm, node, node_modules restore, tsc output restore, install on a node_modules miss.
+# RESTORE only: saving is the `save-caches` action, run on push to wolf/1uk4 by the after-merge workflow. The pnpm store is not cached (useless when node_modules hits;
+# a miss only happens after a lockfile change, and the next push to wolf/1uk4 saves the new node_modules).
+# The caller runs `tsc --build` itself AFTER this action: tsc is the correctness check and is never skipped on a cache hit. The tsc cache falls back to the newest
+# earlier entry (restore-keys) because tsc --build is incremental and verifies everything it reuses.
 name: setup
-description: pnpm + node + cached node_modules + cached tsc outputs
+description: pnpm + node + restored node_modules + restored tsc outputs
+outputs:
+  nm-key: {description: node_modules cache key, value: "${{ steps.nm.outputs.cache-primary-key }}"}
+  nm-hit: {description: exact node_modules hit, value: "${{ steps.nm.outputs.cache-hit }}"}
+  tsc-key: {description: tsc cache key, value: "${{ steps.tsc.outputs.cache-primary-key }}"}
+  tsc-hit: {description: exact tsc hit, value: "${{ steps.tsc.outputs.cache-hit }}"}
 runs:
   using: composite
   steps:
@@ -9,11 +17,11 @@ runs:
     - uses: actions/setup-node@v6
       with:
         node-version: 22
-        cache: pnpm   # caches the pnpm store (not node_modules), keyed on pnpm-lock.yaml
+        package-manager-cache: false   # no automatic pnpm store cache
     - id: nm
       name: restore node_modules
-      # Exact key only, no restore-keys: a partial node_modules is worse than none. node_modules/.modules.yaml and the .pnpm virtual store are included.
-      uses: actions/cache@v4
+      # Exact key only, no restore-keys: a partial node_modules is worse than none.
+      uses: actions/cache/restore@v4
       with:
         path: |
           node_modules
@@ -23,13 +31,18 @@ runs:
         key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '**/package.json', '!**/node_modules/**') }}
     - id: tsc
       name: restore tsc outputs (tsc --build in the job stays the check)
-      uses: actions/cache@v4
+      uses: actions/cache/restore@v4
       with:
         path: |
           packages/*/dist
           packages/*/tsconfig.tsbuildinfo
         key: tsc-${{ runner.os }}-${{ hashFiles('**/*.ts', '**/tsconfig*.json', 'pnpm-lock.yaml', '!**/node_modules/**', '!**/dist/**', '!**/test/fixtures/**', '!**/tests/fixtures/**') }}
-    - name: pnpm install (skipped on an exact node_modules hit)
+        restore-keys: |
+          tsc-${{ runner.os }}-
+    - name: pnpm install (skipped on an exact node_modules hit; timed)
       if: steps.nm.outputs.cache-hit != 'true'
       shell: bash
-      run: pnpm install --frozen-lockfile
+      run: |
+        start=$SECONDS
+        pnpm install --frozen-lockfile
+        echo "::notice title=setup::pnpm install took $((SECONDS-start))s (node_modules cache miss)"

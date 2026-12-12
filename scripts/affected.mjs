@@ -94,7 +94,7 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
   // ...plus packages imported from dist by relative path (e.g. packages/harness/dist/wolfd/scripted-model.js), derived by scanning console sources
   const con = byName.get("@wolfpack/console");
   const consoleDeps = !all && consoleTests ? [...(con?.deps ?? []).map((n) => byName.get(n)?.dir), ...(con?.distImports ?? [])].filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
-  const scriptsTests = has(/^scripts\/[^/]*\.test\.ts$|^scripts\/(runtime-update|dev-stack-extensions)\./);
+  const scriptsTests = has(/^scripts\/[^/]*\.test\.ts$|^scripts\/[^/]*\.integration\.test\.ts$|^scripts\/(runtime-update|dev-stack-extensions)\./);
   // the scripts suite loads these packages from dist, so build them too when it runs
   const scriptsDeps = !all && scriptsTests ? scriptsDist.filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
   const tsProjects = all ? ["."] : [...new Set([...dirs((w) => w.inTsRoot), ...consoleDeps, ...scriptsDeps])];

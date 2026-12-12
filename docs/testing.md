@@ -15,7 +15,8 @@ Agents run tests with `wolfpack run test -- [run|related] [paths…] [-t <name>]
 
 ## Live and eval tests
 One mechanism: vitest projects in the root `vitest.config.ts`.
-- `default` collects everything except `*.live.test.*` and `*.eval.test.*`. `wolfpack run test` always selects it, so a slow file named by path (or through `related`) is not run. `pnpm test` does too.
+- `default` collects everything except `*.integration.test.*`, `*.live.test.*` and `*.eval.test.*`. It is the PR gate and must start no process: `vitest.setup.default.ts` makes `node:child_process` (spawn, exec, execFile, fork and the sync forms) and `worker_threads.Worker` throw `default-project tests may not start processes; rename this file to *.integration.test.ts`. `pnpm test` selects it; `wolfpack run test` selects it too, plus `slow` for `related` and when an `*.integration.*` file is named.
+- `slow` collects only `*.integration.test.*`: tests that spawn processes (servers, git, CLIs, daemons) or take over ~15 s. `pnpm test:slow` runs it; CI runs it after merge, nightly and on release PRs. Rename rule: a test that hits the guard, or is very slow, is renamed with `git mv x.test.ts x.integration.test.ts`; fix references to the old name.
 - `pnpm test:live` runs only `*.live.test.*` with `WOLFPACK_LIVE=1`: real Claude through the Claude Code login, so only on the owner's Mac. Today that is the one-turn subscription smoke test (`wolfd.subscription.live.test.ts`); without a login it fails with a message that says so.
 - `pnpm test:eval` runs only `*.eval.test.*` (the KB tree-rules and llm-split evals, about a minute).
 - Both run on the release PR only, never per task or per merge: `wolfpack run pr -- prepare` runs `test:live` before opening the PR (`--skip-live` omits it and the PR body says so), and CI runs `test:eval` as its own `eval` job. Live tests never run in GitHub CI (no secrets there).

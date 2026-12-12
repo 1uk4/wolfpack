@@ -364,7 +364,7 @@ export async function runTests(o: RunOptions): Promise<number> {
     } catch {
       /* best effort */
     }
-    // `--project default` (only where the config has projects; elsewhere vitest fails with "No projects matched") keeps *.live.* and *.eval.* files out even when named by path (vitest.config.ts).
+    // `--project default` (plus `slow` for `related` and when an *.integration.* file is named, so a renamed slow test still runs when an agent asks for it) (only where the config has projects; elsewhere vitest fails with "No projects matched") keeps *.live.* and *.eval.* files out even when named by path (vitest.config.ts).
     const args =
       plan.kind === "console"
         ? [
@@ -375,7 +375,7 @@ export async function runTests(o: RunOptions): Promise<number> {
             ...(plan.namePattern !== undefined ? [`--test-name-pattern=${plan.namePattern}`] : []),
             ...consoleFiles.map((f) => relative(CONSOLE, f)),
           ]
-        : [resolved.bin, ...(selected && o.args[0] === "related" ? vitestRunArgs(o.args, selected) : o.args), ...(configDefinesProjects(o.root) ? ["--project", "default"] : []), `--maxWorkers=${o.settings.workersPerRun}`, ...(cache ? ["--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`] : [])];
+        : [resolved.bin, ...(selected && o.args[0] === "related" ? vitestRunArgs(o.args, selected) : o.args), ...(configDefinesProjects(o.root) ? (o.args[0] === "related" || o.args.some((a) => /\.integration\.test\./.test(a)) ? ["--project", "default", "--project", "slow"] : ["--project", "default"]) : []), `--maxWorkers=${o.settings.workersPerRun}`, ...(cache ? ["--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`] : [])];
     const child =
       plan.kind === "console"
         ? spawn(process.execPath, args, { cwd: join(o.root, CONSOLE), env: { ...env, NODE_ENV: "test" }, stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"], detached: true })

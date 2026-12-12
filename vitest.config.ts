@@ -24,7 +24,7 @@ const shared = {
 export default defineConfig({
   test: {
     projects: [
-      { test: { ...shared, setupFiles: [...shared.setupFiles, "./vitest.setup.default.ts"], name: "default", include, exclude: [...base, "**/*.integration.test.*", "**/*.live.test.*", "**/*.eval.test.*"] } },
+      { test: { ...shared, setupFiles: ["./vitest.setup.default.ts", ...shared.setupFiles], name: "default", include, exclude: [...base, "**/*.integration.test.*", "**/*.live.test.*", "**/*.eval.test.*"] } },
       { test: { ...shared, name: "slow", include: include.map((g) => g.replace(".test.ts", ".integration.test.ts")), exclude: base } },
       { test: { ...shared, name: "eval", include: include.map((g) => g.replace(".test.ts", ".eval.test.ts")), exclude: base } },
       { test: { ...shared, name: "live", include: include.map((g) => g.replace(".test.ts", ".live.test.ts")), exclude: base } },

@@ -35,10 +35,9 @@ export const HOME_CONFIG_TESTS = [
   "extensions/wolfpack-memory/unbind-on-complete.test.ts",
   // read by hand: real homedir() / HOME
   "packages/harness/src/wolfd/subagents-containment.integration.test.ts",
-  "packages/cli/src/sandbox-cmd.test.ts",
+  "packages/devtools/src/sandbox-cmd.integration.test.ts",
   "packages/hubd/src/devmode.test.ts",
   "packages/kb/src/shared/mirror-guard.test.ts",
-  "apps/console/tests/read-tool.test.ts",
 ];
 
 const sha = (...parts: string[]) => {

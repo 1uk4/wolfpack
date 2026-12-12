@@ -96,7 +96,7 @@ describe("wolfpack test runner", () => {
   });
 
   it("never caches a pass whose run included a test that reads the home config", async () => {
-    const o = { ...base(), args: ["run", "a.test.ts"], stdio: "ignore" as const, env: env({ STUB_FILE: "/r/packages/cli/src/sandbox-cmd.test.ts" }) };
+    const o = { ...base(), args: ["run", "a.test.ts"], stdio: "ignore" as const, env: env({ STUB_FILE: "/r/packages/devtools/src/sandbox-cmd.integration.test.ts" }) };
     await runTests(o);
     await runTests(o);
     expect(calls()).toHaveLength(2);

@@ -70,7 +70,7 @@ export function isAgentRun(env: NodeJS.ProcessEnv): boolean {
   return env.WOLFPACK_AGENT_RUN === "1" || Boolean(env.PI_SUBAGENT_AGENT);
 }
 
-export const USAGE = "Usage: wolfpack run test -- [run|related] [paths…] [-t <name>] [--no-cache] [--rerun]";
+export const USAGE = "Usage: wolfpack run test -- [run|related] [paths…] [-t <name>] [--no-cache] [--rerun]\n`run <dir>` skips *.integration.test.* files (they spawn processes; CI runs them after merge). Name one to run it: `run path/x.integration.test.ts`; `related` includes them.";
 
 /**
  * Allow-list parsing of `wolfpack run test -- …` (argv may still start with "test").

@@ -121,6 +121,7 @@ export function linkBackoff(failures: number, rand: () => number, baseMs = 1000,
 
 export class HubLink {
   private ws: WebSocket | null = null;
+  private probing: WebSocket | null = null;
   private st: LinkState = "idle";
   private detail?: string;
   private failures = 0;
@@ -179,6 +180,42 @@ export class HubLink {
     if (old) this.retire(old);
     this.failures = 0;
     this.connect();
+  }
+
+  /**
+   * Suspected wake: kick only if the socket is dead. Sends a WebSocket ping; a pong within probeMs (default 2500) leaves the
+   * link alone (a workerd stall must not cancel healthy relayed streams). No open socket, or no answer, kicks. A sleep over ~30 s fails
+   * the probe because the hub already dropped the link. Reconnecting never lands in "replaced": hubd closes the OLD socket with 4409,
+   * and that socket is already retired here (its close is ignored), while the new connection wins.
+   */
+  kickIfDead(probeMs = 2500): void {
+    const ws = this.ws;
+    if (this.stopped || this.st === "replaced") return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return this.kick();
+    if (this.probing === ws) return; // an overlapping probe is already running on this socket
+    this.probing = ws;
+    let done = false;
+    const finish = (alive: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      ws.off("pong", onPong);
+      ws.off("close", onClose);
+      if (this.probing === ws) this.probing = null;
+      if (!alive && this.ws === ws) this.kick();
+    };
+    // Only a pong proves the peer is alive: a message buffered before the sleep can be delivered right after wake on a half-dead socket.
+    const onPong = () => finish(true);
+    const onClose = () => finish(true); // the close handler already reconnects
+    const t = setTimeout(() => finish(false), probeMs);
+    t.unref();
+    ws.on("pong", onPong);
+    ws.on("close", onClose);
+    try {
+      ws.ping();
+    } catch {
+      finish(false);
+    }
   }
 
   /** Clean shutdown: say bye, close 1000. */

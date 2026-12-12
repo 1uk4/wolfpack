@@ -1,13 +1,13 @@
 # AFTER-MERGE CI: the slow work that is not in the PR gate (ci.yml).
 #   push to wolf/1uk4      affected only: `vitest --project slow`, tracer, console-smoke, release-smoke when their paths are affected. Also saves the setup caches the PR gate restores.
-#   push to stable, PR into stable, nightly, manual   everything (empty affected base), plus the eval job.
+#   push to stable, nightly, manual   everything (empty affected base), plus the eval job.
+#   PR into stable   called from ci.yml (workflow_call, base_ref == stable), so the required check `ci` enforces it. No pull_request trigger here: it would run twice.
 # Failure of a push/nightly run opens or comments on ONE issue labelled `ci-after-merge`; the next green run closes it.
 name: after-merge
 on:
   push:
     branches: [wolf/1uk4, stable]
-  pull_request:
-    branches: [stable]
+  workflow_call:
   schedule:
     - cron: '0 3 * * *'
   workflow_dispatch:

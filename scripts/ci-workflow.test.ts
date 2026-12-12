@@ -29,7 +29,7 @@ describe("ci.yml is the fast PR gate", () => {
 	});
 
 	it("has none of the slow jobs and never runs the slow project, live tests or secrets", () => {
-		expect(Object.keys(ci.jobs).sort()).toEqual(["checks", "ci", "console-tests", "typecheck", "vitest"]);
+		expect(Object.keys(ci.jobs).sort()).toEqual(["checks", "ci", "console-tests", "stable", "typecheck", "vitest"]);
 		expect(code(raw)).not.toMatch(/--project slow|build-runtime|secrets\.|test:live|pull_request_target/);
 	});
 
@@ -40,6 +40,14 @@ describe("ci.yml is the fast PR gate", () => {
 		expect(lines.filter((l) => !/--shard "\$SHARD"/.test(l))).toEqual([]);
 		expect(ci.jobs.vitest.strategy?.matrix?.shard).toEqual(["1/3", "2/3", "3/3"]);
 		expect(ci.jobs.vitest.strategy?.["fail-fast"]).toBe(false);
+	});
+
+	it("a PR into stable calls after-merge.yml as the stable job, which the ci aggregate needs", () => {
+		const j = ci.jobs.stable as Job & { uses?: string };
+		expect(j.uses).toBe("./.github/workflows/after-merge.yml");
+		expect(j.if).toBe("github.base_ref == 'stable'");
+		expect(am.on).toHaveProperty("workflow_call");
+		expect(am.on).not.toHaveProperty("pull_request");
 	});
 
 	it("the ci aggregate always runs, needs every other job and fails on failure or cancellation", () => {
@@ -130,10 +138,9 @@ describe("shared setup: pnpm, restore-only caches", () => {
 });
 
 describe("after-merge.yml is the slow stream", () => {
-	it("triggers: push to wolf/1uk4 and stable, PR into stable, nightly, manual", () => {
-		const on = am.on as { push: { branches: string[] }; pull_request: { branches: string[] }; schedule: { cron: string }[] };
+	it("triggers: push to wolf/1uk4 and stable, workflow_call (PR into stable), nightly, manual", () => {
+		const on = am.on as { push: { branches: string[] }; schedule: { cron: string }[] };
 		expect(on.push.branches).toEqual(["wolf/1uk4", "stable"]);
-		expect(on.pull_request.branches).toEqual(["stable"]);
 		expect(on.schedule[0].cron).toBe("0 3 * * *");
 		expect(am.on).toHaveProperty("workflow_dispatch");
 	});

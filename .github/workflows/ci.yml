@@ -1,5 +1,6 @@
 # CI PR GATE: VERIFY only, target under 3 minutes. No secrets, no artifacts published.
 # Runs on pull requests only: guards, lint, typecheck (own job), affected unit tests (`vitest --project default`: spawns no process) and console tests.
+# A PR into stable also calls after-merge.yml (full mode) as the `stable` job, so the required `ci` check enforces the slow stream too.
 # Everything slow (`--project slow`, tracer, console-smoke, release-smoke, eval) is after-merge.yml: after merge, nightly, and on PRs into stable.
 # No serial detect job: every job runs scripts/affected.mjs itself (.github/actions/affected, ~2 s) and gates its steps on the result.
 # Caches are only restored here; after-merge.yml saves them on push to wolf/1uk4. Live tests (real Claude) never run here.
@@ -159,10 +160,18 @@ jobs:
         if: env.CONSOLE == 'true'
         run: pnpm --filter @wolfpack/console test
 
+  stable:
+    # PR into stable only: the full slow stream (slow project, tracer, console-smoke, release-smoke, eval). Skipped elsewhere; a skipped job counts as passing in `ci`.
+    if: github.base_ref == 'stable'
+    uses: ./.github/workflows/after-merge.yml
+    permissions:
+      contents: read
+      issues: write   # the called workflow's report job asks for it (it never runs on PRs, but the grant must cover it)
+
   ci:
     # the one required check: fails if any gate job failed or was cancelled
     if: always()
-    needs: [checks, typecheck, vitest, console-tests]
+    needs: [checks, typecheck, vitest, console-tests, stable]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

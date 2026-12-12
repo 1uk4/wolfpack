@@ -54,6 +54,7 @@ import { contributionsRoot, hubRoots } from "./layout.js";
 import { createRebuildService, type RebuildService } from "./kb-rebuild.js";
 import { createRebuildRequester, PreviewBusyError } from "./rebuild-requests.js";
 import { loadPlanFile } from "@wolfpack/kb/librarian";
+import { activity } from "./activity-tracker.js";
 import { createHubHealth, createPackSummary, type HubHealth, type PackSummary } from "./health.js";
 import { createCurator, curatorEmbedderFactory, curatorEngineFactory, DEFAULT_CURATOR_POLL_MS, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
 import { createEmbeddingCache, curatedTopics, matchKb, ollamaFromEnv, receiptsPage, unchangedItems, type OllamaConfig } from "./crawl-endpoints.js";
@@ -1302,6 +1303,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
       if (url.pathname === "/healthz" && req.method === "GET") return send(res, 200, health!.body()); // no auth, no KB/disk (health.ts)
       const m = matchV1Route(req.method ?? "GET", url.pathname);
+      // Stall attribution: the route pattern only (never ids, query or auth), ended when the response closes.
+      const endActivity = activity.begin(`http:${req.method ?? "GET"} ${typeof m === "object" ? m.route.path : "(other)"}`);
+      res.once("close", endActivity);
       // Static console at `/`: only a GET/HEAD no protocol route owns, never under /v1 (scope-policy.ts isStaticPublicPath). No token.
       if (staticHost && m === undefined && isStaticPublicPath(req.method ?? "GET", url.pathname) && staticHost.handle(req, res, url.pathname)) return;
       const isPublic = typeof m === "object" && m.route.public === true;

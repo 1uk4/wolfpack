@@ -2,12 +2,13 @@
  * Header git tree on a real wolf (startTestWolf) over a throwaway repo (makeTempRepo): summaries carry the workspace
  * (home, feature, subagent), the status route reports dirty / ahead / commits / children, and a non-git wolf has none.
  */
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "@wolfpack/client";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./scripted-model.js";
+import { loadThreads, saveThread } from "./threads.js";
 import { startTestWolf, type TestWolf } from "./test-wolf.js";
 
 let tw: TestWolf | undefined;
@@ -137,6 +138,47 @@ describe("branch tree", () => {
     expect(by["feat/Merged1-done"]).toMatchObject({ kind: "feature", parent: "main", ahead: 0, behind: 1, merged: true, path: null, workId: `work-${id}-Merged1` });
     expect(by["feat/Ahead01-more"]).toMatchObject({ ahead: 1, merged: false, workId: `work-${id}-Ahead01` });
     open();
+  });
+});
+
+describe("branch tree: parent and stale threads", () => {
+  const branches = async (w: TestWolf) => Object.fromEntries((await w.client.getWorkspaceBranches!(basename(repo!.dir))).branches.map((b) => [b.name, b]));
+  const rebase = (w: TestWolf, id: string, workspaceBase: string) => {
+    const den = join(w.root, "den");
+    saveThread(den, { ...loadThreads(den).find((s) => s.id === id)!, workspaceBase });
+  };
+
+  it("a feature row's parent is the thread's base when that is a known branch, else the home branch", async () => {
+    const w = await boot(true);
+    const a = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001", firstPrompt: "go", openerThreadId: w.home })).id;
+    const b = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0002", firstPrompt: "go", openerThreadId: w.home })).id;
+    for await (const _ of w.client.watch(a));
+    for await (const _ of w.client.watch(b));
+    const abranch = (await w.client.getThread(a)).workspace!.branch;
+    const bbranch = (await w.client.getThread(b)).workspace!.branch;
+    rebase(w, b, abranch);
+    expect((await branches(w))[bbranch]!.parent).toBe(abranch);
+    rebase(w, b, "no/such-branch");
+    expect((await branches(w))[bbranch]!.parent).toBe("main");
+  });
+
+  it("a row loses its thread when the thread is archived or its worktree is gone, and keeps the branch", async () => {
+    const w = await boot(true);
+    const a = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001", firstPrompt: "go", openerThreadId: w.home })).id;
+    const b = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0002", firstPrompt: "go", openerThreadId: w.home })).id;
+    for await (const _ of w.client.watch(a));
+    for await (const _ of w.client.watch(b));
+    const wa = (await w.client.getThread(a)).workspace!;
+    const wb = (await w.client.getThread(b)).workspace!;
+    expect((await branches(w))[wa.branch]!.thread).toBe(a);
+    await w.client.archiveThread!(a);
+    rmSync(wb.path, { recursive: true, force: true });
+    expect(existsSync(wb.path)).toBe(false);
+    const by = await branches(w);
+    expect(by[wa.branch]).toBeDefined();
+    expect(by[wa.branch]!.thread).toBeUndefined();
+    expect(by[wb.branch]).toBeDefined();
+    expect(by[wb.branch]!.thread).toBeUndefined();
   });
 });
 

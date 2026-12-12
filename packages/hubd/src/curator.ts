@@ -19,6 +19,7 @@
  *             NOT under the sweep lease and write the KB directly, bypassing commitKb: do not run them against a live hub KB.
  *   flag      off unless `enabled`. No decision logic lives here: sweep.ts decides, this file only writes and reports.
  */
+import { activity } from "./activity-tracker.js";
 import { HubError } from "./errors.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
@@ -452,7 +453,8 @@ export function createCurator(deps: CuratorDeps): Curator {
     const base = createHubSweepWriter({ ...deps, closing: () => closing }, { afterEntryRead: o.afterEntryRead });
     const writer = o.wrapWriter ? o.wrapWriter(base) : base;
     try {
-      const tick = await runSweepTick({
+      const tick = await activity.wrap("curator:tick", () => runSweepTick({
+        track: activity.begin,
         roots: deps.roots,
         lane: CONTRIBUTIONS_LANE,
         writer,
@@ -476,7 +478,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         ...(settings ? { tuning: tuningOf(settings) } : {}),
         ...(o.splitAbove !== undefined ? { splitAbove: o.splitAbove } : {}),
         ...(o.onSplitDue ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => void splitDue.push([domain, list]) } : {}),
-      });
+      }));
       const r = tick.sweep;
       cleanTick = tick.outcome === "ran" && !r.paused && !r.errors;
       const error = r.errors > 0 ? (r.failures[0]?.reason ?? r.paused ?? "an item failed") : undefined;

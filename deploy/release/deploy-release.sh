@@ -314,8 +314,8 @@ USAGE
   local tv; tv=$(tar --version </dev/null 2>&1 | head -n1)
   [[ $tv == *"GNU tar"* ]] || die "GNU tar required to inspect archive members (got: $tv)"
 
-  local TMP="" STAGE="" SAVED="" HAD_REL=0 cm=""
-  cleanup() { [ -n "$TMP" ] && rm -rf --one-file-system -- "$TMP"; [ -n "$STAGE" ] && rm -rf --one-file-system -- "$STAGE"; return 0; }
+  local TMP="" STAGE="" SAVED="" HAD_REL=0 cm="" SWITCHED=0
+  cleanup() { [ "$SWITCHED" = 1 ] && { prune || log "WARNING: prune failed (ignored)"; }; [ -n "$TMP" ] && rm -rf --one-file-system -- "$TMP"; [ -n "$STAGE" ] && rm -rf --one-file-system -- "$STAGE"; return 0; }
   trap cleanup EXIT
 
   # ---- wolfd: preconditions + crash recovery (before anything is downloaded)
@@ -692,6 +692,7 @@ USAGE
     [ -n "$SAVED" ] && { mv -T "$SAVED" "$PREV" || log "manual: mv -T $SAVED $PREV"; }
     exit 4
   fi
+  SWITCHED=1   # from here every exit (failed unit, ROLLBACK UNHEALTHY) prunes via the EXIT trap
   log "switched: release=$VER, release.prev=$oldver${SAVED:+ (older prev kept as $(basename "$SAVED"))}"
 
   local SINCE=0
@@ -725,8 +726,8 @@ USAGE
   prune() { # keep the newest 2 of release.prev-* and release.failed-* (by the timestamp in the name)
     local k i
     for k in prev failed; do
-      sel_dirs "$k"
-      for ((i = 2; i < ${#SEL[@]}; i++)); do rm -rf --one-file-system -- "${SEL[i]}"; done
+      sel_dirs "$k" || continue
+      for ((i = 2; i < ${#SEL[@]}; i++)); do rm -rf --one-file-system -- "${SEL[i]}" || log "WARNING: could not prune ${SEL[i]}"; done
     done
   }
 

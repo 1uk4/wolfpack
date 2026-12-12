@@ -46,6 +46,16 @@ interface Memo {
 }
 const memos = new Map<string, Memo>();
 
+/** Settling passes allowed per domain while its signature stays the same (flipping findings near a threshold never settle on their own). */
+export const MAX_SETTLING_PASSES = 4;
+/** key (den + domain) -> unchanged-signature passes run so far; in memory only, a restart may re-run one round. */
+const settling = new Map<string, { signature: string; passes: number }>();
+const settlingKey = (roots: KbRoots, d: string) => `${roots.denLocal}\0${d}`;
+const isSettled = (roots: KbRoots, d: string, signature: string) => {
+  const s = settling.get(settlingKey(roots, d));
+  return !!s && s.signature === signature && s.passes >= MAX_SETTLING_PASSES;
+};
+
 /** Digest of what one domain's findings depend on: its sections (ids, parents, listed entries) and its entry contents (anchor and group lines included). */
 function domainSignature(roots: KbRoots, domain: string, sections: Section[]): string {
   const h = createHash("sha256");
@@ -70,7 +80,7 @@ export async function runOverlapStep(opts: OverlapStepOptions): Promise<OverlapS
     memo &&
     memo.sectionsStamp === sectionsStamp &&
     Object.keys(report.domains).every((d) => memo.domains.includes(d)) &&
-    memo.domains.every((d) => entryStampDigest(roots, d) === memo.stamps[d] && !needsScan(report.domains[d], memo.signatures[d]))
+    memo.domains.every((d) => entryStampDigest(roots, d) === memo.stamps[d] && (!needsScan(report.domains[d], memo.signatures[d]) || isSettled(roots, d, memo.signatures[d])))
   ) return {};
 
   const sections = opts.sections ?? readSections(roots);
@@ -86,7 +96,7 @@ export async function runOverlapStep(opts: OverlapStepOptions): Promise<OverlapS
   let dirty = false;
   for (const d of Object.keys(report.domains)) if (!domains.includes(d)) { delete report.domains[d]; dirty = true; } // a domain that is gone
   const due = domains
-    .filter((d) => needsScan(report.domains[d], signatures[d]))
+    .filter((d) => needsScan(report.domains[d], signatures[d]) && !isSettled(roots, d, signatures[d]))
     .sort((a, b) => (report.domains[a]?.scannedAt ?? "").localeCompare(report.domains[b]?.scannedAt ?? "") || a.localeCompare(b));
   const domain = due[0];
   if (!domain) {
@@ -110,9 +120,14 @@ export async function runOverlapStep(opts: OverlapStepOptions): Promise<OverlapS
   }
   const found = await findOverlapsAsync({ sections, vectors: new Map(vectors.map((v) => [v.entryId, v.vector])), membership, anchors, grouped, domain }, expired);
   if (!found) return { skipped: "budget" };
+  const prevSig = report.domains[domain]?.signature;
+  const sk = settlingKey(roots, domain);
+  const passes = prevSig === signatures[domain] ? (settling.get(sk)?.signature === prevSig ? settling.get(sk)!.passes : 0) + 1 : 0;
+  settling.set(sk, { signature: signatures[domain], passes });
   report.domains[domain] = applyPass(report.domains[domain], { strays: found.strays, overlaps: found.overlaps, scannedAt: new Date().toISOString() }, signatures[domain]);
   writeOverlapReport(roots, report);
   const d = report.domains[domain];
-  opts.notify?.(`overlap: ${domain}: ${d.strays.length} stray(s), ${d.overlaps.length} overlapping pair(s) reported`);
+  opts.notify?.(`overlap: ${domain}: full check, pending ${Object.keys(d.pending).length}, missing ${Object.keys(d.missing).length}, ${passes === 0 ? "changed pass" : `settling pass ${passes}/${MAX_SETTLING_PASSES}`}, ${d.strays.length} stray(s), ${d.overlaps.length} overlapping pair(s) reported`);
+  if (passes >= MAX_SETTLING_PASSES) opts.notify?.(`overlap: ${domain}: settled after ${passes} passes; report frozen until the domain changes (pending ${Object.keys(d.pending).length}, missing ${Object.keys(d.missing).length})`);
   return { domain };
 }

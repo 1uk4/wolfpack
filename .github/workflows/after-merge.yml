@@ -158,7 +158,7 @@ jobs:
       - run: pnpm test:eval
 
   report:
-    # one issue for the whole after-merge stream: open or comment on failure of a push/nightly run, close on the next green one. PR runs are skipped (the PR shows the check).
+    # one issue for the whole after-merge stream: open or comment on failure of a push/nightly run, close on the next FULL green one (nightly, manual, stable push; not an affected-only push). PR runs are skipped (the PR shows the check).
     if: always() && github.event_name != 'pull_request'
     needs: [slow, console-smoke, tracer, release-smoke, eval]
     runs-on: ubuntu-24.04
@@ -173,6 +173,7 @@ jobs:
       RESULTS: ${{ toJSON(needs.*.result) }}
       SHA: ${{ github.sha }}
       REF: ${{ github.ref_name }}
+      EVENT: ${{ github.event_name }}
     steps:
       - name: open, comment on or close the ci-after-merge issue
         run: |
@@ -181,6 +182,7 @@ jobs:
           if echo "$RESULTS" | grep -Eq 'failure|cancelled'; then
             body="after-merge run failed on $REF at ${SHA::8}: $RUN_URL"
             if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --label ci-after-merge --title "after-merge CI is failing" --body "$body"; fi
-          elif [ -n "$n" ]; then
+          elif [ -n "$n" ] && { [ "$EVENT" != push ] || [ "$REF" = stable ]; }; then
+            # only a FULL green run closes it: nightly, manual, stable push. A green affected-only push to the home branch leaves it open.
             gh issue close "$n" --comment "green again on $REF at ${SHA::8}: $RUN_URL"
           fi

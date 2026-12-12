@@ -198,6 +198,7 @@ export const fieldBlank = (f: CardField, a: CardFieldAnswer | undefined): boolea
 };
 
 const fieldDone = (f: CardField, a: CardFieldAnswer | undefined): boolean => {
+	if (f.kind === "slider") return typeof (a?.value ?? f.default) === "number" || f.optional === true; // an untouched thumb answers with its default
 	if (f.optional && fieldBlank(f, a)) return true; // skipped; once something is picked, min/max still apply below
 	if (a === undefined) return false;
 	if (f.kind === "confirm") return typeof a.value === "boolean";
@@ -219,10 +220,16 @@ export function draftComplete(card: Card, draft: CardDraft): boolean {
  * The answers to send: text trimmed, `other` only when set. A skipped optional field is sent empty (free-text/single
  * `{value: ""}`, multi `{value: []}`); a skipped optional confirm is left out (there is no empty boolean).
  */
-export function draftAnswers(card: Card, draft: CardDraft): CardAnswers {
+export function draftAnswers(card: Card, draft: CardDraft, skipped?: ReadonlySet<string>): CardAnswers {
 	const out: CardAnswers = {};
 	for (const f of visibleFields(card, draft)) {
 		const a = draft[f.id];
+		if (f.kind === "slider") {
+			// Skipped only when ABSENT (server contract): a skipped or unanswered slider without a default is left out.
+			const v = skipped?.has(f.id) ? undefined : (a?.value ?? f.default);
+			if (typeof v === "number") out[f.id] = { value: v };
+			continue;
+		}
 		if (f.optional && fieldBlank(f, a)) {
 			if (f.kind === "multi") out[f.id] = { value: [] };
 			else if (f.kind !== "confirm") out[f.id] = { value: "" };

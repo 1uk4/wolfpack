@@ -174,7 +174,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 		const from = cur;
 		if (picked !== draft) { setDraft(draft); setTyped({}); setAnswering(null); }
 		setPage(to);
-		const r = await save.run({ page: from, body: { answers: draftAnswers({ ...card, fields: steps[from]?.fields ?? [] }, draft), goto: to, stepsKey: key } });
+		const r = await save.run({ page: from, body: { answers: draftAnswers({ ...card, fields: steps[from]?.fields ?? [] }, draft, skippedIds), goto: to, stepsKey: key } });
 		if (!r.ok) { setPage(from); setError(errorText(r.error, `Could not save the page (${(r.error as { status?: number }).status ?? "error"}).`)); } else setError(null);
 	};
 	/** Send in an answer box: the text and ready images bind to the question on the wolf; the answer shows here at once. */
@@ -211,15 +211,15 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 		setSubmitting(true);
 		setAnswering(null); // the composer goes back to the bar
 		// The answers show as a Queued row above the bar until the submit settles.
-		const untrack = api ? sessionEntry(api, threadId).session.trackPendingAnswers(callId, Object.keys(draftAnswers(card, draft)).length) : () => {};
+		const untrack = api ? sessionEntry(api, threadId).session.trackPendingAnswers(callId, Object.keys(draftAnswers(card, draft, skippedIds)).length) : () => {};
 		try {
-			const r = await submit.run({ answers: draftAnswers(card, draft), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
+			const r = await submit.run({ answers: draftAnswers(card, draft, skippedIds), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
 			if (r.ok) { submitted.current = true; void clearAskDrafts(askDrafts, threadId, callId, fieldIds); skipNoteSave.current = note !== ""; setNote(""); setError(null); setHeld(heldText((r.data as { disposition?: string } | null)?.disposition)); } else { setSubmitting(false); setError(errorText(r.error, "Could not send. Your note and answers are kept.")); }
 		} finally { untrack(); sending.current = false; }
 	};
 	const label = armed ? "Send anyway?" : brief ? "OK" : actionLabel(cur, steps.length);
 	const ariaLabel = armed ? `Send anyway? ${missingHint(missing, true)}` : label;
-	const answered = skippedIds.size > 0 || Object.values(typed).some((t) => t.trim() !== "") || Object.values(draftAnswers(card, draft)).some((x) => (Array.isArray(x.value) ? x.value.length > 0 : typeof x.value === "string" ? x.value !== "" : true));
+	const answered = skippedIds.size > 0 || Object.values(typed).some((t) => t.trim() !== "") || Object.values(draftAnswers(card, draft, skippedIds)).some((x) => (Array.isArray(x.value) ? x.value.length > 0 : typeof x.value === "string" ? x.value !== "" : true));
 	const disabled = busy || (missing.length > 0 && (required || note.trim() === ""));
 	// In the bar the composer is the note box and its send button is this Next / Submit (old chat bar).
 	const press = useRef<() => void>(() => {});

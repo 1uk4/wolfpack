@@ -1,0 +1,28 @@
+# Saves the node_modules and tsc caches that `setup` only restores. Called at the END of a job (after tsc --build) by one job per workflow run,
+# and only on a push to wolf/1uk4: PRs into it read those caches (a branch's caches are visible to PRs targeting it) and never write.
+name: save-caches
+description: save node_modules + tsc caches on push to wolf/1uk4 when setup missed
+inputs:
+  nm-key: {description: key from setup, required: true}
+  nm-hit: {description: cache-hit from setup, required: true}
+  tsc-key: {description: key from setup, required: true}
+  tsc-hit: {description: cache-hit from setup, required: true}
+runs:
+  using: composite
+  steps:
+    - if: github.event_name == 'push' && github.ref == 'refs/heads/wolf/1uk4' && inputs.nm-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          node_modules
+          packages/*/node_modules
+          packages/plugins/*/node_modules
+          apps/*/node_modules
+        key: ${{ inputs.nm-key }}
+    - if: github.event_name == 'push' && github.ref == 'refs/heads/wolf/1uk4' && inputs.tsc-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          packages/*/dist
+          packages/*/tsconfig.tsbuildinfo
+        key: ${{ inputs.tsc-key }}

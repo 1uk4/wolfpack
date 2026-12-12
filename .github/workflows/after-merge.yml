@@ -1,0 +1,186 @@
+# AFTER-MERGE CI: the slow work that is not in the PR gate (ci.yml).
+#   push to wolf/1uk4      affected only: `vitest --project slow`, tracer, console-smoke, release-smoke when their paths are affected. Also saves the setup caches the PR gate restores.
+#   push to stable, PR into stable, nightly, manual   everything (empty affected base), plus the eval job.
+# Failure of a push/nightly run opens or comments on ONE issue labelled `ci-after-merge`; the next green run closes it.
+name: after-merge
+on:
+  push:
+    branches: [wolf/1uk4, stable]
+  pull_request:
+    branches: [stable]
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: after-merge-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # a merged commit's run is never cancelled by the next push
+
+jobs:
+  slow:
+    # integration tests, browser, desktop supervisor, hubd curator/kbcommits: files in the vitest `slow` project
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/3', '2/3', '3/3']
+    env:
+      SHARD: ${{ matrix.shard }}
+      WOLFPACK_DESKTOP_TEST_NODE: "1"   # apps/desktop supervisor test runs the runtime bundles under this job's Node 22 (no Electron binary on the runner)
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/affected
+      - id: setup
+        if: env.ANY == 'true'
+        uses: ./.github/actions/setup
+      - if: env.ANY == 'true'
+        uses: ./.github/actions/test-env
+      - name: tsc --build (affected projects)
+        if: env.ANY == 'true'
+        run: |
+          mapfile -t P < <(node -p 'JSON.parse(process.env.A).tsProjects.join("\n")')
+          if [ ${#P[@]} -gt 0 ]; then pnpm exec tsc --build "${P[@]}"; else echo "no TS projects affected"; fi
+      - name: save caches (shard 1 only, push to wolf/1uk4 only)
+        if: matrix.shard == '1/3' && env.ANY == 'true'
+        uses: ./.github/actions/save-caches
+        with:
+          nm-key: ${{ steps.setup.outputs.nm-key }}
+          nm-hit: ${{ steps.setup.outputs.nm-hit }}
+          tsc-key: ${{ steps.setup.outputs.tsc-key }}
+          tsc-hit: ${{ steps.setup.outputs.tsc-hit }}
+      - name: desktop runtime bundles (the supervisor test starts the real hubd, workerd and wolfd)
+        if: env.DESKTOP == 'true'
+        run: |
+          pnpm -r --filter "./packages/*" build
+          node apps/desktop/scripts/build-runtime.mjs
+      - name: vitest slow project (affected packages, shard ${{ matrix.shard }})
+        if: env.ANY == 'true'
+        run: |
+          ALL=$(node -p 'JSON.parse(process.env.A).all')
+          if [ "$ALL" = true ]; then pnpm exec vitest run --project slow --passWithNoTests --shard "$SHARD"; exit; fi
+          mapfile -t F < <(node -e '
+            const a=JSON.parse(process.env.A);
+            const f=[...a.vitestPaths];
+            if(a.extensionsTests)f.push("extensions/");
+            if(a.scriptsTests)f.push("scripts/");
+            if(a.desktopTests)f.push("apps/desktop/electron/");
+            console.log(f.join("\n"))')
+          if [ -n "${F[0]:-}" ]; then pnpm exec vitest run --project slow --passWithNoTests --shard "$SHARD" "${F[@]}"; else echo "no vitest paths affected"; fi
+
+  console-smoke:
+    # 390px headless smoke (apps/console/scripts/smoke-390.mjs): static-shell build served with no hub, each main hash route checked for overflow and page errors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/affected
+      - if: env.CONSOLE == 'true'
+        uses: ./.github/actions/setup
+      - name: tsc --build (the packages the console imports from dist)
+        if: env.CONSOLE == 'true'
+        run: pnpm exec tsc --build packages/client packages/protocol packages/harness
+      - name: install chromium (browser + system libs)
+        if: env.CONSOLE == 'true'
+        run: pnpm exec playwright-core install --with-deps chromium
+      - name: build the console static shell (build:static; the smoke serves static-shell/out)
+        if: env.CONSOLE == 'true'
+        run: pnpm --filter @wolfpack/console build:static
+      - name: 390px smoke
+        if: env.CONSOLE == 'true'
+        run: pnpm --filter @wolfpack/console test:smoke
+
+  tracer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/affected
+      - name: stub tracer (hubd + workerd + stub wolfd, no secrets)
+        if: env.TRACER == 'true' && hashFiles('infra/tracer/run-tracer.sh') != ''
+        run: infra/tracer/run-tracer.sh
+      - name: upload tracer logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tracer-out
+          path: infra/tracer/out/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  release-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/affected
+      - if: env.RELEASE_SMOKE == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false   # no install in this job
+      - name: build wolfd release (x64, local only, not uploaded)
+        if: env.RELEASE_SMOKE == 'true'
+        run: scripts/build-wolfd-release.sh --arch x64 --out "$RUNNER_TEMP/rel"
+      - name: smoke the tarball
+        if: env.RELEASE_SMOKE == 'true'
+        run: scripts/smoke-wolfd-release.sh "$(ls "$RUNNER_TEMP"/rel/wolfd-*-linux-x64.tar.gz)"
+
+  eval:
+    # slow evals (KB tree-rules, llm-split): full runs only (stable PR/push, nightly, manual); skipped (counts as passing) after a wolf/1uk4 push
+    if: github.base_ref == 'stable' || github.ref == 'refs/heads/stable' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    concurrency:
+      group: after-merge-eval-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false   # an eval run is expensive: let it finish rather than cancel on a new push
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/test-env
+      - name: build kb and the projects it references (the evals import @wolfpack/engine from dist)
+        run: pnpm exec tsc --build packages/kb
+      - run: pnpm test:eval
+
+  report:
+    # one issue for the whole after-merge stream: open or comment on failure of a push/nightly run, close on the next green one. PR runs are skipped (the PR shows the check).
+    if: always() && github.event_name != 'pull_request'
+    needs: [slow, console-smoke, tracer, release-smoke, eval]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      RESULTS: ${{ toJSON(needs.*.result) }}
+      SHA: ${{ github.sha }}
+      REF: ${{ github.ref_name }}
+    steps:
+      - name: open, comment on or close the ci-after-merge issue
+        run: |
+          gh label create ci-after-merge --color B60205 --description "after-merge CI is failing" 2>/dev/null || true
+          n=$(gh issue list --label ci-after-merge --state open --json number --jq '.[0].number // empty')
+          if echo "$RESULTS" | grep -Eq 'failure|cancelled'; then
+            body="after-merge run failed on $REF at ${SHA::8}: $RUN_URL"
+            if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --label ci-after-merge --title "after-merge CI is failing" --body "$body"; fi
+          elif [ -n "$n" ]; then
+            gh issue close "$n" --comment "green again on $REF at ${SHA::8}: $RUN_URL"
+          fi

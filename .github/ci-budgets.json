@@ -1,11 +1,4 @@
 {
-  "detect": 5,
-  "checks": 5,
-  "vitest": 9,
-  "console-tests": 10,
-  "console-smoke": 6,
-  "tracer": 8,
-  "release-smoke": 7,
-  "eval": 4,
-  "ci": 5
+  "ci": { "checks": 3, "typecheck": 3, "vitest": 5, "console-tests": 8, "ci": 5 },
+  "after-merge": { "slow": 9, "console-smoke": 6, "tracer": 8, "release-smoke": 7, "eval": 4, "report": 3 }
 }

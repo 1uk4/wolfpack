@@ -55,6 +55,7 @@ import { dropTarget } from "../model/composer-rules";
 import { ThreadHeader } from "./ThreadHeader";
 import { ThreadStatus } from "./ThreadStatus";
 import { TurnTimer } from "./HeaderItems";
+import { StallNotice } from "./StallNotice";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { ToolGroup, ToolRow } from "./ToolRow";
 import { richArtifact } from "./tool-views";
@@ -428,6 +429,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 				{body}
 			</div>
 			<div data-testid="thread-dock" data-fade={askCovers ? "none" : "4rem"} className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}>
+				<StallNotice ctx={ctx} working={working} />
 				<CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
 				<DockStack ctx={ctx} />
 				<div ref={dockRef} data-testid="thread-dock-slot" />

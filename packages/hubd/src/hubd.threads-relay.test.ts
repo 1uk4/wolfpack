@@ -208,9 +208,10 @@ describe("hub thread relay", () => {
   async function streamMachine() {
     const m = await machine("box", ["alpha"], (mm, r) => sseHead(mm, r));
     let seq = 0;
-    const emit = (n: number, pad = 0) => {
+    const emit = (n: number, pad = 0, type = "text-delta") => {
       const r = m.reqs()[m.reqs().length - 1];
-      sseChunk(m, r, ++seq, ev(`b1:${n}`, { type: "text-delta", id: n, text: "x".repeat(pad) }));
+      const text = ev(`b1:${n}`, { type, id: n, upToId: n, entries: [], text: "x".repeat(pad) });
+      for (let at = 0; at < text.length; at += 150_000) sseChunk(m, r, ++seq, text.slice(at, at + 150_000)); // a long thread's snapshot arrives in several link chunks
     };
     return { m, emit };
   }
@@ -325,6 +326,38 @@ describe("hub thread relay", () => {
     await eventually(() => ids(a.text).length === 2, "stream still live");
     expect(a.ended).toBe(false);
     a.close();
+  }, 20_000);
+
+  it("does not close a draining client when live frames follow a frame larger than stallBytes back to back", async () => {
+    await hub.close();
+    rmSync(dir, { recursive: true, force: true });
+    await start({ stallBytes: 64 * 1024 });
+    const { emit } = await streamMachine();
+    const a = await open();
+    await eventually(() => a.status === 200, "head");
+    emit(1, 200_000);
+    for (let n = 2; n <= 6; n++) emit(n);
+    await eventually(() => ids(a.text).length === 6, "all frames delivered", 15_000);
+    expect(a.ended).toBe(false);
+    a.close();
+  }, 20_000);
+
+  it("closes a client that never drains repeated oversize frames well before the no-progress timeout", async () => {
+    await hub.close();
+    rmSync(dir, { recursive: true, force: true });
+    await start({ stallBytes: 64 * 1024, stallMs: 60_000 });
+    const { emit } = await streamMachine();
+    const sock = connect(Number(new URL(hub.url).port), "127.0.0.1");
+    await new Promise<void>((r) => sock.once("connect", () => r()));
+    sock.write(`GET /v1/threads/alpha%2Fhome/stream HTTP/1.1\r\nHost: x\r\nAuthorization: ${OP.Authorization}\r\n\r\n`);
+    await eventually(() => sock.bytesRead > 0, "head");
+    sock.pause();
+    let closed = false;
+    sock.on("close", () => (closed = true));
+    for (let n = 1; n <= 100; n++) emit(n, 200_000);
+    await new Promise((r) => setTimeout(r, 1000)); // far inside stallMs: only the byte bound can have cut it
+    sock.resume();
+    await eventually(() => closed, "cut by the byte bound", 5_000);
   }, 20_000);
 
   it("still closes a client that never drains a huge frame, after the no-progress timeout", async () => {

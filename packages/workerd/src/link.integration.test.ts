@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket, { WebSocketServer } from "ws";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { HubLink, linkBackoff } from "./link.js";
 import { insecureHubWarning, loadHubConfig, pairWithHub } from "./hub-config.js";
 import { startWakeMonitor } from "./wake.js";
@@ -174,6 +174,45 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
     expect(r.presence()).toBe("online");
   });
 
+  it("kickIfDead leaves a live socket alone (the probe is answered) and reconnects a socket that never answers", async () => {
+    const r = await rig({ noHub: true });
+    let downs = 0;
+    const live = new HubLink({ hubUrl: r.hub.url, token: r.token, hostId: r.hostId, wolves: () => [], onLinkDown: () => downs++ });
+    cleanup.push(() => live.stop());
+    live.start();
+    await r.waitPresence("online");
+    live.kickIfDead(500);
+    await new Promise((res) => setTimeout(res, 900));
+    expect(downs).toBe(0); // answered: in-flight relayed requests were not cancelled
+    expect(live.status().state).toBe("online");
+    await live.stop();
+
+    // A server that accepts and never answers pings (autoPong off): the probe fails and the link reconnects.
+    const srv = new WebSocketServer({ port: 0, host: "127.0.0.1", autoPong: false });
+    let conns = 0;
+    srv.on("connection", () => conns++);
+    await new Promise((res) => srv.once("listening", res));
+    cleanup.push(() => new Promise<void>((res) => srv.close(() => res())));
+    const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    let clientWs: WebSocket | undefined;
+    const Capture = class extends WebSocket {
+      constructor(...a: ConstructorParameters<typeof WebSocket>) {
+        super(...a);
+        clientWs = this;
+      }
+    };
+    const dead = new HubLink({ hubUrl: url, token: "t", hostId: "h", wolves: () => [], WebSocketImpl: Capture, baseMs: 5_000, capMs: 5_000, rand: () => 0.5 });
+    cleanup.push(() => dead.stop());
+    dead.start();
+    await until(() => conns === 1 && clientWs?.readyState === WebSocket.OPEN, 3000, "first connection open");
+    const t0 = Date.now();
+    dead.kickIfDead(300);
+    await new Promise((res) => setTimeout(res, 150));
+    expect(conns).toBe(1); // still probing: no early kick
+    await until(() => conns === 2, 3000, "reconnected after the failed probe");
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(250);
+  });
+
   it("a replaced worker waits in the 'replaced' state and retries slowly (replacedRetryMs), not on kick() and not at the backoff cap", async () => {
     const r = await rig({ noHub: true });
     const logs: string[] = [];
@@ -312,12 +351,31 @@ describe("backoff and wake", () => {
     expect(linkBackoff(1, () => 0, 1000)).toBe(800); // per-item retries use the same jittered curve
   });
 
-  it("wake monitor fires on a wall-clock gap > 15s and on an interface change", () => {
+  it("wake monitor flags a suspected wake once a tick is more than lateMs (5 s) past due, and stays quiet just under it", () => {
+    vi.useFakeTimers();
+    try {
+      const seen: string[] = [];
+      const m = startWakeMonitor({ onWake: (r) => seen.push(r), netHash: () => "a" });
+      vi.advanceTimersByTime(120_000);
+      expect(seen).toEqual([]);
+      vi.setSystemTime(Date.now() + 4_900); // stall of 4.9 s: 2 s tick + 4.9 s = 6.9 s gap, under the 7 s threshold
+      vi.advanceTimersByTime(2_000);
+      expect(seen).toEqual([]);
+      vi.setSystemTime(Date.now() + 12_000); // a 12 s sleep
+      vi.advanceTimersByTime(2_000);
+      expect(seen).toEqual(["wake"]);
+      m.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("wake monitor fires on a wall-clock gap > intervalMs + lateMs and on an interface change", () => {
     let t = 1_000_000;
     let net = "a";
     const seen: string[] = [];
-    const m = startWakeMonitor({ onWake: (r) => seen.push(r), now: () => t, netHash: () => net, intervalMs: 3_600_000, netPollMs: 3_600_000 });
-    t += 5000;
+    const m = startWakeMonitor({ onWake: (r) => seen.push(r), now: () => t, netHash: () => net, intervalMs: 2000, lateMs: 5000, netPollMs: 3_600_000 });
+    t += 7000;
     m.tick();
     expect(seen).toEqual([]);
     t += 60_000;

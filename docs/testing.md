@@ -38,31 +38,35 @@ reviewer seam check; red evidence; no "known failing"; no retries for flakes.
 The git commit standard lives in [`packages/agents/standards/git.md`](../packages/agents/standards/git.md). The loader appends it to `worker` and `reviewer` (not the planner), after `testing`, unless the workspace's `standards.needs` rules it out: a folder workspace has no `status` or `history`, so it gets no git standard. The standard's text comes from the workspace's hub copy first ([architecture/instructions.md](architecture/instructions.md)).
 
 ## CI by event
-| Event | What `ci` runs |
+Two workflows. `ci.yml` is the PR gate (target under 3 minutes); `after-merge.yml` is the slow stream. There is no serial `detect` job: every job runs `scripts/affected.mjs` itself (`.github/actions/affected`).
+| Event | What runs |
 |---|---|
-| Push to a feature branch, PR into a non-`stable` branch | affected-only: tsc, `vitest --project default` on affected paths, console tests; tracer and release-smoke only when affected |
-| PR into `stable`, push to `stable` (a "release") | the whole suite as if everything were affected, tracer and release-smoke always, and the `eval` job (`pnpm test:eval`) |
+| PR into `wolf/1uk4` or any non-`stable` branch (`ci.yml`) | `checks` (lockfile, deps, privacy, console eslint, UI guard), `typecheck` (own job), `vitest --project default` on affected paths (3 shards), console tests if affected. No tracer, console-smoke, release-smoke, desktop runtime bundles or slow tests |
+| Push to `wolf/1uk4` (`after-merge.yml`) | `vitest --project slow` on affected paths, tracer, console-smoke and release-smoke when affected; saves the setup caches |
+| PR into `stable` | the `ci.yml` gate, plus `ci.yml` calls `after-merge.yml` as the `stable` job in full mode (everything, plus `eval`), so the required check `ci` enforces both |
+| Push to `stable`, nightly (03:00 UTC), manual (`after-merge.yml`) | full mode: everything affected, tracer, release-smoke, console-smoke, `eval` |
+
+The required check is `ci` (aggregate of the gate jobs and `stable`; skipped counts as passing). A failed push or nightly `after-merge.yml` run opens or comments on one issue labelled `ci-after-merge`; the next green run closes it. PR runs never open issues.
+
+Setup caches (node_modules, tsc outputs) are restored only (`actions/cache/restore`); a push to `wolf/1uk4` saves them (`.github/actions/save-caches`). The pnpm store is not cached.
 
 `pnpm test:live` runs only in `wolfpack run pr -- prepare`, on the Mac.
 
 ## CI time budgets
-Each `ci.yml` job's `timeout-minutes` is a budget, not a ceiling: ceil(2 x p95 of the job's wall time), floor 3. A job twice as slow as usual fails the run. `.github/ci-budgets.json` holds the numbers; `scripts/ci-workflow.test.ts` fails if a job's `timeout-minutes` differs from it or a job is missing.
+Each job's `timeout-minutes` is a budget, not a ceiling: ceil(2 x expected wall time), floor 3. `.github/ci-budgets.json` holds the numbers, nested by workflow (`ci`, `after-merge`); `scripts/ci-workflow.test.ts` fails if a job's `timeout-minutes` differs from it or a job is missing.
 
-Measured 2026-11-20 over 23 `ci.yml` runs since the verify split (created after 2026-11-20T22:00Z, includes pre-cache runs, so conservative). Only successful jobs count; vitest shards pool into one row. Command: `node scripts/ci-budgets.mjs --since 2026-11-20T22:00:00Z --limit 80`.
+| workflow / job | budget (min) | basis |
+|---|---|---|
+| ci / checks | 3 | ~50 s expected |
+| ci / typecheck | 3 | ~55 s expected |
+| ci / vitest (per shard) | 5 | ~2.5 min expected |
+| ci / console-tests | 8 | old p95 4.7 min, setup now faster |
+| ci / ci | 5 | aggregate, small fixed value |
+| after-merge / slow | 9 | old vitest p95 4.4 min, 2x |
+| after-merge / console-smoke, tracer, release-smoke, eval | 6, 8, 7, 4 | unchanged from the 2026-11-20 measurements (2 x p95) |
+| after-merge / report | 3 | floor |
 
-| job | n | p50 (min) | p95 (min) | max | budget (min) |
-|---|---|---|---|---|---|
-| detect | 23 | 0.3 | 0.3 | 0.4 | 5 (kept at 5; measured 3) |
-| checks | 11 | 1.1 | 1.8 | 1.8 | 5 (measured 4; +1 for the console lint step, not in the samples) |
-| release-smoke | 11 | 2.5 | 3.5 | 3.5 | 7 |
-| console-tests | 9 | 3.7 | 4.7 | 4.7 | 10 |
-| console-smoke | 1 | 2.6 | 2.6 | 2.6 | 6 (fewer than 5 samples: 2 x max) |
-| tracer | 15 | 3.5 | 4.0 | 4.0 | 8 |
-| vitest | 23 | 3.0 | 4.4 | 4.6 | 9 |
-| eval | 6 | 1.6 | 2.0 | 2.0 | 4 |
-| ci | 19 | 0.1 | 0.1 | 0.1 | 5 (aggregate; small fixed value) |
-
-Rerun the script after a change that legitimately slows a job, then update the JSON and the workflow together.
+The new gate numbers are estimates until real runs exist; rerun `node scripts/ci-budgets.mjs --since <date> --limit 80` on them and update the JSON and the workflows together.
 
 ## What makes CI rerun everything
 Affected-only selection (`scripts/affected.mjs`) marks every workspace when a change touches one of these inputs (`ROOT_CONFIG`, checked by `scripts/affected.test.ts`):

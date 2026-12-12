@@ -14,6 +14,7 @@
     "typecheck": "node scripts/turbo.mjs run typecheck",
     "typecheck:extensions": "tsc -p tsconfig.extensions.json",
     "test": "vitest --project default",
+    "test:slow": "vitest run --project slow",
     "test:eval": "vitest run --project eval",
     "test:live": "WOLFPACK_LIVE=1 vitest run --project live",
     "cli": "node packages/cli/dist/bin/wolfpack.js",

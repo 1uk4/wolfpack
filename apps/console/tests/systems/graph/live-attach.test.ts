@@ -61,17 +61,26 @@ describe("live overlay attachment", () => {
 		const s = fakeStream();
 		const hub = createEventHub({ open: s.open });
 		const r = stubRenderer();
-		const att = attachLiveOverlay(input(r.host, hub));
-		assert.ok(r.calls.overlay);
-		assert.equal(s.opens.at(-1)!.activity, true);
-		const before = r.calls.redraws;
-		s.pushes[0]!(frame("thread-active"));
-		await wait();
-		assert.ok(r.calls.redraws > before, "a live frame asks the renderer for a redraw");
-		att.stop();
-		assert.equal(r.calls.overlay, null);
-		assert.deepEqual(hub.activeTopics(), []);
-		hub.close();
+		const g = globalThis as unknown as { Path2D?: unknown };
+		g.Path2D = class {};
+		const host = { nodePos: () => null, hasNode: () => false, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" };
+		try {
+			const att = attachLiveOverlay(input(r.host, hub));
+			assert.equal(s.opens.at(-1)!.activity, true);
+			const before = r.calls.redraws;
+			s.pushes[0]!(frame("thread-active"));
+			await wait();
+			assert.ok(r.calls.redraws > before, "a live frame asks the renderer for a redraw");
+			const o = r.calls.overlay!;
+			for (let i = 0; i < 2; i++) o.step(i * 16, 0.016, host, 1);
+			assert.deepEqual(o.items(host, 1, 32).filter((x) => x.kind === "wolf").map((w) => [w.wolf, w.working]), [["alpha", true]]);
+			att.stop();
+			assert.equal(r.calls.overlay, null);
+			assert.deepEqual(hub.activeTopics(), []);
+		} finally {
+			delete g.Path2D;
+			hub.close();
+		}
 	});
 
 	it("a floating home wolf starts at its saved place, and at its den slot when nothing is saved", async () => {

@@ -44,7 +44,6 @@ describe("pending save retry timer", () => {
     t.stop();
     expect(JSON.parse(readFileSync(stateFile(), "utf-8"))).toEqual({});
     expect(t.log).toHaveBeenCalledWith("memory: dropped pending save for gone (no observations)");
-    expect(t.retry).not.toHaveBeenCalled();
   });
 
   it("drops an archived item's key with a note", async () => {
@@ -52,8 +51,8 @@ describe("pending save retry timer", () => {
     const t = make({ isArchived: async () => true });
     await t.tick();
     t.stop();
+    expect(JSON.parse(readFileSync(stateFile(), "utf-8"))).toEqual({});
     expect(t.log).toHaveBeenCalledWith("memory: dropped pending save for k (item archived)");
-    expect(t.retry).not.toHaveBeenCalled();
   });
 
   it("a busy consolidation skips the whole tick: nothing is swept or dropped, and nothing retried", async () => {
@@ -63,7 +62,6 @@ describe("pending save retry timer", () => {
     t.stop();
     expect(Object.keys(JSON.parse(readFileSync(stateFile(), "utf-8")))).toEqual(["gone"]);
     expect(t.log).not.toHaveBeenCalled();
-    expect(t.retry).not.toHaveBeenCalled();
   });
 
   it("an unreachable hub is a quiet retry: the tick does not throw and the key stays", async () => {

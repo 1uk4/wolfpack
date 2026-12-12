@@ -21,6 +21,12 @@ export function mintWorkerToken(dataDir: string, hostId: string): string {
   return s.redeem(s.mintPairingCode({ kind: "worker", hostId }).code, `test-${hostId}`, "worker", hostId).token;
 }
 
+/** Mint a machine-scoped worker token (scope `machine:<hostId>`), as a re-paired host gets. Plain mintWorkerToken stays scope-less (legacy). */
+export function mintScopedWorkerToken(dataDir: string, hostId: string): string {
+  const s = createTokenStore(dataDir);
+  return s.redeem(s.mintPairingCode({ kind: "worker", hostId, scope: `machine:${hostId}` }).code, `test-${hostId}`, "worker", hostId).token;
+}
+
 export const bearer = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
 
 /**

@@ -838,15 +838,24 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     };
     tokensFlush = () => tokens.flush();
     /** The shared check for dispatch AND the coming HTTP `upgrade` path. */
+    const legacySeen = new Set<string>(); // token ids already logged (bounded), so the warning is once per token, not per request
     function authenticate(req: IncomingMessage): AuthIdentity | null {
       const h = req.headers.authorization;
       if (typeof h === "string" && /^bearer /i.test(h)) {
         const verified = tokens.verifyFull(h.slice(7).trim());
         if (!verified) return null;
         const rec = verified.rec;
-        if (opts.refuseLegacyTokens && rec.kind === "worker" && !rec.scope) {
-          LEGACY_REFUSED.add(req);
-          return null;
+        if (rec.kind === "worker" && !rec.scope) {
+          if (opts.refuseLegacyTokens) {
+            if (legacySeen.size < 1000 && !legacySeen.has(rec.id)) console.warn(`hubd: refused scope-less worker token id=${rec.id} label=${JSON.stringify(rec.label).slice(0, 80)}: re-pair this machine`);
+            legacySeen.add(rec.id);
+            LEGACY_REFUSED.add(req);
+            return null;
+          }
+          if (legacySeen.size < 1000 && !legacySeen.has(rec.id)) {
+            legacySeen.add(rec.id);
+            console.warn(`hubd: scope-less worker token used id=${rec.id} label=${JSON.stringify(rec.label).slice(0, 80)}: re-pair this machine before HUBD_REFUSE_LEGACY_TOKENS=1`);
+          }
         }
         const scope = parsedScopeOf(rec);
         const actor = actorOf(rec);

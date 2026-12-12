@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHubServer, type HubServer } from "./server.js";
-import { bearer, mintOperatorToken, mintWorkerToken } from "./testing/tokens.js";
+import { bearer, mintOperatorToken, mintScopedWorkerToken, mintWorkerToken } from "./testing/tokens.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -18,10 +18,11 @@ async function rig(extra: { refuseLegacyTokens?: boolean; minClientVersion?: str
   const dir = mkdtempSync(join(tmpdir(), "hubd-cutover-"));
   tmp.push(dir);
   const legacy = mintWorkerToken(dir, "demo-mac");
+  const scoped = mintScopedWorkerToken(dir, "demo-mac");
   const operator = mintOperatorToken(dir);
   const hub = await createHubServer({ dataDir: dir, packId: "demo", ...extra });
   servers.push(hub);
-  return { hub, legacy, operator, get: (h: Record<string, string>) => fetch(`${hub.url}/v1/presence`, { headers: h }) };
+  return { hub, legacy, scoped, operator, get: (h: Record<string, string>) => fetch(`${hub.url}/v1/presence`, { headers: h }) };
 }
 
 describe("legacy host-scoped worker tokens", () => {
@@ -50,9 +51,24 @@ describe("legacy host-scoped worker tokens", () => {
     expect(JSON.parse(out.body).details.reason).toBe("repair_required");
   });
 
-  it("keep working when the switch is off (default)", async () => {
-    const r = await rig();
-    expect((await r.get(bearer(r.legacy))).status).toBe(200);
+  it("keep working when the switch is off (default), warning once per token id", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const r = await rig();
+      for (let i = 0; i < 3; i++) expect((await r.get(bearer(r.legacy))).status).toBe(200);
+      expect((await r.get(bearer(r.scoped))).status).toBe(200);
+      const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("scope-less"));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain("re-pair");
+      expect(lines[0]).not.toContain(r.legacy);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("leave a machine-scoped worker token working when the switch is on", async () => {
+    const r = await rig({ refuseLegacyTokens: true });
+    expect((await r.get(bearer(r.scoped))).status).toBe(200);
   });
 });
 

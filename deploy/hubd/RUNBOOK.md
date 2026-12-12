@@ -384,7 +384,7 @@ Before the first deploy that carries `retired/`, entries retired earlier exist o
 
 Both are hub environment settings and both default to off, so nothing changes until you set them.
 
-- `HUBD_REFUSE_LEGACY_TOKENS=1`: refuse a legacy host-scoped worker token (one issued without a `scope`) with 401 `unauthorized`, `details.reason: "repair_required"` and a message telling the user to re-pair the machine. Turn it on only after every machine is re-paired with a scoped token. Unset or `0`: legacy tokens keep working.
+- `HUBD_REFUSE_LEGACY_TOKENS=1`: refuse a legacy host-scoped worker token (one issued without a `scope`) with 401 `unauthorized`, `details.reason: "repair_required"` and a message telling the user to re-pair the machine. Turn it on only after every machine is re-paired with a scoped token. Unset or `0`: legacy tokens keep working, and hubd logs one `scope-less worker token used id=… label=…` warning per token id. Safe order: leave it off, read those warnings to list the hosts still on legacy tokens, re-pair each (`wolfpack machine update`/pair mints `machine:<name>`), confirm a day with no warnings, then set `1`.
 - `HUBD_MIN_CLIENT_VERSION=<semver>`: clients that send `X-Wolfpack-Client: name/semver` below this version get 426 `version_mismatch`. Unset: no floor (the client header is not checked at all).
 
 An old protocol version (HTTP `X-Protocol-Version`, or a link `hello.v`) always gets `version_mismatch` with `details.supported`. The link version is the single `LINK_PROTOCOL_VERSION` in `@wolfpack/protocol` (bump it only for a change an older peer cannot ignore).

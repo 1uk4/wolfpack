@@ -26,7 +26,7 @@ import {
   MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateResponseSchema, ConsolidateStartedResponseSchema, CreateThreadBodyVariantsSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
-  ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, LedgerResponseSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
+  ThreadModelSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, LedgerResponseSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schemas.js";
 import { DecideRequestsBodySchema, DecideRequestsResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "../work-approvals.js";
 import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
@@ -49,7 +49,7 @@ import { ArchiveThreadResponseSchema, AttachmentSchema, GraduationJobSchema, Ses
 import { WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfGraduationPromoteBodySchema, WolfGraduationPromoteResponseSchema } from "../work-observations.js";
 import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../activity-record.js";
 import { PresenceSnapshotSchema } from "../activity.js";
-import { ModelCatalogSchema } from "../models.js";
+import { ModelCatalogQuerySchema, ModelCatalogSchema } from "../models.js";
 import { NeedsYouQuerySchema, NeedsYouSchema } from "../needs-you.js";
 import { CommandRequestSchema, CommandResponseSchema } from "../command.js";
 import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "../presence.js";
@@ -280,6 +280,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: machineErrs }),
   r("PUT", "/v1/threads/:id/focus", { body: obj({ workspace: Id, itemId: Id }), response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: [...machineErrs, "thread_closed"] }),
   r("DELETE", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: machineErrs }),
+  r("GET", "/v1/threads/:id/model", { response: ThreadModelSchema, extra: machineErrs, note: "The thread's model {provider,id}, or {model:null} for the wolf default; `effective` {provider,id} and `fallback` (true = the pick cannot run on the wolf's provider, the tier's model runs) are present when the wolf knows its tier models or for a subagent/process thread (nothing to set). 404 for an unknown thread." }),
+  r("PUT", "/v1/threads/:id/model", { body: ThreadModelSchema, response: ThreadModelSchema, extra: machineErrs, note: "Set or clear (model:null) the thread's model. Refused (400) when it is not a coding chat model or the wolf's machine cannot reach it. Applies from the next turn (a running turn is not interrupted); the response carries `effective`/`fallback` as GET does. 400 invalid_request: bad body, subagent/process thread, non-coding or unreachable model; 404 unknown thread; 502 engine_error when the hub cannot be asked or is not configured." }),
   r("POST", "/v1/threads/:id/compact", { body: CompactBodySchema, response: CompactAckSchema, extra: [...machineErrs, "busy"] }),
   r("POST", "/v1/threads/:id/abort", { body: AbortRequestSchema.omit({ threadId: true }), response: Ok, extra: machineErrs, minimal: true }),
   r("POST", "/v1/threads/:id/submit", { body: SubmitRequestSchema.extend({ threadId: z.string().optional() }), response: SubmitAckSchema, extra: [...machineErrs, "busy", "thread_closed", ...idem], note: "The thread is the path id; a body `threadId` is optional and ignored." }),
@@ -303,7 +305,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/presence", { response: PresenceResponseSchema, minimal: true, note: "F5-5: machines, wolves (with thread focus), consoles and hub from the one TTL store. The activity snapshot stays at GET /v1/activity/presence until F18." }),
   r("GET", "/v1/pack/health", { response: PackHealthSchema, minimal: true, note: "F17a-2: the hub, machines and wolves graded ok/degraded/down from the presence store (no probes)." }),
   r("GET", "/v1/needs-you", { query: NeedsYouQuerySchema, response: NeedsYouSchema, minimal: true, note: "Decision 0072: what waits for the owner (pending cards of every wolf, owner approvals, conflict cards), fanned out on read with a 60 s last-good cache per wolf; unreachable wolves are listed in `stale`. Oldest first, limit and cursor. Owner sees all; other scopes only what they can read." }),
-  r("GET", "/v1/models", { response: ModelCatalogSchema, minimal: true, note: "F17-8: the hub's model catalog (built-in list). Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited." }),
+  r("GET", "/v1/models", { query: ModelCatalogQuerySchema, response: ModelCatalogSchema, minimal: true, note: "F17-8: the hub's model catalog (built-in list). With ?wolf= or ?machine= each row also says whether that machine can reach it (key or subscription transport), from the hub's presence reports. Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited." }),
   r("PUT", "/v1/presence/consoles/:id", { body: ConsolePresenceBodySchema, response: Ok, minimal: true, extra: ["busy"], note: "F5-5: not in 06 section 3, added by decision 0017. Token-bound row; busy when the store is full." }),
 
   // Graph (F17b, decision 0093): the pack structure snapshot the hub already serves; refetch it on the graph.changed event.

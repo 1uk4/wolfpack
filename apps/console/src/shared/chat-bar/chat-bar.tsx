@@ -53,6 +53,7 @@ import { BarOverflow } from "./bar-overflow";
 import { BarHead } from "./bar-head";
 import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { BarSettings } from "./bar-settings";
+import { ModelBadge } from "./model-badge";
 import { fullHeightRoute, reservedPanes } from "./bar-reserve";
 import { routeTranscript } from "./bar-transcript";
 import { getPageNoteAppend } from "./page-note-append";
@@ -735,6 +736,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 					<span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-attention px-1 font-ui text-[10px] font-semibold leading-none text-black">{pagedCount}</span>
 				</button>
 			)}
+			<ModelBadge wolf={target.wolf} threadId={target.threadId} phone={isPhone} />
 			{controls}
 		</BarHead>
 	);

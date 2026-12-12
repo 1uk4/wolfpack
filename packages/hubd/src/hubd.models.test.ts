@@ -37,7 +37,6 @@ describe("hubd model catalog", () => {
     const body = ModelCatalogSchema.parse(await res.json());
     expect(body.source).toBe("builtin");
     expect(body.models.length).toBeGreaterThan(0);
-    expect(body.models[0]).toMatchObject({ provider: expect.any(String), id: expect.any(String), label: expect.any(String) });
     expect(new Set(body.models.map((m) => `${m.provider}/${m.id}`)).size).toBe(body.models.length);
     expect(body.models.filter((m) => m.default)).toHaveLength(1);
     expect(body.models.find((m) => m.id === "claude-sonnet-5-5")).toMatchObject({ provider: "anthropic", contextWindow: 1_000_000 });
@@ -46,5 +45,12 @@ describe("hubd model catalog", () => {
   it("needs a token, and a machine (worker) token may read it", async () => {
     expect((await get()).status).toBe(401);
     expect((await get(bearer(mintWorkerToken(dir, "acme")))).status).toBe(200);
+  });
+});
+
+describe("model catalog route", () => {
+  it("?wolf= on the route reaches the catalog: with no presence report the wolf's machine is unknown", async () => {
+    const body = ModelCatalogSchema.parse(await (await fetch(hub.url + "/v1/models?wolf=alpha&cb=1", { headers: bearer(mintOperatorToken(dir)) })).json());
+    expect(body.models.every((m) => m.reachable === false && m.reason === "machine-unknown")).toBe(true);
   });
 });

@@ -5,10 +5,12 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeFocus } from "@wolfpack/memory";
-import { DEFAULT_THREAD_SETTINGS, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
+import { DEFAULT_THREAD_SETTINGS, ThreadModelRefSchema, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import { fetchWorkItem } from "./memory-read.js";
 import { HttpError } from "./http-error.js";
+
+export type ThreadModelRef = { provider: string; id: string };
 
 export interface SavedThread {
   id: string;
@@ -37,6 +39,8 @@ export interface SavedThread {
   steer?: boolean;
   /** Owner colour override (a palette key); absent = automatic. */
   color?: string;
+  /** The model the thread runs on; absent = the wolf default. Stored only (turns pick it up separately). */
+  model?: ThreadModelRef;
 }
 
 /** A saved thread's settings, defaults filled in (an invalid stored tier reads as main). */
@@ -92,6 +96,29 @@ export function writeHomeSettingsKeys(den: string, keys: Record<string, unknown>
     else body[k] = v;
   }
   writeHomeFile(den, body);
+}
+
+/** The model chosen for a thread, null = the wolf default (or an unreadable stored value). The home thread keeps it in home-settings.json, a feature thread on its registry entry. */
+export function loadThreadModel(den: string, id: string, home: boolean): ThreadModelRef | null {
+  const raw = home ? readHomeFile(den).model : loadThreads(den).find((t) => t.id === id)?.model;
+  const r = ThreadModelRefSchema.safeParse(raw);
+  return r.success ? r.data : null;
+}
+
+/** Store (or clear, null) a thread's model. False when a feature thread is not saved. */
+export function saveThreadModel(den: string, id: string, home: boolean, model: ThreadModelRef | null, onError?: (e: unknown) => void): boolean {
+  if (home) {
+    writeHomeSettingsKeys(den, { model });
+    return true;
+  }
+  const threads = loadThreads(den, onError);
+  if (!threads.some((t) => t.id === id)) return false;
+  writeThreads(den, threads.map((t) => {
+    if (t.id !== id) return t;
+    const { model: _old, ...rest } = t;
+    return model ? { ...rest, model } : rest;
+  }));
+  return true;
 }
 
 /** Record a saved feature thread's settings (no-op when the thread is not saved). Returns whether it was saved. */

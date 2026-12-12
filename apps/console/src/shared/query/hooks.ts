@@ -96,6 +96,8 @@ export interface MutationShape<V, R> {
 	run: (vars: V) => Promise<RunResult<R>>;
 	busy: boolean;
 	error: V1ClientError | null;
+	/** Forget the last outcome (`error`). */
+	reset: () => void;
 }
 
 export function useServiceMutation<V, R>(def: MutationDef<V, R>): MutationShape<V, R> {
@@ -107,7 +109,7 @@ export function useServiceMutation<V, R>(def: MutationDef<V, R>): MutationShape<
 	});
 	const mutateAsync = m.mutateAsync;
 	const run = useCallback((vars: V) => mutateAsync(vars).then((data): RunResult<R> => ({ ok: true, data }), (e: unknown): RunResult<R> => ({ ok: false, error: asClientError(e) })), [mutateAsync]);
-	return { run, busy: m.isPending, error: m.error ? asClientError(m.error) : null };
+	return { run, busy: m.isPending, error: m.error ? asClientError(m.error) : null, reset: m.reset };
 }
 
 export interface Notice { ok: boolean; text: string }

@@ -1,0 +1,81 @@
+/**
+ * The model badge and picker's rules, kept apart from the view: which catalog rows the picker lists, which are greyed out and why, which provider
+ * tabs are dimmed, and what the badge shows. Pure functions over the hub catalog (GET /v1/models?wolf=) and the thread's model (GET /v1/threads/:id/model).
+ */
+import type { ModelRow, ThreadModel } from "@wolfpack/protocol";
+
+export interface PickerModel {
+	provider: string;
+	id: string;
+	label: string;
+	hint?: string;
+	/** "$3 / $15": USD per million tokens in / out, when the hub knows the rate. */
+	price?: string;
+	/** A row that cannot run on this wolf's machine: shown, not selectable. */
+	disabled: boolean;
+	/** Short reason a disabled row cannot be picked. */
+	why?: string;
+}
+export interface PickerProvider {
+	provider: string;
+	label: string;
+	models: PickerModel[];
+	/** Every model of the provider is unreachable: its tab is dimmed. */
+	dim: boolean;
+}
+
+const PROVIDER_LABELS: Record<string, string> = { anthropic: "Claude", openai: "OpenAI" };
+export const providerLabel = (p: string): string => PROVIDER_LABELS[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
+
+const REASONS = { "no-key": "Add a key", "not-supported": "Not available yet", "machine-unknown": "Machine unknown" } as const;
+
+/** Provider tabs in catalog order. Only coding-chat rows; a row with `reachable` absent (older hub) counts as selectable. */
+export function pickerProviders(rows: readonly ModelRow[]): PickerProvider[] {
+	const out: PickerProvider[] = [];
+	for (const r of rows) {
+		if (!r.codingChat) continue;
+		let group = out.find((g) => g.provider === r.provider);
+		if (!group) out.push((group = { provider: r.provider, label: providerLabel(r.provider), models: [], dim: false }));
+		const disabled = r.reachable === false;
+		group.models.push({ provider: r.provider, id: r.id, label: r.label, ...(r.hint ? { hint: r.hint } : {}), ...(r.price ? { price: `$${r.price.input} / $${r.price.output}` } : {}), disabled, ...(disabled ? { why: r.reason ? REASONS[r.reason] : "Not available" } : {}) });
+	}
+	for (const g of out) g.dim = g.models.every((m) => m.disabled);
+	return out;
+}
+
+export interface Badge {
+	provider: string | null;
+	label: string;
+	/** The stored pick could not run, so the tier's model runs instead. */
+	warn: boolean;
+}
+
+/** Badge: the model the thread's turns run on (`effective`), else the stored pick, else the wolf default from the catalog. */
+export function badgeOf(thread: ThreadModel | undefined, rows: readonly ModelRow[] | undefined, tier?: string): Badge {
+	const name = (ref: { provider: string; id: string }) => rows?.find((r) => r.provider === ref.provider && r.id === ref.id)?.label ?? ref.id;
+	const warn = thread?.fallback === true;
+	if (thread?.effective) return { provider: thread.effective.provider, label: name(thread.effective), warn };
+	if (thread?.model) return { provider: thread.model.provider, label: name(thread.model), warn };
+	// Nothing says which model runs: never guess from the catalog's default row (the wolf may run another); name the tier, or stay neutral.
+	return { provider: null, label: tier ? TIER_LABELS[tier] ?? "Model" : "Model", warn };
+}
+
+/** The ticked row: the stored pick, or the wolf-default entry when none is stored. */
+export const isCurrent = (thread: ThreadModel | undefined, m: { provider: string; id: string }): boolean => thread?.model?.provider === m.provider && thread.model.id === m.id;
+
+const TIER_LABELS: Record<string, string> = { main: "Main model", smart: "Smart model", fast: "Fast model" };
+
+/** The phone's compact badge name: the provider word dropped ("Claude Sonnet 5.5" -> "Sonnet 5.5"). */
+export const compactLabel = (label: string, provider: string | null): string => {
+	if (!provider) return label;
+	const word = providerLabel(provider);
+	return label.startsWith(`${word} `) ? label.slice(word.length + 1) : label;
+};
+
+/** The badge is shown only on a live home or feature thread: not on a closed/graduated one (read-only history), nor a sub-agent or process thread. */
+export const badgeVisible = (t: { kind?: string; closed?: boolean; parentThreadId?: string } | undefined): boolean =>
+	t === undefined || ((t.kind === undefined || t.kind === "home" || t.kind === "feature") && !t.closed && !t.parentThreadId);
+
+/** The "Wolf default" row's detail: the model it resolves to when known. */
+export const defaultDetail = (thread: ThreadModel | undefined, rows: readonly ModelRow[] | undefined): string | null =>
+	thread && !thread.model && thread.effective ? (rows?.find((r) => r.provider === thread.effective!.provider && r.id === thread.effective!.id)?.label ?? thread.effective.id) : null;

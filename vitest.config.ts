@@ -5,8 +5,9 @@ import { defineConfig } from "vitest/config";
  * This prevents vitest from double-running compiled `.js` test artifacts that
  * ad-hoc `tsc` runs can leave in src/ or emit into dist/.
  *
- * Three projects, one mechanism for the slow tests (docs/testing.md):
- *  - default: everything except `*.live.test.*` and `*.eval.test.*`. `wolfpack run test` and `pnpm test` select it.
+ * Four projects, one mechanism for the slow tests (docs/testing.md):
+ *  - default: everything except `*.integration|live|eval.test.*`. Spawns no process (vitest.setup.default.ts throws if one starts). `wolfpack run test` and `pnpm test` select it; the PR gate runs it.
+ *  - slow:    only `*.integration.test.*` (tests that spawn processes or are very slow; `pnpm test:slow`; after merge and nightly).
  *  - eval:    only `*.eval.test.*`  (`pnpm test:eval`; release PR only).
  *  - live:    only `*.live.test.*`  (`pnpm test:live`; this Mac only, before the release PR).
  */
@@ -23,7 +24,8 @@ const shared = {
 export default defineConfig({
   test: {
     projects: [
-      { test: { ...shared, name: "default", include, exclude: [...base, "**/*.live.test.*", "**/*.eval.test.*"] } },
+      { test: { ...shared, setupFiles: [...shared.setupFiles, "./vitest.setup.default.ts"], name: "default", include, exclude: [...base, "**/*.integration.test.*", "**/*.live.test.*", "**/*.eval.test.*"] } },
+      { test: { ...shared, name: "slow", include: include.map((g) => g.replace(".test.ts", ".integration.test.ts")), exclude: base } },
       { test: { ...shared, name: "eval", include: include.map((g) => g.replace(".test.ts", ".eval.test.ts")), exclude: base } },
       { test: { ...shared, name: "live", include: include.map((g) => g.replace(".test.ts", ".live.test.ts")), exclude: base } },
     ],

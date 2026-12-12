@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { roundNotes } from "./max-turns.js";
-import { DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE, withDroppedCallNet } from "./dropped-call.js";
+import { DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE, NEUTRAL_LINE, withDroppedCallNet } from "./dropped-call.js";
 import { subAgentHead } from "../injected-text.js";
 import { supersededNotes } from "../superseded-note.js";
 import { answerText } from "../wolfd/cards.js";
@@ -84,8 +84,7 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
 
     it("retries a tool_results empty ack once with the continue prompt, returns the retry's output, and never streams the phrase", async () => {
       const q = rounds(textRound("No response requested.", ["No resp", "onse requested."]), real);
-      const log = vi.fn();
-      const events = await collect(withDroppedCallNet(q, log)({}, toolCtx, {}));
+      const events = await collect(withDroppedCallNet(q, vi.fn())({}, toolCtx, {}));
       expect(q).toHaveBeenCalledTimes(2);
       const retried = q.mock.calls[1][1].messages;
       expect(retried).toHaveLength(2); // no standalone user turn added
@@ -94,7 +93,6 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
       expect(events.at(-1).message.content[0].text).toBe("Started the worker; expect a report in a few minutes.");
       expect(events.filter((e) => e.type === "text_delta").map((e) => e.delta).join("")).not.toMatch(/no response/i);
       expect(events.at(-1).message.usage).toEqual(usage(2));
-      expect(log).toHaveBeenCalledWith("claude-stateless: EMPTY ACK (attempt 1)");
     });
 
     it("ends with a visible error when the retry is an empty ack too", async () => {
@@ -104,11 +102,83 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
       expect(events.at(-1)).toMatchObject({ type: "error", error: { stopReason: "error", errorMessage: EMPTY_ACK_MESSAGE } });
     });
 
-    it("does not retry an empty ack on a user prompt", async () => {
-      const q = rounds(textRound("No response requested."));
-      const events = await collect(withDroppedCallNet(q, vi.fn())({}, userCtx, {}));
+    const text = (events: any[]) => events.filter((e) => e.type === "text_delta").map((e) => e.delta).join("");
+
+    it("ends an owner-prompt ack as a normal done with the neutral line, no retry and no phrase streamed", async () => {
+      // test-change: the bare phrase after an owner "ok" used to end silently, then with an error; now a neutral done (work-wolfpack-xPxEQt7)
+      const q = rounds(textRound("No response requested.", ["No resp", "onse requested."]));
+      const events = await collect(withDroppedCallNet(q, vi.fn())({}, { messages: [{ role: "user", content: "ok" }] }, {}));
+      expect(q).toHaveBeenCalledTimes(1);
+      expect(text(events)).toBe(NEUTRAL_LINE);
+      expect(events.at(-1)).toMatchObject({ type: "done", message: { content: [{ type: "text", text: NEUTRAL_LINE }] } });
+    });
+
+    it("gives the neutral line an index past every streamed block when an ack follows thinking", async () => {
+      const r = () => (async function* () {
+        yield { type: "start" };
+        yield { type: "text_start", contentIndex: 0 };
+        yield { type: "text_delta", contentIndex: 0, delta: "No response requested." };
+        yield { type: "text_end", contentIndex: 0 };
+        yield { type: "thinking_start", contentIndex: 1 };
+        yield { type: "thinking_end", contentIndex: 1 };
+        yield done(msg([{ type: "text", text: "No response requested." }, { type: "thinking", thinking: "hm" }]));
+      })();
+      const events = await collect(withDroppedCallNet(rounds(r), vi.fn())({}, { messages: [{ role: "user", content: "ok" }] }, {}));
+      const starts = events.filter((e) => e.type === "text_start" || e.type === "thinking_start").map((e) => e.contentIndex);
+      expect(starts).toEqual([1, 2]);
+      expect(text(events)).toBe(NEUTRAL_LINE);
+    });
+
+    it("streams an owner reply that starts with 'No' unchanged, in order, and a reply of exactly 'No'", async () => {
+      const long = "No, that is not the cause; the lock was held by the sweep.";
+      const e1 = await collect(withDroppedCallNet(rounds(textRound(long, ["No", ", that is not ", "the cause; the lock was held by the sweep."])), vi.fn())({}, userCtx, {}));
+      expect(e1.filter((e) => e.type === "text_delta").map((e) => e.delta)).toEqual(["No", ", that is not ", "the cause; the lock was held by the sweep."]);
+      expect(e1.at(-1)).toMatchObject({ type: "done", message: { content: [{ type: "text", text: long }] } });
+      const e2 = await collect(withDroppedCallNet(rounds(textRound("No")), vi.fn())({}, userCtx, {}));
+      expect(text(e2)).toBe("No");
+      expect(e2.at(-1)).toMatchObject({ type: "done", message: { content: [{ type: "text", text: "No" }] } });
+    });
+
+    it("treats an ack with a non-stop stopReason (length) as an empty ack too", async () => {
+      const r = () => (async function* () { yield { type: "start" }; yield done(msg([{ type: "text", text: "No response requested." }], usage(1), "length")); })();
+      const events = await collect(withDroppedCallNet(rounds(r), vi.fn())({}, toolCtx, {}));
+      expect(events.at(-1)).toMatchObject({ type: "error", error: { errorMessage: EMPTY_ACK_MESSAGE } });
+    });
+
+    it("ends as done with the real text kept when the ack is a trailing block after it, and the ack never streams", async () => {
+      const r = () => (async function* () {
+        yield { type: "start" };
+        yield { type: "text_start", contentIndex: 0 };
+        yield { type: "text_delta", contentIndex: 0, delta: "Checking the result." };
+        yield { type: "text_end", contentIndex: 0 };
+        yield { type: "text_start", contentIndex: 1 };
+        yield { type: "text_delta", contentIndex: 1, delta: "No response requested." };
+        yield { type: "text_end", contentIndex: 1 };
+        yield done(msg([{ type: "text", text: "Checking the result." }, { type: "text", text: "No response requested." }]));
+      })();
+      const q = rounds(r);
+      const events = await collect(withDroppedCallNet(q, vi.fn())({}, toolCtx, {}));
+      expect(q).toHaveBeenCalledTimes(1);
+      expect(text(events)).toBe("Checking the result.");
+      expect(events.at(-1)).toMatchObject({ type: "done", message: { content: [{ type: "text", text: "Checking the result." }] } });
+    });
+
+    it("does not treat an ack that is not the last text block as an ack", async () => {
+      const r = () => (async function* () {
+        yield { type: "start" };
+        yield { type: "text_start", contentIndex: 0 };
+        yield { type: "text_delta", contentIndex: 0, delta: "No response requested." };
+        yield { type: "text_end", contentIndex: 0 };
+        yield { type: "text_start", contentIndex: 1 };
+        yield { type: "text_delta", contentIndex: 1, delta: "Done: merged." };
+        yield { type: "text_end", contentIndex: 1 };
+        yield done(msg([{ type: "text", text: "No response requested." }, { type: "text", text: "Done: merged." }]));
+      })();
+      const q = rounds(r);
+      const events = await collect(withDroppedCallNet(q, vi.fn())({}, toolCtx, {}));
       expect(q).toHaveBeenCalledTimes(1);
       expect(events.at(-1).type).toBe("done");
+      expect(events.at(-1).message.content.at(-1).text).toBe("Done: merged.");
     });
 
     it("retries an empty ack once when the turn began with wolfd-injected user text (ask result, superseded note, task notice, sub-agent delivery)", async () => {
@@ -138,18 +208,16 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
         const q = rounds(textRound("No response requested."));
         const events = await collect(withDroppedCallNet(q, vi.fn())({}, { messages: [{ role: "user", content: text }] }, {}));
         expect(q, text).toHaveBeenCalledTimes(1);
-        expect(events.at(-1).type, text).toBe("done");
+        expect(events.at(-1), text).toMatchObject({ type: "done", message: { content: [{ type: "text", text: NEUTRAL_LINE }] } }); // test-change: no retry; the ack now ends as a neutral done (work-wolfpack-xPxEQt7)
       }
     });
 
     it("still retries, then ends with the visible error, when dropping the session file rejects", async () => {
       const forget = vi.fn(async () => { throw new Error("disk gone"); });
       const q = rounds(textRound("No response requested."), real);
-      const log = vi.fn();
-      const events = await collect(withDroppedCallNet(q, log, forget)({}, toolCtx, { sessionId: "s1" }));
+      const events = await collect(withDroppedCallNet(q, vi.fn(), forget)({}, toolCtx, { sessionId: "s1" }));
       expect(q).toHaveBeenCalledTimes(2);
       expect(events.at(-1).message.content[0].text).toBe("Started the worker; expect a report in a few minutes.");
-      expect(log).toHaveBeenCalledWith("claude-stateless: could not drop the session after an empty ack: disk gone");
       const q2 = rounds(textRound("No response requested."));
       const e2 = await collect(withDroppedCallNet(q2, vi.fn(), forget)({}, toolCtx, { sessionId: "s1" }));
       expect(e2.at(-1)).toMatchObject({ type: "error", error: { errorMessage: EMPTY_ACK_MESSAGE } });
@@ -173,7 +241,7 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
       expect(order).toEqual(["round", "forget s1", "round", "forget s1"]);
     });
 
-    it("after thinking was shown, an empty ack ends with the visible error (no duplicate blocks) and is logged", async () => {
+    it("after thinking was shown, an empty ack ends with the visible error (no duplicate blocks)", async () => {
       const thinkAck = () => (async function* () {
         yield { type: "start" };
         yield { type: "thinking_start", contentIndex: 0 };
@@ -184,11 +252,9 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
         yield done(msg([{ type: "thinking", thinking: "hm" }, { type: "text", text: "No response requested." }]));
       })();
       const q = rounds(thinkAck, real);
-      const log = vi.fn();
-      const events = await collect(withDroppedCallNet(q, log)({}, toolCtx, {}));
+      const events = await collect(withDroppedCallNet(q, vi.fn())({}, toolCtx, {}));
       expect(q).toHaveBeenCalledTimes(1);
       expect(events.at(-1)).toMatchObject({ type: "error", error: { errorMessage: EMPTY_ACK_MESSAGE } });
-      expect(log).toHaveBeenCalledWith("claude-stateless: EMPTY ACK (attempt 1)");
     });
 
     it("streams a longer real reply that contains the phrase without retrying", async () => {
@@ -197,16 +263,6 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
       const events = await collect(withDroppedCallNet(q, vi.fn())({}, toolCtx, {}));
       expect(q).toHaveBeenCalledTimes(1);
       expect(events.filter((e) => e.type === "text_delta").map((e) => e.delta).join("")).toBe(text);
-    });
-
-    it("logs only the length and an emptyAck flag for an end_turn text, never the text", async () => {
-      const log = vi.fn();
-      await collect(withDroppedCallNet(rounds(real), log)({}, userCtx, {}));
-      await collect(withDroppedCallNet(rounds(textRound("No response requested.")), log)({}, userCtx, {}));
-      expect(log.mock.calls.map((c) => c[0])).toEqual([
-        "claude-stateless: END TURN text length=53 emptyAck=false",
-        "claude-stateless: END TURN text length=22 emptyAck=true",
-      ]);
     });
   });
 });

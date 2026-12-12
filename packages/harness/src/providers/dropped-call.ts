@@ -13,6 +13,8 @@ export const EMPTY_ACK_MESSAGE = "The model answered with an empty acknowledgeme
 export const CONTINUE_PROMPT = "If more work remains, call the next tool; otherwise send your closing message: what you did and what is pending (see Ending a turn). Never reply 'No response requested' or an empty acknowledgement.";
 /** Appended inside the last message of an empty-ack retry. Differs from CONTINUE_PROMPT on purpose: the model already ignored that one. */
 export const EMPTY_ACK_NUDGE = "Your previous reply was empty. Send your closing message to the owner now: what you did, what you found, what is pending (see Ending a turn), or call the next tool.";
+/** Visible text of a turn the model ended with only the ack phrase after an owner message (nothing was asked of it to answer). */
+export const NEUTRAL_LINE = "(Nothing further to add.)";
 export const NO_TERMINAL_MESSAGE = "The model stream ended without a result";
 
 /**
@@ -38,23 +40,30 @@ export const NO_TERMINAL_MESSAGE = "The model stream ended without a result";
  * retried: the stream ends with the aborted error. A stream that ends with neither done nor error gets an error event (no
  * retry: the outcome is unknown and a retry is paid for). The dropped attempt's usage is added to the final message.
  *
- * Empty ack: after a round of tool results the model sometimes ends the turn with only "No response requested."
- * (stopReason stop, no toolCall). Only when the last context message is a toolResult (never a user prompt) such a message
- * is treated like a drop: one retry, then EMPTY_ACK_MESSAGE. Text deltas that are still a prefix of the phrase are held
- * until the text turns into something else, so the phrase never reaches the user.
+ * Empty ack: the model sometimes ends a turn with only "No response requested." (stopReason stop or length, no toolCall;
+ * the LAST text block is the phrase). Text blocks that are still a prefix of the phrase are held per block until they turn
+ * into something else, so the phrase never reaches the user, even after real text. Outcomes:
+ * - the last context message is a toolResult or wolfd-injected user text (the model must answer): one retry with
+ *   EMPTY_ACK_NUDGE, then, or when no retry is possible (thinking shown), an error event with EMPTY_ACK_MESSAGE;
+ * - an owner message ("ok", "thanks"): a normal done whose only text is NEUTRAL_LINE, never an error;
+ * - the ack after real text in the same message: a normal done, the ack block dropped, the real text kept.
+ * Ack-only text blocks are removed from the final message wherever they sit.
+ * Provider coverage: the Max-subscription provider (claude-stateless) is the one wrapped; the direct anthropic provider
+ * (also registered in providers/index.ts) does not produce the ack.
  */
 const ACK = "no response requested.";
 const ACK_RE = /^\s*no response requested\.?\s*$/i;
+const isAckBlock = (b: any) => b?.type === "text" && ACK_RE.test(String(b.text ?? ""));
 const isEmptyAck = (msg: any) => {
   const c = msg?.content ?? [];
   const texts = c.filter((b: any) => b?.type === "text");
-  return msg?.stopReason === "stop" && !c.some((b: any) => b?.type === "toolCall")
-    && texts.length > 0 && ACK_RE.test(texts.map((b: any) => String(b.text ?? "")).join(""));
+  return (msg?.stopReason === "stop" || msg?.stopReason === "length") && !c.some((b: any) => b?.type === "toolCall")
+    && texts.length > 0 && ACK_RE.test(String(texts.at(-1).text ?? ""));
 };
 /**
  * User messages wolfd injects itself (ask result, skip, answer, superseded note, task notice, sub-agent delivery or merge).
  * The model must answer these, so a bare ack to one is a failure like an ack to a tool result. A genuine owner chat
- * message is none of these and is never retried (a real "ok" may deserve a short ack).
+ * message is none of these and is never retried (a real "ok" may deserve a short ack: it ends with NEUTRAL_LINE).
  */
 const userText = (m: any): string => typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? m.content.map((b: any) => (b?.type === "text" ? String(b.text ?? "") : "")).join("") : "";
 const needsAnswer = (last: any) => last?.role === "toolResult" || (last?.role === "user" && isInjectedUserText(userText(last)));
@@ -100,9 +109,17 @@ export const withDroppedCallNet = (stream: (...a: any[]) => any, log: (line: str
           return { ...context, messages: msgs };
         };
         let textAcc = "";
+        let blk: any[] | undefined; // events of the open text block while it could still be the bare ack phrase
+        const pass = (e: any) => { if (held) held.push(e); else out.push(e); };
+        const flushBlock = () => {
+          const b = blk; blk = undefined;
+          b?.forEach(pass);
+          if (textAcc.trim() !== "") { committed = true; release(); }
+        };
         for await (const e of inner as AsyncIterable<any>) {
           if (e.type === "done") {
-            const ack = ackCtx && !committed && isEmptyAck(e.message);
+            const isAck = isEmptyAck(e.message);
+            const ack = ackCtx && !committed && isAck;
             if (!committed && (ack || isDropped(slot, e.message))) {
               log(ack ? `claude-stateless: EMPTY ACK (attempt ${attempt})` : `claude-stateless: DROPPED TOOL CALL (attempt ${attempt}): ${slot.rewrite}`);
               lastMsg = e.message;
@@ -119,25 +136,52 @@ export const withDroppedCallNet = (stream: (...a: any[]) => any, log: (line: str
               out.end();
               return;
             }
-            if (e.message?.stopReason === "stop" && !(e.message.content ?? []).some((b: any) => b?.type === "toolCall")) {
-              // Tells an empty ack apart from a real answer in the log (length and a flag only: no reply text in the log).
-              const t = (e.message.content ?? []).filter((b: any) => b?.type === "text").map((b: any) => String(b.text ?? "")).join("");
-              log(`claude-stateless: END TURN text length=${t.length} emptyAck=${ACK_RE.test(t)}`);
+            let message = e.message;
+            if ((message?.content ?? []).some(isAckBlock)) {
+              // No retry: the ack block never reaches the owner. Keep the real content; an ack-only turn ends with the neutral line.
+              const content = message.content.filter((b: any) => !isAckBlock(b));
+              const real = content.some((b: any) => b?.type === "text" || b?.type === "toolCall");
+              release();
+              if (!real) {
+                // Past every block already streamed (the unfiltered content), so the index never collides with e.g. a thinking block.
+                const i = message.content.length;
+                content.push({ type: "text", text: NEUTRAL_LINE });
+                const partial = { ...message, content: [...message.content, { type: "text", text: NEUTRAL_LINE }] };
+                out.push({ type: "text_start", contentIndex: i, partial } as never);
+                out.push({ type: "text_delta", contentIndex: i, delta: NEUTRAL_LINE, partial } as never);
+                out.push({ type: "text_end", contentIndex: i, content: NEUTRAL_LINE, partial } as never);
+              }
+              message = { ...message, content };
+            }
+            if (message?.stopReason === "stop" && !(message.content ?? []).some((b: any) => b?.type === "toolCall")) {
+              // Length only: no reply text in the log.
+              log(`claude-stateless: END TURN text length=${(message.content ?? []).filter((b: any) => b?.type === "text").map((b: any) => String(b.text ?? "")).join("").length}`);
             }
             release();
-            out.push({ ...e, message: addUsage(e.message, carried) });
+            out.push({ ...e, message: addUsage(message, carried) });
             out.end();
             return;
           }
           if (e.type === "error") { release(); out.push(e); out.end(); return; }
           if (e.type === "start") { if (!started) { started = true; out.push(e); } continue; }
           if (e.type.startsWith("thinking_")) { release(); thinkingShown = true; out.push(e); continue; }
-          if (held) held.push(e); else out.push(e);
-          if (e.type === "text_start") textAcc = "";
-          if (e.type === "text_delta") textAcc += String(e.delta ?? "");
-          if (held && (e.type === "toolcall_start"
-            || (e.type === "text_delta" && textAcc.trim() !== "" && !(ackCtx && stillAckPrefix(textAcc)))
-            || (e.type === "text_end" && ackCtx && textAcc.trim() !== "" && !ACK_RE.test(textAcc)))) { committed = true; release(); }
+          if (e.type === "text_start") { textAcc = ""; blk = [e]; continue; }
+          if (e.type === "text_delta") {
+            textAcc += String(e.delta ?? "");
+            if (!blk) { pass(e); continue; }
+            blk.push(e);
+            if (textAcc.trim() !== "" && !stillAckPrefix(textAcc)) flushBlock();
+            continue;
+          }
+          if (e.type === "text_end") {
+            if (!blk) { pass(e); continue; }
+            if (ACK_RE.test(textAcc)) { blk = undefined; continue; } // the bare ack block is dropped from the stream
+            blk.push(e);
+            flushBlock();
+            continue;
+          }
+          pass(e);
+          if (e.type === "toolcall_start") { committed = true; release(); }
         }
         if (!retry) break; // the inner stream ended without done or error
       }

@@ -442,7 +442,9 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       activityFeedTimer = setInterval(actOnce, opts.feedIntervalMs ?? 5000);
       activityFeedTimer.unref();
     }
-    wake = startWakeMonitor({ ...opts.wake, onWake: (reason) => (log(`[workerd] ${reason}: reconnecting hub link`), link!.kick()) });
+    // A pong proves the socket still carries traffic end to end. A roam that kills the old route
+    // gets no pong within 1 s, so kickIfDead(1000) reconnects; a pong means the link is fine.
+    wake = startWakeMonitor({ ...opts.wake, onWake: (reason) => (log(`[workerd] ${reason}: checking hub link`), (reason === "wake" ? link!.kickIfDead() : link!.kickIfDead(1000))) });
   }
   // The direct console path (work-wolfpack-Fy45EOA): a supervising workerd creates its local token now, so a console on this machine can
   // read it before the hub ever goes down. Only with a hub (it is the hub's fallback); link-only supervises no wolves, so it has nothing to serve.

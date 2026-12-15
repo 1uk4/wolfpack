@@ -2037,9 +2037,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubKbUsage": {
           deviceCaller(identity);
+          if (!kbUsageRef) return send(res, 503, { error: "kb usage counters are not running", code: "kb_unavailable" });
           const readable = readableDomains(identity!);
           if ((readable && !readable.has(params.domain!)) || !listDomainDirs(roots.kbBase).includes(params.domain!)) throw new HubError("not_found", "no such domain");
-          return send(res, 200, await kbUsageReport(roots, kbUsageRef ?? { getKbUsage: () => ({ v: 1, entries: {}, domains: {} }), record() {}, flush: async () => {}, close: async () => {} }, params.domain!));
+          return send(res, 200, await kbUsageReport(roots, kbUsageRef, params.domain!));
         }
         case "hubMachineKeyAck": {
           const caller = ownerCaller(identity);

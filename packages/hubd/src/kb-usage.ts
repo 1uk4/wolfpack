@@ -15,7 +15,7 @@ import { dirname } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
 import type { ActivityEvent } from "@wolfpack/protocol";
 
-export interface KbEntryUsage { domain?: string; reads: number; /** Times it was in a kb_search result. */ hits?: number; lastHit?: number; first: number; last: number; wolves: Record<string, number>; kinds: Record<string, number> }
+export interface KbEntryUsage { domain?: string; reads: number; /** Times it was in a kb_search result. */ hits?: number; lastHit?: number; first: number; last: number; /** Reads per UTC day index (floor(ms/86400000)), last 30 days only; sparse. */ days?: Record<string, number>; wolves: Record<string, number>; kinds: Record<string, number> }
 export interface KbDomainUsage { map: number; search: number }
 export interface KbUsageFile { v: 1; entries: Record<string, KbEntryUsage>; domains: Record<string, KbDomainUsage> }
 export interface KbUsage {
@@ -30,6 +30,15 @@ const MAX_ENTRIES = 50_000;
 const MAX_WOLF_LEN = 64;
 const MAX_WOLVES_PER_ENTRY = 32;
 const SEEN_MAX = 2000;
+export const DAY_MS = 86_400_000;
+export const WINDOW_DAYS = 30;
+const dayCutoff = (now: number): number => Math.floor(now / DAY_MS) - (WINDOW_DAYS - 1);
+const pruneDays = (e: KbEntryUsage, now: number): void => {
+  if (!e.days) return;
+  const c = dayCutoff(now);
+  for (const k of Object.keys(e.days)) if (Number(k) < c) delete e.days[k];
+  if (!Object.keys(e.days).length) delete e.days;
+};
 const KINDS = new Set(["home", "feature", "subagent"]);
 const TOOLS = new Set(["read", "map", "search"]);
 // Same rule as isSafeKbId in @wolfpack/harness (kb-mirror.ts): [A-Za-z0-9_.-], 1-96 chars, no `..`. Replicated: hubd does not depend on the harness.
@@ -50,9 +59,11 @@ function load(file: string): KbUsageFile {
     if (!j || j.v !== 1 || !j.entries || typeof j.entries !== "object" || !j.domains || typeof j.domains !== "object") return out;
     for (const [id, raw] of Object.entries(j.entries)) {
       const e = raw as Partial<KbEntryUsage> | null;
+      const days = counts(e?.days);
       const wolves = counts(e?.wolves), kinds = counts(e?.kinds);
       if (!e || !safeEntryId(id) || !num(e.reads) || !num(e.first) || !num(e.last) || !wolves || !kinds) continue; // bad entry: dropped
-      out.entries[id] = { ...(typeof e.domain === "string" ? { domain: e.domain } : {}), reads: e.reads, ...(num(e.hits) ? { hits: e.hits } : {}), ...(num(e.lastHit) ? { lastHit: e.lastHit } : {}), first: e.first, last: e.last, wolves, kinds };
+      out.entries[id] = { ...(typeof e.domain === "string" ? { domain: e.domain } : {}), reads: e.reads, ...(num(e.hits) ? { hits: e.hits } : {}), ...(num(e.lastHit) ? { lastHit: e.lastHit } : {}), first: e.first, last: e.last, ...(days && Object.keys(days).length ? { days } : {}), wolves, kinds };
+      pruneDays(out.entries[id]!, Date.now());
     }
     for (const [d, raw] of Object.entries(j.domains)) {
       const x = raw as Partial<KbDomainUsage> | null;
@@ -80,6 +91,8 @@ export function createKbUsage(o: { file: string; flushMs?: number; /** The KB do
     if (timer) { clearTimeout(timer); timer = undefined; }
     if (!dirty) return writing;
     dirty = false;
+    const now = Date.now();
+    for (const e of Object.values(data.entries)) pruneDays(e, now);
     const body = JSON.stringify(data);
     writing = writing.then(async () => {
       try { await mkdir(dirname(o.file), { recursive: true }); await writeFileAtomic(o.file, body); }
@@ -147,6 +160,9 @@ export function createKbUsage(o: { file: string; flushMs?: number; /** The KB do
           const e = entry(ev.target.id, d, ev.ts);
           if (!e) return;
           e.reads++;
+          const day = String(Math.floor(ev.ts / DAY_MS));
+          (e.days ??= {})[day] = (e.days[day] ?? 0) + 1;
+          pruneDays(e, Date.now());
           e.last = Math.max(e.last, ev.ts);
           bump(e.wolves, (ev.actor.wolf ?? "?").slice(0, MAX_WOLF_LEN)); // the actor is hub-verified against the publishing host (ingest allowed())
           bump(e.kinds, ev.detail?.threadKind && KINDS.has(ev.detail.threadKind) ? ev.detail.threadKind : "unknown");

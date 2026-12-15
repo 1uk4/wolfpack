@@ -29,6 +29,25 @@ describe("kb usage counters", () => {
     expect(u.getKbUsage("x")).toEqual({ v: 1, entries: { "kb-x-1": { domain: "x", reads: 3, first: 100, last: 300, wolves: { a: 2, b: 1 }, kinds: { home: 2, subagent: 1 } } }, domains: { x: { map: 1, search: 2 } } });
   });
 
+  it("keeps reads per UTC day for 30 days and prunes older days on write and flush", async () => {
+    const day = 86_400_000;
+    vi.setSystemTime(40 * day + 1000);
+    const u = createKbUsage({ file, domains });
+    u.record(ev({ ts: 40 * day, wolf: "a", kind: "kb-entry", tid: "kb-x-1", domain: "x" }));
+    u.record(ev({ ts: 40 * day + 5, wolf: "a", kind: "kb-entry", tid: "kb-x-1", domain: "x" }));
+    u.record(ev({ ts: 12 * day, wolf: "a", kind: "kb-entry", tid: "kb-x-1", domain: "x" })); // older than 30 days: not kept
+    u.record(ev({ ts: 40 * day, wolf: "a", kind: "kb-entry", tid: "kb-x-2", domain: "x" }));
+    expect(u.getKbUsage("x").entries["kb-x-1"]).toMatchObject({ reads: 3, days: { "40": 2 } });
+    vi.setSystemTime(69 * day); // day 40 is still inside the 30 days ending on day 69
+    u.record(ev({ ts: 69 * day, wolf: "a", kind: "kb-entry", tid: "kb-x-1", domain: "x" }));
+    expect(u.getKbUsage("x").entries["kb-x-1"]!.days).toEqual({ "40": 2, "69": 1 });
+    vi.setSystemTime(70 * day); // day 40 falls out; flush prunes untouched entries too
+    await u.flush();
+    expect(u.getKbUsage("x").entries["kb-x-1"]!.days).toEqual({ "69": 1 });
+    expect(u.getKbUsage("x").entries["kb-x-2"]!.days).toBeUndefined();
+    expect(JSON.parse(readFileSync(file, "utf8")).entries["kb-x-1"].days).toEqual({ "69": 1 });
+  });
+
   it("a search-hits event adds per-entry hits and lastHit only: no reads, no domain search count", () => {
     const u = createKbUsage({ file, domains });
     const hitsEv = (ts: number, hits: string[]): ActivityEvent => ({ v: 1, id: `h${ts}`, pack: "p", ts, ttlMs: 1000, verb: "kb-read", actor: { kind: "thread", wolf: "a" }, detail: { tool: "search", threadKind: "home", hits } }) as ActivityEvent;

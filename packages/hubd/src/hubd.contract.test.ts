@@ -29,7 +29,7 @@ for (const r of ["GET /v1/threads/:id", "PATCH /v1/threads/:id", "GET /v1/thread
 // The loose routes (v1/routes.ts `loose`): each needs a real id so a 404 means a missing route.
 for (const r of ["GET /v1/wolves/:name/settings", "GET /v1/wolves/:name/system-maps", "GET /v1/wolves/:name/prompts/:id", "GET /v1/wolves/:name/session-sizes", "GET /v1/wolves/:name/cards", "GET /v1/wolves/:name/memory", "GET /v1/wolves/:name/frame-file", "GET /v1/wolves/:name/memory/session-topics", "GET /v1/wolves/:name/work", "GET /v1/wolves/:name/work/:id/record", "GET /v1/wolves/:name/work/:id/graduate/status", "GET /v1/wolves/:name/work/:id/graduate/observations", "GET /v1/wolves/:name/kb/graph", "GET /v1/wolves/:name/kb/entries/:id"]) fixtures[r] = "w1";
 for (const r of ["GET /v1/threads/:id/workspace/status", "GET /v1/threads/:id/attachments/:attachmentId", "GET /v1/threads/:id/diagrams/:diagramId", "GET /v1/threads/:id/settings"]) fixtures[r] = thread;
-for (const r of ["GET /v1/kb/domains/:domain", "GET /v1/kb/domains/:domain/changes", "GET /v1/kb/domains/:domain/manifest"]) fixtures[r] = FIXTURE_DOMAIN;
+for (const r of ["GET /v1/kb/domains/:domain", "GET /v1/kb/domains/:domain/changes", "GET /v1/kb/domains/:domain/manifest", "GET /v1/kb/usage/:domain"]) fixtures[r] = FIXTURE_DOMAIN;
 let feature = { id: "", title: "", kind: "" };
 beforeAll(async () => {
   const seeded = seedFixture(dataDir);

@@ -109,6 +109,7 @@ export const withDroppedCallNet = (stream: (...a: any[]) => any, log: (line: str
           return { ...context, messages: msgs };
         };
         let textAcc = "";
+        let textOpen = false; // a text block is open (text_start seen, text_end not yet); a delta with none open starts one implicitly
         let blk: any[] | undefined; // events of the open text block while it could still be the bare ack phrase
         const pass = (e: any) => { if (held) held.push(e); else out.push(e); };
         const flushBlock = () => {
@@ -165,8 +166,9 @@ export const withDroppedCallNet = (stream: (...a: any[]) => any, log: (line: str
           if (e.type === "error") { release(); out.push(e); out.end(); return; }
           if (e.type === "start") { if (!started) { started = true; out.push(e); } continue; }
           if (e.type.startsWith("thinking_")) { release(); thinkingShown = true; out.push(e); continue; }
-          if (e.type === "text_start") { textAcc = ""; blk = [e]; continue; }
+          if (e.type === "text_start") { textAcc = ""; textOpen = true; blk = [e]; continue; }
           if (e.type === "text_delta") {
+            if (!textOpen) { textOpen = true; textAcc = ""; blk = []; } // bridge sent a delta without text_start (work-wolfpack-OL5hocm)
             textAcc += String(e.delta ?? "");
             if (!blk) { pass(e); continue; }
             blk.push(e);
@@ -174,6 +176,7 @@ export const withDroppedCallNet = (stream: (...a: any[]) => any, log: (line: str
             continue;
           }
           if (e.type === "text_end") {
+            textOpen = false;
             if (!blk) { pass(e); continue; }
             if (ACK_RE.test(textAcc)) { blk = undefined; continue; } // the bare ack block is dropped from the stream
             blk.push(e);

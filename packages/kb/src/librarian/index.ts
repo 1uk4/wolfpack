@@ -29,6 +29,7 @@ export {
 export { createLibrarianEngine } from "./engine.js";
 export {
   readLedger,
+  readLedgerAsync,
   appendLedger,
   invalidateLedgerCache,
   seenHashes,

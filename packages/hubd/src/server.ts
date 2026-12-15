@@ -100,6 +100,7 @@ import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
 import { createKbUsage, type KbUsage } from "./kb-usage.js";
+import { kbUsageReport } from "./kb-usage-report.js";
 import { createActivityStore } from "./activity/store.js";
 import { createActivityHistory } from "./activity/history.js";
 import { createActivityDeriver } from "./activity/derive.js";
@@ -2033,6 +2034,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (readable && !readable.has(params.domain!)) throw new HubError("not_found", "no such domain"); // same answer as an unknown one
           const d = registry.get("domains", params.domain!) as { name: string };
           return send(res, 200, { id: d.name, name: d.name });
+        }
+        case "hubKbUsage": {
+          deviceCaller(identity);
+          const readable = readableDomains(identity!);
+          if ((readable && !readable.has(params.domain!)) || !listDomainDirs(roots.kbBase).includes(params.domain!)) throw new HubError("not_found", "no such domain");
+          return send(res, 200, await kbUsageReport(roots, kbUsageRef ?? { getKbUsage: () => ({ v: 1, entries: {}, domains: {} }), record() {}, flush: async () => {}, close: async () => {} }, params.domain!));
         }
         case "hubMachineKeyAck": {
           const caller = ownerCaller(identity);

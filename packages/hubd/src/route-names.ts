@@ -136,6 +136,7 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "GET /v1/machines/:id/keys": { name: "hubMachineKeysOf", hub: true },
   "GET /v1/kb/domains": { name: "hubKbDomains", hub: true },
   "GET /v1/kb/domains/:domain": { name: "hubKbDomain", hub: true },
+  "GET /v1/kb/usage/:domain": { name: "hubKbUsage", hub: true },
   "POST /v1/machines/:id/key/ack": { name: "hubMachineKeyAck", hub: true },
   "GET /v1/machines/:id": { name: "hubGetMachine", hub: true },
   "GET /v1/settings": { name: "hubSettings", hub: true },

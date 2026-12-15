@@ -466,7 +466,6 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/kb/domains/:domain/changes",
   "GET /v1/machines/keys",
   "GET /v1/kb/domains/:domain",
-  "GET /v1/kb/usage/:domain",
   "GET /v1/kb/domains/:domain/manifest",
   "POST /v1/kb/domains/:domain/manifest-diff",
   "POST /v1/tokens",

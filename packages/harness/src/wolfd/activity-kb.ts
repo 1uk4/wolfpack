@@ -7,6 +7,7 @@
  *    kb-mirror paths (and no write verb: sed -i, tee, cp, mv, rm, dd): an entry path -> kb-entry, any other path under a domain -> the domain (at most MAX_BASH_TARGETS).
  *  - `guarded_bash` (sub-agents) is `bash`; `grep` / `find` / `ls` (sub-agents) take their `path` arg: an entry path -> kb-entry, else the domain.
  *  - `kb_read` -> its entry; `kb_map` / `kb_search` with a domain -> that domain (without one: no target).
+ *  - any other `kb_*` tool: args `entryId` / `sectionId` / `domain` (entry, else section, else domain).
  */
 import { kbEntryOfPath } from "./activity-publisher.js";
 import { isSafeKbId, normalizeKbId } from "../kb-mirror.js";
@@ -72,6 +73,14 @@ export function kbTargetsOfTool(toolName: string, args: unknown): KbTarget[] {
       }
       const domain = s(a.domain);
       return domain ? [{ kind: "domain", id: domain, domain }] : [];
+    }
+    if (toolName.startsWith("kb_")) {
+      const domain = sid(a.domain);
+      const entry = sid(a.entryId) ?? sid(a.entry_id);
+      const section = sid(a.sectionId) ?? sid(a.section_id);
+      if (entry) return [{ kind: "kb-entry", id: entry, ...(domain ? { domain } : {}) }];
+      if (section) return [{ kind: "kb-section", id: section, ...(domain ? { domain } : {}) }];
+      if (domain) return [{ kind: "domain", id: domain, domain }];
     }
     return [];
   } catch {

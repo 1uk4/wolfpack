@@ -264,7 +264,7 @@ async function startConfigured(
   // only get them when wolf.yaml `tools:` names "readonly" (the terminal pi does not enable them by default either).
   // A tool another extension already defines keeps that definition.
   const readonlyOptIn = config.capability.tools.includes("readonly");
-  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p) }), ask, cardGuard.extension, ...(kbDomains ? [createKbToolsExtension(kbDomains, { wolfDen: config.den, wolfName: config.identity.name, domains: config.identity.domains, onCardTool: cardGuard.register })] : []), ...subagentExtensions, threadExtension, threadReviewExt, ...loaded, ...extra];
+  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p) }), ask, cardGuard.extension, createKbToolsExtension(kbDomains ?? join(homedir(), ".wolfpack", "workerd", "kb-mirror", "domains"), { wolfDen: config.den, wolfName: config.identity.name, domains: config.identity.domains, onCardTool: cardGuard.register }), ...subagentExtensions, threadExtension, threadReviewExt, ...loaded, ...extra];
   const taken = new Set(others.flatMap((e) => (e.tools ?? []).map((t) => t.name)));
   const readonlyExt = readOnlyToolsExcluding(taken, (m) => log(`warning: ${m}`));
   const ownReadonly = new Set((readonlyExt?.tools ?? []).map((t) => t.name));

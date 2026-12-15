@@ -3,7 +3,7 @@
  * and kb_search tools. Only the domains passed in `visible` can be reached (the wolf's subscriptions; empty = every domain on disk).
  * Search is local term scoring over title, summary and body; it does not use the hub or embeddings.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 export interface DigestSection { sectionId: string; title: string; summary: string; entryIds: string[]; children: DigestSection[] }
@@ -11,6 +11,10 @@ export interface EntryLine { id: string; title: string; summary: string }
 export interface Digest { sections: DigestSection[] }
 
 const SAFE = /^[A-Za-z0-9_.-]{1,96}$/;
+/** The one id check for domains, sections and entry ids (kb tools and the kb-read activity trail). Rejects `..`, slashes and anything over 96 chars. */
+export function isSafeKbId(v: unknown): v is string { return typeof v === "string" && SAFE.test(v) && !v.includes(".."); }
+/** The one normalisation applied to a model-supplied id before checking or looking it up. */
+export function normalizeKbId(v: unknown): string { return typeof v === "string" ? v.trim() : ""; }
 const s = (v: unknown): string => (typeof v === "string" ? v : "");
 
 function section(raw: unknown): DigestSection | null {
@@ -27,107 +31,137 @@ function section(raw: unknown): DigestSection | null {
   };
 }
 
-/** The typed `_digest.json` of a domain; empty sections when missing or corrupt. */
-export function loadDigest(domainDir: string): Digest {
+/** The typed `_digest.json` of a domain; `ok: false` (empty sections) when missing or corrupt. */
+export async function loadDigest(domainDir: string): Promise<Digest & { ok: boolean }> {
   try {
-    const d = JSON.parse(readFileSync(join(domainDir, "_digest.json"), "utf-8")) as { sections?: unknown };
-    return { sections: Array.isArray(d.sections) ? d.sections.map(section).filter((x): x is DigestSection => x !== null) : [] };
+    const d = JSON.parse(await readFile(join(domainDir, "_digest.json"), "utf-8")) as { sections?: unknown };
+    if (!Array.isArray(d.sections)) return { sections: [], ok: false };
+    return { sections: d.sections.map(section).filter((x): x is DigestSection => x !== null), ok: true };
   } catch {
-    return { sections: [] };
+    return { sections: [], ok: false };
   }
 }
 
+const mtime = async (p: string): Promise<number> => { try { return (await stat(p)).mtimeMs; } catch { return -1; } };
+
+interface Head extends EntryLine { body: string; lower: { title: string; summary: string; body: string } }
+interface DomainCache { key: string; sections: DigestSection[]; digestOk: boolean; ids: string[]; heads: Map<string, Head> }
+
+function parseHead(id: string, text: string): Head {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
+  const fm = m?.[1] ?? "";
+  const body = m ? m[2]! : text;
+  const field = (k: string) => {
+    const l = new RegExp(`^${k}:\\s*(.*)$`, "m").exec(fm)?.[1]?.trim().replace(/^["']|["']$/g, "");
+    return l && l !== ">" && l !== "|" ? l : "";
+  };
+  const heading = /^#\s+(.+)$/m.exec(body)?.[1]?.trim();
+  const summary = (field("summary") || field("description") || (body.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#")) ?? "")).slice(0, 200);
+  const title = field("title") || heading || id;
+  return { id, title, summary, body, lower: { title: title.toLowerCase(), summary: summary.toLowerCase(), body: body.toLowerCase() } };
+}
+
+
 export class KbMirror {
+  private cache = new Map<string, DomainCache>();
+  private listed?: { key: number; at: number; names: string[] };
+
+  /** `subscribed` empty = every domain on disk. This equals renderKbAccess (packages/memory/src/prompt-context.ts), the single rule for what a wolf may see; keep them in step. */
   constructor(private readonly domainsRoot: string, private readonly subscribed: string[]) {}
 
-  domains(): string[] {
-    try {
-      const on = readdirSync(this.domainsRoot, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name);
-      return (this.subscribed.length > 0 ? on.filter((d) => this.subscribed.includes(d)) : on).sort();
-    } catch {
-      return [];
+  async domains(): Promise<string[]> {
+    const key = await mtime(this.domainsRoot);
+    if (!this.listed || this.listed.key !== key || Date.now() - this.listed.at > 5000) {
+      let names: string[] = [];
+      try { names = (await readdir(this.domainsRoot, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name).sort(); } catch { /* no mirror */ }
+      this.listed = { key, at: Date.now(), names };
     }
+    const on = this.listed.names;
+    return this.subscribed.length > 0 ? on.filter((d) => this.subscribed.includes(d)) : on;
   }
 
-  private dir(domain: string): string | undefined {
-    return SAFE.test(domain) && this.domains().includes(domain) ? join(this.domainsRoot, domain) : undefined;
+  private async dir(domain: string): Promise<string | undefined> {
+    return isSafeKbId(domain) && (await this.domains()).includes(domain) ? join(this.domainsRoot, domain) : undefined;
   }
 
-  private entryIds(domain: string): string[] {
-    try {
-      return readdirSync(join(this.domainsRoot, domain, "entries")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).sort();
-    } catch {
-      return [];
+  /** Per-domain cache of digest, entry heads and search text; rebuilt when _digest.json or the entries dir mtime changes. */
+  private async load(domain: string): Promise<DomainCache> {
+    const root = join(this.domainsRoot, domain);
+    const key = `${await mtime(join(root, "_digest.json"))}:${await mtime(join(root, "entries"))}`;
+    const hit = this.cache.get(domain);
+    if (hit && hit.key === key) return hit;
+    const digest = await loadDigest(root);
+    let ids: string[] = [];
+    try { ids = (await readdir(join(root, "entries"))).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).sort(); } catch { /* none */ }
+    const heads = new Map<string, Head>();
+    for (let i = 0; i < ids.length; i += 32) {
+      await Promise.all(ids.slice(i, i + 32).map(async (id) => {
+        let text = "";
+        try { text = await readFile(join(root, "entries", `${id}.md`), "utf-8"); } catch { /* unreadable */ }
+        heads.set(id, parseHead(id, text));
+      }));
     }
+    const c: DomainCache = { key, sections: digest.sections, digestOk: digest.ok, ids, heads };
+    this.cache.set(domain, c);
+    return c;
   }
 
-  private head(domain: string, id: string): EntryLine & { body: string } {
-    let text = "";
-    try { text = readFileSync(join(this.domainsRoot, domain, "entries", `${id}.md`), "utf-8"); } catch { /* unreadable */ }
-    const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
-    const fm = m?.[1] ?? "";
-    const body = m ? m[2]! : text;
-    const field = (k: string) => {
-      const l = new RegExp(`^${k}:\\s*(.*)$`, "m").exec(fm)?.[1]?.trim().replace(/^["']|["']$/g, "");
-      return l && l !== ">" && l !== "|" ? l : "";
-    };
-    const heading = /^#\s+(.+)$/m.exec(body)?.[1]?.trim();
-    const summary = field("summary") || field("description") || (body.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#")) ?? "");
-    return { id, title: field("title") || heading || id, summary: summary.slice(0, 200), body };
-  }
-
-  private tree(domain: string): DigestSection[] {
-    const sections = loadDigest(join(this.domainsRoot, domain)).sections;
+  private tree(c: DomainCache, domain: string): DigestSection[] {
     const placed = new Set<string>();
     const walk = (l: DigestSection[]) => l.forEach((x) => { x.entryIds.forEach((e) => placed.add(e)); walk(x.children); });
-    walk(sections);
-    const unplaced = this.entryIds(domain).filter((e) => !placed.has(e));
-    return unplaced.length ? [...sections, { sectionId: `sec-${domain}-unplaced`, title: "Unplaced", summary: "Entries not yet in a section.", entryIds: unplaced, children: [] }] : sections;
+    walk(c.sections);
+    const unplaced = c.ids.filter((e) => !placed.has(e));
+    return unplaced.length ? [...c.sections, { sectionId: `sec-${domain}-unplaced`, title: "Unplaced", summary: "Entries not yet in a section.", entryIds: unplaced, children: [] }] : c.sections;
   }
 
   private count(x: DigestSection): number { return x.entryIds.length + x.children.reduce((n, c) => n + this.count(c), 0); }
 
-  map(domain?: string, sectionId?: string): string {
+  async map(domain?: string, sectionId?: string): Promise<string> {
+    const ds = await this.domains();
     if (!domain) {
-      const ds = this.domains();
-      return ds.length ? ds.map((d) => `${d} (${this.entryIds(d).length} entries)`).join("\n") : "No knowledge domains are available.";
+      if (!ds.length) return "No KB mirror on this machine (no knowledge domains are available).";
+      const rows: string[] = [];
+      for (const d of ds) rows.push(`${d} (${(await this.load(d)).ids.length} entries)`);
+      return rows.join("\n");
     }
-    if (!this.dir(domain)) return `Unknown domain "${domain}". Available: ${this.domains().join(", ") || "none"}.`;
-    const top = this.tree(domain);
+    if (!(await this.dir(domain))) return `Unknown domain "${domain}". Available: ${ds.join(", ") || "none"}.`;
+    const c = await this.load(domain);
+    const top = this.tree(c, domain);
+    const note = c.digestOk ? "" : `(The digest of ${domain} is missing or unreadable; showing entries without sections.)\n`;
     if (!sectionId) {
-      return top.map((x) => `${x.sectionId} | ${x.title} | ${x.summary} | ${this.count(x)} entries${x.children.length ? ` | children: ${x.children.map((c) => c.sectionId).join(", ")}` : ""}`).join("\n") || `${domain} has no sections.`;
+      return note + (top.map((x) => `${x.sectionId} | ${x.title} | ${x.summary} | ${this.count(x)} entries${x.children.length ? ` | children: ${x.children.map((k) => k.sectionId).join(", ")}` : ""}`).join("\n") || `${domain} has no sections.`);
     }
     const find = (l: DigestSection[]): DigestSection | undefined => { for (const x of l) { if (x.sectionId === sectionId) return x; const f = find(x.children); if (f) return f; } return undefined; };
     const sec = find(top);
     if (!sec) return `Section "${sectionId}" not found in ${domain}.`;
     const lines = [`${sec.sectionId} | ${sec.title} | ${sec.summary}`];
-    for (const c of sec.children) lines.push(`section ${c.sectionId} | ${c.title} | ${c.summary} | ${this.count(c)} entries`);
-    for (const id of sec.entryIds) { const h = this.head(domain, id); lines.push(`entry ${h.id} | ${h.title} | ${h.summary}`); }
+    for (const k of sec.children) lines.push(`section ${k.sectionId} | ${k.title} | ${k.summary} | ${this.count(k)} entries`);
+    for (const id of sec.entryIds) { const h = c.heads.get(id); if (h) lines.push(`entry ${h.id} | ${h.title} | ${h.summary}`); }
     return lines.join("\n");
   }
 
-  /** The entry markdown, or undefined when the id is malformed, its domain is not visible or the file is missing. */
-  read(id: string): string | undefined {
-    const m = /^kb-([A-Za-z0-9_.-]+?)-([A-Za-z0-9_.]+)$/.exec(id);
-    if (!m || !SAFE.test(id)) return undefined;
-    const domain = this.domains().find((d) => id.startsWith(`kb-${d}-`));
-    if (!domain) return undefined;
-    const file = join(this.domainsRoot, domain, "entries", `${id}.md`);
-    return existsSync(file) ? readFileSync(file, "utf-8") : undefined;
+  /** The entry markdown, or undefined when the id is malformed, its domain is not visible or the file is missing. The longest visible domain prefix that has the entry wins (domains `a` and `a-b`). */
+  async read(rawId: string): Promise<string | undefined> {
+    const id = normalizeKbId(rawId);
+    if (!isSafeKbId(id) || !/^kb-[A-Za-z0-9_.-]+-[A-Za-z0-9_.]+$/.test(id)) return undefined;
+    const candidates = (await this.domains()).filter((d) => id.startsWith(`kb-${d}-`) && id.length > d.length + 4).sort((a, b) => b.length - a.length);
+    for (const d of candidates) {
+      try { return await readFile(join(this.domainsRoot, d, "entries", `${id}.md`), "utf-8"); } catch { /* try the next prefix */ }
+    }
+    return undefined;
   }
 
-  search(query: string, domain?: string, limit = 10): EntryLine[] {
+  async search(query: string, domain?: string, limit = 10): Promise<EntryLine[]> {
     const terms = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((t) => t.length > 1);
     if (!terms.length) return [];
-    const ds = domain ? this.domains().filter((d) => d === domain) : this.domains();
+    const ds = (await this.domains()).filter((d) => !domain || d === domain);
     const hits: Array<EntryLine & { score: number }> = [];
     for (const d of ds) {
-      for (const id of this.entryIds(d)) {
-        const h = this.head(d, id);
-        const title = h.title.toLowerCase(), summary = h.summary.toLowerCase(), body = h.body.toLowerCase();
+      const c = await this.load(d);
+      for (const h of c.heads.values()) {
         let score = 0;
-        for (const t of terms) score += (title.includes(t) ? 5 : 0) + (summary.includes(t) ? 3 : 0) + (body.includes(t) ? 1 : 0);
-        if (score > 0) hits.push({ id, title: h.title, summary: h.summary, score });
+        for (const t of terms) score += (h.lower.title.includes(t) ? 5 : 0) + (h.lower.summary.includes(t) ? 3 : 0) + (h.lower.body.includes(t) ? 1 : 0);
+        if (score > 0) hits.push({ id: h.id, title: h.title, summary: h.summary, score });
       }
     }
     return hits.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, Math.max(1, limit)).map(({ id, title, summary }) => ({ id, title, summary }));

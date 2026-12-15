@@ -9,6 +9,7 @@
  *  - `kb_*` tools (none exist today; kept for when one does): args `entryId` / `sectionId` / `domain`.
  */
 import { kbEntryOfPath } from "./activity-publisher.js";
+import { isSafeKbId, normalizeKbId } from "../kb-mirror.js";
 
 export interface KbTarget { kind: "kb-entry" | "kb-section" | "domain"; id: string; domain?: string }
 
@@ -18,7 +19,8 @@ const KB_PATH = /[^\s'"`;|&<>()]*kb-mirror[\\/]domains[\\/][^\s'"`;|&<>()]*/g;
 const READ_VERB = /(?:^|[\s;|&(])(?:cat|grep|egrep|rg|find|head|tail|sed|awk|less|ls|jq)(?=\s)/;
 /** A command that writes or removes (sed -i, tee, cp, mv, rm, dd) is not a read, even when it also names a read verb: denied. cp reads its source, but denying is the safe side. */
 const WRITE_VERB = /(?:^|[\s;|&(])(?:tee|cp|mv|rm|dd|install|truncate)(?=\s)|(?:^|[\s;|&(])sed\s+(?:[^|;&]*\s)?(?:-[A-Za-z]*i|--in-place)/;
-const SAFE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
+/** Trimmed, validated id (same rule as the kb tools), or undefined. */
+const sid = (v: unknown): string | undefined => { const x = normalizeKbId(v); return isSafeKbId(x) ? x : undefined; };
 
 function ofPath(p: string): KbTarget | undefined {
   const e = kbEntryOfPath(p);
@@ -32,7 +34,7 @@ function ofBashPath(p: string): KbTarget | undefined {
   const hit = ofPath(p);
   if (hit) return hit;
   const m = /kb-mirror[\\/]domains[\\/]([^\\/\s]+)/.exec(p);
-  return m && SAFE_ID.test(m[1]!) ? { kind: "domain", id: m[1]!, domain: m[1]! } : undefined;
+  return m && isSafeKbId(m[1]) ? { kind: "domain", id: m[1]!, domain: m[1]! } : undefined;
 }
 
 export function kbTargetsOfTool(toolName: string, args: unknown): KbTarget[] {
@@ -61,7 +63,8 @@ export function kbTargetsOfTool(toolName: string, args: unknown): KbTarget[] {
       return t ? [t] : [];
     }
     if (toolName === "kb_read" || toolName === "kb_map" || toolName === "kb_search") {
-      const s = (v: unknown) => (typeof v === "string" && SAFE_ID.test(v) ? v : undefined);
+      // Same trim as the tools. kb_map / kb_search without a domain name no single domain: no target (a "*" domain would reach the live map as a real domain).
+      const s = sid;
       if (toolName === "kb_read") {
         const id = s(a.id);
         const d = id ? /^kb-(.+)-[A-Za-z0-9_.]+$/.exec(id)?.[1] : undefined;
@@ -71,7 +74,7 @@ export function kbTargetsOfTool(toolName: string, args: unknown): KbTarget[] {
       return domain ? [{ kind: "domain", id: domain, domain }] : [];
     }
     if (toolName.startsWith("kb_")) {
-      const s = (v: unknown) => (typeof v === "string" && SAFE_ID.test(v) ? v : undefined);
+      const s = sid;
       const domain = s(a.domain);
       const entry = s(a.entryId) ?? s(a.entry_id);
       const section = s(a.sectionId) ?? s(a.section_id);

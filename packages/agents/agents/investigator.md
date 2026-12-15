@@ -1,7 +1,7 @@
 ---
 name: investigator
 description: Read-only diagnosis of logs, services, hosts and stuck wolves; returns evidence, diagnosis and a suggested fix
-tools: read, grep, find, ls, guarded_bash
+tools: read, grep, find, ls, guarded_bash, kb_map, kb_read, kb_search
 model: smart
 pane: false
 auto-exit: true

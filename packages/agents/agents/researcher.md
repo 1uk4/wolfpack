@@ -1,7 +1,7 @@
 ---
 name: researcher
 description: Reads external docs, READMEs and web pages and returns a sourced summary; no code changes
-tools: read, guarded_bash
+tools: read, guarded_bash, kb_map, kb_read, kb_search
 model: smart
 pane: false
 auto-exit: true

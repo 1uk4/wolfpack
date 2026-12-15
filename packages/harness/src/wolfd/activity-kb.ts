@@ -60,6 +60,16 @@ export function kbTargetsOfTool(toolName: string, args: unknown): KbTarget[] {
       const t = typeof a.path === "string" && a.path.length <= 1000 ? ofBashPath(a.path) : undefined;
       return t ? [t] : [];
     }
+    if (toolName === "kb_read" || toolName === "kb_map" || toolName === "kb_search") {
+      const s = (v: unknown) => (typeof v === "string" && SAFE_ID.test(v) ? v : undefined);
+      if (toolName === "kb_read") {
+        const id = s(a.id);
+        const d = id ? /^kb-(.+)-[A-Za-z0-9_.]+$/.exec(id)?.[1] : undefined;
+        return id ? [{ kind: "kb-entry", id, ...(d ? { domain: d } : {}) }] : [];
+      }
+      const domain = s(a.domain);
+      return domain ? [{ kind: "domain", id: domain, domain }] : [];
+    }
     if (toolName.startsWith("kb_")) {
       const s = (v: unknown) => (typeof v === "string" && SAFE_ID.test(v) ? v : undefined);
       const domain = s(a.domain);

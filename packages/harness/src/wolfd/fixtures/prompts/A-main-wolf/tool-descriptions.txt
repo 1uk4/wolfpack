@@ -19,6 +19,15 @@ Search file contents for a regex (or literal) pattern; returns 'path:line: text'
 ===== tool.guarded_bash (extension wolfd-readonly-tools) =====
 Execute a read-only bash command. Writes, deletes, redirects to files (except /dev/null, and /tmp/ locally), service/package/git/network changes are blocked, including inside ssh '...', bash -c, sudo and $(...). Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.
 
+===== tool.kb_map (extension wolfd-kb) =====
+Browse the knowledge base. No arguments: your domains with entry counts. {domain}: its top-level sections (id, title, description, entry count, child section ids). {domain, section}: that section's child sections and entries (id, title, one line).
+
+===== tool.kb_read (extension wolfd-kb) =====
+Read one knowledge-base entry by id (kb-<domain>-<id>): frontmatter and body.
+
+===== tool.kb_search (extension wolfd-kb) =====
+Search the knowledge base by words in title, summary and body. Returns entry ids with title and one line, best first.
+
 ===== tool.ls (extension wolfd-readonly-tools) =====
 List a directory's entries (directories end in "/"), sorted, including dotfiles. Defaults to the working directory. Output is capped at 500 entries or 50KB.
 

@@ -11,6 +11,7 @@ import { useKbCommits, useKbDomains, useKbSearch, useReadingLocalCopy } from "..
 import { changeKind, entryHref, kbRelativeTime, type ChangeKind } from "../model";
 import { LocalCopyBanner } from "./banner";
 import { EntryView } from "./entry";
+import { UsageSection } from "./usage";
 
 const READ_ONLY = "Read-only. Entries are written by the wolves.";
 const FIELD = "min-h-11 min-w-0 rounded-md border border-neutral-500/30 bg-transparent px-2 text-sm";
@@ -45,6 +46,7 @@ export function KnowledgePage(): ReactNode {
 				</select>
 			</Filters>
 			{submitted ? <Hits query={submitted} domain={domain} /> : <Commits domain={domain} />}
+			{local ? null : (domain ? [domain] : (domains.data ?? []).map((d) => d.id)).map((d) => <UsageSection key={d} domain={d} />)}
 		</section>
 	);
 }

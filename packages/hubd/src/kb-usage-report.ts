@@ -11,13 +11,16 @@
  * Section sums: `entries`/`reads`/`reads30d`/`hits`/`neverRead` include descendant sections; `lastRead`/`lastPromoted`/`lastGraduated` are the max over the subtree.
  */
 import { membershipOf, readLedgerAsync, readSectionsShared, workIdOfTopic } from "@wolfpack/kb/librarian";
+import { readEntryCached } from "@wolfpack/kb/store";
+import { entriesDir } from "@wolfpack/kb/shared";
+import { join } from "node:path";
 import type { KbEvent } from "@wolfpack/kb/shared";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { DAY_MS, WINDOW_DAYS, type KbUsage } from "./kb-usage.js";
 import { cachedWorkState } from "./work-state.js";
 
 export interface KbUsageEntry {
-  id: string; sectionId: string | null; reads: number; reads30d: number; hits: number; first: number | null; last: number | null; lastHit: number | null;
+  id: string; title: string; sectionId: string | null; reads: number; reads30d: number; hits: number; first: number | null; last: number | null; lastHit: number | null;
   wolves: Record<string, number>; kinds: Record<string, number>;
   created: string | null; promoted: string | null; graduated: string | null; graduatedFrom: string | null;
 }
@@ -69,7 +72,9 @@ export async function kbUsageReport(roots: KbRoots, usage: KbUsage, domain: stri
       const g = work.get(w as never)?.graduated;
       if (g && (graduated === null || g < graduated)) { graduated = String(g); graduatedFrom = w; }
     }
-    return { id, sectionId: map.get(id) ?? null, reads: c?.reads ?? 0, reads30d, hits: c?.hits ?? 0, first: c && c.reads > 0 ? c.first : null, last: c && c.reads > 0 ? c.last : null, lastHit: c?.lastHit ?? null,
+    let title = id;
+    try { const t = readEntryCached(join(entriesDir(roots, domain), `${id}.md`))?.fields.title; if (t) title = String(t); } catch { /* keep the id */ }
+    return { id, title, sectionId: map.get(id) ?? null, reads: c?.reads ?? 0, reads30d, hits: c?.hits ?? 0, first: c && c.reads > 0 ? c.first : null, last: c && c.reads > 0 ? c.last : null, lastHit: c?.lastHit ?? null,
       wolves: c?.wolves ?? {}, kinds: c?.kinds ?? {}, created: d?.created ?? null, promoted: d?.promoted ?? null, graduated, graduatedFrom };
   });
   // The domain's tree: every section on a path from a root down to a member section (parents may carry no domain), plus empty sections of this domain.

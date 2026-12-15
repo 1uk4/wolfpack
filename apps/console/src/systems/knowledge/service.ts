@@ -5,13 +5,16 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { QueryDef } from "../../shared/query/hooks";
 import type { Answer, Api } from "../../shared/sdk";
-import type { KbEntryDetail } from "./model";
+import type { KbEntryDetail, KbUsage } from "./model";
 
 export type KbHit = Answer<Api["kb"]["search"]>["hits"][number];
 export type KbCommit = Answer<Api["kb"]["listCommits"]>["items"][number];
 export type EntryResult = { kind: "ready"; entry: KbEntryDetail } | { kind: "not_found" } | { kind: "unavailable" };
 
+export type UsageResult = { kind: "ready"; usage: KbUsage } | { kind: "unavailable" };
+
 export const keys = {
+	usage: (domain: string): QueryKey => ["kb", "usage", domain],
 	all: ["kb"] as const,
 	domains: (): QueryKey => ["kb", "domains"],
 	search: (query: string, domain: string | null): QueryKey => ["kb", "search", domain ?? "*", query],
@@ -31,6 +34,20 @@ export const queries = {
 	search: (api: Api, query: string, domain: string | null): QueryDef<KbHit[]> => ({
 		queryKey: keys.search(query, domain),
 		queryFn: async ({ signal }) => (await api.kb.search({ body: { query, limit: 20, ...(domain ? { workspace: domain } : {}) } }, { signal })).hits,
+	}),
+	/** One domain's read counters. A hub without the route (404) or with counters off (503) is the answer "unavailable", not an error. */
+	usage: (api: Api, domain: string): QueryDef<UsageResult> => ({
+		queryKey: keys.usage(domain),
+		queryFn: async ({ signal }): Promise<UsageResult> => {
+			try {
+				return { kind: "ready", usage: await api.kb.usage({ path: { domain } }, { signal }) };
+			} catch (e) {
+				if (signal.aborted) throw e;
+				const x = e as { code?: string; status?: number } | null;
+				if (x?.status === 404 || x?.status === 503 || x?.code === "kb_unavailable" || x?.code === "not_found") return { kind: "unavailable" };
+				throw e;
+			}
+		},
 	}),
 	/** The newest commits of the KB (one domain or all). */
 	commits: (api: Api, domain: string | null): QueryDef<KbCommit[]> => ({

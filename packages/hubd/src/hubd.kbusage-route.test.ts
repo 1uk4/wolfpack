@@ -51,6 +51,7 @@ describe("GET /v1/kb/usage/:domain", () => {
     const j = await r.json() as any;
     expect(j.map).toBe(4); expect(j.search).toBe(5);
     const a = j.entries.find((e: any) => e.id === "kb-alpha-a");
+    expect(a.title).toBe("kb-alpha-a");
     // earliest create wins; latest write is the promotion; the earliest graduated work item that touched it is the join
     expect(a).toMatchObject({ reads: 3, reads30d: 2, hits: 2, first: 10, last: 30, sectionId: "s-kid", created: "2026-11-01T00:00:00.000Z", promoted: "2026-12-01T00:00:00.000Z", graduated: "2026-11-10", graduatedFrom: "work-alpha-BBBBBBB" });
     expect(j.entries.find((e: any) => e.id === "kb-alpha-b")).toMatchObject({ reads: 0, reads30d: 0, hits: 0, last: null, created: null, promoted: null, graduated: null, graduatedFrom: null });

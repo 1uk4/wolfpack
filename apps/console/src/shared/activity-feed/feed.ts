@@ -15,8 +15,6 @@ export interface FeedEvent {
 	verb: string;
 	actor: { kind?: string; wolf?: string; threadId?: string; parentThreadId?: string; subagent?: string; title?: string };
 	target?: { kind: string; id: string; domain?: string; title?: string };
-	/** A kb-read with `hits` is a search-result tally for the hub's counters, not a read: the feed skips it. */
-	detail?: { hits?: unknown };
 }
 
 export interface FeedLine {
@@ -77,7 +75,6 @@ export function formatFeed(events: readonly FeedEvent[], opts: { private?: boole
 	let lastKey = "";
 	const activeThreads = new Set<string>();
 	for (const e of events) {
-		if (e.verb === "kb-read" && e.detail?.hits) continue;
 		if (e.verb === "thread-idle" || e.verb === "thread-active") {
 			const tk = threadKey(e.actor.wolf ?? "", e.actor.threadId ?? "");
 			const was = activeThreads.has(tk);

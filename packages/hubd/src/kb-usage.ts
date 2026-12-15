@@ -6,8 +6,8 @@
  * File: `<dataDir>/ledger/kb-usage.json`, rewritten (atomic replace, async) at most every `flushMs` while dirty and once on close().
  * It sits beside the KB ledger and is part of `hubd export`. A missing or corrupt file starts the counters at zero.
  *
- * Undercount, never overcount: wolfd's per-thread throttle drops repeats of one target within 30 s; an event id seen twice
- * (publisher retry) is folded once. Search hits per entry are not known to the event, so searches count per domain only.
+ * Mostly undercount: wolfd's per-thread throttle drops repeats of one target within 30 s. Dedupe of an event id is best-effort (the last 2000
+ * ids): a publisher retry arriving after that window can rarely overcount. Search hits per entry are not known to the event, so searches count per domain only.
  */
 import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -27,23 +27,55 @@ export interface KbUsage {
 }
 
 const MAX_ENTRIES = 50_000;
+const MAX_WOLF_LEN = 64;
+const MAX_WOLVES_PER_ENTRY = 32;
 const SEEN_MAX = 2000;
+const KINDS = new Set(["home", "feature", "subagent"]);
+const TOOLS = new Set(["read", "map", "search"]);
+// Same rule as isSafeKbId in @wolfpack/harness (kb-mirror.ts): [A-Za-z0-9_.-], 1-96 chars, no `..`. Replicated: hubd does not depend on the harness.
+const SAFE = /^[A-Za-z0-9_.-]{1,96}$/;
+const safeEntryId = (v: unknown): v is string => typeof v === "string" && v.startsWith("kb-") && SAFE.test(v) && !v.includes("..");
+const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const counts = (v: unknown): Record<string, number> | undefined => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const o: Record<string, number> = {};
+  for (const [k, n] of Object.entries(v)) if (num(n) && n >= 0) o[k] = n;
+  return o;
+};
 
 function load(file: string): KbUsageFile {
+  const out: KbUsageFile = { v: 1, entries: {}, domains: {} };
   try {
     const j = JSON.parse(readFileSync(file, "utf8")) as Partial<KbUsageFile>;
-    if (j && j.v === 1 && j.entries && typeof j.entries === "object" && j.domains && typeof j.domains === "object") return j as KbUsageFile;
+    if (!j || j.v !== 1 || !j.entries || typeof j.entries !== "object" || !j.domains || typeof j.domains !== "object") return out;
+    for (const [id, raw] of Object.entries(j.entries)) {
+      const e = raw as Partial<KbEntryUsage> | null;
+      const wolves = counts(e?.wolves), kinds = counts(e?.kinds);
+      if (!e || !safeEntryId(id) || !num(e.reads) || !num(e.first) || !num(e.last) || !wolves || !kinds) continue; // bad entry: dropped
+      out.entries[id] = { ...(typeof e.domain === "string" ? { domain: e.domain } : {}), reads: e.reads, ...(num(e.hits) ? { hits: e.hits } : {}), ...(num(e.lastHit) ? { lastHit: e.lastHit } : {}), first: e.first, last: e.last, wolves, kinds };
+    }
+    for (const [d, raw] of Object.entries(j.domains)) {
+      const x = raw as Partial<KbDomainUsage> | null;
+      if (x && num(x.map) && num(x.search)) out.domains[d] = { map: x.map, search: x.search };
+    }
   } catch { /* missing or corrupt: measurement restarts */ }
-  return { v: 1, entries: {}, domains: {} };
+  return out;
 }
 
-export function createKbUsage(o: { file: string; flushMs?: number }): KbUsage {
+export function createKbUsage(o: { file: string; flushMs?: number; /** The KB domains this hub knows; ids and domain counters outside them are ignored. */ domains?: () => string[] }): KbUsage {
   const data = load(o.file);
+  let count = Object.keys(data.entries).length; // running entry count
   const seen = new Set<string>();
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let writing: Promise<void> = Promise.resolve();
 
+  const schedule = (): void => {
+    dirty = true;
+    if (timer) return;
+    timer = setTimeout(() => { timer = undefined; void flush(); }, o.flushMs ?? 30_000);
+    timer.unref?.();
+  };
   const flush = (): Promise<void> => {
     if (timer) { clearTimeout(timer); timer = undefined; }
     if (!dirty) return writing;
@@ -51,17 +83,30 @@ export function createKbUsage(o: { file: string; flushMs?: number }): KbUsage {
     const body = JSON.stringify(data);
     writing = writing.then(async () => {
       try { await mkdir(dirname(o.file), { recursive: true }); await writeFileAtomic(o.file, body); }
-      catch (e) { dirty = true; console.error("hubd: kb-usage write failed:", (e as Error)?.message); }
+      catch (e) { console.error("hubd: kb-usage write failed:", (e as Error)?.message); schedule(); } // retry in the next window
     });
     return writing;
   };
-  const schedule = (): void => {
-    dirty = true;
-    if (timer) return;
-    timer = setTimeout(() => { timer = undefined; void flush(); }, o.flushMs ?? 30_000);
-    timer.unref?.();
+  const bump = (m: Record<string, number>, k: string): void => {
+    if (!(k in m) && Object.keys(m).length >= MAX_WOLVES_PER_ENTRY) k = "?";
+    m[k] = (m[k] ?? 0) + 1;
   };
-  const bump = (m: Record<string, number>, k: string): void => { m[k] = (m[k] ?? 0) + 1; };
+  const known = (): string[] => o.domains?.() ?? [];
+  /** Longest known domain `d` with id starting `kb-<d>-`; undefined = ignore the id. */
+  const domainOf = (id: string): string | undefined => {
+    let best: string | undefined;
+    for (const d of known()) if (id.startsWith(`kb-${d}-`) && id.length > d.length + 4 && (!best || d.length > best.length)) best = d;
+    return best;
+  };
+  const entry = (id: string, domain: string, ts: number): KbEntryUsage | undefined => {
+    let e = data.entries[id];
+    if (!e) {
+      if (count >= MAX_ENTRIES) return undefined;
+      e = data.entries[id] = { domain, reads: 0, first: ts, last: ts, wolves: {}, kinds: {} };
+      count++;
+    }
+    return e;
+  };
 
   return {
     record(ev) {
@@ -72,37 +117,39 @@ export function createKbUsage(o: { file: string; flushMs?: number }): KbUsage {
         if (seen.size > SEEN_MAX) seen.delete(seen.values().next().value as string);
         const hits = ev.detail?.hits;
         if (hits?.length) {
-          // A search-result tally (one per search): per-entry hits only. The start event already counted the search and the throttle never saw this one.
+          // A search-result tally (one per search): per-entry hits only. The start event already counted the search.
+          let any = false;
           for (const id of hits.slice(0, 10)) {
-            const d = /^kb-(.+)-[A-Za-z0-9_.]+$/.exec(id)?.[1];
-            let e = data.entries[id];
-            if (!e) {
-              if (Object.keys(data.entries).length >= MAX_ENTRIES) continue;
-              e = data.entries[id] = { ...(d ? { domain: d } : {}), reads: 0, first: ev.ts, last: ev.ts, wolves: {}, kinds: {} };
-            }
+            if (!safeEntryId(id)) continue;
+            const d = domainOf(id);
+            if (!d) continue;
+            const e = entry(id, d, ev.ts);
+            if (!e) continue;
             e.hits = (e.hits ?? 0) + 1;
             e.lastHit = Math.max(e.lastHit ?? 0, ev.ts);
+            any = true;
           }
-          schedule();
+          if (any) schedule();
           return;
         }
         if (!ev.target) return;
         const tool = ev.detail?.tool ?? "read";
-        const domain = ev.target.domain ?? ev.domain;
+        if (!TOOLS.has(tool)) return;
         if (ev.target.kind === "domain") {
-          if (tool === "read") return; // INDEX.md / _digest.json file reads: not a map or search call
+          if (tool !== "map" && tool !== "search") return; // INDEX.md / _digest.json file reads: not a map or search call
+          if (!known().includes(ev.target.id)) return;
           const d = (data.domains[ev.target.id] ??= { map: 0, search: 0 });
           d[tool]++;
         } else if (ev.target.kind === "kb-entry") {
-          let e = data.entries[ev.target.id];
-          if (!e) {
-            if (Object.keys(data.entries).length >= MAX_ENTRIES) return;
-            e = data.entries[ev.target.id] = { ...(domain ? { domain } : {}), reads: 0, first: ev.ts, last: ev.ts, wolves: {}, kinds: {} };
-          }
+          if (!safeEntryId(ev.target.id)) return;
+          const d = domainOf(ev.target.id);
+          if (!d) return;
+          const e = entry(ev.target.id, d, ev.ts);
+          if (!e) return;
           e.reads++;
           e.last = Math.max(e.last, ev.ts);
-          bump(e.wolves, ev.actor.wolf ?? "?");
-          bump(e.kinds, ev.detail?.threadKind ?? "unknown");
+          bump(e.wolves, (ev.actor.wolf ?? "?").slice(0, MAX_WOLF_LEN)); // the actor is hub-verified against the publishing host (ingest allowed())
+          bump(e.kinds, ev.detail?.threadKind && KINDS.has(ev.detail.threadKind) ? ev.detail.threadKind : "unknown");
         } else return;
         schedule();
       } catch { /* never throws into ingest */ }

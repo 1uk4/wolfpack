@@ -882,7 +882,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         return undefined;
       }
     };
-    const kbUsage = createKbUsage({ file: join(opts.dataDir, "ledger", "kb-usage.json") });
+    const kbUsage = createKbUsage({ file: join(opts.dataDir, "ledger", "kb-usage.json"), domains: () => (registry.list("domains") as { name: string }[]).map((d) => d.name) });
     kbUsageRef = kbUsage;
     const activityIngest = createActivityIngest({
       onEvent: (ev) => { threadActivity(ev); kbUsage.record(ev); },
@@ -2595,10 +2595,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
         revisions.stop(); // before the KB writer closes
         // The curator drains first (bounded): a tick in flight commits through the KB writer, which must still be open.
-        const drained = (curator?.close() ?? Promise.resolve()).then(() => Promise.all([writer.close(), kbWriter!.close(), pendingPromotes?.drain()])).then(() => undefined); // drain: announceGraduated fires a record nobody awaits
+        const drained = (curator?.close() ?? Promise.resolve()).then(() => Promise.all([writer.close(), kbWriter!.close(), pendingPromotes?.drain(), kbUsageRef?.close()])).then(() => undefined); // drain: announceGraduated fires a record nobody awaits
         stopWatcher();
         tokensFlush();
-        void kbUsageRef?.close();
         bus.closeAll();
         linkContrib?.stop();
         commandHub.close();

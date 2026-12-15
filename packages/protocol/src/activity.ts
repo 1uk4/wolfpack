@@ -83,7 +83,7 @@ export const ActivityDetailSchema = z.object({
   /** kb-read only: the reading thread's kind. Absent = unknown. */
   threadKind: z.enum(["home", "feature", "subagent"]).optional().catch(undefined),
   /** kb-read only, one event per kb_search at tool end: the entry ids it returned (at most 10, ids only). Such an event has no target and is not a read. */
-  hits: z.array(cut(96)).transform((a) => a.slice(0, 10)).optional(),
+  hits: z.array(cut(96)).transform((a) => a.slice(0, 10)).optional().catch(undefined),
 });
 export type ActivityDetail = z.infer<typeof ActivityDetailSchema>;
 

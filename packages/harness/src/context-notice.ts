@@ -46,8 +46,8 @@ const keyOf = (den: string, conversationId: string | number) => `${den}\u0000${c
 /** How the model re-reads what a section carries. The notice grammar below is built from these exact names and tails. */
 const HINTS: Record<string, string> = {
   wolf_memory: "read the topic files",
-  wolf_memory_retired: "read the entries with kb_access",
-  kb_access: "re-read the domain _digest.json",
+  wolf_memory_retired: "read the entries with kb_read",
+  kb_access: "re-browse the domains with kb_map",
   active_task: "call task_query {current: true}",
 };
 

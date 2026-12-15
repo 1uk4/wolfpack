@@ -27,12 +27,8 @@ Required reading: `packages/agents/standards/reading.md` (read it before your fi
 Bash is read-only (git log/show/diff, ls, wc, jq). Don't modify anything. For counting and filtering use Python via `python3 -I -c "..."`, keep every output bounded (`head`, `cut -c1-200`).
 
 ## Knowledge base layout
-`$KB_BASE` (default `~/wolves/knowledge/base`)`/domains/<domain>/`:
-- `_registry.md` (topic map and maturity) and `INDEX.md` (every entry with title and summary): read these first.
-- `_digest.json`: `sections[].entryIds` maps sections to entries.
-- `entries/<id>.md`: open only the ones you need. `authority: curated` is authoritative. Cite entry ids.
-- `work/work-<domain>-<id>.md`: work items (mirror).
-Never grep the whole KB.
+Reach the KB only through the KB tools: `kb_map(domain, section)` to browse sections, `kb_search(query)` to find entries, `kb_read(id)` to open one (only the ones you need). `authority: curated` is authoritative. Cite entry ids.
+Work items come from the task tools, not KB files.
 
 ## Output contract (≤ ~300 words)
 

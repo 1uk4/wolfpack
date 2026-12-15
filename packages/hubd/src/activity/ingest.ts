@@ -39,6 +39,8 @@ export interface IngestOptions {
   onRecorded?: (record: ActivityRecord) => void;
   /** Called for every accepted event (stored or transient), after presence took it. Must not throw. */
   onEvent?: (ev: ActivityEvent) => void;
+  /** A kb_search result tally (kb-read with `hits`): goes only here, never to presence, onEvent, the store or the bus. */
+  onKbSearch?: (ev: ActivityEvent) => void;
   now?: () => number;
   ratePerSec?: number;
   burst?: number;
@@ -117,6 +119,12 @@ export function createActivityIngest(o: IngestOptions) {
         if (i >= room) { stats?.add(name, "rateLimited"); continue; }
         if (!allowed(ev, who)) { stats?.reject(name, "spoofed"); continue; }
         stats?.add(name, "accepted");
+        // A kb-read with `hits` is a search-result tally for the kb counters only: not presence, not thread activity, never persisted or broadcast.
+        if (ev.verb === "kb-read" && ev.detail?.hits) {
+          try { o.onKbSearch?.(ev); } catch { /* best effort */ }
+          accepted++;
+          continue;
+        }
         try {
           o.presence.set(ev);
           o.onEvent?.(ev);
@@ -124,8 +132,6 @@ export function createActivityIngest(o: IngestOptions) {
           /* presence is best effort */
         }
         accepted++;
-        // A kb-read with `hits` is a search-result tally for the kb counters (onEvent above), not a visible event: never persisted or broadcast.
-        if (ev.verb === "kb-read" && ev.detail?.hits) continue;
         if (o.store && isPersistedActivityVerb(ev.verb)) {
           // Write, then fan out: a crash between the two leaves the row on disk. A replayed id (outbox retry, hub restart) is stored once
           // and is not shown live a second time. A failing disk write is logged and the event is still shown live (best effort); its id is

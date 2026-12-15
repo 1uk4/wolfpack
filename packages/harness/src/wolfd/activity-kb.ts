@@ -6,7 +6,7 @@
  *  - `bash` whose command has a read verb (cat grep rg find head tail sed awk less ls jq) and no output redirect, naming
  *    kb-mirror paths (and no write verb: sed -i, tee, cp, mv, rm, dd): an entry path -> kb-entry, any other path under a domain -> the domain (at most MAX_BASH_TARGETS).
  *  - `guarded_bash` (sub-agents) is `bash`; `grep` / `find` / `ls` (sub-agents) take their `path` arg: an entry path -> kb-entry, else the domain.
- *  - `kb_*` tools (none exist today; kept for when one does): args `entryId` / `sectionId` / `domain`.
+ *  - `kb_read` -> its entry; `kb_map` / `kb_search` with a domain -> that domain (without one: no target).
  */
 import { kbEntryOfPath } from "./activity-publisher.js";
 import { isSafeKbId, normalizeKbId } from "../kb-mirror.js";
@@ -72,15 +72,6 @@ export function kbTargetsOfTool(toolName: string, args: unknown): KbTarget[] {
       }
       const domain = s(a.domain);
       return domain ? [{ kind: "domain", id: domain, domain }] : [];
-    }
-    if (toolName.startsWith("kb_")) {
-      const s = sid;
-      const domain = s(a.domain);
-      const entry = s(a.entryId) ?? s(a.entry_id);
-      const section = s(a.sectionId) ?? s(a.section_id);
-      if (entry) return [{ kind: "kb-entry", id: entry, ...(domain ? { domain } : {}) }];
-      if (section) return [{ kind: "kb-section", id: section, ...(domain ? { domain } : {}) }];
-      if (domain) return [{ kind: "domain", id: domain, domain }];
     }
     return [];
   } catch {

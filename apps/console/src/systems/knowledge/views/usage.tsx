@@ -54,7 +54,7 @@ function UsageTable({ usage }: { usage: KbUsage }): ReactNode {
 	};
 	return (
 		<div className="flex flex-col gap-2 pt-2">
-			<p className="text-sm text-muted-foreground">Map views {usage.map} · searches {usage.search}</p>
+			<p className="text-sm text-muted-foreground" title="Calls without a domain aren't counted here">Domain map views {usage.map} · domain searches {usage.search}</p>
 			{never ? <p role="status" className="text-sm text-muted-foreground">No reads counted yet</p> : null}
 			<table className="w-full table-auto text-sm sm:table-fixed">
 				<thead>

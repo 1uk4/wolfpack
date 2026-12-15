@@ -887,6 +887,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     kbUsageRef = kbUsage;
     const activityIngest = createActivityIngest({
       onEvent: (ev) => { threadActivity(ev); kbUsage.record(ev); },
+      onKbSearch: (ev) => kbUsage.record(ev),
       bus: activityBus,
       presence,
       stats: activityStats,

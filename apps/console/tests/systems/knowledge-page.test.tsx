@@ -205,7 +205,7 @@ describe("Usage tables on the Knowledge index", () => {
 	const rowsOf = (h: HTMLElement) => [...h.querySelectorAll("tr[data-section]")].map((r) => [r.getAttribute("data-section"), ...[...r.querySelectorAll("td")].slice(1, 4).map((c) => c.textContent)]);
 	it("shows the section tree with the hub's subtree sums, the domain map and search counts, and an unplaced row", async () => {
 		const m = await mountView(<KnowledgePage />, { hash: "#/kb?domain=alpha", api: fakeApi().api });
-		assert.match(text(m.host), /Map views 7 · searches 4/);
+		assert.match(text(m.host), /Domain map views 7 · domain searches 4/);
 		assert.deepEqual(rowsOf(m.host), [["s-top", "3", "5", "33%"], ["s-kid", "2", "3", "50%"], ["__unplaced", "1", "0", "100%"]]);
 		assert.equal(m.host.querySelector("[role=status]"), null);
 	});

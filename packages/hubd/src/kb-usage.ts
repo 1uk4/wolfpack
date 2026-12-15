@@ -21,7 +21,7 @@ export interface KbUsageFile { v: 1; entries: Record<string, KbEntryUsage>; doma
 export interface KbUsage {
   record(ev: ActivityEvent): void;
   /** Counters of one domain (its entries and map/search counts); no domain: everything. */
-  getKbUsage(domain?: string): KbUsageFile;
+  getKbUsage(domain: string): KbUsageFile;
   flush(): Promise<void>;
   close(): Promise<void>;
 }
@@ -171,7 +171,6 @@ export function createKbUsage(o: { file: string; flushMs?: number; /** The KB do
       } catch { /* never throws into ingest */ }
     },
     getKbUsage(domain) {
-      if (!domain) return structuredClone(data);
       const entries: Record<string, KbEntryUsage> = {};
       for (const [id, e] of Object.entries(data.entries)) if (e.domain === domain) entries[id] = structuredClone(e);
       return { v: 1, entries, domains: data.domains[domain] ? { [domain]: { ...data.domains[domain]! } } : {} };

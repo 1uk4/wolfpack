@@ -64,7 +64,7 @@ describe("kb usage counters", () => {
     const u = createKbUsage({ file, domains });
     const e = ev({ id: "same", ts: 1, wolf: "a", kind: "kb-entry", tid: "kb-x-1", domain: "x" });
     u.record(e); u.record(e);
-    expect(u.getKbUsage().entries["kb-x-1"]!.reads).toBe(1);
+    expect(u.getKbUsage("x").entries["kb-x-1"]!.reads).toBe(1);
   });
 
   it("flushes once per window, not per event, and reloads from the file", async () => {
@@ -79,9 +79,9 @@ describe("kb usage counters", () => {
   });
 
   it("starts empty when the file is missing or corrupt", () => {
-    expect(createKbUsage({ file, domains }).getKbUsage()).toEqual({ v: 1, entries: {}, domains: {} });
+    expect(createKbUsage({ file, domains }).getKbUsage("x")).toEqual({ v: 1, entries: {}, domains: {} });
     writeFileSync(file = join(dir, "bad.json"), "{nope");
-    expect(createKbUsage({ file, domains }).getKbUsage()).toEqual({ v: 1, entries: {}, domains: {} });
+    expect(createKbUsage({ file, domains }).getKbUsage("x")).toEqual({ v: 1, entries: {}, domains: {} });
   });
 
   const hitsEv = (id: string, hits: string[]): ActivityEvent => ({ v: 1, id, pack: "p", ts: 9, ttlMs: 1000, verb: "kb-read", actor: { kind: "thread", wolf: "a" }, detail: { tool: "search", hits } }) as ActivityEvent;
@@ -91,20 +91,19 @@ describe("kb usage counters", () => {
     for (const tid of ["kb-x-../a", "kb-x-" + "a".repeat(100), "kb-y-1", "x-1", "kb-x-"]) u.record(ev({ ts: 1, wolf: "a", kind: "kb-entry", tid }));
     u.record(ev({ ts: 1, wolf: "a", kind: "domain", tid: "nope", tool: "map" }));
     u.record(hitsEv("h1", ["kb-x-a/b", "kb-z-1", "kb-x-ok"]));
-    expect(u.getKbUsage()).toEqual({ v: 1, entries: { "kb-x-ok": { domain: "x", reads: 0, hits: 1, lastHit: 9, first: 9, last: 9, wolves: {}, kinds: {} } }, domains: {} });
+    expect(u.getKbUsage("x")).toEqual({ v: 1, entries: { "kb-x-ok": { domain: "x", reads: 0, hits: 1, lastHit: 9, first: 9, last: 9, wolves: {}, kinds: {} } }, domains: {} });
   });
 
   it("resolves hyphenated domains by longest prefix", () => {
     const u = createKbUsage({ file, domains: () => ["a", "a-b"] });
     u.record(hitsEv("h", ["kb-a-b-12", "kb-a-9"]));
-    const e = u.getKbUsage().entries;
-    expect([e["kb-a-b-12"]!.domain, e["kb-a-9"]!.domain]).toEqual(["a-b", "a"]);
+    expect([u.getKbUsage("a-b").entries["kb-a-b-12"]!.domain, u.getKbUsage("a").entries["kb-a-9"]!.domain]).toEqual(["a-b", "a"]);
   });
 
   it("caps wolf name length, wolves per entry (overflow to ?) and unknown thread kinds", () => {
     const u = createKbUsage({ file, domains });
     for (let i = 0; i < 40; i++) u.record(ev({ ts: 1, wolf: i === 0 ? "w".repeat(200) : `w${i}`, kind: "kb-entry", tid: "kb-x-1", tk: "weird" as never }));
-    const e = u.getKbUsage().entries["kb-x-1"]!;
+    const e = u.getKbUsage("x").entries["kb-x-1"]!;
     expect(Object.keys(e.wolves).length).toBe(33);
     expect("w".repeat(64) in e.wolves).toBe(true);
     expect(e.wolves["?"]).toBe(8);
@@ -113,11 +112,11 @@ describe("kb usage counters", () => {
 
   it("drops malformed entries from a loaded file and keeps counting", () => {
     mkdirSync(join(dir, "ledger"), { recursive: true });
-    writeFileSync(file, JSON.stringify({ v: 1, domains: {}, entries: { "kb-x-1": { reads: 1 }, "kb-x-2": { reads: 2, first: 1, last: 2, wolves: { a: 2 }, kinds: { home: 2 } } } }));
+    writeFileSync(file, JSON.stringify({ v: 1, domains: {}, entries: { "kb-x-1": { domain: "x", reads: 1 }, "kb-x-2": { domain: "x", reads: 2, first: 1, last: 2, wolves: { a: 2 }, kinds: { home: 2 } } } }));
     const u = createKbUsage({ file, domains });
     u.record(ev({ ts: 3, wolf: "a", kind: "kb-entry", tid: "kb-x-1", tk: "home" }));
     u.record(ev({ ts: 3, wolf: "a", kind: "kb-entry", tid: "kb-x-2", tk: "home" }));
-    const got = u.getKbUsage().entries;
+    const got = u.getKbUsage("x").entries;
     expect([got["kb-x-1"]!.reads, got["kb-x-2"]!.reads]).toEqual([1, 3]);
   });
 

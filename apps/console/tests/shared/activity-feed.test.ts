@@ -23,6 +23,10 @@ describe("activity feed formatter", () => {
 		assert.deepEqual(texts([ev("answered")]), ["howler · answered"]);
 	});
 
+	it("a kb-read that only tallies search hits is not a feed line", () => {
+		assert.deepEqual(texts([ev("kb-read", { detail: { hits: ["kb-wolfpack-AbC1234"] } })]), []);
+	});
+
 	it("a hub actor's kb-write reads 'curator updated <title>' in a neutral colour, and the private view drops the title", () => {
 		const hub = { kind: "hub", title: "curator" } as FeedEvent["actor"];
 		assert.deepEqual(texts([ev("kb-write", { actor: hub, target: kb })]), ["curator · updated Crawl Pipeline"]);

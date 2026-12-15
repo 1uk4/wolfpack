@@ -2,7 +2,7 @@
 import { adaptToDurable } from "../adapters/durable.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolResult } from "../extension-api.js";
 import type { Extension } from "@earendil-works/pi-durable";
-import { KbMirror, normalizeKbId } from "../kb-mirror.js";
+import { KbMirror, formatKbSearchLines, normalizeKbId } from "../kb-mirror.js";
 
 const text = (t: string, isError = false): ToolResult => ({ content: [{ type: "text", text: t }], ...(isError ? { isError } : {}) });
 
@@ -28,7 +28,7 @@ export function createKbTools(mirror: KbMirror): Tool[] {
         const { query, domain, limit } = a as { query: string; domain?: string; limit?: number };
         try {
           const r = await mirror.search(query, domain, limit ?? 10);
-          return text(r.length ? r.map((e) => `${e.id} | ${e.title} | ${e.summary}`).join("\n") : "No matching entries.");
+          return text(formatKbSearchLines(r));
         } catch (e) { return text(`kb_search failed: ${(e as Error).message}`, true); }
       },
     }),

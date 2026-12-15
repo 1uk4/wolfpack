@@ -170,6 +170,16 @@ describe("ActivityTap", () => {
     expect(emitted.map((e) => e.detail)).toEqual([{ tool: "read", threadKind: "feature" }, { tool: "map", threadKind: "feature" }, { tool: "search", threadKind: "subagent" }]);
   });
 
+  it("a finished kb_search sends one target-less kb-read carrying at most 10 hit ids, unthrottled; a failed or empty search sends none", () => {
+    const { tap, emitted } = setup();
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `kb-wolfpack-E${i} | t | s`).join("\n");
+    tap.onToolEnd("t1", "kb_search", { query: "x" }, lines(12), false);
+    tap.onToolEnd("t1", "kb_search", { query: "x" }, lines(2), false); // same thread, same moment: still sent
+    tap.onToolEnd("t1", "kb_search", { query: "x" }, "No matching entries.", false);
+    tap.onToolEnd("t1", "kb_search", { query: "x" }, lines(2), true);
+    expect(emitted.map((e) => [e.verb, e.target, (e.detail as { hits: string[]; tool: string; threadKind: string }).hits.length, e.detail!.tool, e.detail!.threadKind])).toEqual([["kb-read", undefined, 10, "search", "feature"], ["kb-read", undefined, 2, "search", "feature"]]);
+  });
+
   it("non-KB paths and commands emit nothing, and a bash command with no read verb or that redirects into the KB is ignored", () => {
     const { tap, emitted } = setup();
     tap.onToolStart("t1", "read", { path: "/h/src/entries/Ab12.md" });

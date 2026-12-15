@@ -15,7 +15,7 @@ import { dirname } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
 import type { ActivityEvent } from "@wolfpack/protocol";
 
-export interface KbEntryUsage { domain?: string; reads: number; first: number; last: number; wolves: Record<string, number>; kinds: Record<string, number> }
+export interface KbEntryUsage { domain?: string; reads: number; /** Times it was in a kb_search result. */ hits?: number; lastHit?: number; first: number; last: number; wolves: Record<string, number>; kinds: Record<string, number> }
 export interface KbDomainUsage { map: number; search: number }
 export interface KbUsageFile { v: 1; entries: Record<string, KbEntryUsage>; domains: Record<string, KbDomainUsage> }
 export interface KbUsage {
@@ -66,10 +66,27 @@ export function createKbUsage(o: { file: string; flushMs?: number }): KbUsage {
   return {
     record(ev) {
       try {
-        if (ev.verb !== "kb-read" || !ev.target) return;
+        if (ev.verb !== "kb-read") return;
         if (seen.has(ev.id)) return;
         seen.add(ev.id);
         if (seen.size > SEEN_MAX) seen.delete(seen.values().next().value as string);
+        const hits = ev.detail?.hits;
+        if (hits?.length) {
+          // A search-result tally (one per search): per-entry hits only. The start event already counted the search and the throttle never saw this one.
+          for (const id of hits.slice(0, 10)) {
+            const d = /^kb-(.+)-[A-Za-z0-9_.]+$/.exec(id)?.[1];
+            let e = data.entries[id];
+            if (!e) {
+              if (Object.keys(data.entries).length >= MAX_ENTRIES) continue;
+              e = data.entries[id] = { ...(d ? { domain: d } : {}), reads: 0, first: ev.ts, last: ev.ts, wolves: {}, kinds: {} };
+            }
+            e.hits = (e.hits ?? 0) + 1;
+            e.lastHit = Math.max(e.lastHit ?? 0, ev.ts);
+          }
+          schedule();
+          return;
+        }
+        if (!ev.target) return;
         const tool = ev.detail?.tool ?? "read";
         const domain = ev.target.domain ?? ev.domain;
         if (ev.target.kind === "domain") {

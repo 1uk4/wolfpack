@@ -8,6 +8,21 @@ import { join } from "node:path";
 
 export interface DigestSection { sectionId: string; title: string; summary: string; entryIds: string[]; children: DigestSection[] }
 export interface EntryLine { id: string; title: string; summary: string }
+
+/** kb_search result text: one `id | title | summary` line per hit, or a fixed no-match line. The ONLY formatter; parseKbSearchHits reads it back. */
+export function formatKbSearchLines(r: readonly EntryLine[]): string {
+  return r.length ? r.map((e) => `${e.id} | ${e.title} | ${e.summary}`).join("\n") : "No matching entries.";
+}
+
+/** Entry ids of a kb_search result text (the inverse of formatKbSearchLines for ids): the first field of each line that starts with a safe `kb-` id. */
+export function parseKbSearchHits(text: string): string[] {
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    const id = /^(kb-[A-Za-z0-9_.-]{1,93}) \| /.exec(line)?.[1];
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
 export interface Digest { sections: DigestSection[] }
 
 const SAFE = /^[A-Za-z0-9_.-]{1,96}$/;

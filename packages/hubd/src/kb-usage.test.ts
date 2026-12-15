@@ -28,6 +28,18 @@ describe("kb usage counters", () => {
     expect(u.getKbUsage("x")).toEqual({ v: 1, entries: { "kb-x-1": { domain: "x", reads: 3, first: 100, last: 300, wolves: { a: 2, b: 1 }, kinds: { home: 2, subagent: 1 } } }, domains: { x: { map: 1, search: 2 } } });
   });
 
+  it("a search-hits event adds per-entry hits and lastHit only: no reads, no domain search count", () => {
+    const u = createKbUsage({ file });
+    const hitsEv = (ts: number, hits: string[]): ActivityEvent => ({ v: 1, id: `h${ts}`, pack: "p", ts, ttlMs: 1000, verb: "kb-read", actor: { kind: "thread", wolf: "a" }, detail: { tool: "search", threadKind: "home", hits } }) as ActivityEvent;
+    u.record(ev({ ts: 5, wolf: "a", kind: "kb-entry", tid: "kb-x-1", domain: "x" }));
+    u.record(hitsEv(10, ["kb-x-1", "kb-x-2"]));
+    u.record(hitsEv(20, ["kb-x-1"]));
+    const got = u.getKbUsage("x");
+    expect(got.entries["kb-x-1"]).toMatchObject({ reads: 1, hits: 2, lastHit: 20 });
+    expect(got.entries["kb-x-2"]).toMatchObject({ domain: "x", reads: 0, hits: 1, lastHit: 10 });
+    expect(got.domains).toEqual({});
+  });
+
   it("does not double count a replayed event id", () => {
     const u = createKbUsage({ file });
     const e = ev({ id: "same", ts: 1, wolf: "a", kind: "kb-entry", tid: "kb-x-1", domain: "x" });

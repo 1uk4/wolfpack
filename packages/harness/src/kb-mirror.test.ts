@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { KbMirror } from "./kb-mirror.js";
+import { KbMirror, formatKbSearchLines, parseKbSearchHits } from "./kb-mirror.js";
 import { kbTargetsOfTool } from "./wolfd/activity-kb.js";
 
 function fixture(): string {
@@ -91,5 +91,13 @@ describe("kbTargetsOfTool kb_*", () => {
     expect(kbTargetsOfTool("kb_read", { id: "kb-alpha-" + "x".repeat(100) })).toEqual([]);
     expect(kbTargetsOfTool("kb_read", { id: "kb-alpha-../x" })).toEqual([]);
     expect(kbTargetsOfTool("kb_search", { query: "q" })).toEqual([]);
+  });
+});
+
+describe("kb_search result text", () => {
+  it("parseKbSearchHits returns the ids formatKbSearchLines wrote, even when titles hold pipes; no match gives none", () => {
+    const r = [{ id: "kb-wolfpack-Ab12", title: "A | B", summary: "x | y" }, { id: "kb-personal-Z9", title: "T", summary: "S" }];
+    expect(parseKbSearchHits(formatKbSearchLines(r))).toEqual(["kb-wolfpack-Ab12", "kb-personal-Z9"]);
+    expect(parseKbSearchHits(formatKbSearchLines([]))).toEqual([]);
   });
 });

@@ -110,6 +110,16 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
       expect(events.at(-1)).toMatchObject({ type: "done", message: { content: [{ type: "text", text: NEUTRAL_LINE }] } });
     });
 
+    it("never streams the phrase when the bridge sends text deltas with no text_start (work-wolfpack-OL5hocm)", async () => {
+      const bare = () => (async function* () {
+        yield { type: "start" };
+        yield { type: "text_delta", contentIndex: 0, delta: "No response requested." };
+        yield done(msg([{ type: "text", text: "No response requested." }]));
+      })();
+      const events = await collect(withDroppedCallNet(rounds(bare), vi.fn())({}, { messages: [{ role: "user", content: "ok" }] }, {}));
+      expect(text(events)).toBe(NEUTRAL_LINE);
+    });
+
     it("gives the neutral line an index past every streamed block when an ack follows thinking", async () => {
       const r = () => (async function* () {
         yield { type: "start" };

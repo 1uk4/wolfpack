@@ -98,6 +98,22 @@ describe("Space after the window loses focus", () => {
 });
 
 describe("the autosend event", () => {
+	it("a hold whose timer wakes 1 ms before the clock shows 300 ms still starts and sends (work-wolfpack-imaajIt)", async () => {
+		await mountHook();
+		key("keydown");
+		const now = Date.now;
+		Date.now = () => now() - 1; // the timer fires, but the wall clock reads 299 ms since the press
+		try {
+			mock.timers.tick(300);
+		} finally {
+			Date.now = now;
+		}
+		assert.deepEqual(calls, ["toggle"], "the hold started dictation");
+		key("keyup");
+		await act(async () => void (await Promise.resolve()));
+		assert.deepEqual(sent, [{ wolf: "w", threadId: "w/a" }]);
+	});
+
 	it("carries the thread the hold was started for, even if the attachment changes before the release", async () => {
 		await mountHook();
 		key("keydown");

@@ -908,6 +908,20 @@ describe("delivery", () => {
     expect((await texts(tw, tw.home)).filter((t) => t.startsWith("Sub-agent"))).toHaveLength(1);
   });
 
+  it("a Not merged notice for a child whose worktree is gone is dropped, not replayed (work-wolfpack-UB6wVIT)", async () => {
+    const root = newRoot();
+    const { child } = await finishedChild(root);
+    const probe = await boot(scriptedAgents(), root);
+    const reg = readReg(probe);
+    delete reg.children[0].workspace; // abandoned: worktree and branch removed
+    reg.children[0].outbox = [{ n: 9, id: "stale.9", text: 'Sub-agent "tester" merge: Not merged: x. Nothing was changed.' }];
+    writeFileSync(wolfdFile(probe, "subagents.json"), JSON.stringify(reg));
+    await probe.stop();
+    tw = await boot(scriptedAgents(), root);
+    await vi.waitFor(() => expect(readReg(tw!).children.find((c) => c.id === child)!.outbox).toEqual([]));
+    expect((await texts(tw, tw.home)).join("\n")).not.toContain("[delivery stale.9]");
+  });
+
   it("entries for a parent that is gone are dropped, with a ledger note", async () => {
     const root = newRoot();
     const { child } = await finishedChild(root);

@@ -56,12 +56,12 @@ function UsageTable({ usage }: { usage: KbUsage }): ReactNode {
 		<div className="flex flex-col gap-2 pt-2">
 			<p className="text-sm text-muted-foreground">Map views {usage.map} · searches {usage.search}</p>
 			{never ? <p role="status" className="text-sm text-muted-foreground">No reads counted yet</p> : null}
-			<table className="w-full table-fixed text-sm">
+			<table className="w-full table-auto text-sm sm:table-fixed">
 				<thead>
 					<tr>
 						<th className={`${TH} w-auto`}>Section</th>
 						<th className={`${TH} w-14 text-right sm:w-20`}>Entries</th>
-						<th className={`${TH} w-14 text-right sm:w-20`}>Reads 30 d</th>
+						<th className={`${TH} w-14 text-right sm:w-24`}>Reads 30 d</th>
 						<th className={`${TH} w-16 text-right sm:w-24`}>Never read</th>
 						<th className={`${TH} ${SM} w-32`}>Last promotion</th>
 						<th className={`${TH} ${SM} w-32`}>Last graduation</th>
@@ -83,7 +83,7 @@ function UsageTable({ usage }: { usage: KbUsage }): ReactNode {
 function EntryTable({ entries }: { entries: UsageEntry[] }): ReactNode {
 	if (entries.length === 0) return <p className="py-1 text-xs text-muted-foreground">No entries directly in this section.</p>;
 	return (
-		<table className="w-full table-fixed text-xs">
+		<table className="w-full table-auto text-xs sm:table-fixed">
 			<thead>
 				<tr>
 					<th className={TH}>Entry</th>

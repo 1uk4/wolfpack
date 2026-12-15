@@ -48,8 +48,9 @@ export const MANIFEST_NAME = "manifest.json";
 
 const WORK_LEDGER = "ledger/work-events.jsonl";
 const KB_LEDGER = "ledger/events.jsonl";
+const KB_USAGE = "ledger/kb-usage.json";
 const IDEMPOTENCY = "link/work-idempotency.jsonl";
-const INCLUDE_FILES = [WORK_LEDGER, KB_LEDGER, "pack/pack.yaml", "pack/wolf-cwd.json", "registry/registry.json", IDEMPOTENCY];
+const INCLUDE_FILES = [WORK_LEDGER, KB_LEDGER, KB_USAGE, "pack/pack.yaml", "pack/wolf-cwd.json", "registry/registry.json", IDEMPOTENCY];
 const INCLUDE_TREES = ["kb/base", "kb/ops/contributions", "kb-rev"];
 
 export interface ManifestFile {

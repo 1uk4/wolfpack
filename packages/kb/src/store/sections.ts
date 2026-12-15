@@ -48,6 +48,11 @@ function readParsed(roots: KbRoots): Section[] {
   }
 }
 
+/** The cached snapshot itself, NOT cloned: read-only for the caller (no per-call structuredClone of a ~1 MB tree). */
+export function readSectionsShared(roots: KbRoots): readonly Readonly<Section>[] {
+  return readParsed(roots);
+}
+
 /** Read the current section tree snapshot (a private copy: the caller may mutate it). */
 export function readSections(roots: KbRoots): Section[] {
   return structuredClone(readParsed(roots));

@@ -121,8 +121,8 @@ const cardAnswersOf = (ready: readonly ReadyAnswer[]) => ({
 /** Idle keepalive on the thread stream: a comment frame so proxies and idle guards keep the connection open. */
 export const THREAD_STREAM_KEEPALIVE_MS = 15_000;
 
-/** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events). */
-const HANDOFF_TOOLS = new Set(["thread_open", "thread_review"]);
+/** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events, and kb_search hits). */
+const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
 
 export class ThreadRuntime {
   readonly cards: CardTracker;
@@ -357,7 +357,7 @@ export class ThreadRuntime {
     for (const ev of batch) {
       if (ev.type === "tool_execution_start") {
         this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
-        try { const s = ev as { toolName?: string; args?: unknown; parentToolCallId?: string }; if (!s.parentToolCallId) { this.host.toolStarted?.(this.summary.id, String(s.toolName), s.args); if (this.host.toolEnded && HANDOFF_TOOLS.has(String(s.toolName))) this.toolArgs.set(String((ev as { toolCallId?: unknown }).toolCallId), s.args); } } catch { /* observer only */ }
+        try { const s = ev as { toolName?: string; args?: unknown; parentToolCallId?: string }; if (!s.parentToolCallId) { this.host.toolStarted?.(this.summary.id, String(s.toolName), s.args); if (this.host.toolEnded && TOOL_END_TOOLS.has(String(s.toolName))) this.toolArgs.set(String((ev as { toolCallId?: unknown }).toolCallId), s.args); } } catch { /* observer only */ }
       }
       else if (ev.type === "tool_execution_end") {
         const callId = String((ev as { toolCallId?: unknown }).toolCallId);

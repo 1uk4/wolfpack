@@ -90,6 +90,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubMemoryTopics: DEVICE_UP,
   hubKbDomains: DEVICE_UP,
   hubKbDomain: DEVICE_UP,
+  hubKbUsage: DEVICE_UP,
   hubMintPairingCode: DEVICE_UP,
   hubRevokeDevice: DEVICE_UP,
   hubSettings: DEVICE_UP,
@@ -127,7 +128,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubKbCurationPlan: "owner-only", hubKbRetire: "owner-only", hubMaintenanceKbRetire: "owner-only", hubMaintenanceRebuild: "owner-only", hubKbMove: "owner-only", hubKbDelete: "owner-only", hubKbRestore: "owner-only",
  
   // machine channel and owner console surfaces
-  hubMachineCommand: "owner-only", hubMachineKeyAck: "owner-only", hubMachineKeys: "owner-only", hubMachineKeysOf: "owner-only", hubMemoryStatus: "owner-only", hubMemoryTopics: "owner-only", hubKbDomains: "owner-only", hubKbDomain: "owner-only", hubSettings: "owner-only",
+  hubMachineCommand: "owner-only", hubMachineKeyAck: "owner-only", hubMachineKeys: "owner-only", hubMachineKeysOf: "owner-only", hubMemoryStatus: "owner-only", hubMemoryTopics: "owner-only", hubKbDomains: "owner-only", hubKbDomain: "owner-only", hubKbUsage: "owner-only", hubSettings: "owner-only",
   hubGetPref: "owner-only", hubPutPref: "owner-only", hubGetGraphPositions: "owner-only", hubPutGraphPositions: "owner-only", hubSttToken: "owner-only", hubPutConsolePresence: "owner-only", hubActivityPresence: "owner-only",
  
   // allowed: work, contribution and graduation requests, the requests a wolf filed, reads, events, usage and activity posts

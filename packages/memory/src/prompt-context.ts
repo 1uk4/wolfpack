@@ -76,7 +76,7 @@ export function renderRetiredContext(
       }
     }
     if (lines.length === 0) return null;
-    return ["Notes this wolf kept locally were moved into the shared KB (read them with kb_access):", ...lines].join("\n");
+    return ["Notes this wolf kept locally were moved into the shared KB (read them with kb_read):", ...lines].join("\n");
   } catch {
     return null;
   }
@@ -164,10 +164,9 @@ export function renderKbAccess(
     return [
       `You have access to ${names.length} shared knowledge domain(s):`,
       ...domainOutlines,
-      `(N) = entries in that section. Each domain lives at ${domainsRoot}/<domain>/.`,
-      `When a question touches one of these sections, find its entry ids in`,
-      `<domain>/_digest.json (sections[].entryIds) or browse <domain>/INDEX.md (every`,
-      `entry with title + summary), then read entries/<id>.md on demand.`,
+      `(N) = entries in that section.`,
+      `Use kb_map(domain, section) to browse a section, kb_search(query) to find entries,`,
+      `and kb_read(id) to read one on demand.`,
       `Trust entries (authority: curated).`,
     ].join("\n");
   } catch {

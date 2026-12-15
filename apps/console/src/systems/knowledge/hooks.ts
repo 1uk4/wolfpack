@@ -2,7 +2,7 @@
 // Knowledge's hooks: the only thing Knowledge's views call for data. Ids, domains and the search text come in as arguments.
 import { useRuntime } from "../../shared/app/app";
 import { useServiceQuery, type QueryShape } from "../../shared/query/hooks";
-import { queries, type EntryResult, type KbCommit, type KbHit } from "./service";
+import { queries, type UsageResult, type EntryResult, type KbCommit, type KbHit } from "./service";
 
 export type { EntryResult, KbCommit, KbHit };
 
@@ -32,4 +32,9 @@ export function useKbCommits(domain: string | null): QueryShape<KbCommit[]> {
 
 export function useKbEntry(id: string): QueryShape<EntryResult> {
 	return useServiceQuery(queries.entry(useApi(), id));
+}
+
+/** One domain's usage counters (or "unavailable" on a hub that has none). */
+export function useKbUsage(domain: string): QueryShape<UsageResult> {
+	return useServiceQuery(queries.usage(useApi(), domain));
 }

@@ -99,6 +99,8 @@ import { createUsageStore } from "./usage.js";
 import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
+import { createKbUsage, type KbUsage } from "./kb-usage.js";
+import { kbUsageReport } from "./kb-usage-report.js";
 import { createActivityStore } from "./activity/store.js";
 import { createActivityHistory } from "./activity/history.js";
 import { createActivityDeriver } from "./activity/derive.js";
@@ -740,6 +742,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let stopWatcher: () => void = () => {};
   let tokensFlush: () => void = () => {};
   let authenticateFn!: (req: IncomingMessage) => AuthIdentity | null;
+  let kbUsageRef: KbUsage | undefined;
   let activityIngestFn!: ReturnType<typeof createActivityIngest>["ingest"];
   let link!: Link;
   let linkContrib!: LinkContributions;
@@ -880,8 +883,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         return undefined;
       }
     };
+    const kbUsage = createKbUsage({ file: join(opts.dataDir, "ledger", "kb-usage.json"), domains: () => (registry.list("domains") as { name: string }[]).map((d) => d.name) });
+    kbUsageRef = kbUsage;
     const activityIngest = createActivityIngest({
-      onEvent: threadActivity,
+      onEvent: (ev) => { threadActivity(ev); kbUsage.record(ev); },
+      onKbSearch: (ev) => kbUsage.record(ev),
       bus: activityBus,
       presence,
       stats: activityStats,
@@ -2030,6 +2036,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const d = registry.get("domains", params.domain!) as { name: string };
           return send(res, 200, { id: d.name, name: d.name });
         }
+        case "hubKbUsage": {
+          deviceCaller(identity);
+          if (!kbUsageRef) return send(res, 503, { error: "kb usage counters are not running", code: "kb_unavailable" });
+          const readable = readableDomains(identity!);
+          if ((readable && !readable.has(params.domain!)) || !listDomainDirs(roots.kbBase).includes(params.domain!)) throw new HubError("not_found", "no such domain");
+          return send(res, 200, await kbUsageReport(roots, kbUsageRef, params.domain!));
+        }
         case "hubMachineKeyAck": {
           const caller = ownerCaller(identity);
           const body = parseBody(MachineKeyAckBodySchema, await readJson(req, { maxBytes: 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
@@ -2591,7 +2604,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
         revisions.stop(); // before the KB writer closes
         // The curator drains first (bounded): a tick in flight commits through the KB writer, which must still be open.
-        const drained = (curator?.close() ?? Promise.resolve()).then(() => Promise.all([writer.close(), kbWriter!.close(), pendingPromotes?.drain()])).then(() => undefined); // drain: announceGraduated fires a record nobody awaits
+        const drained = (curator?.close() ?? Promise.resolve()).then(() => Promise.all([writer.close(), kbWriter!.close(), pendingPromotes?.drain(), kbUsageRef?.close()])).then(() => undefined); // drain: announceGraduated fires a record nobody awaits
         stopWatcher();
         tokensFlush();
         bus.closeAll();

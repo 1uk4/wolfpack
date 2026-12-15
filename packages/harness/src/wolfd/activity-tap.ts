@@ -12,6 +12,7 @@
  * Write, contribution and ship events are NOT emitted here: the hub derives them from its ledger.
  */
 import type { ActivityActor } from "@wolfpack/protocol";
+import { parseKbSearchHits } from "../kb-mirror.js";
 import { ActivityThrottle, kbTargetsOfTool } from "./activity-kb.js";
 import { workEventOfToolEnd, workTargetsOfTool } from "./activity-work.js";
 import { ACTIVITY_HEARTBEAT_MS, ACTIVITY_WOLF_BEAT_MS, type ActivityPublisher } from "./activity-publisher.js";
@@ -57,6 +58,11 @@ export class ActivityTap {
       return { kind: "subagent", threadId, subagent: t.title || threadId, ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}), ...(t.taskId ? { workItem: t.taskId } : {}), title: t.title };
     }
     return { kind: "thread", threadId, ...(t ? { title: t.title } : {}) };
+  }
+
+  private threadKindOf(threadId: string): "home" | "feature" | "subagent" {
+    const k = this.lookup(threadId)?.kind;
+    return k === "subagent" ? "subagent" : k === "feature" ? "feature" : "home";
   }
 
   private active(threadId: string): void {
@@ -166,7 +172,8 @@ export class ActivityTap {
     try {
       for (const t of kbTargetsOfTool(toolName, args)) {
         if (!this.throttle.allow(threadId, t)) continue;
-        this.pub.emit({ verb: "kb-read", actor: this.actor(this.lookup(threadId), threadId), target: t, ...(t.domain ? { domain: t.domain } : {}) });
+        const detail = { tool: toolName === "kb_map" ? "map" as const : toolName === "kb_search" ? "search" as const : "read" as const, threadKind: this.threadKindOf(threadId) };
+        this.pub.emit({ verb: "kb-read", actor: this.actor(this.lookup(threadId), threadId), target: t, ...(t.domain ? { domain: t.domain } : {}), detail });
       }
     } catch { /* ignore */ }
     try {
@@ -180,6 +187,14 @@ export class ActivityTap {
   /** A top-level tool finished: a hand-off or a review (activity-work.ts) becomes work-handoff / work-reviewed on the feature. Not throttled (rare, and each is its own event). */
   onToolEnd(threadId: string, toolName: string, args: unknown, resultText: string, isError: boolean): void {
     if (this.steps.has(threadId)) this.steps.set(threadId, "running");
+    try {
+      if (toolName === "kb_search" && !isError) {
+        // ONE event per search, ids only (no target: the live map and feed skip it). The start event already counted the search itself.
+        const hits = parseKbSearchHits(resultText).slice(0, 10);
+        if (hits.length) this.pub.emit({ verb: "kb-read", actor: this.actor(this.lookup(threadId), threadId), detail: { tool: "search", threadKind: this.threadKindOf(threadId), hits } });
+        return;
+      }
+    } catch { /* ignore */ }
     try {
       const ev = workEventOfToolEnd(toolName, args, resultText, isError);
       if (!ev) return;

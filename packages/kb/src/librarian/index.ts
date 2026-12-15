@@ -10,7 +10,7 @@ export { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
 export { renderEntry, markProcessed } from "./commit.js";
 export { renderDomainDigest } from "./domains.js";
 export { syncDelivered } from "./groups.js";
-export { writeSections, readSections, readSectionIndex, membershipOf, sectionOfEntry, sectionIndexOf, digestMembership, type Membership, type DigestNode, membershipReport, foldSections, sectionsFile, placeEntryIds, recordEntryMoves, syncEntryIds, ensureEntryIds, reconcileEntryIds, writeSectionsMerged, writeDomainMerged } from "../store/index.js";
+export { writeSections, readSections, readSectionsShared, readSectionIndex, membershipOf, sectionOfEntry, sectionIndexOf, digestMembership, type Membership, type DigestNode, membershipReport, foldSections, sectionsFile, placeEntryIds, recordEntryMoves, syncEntryIds, ensureEntryIds, reconcileEntryIds, writeSectionsMerged, writeDomainMerged } from "../store/index.js";
 export { checkMembership, type Disagreement } from "../store/index.js";
 export { groupOf, anchorOf } from "../store/index.js";
 export { entryDomain, survivorOf, survivorsOf, resolveAliasedEntry } from "../store/index.js";
@@ -29,6 +29,7 @@ export {
 export { createLibrarianEngine } from "./engine.js";
 export {
   readLedger,
+  readLedgerAsync,
   appendLedger,
   invalidateLedgerCache,
   seenHashes,

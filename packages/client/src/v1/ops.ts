@@ -25,6 +25,12 @@ import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, Contribut
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
 export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
+/** GET /v1/kb/usage/:domain (hub only): per-entry read counters and section sums. 404 on a hub without the route, 503 `kb_unavailable` when counters are off. */
+export interface KbUsageView {
+  domain: string; map: number; search: number;
+  entries: { id: string; title: string; sectionId: string | null; reads: number; reads30d: number; hits: number; first: number | null; last: number | null; lastHit: number | null; wolves: Record<string, number>; kinds: Record<string, number>; created: string | null; promoted: string | null; graduated: string | null; graduatedFrom: string | null }[];
+  sections: { id: string; title: string; parentId: string | null; entries: number; reads: number; reads30d: number; hits: number; neverRead: number; neverReadShare: number; lastRead: number | null; lastPromoted: string | null; lastGraduated: string | null }[];
+}
 const op = <A, R>(method: string, path: string): Op<A, R, "json"> => ({ method, path, kind: "json" });
 const sse = <A, R>(method: string, path: string): Op<A, R, "sse"> => ({ method, path, kind: "sse" });
 
@@ -202,6 +208,7 @@ export const ops = {
   },
   kb: {
     getEntry: op<{ path: Id }, I<typeof KbEntryDetailSchema>>("GET", "/v1/kb/entries/:id"),
+    usage: op<{ path: { domain: string } }, KbUsageView>("GET", "/v1/kb/usage/:domain"),
     graph: op<{ query?: { domain?: string } } | void, I<typeof KbGraphSchema>>("GET", "/v1/kb/graph"),
     listCommits: op<{ query?: PQ & { domain?: string } } | void, Page<KbCommitRef>>("GET", "/v1/kb/commits"),
     match: op<{ body: KbMatchBody }, KbMatchResult>("POST", "/v1/kb/match"),

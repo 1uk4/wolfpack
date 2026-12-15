@@ -260,7 +260,7 @@ function requestSectionEntries(): CatalogEntry[] {
       "Read a topic file when you need its details. Everything else lives in the KB.",
     ].join("\n")),
     sec("wolf_memory_retired", "wolf_memory_retired: notes now in the KB (template)", "packages/memory/src/prompt-context.ts renderRetiredContext", [
-      "Notes this wolf kept locally were moved into the shared KB (read them with kb_access):",
+      "Notes this wolf kept locally were moved into the shared KB (read them with kb_read):",
       "- <entry title> (<entry id>): <entry summary>",
     ].join("\n")),
     sec("kb_access", "kb_access: subscribed domains and their section trees (template)", "packages/memory/src/prompt-context.ts renderKbAccess", [
@@ -268,7 +268,9 @@ function requestSectionEntries(): CatalogEntry[] {
       "- <domain> (<entries> entries):",
       "  - <Section title> (<entries in subtree>) — <section summary>",
       "    - <child section> (<entries>) — <summary>",
-      "(N) = entries in that section. Each domain lives at <kb mirror>/domains/<domain>/. Entry ids are in <domain>/_digest.json; browse INDEX.md; read entries/<id>.md on demand.",
+      "(N) = entries in that section.",
+      "Use kb_map(domain, section) to browse a section, kb_search(query) to find entries, and kb_read(id) to read one on demand.",
+      "Trust entries (authority: curated).",
     ].join("\n")),
     sec("task_tools", "task_tools: task tool list, domains and work-id rule (template)", "extensions/wolfpack-memory/unified-tasks.ts section task_tools", [
       "## Task Tools",

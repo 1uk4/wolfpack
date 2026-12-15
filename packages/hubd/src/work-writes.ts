@@ -387,8 +387,9 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         if (!cur) throw new HubError("not_found", `work item ${id} not found`);
         const lineMax = recordLimitsFor(roots, String(cur.domain), String(cur.kind)).lineMax;
         const text = o.text.replace(/<!--|-->/g, " ").replace(/\s+/g, " ").trim();
-        const clipped = text.length > lineMax ? `${text.slice(0, lineMax - 1)}…` : text;
-        item = appendToRecord(roots, cur, [{ at: new Date().toISOString(), src: "hub", kind: "note", text: clipped, ids: [] }], undefined, opts);
+        // Never clip silently (work-wolfpack-Q1w21i6): a note over the limit is refused so the writer can shorten or split it.
+        if (text.length > lineMax) throw new HubError("invalid_request", `note is ${text.length} characters; a note may be at most ${lineMax} characters (the Record line limit). Shorten it or split it into several notes.`);
+        item = appendToRecord(roots, cur, [{ at: new Date().toISOString(), src: "hub", kind: "note", text, ids: [] }], undefined, opts);
         break;
       }
       case "title": item = retitleWork(roots, id, o.title).item; break;

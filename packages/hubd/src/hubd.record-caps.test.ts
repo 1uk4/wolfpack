@@ -56,6 +56,16 @@ describe("Record caps from workspace settings", () => {
     expect((await r.append(task, [r.line("1"), r.line("2"), r.line("3")])).status).toBe(400);
     expect((await r.append(task, [r.line("1"), r.line("2")])).status).toBe(200);
   });
+
+  it("a note longer than lineMax is refused naming the limit, never clipped (work-wolfpack-Q1w21i6)", async () => {
+    const r = await rig();
+    const task = r.seeded.tasks[0]!;
+    expect((await r.setRecord({ lineMax: 50 })).status).toBe(200);
+    const long = await r.call("PATCH", `/v1/work/${task}`, { note: "w".repeat(60) });
+    expect(long.status).toBe(400);
+    expect(await long.text()).toContain("at most 50 characters");
+    expect((await r.call("PATCH", `/v1/work/${task}`, { note: "w".repeat(40) })).status).toBe(200);
+  });
 });
 
 describe("Record dedupe and revision", () => {

@@ -166,7 +166,9 @@ export class ActivityTap {
     try {
       for (const t of kbTargetsOfTool(toolName, args)) {
         if (!this.throttle.allow(threadId, t)) continue;
-        this.pub.emit({ verb: "kb-read", actor: this.actor(this.lookup(threadId), threadId), target: t, ...(t.domain ? { domain: t.domain } : {}) });
+        const tk = this.lookup(threadId)?.kind;
+        const detail = { tool: toolName === "kb_map" ? "map" as const : toolName === "kb_search" ? "search" as const : "read" as const, threadKind: tk === "subagent" ? "subagent" as const : tk === "feature" ? "feature" as const : "home" as const };
+        this.pub.emit({ verb: "kb-read", actor: this.actor(this.lookup(threadId), threadId), target: t, ...(t.domain ? { domain: t.domain } : {}), detail });
       }
     } catch { /* ignore */ }
     try {

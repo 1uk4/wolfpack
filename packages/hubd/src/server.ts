@@ -99,6 +99,7 @@ import { createUsageStore } from "./usage.js";
 import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
+import { createKbUsage, type KbUsage } from "./kb-usage.js";
 import { createActivityStore } from "./activity/store.js";
 import { createActivityHistory } from "./activity/history.js";
 import { createActivityDeriver } from "./activity/derive.js";
@@ -740,6 +741,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let stopWatcher: () => void = () => {};
   let tokensFlush: () => void = () => {};
   let authenticateFn!: (req: IncomingMessage) => AuthIdentity | null;
+  let kbUsageRef: KbUsage | undefined;
   let activityIngestFn!: ReturnType<typeof createActivityIngest>["ingest"];
   let link!: Link;
   let linkContrib!: LinkContributions;
@@ -880,8 +882,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         return undefined;
       }
     };
+    const kbUsage = createKbUsage({ file: join(opts.dataDir, "ledger", "kb-usage.json") });
+    kbUsageRef = kbUsage;
     const activityIngest = createActivityIngest({
-      onEvent: threadActivity,
+      onEvent: (ev) => { threadActivity(ev); kbUsage.record(ev); },
       bus: activityBus,
       presence,
       stats: activityStats,
@@ -2594,6 +2598,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const drained = (curator?.close() ?? Promise.resolve()).then(() => Promise.all([writer.close(), kbWriter!.close(), pendingPromotes?.drain()])).then(() => undefined); // drain: announceGraduated fires a record nobody awaits
         stopWatcher();
         tokensFlush();
+        void kbUsageRef?.close();
         bus.closeAll();
         linkContrib?.stop();
         commandHub.close();

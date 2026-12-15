@@ -7,7 +7,7 @@ const threads: Record<string, TapThread> = {
 };
 
 function setup() {
-  const emitted: { verb: string; actor: Record<string, unknown>; target?: Record<string, unknown> }[] = [];
+  const emitted: { verb: string; actor: Record<string, unknown>; target?: Record<string, unknown>; detail?: Record<string, unknown> }[] = [];
   const tap = new ActivityTap({ emit: (d) => void emitted.push(d as never) }, (id) => threads[id], 30_000);
   return { tap, emitted };
 }
@@ -160,6 +160,14 @@ describe("ActivityTap", () => {
       ["kb-read", "kb-section", "S1", "personal"],
       ["kb-read", "domain", "globex", "globex"],
     ]);
+  });
+
+  it("kb tool reads carry the access kind and the reading thread kind for the hub counters", () => {
+    const { tap, emitted } = setup();
+    tap.onToolStart("t1", "kb_read", { id: "kb-wolfpack-Ab12" });
+    tap.onToolStart("t1", "kb_map", { domain: "wolfpack" });
+    tap.onToolStart("c1", "kb_search", { domain: "wolfpack", query: "secret words" });
+    expect(emitted.map((e) => e.detail)).toEqual([{ tool: "read", threadKind: "feature" }, { tool: "map", threadKind: "feature" }, { tool: "search", threadKind: "subagent" }]);
   });
 
   it("non-KB paths and commands emit nothing, and a bash command with no read verb or that redirects into the KB is ignored", () => {

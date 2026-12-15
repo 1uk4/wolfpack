@@ -185,8 +185,11 @@ export function useSpaceDictation(c: Controls): void {
 			armed = true;
 			startedByHold = false;
 			pressThread = spaceContext?.()?.thread ?? null;
-			m.send({ type: "keydown", at: Date.now(), repeat: false, running: ref.current.running() });
-			timer = setTimeout(() => act(m.send({ type: "timer", at: Date.now() })), SPACE_HOLD_MS);
+			const downAt = Date.now();
+			m.send({ type: "keydown", at: downAt, repeat: false, running: ref.current.running() });
+			// A timer can wake a millisecond before Date.now() shows holdMs elapsed (the clock and the timer wheel round differently);
+			// the timer firing IS the hold, so the machine is told the full hold time. Without this a loaded CI run read 299 ms and the hold was lost.
+			timer = setTimeout(() => act(m.send({ type: "timer", at: Math.max(Date.now(), downAt + SPACE_HOLD_MS) })), SPACE_HOLD_MS);
 		};
 		const onUp = (e: KeyboardEvent) => {
 			if (!armed || (e.key !== " " && e.code !== "Space")) return;

@@ -98,8 +98,8 @@ export const ops = {
     changeSet: op<{ path: { id: string; setId: string } }, I<typeof ThreadChangeSetResponseSchema>>("GET", "/v1/threads/:id/changes/:setId"),
     diff: op<{ path: { name: string }; query: { set: string; path: string } }, I<typeof WorkspaceDiffResponseSchema>>("GET", "/v1/wolves/:name/workspace/diff"),
     baseDiff: op<{ path: { name: string }; query: { set: string } }, I<typeof WorkspaceBaseDiffResponseSchema>>("GET", "/v1/wolves/:name/workspace/base-diff"),
-    /** 403 `forbidden` with `details.reason: "denied"` for secret-like paths. */
     listing: op<{ path: { name: string }; query: { root: string; dir?: string } }, I<typeof WorkspaceListingResponseSchema>>("GET", "/v1/wolves/:name/workspace/listing"),
+    /** 403 `forbidden` with `details.reason: "denied"` for secret-like paths. */
     file: op<{ path: { name: string }; query: { root: string; path: string; max?: string } }, I<typeof WorkspaceFileResponseSchema>>("GET", "/v1/wolves/:name/workspace/file"),
     events: sse<{ path: { name: string } }, WorkspaceEvent>("GET", "/v1/wolves/:name/workspace/events"),
   },

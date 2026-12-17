@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { open, stat } from "node:fs/promises";
+import { constants, realpathSync } from "node:fs";
+import { lstat, open, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
 import type { WorkspaceListingResponse } from "@wolfpack/protocol";
@@ -8,101 +8,131 @@ import { HttpError } from "./http-error.js";
 import { registeredRoot, type WorkspaceApiDeps } from "./workspace-api.js";
 
 export const LISTING_TTL_MS = 30_000;
+export const LISTING_IDLE_EVICT_MS = 10 * 60_000;
 export const LISTING_MAX_FILES = 50_000;
 export const LISTING_BUILD_TIMEOUT_MS = 10_000;
 export const LISTING_MAX_BYTES = 2 * 1024 * 1024;
 const LOG_COMMITS = 2000;
+const LOG_MAX_BUFFER = 32 * 1024 * 1024;
+const STATUS_STAT_CAP = 500;
+const BATCH = 16;
+const CHUNK = 64 * 1024;
 
-interface FileInfo { lines: number; testLines: number; lastChange?: number; binary?: boolean }
-interface Index { files: Map<string, FileInfo>; truncated: boolean; builtAt: number; sig: string }
+interface FileInfo { lines: number; testLines: number; lastChange?: number; binary?: boolean; link?: boolean }
+interface Index { files: Map<string, FileInfo>; truncated: boolean; builtAt: number; usedAt: number; sig: string }
 
-/** Per-server cache of whole-root indexes. */
-export interface WorkspaceListingState { byRoot: Map<string, Index>; building: Map<string, Promise<Index>>; listening: WeakSet<object> }
-export const createWorkspaceListingState = (): WorkspaceListingState => ({ byRoot: new Map(), building: new Map(), listening: new WeakSet() });
+/** Per-server cache of whole-root indexes. `gen` counts invalidations per root so a build that raced one is not stored. */
+export interface WorkspaceListingState { byRoot: Map<string, Index>; building: Map<string, Promise<Index>>; gen: Map<string, number>; maxFiles: number; listening: WeakSet<object> }
+export const createWorkspaceListingState = (): WorkspaceListingState => ({ byRoot: new Map(), building: new Map(), gen: new Map(), maxFiles: LISTING_MAX_FILES, listening: new WeakSet() });
 
 const TEST_RE = /(^|\/)(__tests__|tests)\/|\.(test|spec)\./;
 
-function git(cwd: string, args: string[], timeout: number): Promise<string> {
+class Overflow extends Error {}
+
+/** Run git with whatever is left of the deadline as its timeout. */
+function git(cwd: string, args: string[], deadline: number, maxBuffer = 256 * 1024 * 1024): Promise<string> {
+  const left = deadline - Date.now();
+  if (left <= 0) return Promise.reject(new Error("deadline"));
   return new Promise((resolve, reject) => {
-    execFile("git", args, { cwd, maxBuffer: 256 * 1024 * 1024, timeout, encoding: "utf8" }, (err, out) => (err ? reject(err) : resolve(out)));
+    execFile("git", ["-c", "core.quotepath=false", ...args], { cwd, maxBuffer, timeout: left, encoding: "utf8" }, (err, out) => {
+      if (!err) return resolve(out);
+      reject((err as NodeJS.ErrnoException).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? new Overflow("git output over buffer") : new Error("git failed"));
+    });
   });
 }
 
-async function countLines(abs: string): Promise<{ lines: number; binary: boolean }> {
+/** Lines and binary flag, read in 64 KB chunks; never follows a link and skips anything that is not a regular file. */
+async function countLines(abs: string): Promise<{ lines: number; binary: boolean; link: boolean; mtimeMs?: number }> {
+  let ls;
+  try { ls = await lstat(abs); } catch { return { lines: 0, binary: false, link: false }; }
+  if (!ls.isFile()) return { lines: 0, binary: false, link: true, mtimeMs: ls.mtimeMs };
+  if (ls.size > LISTING_MAX_BYTES) return { lines: 0, binary: true, link: false, mtimeMs: ls.mtimeMs };
   let fh;
-  try { fh = await open(abs, "r"); } catch { return { lines: 0, binary: false }; }
+  try { fh = await open(abs, constants.O_RDONLY | constants.O_NOFOLLOW); } catch { return { lines: 0, binary: false, link: true, mtimeMs: ls.mtimeMs }; }
   try {
-    const st = await fh.stat();
-    if (!st.isFile()) return { lines: 0, binary: false };
-    if (st.size > LISTING_MAX_BYTES) return { lines: 0, binary: true };
-    const buf = Buffer.alloc(st.size);
-    let got = 0;
-    while (got < st.size) {
-      const { bytesRead } = await fh.read(buf, got, st.size - got, got);
+    const buf = Buffer.alloc(CHUNK);
+    let n = 0, lastByte = 10, total = 0;
+    for (;;) {
+      const { bytesRead } = await fh.read(buf, 0, CHUNK, total);
       if (bytesRead === 0) break;
-      got += bytesRead;
+      total += bytesRead;
+      for (let i = 0; i < bytesRead; i++) { const c = buf[i]!; if (c === 0) return { lines: 0, binary: true, link: false, mtimeMs: ls.mtimeMs }; if (c === 10) n++; }
+      lastByte = buf[bytesRead - 1]!;
+      if (total > LISTING_MAX_BYTES) return { lines: 0, binary: true, link: false, mtimeMs: ls.mtimeMs };
     }
-    const data = buf.subarray(0, got);
-    if (data.subarray(0, 8000).includes(0)) return { lines: 0, binary: true };
-    let n = 0;
-    for (let i = 0; i < data.length; i++) if (data[i] === 10) n++;
-    if (data.length > 0 && data[data.length - 1] !== 10) n++;
-    return { lines: n, binary: false };
-  } catch { return { lines: 0, binary: false }; } finally { await fh.close(); }
+    if (total > 0 && lastByte !== 10) n++;
+    return { lines: n, binary: false, link: false, mtimeMs: ls.mtimeMs };
+  } catch { return { lines: 0, binary: false, link: false, mtimeMs: ls.mtimeMs }; } finally { await fh.close(); }
 }
 
-async function signature(root: string): Promise<string> {
+/** HEAD plus the dirty set (count and newest mtime, statting at most 500 files). */
+async function signature(root: string, deadline: number): Promise<string> {
   let head = "";
-  try { head = (await git(root, ["rev-parse", "HEAD"], 5000)).trim(); } catch { /* no commits yet */ }
+  try { head = (await git(root, ["rev-parse", "HEAD"], deadline)).trim(); } catch { /* no commits yet */ }
   let dirty = "";
   try {
-    const out = await git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], 8000);
+    const out = await git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], deadline);
+    const names = out.split("\0").filter(Boolean).map((e) => e.slice(3));
     let max = 0;
-    const names = out.split("\0").filter(Boolean).map((e) => e.slice(3)).slice(0, 2000);
-    for (const n of names) { try { max = Math.max(max, (await stat(join(root, n))).mtimeMs); } catch { /* deleted */ } }
+    for (const n of names.slice(0, STATUS_STAT_CAP)) { try { max = Math.max(max, (await lstat(join(root, n))).mtimeMs); } catch { /* deleted */ } }
     dirty = `${names.length}:${max}`;
   } catch { /* not fatal */ }
   return `${head}|${dirty}`;
 }
 
-async function build(root: string, now: number, sig: string): Promise<Index> {
-  const deadline = Date.now() + LISTING_BUILD_TIMEOUT_MS;
+async function build(root: string, now: number, sig: string, deadline: number, maxFiles: number): Promise<Index> {
   let truncated = false;
-  const listed = await git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], LISTING_BUILD_TIMEOUT_MS).catch((e) => {
-    throw new HttpError("invalid_request", `not a git worktree root: ${(e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200)}`);
-  });
-  const tracked = new Set((await git(root, ["ls-files", "-z"], LISTING_BUILD_TIMEOUT_MS)).split("\0").filter(Boolean));
-  let paths = [...new Set(listed.split("\0").filter(Boolean))].filter((p) => !isDeniedWorkspacePath(p));
-  if (paths.length > LISTING_MAX_FILES) { paths = paths.slice(0, LISTING_MAX_FILES); truncated = true; }
+  // One pass: `-t` tags tracked files "H" and untracked "?".
+  let listed: string;
+  try { listed = await git(root, ["ls-files", "-z", "-t", "--cached", "--others", "--exclude-standard"], deadline); } catch { throw new HttpError("invalid_request", "not a git worktree root"); }
+  const tracked = new Set<string>();
+  let paths: string[] = [];
+  for (const e of listed.split("\0")) {
+    if (e.length < 3) continue;
+    const p = e.slice(2);
+    if (isDeniedWorkspacePath(p)) continue;
+    if (e[0] !== "?") tracked.add(p);
+    paths.push(p);
+  }
+  paths = [...new Set(paths)];
+  if (paths.length > maxFiles) { paths = paths.slice(0, maxFiles); truncated = true; }
 
-  // One log pass for last commit times (newest first: the first sighting of a path wins).
+  // One log pass, newest first: the first sighting of a path is its last change.
   const last = new Map<string, number>();
   try {
-    const log = await git(root, ["log", `-n${LOG_COMMITS}`, "--name-only", "--format=%x00%ct", "-z"], 8000);
-    let ct = 0;
-    for (const tok of log.split("\0")) {
-      if (!tok) continue;
-      const m = /^(\d+)\n?(.*)$/s.exec(tok);
-      if (m && /^\d{9,}$/.test(tok.split("\n")[0]!)) { ct = Number(m[1]) * 1000; if (m[2]) for (const f of m[2].split("\n")) if (f && !last.has(f)) last.set(f, ct); }
-      else for (const f of tok.split("\n")) if (f && !last.has(f)) last.set(f, ct);
+    const log = await git(root, ["log", `-n${LOG_COMMITS}`, "--name-only", "--no-renames", "--first-parent", "--format=%x00%ct"], deadline, LOG_MAX_BUFFER);
+    for (const chunk of log.split("\0")) {
+      if (!chunk) continue;
+      const [ct, ...names] = chunk.split("\n");
+      const at = Number(ct) * 1000;
+      if (!Number.isFinite(at)) continue;
+      for (const f of names) if (f && !last.has(f)) last.set(f, at);
     }
-  } catch { /* no history */ }
+  } catch (e) {
+    if (e instanceof Overflow) console.warn(`workspace listing: git log output over ${LOG_MAX_BUFFER} bytes for ${root}; last-change times omitted`);
+  }
 
   const files = new Map<string, FileInfo>();
-  for (let i = 0; i < paths.length; i += 64) {
+  for (let i = 0; i < paths.length; i += BATCH) {
     if (Date.now() > deadline) { truncated = true; break; }
-    await Promise.all(paths.slice(i, i + 64).map(async (p) => {
-      const abs = join(root, p);
-      const { lines, binary } = await countLines(abs);
+    await Promise.all(paths.slice(i, i + BATCH).map(async (p) => {
+      const { lines, binary, link, mtimeMs } = await countLines(join(root, p));
       let lastChange = tracked.has(p) ? last.get(p) : undefined;
-      if (lastChange === undefined) { try { lastChange = Math.round((await stat(abs)).mtimeMs); } catch { /* gone */ } }
+      if (lastChange === undefined && mtimeMs !== undefined) lastChange = Math.round(mtimeMs);
       const info: FileInfo = { lines, testLines: TEST_RE.test(p) ? lines : 0 };
       if (lastChange !== undefined) info.lastChange = lastChange;
       if (binary) info.binary = true;
+      if (link) info.link = true;
       files.set(p, info);
     }));
   }
-  return { files, truncated, builtAt: now, sig };
+  return { files, truncated, builtAt: now, usedAt: now, sig };
+}
+
+function invalidate(st: WorkspaceListingState, root: string): void {
+  st.gen.set(root, (st.gen.get(root) ?? 0) + 1);
+  st.byRoot.delete(root);
+  st.building.delete(root);
 }
 
 function attach(deps: WorkspaceApiDeps): void {
@@ -110,25 +140,39 @@ function attach(deps: WorkspaceApiDeps): void {
   const st = deps.state.listing;
   if (!b?.on || st.listening.has(b)) return;
   st.listening.add(b);
-  b.on("update", (root: string) => { st.byRoot.delete(root); try { st.byRoot.delete(realpathSync(root)); } catch { /* gone */ } });
+  b.on("update", (root: string) => {
+    invalidate(st, root);
+    try { invalidate(st, realpathSync(root)); } catch { /* gone */ }
+  });
+}
+
+/** Drop indexes of roots no longer registered, and ones unused for 10 minutes. */
+async function evict(deps: WorkspaceApiDeps, now: number): Promise<void> {
+  const st = deps.state.listing;
+  const live = new Set<string>();
+  for (const r of deps.roots()) { try { live.add(await realpath(r)); } catch { /* gone */ } }
+  for (const [k, v] of st.byRoot) if (!live.has(k) || now - v.usedAt > LISTING_IDLE_EVICT_MS) st.byRoot.delete(k);
 }
 
 async function indexFor(deps: WorkspaceApiDeps, root: string): Promise<Index> {
   attach(deps);
   const st = deps.state.listing;
   const now = (deps.now ?? Date.now)();
+  await evict(deps, now);
   const hit = st.byRoot.get(root);
-  if (hit && now - hit.builtAt < LISTING_TTL_MS) return hit;
+  if (hit && now - hit.builtAt < LISTING_TTL_MS) { hit.usedAt = now; return hit; }
   const pending = st.building.get(root);
   if (pending) return pending;
-  const p = (async () => {
-    const sig = await signature(root);
-    // Older than the TTL but HEAD and the dirty set are unchanged: keep it.
-    if (hit && hit.sig === sig) { hit.builtAt = now; return hit; }
-    const idx = await build(root, now, sig);
-    st.byRoot.set(root, idx);
+  const gen = st.gen.get(root) ?? 0;
+  const p: Promise<Index> = (async () => {
+    const deadline = Date.now() + LISTING_BUILD_TIMEOUT_MS;
+    const sig = await signature(root, deadline);
+    // Older than the TTL but HEAD and the dirty set are unchanged: keep it, unless it was cut short.
+    if (hit && !hit.truncated && hit.sig === sig) { hit.builtAt = now; hit.usedAt = now; return hit; }
+    const idx = await build(root, now, sig, deadline, st.maxFiles);
+    if ((st.gen.get(root) ?? 0) === gen) st.byRoot.set(root, idx);
     return idx;
-  })().finally(() => st.building.delete(root));
+  })().finally(() => { if (st.building.get(root) === p) st.building.delete(root); });
   st.building.set(root, p);
   return p;
 }
@@ -138,7 +182,7 @@ export async function workspaceListing(deps: WorkspaceApiDeps, rootParam: string
   let dir = (dirParam ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
   if (dir.includes("\0") || dir.startsWith("/") || dir.split("/").includes("..")) throw new HttpError("invalid_request", "dir must be relative, without .. segments");
   dir = dir.split("/").filter((s) => s && s !== ".").join("/");
-  if (dir && isDeniedWorkspacePath(dir)) throw new HttpError("forbidden", "path is not readable through the workspace API", undefined, { reason: "denied" });
+  if (dir && (isDeniedWorkspacePath(dir) || isDeniedWorkspacePath(`${dir}/`))) throw new HttpError("forbidden", "path is not readable through the workspace API", undefined, { reason: "denied" });
   const idx = await indexFor(deps, root);
   const prefix = dir ? `${dir}/` : "";
   const dirs = new Map<string, { path: string; files: number; lines: number; testLines: number; lastChange?: number }>();
@@ -147,7 +191,7 @@ export async function workspaceListing(deps: WorkspaceApiDeps, rootParam: string
     if (!p.startsWith(prefix)) continue;
     const rest = p.slice(prefix.length);
     const slash = rest.indexOf("/");
-    if (slash < 0) { files.push({ path: p, lines: f.lines, testLines: f.testLines, ...(f.lastChange !== undefined ? { lastChange: f.lastChange } : {}), ...(f.binary ? { binary: true } : {}) }); continue; }
+    if (slash < 0) { files.push({ path: p, lines: f.lines, testLines: f.testLines, ...(f.lastChange !== undefined ? { lastChange: f.lastChange } : {}), ...(f.binary ? { binary: true } : {}), ...(f.link ? { link: true } : {}) }); continue; }
     const dp = prefix + rest.slice(0, slash);
     let d = dirs.get(dp);
     if (!d) dirs.set(dp, d = { path: dp, files: 0, lines: 0, testLines: 0 });

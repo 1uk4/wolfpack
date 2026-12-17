@@ -68,7 +68,7 @@ export type WorkspaceFileResponse = z.infer<typeof WorkspaceFileResponseSchema>;
 export const WorkspaceListingResponseSchema = z.object({
   dir: z.string(),
   dirs: z.array(z.object({ path: z.string(), files: z.number(), lines: z.number(), testLines: z.number(), lastChange: z.number().optional() })),
-  files: z.array(z.object({ path: z.string(), lines: z.number(), testLines: z.number(), lastChange: z.number().optional(), binary: z.boolean().optional() })),
+  files: z.array(z.object({ path: z.string(), lines: z.number(), testLines: z.number(), lastChange: z.number().optional(), binary: z.boolean().optional(), link: z.boolean().optional() })),
   truncated: z.boolean().optional(),
 });
 export type WorkspaceListingResponse = z.infer<typeof WorkspaceListingResponseSchema>;

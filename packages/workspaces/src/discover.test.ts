@@ -33,6 +33,16 @@ describe("discoverWorkspaces", () => {
 });
 
 describe("listRepos", () => {
+  it("lists a non-git folder as one entry; its nested folders are not separate entries", () => {
+    const dir = tmp();
+    put(join(dir, "a", "apps", "console", "x.txt"), "x");
+    expect(listRepos(dir)).toEqual([{ name: "a", rel: "a", kind: "folder" }]);
+  });
+  it("keeps a group folder and the repo inside it", () => {
+    const dir = tmp();
+    mkdirSync(join(dir, "group", "repo1", ".git"), { recursive: true });
+    expect(listRepos(dir)).toEqual([{ name: "group", rel: "group", kind: "folder" }, { name: "repo1", rel: "group/repo1", kind: "git" }]);
+  });
   it("marks git repos (.git or bare), other dirs as folders, and does not descend into repos", () => {
     const dir = tmp();
     mkdirSync(join(dir, "repo-a", ".git"), { recursive: true });
@@ -47,7 +57,6 @@ describe("listRepos", () => {
     expect(r).toEqual([
       { name: "bare.git", rel: "bare.git", kind: "git" },
       { name: "docs", rel: "docs", kind: "folder" },
-      { name: "deep", rel: "docs/deep", kind: "folder" },
       { name: "grp", rel: "grp", kind: "folder" },
       { name: "repo-c", rel: "grp/repo-c", kind: "git" },
       { name: "repo-a", rel: "repo-a", kind: "git" },

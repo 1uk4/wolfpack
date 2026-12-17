@@ -122,7 +122,7 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 			<div className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 				<div data-testid="ws-header" className="sticky top-0 z-20 shrink-0 border-b bg-background px-3 pt-3">
 					<div data-testid="ws-row-1" className="grid grid-cols-2 gap-2 @md:flex @md:flex-wrap @md:items-center">
-						<WolfSelect groups={wolfGroups(groups)} current={inst.id} onPick={(id) => onPick(`pick-wolf:${id}`)} />
+						<WolfSelect groups={wolfGroups(groups)} current={inst.id} wolf={inst.wolf} onPick={(id) => onPick(`pick-wolf:${id}`)} />
 						<InstanceSelect instances={siblings} current={inst.id} onPick={onPick} />
 					</div>
 					<div data-testid="ws-row-2" className="mt-2 flex min-w-0 items-center gap-2">

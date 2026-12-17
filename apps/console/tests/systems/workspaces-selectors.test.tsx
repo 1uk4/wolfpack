@@ -108,6 +108,16 @@ describe("workspace dropdown", () => {
 		assert.match(m.host.querySelector('button[aria-label="Wolf"]')!.textContent ?? "", /juno/);
 	});
 
+	it("the Wolf trigger names the wolf when another of its workspaces is open", async () => {
+		const inst = (id: string, workspace: string, wolf: string) => ({ id, workspace, host: "box", wolf, path: `/srv/${workspace}`, seenAt: "2026-01-01T00:00:00Z", presence: "online", repos: [{ rel: ".", kind: "git" }] });
+		const nf = async () => { throw Object.assign(new Error("not found"), { status: 404 }); };
+		const instances = [inst("i1", "alpha", "wolfa"), inst("i2", "beta", "wolfa"), inst("i3", "gamma", "wolfb")];
+		const api = { registry: { instances: async () => ({ instances }) }, threads: { list: async () => ({ items: [] }) }, workspaceApi: { changes: nf, tree: nf, events: async function* () { throw Object.assign(new Error("not found"), { status: 404 }); } } };
+		const m = await mountView(<WorkspacesPage />, { hash: "#/workspaces?instance=i2", api });
+		await tick(400);
+		assert.equal((m.host.querySelector('button[aria-label="Wolf"]')!.textContent ?? "").trim(), "wolfa");
+	});
+
 	it("changes and diff sit in a container-query wrapper with no fixed height", async () => {
 		const m = await mountView(<WorkspacesPage />, { hash: "#/workspaces?instance=i-mac-wolfpack&thread=t-us&demo=1", api: {} });
 		await tick(400);

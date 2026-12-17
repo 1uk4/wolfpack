@@ -19,8 +19,10 @@ export interface ThreadOption { id: string; title: string; home?: boolean; paren
 const TRIGGER = "inline-flex min-h-11 w-full min-w-0 max-w-full @md:w-auto items-center gap-2 rounded-md border bg-card px-3 text-left text-sm hover:bg-accent md:min-h-8";
 
 /** Wolf dropdown: one entry per wolf, grouped under its machine. `current` is any instance id of the chosen wolf. */
-export function WolfSelect({ groups, current, onPick }: { groups: MachineGroup[]; current: string; onPick: (id: string) => void }): ReactNode {
-	const cur = groups.flatMap((g) => g.instances).find((i) => i.id === current);
+export function WolfSelect({ groups, current, wolf, onPick }: { groups: MachineGroup[]; current: string; wolf?: string; onPick: (id: string) => void }): ReactNode {
+	// The groups hold one instance per wolf, so match the current wolf by name: `current` may be another workspace of that wolf.
+	const all = groups.flatMap((g) => g.instances);
+	const cur = all.find((i) => i.id === current) ?? (wolf ? all.find((i) => i.wolf === wolf) : undefined);
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger aria-label="Wolf" className={TRIGGER}>

@@ -71,10 +71,11 @@ export function ChangesPane({ files, selected, onOpen, onOpenThread }: { files: 
 		return [...g];
 	}, [shown]);
 	if (files.length === 0) return <StateBlock kind="empty" text="No changes yet in this thread" />;
+	const shownChips = CHIPS.filter((c) => counts[c.s] > 0).length > 1 ? CHIPS.filter((c) => counts[c.s] > 0) : [];
 	const allOn = statuses.length === 0;
 	return (
 		<div className="flex min-w-0 flex-col">
-			<div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+			<div className="@container flex flex-wrap items-center gap-2 border-b px-3 py-2">
 				<div role="group" aria-label="View" className="inline-flex rounded-lg border bg-background p-0.5">
 					{([["list", ListIcon, "List"], ["tree", ListTree, "Tree"]] as const).map(([m, Icon, label]) => (
 						<button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm md:min-h-8 ${mode === m ? "bg-accent text-foreground" : "text-muted-foreground"}`}>
@@ -83,11 +84,10 @@ export function ChangesPane({ files, selected, onOpen, onOpenThread }: { files: 
 						</button>
 					))}
 				</div>
-				<input aria-label="Filter files" value={text} onChange={(e) => setText(e.target.value)} placeholder="Filter files" className="min-h-11 min-w-0 flex-1 rounded-md border bg-transparent px-3 text-sm md:min-h-8" />
-			</div>
-			<div className="flex gap-1.5 overflow-x-auto border-b px-3 py-2">
+				<input aria-label="Filter files" value={text} onChange={(e) => setText(e.target.value)} placeholder="Filter files" className="min-h-11 min-w-32 flex-1 rounded-md border bg-transparent px-3 text-sm md:min-h-8" />
+				{shownChips.length > 0 ? <div className="flex min-w-0 shrink-0 flex-wrap gap-1.5">
 				<button type="button" aria-pressed={allOn} onClick={() => setStatuses([])} className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3 text-xs md:min-h-7 ${allOn ? "border-ring bg-accent" : "text-muted-foreground"}`}>All {files.length}</button>
-				{CHIPS.map(({ s, label }) => {
+				{shownChips.map(({ s, label }) => {
 					const on = statuses.includes(s);
 					return (
 						<button key={s} type="button" aria-pressed={on} onClick={() => setStatuses(on ? statuses.filter((x) => x !== s) : [...statuses, s])} className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border px-3 text-xs md:min-h-7 ${on ? "border-ring bg-accent" : "text-muted-foreground"}`}>
@@ -95,6 +95,7 @@ export function ChangesPane({ files, selected, onOpen, onOpenThread }: { files: 
 						</button>
 					);
 				})}
+				</div> : null}
 			</div>
 			{shown.length === 0 ? (
 				<StateBlock kind="empty" text="No files match the filter." />

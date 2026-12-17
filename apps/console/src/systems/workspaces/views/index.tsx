@@ -110,14 +110,8 @@ function Workbench({ backend, inst, groups, siblings, onPick, onTarget }: { back
 		body = (
 			<div data-testid="ws-changes" className="@container flex min-h-0 min-w-0 flex-1 flex-col @4xl:flex-row">
 				<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className={`min-h-0 min-w-0 overflow-auto border-b @4xl:w-[440px] @4xl:shrink-0 @4xl:border-b-0 @4xl:border-r ${path ? "@max-4xl:hidden" : ""}`}>
-					<div className="space-y-1 border-b px-3 py-2.5">
-						<div className="text-xs"><span className="text-muted-foreground">vs {current.baseRef ?? "base"} · </span><Counts a={totals(current.files).added} r={totals(current.files).removed} /> <span className="text-muted-foreground">· {current.files.length} files · v{current.version}</span></div>
+					<div className={live ? "border-b px-3 py-2" : "hidden"}>
 						{live ? <div role="status" className="flex items-center gap-1.5 text-xs"><span className="size-2 animate-pulse rounded-full bg-ring" />{row?.live ?? "changes arriving"}</div> : null}
-						{mine.length > 1 ? (
-							<select aria-label="Change set" value={current.id} onChange={(e) => setSetId(e.target.value)} className="min-h-11 w-full rounded-md border bg-transparent px-2 text-sm md:min-h-8">
-								{mine.map((s) => <option key={s.id} value={s.id}>{setOptionLabel(s, ch.sets, rows)}</option>)}
-							</select>
-						) : null}
 					</div>
 					<ChangesPane files={current.files} selected={path} onOpen={setPath} onOpenThread={() => { window.location.hash = threadHref(current.threadId); }} />
 				</div>
@@ -159,6 +153,15 @@ function Workbench({ backend, inst, groups, siblings, onPick, onTarget }: { back
 					</div>
 					{scope.kind === "base" ? (
 						<p className="mb-2 mt-1.5 flex min-w-0 gap-1 text-xs text-muted-foreground" data-testid="ws-stats"><span className="min-w-0 truncate font-mono" title={repoPath}>{midTruncate(repoPath, 56)}</span>{scopeTree?.stats && scopeTree.stats.files > 0 ? <span className="hidden shrink-0 @md:inline">· git · {scopeTree.stats!.files.toLocaleString("en-US")} files · {scopeTree.stats!.lines.toLocaleString("en-US")} lines{scopeTree.stats!.lines > 0 ? ` · test ${Math.round((scopeTree.stats!.testLines / scopeTree.stats!.lines) * 100)}%` : ""}</span> : null}</p>
+					) : current && scope.kind === "thread" ? (
+						<div data-testid="ws-stats" title={`${rows.length} open threads · ${all.files.toLocaleString("en-US")} files changed${baseRefs ? ` (vs ${baseRefs})` : ""} · +${all.added} −${all.removed}`} className="mb-2 mt-1.5 flex min-w-0 items-center gap-2 text-xs">
+							<span className="shrink-0"><span className="text-muted-foreground">vs {current.baseRef ?? "base"} · </span><Counts a={totals(current.files).added} r={totals(current.files).removed} /> <span className="text-muted-foreground">· {current.files.length} {current.files.length === 1 ? "file" : "files"} · v{current.version}</span></span>
+{mine.length > 1 ? (
+							<select aria-label="Change set" value={current.id} onChange={(e) => setSetId(e.target.value)} className="min-h-11 min-w-0 max-w-full flex-1 rounded-md border bg-transparent px-2 text-sm md:min-h-8">
+									{mine.map((s) => <option key={s.id} value={s.id}>{setOptionLabel(s, ch.sets, rows)}</option>)}
+							</select>
+						) : null}
+						</div>
 					) : <p className="mb-2 mt-1.5 min-w-0 truncate text-xs text-muted-foreground" data-testid="ws-stats" title={inst.path}>{rows.length} open threads · {all.files.toLocaleString("en-US")} files changed{baseRefs ? ` (vs ${baseRefs})` : ""} · <Counts a={all.added} r={all.removed} /></p>}
 				</div>
 				<div className="flex min-h-0 flex-1 flex-col">{body}</div>

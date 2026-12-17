@@ -14,7 +14,7 @@ export type CleanupResults = Awaited<ReturnType<Ops["cleanupApply"]>>;
 export type RebuildPlan = Awaited<ReturnType<Ops["rebuildPlan"]>>;
 export type RebuildJob = Awaited<ReturnType<Ops["rebuildJob"]>>;
 
-export interface ThreadRow { id: string; title: string; wolf: string; parentThreadId?: string; branch?: string; live?: string }
+export interface ThreadRow { id: string; title: string; wolf: string; home?: boolean; parentThreadId?: string; branch?: string; live?: string }
 export interface FileBody { path: string; size: number; binary: boolean; truncated: boolean; content?: string }
 
 export interface Backend {
@@ -54,7 +54,7 @@ export function openThreads(items: readonly { id: string; title: string; wolf: s
 	const open = new Set(items.filter((t) => t.closed !== true).map((t) => t.id));
 	return items
 		.filter((t) => open.has(t.id))
-		.map((t) => ({ id: t.id, title: t.kind === "home" ? t.wolf : t.title, wolf: t.wolf, ...(t.parentThreadId && open.has(t.parentThreadId) ? { parentThreadId: t.parentThreadId } : {}) }));
+		.map((t) => ({ id: t.id, title: t.kind === "home" ? t.wolf : t.title, wolf: t.wolf, ...(t.kind === "home" ? { home: true } : {}), ...(t.parentThreadId && open.has(t.parentThreadId) ? { parentThreadId: t.parentThreadId } : {}) }));
 }
 
 /** Label of a change set: its thread's title (matched on id), else "thread xxxx…"; never a raw UUID. */

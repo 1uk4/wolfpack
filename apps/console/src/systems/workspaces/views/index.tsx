@@ -60,7 +60,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 		setScope(v === "base" ? { kind: "base" } : { kind: "thread", id: v });
 		writeHash({ instance: inst.id, thread: v === "base" ? null : v });
 	};
-	const options = rows.map((t) => { const s = sums(ch.sets.filter((x) => x.threadId === t.id)); return { id: t.id, title: t.title, ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}), added: s.added, removed: s.removed }; });
+	const options = rows.map((t) => { const s = sums(ch.sets.filter((x) => x.threadId === t.id)); return { id: t.id, title: t.title, ...(t.home ? { home: true } : {}), ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}), added: s.added, removed: s.removed }; });
 
 	let body: ReactNode;
 	if (isMissingRoute(threads.error) || isMissingRoute(ch.error) || (scope.kind === "base" && isMissingRoute(baseTree.error))) {

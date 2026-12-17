@@ -13,7 +13,7 @@ function WolfMark({ wolf }: { wolf: string }): ReactNode {
 	return <span className="inline-flex shrink-0 text-[13px]"><OrchestratorMark hex={wolfHex(presence.status === "ready" ? presence.data.find((w) => w.name === wolf)?.color : undefined)} /></span>;
 }
 
-export interface ThreadOption { id: string; title: string; parentThreadId?: string; added: number; removed: number }
+export interface ThreadOption { id: string; title: string; home?: boolean; parentThreadId?: string; added: number; removed: number }
 
 const TRIGGER = "inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-md border bg-card px-3 text-left text-sm hover:bg-accent md:min-h-8";
 
@@ -48,8 +48,9 @@ export function WorkspaceSelect({ groups, current, onPick }: { groups: MachineGr
 
 /** Thread dropdown: the wolf's main thread, open threads with sub-agents nested under their parent, then base. */
 export function ThreadSelect({ wolf, threads, value, onPick }: { wolf: string; threads: ThreadOption[]; value: string; onPick: (v: string) => void }): ReactNode {
-	const label = (t: ThreadOption) => (t.id === wolf ? wolf : t.title);
-	const top = threads.filter((t) => !t.parentThreadId).sort((a, b) => Number(b.id === wolf) - Number(a.id === wolf));
+	const isMain = (t: ThreadOption) => t.home === true || t.id === wolf;
+	const label = (t: ThreadOption) => (isMain(t) ? wolf : t.title);
+	const top = threads.filter((t) => !t.parentThreadId).sort((a, b) => Number(isMain(b)) - Number(isMain(a)));
 	const ordered = top.flatMap((t) => [{ t, depth: 0 }, ...threads.filter((s) => s.parentThreadId === t.id).map((s) => ({ t: s, depth: 1 }))]);
 	const orphans = threads.filter((s) => s.parentThreadId && !top.some((t) => t.id === s.parentThreadId)).map((t) => ({ t, depth: 1 }));
 	const cur = threads.find((t) => t.id === value);
@@ -68,7 +69,7 @@ export function ThreadSelect({ wolf, threads, value, onPick }: { wolf: string; t
 				<ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start" aria-label="Thread">
-				{[...ordered, ...orphans].map(({ t, depth }) => item(t.id, depth, label(t), <Counts a={t.added} r={t.removed} />, t.id === wolf ? <WolfMark wolf={wolf} /> : <GitBranch aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />))}
+				{[...ordered, ...orphans].map(({ t, depth }) => item(t.id, depth, label(t), <Counts a={t.added} r={t.removed} />, isMain(t) ? <WolfMark wolf={wolf} /> : <GitBranch aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />))}
 				{item("base", 0, "base · read-only files")}
 			</DropdownMenuContent>
 		</DropdownMenu>

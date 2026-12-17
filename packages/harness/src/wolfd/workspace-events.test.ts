@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ChangeEvent } from "./changes/index.js";
 import { HttpError } from "./http-error.js";
-import { WS_EVENTS_BLOCKED_CLOSE_MS, WS_EVENTS_GRACE_MS, createWorkspaceEvents, type WorkspaceEventsTimers } from "./workspace-events.js";
+import { WS_EVENTS_BLOCKED_CLOSE_MS, WS_EVENTS_KEEPALIVE_MS, WS_EVENTS_GRACE_MS, createWorkspaceEvents, type WorkspaceEventsTimers } from "./workspace-events.js";
 
 /** A manual clock: timers fire only when the test advances time. */
 function fakeClock() {
@@ -195,9 +195,10 @@ describe("workspace event stream", () => {
 
 /** A response whose write() backs up until the test drains it. */
 function fakeRes() {
-  const res = Object.assign(new EventEmitter(), { destroyed: false, writableEnded: false, full: false, out: [] as string[], statusCode: 0 }) as unknown as EventEmitter & { destroyed: boolean; writableEnded: boolean; full: boolean; out: string[]; writeHead: () => void; write: (t: string) => boolean; end: () => void };
+  const res = Object.assign(new EventEmitter(), { destroyed: false, writableEnded: false, full: false, out: [] as string[], statusCode: 0 }) as unknown as EventEmitter & { destroyed: boolean; writableEnded: boolean; full: boolean; out: string[]; writeHead: () => void; destroy: () => void; write: (t: string) => boolean; end: () => void };
   res.writeHead = () => {};
   res.write = (t: string) => { res.out.push(t); return !res.full; };
+  res.destroy = () => { res.destroyed = true; res.emit("close"); };
   res.end = () => { res.writableEnded = true; res.emit("close"); };
   return res;
 }
@@ -210,7 +211,7 @@ describe("workspace event stream backpressure", () => {
     const res = fakeRes();
     ev.subscribe(Object.assign(new EventEmitter(), { headers: {} }) as never, res as never);
     const types = () => res.out.join("").split("\n\n").filter((f) => f.includes("data: ")).map((f) => (JSON.parse(/^data: (.*)$/m.exec(f)![1]!) as { type: string }).type);
-    return { c, l, res, types, edit: (set: string) => { for (const f of l) f({ setId: set, paths: ["p"], version: 1 }); } };
+    return { c, l, ev, res, types, edit: (set: string) => { for (const f of l) f({ setId: set, paths: ["p"], version: 1 }); } };
   }
   it("drops events for a client whose write backs up and sends one resync once it drains", () => {
     const t = setup();
@@ -218,6 +219,8 @@ describe("workspace event stream backpressure", () => {
     t.edit("s1"); t.c.advance(500); // this write returns false: client is now blocked
     t.edit("s2"); t.c.advance(500);
     t.edit("s3"); t.c.advance(500);
+    t.c.advance(WS_EVENTS_KEEPALIVE_MS); // a keepalive tick during the block is dropped too
+    expect(t.res.out.filter((x) => x.startsWith(": ka"))).toEqual([]);
     expect(t.types()).toEqual(["hello", "workspace.change"]);
     t.res.full = false;
     t.res.emit("drain");
@@ -232,6 +235,16 @@ describe("workspace event stream backpressure", () => {
     t.c.advance(WS_EVENTS_BLOCKED_CLOSE_MS - 1);
     expect(t.res.writableEnded).toBe(false);
     t.c.advance(1);
-    expect(t.res.writableEnded).toBe(true);
+    expect(t.res.destroyed).toBe(true);
+    expect(t.ev.subscribers()).toBe(0);
+  });
+  it("frees the slot of a stalled client so a ninth subscriber can connect", () => {
+    const t = setup();
+    for (let i = 0; i < 7; i++) t.ev.subscribe(Object.assign(new EventEmitter(), { headers: {} }) as never, fakeRes() as never);
+    expect(() => t.ev.subscribe(Object.assign(new EventEmitter(), { headers: {} }) as never, fakeRes() as never)).toThrow(HttpError);
+    t.res.full = true;
+    t.edit("s1"); t.c.advance(500);
+    t.c.advance(WS_EVENTS_BLOCKED_CLOSE_MS);
+    expect(() => t.ev.subscribe(Object.assign(new EventEmitter(), { headers: {} }) as never, fakeRes() as never)).not.toThrow();
   });
 });

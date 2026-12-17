@@ -71,6 +71,7 @@ export function createWorkspaceEvents(deps: WorkspaceEventsDeps) {
   function write(sub: Sub, text: string): void {
     const res = sub.res;
     if (res.destroyed || res.writableEnded) return;
+    if (sub.blocked) return; // backed up: everything (keepalives too) is dropped; the drain handler sends the one resync
     let ok: boolean;
     try { ok = res.write(text); } catch { try { res.end(); } catch { /* already gone */ } return; }
     if (!ok) {
@@ -78,7 +79,7 @@ export function createWorkspaceEvents(deps: WorkspaceEventsDeps) {
       sub.blocked = true;
       sub.queue.clear();
       if (sub.timer !== undefined) { timers.clearTimeout(sub.timer); sub.timer = undefined; }
-      if (sub.blockedTimer === undefined) sub.blockedTimer = timers.setTimeout(() => { sub.blockedTimer = undefined; if (sub.blocked) { try { res.end(); } catch { /* gone */ } } }, WS_EVENTS_BLOCKED_CLOSE_MS);
+      sub.blockedTimer = timers.setTimeout(() => { sub.blockedTimer = undefined; if (sub.blocked) { try { res.destroy(); } catch { /* gone */ } } }, WS_EVENTS_BLOCKED_CLOSE_MS);
       res.once("drain", () => {
         if (sub.blockedTimer !== undefined) { timers.clearTimeout(sub.blockedTimer); sub.blockedTimer = undefined; }
         sub.blocked = false;

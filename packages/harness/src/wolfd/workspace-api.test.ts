@@ -42,10 +42,11 @@ describe("workspace file route", () => {
   });
   it("refuses secret-like paths with forbidden and reason denied, also through a symlink", async () => {
     mkdirSync(join(root, ".git"));
+    mkdirSync(join(root, ".Git"), { recursive: true });
     mkdirSync(join(root, "den"));
     mkdirSync(join(root, "a"));
     mkdirSync(join(root, ".wolfpack/keys"), { recursive: true });
-    const names = [".git/config", ".env", ".env.local", "a/b.pem", "k.key", "c.p12", "c.pfx", "id_rsa", "id_ed25519.pub", "id_ecdsa", ".npmrc", ".netrc", "den/session.sqlite", "den/session.sqlite-wal", ".wolfpack/keys/x.txt"];
+    const names = [".Git/config", ".ENV", ".git/config", ".env", ".env.local", "a/b.pem", "k.key", "c.p12", "c.pfx", "id_rsa", "id_ed25519.pub", "id_ecdsa", ".npmrc", ".netrc", "den/session.sqlite", "den/session.sqlite-wal", ".wolfpack/keys/x.txt"];
     for (const n of names) writeFileSync(join(root, n), "secret") ;
     for (const n of names) expect([n, await reason(workspaceFile(deps, root, n, null))]).toEqual([n, "forbidden:denied"]);
     symlinkSync(join(root, ".env"), join(root, "innocent.txt"));

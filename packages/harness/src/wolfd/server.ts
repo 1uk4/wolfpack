@@ -13,7 +13,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -82,7 +82,7 @@ import { WolfSettingsStore, SettingsError } from "./wolf-settings.js";
 import { patchMemorySettings, readMemorySettingsView } from "./memory-settings.js";
 import { buildMemoryPlan } from "./memory-plan.js";
 import { DEFAULT_CONSOLIDATION, type ModelTable } from "@wolfpack/engine";
-import { PutWolfSettingsBodySchema, RevealBodySchema, PRESENCE_MAX_THREADS, type CardAnswers, type PresenceFocus, type PresenceThread, type SubmitAck } from "@wolfpack/protocol";
+import { WorkspaceCleanupPlanBodySchema, WorkspaceCleanupApplyBodySchema, WorkspaceRebuildPlanBodySchema, WorkspaceRebuildBodySchema, PutWolfSettingsBodySchema, RevealBodySchema, PRESENCE_MAX_THREADS, type CardAnswers, type PresenceFocus, type PresenceThread, type SubmitAck } from "@wolfpack/protocol";
 import { dropHiddenAnswers, validateAnswers } from "./cards.js";
 import { postStartRejectionCount } from "../crash-guard.js";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
@@ -102,6 +102,7 @@ import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
 import { createWorkspaceEvents, type WorkspaceEvents } from "./workspace-events.js";
+import { createWorkspaceOps, type WorkspaceOps } from "./workspace-ops.js";
 import { workspaceListing } from "./workspace-listing.js";
 import { createWorkspaceApiState, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, threadChangeList, threadChangeSet, type WorkspaceApiDeps } from "./workspace-api.js";
 import { createBranchIndex, type BranchIndex, type Owner } from "./branches/index.js";
@@ -172,6 +173,8 @@ export interface WolfServerOptions {
   configFile?: string;
   /** The environment the wolf runs with, for the /settings env-name report. Default process.env. */
   env?: NodeJS.ProcessEnv;
+  /** Workspace rebuild settings (wolf.yaml `worktree:`). `validateOrigin` is a construction-time test seam, never read from a request. */
+  workspaceOps?: { workspacesRoot?: string; storeDir?: string; pnpmPath?: string; validateOrigin?: (origin: string) => boolean };
   /** Restart this wolfd (exit so the supervisor starts it again). Unset = nothing supervises it: /settings/restart answers 409. */
   restart?: () => void;
   /** A restart is refused until the process has been up this long (default 60000): systemd's start limit is 5 per 300s. */
@@ -558,6 +561,7 @@ export class WolfServer {
     if (this.socketPath) rmSync(this.socketPath, { force: true });
     this.subagents?.close();
     this.branches?.close();
+    this.wsOps?.close();
     for (const t of this.threads.values()) await t.close();
     if (this.opts.den) disposeMemoryEvents(this.opts.den);
   }
@@ -608,6 +612,27 @@ export class WolfServer {
 
   /** Deps of the Workspace API read routes: registered roots are the wolf workspace plus every known thread / sub-agent worktree. */
   private wsEvents?: WorkspaceEvents;
+  private wsOps?: WorkspaceOps;
+  private workspaceEvents(): WorkspaceEvents {
+    return (this.wsEvents ??= createWorkspaceEvents({
+      boot: this.boot, changes: this.changes, branches: this.branches,
+      sets: () => [...this.threads.keys()].flatMap((id) => this.changes?.listSets(id) ?? []).map((s) => ({ setId: s.id, version: s.version ?? 0 })),
+    }));
+  }
+  /** Rebuild and cleanup ops (owner devices only; hubd scopes the routes). Keys come from the wolf's effective env, never process.env. */
+  private workspaceOps(): WorkspaceOps {
+    const o = this.opts.workspaceOps;
+    return (this.wsOps ??= createWorkspaceOps({
+      api: () => this.workspaceApi(),
+      ...(this.opts.den ? { den: this.opts.den } : {}),
+      workspacesRoot: o?.workspacesRoot ?? join(this.opts.wolfHome ?? dirname(this.opts.configFile ?? "."), "workspaces"),
+      ...(o?.storeDir ? { storeDir: o.storeDir } : {}),
+      ...(o?.pnpmPath ? { pnpmPath: o.pnpmPath } : {}),
+      ...(o?.validateOrigin ? { validateOrigin: o.validateOrigin } : {}),
+      keyStore: (n) => this.opts.env?.[n],
+      emit: (ev) => this.workspaceEvents().publish(ev),
+    }));
+  }
   private readonly wsApiState = createWorkspaceApiState();
   private workspaceApi(): WorkspaceApiDeps {
     return { changes: this.changes, branches: this.branches, state: this.wsApiState, ownsThread: (id) => this.threads.has(id), roots: () => [...(this.opts.workspace ? [this.opts.workspace] : []), ...this.branchOwners().map((o) => o.path)] };
@@ -1794,10 +1819,29 @@ export class WolfServer {
         return this.activityStream(req, res, url);
       case "streamWorkspaceEvents":
         this.checkWolf(params.name);
-        return (this.wsEvents ??= createWorkspaceEvents({
-          boot: this.boot, changes: this.changes, branches: this.branches,
-          sets: () => [...this.threads.keys()].flatMap((id) => this.changes?.listSets(id) ?? []).map((s) => ({ setId: s.id, version: s.version ?? 0 })),
-        })).subscribe(req, res);
+        return this.workspaceEvents().subscribe(req, res);
+      case "workspaceCleanupPlan":
+      case "workspaceCleanupApply":
+      case "workspaceRebuildPlan":
+      case "workspaceRebuildStart": {
+        this.checkWolf(params.name);
+        const raw = await readJson(req);
+        const schema = { workspaceCleanupPlan: WorkspaceCleanupPlanBodySchema, workspaceCleanupApply: WorkspaceCleanupApplyBodySchema, workspaceRebuildPlan: WorkspaceRebuildPlanBodySchema, workspaceRebuildStart: WorkspaceRebuildBodySchema }[m.name];
+        const body = schema.safeParse(raw);
+        if (!body.success) throw new HttpError("invalid_request", `invalid body: ${body.error.issues[0]?.message ?? "see the route schema"}`);
+        const ops = this.workspaceOps();
+        const b = body.data as never;
+        if (m.name === "workspaceCleanupPlan") return this.json(res, 200, await ops.cleanupPlan(b));
+        if (m.name === "workspaceCleanupApply") return this.json(res, 200, await ops.cleanupApply(b));
+        if (m.name === "workspaceRebuildPlan") return this.json(res, 200, await ops.rebuildPlan(b));
+        return this.json(res, 202, await ops.rebuildStart(b));
+      }
+      case "getWorkspaceRebuild":
+        this.checkWolf(params.name);
+        return this.json(res, 200, this.workspaceOps().rebuildJob(params.jobId));
+      case "abortWorkspaceRebuild":
+        this.checkWolf(params.name);
+        return this.json(res, 200, this.workspaceOps().rebuildAbort(params.jobId));
       case "getWorkspaceTree":
         this.checkWolf(params.name);
         return this.json(res, 200, await workspaceTree(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("fresh") === "1"));

@@ -207,6 +207,9 @@ export function createWorkspaceEvents(deps: WorkspaceEventsDeps) {
     res.on("close", gone);
   }
 
-  return { subscribe, subscribers: () => subs.size };
+  let jobSeq = 0;
+  /** Push a frame that is not derived from a tracker (rebuild progress). Never coalesced. */
+  const publish = (ev: WorkspaceEvent): void => emit(`p:${++jobSeq}`, ev);
+  return { subscribe, publish, subscribers: () => subs.size };
 }
 export type WorkspaceEvents = ReturnType<typeof createWorkspaceEvents>;

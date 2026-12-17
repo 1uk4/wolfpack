@@ -90,18 +90,17 @@ export function realBackend(api: Api): Backend {
 			return (await reg.instances(undefined, signal ? { signal } : undefined)).instances;
 		},
 		threads: async (wolf, signal) => openThreads(await allThreads(api, wolf, signal)),
-		// `workspace` and `repo` are new wolfd params the client types do not list yet; older wolfds ignore them.
-		changes: async (_w, id, signal, workspace) => (await api.workspaceApi.changes({ path: { id }, ...(workspace ? { query: { workspace } } : {}) } as never, signal ? { signal } : undefined)).sets as unknown as StoreSet[],
+		changes: async (_w, id, signal, workspace) => (await api.workspaceApi.changes({ path: { id }, ...(workspace ? { query: { workspace } } : {}) }, signal ? { signal } : undefined)).sets as unknown as StoreSet[],
 		changeSet: async (_w, id, setId) => (await api.workspaceApi.changeSet({ path: { id, setId } })).set as unknown as StoreSet,
 		diff: async (name, set, path, signal) => (await api.workspaceApi.diff({ path: { name }, query: { set, path } }, signal ? { signal } : undefined)).diff,
 		tree: (name, root, signal) => api.workspaceApi.tree({ path: { name }, query: { root, fresh: "1" } }, signal ? { signal } : undefined),
 		file: (name, root, path) => api.workspaceApi.file({ path: { name }, query: { root, path } }).catch(markDenied),
 		listDir: async (name, root, dir) => { const r = await api.workspaceApi.listing({ path: { name }, query: { root, ...(dir ? { dir } : {}) } }); return { dirs: r.dirs, files: r.files }; },
 		events: (name, signal) => api.workspaceApi.events({ path: { name } }, { signal }),
-		cleanupPlan: (name, root, paths, repo) => api.workspaceApi.cleanupPlan({ path: { name }, body: { root, ...(paths ? { paths } : {}), ...(repo ? { repo } : {}) } } as never),
-		cleanupApply: (name, root, token, paths, repo) => api.workspaceApi.cleanupApply({ path: { name }, body: { root, token, paths, ...(repo ? { repo } : {}) } } as never),
-		rebuildPlan: (name, root, repo) => api.workspaceApi.rebuildPlan({ path: { name }, body: { root, ...(repo ? { repo } : {}) } } as never),
-		rebuild: (name, root, digest, force, repo) => api.workspaceApi.rebuild({ path: { name }, body: { root, digest, ...(force ? { force: true } : {}), ...(repo ? { repo } : {}) } } as never),
+		cleanupPlan: (name, root, paths, repo) => api.workspaceApi.cleanupPlan({ path: { name }, ...(repo ? { query: { repo } } : {}), body: { root, ...(paths ? { paths } : {}) } }),
+		cleanupApply: (name, root, token, paths, repo) => api.workspaceApi.cleanupApply({ path: { name }, ...(repo ? { query: { repo } } : {}), body: { root, token, paths } }),
+		rebuildPlan: (name, root, repo) => api.workspaceApi.rebuildPlan({ path: { name }, ...(repo ? { query: { repo } } : {}), body: { root } }),
+		rebuild: (name, root, digest, force, repo) => api.workspaceApi.rebuild({ path: { name }, ...(repo ? { query: { repo } } : {}), body: { root, digest, ...(force ? { force: true } : {}) } }),
 		rebuildJob: (name, jobId) => api.workspaceApi.rebuildJob({ path: { name, jobId } }),
 		rebuildAbort: (name, jobId) => api.workspaceApi.rebuildAbort({ path: { name, jobId } }),
 	};

@@ -7,3 +7,4 @@ export * from "./install.js";
 export * from "./workspace-file.js";
 export * from "./settings.js";
 export * from "./folder.js";
+export * from "./manifest.js";

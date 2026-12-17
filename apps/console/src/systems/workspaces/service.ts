@@ -56,6 +56,11 @@ export function openThreads(items: readonly { id: string; title: string; wolf: s
 		.map((t) => ({ id: t.id, title: t.title, wolf: t.wolf, ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}) }));
 }
 
+/** Label of a change set: its thread's title (matched on id), else "thread xxxx…"; never a raw UUID. */
+export function setLabel(set: { threadId: string }, threads: readonly { id: string; title: string }[] | undefined): string {
+	return threads?.find((t) => t.id === set.threadId)?.title ?? `thread ${set.threadId.slice(0, 4)}…`;
+}
+
 export function realBackend(api: Api): Backend {
 	return {
 		demo: false,

@@ -56,9 +56,28 @@ export async function gitHeadSha(root: string): Promise<string> {
   return (await run(root, ["rev-parse", "--verify", "-q", "HEAD"])).stdout.toString("utf8").trim();
 }
 
-/** The merge-base of HEAD and baseRef, or "" when root is not a repo or the ref is unknown. */
+/**
+ * The freshest form of baseRef: its upstream (or origin/<ref>) when the local branch is an ancestor of it, so a home branch
+ * that was never fast-forwarded after a merge does not make every merged commit look like this checkout's change.
+ * Returns baseRef itself when there is no newer remote-tracking ref.
+ */
+export async function resolveBaseRef(root: string, baseRef: string): Promise<string> {
+  const cands: string[] = [];
+  const up = (await run(root, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", `${baseRef}@{upstream}`])).stdout.toString("utf8").trim();
+  if (up) cands.push(up);
+  if (!baseRef.startsWith("origin/")) cands.push(`origin/${baseRef}`);
+  const localOk = (await run(root, ["rev-parse", "--verify", "-q", `${baseRef}^{commit}`])).code === 0;
+  for (const c of [...new Set(cands)]) {
+    if ((await run(root, ["rev-parse", "--verify", "-q", `${c}^{commit}`])).code !== 0) continue;
+    if (!localOk || (await run(root, ["merge-base", "--is-ancestor", baseRef, c])).code === 0) return c;
+  }
+  return baseRef;
+}
+
+/** The merge-base of HEAD and the freshest baseRef (see resolveBaseRef), or "" when root is not a repo or the ref is unknown. */
 export async function gitMergeBase(root: string, baseRef: string): Promise<string> {
-  return (await run(root, ["merge-base", "HEAD", baseRef])).stdout.toString("utf8").trim();
+  const ref = await resolveBaseRef(root, baseRef);
+  return (await run(root, ["merge-base", "HEAD", ref])).stdout.toString("utf8").trim();
 }
 
 /** True when root is inside a git work tree with at least one commit. */

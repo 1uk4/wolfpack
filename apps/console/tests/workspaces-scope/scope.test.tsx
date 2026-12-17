@@ -143,7 +143,7 @@ describe("WorkspaceScope base view", () => {
 });
 
 import { toBranchNode, testRatio } from "../../src/systems/workspaces/scope/model.ts";
-import { openThreads } from "../../src/systems/workspaces/service.ts";
+import { openThreads, setLabel } from "../../src/systems/workspaces/service.ts";
 describe("workspace page data rules", () => {
 	it("lists only open threads, keeping sub-agents under open parents", () => {
 		const t = (id: string, extra: object = {}) => ({ id, title: id, wolf: "w", ...extra });
@@ -157,5 +157,9 @@ describe("workspace page data rules", () => {
 	it("never reports a test share above 100%", () => {
 		assert.equal(testRatio({ lines: 100, testLines: 70 }), 0.7);
 		assert.equal(testRatio({ lines: 0, testLines: 0 }), null);
+	});
+	it("labels a set by thread title, and never by a raw uuid", () => {
+		assert.equal(setLabel({ threadId: "t1" }, [{ id: "t1", title: "Console UI" }]), "Console UI");
+		assert.equal(setLabel({ threadId: "cc376319-da42-4fc1-9c07-7a3910d1c8c6" }, []), "thread cc37…");
 	});
 });

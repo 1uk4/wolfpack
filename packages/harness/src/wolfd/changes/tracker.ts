@@ -228,9 +228,10 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
       const s = need(setId);
       if (!s.meta.baseRef) return { files: [], workIds: [] };
       const d = await gitBaseDiff(s.meta.root, s.meta.baseRef);
+      if (d.baseRef) s.meta.baseRef = d.baseRef;
       const merged = [...new Set([...s.meta.workIds, ...d.workIds])];
       if (merged.length !== s.meta.workIds.length) { s.meta.workIds = merged; s.meta.updatedAt = now(); }
-      return { files: d.files.filter((f) => !s.files.has(f.path) && !s.ignored(join(s.meta.root, f.path))), workIds: d.workIds };
+      return { files: d.files.filter((f) => !s.files.has(f.path) && !s.ignored(join(s.meta.root, f.path))), workIds: d.workIds, ...(d.baseRef ? { baseRef: d.baseRef } : {}) };
     },
     /** Stops tracking and forgets the set (a resumed thread opens a fresh one); snapshots stay until closeThread. */
     closeSet(setId: string): void {

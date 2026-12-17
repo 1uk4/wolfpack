@@ -28,4 +28,23 @@ describe("git adapter", () => {
     ]);
     expect(tr.getSet(set.id)!.workIds.sort()).toEqual(["work-demo-Zz9", "work-wolfpack-AbC1234", "work-wolfpack-Own0001"]);
   });
+
+  it("diffs against origin/<base> when the local base branch is stale, and reports that ref", async () => {
+    t = makeTempRepo("demo");
+    t.commitFile("keep.txt", "a\n");
+    t.git(["checkout", "-q", "-b", "feat/x"]);
+    // main moves on (a merged feature) but only origin/main knows: the local main ref stays stale.
+    t.git(["checkout", "-q", "main"]);
+    t.commitFile("merged.txt", "m1\nm2\nm3\n", "merged elsewhere");
+    t.git(["update-ref", "refs/remotes/origin/main", "main"]);
+    t.git(["reset", "-q", "--hard", "HEAD~1"]);
+    t.git(["checkout", "-q", "-B", "feat/x", "origin/main"]);
+    t.commitFile("mine.txt", "x\n", "mine");
+    const tr = createChangeTracker({ denDir: den() });
+    const set = tr.openSet({ threadId: "t", root: t.dir, baseRef: "main" });
+    const d = await tr.baseDiff(set.id);
+    expect(d.files.map((f) => f.path)).toEqual(["mine.txt"]);
+    expect(d.baseRef).toBe("origin/main");
+    expect(tr.getSet(set.id)!.baseRef).toBe("origin/main");
+  });
 });

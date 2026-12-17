@@ -117,13 +117,13 @@ describe("hubd worker link: workspace instances", () => {
     const b = await join_((await mint("worker", "box2")).token, "box2");
     expect(a.frame("welcome")).toMatchObject({ instances: true });
     b.send({ t: "workspace.instances", instances: [inst("wolfpack", "/srv/wp")] });
-    a.send({ t: "workspace.instances", instances: [inst("wolfpack", "/Users/x/wp", ".wolfpack/workspace.yaml@abc1234"), inst("snapjack", "/Users/x/sj")] });
+    a.send({ t: "workspace.instances", instances: [inst("wolfpack", "/srv/x/wp", ".wolfpack/workspace.yaml@abc1234"), inst("snapjack", "/srv/x/sj")] });
     await eventually(async () => (await rows()).instances.length === 3, "three rows");
-    a.send({ t: "workspace.instances", instances: [inst("wolfpack", "/Users/x/wp2")] });
+    a.send({ t: "workspace.instances", instances: [inst("wolfpack", "/srv/x/wp2")] });
     await eventually(async () => (await rows()).instances.length === 2, "box replaced");
     const got = (await rows()).instances.map(({ seenAt, ...r }) => (expect(typeof seenAt).toBe("string"), r)).sort((x: any, y: any) => x.host.length - y.host.length);
     expect(got).toEqual([
-      { id: "box:alpha:wolfpack", host: "box", workspace: "wolfpack", wolf: "alpha", path: "/Users/x/wp2", presence: "online" },
+      { id: "box:alpha:wolfpack", host: "box", workspace: "wolfpack", wolf: "alpha", path: "/srv/x/wp2", presence: "online" },
       { id: "box2:alpha:wolfpack", host: "box2", workspace: "wolfpack", wolf: "alpha", path: "/srv/wp", presence: "online" },
     ]);
   });
@@ -192,14 +192,14 @@ describe("hubd worker link: workspace instances", () => {
     await register("beta", ["sj"]);
     const a = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: ["wp"] }] });
     const b = await join_((await mint("worker", "box2")).token, "box2", { wolves: [{ name: "beta", domains: ["sj"] }] });
-    a.send({ t: "workspace.instances", instances: [{ ...inst("wp", "/Users/a/wp"), domain: "wp" }, { ...inst("sj", "/Users/a/claimsj") }] });
-    b.send({ t: "workspace.instances", instances: [{ workspace: "sj", wolf: "beta", path: "/Users/b/sj", domain: "sj" }, { workspace: "scratch", wolf: "beta", path: "/Users/b/x", domain: "sj" }, { workspace: "other", wolf: "beta", path: "/Users/b/o" }] });
+    a.send({ t: "workspace.instances", instances: [{ ...inst("wp", "/srv/a/wp"), domain: "wp" }, { ...inst("sj", "/srv/a/claimsj") }] });
+    b.send({ t: "workspace.instances", instances: [{ workspace: "sj", wolf: "beta", path: "/srv/b/sj", domain: "sj" }, { workspace: "scratch", wolf: "beta", path: "/srv/b/x", domain: "sj" }, { workspace: "other", wolf: "beta", path: "/srv/b/o" }] });
     await eventually(async () => (await rows()).instances.length === 5, "all rows");
     const workerToken = (await mint("worker", "box")).token;
     const seen = (await (await fetch(`${hub.url}/v1/registry/instances`, { headers: { Authorization: `Bearer ${workerToken}` } })).json()) as { instances: any[] };
-    expect(seen.instances.map((r) => r.path)).toEqual(["/Users/a/wp"]);
+    expect(seen.instances.map((r) => r.path)).toEqual(["/srv/a/wp"]);
     const other = (await (await fetch(`${hub.url}/v1/registry/instances`, { headers: { Authorization: `Bearer ${(await mint("worker", "box2")).token}` } })).json()) as { instances: any[] };
-    expect(other.instances.map((r) => r.path).sort()).toEqual(["/Users/b/sj", "/Users/b/x"]); // visible by `domain` only: a host naming a workspace "sj" without the domain ("claimsj" on box) proves nothing
+    expect(other.instances.map((r) => r.path).sort()).toEqual(["/srv/b/sj", "/srv/b/x"]); // visible by `domain` only: a host naming a workspace "sj" without the domain ("claimsj" on box) proves nothing
   });
 });
 

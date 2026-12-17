@@ -100,6 +100,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   registryCreateSubscription: DEVICE_UP,
   registryDeleteSubscription: DEVICE_UP,
   // F15 thread relay (/v1/threads/*, served through the link): reads (a wolf token may read), then writes (console and browser tokens only)
+  // streamWorkspaceEvents: wolf tokens may receive workspace.rebuild progress frames (jobId, phase, redacted step names; no env values or output) - deliberate.
   listThreads: DEVICE_WOLF, listChildren: DEVICE_WOLF, getLedger: DEVICE_WOLF, getWorkspaceStatus: DEVICE_WOLF, getWorkspaceBranches: DEVICE_WOLF, getWorkspaceTree: DEVICE_WOLF, getThreadChanges: DEVICE_WOLF, getThreadChangeSet: DEVICE_WOLF, getWorkspaceBaseDiff: DEVICE_WOLF, streamWorkspaceEvents: DEVICE_WOLF, getThreadGit: DEVICE_WOLF, getThreadCost: DEVICE_WOLF, getThread: DEVICE_WOLF,
   getAttachment: DEVICE_WOLF, getDiagram: DEVICE_WOLF, getThreadSettings: DEVICE_WOLF, getThreadContext: DEVICE_WOLF, getThreadFocus: DEVICE_WOLF, getCard: DEVICE_WOLF,
   // file text, diffs and directory listings (file names) can be sensitive: console and browser tokens only (a wolf token reads the metadata routes above)

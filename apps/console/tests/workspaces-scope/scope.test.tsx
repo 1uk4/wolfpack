@@ -1,0 +1,79 @@
+/** Seams: scope model + treemap layout (pure), FileViewer rendered with fake fetchFile, lazy highlighter loader. */
+import { dom } from "../helpers/dom.ts";
+import React, { act } from "react";
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+import { buildScope } from "../../src/systems/workspaces/scope/model.ts";
+import { layoutTreemap } from "../../src/systems/workspaces/scope/layout.ts";
+import { loadHighlighter, resetHighlighter, highlightLines } from "../../src/systems/workspaces/scope/highlight.ts";
+import { FileViewer } from "../../src/systems/workspaces/scope/file-viewer.tsx";
+
+describe("scope model", () => {
+	it("nests flat dirs under their parent and sorts by lines desc", () => {
+		const s = buildScope({ path: "/w", branch: "main", stats: { files: 9, lines: 100, testLines: 10 }, health: { dirty: true }, dirs: [
+			{ path: "a", files: 1, lines: 10, testLines: 0 }, { path: "b", files: 5, lines: 70, testLines: 5 }, { path: "b/x", files: 2, lines: 20, testLines: 0 }, { path: "b/y", files: 3, lines: 50, testLines: 5 },
+		] });
+		assert.deepEqual(s.children.map((c) => c.name), ["b", "a"]);
+		assert.deepEqual(s.children[0]!.children.map((c) => c.name), ["y", "x"]);
+		assert.deepEqual(s.flags, ["dirty"]);
+	});
+});
+
+describe("treemap layout", () => {
+	it("tiles the area with proportional rects", () => {
+		const items = [{ n: "a", v: 50 }, { n: "b", v: 30 }, { n: "c", v: 20 }];
+		const r = layoutTreemap(items, (i) => i.v, 100, 100);
+		const area = (x: { w: number; h: number }) => x.w * x.h;
+		assert.equal(Math.round(r.reduce((s, x) => s + area(x), 0)), 10000);
+		assert.deepEqual(r.map((x) => Math.round(area(x))), [5000, 3000, 2000]);
+		for (const x of r) assert.ok(x.x >= 0 && x.y >= 0 && x.x + x.w <= 100.0001 && x.y + x.h <= 100.0001);
+	});
+});
+
+describe("highlighter", () => {
+	afterEach(() => resetHighlighter());
+	it("imports only on first use, once", async () => {
+		let calls = 0;
+		const importer = async () => { calls++; return { highlight: () => ({ value: '<span class="hljs-keyword">a\nb</span>' }) }; };
+		assert.equal(calls, 0);
+		const h = await loadHighlighter(importer);
+		await loadHighlighter(importer);
+		assert.equal(calls, 1);
+		assert.deepEqual(highlightLines(h, "a\nb", "typescript"), ['<span class="hljs-keyword">a</span>', '<span class="hljs-keyword">b</span>']);
+	});
+});
+
+describe("FileViewer", () => {
+	let root: Root | undefined;
+	afterEach(() => { act(() => root?.unmount()); root = undefined; resetHighlighter(); });
+	const fakeHl = async () => ({ highlight: (c: string) => ({ value: c }) });
+	async function show(fetchFile: (p: string) => Promise<never>, extra: Partial<Parameters<typeof FileViewer>[0]> = {}) {
+		const el = dom.document.createElement("div");
+		dom.document.body.appendChild(el);
+		root = createRoot(el as unknown as HTMLElement);
+		await act(async () => { root!.render(<FileViewer path="a.ts" fetchFile={fetchFile} importer={fakeHl} {...extra} />); });
+		await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+		return el;
+	}
+	const file = (o: object) => async () => ({ path: "a.ts", size: 10, binary: false, truncated: false, ...o }) as never;
+
+	it("pins the selected line range and marks changed lines", async () => {
+		const pins: unknown[] = [];
+		const el = await show(file({ content: "l1\nl2\nl3\nl4" }), { changed: { startLine: 2, endLine: 3 }, onPin: (p) => pins.push(p) });
+		assert.deepEqual([...el.querySelectorAll("[data-changed]")].map((n) => n.getAttribute("data-line")), ["2", "3"]);
+		const click = (n: number, shiftKey = false) => act(async () => { el.querySelector(`[aria-label="Select line ${n}"]`)!.dispatchEvent(Object.assign(new Event("click", { bubbles: true }), { shiftKey })); });
+		await click(2);
+		await click(4, true);
+		const pin = [...el.querySelectorAll("button")].find((b) => /^Pin/.test(b.textContent ?? ""))!;
+		await act(async () => { pin.dispatchEvent(new Event("click", { bubbles: true })); });
+		assert.deepEqual(pins, [{ path: "a.ts", startLine: 2, endLine: 4 }]);
+	});
+	it("shows binary, truncated and denied states", async () => {
+		assert.match((await show(file({ binary: true }))).textContent!, /binary file/);
+		act(() => root?.unmount());
+		assert.match((await show(file({ content: "x", truncated: true }))).textContent!, /truncated/);
+		act(() => root?.unmount());
+		assert.match((await show((async () => { throw Object.assign(new Error("no"), { reason: "denied" }); }) as never)).textContent!, /hidden for safety/);
+	});
+});

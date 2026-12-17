@@ -73,5 +73,17 @@ export function changeTree(files: readonly FileChange[]): TreeNode[] {
 		for (const n of ns) if (n.children) sort(n.children);
 	};
 	sort(root.children!);
-	return root.children!;
+	return root.children!.map(compact);
+}
+
+/** A folder whose only child is a folder joins it into one row (`apps/console/src`), like VS Code's compact folders. */
+function compact(n: TreeNode): TreeNode {
+	if (n.kind === "file") return n;
+	let cur = n;
+	let name = n.name;
+	while (cur.children!.length === 1 && cur.children![0]!.kind === "dir") {
+		cur = cur.children![0]!;
+		name += `/${cur.name}`;
+	}
+	return { ...cur, name, children: cur.children!.map(compact) };
 }

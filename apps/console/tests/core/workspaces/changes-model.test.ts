@@ -26,4 +26,11 @@ describe("changes model", () => {
 		assert.deepEqual(filterFiles(FILES, { statuses: [], text: "UI/" }).map((x) => x.path), ["src/ui/b.tsx", "src/ui/c.tsx"]);
 		assert.deepEqual(filterFiles(FILES, { statuses: ["M"], text: "ui" }).map((x) => x.path), []);
 	});
+	it("joins single-child folder chains into one row", () => {
+		const t = changeTree([f("apps/console/src/a.ts", "M", 1, 0), f("apps/console/src/b.ts", "M", 2, 0), f("apps/console/x/y.ts", "A", 1, 0)]);
+		assert.deepEqual(t.map((n) => n.name), ["apps/console"]);
+		assert.deepEqual(t[0]!.children!.map((n) => n.name), ["src", "x"]);
+		assert.equal(t[0]!.path, "apps/console");
+		assert.equal(t[0]!.fileCount, 3);
+	});
 });

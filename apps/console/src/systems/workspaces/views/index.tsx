@@ -139,9 +139,9 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 	}
 
 	return (
-		<div className="flex min-h-0 flex-1 flex-col md:flex-row">
+		<div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
 			{rail}
-			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col md:overflow-hidden">
 				<div className="px-4 pt-3">
 					<div className="flex flex-wrap items-center gap-2">
 						<h1 className="text-lg font-medium">{inst.workspace}</h1>
@@ -176,7 +176,7 @@ export function WorkspacesPage(): ReactNode {
 	const inst = reg.data.find((i) => i.id === pick) ?? groups[0]?.instances[0];
 	if (!inst) return <StateBlock kind="empty" text="No workspaces registered yet." />;
 	return (
-		<div className="flex h-full min-h-0 flex-col">
+		<div className="flex h-full min-h-0 flex-col md:overflow-hidden">
 			{backend.demo ? <p className="bg-muted px-4 py-1 text-xs text-muted-foreground">Demo data: nothing here is real.</p> : null}
 			<Workbench key={inst.id} backend={backend} inst={inst} groups={groups} onPick={setPick} />
 		</div>

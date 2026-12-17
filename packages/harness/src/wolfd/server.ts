@@ -102,7 +102,7 @@ import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
 import { createWorkspaceEvents, type WorkspaceEvents } from "./workspace-events.js";
-import { workspaceDiff, workspaceFile, workspaceTree, threadChanges, type WorkspaceApiDeps } from "./workspace-api.js";
+import { createWorkspaceApiState, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, threadChangeList, threadChangeSet, type WorkspaceApiDeps } from "./workspace-api.js";
 import { createBranchIndex, type BranchIndex, type Owner } from "./branches/index.js";
 import { createChangeTracker, sweepChangeSnapshots, type ChangeTracker } from "./changes/index.js";
 import { clearChangeHook, setChangeHook, type ChangeHook } from "../engine/change-hook.js";
@@ -605,12 +605,13 @@ export class WolfServer {
     return p;
   }
 
-  /** Threads and sub-agents with their own worktree, for the branch index. A sub-agent sharing its parent's cwd has none. */
   /** Deps of the Workspace API read routes: registered roots are the wolf workspace plus every known thread / sub-agent worktree. */
   private wsEvents?: WorkspaceEvents;
+  private readonly wsApiState = createWorkspaceApiState();
   private workspaceApi(): WorkspaceApiDeps {
-    return { changes: this.changes, branches: this.branches, roots: () => [...(this.opts.workspace ? [this.opts.workspace] : []), ...this.branchOwners().map((o) => o.path)] };
+    return { changes: this.changes, branches: this.branches, state: this.wsApiState, ownsThread: (id) => this.threads.has(id), roots: () => [...(this.opts.workspace ? [this.opts.workspace] : []), ...this.branchOwners().map((o) => o.path)] };
   }
+  /** Threads and sub-agents with their own worktree, for the branch index. A sub-agent sharing its parent's cwd has none. */
   private branchOwners(): Owner[] {
     // The index asks on every tree(); loadThreads reads the den synchronously, so keep the answer for a moment.
     const at = Date.now();
@@ -1801,10 +1802,16 @@ export class WolfServer {
         return this.json(res, 200, await workspaceTree(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("fresh") === "1"));
       case "getThreadChanges":
         this.checkThread(params.id);
-        return this.json(res, 200, threadChanges(this.workspaceApi(), params.id, url.searchParams.get("set")));
+        return this.json(res, 200, threadChangeList(this.workspaceApi(), params.id));
+      case "getThreadChangeSet":
+        this.checkThread(params.id);
+        return this.json(res, 200, threadChangeSet(this.workspaceApi(), params.id, params.setId));
       case "getWorkspaceDiff":
         this.checkWolf(params.name);
-        return this.json(res, 200, await workspaceDiff(this.workspaceApi(), url.searchParams.get("set"), url.searchParams.get("path"), url.searchParams.get("base") === "1"));
+        return this.json(res, 200, await workspaceDiff(this.workspaceApi(), url.searchParams.get("set"), url.searchParams.get("path")));
+      case "getWorkspaceBaseDiff":
+        this.checkWolf(params.name);
+        return this.json(res, 200, await workspaceBaseDiff(this.workspaceApi(), url.searchParams.get("set")));
       case "getWorkspaceFile":
         this.checkWolf(params.name);
         return this.json(res, 200, await workspaceFile(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("path"), url.searchParams.get("max")));

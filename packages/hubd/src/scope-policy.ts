@@ -100,8 +100,10 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   registryCreateSubscription: DEVICE_UP,
   registryDeleteSubscription: DEVICE_UP,
   // F15 thread relay (/v1/threads/*, served through the link): reads (a wolf token may read), then writes (console and browser tokens only)
-  listThreads: DEVICE_WOLF, listChildren: DEVICE_WOLF, getLedger: DEVICE_WOLF, getWorkspaceStatus: DEVICE_WOLF, getWorkspaceBranches: DEVICE_WOLF, getWorkspaceTree: DEVICE_WOLF, getThreadChanges: DEVICE_WOLF, getWorkspaceDiff: DEVICE_WOLF, getWorkspaceFile: DEVICE_WOLF, streamWorkspaceEvents: DEVICE_WOLF, getThreadGit: DEVICE_WOLF, getThreadCost: DEVICE_WOLF, getThread: DEVICE_WOLF,
+  listThreads: DEVICE_WOLF, listChildren: DEVICE_WOLF, getLedger: DEVICE_WOLF, getWorkspaceStatus: DEVICE_WOLF, getWorkspaceBranches: DEVICE_WOLF, getWorkspaceTree: DEVICE_WOLF, getThreadChanges: DEVICE_WOLF, getThreadChangeSet: DEVICE_WOLF, getWorkspaceBaseDiff: DEVICE_WOLF, streamWorkspaceEvents: DEVICE_WOLF, getThreadGit: DEVICE_WOLF, getThreadCost: DEVICE_WOLF, getThread: DEVICE_WOLF,
   getAttachment: DEVICE_WOLF, getDiagram: DEVICE_WOLF, getThreadSettings: DEVICE_WOLF, getThreadContext: DEVICE_WOLF, getThreadFocus: DEVICE_WOLF, getCard: DEVICE_WOLF,
+  // file text and diffs can carry secrets: console and browser tokens only (a wolf token reads the metadata routes above)
+  getWorkspaceDiff: DEVICE_UP, getWorkspaceFile: DEVICE_UP,
   streamThread: DEVICE_WOLF,
   createThread: DEVICE_UP, submit: DEVICE_UP, uploadAttachment: DEVICE_UP, answerCard: DEVICE_UP, skipCard: DEVICE_UP, saveCardPage: DEVICE_UP,
   submitCard: DEVICE_UP, putCardNote: DEVICE_UP, bindCardText: DEVICE_UP, patchThread: DEVICE_UP, compactThread: DEVICE_UP, removeThread: DEVICE_UP,

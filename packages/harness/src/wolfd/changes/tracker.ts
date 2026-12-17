@@ -32,7 +32,7 @@ export interface ChangeTrackerOptions {
 }
 
 interface SetState {
-  meta: ChangeSet;
+  meta: Omit<ChangeSet, "version" | "files"> & { files: FileChange[] };
   files: Map<string, FileChange>;
   sources: Map<string, FileSource>;
   dirty: Set<string>;

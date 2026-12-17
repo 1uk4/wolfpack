@@ -20,12 +20,41 @@ export const WorkspaceChangeSetSchema = z.object({
   workIds: z.array(z.string()),
   baseRef: z.string().optional(),
   updatedAt: z.number(),
-  version: z.number().optional(),
+  version: z.number(),
 });
 
-/** `?set=<id>` answers one set; without it, every set of the thread. */
-export const ThreadChangesResponseSchema = z.object({ sets: z.array(WorkspaceChangeSetSchema).optional(), set: WorkspaceChangeSetSchema.optional() });
-export const WorkspaceDiffResponseSchema = z.object({ diff: z.string().optional(), files: z.array(WorkspaceFileChangeSchema).optional(), workIds: z.array(z.string()).optional() });
+/** Every change set of a thread. */
+export const ThreadChangesResponseSchema = z.object({ sets: z.array(WorkspaceChangeSetSchema) });
+/** One change set of a thread. */
+export const ThreadChangeSetResponseSchema = z.object({ set: WorkspaceChangeSetSchema });
+/** Unified diff of one file of a set. */
+export const WorkspaceDiffResponseSchema = z.object({ diff: z.string() });
+/** The git view of a set against its base ref (advisory). */
+export const WorkspaceBaseDiffResponseSchema = z.object({ files: z.array(WorkspaceFileChangeSchema), workIds: z.array(z.string()) });
+
+/**
+ * Paths the file and diff routes refuse (403 `forbidden`, details `{reason: "denied"}`), matched per path segment, case-insensitive.
+ * `.git` and `.wolfpack/{secrets,keys}` match any segment; `*.sqlite*` only under a den dir.
+ */
+export const WORKSPACE_FILE_DENYLIST = {
+  segments: [".git"],
+  names: [/^\.env($|\.)/, /\.(pem|key|p12|pfx)$/, /^id_(rsa|ed25519|ecdsa)/, /^\.npmrc$/, /^\.netrc$/],
+  /** A `.wolfpack/` directory followed anywhere later by one of these directory names. */
+  wolfpackDirs: ["secrets", "keys"],
+  /** `*.sqlite*` is refused when a path segment is `den`. */
+  denSqlite: /\.sqlite/,
+} as const;
+
+/** True when `rel` (a relative path) may not be read through the workspace API. */
+export function isDeniedWorkspacePath(rel: string): boolean {
+  const segs = rel.split(/[\\/]/).filter(Boolean).map((x) => x.toLowerCase());
+  const d = WORKSPACE_FILE_DENYLIST;
+  if (segs.some((x) => d.segments.includes(x as never) || d.names.some((re) => re.test(x)))) return true;
+  const w = segs.indexOf(".wolfpack");
+  if (w >= 0 && segs.slice(w + 1).some((x) => (d.wolfpackDirs as readonly string[]).includes(x))) return true;
+  const den = segs.indexOf("den");
+  return den >= 0 && segs.slice(den + 1).some((x) => d.denSqlite.test(x));
+}
 
 export const WorkspaceFileResponseSchema = z.object({
   path: z.string(),
@@ -37,7 +66,7 @@ export const WorkspaceFileResponseSchema = z.object({
 export type WorkspaceFileResponse = z.infer<typeof WorkspaceFileResponseSchema>;
 
 /** The branch tree is the BranchNode of wolfd/branches; kept loose on the wire (additive fields). */
-export const WorkspaceTreeResponseSchema = z.object({ kind: z.string(), path: z.string(), children: z.array(z.unknown()) }).passthrough();
+export const WorkspaceTreeResponseSchema = z.record(z.string(), z.unknown());
 
 export const WORKSPACE_EVENT_PATHS_MAX = 200;
 export const WorkspaceEventSchema = z.discriminatedUnion("type", [

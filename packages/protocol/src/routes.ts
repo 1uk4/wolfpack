@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ContributionBodySchema } from "./contribution.js";
 import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "./contribution-receipt.js";
 import { WorkspaceBranchesSchema, WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
-import { ThreadChangesResponseSchema, WorkspaceEventSchema, WorkspaceDiffResponseSchema, WorkspaceFileResponseSchema, WorkspaceTreeResponseSchema } from "./workspace-api.js";
+import { ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceEventSchema, WorkspaceDiffResponseSchema, WorkspaceFileResponseSchema, WorkspaceTreeResponseSchema } from "./workspace-api.js";
 import { pageSchema } from "./v1/pagination.js";
 import { PackGraphSchema } from "./graph.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
@@ -214,15 +214,16 @@ export const ROUTES = {
    * Read-only, async git under a timeout, cached a few seconds. 404 `not_found` for an unknown thread.
    */
   /** The workspace's branch tree (home, feature branches, task worktrees) with ahead/behind and merged state. 404 `not_found` for an unknown workspace or one without git status (folder). */
-  /** Workspace API (wolfd, read-only). `root` must be a registered root (the wolf workspace or a thread/sub-agent worktree), else 403 `forbidden`. */
+  /**
+   * Workspace API (wolfd, read-only). Kept in this legacy table only because hubd dispatches and scopes by these names
+   * (scope-policy); each has a real v1 route in v1/routes.ts. `root` must be a registered root, else 403 `forbidden`.
+   */
   getWorkspaceTree: { method: "GET", path: "/v1/wolves/:name/workspace/tree", response: { kind: "json", schema: WorkspaceTreeResponseSchema }, status: [200], error: err },
-  /** `?set=<id>` one change set (404 unknown), else all sets of the thread. */
   getThreadChanges: { method: "GET", path: "/v1/threads/:id/changes", response: { kind: "json", schema: ThreadChangesResponseSchema }, status: [200], error: err },
-  /** `?set=&path=` unified diff of one file; `&base=1` the git view against the set's base ref. */
+  getThreadChangeSet: { method: "GET", path: "/v1/threads/:id/changes/:setId", response: { kind: "json", schema: ThreadChangeSetResponseSchema }, status: [200], error: err },
   getWorkspaceDiff: { method: "GET", path: "/v1/wolves/:name/workspace/diff", response: { kind: "json", schema: WorkspaceDiffResponseSchema }, status: [200], error: err },
-  /** `?root=&path=[&max=]` text of one regular file under a registered root (cap 1 MiB, max 2 MiB). 400 bad path, 403 outside root. */
+  getWorkspaceBaseDiff: { method: "GET", path: "/v1/wolves/:name/workspace/base-diff", response: { kind: "json", schema: WorkspaceBaseDiffResponseSchema }, status: [200], error: err },
   getWorkspaceFile: { method: "GET", path: "/v1/wolves/:name/workspace/file", response: { kind: "json", schema: WorkspaceFileResponseSchema }, status: [200], error: err },
-  /** SSE: `id: <boot>:<seq>` + WorkspaceEvent. Last-Event-ID resumes, else `resync`. 429 `rate_limited` past 8 subscribers. */
   streamWorkspaceEvents: { method: "GET", path: "/v1/wolves/:name/workspace/events", response: { kind: "sse", event: WorkspaceEventSchema }, status: [200], error: err },
   getWorkspaceBranches: { method: "GET", path: "/v1/workspaces/:id/branches", response: { kind: "json", schema: WorkspaceBranchesSchema }, status: [200], error: err },
   getThreadGit: { method: "GET", path: "/v1/threads/:id/git", response: { kind: "json", schema: ThreadGitSchema }, status: [200], error: err },

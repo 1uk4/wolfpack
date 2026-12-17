@@ -1,9 +1,10 @@
+import { EventEmitter } from "node:events";
 import { createServer, get, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ChangeEvent } from "./changes/index.js";
 import { HttpError } from "./http-error.js";
-import { createWorkspaceEvents, type WorkspaceEventsTimers } from "./workspace-events.js";
+import { WS_EVENTS_BLOCKED_CLOSE_MS, WS_EVENTS_GRACE_MS, createWorkspaceEvents, type WorkspaceEventsTimers } from "./workspace-events.js";
 
 /** A manual clock: timers fire only when the test advances time. */
 function fakeClock() {
@@ -38,18 +39,20 @@ let tracker: Set<(ev: ChangeEvent) => void>;
 let branchL: Set<(root: string) => void>;
 let events: ReturnType<typeof createWorkspaceEvents>;
 let open: IncomingMessage[];
+let knownSets: Set<string> | undefined; // undefined: every set is known
 
 beforeEach(async () => {
   clock = fakeClock();
   tracker = new Set();
   branchL = new Set();
   open = [];
+  knownSets = undefined;
   events = createWorkspaceEvents({
     boot: "b00t",
     now: clock.now,
     timers: clock.timers,
     sets: () => [{ setId: "s1", version: 3 }],
-    changes: { getSet: () => ({ threadId: "w/home" }), on: (_e, fn) => { tracker.add(fn); return () => tracker.delete(fn); } },
+    changes: { getSet: (id) => (knownSets && !knownSets.has(id) ? undefined : { threadId: "w/home" }), on: (_e, fn) => { tracker.add(fn); return () => tracker.delete(fn); } },
     branches: { on: (_e, fn) => { branchL.add(fn); return () => branchL.delete(fn); } },
   });
   server = createServer((req, res) => {
@@ -148,7 +151,37 @@ describe("workspace event stream", () => {
     await a.close();
     expect(tracker.size).toBe(1);
     await b.close();
-    expect([tracker.size, branchL.size, events.subscribers()]).toEqual([0, 0, 0]);
+    expect(events.subscribers()).toBe(0);
+    clock.advance(WS_EVENTS_GRACE_MS - 1);
+    expect([tracker.size, branchL.size]).toEqual([1, 1]);
+    clock.advance(1);
+    expect([tracker.size, branchL.size]).toEqual([0, 0]);
+  });
+
+  it("resumes cheaply when the only client reconnects inside the grace period", async () => {
+    const a = await connect();
+    edit("s1", "one.ts", 1);
+    clock.advance(500);
+    await tick();
+    const [seen] = changes(a);
+    await a.close();
+    edit("s1", "two.ts", 2); // while nobody listens, still recorded
+    clock.advance(1000);
+    const again = await connect(seen!.id);
+    expect(again.frames().map((f) => f.ev)).toMatchObject([{ type: "workspace.change", paths: ["two.ts"] }]);
+    expect(tracker.size).toBe(1);
+    clock.advance(WS_EVENTS_GRACE_MS * 2);
+    expect(tracker.size).toBe(1); // the new subscriber cancelled the release
+  });
+
+  it("drops a change for a set the tracker does not know", async () => {
+    const c = await connect();
+    knownSets = new Set(["s1"]);
+    edit("ghost", "x.ts", 1);
+    edit("s1", "y.ts", 1);
+    clock.advance(500);
+    await tick();
+    expect(changes(c).map((f) => [f.ev.setId, f.ev.threadId])).toEqual([["s1", "w/home"]]);
   });
 
   it("reports a branch tree update", async () => {
@@ -157,5 +190,48 @@ describe("workspace event stream", () => {
     clock.advance(500);
     await tick();
     expect(c.frames().at(-1)!.ev).toMatchObject({ type: "workspace.branches", root: "/repo" });
+  });
+});
+
+/** A response whose write() backs up until the test drains it. */
+function fakeRes() {
+  const res = Object.assign(new EventEmitter(), { destroyed: false, writableEnded: false, full: false, out: [] as string[], statusCode: 0 }) as unknown as EventEmitter & { destroyed: boolean; writableEnded: boolean; full: boolean; out: string[]; writeHead: () => void; write: (t: string) => boolean; end: () => void };
+  res.writeHead = () => {};
+  res.write = (t: string) => { res.out.push(t); return !res.full; };
+  res.end = () => { res.writableEnded = true; res.emit("close"); };
+  return res;
+}
+
+describe("workspace event stream backpressure", () => {
+  function setup() {
+    const c = fakeClock();
+    const l = new Set<(ev: ChangeEvent) => void>();
+    const ev = createWorkspaceEvents({ boot: "b", now: c.now, timers: c.timers, sets: () => [], changes: { getSet: () => ({ threadId: "t" }), on: (_e, fn) => { l.add(fn); return () => l.delete(fn); } } });
+    const res = fakeRes();
+    ev.subscribe(Object.assign(new EventEmitter(), { headers: {} }) as never, res as never);
+    const types = () => res.out.join("").split("\n\n").filter((f) => f.includes("data: ")).map((f) => (JSON.parse(/^data: (.*)$/m.exec(f)![1]!) as { type: string }).type);
+    return { c, l, res, types, edit: (set: string) => { for (const f of l) f({ setId: set, paths: ["p"], version: 1 }); } };
+  }
+  it("drops events for a client whose write backs up and sends one resync once it drains", () => {
+    const t = setup();
+    t.res.full = true;
+    t.edit("s1"); t.c.advance(500); // this write returns false: client is now blocked
+    t.edit("s2"); t.c.advance(500);
+    t.edit("s3"); t.c.advance(500);
+    expect(t.types()).toEqual(["hello", "workspace.change"]);
+    t.res.full = false;
+    t.res.emit("drain");
+    expect(t.types()).toEqual(["hello", "workspace.change", "resync"]);
+    t.edit("s4"); t.c.advance(500);
+    expect(t.types().at(-1)).toBe("workspace.change");
+  });
+  it("closes a client that stays blocked for 30 s", () => {
+    const t = setup();
+    t.res.full = true;
+    t.edit("s1"); t.c.advance(500);
+    t.c.advance(WS_EVENTS_BLOCKED_CLOSE_MS - 1);
+    expect(t.res.writableEnded).toBe(false);
+    t.c.advance(1);
+    expect(t.res.writableEnded).toBe(true);
   });
 });

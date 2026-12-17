@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createChangeTracker } from "./changes/index.js";
 import { HttpError } from "./http-error.js";
-import { threadChanges, workspaceDiff, workspaceFile, workspaceTree, type WorkspaceApiDeps } from "./workspace-api.js";
+import { createWorkspaceApiState, threadChangeList, threadChangeSet, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, type WorkspaceApiDeps } from "./workspace-api.js";
 
 let base: string;
 let root: string;
@@ -16,10 +16,11 @@ beforeEach(() => {
   den = join(base, "den");
   mkdirSync(root);
   mkdirSync(den);
-  deps = { changes: createChangeTracker({ denDir: den }), branches: undefined, roots: () => [root] };
+  deps = { changes: createChangeTracker({ denDir: den }), branches: undefined, roots: () => [root], ownsThread: (id) => id === "w/home", state: createWorkspaceApiState() };
 });
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
+const reason = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof HttpError ? `${e.code}:${e.details?.reason ?? ""}` : String(e)));
 const code = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof HttpError ? e.code : String(e)));
 
 describe("workspace file route", () => {
@@ -31,6 +32,32 @@ describe("workspace file route", () => {
   it("rejects .., absolute and NUL paths with invalid_request", async () => {
     writeFileSync(join(base, "secret"), "s");
     for (const p of ["../secret", "a/../../secret", join(base, "secret"), "a\0b"]) expect(await code(workspaceFile(deps, root, p, null))).toBe("invalid_request");
+  });
+  it("refuses a sibling whose name starts with the root's name", async () => {
+    mkdirSync(join(base, "root-evil"));
+    writeFileSync(join(base, "root-evil/a.txt"), "x");
+    symlinkSync(join(base, "root-evil"), join(root, "sib"));
+    expect(await code(workspaceFile(deps, root, "sib/a.txt", null))).toBe("forbidden");
+    expect(await code(workspaceFile(deps, join(base, "root-evil"), "a.txt", null))).toBe("forbidden");
+  });
+  it("refuses secret-like paths with forbidden and reason denied, also through a symlink", async () => {
+    mkdirSync(join(root, ".git"));
+    mkdirSync(join(root, "den"));
+    mkdirSync(join(root, "a"));
+    mkdirSync(join(root, ".wolfpack/keys"), { recursive: true });
+    const names = [".git/config", ".env", ".env.local", "a/b.pem", "k.key", "c.p12", "c.pfx", "id_rsa", "id_ed25519.pub", "id_ecdsa", ".npmrc", ".netrc", "den/session.sqlite", "den/session.sqlite-wal", ".wolfpack/keys/x.txt"];
+    for (const n of names) writeFileSync(join(root, n), "secret") ;
+    for (const n of names) expect([n, await reason(workspaceFile(deps, root, n, null))]).toEqual([n, "forbidden:denied"]);
+    symlinkSync(join(root, ".env"), join(root, "innocent.txt"));
+    expect(await reason(workspaceFile(deps, root, "innocent.txt", null))).toBe("forbidden:denied");
+    writeFileSync(join(root, "session.sqlite"), "x"); // outside a den dir: readable
+    expect(await code(workspaceFile(deps, root, "session.sqlite", null))).toBe("ok");
+  });
+  it("does not cut a multibyte character at the cap", async () => {
+    writeFileSync(join(root, "u.txt"), "aé€b"); // a(1) é(2) €(3) b(1)
+    expect((await workspaceFile(deps, root, "u.txt", "2"))).toMatchObject({ truncated: true, content: "a" });
+    expect((await workspaceFile(deps, root, "u.txt", "5"))).toMatchObject({ truncated: true, content: "aé" });
+    expect((await workspaceFile(deps, root, "u.txt", "6"))).toMatchObject({ truncated: true, content: "aé€" });
   });
   it("refuses a symlink that escapes the tree with forbidden", async () => {
     writeFileSync(join(base, "secret"), "s");
@@ -67,6 +94,18 @@ describe("workspace file route", () => {
 });
 
 describe("workspace tree route", () => {
+  it("serves a second fresh=1 inside 2 s from the cache", async () => {
+    const calls: unknown[] = [];
+    let clock = 1000;
+    deps.now = () => clock;
+    deps.branches = { tree: async (_r: string, o?: unknown) => { calls.push(o); return { kind: "home", path: root, children: [] }; } } as unknown as WorkspaceApiDeps["branches"];
+    await workspaceTree(deps, root, true);
+    clock += 500;
+    await workspaceTree(deps, root, true);
+    clock += 2000;
+    await workspaceTree(deps, root, true);
+    expect(calls).toEqual([{ fresh: true }, undefined, { fresh: true }]);
+  });
   it("refuses an unregistered root before touching git", async () => {
     expect(await code(workspaceTree(deps, base, false))).toBe("not_found"); // no branch index on this wolf
     deps.branches = { tree: async () => { throw new Error("must not be called"); } } as unknown as WorkspaceApiDeps["branches"];
@@ -75,18 +114,39 @@ describe("workspace tree route", () => {
 });
 
 describe("change set and diff routes", () => {
-  it("serve what the tracker holds after a real edit", async () => {
-    const t = deps.changes!;
+  async function seeded() {
+    const tr = deps.changes!;
     const f = join(root, "f.txt");
     writeFileSync(f, "a\n");
-    const set = t.openSet({ threadId: "w/home", root });
-    await t.noteTouch(set.id, f);
+    const set = tr.openSet({ threadId: "w/home", root });
+    await tr.noteTouch(set.id, f);
     writeFileSync(f, "a\nb\n");
-    await t.noteBash(set.id);
-    const one = threadChanges(deps, "w/home", set.id) as { set: { files: unknown[] } };
-    expect(one.set.files).toEqual([{ path: "f.txt", status: "M", added: 1, removed: 0, binary: false, source: "journal" }]);
-    expect((threadChanges(deps, "w/home", null) as { sets: unknown[] }).sets).toHaveLength(1);
-    expect(((await workspaceDiff(deps, set.id, "f.txt", false)) as { diff: string }).diff).toContain("+b");
-    expect(() => threadChanges(deps, "other/home", set.id)).toThrow(HttpError);
+    await tr.noteBash(set.id);
+    return set;
+  }
+  it("serve what the tracker holds after a real edit", async () => {
+    const set = await seeded();
+    expect(threadChangeSet(deps, "w/home", set.id).set.files).toEqual([{ path: "f.txt", status: "M", added: 1, removed: 0, binary: false, source: "journal" }]);
+    expect(threadChangeList(deps, "w/home").sets).toHaveLength(1);
+    expect((await workspaceDiff(deps, set.id, "f.txt")).diff).toContain("+b");
+    expect(() => threadChangeSet(deps, "other/home", set.id)).toThrow(HttpError);
+  });
+  it("refuses a set whose thread this wolf does not host, and denied diff paths", async () => {
+    const set = await seeded();
+    deps.ownsThread = () => false;
+    expect(await code(workspaceDiff(deps, set.id, "f.txt"))).toBe("not_found");
+    expect(await code(Promise.resolve().then(() => workspaceBaseDiff(deps, set.id)))).toBe("not_found");
+    deps.ownsThread = () => true;
+    expect(await reason(workspaceDiff(deps, set.id, ".env"))).toBe("forbidden:denied");
+  });
+  it("answers the base diff from a 2 s cache", async () => {
+    const set = await seeded();
+    let clock = 0;
+    deps.now = () => clock;
+    const first = workspaceBaseDiff(deps, set.id);
+    clock = 1000;
+    expect(workspaceBaseDiff(deps, set.id)).toBe(first);
+    clock = 2500;
+    expect(workspaceBaseDiff(deps, set.id)).not.toBe(first);
   });
 });

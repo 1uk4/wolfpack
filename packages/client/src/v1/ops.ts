@@ -15,6 +15,7 @@ import type {
   PackGraph, MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
   MemoryStatusSchema, MemoryTopicsSchema, GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
+  ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceDiffResponseSchema, WorkspaceEvent, WorkspaceFileResponseSchema, WorkspaceTreeResponseSchema,
   WorkspaceBranchesSchema, WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceDocPutBody, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema,
@@ -89,6 +90,17 @@ export const ops = {
     instructionsPut: op<{ path: Id & { name: string }; body: WorkspaceDocPutBody }, I<typeof WorkspaceDocPutResponseSchema>>("PUT", "/v1/workspaces/:id/instructions/:name"),
     instructionsDelete: op<{ path: Id & { name: string }; query: { basedOnRevision: number } }, I<typeof WorkspaceDocPutResponseSchema>>("DELETE", "/v1/workspaces/:id/instructions/:name"),
     instructionsRevisions: op<{ path: Id & { name: string } }, I<typeof WorkspaceDocRevisionsSchema>>("GET", "/v1/workspaces/:id/instructions/:name/revisions"),
+  },
+  /** Workspace API (wolfd): live change sets, branch tree, file text and the event stream, relayed to the wolf. Read-only. */
+  workspaceApi: {
+    tree: op<{ path: { name: string }; query: { root: string; fresh?: "1" } }, I<typeof WorkspaceTreeResponseSchema>>("GET", "/v1/wolves/:name/workspace/tree"),
+    changes: op<{ path: Id }, I<typeof ThreadChangesResponseSchema>>("GET", "/v1/threads/:id/changes"),
+    changeSet: op<{ path: { id: string; setId: string } }, I<typeof ThreadChangeSetResponseSchema>>("GET", "/v1/threads/:id/changes/:setId"),
+    diff: op<{ path: { name: string }; query: { set: string; path: string } }, I<typeof WorkspaceDiffResponseSchema>>("GET", "/v1/wolves/:name/workspace/diff"),
+    baseDiff: op<{ path: { name: string }; query: { set: string } }, I<typeof WorkspaceBaseDiffResponseSchema>>("GET", "/v1/wolves/:name/workspace/base-diff"),
+    /** 403 `forbidden` with `details.reason: "denied"` for secret-like paths. */
+    file: op<{ path: { name: string }; query: { root: string; path: string; max?: string } }, I<typeof WorkspaceFileResponseSchema>>("GET", "/v1/wolves/:name/workspace/file"),
+    events: sse<{ path: { name: string } }, WorkspaceEvent>("GET", "/v1/wolves/:name/workspace/events"),
   },
   work: {
     list: op<{ query?: PQ & { workspace?: string; stage?: string; assignee?: string; partOf?: string; fields?: "summary"; archived?: "0" | "1"; ids?: string } } | void, Page<I<typeof WorkListItemSchema>>>("GET", "/v1/work"),

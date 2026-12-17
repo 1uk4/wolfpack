@@ -7,6 +7,10 @@ export const WS_EVENTS_MAX_SUBSCRIBERS = 8;
 export const WS_EVENTS_WINDOW_MS = 500;
 export const WS_EVENTS_RING = 256;
 export const WS_EVENTS_KEEPALIVE_MS = 25_000;
+/** A subscriber that stays backed up this long is closed. */
+export const WS_EVENTS_BLOCKED_CLOSE_MS = 30_000;
+/** Listeners and the ring outlive the last subscriber by this long, so a single browser reconnecting resumes cheaply. */
+export const WS_EVENTS_GRACE_MS = 30_000;
 
 export interface WorkspaceEventsTimers {
   setTimeout(fn: () => void, ms: number): unknown;
@@ -33,7 +37,12 @@ interface Sub {
   timer?: unknown;
   blocked: boolean;
   ka?: unknown;
+  blockedTimer?: unknown;
 }
+
+type Pending =
+  | { kind: "change"; ev: Extract<WorkspaceEvent, { type: "workspace.change" }>; paths: Set<string>; timer: unknown }
+  | { kind: "branches"; timer: unknown };
 
 const realTimers: WorkspaceEventsTimers = {
   setTimeout: (fn, ms) => { const h = setTimeout(fn, ms); h.unref(); return h; },
@@ -43,15 +52,16 @@ const realTimers: WorkspaceEventsTimers = {
 };
 
 /**
- * One shared fan-out for GET /v1/wolves/:name/workspace/events. Tracker and branch listeners are attached only while a client is
- * connected. Per set, changes are coalesced over a 500 ms window; each stream sends at most one frame per 500 ms.
+ * One shared fan-out for GET /v1/wolves/:name/workspace/events. Tracker and branch listeners are attached while a client is
+ * connected and for 30 s after the last one leaves. Per set, changes are coalesced over a 500 ms window; each stream sends at most one frame per 500 ms.
  */
 export function createWorkspaceEvents(deps: WorkspaceEventsDeps) {
   const now = deps.now ?? Date.now;
   const timers = deps.timers ?? realTimers;
   const subs = new Set<Sub>();
   const ring: Entry[] = [];
-  const pending = new Map<string, { ev: WorkspaceEvent; paths: Set<string>; timer: unknown }>();
+  const pending = new Map<string, Pending>();
+  let graceTimer: unknown;
   let seq = 0;
   let detach: Array<() => void> = [];
   const at = () => new Date(now()).toISOString();
@@ -61,12 +71,16 @@ export function createWorkspaceEvents(deps: WorkspaceEventsDeps) {
   function write(sub: Sub, text: string): void {
     const res = sub.res;
     if (res.destroyed || res.writableEnded) return;
-    if (!res.write(text)) {
+    let ok: boolean;
+    try { ok = res.write(text); } catch { try { res.end(); } catch { /* already gone */ } return; }
+    if (!ok) {
       // Slow client: drop what is buffered, tell it to resync once it drains.
       sub.blocked = true;
       sub.queue.clear();
       if (sub.timer !== undefined) { timers.clearTimeout(sub.timer); sub.timer = undefined; }
+      if (sub.blockedTimer === undefined) sub.blockedTimer = timers.setTimeout(() => { sub.blockedTimer = undefined; if (sub.blocked) { try { res.end(); } catch { /* gone */ } } }, WS_EVENTS_BLOCKED_CLOSE_MS);
       res.once("drain", () => {
+        if (sub.blockedTimer !== undefined) { timers.clearTimeout(sub.blockedTimer); sub.blockedTimer = undefined; }
         sub.blocked = false;
         sub.lastSent = now();
         write(sub, frame({ type: "resync" }, seq));
@@ -113,14 +127,15 @@ export function createWorkspaceEvents(deps: WorkspaceEventsDeps) {
   function onChange(ch: ChangeEvent): void {
     const key = `c:${ch.setId}`;
     const p = pending.get(key);
-    if (p) {
+    if (p?.kind === "change") {
       for (const x of ch.paths) p.paths.add(x);
-      const ev = p.ev as Extract<WorkspaceEvent, { type: "workspace.change" }>;
-      ev.version = Math.max(ev.version, ch.version);
+      p.ev.version = Math.max(p.ev.version, ch.version);
       return;
     }
+    const threadId = deps.changes?.getSet(ch.setId)?.threadId;
+    if (threadId === undefined) return; // unknown set: nothing sensible to say about it
     const ev: Extract<WorkspaceEvent, { type: "workspace.change" }> = {
-      type: "workspace.change", setId: ch.setId, threadId: deps.changes?.getSet(ch.setId)?.threadId ?? "", paths: [], truncated: false, version: ch.version, at: at(),
+      type: "workspace.change", setId: ch.setId, threadId, paths: [], truncated: false, version: ch.version, at: at(),
     };
     const paths = new Set(ch.paths);
     const timer = timers.setTimeout(() => {
@@ -130,7 +145,7 @@ export function createWorkspaceEvents(deps: WorkspaceEventsDeps) {
       ev.truncated = all.length > WORKSPACE_EVENT_PATHS_MAX;
       emit(key, ev);
     }, WS_EVENTS_WINDOW_MS);
-    pending.set(key, { ev, paths, timer });
+    pending.set(key, { kind: "change", ev, paths, timer });
   }
 
   function onBranches(root: string): void {
@@ -140,7 +155,7 @@ export function createWorkspaceEvents(deps: WorkspaceEventsDeps) {
       pending.delete(key);
       emit(key, { type: "workspace.branches", root, at: at() });
     }, WS_EVENTS_WINDOW_MS);
-    pending.set(key, { ev: { type: "resync" }, paths: new Set(), timer });
+    pending.set(key, { kind: "branches", timer });
   }
 
   function attach(): void {
@@ -163,7 +178,8 @@ export function createWorkspaceEvents(deps: WorkspaceEventsDeps) {
     const lastId = (Array.isArray(raw) ? raw[0] : raw)?.trim();
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
     const sub: Sub = { res, lastSent: now(), queue: new Map(), blocked: false };
-    if (subs.size === 0) attach();
+    if (graceTimer !== undefined) { timers.clearTimeout(graceTimer); graceTimer = undefined; } // still attached: the ring is gap-free
+    else if (subs.size === 0) attach();
     subs.add(sub);
 
     const hello = () => write(sub, frame({ type: "hello", boot: deps.boot, sets: deps.sets() }, seq));
@@ -176,14 +192,15 @@ export function createWorkspaceEvents(deps: WorkspaceEventsDeps) {
       if (stale) { write(sub, frame({ type: "resync" }, seq)); hello(); }
       else for (const e of ring) if (e.seq > n) write(sub, frame(e.ev, e.seq));
     }
-    res.write(": connected\n\n");
-    sub.ka = timers.setInterval(() => { if (!res.destroyed && !res.writableEnded) res.write(": ka\n\n"); }, WS_EVENTS_KEEPALIVE_MS);
+    write(sub, ": connected\n\n");
+    sub.ka = timers.setInterval(() => write(sub, ": ka\n\n"), WS_EVENTS_KEEPALIVE_MS);
 
     const gone = () => {
       if (!subs.delete(sub)) return;
       timers.clearInterval(sub.ka);
       if (sub.timer !== undefined) timers.clearTimeout(sub.timer);
-      if (subs.size === 0) release();
+      if (sub.blockedTimer !== undefined) timers.clearTimeout(sub.blockedTimer);
+      if (subs.size === 0) graceTimer = timers.setTimeout(() => { graceTimer = undefined; if (subs.size === 0) release(); }, WS_EVENTS_GRACE_MS);
     };
     req.on("close", gone);
     res.on("close", gone);

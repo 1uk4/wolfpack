@@ -440,6 +440,7 @@ async function startConfigured(
       conversation,
       conversations: convs,
       den: config.den,
+      workspaceOps: { workspacesRoot: wsSettings.root, ...readRebuildConfig(config.file) },
       tierModels: Object.fromEntries((["main", "smart", "fast"] as const).map((t) => [t, resolveWolfModel(config, t, table).modelId])),
       tierProviders: Object.fromEntries((["main", "smart", "fast"] as const).map((t) => [t, resolveWolfModel(config, t, table).provider])),
       askBridge,
@@ -656,6 +657,15 @@ export function readWorkspacesConfig(file: string): { workspaces?: { root?: stri
   } catch {
     return null;
   }
+}
+
+/** `pnpmPath` and `storeDir` of the worktree block of wolf.yaml (rebuild settings); absent keys fall back to defaults. */
+export function readRebuildConfig(file: string): { pnpmPath?: string; storeDir?: string } {
+  try {
+    const doc = parseYaml(readFileSync(file, "utf8")) as { worktree?: Record<string, unknown>; workspaces?: unknown } | null;
+    const w = doc?.worktree && typeof doc.worktree === "object" ? doc.worktree : undefined;
+    return { ...(typeof w?.pnpmPath === "string" ? { pnpmPath: w.pnpmPath } : {}), ...(typeof w?.storeDir === "string" ? { storeDir: w.storeDir } : {}) };
+  } catch { return {}; }
 }
 
 /** wolfd's wolf home is <wolvesRoot>/local/<wolf>; the mirrored hosts are the other directories of wolvesRoot. Undefined when the home is elsewhere. */

@@ -34,6 +34,7 @@ import { createV1Client } from "@wolfpack/client";
 import { defaultLedgerDir } from "@wolfpack/usage";
 import { apiWolfNames, wolfTransport } from "./wolf-transport.js";
 import { createPackRuntime, type PackRuntime } from "./pack/runtime.js";
+import { instancesOf } from "./instances.js";
 
 export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   /** Directory holding `<wolf>/wolf.yaml`. Default: ~/wolves/local. */
@@ -404,6 +405,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         presenceOn = false;
         relay.abortAll();
       },
+      // A link-only machine runs no wolves of its own, so it reports [] ON PURPOSE: that clears any rows an earlier run of this host left at the hub.
+      instances: () => (linkOnly ? [] : instancesOf(supervisor.configs(), log)),
       onRetired: (names) => log(`[workerd] hub retired wolves: ${names.join(", ")}`),
       ...opts.linkOptions,
     });
@@ -411,6 +414,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       if (e.type === "add") link!.wolfAdded(linkWolf(e.config));
       else link!.wolfRemoved(e.name);
       void presence?.report();
+      void link!.reportInstances();
     });
     kbSync.start();
     const wcEnv = env;

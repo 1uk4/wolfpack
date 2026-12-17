@@ -297,7 +297,7 @@ export function createLink(opts: LinkOptions): Link {
     if (result.rejected.length) log(`hubd: link ${c.hostId}: rejected wolves ${result.rejected.map(q).join(", ")}`);
     const all = grantedAll();
     const granted = all ? (all.get(c.hostId) ?? []) : undefined;
-    send(c, { t: "welcome", v: LINK_PROTOCOL_VERSION, heartbeatMs: t.heartbeatMs, deadAfterMs: t.deadAfterMs, retired: result.retired, rejected: result.rejected, domainMismatch: result.domainMismatch, hubRevisions: {}, ...(granted ? { grantedDomains: granted } : {}), ...(opts.onReport ? { inventory: true, presence: true } : {}) });
+    send(c, { t: "welcome", v: LINK_PROTOCOL_VERSION, heartbeatMs: t.heartbeatMs, deadAfterMs: t.deadAfterMs, retired: result.retired, rejected: result.rejected, domainMismatch: result.domainMismatch, hubRevisions: {}, ...(granted ? { grantedDomains: granted } : {}), ...(opts.onReport ? { inventory: true, presence: true, instances: true } : {}) });
     if (granted) sentGrants.set(c.hostId, JSON.stringify(granted));
     else sentGrants.delete(c.hostId);
     setPresence(c.hostId, "online");
@@ -365,6 +365,8 @@ export function createLink(opts: LinkOptions): Link {
         return;
       case "wolf.remove":
         return opts.registry.removeWolf(c.hostId, f.name);
+      case "workspace.instances":
+        return opts.registry.setInstances(c.hostId, f.instances); // hostId is the link token's, never the frame's
       case "report":
         return opts.onReport?.(c.hostId, machines.get(c.hostId), f.entries, f.wolves);
       case "contribute":

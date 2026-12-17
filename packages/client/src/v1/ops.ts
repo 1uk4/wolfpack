@@ -13,8 +13,9 @@ import type {
   RestartResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   AnyThreadSummarySchema, LedgerResponseSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, ThreadDetailSchema, ThreadModelSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, RevealBodySchema, RevealResponseSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
   PackGraph, MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
-  MemoryStatusSchema, MemoryTopicsSchema, GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, ModelCatalogQuerySchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, PromoteBodySchema, PromoteResponseSchema,
+  MemoryStatusSchema, MemoryTopicsSchema, GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, ModelCatalogQuerySchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, RegistryInstancesResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
+  ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceDiffResponseSchema, WorkspaceEvent, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema, WorkspaceCleanupPlanBody, WorkspaceCleanupPlanResponseSchema, WorkspaceCleanupApplyBody, WorkspaceCleanupApplyResponseSchema, WorkspaceRebuildPlanBody, WorkspaceRebuildPlanResponseSchema, WorkspaceRebuildBody, WorkspaceRebuildStartResponseSchema, WorkspaceRebuildJobSchema, WorkspaceRebuildAbortResponseSchema,
   WorkspaceBranchesSchema, WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceDocPutBody, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema,
@@ -105,6 +106,24 @@ export const ops = {
     instructionsPut: op<{ path: Id & { name: string }; body: WorkspaceDocPutBody }, I<typeof WorkspaceDocPutResponseSchema>>("PUT", "/v1/workspaces/:id/instructions/:name"),
     instructionsDelete: op<{ path: Id & { name: string }; query: { basedOnRevision: number } }, I<typeof WorkspaceDocPutResponseSchema>>("DELETE", "/v1/workspaces/:id/instructions/:name"),
     instructionsRevisions: op<{ path: Id & { name: string } }, I<typeof WorkspaceDocRevisionsSchema>>("GET", "/v1/workspaces/:id/instructions/:name/revisions"),
+  },
+  /** Workspace API (wolfd): live change sets, branch tree, file text and the event stream, relayed to the wolf. Read-only. */
+  workspaceApi: {
+    tree: op<{ path: { name: string }; query: { root: string; fresh?: "1" } }, I<typeof WorkspaceTreeResponseSchema>>("GET", "/v1/wolves/:name/workspace/tree"),
+    changes: op<{ path: Id }, I<typeof ThreadChangesResponseSchema>>("GET", "/v1/threads/:id/changes"),
+    changeSet: op<{ path: { id: string; setId: string } }, I<typeof ThreadChangeSetResponseSchema>>("GET", "/v1/threads/:id/changes/:setId"),
+    diff: op<{ path: { name: string }; query: { set: string; path: string } }, I<typeof WorkspaceDiffResponseSchema>>("GET", "/v1/wolves/:name/workspace/diff"),
+    baseDiff: op<{ path: { name: string }; query: { set: string } }, I<typeof WorkspaceBaseDiffResponseSchema>>("GET", "/v1/wolves/:name/workspace/base-diff"),
+    listing: op<{ path: { name: string }; query: { root: string; dir?: string } }, I<typeof WorkspaceListingResponseSchema>>("GET", "/v1/wolves/:name/workspace/listing"),
+    /** 403 `forbidden` with `details.reason: "denied"` for secret-like paths. */
+    file: op<{ path: { name: string }; query: { root: string; path: string; max?: string } }, I<typeof WorkspaceFileResponseSchema>>("GET", "/v1/wolves/:name/workspace/file"),
+    events: sse<{ path: { name: string } }, WorkspaceEvent>("GET", "/v1/wolves/:name/workspace/events"),
+    cleanupPlan: op<{ path: { name: string }; body: WorkspaceCleanupPlanBody }, I<typeof WorkspaceCleanupPlanResponseSchema>>("POST", "/v1/wolves/:name/workspace/cleanup/plan"),
+    cleanupApply: op<{ path: { name: string }; body: WorkspaceCleanupApplyBody }, I<typeof WorkspaceCleanupApplyResponseSchema>>("POST", "/v1/wolves/:name/workspace/cleanup/apply"),
+    rebuildPlan: op<{ path: { name: string }; body: WorkspaceRebuildPlanBody }, I<typeof WorkspaceRebuildPlanResponseSchema>>("POST", "/v1/wolves/:name/workspace/rebuild/plan"),
+    rebuild: op<{ path: { name: string }; body: WorkspaceRebuildBody }, I<typeof WorkspaceRebuildStartResponseSchema>>("POST", "/v1/wolves/:name/workspace/rebuild"),
+    rebuildJob: op<{ path: { name: string; jobId: string } }, I<typeof WorkspaceRebuildJobSchema>>("GET", "/v1/wolves/:name/workspace/rebuild/:jobId"),
+    rebuildAbort: op<{ path: { name: string; jobId: string } }, I<typeof WorkspaceRebuildAbortResponseSchema>>("DELETE", "/v1/wolves/:name/workspace/rebuild/:jobId"),
   },
   work: {
     list: op<{ query?: PQ & { workspace?: string; stage?: string; assignee?: string; partOf?: string; fields?: "summary"; archived?: "0" | "1"; ids?: string } } | void, Page<I<typeof WorkListItemSchema>>>("GET", "/v1/work"),
@@ -270,6 +289,10 @@ export const ops = {
   maintenance: {
     kbRetire: op<{ body: I<typeof MaintenanceKbRetireBodySchema> }, I<typeof MaintenanceKbRetireResponseSchema>>("POST", "/v1/hub/maintenance/kb-retire"),
     rebuild: op<{ body: I<typeof MaintenanceRebuildBodySchema> }, I<typeof MaintenanceRebuildResponseSchema>>("POST", "/v1/hub/maintenance/rebuild"),
+  },
+  /** Workspace checkouts machines reported, each with its host link presence. */
+  registry: {
+    instances: op<void, I<typeof RegistryInstancesResponseSchema>>("GET", "/v1/registry/instances"),
   },
   /** No JSON ops: attachments go per thread, as raw bytes (client.ts adds `uploadToThread` and `bytes`; the hub relays /v1/threads/:id/attachments). */
   attachments: {},

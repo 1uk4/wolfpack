@@ -12,6 +12,7 @@
  *   strict one is defined here (owner of the real shape named in `note`).
  * - Path params are derived from the path (`:id` -> string).
  */
+import { ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceDiffResponseSchema, WorkspaceEventSchema, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema, WorkspaceCleanupPlanBodySchema, WorkspaceCleanupPlanResponseSchema, WorkspaceCleanupApplyBodySchema, WorkspaceCleanupApplyResponseSchema, WorkspaceRebuildPlanBodySchema, WorkspaceRebuildPlanResponseSchema, WorkspaceRebuildBodySchema, WorkspaceRebuildStartResponseSchema, WorkspaceRebuildJobSchema, WorkspaceRebuildAbortResponseSchema } from "../workspace-api.js";
 import { z } from "zod";
 import { ContributionBodySchema } from "../contribution.js";
 import { KbCommitListQuerySchema, KbCommitListResponseSchema } from "../kb-commits.js";
@@ -56,6 +57,7 @@ import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } f
 import { PackGraphSchema } from "../graph.js";
 import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
+import { RegistryInstancesResponseSchema } from "../registry.js";
 import { ListSystemMapsResponseSchema } from "../system-map.js";
 import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
@@ -238,6 +240,21 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PATCH", "/v1/workspaces/:id", { body: WorkspaceUpdateBodySchema, response: WorkspaceViewSchema, extra: ["precondition_failed"], note: "Owner. label, description, color, and the hub-owned gates and roles." }),
   r("DELETE", "/v1/workspaces/:id", { response: WorkspaceDeleteResponseSchema, extra: ["conflict"], note: "F6-13: owner; 409 while a wolf still subscribes. The KB folder stays. Replaces DELETE /v1/registry/domains/:name." }),
   r("PUT", "/v1/workspaces/:id/shape", { body: WorkspaceShapePutBodySchema, response: WorkspaceShapePutResponseSchema, extra: ["precondition_failed", "conflict"], note: "Owner. A push from workspace.yaml: 409 conflict when basedOnRevision is stale, 400 when the shape is invalid." }),
+  // Workspace API (wolfd): live change sets, branch tree, file text and the event stream. Read-only.
+  r("GET", "/v1/wolves/:name/workspace/tree", { query: obj({ root: z.string().min(1), fresh: z.literal("1").optional() }), response: WorkspaceTreeResponseSchema, extra: machineErrs, note: "The BranchNode tree of a registered root (403 `forbidden` otherwise). `fresh=1` is honoured at most once per 2 s per root, else the cached tree answers." }),
+  r("GET", "/v1/threads/:id/changes", { response: ThreadChangesResponseSchema, extra: machineErrs, note: "Every change set of the thread." }),
+  r("GET", "/v1/threads/:id/changes/:setId", { response: ThreadChangeSetResponseSchema, extra: machineErrs, note: "One change set; 404 when it is unknown or belongs to another thread." }),
+  r("GET", "/v1/wolves/:name/workspace/diff", { query: obj({ set: z.string().min(1), path: z.string().min(1) }), response: WorkspaceDiffResponseSchema, extra: machineErrs, note: "Unified diff of one file of a set (404 unless the set's thread belongs to this wolf). 403 `forbidden` with details.reason `denied` for secret-like paths. Console and browser tokens only." }),
+  r("GET", "/v1/wolves/:name/workspace/base-diff", { query: obj({ set: z.string().min(1) }), response: WorkspaceBaseDiffResponseSchema, extra: machineErrs, note: "The set's files against its base ref (advisory, cached about 2 s). Same binding as the diff route." }),
+  r("GET", "/v1/wolves/:name/workspace/listing", { query: obj({ root: z.string().min(1), dir: z.string().optional() }), response: WorkspaceListingResponseSchema, extra: machineErrs, note: "Immediate children of `dir` (default the root) with recursive line totals for directories; tracked plus untracked-not-ignored files, denylisted paths left out. Cached per root up to 30 s. `truncated` when the build hit its 50k-file or 10 s bound. 400 bad dir, 403 unregistered root. Console and browser tokens only." }),
+  r("GET", "/v1/wolves/:name/workspace/file", { query: obj({ root: z.string().min(1), path: z.string().min(1), max: z.string().regex(/^\d+$/).optional() }), response: WorkspaceFileResponseSchema, extra: machineErrs, note: "Text of one regular file under a registered root (cap 1 MiB, max 2 MiB). 400 bad path, 403 outside the root or denied (details.reason `denied`). Console and browser tokens only." }),
+  r("GET", "/v1/wolves/:name/workspace/events", { response: null, stream: "sse", extra: machineErrs, note: "SSE of WorkspaceEvent: `id: <boot>:<seq>`; Last-Event-ID resumes, else hello/resync. 429 `rate_limited` past 8 subscribers." }),
+  r("POST", "/v1/wolves/:name/workspace/cleanup/plan", { body: WorkspaceCleanupPlanBodySchema, response: WorkspaceCleanupPlanResponseSchema, extra: ["forbidden", ...machineErrs], note: "Owner devices only. Lists finished worktrees under a registered root and returns a single-use token (60 s)." }),
+  r("POST", "/v1/wolves/:name/workspace/cleanup/apply", { body: WorkspaceCleanupApplyBodySchema, response: WorkspaceCleanupApplyResponseSchema, extra: ["forbidden", "conflict", ...machineErrs], note: "Owner devices only. Removes the selected planned worktrees; the token is spent by the call." }),
+  r("POST", "/v1/wolves/:name/workspace/rebuild/plan", { body: WorkspaceRebuildPlanBodySchema, response: WorkspaceRebuildPlanResponseSchema, extra: machineErrs, note: "Owner devices only. The confirm-screen data: manifest (setup commands, env names), digest, manifestRef, targetDir. Runs nothing." }),
+  r("POST", "/v1/wolves/:name/workspace/rebuild", { body: WorkspaceRebuildBodySchema, response: WorkspaceRebuildStartResponseSchema, extra: ["conflict", ...machineErrs], note: "Owner devices only. Answers 202 `{jobId}`. 409 `digest_mismatch` when the manifest changed since the plan; 409 when a rebuild of the same target runs. `force` only reuses a dirty clone." }),
+  r("GET", "/v1/wolves/:name/workspace/rebuild/:jobId", { response: WorkspaceRebuildJobSchema, extra: machineErrs, note: "Job state and the RebuildResult. Progress arrives as `workspace.rebuild` events." }),
+  r("DELETE", "/v1/wolves/:name/workspace/rebuild/:jobId", { response: WorkspaceRebuildAbortResponseSchema, extra: machineErrs, note: "Aborts a running job." }),
   r("GET", "/v1/workspaces/:id/branches", { response: WorkspaceBranchesSchema, extra: machineErrs, note: "The branch tree of a git workspace (home, feature branches, task worktrees), relayed to the wolf hosting it. 404 for a folder workspace." }),
   r("GET", "/v1/workspaces/:id/instructions", { response: WorkspaceInstructionsManifestSchema, note: "0119: the hub-held instructions and standards (no tombstones). ?text=1 includes the text." }),
   r("GET", "/v1/workspaces/:id/instructions/:name", { response: WorkspaceDocSchema, note: "0119: one document; 404 when never written." }),
@@ -424,6 +441,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/wolves/:name/work/:id/graduate/observations", { response: GraduationObservationsSchema }),
   loose("GET", "/v1/wolves/:name/kb/graph", { response: KbGraphSchema }),
   loose("GET", "/v1/wolves/:name/kb/entries/:id", { response: KbEntryDetailSchema }),
+
+  r("GET", "/v1/registry/instances", { response: RegistryInstancesResponseSchema, minimal: true, note: "Workspace checkouts machines reported ({workspace, host, wolf, path, manifestRef}) with the host link presence." }),
 
   // EXTENSION POINT (F3): hub maintenance routes (export, import, rebuild status, health, ledger). F3's decision record
   // does not exist yet. Add its routes here as `r(...)` entries and extend the covered set in routes.test.ts.

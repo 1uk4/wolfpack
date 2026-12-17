@@ -195,6 +195,23 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "GET /v1/wolves/:name/kb/entries/:id": { name: "getKbEntry", hub: false },
   "DELETE /v1/threads/:id/submissions/:messageId": { name: "withdrawSubmission", hub: false },
   "GET /v1/wolves/:name/system-maps": { name: "listSystemMaps", hub: false },
+  // Workspace API (live change sets, branch tree, file text, ops, events): wolfd answers, the hub relays.
+  "GET /v1/wolves/:name/workspace/tree": { name: "getWorkspaceTree", hub: false },
+  "GET /v1/threads/:id/changes": { name: "getThreadChanges", hub: false },
+  "GET /v1/threads/:id/changes/:setId": { name: "getThreadChangeSet", hub: false },
+  "GET /v1/wolves/:name/workspace/diff": { name: "getWorkspaceDiff", hub: false },
+  "GET /v1/wolves/:name/workspace/base-diff": { name: "getWorkspaceBaseDiff", hub: false },
+  "GET /v1/wolves/:name/workspace/listing": { name: "getWorkspaceListing", hub: false },
+  "GET /v1/wolves/:name/workspace/file": { name: "getWorkspaceFile", hub: false },
+  "GET /v1/wolves/:name/workspace/events": { name: "streamWorkspaceEvents", hub: false },
+  "POST /v1/wolves/:name/workspace/cleanup/plan": { name: "workspaceCleanupPlan", hub: false },
+  "POST /v1/wolves/:name/workspace/cleanup/apply": { name: "workspaceCleanupApply", hub: false },
+  "POST /v1/wolves/:name/workspace/rebuild/plan": { name: "workspaceRebuildPlan", hub: false },
+  "POST /v1/wolves/:name/workspace/rebuild": { name: "workspaceRebuildStart", hub: false },
+  "GET /v1/wolves/:name/workspace/rebuild/:jobId": { name: "getWorkspaceRebuild", hub: false },
+  "DELETE /v1/wolves/:name/workspace/rebuild/:jobId": { name: "abortWorkspaceRebuild", hub: false },
+  // The workspace instance registry (hub-held, sidecar file).
+  "GET /v1/registry/instances": { name: "registryListInstances", hub: true },
 };
 
 export interface HubRouteMatch {

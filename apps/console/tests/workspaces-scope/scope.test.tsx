@@ -1,0 +1,143 @@
+/** Seams: scope model + treemap layout (pure), FileViewer rendered with fake fetchFile, lazy highlighter loader. */
+import { dom } from "../helpers/dom.ts";
+import React, { act } from "react";
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { createRoot, type Root } from "react-dom/client";
+import { buildScope } from "../../src/systems/workspaces/scope/model.ts";
+import { layoutTreemap } from "../../src/systems/workspaces/scope/layout.ts";
+import { loadHighlighter, resetHighlighter, highlightLines } from "../../src/systems/workspaces/scope/highlight.ts";
+import { WorkspaceScope } from "../../src/systems/workspaces/scope/scope.tsx";
+import { FileViewer } from "../../src/systems/workspaces/scope/file-viewer.tsx";
+
+describe("scope model", () => {
+	it("nests flat dirs under their parent and sorts by lines desc", () => {
+		const s = buildScope({ path: "/w", branch: "main", stats: { files: 9, lines: 100, testLines: 10 }, health: { dirty: true }, dirs: [
+			{ path: "a", files: 1, lines: 10, testLines: 0 }, { path: "b", files: 5, lines: 70, testLines: 5 }, { path: "b/x", files: 2, lines: 20, testLines: 0 }, { path: "b/y", files: 3, lines: 50, testLines: 5 },
+		] });
+		assert.deepEqual(s.children.map((c) => c.name), ["b", "a"]);
+		assert.deepEqual(s.children[0]!.children.map((c) => c.name), ["y", "x"]);
+		assert.deepEqual(s.flags, ["dirty"]);
+	});
+});
+
+describe("treemap layout", () => {
+	it("tiles the area with proportional rects", () => {
+		const items = [{ n: "a", v: 50 }, { n: "b", v: 30 }, { n: "c", v: 20 }];
+		const r = layoutTreemap(items, (i) => i.v, 100, 100);
+		const area = (x: { w: number; h: number }) => x.w * x.h;
+		assert.equal(Math.round(r.reduce((s, x) => s + area(x), 0)), 10000);
+		assert.deepEqual(r.map((x) => Math.round(area(x))), [5000, 3000, 2000]);
+		for (const x of r) assert.ok(x.x >= 0 && x.y >= 0 && x.x + x.w <= 100.0001 && x.y + x.h <= 100.0001);
+	});
+});
+
+describe("highlighter", () => {
+	afterEach(() => resetHighlighter());
+	it("imports only on first use, once", async () => {
+		let calls = 0;
+		const importer = async () => { calls++; return { highlight: () => ({ value: '<span class="hljs-keyword">a\nb</span>' }) }; };
+		assert.equal(calls, 0);
+		const h = await loadHighlighter(importer);
+		await loadHighlighter(importer);
+		assert.equal(calls, 1);
+		assert.deepEqual(highlightLines(h, "a\nb", "typescript"), ['<span class="hljs-keyword">a</span>', '<span class="hljs-keyword">b</span>']);
+	});
+});
+
+describe("FileViewer", () => {
+	let root: Root | undefined;
+	afterEach(() => { act(() => root?.unmount()); root = undefined; resetHighlighter(); });
+	const fakeHl = async () => ({ highlight: (c: string) => ({ value: c }) });
+	async function show(fetchFile: (p: string) => Promise<never>, extra: Partial<Parameters<typeof FileViewer>[0]> = {}) {
+		const el = dom.document.createElement("div");
+		dom.document.body.appendChild(el);
+		root = createRoot(el as unknown as HTMLElement);
+		await act(async () => { root!.render(<FileViewer path="a.ts" fetchFile={fetchFile} importer={fakeHl} {...extra} />); });
+		await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+		return el;
+	}
+	const file = (o: object) => async () => ({ path: "a.ts", size: 10, binary: false, truncated: false, ...o }) as never;
+
+	it("pins the selected line range and marks changed lines", async () => {
+		const pins: unknown[] = [];
+		const el = await show(file({ content: "l1\nl2\nl3\nl4" }), { changed: { startLine: 2, endLine: 3 }, onPin: (p) => pins.push(p) });
+		assert.deepEqual([...el.querySelectorAll("[data-changed]")].map((n) => n.getAttribute("data-line")), ["2", "3"]);
+		const click = (n: number, shiftKey = false) => act(async () => { el.querySelector(`[aria-label="Select line ${n}"]`)!.dispatchEvent(Object.assign(new Event("click", { bubbles: true }), { shiftKey })); });
+		await click(2);
+		await click(4, true);
+		const pin = [...el.querySelectorAll("button")].find((b) => /^Pin/.test(b.textContent ?? ""))!;
+		await act(async () => { pin.dispatchEvent(new Event("click", { bubbles: true })); });
+		assert.deepEqual(pins, [{ path: "a.ts", startLine: 2, endLine: 4 }]);
+	});
+	it("shows binary, truncated and denied states", async () => {
+		assert.match((await show(file({ binary: true }))).textContent!, /binary file/);
+		act(() => root?.unmount());
+		assert.match((await show(file({ content: "x", truncated: true }))).textContent!, /truncated/);
+		act(() => root?.unmount());
+		assert.match((await show((async () => { throw Object.assign(new Error("no"), { reason: "denied" }); }) as never)).textContent!, /hidden for safety/);
+	});
+});
+
+import { AnnotatedTree } from "../../src/systems/workspaces/scope/annotated-tree.tsx";
+describe("AnnotatedTree with listDir", () => {
+	it("lists the root on mount and opens a clicked file", async () => {
+		const asked: string[] = [];
+		const opened: string[] = [];
+		const listDir = async (d: string) => { asked.push(d); return { dirs: [], files: [{ path: "src/a.ts", lines: 5, testLines: 0 }] }; };
+		const el = dom.document.createElement("div");
+		dom.document.body.appendChild(el);
+		const r = createRoot(el as unknown as HTMLElement);
+		const ev = () => new Event("click", { bubbles: true });
+		await act(async () => { r.render(<AnnotatedTree root={{ name: "w", path: "/w", files: 1, lines: 5, testLines: 0, flags: [], children: [] }} listDir={listDir} onOpenFile={(p) => opened.push(p)} />); });
+		await act(async () => { await new Promise((x) => setTimeout(x, 0)); });
+		assert.deepEqual(asked, [""]);
+		await act(async () => { [...el.querySelectorAll("button")].find((b) => b.textContent === "a.ts")!.dispatchEvent(ev()); });
+		assert.deepEqual(opened, ["src/a.ts"]);
+		act(() => r.unmount());
+	});
+});
+
+describe("WorkspaceScope base view", () => {
+	it("loads the root's first level on mount, and expands a child dir", async () => {
+		const calls: string[] = [];
+		const listDir = async (d: string) => {
+			calls.push(d);
+			return d === "" ? { dirs: [{ path: "apps", files: 2, lines: 20, testLines: 0 }], files: [] } : { dirs: [], files: [{ path: "apps/a.ts", lines: 5, testLines: 0 }] };
+		};
+		const el = document.createElement("div");
+		document.body.append(el);
+		const root: Root = createRoot(el);
+		await act(async () => { root.render(<WorkspaceScope tree={{ path: "/w", branch: "main", stats: { files: 2, lines: 20, testLines: 0 } }} root="/w" listDir={listDir} fetchFile={async () => { throw new Error("x"); }} />); });
+		assert.deepEqual(calls, [""]);
+		assert.match(el.textContent ?? "", /apps/);
+		const btn = el.querySelector('button[aria-label="Expand apps"]') as HTMLButtonElement;
+		await act(async () => { btn.click(); });
+		assert.match(el.textContent ?? "", /a\.ts/);
+		await act(async () => { root.unmount(); });
+	});
+
+	it("draws treemap cells from the listed root entries", async () => {
+		const listDir = async () => ({ dirs: [{ path: "apps", files: 2, lines: 20, testLines: 0 }], files: [{ path: "a.ts", lines: 5, testLines: 0 }] });
+		const el = document.createElement("div");
+		document.body.append(el);
+		const root: Root = createRoot(el);
+		await act(async () => { root.render(<WorkspaceScope tree={{ path: "/w", branch: "main", stats: { files: 2, lines: 25, testLines: 0 } }} root="/w" listDir={listDir} fetchFile={async () => { throw new Error("x"); }} />); });
+		const tm = [...el.querySelectorAll("button")].find((b) => b.textContent === "Treemap") as HTMLButtonElement;
+		await act(async () => { tm.click(); });
+		await act(async () => { await new Promise((x) => setTimeout(x, 0)); });
+		assert.deepEqual([...el.querySelectorAll("[data-cell]")].map((c) => c.getAttribute("data-cell")).sort(), ["a.ts", "apps"]);
+		await act(async () => { root.unmount(); });
+	});
+
+	it("tells how much of a truncated file is shown", async () => {
+		const el = document.createElement("div");
+		document.body.append(el);
+		const root: Root = createRoot(el);
+		const content = Array.from({ length: 2000 }, (_, i) => `l${i}`).join("\n");
+		await act(async () => { root.render(<FileViewer path="big.ts" fetchFile={async () => ({ path: "big.ts", size: 2_400_000, binary: false, truncated: true, content })} />); });
+		await act(async () => { await new Promise((x) => setTimeout(x, 50)); });
+		assert.match(el.textContent ?? "", /Showing the first 2,000 lines of a 2\.4 MB file/);
+		await act(async () => { root.unmount(); });
+	});
+});

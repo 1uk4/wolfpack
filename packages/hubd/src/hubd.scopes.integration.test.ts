@@ -394,6 +394,13 @@ describe("scoped tokens", () => {
     expect((await s.call("GET", "/v1/models", s.as(wolfT))).status).toBe(200);
     expect((await s.call("GET", "/v1/machines/keys", s.as(wolfT))).status).toBe(403);
     expect(ROUTE_SCOPES.hubMachineKeys).toEqual(["owner", "device"]);
+    // file text and diffs can carry secrets: console/browser only; the metadata routes stay readable by a wolf
+    expect([ROUTE_SCOPES.getWorkspaceFile, ROUTE_SCOPES.getWorkspaceDiff, ROUTE_SCOPES.getWorkspaceListing]).toEqual([["owner", "device"], ["owner", "device"], ["owner", "device"]]);
+    // cleanup and rebuild run commands and delete worktrees: owner devices only, a wolf token never
+    for (const n of ["workspaceCleanupPlan", "workspaceCleanupApply", "workspaceRebuildPlan", "workspaceRebuildStart", "getWorkspaceRebuild", "abortWorkspaceRebuild"]) {
+      expect(ROUTE_SCOPES[n], n).toEqual(["owner", "device"]);
+    }
+    expect([ROUTE_SCOPES.getWorkspaceTree, ROUTE_SCOPES.getWorkspaceBaseDiff, ROUTE_SCOPES.streamWorkspaceEvents]).toEqual([["owner", "device", "wolf"], ["owner", "device", "wolf"], ["owner", "device", "wolf"]]);
   });
 
   it("setting keep-local on a session topic is for owner and device tokens; a wolf token is refused", () => {

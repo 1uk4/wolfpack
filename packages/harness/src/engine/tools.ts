@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkWorkerCommand } from "@wolfpack/agents";
+import { trackBashTool, trackWriteTool } from "./change-hook.js";
 import { checkWorkspaceTests } from "./test-rules.js";
 import { bashViolation, fenceReadTool, fenceWriteTool, isSubagentConversation, threadIdOfConversation } from "./fence.js";
 import { READONLY_TOOL_NAMES, ReadOnlyTools } from "./readonly-tools.js";
@@ -162,9 +163,9 @@ const CodingTools = defineExtension({
   name: "coding-tools",
   tools: [
     fenceReadTool(createReadTool({ images: lazyImageProcessor() })),
-    fenceWriteTool(createWriteTool()),
-    fenceWriteTool(createEditTool()),
-    createBashTool({ prepare: (execution, api) => prepareCodingBash(execution, api) }),
+    trackWriteTool(fenceWriteTool(createWriteTool())),
+    trackWriteTool(fenceWriteTool(createEditTool())),
+    trackBashTool(createBashTool({ prepare: (execution, api) => prepareCodingBash(execution, api) })),
   ],
 });
 

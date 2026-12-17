@@ -5,7 +5,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
-import { PanelHost, PanelToggle } from "./PanelHost";
+import { PanelHost, PanelToggle, WorkspaceToggle } from "./PanelHost";
 import { DiagramOverlayMount } from "./cards/mermaid-overlay";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
 
@@ -21,7 +21,7 @@ export interface ThreadPageCtx {
 }
 export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
-export const headerExtras: ThreadMount[] = [PanelToggle];
+export const headerExtras: ThreadMount[] = [WorkspaceToggle, PanelToggle];
 export const dockStack: ThreadMount[] = []; // the questionnaire lives only in the floating bar
 export const aside: ThreadMount[] = [PanelHost];
 export const overlay: ThreadMount[] = [DiagramOverlayMount];

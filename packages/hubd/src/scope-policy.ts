@@ -95,8 +95,12 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubRevokeDevice: DEVICE_UP,
   hubSettings: DEVICE_UP,
   // F15 thread relay (/v1/threads/*, served through the link): reads (a wolf token may read), then writes (console and browser tokens only)
-  listThreads: DEVICE_WOLF, listChildren: DEVICE_WOLF, getLedger: DEVICE_WOLF, getWorkspaceStatus: DEVICE_WOLF, getWorkspaceBranches: DEVICE_WOLF, getThreadGit: DEVICE_WOLF, getThreadCost: DEVICE_WOLF, getThread: DEVICE_WOLF,
+  // streamWorkspaceEvents: wolf tokens may receive workspace.rebuild progress frames (jobId, phase, redacted step names; no env values or output) - deliberate.
+  listThreads: DEVICE_WOLF, listChildren: DEVICE_WOLF, getLedger: DEVICE_WOLF, getWorkspaceStatus: DEVICE_WOLF, getWorkspaceBranches: DEVICE_WOLF, getWorkspaceTree: DEVICE_WOLF, getThreadChanges: DEVICE_WOLF, getThreadChangeSet: DEVICE_WOLF, getWorkspaceBaseDiff: DEVICE_WOLF, streamWorkspaceEvents: DEVICE_WOLF, getThreadGit: DEVICE_WOLF, getThreadCost: DEVICE_WOLF, getThread: DEVICE_WOLF,
   getAttachment: DEVICE_WOLF, getDiagram: DEVICE_WOLF, getThreadSettings: DEVICE_WOLF, getThreadContext: DEVICE_WOLF, getThreadFocus: DEVICE_WOLF, getThreadModel: DEVICE_WOLF, getCard: DEVICE_WOLF,
+  // file text, diffs and directory listings (file names) can be sensitive: console and browser tokens only (a wolf token reads the metadata routes above)
+  getWorkspaceDiff: DEVICE_UP, getWorkspaceFile: DEVICE_UP, getWorkspaceListing: DEVICE_UP,
+  workspaceCleanupPlan: DEVICE_UP, workspaceCleanupApply: DEVICE_UP, workspaceRebuildPlan: DEVICE_UP, workspaceRebuildStart: DEVICE_UP, getWorkspaceRebuild: DEVICE_UP, abortWorkspaceRebuild: DEVICE_UP,
   streamThread: DEVICE_WOLF,
   createThread: DEVICE_UP, submit: DEVICE_UP, uploadAttachment: DEVICE_UP, answerCard: DEVICE_UP, skipCard: DEVICE_UP, saveCardPage: DEVICE_UP,
   submitCard: DEVICE_UP, putCardNote: DEVICE_UP, bindCardText: DEVICE_UP, patchThread: DEVICE_UP, compactThread: DEVICE_UP, removeThread: DEVICE_UP,
@@ -144,6 +148,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubListWorkspaces: "allow", hubGetWorkspace: "allow", hubGetWorkspaceInstructions: "allow", hubGetWorkspaceDoc: "allow", hubListWorkspaceDocRevisions: "allow",
   hubEvents: "allow", hubActivityIngest: "allow", hubActivityHistory: "allow", hubUsagePost: "allow",
   hubUsage: "allow", hubUsageStats: "allow", hubKbHistory: "allow", hubKbActivity: "allow", hubActivityStats: "allow", // pure reads the CLI exposes (usage, usage stats, kb activity)
+  registryListInstances: "allow",
 };
 
 /**
@@ -159,6 +164,7 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   // KB manifest, diff and changes, a per-domain grant check that lets a granted worker sync
   "hubKbManifest", "hubKbManifestDiff", "hubKbChanges", "hubKbCommit", "hubKbCommitList", "hubKbSearch", "hubUsagePost", "hubListApprovals", "hubDecideApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect", "hubPreviewGraduation", "hubGraduationStatus", "hubGraduationObservations", "hubConfirmGraduation", "hubGraduateWorkNow",
   "hubMachineKeyAck", "hubMachineCommand",
+  "registryListInstances",
 ]);
 
 /**

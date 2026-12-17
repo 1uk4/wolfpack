@@ -1,4 +1,5 @@
 "use client";
+import { pinToComposer as pinToComposerBack, clearPins, getPins, subscribePins, unpin, withPins } from "../../shared/workspaces/pin-bus";
 
 /**
  * The expanded bar's input half (field, draft, attachments, send, stop). ChatBar mounts it only while the bar is open and not on the attached
@@ -16,7 +17,7 @@
  * answer's; the bar's own thread draft and chips are left exactly as they were, and come back when the dock goes away.
  */
 import { createPortal } from "react-dom";
-import { ArrowUpIcon, Loader2Icon, PaperclipIcon, SquareIcon } from "lucide-react";
+import { ArrowUpIcon, Loader2Icon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
 import type { Attachment } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bindingForAction, formatBinding } from "../ui/keyboard";
@@ -84,6 +85,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const plain = !!noteMode?.action && !noteMode.action.answered;
 	// Docked into an answer, the composer is that answer's, never the note: its Done must not be swallowed by note mode.
 	const [draftValue, setValue] = useState("");
+	const pins = useSyncExternalStore(subscribePins, getPins, getPins);
 	const dock = answerDock;
 	const dockRef = useRef(dock);
 	dockRef.current = dock;
@@ -110,7 +112,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		setPageAttachments(key, pending);
 		return () => setPageAttachments(key, 0);
 	}, [setPageAttachments, key, pending]);
-	const canSend = !dock && (text !== "" || items.length > 0);
+	const canSend = !dock && (text !== "" || items.length > 0 || pins.length > 0);
 	const held = canSend && chips.take() === null;
 
 	const put = useCallback((next: string) => {
@@ -179,11 +181,13 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	const send = useCallback(async () => {
 		if (sending.current) return;
-		const out = valueRef.current.trim();
+		const pinned = getPins();
+		const out = withPins(valueRef.current.trim(), pinned);
 		const refs = chips.take();
 		if (refs === null || (out === "" && refs.length === 0)) return;
 		sending.current = true;
 		put("");
+		clearPins();
 		chips.clear();
 		setError(null);
 		api.markSent();
@@ -195,6 +199,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		} catch {
 			api.clearSent();
 			setError("Could not send.");
+			pinned.forEach((x) => pinToComposerBack(x));
 			put(mergeRestore(out, valueRef.current));
 			if (refs.length) chips.restore(refs);
 		} finally {
@@ -267,6 +272,16 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 				className="flex flex-col gap-1.5 px-2 pt-2 pb-2"
 			>
 				<AttachmentChips compact items={items} onRemove={(k) => (dock ? dock.files?.remove(k) : chips.remove(k))} />
+				{pins.length > 0 && (
+					<ul aria-label="Pinned changes" className="flex flex-wrap gap-1.5">
+						{pins.map((p) => (
+							<li key={p.text} className="inline-flex max-w-full items-center gap-1 rounded-full border bg-secondary/60 py-0.5 pl-3 pr-0.5 text-xs">
+								<span className="truncate font-mono" title={p.label}>{p.label}</span>
+								<button type="button" aria-label={`Remove pin ${p.text}`} onClick={() => unpin(p.text)} className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"><XIcon aria-hidden className="size-3.5" /></button>
+							</li>
+						))}
+					</ul>
+				)}
 				{/* One input pill, one step darker than the bar: mic, text (borderless), paperclip, round send. The bar's own outline is the only border. */}
 				<div data-testid="input-pill" className="group/pill flex min-h-12 items-center gap-1.5 rounded-md bg-background py-1 pr-1.5 pl-1">
 					<DictationMicButton dictation={dictation} />

@@ -16,12 +16,16 @@
  * - "Create wolf" writes only the entry. "Retire wolf" marks it retired and releases its claims through `releaseClaims`.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdir as mkdirAsync, rename as renameAsync, writeFile as writeFileAsync } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parse as yamlParse } from "yaml";
 import { legacyKeyProblem, WolfFileSchema } from "@wolfpack/engine";
 import { WolfIdSchema } from "@wolfpack/kb/client";
-import { readableWorkspaces, type LinkWolf, type WolfRole } from "@wolfpack/protocol";
-import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, UpdateRegistryHostRequestSchema, UpdateRegistryWolfRequestSchema, UpdateRegistryDomainRequestSchema, type RegistryFile } from "@wolfpack/protocol";
+import {
+  OWNER_ASSIGNEE, readableWorkspaces, RegistryDomainSchema, RegistryFileSchema, RegistryHostSchema, RegistryInstancesFileSchema, RegistrySubscriptionSchema, RegistryWolfSchema,
+  UpdateRegistryDomainRequestSchema, UpdateRegistryHostRequestSchema, UpdateRegistryWolfRequestSchema,
+  type LinkWolf, type PackFile, type RegistryFile, type RegistryInstance, type ReportedInstance, type WolfRole,
+} from "@wolfpack/protocol";
 import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
@@ -29,7 +33,6 @@ import { applyPatchOps } from "./work-writes.js";
 import { hubRoots, packFile, registryFile } from "./layout.js";
 import { parsePack, readPack, writePack } from "./pack-file.js";
 import { importRegistryToPack } from "./pack-import.js";
-import { OWNER_ASSIGNEE, type PackFile } from "@wolfpack/protocol";
 
 export interface RegistrySeed {
   /** A domains.yaml (the `wolfpack workspace` registry). */
@@ -203,6 +206,10 @@ export interface Registry {
    * on this host. Domains are the registry's: reported domains are only compared (domainMismatch), never written. Returns the retired names (never resurrected) and the rejected ones (unknown, or owned by another host).
    */
   applyHello(hostId: string, wolves: LinkWolf[]): Promise<{ retired: string[]; rejected: string[]; domainMismatch: { wolf: string; reported: string[]; granted: string[] }[] }>;
+  /** Worker link: replace ONLY `hostId`'s instance rows with `list` (host, id and seenAt are stamped here). Kept in a machine-local sidecar, not in pack.yaml. */
+  setInstances(hostId: string, list: ReportedInstance[]): Promise<void>;
+  /** Every host's reported workspace instances. */
+  instances(): RegistryInstance[];
   /** Worker link: a wolf appeared on `hostId`. */
   addWolf(hostId: string, wolf: LinkWolf): Promise<"ok" | "retired" | "rejected">;
   /** Worker link: a wolf left `hostId`: its host is cleared, the entry is kept. */
@@ -261,6 +268,51 @@ export function createRegistry(opts: RegistryOptions): Registry {
   };
   const cwdOf = (r: RegistryFile) => Object.fromEntries(r.wolves.filter((w) => w.workspace).map((w) => [w.name, w.workspace as string]));
   const writeCwd = (c: Record<string, string>) => atomicWrite(cwdFile, JSON.stringify(c, null, 2) + "\n");
+  // Instance rows live in a machine-local sidecar of their own (not in registry.json, not in pack.yaml). `seenAt` is kept in memory
+  // and only a real change of the rows is written, so a heartbeat-like repeat report costs no disk write.
+  const instancesFile = join(dirname(packFile(opts.dataDir)), "registry-instances.json");
+  let instanceRows: RegistryInstance[] = (() => {
+    let text: string;
+    try {
+      text = readFileSync(instancesFile, "utf8");
+    } catch {
+      return [];
+    }
+    try {
+      return RegistryInstancesFileSchema.parse(JSON.parse(text)).instances;
+    } catch (e) {
+      log(`hubd: ${instancesFile} is unreadable (${(e as Error).message.split("\n")[0]}); moved to .corrupt, instances start empty`);
+      try { renameSync(instancesFile, `${instancesFile}.corrupt`); } catch { /* best effort */ }
+      return [];
+    }
+  })();
+  let instanceTail: Promise<void> = Promise.resolve();
+  const rowsKey = (l: RegistryInstance[]) => JSON.stringify(l.map(({ seenAt, ...r }) => r).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)));
+  const sameRows = (a: RegistryInstance[], b: RegistryInstance[]) => rowsKey(a) === rowsKey(b);
+  const persistInstances = async (rows: RegistryInstance[]) => {
+    await mkdirAsync(dirname(instancesFile), { recursive: true });
+    const tmp = `${instancesFile}.tmp`;
+    await writeFileAsync(tmp, JSON.stringify({ instances: rows }, null, 2) + "\n");
+    await renameAsync(tmp, instancesFile);
+  };
+  /** Serialised: every change of the rows (a report, a prune) queues behind the previous one. */
+  const changeInstances = (edit: (rows: RegistryInstance[]) => RegistryInstance[]): Promise<void> => {
+    const run = instanceTail.then(async () => {
+      const prev = instanceRows;
+      const next = edit(prev);
+      const changed = !sameRows(prev, next);
+      instanceRows = next; // seenAt moves in memory even when nothing else did
+      if (!changed) return;
+      try {
+        await persistInstances(next);
+      } catch (e) {
+        instanceRows = prev; // memory never runs ahead of the disk
+        throw e;
+      }
+    });
+    instanceTail = run.catch(() => {});
+    return run;
+  };
   let reg: RegistryFile;
   let curPack: PackFile | undefined;
   let cwd: Record<string, string> = {};
@@ -499,6 +551,13 @@ export function createRegistry(opts: RegistryOptions): Registry {
     return { pack: r.pack, ...r.out, changed: r.changed };
   }
 
+  // A retired wolf serves nothing: its checkout rows go too (a retire is not undone, the wolf must be re-created).
+  const retireAndPrune: Registry["retireWolf"] = async (name, o) => {
+    const r = await retireWolf(name, o);
+    await changeInstances((rows) => rows.filter((i) => i.wolf !== name));
+    return r;
+  };
+
   return {
     async applyHello(hostId, wolves) {
       if (!HOST_NAME.test(hostId)) throw bad("invalid host name");
@@ -518,6 +577,13 @@ export function createRegistry(opts: RegistryOptions): Registry {
         return { retired, rejected, domainMismatch };
       }, true);
     },
+    setInstances(hostId, list) {
+      if (!HOST_NAME.test(hostId)) throw bad("invalid host name");
+      const seenAt = new Date().toISOString();
+      const mine: RegistryInstance[] = list.map((i) => ({ ...i, id: `${hostId}:${i.wolf}:${i.workspace}`, host: hostId, seenAt }));
+      return changeInstances((rows) => [...rows.filter((r) => r.host !== hostId), ...mine]);
+    },
+    instances: () => instanceRows.map((r) => ({ ...r })),
     addWolf: (hostId, wolf) =>
       mutate((d) => {
         ensureHost(d, hostId);
@@ -527,7 +593,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
       mutate((d) => {
         const w = d.wolves.find((x) => x.name === name);
         if (w && w.host === hostId) { delete w.host; reportedFlags.delete(name); }
-      }, true),
+      }, true).then(() => changeInstances((rows) => rows.filter((r) => !(r.host === hostId && r.wolf === name)))),
     kbFlags: (name) => reportedFlags.get(name) ?? { librarian: false, kbReadable: false },
     wolvesView,
     list: (c) => (c === "wolves" ? wolvesView() : items(c).map((x) => strip2(c, x))),
@@ -615,8 +681,13 @@ export function createRegistry(opts: RegistryOptions): Registry {
         }
         list.splice(i, 1);
         return name;
+      }).then(async (n) => {
+        // A removed host or wolf leaves no instance rows behind.
+        if (c === "hosts") await changeInstances((rows) => rows.filter((r) => r.host !== name));
+        if (c === "wolves") await changeInstances((rows) => rows.filter((r) => r.wolf !== name));
+        return n;
       }),
-    retireWolf,
+    retireWolf: retireAndPrune,
     isRetired: (name) => (reg.wolves.find((w) => w.name === name)?.status === "retired"),
     mutatePack,
     readPack: () => tail.then(() => readDisk()),

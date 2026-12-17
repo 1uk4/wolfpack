@@ -34,6 +34,29 @@ function fakeApi() {
 }
 
 describe("Pack wolf page", () => {
+	it("saves a tier's provider together with its model through the wolf settings route", async () => {
+		const f = fakeApi();
+		const puts: unknown[][] = [];
+		const models = [
+			{ provider: "anthropic", id: "opus", label: "Opus", kind: "chat", codingChat: true },
+			{ provider: "openai", id: "gpt-9", label: "GPT 9", kind: "chat", codingChat: true },
+		];
+		const api = {
+			...f.api,
+			models: { list: async () => ({ source: "builtin", models }) },
+			wolves: {
+				...f.api.wolves,
+				settingsView: async () => ({ etag: "s1", config: {}, editable: ["models.fast.provider", "models.fast.model"], tierModels: { main: "opus", smart: "opus", fast: "opus" }, env: [], restartNeeded: false, restartable: true, restartAvailableInSeconds: 0 }),
+				updateSettings: async (...a: unknown[]) => { puts.push(a); return {}; },
+			},
+		};
+		const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api });
+		await act(async () => { (m.host.querySelector('[aria-label="fast model"]') as HTMLElement).click(); await tick(); });
+		await act(async () => { (document.body.querySelector('[data-testid="model-tab-openai"]') as HTMLElement).click(); await tick(); });
+		await act(async () => { (document.body.querySelector('[data-testid="model-row-gpt-9"]') as HTMLElement).click(); await tick(); });
+		assert.deepEqual(puts, [[{ path: { name: "alpha" }, body: { set: { "models.fast.provider": "openai", "models.fast.model": "gpt-9" } } }, { ifMatch: "s1" }]]);
+	});
+
 	it("saves a prompt with the etag it loaded, and filters prompts by scope", async () => {
 		const f = fakeApi();
 		const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api: f.api });

@@ -6,7 +6,7 @@ const { visiblePages, landingFor, dedupeExtras } = await import("../../src/syste
 describe("settings shell pages", () => {
 	it("lists the groups in order and leaves out Usage when its system is off", () => {
 		const on = visiblePages(new Set(["usage"])).map((p) => p.label);
-		assert.deepEqual(on, ["Pack", "Wolves", "How it works", "Connections", "Workspaces & domains", "Usage", "Appearance", "Keyboard", "Pane widths", "Graph", "Default model"]);
+		assert.deepEqual(on, ["Pack", "Wolves", "How it works", "Connections", "Workspaces & domains", "Usage", "Appearance", "Keyboard", "Pane widths"]);
 		assert.equal(visiblePages(new Set()).some((p) => p.id === "usage"), false);
 	});
 	it("filters by the sidebar search, ignoring case", () => {
@@ -15,11 +15,10 @@ describe("settings shell pages", () => {
 	it("sends old tab and section addresses to their new page", () => {
 		assert.deepEqual(landingFor("updates", null), { page: "pack", sub: "updates" });
 		assert.deepEqual(landingFor("workspace", null), { page: "workspaces" });
-		assert.deepEqual(landingFor(null, "settings.models"), { page: "default-model" });
 		assert.equal(landingFor(null, "memory.x"), null);
 	});
 	it("drops a system section whose title repeats a built-in page", () => {
-		const extras = [{ title: "Graph", key: "graph.render" }, { title: "Memory", key: "memory.x" }];
+		const extras = [{ title: "Keyboard", key: "x.keyboard" }, { title: "Memory", key: "memory.x" }];
 		assert.deepEqual(dedupeExtras(extras).map((e) => e.key), ["memory.x"]);
 	});
 });

@@ -3,9 +3,9 @@
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { ConsoleSettings } from "./model/console-settings";
-import { mutations, queries, type HubSettings, type ModelCatalog, type PromptList, type SystemMaps, type WolfEntry, type WolfTiers } from "./service";
+import { mutations, queries, type HubSettings, type PromptList, type SystemMaps, type WolfEntry, type WolfTiers } from "./service";
 
-export type { HubSettings, ModelCatalog, PromptList, SystemMaps, WolfEntry };
+export type { HubSettings, PromptList, SystemMaps, WolfEntry };
 
 function useApi() {
 	return useRuntime().client.api;
@@ -16,9 +16,6 @@ function usePrefs() {
 
 export function useHubSettings(): QueryShape<HubSettings> {
 	return useServiceQuery(queries.hub(useApi()));
-}
-export function useModelCatalog(): QueryShape<ModelCatalog> {
-	return useServiceQuery(queries.models(useApi()));
 }
 /** The saved `console.settings` object. */
 export function useConsoleSettings(): QueryShape<ConsoleSettings> {

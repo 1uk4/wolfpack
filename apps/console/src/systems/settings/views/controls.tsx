@@ -117,15 +117,17 @@ export function SelectBox({ label, value, options, disabled, onChange }: { label
 export function useRowSaves() {
 	const [pending, setPending] = useState<Record<string, boolean>>({});
 	const [errors, setErrors] = useState<Record<string, string>>({});
-	const run = useCallback(async (row: string, fn: () => Promise<unknown>) => {
+	const run = useCallback(async (row: string, fn: () => Promise<unknown>): Promise<boolean> => {
 		setPending((p) => ({ ...p, [row]: true }));
 		setErrors((e) => { const { [row]: _gone, ...rest } = e; return rest; });
 		try {
 			await fn();
 			setPending((p) => ({ ...p, [row]: false }));
+			return true;
 		} catch (e) {
 			setPending((p) => ({ ...p, [row]: false }));
 			setErrors((all) => ({ ...all, [row]: refusalText(e) }));
+			return false;
 		}
 	}, []);
 	const fail = useCallback((row: string, text: string) => {

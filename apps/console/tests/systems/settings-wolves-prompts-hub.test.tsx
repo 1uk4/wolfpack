@@ -26,6 +26,26 @@ const catalog = {
 };
 
 describe("settings wolves", () => {
+	it("saves a tier's provider with its model, and offers only Anthropic models for memory", async () => {
+		const calls: unknown[][] = [];
+		const models = [...catalog.models, { provider: "openai", id: "gpt-9", label: "GPT 9", contextWindow: 100_000 }].map((m) => ({ kind: "chat", codingChat: true, ...m }));
+		const api = {
+			models: { list: async () => ({ source: "builtin", models }) },
+			wolves: {
+				list: async () => ({ items: [{ id: "alpha", name: "alpha" }], next: null }),
+				get: async () => ({ revision: 3, etag: '"e3"', wolf: { machine: "acme", tiers: { main: { provider: "anthropic", model: "claude-sonnet-5-5" } }, runtime: { memory: { model: "claude-sonnet-5-5" } } } }),
+				update: async (...a: unknown[]) => { calls.push(a); return { revision: 4, etag: '"e4"', wolf: {} }; },
+			},
+		};
+		await mountView(<WolvesSection />, { hash: "#/settings", api });
+		await click(btn(document.body, /Memory model/));
+		assert.equal(document.body.querySelector('[data-testid="model-row-gpt-9"]'), null);
+		await click(btn(document.body, /Memory model/));
+		await click(btn(document.body, /Smart model/));
+		await click(document.body.querySelector('[data-testid="model-tab-openai"]')!);
+		await click(document.body.querySelector('[data-testid="model-row-gpt-9"]')!);
+		assert.deepEqual(calls, [[{ path: { name: "alpha" }, body: { tiers: { smart: { provider: "openai", model: "gpt-9" } } } }, { ifMatch: '"e3"' }]]);
+	});
 	it("saves a memory model with the pack's etag, and turns the pickers off while offline", async () => {
 		const calls: unknown[][] = [];
 		const api = {
@@ -39,7 +59,7 @@ describe("settings wolves", () => {
 		const m = await mountView(<WolvesSection />, { hash: "#/settings", api });
 		assert.match(btn(m.host, /Memory model/).textContent!, /Claude Sonnet 5\.5/);
 		await click(btn(m.host, /Memory model/));
-		await click([...document.body.querySelectorAll("li button")].find((b) => /Opus/.test(b.textContent ?? ""))!);
+		await click(document.body.querySelector('[data-testid="model-row-claude-opus-5-5"]')!);
 		assert.deepEqual(calls, [[{ path: { name: "alpha" }, body: { runtime: { memory: { model: "claude-opus-5-5" } } } }, { ifMatch: '"e3"' }]]);
 		unmountView();
 		const connection = createConnectionStore();

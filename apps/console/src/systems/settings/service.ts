@@ -10,7 +10,6 @@ import { readConsoleSettings, saveAppearance, saveSettingsKey } from "./api";
 import type { ConsoleSettings } from "./model/console-settings";
 
 type Prefs = BrowserClient["prefs"];
-export type ModelCatalog = Answer<Api["models"]["list"]>;
 export type HubSettings = { settings: Answer<Api["settings"]["get"]> | null };
 export type WolfEntry = Answer<Api["wolves"]["get"]>;
 export type WolfTiers = Answer<Api["wolves"]["settingsView"]>;
@@ -20,7 +19,6 @@ export type PromptList = Answer<Api["wolves"]["listPrompts"]>;
 export const keys = {
 	all: ["settings"] as const,
 	hub: (): QueryKey => ["settings", "hub"],
-	models: (): QueryKey => ["settings", "models"],
 	console: (): QueryKey => ["settings", "console"],
 	wolves: (): QueryKey => ["settings", "wolves"],
 	wolf: (name: string): QueryKey => ["settings", "wolf", name],
@@ -42,7 +40,6 @@ async function orNull<T>(read: () => Promise<T>): Promise<T | null> {
 export const queries = {
 	/** The hub's version, minimum client and config (secrets as set / not set). `settings: null`: the caller is not the owner. */
 	hub: (api: Api): QueryDef<HubSettings> => ({ queryKey: keys.hub(), queryFn: async ({ signal }) => ({ settings: await orNull(() => api.settings.get(undefined, { signal })) }) }),
-	models: (api: Api): QueryDef<ModelCatalog> => ({ queryKey: keys.models(), queryFn: ({ signal }) => api.models.list(undefined, { signal }), meta: { persist: true } }),
 	/** The saved `console.settings` object. Read fresh; not kept on the device. */
 	console: (prefs: Prefs): QueryDef<ConsoleSettings> => ({ queryKey: keys.console(), queryFn: () => readConsoleSettings(prefs) }),
 	/** The wolves' names. `wolves: null`: the caller is not the owner. */

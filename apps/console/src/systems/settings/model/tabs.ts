@@ -17,8 +17,6 @@ export const PAGES: readonly PageDef[] = [
 	{ id: "appearance", label: "Appearance", group: "prefs" },
 	{ id: "keyboard", label: "Keyboard", group: "prefs" },
 	{ id: "pane-widths", label: "Pane widths", group: "prefs" },
-	{ id: "graph", label: "Graph", group: "prefs" },
-	{ id: "default-model", label: "Default model", group: "prefs" },
 ];
 
 /** The pages to show: the Usage page needs the usage system's tab, so it goes with that system. */
@@ -27,7 +25,7 @@ export function visiblePages(tabIds: ReadonlySet<string>, query = ""): PageDef[]
 	return PAGES.filter((p) => (p.id !== "usage" || tabIds.has("usage")) && (q === "" || p.label.toLowerCase().includes(q)));
 }
 
-/** System sections that repeat a built-in page (the graph contributes "Graph") are dropped so the sidebar lists each once. */
+/** System sections that repeat a built-in page are dropped so the sidebar lists each once. */
 export function dedupeExtras<T extends { title: string }>(extras: readonly T[]): T[] {
 	const own = new Set(PAGES.map((p) => p.label.toLowerCase()));
 	return extras.filter((e) => !own.has(e.title.trim().toLowerCase()));
@@ -50,7 +48,6 @@ const SECTION_LANDING: Record<string, Landing> = {
 	"settings.appearance": { page: "appearance" },
 	"settings.keyboard": { page: "keyboard" },
 	"settings.pane-widths": { page: "pane-widths" },
-	"settings.models": { page: "default-model" },
 	"settings.wolves": { page: "wolves" },
 	"settings.prompts": { page: "how", sub: "prompts" },
 	"settings.hub": { page: "pack", sub: "hub" },

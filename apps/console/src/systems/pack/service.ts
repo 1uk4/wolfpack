@@ -254,7 +254,6 @@ const promptsKey = (name: string) => ["pack", "wolf", name, "prompts"] as const;
 
 export const wolfQueries = {
 	settings: (api: Api, name: string): QueryDef<Awaited<ReturnType<Api["wolves"]["settingsView"]>>> => ({ queryKey: [...wolfKey(name), "settings"], queryFn: ({ signal }) => api.wolves.settingsView({ path: { name } }, { signal }) }),
-	models: (api: Api): QueryDef<Awaited<ReturnType<Api["models"]["list"]>>> => ({ queryKey: ["pack", "models"], queryFn: ({ signal }) => api.models.list(undefined, { signal }), meta: { persist: true } }),
 	wolf: (api: Api, name: string): QueryDef<WolfEntry> => ({
 		queryKey: [...wolfKey(name)],
 		queryFn: async ({ signal }) => {

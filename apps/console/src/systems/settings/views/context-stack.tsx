@@ -7,7 +7,8 @@ import { friendlyLoadError } from "../../../shared/friendly-error";
 import { StateBlock } from "../../../shared/ui/page";
 import { PromptSheet, tk } from "../../../shared/ui/prompt-reader";
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
-import { useModelCatalog, useWolfPrompts, useWolfTiers } from "../hooks";
+import { useModelCatalog } from "../../thread/hooks";
+import { useWolfPrompts, useWolfTiers } from "../hooks";
 import { buildStack, windowFor, type BandId, type StackRow } from "../model/context-stack";
 import { modelName } from "../model/system-map";
 import { SettingsPromptReader } from "./prompt-reader-bound";
@@ -34,7 +35,7 @@ export function ContextStack({ map, wolf, steps }: { map: SystemMap; wolf: strin
 	const q = useWolfPrompts(wolf);
 	const load = loadOf(q);
 	const tiers = useWolfTiers(wolf).data?.tierModels;
-	const models = useModelCatalog().data?.models;
+	const models = useModelCatalog().data;
 	const prompts = load.status === "ready" ? (load.data.prompts as PromptView[]) : null;
 	const stack = useMemo(() => buildStack(map.codeSteps, prompts), [map, prompts]);
 	const mainId = tiers?.strong ?? tiers?.main ?? Object.values(tiers ?? {})[0];

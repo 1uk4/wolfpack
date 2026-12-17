@@ -42,6 +42,8 @@ interface SetState {
   queue: Promise<unknown>;
   /** Pre-image ref: merge-base of HEAD and baseRef, else HEAD in a repo, else none. Cached; refreshed on bash. */
   base?: Promise<string | undefined>;
+  /** Commit the git-sourced pre-images were taken from. */
+  gitBase?: string;
   bashRun?: Promise<void>;
   bashAgain?: boolean;
   closed: boolean;
@@ -90,6 +92,7 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
       if (shown === undefined) return null; // git failed: pre-image unknown, skip rather than show A
       await snaps.take(threadId, id, rel, abs, shown, { root });
       s.sources.set(rel, "git");
+      s.gitBase = base;
       pre = await snaps.read(threadId, id, rel);
     }
     let size = -1;
@@ -197,6 +200,16 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
           s.bashAgain = false;
           const paths = new Set([...s.dirty, ...s.files.keys()]);
           const base = await baseOf(s);
+          if (base && s.gitBase && s.gitBase !== base) {
+            // The base moved (fast-forward, rebase, fresher ref): git pre-images are stale. Journal pre-images stay.
+            for (const [rel, src] of [...s.sources]) {
+              if (src !== "git") continue;
+              await snaps.drop(s.meta.threadId, setId, rel);
+              s.sources.delete(rel);
+              paths.add(rel);
+            }
+            s.gitBase = base;
+          }
           if (base) for (const p of await gitChangedPaths(s.meta.root, base)) paths.add(p);
           await refresh(setId, paths);
         } while (s.bashAgain);
@@ -228,7 +241,8 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
       const s = need(setId);
       if (!s.meta.baseRef) return { files: [], workIds: [] };
       const d = await gitBaseDiff(s.meta.root, s.meta.baseRef);
-      if (d.baseRef) s.meta.baseRef = d.baseRef;
+      if (d.baseRef && d.baseRef !== s.meta.baseRef) { s.meta.baseRef = d.baseRef; s.base = undefined; }
+      else if (d.baseRef) s.meta.baseRef = d.baseRef;
       const merged = [...new Set([...s.meta.workIds, ...d.workIds])];
       if (merged.length !== s.meta.workIds.length) { s.meta.workIds = merged; s.meta.updatedAt = now(); }
       return { files: d.files.filter((f) => !s.files.has(f.path) && !s.ignored(join(s.meta.root, f.path))), workIds: d.workIds, ...(d.baseRef ? { baseRef: d.baseRef } : {}) };

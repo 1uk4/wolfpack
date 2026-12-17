@@ -3,4 +3,4 @@ export { FileViewer } from "./file-viewer";
 export { Treemap } from "./treemap";
 export { AnnotatedTree } from "./annotated-tree";
 export type { BranchNode, ListDir } from "./model";
-export { toBranchNode } from "./model";
+export { baseOnly, toBranchNode } from "./model";

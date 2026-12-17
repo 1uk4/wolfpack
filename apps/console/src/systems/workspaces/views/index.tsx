@@ -14,7 +14,7 @@ import { PageLoader } from "../../../shared/ui/page-loader";
 import { setLabel, setOptionLabel, useBackend, useRead, useWolfChanges } from "../hooks";
 import { useDemo } from "./demo";
 import { isDenied, type Backend } from "../hooks";
-import { WorkspaceScope, toBranchNode } from "../scope";
+import { WorkspaceScope, baseOnly, toBranchNode } from "../scope";
 import { GitBranch } from "lucide-react";
 import { Sheet } from "../../../shared/ui/sheet";
 import { BranchHealth, attentionCount } from "./branch-health";
@@ -60,7 +60,7 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 	const [treeKick, setTreeKick] = useState(0);
 	useEffect(() => { setSetId(null); setPath(null); }, [scope]);
 	const baseTree = useRead(scope.kind === "base" && !threads.error ? (s) => backend.tree(wolf, inst.path, s) : null, [backend, wolf, inst.path, scope.kind, ch.treeStamp, treeKick]);
-	const scopeTree = useMemo(() => (baseTree.data ? toBranchNode(baseTree.data, inst.path, inst.workspace) : null), [baseTree.data, inst.path, inst.workspace]);
+	const scopeTree = useMemo(() => (baseTree.data ? baseOnly(toBranchNode(baseTree.data, inst.path, inst.workspace), inst.workspace) : null), [baseTree.data, inst.path, inst.workspace]);
 	const listDir = useCallback((d: string) => backend.listDir(wolf, inst.path, d), [backend, wolf, inst.path]);
 	const fetchFile = useCallback((p: string) => backend.file(wolf, inst.path, p), [backend, wolf, inst.path]);
 	const mine = scope.kind === "thread" ? ch.sets.filter((s) => s.threadId === scope.id) : [];

@@ -44,6 +44,19 @@ export function toBranchNode(raw: Record<string, unknown>, root: string, workspa
 		...(Array.isArray(raw.dirs) ? { dirs: raw.dirs as DirStat[] } : {}),
 	};
 }
+/**
+ * The base view shows file structure only: worktree and branch rows are dropped (they live in Branch health and the thread views).
+ * One repo: the root takes the workspace name and holds that repo's files. Several repos: one node per repo. Folder nodes are kept.
+ */
+export function baseOnly(node: BranchNode, workspaceName: string): BranchNode {
+	const kids = node.children ?? [];
+	const repos = kids.filter((c) => c.kind === "base");
+	const strip = (n: BranchNode): BranchNode => (n.kind === "base" ? { ...n, children: [] } : n);
+	if (node.kind === "base") return { ...node, branch: workspaceName, children: [] };
+	if (node.kind === "workspace" && repos.length === 1 && kids.length === 1) return { ...repos[0]!, branch: workspaceName, children: [] };
+	return { ...node, children: kids.map(strip) };
+}
+
 export interface ScopeNode {
 	name: string;
 	/** Directory path relative to the root (worktree nodes: their absolute path). */

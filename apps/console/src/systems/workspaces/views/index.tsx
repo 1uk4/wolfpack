@@ -126,7 +126,7 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 						<InstanceSelect instances={siblings} current={inst.id} onPick={onPick} />
 					</div>
 					<div data-testid="ws-row-2" className="mt-2 flex min-w-0 items-center gap-2">
-						<div className="min-w-0 flex-1 @md:flex-none"><ThreadSelect wolf={wolf} threads={options} value={scope.kind === "base" ? "base" : scope.id} onPick={pick} /></div>
+						<div className="min-w-0 flex-1 @md:flex-initial"><ThreadSelect wolf={wolf} threads={options} value={scope.kind === "base" ? "base" : scope.id} onPick={pick} /></div>
 						{current && scope.kind === "thread" ? <a href={threadHref(current.threadId)} className="hidden min-h-11 shrink-0 items-center rounded-md border px-3 text-xs text-ring @2xl:inline-flex md:min-h-8">Open thread ↗</a> : null}
 						<div className="ml-auto flex shrink-0 items-center gap-2">
 							{ops && repoRels.length > 1 ? <select aria-label="Repo" value={repoRel} onChange={(e) => setRepoRel(e.target.value)} className="min-h-11 max-w-32 truncate rounded-md border bg-transparent px-2 text-xs md:min-h-8">{repoRels.map((r) => <option key={r} value={r}>{r}</option>)}</select> : null}

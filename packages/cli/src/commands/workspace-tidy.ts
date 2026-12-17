@@ -1,0 +1,95 @@
+/** `workspace tidy [--apply] [--wolf <name>]` (work-wolfpack-f4a2Y70): thin I/O around the pure planner in workspace-tidy-plan.ts. */
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { CliError } from "../cli/errors.js";
+import { minimalWorkspaceYaml, planTidy, type TidyRepo, type TidyRow, type TidyWorktree } from "./workspace-tidy-plan.js";
+
+export interface TidyDeps {
+  root: string;
+  wolf: string;
+  apply: boolean;
+  /** Paths of running threads' worktrees; null = unknown (skips every linked worktree). */
+  running: string[] | null;
+  confirm: (question: string) => Promise<boolean>;
+  out: (s: string) => void;
+}
+
+const git = (cwd: string, args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+const kids = (d: string) => { try { return fs.readdirSync(d).filter((n) => !n.startsWith(".")).map((n) => path.join(d, n)).filter(isDir); } catch { return []; } };
+
+function inspect(wtPath: string, main: boolean, locked: boolean): TidyWorktree {
+  const gp = (n: string) => path.resolve(wtPath, git(wtPath, ["rev-parse", "--git-path", n]).trim());
+  return {
+    path: wtPath, main, locked,
+    dirty: git(wtPath, ["status", "--porcelain"]).trim() !== "",
+    midOp: ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "BISECT_LOG"].some((n) => fs.existsSync(gp(n))),
+  };
+}
+
+/** Every repo whose main worktree has a .git directory at depth 1 or 2 under root, with its worktrees. */
+export function discoverRepos(root: string): TidyRepo[] {
+  const repos: TidyRepo[] = [];
+  for (const d1 of kids(root)) {
+    for (const dir of isDir(path.join(d1, ".git")) ? [d1] : kids(d1).filter((k) => isDir(path.join(k, ".git")))) {
+      const list = git(dir, ["worktree", "list", "--porcelain"]).split("\n\n").map((b) => b.split("\n"));
+      const worktrees: TidyWorktree[] = [];
+      list.forEach((lines, i) => {
+        const p = lines.find((l) => l.startsWith("worktree "))?.slice(9);
+        if (p && isDir(p)) worktrees.push(inspect(fs.realpathSync(p), i === 0, lines.some((l) => l.startsWith("locked"))));
+      });
+      repos.push({ commonDir: fs.realpathSync(path.join(dir, ".git")), worktrees });
+    }
+  }
+  return repos;
+}
+
+export function renderPlan(rows: TidyRow[]): string {
+  if (!rows.length) return "Nothing to tidy.";
+  return rows.map((r) => `${r.action === "move" ? "move" : "skip"}\t${r.from}\t->\t${r.to}${r.reason ? `\t(${r.reason})` : ""}`).join("\n");
+}
+
+function missingWorkspaceFiles(root: string, repos: TidyRepo[]): Array<{ file: string; yaml: string }> {
+  const out: Array<{ file: string; yaml: string }> = [];
+  for (const ws of kids(root)) {
+    const mains = repos.map((r) => r.worktrees.find((w) => w.main)!.path).filter((m) => m.startsWith(ws + path.sep) || m === ws);
+    const homes = mains.filter((m) => m !== ws);
+    if (fs.existsSync(path.join(ws, "workspace.yaml")) || homes.some((h) => fs.existsSync(path.join(h, "workspace.yaml")))) continue;
+    const name = path.basename(ws);
+    out.push({ file: path.join(ws, "workspace.yaml"), yaml: minimalWorkspaceYaml(name, name, mains.length) });
+  }
+  return out;
+}
+
+export async function tidyCmd(d: TidyDeps): Promise<TidyRow[]> {
+  if (!isDir(d.root)) throw new CliError("failed", `workspaces root ${d.root} does not exist`);
+  const root = fs.realpathSync(d.root);
+  const repos = discoverRepos(root);
+  const rows = planTidy({ root, wolf: d.wolf, repos, running: d.running, exists: (p) => fs.existsSync(p) });
+  d.out(renderPlan(rows));
+  if (d.running === null) d.out("note: running threads could not be read, so linked worktrees are skipped (pass --assume-idle to override)");
+  const files = missingWorkspaceFiles(root, repos);
+  for (const f of files) d.out(`${d.apply ? "" : "would write "}${f.file}:\n${f.yaml}`);
+  if (!d.apply) return rows;
+  const moves = rows.filter((r) => r.action === "move");
+  if (moves.length && !(await d.confirm(`Move ${moves.length} worktree(s)? `))) throw new CliError("failed", "not confirmed");
+  for (const r of moves) {
+    if (r.main) {
+      const tmp = `${r.from}.tidy-tmp`;
+      fs.renameSync(r.from, tmp);
+      fs.mkdirSync(path.dirname(r.to), { recursive: true });
+      fs.renameSync(tmp, r.to);
+      git(r.to, ["worktree", "repair"]);
+    } else {
+      const main = repos.find((x) => x.worktrees.some((w) => w.path === r.from))!.worktrees.find((w) => w.main)!;
+      const mainPath = rows.find((x) => x.main && x.from === main.path)?.to ?? main.path;
+      fs.mkdirSync(path.dirname(r.to), { recursive: true });
+      git(mainPath, ["worktree", "move", r.from, r.to]);
+      git(mainPath, ["worktree", "repair"]);
+    }
+    d.out(`moved ${r.from} -> ${r.to}`);
+  }
+  if (files.length && (await d.confirm(`Write ${files.length} workspace.yaml file(s)? `))) for (const f of files) fs.writeFileSync(f.file, f.yaml);
+  return rows;
+}

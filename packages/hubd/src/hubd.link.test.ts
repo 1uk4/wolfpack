@@ -1,6 +1,6 @@
 /** Worker link contract: upgrade auth, hello/welcome, registration rules, presence, replace, revoke, bad frames. */
 import { request } from "node:http";
-import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -126,6 +126,68 @@ describe("hubd worker link: workspace instances", () => {
       { id: "box:alpha:wolfpack", host: "box", workspace: "wolfpack", wolf: "alpha", path: "/Users/x/wp2", presence: "online" },
       { id: "box2:alpha:wolfpack", host: "box2", workspace: "wolfpack", wolf: "alpha", path: "/srv/wp", presence: "online" },
     ]);
+  });
+
+  it("refuses a whole frame with an invalid, oversized or duplicate row (or over 256 rows) and keeps the host's rows; a spoofed host or id in a row is ignored", async () => {
+    const a = await join_((await mint("worker", "box")).token, "box");
+    a.send({ t: "workspace.instances", instances: [inst("wp", "/p")] });
+    await eventually(async () => (await rows()).instances.length === 1, "first row");
+    const bads: unknown[][] = [
+      [inst("wp", "/p\nx")], // control character in the path
+      [inst("a:b", "/p")], // ':' would break the id
+      [inst("wp", "/" + "x".repeat(1100))], // oversized path
+      [inst("wp", "/p", "no-sha-here")], // manifestRef without @sha
+      [inst("wp", "/p"), inst("wp", "/q")], // duplicate (wolf, workspace)
+      Array.from({ length: 257 }, (_, i) => inst(`w${i}`, "/p")), // over the cap
+    ];
+    for (const list of bads) {
+      const before = a.frames.filter((f) => f.t === "error").length;
+      a.send({ t: "workspace.instances", instances: list });
+      await a.until(() => a.frames.filter((f) => f.t === "error").length > before, "bad_frame");
+    }
+    expect((await rows()).instances.map((r: any) => r.path)).toEqual(["/p"]);
+    a.send({ t: "workspace.instances", instances: Array.from({ length: 256 }, (_, i) => inst(`w${i}`, "/p")) });
+    await eventually(async () => (await rows()).instances.length === 256, "256 rows accepted");
+    a.send({ t: "workspace.instances", instances: [{ ...inst("wp", "/p"), host: "box2", id: "evil", seenAt: "2000-01-01T00:00:00.000Z" }] });
+    await eventually(async () => (await rows()).instances.length === 1, "spoof frame applied");
+    const [only] = (await rows()).instances as any[];
+    expect(only).toMatchObject({ id: "box:alpha:wp", host: "box" });
+    expect(only.seenAt).not.toBe("2000-01-01T00:00:00.000Z");
+  });
+
+  it("marks rows of an offline host stale once they are about ten minutes old, and only those", async () => {
+    const d2 = mkdtempSync(join(tmpdir(), "hubd-link-stale-"));
+    seedTokens(d2);
+    mkdirSync(dirname(packFile(d2)), { recursive: true });
+    const old = new Date(Date.now() - 11 * 60_000).toISOString();
+    const fresh = new Date(Date.now() - 60_000).toISOString();
+    const mk = (host: string, seenAt: string) => ({ id: `${host}:alpha:wp`, host, workspace: "wp", wolf: "alpha", path: `/${host}`, seenAt });
+    writeFileSync(join(dirname(packFile(d2)), "registry-instances.json"), JSON.stringify({ instances: [mk("gone", old), mk("recent", fresh)] }));
+    const h2 = await createHubServer({ dataDir: d2, port: 0, authPollMs: 30 });
+    try {
+      const got = (await (await fetch(`${h2.url}/v1/registry/instances`, { headers: OP })).json()) as { instances: any[] };
+      expect(got.instances.map((r) => [r.host, r.presence, r.stale])).toEqual([["gone", "offline", true], ["recent", "offline", undefined]]);
+    } finally {
+      await h2.close();
+      rmSync(d2, { recursive: true, force: true });
+    }
+  });
+
+  it("a worker token sees only the instances of workspaces its host subscribes to; the owner sees all", async () => {
+    await domain("wp");
+    await domain("sj");
+    await register("alpha", ["wp"]);
+    await register("beta", ["sj"]);
+    const a = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: ["wp"] }] });
+    const b = await join_((await mint("worker", "box2")).token, "box2", { wolves: [{ name: "beta", domains: ["sj"] }] });
+    a.send({ t: "workspace.instances", instances: [inst("wp", "/Users/a/wp")] });
+    b.send({ t: "workspace.instances", instances: [{ workspace: "sj", wolf: "beta", path: "/Users/b/sj" }, { workspace: "scratch", wolf: "beta", path: "/Users/b/x", domain: "sj" }, { workspace: "other", wolf: "beta", path: "/Users/b/o" }] });
+    await eventually(async () => (await rows()).instances.length === 4, "all rows");
+    const workerToken = (await mint("worker", "box")).token;
+    const seen = (await (await fetch(`${hub.url}/v1/registry/instances`, { headers: { Authorization: `Bearer ${workerToken}` } })).json()) as { instances: any[] };
+    expect(seen.instances.map((r) => r.path)).toEqual(["/Users/a/wp"]);
+    const other = (await (await fetch(`${hub.url}/v1/registry/instances`, { headers: { Authorization: `Bearer ${(await mint("worker", "box2")).token}` } })).json()) as { instances: any[] };
+    expect(other.instances.map((r) => r.path).sort()).toEqual(["/Users/b/sj", "/Users/b/x"]); // a row is visible by its domain too; "other" is neither
   });
 });
 

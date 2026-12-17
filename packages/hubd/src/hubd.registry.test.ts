@@ -55,16 +55,42 @@ function fixtures() {
 }
 
 describe("registry instances", () => {
-  it("keeps instance rows across a reload, replaces only the reporting host's rows, and loads an old registry.json without instances", async () => {
+  const sidecar = (dir: string) => join(dirname(packFile(dir)), "registry-instances.json");
+  const row = (_host: string, wolf: string, path: string) => ({ workspace: "wp", wolf, path });
+
+  it("keeps rows across a reload, loads an old registry.json without them, and writes nothing when a host reports the same rows again", async () => {
     const dir = mkdir();
     mkdirSync(dirname(registryFile(dir)), { recursive: true });
     writeFileSync(registryFile(dir), JSON.stringify({ version: 1, hosts: [], wolves: [], domains: [], subscriptions: [] }));
     const r1 = createRegistry({ dataDir: dir });
-    await r1.setInstances("box", [{ workspace: "wp", wolf: "a", path: "/p1" }]);
-    await r1.setInstances("box2", [{ workspace: "wp", wolf: "a", path: "/p2", manifestRef: ".wolfpack/workspace.yaml@abc1234" }]);
-    await r1.setInstances("box", [{ workspace: "wp", wolf: "a", path: "/p3" }]);
+    expect(r1.instances()).toEqual([]);
+    await r1.setInstances("box", [row("box", "a", "/p1")]);
+    await r1.setInstances("box2", [{ ...row("box2", "a", "/p2"), manifestRef: ".wolfpack/workspace.yaml@abc1234" }]);
+    const written = readFileSync(sidecar(dir), "utf8");
+    await new Promise((r) => setTimeout(r, 30));
+    await r1.setInstances("box", [row("box", "a", "/p1")]); // same rows: only seenAt moves, in memory
+    expect(readFileSync(sidecar(dir), "utf8")).toBe(written);
+    await r1.setInstances("box", [row("box", "a", "/p3")]);
     const r2 = createRegistry({ dataDir: dir });
     expect(r2.instances().map((i) => [i.id, i.path, i.manifestRef]).sort()).toEqual([["box2:a:wp", "/p2", ".wolfpack/workspace.yaml@abc1234"], ["box:a:wp", "/p3", undefined]]);
+  });
+
+  it("moves an unreadable sidecar to .corrupt with a log line, and drops the rows of a removed wolf or host", async () => {
+    const dir = mkdir();
+    mkdirSync(dirname(sidecar(dir)), { recursive: true });
+    writeFileSync(sidecar(dir), "{ not json");
+    const logs: string[] = [];
+    const r = createRegistry({ dataDir: dir, log: (m) => logs.push(m) });
+    expect(r.instances()).toEqual([]);
+    expect(existsSync(`${sidecar(dir)}.corrupt`)).toBe(true);
+    expect(logs.join("\n")).toContain("registry-instances.json");
+    await r.create("hosts", { name: "box" });
+    await r.create("wolves", { name: "a", domains: [], host: "box" });
+    await r.setInstances("box", [row("box", "a", "/p1"), row("box", "b", "/p2")]);
+    await r.removeWolf("box", "a"); // the wolf left the host
+    expect(r.instances().map((i) => i.wolf)).toEqual(["b"]);
+    await r.remove("hosts", "box");
+    expect(r.instances()).toEqual([]);
   });
 });
 
@@ -380,7 +406,6 @@ describe("registry over pack.yaml", () => {
   const withOldRegistry = () => {
     const dir = mkdir();
     mkdirSync(join(dir, "registry"), { recursive: true });
-    mkdirSync(dirname(registryFile(dir)), { recursive: true });
     writeFileSync(registryFile(dir), JSON.stringify(OLD, null, 2) + "\n");
     return dir;
   };

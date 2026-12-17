@@ -130,7 +130,7 @@ export const LinkReportSchema = z.object({
 /** Additive, hub -> worker: the host's granted KB domain union changed (registry edit, wolf.add accepted, retire). Replaces the previous set. */
 export const LinkGrantsSchema = z.object({ t: z.literal("grants"), domains: z.array(z.string().min(1).max(64)).max(1024) });
 /** Additive, worker -> hub: the workspace checkouts this host has. Replaces the host's previous rows. Sent only when welcome has `instances`. An older hub answers an unknown frame with bad_frame, so the worker waits for the flag. */
-export const LinkWorkspaceInstancesSchema = z.object({ t: z.literal("workspace.instances"), instances: z.array(ReportedInstanceSchema).max(256) });
+export const LinkWorkspaceInstancesSchema = z.object({ t: z.literal("workspace.instances"), instances: z.array(ReportedInstanceSchema).max(256).refine((l) => new Set(l.map((i) => `${i.wolf}:${i.workspace}`)).size === l.length, "duplicate (wolf, workspace) rows") });
 export const LinkWolfAddSchema = z.object({ t: z.literal("wolf.add"), wolf: LinkWolfSchema });
 export const LinkWolfRemoveSchema = z.object({ t: z.literal("wolf.remove"), name: z.string().min(1).max(64) });
 export const LinkPingSchema = z.object({ t: z.literal("ping"), n: z.number().int() });

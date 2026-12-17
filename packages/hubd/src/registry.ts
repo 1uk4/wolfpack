@@ -15,12 +15,15 @@
  * - "Create wolf" writes only the entry. "Retire wolf" marks it retired and releases its claims through `releaseClaims`.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdir as mkdirAsync, rename as renameAsync, writeFile as writeFileAsync } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parse as yamlParse, stringify as yamlStringify } from "yaml";
 import { WolfFileSchema } from "@wolfpack/engine";
 import { WolfIdSchema } from "@wolfpack/kb/client";
-import { readableWorkspaces, type LinkWolf, type WolfRole } from "@wolfpack/protocol";
-import { RegistryFileSchema, type RegistryInstance, type ReportedInstance, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, type RegistryFile } from "@wolfpack/protocol";
+import {
+  GENERATED_DOMAINS_HEADER, OWNER_ASSIGNEE, readableWorkspaces, RegistryDomainSchema, RegistryFileSchema, RegistryHostSchema, RegistryInstancesFileSchema, RegistrySubscriptionSchema, RegistryWolfSchema,
+  type LinkWolf, type PackFile, type RegistryFile, type RegistryInstance, type ReportedInstance, type WolfRole,
+} from "@wolfpack/protocol";
 import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
@@ -28,7 +31,6 @@ import { applyPatchOps } from "./work-writes.js";
 import { domainsYamlFile, hubRoots, packFile, registryFile } from "./layout.js";
 import { parsePack, readPack, writePack } from "./pack-file.js";
 import { importRegistryToPack } from "./pack-import.js";
-import { GENERATED_DOMAINS_HEADER, OWNER_ASSIGNEE, type PackFile } from "@wolfpack/protocol";
 
 export interface RegistrySeed {
   /** A domains.yaml (the `wolfpack workspace` registry). */
@@ -87,7 +89,7 @@ function makeDomainFolder(kbBase: string, name: string): void {
 const DOMAIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const HOST_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
 
-const empty = (): RegistryFile => ({ version: 1, hosts: [], wolves: [], domains: [], subscriptions: [], instances: [] });
+const empty = (): RegistryFile => ({ version: 1, hosts: [], wolves: [], domains: [], subscriptions: [] });
 const today = () => new Date().toISOString().slice(0, 10);
 const bad = (m: string) => new HubError("invalid_request", m);
 
@@ -278,15 +280,44 @@ export function createRegistry(opts: RegistryOptions): Registry {
   };
   const cwdOf = (r: RegistryFile) => Object.fromEntries(r.wolves.filter((w) => w.workspace).map((w) => [w.name, w.workspace as string]));
   const writeCwd = (c: Record<string, string>) => atomicWrite(cwdFile, JSON.stringify(c, null, 2) + "\n");
+  // Instance rows live in a machine-local sidecar of their own (not in registry.json, not in pack.yaml). `seenAt` is kept in memory
+  // and only a real change of the rows is written, so a heartbeat-like repeat report costs no disk write.
   const instancesFile = join(dirname(packFile(opts.dataDir)), "registry-instances.json");
   let instanceRows: RegistryInstance[] = (() => {
+    let text: string;
     try {
-      return RegistryFileSchema.shape.instances.parse((JSON.parse(readFileSync(instancesFile, "utf8")) as { instances?: unknown }).instances);
+      text = readFileSync(instancesFile, "utf8");
     } catch {
+      return [];
+    }
+    try {
+      return RegistryInstancesFileSchema.parse(JSON.parse(text)).instances;
+    } catch (e) {
+      log(`hubd: ${instancesFile} is unreadable (${(e as Error).message.split("\n")[0]}); moved to .corrupt, instances start empty`);
+      try { renameSync(instancesFile, `${instancesFile}.corrupt`); } catch { /* best effort */ }
       return [];
     }
   })();
   let instanceTail: Promise<void> = Promise.resolve();
+  const rowsKey = (l: RegistryInstance[]) => JSON.stringify(l.map(({ seenAt, ...r }) => r).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)));
+  const sameRows = (a: RegistryInstance[], b: RegistryInstance[]) => rowsKey(a) === rowsKey(b);
+  const persistInstances = async (rows: RegistryInstance[]) => {
+    await mkdirAsync(dirname(instancesFile), { recursive: true });
+    const tmp = `${instancesFile}.tmp`;
+    await writeFileAsync(tmp, JSON.stringify({ instances: rows }, null, 2) + "\n");
+    await renameAsync(tmp, instancesFile);
+  };
+  /** Serialised: every change of the rows (a report, a prune) queues behind the previous one. */
+  const changeInstances = (edit: (rows: RegistryInstance[]) => RegistryInstance[]): Promise<void> => {
+    const run = instanceTail.then(async () => {
+      const next = edit(instanceRows);
+      const changed = !sameRows(instanceRows, next);
+      instanceRows = next; // seenAt moves in memory even when nothing else did
+      if (changed) await persistInstances(next);
+    });
+    instanceTail = run.catch(() => {});
+    return run;
+  };
   let reg: RegistryFile;
   let curPack: PackFile | undefined;
   let cwd: Record<string, string> = {};
@@ -556,15 +587,9 @@ export function createRegistry(opts: RegistryOptions): Registry {
     },
     setInstances(hostId, list) {
       if (!HOST_NAME.test(hostId)) throw bad("invalid host name");
-      const run = instanceTail.then(() => {
-        const seenAt = new Date().toISOString();
-        const mine = list.map((i) => ({ ...i, id: `${hostId}:${i.wolf}:${i.workspace}`, host: hostId, seenAt }));
-        const next = [...instanceRows.filter((r) => r.host !== hostId), ...mine];
-        atomicWrite(instancesFile, JSON.stringify({ instances: next }, null, 2) + "\n");
-        instanceRows = next;
-      });
-      instanceTail = run.catch(() => {});
-      return run;
+      const seenAt = new Date().toISOString();
+      const mine: RegistryInstance[] = list.map((i) => ({ ...i, id: `${hostId}:${i.wolf}:${i.workspace}`, host: hostId, seenAt }));
+      return changeInstances((rows) => [...rows.filter((r) => r.host !== hostId), ...mine]);
     },
     instances: () => instanceRows.map((r) => ({ ...r })),
     addWolf: (hostId, wolf) =>
@@ -576,7 +601,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
       mutate((d) => {
         const w = d.wolves.find((x) => x.name === name);
         if (w && w.host === hostId) { delete w.host; reportedFlags.delete(name); }
-      }, true),
+      }, true).then(() => changeInstances((rows) => rows.filter((r) => !(r.host === hostId && r.wolf === name)))),
     kbFlags: (name) => reportedFlags.get(name) ?? { librarian: false, kbReadable: false },
     wolvesView,
     list: (c) => (c === "wolves" ? wolvesView() : items(c).map((x) => strip2(c, x))),
@@ -662,6 +687,11 @@ export function createRegistry(opts: RegistryOptions): Registry {
         }
         list.splice(i, 1);
         return name;
+      }).then(async (n) => {
+        // A removed host or wolf leaves no instance rows behind.
+        if (c === "hosts") await changeInstances((rows) => rows.filter((r) => r.host !== name));
+        if (c === "wolves") await changeInstances((rows) => rows.filter((r) => r.wolf !== name));
+        return n;
       }),
     retireWolf,
     async retire(name) {

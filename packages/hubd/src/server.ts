@@ -457,6 +457,9 @@ function send(res: ServerResponse, status: number, body: unknown): void {
   res.end(text);
 }
 
+/** An instance row of a host that is not online is `stale` once it was last reported this long ago. */
+const INSTANCE_STALE_MS = 10 * 60_000;
+
 export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   if (opts.socketPath !== undefined && (opts.port !== undefined || opts.host !== undefined)) throw new Error("socketPath cannot be combined with port/host");
   const consoleUrl = opts.consoleUrl ? normalizeConsoleUrl(opts.consoleUrl) : undefined; // throws on a bad URL before anything starts
@@ -1869,8 +1872,20 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
           return send(res, 200, { ...snap, wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })) });
         }
-        case "registryListInstances":
-          return send(res, 200, { instances: registry.instances().map((i) => ({ ...i, presence: link.presence(i.host) })) });
+        case "registryListInstances": {
+          // Rows carry absolute checkout paths: owner and device tokens see all; a wolf or machine token only the workspaces/domains it may read.
+          const readable = identity ? readableDomains(identity) : undefined;
+          const now = Date.now();
+          return send(res, 200, {
+            instances: registry
+              .instances()
+              .filter((i) => !readable || readable.has(i.workspace) || (i.domain !== undefined && readable.has(i.domain)))
+              .map((i) => {
+                const presence = link.presence(i.host);
+                return { ...i, presence, ...(presence !== "online" && now - Date.parse(i.seenAt) > INSTANCE_STALE_MS ? { stale: true } : {}) };
+              }),
+          });
+        }
         case "hubModels":
           return send(res, 200, modelCatalog());
         case "hubNeedsYou": {

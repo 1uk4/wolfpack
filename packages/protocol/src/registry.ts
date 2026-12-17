@@ -38,20 +38,35 @@ export type RegistryDomain = z.infer<typeof RegistryDomainSchema>;
 export const RegistrySubscriptionSchema = z.object({ wolf: Name, domain: Name });
 export type RegistrySubscription = z.infer<typeof RegistrySubscriptionSchema>;
 
-/** One workspace checkout a machine reports: `id` is `<host>:<wolf>:<workspace>`. `manifestRef` is opaque (`<repo-relative path>@<sha>`). */
-export const RegistryInstanceSchema = z.object({
-  id: z.string().min(1),
-  workspace: z.string().min(1),
-  host: z.string().min(1),
-  wolf: z.string().min(1),
-  path: z.string().min(1),
-  manifestRef: z.string().min(1).optional(),
-  seenAt: z.string(),
+/** A wolf, workspace or domain name inside an instance id: no ':' (the id separator), no control characters, bounded. */
+export const INSTANCE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const InstanceName = z.string().regex(INSTANCE_NAME_RE);
+const NoControl = /^[^\u0000-\u001f\u007f]+$/;
+const InstancePath = z.string().min(1).max(1024).regex(NoControl);
+/** Opaque to the hub: `<repo-relative path>@<commit sha>`. */
+const ManifestRef = z.string().max(300).regex(/^[\w./-]+@[0-9a-f]{7,40}$/);
+/**
+ * What a worker reports for one workspace checkout. `path` is the checkout (the `root` the console passes to /workspace/tree);
+ * `workspace` is the checkout's name (its manifest `name`, else the folder name); `domain` is the KB domain it belongs to, when the wolf has one of that name.
+ * Not strict on purpose: unknown keys (a spoofed `host`, `id`, `seenAt`) are dropped by parsing, and the hub stamps those from the link.
+ */
+export const ReportedInstanceSchema = z.object({
+  workspace: InstanceName,
+  wolf: InstanceName,
+  path: InstancePath,
+  manifestRef: ManifestRef.optional(),
+  domain: InstanceName.optional(),
+});
+export type ReportedInstance = z.infer<typeof ReportedInstanceSchema>;
+/** A stored row: `id` is `<host>:<wolf>:<workspace>`. */
+export const RegistryInstanceSchema = ReportedInstanceSchema.extend({
+  id: z.string().min(1).max(200),
+  host: z.string().min(1).max(64),
+  seenAt: z.string().datetime(),
 });
 export type RegistryInstance = z.infer<typeof RegistryInstanceSchema>;
-/** What a worker reports (the hub stamps host, id and seenAt). */
-export const ReportedInstanceSchema = RegistryInstanceSchema.omit({ id: true, host: true, seenAt: true });
-export type ReportedInstance = z.infer<typeof ReportedInstanceSchema>;
+/** The machine-local sidecar (`registry-instances.json`); deliberately not part of registry.json / RegistryFileSchema. */
+export const RegistryInstancesFileSchema = z.object({ instances: z.array(RegistryInstanceSchema).default([]) });
 
 export const RegistryFileSchema = z.object({
   version: z.literal(1),
@@ -59,8 +74,6 @@ export const RegistryFileSchema = z.object({
   wolves: z.array(RegistryWolfSchema).default([]),
   domains: z.array(RegistryDomainSchema).default([]),
   subscriptions: z.array(RegistrySubscriptionSchema).default([]),
-  /** Additive: workspace checkouts machines reported. Old files without it load as []. */
-  instances: z.array(RegistryInstanceSchema).default([]),
 });
 export type RegistryFile = z.infer<typeof RegistryFileSchema>;
 
@@ -81,4 +94,4 @@ export const RegistrySubscriptionResponseSchema = z.object({ subscription: Regis
 export const RetireWolfResponseSchema = z.object({ wolf: RegistryWolfSchema, released: z.array(z.string()) });
 export const RegistryDeleteResponseSchema = z.object({ deleted: z.string() });
 /** GET /v1/registry/instances: each row with its host's link presence. */
-export const RegistryInstancesResponseSchema = z.object({ instances: z.array(RegistryInstanceSchema.extend({ presence: z.enum(["online", "asleep", "offline"]) })) });
+export const RegistryInstancesResponseSchema = z.object({ instances: z.array(RegistryInstanceSchema.extend({ presence: z.enum(["online", "asleep", "offline"]), /** The host is not online and has not reported for ~10 minutes. */ stale: z.boolean().optional() })) });

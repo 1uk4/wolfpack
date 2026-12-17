@@ -7,20 +7,26 @@ import { instancesOf } from "./instances.js";
 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
-const tmp = () => { const d = mkdtempSync(join(tmpdir(), "wd-inst-")); dirs.push(d); return d; };
-const wolf = (root: string, domains: string[]) => ({ identity: { name: "alpha", domains }, capability: { workspace: root } });
+const tmp = (name = "wd-inst-") => { const d = mkdtempSync(join(tmpdir(), name)); dirs.push(d); return d; };
+const wolf = (name: string, root: string, domains: string[]) => ({ identity: { name, domains }, capability: { workspace: root } });
+const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.email=a@b.c", "-c", "user.name=t", ...a], { cwd }).toString().trim();
 
-it("reports one row per subscribed workspace at the wolf root, with manifestRef only when the root has a workspace manifest in a git repo", async () => {
-  const withManifest = tmp();
-  const plain = tmp();
-  execFileSync("git", ["init", "-q"], { cwd: withManifest });
-  execFileSync("git", ["-c", "user.email=a@b.c", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "i"], { cwd: withManifest });
-  const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: withManifest }).toString().trim();
-  mkdirSync(join(withManifest, ".wolfpack"));
-  writeFileSync(join(withManifest, ".wolfpack/workspace.yaml"), "name: x\n");
-  expect(await instancesOf([wolf(withManifest, ["wp", "sj"]), wolf(plain, ["wp"])])).toEqual([
-    { workspace: "wp", wolf: "alpha", path: withManifest, manifestRef: `.wolfpack/workspace.yaml@${sha}` },
-    { workspace: "sj", wolf: "alpha", path: withManifest, manifestRef: `.wolfpack/workspace.yaml@${sha}` },
-    { workspace: "wp", wolf: "alpha", path: plain },
-  ]);
+it("reports one row per wolf at its checkout: the manifest's name and a manifestRef that follows new commits; two wolves on one root share a lookup, and a folder without a manifest is named by its folder", async () => {
+  const repo = tmp();
+  git(repo, "init", "-q");
+  git(repo, "commit", "-q", "--allow-empty", "-m", "i");
+  mkdirSync(join(repo, ".wolfpack"));
+  writeFileSync(join(repo, ".wolfpack/workspace.yaml"), "name: wolfpack\nadapter: git\n");
+  const sha1 = git(repo, "rev-parse", "HEAD");
+  const plain = join(tmp(), "scratch");
+  mkdirSync(plain);
+  const wolves = [wolf("alpha", repo, ["wolfpack", "sj"]), wolf("beta", repo, []), wolf("alpha", repo, ["wolfpack"]), wolf("gamma", plain, [])];
+  expect(await instancesOf(wolves)).toEqual([
+    { workspace: "wolfpack", wolf: "alpha", path: repo, manifestRef: `.wolfpack/workspace.yaml@${sha1}`, domain: "wolfpack" },
+    { workspace: "wolfpack", wolf: "beta", path: repo, manifestRef: `.wolfpack/workspace.yaml@${sha1}` },
+    { workspace: "scratch", wolf: "gamma", path: plain },
+  ]); // the duplicate (alpha, wolfpack) row is dropped
+  git(repo, "commit", "-q", "--allow-empty", "-m", "second");
+  const sha2 = git(repo, "rev-parse", "HEAD");
+  expect((await instancesOf([wolf("alpha", repo, [])]))[0]!.manifestRef).toBe(`.wolfpack/workspace.yaml@${sha2}`);
 });

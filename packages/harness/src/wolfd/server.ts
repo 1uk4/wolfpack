@@ -101,6 +101,7 @@ import type { ThreadCostSource } from "./thread-cost.js";
 import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
+import { createWorkspaceEvents, type WorkspaceEvents } from "./workspace-events.js";
 import { workspaceDiff, workspaceFile, workspaceTree, threadChanges, type WorkspaceApiDeps } from "./workspace-api.js";
 import { createBranchIndex, type BranchIndex, type Owner } from "./branches/index.js";
 import { createChangeTracker, sweepChangeSnapshots, type ChangeTracker } from "./changes/index.js";
@@ -606,6 +607,7 @@ export class WolfServer {
 
   /** Threads and sub-agents with their own worktree, for the branch index. A sub-agent sharing its parent's cwd has none. */
   /** Deps of the Workspace API read routes: registered roots are the wolf workspace plus every known thread / sub-agent worktree. */
+  private wsEvents?: WorkspaceEvents;
   private workspaceApi(): WorkspaceApiDeps {
     return { changes: this.changes, branches: this.branches, roots: () => [...(this.opts.workspace ? [this.opts.workspace] : []), ...this.branchOwners().map((o) => o.path)] };
   }
@@ -1788,6 +1790,12 @@ export class WolfServer {
       case "streamWolfActivity":
         this.checkWolf(params.name);
         return this.activityStream(req, res, url);
+      case "streamWorkspaceEvents":
+        this.checkWolf(params.name);
+        return (this.wsEvents ??= createWorkspaceEvents({
+          boot: this.boot, changes: this.changes, branches: this.branches,
+          sets: () => [...this.threads.keys()].flatMap((id) => this.changes?.listSets(id) ?? []).map((s) => ({ setId: s.id, version: s.version ?? 0 })),
+        })).subscribe(req, res);
       case "getWorkspaceTree":
         this.checkWolf(params.name);
         return this.json(res, 200, await workspaceTree(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("fresh") === "1"));

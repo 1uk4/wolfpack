@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ContributionBodySchema } from "./contribution.js";
 import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "./contribution-receipt.js";
 import { WorkspaceBranchesSchema, WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
-import { ThreadChangesResponseSchema, WorkspaceDiffResponseSchema, WorkspaceFileResponseSchema, WorkspaceTreeResponseSchema } from "./workspace-api.js";
+import { ThreadChangesResponseSchema, WorkspaceEventSchema, WorkspaceDiffResponseSchema, WorkspaceFileResponseSchema, WorkspaceTreeResponseSchema } from "./workspace-api.js";
 import { pageSchema } from "./v1/pagination.js";
 import { PackGraphSchema } from "./graph.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
@@ -222,6 +222,8 @@ export const ROUTES = {
   getWorkspaceDiff: { method: "GET", path: "/v1/wolves/:name/workspace/diff", response: { kind: "json", schema: WorkspaceDiffResponseSchema }, status: [200], error: err },
   /** `?root=&path=[&max=]` text of one regular file under a registered root (cap 1 MiB, max 2 MiB). 400 bad path, 403 outside root. */
   getWorkspaceFile: { method: "GET", path: "/v1/wolves/:name/workspace/file", response: { kind: "json", schema: WorkspaceFileResponseSchema }, status: [200], error: err },
+  /** SSE: `id: <boot>:<seq>` + WorkspaceEvent. Last-Event-ID resumes, else `resync`. 429 `rate_limited` past 8 subscribers. */
+  streamWorkspaceEvents: { method: "GET", path: "/v1/wolves/:name/workspace/events", response: { kind: "sse", event: WorkspaceEventSchema }, status: [200], error: err },
   getWorkspaceBranches: { method: "GET", path: "/v1/workspaces/:id/branches", response: { kind: "json", schema: WorkspaceBranchesSchema }, status: [200], error: err },
   getThreadGit: { method: "GET", path: "/v1/threads/:id/git", response: { kind: "json", schema: ThreadGitSchema }, status: [200], error: err },
   /**

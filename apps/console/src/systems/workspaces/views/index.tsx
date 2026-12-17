@@ -36,7 +36,7 @@ function RailRow({ icon: Icon, label, sub, active, depth, onClick }: { icon: typ
 
 function Rail({ groups, current, onPick, children }: { groups: MachineGroup[]; current: string; onPick: (id: string) => void; children: ReactNode }): ReactNode {
 	return (
-		<aside aria-label="Workspaces" className="hidden w-64 shrink-0 overflow-auto border-r bg-card p-2 md:block">
+		<aside aria-label="Workspaces" style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className="hidden w-64 shrink-0 overflow-auto border-r bg-card p-2 md:block">
 			{groups.map((g) => (
 				<div key={g.host}>
 					<div className="flex items-center gap-1.5 px-2 pb-1 pt-3 text-xs text-muted-foreground">
@@ -105,7 +105,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 		body = baseTree.error ? (
 			isDenied(baseTree.error) ? <StateBlock kind="empty" text="Hidden for safety." /> : <StateBlock kind="error" text={baseTree.offline ? "This machine is offline." : "The branch tree could not be loaded."} onRetry={baseTree.refresh} />
 		) : baseTree.data ? (
-			<div className="min-h-0 flex-1 overflow-auto">
+			<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className="min-h-0 flex-1 overflow-auto">
 				<BranchHealth tree={baseTree.data} />
 				<WorkspaceScope tree={baseTree.data} root={inst.path} fetchFile={(p) => backend.file(wolf, inst.path, p)} onPin={(p) => pinToComposer(pinBadge(p))} />
 			</div>
@@ -115,10 +115,10 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 		const f = path ? current.files.find((x) => x.path === path) : undefined;
 		body = (
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
-				<div className={`min-h-0 min-w-0 overflow-auto border-b lg:w-[380px] lg:shrink-0 lg:border-b-0 lg:border-r ${path ? "max-lg:hidden" : ""}`}>
+				<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className={`min-h-0 min-w-0 overflow-auto border-b lg:w-[380px] lg:shrink-0 lg:border-b-0 lg:border-r ${path ? "max-lg:hidden" : ""}`}>
 					<div className="space-y-1 border-b px-3 py-2.5">
 						<div className="flex items-center justify-between gap-2">
-							<span className="min-w-0 truncate font-mono text-xs" title={row?.branch}>{row?.branch ?? current.id} vs {current.baseRef ?? "base"}</span>
+							<span className="min-w-0 font-mono text-xs"><span className="block truncate" title={row?.branch}>{row?.branch ?? current.id}</span><span className="block truncate text-muted-foreground">vs {current.baseRef ?? "base"}</span></span>
 							<a href={threadHref(current.threadId)} className="inline-flex min-h-11 shrink-0 items-center rounded-md border px-3 text-xs text-ring md:min-h-8">Open thread ↗</a>
 						</div>
 						<div className="text-xs"><Counts a={totals(current.files).added} r={totals(current.files).removed} /> <span className="text-muted-foreground">· {current.files.length} files · v{current.version}</span></div>

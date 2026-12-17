@@ -40,7 +40,8 @@ export function DiffView({ backend, wolf, setId, path, counts, onBack }: { backe
 							</header>
 							{h.lines.map((l, j) => (
 								<div key={j} className={`flex ${wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre"} ${TONE[l.kind]}`}>
-									<span className="w-10 shrink-0 select-none pr-2 text-right text-muted-foreground">{l.kind === "del" ? l.oldNo : l.newNo}</span>
+									<span className="w-10 shrink-0 select-none pr-1 text-right text-muted-foreground">{l.oldNo ?? ""}</span>
+									<span className="w-10 shrink-0 select-none pr-2 text-right text-muted-foreground">{l.newNo ?? ""}</span>
 									<span className="w-4 shrink-0 select-none text-center">{MARK[l.kind]}</span>
 									<span className="min-w-0 flex-1 pr-3">{l.text || " "}</span>
 								</div>
@@ -58,7 +59,7 @@ export function DiffView({ backend, wolf, setId, path, counts, onBack }: { backe
 				<button type="button" aria-label="Wrap lines" aria-pressed={wrap} className={`${IconBtn} ${wrap ? "bg-accent text-foreground" : ""}`} onClick={() => setWrap(!wrap)}><WrapText className="size-4" /></button>
 				<button type="button" aria-label="Pin file" className={IconBtn} onClick={pinFile}><Pin className="size-4" /></button>
 			</div>
-			<div className="min-h-0 flex-1 overflow-auto">{body}</div>
+			<div className="min-h-0 flex-1 overflow-auto" style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }}>{body}</div>
 		</div>
 	);
 }

@@ -71,4 +71,20 @@ describe("useModelCatalog", () => {
 		assert.equal(text(q(b.host, "n")!), "2");
 		assert.deepEqual(asked, [null, "ada"]);
 	});
+
+	it("anchors the popover on the settings trigger: the trigger receives the anchor ref and reports open", async () => {
+		const { ModelSelectTrigger } = await import("../../src/shared/chat-bar/model-picker.tsx");
+		const seen: { el: HTMLElement | null } = { el: null };
+		const { host } = await mountView(
+			<ModelPicker models={models as never} value={{ provider: "openai", id: "gpt-9" }} onChange={() => {}} phone={false} includeAll
+				trigger={({ open, toggle }) => <ModelSelectTrigger ref={(el) => { seen.el = el; }} label="main model" name="GPT 9" open={open} toggle={toggle} />} />,
+			{ hash: "#/", api: {} },
+		);
+		const btn = host.ownerDocument.querySelector('[aria-label="main model"]') as HTMLElement;
+		assert.equal(seen.el, btn);
+		assert.equal(btn.getAttribute("aria-expanded"), "false");
+		await act(async () => { btn.click(); await tick(); });
+		assert.equal(btn.getAttribute("aria-expanded"), "true");
+		assert.ok(host.ownerDocument.querySelector('[data-testid="model-picker"]'));
+	});
 });

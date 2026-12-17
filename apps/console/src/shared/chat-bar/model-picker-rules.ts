@@ -42,10 +42,10 @@ export interface PickerOptions {
 export function pickerProviders(rows: readonly ModelRow[], opts: PickerOptions = {}): PickerProvider[] {
 	const out: PickerProvider[] = [];
 	const cur = opts.current;
-	const all: readonly Pick<ModelRow, "provider" | "id" | "label" | "hint" | "price" | "reachable" | "reason" | "codingChat">[] =
-		cur && cur.provider && !rows.some((r) => r.provider === cur.provider && r.id === cur.id) ? [...rows, { provider: cur.provider, id: cur.id, label: cur.id, codingChat: true }] : rows;
+	const all: readonly Pick<ModelRow, "provider" | "id" | "label" | "hint" | "price" | "reachable" | "reason" | "codingChat" | "kind">[] =
+		cur && cur.provider && !rows.some((r) => r.provider === cur.provider && r.id === cur.id) ? [...rows, { provider: cur.provider, id: cur.id, label: cur.id, codingChat: true, kind: "chat" as const }] : rows;
 	for (const r of all) {
-		if (!r.codingChat && !opts.includeAll) continue;
+		if (opts.includeAll ? (r.kind ?? "chat") !== "chat" : !r.codingChat) continue;
 		if (opts.providers && !opts.providers.includes(r.provider)) continue;
 		let group = out.find((g) => g.provider === r.provider);
 		if (!group) out.push((group = { provider: r.provider, label: providerLabel(r.provider), models: [], dim: false }));

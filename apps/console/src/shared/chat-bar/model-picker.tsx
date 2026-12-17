@@ -7,7 +7,7 @@
  * from the catalog rows only, so a new provider needs no change here. Rules live in model-picker-rules.ts.
  */
 import { BotIcon, CheckIcon, ChevronDownIcon, KeyRoundIcon } from "lucide-react";
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { forwardRef, useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent, type ReactNode } from "react";
 import type { ModelRow } from "@wolfpack/protocol";
 import { cn } from "../ui/cn";
 import { Popover, PopoverAnchor, PopoverContent } from "../ui/popover";
@@ -148,12 +148,14 @@ export function ModelPicker({ models, value, onChange, defaultRow, footer, notic
 	);
 }
 
-/** The default trigger for a picker that sits in a settings row: the current model's name and a chevron. */
-export function ModelSelectTrigger({ label, name, open, toggle, disabled }: { label: string; name: string; open: boolean; toggle: () => void; disabled?: boolean }): ReactNode {
-	return (
-		<button type="button" aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={toggle} className="flex min-h-11 w-48 items-center justify-between gap-2 rounded-md border border-border bg-transparent px-2 text-sm disabled:opacity-50 md:min-h-9">
-			<span className="truncate">{name}</span>
-			<ChevronDownIcon aria-hidden className="size-4 shrink-0" />
-		</button>
-	);
-}
+/** The default trigger for a picker that sits in a settings row: the current model's name and a chevron. Forwards its ref and extra props: the popover anchors on it. */
+export const ModelSelectTrigger = forwardRef<HTMLButtonElement, { label: string; name: string; open: boolean; toggle: () => void } & Omit<ComponentPropsWithoutRef<"button">, "children" | "name">>(
+	function ModelSelectTrigger({ label, name, open, toggle, disabled, ...rest }, ref) {
+		return (
+			<button {...rest} ref={ref} type="button" aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={toggle} className="flex min-h-11 w-48 items-center justify-between gap-2 rounded-md border border-border bg-transparent px-2 text-sm disabled:opacity-50 md:min-h-9">
+				<span className="truncate">{name}</span>
+				<ChevronDownIcon aria-hidden className="size-4 shrink-0" />
+			</button>
+		);
+	},
+);

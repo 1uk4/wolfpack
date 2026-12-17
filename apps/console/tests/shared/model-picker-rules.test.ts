@@ -21,9 +21,10 @@ describe("model picker rules", () => {
 });
 
 describe("pickerProviders options", () => {
-	it("lists non-coding rows with includeAll, limits providers, and keeps a current pick the catalog lacks", () => {
+	it("lists every chat row with includeAll but never a speech row, limits providers, and keeps a current pick the catalog lacks", () => {
 		const ids = (o: Parameters<typeof pickerProviders>[1]) => pickerProviders(rows, o).flatMap((p) => p.models.map((m) => `${p.provider}/${m.id}`));
-		assert.deepEqual(ids({ includeAll: true, providers: ["anthropic", "deepgram"] }), ["anthropic/opus", "anthropic/sonnet", "deepgram/nova"]);
+		assert.deepEqual(ids({ includeAll: true, providers: ["anthropic", "deepgram"] }), ["anthropic/opus", "anthropic/sonnet"]);
+		assert.deepEqual(ids({ includeAll: true }), ["anthropic/opus", "anthropic/sonnet", "openai/gpt"]);
 		assert.deepEqual(ids({ current: { provider: "anthropic", id: "legacy" } }), ["anthropic/opus", "anthropic/sonnet", "anthropic/legacy", "openai/gpt"]);
 	});
 });

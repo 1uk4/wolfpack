@@ -116,7 +116,8 @@ const zoneBase = "flex items-center justify-center rounded-lg border-2 border-da
 /** The drop zones over the main area while a sidebar route is dragged: halves for one visible pane, one zone per pane for two. */
 function DropZones({ shown, ratio, replace, onDrop }: { shown: number[]; ratio: number; replace: boolean; onDrop: (side: "left" | "right", route: string) => void }): ReactNode {
 	const [hot, setHot] = useState<string | null>(null);
-	const zones = ["left", "right"] as const;
+	// Full screen with two panes: only the shown pane has a zone, and it replaces that pane (the side is its index).
+	const zones = replace && shown.length === 1 ? ([shown[0] === 0 ? "left" : "right"] as const) : (["left", "right"] as const);
 	return (
 		<div className="absolute inset-0 z-30 flex gap-3 p-2" data-testid="drop-zones">
 			{zones.map((side, k) => (
@@ -124,7 +125,7 @@ function DropZones({ shown, ratio, replace, onDrop }: { shown: number[]; ratio: 
 					key={side}
 					data-testid={`drop-zone-${side}`}
 					data-hot={hot === side || undefined}
-					style={{ flex: `${shown.length === 2 ? (k === 0 ? ratio : 1 - ratio) : 0.5} 1 0%` }}
+					style={{ flex: `${shown.length === 2 ? (k === 0 ? ratio : 1 - ratio) : 1} 1 0%` }}
 					className={`${zoneBase} data-[hot]:border-solid data-[hot]:bg-primary/25`}
 					onDragOver={(e) => {
 						if (!dragsRoute(e.dataTransfer)) return;
@@ -179,7 +180,7 @@ export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]
 				<DropZones
 					shown={shown}
 					ratio={layout.ratio}
-					replace={layout.panes.length >= MAX_PANES && layout.full === null}
+					replace={layout.panes.length >= MAX_PANES}
 					onDrop={(side, route) => {
 						setDragging(false);
 						ctl.openAt(side, route);

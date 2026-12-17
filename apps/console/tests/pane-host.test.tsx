@@ -222,5 +222,14 @@ describe("pane host", () => {
 			await click(document.body.querySelectorAll('[aria-label="Back"]')[1]!);
 			assert.match(text(), /work:7/);
 		});
+		it("full screen with two panes: the zone says Replace and replaces the shown pane", async () => {
+			await mount("#/~p=%2Fthreads%3Fid%3Da~%2Fwork%3Fid%3D7&r=0.5&f=1&o=1");
+			await fire(host.querySelector('[data-testid="pane-host"]')!, "dragover", dt(ROUTE, "/work?id=9"));
+			assert.equal(zone("left"), null);
+			assert.equal(zone("right")!.textContent, "Replace");
+			await fire(zone("right")!, "drop", dt(ROUTE, "/work?id=9"));
+			assert.match(text(), /work:9/);
+			assert.doesNotMatch(text(), /work:7/);
+		});
 	});
 });

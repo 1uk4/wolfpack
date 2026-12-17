@@ -161,7 +161,8 @@ export function PaneProvider({ systems, children }: { systems: readonly SystemMa
 		return {
 			navigate: (i, route) => commit(navigateInPane(cur(), i, route), "push"),
 			openInOther: (i, route) => commit(openBeside(cur(), i, route, ratioOf), "push"),
-			openAt: (side, route) => commit(openAt(cur(), side, route), "push"),
+			// ratioOf is the first pane's share with the route as second pane; on the left the new pane is first.
+			openAt: (side, route) => commit(openAt(cur(), side, route, side === "right" ? ratioOf(route) : 1 - ratioOf(route)), "push"),
 			link(i, route) {
 				const from = cur().panes[i]?.route;
 				if (from === undefined) return;

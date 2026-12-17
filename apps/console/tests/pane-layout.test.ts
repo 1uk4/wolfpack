@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { openAt, backInPane, closePane, focusPane, MAX_PANES, openInOther, setFull, setRatio, singlePane, swapPanes, type Layout } from "../src/shared/panes/layout.ts";
+import { draggedRoute } from "../src/shared/panes/route-drag.ts";
 import { initialLayout, loadLayout, saveLayout } from "../src/shared/panes/store.ts";
 import { formatLayout, parseLayout } from "../src/shared/panes/url.ts";
 
@@ -105,5 +106,28 @@ describe("openAt (drop on the main area)", () => {
 		assert.deepEqual(l.panes[0]!.history, ["/a"]);
 		assert.equal(l.full, null);
 		assert.equal(l.focus, 0);
+	});
+});
+
+describe("openAt ratio and cap", () => {
+	it("a split takes the ratio it is given", () => {
+		assert.equal(openAt(singlePane("/a"), "right", "/b", 0.7).ratio, 0.7);
+	});
+	it("at the cap on the right it navigates the right pane, keeping history", () => {
+		const two = { ...openInOther(singlePane("/a"), 0, "/b"), full: 0 };
+		const l = openAt(two, "right", "/c");
+		assert.deepEqual(l.panes.map((p) => p.route), ["/a", "/c"]);
+		assert.deepEqual(l.panes[1]!.history, ["/b"]);
+		assert.equal(l.focus, 1);
+		assert.equal(l.full, null);
+	});
+});
+
+describe("draggedRoute", () => {
+	const dt = (v: string) => ({ getData: () => v });
+	it("accepts a hash route and rejects protocol-relative and scheme payloads", () => {
+		assert.equal(draggedRoute(dt("/work?id=3")), "/work?id=3");
+		assert.equal(draggedRoute(dt("//evil.example/x")), null);
+		assert.equal(draggedRoute(dt("/x?u=javascript:alert(1)")), null);
 	});
 });

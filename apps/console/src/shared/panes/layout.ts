@@ -77,12 +77,12 @@ export function openInOther(l: Layout, from: number, route: string): Layout {
 	return { ...l, panes, focus: target, full: l.full === null ? null : target };
 }
 
-/** A route dropped on the main area (work-wolfpack-FG9xqgp). Below the cap the new pane goes on `side`; at the cap the pane on that side shows the route (back history kept). Leaves full screen, focuses the target. */
-export function openAt(l: Layout, side: "left" | "right", route: string): Layout {
+/** A route dropped on the main area (work-wolfpack-FG9xqgp). Below the cap the new pane goes on `side` with the first pane's share `ratio`; at the cap the pane on that side shows the route (back history kept). Leaves full screen, focuses the target. */
+export function openAt(l: Layout, side: "left" | "right", route: string, ratio = 0.5): Layout {
 	if (l.panes.length < MAX_PANES) {
 		const at = side === "left" ? 0 : l.panes.length;
 		const panes = [...l.panes.slice(0, at), freshPane(route), ...l.panes.slice(at)];
-		return { ...l, panes, focus: at, full: null, ratio: 0.5 };
+		return { ...l, panes, focus: at, full: null, ratio: clampRatio(ratio) };
 	}
 	const i = side === "left" ? 0 : l.panes.length - 1;
 	return { ...navigateInPane(l, i, route), focus: i, full: null };

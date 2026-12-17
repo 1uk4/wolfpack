@@ -12,7 +12,7 @@ export function relativeDay(ms: number | undefined, now = Date.now()): string {
 /** Path relative to the worktree root for listDir: the root node is "". */
 function rel(node: ScopeNode, isRoot: boolean): string { return isRoot ? "" : node.path; }
 
-function Row({ node, depth, isRoot, listDir, onOpenFile }: { node: ScopeNode; depth: number; isRoot: boolean; listDir?: ListDir; onOpenFile?: (path: string) => void }): ReactNode {
+function Row({ node, depth, isRoot, bare, listDir, onOpenFile }: { node: ScopeNode; depth: number; isRoot: boolean; bare?: boolean; listDir?: ListDir; onOpenFile?: (path: string) => void }): ReactNode {
 	const [open, setOpen] = useState(isRoot);
 	const [lazy, setLazy] = useState<ScopeNode[] | null>(null);
 	const [err, setErr] = useState<string | null>(null);
@@ -29,7 +29,7 @@ function Row({ node, depth, isRoot, listDir, onOpenFile }: { node: ScopeNode; de
 	const toggle = () => setOpen(!open);
 	return (
 		<li>
-			{(() => {
+			{bare ? null : (() => {
 				const cols = (
 					<>
 						{node.flags.map((f) => <span key={f} className="rounded border border-neutral-500/30 px-1 text-xs text-muted-foreground">{f}</span>)}
@@ -59,16 +59,16 @@ function Row({ node, depth, isRoot, listDir, onOpenFile }: { node: ScopeNode; de
 				);
 			})()}
 			{open && err ? <p role="alert" className="px-4 text-xs text-destructive">{err}</p> : null}
-			{open && can ? <ul>{kids.map((c) => <Row key={c.path} node={c} depth={depth + 1} isRoot={false} listDir={listDir} onOpenFile={onOpenFile} />)}</ul> : null}
+			{open && can ? <ul>{kids.map((c) => <Row key={c.path} node={c} depth={bare ? depth : depth + 1} isRoot={false} listDir={listDir} onOpenFile={onOpenFile} />)}</ul> : null}
 		</li>
 	);
 }
 
 /** Directory tree annotated with files, lines, test share, last change and health flags. With `listDir` it expands lazily and files open on click. */
-export function AnnotatedTree({ root, listDir, onOpenFile }: { root: ScopeNode; listDir?: ListDir; onOpenFile?: (path: string) => void }): ReactNode {
+export function AnnotatedTree({ root, bare, listDir, onOpenFile }: { root: ScopeNode; bare?: boolean; listDir?: ListDir; onOpenFile?: (path: string) => void }): ReactNode {
 	return (
 		<ul aria-label="Directory tree" className="w-full divide-y divide-neutral-500/10">
-			<Row node={root} depth={0} isRoot listDir={listDir} onOpenFile={onOpenFile} />
+			<Row node={root} depth={0} isRoot bare={bare} listDir={listDir} onOpenFile={onOpenFile} />
 		</ul>
 	);
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { InstanceSelect, ThreadSelect, WolfSelect } from "./selector-row";
-import { opRepos, lastWorkspaceKey, pickDefaultInstance, threadsInWorkspace } from "../selection";
+import { lastWorkspaceKey, pickDefaultInstance, threadsInWorkspace } from "../selection";
 import { groupByMachine, wolfGroups, type MachineGroup, type WorkspaceInstance } from "../../../shared/workspaces/registry";
 import { isMissingRoute } from "../../../shared/workspaces/live-hub";
 import { totals } from "../../../shared/workspaces/changes-model";
@@ -14,7 +14,7 @@ import { PageLoader } from "../../../shared/ui/page-loader";
 import { setLabel, setOptionLabel, useBackend, useRead, useWolfChanges } from "../hooks";
 import { useDemo } from "./demo";
 import { isDenied, type Backend } from "../hooks";
-import { WorkspaceScope, baseOnly, toBranchNode } from "../scope";
+import { WorkspaceScope, baseRepos } from "../scope";
 import { GitBranch, MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
 import { useBarThread } from "../../../shared/panes/bar-thread";
@@ -47,11 +47,8 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 	const wolf = inst.wolf;
 	const threads = useRead((s) => backend.threads(wolf, s), [backend, wolf]);
 	const rows = useMemo(() => threadsInWorkspace(threads.data ?? [], inst.workspace), [threads.data, inst.workspace]);
-	const multi = (inst.repos?.length ?? 0) > 1 || (inst.repos !== undefined && inst.repos.every((r) => r.kind === "folder"));
-	const repoRels = opRepos(inst);
-	const [repoRel, setRepoRel] = useState<string | undefined>(repoRels[0]);
-	const repo = (inst.repos?.length ?? 0) > 1 ? repoRel : undefined;
-	const ops = inst.repos === undefined || repoRels.length > 0;
+	const [repoRel, setRepoRel] = useState<string | undefined>(undefined);
+	
 	const ids = useMemo(() => rows.map((t) => t.id), [rows]);
 	const ch = useWolfChanges(backend, threads.data ? wolf : null, ids, { workspace: inst.workspace, ids: rows.filter((t) => t.home).map((t) => t.id) });
 	const [scope, setScope] = useState<Scope>(() => { const t = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("thread"); return t ? { kind: "thread", id: t } : { kind: "base" }; });
@@ -62,9 +59,17 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 	const [treeKick, setTreeKick] = useState(0);
 	useEffect(() => { setSetId(null); setPath(null); }, [scope]);
 	const baseTree = useRead(scope.kind === "base" && !threads.error ? (s) => backend.tree(wolf, inst.path, s) : null, [backend, wolf, inst.path, scope.kind, ch.treeStamp, treeKick]);
-	const scopeTree = useMemo(() => (baseTree.data ? baseOnly(toBranchNode(baseTree.data, inst.path, inst.workspace), inst.workspace) : null), [baseTree.data, inst.path, inst.workspace]);
-	const listDir = useCallback((d: string) => backend.listDir(wolf, inst.path, d), [backend, wolf, inst.path]);
-	const fetchFile = useCallback((p: string) => backend.file(wolf, inst.path, p), [backend, wolf, inst.path]);
+	// Linked worktrees are never repos here (see baseRepos); the Repo select appears only when several real repos remain.
+	const repos = useMemo(() => baseRepos(baseTree.data, inst), [baseTree.data, inst]);
+	const repoRels = repos.filter((r) => r.kind === "git").map((r) => r.rel);
+	const ops = inst.repos === undefined || repoRels.length > 0;
+	const cur = repos.find((r) => r.rel === repoRel) ?? repos[0];
+	const repoPath = cur?.path ?? inst.path;
+	const repo = repos.length > 1 ? cur?.rel : undefined;
+	// Base shows the repo's own folders and files, no root node: the dropdowns above already name the wolf and workspace.
+	const scopeTree = useMemo(() => (baseTree.data ? { kind: "base", branch: inst.workspace, path: repoPath, ...(cur?.stats ? { stats: cur.stats } : {}), children: [] } : null), [baseTree.data, inst.workspace, repoPath, cur]);
+	const listDir = useCallback((d: string) => backend.listDir(wolf, repoPath, d), [backend, wolf, repoPath]);
+	const fetchFile = useCallback((p: string) => backend.file(wolf, repoPath, p), [backend, wolf, repoPath]);
 	const mine = scope.kind === "thread" ? ch.sets.filter((s) => s.threadId === scope.id) : [];
 	const current = mine.find((s) => s.id === setId) ?? mine[mine.length - 1] ?? null;
 	const row = scope.kind === "thread" ? rows.find((t) => t.id === scope.id) : undefined;
@@ -90,7 +95,7 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 			isDenied(baseTree.error) ? <StateBlock kind="empty" text="Hidden for safety." /> : <StateBlock kind="error" text={baseTree.offline ? "This machine is offline." : "The branch tree could not be loaded."} onRetry={baseTree.refresh} />
 		) : baseTree.data ? (
 			<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className="min-h-0 flex-1 overflow-auto">
-				<WorkspaceScope tree={scopeTree!} root={inst.path} fetchFile={fetchFile} listDir={multi ? undefined : listDir} onPin={(p) => pinToComposer(pinBadge(p))} />
+				<WorkspaceScope tree={scopeTree!} bare root={repoPath} fetchFile={fetchFile} listDir={listDir} onPin={(p) => pinToComposer(pinBadge(p))} />
 			</div>
 		) : <PageLoader label="Loading branch tree" caption="Loading branch tree" />;
 	} else if (!current) body = <StateBlock kind="empty" text="No changes yet in this thread" />;
@@ -129,7 +134,7 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 						<div className="min-w-0 flex-1 @md:flex-initial"><ThreadSelect wolf={wolf} threads={options} value={scope.kind === "base" ? "base" : scope.id} onPick={pick} /></div>
 						{current && scope.kind === "thread" ? <a href={threadHref(current.threadId)} className="hidden min-h-11 shrink-0 items-center rounded-md border px-3 text-xs text-ring @2xl:inline-flex md:min-h-8">Open thread ↗</a> : null}
 						<div className="ml-auto flex shrink-0 items-center gap-2">
-							{ops && repoRels.length > 1 ? <select aria-label="Repo" value={repoRel} onChange={(e) => setRepoRel(e.target.value)} className="min-h-11 max-w-32 truncate rounded-md border bg-transparent px-2 text-xs md:min-h-8">{repoRels.map((r) => <option key={r} value={r}>{r}</option>)}</select> : null}
+							{ops && repoRels.length > 1 ? <select aria-label="Repo" value={cur?.rel} onChange={(e) => setRepoRel(e.target.value)} className="min-h-11 max-w-32 truncate rounded-md border bg-transparent px-2 text-xs md:min-h-8">{repoRels.map((r) => <option key={r} value={r}>{r}</option>)}</select> : null}
 							{scope.kind === "base" && baseTree.data ? <button type="button" onClick={() => setBranchesOpen(true)} className="hidden min-h-11 items-center gap-1.5 rounded-md border px-3 text-xs @2xl:inline-flex md:min-h-8"><GitBranch aria-hidden="true" className="size-4" />Branches{attention > 0 ? <span data-testid="branches-count" className="rounded-full bg-muted px-1.5 text-[11px]">{attention}</span> : null}</button> : null}
 							{ops ? <button type="button" onClick={() => setDlg({ kind: "rebuild" })} className="hidden min-h-11 rounded-md border px-3 text-xs @2xl:inline-flex md:min-h-8 items-center">Rebuild…</button> : null}
 							<div className="@2xl:hidden">
@@ -146,7 +151,7 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 						</div>
 					</div>
 					{scope.kind === "base" ? (
-						<p className="mb-2 mt-1.5 flex min-w-0 gap-1 text-xs text-muted-foreground" data-testid="ws-stats"><span className="min-w-0 truncate font-mono" title={inst.path}>{midTruncate(inst.path, 56)}</span>{scopeTree?.stats ? <span className="hidden shrink-0 @md:inline">· git · {scopeTree.stats!.files.toLocaleString("en-US")} files · {scopeTree.stats!.lines.toLocaleString("en-US")} lines{scopeTree.stats!.lines > 0 ? ` · test ${Math.round((scopeTree.stats!.testLines / scopeTree.stats!.lines) * 100)}%` : ""}</span> : null}</p>
+						<p className="mb-2 mt-1.5 flex min-w-0 gap-1 text-xs text-muted-foreground" data-testid="ws-stats"><span className="min-w-0 truncate font-mono" title={repoPath}>{midTruncate(repoPath, 56)}</span>{scopeTree?.stats && scopeTree.stats.files > 0 ? <span className="hidden shrink-0 @md:inline">· git · {scopeTree.stats!.files.toLocaleString("en-US")} files · {scopeTree.stats!.lines.toLocaleString("en-US")} lines{scopeTree.stats!.lines > 0 ? ` · test ${Math.round((scopeTree.stats!.testLines / scopeTree.stats!.lines) * 100)}%` : ""}</span> : null}</p>
 					) : <p className="mb-2 mt-1.5 min-w-0 truncate text-xs text-muted-foreground" data-testid="ws-stats" title={inst.path}>{rows.length} open threads · {all.files.toLocaleString("en-US")} files changed{baseRefs ? ` (vs ${baseRefs})` : ""} · <Counts a={all.added} r={all.removed} /></p>}
 				</div>
 				<div className="flex min-h-0 flex-1 flex-col">{body}</div>

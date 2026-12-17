@@ -8,15 +8,23 @@ import { ThreadWorkspacePanel, orderSets } from "../../src/systems/workspaces/vi
 afterEach(unmountView);
 
 describe("thread workspace panel", () => {
+	it("says the wolf does not track changes yet on a 404, without the error state", async () => {
+		const api = { threads: { list: async () => ({ items: [] }) }, workspaceApi: { changes: async () => { throw Object.assign(new Error("not found"), { status: 404 }); } } };
+		const m = await mountView(<ThreadWorkspacePanel wolf="ada" threadId="t-us" onClose={() => {}} />, { hash: "#/x", api });
+		await tick(100);
+		assert.match(text(m.host), /doesn't track workspace changes yet\. It will after the next update\./);
+		assert.doesNotMatch(text(m.host), /could not be loaded|Retry/);
+	});
+
 	it("shows only this thread's sets, with each sub-agent set under its parent", async () => {
 		const m = await mountView(<ThreadWorkspacePanel wolf="ada" threadId="t-us" onClose={() => {}} />, { hash: "#/x?demo=1", api: {} });
 		await tick(400);
 		const list = m.host.querySelector('[aria-label="Change sets"]')!;
 		const rows = [...list.querySelectorAll("li")].map((li) => (li.textContent ?? "").replace(/\s+/g, " ").trim());
 		assert.equal(rows.length, 3);
-		assert.match(rows[0]!, /^s-us[+−]/);
-		assert.match(rows[1]!, /^sub-agent s-us-a/);
-		assert.match(rows[2]!, /^sub-agent s-us-b/);
+		assert.match(rows[0]!, /^usage report\s*[+−]/);
+		assert.match(rows[1]!, /^usage report · hub counters/);
+		assert.match(rows[2]!, /^usage report · console tables/);
 		assert.doesNotMatch(text(m.host), /s-kb/);
 		assert.ok(m.host.querySelector('a[href*="#/workspaces?"][href*="thread=t-us"]'));
 	});

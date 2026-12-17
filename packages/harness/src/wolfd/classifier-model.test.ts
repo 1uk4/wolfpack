@@ -9,11 +9,11 @@ describe("classifierModelFrom", () => {
     const seen: Array<{ system: string; prompt: string }> = [];
     const model = classifierModelFrom(async (o) => {
       seen.push({ system: o.system, prompt: o.prompt });
-      return { verdict: "scope", title: "Fix ranger", body: "the ranger bug" };
+      return { verdict: "switch", item: "work-acme-t2", title: "Fix ranger" };
     });
     const reply = await model(REQ);
     expect(seen).toEqual([{ system: "EDITED PROMPT", prompt: "Focus: alpha\nOwner: also fix ranger" }]);
-    expect(parseVerdict(reply)).toEqual({ kind: "scope", title: "Fix ranger", body: "the ranger bug" });
+    expect(parseVerdict(reply)).toEqual({ kind: "switch", item: "work-acme-t2", title: "Fix ranger" });
   });
 
   it("maps a failed call to no verdict (stay), never a throw", async () => {

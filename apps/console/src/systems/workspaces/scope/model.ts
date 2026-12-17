@@ -44,6 +44,39 @@ export function toBranchNode(raw: Record<string, unknown>, root: string, workspa
 		...(Array.isArray(raw.dirs) ? { dirs: raw.dirs as DirStat[] } : {}),
 	};
 }
+export interface BaseRepo { rel: string; name: string; path: string; kind: "git" | "folder"; stats?: BranchNode["stats"] }
+function flat(n: Record<string, unknown>, out: Record<string, unknown>[] = []): Record<string, unknown>[] {
+	out.push(n);
+	if (Array.isArray(n.children)) for (const c of n.children) flat(c as Record<string, unknown>, out);
+	return out;
+}
+/**
+ * The repos the base scope can show: real checkouts only, never linked worktrees.
+ * An old backend lists linked worktrees as repos of the workspace and returns the branch tree in `tree`, so the
+ * tree decides: nodes of kind "base" are the real checkouts, nodes of kind "worktree"/"branch" are linked worktrees.
+ * A git repo is kept only if the tree marks it "base" (when the tree has any base node); a folder repo is kept only
+ * when the workspace holds no git checkout at all (a folder inside a git workspace is indistinguishable from a
+ * linked worktree directory on an old backend). Without a tree the registry list is used as is.
+ */
+export function baseRepos(raw: Record<string, unknown> | undefined, inst: { path: string; workspace: string; repos?: { name: string; rel: string; kind: "git" | "folder" }[] | undefined }): BaseRepo[] {
+	const nodes = raw ? flat(raw) : [];
+	const bases = new Map(nodes.filter((n) => n.kind === "base" && typeof n.path === "string").map((n) => [n.path as string, n]));
+	const wts = new Set(nodes.filter((n) => (n.kind === "worktree" || n.kind === "branch") && typeof n.path === "string").map((n) => n.path as string));
+	const abs = (rel: string) => (rel === "." || rel === "" ? inst.path : `${inst.path.replace(/\/$/, "")}/${rel}`);
+	const cands: { name: string; rel: string; kind: "git" | "folder" }[] = inst.repos?.length ? inst.repos
+		: bases.size ? [...bases.keys()].map((p) => ({ name: p.split("/").pop() ?? p, rel: p.startsWith(`${inst.path}/`) ? p.slice(inst.path.length + 1) : ".", kind: "git" as const }))
+		: [{ name: inst.workspace, rel: ".", kind: "git" }];
+	const out: BaseRepo[] = [];
+	for (const c of cands) {
+		const path = abs(c.rel);
+		if (wts.has(path)) continue;
+		if (bases.size && (c.kind === "folder" || !bases.has(path))) continue;
+		const st = bases.get(path)?.stats as Record<string, unknown> | undefined;
+		out.push({ ...c, path, ...(st ? { stats: { files: num(st.files), lines: num(st.lines), testLines: num(st.testLines) } } : {}) });
+	}
+	return out;
+}
+
 export interface ScopeNode {
 	name: string;
 	/** Directory path relative to the root (worktree nodes: their absolute path). */

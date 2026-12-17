@@ -4,7 +4,7 @@ import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
-import { buildScope, toBranchNode, testRatio, entriesToNodes } from "../../src/systems/workspaces/scope/model.ts";
+import { baseRepos, buildScope, toBranchNode, testRatio, entriesToNodes } from "../../src/systems/workspaces/scope/model.ts";
 import { openThreads, setLabel, setOptionLabel } from "../../src/systems/workspaces/service.ts";
 import { layoutTreemap } from "../../src/systems/workspaces/scope/layout.ts";
 import { loadHighlighter, resetHighlighter, highlightLines } from "../../src/systems/workspaces/scope/highlight.ts";
@@ -19,6 +19,24 @@ describe("scope model", () => {
 		assert.deepEqual(s.children.map((c) => c.name), ["b", "a"]);
 		assert.deepEqual(s.children[0]!.children.map((c) => c.name), ["y", "x"]);
 		assert.deepEqual(s.flags, ["dirty"]);
+	});
+});
+
+describe("base repos", () => {
+	const tree = { kind: "workspace", path: "/w/proj", children: [
+		{ kind: "base", path: "/w/proj/home", stats: { files: 3, lines: 30, testLines: 3 }, children: [{ kind: "worktree", path: "/w/proj/feat-x", children: [] }] },
+		{ kind: "base", path: "/w/proj/other", children: [] },
+		{ kind: "worktree", path: "/w/proj/feat-x", children: [] },
+	] };
+	const repos = [{ name: "home", rel: "home", kind: "git" as const }, { name: "feat-x", rel: "feat-x", kind: "git" as const }, { name: "other", rel: "other", kind: "git" as const }];
+	it("drops linked worktrees that an old backend lists as repos, keeping the base checkouts with their totals", () => {
+		const r = baseRepos(tree, { path: "/w/proj", workspace: "proj", repos });
+		assert.deepEqual(r.map((x) => [x.rel, x.path]), [["home", "/w/proj/home"], ["other", "/w/proj/other"]]);
+		assert.equal(r[0]!.stats?.lines, 30);
+	});
+	it("keeps a folder-only workspace's folders", () => {
+		const r = baseRepos({ kind: "workspace", path: "/w/f", children: [] }, { path: "/w/f", workspace: "f", repos: [{ name: "a", rel: "a", kind: "folder" }] });
+		assert.deepEqual(r.map((x) => x.rel), ["a"]);
 	});
 });
 

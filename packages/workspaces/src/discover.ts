@@ -1,5 +1,5 @@
 /** Workspace discovery under a wolf's workspaces root, and a git-free scan of the repos inside one workspace. */
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { AdapterKind } from "@wolfpack/work";
 import { WORKSPACE_FILE, readWorkspaceFile } from "./workspace-file.js";
@@ -53,18 +53,33 @@ export function discoverWorkspaces(root: string, wolfName?: string): DiscoveredW
 
 const isGitRepo = (p: string) => existsSync(join(p, ".git")) || (existsSync(join(p, "HEAD")) && isDir(join(p, "objects")));
 
-/** Repos and plain folders in a workspace, at most 2 levels deep, without running git. Repos are not descended into. Sorted by `rel`. */
+/** A linked worktree: `.git` is a file pointing into `<main>/.git/worktrees/<x>`. It is a checkout of a repo, not a repo. */
+const isLinkedWorktree = (p: string) => {
+  try {
+    const g = join(p, ".git");
+    if (!statSync(g).isFile()) return false;
+    return /^gitdir:\s*.*[\\/]worktrees[\\/][^\\/]+\s*$/m.test(readFileSync(g, "utf8"));
+  } catch { return false; }
+};
+
+/** Repos and plain folders in a workspace, at most 2 levels deep, without running git. Repos are not descended into; linked worktrees are skipped (their main repo is listed when it is in the workspace). Sorted by `rel`. */
 export function listRepos(dir: string): WorkspaceRepo[] {
   const out: WorkspaceRepo[] = [];
-  const walk = (base: string, rel: string, depth: number) => {
+  /** Lists `base`'s children; returns true when a git repo was found at or below it. A nested folder is listed only when it leads to a repo. */
+  const walk = (base: string, rel: string, depth: number): boolean => {
+    let found = false;
     for (const name of subdirs(base)) {
       if (name === ".git") continue;
       const p = join(base, name);
       const r = rel ? `${rel}/${name}` : name;
-      if (isGitRepo(p)) { out.push({ name, rel: r, kind: "git" }); continue; }
-      out.push({ name, rel: r, kind: "folder" });
-      if (depth < 2) walk(p, r, depth + 1);
+      if (isLinkedWorktree(p)) continue; // thread worktrees are registered as roots by wolfd, never listed as repos
+      if (isGitRepo(p)) { out.push({ name, rel: r, kind: "git" }); found = true; continue; }
+      const at = out.length;
+      const below = depth < 2 ? walk(p, r, depth + 1) : false;
+      if (depth === 1 || below) out.splice(at, 0, { name, rel: r, kind: "folder" });
+      found = found || below;
     }
+    return found;
   };
   walk(dir, "", 1);
   return out.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));

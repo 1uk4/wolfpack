@@ -7,8 +7,8 @@ import { effectiveWolfColor, wolfColorOf, wolfAccentForeground, wolfColorStyle, 
 describe("wolf colour tokens", () => {
 	it("maps a known key to its light and dark tint and accent", () => {
 		assert.deepEqual(wolfColorTokens("blue"), {
-			light: { tint: "rgba(31, 111, 192, 0.07)", accent: "#1f6fc0" },
-			dark: { tint: "rgba(108, 178, 242, 0.06)", accent: "#6cb2f2" },
+			light: { tint: "rgba(31, 111, 192, 0.12)", accent: "#1f6fc0" },
+			dark: { tint: "rgba(108, 178, 242, 0.14)", accent: "#6cb2f2" },
 		});
 	});
 
@@ -76,7 +76,7 @@ describe("wolf colour tokens", () => {
 
 	it("exposes the pair as theme-aware css variables", () => {
 		assert.deepEqual(wolfColorStyle("blue"), {
-			"--wolf-tint": "light-dark(rgba(31, 111, 192, 0.07), rgba(108, 178, 242, 0.06))",
+			"--wolf-tint": "light-dark(rgba(31, 111, 192, 0.12), rgba(108, 178, 242, 0.14))",
 			"--wolf-accent": "light-dark(#1f6fc0, #6cb2f2)",
 		});
 	});

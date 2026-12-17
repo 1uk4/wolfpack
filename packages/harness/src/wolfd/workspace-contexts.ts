@@ -132,8 +132,8 @@ export async function workspaceTreeOf(ctx: WsContext, repoTree: (dir: string) =>
   const repos = listRepos(ctx.dir);
   const git = repos.filter((r) => r.kind === "git");
   if (existsSync(join(ctx.dir, ".git"))) return repoTree(ctx.dir);
-  const onlyHome = git.length === 1 && ctx.homeCheckout && join(ctx.dir, git[0]!.rel) === ctx.homeCheckout;
-  if (onlyHome) return repoTree(ctx.homeCheckout!);
+  const only = git.length === 1 && repos.every((r) => r.kind === "git" || r.rel.startsWith(git[0]!.rel + "/")) ? git[0] : undefined;
+  if (only) return repoTree(join(ctx.dir, only.rel));
   if (git.length === 0) { const t = fileTree(ctx.dir); return { ...t, kind: "workspace", branch: ctx.name }; }
   const root: BranchNode = { kind: "workspace", branch: ctx.name, path: ctx.dir, stats: { files: 0, lines: 0, testLines: 0 }, health: noHealth(), children: [], computedAt: Date.now() };
   for (const r of repos) {

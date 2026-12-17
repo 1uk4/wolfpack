@@ -1,7 +1,7 @@
 "use client";
 import { ArrowLeft, Pin, WrapText } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { parseUnifiedDiff } from "../../../shared/workspaces/diff";
+import { commonIndent, parseUnifiedDiff } from "../../../shared/workspaces/diff";
 import { pinBadge } from "../../../shared/workspaces/pin";
 import { pinToComposer } from "../../../shared/workspaces/pin-bus";
 import { PageLoader } from "../../../shared/ui/page-loader";
@@ -30,6 +30,7 @@ export function DiffView({ backend, wolf, setId, path, counts, onBack, alwaysBac
 				{parsed.hunks.map((h, i) => {
 					const nums = h.lines.map((l) => l.newNo).filter((n): n is number => n !== null);
 					const start = nums[0] ?? 1;
+					const indent = commonIndent(h.lines);
 					return (
 						<section key={i}>
 							<header className="flex items-center gap-1 bg-sky-500/10 pl-3 text-sky-700 dark:text-sky-300">
@@ -42,8 +43,8 @@ export function DiffView({ backend, wolf, setId, path, counts, onBack, alwaysBac
 								<div key={j} className={`flex ${wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre"} ${TONE[l.kind]}`}>
 									<span className="w-10 shrink-0 select-none pr-1 text-right text-muted-foreground">{l.oldNo ?? ""}</span>
 									<span className="w-10 shrink-0 select-none pr-2 text-right text-muted-foreground">{l.newNo ?? ""}</span>
-									<span className="w-4 shrink-0 select-none text-center">{MARK[l.kind]}</span>
-									<span className="min-w-0 flex-1 pr-3">{l.text || " "}</span>
+									<span className="w-5 shrink-0 select-none text-center">{MARK[l.kind]}</span>
+									<span className="min-w-0 flex-1 pr-3 [tab-size:2]">{(l.text.startsWith(indent) ? l.text.slice(indent.length) : l.text.trimStart()) || " "}</span>
 								</div>
 							))}
 						</section>
@@ -54,7 +55,7 @@ export function DiffView({ backend, wolf, setId, path, counts, onBack, alwaysBac
 	return (
 		<div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden">
 			<div className="sticky top-0 z-10 flex items-center gap-1 border-b bg-card px-1">
-				<button type="button" aria-label="Back to files" className={`${IconBtn} ${alwaysBack ? "" : "lg:hidden"}`} onClick={onBack}><ArrowLeft className="size-4" /></button>
+				<button type="button" aria-label="Back to files" className={`${IconBtn} ${alwaysBack ? "" : "@4xl:hidden"}`} onClick={onBack}><ArrowLeft className="size-4" /></button>
 				<span className="min-w-0 flex-1 truncate pl-2 font-mono text-xs" title={path}>{path}</span>
 				<button type="button" aria-label="Wrap lines" aria-pressed={wrap} className={`${IconBtn} ${wrap ? "bg-accent text-foreground" : ""}`} onClick={() => setWrap(!wrap)}><WrapText className="size-4" /></button>
 				<button type="button" aria-label="Pin file" className={IconBtn} onClick={pinFile}><Pin className="size-4" /></button>

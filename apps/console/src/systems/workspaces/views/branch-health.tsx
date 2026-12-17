@@ -30,7 +30,7 @@ export function attentionCount(tree: Record<string, unknown>): number {
 function Row({ n, depth, onClean }: { n: Health; depth: number; onClean?: ((path: string) => void) | undefined }): ReactNode {
 	return (
 			<li style={{ paddingLeft: 4 + depth * 16 }} className="flex min-h-11 flex-wrap items-center gap-2 border-b border-neutral-500/15 py-1 pr-1 text-sm md:min-h-8">
-				<span className="min-w-0 truncate font-mono text-xs">{n.branch}</span>
+				<span title={(n as { path?: string }).path} className="min-w-0 truncate font-mono text-xs">{n.branch}</span>
 				{n.stats && (n.stats.ahead > 0 || n.stats.behind > 0) ? <span className="text-xs text-muted-foreground">↑{n.stats.ahead} ↓{n.stats.behind}</span> : null}
 				{FLAGS.filter(([k]) => n.health?.[k]).map(([k, l]) => <span key={k} className="rounded border px-1.5 text-[11px] text-muted-foreground">{l}</span>)}
 				{n.safeToDelete ? <span className="rounded border border-emerald-500/40 px-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">safe to delete</span> : null}

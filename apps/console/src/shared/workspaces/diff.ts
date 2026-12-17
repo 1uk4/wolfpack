@@ -50,3 +50,20 @@ export function parseUnifiedDiff(text: string): ParsedDiff {
 	}
 	return out;
 }
+
+/** The leading whitespace every non-blank line of a hunk shares, so the view can drop it and start the code near the +/− mark. */
+export function commonIndent(lines: readonly DiffLine[]): string {
+	let prefix: string | null = null;
+	for (const l of lines) {
+		if (l.text.trim() === "") continue;
+		const lead = /^[ \t]*/.exec(l.text)![0];
+		if (prefix === null) prefix = lead;
+		else {
+			let i = 0;
+			while (i < prefix.length && i < lead.length && prefix[i] === lead[i]) i++;
+			prefix = prefix.slice(0, i);
+		}
+		if (prefix === "") return "";
+	}
+	return prefix ?? "";
+}

@@ -221,7 +221,7 @@ export class CardTracker {
   }
 
   /**
-   * A card wolfd raises itself (the focus classifier's switch and scope cards): no tool call carries it, so it lives apart
+   * A card wolfd raises itself (the focus classifier's switch card): no tool call carries it, so it lives apart
    * from the transcript cards. It is pending and listed like any card, but a plain submit does not supersede it and it
    * takes no part in the turn-completion rule; the server answers it (`closeExternal`).
    */
@@ -242,7 +242,7 @@ export class CardTracker {
     this.externalClaimed.delete(callId);
   }
 
-  /** Close the unclaimed external cards `pick` selects (a chat message supersedes the scope card); returns their ids. */
+  /** Close the unclaimed external cards `pick` selects (a chat message supersedes them); returns their ids. */
   dismissExternal(pick: (card: Card) => boolean): string[] {
     const ids = [...this.external].filter(([id, r]) => !this.externalClaimed.has(id) && pick(r.card)).map(([id]) => id);
     for (const id of ids) this.external.delete(id);

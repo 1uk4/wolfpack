@@ -6,7 +6,7 @@ export const lastWorkspaceKey = (wolf: string): string => `workspaces.last.${wol
 /** The wolf's default workspace: the last one viewed, else the one holding its cwd, else the first. */
 export function pickDefaultInstance(insts: readonly WorkspaceInstance[], last: string | undefined, cwd: string | undefined): WorkspaceInstance | undefined {
 	return (last ? insts.find((i) => i.workspace === last) : undefined)
-		?? (cwd ? insts.find((i) => cwd === i.path || cwd.startsWith(`${i.path}/`)) : undefined)
+		?? (cwd ? insts.find((i) => cwd === i.path || cwd.startsWith(`${i.path}/`) /* "/" is hardcoded: paths here are POSIX */) : undefined)
 		?? insts[0];
 }
 

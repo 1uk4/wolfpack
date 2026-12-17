@@ -105,8 +105,8 @@ const CreateThreadBody = z.discriminatedUnion(
 );
 
 const Id = z.string().min(1);
-/** Minimal strict object, for shapes no protocol schema defines yet. */
 const RepoQuery = z.strictObject({ repo: z.string().min(1).optional() });
+/** Minimal strict object, for shapes no protocol schema defines yet. */
 const obj = <S extends z.ZodRawShape>(shape: S) => z.strictObject(shape);
 const Ok = obj({ ok: z.literal(true) });
 const Accepted = obj({ accepted: z.literal(true) });

@@ -168,6 +168,8 @@ function WorkspacesBody(): ReactNode {
 	const ofWolf = (w: string) => all.filter((i) => i.wolf === w).sort((a, b) => a.workspace.localeCompare(b.workspace));
 	const last = (w: string) => { try { return window.localStorage.getItem(lastWorkspaceKey(w)) ?? undefined; } catch { return undefined; } };
 	const inst = chosen ?? (first ? pickDefaultInstance(ofWolf(first.wolf), last(first.wolf), undefined) : undefined);
+	// A stored workspace that no longer exists fell back to another one: drop the stale key.
+	if (!chosen && first && inst && last(first.wolf) && last(first.wolf) !== inst.workspace) { try { window.localStorage.removeItem(lastWorkspaceKey(first.wolf)); } catch { /* storage unavailable */ } }
 	if (!inst) return <StateBlock kind="empty" text="No workspaces registered yet." />;
 	return (
 		<div className="flex h-full min-h-0 flex-col md:overflow-hidden">

@@ -74,3 +74,16 @@ describe("branch health rows", () => {
 		assert.equal(attentionCount(tree), 2);
 	});
 });
+
+describe("workspace dropdown", () => {
+	it("lists only the instances of the selected wolf", async () => {
+		const inst = (id: string, workspace: string, wolf: string) => ({ id, workspace, host: "box", wolf, path: `/srv/${workspace}`, seenAt: "2026-01-01T00:00:00Z", presence: "online", repos: [{ rel: ".", kind: "git" }] });
+		const nf = async () => { throw Object.assign(new Error("not found"), { status: 404 }); };
+		const instances = [inst("i1", "alpha", "wolfa"), inst("i2", "beta", "wolfa"), inst("i3", "gamma", "wolfb")];
+		const api = { registry: { instances: async () => ({ instances }) }, threads: { list: async () => ({ items: [] }) }, workspaceApi: { changes: nf, tree: nf, events: async function* () { throw Object.assign(new Error("not found"), { status: 404 }); } } };
+		const m = await mountView(<WorkspacesPage />, { hash: "#/workspaces?instance=i1", api });
+		await tick(400);
+		const menu = await open(m.host, "Workspace");
+		assert.deepEqual(items(menu), ["alpha", "beta"]);
+	});
+});

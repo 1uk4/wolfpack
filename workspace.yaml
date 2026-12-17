@@ -19,6 +19,7 @@ standards:
   verify-ui: packages/agents/standards/verify-ui.md
   reading: packages/agents/standards/reading.md
   handoff: packages/agents/standards/handoff.md
+  ui-review-frame: packages/agents/standards/ui-review-frame.md
   routine-brief: packages/agents/standards/routine-brief.md
   needs: { git: [status, history] }
 kinds:

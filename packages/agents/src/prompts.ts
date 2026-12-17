@@ -60,6 +60,7 @@ const STANDARDS: Array<[string, string]> = [
   ["verify-ui", "any profile that names it in its frontmatter `standards:` line"],
   ["reading", "any profile that names it in its frontmatter `standards:` line (scout points to it)"],
   ["output", "any profile that names it in its frontmatter `standards:` line (every helper profile except scout)"],
+  ["ui-review-frame", "read by the orchestrator or feature thread when the owner judges a visual change (before/after frame)"],
   ["routine-brief", "read by the orchestrator when briefing fast-tier workers"],
   ["handoff", "read before handing a feature to its own thread (home) or when picking up a handed-off feature (the feature thread)"],
 ];

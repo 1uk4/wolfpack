@@ -2,8 +2,9 @@
 // Ids come in as parameters; views use hooks.ts.
 import type { WorkspaceEvent } from "@wolfpack/protocol";
 import type { StoreSet } from "../../core/workspaces/events-store";
-import { DEMO_INSTANCES, DEMO_THREADS, OFFLINE_WOLVES, demoBump, demoDiff, demoFile, demoHello, demoSet, demoSetsOf, demoTree } from "../../core/workspaces/fixtures";
+import { DEMO_INSTANCES, DEMO_THREADS, OFFLINE_WOLVES, demoBump, demoDiff, demoFile, demoHello, demoListing, demoSet, demoSetsOf, demoTree } from "../../core/workspaces/fixtures";
 import type { WorkspaceInstance } from "../../core/workspaces/registry";
+import type { ListDir } from "./scope";
 import type { Api } from "../../shared/sdk";
 
 export interface ThreadRow { id: string; title: string; wolf: string; parentThreadId?: string; branch?: string; live?: string }
@@ -18,6 +19,7 @@ export interface Backend {
 	diff(wolf: string, setId: string, path: string, signal?: AbortSignal): Promise<string>;
 	tree(wolf: string, root: string, signal?: AbortSignal): Promise<Record<string, unknown>>;
 	file(wolf: string, root: string, path: string): Promise<FileBody>;
+	listDir(wolf: string, root: string, dir: string): ReturnType<ListDir>;
 	events(wolf: string, signal: AbortSignal): AsyncIterable<WorkspaceEvent>;
 }
 
@@ -25,6 +27,13 @@ export interface Backend {
 export const isOffline = (e: unknown): boolean => (e as { status?: number } | null)?.status === 503;
 /** True for the file route's "denied" refusal: shown as "hidden for safety". */
 export const isDenied = (e: unknown): boolean => (e as { status?: number } | null)?.status === 403;
+
+/** A 403 from the file route carries `details.reason`; the viewer reads `reason` ("denied" shows "hidden for safety"). */
+function markDenied(e: unknown): never {
+	const err = e as { status?: number; details?: { reason?: string } } | null;
+	if (err?.status === 403 && err.details?.reason === "denied") throw Object.assign(e as object, { reason: "denied" });
+	throw e;
+}
 
 export function realBackend(api: Api): Backend {
 	return {
@@ -39,7 +48,8 @@ export function realBackend(api: Api): Backend {
 		changeSet: async (_w, id, setId) => (await api.workspaceApi.changeSet({ path: { id, setId } })).set as unknown as StoreSet,
 		diff: async (name, set, path, signal) => (await api.workspaceApi.diff({ path: { name }, query: { set, path } }, signal ? { signal } : undefined)).diff,
 		tree: (name, root, signal) => api.workspaceApi.tree({ path: { name }, query: { root, fresh: "1" } }, signal ? { signal } : undefined),
-		file: (name, root, path) => api.workspaceApi.file({ path: { name }, query: { root, path } }),
+		file: (name, root, path) => api.workspaceApi.file({ path: { name }, query: { root, path } }).catch(markDenied),
+		listDir: async (name, root, dir) => { const r = await api.workspaceApi.listing({ path: { name }, query: { root, ...(dir ? { dir } : {}) } }); return { dirs: r.dirs, files: r.files }; },
 		events: (name, signal) => api.workspaceApi.events({ path: { name } }, { signal }),
 	};
 }
@@ -59,6 +69,7 @@ export function demoBackend(): Backend {
 		diff: (wolf, setId, path) => later(() => { offline(wolf); return demoDiff(setId, path); }),
 		tree: (wolf, root) => later(() => { offline(wolf); return demoTree(root); }),
 		file: (wolf, _root, path) => later(() => { offline(wolf); return demoFile(path); }),
+		listDir: (wolf, _root, dir) => later(() => { offline(wolf); return demoListing(dir); }),
 		async *events(wolf, signal) {
 			if (OFFLINE_WOLVES.has(wolf)) return;
 			yield demoHello();

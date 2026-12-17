@@ -10,7 +10,7 @@ import { StateBlock } from "../../../shared/ui/page";
 import { PageLoader } from "../../../shared/ui/page-loader";
 import { useBackend, useLoad, useWolfChanges } from "../hooks";
 import { isDenied, type Backend } from "../service";
-import { WorkspaceScope } from "../scope";
+import { WorkspaceScope, toBranchNode } from "../scope";
 import { BranchHealth } from "./branch-health";
 import { ChangesPane, Counts } from "./changes-pane";
 import { DiffView } from "./diff-view";
@@ -106,8 +106,9 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 			isDenied(baseTree.error) ? <StateBlock kind="empty" text="Hidden for safety." /> : <StateBlock kind="error" text={baseTree.offline ? "This machine is offline." : "The branch tree could not be loaded."} onRetry={baseTree.refresh} />
 		) : baseTree.data ? (
 			<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className="min-h-0 flex-1 overflow-auto">
+				<WorkspaceScope tree={toBranchNode(baseTree.data, inst.path)} root={inst.path} fetchFile={(p) => backend.file(wolf, inst.path, p)} listDir={(d) => backend.listDir(wolf, inst.path, d)} onPin={(p) => pinToComposer(pinBadge(p))} />
+				<h2 className="px-4 pb-1 pt-4 text-xs font-medium text-muted-foreground">Branch health</h2>
 				<BranchHealth tree={baseTree.data} />
-				<WorkspaceScope tree={baseTree.data} root={inst.path} fetchFile={(p) => backend.file(wolf, inst.path, p)} onPin={(p) => pinToComposer(pinBadge(p))} />
 			</div>
 		) : <PageLoader label="Loading branch tree" caption="Loading branch tree" />;
 	} else if (!current) body = <StateBlock kind="empty" text="No changes yet in this thread" />;

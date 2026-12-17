@@ -158,6 +158,27 @@ export function demoTree(root: string): Record<string, unknown> {
 			n("abandoned", "feat/old-idea", { stale: true, behind: 41 }),
 		] }),
 		root,
+		stats: { ahead: 0, behind: 0, files: 588, lines: 88100, testLines: 21000 },
 	};
 }
-export const demoFile = (path: string) => ({ path, size: 1200, binary: false, truncated: false, content: `// ${path}\n// (demo content)\nexport {};\n` });
+type DemoDir = { path: string; files: number; lines: number; testLines: number };
+type ListFile = { path: string; lines: number; testLines: number; binary?: boolean };
+const DEMO_LISTING: Record<string, { dirs: DemoDir[]; files: ListFile[] }> = {
+	"": { dirs: [{ path: "apps", files: 210, lines: 31200, testLines: 6100 }, { path: "packages", files: 340, lines: 52800, testLines: 14900 }, { path: "docs", files: 38, lines: 4100, testLines: 0 }], files: [{ path: "package.json", lines: 42, testLines: 0 }, { path: "README.md", lines: 96, testLines: 0 }, { path: "logo.png", lines: 0, testLines: 0, binary: true }, { path: ".env", lines: 4, testLines: 0 }] },
+	apps: { dirs: [{ path: "apps/console", files: 190, lines: 28000, testLines: 5600 }, { path: "apps/desktop", files: 20, lines: 3200, testLines: 500 }], files: [{ path: "apps/README.md", lines: 20, testLines: 0 }] },
+	packages: { dirs: [{ path: "packages/hubd", files: 120, lines: 21000, testLines: 6200 }, { path: "packages/protocol", files: 60, lines: 7800, testLines: 2100 }, { path: "packages/client", files: 50, lines: 6100, testLines: 1500 }], files: [] },
+	docs: { dirs: [], files: [{ path: "docs/releases.md", lines: 180, testLines: 0 }, { path: "docs/architecture.md", lines: 240, testLines: 0 }] },
+};
+export const demoListing = (dir: string) => DEMO_LISTING[dir] ?? { dirs: [], files: [] };
+const DEMO_FILES: Record<string, string> = {
+	"packages/protocol/src/workspace-api.ts": 'import { z } from "zod";\n\nexport const WorkspaceFileResponseSchema = z.object({\n  path: z.string(),\n  size: z.number(),\n  binary: z.boolean(),\n  truncated: z.boolean(),\n  content: z.string().optional(),\n});\n',
+	"README.md": "# Wolfpack\n\nA pack of wolves working on your code.\n\n- hubd: the hub\n- console: the web UI\n",
+	"package.json": '{\n  "name": "wolfpack",\n  "private": true,\n  "scripts": { "build": "turbo run build" }\n}\n',
+	"docs/releases.md": "# Releases\n\nThe owner merges every PR.\n",
+};
+export function demoFile(path: string): { path: string; size: number; binary: boolean; truncated: boolean; content?: string } {
+	if (path === ".env") throw Object.assign(new Error("hidden for safety"), { status: 403, reason: "denied" });
+	if (path === "logo.png") return { path, size: 48211, binary: true, truncated: false };
+	const content = DEMO_FILES[path];
+	return content === undefined ? { path, size: 60, binary: false, truncated: false, content: `// ${path}\n// (demo content)\nexport {};\n` } : { path, size: content.length, binary: false, truncated: false, content };
+}

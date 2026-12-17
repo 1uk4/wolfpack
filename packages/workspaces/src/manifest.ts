@@ -1,6 +1,7 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { promisify } from "node:util";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
@@ -8,7 +9,10 @@ import { gitOk } from "./git.js";
 
 export const MANIFEST_PATH = ".wolfpack/workspace.yaml";
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "env entries are variable names only (no values)");
+const RESERVED_ENV = /^(?:PATH|HOME|LANG|LC_.*|TMPDIR|USER|SHELL|TERM|CI|NODE_OPTIONS|LD_.*|DYLD_.*|npm_config_.*|GIT_.*)$/i;
+const envName = z.string()
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "env entries are variable names only (no values)")
+  .refine((n) => !RESERVED_ENV.test(n), "env name is reserved (PATH, HOME, LANG, LC_*, TMPDIR, USER, SHELL, TERM, CI, NODE_OPTIONS, LD_*, DYLD_*, npm_config_*, GIT_*)");
 
 /** A branch name that cannot be read as a git option and has no traversal. */
 export function isValidBase(b: string): boolean {
@@ -22,7 +26,7 @@ const setupStep = z.object({
 }).strict();
 
 export const WorkspaceManifestSchema = z.object({
-  name: z.string().regex(/^[\w.-]+$/, "name may contain letters, digits, _ . - only"),
+  name: z.string().regex(/^[\w.-]+$/, "name may contain letters, digits, _ . - only").refine((n) => n !== "." && n !== "..", "name cannot be . or .."),
   origin: z.string().min(1),
   base: z.string().refine(isValidBase, "base must be a plain branch name (no leading '-', no '..')"),
   setup: z.array(setupStep).max(50).default([]),
@@ -44,13 +48,16 @@ export function parseManifest(text: string): WorkspaceManifest {
   return r.data;
 }
 
-/** Reads the manifest committed at HEAD (so it agrees with manifestRef). Only a non-git dir falls back to the working tree. */
-export function loadManifest(repoRoot: string): WorkspaceManifest {
-  const opts = { cwd: repoRoot, encoding: "utf8" as const, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"] };
+const execFileP = promisify(execFile);
+
+/** Reads the manifest committed at HEAD (so it agrees with manifestRef). Only a non-git dir falls back to the working tree. 10 s git timeout. */
+export async function loadManifest(repoRoot: string): Promise<WorkspaceManifest> {
+  const opts = { cwd: repoRoot, encoding: "utf8" as const, timeout: 10_000 };
   let isGit = true;
-  try { execFileSync("git", ["rev-parse", "--git-dir"], opts); } catch { isGit = false; }
+  try { await execFileP("git", ["rev-parse", "--git-dir"], opts); } catch { isGit = false; }
   if (!isGit) return parseManifest(readFileSync(join(repoRoot, MANIFEST_PATH), "utf8"));
-  return parseManifest(execFileSync("git", ["show", `HEAD:${MANIFEST_PATH}`], opts));
+  const { stdout } = await execFileP("git", ["show", `HEAD:${MANIFEST_PATH}`], opts);
+  return parseManifest(stdout);
 }
 
 /** "<repo-relative path>@<HEAD sha>" */

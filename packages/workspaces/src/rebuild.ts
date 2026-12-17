@@ -1,7 +1,7 @@
 // POSIX only: process groups are killed with process.kill(-pid). Not supported on Windows.
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { defaultInstallLimiter, locatePnpm, type InstallLimiter, type PnpmCommand } from "./install.js";
 import { isValidBase, type WorkspaceManifest } from "./manifest.js";
 
@@ -11,6 +11,8 @@ export interface RebuildStepResult {
   /** Exit code. 127 means the command could not be started (or pnpm was not found). null: killed by a signal. */
   code: number | null;
   timedOut: boolean;
+  /** Time spent waiting for the install slot (not part of ms). Only install steps queue. */
+  queueMs?: number;
 }
 export interface RebuildResult {
   ok: boolean;
@@ -58,11 +60,15 @@ export interface RebuildOptions {
   gitAllowProtocol?: string;
   /** Reuse a clone even when its working tree has tracked changes. */
   force?: boolean;
+  /** Max wait for an install slot (default 10 min); then ok:false "install queue timeout". */
+  limiterWaitMs?: number;
 }
 
 export const CLONE_TIMEOUT_MS = 10 * 60_000;
 export const FETCH_TIMEOUT_MS = 2 * 60_000;
 const GIT_TIMEOUT_MS = 2 * 60_000;
+const EXIT_GRACE_MS = 2000;
+export const INSTALL_QUEUE_TIMEOUT_MS = 10 * 60_000;
 
 /** https://, ssh://, git:// or git@host:path. Rejects ext::, file://, local paths, a leading "-" and a host starting with "-". */
 export function validateOrigin(o: string): boolean {
@@ -100,6 +106,8 @@ function runProc(argv: string[], o: { cwd: string; env: Record<string, string | 
       resolveP(out);
     };
     child.once("error", (e) => { out.stderr += e.message; done(127); });
+    // Resolve shortly after exit even if something (a lingering ControlMaster) still holds the pipes open.
+    child.once("exit", (code) => { setTimeout(() => done(code), EXIT_GRACE_MS).unref(); });
     child.once("close", (code) => done(code));
   });
 }
@@ -107,6 +115,18 @@ function runProc(argv: string[], o: { cwd: string; env: Record<string, string | 
 const nearestExisting = (p: string): string => { let d = p; while (!existsSync(d) && dirname(d) !== d) d = dirname(d); return d; };
 
 const ALLOWED_ENV = /^(?:PATH|HOME|LANG|TMPDIR|USER|SHELL|TERM|LC_.*)$/;
+
+function baseEnv(extra?: RegExp): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(process.env)) if (ALLOWED_ENV.test(k) || extra?.test(k)) env[k] = v;
+  return env;
+}
+
+/** realpath of the nearest existing ancestor, with the not-yet-existing tail re-appended. */
+function realish(p: string): string {
+  const base = nearestExisting(p);
+  return join(realpathSync(base), relative(base, p));
+}
 
 /** Parse a pnpm invocation: pnpm's own args, and whether it is an install (install, i, -r install). */
 function pnpmInvocation(argv: string[]): { args: string[]; install: boolean } | null {
@@ -121,8 +141,8 @@ function pnpmInvocation(argv: string[]): { args: string[]; install: boolean } | 
   return { args, install: args[i] === "install" || args[i] === "i" };
 }
 
-function frozen(args: string[]): string[] {
-  const a = args.filter((x) => x !== "--no-frozen-lockfile" && x !== "--frozen-lockfile=false");
+function frozen(args: string[], onStrip: (flag: string) => void): string[] {
+  const a = args.filter((x) => { const bad = x === "--no-frozen-lockfile" || x === "--frozen-lockfile=false"; if (bad) onStrip(x); return !bad; });
   if (a.includes("--frozen-lockfile")) return a;
   const dd = a.indexOf("--");
   return dd >= 0 ? [...a.slice(0, dd), "--frozen-lockfile", ...a.slice(dd)] : [...a, "--frozen-lockfile"];
@@ -132,7 +152,7 @@ function frozen(args: string[]): string[] {
 export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult> {
   const t0 = Date.now();
   const { manifest } = o;
-  const targetDir = resolve(o.targetDir);
+  let targetDir = resolve(o.targetDir);
   const warnings: string[] = [];
   const warn = (message: string) => { warnings.push(message); o.onEvent?.({ type: "warning", message }); };
   const result: RebuildResult = { ok: false, steps: [], cloneMs: 0, checkoutMs: 0, totalMs: 0, missingEnv: [], warnings };
@@ -146,12 +166,13 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
     return result;
   };
 
-  const root = resolve(o.workspacesRoot);
+  let root = resolve(o.workspacesRoot);
+  try { root = realish(root); targetDir = realish(targetDir); } catch { /* fall back to lexical paths */ }
   if (!targetDir.startsWith(root + sep)) return fail(`targetDir ${targetDir} is not under the workspaces root ${root}`);
   if (!(o.validateOrigin ?? validateOrigin)(manifest.origin)) return fail("origin is not allowed (https://, ssh://, git:// or git@host:path only)");
   if (!isValidBase(manifest.base)) return fail("base is not a valid branch name");
 
-  const gitEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true", GIT_ALLOW_PROTOCOL: o.gitAllowProtocol ?? "https:ssh:git" };
+  const gitEnv: Record<string, string | undefined> = { ...baseEnv(/^(?:GIT_.*|SSH_AUTH_SOCK)$/), GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true", GIT_ALLOW_PROTOCOL: o.gitAllowProtocol ?? "https:ssh:git" };
   const git = (cwd: string, args: string[], timeoutMs = GIT_TIMEOUT_MS) => runProc(["git", ...args], { cwd, env: gitEnv, timeoutMs, ...(o.signal ? { signal: o.signal } : {}) });
   const gitFail = (what: string, r: Proc) => (r.aborted ? "aborted" : r.timedOut ? `${what} timed out` : `${what} failed: ${r.stderr.trim()}`);
 
@@ -197,12 +218,12 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
   o.onEvent?.({ type: "checkout", base: manifest.base, ms: result.checkoutMs });
 
   // Child env: an allowlist, plus what we set, plus the manifest's declared names from the key store.
-  const env: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(process.env)) if (ALLOWED_ENV.test(k)) env[k] = v;
+  const env = baseEnv();
   for (const name of manifest.env) {
     const v = o.keyStore?.(name);
     if (v === undefined) { result.missingEnv.push(name); warn(`missing env key ${name}`); } else env[name] = v;
   }
+  env.CI = "true"; // pnpm refuses to prompt without a TTY
   env.npm_config_package_import_method = "auto"; // clone, hardlink, copy: per platform
   if (o.storeDir) {
     env.npm_config_store_dir = o.storeDir;
@@ -224,9 +245,10 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
     o.onEvent?.({ type: "step-start", name, index: i });
     let argv = step.run;
     let gated = false;
+    let queueMs = 0;
     const inv = pnpmInvocation(step.run);
     if (inv) {
-      gated = true;
+      gated = inv.install;
       if (pnpm === undefined) {
         try { pnpm = o.pnpmPath ? { command: o.pnpmPath, args: [] } : (o.findPnpm ?? (() => locatePnpm()))(); } catch { pnpm = null; }
       }
@@ -236,17 +258,27 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
         o.onEvent?.({ type: "step-end", name, index: i, ms, code: 127, timedOut: false });
         return fail("pnpm not found on PATH, in the usual install dirs or via corepack; install pnpm or pass pnpmPath");
       }
-      argv = [pnpm.command, ...pnpm.args, ...(inv.install ? frozen(inv.args) : inv.args)];
+      argv = [pnpm.command, ...pnpm.args, ...(inv.install ? frozen(inv.args, (f) => { const m = `removed ${f} from install step ${name}: installs are always frozen`; warn(m); writeSync(logFd!, `# ${m}\n`); }) : inv.args)];
     }
     writeSync(logFd, `$ ${argv.join(" ")}\n`);
     let release: (() => void) | undefined;
     if (gated) {
-      try { release = await (o.limiter ?? defaultInstallLimiter).acquire(o.signal); } catch { return fail("aborted"); }
+      const q0 = Date.now();
+      const ac = new AbortController();
+      let queueTimedOut = false;
+      const onAbort = () => ac.abort();
+      o.signal?.addEventListener("abort", onAbort, { once: true });
+      const qt = setTimeout(() => { queueTimedOut = true; ac.abort(); }, o.limiterWaitMs ?? INSTALL_QUEUE_TIMEOUT_MS);
+      try { release = await (o.limiter ?? defaultInstallLimiter).acquire(ac.signal); }
+      catch { return fail(queueTimedOut ? "install queue timeout" : "aborted"); }
+      finally { clearTimeout(qt); o.signal?.removeEventListener("abort", onAbort); }
+      queueMs = Date.now() - q0;
     }
+    const r0 = Date.now();
     let exit: Proc;
     try { exit = await runProc(argv, { cwd: targetDir, env, timeoutMs: step.timeoutSec * 1000, logFd, ...(o.signal ? { signal: o.signal } : {}) }); } finally { release?.(); }
-    const ms = Date.now() - s0;
-    result.steps.push({ name, ms, code: exit.code, timedOut: exit.timedOut });
+    const ms = Date.now() - r0;
+    result.steps.push({ name, ms, code: exit.code, timedOut: exit.timedOut, ...(queueMs ? { queueMs } : {}) });
     o.onEvent?.({ type: "step-end", name, index: i, ms, code: exit.code, timedOut: exit.timedOut });
     if (exit.aborted) return fail("aborted");
     if (exit.code !== 0) return fail(exit.timedOut ? `step ${name} timed out` : `step ${name} exited ${exit.code}`);

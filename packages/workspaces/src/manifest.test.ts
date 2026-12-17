@@ -32,7 +32,7 @@ describe("workspace manifest", () => {
   it("loads from the repo and builds manifestRef as path@HEAD", async () => {
     t = makeTempRepo("m");
     const sha = t.commitFile(".wolfpack/workspace.yaml", OK);
-    expect(loadManifest(t.dir).base).toBe("stable");
+    expect((await loadManifest(t.dir)).base).toBe("stable");
     expect(await manifestRef(t.dir)).toBe(`.wolfpack/workspace.yaml@${sha}`);
   });
   it("rejects bad names, option-like bases, oversized timeouts and too many steps", () => {
@@ -42,11 +42,11 @@ describe("workspace manifest", () => {
     const many = "setup:\n" + Array.from({ length: 51 }, () => '  - run: ["true"]').join("\n") + "\n";
     expect(() => parseManifest(OK.replace(/setup:[\s\S]*?env:/, many + "env:"))).toThrow(/setup/);
   });
-  it("loadManifest reads the committed HEAD version, not the working tree", () => {
+  it("loadManifest reads the committed HEAD version, not the working tree", async () => {
     t = makeTempRepo("m");
     t.commitFile(".wolfpack/workspace.yaml", OK);
     writeFileSync(join(t.dir, ".wolfpack/workspace.yaml"), OK.replace("base: stable", "base: evil"));
-    expect(loadManifest(t.dir).base).toBe("stable");
+    expect((await loadManifest(t.dir)).base).toBe("stable");
   });
   it("manifestDigest is stable for the same content and changes with setup, origin, base or env", () => {
     const d = manifestDigest(parseManifest(OK));

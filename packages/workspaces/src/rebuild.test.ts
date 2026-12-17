@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createInstallLimiter, makeTempRepo, parseManifest, rebuildWorkspace, validateOrigin, type RebuildOptions, type TempRepo, type WorkspaceManifest } from "./index.js";
@@ -49,6 +49,12 @@ describe("rebuildWorkspace", () => {
       expect(r.ok).toBe(true);
       expect(JSON.parse(readFileSync(join(target, "seen.json"), "utf8"))).toEqual({ s: null, d: "yes", p: true });
     } finally { delete process.env.SOME_SECRET; }
+  });
+
+  it("gives steps CI=true", async () => {
+    const r = await rebuildWorkspace(opts(mk([node("require('fs').writeFileSync('ci.txt',String(process.env.CI))")])));
+    expect(r.ok).toBe(true);
+    expect(readFileSync(join(target, "ci.txt"), "utf8")).toBe("true");
   });
 
   it("kills a timed-out step and its grandchild, marks it, and leaves timeToUsableMs unset", async () => {
@@ -149,5 +155,36 @@ describe("rebuildWorkspace", () => {
     expect(r.ok).toBe(true);
     expect(JSON.parse(readFileSync(join(target, "argv.json"), "utf8"))).toEqual(["-r", "install", "--frozen-lockfile"]);
     expect(acquired).toBe(1);
+  });
+
+  it("warns and logs when it strips --no-frozen-lockfile from an install", async () => {
+    const fake = { command: process.execPath, args: ["-e", "0", "--"] };
+    const r = await rebuildWorkspace(opts(mk([{ run: ["pnpm", "install", "--no-frozen-lockfile"] }]), { findPnpm: () => fake }));
+    expect(r.ok).toBe(true);
+    expect(r.warnings.join("\n")).toMatch(/--no-frozen-lockfile/);
+    expect(readFileSync(join(target, ".git", "wolfpack-rebuild.log"), "utf8")).toMatch(/# removed --no-frozen-lockfile/);
+  });
+
+  it("only installs take the install slot: a full limiter times out an install but not a build", async () => {
+    const fake = { command: process.execPath, args: ["-e", "0", "--"] };
+    const lim = createInstallLimiter(1);
+    const hold = await lim.acquire();
+    const build = await rebuildWorkspace(opts(mk([{ run: ["pnpm", "run", "build"] }]), { findPnpm: () => fake, limiter: lim }));
+    expect(build.ok).toBe(true);
+    rmSync(target, { recursive: true });
+    const inst = await rebuildWorkspace(opts(mk([{ run: ["pnpm", "install"] }]), { findPnpm: () => fake, limiter: lim, limiterWaitMs: 200 }));
+    expect(inst.ok).toBe(false);
+    expect(inst.error).toBe("install queue timeout");
+    hold();
+  });
+
+  it("rejects a targetDir that escapes the workspaces root through a symlink", async () => {
+    mkdirSync(join(t.base, "ws"), { recursive: true });
+    mkdirSync(join(t.base, "outside"));
+    symlinkSync(join(t.base, "outside"), join(t.base, "ws", "link"));
+    const r = await rebuildWorkspace(opts(mk(), { targetDir: join(t.base, "ws", "link", "demo") }));
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/not under/);
+    expect(existsSync(join(t.base, "outside", "demo"))).toBe(false);
   });
 });

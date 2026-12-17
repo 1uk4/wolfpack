@@ -116,8 +116,6 @@ export function SettingsPage(): ReactNode {
 				return { title: "Keyboard", back: null, body: <KeyboardSection /> };
 			case "pane-widths":
 				return { title: "Pane widths", back: null, body: <PaneWidthsSection /> };
-			case "graph":
-				return { title: "Graph", back: null, body: <Group><GoRow href="#/graph">Open the graph and its settings panel</GoRow></Group> };
 			case "default-model":
 				return { title: "Default model", back: null, body: <ModelsSection /> };
 			default: {

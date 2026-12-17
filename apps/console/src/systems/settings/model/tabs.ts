@@ -17,7 +17,6 @@ export const PAGES: readonly PageDef[] = [
 	{ id: "appearance", label: "Appearance", group: "prefs" },
 	{ id: "keyboard", label: "Keyboard", group: "prefs" },
 	{ id: "pane-widths", label: "Pane widths", group: "prefs" },
-	{ id: "graph", label: "Graph", group: "prefs" },
 	{ id: "default-model", label: "Default model", group: "prefs" },
 ];
 

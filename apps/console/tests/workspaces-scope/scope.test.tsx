@@ -4,7 +4,8 @@ import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
-import { buildScope } from "../../src/systems/workspaces/scope/model.ts";
+import { buildScope, toBranchNode, testRatio } from "../../src/systems/workspaces/scope/model.ts";
+import { openThreads, setLabel, setOptionLabel } from "../../src/systems/workspaces/service.ts";
 import { layoutTreemap } from "../../src/systems/workspaces/scope/layout.ts";
 import { loadHighlighter, resetHighlighter, highlightLines } from "../../src/systems/workspaces/scope/highlight.ts";
 import { WorkspaceScope } from "../../src/systems/workspaces/scope/scope.tsx";
@@ -142,13 +143,28 @@ describe("WorkspaceScope base view", () => {
 	});
 });
 
-import { toBranchNode, testRatio } from "../../src/systems/workspaces/scope/model.ts";
-import { openThreads, setLabel } from "../../src/systems/workspaces/service.ts";
 describe("workspace page data rules", () => {
 	it("lists only open threads, keeping sub-agents under open parents", () => {
 		const t = (id: string, extra: object = {}) => ({ id, title: id, wolf: "w", ...extra });
 		const out = openThreads([t("a"), t("b", { closed: true }), t("a1", { parentThreadId: "a" }), t("b1", { parentThreadId: "b" })]);
-		assert.deepEqual(out.map((x) => x.id), ["a", "a1"]);
+		assert.deepEqual(out.map((x) => x.id), ["a", "a1", "b1"]); // b1 is open: top level under a closed parent
+		assert.equal(out.find((x) => x.id === "b1")!.parentThreadId, undefined);
+	});
+	it("shows an open sub-agent at top level when its parent is closed or missing", () => {
+		const t = (id: string, extra: object = {}) => ({ id, title: id, wolf: "w", ...extra });
+		const out = openThreads([t("p", { closed: true }), t("c", { parentThreadId: "p" }), t("o", { parentThreadId: "gone" })]);
+		assert.deepEqual(out, [{ id: "c", title: "c", wolf: "w" }, { id: "o", title: "o", wolf: "w" }]);
+	});
+	it("keeps the larger of real root counts and the worktree sum", () => {
+		const n = toBranchNode({ kind: "workspace", path: "/r", stats: { files: 50, lines: 40, testLines: 0 }, children: [{ kind: "base", path: "/r", stats: { files: 5, lines: 100, testLines: 10 } }] }, "/r");
+		assert.deepEqual([n.stats?.files, n.stats?.lines, n.stats?.testLines], [50, 100, 10]);
+	});
+	it("names sets in a picker by thread title, never by id", () => {
+		const s = (id: string, threadId: string, extra: object = {}) => ({ id, threadId, version: 2, files: [], ...extra }) as never;
+		const th = [{ id: "t1", title: "Workspaces: live change sets" }, { id: "t2", title: "Sub task" }];
+		const a = s("cc37631a-0000", "t1"), b = s("dd11", "t2", { parentSetId: "cc37631a-0000" });
+		assert.equal(setOptionLabel(b, [a, b], th), "Sub task · v2 (from Workspaces: live change sets)");
+		assert.ok(!setOptionLabel(a, [a, b], th).includes("cc37"));
 	});
 	it("sums the repo root from its worktrees", () => {
 		const n = toBranchNode({ kind: "workspace", path: "/r", stats: { files: 0, lines: 0, testLines: 0 }, children: [{ kind: "base", path: "/r", stats: { files: 5, lines: 100, testLines: 10 } }] }, "/r");

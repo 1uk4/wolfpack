@@ -59,7 +59,9 @@ export async function gitHeadSha(root: string): Promise<string> {
 /**
  * The freshest form of baseRef: its upstream (or origin/<ref>) when the local branch is an ancestor of it, so a home branch
  * that was never fast-forwarded after a merge does not make every merged commit look like this checkout's change.
- * Returns baseRef itself when there is no newer remote-tracking ref.
+ * Returns baseRef itself when there is no newer remote-tracking ref. A local base that diverged from its remote (force-push,
+ * local-only commits) is kept on purpose: it is not an ancestor, so the local ref is the owner's intended base.
+ * A missing upstream (no remote, no tracking branch) exits non-zero with empty stdout and is swallowed.
  */
 export async function resolveBaseRef(root: string, baseRef: string): Promise<string> {
   const cands: string[] = [];
@@ -75,8 +77,8 @@ export async function resolveBaseRef(root: string, baseRef: string): Promise<str
 }
 
 /** The merge-base of HEAD and the freshest baseRef (see resolveBaseRef), or "" when root is not a repo or the ref is unknown. */
-export async function gitMergeBase(root: string, baseRef: string): Promise<string> {
-  const ref = await resolveBaseRef(root, baseRef);
+export async function gitMergeBase(root: string, baseRef: string, resolved?: string): Promise<string> {
+  const ref = resolved ?? await resolveBaseRef(root, baseRef);
   return (await run(root, ["merge-base", "HEAD", ref])).stdout.toString("utf8").trim();
 }
 

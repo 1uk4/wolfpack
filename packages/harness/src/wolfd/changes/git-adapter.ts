@@ -12,7 +12,7 @@ const out = async (cwd: string, args: string[]) => (await run(cwd, args)).stdout
 /** Advisory summary of the tree against the merge-base with baseRef. Empty when root is not a repo or the ref is unknown. */
 export async function gitBaseDiff(root: string, baseRef: string): Promise<BaseDiff> {
   const ref = await resolveBaseRef(root, baseRef);
-  const mb = await gitMergeBase(root, baseRef);
+  const mb = await gitMergeBase(root, baseRef, ref);
   if (!mb) return { files: [], workIds: [] };
   const [nums, names, status, log] = await Promise.all([
     out(root, ["-c", "core.quotePath=false", "diff", "--numstat", "--no-renames", "--relative", mb, "--", "."]),

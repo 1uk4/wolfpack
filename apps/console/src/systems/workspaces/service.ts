@@ -48,17 +48,36 @@ function markDenied(e: unknown): never {
 	throw e;
 }
 
-/** Open threads only (closed and graduated ones are history, a non-goal here); sub-agents stay under their open parent. */
+/** Open threads only (closed and graduated ones are history, a non-goal here); sub-agents stay under their open parent, and an open one whose parent is closed or missing shows at top level. */
 export function openThreads(items: readonly { id: string; title: string; wolf: string; parentThreadId?: string | undefined; closed?: boolean | undefined }[]): ThreadRow[] {
 	const open = new Set(items.filter((t) => t.closed !== true).map((t) => t.id));
 	return items
-		.filter((t) => open.has(t.id) && (!t.parentThreadId || open.has(t.parentThreadId)))
-		.map((t) => ({ id: t.id, title: t.title, wolf: t.wolf, ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}) }));
+		.filter((t) => open.has(t.id))
+		.map((t) => ({ id: t.id, title: t.title, wolf: t.wolf, ...(t.parentThreadId && open.has(t.parentThreadId) ? { parentThreadId: t.parentThreadId } : {}) }));
 }
 
 /** Label of a change set: its thread's title (matched on id), else "thread xxxx…"; never a raw UUID. */
 export function setLabel(set: { threadId: string }, threads: readonly { id: string; title: string }[] | undefined): string {
 	return threads?.find((t) => t.id === set.threadId)?.title ?? `thread ${set.threadId.slice(0, 4)}…`;
+}
+
+/** Option text for a set in a picker: its thread's title, version, and the title of the set it came from; never a raw id. */
+export function setOptionLabel(set: StoreSet, all: readonly StoreSet[], threads: readonly { id: string; title: string }[] | undefined): string {
+	const from = set.parentSetId ? all.find((s) => s.id === set.parentSetId) : undefined;
+	return `${setLabel(set, threads)} · v${set.version}${from ? ` (from ${setLabel(from, threads)})` : ""}`;
+}
+
+/** The hub pages thread lists (100 a page): follow `next` so an open thread past the first page is not lost. */
+async function allThreads(api: Api, wolf: string, signal?: AbortSignal) {
+	const items: Awaited<ReturnType<Api["threads"]["list"]>>["items"] = [];
+	let cursor: string | undefined;
+	for (let i = 0; i < 50; i++) {
+		const page = await api.threads.list({ query: { wolf, ...(cursor ? { cursor } : {}) } }, signal ? { signal } : undefined);
+		items.push(...page.items);
+		if (!page.next) break;
+		cursor = page.next;
+	}
+	return items;
 }
 
 export function realBackend(api: Api): Backend {
@@ -69,7 +88,7 @@ export function realBackend(api: Api): Backend {
 			if (!reg) throw Object.assign(new Error("The hub has no instance registry yet."), { status: 404 });
 			return (await reg.instances(undefined, signal ? { signal } : undefined)).instances;
 		},
-		threads: async (wolf, signal) => openThreads((await api.threads.list({ query: { wolf } }, signal ? { signal } : undefined)).items),
+		threads: async (wolf, signal) => openThreads(await allThreads(api, wolf, signal)),
 		changes: async (_w, id, signal) => (await api.workspaceApi.changes({ path: { id } }, signal ? { signal } : undefined)).sets as unknown as StoreSet[],
 		changeSet: async (_w, id, setId) => (await api.workspaceApi.changeSet({ path: { id, setId } })).set as unknown as StoreSet,
 		diff: async (name, set, path, signal) => (await api.workspaceApi.diff({ path: { name }, query: { set, path } }, signal ? { signal } : undefined)).diff,

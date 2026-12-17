@@ -28,8 +28,12 @@ export function toBranchNode(raw: Record<string, unknown>, root: string): Branch
 	for (const f of FLAGS) if (h[f] === true) health[f] = true;
 	const kids = Array.isArray(raw.children) ? raw.children.map((c, i) => toBranchNode(c as Record<string, unknown>, `${root}#${i}`)) : [];
 	let files = num(st.files), lines = num(st.lines), testLines = num(st.testLines);
-	// The workspace node (repo root) carries no counts of its own: it is the sum of its worktrees.
-	if (raw.kind === "workspace" && files === 0 && lines === 0) for (const k of kids) { files += k.stats?.files ?? 0; lines += k.stats?.lines ?? 0; testLines += k.stats?.testLines ?? 0; }
+	// The workspace node (repo root) is the sum of its worktrees. If the server ever sends real root counts, the larger of the two wins per field.
+	if (raw.kind === "workspace") {
+		let f = 0, l = 0, tl = 0;
+		for (const k of kids) { f += k.stats?.files ?? 0; l += k.stats?.lines ?? 0; tl += k.stats?.testLines ?? 0; }
+		files = Math.max(files, f); lines = Math.max(lines, l); testLines = Math.max(testLines, tl);
+	}
 	return {
 		...(typeof raw.kind === "string" ? { kind: raw.kind } : {}),
 		...(typeof raw.branch === "string" ? { branch: raw.branch } : {}),

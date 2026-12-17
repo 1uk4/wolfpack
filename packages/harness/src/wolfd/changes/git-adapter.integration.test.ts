@@ -26,6 +26,7 @@ describe("git adapter", () => {
       { path: "gone.txt", status: "A", added: 1, removed: 0, binary: false, source: "git" },
       { path: "keep.txt", status: "M", added: 1, removed: 0, binary: false, source: "git" },
     ]);
+    expect(d.baseRef).toBe("main"); // no remote, no upstream: the local ref is kept
     expect(tr.getSet(set.id)!.workIds.sort()).toEqual(["work-demo-Zz9", "work-wolfpack-AbC1234", "work-wolfpack-Own0001"]);
   });
 

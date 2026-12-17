@@ -10,7 +10,7 @@ import { pinToComposer } from "../../../shared/workspaces/pin-bus";
 import { GroupTabs } from "../../../shared/shell/group-tabs";
 import { StateBlock } from "../../../shared/ui/page";
 import { PageLoader } from "../../../shared/ui/page-loader";
-import { useBackend, useRead, useWolfChanges } from "../hooks";
+import { setLabel, setOptionLabel, useBackend, useRead, useWolfChanges } from "../hooks";
 import { useDemo } from "./demo";
 import { isDenied, type Backend } from "../hooks";
 import { WorkspaceScope, toBranchNode } from "../scope";
@@ -131,14 +131,14 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 				<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className={`min-h-0 min-w-0 overflow-auto border-b lg:w-[380px] lg:shrink-0 lg:border-b-0 lg:border-r ${path ? "max-lg:hidden" : ""}`}>
 					<div className="space-y-1 border-b px-3 py-2.5">
 						<div className="flex items-center justify-between gap-2">
-							<span className="min-w-0 font-mono text-xs"><span className="block truncate" title={row?.branch}>{row?.branch ?? current.id}</span><span className="block truncate text-muted-foreground">vs {current.baseRef ?? "base"}</span></span>
+							<span className="min-w-0 font-mono text-xs"><span className="block truncate" title={setLabel(current, rows)}>{setLabel(current, rows)}</span><span className="block truncate text-muted-foreground">{row?.branch ? `${row.branch} · ` : ""}vs {current.baseRef ?? "base"}</span></span>
 							<a href={threadHref(current.threadId)} className="inline-flex min-h-11 shrink-0 items-center rounded-md border px-3 text-xs text-ring md:min-h-8">Open thread ↗</a>
 						</div>
 						<div className="text-xs"><Counts a={totals(current.files).added} r={totals(current.files).removed} /> <span className="text-muted-foreground">· {current.files.length} files · v{current.version}</span></div>
 						{live ? <div role="status" className="flex items-center gap-1.5 text-xs"><span className="size-2 animate-pulse rounded-full bg-ring" />{row?.live ?? "changes arriving"}</div> : null}
 						{mine.length > 1 ? (
 							<select aria-label="Change set" value={current.id} onChange={(e) => setSetId(e.target.value)} className="min-h-11 w-full rounded-md border bg-transparent px-2 text-sm md:min-h-8">
-								{mine.map((s) => <option key={s.id} value={s.id}>{`${s.id} · v${s.version}${s.parentSetId ? ` (from ${s.parentSetId})` : ""}`}</option>)}
+								{mine.map((s) => <option key={s.id} value={s.id}>{setOptionLabel(s, ch.sets, rows)}</option>)}
 							</select>
 						) : null}
 					</div>

@@ -162,6 +162,25 @@ describe("change tracker with a git base", () => {
   });
 });
 
+describe("change tracker base move racing a refresh", () => {
+  let repo: TempRepo;
+  afterEach(() => repo?.cleanup());
+  it("does not keep a pre-image from the old base when a refresh is in flight as the base moves", async () => {
+    repo = makeTempRepo();
+    for (let i = 0; i < 3; i++) repo.commitFile(`f${i}.txt`, "old\n");
+    repo.git(["branch", "oldbase"]);
+    for (let i = 0; i < 3; i++) repo.commitFile(`f${i}.txt`, "new\n");
+    const t = createChangeTracker({ denDir: den });
+    const set = t.openSet({ threadId: "t1", root: repo.dir, baseRef: "oldbase" });
+    await t.noteBash(set.id);
+    repo.git(["branch", "-f", "oldbase", "HEAD"]);
+    writeFileSync(join(repo.dir, "f0.txt"), "new\nmore\n");
+    const inflight = t.refresh(set.id, ["f1.txt", "f2.txt"]);
+    await Promise.all([inflight, t.noteBash(set.id)]);
+    expect(t.getSet(set.id)!.files).toEqual([{ path: "f0.txt", status: "M", added: 1, removed: 0, binary: false, source: "git" }]);
+  });
+});
+
 describe("change tracker edge cases", () => {
   let repo: TempRepo;
   afterEach(() => repo?.cleanup());

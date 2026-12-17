@@ -124,6 +124,13 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     return { path: rel, status: exists ? "M" : "D", added: c.added, removed: c.removed, binary: false, source };
   }
 
+  /** One queue per set: refreshes and base-move drops never interleave, so a refresh that began under the old base cannot re-take a stale pre-image after the drop. */
+  function enqueue<T>(s: SetState, fn: () => Promise<T>): Promise<T> {
+    const job = s.queue.then(fn);
+    s.queue = job.catch(() => undefined);
+    return job;
+  }
+
   /** Recompute the given paths (relative or absolute) and emit one event when anything changed. */
   function refresh(setId: string, paths: Iterable<string>): Promise<void> {
     const s = need(setId);
@@ -132,7 +139,7 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
       const rel = relOf(s, p);
       if (rel && !s.ignored(join(s.meta.root, rel))) rels.add(rel);
     }
-    const job = s.queue.then(async () => {
+    return enqueue(s, async () => {
       const changed: string[] = [];
       for (const rel of rels) {
         const next = await compute(s, rel);
@@ -147,8 +154,6 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
         publish({ setId, paths: changed, version: s.version });
       }
     });
-    s.queue = job.catch(() => undefined);
-    return job;
   }
 
   function view(s: SetState): ChangeSet {
@@ -194,22 +199,26 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
       // Coalesce: a bash call that ends while a scan runs asks for one more scan, not one each.
       if (s.bashRun) { s.bashAgain = true; return s.bashRun; }
       const scan = async () => {
-      // The merge-base with a baseRef can move under a bash call (rebase); a HEAD base is fixed once resolved.
-      if (s.meta.baseRef || !(await s.base)) s.base = undefined;
         do {
           s.bashAgain = false;
           const paths = new Set([...s.dirty, ...s.files.keys()]);
-          const base = await baseOf(s);
-          if (base && s.gitBase && s.gitBase !== base) {
-            // The base moved (fast-forward, rebase, fresher ref): git pre-images are stale. Journal pre-images stay.
-            for (const [rel, src] of [...s.sources]) {
-              if (src !== "git") continue;
-              await snaps.drop(s.meta.threadId, setId, rel);
-              s.sources.delete(rel);
-              paths.add(rel);
+          // In the set's queue, so no refresh straddles the base move.
+          const base = await enqueue(s, async () => {
+            // The merge-base with a baseRef can move under a bash call (rebase); a HEAD base is fixed once resolved.
+            if (s.meta.baseRef || !(await s.base)) s.base = undefined;
+            const b = await baseOf(s);
+            if (b && s.gitBase && s.gitBase !== b) {
+              // The base moved (fast-forward, rebase, fresher ref): git pre-images are stale. Journal pre-images stay.
+              for (const [rel, src] of [...s.sources]) {
+                if (src !== "git") continue;
+                await snaps.drop(s.meta.threadId, setId, rel);
+                s.sources.delete(rel);
+                paths.add(rel);
+              }
+              s.gitBase = b;
             }
-            s.gitBase = base;
-          }
+            return b;
+          });
           if (base) for (const p of await gitChangedPaths(s.meta.root, base)) paths.add(p);
           await refresh(setId, paths);
         } while (s.bashAgain);
@@ -241,8 +250,15 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
       const s = need(setId);
       if (!s.meta.baseRef) return { files: [], workIds: [] };
       const d = await gitBaseDiff(s.meta.root, s.meta.baseRef);
-      if (d.baseRef && d.baseRef !== s.meta.baseRef) { s.meta.baseRef = d.baseRef; s.base = undefined; }
-      else if (d.baseRef) s.meta.baseRef = d.baseRef;
+      if (d.baseRef && d.baseRef !== s.meta.baseRef) {
+        // Compare commits, not names: a fresher ref at the same merge-base keeps the pre-images valid.
+        await enqueue(s, async () => {
+          const before = await baseOf(s);
+          s.meta.baseRef = d.baseRef;
+          const after = (await gitMergeBase(s.meta.root, d.baseRef!)) || undefined;
+          s.base = after === before ? Promise.resolve(before) : undefined;
+        });
+      }
       const merged = [...new Set([...s.meta.workIds, ...d.workIds])];
       if (merged.length !== s.meta.workIds.length) { s.meta.workIds = merged; s.meta.updatedAt = now(); }
       return { files: d.files.filter((f) => !s.files.has(f.path) && !s.ignored(join(s.meta.root, f.path))), workIds: d.workIds, ...(d.baseRef ? { baseRef: d.baseRef } : {}) };

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CliError } from "../cli/errors.js";
-import { minimalWorkspaceYaml, planTidy, type TidyRepo, type TidyRow, type TidyWorktree } from "./workspace-tidy-plan.js";
+import { planTidy, planWorkspaceDirs, type TidyRepo, type TidyRow, type TidyWorktree } from "./workspace-tidy-plan.js";
 
 export interface TidyDeps {
   root: string;
@@ -50,16 +50,16 @@ export function renderPlan(rows: TidyRow[]): string {
   return rows.map((r) => `${r.action === "move" ? "move" : "skip"}\t${r.from}\t->\t${r.to}${r.reason ? `\t(${r.reason})` : ""}`).join("\n");
 }
 
-function missingWorkspaceFiles(root: string, repos: TidyRepo[]): Array<{ file: string; yaml: string }> {
-  const out: Array<{ file: string; yaml: string }> = [];
-  for (const ws of kids(root)) {
-    const mains = repos.map((r) => r.worktrees.find((w) => w.main)!.path).filter((m) => m.startsWith(ws + path.sep) || m === ws);
-    const homes = mains.filter((m) => m !== ws);
-    if (fs.existsSync(path.join(ws, "workspace.yaml")) || homes.some((h) => fs.existsSync(path.join(h, "workspace.yaml")))) continue;
-    const name = path.basename(ws);
-    out.push({ file: path.join(ws, "workspace.yaml"), yaml: minimalWorkspaceYaml(name, name, mains.length) });
-  }
-  return out;
+/** Worktrees of open threads (not closed, not archived) from the den's wolfd/threads.json; null when the den cannot be read. Read-only. */
+export function readRunning(den: string): string[] | null {
+  if (!isDir(den)) return null;
+  let raw: string;
+  try { raw = fs.readFileSync(path.join(den, "wolfd", "threads.json"), "utf8"); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : null; }
+  try {
+    const threads = (JSON.parse(raw) as { threads?: Array<{ closedReason?: string; archived?: boolean; workspace?: { path?: string } }> }).threads;
+    if (!Array.isArray(threads)) return null;
+    return threads.filter((t) => t && !t.closedReason && !t.archived && typeof t.workspace?.path === "string").map((t) => t.workspace!.path!);
+  } catch { return null; }
 }
 
 export async function tidyCmd(d: TidyDeps): Promise<TidyRow[]> {
@@ -69,8 +69,11 @@ export async function tidyCmd(d: TidyDeps): Promise<TidyRow[]> {
   const rows = planTidy({ root, wolf: d.wolf, repos, running: d.running, exists: (p) => fs.existsSync(p) });
   d.out(renderPlan(rows));
   if (d.running === null) d.out("note: running threads could not be read, so linked worktrees are skipped (pass --assume-idle to override)");
-  const files = missingWorkspaceFiles(root, repos);
-  for (const f of files) d.out(`${d.apply ? "" : "would write "}${f.file}:\n${f.yaml}`);
+  const dirs = planWorkspaceDirs({ root, wolf: d.wolf, repos, rows, dirs: kids(root).map((p) => ({ path: p, children: kids(p) })), hasYaml: (f) => fs.existsSync(f) });
+  const files = dirs.filter((x) => x.action === "write");
+  const removals = dirs.filter((x) => x.action === "remove");
+  for (const f of files) d.out(`${d.apply ? "" : "would write "}${f.dir}/workspace.yaml:\n${f.yaml}`);
+  for (const r of removals) d.out(`${d.apply ? "" : "would remove empty dir "}${r.dir}`);
   if (!d.apply) return rows;
   const moves = rows.filter((r) => r.action === "move");
   if (moves.length && !(await d.confirm(`Move ${moves.length} worktree(s)? `))) throw new CliError("failed", "not confirmed");
@@ -90,6 +93,7 @@ export async function tidyCmd(d: TidyDeps): Promise<TidyRow[]> {
     }
     d.out(`moved ${r.from} -> ${r.to}`);
   }
-  if (files.length && (await d.confirm(`Write ${files.length} workspace.yaml file(s)? `))) for (const f of files) fs.writeFileSync(f.file, f.yaml);
+  for (const r of removals) { try { fs.rmdirSync(r.dir); d.out(`removed ${r.dir}`); } catch { d.out(`kept ${r.dir} (not empty)`); } }
+  if (files.length && (await d.confirm(`Write ${files.length} workspace.yaml file(s)? `))) for (const f of files) fs.writeFileSync(path.join(f.dir, "workspace.yaml"), f.yaml!);
   return rows;
 }

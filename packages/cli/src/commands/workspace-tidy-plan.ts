@@ -73,3 +73,42 @@ export function planTidy(input: TidyInput): TidyRow[] {
 export function minimalWorkspaceYaml(name: string, domain: string, repoCount: number): string {
   return `name: ${name}\ndomain: ${domain}\nadapter:\n  kind: ${repoCount === 1 ? "git" : "folder"}\n`;
 }
+
+export interface WsDirAction {
+  dir: string;
+  action: "write" | "remove";
+  /** Text of the workspace.yaml to write (action "write"). */
+  yaml?: string;
+}
+export interface WsDirInput {
+  root: string;
+  wolf: string;
+  repos: TidyRepo[];
+  rows: TidyRow[];
+  /** Workspace folders under root, with their direct child directories. */
+  dirs: Array<{ path: string; children: string[] }>;
+  hasYaml: (file: string) => boolean;
+}
+
+/**
+ * Per workspace folder, after the planned moves: write a minimal workspace.yaml when none is found (at <ws>, <ws>/<wolf>, or a direct child
+ * checkout), or remove the folder when it only held worktrees that all move out.
+ */
+export function planWorkspaceDirs(input: WsDirInput): WsDirAction[] {
+  const movedFrom = new Set(input.rows.filter((r) => r.action === "move").map((r) => r.from));
+  const mainMoves = new Map(input.rows.filter((r) => r.action === "move" && r.main).map((r) => [r.from, r.to]));
+  const mains = input.repos.map((r) => r.worktrees.find((w) => w.main)?.path).filter((p): p is string => !!p);
+  const out: WsDirAction[] = [];
+  for (const d of input.dirs) {
+    const inside = (p: string) => p.startsWith(d.path + path.sep);
+    const final = mains.map((m) => ({ now: m, end: mainMoves.get(m) ?? m })).filter((m) => inside(m.end) || m.end === d.path || m.now === d.path);
+    const staying = d.children.filter((c) => !movedFrom.has(c));
+    if (!final.length && d.children.length && !staying.length) { out.push({ dir: d.path, action: "remove" }); continue; }
+    const direct = final.filter((m) => path.dirname(m.end) === d.path).sort((a, b) => a.end.localeCompare(b.end));
+    const found = input.hasYaml(path.join(d.path, "workspace.yaml")) || input.hasYaml(path.join(d.path, input.wolf, "workspace.yaml"))
+      || direct.some((m) => input.hasYaml(path.join(m.end, "workspace.yaml")) || input.hasYaml(path.join(m.now, "workspace.yaml")))
+      || final.some((m) => m.now === d.path && input.hasYaml(path.join(m.now, "workspace.yaml")));
+    if (!found) { const name = path.basename(d.path); out.push({ dir: d.path, action: "write", yaml: minimalWorkspaceYaml(name, name, final.length) }); }
+  }
+  return out;
+}

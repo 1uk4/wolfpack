@@ -37,7 +37,7 @@ export interface TidyInput {
 /** The folder worktrees of this repo belong in, or null when the main worktree is outside root. */
 export function targetDir(root: string, wolf: string, mainPath: string): string | null {
   const rel = path.relative(root, mainPath);
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+  if (!rel || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) return null;
   const parts = rel.split(path.sep);
   return parts.length === 1 ? path.join(root, parts[0]!, wolf) : path.join(root, parts[0]!);
 }
@@ -57,12 +57,12 @@ export function planTidy(input: TidyInput): TidyRow[] {
       const to = w.main ? (mainMoves ? dir : main.path) : path.join(dir, path.basename(w.path));
       if (path.resolve(w.path) === path.resolve(to) || (w.main && !mainMoves)) continue;
       const row = (action: "move" | "skip", reason: string): TidyRow => ({ from: w.path, to, action, reason, ...(w.main ? { main: true } : {}) });
-      if (input.running === null && !w.main) rows.push(row("skip", "running threads unknown"));
-      else if (input.running?.includes(w.path)) rows.push(row("skip", "thread running"));
+      if (input.running === null) rows.push(row("skip", "running threads unknown"));
+      else if (input.running.some((r) => r === w.path || r.startsWith(w.path + path.sep))) rows.push(row("skip", "thread running"));
       else if (w.dirty) rows.push(row("skip", "dirty"));
       else if (w.locked) rows.push(row("skip", "locked"));
       else if (w.midOp) rows.push(row("skip", "mid-rebase or merge"));
-      else if (input.exists(to) && !(w.main && path.dirname(to) === w.path) || claimed.has(to)) rows.push(row("skip", "target exists"));
+      else if ((input.exists(to) && !(w.main && path.dirname(to) === w.path)) || claimed.has(to)) rows.push(row("skip", "target exists"));
       else { claimed.add(to); rows.push(row("move", "")); }
     }
   }
@@ -103,7 +103,7 @@ export function planWorkspaceDirs(input: WsDirInput): WsDirAction[] {
     const inside = (p: string) => p.startsWith(d.path + path.sep);
     const final = mains.map((m) => ({ now: m, end: mainMoves.get(m) ?? m })).filter((m) => inside(m.end) || m.end === d.path || m.now === d.path);
     const staying = d.children.filter((c) => !movedFrom.has(c));
-    if (!final.length && d.children.length && !staying.length) { out.push({ dir: d.path, action: "remove" }); continue; }
+    if (!final.length && !staying.length && !input.hasYaml(path.join(d.path, "workspace.yaml"))) { out.push({ dir: d.path, action: "remove" }); continue; }
     const direct = final.filter((m) => path.dirname(m.end) === d.path).sort((a, b) => a.end.localeCompare(b.end));
     const found = input.hasYaml(path.join(d.path, "workspace.yaml")) || input.hasYaml(path.join(d.path, input.wolf, "workspace.yaml"))
       || direct.some((m) => input.hasYaml(path.join(m.end, "workspace.yaml")) || input.hasYaml(path.join(m.now, "workspace.yaml")))

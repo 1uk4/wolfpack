@@ -17,6 +17,11 @@ describe("readRunning", () => {
     const t = (id: string, wsPath: string, extra = {}) => ({ id, conversationId: id, kind: "feature", workItemId: id, workspace: { path: wsPath }, ...extra });
     expect(readRunning(mk([t("a", "/x/a"), t("b", "/x/b", { closedReason: "done" }), t("c", "/x/c", { archived: true })]))).toEqual(["/x/a"]);
   });
+  it("also lists sub-agent worktrees recorded in subagents.json", () => {
+    mk([]);
+    fs.writeFileSync(path.join(den, "wolfd", "subagents.json"), JSON.stringify({ children: [{ id: "c", workspace: { path: "/x/sub" } }, { id: "d" }] }));
+    expect(readRunning(den)).toEqual(["/x/sub"]);
+  });
   it("is empty when the den has no thread file and null when the den is missing or unreadable", () => {
     expect(readRunning(mk())).toEqual([]);
     expect(readRunning(path.join(den, "nope"))).toBeNull();

@@ -35,4 +35,12 @@ describe("workspace tidy", () => {
     expect(git(path.join(root, "alpha", "app"), "worktree", "list")).toContain(path.join(root, "alpha", "feat-1"));
     expect(lines.join("\n")).toContain("(dirty)");
   });
+  it("re-checks before each move: a worktree that turned dirty after planning stays put", async () => {
+    git(path.join(root, "alpha", "app"), "worktree", "add", "-q", "-b", "f3", path.join(root, "beta", "feat-3"));
+    const d = { ...deps(true), confirm: async () => { fs.writeFileSync(path.join(root, "beta", "feat-1", "late.txt"), "x"); return true; } };
+    await tidyCmd(d);
+    expect(fs.existsSync(path.join(root, "beta", "feat-1", "late.txt"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "alpha", "feat-3", ".git"))).toBe(true);
+    expect(lines.join("\n")).toContain("skipped " + path.join(root, "beta", "feat-1") + ": dirty");
+  });
 });

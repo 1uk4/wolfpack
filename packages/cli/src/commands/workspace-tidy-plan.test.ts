@@ -5,6 +5,22 @@ const wt = (path: string, o: Partial<{ main: boolean; dirty: boolean; locked: bo
 const base = (repos: TidyRepo[], extra = {}) => ({ root: "/r", wolf: "w", repos, running: [] as string[] | null, exists: () => false, ...extra });
 const repo = (...worktrees: ReturnType<typeof wt>[]): TidyRepo => ({ commonDir: "/c", worktrees });
 
+describe("planTidy running state", () => {
+  it("skips a main worktree at the workspace level when running threads are unknown", () => {
+    const rows = planTidy(base([repo(wt("/r/lib", { main: true }))], { running: null }));
+    expect(rows).toEqual([{ from: "/r/lib", to: "/r/lib/w", action: "skip", reason: "running threads unknown", main: true }]);
+  });
+  it("skips a worktree when a running thread sits inside it, but not one in a sibling with a common prefix", () => {
+    const m = wt("/r/a/app", { main: true });
+    expect(planTidy(base([repo(m, wt("/r/b/f"))], { running: ["/r/b/f/packages/x"] }))[0]!.reason).toBe("thread running");
+    expect(planTidy(base([repo(m, wt("/r/b/f"))], { running: ["/r/b/f2"] }))[0]!.action).toBe("move");
+  });
+  it("accepts a workspace folder named with leading dots in its name", () => {
+    const rows = planTidy(base([repo(wt("/r/..foo/app", { main: true }), wt("/r/b/f"))]));
+    expect(rows[0]!.to).toBe("/r/..foo/f");
+  });
+});
+
 describe("planTidy", () => {
   it("moves a worktree to the workspace folder of its repo's main worktree", () => {
     const rows = planTidy(base([repo(wt("/r/a/app", { main: true }), wt("/r/b/feat-x"))]));

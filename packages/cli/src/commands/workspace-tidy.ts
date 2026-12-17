@@ -9,7 +9,7 @@ export interface TidyDeps {
   root: string;
   wolf: string;
   apply: boolean;
-  /** Paths of running threads' worktrees; null = unknown (skips every linked worktree). */
+  /** Paths of running threads' worktrees; null = unknown (skips every worktree). */
   running: string[] | null;
   confirm: (question: string) => Promise<boolean>;
   out: (s: string) => void;
@@ -17,6 +17,7 @@ export interface TidyDeps {
 
 const git = (cwd: string, args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+/** Dot-directories (.git, .wolfpack, ...) are never workspaces or repo folders, so they are skipped. */
 const kids = (d: string) => { try { return fs.readdirSync(d).filter((n) => !n.startsWith(".")).map((n) => path.join(d, n)).filter(isDir); } catch { return []; } };
 
 function inspect(wtPath: string, main: boolean, locked: boolean): TidyWorktree {
@@ -28,17 +29,22 @@ function inspect(wtPath: string, main: boolean, locked: boolean): TidyWorktree {
   };
 }
 
+/** The worktrees git lists for the repo at `dir`, each inspected now. */
+function listWorktrees(dir: string): TidyWorktree[] {
+  const worktrees: TidyWorktree[] = [];
+  git(dir, ["worktree", "list", "--porcelain"]).split("\n\n").map((b) => b.split("\n")).forEach((lines, i) => {
+    const p = lines.find((l) => l.startsWith("worktree "))?.slice(9);
+    if (p && isDir(p)) worktrees.push(inspect(fs.realpathSync(p), i === 0, lines.some((l) => l.startsWith("locked"))));
+  });
+  return worktrees;
+}
+
 /** Every repo whose main worktree has a .git directory at depth 1 or 2 under root, with its worktrees. */
 export function discoverRepos(root: string): TidyRepo[] {
   const repos: TidyRepo[] = [];
   for (const d1 of kids(root)) {
     for (const dir of isDir(path.join(d1, ".git")) ? [d1] : kids(d1).filter((k) => isDir(path.join(k, ".git")))) {
-      const list = git(dir, ["worktree", "list", "--porcelain"]).split("\n\n").map((b) => b.split("\n"));
-      const worktrees: TidyWorktree[] = [];
-      list.forEach((lines, i) => {
-        const p = lines.find((l) => l.startsWith("worktree "))?.slice(9);
-        if (p && isDir(p)) worktrees.push(inspect(fs.realpathSync(p), i === 0, lines.some((l) => l.startsWith("locked"))));
-      });
+      const worktrees = listWorktrees(dir);
       repos.push({ commonDir: fs.realpathSync(path.join(dir, ".git")), worktrees });
     }
   }
@@ -58,8 +64,33 @@ export function readRunning(den: string): string[] | null {
   try {
     const threads = (JSON.parse(raw) as { threads?: Array<{ closedReason?: string; archived?: boolean; workspace?: { path?: string } }> }).threads;
     if (!Array.isArray(threads)) return null;
-    return threads.filter((t) => t && !t.closedReason && !t.archived && typeof t.workspace?.path === "string").map((t) => t.workspace!.path!);
+    const paths = threads.filter((t) => t && !t.closedReason && !t.archived && typeof t.workspace?.path === "string").map((t) => t.workspace!.path!);
+    // Sub-agent worktrees: <den>/wolfd/subagents.json, children[].workspace.path. Every recorded child counts (a finished one's folder is gone or merged).
+    let subRaw: string | undefined;
+    try { subRaw = fs.readFileSync(path.join(den, "wolfd", "subagents.json"), "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null; }
+    if (subRaw !== undefined) {
+      const children = (JSON.parse(subRaw) as { children?: Array<{ workspace?: { path?: string } }> }).children;
+      if (!Array.isArray(children)) return null;
+      for (const c of children) if (typeof c?.workspace?.path === "string") paths.push(c.workspace.path);
+    }
+    return paths;
   } catch { return null; }
+}
+
+/** Just before a move: the worktree is still clean, unlocked and not mid-operation, and the target is still free. Returns the reason to skip, or null. */
+function recheck(r: TidyRow, repos: TidyRepo[], rows: TidyRow[]): string | null {
+  try {
+    const repo = repos.find((x) => x.worktrees.some((w) => w.path === r.from));
+    const main = repo?.worktrees.find((w) => w.main);
+    const mainNow = main ? (rows.find((x) => x.main && x.from === main.path && x.action === "move")?.to ?? main.path) : r.from;
+    const w = listWorktrees(r.main ? r.from : mainNow).find((x) => x.path === r.from);
+    if (!w) return "worktree not found";
+    if (w.dirty) return "dirty";
+    if (w.locked) return "locked";
+    if (w.midOp) return "mid-rebase or merge";
+    if (fs.existsSync(r.to)) return "target exists";
+  } catch (e) { return `could not re-check (${(e as Error).message.split("\n")[0]})`; }
+  return null;
 }
 
 export async function tidyCmd(d: TidyDeps): Promise<TidyRow[]> {
@@ -68,16 +99,19 @@ export async function tidyCmd(d: TidyDeps): Promise<TidyRow[]> {
   const repos = discoverRepos(root);
   const rows = planTidy({ root, wolf: d.wolf, repos, running: d.running, exists: (p) => fs.existsSync(p) });
   d.out(renderPlan(rows));
-  if (d.running === null) d.out("note: running threads could not be read, so linked worktrees are skipped (pass --assume-idle to override)");
+  if (d.running === null) d.out("note: running threads could not be read, so every worktree is skipped (pass --assume-idle to override)");
   const dirs = planWorkspaceDirs({ root, wolf: d.wolf, repos, rows, dirs: kids(root).map((p) => ({ path: p, children: kids(p) })), hasYaml: (f) => fs.existsSync(f) });
   const files = dirs.filter((x) => x.action === "write");
   const removals = dirs.filter((x) => x.action === "remove");
+  if (d.apply && files.length) d.out("note: the workspace.yaml confirmation comes separately, after the moves");
   for (const f of files) d.out(`${d.apply ? "" : "would write "}${f.dir}/workspace.yaml:\n${f.yaml}`);
   for (const r of removals) d.out(`${d.apply ? "" : "would remove empty dir "}${r.dir}`);
   if (!d.apply) return rows;
   const moves = rows.filter((r) => r.action === "move");
   if (moves.length && !(await d.confirm(`Move ${moves.length} worktree(s)? `))) throw new CliError("failed", "not confirmed");
   for (const r of moves) {
+    const why = recheck(r, repos, rows);
+    if (why) { d.out(`skipped ${r.from}: ${why}`); r.action = "skip"; r.reason = why; continue; }
     if (r.main) {
       const tmp = `${r.from}.tidy-tmp`;
       fs.renameSync(r.from, tmp);

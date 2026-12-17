@@ -18,7 +18,6 @@ export const PAGES: readonly PageDef[] = [
 	{ id: "keyboard", label: "Keyboard", group: "prefs" },
 	{ id: "pane-widths", label: "Pane widths", group: "prefs" },
 	{ id: "graph", label: "Graph", group: "prefs" },
-	{ id: "default-model", label: "Default model", group: "prefs" },
 ];
 
 /** The pages to show: the Usage page needs the usage system's tab, so it goes with that system. */
@@ -50,7 +49,6 @@ const SECTION_LANDING: Record<string, Landing> = {
 	"settings.appearance": { page: "appearance" },
 	"settings.keyboard": { page: "keyboard" },
 	"settings.pane-widths": { page: "pane-widths" },
-	"settings.models": { page: "default-model" },
 	"settings.wolves": { page: "wolves" },
 	"settings.prompts": { page: "how", sub: "prompts" },
 	"settings.hub": { page: "pack", sub: "hub" },

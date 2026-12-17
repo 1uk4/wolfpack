@@ -1,7 +1,7 @@
 "use client";
 // The Settings page: a System Settings-style shell. `#/settings?page=<id>[&sub=<id>][&wolf=<name>]`. A sidebar (search, six groups, then Preferences)
 // beside the page; on a phone the sidebar is the first screen and a page opens over it with a back chevron.
-import { ArrowLeftRight, BarChart3, ChevronLeft, Contrast, Cpu, Keyboard, LayoutGrid, MoveHorizontal, Package, Settings2, Share2, Workflow } from "lucide-react";
+import { ArrowLeftRight, BarChart3, ChevronLeft, Contrast, Keyboard, LayoutGrid, MoveHorizontal, Package, Settings2, Share2, Workflow } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { hashRoute } from "../../../shared/manifest";
 import { useSystems } from "../../../shared/shell/systems-context";
@@ -15,7 +15,6 @@ import { AppearanceSection } from "./appearance";
 import { HowItWorks } from "./how-it-works";
 import { HubSection } from "./hub";
 import { KeyboardSection } from "./keyboard";
-import { ModelsSection } from "./models";
 import { PaneWidthsSection } from "./pane-widths";
 import { PromptsSection } from "./prompts";
 import { WolvesSection as WolfModelsSection } from "./wolves";
@@ -37,7 +36,6 @@ const TILES: Record<string, { bg: string; icon: ReactNode }> = {
 	keyboard: { bg: "#64748b", icon: <Keyboard className="size-3.5" /> },
 	"pane-widths": { bg: "#64748b", icon: <MoveHorizontal className="size-3.5" /> },
 	graph: { bg: "#64748b", icon: <Share2 className="size-3.5" /> },
-	"default-model": { bg: "#64748b", icon: <Cpu className="size-3.5" /> },
 };
 const Tile = ({ id }: { id: string }): ReactNode => {
 	const t = TILES[id] ?? { bg: "#64748b", icon: <Settings2 className="size-3.5" /> };
@@ -118,8 +116,6 @@ export function SettingsPage(): ReactNode {
 				return { title: "Pane widths", back: null, body: <PaneWidthsSection /> };
 			case "graph":
 				return { title: "Graph", back: null, body: <Group><GoRow href="#/graph">Open the graph and its settings panel</GoRow></Group> };
-			case "default-model":
-				return { title: "Default model", back: null, body: <ModelsSection /> };
 			default: {
 				const View = extra?.view;
 				return { title: shown.label, back: null, body: View ? <View /> : <StateBlock kind="empty" text="No settings here." /> };

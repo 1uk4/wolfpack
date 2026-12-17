@@ -64,6 +64,21 @@ describe("cleanup", () => {
     idx.close();
   });
 
+  it("removes a sub-agent branch merged into its feature branch but not into home", async () => {
+    const thread = wt("feat/t"), kid = wt("feat/t--kid");
+    repo.commitFile("k.txt", "k\n", "k", kid);
+    repo.git(["merge", "--no-ff", "-q", "-m", "merge kid", "feat/t--kid"], thread);
+    const idx = mk();
+    const plan = await planCleanup(idx, repo.dir);
+    expect(action(plan, kid)).toBe("remove-worktree+branch");
+    expect(action(plan, thread)).toBe("report-only");
+    const res = await applyCleanup(idx, repo.dir, plan.token, [kid]);
+    expect(res).toMatchObject([{ path: kid, ok: true, outcome: "removed", removedBranch: true }]);
+    expect(branches()).not.toContain("feat/t--kid");
+    expect(branches()).toContain("feat/t");
+    idx.close();
+  });
+
   it("reports a squash-merged branch that git refuses to delete instead of force-deleting it", async () => {
     const p = wt("feat/squash");
     repo.commitFile("s.txt", "s\n", "s", p);

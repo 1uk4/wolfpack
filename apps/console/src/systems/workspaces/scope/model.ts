@@ -61,8 +61,10 @@ export interface ScopeNode {
 
 const FLAGS = ["dirty", "unmerged", "stale", "orphan", "live", "unknown"] as const;
 
+/** Directories first, then by line count (largest first), then by name (owner rule). */
 function sortNodes(nodes: ScopeNode[]): ScopeNode[] {
-	return nodes.sort((a, b) => b.lines - a.lines || a.name.localeCompare(b.name));
+	const file = (n: ScopeNode) => (n.isDir === false ? 1 : 0);
+	return nodes.sort((a, b) => file(a) - file(b) || b.lines - a.lines || a.name.localeCompare(b.name));
 }
 
 function fromDirs(dirs: DirStat[]): ScopeNode[] {

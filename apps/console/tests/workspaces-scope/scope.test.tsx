@@ -4,7 +4,7 @@ import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
-import { buildScope, toBranchNode, testRatio } from "../../src/systems/workspaces/scope/model.ts";
+import { buildScope, toBranchNode, testRatio, entriesToNodes } from "../../src/systems/workspaces/scope/model.ts";
 import { openThreads, setLabel, setOptionLabel } from "../../src/systems/workspaces/service.ts";
 import { layoutTreemap } from "../../src/systems/workspaces/scope/layout.ts";
 import { loadHighlighter, resetHighlighter, highlightLines } from "../../src/systems/workspaces/scope/highlight.ts";
@@ -159,6 +159,10 @@ describe("workspace page data rules", () => {
 		const out = openThreads([{ id: "w/home", title: "Home", wolf: "w", kind: "home" }, { id: "f", title: "Feature", wolf: "w", kind: "feature" }]);
 		assert.deepEqual(out.map((x) => x.title), ["w", "Feature"]);
 		assert.deepEqual(out.map((x) => x.home === true), [true, false]); // the selector lists the home thread first with the wolf icon
+	});
+	it("orders the file tree directories first, then by line count", () => {
+		const out = entriesToNodes({ dirs: [{ path: "small", files: 1, lines: 5, testLines: 0 }, { path: "big", files: 9, lines: 900, testLines: 0 }], files: [{ path: "huge.json", lines: 20000, testLines: 0 }, { path: "a.md", lines: 3, testLines: 0 }] });
+		assert.deepEqual(out.map((n) => n.name), ["big", "small", "huge.json", "a.md"]);
 	});
 	it("keeps the larger of real root counts and the worktree sum", () => {
 		const n = toBranchNode({ kind: "workspace", path: "/r", stats: { files: 50, lines: 40, testLines: 0 }, children: [{ kind: "base", path: "/r", stats: { files: 5, lines: 100, testLines: 10 } }] }, "/r");

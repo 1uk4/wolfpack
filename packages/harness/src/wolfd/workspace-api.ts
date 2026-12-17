@@ -65,8 +65,25 @@ export async function workspaceTree(deps: WorkspaceApiDeps, root: string | null,
   }
 }
 
-export function threadChangeList(deps: WorkspaceApiDeps, threadId: string): { sets: ChangeSet[] } {
-  return { sets: (deps.changes ?? unavailable()).listSets(threadId) };
+/** Change sets are keyed by their root, so a workspace filter keeps the sets whose root lies inside the workspace dir. */
+export function threadChangeList(deps: WorkspaceApiDeps, threadId: string, workspaceDir?: string): { sets: ChangeSet[] } {
+  const sets = (deps.changes ?? unavailable()).listSets(threadId);
+  if (!workspaceDir) return { sets };
+  const pre = workspaceDir.endsWith(sep) ? workspaceDir : workspaceDir + sep;
+  return { sets: sets.filter((s) => s.root === workspaceDir || s.root.startsWith(pre)) };
+}
+
+/**
+ * `repo` is a path relative to the workspace dir `root`; the result is the repo's absolute dir, which must itself be a registered root.
+ * Absent `repo`: `root` unchanged. A path that escapes the workspace is rejected.
+ */
+export async function resolveRepoParam(deps: WorkspaceApiDeps, root: string | null, repo: string | null | undefined): Promise<string | null> {
+  if (!repo) return root;
+  if (!root) throw new HttpError("invalid_request", "repo needs a workspace root");
+  if (repo.includes("\0") || isAbsolute(repo) || repo.split(/[\\/]/).includes("..")) throw new HttpError("invalid_request", "repo must be relative to the workspace, without .. segments");
+  const abs = join(root, repo);
+  await registeredRoot(deps, abs);
+  return abs;
 }
 
 export function threadChangeSet(deps: WorkspaceApiDeps, threadId: string, setId: string): { set: ChangeSet } {

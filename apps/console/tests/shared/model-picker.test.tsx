@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
 const { ModelPicker } = await import("../../src/shared/chat-bar/model-picker.tsx");
-const { useModelCatalog } = await import("../../src/shared/chat-bar/model-catalog.ts");
+const { useModelCatalog } = await import("../../src/shared/query/frame-hooks.ts");
 
 const models = [
 	{ provider: "anthropic", id: "opus", label: "Opus 5.5", kind: "chat", codingChat: true, reachable: true },

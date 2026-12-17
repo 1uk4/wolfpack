@@ -6,7 +6,7 @@
  * Badge name: the model the last turns ran on (`effective` of GET /v1/threads/:id/model), else the stored pick, else the wolf's default.
  * A fallback (the stored pick could not run) turns the badge to the attention colour and the picker says so.
  */
-import { useModelCatalog } from "./model-catalog";
+import { useModelCatalog } from "../query/frame-hooks";
 import { useSetThreadModel, useThreadModel } from "../../systems/thread/hooks";
 import { cn } from "../ui/cn";
 import { bindingForAction, formatBinding } from "../ui/keyboard";

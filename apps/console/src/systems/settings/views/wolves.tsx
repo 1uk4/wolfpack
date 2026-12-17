@@ -7,7 +7,7 @@ import { MEMORY_MODEL_PROVIDERS, type ModelRow } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { StateBlock } from "../../../shared/ui/page";
-import { useModelCatalog } from "../../../shared/chat-bar/model-catalog";
+import { useModelCatalog } from "../../../shared/query/frame-hooks";
 import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
 import { providerLabel } from "../../../shared/chat-bar/model-picker-rules";
 import { useIsWide } from "../../../shared/ui/use-media";

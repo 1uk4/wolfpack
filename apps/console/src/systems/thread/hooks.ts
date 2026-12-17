@@ -8,7 +8,7 @@ import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShap
 import type { WorkRecordResponse } from "@wolfpack/client";
 import type { ThreadApi } from "./api";
 import { DEMO_CALL_ID, demoRun } from "../../shared/chat-bar/ask-demo";
-import { useModelCatalog } from "../../shared/chat-bar/model-catalog";
+import { useModelCatalog } from "../../shared/query/frame-hooks";
 import { createBrowserEnv } from "./model/dictation";
 import { createWarmMinter } from "./model/warm-minter";
 import { COST_SETTLE_MS, featureThreadQuery, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";

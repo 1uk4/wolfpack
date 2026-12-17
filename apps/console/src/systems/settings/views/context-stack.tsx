@@ -7,7 +7,7 @@ import { friendlyLoadError } from "../../../shared/friendly-error";
 import { StateBlock } from "../../../shared/ui/page";
 import { PromptSheet, tk } from "../../../shared/ui/prompt-reader";
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
-import { useModelCatalog } from "../../../shared/chat-bar/model-catalog";
+import { useModelCatalog } from "../../../shared/query/frame-hooks";
 import { useWolfPrompts, useWolfTiers } from "../hooks";
 import { buildStack, windowFor, type BandId, type StackRow } from "../model/context-stack";
 import { modelName } from "../model/system-map";

@@ -1,6 +1,6 @@
 "use client";
 // Frame hooks any system may use. Parameters only: nothing here reads the route.
-import type { AnyThreadSummary } from "@wolfpack/protocol";
+import type { AnyThreadSummary, ModelRow } from "@wolfpack/protocol";
 import { useRuntime } from "../app/app";
 import { queries, type FeatureChildren } from "./frame-service";
 import { useServiceQuery, type QueryShape } from "./hooks";
@@ -16,3 +16,9 @@ export function useFeatureChildIds(feature?: string): FeatureChildren {
 	return q.data ?? NONE;
 }
 const NONE: FeatureChildren = { ids: [], truncated: false };
+
+/** The one model catalog hook every picker uses (GET /v1/models); undefined until read. With `wolf`, rows carry `reachable` for that wolf's machine. */
+export function useModelCatalog(wolf?: string): QueryShape<ModelRow[]> {
+	const api = useRuntime().client.api;
+	return useServiceQuery(wolf ? queries.wolfModels(api, wolf) : queries.models(api));
+}

@@ -120,7 +120,9 @@ describe("ViewerPanel", () => {
 		const ok = async (p: string) => { paths.push(p); return new Blob(["<h1>hi</h1>"], { type: "text/html" }); };
 		await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} readFrame={ok} />); });
 		const f = q(host, "frame-iframe") as HTMLIFrameElement;
-		assert.equal(f.getAttribute("srcDoc"), "<h1>hi</h1>");
+		const doc = f.getAttribute("srcDoc") ?? "";
+		assert.ok(doc.includes("<h1>hi</h1>"), "frame html kept");
+		assert.ok(doc.includes("data-wolfpack-frame-image"), "frame-image injection present");
 		assert.equal(f.getAttribute("sandbox"), "allow-scripts");
 		assert.deepEqual(paths, ["plans/a.html"]);
 		const gone = async () => { throw Object.assign(new Error("x"), { code: "not_found" }); };

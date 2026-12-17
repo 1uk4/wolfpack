@@ -1,14 +1,9 @@
 /**
- * The one classifier-card slot per thread (F13 task 6, 04-thread.md section 3 "Precedence"). A scope card (the mid-build
- * card) or a switch card takes it; while it is taken no other classifier card is raised. Notes the owner types while a
+ * The one classifier-card slot per thread (F13 task 6, 04-thread.md section 3 "Precedence"). A switch card takes it;
+ * while it is taken no other classifier card is raised. Notes the owner types while a
  * card is pending are held here (cap 20, oldest dropped) and filed when the card settles.
  */
-export interface ScopeProposal {
-  title: string;
-  body?: string;
-}
-
-export type ClassifierSlot = { kind: "scope"; proposal: ScopeProposal } | { kind: "switch"; target: string; title?: string };
+export type ClassifierSlot = { kind: "switch"; target: string; title?: string };
 
 export interface HeldNote {
   at: string;

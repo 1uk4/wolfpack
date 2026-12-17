@@ -1,7 +1,6 @@
 /**
  * The focus classifier (F13 task 6): after a turn it asks the fast model whether the owner's message stays in focus,
- * asks to switch focus (switch card) or is new work (scope card). One classifier card is pending per thread, the scope
- * card beats the switch card, and notes typed while a card is pending are held and filed when it settles. The model,
+ * asks to switch focus (switch card) or is anything else (no card). One classifier card is pending per thread, and notes typed while a card is pending are held and filed when it settles. The model,
  * the Work API and the focus write are system boundaries and are stand-ins here.
  */
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
@@ -11,7 +10,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { CardSchema } from "@wolfpack/protocol";
 import { writeFocus, readFocus } from "@wolfpack/memory";
 import { FocusClassifier, loadClassifierSettings, saveClassifierSettings, SWITCH_TOOL } from "./classifier.js";
-import { loadMidBuildSettings } from "./mid-build-card.js";
 
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
@@ -26,14 +24,12 @@ function setup(verdicts: string[] = []) {
   writeFocus(den, THREAD, { workspace: "acme", itemId: OLD, featureId: "work-acme-f1", since: "2026-12-01T00:00:00.000Z" });
   const queue = [...verdicts];
   const asked: Array<{ system: string; message: string }> = [];
-  const created: Array<Record<string, unknown>> = [];
   const filed: Array<{ item: string; text: string }> = [];
   const focused: string[] = [];
   const events: string[] = [];
   const ctl = { failText: undefined as string | undefined };
   const c = new FocusClassifier({
     den,
-    work: { createItem: async (i) => (created.push(i), { id: `work-acme-n${created.length}` }) },
     model: async (req) => (asked.push(req), queue.shift() ?? '{"verdict":"stay"}'),
     holdStamps: async (_t, on) => void events.push(on ? "hold" : "release"),
     switchFocus: async (_t, item) => void (focused.push(item), events.push("switch")),
@@ -43,7 +39,7 @@ function setup(verdicts: string[] = []) {
       return true;
     },
   });
-  return { ctl, den, c, asked, created, filed, focused, queue, events };
+  return { ctl, den, c, asked, filed, focused, queue, events };
 }
 
 const SWITCH = JSON.stringify({ verdict: "switch", item: NEW, title: "Retry the howler" });
@@ -56,23 +52,13 @@ async function turn(s: ReturnType<typeof setup>, text: string) {
 }
 
 describe("the focus classifier", () => {
-  it("raises a scope card for new work and holds a second card back while it is pending", async () => {
+  it("a scope-type verdict raises no card and leaves the message with the thread", async () => {
     const s = setup([SCOPE, SCOPE]);
-    const r = await turn(s, "also fix the ranger cache");
-    if (r.kind !== "card") throw new Error(`expected a card, got ${r.kind}`);
-    expect(CardSchema.safeParse(r.card).success).toBe(true);
-    expect(r.card.tool).toBe("mid_build");
-    expect((await turn(s, "and another thing")).kind).toBe("none");
-    expect(s.asked).toHaveLength(1); // the model is not even asked while a card is pending
-  });
-
-  it("scope beats switch: a switch verdict never raises a card while the scope card is pending, and a scope verdict wins over a streak", async () => {
-    const s = setup([SWITCH, SCOPE, SWITCH, SWITCH]);
-    expect((await turn(s, "work on t2")).kind).toBe("none"); // one confident turn is not enough
-    const scope = await turn(s, "also fix the cache");
-    expect(scope.kind === "card" && scope.card.tool).toBe("mid_build");
-    expect((await turn(s, "work on t2")).kind).toBe("none");
-    expect((await turn(s, "work on t2")).kind).toBe("none");
+    s.c.ownerMessage(THREAD, "also fix the ranger cache");
+    expect(await s.c.turnEnd(THREAD)).toEqual({ kind: "none" });
+    expect(s.c.pending(THREAD)).toBeUndefined();
+    expect(s.c.ownerMessage(THREAD, "and another thing")).toBe("seen"); // not held: nothing is pending
+    expect(s.filed).toEqual([]);
   });
 
   it("raises the switch card after two confident turns; Yes focuses the new item and files held notes there", async () => {
@@ -141,26 +127,18 @@ describe("the focus classifier", () => {
     expect((await turn(s, "t2")).kind).toBe("card");
   });
 
-  it("a scope card settled with add files held notes to the unchanged focus", async () => {
-    const s = setup([SCOPE]);
-    await turn(s, "also fix the ranger cache");
-    s.c.ownerMessage(THREAD, "side note");
-    await s.c.settle(THREAD, "mid_build", { choice: { value: "add" } });
-    expect(s.created).toHaveLength(1);
-    expect(s.filed).toEqual([{ item: OLD, text: "side note" }]);
-    expect(readFocus(s.den, THREAD)?.itemId).toBe(OLD);
-  });
-
   it("keeps a held note whose filing throws, and files it on the next settle", async () => {
-    const s = setup([SCOPE, SCOPE]);
-    await turn(s, "also fix the ranger cache");
+    const s = setup([SWITCH, SWITCH, SWITCH, SWITCH]);
+    await turn(s, "t2");
+    await turn(s, "t2");
     s.c.ownerMessage(THREAD, "first note");
     s.c.ownerMessage(THREAD, "second note");
     s.ctl.failText = "first note";
     await s.c.skip(THREAD);
     expect(s.filed).toEqual([{ item: OLD, text: "second note" }]);
     s.ctl.failText = undefined;
-    await turn(s, "again");
+    await turn(s, "t2");
+    await turn(s, "t2");
     await s.c.skip(THREAD);
     expect(s.filed).toEqual([
       { item: OLD, text: "second note" },
@@ -169,24 +147,34 @@ describe("the focus classifier", () => {
   });
 
   it("does not drop held notes while the focus has no item", async () => {
-    const s = setup([SCOPE, SCOPE]);
-    await turn(s, "also fix the ranger cache");
+    const s = setup([SWITCH, SWITCH, SWITCH, SWITCH]);
+    await turn(s, "t2");
+    await turn(s, "t2");
     s.c.ownerMessage(THREAD, "keep me");
     writeFocus(s.den, THREAD, { workspace: "acme", since: "2026-12-01T00:00:00.000Z" });
     await s.c.skip(THREAD);
     expect(s.filed).toEqual([]);
     writeFocus(s.den, THREAD, { workspace: "acme", itemId: OLD, since: "2026-12-01T00:00:00.000Z" });
-    await turn(s, "again");
+    await turn(s, "t2");
+    await turn(s, "t2");
     await s.c.skip(THREAD);
     expect(s.filed).toEqual([{ item: OLD, text: "keep me" }]);
   });
 
-  it("raises no cards when switched off, and the auto options are off by default", async () => {
-    const s = setup([SCOPE]);
-    expect(loadClassifierSettings(s.den)).toEqual({ enabled: true, model: "fast" });
-    expect(loadMidBuildSettings(s.den)).toEqual({ autoDetour: false });
+  it("loads an old settings file that still has autoDetour and autoFileTarget", () => {
+    const s = setup();
+    mkdirSync(join(s.den, "wolfd"), { recursive: true });
+    writeFileSync(join(s.den, "wolfd", "home-settings.json"), JSON.stringify({ autoDetour: true, autoFileTarget: "inbox", focusClassifierModel: "haiku" }));
+    expect(loadClassifierSettings(s.den)).toEqual({ enabled: true, model: "haiku" });
     saveClassifierSettings(s.den, { enabled: false });
-    expect((await turn(s, "also fix the ranger cache")).kind).toBe("none");
+    expect(loadClassifierSettings(s.den)).toEqual({ enabled: false, model: "haiku" });
+  });
+
+  it("raises no cards when switched off", async () => {
+    const s = setup([SWITCH, SWITCH]);
+    expect(loadClassifierSettings(s.den)).toEqual({ enabled: true, model: "fast" });
+    saveClassifierSettings(s.den, { enabled: false });
+    expect((await turn(s, "t2")).kind).toBe("none");
     expect(s.asked).toHaveLength(0);
   });
 

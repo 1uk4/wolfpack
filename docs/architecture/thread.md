@@ -35,7 +35,7 @@ Thread stream SSE ids are `<boot>:<seq>`. A `Last-Event-ID` or `?from=` from ano
 
 ## Cards and the classifier
 
-After each turn of a thread with a focus, a fast-tier classifier says stay, switch or scope. A switch raises a switch card (after 2 confident turns, with a 5-turn cooldown after Stay); a scope raises the mid-build card (add to this feature, file elsewhere, detour) at once. One classifier card is pending per thread; the owner's messages are held while it is. Settings: `focusClassifier` (default on) and `focusClassifierModel` in `home-settings.json`; the prompt is `focus-classifier-prompt.md`. Auto options stay off.
+After each turn of a thread with a focus, a fast-tier classifier says stay or switch. A switch raises a switch card (after 2 confident turns, with a 5-turn cooldown after Stay); anything else raises no card and the thread just works on it. One classifier card is pending per thread; the owner's messages are held while it is. Settings: `focusClassifier` (default on) and `focusClassifierModel` in `home-settings.json`; the prompt is `focus-classifier-prompt.md`.
 
 ## Subagents
 

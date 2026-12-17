@@ -9,7 +9,10 @@ import { friendlyLoadError } from "../../../shared/friendly-error";
 import { loadOf, unwrap, useNoticed, type Load } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
-import { useRestartWolf, usePutWolfSettings, usePackModels, useWolfSettings } from "../hooks";
+import { useRestartWolf, usePutWolfSettings, useWolfSettings } from "../hooks";
+import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
+import { useModelCatalog } from "../../../shared/query/frame-hooks";
+import { useIsWide } from "../../../shared/ui/use-media";
 import { colourPatch, colourSwatches } from "../model/wolf-colour";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
@@ -108,20 +111,31 @@ const TIERS = ["main", "smart", "fast"] as const;
 function HostSettings({ name, embedded }: { name: string; embedded: boolean }): ReactNode {
 	const writes = useWritesEnabled();
 	const q = useWolfSettings(name);
-	const catalog = usePackModels();
+	const catalog = useModelCatalog();
+	const phone = !useIsWide();
 	const put = useNoticed(usePutWolfSettings());
-	const models = catalog.data?.models ?? [];
+	const models = catalog.data ?? [];
 	return (
 		<Card embedded={embedded} title="Settings and models" label="Wolf settings">
 			{q.error ? <p className="px-3.5 py-2 text-sm text-muted-foreground">{friendlyLoadError(q.error, "this wolf's model settings")}</p> : null}
 			{q.data ? TIERS.map((t) => {
 				const now = q.data!.tierModels[t] ?? "";
-				const ids = Array.from(new Set([now, ...models.map((m) => m.id)])).filter(Boolean);
+				const provider = models.find((m) => m.id === now)?.provider ?? q.data!.tierProviders?.[t] ?? "";
+				const key = `models.${t}.model`;
+				const off = !writes || !q.data!.editable.includes(key);
 				return (
 					<FieldRow key={t} label={`${t[0]!.toUpperCase()}${t.slice(1)} model`}>
-						<select aria-label={`${t} model`} className="min-h-9 w-48 rounded-md border border-border bg-transparent px-2 text-sm" value={now} disabled={!writes || put.busy || !q.data!.editable.includes(`models.${t}.model`)} onChange={(e) => void put.run({ name, etag: q.data!.etag, set: { [`models.${t}.model`]: e.target.value } }, `${t} model saved. It applies after a restart.`)}>
-							{ids.map((id) => <option key={id} value={id}>{id}</option>)}
-						</select>
+						<ModelPicker
+							models={models}
+							includeAll
+							value={now ? { provider, id: now } : null}
+							onChange={async (m) => m ? put.run({ name, etag: q.data!.etag, set: { [`models.${t}.provider`]: m.provider, [key]: m.id } }, `${t} model saved. It applies after a restart.`) : undefined}
+							notice={put.notice && !put.notice.ok ? <p role="alert" className="px-3.5 pt-2 font-ui text-xs text-destructive">{put.notice.text}</p> : undefined}
+							phone={phone}
+							busy={put.busy}
+							disabled={off}
+							trigger={({ open, toggle }) => <ModelSelectTrigger label={`${t} model`} name={models.find((m) => m.id === now)?.label ?? (now || "Not set")} open={open} toggle={toggle} disabled={off || put.busy} />}
+						/>
 					</FieldRow>
 				);
 			}) : null}

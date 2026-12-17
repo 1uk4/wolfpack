@@ -148,9 +148,6 @@ export function useResetPrompt() {
 export function useWolfSettings(name: string) {
 	return useServiceQuery(wolfQueries.settings(useApi(), name));
 }
-export function usePackModels() {
-	return useServiceQuery(wolfQueries.models(useApi()));
-}
 export function usePutWolfSettings() {
 	return useServiceMutation(wolfMutations.putWolfSettings(useApi()));
 }

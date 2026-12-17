@@ -2,7 +2,7 @@
 // system, because the frame works with any system switched off. Both keep a device copy, so the sidebar can show the last answer while the hub is out of reach.
 // Nothing here reads the route or the runtime: the api comes in as a parameter.
 import type { QueryKey } from "@tanstack/react-query";
-import type { AnyThreadSummary } from "@wolfpack/protocol";
+import type { AnyThreadSummary, ModelRow } from "@wolfpack/protocol";
 import { createSdkThreadApi } from "../../systems/thread/api";
 import type { Api } from "../sdk";
 import type { ServiceEvents } from "./event-bridge";
@@ -29,9 +29,24 @@ export const keys = {
 	presence: (): QueryKey => ["frame", "presence"],
 	featureChildIds: (feature: string): QueryKey => ["frame", "feature-children", feature],
 	wolfNames: (): QueryKey => ["frame", "wolf-names"],
+	/** The hub's model catalog, and the catalog as one wolf's machine sees it. Same keys the thread system used, so existing cache entries carry over. */
+	models: (): QueryKey => ["thread", "models"],
+	wolfModels: (wolf: string): QueryKey => ["thread", "models", wolf],
 };
 
 export const queries = {
+	/** The hub's model catalog (GET /v1/models): built-in, so it changes only with a hub update. */
+	models: (api: Api): QueryDef<ModelRow[]> => ({
+		queryKey: keys.models(),
+		staleTime: 300_000,
+		queryFn: async ({ signal }) => (await api.models.list(undefined, { signal })).models,
+	}),
+	/** The catalog with `reachable` for one wolf's machine. */
+	wolfModels: (api: Api, wolf: string): QueryDef<ModelRow[]> => ({
+		queryKey: keys.wolfModels(wolf),
+		staleTime: 60_000,
+		queryFn: async ({ signal }) => (await api.models.list({ query: { wolf } }, { signal })).models,
+	}),
 	/** The ids of a feature's direct child work items (grandchildren are not followed), for the panel scope filter. Follows the cursor up to MAX_CHILD_PAGES pages; `truncated` is set when the cap cut the list. */
 	featureChildIds: (api: Api, feature: string): QueryDef<FeatureChildren> => ({
 		queryKey: keys.featureChildIds(feature),

@@ -6,7 +6,7 @@
  * pair: no tint, the app's own accent, so nothing changes for it.
  *
  * Dark accents are the palette colours themselves (THREAD_COLORS). Light accents are darker shades of the same hues, so
- * they stay readable on a light page. Tints are the accent at 6% (dark) / 7% (light) alpha: text contrast is unchanged.
+ * they stay readable on a light page. Tints are the accent at 14% (dark) / 12% (light) alpha (owner: more prominent): text contrast is unchanged.
  */
 import { THREAD_COLORS, THREAD_COLOR_KEYS, type ThreadColor } from "@wolfpack/protocol";
 import { accentForeground, threadColor } from "./thread-color.ts";
@@ -44,8 +44,8 @@ const LIGHT_ACCENTS: Record<ThreadColor, string> = {
 	copper: "#8a4b24",
 };
 
-const DARK_ALPHA = 0.06;
-const LIGHT_ALPHA = 0.07;
+const DARK_ALPHA = 0.14;
+const LIGHT_ALPHA = 0.12;
 
 const NEUTRAL: WolfColorTokens = {
 	light: { tint: "transparent", accent: "var(--primary)" },

@@ -59,9 +59,9 @@ export function ToolRow({
 			data-status={entry.status}
 			open={open}
 			onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
-			className="group my-1 w-full min-w-0 max-w-2xl select-none"
+			className="group my-0.5 w-full min-w-0 max-w-2xl select-none"
 		>
-			<summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
+			<summary className="relative flex min-h-7 min-w-0 cursor-pointer list-none items-center gap-2 py-0.5 text-xs md:min-h-0 md:py-0.5 before:absolute before:inset-x-0 before:top-1/2 before:h-[var(--hit)] before:-translate-y-1/2 before:content-[''] md:before:hidden text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{entry.status === "running" && <BrailleSpinner label={`${entry.name} — running`} />}
 				{entry.status === "running" ? (
 					<Shimmer duration={1} className="shrink-0 whitespace-nowrap text-xs font-medium uppercase tracking-wide">
@@ -133,9 +133,9 @@ export function ToolGroup({
 			data-status={status}
 			open={open}
 			onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
-			className="group my-1 w-full min-w-0 max-w-2xl select-none"
+			className="group my-0.5 w-full min-w-0 max-w-2xl select-none"
 		>
-			<summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
+			<summary className="relative flex min-h-7 min-w-0 cursor-pointer list-none items-center gap-2 py-0.5 text-xs md:min-h-0 md:py-0.5 before:absolute before:inset-x-0 before:top-1/2 before:h-[var(--hit)] before:-translate-y-1/2 before:content-[''] md:before:hidden text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{status === "running" && <BrailleSpinner label="tools — running" />}
 				<span data-testid="tool-group-counts" className={`shrink-0 whitespace-nowrap font-medium uppercase tracking-wide ${failed ? "text-red-600 dark:text-red-400" : ""}`}>
 					{counts.map((c) => (c.count > 1 ? `${c.name} ×${c.count}` : c.name)).join(" · ")}
@@ -147,7 +147,7 @@ export function ToolGroup({
 				</span>
 				<ChevronRight className="size-3 shrink-0 opacity-50 transition-transform group-open:rotate-90" />
 			</summary>
-			<div className="mt-1 min-w-0 pl-3">{children}</div>
+			<div className="mt-0.5 min-w-0 pl-3">{children}</div>
 		</details>
 	);
 }

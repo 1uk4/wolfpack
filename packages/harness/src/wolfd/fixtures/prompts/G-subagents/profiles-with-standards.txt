@@ -1295,6 +1295,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - The wolf browser cannot stream a `fetch()` response body: every streaming `fetch()` (SSE over fetch, for example `/api/activity/stream`) fails at once with `net::ERR_FAILED` / `TypeError: Failed to fetch`, even for routes that work. `EventSource` streams work. Check a fetch-based stream with `curl -N` against the slot instead, and leave the in-browser check to the owner.
 
 ## 4. Report
+- When the owner judges the look, show before/after shots in a frame per `ui-review-frame.md`.
 - Include the screenshots, the slot URL `http://127.0.0.1:<port>`, and the line `wolfpack run preview -- slot pair <port>`. The owner runs it once per port to open the same slot in his own browser.
 - Say that the slot idles out after 20 minutes and that `wolfpack run preview -- slot get <worktree>` restarts it.
 

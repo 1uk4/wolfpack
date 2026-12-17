@@ -1,10 +1,7 @@
 import { Share2 } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
 import { WIDE } from "../../shared/panes/width";
-import { GraphPage, GraphSettingsSection } from "./views";
-
-/** The graph's Settings page section, in F17a's `{ id, title, order?, view }` shape. */
-export const graphSettingsSection = { id: "render", title: "Graph", order: 100, view: GraphSettingsSection };
+import { GraphPage } from "./views";
 
 export default defineSystem({
 	id: "graph",
@@ -20,5 +17,4 @@ export default defineSystem({
 	palette: [{ id: "open-graph", label: "Open Graph", route: "graph" }],
 	topics: ["graph.changed"],
 	consumes: [{"system":"pack","topic":"pack.activity"}],
-	settings: [graphSettingsSection],
 });

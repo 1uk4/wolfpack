@@ -736,7 +736,6 @@ export class WolfServer {
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
       onError: (e) => this.opts.onError?.(e),
-      classifierSuperseded: (id) => void this.classifier?.skip(id).catch((e) => this.opts.onError?.(e)),
       ...(this.opts.beforeSubmit ? { beforeTurn: (id: string) => this.opts.beforeSubmit?.(id) } : {}),
       applyTier: (c, tier) => (this.opts.conversations?.setTier ? this.opts.conversations.setTier(c, tier, this.opts.den && summary.kind !== "process" ? loadThreadModel(this.opts.den, summary.id, summary.kind === "home") : null) : Promise.resolve()),
       ...(this.opts.den ? { taskNotice: (cid: string, deadlineMs?: number) => pendingNotices(this.opts.den as string, cid, this.opts.work?.endpoint ? workApiReader(this.opts.work) : undefined, deadlineMs) } : {}),
@@ -1152,23 +1151,10 @@ export class WolfServer {
     this.emitFocusChanged(t, prevItem);
   }
 
-  /** Create a task through the Work API (the mid-build card's Add and File). A target that is a work id is the parent; "inbox" leaves it to the hub. */
-  private async createWorkItem(item: { title: string; body?: string; parent?: string; target?: string }, ctx?: { threadId: string; workspace: string }): Promise<{ id: string }> {
-    const hub = workHub(this.opts.work ?? {}, 5000, this.name);
-    if (!hub) throw new HttpError("memory_unavailable", "this wolf has no Work API configured");
-    const partOf = item.parent ?? (item.target && isWorkId(item.target) ? item.target : undefined);
-    const r = (await hub.work.create({ body: { kind: "task", domain: this.contexts().get(ctx?.workspace ?? "")?.domain ?? ctx?.workspace ?? "", title: item.title, assignee: this.name, ...(partOf ? { partOf } : {}) } })) as { id?: string; item?: { id?: string } };
-    const id = r.id ?? r.item?.id;
-    if (!id) throw new HttpError("engine_error", "the Work API created no item");
-    if (item.body) await hub.work.update({ path: { id }, body: { body: item.body } }).catch(() => undefined);
-    return { id };
-  }
-
-  /** The focus classifier with wolfd's seams: the fast model, focus writes, notes and the detour (04-thread.md section 5). */
+  /** The focus classifier with wolfd's seams: the fast model, focus writes, and notes (04-thread.md section 5). */
   private buildClassifier(den: string): FocusClassifier {
     return new FocusClassifier({
       den,
-      work: { createItem: (item, ctx) => this.createWorkItem(item, ctx) },
       // A focus on a finished item is stale: the classifier clears it; an unreachable Work API raises nothing.
       itemState: async (id) => {
         const r = await fetchWorkItem(id, this.opts.work ?? {});
@@ -1184,15 +1170,6 @@ export class WolfServer {
         if (t) await this.moveFocus(t, { itemId });
       },
       fileNote: (itemId, text) => this.noteOnFeature(itemId, text),
-      // Detour: the item is created under the feature (the thread's bind rule still holds) and the thread is told to work it
-      // now; its focus does not change (ADR 0038).
-      detour: async (threadId, proposal) => {
-        const t = this.threads.get(threadId);
-        const f = readFocus(den, threadId);
-        if (!t || !f) return;
-        const { id } = await this.createWorkItem({ title: proposal.title, ...(proposal.body ? { body: proposal.body } : {}), ...(f.featureId ?? f.itemId ? { parent: (f.featureId ?? f.itemId) as string } : {}) }, { threadId, workspace: f.workspace });
-        await t.submit(`Detour: the owner asked for "${proposal.title}", filed as ${id} under the feature. Work it now, then return to your focus.`, "followUp", [], { internal: true });
-      },
     });
   }
 

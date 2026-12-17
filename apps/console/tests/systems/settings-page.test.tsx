@@ -35,7 +35,7 @@ const sidebar = (m: { host: Element }) => text(m.host.querySelector("nav")!);
 
 describe("settings shell", () => {
 	it("lists the groups in order, Preferences last, and leaves out Usage when its system is off", async () => {
-		assert.match(sidebar(await mount("#/settings", [])), /Pack.*Wolves.*How it works.*Connections.*Workspaces & domains.*Usage.*Preferences.*Appearance.*Keyboard.*Pane widths.*Graph.*Default model/);
+		assert.match(sidebar(await mount("#/settings", [])), /Pack.*Wolves.*How it works.*Connections.*Workspaces & domains.*Usage.*Preferences.*Appearance.*Keyboard.*Pane widths/);
 		unmountView();
 		assert.doesNotMatch(sidebar(await mount("#/settings", ["usage"])), /Usage/);
 	});

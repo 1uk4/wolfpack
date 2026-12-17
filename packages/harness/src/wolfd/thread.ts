@@ -51,7 +51,6 @@ import { ATTACHMENT_MAX_PER_SUBMIT, askSupersedeDetail, pageCard, stepsKey, visi
 import { isImageOnly } from "./card-kinds/types.js";
 import { excludeFromFreeze, forgetContext } from "../context-notice.js";
 import { CardTracker, sourceOf, answerText, attachmentIds, questionNumbers, type ReadyAnswer, dropHiddenAnswers, supersededNotes, validateAnswers } from "./cards.js";
-import { MID_BUILD_TOOL } from "./mid-build-card.js";
 import { HttpError } from "./http-error.js";
 import { readFocus, runInTurnContext } from "@wolfpack/memory";
 
@@ -71,8 +70,6 @@ export interface ThreadHost {
   /** Runs before a home or feature thread starts a turn (any submit path): wolfd refreshes the workspace instructions. Must not throw. */
   beforeTurn?(threadId: string): void | Promise<void>;
   onError(error: unknown): void;
-  /** The owner's message superseded the thread's scope card: free the classifier slot. */
-  classifierSuperseded?(threadId: string): void;
   /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
   applyTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
   /** The task-update notice due for a conversation (bound item changed since the last one). Unset: no notices. */
@@ -933,9 +930,6 @@ export class ThreadRuntime {
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (!opts.internal && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.supersedePending();
-    // Only the owner's own message replaces wolfd's scope card (it is not in the transcript, so no pi.user entry dismisses it);
-    // wolfd-originated submits (steers, reports, end-of-feature) leave it pending.
-    if (opts.fromOwner) this.dismissScopeCards();
     if (refs.length > 0 && this.host.den) {
       try {
         recordSubmission(this.host.den, this.summary.id, r.messageId, refs);
@@ -1162,14 +1156,6 @@ export class ThreadRuntime {
     if (problem === "not_found") throw new HttpError("not_found", `card ${callId}`);
     if (problem) throw new HttpError("invalid_request", problem);
     this.announceHeld(callId);
-  }
-
-  /** The scope card ("New work while building") follows the ask rule: the owner's next message replaces it. The switch card does not. */
-  private dismissScopeCards(): void {
-    const ids = this.cards.dismissExternal((c) => c.tool === MID_BUILD_TOOL);
-    if (ids.length === 0) return;
-    this.host.classifierSuperseded?.(this.summary.id);
-    this.closeSuperseded(ids);
   }
 
   private closeSuperseded(ids: readonly string[]): void {

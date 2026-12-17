@@ -27,7 +27,6 @@ import { KnowledgeDock } from "./KnowledgeDock";
 import { bindKbHover } from "./kb-hover-bind";
 import { panelSelection, selectionHref, threadAddress } from "../model/panel-selection";
 import { branchNodeTarget, workSuffix } from "../model/branch-canvas";
-import { useIsWide } from "../../../shared/ui/use-media";
 
 const FOCUS_RING_MS = 4000;
 const MISSING_NOTICE_MS = 4000;
@@ -228,11 +227,10 @@ export function GraphPage() {
 	const commitCamera = useCallback((c: Camera) => { void prefs.commitCamera(c); }, [prefs]);
 	const open = useCallback((href: string) => { goTo(href); }, []);
 
-	// The docked panel (Knowledge, Memory, Activity): open by default from md up, closable, reopened with a header button.
+	// The docked panel (Knowledge, Memory, Activity): closed by default, opened explicitly, closable, reopened with a header button.
 	const panelViews = usePanelViews(rt.client.prefs, "knowledge");
-	const wide = useIsWide();
 	const [userOpen, setUserOpen] = useState<boolean | null>(null);
-	const panelOpen = userOpen ?? wide;
+	const panelOpen = userOpen ?? false;
 	const [selected, setSelected] = useState<string | null>(null);
 	const hashQuery = useHashQuery();
 	const queryRef = useRef(hashQuery);

@@ -1,13 +1,14 @@
 "use client";
 // Thread's hooks: what /threads calls to get its adapter and the composer's ports.
 import { useQueryClient } from "@tanstack/react-query";
-import type { ModelRow, ThreadCost, ThreadGit, ThreadModel } from "@wolfpack/protocol";
+import type { ThreadCost, ThreadGit, ThreadModel } from "@wolfpack/protocol";
 import { useEffect, useMemo, useRef } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
 import type { ThreadApi } from "./api";
 import { DEMO_CALL_ID, demoRun } from "../../shared/chat-bar/ask-demo";
+import { useModelCatalog } from "../../shared/query/frame-hooks";
 import { createBrowserEnv } from "./model/dictation";
 import { createWarmMinter } from "./model/warm-minter";
 import { COST_SETTLE_MS, featureThreadQuery, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
@@ -89,11 +90,6 @@ export function useThreadTurnEnd(threadId: string, working: boolean): void {
 	}, [threadId]);
 }
 
-/** The hub's model catalog rows; undefined until read (or when the hub cannot answer: the picker then shows bare tiers). */
-export function useModelCatalog(): ModelRow[] | undefined {
-	return useServiceQuery(queries.models(useRuntime().client.api)).data;
-}
-
 /** Just the draft store (no dictation), for views that hand text to a thread's draft. */
 export function useDraftPort(): ComposerDeps["draftPort"] {
 	const rt = useRuntime();
@@ -103,7 +99,7 @@ export function useDraftPort(): ComposerDeps["draftPort"] {
 /** The composer's ports: the draft store, the settings write and the dictation environment. */
 export function useComposerDeps(): ComposerDeps {
 	const rt = useRuntime();
-	const models = useModelCatalog();
+	const models = useModelCatalog().data;
 	return useMemo<ComposerDeps>(() => {
 		const write = settingsWriterFor(rt.client.api);
 		return {
@@ -144,11 +140,6 @@ export function useFeatureRecords(boundId: string | undefined, refreshKey: unkno
 }
 /** One settings controller per thread, shared by the page and the bar (TH-15.3). */
 export { sharedThreadSettings } from "./model/thread-settings";
-
-/** The catalog with `reachable` for one wolf's machine. */
-export function useWolfModelCatalog(wolf: string): QueryShape<ModelRow[]> {
-	return useServiceQuery(queries.wolfModels(useRuntime().client.api, wolf));
-}
 
 /** One thread's model (stored pick, the model turns run on, fallback flag). */
 export function useThreadModel(threadId: string): QueryShape<ThreadModel> {

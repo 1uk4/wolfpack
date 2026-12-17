@@ -25,7 +25,7 @@ export function visiblePages(tabIds: ReadonlySet<string>, query = ""): PageDef[]
 	return PAGES.filter((p) => (p.id !== "usage" || tabIds.has("usage")) && (q === "" || p.label.toLowerCase().includes(q)));
 }
 
-/** System sections that repeat a built-in page (the graph contributes "Graph") are dropped so the sidebar lists each once. */
+/** System sections that repeat a built-in page are dropped so the sidebar lists each once. */
 export function dedupeExtras<T extends { title: string }>(extras: readonly T[]): T[] {
 	const own = new Set(PAGES.map((p) => p.label.toLowerCase()));
 	return extras.filter((e) => !own.has(e.title.trim().toLowerCase()));

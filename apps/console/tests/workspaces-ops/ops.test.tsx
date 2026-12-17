@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { CleanupDialog, RebuildDialog } from "../../src/systems/workspaces/views/ops.tsx";
-import { demoOps } from "../../src/core/workspaces/fixtures.ts";
+import { demoOps, demoTree } from "../../src/core/workspaces/fixtures.ts";
 import type { Backend } from "../../src/systems/workspaces/service.ts";
 
 let root: Root | undefined;
@@ -54,6 +54,14 @@ describe("cleanup dialog", () => {
 const rplan = { manifest: { name: "w", origin: "git@x:y.git", base: "main", setup: [{ run: ["pnpm", "install"], timeoutSec: 60 }], env: ["KEY_A"] }, digest: "abcdef0123456789", manifestRef: "r", targetDir: "/w-rebuild", warnings: [] };
 const done = { jobId: "j", state: "done" as const, targetDir: "/t", digest: "d", manifestRef: "r", startedAt: 0, result: { ok: true, steps: [{ name: "install", ms: 3000, code: 0, timedOut: false, queueMs: 2000 }], cloneMs: 1, checkoutMs: 1, totalMs: 5000, timeToUsableMs: 4200, missingEnv: ["KEY_A"], warnings: [], stale: false } };
 
+describe("cleanup from one row", () => {
+	it("ticks only the matching removable branch and keeps the full list", async () => {
+		await mount(<CleanupDialog focus="a" backend={be({ cleanupPlan: async () => ({ ...plan, items: [...plan.items, { path: "/w/b", branch: "b", kind: "worktree", action: "remove-worktree" as const, reasons: ["old"] }] }) })} wolf="w" root="/w" onClose={() => undefined} onApplied={() => undefined} now={() => 0} />);
+		const boxes = [...dom.document.querySelectorAll("input[type=checkbox]")] as HTMLInputElement[];
+		assert.deepEqual(boxes.map((b) => b.checked), [true, false, false]);
+	});
+});
+
 describe("rebuild dialog", () => {
 	it("shows the plan and sends exactly its digest, never force", async () => {
 		const calls: unknown[][] = [];
@@ -84,14 +92,20 @@ describe("rebuild dialog", () => {
 });
 
 describe("demo fixtures", () => {
-	it("plans one refused item, a three-step rebuild, and flags a changed manifest on the second snapjack plan", async () => {
+	it("plans one refused item, a three-step rebuild, flags the first wolfpack start as changed, and drops removed branches", async () => {
 		const o = demoOps();
 		const c = await o.cleanupPlan("w", "/r");
 		assert.deepEqual(c.items.map((i) => i.action), ["remove-worktree+branch", "remove-worktree", "report-only"]);
-		const p1 = await o.rebuildPlan("w", "/snapjack");
+		const p1 = await o.rebuildPlan("w", "/wolfpack");
 		assert.equal(p1.manifest.setup.length, 3);
 		assert.deepEqual(p1.manifest.env, ["ANTHROPIC_API_KEY"]);
-		await o.rebuildPlan("w", "/snapjack");
-		await assert.rejects(o.rebuild("w", "/snapjack", p1.digest), (e: { details?: { reason?: string } }) => e.details?.reason === "digest_mismatch");
+		await assert.rejects(o.rebuild("w", "/wolfpack", p1.digest), (e: { details?: { reason?: string } }) => e.details?.reason === "digest_mismatch");
+		const p2 = await o.rebuildPlan("w", "/wolfpack");
+		assert.notEqual(p2.digest, p1.digest);
+		assert.match((await o.rebuild("w", "/wolfpack", p2.digest)).jobId, /^demo-job/);
+		const branches = (t: unknown): string[] => { const n = t as { branch: string; children: unknown[] }; return [n.branch, ...n.children.flatMap(branches)]; };
+		assert.ok(branches(demoTree("/r")).includes("spike/graph-layout"));
+		await o.cleanupApply("w", "/r", "demo-token", [c.items[0]!.path]);
+		assert.ok(!branches(demoTree("/r")).includes("spike/graph-layout"));
 	});
 });

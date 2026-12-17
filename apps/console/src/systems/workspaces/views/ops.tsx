@@ -15,12 +15,12 @@ const Btn = (p: React.ComponentProps<typeof Button>): ReactNode => <Button {...p
 
 // ── Cleanup ──────────────────────────────────────────────────────────────
 
-export interface CleanupProps { backend: Backend; wolf: string; root: string; paths?: string[]; onClose: () => void; onApplied: () => void; now?: () => number }
+export interface CleanupProps { backend: Backend; wolf: string; root: string; paths?: string[]; focus?: string; onClose: () => void; onApplied: () => void; now?: () => number }
 
 /** Items the daemon would act on; "report-only" ones are shown greyed and can never be applied. */
 export const applyable = (plan: CleanupPlan): CleanupPlan["items"] => plan.items.filter((i) => i.action !== "report-only");
 
-export function CleanupDialog({ backend, wolf, root, paths, onClose, onApplied, now = Date.now }: CleanupProps): ReactNode {
+export function CleanupDialog({ backend, wolf, root, paths, focus, onClose, onApplied, now = Date.now }: CleanupProps): ReactNode {
 	const [plan, setPlan] = useState<CleanupPlan | null>(null);
 	const [picked, setPicked] = useState<Set<string>>(new Set());
 	const [error, setError] = useState<string | null>(null);
@@ -32,10 +32,11 @@ export function CleanupDialog({ backend, wolf, root, paths, onClose, onApplied, 
 		backend.cleanupPlan(wolf, root, paths).then((p) => {
 			setPlan(p);
 			// Nothing is picked by default when any item is risky (refused); otherwise every removable item is.
-			setPicked(new Set(p.items.some((i) => i.action === "report-only") ? [] : applyable(p).map((i) => i.path)));
+			// Opened from one row: tick only that branch, if it is removable. Otherwise nothing is ticked when any item is risky.
+			setPicked(new Set(focus ? applyable(p).filter((i) => i.branch === focus).map((i) => i.path) : p.items.some((i) => i.action === "report-only") ? [] : applyable(p).map((i) => i.path)));
 			setTick(now());
 		}, (e: unknown) => setError(errOf(e).message));
-	}, [backend, wolf, root, paths, now]);
+	}, [backend, wolf, root, paths, focus, now]);
 	useEffect(load, [load]);
 	useEffect(() => { const t = setInterval(() => setTick(now()), 1000); return () => clearInterval(t); }, [now]);
 	const left = plan ? plan.expiresAt - tick : 0;

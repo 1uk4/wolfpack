@@ -145,6 +145,8 @@ export function demoDiff(setId: string, path: string): string {
 }
 
 /** The branch tree of an instance, with health: merged, stale, dirty, safeToDelete. */
+/** Branches the demo cleanup removed; the tree and the next plan no longer show them. */
+const REMOVED = new Set<string>();
 export function demoTree(root: string): Record<string, unknown> {
 	const n = (name: string, branch: string, o: { ahead?: number; behind?: number; merged?: boolean; stale?: boolean; dirty?: boolean; safeToDelete?: boolean; children?: unknown[] }) => ({
 		name, branch, stats: { ahead: o.ahead ?? 0, behind: o.behind ?? 0 }, health: { merged: !!o.merged, stale: !!o.stale, dirty: !!o.dirty }, safeToDelete: !!o.safeToDelete, children: o.children ?? [],
@@ -156,7 +158,7 @@ export function demoTree(root: string): Record<string, unknown> {
 			n("usage report", "feat/S9U5Eb3-usage-report", { ahead: 4, children: [n("hub counters", "feat/S9U5Eb3-hub", { ahead: 1 }), n("console tables", "feat/S9U5Eb3-console", { ahead: 2, dirty: true })] }),
 			n("old spike", "spike/graph-layout", { merged: true, safeToDelete: true }),
 			n("abandoned", "feat/old-idea", { stale: true, behind: 41 }),
-		] }),
+		].filter((c) => !REMOVED.has(c.branch)) }),
 		root,
 		stats: { ahead: 0, behind: 0, files: 588, lines: 88100, testLines: 21000 },
 	};
@@ -192,14 +194,16 @@ export function demoFile(path: string): { path: string; size: number; binary: bo
 
 /** Demo cleanup and rebuild: two removable worktrees and one refused as dirty; a three-step plan with one key; a fake job over about 8 s; the second plan fetch of snapjack changes its digest once. */
 export function demoOps() {
-	let plans = 0;
+	const gone = new Set<string>();
+	const bumped = new Set<string>();
+	const rev: Record<string, number> = {};
 	let applied = false;
 	const aborted = new Set<string>();
 	const jobs = new Map<string, number>();
 	let jobSeq = 0;
 	const fail = (status: number, code: string, details?: Record<string, unknown>) => Object.assign(new Error(code), { status, code, details });
 	const wait = <T,>(v: () => T): Promise<T> => new Promise((ok, no) => setTimeout(() => { try { ok(v()); } catch (e) { no(e); } }, 150));
-	const digestOf = (root: string) => (root.includes("snapjack") && plans >= 2 ? "d9c8b7a6e5f4aa11" : "a1b2c3d4e5f60789");
+	const digestOf = (root: string) => `a1b2c3d4e5f6${String(rev[root] ?? 0).padStart(4, "0")}`;
 	return {
 		cleanupPlan: (_w: string, root: string) => wait(() => ({
 			token: "demo-token", expiresAt: Date.now() + 60_000,
@@ -207,15 +211,19 @@ export function demoOps() {
 				{ path: `${root}/.worktrees/old-spike`, branch: "spike/graph-layout", kind: "worktree", action: "remove-worktree+branch" as const, reasons: ["merged into the base", "no uncommitted changes"] },
 				{ path: `${root}/.worktrees/slider-fix`, branch: "fix/slider-snap", kind: "worktree", action: "remove-worktree" as const, reasons: ["no changes for 30 days", "no uncommitted changes"] },
 				{ path: `${root}/.worktrees/kb-loop`, branch: "feat/g6G5KJb-kb-loop-measurement", kind: "worktree", action: "report-only" as const, reasons: ["dirty: 3 files have uncommitted changes"] },
-			],
+			].filter((i) => !gone.has(i.path)),
 		})),
 		cleanupApply: (_w: string, _r: string, token: string, paths: string[]) => wait(() => {
 			if (token !== "demo-token") throw fail(409, "preview_stale");
 			applied = true;
-			return { results: paths.map((path, i) => ({ path, branch: i ? "fix/slider-snap" : "spike/graph-layout", ok: true, outcome: (i ? "partial" : "removed") as "partial" | "removed", removedWorktree: true, removedBranch: !i, ...(i ? { reason: "branch kept: not merged" } : {}) })) };
+			return { results: paths.map((path) => {
+				const full = path.endsWith("old-spike");
+				gone.add(path);
+				if (full) REMOVED.add("spike/graph-layout");
+				return { path, branch: full ? "spike/graph-layout" : "fix/slider-snap", ok: true, outcome: (full ? "removed" : "partial") as "partial" | "removed", removedWorktree: true, removedBranch: full, ...(full ? {} : { reason: "branch kept: not merged" }) };
+			}) };
 		}),
 		rebuildPlan: (_w: string, root: string) => wait(() => {
-			plans++;
 			void applied;
 			return {
 				manifest: { name: root.includes("snapjack") ? "snapjack" : "wolfpack", origin: "git@github.com:demo/workspace.git", base: "wolf/1uk4", setup: [{ name: "install", run: ["pnpm", "install", "--frozen-lockfile"], timeoutSec: 600 }, { name: "build packages", run: ["pnpm", "build:packages"], timeoutSec: 900 }, { name: "codegen", run: ["node", "scripts/gen.mjs", "--all", "--out", "packages/protocol/generated/very/long/path/that/keeps/going/to/prove/wrapping"], timeoutSec: 120 }], env: ["ANTHROPIC_API_KEY"] },
@@ -223,6 +231,8 @@ export function demoOps() {
 			};
 		}),
 		rebuild: (_w: string, root: string, digest: string) => wait(() => {
+			// The first start of the wolfpack rebuild always finds the manifest changed (once per page load); the re-fetched plan then starts normally.
+			if (!root.includes("snapjack") && !bumped.has(root)) { bumped.add(root); rev[root] = (rev[root] ?? 0) + 1; }
 			if (digest !== digestOf(root)) throw fail(409, "preview_stale", { reason: "digest_mismatch" });
 			const id = `demo-job-${++jobSeq}`;
 			jobs.set(id, Date.now());

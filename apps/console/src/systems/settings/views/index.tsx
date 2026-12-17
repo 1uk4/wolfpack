@@ -114,8 +114,6 @@ export function SettingsPage(): ReactNode {
 				return { title: "Keyboard", back: null, body: <KeyboardSection /> };
 			case "pane-widths":
 				return { title: "Pane widths", back: null, body: <PaneWidthsSection /> };
-			case "graph":
-				return { title: "Graph", back: null, body: <Group><GoRow href="#/graph">Open the graph and its settings panel</GoRow></Group> };
 			default: {
 				const View = extra?.view;
 				return { title: shown.label, back: null, body: View ? <View /> : <StateBlock kind="empty" text="No settings here." /> };

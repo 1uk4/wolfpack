@@ -20,7 +20,7 @@ import { parse as yamlParse, stringify as yamlStringify } from "yaml";
 import { WolfFileSchema } from "@wolfpack/engine";
 import { WolfIdSchema } from "@wolfpack/kb/client";
 import { readableWorkspaces, type LinkWolf, type WolfRole } from "@wolfpack/protocol";
-import { RegistryFileSchema, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, type RegistryFile } from "@wolfpack/protocol";
+import { RegistryFileSchema, type RegistryInstance, type ReportedInstance, RegistrySubscriptionSchema, RegistryHostSchema, RegistryWolfSchema, RegistryDomainSchema, type RegistryFile } from "@wolfpack/protocol";
 import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
@@ -87,7 +87,7 @@ function makeDomainFolder(kbBase: string, name: string): void {
 const DOMAIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const HOST_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
 
-const empty = (): RegistryFile => ({ version: 1, hosts: [], wolves: [], domains: [], subscriptions: [] });
+const empty = (): RegistryFile => ({ version: 1, hosts: [], wolves: [], domains: [], subscriptions: [], instances: [] });
 const today = () => new Date().toISOString().slice(0, 10);
 const bad = (m: string) => new HubError("invalid_request", m);
 
@@ -213,6 +213,10 @@ export interface Registry {
    * on this host. Domains are the registry's: reported domains are only compared (domainMismatch), never written. Returns the retired names (never resurrected) and the rejected ones (unknown, or owned by another host).
    */
   applyHello(hostId: string, wolves: LinkWolf[]): Promise<{ retired: string[]; rejected: string[]; domainMismatch: { wolf: string; reported: string[]; granted: string[] }[] }>;
+  /** Worker link: replace ONLY `hostId`'s instance rows with `list` (host, id and seenAt are stamped here). Kept in a machine-local sidecar, not in pack.yaml. */
+  setInstances(hostId: string, list: ReportedInstance[]): Promise<void>;
+  /** Every host's reported workspace instances. */
+  instances(): RegistryInstance[];
   /** Worker link: a wolf appeared on `hostId`. */
   addWolf(hostId: string, wolf: LinkWolf): Promise<"ok" | "retired" | "rejected">;
   /** Worker link: a wolf left `hostId`: its host is cleared, the entry is kept. */
@@ -274,6 +278,15 @@ export function createRegistry(opts: RegistryOptions): Registry {
   };
   const cwdOf = (r: RegistryFile) => Object.fromEntries(r.wolves.filter((w) => w.workspace).map((w) => [w.name, w.workspace as string]));
   const writeCwd = (c: Record<string, string>) => atomicWrite(cwdFile, JSON.stringify(c, null, 2) + "\n");
+  const instancesFile = join(dirname(packFile(opts.dataDir)), "registry-instances.json");
+  let instanceRows: RegistryInstance[] = (() => {
+    try {
+      return RegistryFileSchema.shape.instances.parse((JSON.parse(readFileSync(instancesFile, "utf8")) as { instances?: unknown }).instances);
+    } catch {
+      return [];
+    }
+  })();
+  let instanceTail: Promise<void> = Promise.resolve();
   let reg: RegistryFile;
   let curPack: PackFile | undefined;
   let cwd: Record<string, string> = {};
@@ -541,6 +554,19 @@ export function createRegistry(opts: RegistryOptions): Registry {
         return { retired, rejected, domainMismatch };
       }, true);
     },
+    setInstances(hostId, list) {
+      if (!HOST_NAME.test(hostId)) throw bad("invalid host name");
+      const run = instanceTail.then(() => {
+        const seenAt = new Date().toISOString();
+        const mine = list.map((i) => ({ ...i, id: `${hostId}:${i.wolf}:${i.workspace}`, host: hostId, seenAt }));
+        const next = [...instanceRows.filter((r) => r.host !== hostId), ...mine];
+        atomicWrite(instancesFile, JSON.stringify({ instances: next }, null, 2) + "\n");
+        instanceRows = next;
+      });
+      instanceTail = run.catch(() => {});
+      return run;
+    },
+    instances: () => instanceRows.map((r) => ({ ...r })),
     addWolf: (hostId, wolf) =>
       mutate((d) => {
         ensureHost(d, hostId);

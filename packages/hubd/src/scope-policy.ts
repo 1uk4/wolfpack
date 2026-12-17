@@ -156,6 +156,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubUsage: "allow", hubUsageStats: "allow", hubKbHistory: "allow", hubKbActivity: "allow", hubActivityStats: "allow", // pure reads the CLI exposes (usage, usage stats, kb activity)
   registryListHosts: "allow", registryGetHost: "allow", registryListWolves: "allow", registryGetWolf: "allow", registryListDomains: "allow",
   registryGetDomain: "allow", registryListSubscriptions: "allow", registryGetSubscription: "allow",
+  registryListInstances: "allow",
 };
 
 /**
@@ -173,7 +174,7 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "hubMachineKeyAck", "hubMachineCommand", "registryCreateDomain", "registryUpdateDomain", "registryDeleteDomain",
   // the registry collection reads
   "registryListHosts", "registryGetHost", "registryListWolves", "registryGetWolf", "registryListDomains", "registryGetDomain",
-  "registryListSubscriptions", "registryGetSubscription",
+  "registryListSubscriptions", "registryGetSubscription", "registryListInstances",
 ]);
 
 /**

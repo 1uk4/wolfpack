@@ -229,6 +229,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/models": "direct",
   "GET /v1/needs-you": "direct",
   "PUT /v1/presence/consoles/:id": "direct",
+  "GET /v1/registry/instances": "direct",
   // graph (F17b): the hub serves it natively
   "GET /v1/graph": "direct",
   // activity (work-wolfpack-Oc7PlBj): the hub serves both natively

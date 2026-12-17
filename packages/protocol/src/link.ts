@@ -13,6 +13,7 @@ import { CommandKindSchema, LinkCmdResultSchema, LinkCmdSchema } from "./command
 import { INVENTORY_MAX_ENTRIES, InventoryEntrySchema } from "./inventory.js";
 import { PRESENCE_MAX_WOLVES } from "./presence-limits.js";
 import { PresenceWolfReportSchema } from "./presence.js";
+import { ReportedInstanceSchema } from "./registry.js";
 import { ATTACHMENT_MAX_BYTES } from "./attachments.js";
 
 /**
@@ -116,6 +117,8 @@ export const LinkWelcomeSchema = z.object({
   inventory: z.boolean().optional(),
   /** Additive (F5-5): this hub reads `report.wolves` into its presence store. Sent together with `inventory`. */
   presence: z.boolean().optional(),
+  /** Additive: this hub reads `workspace.instances` frames. */
+  instances: z.boolean().optional(),
 });
 /** Additive, worker -> hub: the services this worker's machine runs (itself and its wolfds). Replaces the host's previous report. */
 export const LinkReportSchema = z.object({
@@ -126,6 +129,8 @@ export const LinkReportSchema = z.object({
 });
 /** Additive, hub -> worker: the host's granted KB domain union changed (registry edit, wolf.add accepted, retire). Replaces the previous set. */
 export const LinkGrantsSchema = z.object({ t: z.literal("grants"), domains: z.array(z.string().min(1).max(64)).max(1024) });
+/** Additive, worker -> hub: the workspace checkouts this host has. Replaces the host's previous rows. Sent only when welcome has `instances`. An older hub answers an unknown frame with bad_frame, so the worker waits for the flag. */
+export const LinkWorkspaceInstancesSchema = z.object({ t: z.literal("workspace.instances"), instances: z.array(ReportedInstanceSchema).max(256) });
 export const LinkWolfAddSchema = z.object({ t: z.literal("wolf.add"), wolf: LinkWolfSchema });
 export const LinkWolfRemoveSchema = z.object({ t: z.literal("wolf.remove"), name: z.string().min(1).max(64) });
 export const LinkPingSchema = z.object({ t: z.literal("ping"), n: z.number().int() });
@@ -214,6 +219,7 @@ export const LinkFrameSchema = z.discriminatedUnion("t", [
   LinkHelloSchema,
   LinkWelcomeSchema,
   LinkReportSchema,
+  LinkWorkspaceInstancesSchema,
   LinkWolfAddSchema,
   LinkWolfRemoveSchema,
   LinkPingSchema,

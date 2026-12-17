@@ -10,6 +10,7 @@ import WebSocket from "ws";
 import { machineName } from "@wolfpack/protocol/health-lag";
 import { LINK_PATH, LINK_PROTOCOL_VERSION, encodeLinkFrame, parseLinkFrame, type LinkFrame, type LinkReceipt, type LinkWelcome, type LinkWolf } from "@wolfpack/protocol";
 import type { CommandKind, ContributionQueuedBody, LinkCmd, LinkCmdResult } from "@wolfpack/protocol";
+import type { ReportedInstance } from "@wolfpack/protocol";
 import type { Outbox } from "./outbox.js";
 
 export type LinkState = "idle" | "connecting" | "online" | "backoff" | "incompatible" | "unauthorized" | "replaced" | "stopped";
@@ -45,6 +46,8 @@ export interface HubLinkOptions {
   onKbChanged?: (domain: string, rev: number, epoch: string) => void;
   /** Called with the welcome's retired wolf names. */
   onRetired?: (names: string[]) => void;
+  /** The workspace checkouts this machine has; sent as `workspace.instances` after a welcome that has `instances`, and again by `reportInstances()`. */
+  instances?: () => Promise<ReportedInstance[]> | ReportedInstance[];
   /** Command kinds this machine can run, advertised in hello. Absent or empty = none (the hub answers not_sent_unsupported). */
   commands?: () => CommandKind[];
   /** The machine's public key (base64url), sent in hello for sealed key delivery. Absent = none. */
@@ -209,6 +212,20 @@ export class HubLink {
       return true;
     }
     return false;
+  }
+  private hubInstances = false;
+  private sentInstances = "";
+  /** Send the machine's workspace instances when they changed (or `force`, after a welcome). No-op on a hub that does not read them. */
+  async reportInstances(force = false): Promise<void> {
+    if (!this.o.instances || !this.hubInstances) return;
+    try {
+      const instances = await this.o.instances();
+      const key = JSON.stringify(instances);
+      if (!force && key === this.sentInstances) return;
+      if (this.send({ t: "workspace.instances", instances })) this.sentInstances = key;
+    } catch (e) {
+      this.log(`reporting workspace instances failed: ${(e as Error).message}`);
+    }
   }
   wolfAdded(w: LinkWolf): void {
     if (this.send({ t: "wolf.add", wolf: w })) this.sentWolves.set(w.name, wolfKey(w));
@@ -410,6 +427,8 @@ export class HubLink {
         this.o.onDomainMismatch?.(f.domainMismatch);
       }
       this.syncDiff();
+      this.hubInstances = f.instances === true;
+      void this.reportInstances(true);
       this.o.onWelcome?.(f);
       for (const id of this.parked) {
         const t = this.retry.get(id);

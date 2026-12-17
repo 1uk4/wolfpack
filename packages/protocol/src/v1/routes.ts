@@ -48,6 +48,7 @@ import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } f
 import { PackGraphSchema } from "../graph.js";
 import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
+import { RegistryInstancesResponseSchema } from "../registry.js";
 import { RestartResponseSchema } from "../wolf-settings.js";
 import { MachineKeyAckBodySchema } from "../inventory.js";
 import {
@@ -361,6 +362,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/tokens/pairing-codes", { body: MintPairingCodeRequestSchema, response: MintPairingCodeResponseSchema }),
 
   ...PORTED_FROM_LEGACY.map(portLegacy),
+
+  r("GET", "/v1/registry/instances", { response: RegistryInstancesResponseSchema, minimal: true, note: "Workspace checkouts machines reported ({workspace, host, wolf, path, manifestRef}) with the host link presence." }),
 
   // EXTENSION POINT (F3): hub maintenance routes (export, import, rebuild status, health, ledger). F3's decision record
   // does not exist yet. Add its routes here as `r(...)` entries and extend the covered set in routes.test.ts.

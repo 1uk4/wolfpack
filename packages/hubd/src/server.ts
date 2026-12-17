@@ -1869,6 +1869,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
           return send(res, 200, { ...snap, wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })) });
         }
+        case "registryListInstances":
+          return send(res, 200, { instances: registry.instances().map((i) => ({ ...i, presence: link.presence(i.host) })) });
         case "hubModels":
           return send(res, 200, modelCatalog());
         case "hubNeedsYou": {

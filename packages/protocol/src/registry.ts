@@ -38,12 +38,29 @@ export type RegistryDomain = z.infer<typeof RegistryDomainSchema>;
 export const RegistrySubscriptionSchema = z.object({ wolf: Name, domain: Name });
 export type RegistrySubscription = z.infer<typeof RegistrySubscriptionSchema>;
 
+/** One workspace checkout a machine reports: `id` is `<host>:<wolf>:<workspace>`. `manifestRef` is opaque (`<repo-relative path>@<sha>`). */
+export const RegistryInstanceSchema = z.object({
+  id: z.string().min(1),
+  workspace: z.string().min(1),
+  host: z.string().min(1),
+  wolf: z.string().min(1),
+  path: z.string().min(1),
+  manifestRef: z.string().min(1).optional(),
+  seenAt: z.string(),
+});
+export type RegistryInstance = z.infer<typeof RegistryInstanceSchema>;
+/** What a worker reports (the hub stamps host, id and seenAt). */
+export const ReportedInstanceSchema = RegistryInstanceSchema.omit({ id: true, host: true, seenAt: true });
+export type ReportedInstance = z.infer<typeof ReportedInstanceSchema>;
+
 export const RegistryFileSchema = z.object({
   version: z.literal(1),
   hosts: z.array(RegistryHostSchema).default([]),
   wolves: z.array(RegistryWolfSchema).default([]),
   domains: z.array(RegistryDomainSchema).default([]),
   subscriptions: z.array(RegistrySubscriptionSchema).default([]),
+  /** Additive: workspace checkouts machines reported. Old files without it load as []. */
+  instances: z.array(RegistryInstanceSchema).default([]),
 });
 export type RegistryFile = z.infer<typeof RegistryFileSchema>;
 
@@ -63,3 +80,5 @@ export const RegistrySubscriptionResponseSchema = z.object({ subscription: Regis
 /** Retire answers with the entry and the work items whose claims were released. */
 export const RetireWolfResponseSchema = z.object({ wolf: RegistryWolfSchema, released: z.array(z.string()) });
 export const RegistryDeleteResponseSchema = z.object({ deleted: z.string() });
+/** GET /v1/registry/instances: each row with its host's link presence. */
+export const RegistryInstancesResponseSchema = z.object({ instances: z.array(RegistryInstanceSchema.extend({ presence: z.enum(["online", "asleep", "offline"]) })) });

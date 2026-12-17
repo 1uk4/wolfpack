@@ -54,6 +54,20 @@ function fixtures() {
   return { domains, domainsText, wolfs: [wolfA, wolfB] };
 }
 
+describe("registry instances", () => {
+  it("keeps instance rows across a reload, replaces only the reporting host's rows, and loads an old registry.json without instances", async () => {
+    const dir = mkdir();
+    mkdirSync(dirname(registryFile(dir)), { recursive: true });
+    writeFileSync(registryFile(dir), JSON.stringify({ version: 1, hosts: [], wolves: [], domains: [], subscriptions: [] }));
+    const r1 = createRegistry({ dataDir: dir });
+    await r1.setInstances("box", [{ workspace: "wp", wolf: "a", path: "/p1" }]);
+    await r1.setInstances("box2", [{ workspace: "wp", wolf: "a", path: "/p2", manifestRef: ".wolfpack/workspace.yaml@abc1234" }]);
+    await r1.setInstances("box", [{ workspace: "wp", wolf: "a", path: "/p3" }]);
+    const r2 = createRegistry({ dataDir: dir });
+    expect(r2.instances().map((i) => [i.id, i.path, i.manifestRef]).sort()).toEqual([["box2:a:wp", "/p2", ".wolfpack/workspace.yaml@abc1234"], ["box:a:wp", "/p3", undefined]]);
+  });
+});
+
 describe("hub registry", () => {
   it("seeds once from domains.yaml and wolf.yaml files; devices.yaml is ignored; a restart does not re-seed", async () => {
     const f = fixtures();
@@ -366,6 +380,7 @@ describe("registry over pack.yaml", () => {
   const withOldRegistry = () => {
     const dir = mkdir();
     mkdirSync(join(dir, "registry"), { recursive: true });
+    mkdirSync(dirname(registryFile(dir)), { recursive: true });
     writeFileSync(registryFile(dir), JSON.stringify(OLD, null, 2) + "\n");
     return dir;
   };

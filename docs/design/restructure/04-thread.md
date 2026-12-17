@@ -48,7 +48,7 @@ focus: {workspace, itemId: null, since, source: owner|bind|card, cooldown: 0..5,
 ```
 
 Rules:
-- **Precedence.** One classifier card is pending at a time. The scope card (section 5) wins over the switch card: while any card is pending, no switch card is raised, and held notes are filed when it settles. F13 confirms this rule.
+- **Precedence.** One classifier card is pending at a time. While a card is pending, no switch card is raised, and held notes are filed when it settles. F13 confirms this rule.
 - **Switch card.** A classifier scores the workspace at the end of each home turn. After 2 confident turns for another workspace, with no card pending and cooldown 0, code raises "Switch focus to X?". From then on, notes are held.
 - **Yes:** focus becomes X, and the held notes are filed to X.
 - **Stay:** the held notes are filed to the old focus, and cooldown is set to 5.
@@ -70,14 +70,9 @@ Rules:
 
 A feature thread works on its feature. A scope standard in the workspace (for example `standards/scope.md`) defines the workflow for new work found mid-build.
 
-**Always a card.** Code raises it when the classifier sees off-scope work, or when the wolf proposes new work:
-- **Add to this feature** (preselected). Planning often reveals new tasks. The feature's plan is updated in the same step.
-- **File elsewhere:** the Inbox, or a feature the user picks.
-- **Detour here:** work on it in this thread, bound to its own item, not the feature. The detour item is created under the feature, so the feature thread's bind rule still holds.
+**No card (amended: the mid-build card was removed on owner request, ADR 0038).** New work the owner describes mid-build proceeds in the feature thread; the wolf files or adds items itself under the scope standard.
 
 **Auto options** live in the thread settings. Every one is off by default.
-- **Auto-file new work**, one setting with a target: this feature, the Inbox, or ask.
-- **Auto-detour.**
 - **Auto-ship.**
 - **Auto-graduate.**
 
@@ -144,7 +139,7 @@ Settled by the owner on 2026-11-30:
 3. Core principle: visibility first. No default hides or deletes. Show sizes and costs, and offer the action.
 4. The classifier is the fast model, editable.
 5. The scope rule stays. New work always gets a card. Every auto option is off by default.
-6. Auto-add and auto-file are one setting, "auto-file new work", with a target. Auto-detour stays separate.
+6. (Superseded: the mid-build card and its auto-file and auto-detour settings were removed, ADR 0038.)
 7. The default templates are approved, and are editable files.
 8. Feature threads open for any deliverable-role item.
 9. Held notes on Stay go to the old focus.

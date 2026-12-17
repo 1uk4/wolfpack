@@ -64,7 +64,7 @@ export function loadHomeSettings(den: string): ThreadSettings {
 }
 
 export function saveHomeSettings(den: string, settings: ThreadSettings): void {
-  // Keys this writer does not own (the mid-build auto settings) stay as they are.
+  // Keys this writer does not own (for example the classifier settings, or old keys) stay as they are.
   const { tier: _t, autoShip: _a, steer: stored, color: _c, ...others } = readHomeFile(den);
   const { steer, ...rest } = settings;
   const keep = steer ?? (typeof stored === "boolean" ? stored : undefined); // steer not mentioned: the stored one stays

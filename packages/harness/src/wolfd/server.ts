@@ -101,6 +101,8 @@ import type { ThreadCostSource } from "./thread-cost.js";
 import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
+import { createChangeTracker, sweepChangeSnapshots, type ChangeTracker } from "./changes/index.js";
+import { clearChangeHook, setChangeHook, type ChangeHook } from "../engine/change-hook.js";
 import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.js";
 import { gitOk, type Workspace } from "@wolfpack/workspaces";
 import { markConversationThread } from "../engine/fence.js";
@@ -262,6 +264,10 @@ export class WolfServer {
   // ---- /header git tree ----
 
   private readonly activityTap: ActivityTap | undefined;
+  /** Live change sets (edit journal, watcher, snapshots under <den>/changes). Read by the Workspace API: listSets, getSet, on("change"). */
+  readonly changes: ChangeTracker | undefined;
+  private changeHook: ChangeHook | undefined;
+  private readonly changeSets = new Map<string, Promise<string | undefined>>();
 
   constructor(private readonly opts: WolfServerOptions) {
     this.name = opts.name;
@@ -283,6 +289,19 @@ export class WolfServer {
       this.unsubMemoryActivity = () => { unsubBus(); stopBeat(); };
     }
     this.homeId = `${this.name}/home`;
+    if (opts.den) {
+      const den = opts.den;
+      const tracker = createChangeTracker({ denDir: den, watchDelayMs: 5000, log: (m) => console.warn(`[wolfd] ${m}`) });
+      this.changes = tracker;
+      const hook: ChangeHook = {
+        touch: async (threadId, abs, signal) => { const id = await this.changeSetOf(threadId); if (id && !signal?.aborted) await tracker.noteTouch(id, abs, signal); },
+        bash: async (threadId, phase) => { const id = await this.changeSetOf(threadId); if (id && phase === "after") await tracker.noteBash(id); },
+      };
+      this.changeHook = hook;
+      setChangeHook(hook);
+      // Snapshots of threads that are no longer live are leftovers of a crash or an old run.
+      void sweepChangeSnapshots(den, [this.homeId, ...loadThreads(den).map((t) => t.id)]).catch((e) => this.opts.onError?.(e));
+    }
     this.gitInfo = new GitInfo(opts.gitCacheMs ?? 5000);
     if (opts.subagents && opts.den) {
       const { bridge, ...sub } = opts.subagents;
@@ -310,6 +329,10 @@ export class WolfServer {
             t?.supersedePending(); // Only discard/close supersedes a child's cards (a stopped or failed child keeps them; answering resumes it).
             void this.classifier?.drop(id).catch(() => undefined);
             this.threads.delete(id);
+            // A resumed child opens a fresh set; one it shared with its parent (same root) is the parent's to close.
+            const setId = this.changeSets.get(id);
+            this.changeSets.delete(id);
+            if (setId) void setId.then((sid) => { if (sid && this.changes?.getSet(sid)?.threadId === id) this.changes.closeSet(sid); });
             await t?.close();
           },
           emitWolf: (d) => this.emitWolf(d),
@@ -512,6 +535,7 @@ export class WolfServer {
 
   async close(): Promise<void> {
     this.closing = true;
+    if (this.changeHook) clearChangeHook(this.changeHook);
     this.stopApprovalWatch?.();
     this.stopPendingRetry?.();
     this.unsubMemoryActivity?.();
@@ -535,6 +559,47 @@ export class WolfServer {
     this.wolfBuffer.push(full);
     if (this.wolfBuffer.length > WOLF_EVENT_BUFFER) this.wolfBuffer.shift();
     for (const s of [...this.wolfSubs]) s(full);
+  }
+
+  /**
+   * The thread's change set, opened on first use (first write or bash), so spawning a thread or a worktree does no tracker
+   * work and takes no snapshot. A sub-agent's set points at its parent's set. A tracker failure is reported and tracking skipped.
+   */
+  private changeSetOf(threadId: string): Promise<string | undefined> {
+    const known = this.changeSets.get(threadId);
+    if (known) return known;
+    const p: Promise<string | undefined> = (async () => {
+      const tracker = this.changes;
+      const t = this.threads.get(threadId);
+      if (!tracker || !t) return undefined;
+      try {
+        const where = await this.locate(t);
+        if (!where) return undefined;
+        const rec = t.summary.kind === "subagent" ? this.subagents?.recordOf(threadId) : undefined;
+        const parentSetId = rec ? await this.changeSetOf(rec.parentThreadId) : undefined;
+        // Same-root child (a sub-agent without its own worktree) shares the parent's cwd, so writes cannot be told apart:
+        // it has no set of its own and its changes are part of the parent's set.
+        const parentSet = parentSetId ? tracker.getSet(parentSetId) : undefined;
+        if (parentSet && parentSet.root === where.dir) return parentSetId;
+        const work = t.summary.boundWorkItem;
+        const opened = tracker.openSet({ threadId, root: where.dir, watch: true, ...(where.base ? { baseRef: where.base } : {}), ...(parentSetId ? { parentSetId } : {}), ...(work ? { workIds: [work] } : {}) });
+        // The thread was closed while the set was opening: nobody will close it later.
+        if (!this.changeSets.has(threadId)) { tracker.closeSet(opened.id); return undefined; }
+        return opened.id;
+      } catch (e) {
+        this.opts.onError?.(e);
+        return undefined;
+      }
+    })().then((id) => { if (!id && this.changeSets.get(threadId) === p) this.changeSets.delete(threadId); return id; });
+    this.changeSets.set(threadId, p);
+    return p;
+  }
+
+  private dropChangeSets(threadIds: string[]): void {
+    for (const id of threadIds) {
+      this.changeSets.delete(id);
+      void this.changes?.closeThread(id).catch((e) => this.opts.onError?.(e));
+    }
   }
 
   private makeThread(summary: AnyThreadSummary, conv: EngineConversation): ThreadRuntime {
@@ -647,7 +712,9 @@ export class WolfServer {
     if (wasOpen) void this.classifier?.drop(t.summary.id).catch(() => undefined); // a card pending on a closed thread can no longer be answered: release its stamp hold
     if (wasOpen && den) void memoryActionsFor(den)?.flushThread?.(t.summary.id).catch(() => undefined); // observe what is left
     if (wasOpen) this.emitWolf({ type: "thread.closed", data: { threadId: t.summary.id, reason, ...(t.summary.boundWorkItem ? { itemId: t.summary.boundWorkItem } : {}) } });
-    return this.subagents?.closeChildrenOf(t.summary.id) ?? [];
+    const children = this.subagents?.closeChildrenOf(t.summary.id) ?? [];
+    if (wasOpen) this.dropChangeSets([t.summary.id, ...children]);
+    return children;
   }
 
   /** Why a feature thread is closed: the graduation marker the unbind leaves, or the feature's stage in the Work API. Undefined when open or unknown. */

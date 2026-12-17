@@ -16,7 +16,7 @@ describe("git adapter", () => {
     t.commitFile("keep.txt", "a\nb\n");
     t.git(["checkout", "-q", "-b", "feat/x"]);
     t.commitFile("keep.txt", "a\nb\nc\n", "edit keep (work-wolfpack-AbC1234)");
-    t.commitFile("gone.txt", "1\n", "add gone\n\nWork: work-spot-Zz9");
+    t.commitFile("gone.txt", "1\n", "add gone\n\nWork: work-demo-Zz9");
     writeFileSync(join(t.dir, "fresh.txt"), "x\ny\n");
     const tr = createChangeTracker({ denDir: den() });
     const set = tr.openSet({ threadId: "t", root: t.dir, baseRef: "main", workIds: ["work-wolfpack-Own0001"] });
@@ -26,6 +26,6 @@ describe("git adapter", () => {
       { path: "gone.txt", status: "A", added: 1, removed: 0, binary: false, source: "git" },
       { path: "keep.txt", status: "M", added: 1, removed: 0, binary: false, source: "git" },
     ]);
-    expect(tr.getSet(set.id)!.workIds.sort()).toEqual(["work-spot-Zz9", "work-wolfpack-AbC1234", "work-wolfpack-Own0001"]);
+    expect(tr.getSet(set.id)!.workIds.sort()).toEqual(["work-demo-Zz9", "work-wolfpack-AbC1234", "work-wolfpack-Own0001"]);
   });
 });

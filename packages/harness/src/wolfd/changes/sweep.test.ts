@@ -22,13 +22,13 @@ describe("change snapshot sweep", () => {
     const root = mkdtempSync(join(tmpdir(), "chg-sweep-root-"));
     try {
       const tr = createChangeTracker({ denDir: den });
-      for (const t of ["hal/home", "hal/dead"]) {
+      for (const t of ["ada/home", "ada/dead"]) {
         const set = tr.openSet({ threadId: t, root });
         await tr.noteTouch(set.id, join(root, "f.txt"));
       }
-      expect(await sweepChangeSnapshots(den, ["hal/home"])).toEqual(["hal/dead"]);
-      expect(existsSync(join(den, "changes", "hal%2Fhome"))).toBe(true);
-      expect(existsSync(join(den, "changes", "hal%2Fdead"))).toBe(false);
+      expect(await sweepChangeSnapshots(den, ["ada/home"])).toEqual(["ada/dead"]);
+      expect(existsSync(join(den, "changes", "ada%2Fhome"))).toBe(true);
+      expect(existsSync(join(den, "changes", "ada%2Fdead"))).toBe(false);
     } finally { rmSync(den, { recursive: true, force: true }); rmSync(root, { recursive: true, force: true }); }
   });
 });

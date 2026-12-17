@@ -117,7 +117,7 @@ describe("hubd worker link: workspace instances", () => {
     const b = await join_((await mint("worker", "box2")).token, "box2");
     expect(a.frame("welcome")).toMatchObject({ instances: true });
     b.send({ t: "workspace.instances", instances: [inst("wolfpack", "/srv/wp")] });
-    a.send({ t: "workspace.instances", instances: [inst("wolfpack", "/srv/x/wp", ".wolfpack/workspace.yaml@abc1234"), inst("snapjack", "/srv/x/sj")] });
+    a.send({ t: "workspace.instances", instances: [inst("wolfpack", "/srv/x/wp", ".wolfpack/workspace.yaml@abc1234"), inst("orchard", "/srv/x/sj")] });
     await eventually(async () => (await rows()).instances.length === 3, "three rows");
     a.send({ t: "workspace.instances", instances: [inst("wolfpack", "/srv/x/wp2")] });
     await eventually(async () => (await rows()).instances.length === 2, "box replaced");

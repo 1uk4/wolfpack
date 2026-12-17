@@ -1,5 +1,5 @@
 /**
- * Demo data for `#/workspaces?demo=1`: two machines (mac-1uk4 local, sfo-01 remote, one remote workspace offline), workspaces wolfpack and snapjack,
+ * Demo data for `#/workspaces?demo=1`: two machines (mac-demo local, remote-1 remote, one remote workspace offline), workspaces wolfpack and orchard,
  * a base plus three threads (one with two sub-agent sets), A/M/D/binary files, real unified diffs, branch-tree health and a ticker that bumps a set.
  * Never used unless the page is opened with `?demo=1`.
  */
@@ -15,10 +15,10 @@ const f = (status: "A" | "M" | "D", path: string, added: number, removed: number
 const NOW = Date.parse("2026-12-15T10:00:00Z");
 
 export const DEMO_INSTANCES: WorkspaceInstance[] = [
-	{ id: "i-mac-wolfpack", workspace: "wolfpack", host: "mac-1uk4", wolf: "ada", path: "/Users/demo/Code/wolfpack", manifestRef: "pack@a1b2c3d", seenAt: "2026-12-15T09:59:50Z", presence: "online" },
-	{ id: "i-mac-snapjack", workspace: "snapjack", host: "mac-1uk4", wolf: "juno", path: "/Users/demo/Code/snapjack", manifestRef: "pack@a1b2c3d", seenAt: "2026-12-15T09:59:50Z", presence: "online" },
-	{ id: "i-sfo-wolfpack", workspace: "wolfpack", host: "sfo-01", wolf: "orion", path: "/srv/wolfpack", manifestRef: "pack@a1b2c3d", seenAt: "2026-12-15T09:59:40Z", presence: "online" },
-	{ id: "i-sfo-snapjack", workspace: "snapjack", host: "sfo-01", wolf: "vega", path: "/srv/snapjack", manifestRef: "pack@9f8e7d6", seenAt: "2026-12-15T08:12:00Z", presence: "offline" },
+	{ id: "i-mac-wolfpack", workspace: "wolfpack", host: "mac-demo", wolf: "ada", path: "/Users/demo/Code/wolfpack", manifestRef: "pack@a1b2c3d", seenAt: "2026-12-15T09:59:50Z", presence: "online" },
+	{ id: "i-mac-orchard", workspace: "orchard", host: "mac-demo", wolf: "juno", path: "/Users/demo/Code/orchard", manifestRef: "pack@a1b2c3d", seenAt: "2026-12-15T09:59:50Z", presence: "online" },
+	{ id: "i-sfo-wolfpack", workspace: "wolfpack", host: "remote-1", wolf: "orion", path: "/srv/wolfpack", manifestRef: "pack@a1b2c3d", seenAt: "2026-12-15T09:59:40Z", presence: "online" },
+	{ id: "i-sfo-orchard", workspace: "orchard", host: "remote-1", wolf: "vega", path: "/srv/orchard", manifestRef: "pack@9f8e7d6", seenAt: "2026-12-15T08:12:00Z", presence: "offline" },
 ];
 
 /** Wolves of instances that answer 503 (machine offline). */
@@ -58,16 +58,16 @@ const SET_OF: Record<string, { threadId: string; parentSetId?: string; root: str
 	"s-us": { threadId: "t-us", root: "/Users/demo/Code/wolfpack", workIds: ["work-wolfpack-S9U5Eb3"] },
 	"s-us-a": { threadId: "t-us-a", parentSetId: "s-us", root: "/Users/demo/Code/wolfpack", workIds: ["work-wolfpack-S9U5Eb3"] },
 	"s-us-b": { threadId: "t-us-b", parentSetId: "s-us", root: "/Users/demo/Code/wolfpack", workIds: ["work-wolfpack-FtJQRtW"] },
-	"s-hh": { threadId: "t-hh", root: "/Users/demo/Code/snapjack", workIds: [] },
+	"s-hh": { threadId: "t-hh", root: "/Users/demo/Code/orchard", workIds: [] },
 	"s-or": { threadId: "t-or", root: "/srv/wolfpack", workIds: [] },
-	"s-vg": { threadId: "t-vg", root: "/srv/snapjack", workIds: [] },
+	"s-vg": { threadId: "t-vg", root: "/srv/orchard", workIds: [] },
 };
 const versions: Record<string, number> = Object.fromEntries(Object.keys(FILES).map((k) => [k, 1]));
 let ticks = 0;
 
 export function demoSet(id: string): StoreSet {
 	const m = SET_OF[id]!;
-	return { id, ...m, files: FILES[id]!.map((x) => ({ ...x })), baseRef: "wolf/1uk4", updatedAt: NOW + ticks * 5000, version: versions[id]! };
+	return { id, ...m, files: FILES[id]!.map((x) => ({ ...x })), baseRef: "wolf/demo", updatedAt: NOW + ticks * 5000, version: versions[id]! };
 }
 export const demoSetsOf = (threadId: string): StoreSet[] => Object.keys(SET_OF).filter((id) => SET_OF[id]!.threadId === threadId).map(demoSet);
 
@@ -152,7 +152,7 @@ export function demoTree(root: string): Record<string, unknown> {
 		name, branch, stats: { ahead: o.ahead ?? 0, behind: o.behind ?? 0 }, health: { merged: !!o.merged, stale: !!o.stale, dirty: !!o.dirty }, safeToDelete: !!o.safeToDelete, children: o.children ?? [],
 	});
 	return {
-		...n("base", root.includes("snapjack") ? "master" : "wolf/1uk4", { children: [
+		...n("base", root.includes("orchard") ? "master" : "wolf/demo", { children: [
 			n("kb loop", "feat/g6G5KJb-kb-loop-measurement", { ahead: 9, behind: 2, dirty: true }),
 			n("slider fix", "fix/slider-snap", { ahead: 2, stale: true }),
 			n("usage report", "feat/S9U5Eb3-usage-report", { ahead: 4, children: [n("hub counters", "feat/S9U5Eb3-hub", { ahead: 1 }), n("console tables", "feat/S9U5Eb3-console", { ahead: 2, dirty: true })] }),
@@ -177,7 +177,7 @@ const SNAP_LISTING: Record<string, { dirs: DemoDir[]; files: ListFile[] }> = {
 	mobile: { dirs: [{ path: "mobile/app", files: 90, lines: 14000, testLines: 2400 }], files: [{ path: "mobile/app.json", lines: 40, testLines: 0 }] },
 	server: { dirs: [], files: [{ path: "server/index.ts", lines: 300, testLines: 0 }, { path: "server/routes.ts", lines: 900, testLines: 120 }] },
 };
-export const demoListing = (dir: string, root = "") => ((root.includes("snapjack") ? SNAP_LISTING : DEMO_LISTING)[dir.replace(/^\.?\/+|\/+$/g, "").replace(/^\.$/, "")] ?? { dirs: [], files: [] });
+export const demoListing = (dir: string, root = "") => ((root.includes("orchard") ? SNAP_LISTING : DEMO_LISTING)[dir.replace(/^\.?\/+|\/+$/g, "").replace(/^\.$/, "")] ?? { dirs: [], files: [] });
 const DEMO_FILES: Record<string, string> = {
 	"packages/protocol/src/workspace-api.ts": 'import { z } from "zod";\n\nexport const WorkspaceFileResponseSchema = z.object({\n  path: z.string(),\n  size: z.number(),\n  binary: z.boolean(),\n  truncated: z.boolean(),\n  content: z.string().optional(),\n});\n',
 	"README.md": "# Wolfpack\n\nA pack of wolves working on your code.\n\n- hubd: the hub\n- console: the web UI\n",
@@ -192,7 +192,7 @@ export function demoFile(path: string): { path: string; size: number; binary: bo
 	return content === undefined ? { path, size: 60, binary: false, truncated: false, content: `// ${path}\n// (demo content)\nexport {};\n` } : { path, size: content.length, binary: false, truncated: false, content };
 }
 
-/** Demo cleanup and rebuild: two removable worktrees and one refused as dirty; a three-step plan with one key; a fake job over about 8 s; the second plan fetch of snapjack changes its digest once. */
+/** Demo cleanup and rebuild: two removable worktrees and one refused as dirty; a three-step plan with one key; a fake job over about 8 s; the second plan fetch of orchard changes its digest once. */
 export function demoOps() {
 	const gone = new Set<string>();
 	const bumped = new Set<string>();
@@ -226,13 +226,13 @@ export function demoOps() {
 		rebuildPlan: (_w: string, root: string) => wait(() => {
 			void applied;
 			return {
-				manifest: { name: root.includes("snapjack") ? "snapjack" : "wolfpack", origin: "git@github.com:demo/workspace.git", base: "wolf/1uk4", setup: [{ name: "install", run: ["pnpm", "install", "--frozen-lockfile"], timeoutSec: 600 }, { name: "build packages", run: ["pnpm", "build:packages"], timeoutSec: 900 }, { name: "codegen", run: ["node", "scripts/gen.mjs", "--all", "--out", "packages/protocol/generated/very/long/path/that/keeps/going/to/prove/wrapping"], timeoutSec: 120 }], env: ["ANTHROPIC_API_KEY"] },
+				manifest: { name: root.includes("orchard") ? "orchard" : "wolfpack", origin: "git@github.com:demo/workspace.git", base: "wolf/demo", setup: [{ name: "install", run: ["pnpm", "install", "--frozen-lockfile"], timeoutSec: 600 }, { name: "build packages", run: ["pnpm", "build:packages"], timeoutSec: 900 }, { name: "codegen", run: ["node", "scripts/gen.mjs", "--all", "--out", "packages/protocol/generated/very/long/path/that/keeps/going/to/prove/wrapping"], timeoutSec: 120 }], env: ["ANTHROPIC_API_KEY"] },
 				digest: digestOf(root), manifestRef: "pack@a1b2c3d", targetDir: `${root}-rebuild`, warnings: [],
 			};
 		}),
 		rebuild: (_w: string, root: string, digest: string) => wait(() => {
 			// The first start of the wolfpack rebuild always finds the manifest changed (once per page load); the re-fetched plan then starts normally.
-			if (!root.includes("snapjack") && !bumped.has(root)) { bumped.add(root); rev[root] = (rev[root] ?? 0) + 1; }
+			if (!root.includes("orchard") && !bumped.has(root)) { bumped.add(root); rev[root] = (rev[root] ?? 0) + 1; }
 			if (digest !== digestOf(root)) throw fail(409, "preview_stale", { reason: "digest_mismatch" });
 			const id = `demo-job-${++jobSeq}`;
 			jobs.set(id, Date.now());

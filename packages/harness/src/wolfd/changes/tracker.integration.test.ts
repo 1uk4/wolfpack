@@ -102,7 +102,7 @@ describe("change tracker without a base ref", () => {
     repo.commitFile("mod.txt", "1\n2\n");
     repo.commitFile("del.txt", "x\n");
     const t = createChangeTracker({ denDir: den });
-    const set = t.openSet({ threadId: "hal/home", root: repo.dir });
+    const set = t.openSet({ threadId: "ada/home", root: repo.dir });
     writeFileSync(join(repo.dir, "mod.txt"), "1\n2\n3\n");
     rmSync(join(repo.dir, "del.txt"));
     writeFileSync(join(repo.dir, "new.txt"), "n\n");

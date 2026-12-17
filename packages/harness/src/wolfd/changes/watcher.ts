@@ -19,7 +19,7 @@ export interface WatcherOptions {
   platform?: NodeJS.Platform;
   /** Test seam: a non-recursive watch on one directory. The callback receives the entry name. Throws (ENOSPC, EMFILE) trigger the poll fallback. */
   watchDir?: (dir: string, cb: (name: string) => void, onError: (e: unknown) => void) => { close(): void };
-  /** Directory watches allowed per set before falling back to polling (default 4000). A process-wide budget (6000, under sfo-01's inotify limit of 15248) also applies across all sets. */
+  /** Directory watches allowed per set before falling back to polling (default 4000). A process-wide budget (6000, under a typical host's inotify limit of 15248) also applies across all sets. */
   budget?: number;
   /** Paths (absolute) the poll fallback re-checks: journal-touched and dirty files. */
   pollPaths?: () => Iterable<string>;

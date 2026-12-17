@@ -1,12 +1,12 @@
 // Workspaces' service: one backend interface, over the SDK's `/v1` (workspaceApi + the hub registry) or over the fixtures (`#/workspaces?demo=1` only).
 // Ids come in as parameters; views use hooks.ts.
 import type { WorkspaceEvent } from "@wolfpack/protocol";
-import type { StoreSet } from "../../core/workspaces/events-store";
-import { DEMO_INSTANCES, DEMO_THREADS, OFFLINE_WOLVES, demoBump, demoDiff, demoFile, demoHello, demoListing, demoSet, demoSetsOf, demoTree } from "../../core/workspaces/fixtures";
-import type { WorkspaceInstance } from "../../core/workspaces/registry";
+import type { StoreSet } from "../../shared/workspaces/events-store";
+import { DEMO_INSTANCES, DEMO_THREADS, OFFLINE_WOLVES, demoBump, demoDiff, demoFile, demoHello, demoListing, demoSet, demoSetsOf, demoTree } from "../../shared/workspaces/fixtures";
+import type { WorkspaceInstance } from "../../shared/workspaces/registry";
 import type { ListDir } from "./scope";
 import type { Api } from "../../shared/sdk";
-import { demoOps } from "../../core/workspaces/fixtures";
+import { demoOps } from "../../shared/workspaces/fixtures";
 
 type Ops = Api["workspaceApi"];
 export type CleanupPlan = Awaited<ReturnType<Ops["cleanupPlan"]>>;

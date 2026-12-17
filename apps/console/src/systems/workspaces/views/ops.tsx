@@ -1,6 +1,6 @@
 "use client";
 // Owner confirm screens for workspace cleanup and rebuild. Nothing is sent until the owner confirms what the plan lists.
-import { isMissingRoute } from "../../../core/workspaces/live-hub";
+import { isMissingRoute } from "../../../shared/workspaces/live-hub";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../../shared/ui/button";
 import { Sheet } from "../../../shared/ui/sheet";
@@ -72,7 +72,7 @@ export function CleanupDialog({ backend, wolf, root, paths, focus, onClose, onAp
 								const refused = i.action === "report-only";
 								return (
 									<li key={i.path} className={`rounded-lg border p-2 ${refused ? "opacity-60" : ""}`} data-refused={refused ? "true" : undefined}>
-										<label className="flex min-h-11 items-start gap-2">
+										<label className="flex min-h-11 items-start gap-2" aria-label={i.branch ?? i.path}>
 											<input type="checkbox" className="mt-1 size-5" disabled={refused || expired} checked={!refused && picked.has(i.path)} onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(i.path); else n.delete(i.path); return n; })} />
 											<span className="min-w-0 flex-1">
 												<span className="block break-all font-mono text-xs">{i.branch ?? i.path}</span>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseUnifiedDiff } from "../../../src/core/workspaces/diff.ts";
+import { parseUnifiedDiff } from "../../../src/shared/workspaces/diff.ts";
 
 const DIFF = `diff --git a/src/a.ts b/src/a.ts
 index 111..222 100644

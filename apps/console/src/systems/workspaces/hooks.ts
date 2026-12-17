@@ -1,8 +1,8 @@
 "use client";
 // Workspaces' hooks: data for the page, plus the live event stream that keeps change sets current.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createLiveHub } from "../../core/workspaces/live-hub";
-import { createWorkspaceStore, type StoreSet } from "../../core/workspaces/events-store";
+import { createLiveHub } from "../../shared/workspaces/live-hub";
+import { createWorkspaceStore, type StoreSet } from "../../shared/workspaces/events-store";
 import { useRuntime } from "../../shared/app/app";
 import { demoBackend, isOffline, realBackend, type Backend } from "./service";
 
@@ -45,7 +45,7 @@ export function useRead<T>(run: ((signal: AbortSignal) => Promise<T>) | null, de
 	return { data: s.data, error: s.error, loading: s.loading, offline: isOffline(s.error), refresh: useCallback(() => setN((x) => x + 1), []) };
 }
 
-/** The change sets of every thread of a wolf, kept live by core/workspaces/events-store: a change event refetches that set only, resync refetches all. */
+/** The change sets of every thread of a wolf, kept live by shared/workspaces/events-store: a change event refetches that set only, resync refetches all. */
 export function useWolfChanges(b: Backend, wolf: string | null, threadIds: readonly string[]): { sets: StoreSet[]; treeStamp: number; liveAt: number; loading: boolean; error: Error | null; offline: boolean; refresh: () => void } {
 	const ids = useRef(threadIds);
 	ids.current = threadIds;
@@ -78,6 +78,6 @@ export function useWolfChanges(b: Backend, wolf: string | null, threadIds: reado
 			void store.handle(e).then(() => { if (e.type === "workspace.change") setLiveAt(Date.now()); }, () => { /* a refetch failed: the next frame or poll retries */ });
 		});
 	}, [b, store, wolf, n]);
-	const sets = useMemo(() => Object.values(state.sets).filter((s) => ids.current.includes(s.threadId)), [state, key]);
+	const sets = useMemo(() => Object.values(state.sets).filter((s) => key.split(",").includes(s.threadId)), [state, key]);
 	return { sets, treeStamp: state.treeStamp, liveAt, ...status, offline: isOffline(status.error), refresh: useCallback(() => setN((x) => x + 1), []) };
 }

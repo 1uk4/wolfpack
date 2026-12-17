@@ -1,5 +1,5 @@
 "use client";
-import { pinToComposer as pinToComposerBack, clearPins, getPins, subscribePins, unpin, withPins } from "../../core/workspaces/pin-bus";
+import { pinToComposer as pinToComposerBack, clearPins, getPins, subscribePins, unpin, withPins } from "../../shared/workspaces/pin-bus";
 
 /**
  * The expanded bar's input half (field, draft, attachments, send, stop). ChatBar mounts it only while the bar is open and not on the attached

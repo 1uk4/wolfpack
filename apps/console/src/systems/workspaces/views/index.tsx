@@ -1,12 +1,12 @@
 "use client";
 import { Bot, GitBranch, MessageSquare, Monitor, Server } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { groupByMachine, type MachineGroup, type WorkspaceInstance } from "../../../core/workspaces/registry";
-import { isMissingRoute } from "../../../core/workspaces/live-hub";
-import { totals } from "../../../core/workspaces/changes-model";
-import type { StoreSet } from "../../../core/workspaces/events-store";
-import { pinBadge } from "../../../core/workspaces/pin";
-import { pinToComposer } from "../../../core/workspaces/pin-bus";
+import { groupByMachine, type MachineGroup, type WorkspaceInstance } from "../../../shared/workspaces/registry";
+import { isMissingRoute } from "../../../shared/workspaces/live-hub";
+import { totals } from "../../../shared/workspaces/changes-model";
+import type { StoreSet } from "../../../shared/workspaces/events-store";
+import { pinBadge } from "../../../shared/workspaces/pin";
+import { pinToComposer } from "../../../shared/workspaces/pin-bus";
 import { StateBlock } from "../../../shared/ui/page";
 import { PageLoader } from "../../../shared/ui/page-loader";
 import { useBackend, useRead, useWolfChanges } from "../hooks";
@@ -68,7 +68,7 @@ function Rail({ groups, current, onPick, children }: { groups: MachineGroup[]; c
 function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: WorkspaceInstance; groups: MachineGroup[]; onPick: (id: string) => void }): ReactNode {
 	const wolf = inst.wolf;
 	const threads = useRead((s) => backend.threads(wolf, s), [backend, wolf]);
-	const rows = threads.data ?? [];
+	const rows = useMemo(() => threads.data ?? [], [threads.data]);
 	const ids = useMemo(() => rows.map((t) => t.id), [rows]);
 	const ch = useWolfChanges(backend, threads.data ? wolf : null, ids);
 	const [scope, setScope] = useState<Scope>(() => { const t = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("thread"); return t ? { kind: "thread", id: t } : { kind: "base" }; });

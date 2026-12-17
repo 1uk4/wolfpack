@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createWorkspaceStore, type StoreSet } from "../../../src/core/workspaces/events-store.ts";
+import { createWorkspaceStore, type StoreSet } from "../../../src/shared/workspaces/events-store.ts";
 
 const set = (id: string, version: number): StoreSet => ({ id, threadId: "t1", version, files: [] }) as unknown as StoreSet;
 

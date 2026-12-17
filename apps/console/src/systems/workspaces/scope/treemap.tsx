@@ -27,7 +27,7 @@ export function Treemap({ root, onOpenDir, listDir, onOpenFile }: { root: ScopeN
 				<span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{curPath || cur.name} · area = {by}</span>
 				{(["lines", "files"] as const).map((k) => <button key={k} type="button" aria-pressed={by === k} className={`${btn} ${by === k ? "bg-neutral-500/15" : ""}`} onClick={() => setBy(k)}>{k === "lines" ? "Lines" : "Files"}</button>)}
 			</div>
-			<div className="relative h-[60dvh] min-h-72 w-full overflow-hidden rounded-md border border-neutral-500/20" role="group" aria-label="Treemap">
+			<div className="relative h-vp-60 min-h-72 w-full overflow-hidden rounded-md border border-neutral-500/20" role="group" aria-label="Treemap">
 				{rects.length === 0 ? <p role={err ? "alert" : "status"} className="p-4 text-sm text-muted-foreground">{err ?? (listDir && !lazy[curPath] ? "Loading…" : "Nothing to show")}</p> : null}
 				{rects.map(({ item, x, y, w, h }) => {
 					const ratio = testRatio(item);

@@ -1,9 +1,9 @@
 "use client";
-import { isMissingRoute } from "../../../core/workspaces/live-hub";
+import { isMissingRoute } from "../../../shared/workspaces/live-hub";
 import { ArrowLeft, Bot, ExternalLink, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { totals } from "../../../core/workspaces/changes-model";
-import type { StoreSet } from "../../../core/workspaces/events-store";
+import { totals } from "../../../shared/workspaces/changes-model";
+import type { StoreSet } from "../../../shared/workspaces/events-store";
 import { StateBlock } from "../../../shared/ui/page";
 import { PageLoader } from "../../../shared/ui/page-loader";
 import type { SlotProps } from "../../../shared/manifest";

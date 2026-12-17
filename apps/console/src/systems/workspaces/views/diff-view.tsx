@@ -1,9 +1,9 @@
 "use client";
 import { ArrowLeft, Pin, WrapText } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { parseUnifiedDiff } from "../../../core/workspaces/diff";
-import { pinBadge } from "../../../core/workspaces/pin";
-import { pinToComposer } from "../../../core/workspaces/pin-bus";
+import { parseUnifiedDiff } from "../../../shared/workspaces/diff";
+import { pinBadge } from "../../../shared/workspaces/pin";
+import { pinToComposer } from "../../../shared/workspaces/pin-bus";
 import { PageLoader } from "../../../shared/ui/page-loader";
 import { StateBlock } from "../../../shared/ui/page";
 import { useRead } from "../hooks";

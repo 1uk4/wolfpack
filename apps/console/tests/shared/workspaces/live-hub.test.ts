@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createLiveHub } from "../../../src/core/workspaces/live-hub.ts";
+import { createLiveHub } from "../../../src/shared/workspaces/live-hub.ts";
 
 /** A fake event stream per open(): push frames, end it or fail it from the test. Timers are manual. */
 function rig() {

@@ -1,9 +1,9 @@
 "use client";
 import { ChevronDown, ChevronRight, ExternalLink, List as ListIcon, ListTree, Pin } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { changeTree, filterFiles, statusCounts, type ChangeStatus, type FileChange, type TreeNode } from "../../../core/workspaces/changes-model";
-import { pinBadge } from "../../../core/workspaces/pin";
-import { pinToComposer } from "../../../core/workspaces/pin-bus";
+import { changeTree, filterFiles, statusCounts, type ChangeStatus, type FileChange, type TreeNode } from "../../../shared/workspaces/changes-model";
+import { pinBadge } from "../../../shared/workspaces/pin";
+import { pinToComposer } from "../../../shared/workspaces/pin-bus";
 import { StateBlock } from "../../../shared/ui/page";
 
 const CHIPS: { s: ChangeStatus; label: string }[] = [{ s: "A", label: "Added" }, { s: "M", label: "Modified" }, { s: "D", label: "Deleted" }];

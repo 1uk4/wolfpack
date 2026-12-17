@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { changeTree, filterFiles, statusCounts, totals, type FileChange } from "../../../src/core/workspaces/changes-model.ts";
+import { changeTree, filterFiles, statusCounts, totals, type FileChange } from "../../../src/shared/workspaces/changes-model.ts";
 
 const f = (path: string, status: "A" | "M" | "D", added: number, removed: number, binary = false): FileChange => ({ path, status, added, removed, binary, source: "journal" });
 const FILES = [f("src/a.ts", "M", 3, 1), f("src/ui/b.tsx", "A", 10, 0), f("src/ui/c.tsx", "D", 0, 7), f("img/x.png", "M", 0, 0, true), f("README.md", "M", 1, 1)];

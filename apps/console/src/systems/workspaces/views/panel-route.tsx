@@ -1,6 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
-import { DEMO_THREADS } from "../../../core/workspaces/fixtures";
+import { DEMO_THREADS } from "../../../shared/workspaces/fixtures";
 import { StateBlock } from "../../../shared/ui/page";
 import { usePanelLive } from "./panel-live";
 import { OpenLink, ThreadWorkspacePanel } from "./thread-panel";

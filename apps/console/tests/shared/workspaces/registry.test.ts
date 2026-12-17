@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { groupByMachine, type WorkspaceInstance } from "../../../src/core/workspaces/registry.ts";
+import { groupByMachine, type WorkspaceInstance } from "../../../src/shared/workspaces/registry.ts";
 
 const i = (id: string, host: string, workspace: string, presence: "online" | "offline"): WorkspaceInstance => ({ id, host, workspace, wolf: "w", path: `/r/${workspace}`, seenAt: "x", presence });
 

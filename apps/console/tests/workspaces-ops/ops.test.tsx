@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { CleanupDialog, RebuildDialog } from "../../src/systems/workspaces/views/ops.tsx";
-import { demoOps, demoTree } from "../../src/core/workspaces/fixtures.ts";
+import { demoOps, demoTree } from "../../src/shared/workspaces/fixtures.ts";
 import type { Backend } from "../../src/systems/workspaces/service.ts";
 
 let root: Root | undefined;

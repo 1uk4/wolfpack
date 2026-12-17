@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { pinBadge } from "../../../src/core/workspaces/pin.ts";
+import { pinBadge } from "../../../src/shared/workspaces/pin.ts";
 
 describe("pinBadge", () => {
 	it("carries path, line range and +/- counts as the label and the composer text", () => {
@@ -13,7 +13,7 @@ describe("pinBadge", () => {
 	});
 });
 
-import { clearPins, getPins, pinToComposer, unpin, withPins } from "../../../src/core/workspaces/pin-bus.ts";
+import { clearPins, getPins, pinToComposer, unpin, withPins } from "../../../src/shared/workspaces/pin-bus.ts";
 
 describe("pin bus", () => {
 	it("a base-view pin has no counts, and send text appends every pinned reference", () => {

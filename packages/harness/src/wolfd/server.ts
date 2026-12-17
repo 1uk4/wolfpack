@@ -106,8 +106,8 @@ import type { ThreadHost } from "./thread-tools.js";
 import { createWorkspaceEvents, type WorkspaceEvents } from "./workspace-events.js";
 import { createWorkspaceOps, type WorkspaceOps } from "./workspace-ops.js";
 import { workspaceListing } from "./workspace-listing.js";
-import { HOME_THREAD_WORKSPACE, contextRoots, maxActiveRoots, watcherBudget, loadContexts, resolveContext, threadWorkspace, workspaceTreeOf, type WsContext } from "./workspace-contexts.js";
-import { createWorkspaceApiState, resolveRepoParam, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, threadChangeList, threadChangeSet, type WorkspaceApiDeps } from "./workspace-api.js";
+import { HOME_THREAD_WORKSPACE, createContextCache, createWorkspaceNameCache, contextRoots, maxActiveRoots, watcherBudget, loadContexts, resolveContext, threadWorkspace, workspaceTreeOf, type WsContext } from "./workspace-contexts.js";
+import { createWorkspaceApiState, resolveRepoParam, viewValidated, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, threadChangeList, threadChangeSet, type WorkspaceApiDeps } from "./workspace-api.js";
 import { createBranchIndex, type BranchIndex, type Owner } from "./branches/index.js";
 import { createChangeTracker, createIgnore, sweepChangeSnapshots, type ChangeTracker } from "./changes/index.js";
 import { createWatcher } from "./changes/watcher.js";
@@ -651,16 +651,19 @@ export class WolfServer {
       emit: (ev) => this.workspaceEvents().publish(ev),
     }));
   }
-  private ctxCache?: { at: number; v: Map<string, WsContext> };
-  /** Every workspace under the wolf's workspaces root (config, never ~), rescanned at most every 10 s. */
-  private contexts(): Map<string, WsContext> {
-    const at = Date.now();
-    if (this.ctxCache && at - this.ctxCache.at < 10_000) return this.ctxCache.v;
-    const root = this.opts.workspaceOps?.workspacesRoot ?? (this.opts.wolfHome || this.opts.configFile ? join(this.opts.wolfHome ?? dirname(this.opts.configFile ?? "."), "workspaces") : undefined);
-    const v = loadContexts(root, this.name);
-    this.ctxCache = { at, v };
-    return v;
+  private readonly wsNameCache = createWorkspaceNameCache();
+  private ctxCache?: ReturnType<typeof createContextCache>;
+  private workspacesRootDir(): string | undefined {
+    return this.opts.workspaceOps?.workspacesRoot ?? (this.opts.wolfHome || this.opts.configFile ? join(this.opts.wolfHome ?? dirname(this.opts.configFile ?? "."), "workspaces") : undefined);
   }
+  /** Every workspace under the wolf's workspaces root (config, never ~), and their repo roots; rescanned in the background after 10 s. */
+  private ctxs(): ReturnType<typeof createContextCache> {
+    return (this.ctxCache ??= createContextCache({
+      scan: () => { const root = this.workspacesRootDir(); const contexts = loadContexts(root, this.name); return { contexts, roots: contextRoots(contexts, root) }; },
+      onRefresh: () => this.wsNameCache.clear(),
+    }));
+  }
+  private contexts(): Map<string, WsContext> { return this.ctxs().contexts(); }
   private defaultContext(): WsContext | undefined {
     const ws = this.opts.workspace;
     return [...this.contexts().values()].find((c) => c.dir === ws || (ws && ws.startsWith(c.dir + "/")));
@@ -674,15 +677,14 @@ export class WolfServer {
         clock: { now: Date.now, setTimeout: (f, ms) => { const h = setTimeout(f, ms); h.unref?.(); return h; }, clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
         max: maxActiveRoots(),
         startWatch: (r, onChange) => createWatcher({ root: r, isIgnored: createIgnore({ root: r }), onFlush: () => onChange(), budget: watcherBudget(maxActiveRoots()), log: (m) => console.warn(`[wolfd] ${m}`) }),
-        onChange: (r) => { for (const d of [r, ...contextRoots(this.contexts()).filter((x) => x.startsWith(r + "/"))]) this.branches?.invalidate(d); },
+        onChange: (r) => { const pre = r.endsWith("/") ? r : r + "/"; for (const d of [r, ...this.ctxs().roots().filter((x) => x.startsWith(pre))]) this.branches?.invalidate(d); },
       });
       this.viewedRoots.touch(root);
     } catch { /* a tracker failure never blocks a request */ }
   }
-  private readonly wsNameCache = new Map<string, string | undefined>();
   private readonly wsApiState = createWorkspaceApiState();
   private workspaceApi(): WorkspaceApiDeps {
-    return { changes: this.changes, branches: this.branches, state: this.wsApiState, ownsThread: (id) => this.threads.has(id), roots: () => [...(this.opts.workspace ? [this.opts.workspace] : []), ...contextRoots(this.contexts()), ...this.branchOwners().map((o) => o.path)], contextOf: (root) => [...this.contexts().values()].find((c) => c.dir === root) } ;
+    return { changes: this.changes, branches: this.branches, state: this.wsApiState, ownsThread: (id) => this.threads.has(id), roots: () => [...(this.opts.workspace ? [this.opts.workspace] : []), ...this.ctxs().roots(), ...this.branchOwners().map((o) => o.path)], contextOf: (root) => [...this.contexts().values()].find((c) => c.dir === root) } ;
   }
   /** Threads and sub-agents with their own worktree, for the branch index. A sub-agent sharing its parent's cwd has none. */
   private branchOwners(): Owner[] {
@@ -1322,6 +1324,7 @@ export class WolfServer {
     if (!lookup()) throw new HttpError("engine_error", `thread ${id} is not in the thread registry`); // nothing is created before this check
     const base = h.firstPrompt && !lookup()?.workspace ? await this.branchBaseOf(lookup()?.workItemId) : {};
     const made = h.firstPrompt ? await this.subagents?.ensureFeatureThreadWorkspace(id, base.ref) : undefined;
+    if (made?.created) this.ctxCache?.invalidate();
     if (made?.created) await this.applyAutoshipDirective(t, lookup()?.workItemId).catch((e) => onError(e));
     try {
       if (h.openerThreadId && !t.summary.openerThreadId) {
@@ -1332,7 +1335,7 @@ export class WolfServer {
         t.summary.openerThreadId = h.openerThreadId;
       }
     } catch (e) {
-      if (made?.created) await this.subagents?.undoFeatureThreadWorkspace(id, made.ws);
+      if (made?.created) { await this.subagents?.undoFeatureThreadWorkspace(id, made.ws); this.ctxCache?.invalidate(); }
       throw e;
     }
     return { moved: made?.created ? made.ws : undefined, ...(base.notice ? { notice: base.notice } : {}) };
@@ -1378,8 +1381,7 @@ export class WolfServer {
     const base = workspace ? ({ ...summary, workspace } as S) : summary;
     const home = (summary as { kind?: string }).kind === "home";
     const key = `${summary.id}|${workspace?.path ?? ""}`;
-    if (!this.wsNameCache.has(key)) this.wsNameCache.set(key, threadWorkspace(this.contexts(), { home, ...(workspace?.path ? { path: workspace.path } : {}), mainDir: () => (this.opts.den ? loadThreads(this.opts.den).find((x) => x.id === summary.id)?.workspace?.repo?.mainDir : undefined) }, this.defaultContext()?.name));
-    const workspaceName = this.wsNameCache.get(key);
+    const workspaceName = this.wsNameCache.resolve(key, this.contexts(), { home, ...(workspace?.path ? { path: workspace.path } : {}), mainDir: () => (this.opts.den ? loadThreads(this.opts.den).find((x) => x.id === summary.id)?.workspace?.repo?.mainDir : undefined) }, this.defaultContext()?.name);
     return workspaceName ? ({ ...base, workspaceName } as S) : base;
   }
   // ---- /header git tree ----
@@ -1984,7 +1986,7 @@ export class WolfServer {
         const api = this.workspaceApi();
         const base = url.searchParams.get("root") ?? resolveContext(this.contexts(), url.searchParams.get("workspace"), this.defaultContext())?.dir ?? null;
         const target = await resolveRepoParam(api, base, url.searchParams.get("repo"));
-        this.viewRoot(target);
+        await viewValidated(api, target, (r) => this.viewRoot(r));
         return this.json(res, 200, await workspaceTree(api, target, url.searchParams.get("fresh") === "1"));
       }
       case "getThreadChanges":
@@ -2001,7 +2003,7 @@ export class WolfServer {
         return this.json(res, 200, await workspaceBaseDiff(this.workspaceApi(), url.searchParams.get("set")));
       case "getWorkspaceListing":
         this.checkWolf(params.name);
-        this.viewRoot(url.searchParams.get("root"));
+        await viewValidated(this.workspaceApi(), url.searchParams.get("root"), (r) => this.viewRoot(r));
         return this.json(res, 200, await workspaceListing(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("dir")));
       case "getWorkspaceFile":
         this.checkWolf(params.name);

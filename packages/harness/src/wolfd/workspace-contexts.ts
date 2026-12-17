@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { join, sep } from "node:path";
 import { discoverWorkspaces, listRepos, workspaceOfPath, type DiscoveredWorkspace } from "@wolfpack/workspaces";
 import type { BranchNode } from "./branches/index.js";
 
@@ -21,14 +21,71 @@ export function resolveContext(ctxs: Map<string, WsContext>, name: string | null
   return (name ? ctxs.get(name) : undefined) ?? fallback;
 }
 
-/** Every context dir plus every git repo root inside it. */
-export function contextRoots(ctxs: Map<string, WsContext>): string[] {
+const realOr = (p: string): string | undefined => { try { return realpathSync(p); } catch { return undefined; } };
+const within = (real: string, base: string) => real === base || real.startsWith(base.endsWith(sep) ? base : base + sep);
+
+/** Every context dir plus every git repo root inside it. With `workspacesRoot`, each dir and repo must also resolve (realpath) inside it. */
+export function contextRoots(ctxs: Map<string, WsContext>, workspacesRoot?: string): string[] {
   const out = new Set<string>();
+  const base = workspacesRoot ? realOr(workspacesRoot) : undefined;
+  if (workspacesRoot && !base) return [];
+  const ok = (p: string) => { if (!base) return true; const r = realOr(p); return !!r && within(r, base); };
   for (const c of ctxs.values()) {
+    if (!ok(c.dir)) continue;
     out.add(c.dir);
-    for (const r of listRepos(c.dir)) if (r.kind === "git") out.add(join(c.dir, r.rel));
+    for (const r of listRepos(c.dir)) if (r.kind === "git" && ok(join(c.dir, r.rel))) out.add(join(c.dir, r.rel));
   }
   return [...out];
+}
+
+export interface ContextScan { contexts: Map<string, WsContext>; roots: string[] }
+export interface ContextCacheOptions {
+  ttlMs?: number;
+  now?: () => number;
+  /** Runs the refresh off the request path. */
+  schedule?: (f: () => void) => void;
+  scan: () => ContextScan;
+  /** Called after each refresh (drop anything derived from the old contexts). */
+  onRefresh?: () => void;
+}
+
+/** Contexts and their roots, scanned once and then refreshed in the background once older than `ttlMs`; a request never waits for a rescan after the first. */
+export function createContextCache(o: ContextCacheOptions) {
+  const ttl = o.ttlMs ?? 10_000;
+  const now = o.now ?? Date.now;
+  const schedule = o.schedule ?? ((f: () => void) => { const h = setTimeout(f, 0); h.unref?.(); });
+  let entry: { at: number; v: ContextScan } | undefined;
+  let pending = false;
+  const refresh = () => { entry = { at: now(), v: o.scan() }; o.onRefresh?.(); };
+  const get = (): ContextScan => {
+    if (!entry) { refresh(); return entry!.v; }
+    if (now() - entry.at >= ttl && !pending) {
+      pending = true;
+      schedule(() => { try { refresh(); } finally { pending = false; } });
+    }
+    return entry.v;
+  };
+  return {
+    contexts: () => get().contexts,
+    roots: () => get().roots,
+    /** A worktree appeared or went: the next read serves the old data once and rescans in the background. */
+    invalidate: () => { if (entry) entry.at = Number.NEGATIVE_INFINITY; },
+  };
+}
+
+/** Thread workspace names by key. Only a real match is kept: the fallback is recomputed, so a workspace discovered later is picked up. */
+export function createWorkspaceNameCache() {
+  const m = new Map<string, string>();
+  return {
+    resolve(key: string, ctxs: Map<string, WsContext>, t: Parameters<typeof threadWorkspace>[1], fallback: string | undefined): string | undefined {
+      const hit = m.get(key);
+      if (hit) return hit;
+      const n = threadWorkspace(ctxs, t, undefined);
+      if (n) { m.set(key, n); return n; }
+      return fallback;
+    },
+    clear: () => m.clear(),
+  };
 }
 
 /** Workspace of a thread: its worktree's path, else its main worktree's path (`mainDir`), else the default. Home threads are "*". */
@@ -44,7 +101,7 @@ export function threadWorkspace(ctxs: Map<string, WsContext>, t: { home?: boolea
 export const WATCH_PER_ROOT = 4000;
 export const WATCH_PER_PROCESS = 6000;
 /** Watchers each active root may use; Linux serves at most two roots at once. */
-export const watcherBudget = (activeRoots: number, platform: string = process.platform): number =>
+export const watcherBudget = (activeRoots: number): number =>
   Math.min(WATCH_PER_ROOT, Math.floor(WATCH_PER_PROCESS / Math.max(1, activeRoots)));
 export const maxActiveRoots = (platform: string = process.platform): number => (platform === "linux" ? 2 : Number.POSITIVE_INFINITY);
 

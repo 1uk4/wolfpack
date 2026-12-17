@@ -43,7 +43,7 @@ describe("viewed roots", () => {
     v.touch("/w/a"); v.touch("/w/b"); v.touch("/w/c");
     expect(f.closed).toEqual(["/w/a"]);
     expect(v.active()).toEqual(["/w/b", "/w/c"]);
-    expect(watcherBudget(2, "linux")).toBe(3000);
+    expect(watcherBudget(2)).toBe(3000);
   });
   it("a failing watcher never throws to the caller", () => {
     const f = fake(); const v = f.make(2, { fail: true });

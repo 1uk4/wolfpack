@@ -24,7 +24,7 @@ export interface WorkspaceRepo {
 
 const subdirs = (dir: string): string[] => {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() || (e.isSymbolicLink() && isDir(join(dir, e.name)))).map((e) => e.name).sort();
+    return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()) /* symlinks are skipped: a link must not pull a foreign dir into a workspace */.map((e) => e.name).sort();
   } catch { return []; }
 };
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };

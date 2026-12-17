@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseUnifiedDiff } from "../../../src/shared/workspaces/diff.ts";
+import { commonIndent, parseUnifiedDiff } from "../../../src/shared/workspaces/diff.ts";
 
 const DIFF = `diff --git a/src/a.ts b/src/a.ts
 index 111..222 100644
@@ -34,5 +34,19 @@ describe("parseUnifiedDiff", () => {
 	it("flags a binary diff and an empty one", () => {
 		assert.equal(parseUnifiedDiff("Binary files a/x.png and b/x.png differ\n").binary, true);
 		assert.deepEqual(parseUnifiedDiff(""), { hunks: [], added: 0, removed: 0, binary: false });
+	});
+});
+
+describe("commonIndent", () => {
+	const line = (text: string) => ({ kind: "ctx" as const, oldNo: 1, newNo: 1, text });
+	it("is the leading whitespace every non-blank line of the hunk shares", () => {
+		assert.equal(commonIndent([line("\t\t\t{a}"), line("\t\t\t\t<div"), line(""), line("\t\t\t  b")]), "\t\t\t");
+	});
+	it("is empty when one line starts at column zero or indents differ in kind", () => {
+		assert.equal(commonIndent([line("\tx"), line("y")]), "");
+		assert.equal(commonIndent([line("\tx"), line("  y")]), "");
+	});
+	it("is empty for a hunk of blank lines", () => {
+		assert.equal(commonIndent([line(""), line("   ")]), "");
 	});
 });

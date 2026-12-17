@@ -59,7 +59,7 @@ export function ToolRow({
 			data-status={entry.status}
 			open={open}
 			onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
-			className="group my-1 w-full min-w-0 max-w-2xl select-none"
+			className="group my-0.5 w-full min-w-0 max-w-2xl select-none"
 		>
 			<summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{entry.status === "running" && <BrailleSpinner label={`${entry.name} — running`} />}
@@ -133,7 +133,7 @@ export function ToolGroup({
 			data-status={status}
 			open={open}
 			onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
-			className="group my-1 w-full min-w-0 max-w-2xl select-none"
+			className="group my-0.5 w-full min-w-0 max-w-2xl select-none"
 		>
 			<summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center gap-2 py-1 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{status === "running" && <BrailleSpinner label="tools — running" />}
@@ -147,7 +147,7 @@ export function ToolGroup({
 				</span>
 				<ChevronRight className="size-3 shrink-0 opacity-50 transition-transform group-open:rotate-90" />
 			</summary>
-			<div className="mt-1 min-w-0 pl-3">{children}</div>
+			<div className="mt-0.5 min-w-0 pl-3">{children}</div>
 		</details>
 	);
 }

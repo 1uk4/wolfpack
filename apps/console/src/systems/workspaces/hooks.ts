@@ -6,7 +6,7 @@ import { createWorkspaceStore, type StoreSet } from "../../shared/workspaces/eve
 import { useRuntime } from "../../shared/app/app";
 import { demoBackend, isOffline, realBackend, type Backend } from "./service";
 
-export { isDenied, isOffline } from "./service";
+export { isDenied, isOffline, setLabel } from "./service";
 export type { Backend, CleanupPlan, CleanupResults, RebuildJob, RebuildPlan } from "./service";
 
 /** `demo` comes from the view (it reads the route); this hook never reads the route. */

@@ -1,11 +1,12 @@
 "use client";
-import { Fragment, useRef, type ComponentType, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import type { RouteDef, SystemManifest } from "../manifest";
 import dynamic from "next/dynamic";
 import { DESIGN_CATALOGUE_ENABLED, DESIGN_PATH } from "../design/enabled";
 import { EmptyPage } from "../ui/empty-page";
 import { useIsWide } from "../ui/use-media";
-import { clampRatio } from "./layout";
+import { clampRatio, MAX_PANES } from "./layout";
+import { dragsRoute, draggedRoute } from "./route-drag";
 import { PaneScope, useLayout, usePane, type PaneController } from "./pane-context";
 import { PaneHeader, PaneHeaderProvider } from "./pane-header";
 import { resolvePaneRoute } from "./resolve";
@@ -110,16 +111,81 @@ function Divider({ ratio, onRatio, bounds }: { ratio: number; onRatio: (r: numbe
 	);
 }
 
+const zoneBase = "flex items-center justify-center rounded-lg border-2 border-dashed border-primary/60 bg-primary/10 text-sm font-medium text-foreground transition-colors";
+
+/** The drop zones over the main area while a sidebar route is dragged: halves for one visible pane, one zone per pane for two. */
+function DropZones({ shown, ratio, replace, onDrop }: { shown: number[]; ratio: number; replace: boolean; onDrop: (side: "left" | "right", route: string) => void }): ReactNode {
+	const [hot, setHot] = useState<string | null>(null);
+	const zones = ["left", "right"] as const;
+	return (
+		<div className="absolute inset-0 z-30 flex gap-3 p-2" data-testid="drop-zones">
+			{zones.map((side, k) => (
+				<div
+					key={side}
+					data-testid={`drop-zone-${side}`}
+					data-hot={hot === side || undefined}
+					style={{ flex: `${shown.length === 2 ? (k === 0 ? ratio : 1 - ratio) : 0.5} 1 0%` }}
+					className={`${zoneBase} data-[hot]:border-solid data-[hot]:bg-primary/25`}
+					onDragOver={(e) => {
+						if (!dragsRoute(e.dataTransfer)) return;
+						e.preventDefault();
+						e.stopPropagation();
+						try { e.dataTransfer.dropEffect = e.dataTransfer.effectAllowed === "move" ? "move" : "copy"; } catch { /* read-only in some browsers */ }
+						setHot(side);
+					}}
+					onDragLeave={() => setHot((h) => (h === side ? null : h))}
+					onDrop={(e) => {
+						const route = draggedRoute(e.dataTransfer);
+						if (!route) return;
+						e.preventDefault();
+						e.stopPropagation();
+						setHot(null);
+						onDrop(side, route);
+					}}
+				>
+					{replace ? "Replace" : side === "left" ? "Open left" : "Open right"}
+				</div>
+			))}
+		</div>
+	);
+}
+
 /** The main area: one or two panes side by side, a divider between them, full screen of either. On a phone only the focused pane shows. */
 export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]; pair?: ReactNode }): ReactNode {
 	const { layout, ctl } = useLayout();
 	const wide = useIsWide();
 	const shown = !wide ? [layout.focus] : layout.full !== null ? [layout.full] : layout.panes.map((_, i) => i);
 	const split = shown.length === 2;
+	const [dragging, setDragging] = useState(false);
 	const first = layout.panes[0]?.route ?? "/";
 	const second = layout.panes[1]?.route ?? "/";
 	return (
-		<div className="flex min-h-full min-w-0 flex-1 md:min-h-0" data-testid="pane-host">
+		<div
+			className="relative flex min-h-full min-w-0 flex-1 md:min-h-0"
+			data-testid="pane-host"
+			onDragOver={(e) => {
+				if (wide && dragsRoute(e.dataTransfer)) {
+					e.preventDefault();
+					setDragging(true);
+				}
+			}}
+			onDragLeave={(e) => {
+				if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+			}}
+			onDragEnd={() => setDragging(false)}
+			onDrop={() => setDragging(false)}
+		>
+			{wide && dragging ? (
+				<DropZones
+					shown={shown}
+					ratio={layout.ratio}
+					replace={layout.panes.length >= MAX_PANES && layout.full === null}
+					onDrop={(side, route) => {
+						setDragging(false);
+						ctl.openAt(side, route);
+					}}
+				/>
+			) : null}
 			{shown.map((i, k) => {
 				const p = layout.panes[i];
 				if (!p) return null;

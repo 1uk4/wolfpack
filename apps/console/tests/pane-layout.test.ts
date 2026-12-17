@@ -1,7 +1,7 @@
 /** Seam: src/shared/panes (layout reducer, URL codec, persistence precedence). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { backInPane, closePane, focusPane, MAX_PANES, openInOther, setFull, setRatio, singlePane, swapPanes, type Layout } from "../src/shared/panes/layout.ts";
+import { openAt, backInPane, closePane, focusPane, MAX_PANES, openInOther, setFull, setRatio, singlePane, swapPanes, type Layout } from "../src/shared/panes/layout.ts";
 import { initialLayout, loadLayout, saveLayout } from "../src/shared/panes/store.ts";
 import { formatLayout, parseLayout } from "../src/shared/panes/url.ts";
 
@@ -83,5 +83,27 @@ describe("stored layouts and the nav regroup", () => {
 		assert.deepEqual(l.panes.map((p) => p.route), ["/kb", "/settings?tab=usage"]);
 		assert.equal(l.focus, 1);
 		assert.equal(initialLayout("", mem(), "/memory").panes[0]!.route, "/kb?tab=memory");
+	});
+});
+
+describe("openAt (drop on the main area)", () => {
+	it("splits a single pane: the new pane goes on the dropped side, focused, not full screen", () => {
+		const one = singlePane("/work?id=a");
+		const left = openAt(one, "left", "/kb");
+		assert.deepEqual(left.panes.map((p) => p.route), ["/kb", "/work?id=a"]);
+		assert.equal(left.focus, 0);
+		assert.equal(left.full, null);
+		const right = openAt(one, "right", "/kb");
+		assert.deepEqual(right.panes.map((p) => p.route), ["/work?id=a", "/kb"]);
+		assert.equal(right.focus, 1);
+		assert.equal(right.full, null);
+	});
+	it("with two panes it navigates the pane on that side, keeping its back history, and leaves full screen", () => {
+		const two = { ...openInOther(singlePane("/a"), 0, "/b"), full: 1 };
+		const l = openAt(two, "left", "/c");
+		assert.deepEqual(l.panes.map((p) => p.route), ["/c", "/b"]);
+		assert.deepEqual(l.panes[0]!.history, ["/a"]);
+		assert.equal(l.full, null);
+		assert.equal(l.focus, 0);
 	});
 });

@@ -196,4 +196,31 @@ describe("pane host", () => {
 		assert.ok(Math.abs(grow[0]! + grow[1]! - 1) < 1e-9);
 		assert.ok(Math.abs(grow[0]! - 0.7) < 1e-9);
 	});
+
+	describe("dropping a sidebar route on the main area", () => {
+		const dt = (type: string, value: string) => ({ dataTransfer: { types: [type], getData: (t: string) => (t === type ? value : ""), dropEffect: "none" } });
+		const ROUTE = "application/x-wolfpack-route";
+		const zone = (name: string) => host.querySelector(`[data-testid="drop-zone-${name}"]`);
+
+		it("one pane: halves open the route on the dropped side; a wolf drag shows no zones", async () => {
+			await mount("#/threads?id=a");
+			await fire(host.querySelector('[data-testid="pane-host"]')!, "dragover", dt("application/x-wolfpack-wolf", "w"));
+			assert.equal(zone("left"), null);
+			await fire(host.querySelector('[data-testid="pane-host"]')!, "dragover", dt(ROUTE, "/work?id=3"));
+			assert.ok(zone("left") && zone("right"));
+			await fire(zone("left")!, "drop", dt(ROUTE, "/work?id=3"));
+			assert.equal(loc.hash, "#/~p=%2Fwork%3Fid%3D3~%2Fthreads%3Fid%3Da&r=0.5&o=0");
+			assert.equal(zone("left"), null);
+		});
+		it("two panes: dropping on a pane replaces that pane's route and keeps its back history", async () => {
+			await mount("#/~p=%2Fthreads%3Fid%3Da~%2Fwork%3Fid%3D7&r=0.5&o=0");
+			await fire(host.querySelector('[data-testid="pane-host"]')!, "dragover", dt(ROUTE, "/work?id=9"));
+			await fire(zone("right")!, "drop", dt(ROUTE, "/work?id=9"));
+			assert.match(text(), /thread:a/);
+			assert.match(text(), /work:9/);
+			assert.doesNotMatch(text(), /work:7/);
+			await click(document.body.querySelectorAll('[aria-label="Back"]')[1]!);
+			assert.match(text(), /work:7/);
+		});
+	});
 });

@@ -23,7 +23,7 @@ import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";
 import { readCollapsedWolves, readSidebarOpen, writeCollapsedWolves, writeSidebarOpen } from "./sidebar-state";
-import { HOME_ROLE, NotifyToggle, RemoveThreadDialog, RowMenu, WOLF_DRAG, WolfFoldButton, WolfHeaderRow, WolfPrefsMenu, WolfRowBody, SubagentRow, type WolfFold, WolfSheet, useWolfHandle, wolfHex, type WolfMenuProps } from "./sidebar-parts";
+import { HOME_ROLE, NotifyToggle, RemoveThreadDialog, RowMenu, SectionLink, WOLF_DRAG, WolfFoldButton, WolfHeaderRow, WolfPrefsMenu, WolfRowBody, SubagentRow, type WolfFold, WolfSheet, useRouteDrag, useWolfHandle, wolfHex, type WolfMenuProps } from "./sidebar-parts";
 import { threadScore } from "./sidebar-search";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
 import { NeedsYouSection } from "./needs-you-section";
@@ -117,7 +117,7 @@ interface RowProps {
 function Row({ t, active, selected, nested, indented, offline, dot, progress, wolf, menu, fold, go, afterOpen, onRemove, actions, reload }: RowProps): ReactNode {
 	const route = threadRoute(t.id);
 	const home = t.kind === "home";
-	const handle = useWolfHandle(home ? menu : undefined);
+	const handle = useRouteDrag(route, useWolfHandle(home ? menu : undefined));
 	const meta = metaOf(t);
 	const working = t.status === "busy";
 	const accent = { "--thread-accent": dot ?? "transparent" } as CSSProperties;
@@ -415,16 +415,7 @@ export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { syst
 			)}
 			{phone || page ? null : <nav aria-label="Sections" className="mx-3 mb-2 flex flex-col gap-1.5">
 				{sections.map((n) => (
-					<a
-						key={n.path}
-						href={`#${n.path}`}
-						onClick={(e) => go(n.path, e)}
-						aria-current={isActive(activeGroup, n.group)}
-						className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
-					>
-						<n.icon className="size-3" />
-						{n.label}
-					</a>
+					<SectionLink key={n.path} path={n.path} label={n.label} icon={n.icon} current={isActive(activeGroup, n.group)} go={go} />
 				))}
 			</nav>}
 			<div className="mx-3 mb-2 mt-2 flex items-center gap-2 text-xs">

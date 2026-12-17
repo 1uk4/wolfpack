@@ -1,41 +1,61 @@
 "use client";
 // Workspaces' hooks: data for the page, plus the live event stream that keeps change sets current.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useRuntime } from "../../shared/app/app";
-import { useServiceQuery, type QueryShape } from "../../shared/query/hooks";
-import { queries, type MachineRow } from "./service";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createWorkspaceStore, type StoreSet } from "../../core/workspaces/events-store";
+import { useRuntime } from "../../shared/app/app";
+import { demoBackend, isOffline, realBackend, type Backend } from "./service";
 
-export function useMachines(): QueryShape<MachineRow[]> {
-	return useServiceQuery(queries.machines(useRuntime().client.api));
+const subHash = (fn: () => void) => {
+	window.addEventListener("hashchange", fn);
+	return () => window.removeEventListener("hashchange", fn);
+};
+/** Demo mode is on only for `#/workspaces?demo=1`. */
+export function useDemo(): boolean {
+	return useSyncExternalStore(subHash, () => /[?&]demo=1\b/.test(window.location.hash), () => false);
 }
-export function useTree(wolf: string | null, root: string | null): QueryShape<Record<string, unknown>> {
+export function useBackend(): Backend {
 	const api = useRuntime().client.api;
-	return useServiceQuery(wolf && root ? queries.tree(api, wolf, root) : null);
+	const demo = useDemo();
+	return useMemo(() => (demo ? demoBackend() : realBackend(api)), [api, demo]);
 }
-export function useDiff(wolf: string | null, setId: string | null, path: string | null): QueryShape<string> {
-	const api = useRuntime().client.api;
-	return useServiceQuery(wolf && setId && path ? queries.diff(api, wolf, setId, path) : null);
-}
-export function useFileFetcher(wolf: string, root: string) {
-	const api = useRuntime().client.api;
-	return (path: string) => api.workspaceApi.file({ path: { name: wolf }, query: { root, path } });
+
+export interface Loaded<T> { data: T | undefined; error: (Error & { status?: number }) | null; loading: boolean; offline: boolean; refresh: () => void }
+/** One async read, re-run when `deps` change or `refresh` is called; an aborted run never lands. */
+export function useLoad<T>(run: ((signal: AbortSignal) => Promise<T>) | null, deps: readonly unknown[]): Loaded<T> {
+	const [s, setS] = useState<{ data?: T; error: Error | null; loading: boolean }>({ error: null, loading: run !== null });
+	const [n, setN] = useState(0);
+	const ref = useRef(run);
+	ref.current = run;
+	useEffect(() => {
+		const go = ref.current;
+		if (!go) return setS({ error: null, loading: false });
+		const ac = new AbortController();
+		setS((p) => ({ ...(p.data !== undefined ? { data: p.data } : {}), error: null, loading: true }));
+		go(ac.signal).then(
+			(data) => !ac.signal.aborted && setS({ data, error: null, loading: false }),
+			(e: unknown) => !ac.signal.aborted && setS({ error: e instanceof Error ? e : new Error(String(e)), loading: false }),
+		);
+		return () => ac.abort();
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [...deps, n, run === null]);
+	return { data: s.data, error: s.error, loading: s.loading, offline: isOffline(s.error), refresh: useCallback(() => setN((x) => x + 1), []) };
 }
 
 /** The change sets of every thread of a wolf, kept live by core/workspaces/events-store: a change event refetches that set only, resync refetches all. */
-export function useWolfChanges(wolf: string | null, threadIds: readonly string[]): { sets: StoreSet[]; treeStamp: number; loading: boolean; error: Error | null; offline: boolean } {
-	const api = useRuntime().client.api;
+export function useWolfChanges(b: Backend, wolf: string | null, threadIds: readonly string[]): { sets: StoreSet[]; treeStamp: number; liveAt: number; loading: boolean; error: Error | null; offline: boolean; refresh: () => void } {
 	const ids = useRef(threadIds);
 	ids.current = threadIds;
 	const key = threadIds.join(",");
 	const [status, setStatus] = useState<{ loading: boolean; error: Error | null }>({ loading: true, error: null });
+	const [liveAt, setLiveAt] = useState(0);
+	const [n, setN] = useState(0);
 	const store = useMemo(
 		() =>
 			createWorkspaceStore({
-				fetchSet: async (id, threadId) => (await api.workspaceApi.changeSet({ path: { id: threadId, setId: id } })).set as unknown as StoreSet,
-				fetchAll: async () => (await Promise.all(ids.current.map((id) => api.workspaceApi.changes({ path: { id } })))).flatMap((r) => r.sets as unknown as StoreSet[]),
+				fetchSet: (id, threadId) => b.changeSet(wolf ?? "", threadId, id),
+				fetchAll: async () => (await Promise.all(ids.current.map((id) => b.changes(wolf ?? "", id)))).flat(),
 			}),
-		[api],
+		[b, wolf],
 	);
 	const state = useSyncExternalStore(store.subscribe, store.get, store.get);
 	useEffect(() => {
@@ -47,19 +67,22 @@ export function useWolfChanges(wolf: string | null, threadIds: readonly string[]
 			(e: unknown) => !gone && setStatus({ loading: false, error: e instanceof Error ? e : new Error(String(e)) }),
 		);
 		return () => void (gone = true);
-	}, [store, wolf, key]);
+	}, [store, wolf, key, n]);
 	useEffect(() => {
 		if (!wolf) return;
 		const ac = new AbortController();
 		void (async () => {
 			try {
-				for await (const e of api.workspaceApi.events({ path: { name: wolf } }, { signal: ac.signal })) await store.handle(e);
+				for await (const e of b.events(wolf, ac.signal)) {
+					await store.handle(e);
+					if (e.type === "workspace.change") setLiveAt(Date.now());
+				}
 			} catch {
-				// Stream ended or refused (hub offline): the sets keep what they have; a reload retries.
+				// Stream ended or refused (hub offline): the sets keep what they have; Retry reopens it.
 			}
 		})();
 		return () => ac.abort();
-	}, [api, store, wolf]);
+	}, [b, store, wolf, n]);
 	const sets = useMemo(() => Object.values(state.sets).filter((s) => ids.current.includes(s.threadId)), [state, key]);
-	return { sets, treeStamp: state.treeStamp, ...status, offline: (status.error as { status?: number } | null)?.status === 503 };
+	return { sets, treeStamp: state.treeStamp, liveAt, ...status, offline: isOffline(status.error), refresh: useCallback(() => setN((x) => x + 1), []) };
 }

@@ -8,3 +8,4 @@ export * from "./workspace-file.js";
 export * from "./settings.js";
 export * from "./folder.js";
 export * from "./manifest.js";
+export * from "./rebuild.js";

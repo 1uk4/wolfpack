@@ -82,7 +82,7 @@ export function createInstallLimiter(max: number): InstallLimiter {
     },
   };
 }
-const defaultLimiter = createInstallLimiter(INSTALL_CONCURRENCY);
+export const defaultInstallLimiter = createInstallLimiter(INSTALL_CONCURRENCY);
 
 export interface InstallOptions {
   runner?: InstallRunner;
@@ -201,7 +201,7 @@ export async function installDependencies(wsPath: string, opts: InstallOptions =
   let logPath: string | undefined;
   let release: (() => void) | undefined;
   try {
-    release = await (opts.limiter ?? defaultLimiter).acquire(opts.signal);
+    release = await (opts.limiter ?? defaultInstallLimiter).acquire(opts.signal);
   } catch {
     return aborted();
   }

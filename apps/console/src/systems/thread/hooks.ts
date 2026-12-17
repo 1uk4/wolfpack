@@ -1,13 +1,14 @@
 "use client";
 // Thread's hooks: what /threads calls to get its adapter and the composer's ports.
 import { useQueryClient } from "@tanstack/react-query";
-import type { ModelRow, ThreadCost, ThreadGit, ThreadModel } from "@wolfpack/protocol";
+import type { ThreadCost, ThreadGit, ThreadModel } from "@wolfpack/protocol";
 import { useEffect, useMemo, useRef } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
 import type { ThreadApi } from "./api";
 import { DEMO_CALL_ID, demoRun } from "../../shared/chat-bar/ask-demo";
+import { useModelCatalog } from "../../shared/chat-bar/model-catalog";
 import { createBrowserEnv } from "./model/dictation";
 import { createWarmMinter } from "./model/warm-minter";
 import { COST_SETTLE_MS, featureThreadQuery, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
@@ -87,12 +88,6 @@ export function useThreadTurnEnd(threadId: string, working: boolean): void {
 		timer.current = undefined;
 		was.current = false;
 	}, [threadId]);
-}
-
-/** The one model catalog hook every picker uses (GET /v1/models); undefined until read. With `wolf`, rows carry `reachable` for that wolf's machine. */
-export function useModelCatalog(wolf?: string): QueryShape<ModelRow[]> {
-	const api = useRuntime().client.api;
-	return useServiceQuery(wolf ? queries.wolfModels(api, wolf) : queries.models(api));
 }
 
 /** Just the draft store (no dictation), for views that hand text to a thread's draft. */

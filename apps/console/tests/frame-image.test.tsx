@@ -53,7 +53,8 @@ describe("frame image modal", () => {
 		await act(async () => { document.querySelector("[aria-label='Close image']")!.dispatchEvent(new dom.window.Event("click", { bubbles: true })); });
 		assert.equal(isOpen(), false);
 		await send(msg(PNG));
-		const modal = open() as HTMLElement;
+		open();
+		const modal = document.querySelector("[data-testid=frame-image-scrim]") as HTMLElement;
 		for (const t of ["pointerdown", "pointerup", "click"]) await act(async () => void modal.dispatchEvent(new dom.window.Event(t, { bubbles: true })));
 		assert.equal(isOpen(), false);
 		assert.equal(srcDoc(), before);

@@ -105,7 +105,7 @@ export function ModelPicker({ models, value, onChange, defaultRow, footer, notic
 					</button>
 				))}
 			</div>}
-			<div ref={list} role="listbox" aria-label="Models" aria-busy={frozen || undefined} onKeyDown={onKeys} className="flex flex-col">
+			<div ref={list} role="listbox" tabIndex={0} aria-label="Models" aria-busy={frozen || undefined} onKeyDown={onKeys} className="flex flex-col">
 				{defaultRow && (
 					<button type="button" role="option" aria-selected={!value} data-testid="model-default" disabled={frozen} onClick={() => void pick(null)} className={cn(rowCls, "disabled:opacity-50", !value && "bg-accent/50")}>
 						<span className="min-w-0 flex-1"><b className="font-semibold">{defaultRow.label}</b> <span className="text-xs text-muted-foreground">· {defaultRow.detail ?? "follows the wolf's setting"}</span></span>

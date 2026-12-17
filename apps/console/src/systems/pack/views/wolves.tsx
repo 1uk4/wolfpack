@@ -11,7 +11,7 @@ import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
 import { useRestartWolf, usePutWolfSettings, useWolfSettings } from "../hooks";
 import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
-import { useModelCatalog } from "../../thread/hooks";
+import { useModelCatalog } from "../../../shared/chat-bar/model-catalog";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { colourPatch, colourSwatches } from "../model/wolf-colour";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";

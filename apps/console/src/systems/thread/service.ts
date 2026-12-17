@@ -4,7 +4,7 @@
 // folds frames into a view and resumes from a cursor, not a cached read), so those views read through the port, not through the query cache.
 import type { QueryKey } from "@tanstack/react-query";
 import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
-import type { ModelRow, SubagentSummary, ThreadCost, ThreadGit, ThreadModel } from "@wolfpack/protocol";
+import type { SubagentSummary, ThreadCost, ThreadGit, ThreadModel } from "@wolfpack/protocol";
 import type { EventRule, ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
@@ -29,10 +29,6 @@ export const keys = {
 	cost: (id: string): QueryKey => ["thread", id, "cost"],
 	/** One bound work item's record (feature progress). */
 	workRecord: (workId: string): QueryKey => ["thread", "work-record", workId],
-	/** The hub's model catalog (the composer's tier hint). */
-	models: (): QueryKey => ["thread", "models"],
-	/** The catalog as one wolf's machine sees it (`reachable` per row). */
-	wolfModels: (wolf: string): QueryKey => ["thread", "models", wolf],
 	/** One thread's model (stored, effective, fallback). */
 	model: (id: string): QueryKey => ["thread", id, "model"],
 };
@@ -85,18 +81,6 @@ export const featureThreadQuery = (api: Api, featureId: string): QueryDef<{ id: 
 });
 
 export const queries = {
-	/** The hub's model catalog (GET /v1/models): built-in, so it changes only with a hub update. */
-	models: (api: Api): QueryDef<ModelRow[]> => ({
-		queryKey: keys.models(),
-		staleTime: 300_000,
-		queryFn: async ({ signal }) => (await api.models.list(undefined, { signal })).models,
-	}),
-	/** The catalog with `reachable` for one wolf's machine. */
-	wolfModels: (api: Api, wolf: string): QueryDef<ModelRow[]> => ({
-		queryKey: keys.wolfModels(wolf),
-		staleTime: 60_000,
-		queryFn: async ({ signal }) => (await api.models.list({ query: { wolf } }, { signal })).models,
-	}),
 	/** One thread's model: GET /v1/threads/:id/model. */
 	threadModel: (api: Api, id: string): QueryDef<ThreadModel> => ({
 		queryKey: keys.model(id),

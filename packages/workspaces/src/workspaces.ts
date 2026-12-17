@@ -88,7 +88,8 @@ export function childBranch(featureSlug: string, childSlug: string): string {
  */
 export function workspacePath(root: string, repoName: string, branch: string, mainDir?: string): string {
   if (mainDir) {
-    const rel = relative(resolve(root), resolve(mainDir));
+    const real = (p: string) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
+    const rel = relative(real(root), real(mainDir));
     const first = rel.split(sep)[0];
     if (rel && first && first !== ".." && !isAbsolute(rel) && rel.includes(sep)) return join(root, first, branchSlug(branch));
   }

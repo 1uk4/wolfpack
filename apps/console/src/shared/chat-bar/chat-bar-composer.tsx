@@ -1,4 +1,5 @@
 "use client";
+import { setPinSink } from "../../core/workspaces/pin-bus";
 
 /**
  * The expanded bar's input half (field, draft, attachments, send, stop). ChatBar mounts it only while the bar is open and not on the attached
@@ -127,6 +128,11 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		registerAppend((words) => { const n = noteRef.current; if (n) n.onNote(appendTranscript(n.note, words)); else put(appendTranscript(valueRef.current, words)); });
 		return () => registerAppend(null);
 	}, [registerAppend, put]);
+	// A change pinned from the Workspaces page lands as its `path:start-end` reference (core/workspaces/pin-bus).
+	useEffect(() => {
+		setPinSink((b) => put(appendTranscript(valueRef.current, b.text)));
+		return () => setPinSink(null);
+	}, [put]);
 	useEffect(() => {
 		setDictationFocus(() => {
 			const el = fieldRef.current;

@@ -4,6 +4,7 @@ import type { PanelScope } from "./panel-scope";
 /** The eleven systems of the new console (13-console.md §2). */
 export const SYSTEM_IDS = [
 	"workspace",
+	"workspaces",
 	"work",
 	"pack",
 	"thread",

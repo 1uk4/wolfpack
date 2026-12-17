@@ -6,6 +6,13 @@ import { DEMO_INSTANCES, DEMO_THREADS, OFFLINE_WOLVES, demoBump, demoDiff, demoF
 import type { WorkspaceInstance } from "../../core/workspaces/registry";
 import type { ListDir } from "./scope";
 import type { Api } from "../../shared/sdk";
+import { demoOps } from "../../core/workspaces/fixtures";
+
+type Ops = Api["workspaceApi"];
+export type CleanupPlan = Awaited<ReturnType<Ops["cleanupPlan"]>>;
+export type CleanupResults = Awaited<ReturnType<Ops["cleanupApply"]>>;
+export type RebuildPlan = Awaited<ReturnType<Ops["rebuildPlan"]>>;
+export type RebuildJob = Awaited<ReturnType<Ops["rebuildJob"]>>;
 
 export interface ThreadRow { id: string; title: string; wolf: string; parentThreadId?: string; branch?: string; live?: string }
 export interface FileBody { path: string; size: number; binary: boolean; truncated: boolean; content?: string }
@@ -21,6 +28,12 @@ export interface Backend {
 	file(wolf: string, root: string, path: string): Promise<FileBody>;
 	listDir(wolf: string, root: string, dir: string): ReturnType<ListDir>;
 	events(wolf: string, signal: AbortSignal): AsyncIterable<WorkspaceEvent>;
+	cleanupPlan(wolf: string, root: string, paths?: string[]): Promise<CleanupPlan>;
+	cleanupApply(wolf: string, root: string, token: string, paths: string[]): Promise<CleanupResults>;
+	rebuildPlan(wolf: string, root: string): Promise<RebuildPlan>;
+	rebuild(wolf: string, root: string, digest: string, force?: boolean): Promise<{ jobId: string }>;
+	rebuildJob(wolf: string, jobId: string): Promise<RebuildJob>;
+	rebuildAbort(wolf: string, jobId: string): Promise<{ aborted: boolean }>;
 }
 
 /** True for the hub's "machine offline" answer. */
@@ -51,6 +64,12 @@ export function realBackend(api: Api): Backend {
 		file: (name, root, path) => api.workspaceApi.file({ path: { name }, query: { root, path } }).catch(markDenied),
 		listDir: async (name, root, dir) => { const r = await api.workspaceApi.listing({ path: { name }, query: { root, ...(dir ? { dir } : {}) } }); return { dirs: r.dirs, files: r.files }; },
 		events: (name, signal) => api.workspaceApi.events({ path: { name } }, { signal }),
+		cleanupPlan: (name, root, paths) => api.workspaceApi.cleanupPlan({ path: { name }, body: { root, ...(paths ? { paths } : {}) } }),
+		cleanupApply: (name, root, token, paths) => api.workspaceApi.cleanupApply({ path: { name }, body: { root, token, paths } }),
+		rebuildPlan: (name, root) => api.workspaceApi.rebuildPlan({ path: { name }, body: { root } }),
+		rebuild: (name, root, digest, force) => api.workspaceApi.rebuild({ path: { name }, body: { root, digest, ...(force ? { force: true } : {}) } }),
+		rebuildJob: (name, jobId) => api.workspaceApi.rebuildJob({ path: { name, jobId } }),
+		rebuildAbort: (name, jobId) => api.workspaceApi.rebuildAbort({ path: { name, jobId } }),
 	};
 }
 
@@ -60,7 +79,9 @@ const offline = (wolf: string) => {
 const later = <T,>(v: () => T): Promise<T> => new Promise((ok, no) => setTimeout(() => { try { ok(v()); } catch (e) { no(e); } }, 120));
 
 export function demoBackend(): Backend {
+	const ops = demoOps();
 	return {
+		...ops,
 		demo: true,
 		instances: () => later(() => DEMO_INSTANCES),
 		threads: (wolf) => later(() => { offline(wolf); return (DEMO_THREADS[wolf] ?? []) as ThreadRow[]; }),

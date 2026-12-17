@@ -14,6 +14,7 @@ import { WorkspaceScope, toBranchNode } from "../scope";
 import { BranchHealth } from "./branch-health";
 import { ChangesPane, Counts } from "./changes-pane";
 import { DiffView } from "./diff-view";
+import { CleanupDialog, RebuildDialog } from "./ops";
 
 type Scope = { kind: "base" } | { kind: "thread"; id: string };
 const threadHref = (id: string) => `#/threads?id=${encodeURIComponent(id)}`;
@@ -71,8 +72,10 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 	const [scope, setScope] = useState<Scope>({ kind: "base" });
 	const [setId, setSetId] = useState<string | null>(null);
 	const [path, setPath] = useState<string | null>(null);
+	const [dlg, setDlg] = useState<{ kind: "cleanup" } | { kind: "rebuild" } | null>(null);
+	const [treeKick, setTreeKick] = useState(0);
 	useEffect(() => { setSetId(null); setPath(null); }, [scope]);
-	const baseTree = useLoad(scope.kind === "base" && !threads.error ? (s) => backend.tree(wolf, inst.path, s) : null, [backend, wolf, inst.path, scope.kind, ch.treeStamp]);
+	const baseTree = useLoad(scope.kind === "base" && !threads.error ? (s) => backend.tree(wolf, inst.path, s) : null, [backend, wolf, inst.path, scope.kind, ch.treeStamp, treeKick]);
 	const scopeTree = useMemo(() => (baseTree.data ? toBranchNode(baseTree.data, inst.path) : null), [baseTree.data, inst.path]);
 	const listDir = useCallback((d: string) => backend.listDir(wolf, inst.path, d), [backend, wolf, inst.path]);
 	const fetchFile = useCallback((p: string) => backend.file(wolf, inst.path, p), [backend, wolf, inst.path]);
@@ -110,8 +113,8 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 		) : baseTree.data ? (
 			<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className="min-h-0 flex-1 overflow-auto">
 				<WorkspaceScope tree={scopeTree!} root={inst.path} fetchFile={fetchFile} listDir={listDir} onPin={(p) => pinToComposer(pinBadge(p))} />
-				<h2 className="px-4 pb-1 pt-4 text-xs font-medium text-muted-foreground">Branch health</h2>
-				<BranchHealth tree={baseTree.data} />
+				<div className="flex items-center justify-between gap-2 px-4 pb-1 pt-4"><h2 className="text-xs font-medium text-muted-foreground">Branch health</h2><button type="button" onClick={() => setDlg({ kind: "cleanup" })} className="min-h-11 rounded-md border px-3 text-xs md:min-h-8">Clean up…</button></div>
+				<BranchHealth tree={baseTree.data} onClean={() => setDlg({ kind: "cleanup" })} />
 			</div>
 		) : <PageLoader label="Loading branch tree" caption="Loading branch tree" />;
 	} else if (!current) body = <StateBlock kind="empty" text="No changes yet in this thread" />;
@@ -152,6 +155,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 						<span className="rounded border px-1.5 text-xs text-muted-foreground">git</span>
 						<span className="rounded border px-1.5 text-xs text-muted-foreground">{inst.host}</span>
 						<span className="text-xs text-muted-foreground">{inst.wolf}</span>
+						<button type="button" onClick={() => setDlg({ kind: "rebuild" })} className="ml-auto min-h-11 rounded-md border px-3 text-xs md:min-h-8">Rebuild…</button>
 					</div>
 					<p className="mb-2 mt-1 text-xs text-muted-foreground" data-testid="ws-stats">{inst.path} · {rows.length} threads · {all.files} changed files · <Counts a={all.added} r={all.removed} />{inst.manifestRef ? ` · ${inst.manifestRef}` : ""}</p>
 					<div className="mb-2 flex flex-col gap-2 md:hidden">
@@ -165,6 +169,8 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 					</div>
 				</div>
 				<div className="flex min-h-0 flex-1 flex-col border-t">{body}</div>
+				{dlg?.kind === "cleanup" ? <CleanupDialog backend={backend} wolf={wolf} root={inst.path} onClose={() => setDlg(null)} onApplied={() => setTreeKick((n) => n + 1)} /> : null}
+				{dlg?.kind === "rebuild" ? <RebuildDialog backend={backend} wolf={wolf} root={inst.path} onClose={() => setDlg(null)} /> : null}
 			</div>
 		</div>
 	);

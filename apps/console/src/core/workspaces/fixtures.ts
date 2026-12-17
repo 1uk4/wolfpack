@@ -189,3 +189,55 @@ export function demoFile(path: string): { path: string; size: number; binary: bo
 	const content = DEMO_FILES[path];
 	return content === undefined ? { path, size: 60, binary: false, truncated: false, content: `// ${path}\n// (demo content)\nexport {};\n` } : { path, size: content.length, binary: false, truncated: false, content };
 }
+
+/** Demo cleanup and rebuild: two removable worktrees and one refused as dirty; a three-step plan with one key; a fake job over about 8 s; the second plan fetch of snapjack changes its digest once. */
+export function demoOps() {
+	let plans = 0;
+	let applied = false;
+	const aborted = new Set<string>();
+	const jobs = new Map<string, number>();
+	let jobSeq = 0;
+	const fail = (status: number, code: string, details?: Record<string, unknown>) => Object.assign(new Error(code), { status, code, details });
+	const wait = <T,>(v: () => T): Promise<T> => new Promise((ok, no) => setTimeout(() => { try { ok(v()); } catch (e) { no(e); } }, 150));
+	const digestOf = (root: string) => (root.includes("snapjack") && plans >= 2 ? "d9c8b7a6e5f4aa11" : "a1b2c3d4e5f60789");
+	return {
+		cleanupPlan: (_w: string, root: string) => wait(() => ({
+			token: "demo-token", expiresAt: Date.now() + 60_000,
+			items: [
+				{ path: `${root}/.worktrees/old-spike`, branch: "spike/graph-layout", kind: "worktree", action: "remove-worktree+branch" as const, reasons: ["merged into the base", "no uncommitted changes"] },
+				{ path: `${root}/.worktrees/slider-fix`, branch: "fix/slider-snap", kind: "worktree", action: "remove-worktree" as const, reasons: ["no changes for 30 days", "no uncommitted changes"] },
+				{ path: `${root}/.worktrees/kb-loop`, branch: "feat/g6G5KJb-kb-loop-measurement", kind: "worktree", action: "report-only" as const, reasons: ["dirty: 3 files have uncommitted changes"] },
+			],
+		})),
+		cleanupApply: (_w: string, _r: string, token: string, paths: string[]) => wait(() => {
+			if (token !== "demo-token") throw fail(409, "preview_stale");
+			applied = true;
+			return { results: paths.map((path, i) => ({ path, branch: i ? "fix/slider-snap" : "spike/graph-layout", ok: true, outcome: (i ? "partial" : "removed") as "partial" | "removed", removedWorktree: true, removedBranch: !i, ...(i ? { reason: "branch kept: not merged" } : {}) })) };
+		}),
+		rebuildPlan: (_w: string, root: string) => wait(() => {
+			plans++;
+			void applied;
+			return {
+				manifest: { name: root.includes("snapjack") ? "snapjack" : "wolfpack", origin: "git@github.com:demo/workspace.git", base: "wolf/1uk4", setup: [{ name: "install", run: ["pnpm", "install", "--frozen-lockfile"], timeoutSec: 600 }, { name: "build packages", run: ["pnpm", "build:packages"], timeoutSec: 900 }, { name: "codegen", run: ["node", "scripts/gen.mjs", "--all", "--out", "packages/protocol/generated/very/long/path/that/keeps/going/to/prove/wrapping"], timeoutSec: 120 }], env: ["ANTHROPIC_API_KEY"] },
+				digest: digestOf(root), manifestRef: "pack@a1b2c3d", targetDir: `${root}-rebuild`, warnings: [],
+			};
+		}),
+		rebuild: (_w: string, root: string, digest: string) => wait(() => {
+			if (digest !== digestOf(root)) throw fail(409, "preview_stale", { reason: "digest_mismatch" });
+			const id = `demo-job-${++jobSeq}`;
+			jobs.set(id, Date.now());
+			return { jobId: id };
+		}),
+		rebuildJob: (_w: string, jobId: string) => wait(() => {
+			const t0 = jobs.get(jobId);
+			if (t0 === undefined) throw fail(404, "not_found");
+			if (aborted.has(jobId)) return { jobId, state: "aborted" as const, targetDir: "/Users/demo/Code/wolfpack-rebuild", digest: "a1b2c3d4e5f60789", manifestRef: "pack@a1b2c3d", startedAt: t0 };
+			const done = Date.now() - t0 >= 8000;
+			return {
+				jobId, state: (done ? "done" : "running") as "done" | "running", targetDir: "/Users/demo/Code/wolfpack-rebuild", digest: "a1b2c3d4e5f60789", manifestRef: "pack@a1b2c3d", startedAt: t0,
+				...(done ? { result: { ok: true, steps: [{ name: "install", ms: 3100, code: 0, timedOut: false, queueMs: 2400 }, { name: "build packages", ms: 2200, code: 0, timedOut: false }, { name: "codegen", ms: 300, code: 0, timedOut: false }], cloneMs: 900, checkoutMs: 200, totalMs: 9100, timeToUsableMs: 7600, missingEnv: ["ANTHROPIC_API_KEY"], warnings: [], stale: true } } : {}),
+			};
+		}),
+		rebuildAbort: (_w: string, jobId: string) => wait(() => { aborted.add(jobId); return { aborted: true }; }),
+	};
+}

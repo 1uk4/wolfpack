@@ -57,7 +57,7 @@ export function createWorkspaceStore(d: StoreDeps) {
 				if (held && e.version <= held.version) return;
 				return setOne(await d.fetchSet(e.setId, e.threadId));
 			}
-			// hello
+			if (e.type !== "hello") return;
 			put({ ...state, boot: e.boot });
 			for (const h of e.sets) {
 				const held = state.sets[h.setId];

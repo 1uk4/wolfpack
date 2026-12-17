@@ -6,34 +6,26 @@ import { createWorkspaceStore, type StoreSet } from "../../core/workspaces/event
 import { useRuntime } from "../../shared/app/app";
 import { demoBackend, isOffline, realBackend, type Backend } from "./service";
 
-const subHash = (fn: () => void) => {
-	window.addEventListener("hashchange", fn);
-	return () => window.removeEventListener("hashchange", fn);
-};
-/** Demo mode is on only for `#/workspaces?demo=1`. */
-export function useDemo(): boolean {
-	return useSyncExternalStore(subHash, () => /[?&]demo=1\b/.test(window.location.hash), () => false);
-}
-export function useBackend(): Backend {
+export { isDenied, isOffline } from "./service";
+export type { Backend, CleanupPlan, CleanupResults, RebuildJob, RebuildPlan } from "./service";
+
+/** `demo` comes from the view (it reads the route); this hook never reads the route. */
+export function useBackend(demo: boolean): Backend {
 	const api = useRuntime().client.api;
-	const demo = useDemo();
 	return useMemo(() => (demo ? demoBackend() : realBackend(api)), [api, demo]);
 }
 
-const hubs = new WeakMap<Backend, ReturnType<typeof createLiveHub>>();
-/** One live hub per backend: every hook on the page and in the thread panel shares one stream per wolf. */
+const HUB = Symbol("workspaces.liveHub");
+type WithHub = Backend & { [HUB]?: ReturnType<typeof createLiveHub> };
+/** One live hub per backend (kept on the backend itself, no module state): every hook on the page and in the thread panel shares one stream per wolf. */
 function hubOf(b: Backend) {
-	let h = hubs.get(b);
-	if (!h) {
-		h = createLiveHub({ open: (wolf, signal) => b.events(wolf, signal), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) });
-		hubs.set(b, h);
-	}
-	return h;
+	const w = b as WithHub;
+	return (w[HUB] ??= createLiveHub({ open: (wolf, signal) => b.events(wolf, signal), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) }));
 }
 
 export interface Loaded<T> { data: T | undefined; error: (Error & { status?: number }) | null; loading: boolean; offline: boolean; refresh: () => void }
 /** One async read, re-run when `deps` change or `refresh` is called; an aborted run never lands. */
-export function useLoad<T>(run: ((signal: AbortSignal) => Promise<T>) | null, deps: readonly unknown[]): Loaded<T> {
+export function useRead<T>(run: ((signal: AbortSignal) => Promise<T>) | null, deps: readonly unknown[]): Loaded<T> {
 	const [s, setS] = useState<{ data?: T; error: Error | null; loading: boolean }>({ error: null, loading: run !== null });
 	const [n, setN] = useState(0);
 	const ref = useRef(run);

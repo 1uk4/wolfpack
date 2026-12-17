@@ -8,7 +8,8 @@ import { PageLoader } from "../../../shared/ui/page-loader";
 import type { SlotProps } from "../../../shared/manifest";
 import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { setPanelLive } from "./panel-live";
-import { useBackend, useLoad, useWolfChanges } from "../hooks";
+import { useBackend, useRead, useWolfChanges } from "../hooks";
+import { useDemo } from "./demo";
 import { ChangesPane, Counts } from "./changes-pane";
 import { DiffView } from "./diff-view";
 
@@ -43,10 +44,10 @@ export function OpenLink({ href }: { href: string }): ReactNode {
 
 /** The Workspace panel beside a thread: only this thread's change sets (and its sub-agents'), files with +/-, a file's diff, pin, and a link to the full page. `sheet` is the phone's full-screen form. */
 export function ThreadWorkspacePanel({ wolf, threadId, onClose, sheet }: SlotProps["thread.workspace"]): ReactNode {
-	const backend = useBackend();
-	const threads = useLoad((s) => backend.threads(wolf, s), [backend, wolf]);
+	const backend = useBackend(useDemo());
+	const threads = useRead((s) => backend.threads(wolf, s), [backend, wolf]);
 	const ids = useMemo(() => [threadId, ...(threads.data ?? []).filter((t) => t.parentThreadId === threadId).map((t) => t.id)], [threads.data, threadId]);
-	const insts = useLoad((s) => backend.instances(s), [backend]);
+	const insts = useRead((s) => backend.instances(s), [backend]);
 	const ch = useWolfChanges(backend, threads.data || threads.error ? wolf : null, ids);
 	const rows = useMemo(() => orderSets(ch.sets), [ch.sets]);
 	const [setId, setSetId] = useState<string | null>(null);

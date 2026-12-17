@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../../shared/ui/button";
 import { Sheet } from "../../../shared/ui/sheet";
-import type { Backend, CleanupPlan, CleanupResults, RebuildJob, RebuildPlan } from "../service";
+import type { Backend, CleanupPlan, CleanupResults, RebuildJob, RebuildPlan } from "../hooks";
 
 const errOf = (e: unknown): { code?: string; message: string; details?: Record<string, unknown> } => {
 	const x = e as { code?: string; message?: string; details?: Record<string, unknown> } | null;

@@ -6,8 +6,8 @@ import { pinBadge } from "../../../core/workspaces/pin";
 import { pinToComposer } from "../../../core/workspaces/pin-bus";
 import { PageLoader } from "../../../shared/ui/page-loader";
 import { StateBlock } from "../../../shared/ui/page";
-import { useLoad } from "../hooks";
-import { isDenied, isOffline, type Backend } from "../service";
+import { useRead } from "../hooks";
+import { isDenied, isOffline, type Backend } from "../hooks";
 
 const TONE = { add: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", del: "bg-red-500/10 text-red-700 dark:text-red-300", ctx: "text-foreground/80" } as const;
 const MARK = { add: "+", del: "−", ctx: " " } as const;
@@ -15,7 +15,7 @@ const IconBtn = "inline-flex size-11 shrink-0 items-center justify-center rounde
 
 /** The unified diff of one file of a set: sticky header (back, path, wrap, pin file), hunk headers with a pin each, numbered lines in add/del tones. */
 export function DiffView({ backend, wolf, setId, path, counts, onBack, alwaysBack }: { alwaysBack?: boolean; backend: Backend; wolf: string; setId: string; path: string; counts: { added: number; removed: number }; onBack: () => void }): ReactNode {
-	const q = useLoad((signal) => backend.diff(wolf, setId, path, signal), [backend, wolf, setId, path]);
+	const q = useRead((signal) => backend.diff(wolf, setId, path, signal), [backend, wolf, setId, path]);
 	const parsed = useMemo(() => (q.data === undefined ? null : parseUnifiedDiff(q.data)), [q.data]);
 	const [wrap, setWrap] = useState(false);
 	const pinFile = () => pinToComposer(pinBadge({ path, startLine: 1, endLine: Math.max(1, ...(parsed?.hunks.flatMap((h) => h.lines.map((l) => l.newNo ?? 0)) ?? [1])), ...counts }));

@@ -8,8 +8,9 @@ import { pinBadge } from "../../../core/workspaces/pin";
 import { pinToComposer } from "../../../core/workspaces/pin-bus";
 import { StateBlock } from "../../../shared/ui/page";
 import { PageLoader } from "../../../shared/ui/page-loader";
-import { useBackend, useLoad, useWolfChanges } from "../hooks";
-import { isDenied, type Backend } from "../service";
+import { useBackend, useRead, useWolfChanges } from "../hooks";
+import { useDemo } from "./demo";
+import { isDenied, type Backend } from "../hooks";
 import { WorkspaceScope, toBranchNode } from "../scope";
 import { BranchHealth } from "./branch-health";
 import { ChangesPane, Counts } from "./changes-pane";
@@ -65,7 +66,7 @@ function Rail({ groups, current, onPick, children }: { groups: MachineGroup[]; c
 
 function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: WorkspaceInstance; groups: MachineGroup[]; onPick: (id: string) => void }): ReactNode {
 	const wolf = inst.wolf;
-	const threads = useLoad((s) => backend.threads(wolf, s), [backend, wolf]);
+	const threads = useRead((s) => backend.threads(wolf, s), [backend, wolf]);
 	const rows = threads.data ?? [];
 	const ids = useMemo(() => rows.map((t) => t.id), [rows]);
 	const ch = useWolfChanges(backend, threads.data ? wolf : null, ids);
@@ -75,7 +76,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 	const [dlg, setDlg] = useState<{ kind: "cleanup"; branch?: string } | { kind: "rebuild" } | null>(null);
 	const [treeKick, setTreeKick] = useState(0);
 	useEffect(() => { setSetId(null); setPath(null); }, [scope]);
-	const baseTree = useLoad(scope.kind === "base" && !threads.error ? (s) => backend.tree(wolf, inst.path, s) : null, [backend, wolf, inst.path, scope.kind, ch.treeStamp, treeKick]);
+	const baseTree = useRead(scope.kind === "base" && !threads.error ? (s) => backend.tree(wolf, inst.path, s) : null, [backend, wolf, inst.path, scope.kind, ch.treeStamp, treeKick]);
 	const scopeTree = useMemo(() => (baseTree.data ? toBranchNode(baseTree.data, inst.path) : null), [baseTree.data, inst.path]);
 	const listDir = useCallback((d: string) => backend.listDir(wolf, inst.path, d), [backend, wolf, inst.path]);
 	const fetchFile = useCallback((p: string) => backend.file(wolf, inst.path, p), [backend, wolf, inst.path]);
@@ -177,8 +178,8 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 }
 
 export function WorkspacesPage(): ReactNode {
-	const backend = useBackend();
-	const reg = useLoad((s) => backend.instances(s), [backend]);
+	const backend = useBackend(useDemo());
+	const reg = useRead((s) => backend.instances(s), [backend]);
 	const [pick, setPick] = useState<string | null>(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("instance"));
 	if (reg.error) return <StateBlock kind="error" text={reg.offline ? "The hub is offline." : "Workspaces could not be loaded."} onRetry={reg.refresh} />;
 	if (!reg.data) return <PageLoader label="Loading workspaces" caption="Loading workspaces" />;

@@ -3,12 +3,16 @@ import { friendlyLoadError } from "../../../shared/friendly-error";
 // Settings > Wolves: the memory model and the three tier models of one wolf, picked from the hub's catalog and saved to the pack with its etag.
 // The hub refuses a model outside the catalog too; the menus only offer catalog models.
 import { useState, type ReactNode } from "react";
+import type { ModelRow } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { StateBlock } from "../../../shared/ui/page";
-import { useModelCatalog, useUpdateWolf, useWolfEntry, useWolfNames } from "../hooks";
+import { useModelCatalog } from "../../thread/hooks";
+import { ModelPicker } from "../../../shared/chat-bar/model-picker";
+import { ChevronDown } from "lucide-react";
+import { useIsWide } from "../../../shared/ui/use-media";
+import { useUpdateWolf, useWolfEntry, useWolfNames } from "../hooks";
 import { OfflineNote, SectionTitle, SelectBox, SettingsRow, useRowSaves } from "./controls";
-import { SearchMenu, type MenuItem } from "./search-menu";
 
 const TIERS = ["main", "smart", "fast"] as const;
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
@@ -34,12 +38,12 @@ export function WolvesSection(): ReactNode {
 			<SettingsRow label="Wolf">
 				<SelectBox label="Wolf" value={name} options={wolves.map((w) => ({ value: w, label: w }))} onChange={setPicked} />
 			</SettingsRow>
-			<WolfModels key={name} name={name} models={catalog.load.data.models} />
+			<WolfModels key={name} name={name} models={catalog.load.data} />
 		</div>
 	);
 }
 
-function WolfModels({ name, models }: { name: string; models: { provider: string; id: string; label: string }[] }): ReactNode {
+function WolfModels({ name, models }: { name: string; models: ModelRow[] }): ReactNode {
 	const writes = useWritesEnabled();
 	const saves = useRowSaves();
 	const entryQ = useWolfEntry(name);
@@ -49,14 +53,29 @@ function WolfModels({ name, models }: { name: string; models: { provider: string
 	if (entry.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolf…" />;
 	const { etag, wolf } = entry.load.data;
 	const memory = rec(rec(wolf.runtime).memory).model;
-	const items = (provider: string | null): MenuItem[] => models.filter((m) => provider === null || m.provider === provider).map((m) => ({ key: m.id, label: m.label, search: `${m.provider} ${m.id}`, detail: m.provider, checked: false }));
 	const save = (row: string, body: Record<string, unknown>) =>
 		void saves.run(row, () => unwrap(update.run({ name, body, etag })));
+	const phone = !useIsWide();
 	const label = (id: unknown) => (typeof id === "string" ? models.find((m) => m.id === id)?.label ?? id : "Default");
+	const picker = (row: string, current: unknown, provider: unknown, onPick: (m: { provider: string; id: string }) => void) => (
+		<ModelPicker
+			models={models}
+			value={typeof current === "string" ? { provider: typeof provider === "string" ? provider : models.find((m) => m.id === current)?.provider ?? "", id: current } : null}
+			onChange={(m) => { if (m) onPick(m); }}
+			phone={phone}
+			disabled={!writes}
+			trigger={({ open, toggle }) => (
+				<button type="button" aria-label={row} aria-haspopup="dialog" aria-expanded={open} disabled={!writes} onClick={toggle} className="flex min-h-11 w-48 items-center justify-between gap-2 rounded-md border border-border bg-transparent px-2 text-sm disabled:opacity-50 md:min-h-9">
+					<span className="truncate">{label(current)}</span>
+					<ChevronDown aria-hidden className="size-4 shrink-0" />
+				</button>
+			)}
+		/>
+	);
 	return (
 		<>
-			<SettingsRow label="Memory model" hint="Memory uses an Anthropic model from the catalog." pending={saves.pending("Memory model")} error={saves.error("Memory model")}>
-				<SearchMenu ariaLabel="Memory model" triggerLabel={label(memory)} placeholder="Search models…" items={items("anthropic")} disabled={!writes} onPick={(id) => save("Memory model", { runtime: { memory: { model: id } } })} />
+			<SettingsRow label="Memory model" hint="Memory uses a model from the catalog." pending={saves.pending("Memory model")} error={saves.error("Memory model")}>
+				{picker("Memory model", memory, undefined, (m) => save("Memory model", { runtime: { memory: { model: m.id } } }))}
 			</SettingsRow>
 			{TIERS.map((tier) => {
 				const ref = rec(rec(wolf.tiers)[tier]);
@@ -64,7 +83,7 @@ function WolfModels({ name, models }: { name: string; models: { provider: string
 				const row = `${tier[0]!.toUpperCase()}${tier.slice(1)} model`;
 				return (
 					<SettingsRow key={tier} label={row} hint={`Provider: ${provider}`} pending={saves.pending(row)} error={saves.error(row)}>
-						<SearchMenu ariaLabel={row} triggerLabel={label(ref.model)} placeholder="Search models…" items={items(provider)} disabled={!writes} onPick={(id) => save(row, { tiers: { [tier]: { provider, model: id } } })} />
+						{picker(row, ref.model, provider, (m) => save(row, { tiers: { [tier]: { provider: m.provider, model: m.id } } }))}
 					</SettingsRow>
 				);
 			})}

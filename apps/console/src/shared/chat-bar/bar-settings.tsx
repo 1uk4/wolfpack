@@ -84,7 +84,7 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 	const dialog = useRef<HTMLDivElement | null>(null);
 	const autoShipId = useId();
 	const steerId = useId();
-	const mainHint = useModelCatalog()?.find((m) => m.default)?.label;
+	const mainHint = useModelCatalog().data?.find((m) => m.default)?.label;
 	const row = cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-sm", phone && "min-h-11");
 
 	// Focus moves in on open (the dialog itself until the switch is enabled, then the first control).

@@ -14,7 +14,7 @@ const MARK = { add: "+", del: "−", ctx: " " } as const;
 const IconBtn = "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
 
 /** The unified diff of one file of a set: sticky header (back, path, wrap, pin file), hunk headers with a pin each, numbered lines in add/del tones. */
-export function DiffView({ backend, wolf, setId, path, counts, onBack }: { backend: Backend; wolf: string; setId: string; path: string; counts: { added: number; removed: number }; onBack: () => void }): ReactNode {
+export function DiffView({ backend, wolf, setId, path, counts, onBack, alwaysBack }: { alwaysBack?: boolean; backend: Backend; wolf: string; setId: string; path: string; counts: { added: number; removed: number }; onBack: () => void }): ReactNode {
 	const q = useLoad((signal) => backend.diff(wolf, setId, path, signal), [backend, wolf, setId, path]);
 	const parsed = useMemo(() => (q.data === undefined ? null : parseUnifiedDiff(q.data)), [q.data]);
 	const [wrap, setWrap] = useState(false);
@@ -52,9 +52,9 @@ export function DiffView({ backend, wolf, setId, path, counts, onBack }: { backe
 			</div>
 		);
 	return (
-		<div className="flex min-w-0 flex-1 flex-col">
+		<div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden">
 			<div className="sticky top-0 z-10 flex items-center gap-1 border-b bg-card px-1">
-				<button type="button" aria-label="Back to files" className={`${IconBtn} lg:hidden`} onClick={onBack}><ArrowLeft className="size-4" /></button>
+				<button type="button" aria-label="Back to files" className={`${IconBtn} ${alwaysBack ? "" : "lg:hidden"}`} onClick={onBack}><ArrowLeft className="size-4" /></button>
 				<span className="min-w-0 flex-1 truncate pl-2 font-mono text-xs" title={path}>{path}</span>
 				<button type="button" aria-label="Wrap lines" aria-pressed={wrap} className={`${IconBtn} ${wrap ? "bg-accent text-foreground" : ""}`} onClick={() => setWrap(!wrap)}><WrapText className="size-4" /></button>
 				<button type="button" aria-label="Pin file" className={IconBtn} onClick={pinFile}><Pin className="size-4" /></button>

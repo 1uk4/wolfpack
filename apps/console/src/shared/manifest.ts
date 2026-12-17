@@ -127,6 +127,8 @@ export interface SlotProps {
 	"viewer.reader": { kind: string; id: string; onTitle(title: string): void; onOpen(d: { kind: string; id: string }): void };
 	/** The floating bar's paged ask sheet (Thread contributes it). The bar renders `useSlotViews(prefs, "chatbar.ask")` above its composer and never imports the contributor. */
 	"chatbar.ask": { wolf: string; threadId: string };
+	/** The Workspace panel beside a thread (Workspaces contributes it): that thread's change sets, live. `onClose` closes the column (or leaves the phone route). */
+	"thread.workspace": { wolf: string; threadId: string; onClose(): void; sheet?: boolean };
 }
 export type SlotName = keyof SlotProps;
 export type SlotViews = { [S in SlotName]?: ComponentType<SlotProps[S]> };

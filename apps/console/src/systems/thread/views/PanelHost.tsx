@@ -2,6 +2,8 @@
 // TH-01.11: the right column of the thread page. It hosts the shared Activity / Memory / Knowledge panel, or the viewer when one is open.
 import { Eye, PanelRight } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { FolderGit2 } from "lucide-react";
+import { setWorkspacePanel, subscribeWorkspacePanel, workspacePanelOpenFor } from "../model/workspace-panel";
 import { PanelHost as SharedPanelHost, useLocalPanelState } from "../../../shared/panel-host";
 import { usePanelViews } from "../../../shared/panels";
 import { useIsWide } from "../../../shared/ui/use-media";
@@ -48,11 +50,14 @@ const PanelHostInner: ThreadMount = ({ ctx }) => {
 		available: (id) => id === "viewer" && wolf !== "",
 		open: (_id, props) => { const d = props as { kind?: unknown; id?: unknown; title?: unknown }; if (typeof d?.kind === "string" && typeof d.id === "string") openView(wolf, threadId, { kind: d.kind, id: d.id, ...(typeof d.title === "string" ? { title: d.title } : {}) }); },
 	}), [wolf, threadId]);
+	const wsOpen = useSyncExternalStore(subscribeWorkspacePanel, workspacePanelOpenFor, () => null) === threadId;
+	const WorkspaceView = useSlotViews(rt.client.prefs, "thread.workspace")[0];
 	const vw = useViewer(wolf, threadId);
 	const topView = vw.open ? vw.stack[vw.stack.length - 1] : undefined;
 	// One right column at a time: a shown viewer replaces the panel; closing it brings the panel back.
 	if (topView) return <ViewerPanel wolf={wolf} threadId={threadId} readers={readers} fill={viz} panelRef={setCoverEl} headerExtra={topView.kind === "frame" ? null : <VizToggle on={choice} set={setChoice} />} />;
 	if (!ctx.loaded || wolf === "") return null;
+	if (wsOpen && WorkspaceView) return <WorkspaceView wolf={wolf} threadId={threadId} onClose={() => setWorkspacePanel(null)} />;
 	return <ThreadPanel ctx={ctx} wolf={wolf} />;
 };
 
@@ -102,3 +107,23 @@ function ThreadPanel({ ctx, wolf }: { ctx: ThreadPageCtx; wolf: string }): React
 		</>
 	);
 }
+
+const NO_PREFS = { read: async () => ({ value: null }) };
+/** The 44px header button for the Workspace panel: a docked column on desktop, a full-screen route on a phone. Hidden when the Workspaces system is off. */
+export const WorkspaceToggle: ThreadMount = ({ ctx }) => {
+	const rt = useContext(RuntimeContext);
+	const wide = useIsWide();
+	const views = useSlotViews(rt?.client?.prefs ?? NO_PREFS, "thread.workspace");
+	const open = useSyncExternalStore(subscribeWorkspacePanel, workspacePanelOpenFor, () => null) === ctx.id;
+	const wolf = ctx.snapshot.thread?.wolf ?? "";
+	if (!ctx.loaded || !wolf || views.length === 0) return null;
+	const toggle = () => {
+		if (wide) setWorkspacePanel(open ? null : ctx.id);
+		else window.location.hash = `#/workspace-changes?wolf=${encodeURIComponent(wolf)}&thread=${encodeURIComponent(ctx.id)}`;
+	};
+	return (
+		<button type="button" aria-label={open ? "Close workspace panel" : "Open workspace panel"} aria-pressed={open} onClick={toggle} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted">
+			<FolderGit2 className="size-5" aria-hidden />
+		</button>
+	);
+};

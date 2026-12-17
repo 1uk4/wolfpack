@@ -7,7 +7,7 @@ import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
 import { FeatureProgress } from "./FeatureProgress";
 import { TaskPinToggle } from "./HeaderItems";
-import { PanelHost, PanelToggle } from "./PanelHost";
+import { PanelHost, PanelToggle, WorkspaceToggle } from "./PanelHost";
 import { DiagramOverlayMount } from "./cards/mermaid-overlay";
 import { ThreadGitRow } from "./ThreadGitRow";
 import { AskDock } from "./ask/AskMounts";
@@ -29,7 +29,7 @@ export interface ThreadPageCtx {
 }
 export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
-export const headerExtras: ThreadMount[] = [TaskPinToggle, PanelToggle];
+export const headerExtras: ThreadMount[] = [TaskPinToggle, WorkspaceToggle, PanelToggle];
 export const strips: ThreadMount[] = [FeatureProgress, ThreadGitRow];
 export const dockStack: ThreadMount[] = [AskDock];
 export const aside: ThreadMount[] = [PanelHost];

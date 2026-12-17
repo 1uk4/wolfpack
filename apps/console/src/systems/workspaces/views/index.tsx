@@ -69,7 +69,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 	const rows = threads.data ?? [];
 	const ids = useMemo(() => rows.map((t) => t.id), [rows]);
 	const ch = useWolfChanges(backend, threads.data ? wolf : null, ids);
-	const [scope, setScope] = useState<Scope>({ kind: "base" });
+	const [scope, setScope] = useState<Scope>(() => { const t = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("thread"); return t ? { kind: "thread", id: t } : { kind: "base" }; });
 	const [setId, setSetId] = useState<string | null>(null);
 	const [path, setPath] = useState<string | null>(null);
 	const [dlg, setDlg] = useState<{ kind: "cleanup"; branch?: string } | { kind: "rebuild" } | null>(null);
@@ -179,7 +179,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 export function WorkspacesPage(): ReactNode {
 	const backend = useBackend();
 	const reg = useLoad((s) => backend.instances(s), [backend]);
-	const [pick, setPick] = useState<string | null>(null);
+	const [pick, setPick] = useState<string | null>(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("instance"));
 	if (reg.error) return <StateBlock kind="error" text={reg.offline ? "The hub is offline." : "Workspaces could not be loaded."} onRetry={reg.refresh} />;
 	if (!reg.data) return <PageLoader label="Loading workspaces" caption="Loading workspaces" />;
 	const groups = groupByMachine(reg.data);

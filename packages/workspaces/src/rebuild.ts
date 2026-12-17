@@ -1,23 +1,32 @@
+// POSIX only: process groups are killed with process.kill(-pid). Not supported on Windows.
 import { spawn } from "node:child_process";
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, statSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
-import { git } from "./git.js";
-import { defaultInstallLimiter, installEnv, locatePnpm, type InstallLimiter, type PnpmCommand } from "./install.js";
-import type { WorkspaceManifest } from "./manifest.js";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
+import { defaultInstallLimiter, locatePnpm, type InstallLimiter, type PnpmCommand } from "./install.js";
+import { isValidBase, type WorkspaceManifest } from "./manifest.js";
 
-export interface RebuildStepResult { name: string; ms: number; code: number | null; timedOut: boolean }
+export interface RebuildStepResult {
+  name: string;
+  ms: number;
+  /** Exit code. 127 means the command could not be started (or pnpm was not found). null: killed by a signal. */
+  code: number | null;
+  timedOut: boolean;
+}
 export interface RebuildResult {
   ok: boolean;
   steps: RebuildStepResult[];
   cloneMs: number;
   checkoutMs: number;
   totalMs: number;
-  /** Elapsed ms from start until the last step finished (or the failure point). */
-  timeToUsableMs: number;
+  /** Success only: ms from the start until the last setup step finished. Undefined on failure. */
+  timeToUsableMs?: number;
   missingEnv: string[];
   warnings: string[];
-  /** Why ok is false when no step failed (clone/checkout/pnpm). */
+  /** Set whenever ok is false ("aborted" for an abort). */
   error?: string;
+  /** The clone could not be refreshed (fetch failed): not ready, the caller must not use it as current. */
+  stale?: boolean;
+  logPath?: string;
 }
 export type RebuildEvent =
   | { type: "clone"; reused: boolean; ms: number }
@@ -29,6 +38,8 @@ export type RebuildEvent =
 export interface RebuildOptions {
   manifest: WorkspaceManifest;
   targetDir: string;
+  /** targetDir must resolve strictly under this directory. */
+  workspacesRoot: string;
   /** Resolves a manifest env name to its value (the pack key store). */
   keyStore?: (name: string) => string | undefined;
   onEvent?: (e: RebuildEvent) => void;
@@ -41,77 +52,158 @@ export interface RebuildOptions {
   pnpmPath?: string;
   findPnpm?: () => PnpmCommand | null;
   limiter?: InstallLimiter;
+  /** Replace the origin check (tests permit a local bare repo with this). */
+  validateOrigin?: (origin: string) => boolean;
+  /** GIT_ALLOW_PROTOCOL for every git call (default https:ssh:git). */
+  gitAllowProtocol?: string;
+  /** Reuse a clone even when its working tree has tracked changes. */
+  force?: boolean;
 }
 
-const nearestExisting = (p: string): string => { let d = p; while (!existsSync(d) && dirname(d) !== d) d = dirname(d); return d; };
+export const CLONE_TIMEOUT_MS = 10 * 60_000;
+export const FETCH_TIMEOUT_MS = 2 * 60_000;
+const GIT_TIMEOUT_MS = 2 * 60_000;
 
-function runStep(argv: string[], cwd: string, env: Record<string, string | undefined>, timeoutMs: number, logPath: string, signal?: AbortSignal): Promise<{ code: number | null; timedOut: boolean }> {
-  return new Promise((resolve) => {
-    if (signal?.aborted) return resolve({ code: null, timedOut: false });
-    const fd = openSync(logPath, "a");
-    let timedOut = false;
+/** https://, ssh://, git:// or git@host:path. Rejects ext::, file://, local paths, a leading "-" and a host starting with "-". */
+export function validateOrigin(o: string): boolean {
+  if (!o || o.startsWith("-") || /[\s\0]/.test(o)) return false;
+  if (/^(?:https|ssh|git):\/\/(?:[^/@]*@)?[^/@-][^/@]*(?:\/\S*)?$/.test(o)) return true;
+  return /^git@[A-Za-z0-9][\w.-]*:\S+$/.test(o);
+}
+
+interface Proc { code: number | null; timedOut: boolean; aborted: boolean; stdout: string; stderr: string }
+
+/** No shell. Detached so the whole process group is killed on timeout, abort and every exit (reaps grandchildren). */
+function runProc(argv: string[], o: { cwd: string; env: Record<string, string | undefined>; timeoutMs: number; signal?: AbortSignal; logFd?: number }): Promise<Proc> {
+  return new Promise((resolveP) => {
+    const out: Proc = { code: null, timedOut: false, aborted: false, stdout: "", stderr: "" };
+    if (o.signal?.aborted) { out.aborted = true; return resolveP(out); }
+    const stdio: Array<"ignore" | "pipe" | number> = o.logFd !== undefined ? ["ignore", o.logFd, o.logFd] : ["ignore", "pipe", "pipe"];
+    const child = spawn(argv[0]!, argv.slice(1), { cwd: o.cwd, env: o.env as NodeJS.ProcessEnv, shell: false, stdio, detached: true });
+    const killGroup = () => {
+      if (child.pid) { try { process.kill(-child.pid, "SIGKILL"); return; } catch { /* group gone */ } }
+      try { child.kill("SIGKILL"); } catch { /* gone */ }
+    };
+    child.stdout?.on("data", (d) => { out.stdout += d; });
+    child.stderr?.on("data", (d) => { out.stderr += d; });
+    const onAbort = () => { out.aborted = true; killGroup(); };
+    const timer = setTimeout(() => { out.timedOut = true; killGroup(); }, o.timeoutMs);
+    o.signal?.addEventListener("abort", onAbort, { once: true });
     let settled = false;
-    const child = spawn(argv[0]!, argv.slice(1), { cwd, env: env as NodeJS.ProcessEnv, shell: false, stdio: ["ignore", fd, fd], detached: true });
-    const kill = () => { if (child.pid) { try { process.kill(-child.pid, "SIGKILL"); return; } catch { /* fall through */ } } child.kill("SIGKILL"); };
-    const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
-    signal?.addEventListener("abort", kill, { once: true });
     const done = (code: number | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      signal?.removeEventListener("abort", kill);
-      closeSync(fd);
-      resolve({ code, timedOut });
+      o.signal?.removeEventListener("abort", onAbort);
+      killGroup();
+      out.code = code;
+      resolveP(out);
     };
-    child.once("error", (e) => { appendFileSync(logPath, `spawn error: ${e.message}\n`); done(127); });
+    child.once("error", (e) => { out.stderr += e.message; done(127); });
     child.once("close", (code) => done(code));
   });
+}
+
+const nearestExisting = (p: string): string => { let d = p; while (!existsSync(d) && dirname(d) !== d) d = dirname(d); return d; };
+
+const ALLOWED_ENV = /^(?:PATH|HOME|LANG|TMPDIR|USER|SHELL|TERM|LC_.*)$/;
+
+/** Parse a pnpm invocation: pnpm's own args, and whether it is an install (install, i, -r install). */
+function pnpmInvocation(argv: string[]): { args: string[]; install: boolean } | null {
+  const first = basename(argv[0]!);
+  let args: string[];
+  if (first === "pnpm") args = argv.slice(1);
+  else if (first === "corepack" && argv[1] === "pnpm") args = argv.slice(2);
+  else return null;
+  const valued = new Set(["--filter", "-F", "--dir", "-C"]);
+  let i = 0;
+  while (i < args.length && args[i]!.startsWith("-")) i += valued.has(args[i]!) ? 2 : 1;
+  return { args, install: args[i] === "install" || args[i] === "i" };
+}
+
+function frozen(args: string[]): string[] {
+  const a = args.filter((x) => x !== "--no-frozen-lockfile" && x !== "--frozen-lockfile=false");
+  if (a.includes("--frozen-lockfile")) return a;
+  const dd = a.indexOf("--");
+  return dd >= 0 ? [...a.slice(0, dd), "--frozen-lockfile", ...a.slice(dd)] : [...a, "--frozen-lockfile"];
 }
 
 /** Clone (or reuse), check out the base, run each setup step. Never throws; failures are in the result. */
 export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult> {
   const t0 = Date.now();
-  const { manifest, targetDir } = o;
+  const { manifest } = o;
+  const targetDir = resolve(o.targetDir);
   const warnings: string[] = [];
   const warn = (message: string) => { warnings.push(message); o.onEvent?.({ type: "warning", message }); };
-  const result: RebuildResult = { ok: false, steps: [], cloneMs: 0, checkoutMs: 0, totalMs: 0, timeToUsableMs: 0, missingEnv: [], warnings };
-  const finish = (error?: string): RebuildResult => {
+  const result: RebuildResult = { ok: false, steps: [], cloneMs: 0, checkoutMs: 0, totalMs: 0, missingEnv: [], warnings };
+  let logFd: number | undefined;
+  const fail = (error: string, extra: Partial<RebuildResult> = {}): RebuildResult => {
+    if (logFd !== undefined) { try { closeSync(logFd); } catch { /* ignore */ } }
     result.totalMs = Date.now() - t0;
-    result.timeToUsableMs = result.totalMs;
-    if (error) result.error = error;
+    result.ok = false;
+    result.error = error;
+    Object.assign(result, extra);
     return result;
   };
+
+  const root = resolve(o.workspacesRoot);
+  if (!targetDir.startsWith(root + sep)) return fail(`targetDir ${targetDir} is not under the workspaces root ${root}`);
+  if (!(o.validateOrigin ?? validateOrigin)(manifest.origin)) return fail("origin is not allowed (https://, ssh://, git:// or git@host:path only)");
+  if (!isValidBase(manifest.base)) return fail("base is not a valid branch name");
+
+  const gitEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true", GIT_ALLOW_PROTOCOL: o.gitAllowProtocol ?? "https:ssh:git" };
+  const git = (cwd: string, args: string[], timeoutMs = GIT_TIMEOUT_MS) => runProc(["git", ...args], { cwd, env: gitEnv, timeoutMs, ...(o.signal ? { signal: o.signal } : {}) });
+  const gitFail = (what: string, r: Proc) => (r.aborted ? "aborted" : r.timedOut ? `${what} timed out` : `${what} failed: ${r.stderr.trim()}`);
 
   // Clone, or reuse an existing clone.
   const c0 = Date.now();
   const reused = existsSync(join(targetDir, ".git"));
   if (reused) {
-    const f = await git(targetDir, ["fetch", "--prune", "origin"]);
-    if (f.code !== 0) warn(`fetch failed, using the existing clone: ${f.stderr.trim()}`);
+    const url = await git(targetDir, ["remote", "get-url", "origin"]);
+    if (url.aborted) return fail("aborted");
+    if (url.code !== 0 || url.stdout.trim() !== manifest.origin) return fail(`existing clone's origin (${url.stdout.trim() || "none"}) does not match the manifest origin`);
+    if (!o.force) {
+      const st = await git(targetDir, ["status", "--porcelain", "--untracked-files=no"]);
+      if (st.aborted) return fail("aborted");
+      if (st.code !== 0 || st.stdout.trim()) return fail("existing clone has uncommitted changes (pass force to reuse it)");
+    }
+    const f = await git(targetDir, ["fetch", "--prune", "origin"], FETCH_TIMEOUT_MS);
+    if (f.code !== 0) return fail(gitFail("fetch", f), { stale: !f.aborted, cloneMs: Date.now() - c0 });
   } else {
-    mkdirSync(dirname(targetDir), { recursive: true });
-    const r = await git(dirname(targetDir), ["clone", "--quiet", manifest.origin, targetDir]);
-    if (r.code !== 0) { result.cloneMs = Date.now() - c0; return finish(`clone failed: ${r.stderr.trim()}`); }
+    if (existsSync(targetDir) && readdirSync(targetDir).length > 0) return fail(`${targetDir} exists and is not a clone`);
+    const parent = dirname(targetDir);
+    mkdirSync(parent, { recursive: true });
+    const tmp = `${targetDir}.clone-${process.pid}-${Date.now()}`;
+    const r = await git(parent, ["clone", "--quiet", "--", manifest.origin, tmp], CLONE_TIMEOUT_MS);
+    if (r.code !== 0) { rmSync(tmp, { recursive: true, force: true }); return fail(gitFail("clone", r), { cloneMs: Date.now() - c0 }); }
+    try { renameSync(tmp, targetDir); } catch (e) { rmSync(tmp, { recursive: true, force: true }); return fail(`could not move the clone into place: ${e instanceof Error ? e.message : String(e)}`); }
   }
   result.cloneMs = Date.now() - c0;
   o.onEvent?.({ type: "clone", reused, ms: result.cloneMs });
 
-  // Check out the base.
+  // Check out the base (refs/ forms), then fast-forward only.
   const k0 = Date.now();
-  const co = await git(targetDir, ["checkout", "--quiet", manifest.base]);
-  if (co.code !== 0) { result.checkoutMs = Date.now() - k0; return finish(`checkout ${manifest.base} failed: ${co.stderr.trim()}`); }
-  if (reused) await git(targetDir, ["merge", "--ff-only", "--quiet", `origin/${manifest.base}`]);
+  const remoteRef = `refs/remotes/origin/${manifest.base}`;
+  const has = await git(targetDir, ["rev-parse", "--verify", "--quiet", `refs/heads/${manifest.base}`]);
+  const co = has.code === 0
+    ? await git(targetDir, ["checkout", "--quiet", manifest.base, "--"])
+    : await git(targetDir, ["checkout", "--quiet", "--track", "-b", manifest.base, remoteRef]);
+  if (co.code !== 0) return fail(gitFail(`checkout ${manifest.base}`, co), { checkoutMs: Date.now() - k0 });
+  if (reused) {
+    const m = await git(targetDir, ["merge", "--ff-only", "--quiet", remoteRef, "--"]);
+    if (m.code !== 0) return fail(m.aborted ? "aborted" : `${manifest.base} cannot fast-forward to origin (diverged): ${m.stderr.trim()}`, { checkoutMs: Date.now() - k0 });
+  }
   result.checkoutMs = Date.now() - k0;
   o.onEvent?.({ type: "checkout", base: manifest.base, ms: result.checkoutMs });
 
-  // Environment from the key store, by name.
-  const env = installEnv();
+  // Child env: an allowlist, plus what we set, plus the manifest's declared names from the key store.
+  const env: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(process.env)) if (ALLOWED_ENV.test(k)) env[k] = v;
   for (const name of manifest.env) {
     const v = o.keyStore?.(name);
     if (v === undefined) { result.missingEnv.push(name); warn(`missing env key ${name}`); } else env[name] = v;
   }
-  // pnpm: pick the import method per platform (auto = clone, hardlink, copy) and keep the store on this device.
-  env.npm_config_package_import_method = "auto";
+  env.npm_config_package_import_method = "auto"; // clone, hardlink, copy: per platform
   if (o.storeDir) {
     env.npm_config_store_dir = o.storeDir;
     const stat = o.stat ?? ((p: string) => statSync(p));
@@ -120,38 +212,48 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
     } catch { /* unreadable: skip the check */ }
   }
 
-  const logPath = join(targetDir, ".wolfpack", "rebuild.log");
-  mkdirSync(dirname(logPath), { recursive: true });
+  // Log inside .git (never tracked), 0600, truncated per run.
+  const logPath = join(targetDir, ".git", "wolfpack-rebuild.log");
+  logFd = openSync(logPath, "w", 0o600);
+  result.logPath = logPath;
   let pnpm: PnpmCommand | null | undefined;
   for (const [i, step] of manifest.setup.entries()) {
+    if (o.signal?.aborted) return fail("aborted");
     const name = step.name ?? step.run.join(" ");
     const s0 = Date.now();
     o.onEvent?.({ type: "step-start", name, index: i });
-    const isPnpm = basename(step.run[0]!) === "pnpm";
     let argv = step.run;
-    if (isPnpm) {
+    let gated = false;
+    const inv = pnpmInvocation(step.run);
+    if (inv) {
+      gated = true;
       if (pnpm === undefined) {
         try { pnpm = o.pnpmPath ? { command: o.pnpmPath, args: [] } : (o.findPnpm ?? (() => locatePnpm()))(); } catch { pnpm = null; }
       }
       if (!pnpm) {
-        result.steps.push({ name, ms: Date.now() - s0, code: 127, timedOut: false });
-        o.onEvent?.({ type: "step-end", name, index: i, ms: Date.now() - s0, code: 127, timedOut: false });
-        return finish("pnpm not found on PATH, in the usual install dirs or via corepack; install pnpm or pass pnpmPath");
+        const ms = Date.now() - s0;
+        result.steps.push({ name, ms, code: 127, timedOut: false });
+        o.onEvent?.({ type: "step-end", name, index: i, ms, code: 127, timedOut: false });
+        return fail("pnpm not found on PATH, in the usual install dirs or via corepack; install pnpm or pass pnpmPath");
       }
-      argv = [pnpm.command, ...pnpm.args, ...step.run.slice(1)];
+      argv = [pnpm.command, ...pnpm.args, ...(inv.install ? frozen(inv.args) : inv.args)];
     }
-    appendFileSync(logPath, `$ ${argv.join(" ")}\n`);
+    writeSync(logFd, `$ ${argv.join(" ")}\n`);
     let release: (() => void) | undefined;
-    if (isPnpm && step.run[1] === "install") {
-      try { release = await (o.limiter ?? defaultInstallLimiter).acquire(o.signal); } catch { return finish("aborted"); }
+    if (gated) {
+      try { release = await (o.limiter ?? defaultInstallLimiter).acquire(o.signal); } catch { return fail("aborted"); }
     }
-    let exit: { code: number | null; timedOut: boolean };
-    try { exit = await runStep(argv, targetDir, env, step.timeoutSec * 1000, logPath, o.signal); } finally { release?.(); }
+    let exit: Proc;
+    try { exit = await runProc(argv, { cwd: targetDir, env, timeoutMs: step.timeoutSec * 1000, logFd, ...(o.signal ? { signal: o.signal } : {}) }); } finally { release?.(); }
     const ms = Date.now() - s0;
     result.steps.push({ name, ms, code: exit.code, timedOut: exit.timedOut });
     o.onEvent?.({ type: "step-end", name, index: i, ms, code: exit.code, timedOut: exit.timedOut });
-    if (exit.code !== 0) return finish();
+    if (exit.aborted) return fail("aborted");
+    if (exit.code !== 0) return fail(exit.timedOut ? `step ${name} timed out` : `step ${name} exited ${exit.code}`);
   }
+  closeSync(logFd);
   result.ok = true;
-  return finish();
+  result.totalMs = Date.now() - t0;
+  result.timeToUsableMs = result.totalMs;
+  return result;
 }

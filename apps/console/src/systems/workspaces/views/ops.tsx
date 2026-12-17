@@ -1,10 +1,13 @@
 "use client";
 // Owner confirm screens for workspace cleanup and rebuild. Nothing is sent until the owner confirms what the plan lists.
+import { isMissingRoute } from "../../../core/workspaces/live-hub";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../../shared/ui/button";
 import { Sheet } from "../../../shared/ui/sheet";
 import type { Backend, CleanupPlan, CleanupResults, RebuildJob, RebuildPlan } from "../hooks";
 
+const NOT_YET = "Not available until this wolf is updated.";
+const planErr = (e: unknown): string => (isMissingRoute(e) ? NOT_YET : errOf(e).message);
 const errOf = (e: unknown): { code?: string; message: string; details?: Record<string, unknown> } => {
 	const x = e as { code?: string; message?: string; details?: Record<string, unknown> } | null;
 	return { code: x?.code, message: x?.message ?? "Something went wrong.", details: x?.details };
@@ -35,7 +38,7 @@ export function CleanupDialog({ backend, wolf, root, paths, focus, onClose, onAp
 			// Opened from one row: tick only that branch, if it is removable. Otherwise nothing is ticked when any item is risky.
 			setPicked(new Set(focus ? applyable(p).filter((i) => i.branch === focus).map((i) => i.path) : p.items.some((i) => i.action === "report-only") ? [] : applyable(p).map((i) => i.path)));
 			setTick(now());
-		}, (e: unknown) => setError(errOf(e).message));
+		}, (e: unknown) => setError(planErr(e)));
 	}, [backend, wolf, root, paths, focus, now]);
 	useEffect(load, [load]);
 	useEffect(() => { const t = setInterval(() => setTick(now()), 1000); return () => clearInterval(t); }, [now]);
@@ -110,7 +113,7 @@ export function RebuildDialog({ backend, wolf, root, onClose, now = Date.now, po
 	const [jobId, setJobId] = useState<string | null>(null);
 	const load = useCallback(() => {
 		setPlan(null); setError(null);
-		backend.rebuildPlan(wolf, root).then(setPlan, (e: unknown) => setError(errOf(e).message));
+		backend.rebuildPlan(wolf, root).then(setPlan, (e: unknown) => setError(planErr(e)));
 	}, [backend, wolf, root]);
 	useEffect(load, [load]);
 	const dirty = !!plan?.warnings.some(dirtyWarning);

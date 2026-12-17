@@ -18,6 +18,12 @@ export interface LiveHubDeps {
 type Listener = (e: WorkspaceEvent) => void;
 interface Entry { subs: Set<Listener>; ac: AbortController; timers: Set<unknown>; poll: unknown }
 
+/** An old wolf answers 404 / not_found for routes it does not have yet. */
+export function isMissingRoute(e: unknown): boolean {
+	const x = e as { status?: number; code?: string } | null;
+	return !!x && (x.status === 404 || x.code === "not_found");
+}
+
 const KNOWN = new Set(["hello", "workspace.change", "workspace.branches", "resync"]);
 const BACKOFF_FIRST = 1_000;
 const BACKOFF_MAX = 30_000;
@@ -57,8 +63,10 @@ export function createLiveHub(d: LiveHubDeps): { subscribe(wolf: string, fn: Lis
 					const type = (f as { type?: unknown } | null)?.type;
 					if (typeof type === "string" && KNOWN.has(type)) emit(e, f as WorkspaceEvent);
 				}
-			} catch {
-				// Refused or dropped: fall through to the retry.
+			} catch (err) {
+				// A 404 means this wolf has no events route: stop for good (retry only on page reload), no poll either.
+				if (isMissingRoute(err)) { stopPoll(e); return; }
+				// Otherwise refused or dropped: fall through to the retry.
 			}
 			if (e.ac.signal.aborted) return;
 			startPoll(e);

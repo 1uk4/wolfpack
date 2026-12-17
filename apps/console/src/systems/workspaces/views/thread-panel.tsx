@@ -1,4 +1,5 @@
 "use client";
+import { isMissingRoute } from "../../../core/workspaces/live-hub";
 import { ArrowLeft, Bot, ExternalLink, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { totals } from "../../../core/workspaces/changes-model";
@@ -16,10 +17,7 @@ import { DiffView } from "./diff-view";
 const IconBtn = "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
 
 /** True when the wolf has no changes route yet (404 / not_found): a plain notice, not a failure. */
-export function isMissingRoute(e: unknown): boolean {
-	const x = e as { status?: number; code?: string } | null;
-	return !!x && (x.status === 404 || x.code === "not_found");
-}
+export { isMissingRoute };
 
 /** The sets of a thread, parents first and each sub-agent set right under the set it came from. Pure. */
 export function orderSets(sets: readonly StoreSet[]): { set: StoreSet; depth: number }[] {

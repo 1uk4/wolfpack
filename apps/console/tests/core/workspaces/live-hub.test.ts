@@ -96,4 +96,20 @@ describe("workspace live hub", () => {
 		await r.tick(10_000);
 		assert.ok(got.length > n);
 	});
+
+	it("stops for good when the wolf answers 404: no reconnect, no resync poll", async () => {
+		let opens = 0;
+		const timers: { at: number; fn: () => void }[] = [];
+		const hub = createLiveHub({
+			open: () => { opens++; return (async function* () { throw Object.assign(new Error("nf"), { status: 404 }); yield 0; })() as AsyncIterable<never>; },
+			setTimeout: (fn, ms) => { const t = { at: ms, fn }; timers.push(t); return t; },
+			clearTimeout: (t) => { const k = timers.indexOf(t as never); if (k >= 0) timers.splice(k, 1); },
+		});
+		const got: string[] = [];
+		hub.subscribe("old", (e) => got.push(e.type));
+		for (let i = 0; i < 30; i++) await Promise.resolve();
+		assert.equal(timers.length, 0);
+		assert.equal(opens, 1);
+		assert.deepEqual(got, []);
+	});
 });

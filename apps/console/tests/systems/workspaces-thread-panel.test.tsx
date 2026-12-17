@@ -3,6 +3,7 @@ import { mountView, tick, unmountView, text } from "../helpers/mount-view.tsx";
 import React from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { WorkspacesPage } from "../../src/systems/workspaces/views/index.tsx";
 import { ThreadWorkspacePanel, orderSets } from "../../src/systems/workspaces/views/thread-panel.tsx";
 
 afterEach(unmountView);
@@ -32,5 +33,15 @@ describe("thread workspace panel", () => {
 	it("orders a sub-agent set right after the set it came from", () => {
 		const s = (id: string, parentSetId?: string) => ({ id, parentSetId, files: [] }) as never;
 		assert.deepEqual(orderSets([s("b", "a"), s("a"), s("c")]).map((r) => [r.set.id, r.depth]), [["a", 0], ["b", 1], ["c", 0]]);
+	});
+
+	it("shows the not-updated notice on the Workspaces page when the wolf lacks the routes", async () => {
+		const nf = async () => { throw Object.assign(new Error("not found"), { status: 404 }); };
+		const inst = { id: "i1", workspace: "wp", host: "box", wolf: "ada", path: "/srv/wp", seenAt: "2026-01-01T00:00:00Z", presence: "online" };
+		const api = { registry: { instances: async () => ({ instances: [inst] }) }, threads: { list: async () => ({ items: [] }) }, workspaceApi: { changes: nf, tree: nf, events: async function* () { throw Object.assign(new Error("not found"), { status: 404 }); } } };
+		const m = await mountView(<WorkspacesPage />, { hash: "#/workspaces", api });
+		await tick(100);
+		assert.match(text(m.host), /doesn't track workspace changes yet\. It will after the next update\./);
+		assert.doesNotMatch(text(m.host), /could not be loaded/);
 	});
 });

@@ -2,6 +2,7 @@
 import { Bot, GitBranch, MessageSquare, Monitor, Server } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { groupByMachine, type MachineGroup, type WorkspaceInstance } from "../../../core/workspaces/registry";
+import { isMissingRoute } from "../../../core/workspaces/live-hub";
 import { totals } from "../../../core/workspaces/changes-model";
 import type { StoreSet } from "../../../core/workspaces/events-store";
 import { pinBadge } from "../../../core/workspaces/pin";
@@ -104,7 +105,9 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 	);
 
 	let body: ReactNode;
-	if (threads.error || ch.error) {
+	if (isMissingRoute(threads.error) || isMissingRoute(ch.error) || (scope.kind === "base" && isMissingRoute(baseTree.error))) {
+		body = <StateBlock kind="empty" text="This wolf doesn't track workspace changes yet. It will after the next update." />;
+	} else if (threads.error || ch.error) {
 		const off = threads.offline || ch.offline;
 		body = <StateBlock kind="error" text={off ? "This machine is offline." : "Workspace changes could not be loaded."} onRetry={() => { threads.refresh(); ch.refresh(); }} />;
 	} else if (threads.loading || (ch.loading && ch.sets.length === 0 && ids.length > 0)) body = <PageLoader label="Loading workspace" caption="Loading workspace" />;

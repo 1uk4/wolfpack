@@ -108,4 +108,13 @@ describe("demo fixtures", () => {
 		await o.cleanupApply("w", "/r", "demo-token", [c.items[0]!.path]);
 		assert.ok(!branches(demoTree("/r")).includes("spike/graph-layout"));
 	});
+
+	it("says the plan is not available yet when an old wolf answers 404", async () => {
+		const nf = async () => { throw Object.assign(new Error("Not Found"), { status: 404 }); };
+		await mount(<CleanupDialog backend={be({ cleanupPlan: nf })} wolf="w" root="/w" onClose={() => undefined} onApplied={() => undefined} now={() => 0} />);
+		assert.match(text(), /Not available until this wolf is updated\./);
+		act(() => root?.unmount());
+		await mount(<RebuildDialog backend={be({ rebuildPlan: nf })} wolf="w" root="/w" onClose={() => undefined} />);
+		assert.match(text(), /Not available until this wolf is updated\./);
+	});
 });

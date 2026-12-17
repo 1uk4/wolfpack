@@ -12,7 +12,7 @@
  *   strict one is defined here (owner of the real shape named in `note`).
  * - Path params are derived from the path (`:id` -> string).
  */
-import { ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceDiffResponseSchema, WorkspaceEventSchema, WorkspaceFileResponseSchema, WorkspaceTreeResponseSchema } from "../workspace-api.js";
+import { ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceDiffResponseSchema, WorkspaceEventSchema, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema } from "../workspace-api.js";
 import { z } from "zod";
 import { ROUTES as LEGACY_ROUTES, type RouteDef } from "../routes.js";
 import { ContributionBodySchema } from "../contribution.js";
@@ -226,6 +226,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/threads/:id/changes/:setId", { response: ThreadChangeSetResponseSchema, extra: machineErrs, note: "One change set; 404 when it is unknown or belongs to another thread." }),
   r("GET", "/v1/wolves/:name/workspace/diff", { query: obj({ set: z.string().min(1), path: z.string().min(1) }), response: WorkspaceDiffResponseSchema, extra: machineErrs, note: "Unified diff of one file of a set (404 unless the set's thread belongs to this wolf). 403 `forbidden` with details.reason `denied` for secret-like paths. Console and browser tokens only." }),
   r("GET", "/v1/wolves/:name/workspace/base-diff", { query: obj({ set: z.string().min(1) }), response: WorkspaceBaseDiffResponseSchema, extra: machineErrs, note: "The set's files against its base ref (advisory, cached about 2 s). Same binding as the diff route." }),
+  r("GET", "/v1/wolves/:name/workspace/listing", { query: obj({ root: z.string().min(1), dir: z.string().optional() }), response: WorkspaceListingResponseSchema, extra: machineErrs, note: "Immediate children of `dir` (default the root) with recursive line totals for directories; tracked plus untracked-not-ignored files, denylisted paths left out. Cached per root up to 30 s. `truncated` when the build hit its 50k-file or 10 s bound. 400 bad dir, 403 unregistered root. Console and browser tokens only." }),
   r("GET", "/v1/wolves/:name/workspace/file", { query: obj({ root: z.string().min(1), path: z.string().min(1), max: z.string().regex(/^\d+$/).optional() }), response: WorkspaceFileResponseSchema, extra: machineErrs, note: "Text of one regular file under a registered root (cap 1 MiB, max 2 MiB). 400 bad path, 403 outside the root or denied (details.reason `denied`). Console and browser tokens only." }),
   r("GET", "/v1/wolves/:name/workspace/events", { response: null, stream: "sse", extra: machineErrs, note: "SSE of WorkspaceEvent: `id: <boot>:<seq>`; Last-Event-ID resumes, else hello/resync. 429 `rate_limited` past 8 subscribers." }),
   r("GET", "/v1/workspaces/:id/branches", { response: WorkspaceBranchesSchema, extra: machineErrs, note: "The branch tree of a git workspace (home, feature branches, task worktrees), relayed to the wolf hosting it. 404 for a folder workspace." }),

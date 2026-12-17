@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ContributionBodySchema } from "./contribution.js";
 import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "./contribution-receipt.js";
 import { WorkspaceBranchesSchema, WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
-import { ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceEventSchema, WorkspaceDiffResponseSchema, WorkspaceFileResponseSchema, WorkspaceTreeResponseSchema } from "./workspace-api.js";
+import { ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceEventSchema, WorkspaceDiffResponseSchema, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema } from "./workspace-api.js";
 import { pageSchema } from "./v1/pagination.js";
 import { PackGraphSchema } from "./graph.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
@@ -223,6 +223,7 @@ export const ROUTES = {
   getThreadChangeSet: { method: "GET", path: "/v1/threads/:id/changes/:setId", response: { kind: "json", schema: ThreadChangeSetResponseSchema }, status: [200], error: err },
   getWorkspaceDiff: { method: "GET", path: "/v1/wolves/:name/workspace/diff", response: { kind: "json", schema: WorkspaceDiffResponseSchema }, status: [200], error: err },
   getWorkspaceBaseDiff: { method: "GET", path: "/v1/wolves/:name/workspace/base-diff", response: { kind: "json", schema: WorkspaceBaseDiffResponseSchema }, status: [200], error: err },
+  getWorkspaceListing: { method: "GET", path: "/v1/wolves/:name/workspace/listing", response: { kind: "json", schema: WorkspaceListingResponseSchema }, status: [200], error: err },
   getWorkspaceFile: { method: "GET", path: "/v1/wolves/:name/workspace/file", response: { kind: "json", schema: WorkspaceFileResponseSchema }, status: [200], error: err },
   streamWorkspaceEvents: { method: "GET", path: "/v1/wolves/:name/workspace/events", response: { kind: "sse", event: WorkspaceEventSchema }, status: [200], error: err },
   getWorkspaceBranches: { method: "GET", path: "/v1/workspaces/:id/branches", response: { kind: "json", schema: WorkspaceBranchesSchema }, status: [200], error: err },

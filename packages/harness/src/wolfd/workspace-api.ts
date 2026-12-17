@@ -5,6 +5,7 @@ import { isDeniedWorkspacePath } from "@wolfpack/protocol";
 import { HttpError } from "./http-error.js";
 import { isBinaryBuffer } from "./changes/snapshots.js";
 import type { BaseDiff, ChangeSet, ChangeTracker } from "./changes/index.js";
+import { createWorkspaceListingState, type WorkspaceListingState } from "./workspace-listing.js";
 import type { BranchIndex, BranchNode } from "./branches/index.js";
 
 /** Workspace API read routes (wolfd). Pure over its deps so the server stays a thin switch. */
@@ -20,8 +21,8 @@ export interface WorkspaceApiDeps {
 }
 
 /** Per-server memory of the throttles: last `fresh=1` per root, base diffs per set. */
-export interface WorkspaceApiState { freshAt: Map<string, number>; baseDiffs: Map<string, { at: number; value: Promise<BaseDiff> }> }
-export const createWorkspaceApiState = (): WorkspaceApiState => ({ freshAt: new Map(), baseDiffs: new Map() });
+export interface WorkspaceApiState { freshAt: Map<string, number>; baseDiffs: Map<string, { at: number; value: Promise<BaseDiff> }>; listing: WorkspaceListingState }
+export const createWorkspaceApiState = (): WorkspaceApiState => ({ freshAt: new Map(), baseDiffs: new Map(), listing: createWorkspaceListingState() });
 
 export const FRESH_MIN_INTERVAL_MS = 2000;
 export const BASE_DIFF_TTL_MS = 2000;

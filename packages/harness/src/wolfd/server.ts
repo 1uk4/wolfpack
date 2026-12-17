@@ -102,6 +102,7 @@ import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
 import { createWorkspaceEvents, type WorkspaceEvents } from "./workspace-events.js";
+import { workspaceListing } from "./workspace-listing.js";
 import { createWorkspaceApiState, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, threadChangeList, threadChangeSet, type WorkspaceApiDeps } from "./workspace-api.js";
 import { createBranchIndex, type BranchIndex, type Owner } from "./branches/index.js";
 import { createChangeTracker, sweepChangeSnapshots, type ChangeTracker } from "./changes/index.js";
@@ -1812,6 +1813,9 @@ export class WolfServer {
       case "getWorkspaceBaseDiff":
         this.checkWolf(params.name);
         return this.json(res, 200, await workspaceBaseDiff(this.workspaceApi(), url.searchParams.get("set")));
+      case "getWorkspaceListing":
+        this.checkWolf(params.name);
+        return this.json(res, 200, await workspaceListing(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("dir")));
       case "getWorkspaceFile":
         this.checkWolf(params.name);
         return this.json(res, 200, await workspaceFile(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("path"), url.searchParams.get("max")));

@@ -137,6 +137,7 @@ export const LEGACY: Record<string, LegacyEntry> = {
   "GET /v1/threads/:id/changes/:setId": "direct",
   "GET /v1/wolves/:name/workspace/diff": "direct",
   "GET /v1/wolves/:name/workspace/base-diff": "direct",
+  "GET /v1/wolves/:name/workspace/listing": "direct",
   "GET /v1/wolves/:name/workspace/file": "direct",
   "GET /v1/wolves/:name/workspace/events": "direct",
   "GET /v1/workspaces/:id/instructions": "direct",

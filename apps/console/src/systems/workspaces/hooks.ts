@@ -49,7 +49,9 @@ export function useRead<T>(run: ((signal: AbortSignal) => Promise<T>) | null, de
 export function useWolfChanges(b: Backend, wolf: string | null, threadIds: readonly string[], main?: { workspace: string; ids: readonly string[] }): { sets: StoreSet[]; treeStamp: number; liveAt: number; loading: boolean; error: Error | null; offline: boolean; refresh: () => void } {
 	const ids = useRef(threadIds);
 	ids.current = threadIds;
-	const key = `${main?.workspace ?? ""}|${threadIds.join(",")}`;
+	const idKey = threadIds.join(",");
+	// The workspace is part of the fetch key so a switch refetches; the set filter uses the thread ids alone.
+	const key = `${main?.workspace ?? ""}|${idKey}`;
 	const mainRef = useRef(main);
 	mainRef.current = main;
 	const [status, setStatus] = useState<{ loading: boolean; error: Error | null }>({ loading: true, error: null });
@@ -80,6 +82,6 @@ export function useWolfChanges(b: Backend, wolf: string | null, threadIds: reado
 			void store.handle(e).then(() => { if (e.type === "workspace.change") setLiveAt(Date.now()); }, () => { /* a refetch failed: the next frame or poll retries */ });
 		});
 	}, [b, store, wolf, n]);
-	const sets = useMemo(() => Object.values(state.sets).filter((s) => key.split(",").includes(s.threadId)), [state, key]);
+	const sets = useMemo(() => Object.values(state.sets).filter((s) => idKey.split(",").includes(s.threadId)), [state, idKey]);
 	return { sets, treeStamp: state.treeStamp, liveAt, ...status, offline: isOffline(status.error), refresh: useCallback(() => setN((x) => x + 1), []) };
 }

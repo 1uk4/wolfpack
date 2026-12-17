@@ -40,6 +40,8 @@ async function draw(text: string, api?: Record<string, unknown>): Promise<HTMLEl
 }
 const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid='${id}']`);
 
+const OWNER_TINT = "bg-[color-mix(in_srgb,var(--primary)_10%,var(--card))]";
+
 describe("transcript column", () => {
 	it("fills the pane width with gutters and no max-width, for the thread page and the subagent modal alike", async () => {
 		for (const messageClass of [undefined, () => "pl-2"]) {
@@ -67,7 +69,7 @@ describe("owner messages", () => {
 		assert.ok(block);
 		assert.match(block.className, /\bw-full\b/);
 		assert.match(block.className, /\bborder-l-\[calc\(3ch-14px\)\]/);
-		assert.match(block.className, /\bbg-card\b/);
+		assert.ok(block.className.includes(OWNER_TINT), "tinted owner background");
 		assert.equal(block.firstElementChild?.textContent, "You");
 		assert.equal(q(host, "user-message-text")?.textContent, "Testing\nsecond line");
 		assert.match(q(host, "user-message-text")!.className, /\bwhitespace-pre-wrap\b/);
@@ -101,7 +103,7 @@ describe("delivery blocks", () => {
 	};
 	const flat = (el: HTMLElement | null) => {
 		assert.ok(el);
-		for (const c of ["my-2", "w-full", "border-l-[calc(3ch-14px)]", "border-muted-foreground/30", "bg-card", "py-1", "pl-[14px]", "pr-4"]) assert.ok(el.classList.contains(c), c);
+		for (const c of ["my-2", "w-full", "border-l-[calc(3ch-14px)]", "border-primary/40", OWNER_TINT, "py-1", "pl-[14px]", "pr-4"]) assert.ok(el.classList.contains(c), c);
 		assert.doesNotMatch(el.className, /\b(rounded[\w-]*|ml-auto)\b/);
 		assert.equal(el.closest(".is-user"), null); // not inside the owner bubble (ml-auto, bg-secondary)
 	};

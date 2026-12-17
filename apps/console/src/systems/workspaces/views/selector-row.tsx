@@ -1,0 +1,65 @@
+"use client";
+import { Check, ChevronDown } from "lucide-react";
+import type { ReactNode } from "react";
+import type { MachineGroup } from "../../../shared/workspaces/registry";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
+import { Counts } from "./changes-pane";
+
+export interface ThreadOption { id: string; title: string; parentThreadId?: string; added: number; removed: number }
+
+const TRIGGER = "inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-md border bg-card px-3 text-left text-sm hover:bg-accent md:min-h-8";
+
+/** Workspace dropdown: instances grouped under their machine. Shows the chosen instance's name. */
+export function WorkspaceSelect({ groups, current, onPick }: { groups: MachineGroup[]; current: string; onPick: (id: string) => void }): ReactNode {
+	const cur = groups.flatMap((g) => g.instances).find((i) => i.id === current);
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger aria-label="Workspace" className={TRIGGER}>
+				<span className="truncate font-mono text-[12.5px]">{cur?.workspace ?? "Workspace"}</span>
+				<ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start" aria-label="Workspace">
+				{groups.map((g) => (
+					<DropdownMenuGroup key={g.host} aria-label={g.host}>
+						<DropdownMenuLabel>{g.host}{g.offline ? " · offline" : ""}</DropdownMenuLabel>
+						{g.instances.map((i) => (
+							<DropdownMenuItem key={i.id} aria-current={i.id === current ? "true" : undefined} onSelect={() => onPick(i.id)}>
+								<span className="size-4 shrink-0">{i.id === current ? <Check aria-hidden="true" className="size-4" /> : null}</span>
+								<span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{i.workspace}</span>
+								<span className="text-xs text-muted-foreground">{i.wolf}{i.presence === "offline" ? " · offline" : ""}</span>
+							</DropdownMenuItem>
+						))}
+					</DropdownMenuGroup>
+				))}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+/** Thread dropdown: the wolf's main thread, open threads with sub-agents nested under their parent, then base. */
+export function ThreadSelect({ wolf, threads, value, onPick }: { wolf: string; threads: ThreadOption[]; value: string; onPick: (v: string) => void }): ReactNode {
+	const label = (t: ThreadOption) => (t.id === wolf ? wolf : t.title);
+	const top = threads.filter((t) => !t.parentThreadId).sort((a, b) => Number(b.id === wolf) - Number(a.id === wolf));
+	const ordered = top.flatMap((t) => [{ t, depth: 0 }, ...threads.filter((s) => s.parentThreadId === t.id).map((s) => ({ t: s, depth: 1 }))]);
+	const orphans = threads.filter((s) => s.parentThreadId && !top.some((t) => t.id === s.parentThreadId)).map((t) => ({ t, depth: 1 }));
+	const cur = threads.find((t) => t.id === value);
+	const item = (id: string, depth: number, text: ReactNode, sub?: ReactNode) => (
+		<DropdownMenuItem key={id} aria-current={id === value ? "true" : undefined} onSelect={() => onPick(id)} style={{ paddingLeft: 12 + depth * 16 }}>
+			<span className="size-4 shrink-0">{id === value ? <Check aria-hidden="true" className="size-4" /> : null}</span>
+			<span className="min-w-0 flex-1 truncate">{text}</span>
+			{sub}
+		</DropdownMenuItem>
+	);
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger aria-label="Thread" className={TRIGGER}>
+				<span className="truncate">{value === "base" ? "base · read-only files" : cur ? label(cur) : "Thread"}</span>
+				<ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start" aria-label="Thread">
+				{[...ordered, ...orphans].map(({ t, depth }) => item(t.id, depth, label(t), <Counts a={t.added} r={t.removed} />))}
+				{item("base", 0, "base · read-only files")}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}

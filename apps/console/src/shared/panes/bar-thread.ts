@@ -30,6 +30,16 @@ export function threadInLayout(layout: Layout, systems: readonly SystemManifest[
 	return null;
 }
 
+/** The thread shown by a pane other than `selfIndex`, or null when no other pane shows one. Pure. */
+export function neighbourThread(layout: Layout, selfIndex: number, systems: readonly SystemManifest[]): string | null {
+	for (let i = 0; i < layout.panes.length; i++) {
+		if (i === selfIndex) continue;
+		const id = threadRouteOf(layout.panes[i]!.route, systems);
+		if (id) return id;
+	}
+	return null;
+}
+
 const localStore = (): KeyValueStore | null => {
 	try {
 		return typeof window === "undefined" ? null : window.localStorage;

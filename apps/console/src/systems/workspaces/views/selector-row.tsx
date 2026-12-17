@@ -1,5 +1,7 @@
 "use client";
-import { Check, ChevronDown, FolderTree, GitBranch, Monitor, Server } from "lucide-react";
+import { Check, ChevronDown, FolderTree, GitBranch, LocateFixedIcon, Monitor, Server } from "lucide-react";
+import { BAR_ICON } from "../../../shared/chat-bar/bar-icon-button";
+import { Hint } from "../../../shared/ui/hint";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
 import { useFramePresence } from "../../../shared/shell/frame-data";
 import type { ReactNode } from "react";
@@ -100,5 +102,16 @@ export function InstanceSelect({ instances, current, onPick }: { instances: Work
 				))}
 			</DropdownMenuContent>
 		</DropdownMenu>
+	);
+}
+
+/** Target icon: jump to the thread shown in the pane beside this one (its wolf, workspace and changes). Same glyph as the chat's focus target. */
+export function TargetThreadButton({ onPress }: { onPress: () => void }): ReactNode {
+	return (
+		<Hint label="Show this thread's changes">
+			<button type="button" aria-label="Show this thread's changes" data-testid="ws-target" onClick={onPress} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border text-muted-foreground hover:bg-accent md:min-h-8 md:min-w-8">
+				<LocateFixedIcon aria-hidden="true" className={BAR_ICON} />
+			</button>
+		</Hint>
 	);
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { InstanceSelect, ThreadSelect, WolfSelect } from "./selector-row";
+import { InstanceSelect, TargetThreadButton, ThreadSelect, WolfSelect } from "./selector-row";
 import { lastWorkspaceKey, pickDefaultInstance, threadsInWorkspace } from "../selection";
 import { groupByMachine, wolfGroups, type MachineGroup, type WorkspaceInstance } from "../../../shared/workspaces/registry";
 import { isMissingRoute } from "../../../shared/workspaces/live-hub";
@@ -17,7 +17,9 @@ import { isDenied, type Backend } from "../hooks";
 import { WorkspaceScope, baseRepos } from "../scope";
 import { GitBranch, MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
-import { useBarThread } from "../../../shared/panes/bar-thread";
+import { neighbourThread, useBarThread } from "../../../shared/panes/bar-thread";
+import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
+import { useSystems } from "../../../shared/shell/systems-context";
 import { Sheet } from "../../../shared/ui/sheet";
 import { BranchHealth, attentionCount } from "./branch-health";
 import { ChangesPane, Counts } from "./changes-pane";
@@ -43,7 +45,11 @@ function sums(sets: readonly StoreSet[]): { added: number; removed: number; file
 	return totals(sets.flatMap((s) => s.files));
 }
 
-function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backend; inst: WorkspaceInstance; groups: MachineGroup[]; siblings: WorkspaceInstance[]; onPick: (id: string) => void }): ReactNode {
+function Workbench({ backend, inst, groups, siblings, onPick, onTarget }: { backend: Backend; inst: WorkspaceInstance; groups: MachineGroup[]; siblings: WorkspaceInstance[]; onPick: (id: string) => void; onTarget?: ((threadId: string) => void) | undefined }): ReactNode {
+	const layoutValue = useLayoutOptional();
+	const paneIndex = usePaneIndex();
+	const { systems } = useSystems();
+	const beside = layoutValue && paneIndex !== null ? neighbourThread(layoutValue.layout, paneIndex, systems) : null;
 	const wolf = inst.wolf;
 	const threads = useRead((s) => backend.threads(wolf, s), [backend, wolf]);
 	const rows = useMemo(() => threadsInWorkspace(threads.data ?? [], inst.workspace), [threads.data, inst.workspace]);
@@ -129,6 +135,7 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 					<div data-testid="ws-row-1" className="grid grid-cols-2 gap-2 @md:flex @md:flex-wrap @md:items-center">
 						<WolfSelect groups={wolfGroups(groups)} current={inst.id} wolf={inst.wolf} onPick={(id) => onPick(`pick-wolf:${id}`)} />
 						<InstanceSelect instances={siblings} current={inst.id} onPick={onPick} />
+						{beside && onTarget ? <TargetThreadButton onPress={() => onTarget(beside)} /> : null}
 					</div>
 					<div data-testid="ws-row-2" className="mt-2 flex min-w-0 items-center gap-2">
 						<div className="min-w-0 flex-1 @md:flex-initial"><ThreadSelect wolf={wolf} threads={options} value={scope.kind === "base" ? "base" : scope.id} onPick={pick} /></div>
@@ -180,6 +187,7 @@ function WorkspacesBody({ currentWolf }: { currentWolf?: string }): ReactNode {
 	const ctxWolf = currentWolf ?? (bar ? bar.split("/")[0] : undefined);
 	const backend = useBackend(useDemo());
 	const reg = useRead((s) => backend.instances(s), [backend]);
+	const [nonce, setNonce] = useState(0);
 	const [pick, setPick] = useState<string | null>(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("instance"));
 	if (reg.error) return <StateBlock kind="error" text={reg.offline ? "The hub is offline." : "Workspaces could not be loaded."} onRetry={reg.refresh} />;
 	if (!reg.data) return <PageLoader label="Loading workspaces" caption="Loading workspaces" />;
@@ -196,13 +204,22 @@ function WorkspacesBody({ currentWolf }: { currentWolf?: string }): ReactNode {
 	return (
 		<div className="flex h-full min-h-0 flex-col overflow-hidden">
 			{backend.demo ? <p className="bg-muted px-4 py-1 text-xs text-muted-foreground">Demo data: nothing here is real.</p> : null}
-			<Workbench key={inst.id} backend={backend} inst={inst} groups={groups} siblings={ofWolf(inst.wolf)} onPick={(id) => {
+			<Workbench key={`${inst.id}:${nonce}`} backend={backend} inst={inst} groups={groups} siblings={ofWolf(inst.wolf)} onPick={(id) => {
 				// A "pick-wolf:<instance id>" pick comes from the Wolf dropdown: open that wolf's default workspace.
 				let target = id;
 				if (id.startsWith("pick-wolf:")) { const w = all.find((i) => i.id === id.slice(10))?.wolf; const d = w ? pickDefaultInstance(ofWolf(w), last(w), undefined) : undefined; if (d) target = d.id; }
 				const t = all.find((i) => i.id === target);
 				if (t) { try { window.localStorage.setItem(lastWorkspaceKey(t.wolf), t.workspace); } catch { /* storage unavailable */ } }
 				writeHash({ instance: target, thread: null }); setPick(target);
+			}} onTarget={async (threadId) => {
+				// The thread's wolf is the wire-id prefix; its workspace is the `workspaceName` of its row in that wolf's thread list.
+				// A home thread ("*"), an unknown row or an unmatched name leaves the wolf's default workspace: wolf and thread scope still switch.
+				const w = threadId.includes("/") ? threadId.slice(0, threadId.indexOf("/")) : inst.wolf;
+				const mine = ofWolf(w);
+				let t = mine.find((i) => i.id === inst.id) ?? pickDefaultInstance(mine, last(w), undefined);
+				try { const name = (await backend.threads(w)).find((r) => r.id === threadId)?.workspaceName; t = mine.find((i) => i.workspace === name) ?? t; } catch { /* keep the default */ }
+				if (!t) return;
+				writeHash({ instance: t.id, thread: threadId }); setPick(t.id); setNonce((n) => n + 1);
 			}} />
 		</div>
 	);

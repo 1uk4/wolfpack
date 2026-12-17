@@ -13,6 +13,9 @@ import { pageSchema } from "./pagination.js";
 const nn = z.number().int().nonnegative();
 
 /** Same members as the `memory.consolidation.trigger` key (engine wolfconfig schema). */
+/** Catalog providers whose models wolf.yaml `memory.model` may name: the memory runtime (engine applyWolfMemoryModel) runs only Anthropic models, and the hub refuses others. */
+export const MEMORY_MODEL_PROVIDERS: readonly string[] = ["anthropic"];
+
 export const MemoryTriggerSchema = z.enum(["threshold", "timer", "hybrid", "manual"]);
 /** Same members as the orchestrator's `workLog` option (`memory.record.mode`). */
 export const MemoryRecordModeSchema = z.enum(["append", "fold"]);

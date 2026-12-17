@@ -29,11 +29,24 @@ export const providerLabel = (p: string): string => PROVIDER_LABELS[p] ?? p.char
 
 const REASONS = { "no-key": "Add a key", "not-supported": "Not available yet", "machine-unknown": "Machine unknown" } as const;
 
-/** Provider tabs in catalog order. Only coding-chat rows; a row with `reachable` absent (older hub) counts as selectable. */
-export function pickerProviders(rows: readonly ModelRow[]): PickerProvider[] {
+export interface PickerOptions {
+	/** List rows that are not coding-chat too (settings pickers hold any model a wolf can run). */
+	includeAll?: boolean;
+	/** Only these providers get a tab. */
+	providers?: readonly string[];
+	/** The current pick: listed (and so ticked) even when the catalog lacks it. */
+	current?: { provider: string; id: string } | null;
+}
+
+/** Provider tabs in catalog order. Coding-chat rows unless `includeAll`; a row with `reachable` absent (older hub) counts as selectable. */
+export function pickerProviders(rows: readonly ModelRow[], opts: PickerOptions = {}): PickerProvider[] {
 	const out: PickerProvider[] = [];
-	for (const r of rows) {
-		if (!r.codingChat) continue;
+	const cur = opts.current;
+	const all: readonly Pick<ModelRow, "provider" | "id" | "label" | "hint" | "price" | "reachable" | "reason" | "codingChat">[] =
+		cur && cur.provider && !rows.some((r) => r.provider === cur.provider && r.id === cur.id) ? [...rows, { provider: cur.provider, id: cur.id, label: cur.id, codingChat: true }] : rows;
+	for (const r of all) {
+		if (!r.codingChat && !opts.includeAll) continue;
+		if (opts.providers && !opts.providers.includes(r.provider)) continue;
 		let group = out.find((g) => g.provider === r.provider);
 		if (!group) out.push((group = { provider: r.provider, label: providerLabel(r.provider), models: [], dim: false }));
 		const disabled = r.reachable === false;
@@ -59,9 +72,6 @@ export function badgeOf(thread: ThreadModel | undefined, rows: readonly ModelRow
 	// Nothing says which model runs: never guess from the catalog's default row (the wolf may run another); name the tier, or stay neutral.
 	return { provider: null, label: tier ? TIER_LABELS[tier] ?? "Model" : "Model", warn };
 }
-
-/** The ticked row: the stored pick, or the wolf-default entry when none is stored. */
-export const isCurrent = (thread: ThreadModel | undefined, m: { provider: string; id: string }): boolean => thread?.model?.provider === m.provider && thread.model.id === m.id;
 
 const TIER_LABELS: Record<string, string> = { main: "Main model", smart: "Smart model", fast: "Fast model" };
 

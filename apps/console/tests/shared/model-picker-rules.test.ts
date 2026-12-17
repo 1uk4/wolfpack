@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ModelRow } from "@wolfpack/protocol";
-import { badgeVisible, compactLabel, defaultDetail } from "../../src/shared/chat-bar/model-picker-rules.ts";
+import { pickerProviders, badgeVisible, compactLabel, defaultDetail } from "../../src/shared/chat-bar/model-picker-rules.ts";
 
 const row = (o: Partial<ModelRow> & { id: string }): ModelRow => ({ provider: "anthropic", label: o.id, kind: "chat", codingChat: true, ...o });
 const rows: ModelRow[] = [
@@ -17,5 +17,13 @@ describe("model picker rules", () => {
 		assert.equal(compactLabel("Claude Sonnet 5.5", "anthropic"), "Sonnet 5.5");
 		assert.equal(defaultDetail({ model: null, effective: { provider: "anthropic", id: "opus" } }, rows), "Opus 5.5");
 		assert.equal(defaultDetail({ model: { provider: "anthropic", id: "opus" } }, rows), null);
+	});
+});
+
+describe("pickerProviders options", () => {
+	it("lists non-coding rows with includeAll, limits providers, and keeps a current pick the catalog lacks", () => {
+		const ids = (o: Parameters<typeof pickerProviders>[1]) => pickerProviders(rows, o).flatMap((p) => p.models.map((m) => `${p.provider}/${m.id}`));
+		assert.deepEqual(ids({ includeAll: true, providers: ["anthropic", "deepgram"] }), ["anthropic/opus", "anthropic/sonnet", "deepgram/nova"]);
+		assert.deepEqual(ids({ current: { provider: "anthropic", id: "legacy" } }), ["anthropic/opus", "anthropic/sonnet", "anthropic/legacy", "openai/gpt"]);
 	});
 });

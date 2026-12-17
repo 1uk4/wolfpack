@@ -6,8 +6,8 @@
  * optional "default" row and an optional footer. A popover on desktop, a bottom sheet (rows of 44px or more) on the phone. The provider list comes
  * from the catalog rows only, so a new provider needs no change here. Rules live in model-picker-rules.ts.
  */
-import { BotIcon, CheckIcon, KeyRoundIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { BotIcon, CheckIcon, ChevronDownIcon, KeyRoundIcon } from "lucide-react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ModelRow } from "@wolfpack/protocol";
 import { cn } from "../ui/cn";
 import { Popover, PopoverAnchor, PopoverContent } from "../ui/popover";
@@ -38,6 +38,10 @@ export interface ModelPickerProps {
 	disabled?: boolean;
 	/** Disables the rows while a save runs. */
 	busy?: boolean;
+	/** List rows that are not coding-chat too (settings pickers). */
+	includeAll?: boolean;
+	/** Only these providers get a tab (e.g. the memory model is Anthropic only). */
+	providers?: readonly string[];
 	/** Called when the picker opens (reset a stale error here). */
 	onOpen?: () => void;
 }
@@ -46,21 +50,41 @@ export function Mark() {
 	return <BotIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />;
 }
 
-export function ModelPicker({ models, value, onChange, defaultRow, footer, notice, trigger, phone, disabled, busy, onOpen }: ModelPickerProps): ReactNode {
+export function ModelPicker({ models, value, onChange, defaultRow, footer, notice, trigger, phone, disabled, busy, onOpen, includeAll, providers: only }: ModelPickerProps): ReactNode {
 	const [open, setOpen] = useState(false);
 	const [tab, setTab] = useState<string | null>(null);
-	const providers = pickerProviders(models);
+	const [saving, setSaving] = useState(false);
+	const opener = useRef<HTMLElement | null>(null);
+	const list = useRef<HTMLDivElement>(null);
+	const providers = pickerProviders(models, { ...(includeAll ? { includeAll } : {}), ...(only ? { providers: only } : {}), current: value });
+	const frozen = busy || saving;
 	const active = providers.find((p) => p.provider === (tab ?? value?.provider)) ?? providers[0];
 	const toggle = () => {
 		if (disabled) return;
-		if (!open) { setTab(null); onOpen?.(); }
+		if (!open) { opener.current = document.activeElement as HTMLElement | null; setTab(null); onOpen?.(); }
 		setOpen(!open);
 	};
 	const pick = async (m: PickerModel | null) => {
-		const r = await onChange(m ? { provider: m.provider, id: m.id } : null);
-		if (r !== false) setOpen(false);
+		setSaving(true);
+		try {
+			const r = await onChange(m ? { provider: m.provider, id: m.id } : null);
+			if (r !== false) setOpen(false);
+		} catch {
+			// stays open: the caller shows the failure in `notice`
+		} finally {
+			setSaving(false);
+		}
 	};
-	const rowCls = cn("flex min-h-11 items-center gap-2.5 px-3.5 py-2 text-left font-ui text-sm hover:bg-accent", phone && "min-h-14");
+	const focusTrigger = () => opener.current?.focus();
+	const close = () => { setOpen(false); focusTrigger(); };
+	/** Arrow keys, Home and End move between the enabled rows. */
+	const onKeys = (e: KeyboardEvent) => {
+		const rows = [...(list.current?.querySelectorAll<HTMLElement>('[role="option"]:not([disabled])') ?? [])];
+		const at = rows.indexOf(document.activeElement as HTMLElement);
+		const to = e.key === "ArrowDown" ? rows[Math.min(at + 1, rows.length - 1)] : e.key === "ArrowUp" ? rows[Math.max(at - 1, 0)] : e.key === "Home" ? rows[0] : e.key === "End" ? rows.at(-1) : undefined;
+		if (to) { e.preventDefault(); to.focus(); }
+	};
+	const rowCls = cn("flex min-h-11 w-full items-center gap-2.5 px-3.5 py-2 text-left font-ui text-sm hover:bg-accent", phone && "min-h-14");
 
 	const body = (
 		<div data-testid="model-picker" data-layout={phone ? "sheet" : "popover"} role={phone ? undefined : "dialog"} aria-label={phone ? undefined : "Choose a model"}>
@@ -81,9 +105,9 @@ export function ModelPicker({ models, value, onChange, defaultRow, footer, notic
 					</button>
 				))}
 			</div>}
-			<div className="flex flex-col">
+			<div ref={list} role="listbox" aria-label="Models" aria-busy={frozen || undefined} onKeyDown={onKeys} className="flex flex-col">
 				{defaultRow && (
-					<button type="button" data-testid="model-default" onClick={() => void pick(null)} className={cn(rowCls, !value && "bg-accent/50")}>
+					<button type="button" role="option" aria-selected={!value} data-testid="model-default" disabled={frozen} onClick={() => void pick(null)} className={cn(rowCls, "disabled:opacity-50", !value && "bg-accent/50")}>
 						<span className="min-w-0 flex-1"><b className="font-semibold">{defaultRow.label}</b> <span className="text-xs text-muted-foreground">· {defaultRow.detail ?? "follows the wolf's setting"}</span></span>
 						<span className="w-4">{!value && <CheckIcon aria-hidden className="size-4 text-primary" />}</span>
 					</button>
@@ -91,7 +115,7 @@ export function ModelPicker({ models, value, onChange, defaultRow, footer, notic
 				{active?.models.map((m) => {
 					const cur = value?.provider === m.provider && value.id === m.id;
 					return (
-						<button key={m.id} type="button" data-testid={`model-row-${m.id}`} disabled={m.disabled || busy} aria-current={cur ? "true" : undefined} onClick={() => void pick(m)} className={cn(rowCls, "disabled:opacity-50 disabled:hover:bg-transparent", cur && "bg-accent/50")}>
+						<button key={m.id} type="button" role="option" aria-selected={cur} data-testid={`model-row-${m.id}`} disabled={m.disabled || frozen} aria-current={cur ? "true" : undefined} onClick={() => void pick(m)} className={cn(rowCls, "disabled:opacity-50 disabled:hover:bg-transparent", cur && "bg-accent/50")}>
 							<span className="min-w-0 flex-1">
 								<b className="font-semibold">{m.label}</b>
 								{m.hint && <span className="text-xs text-muted-foreground"> · {m.hint}</span>}
@@ -112,14 +136,24 @@ export function ModelPicker({ models, value, onChange, defaultRow, footer, notic
 		return (
 			<>
 				{button}
-				<Sheet open={open} onClose={() => setOpen(false)} title="Choose a model" layout="bottom">{body}</Sheet>
+				<Sheet open={open} onClose={close} title="Choose a model" layout="bottom">{body}</Sheet>
 			</>
 		);
 	}
 	return (
-		<Popover open={open} onOpenChange={(o) => (o ? toggle() : setOpen(false))}>
+		<Popover open={open} onOpenChange={(o) => (o ? toggle() : close())}>
 			<PopoverAnchor asChild>{button}</PopoverAnchor>
-			<PopoverContent side="top" align="start" className="w-[min(21rem,calc(100vw-1rem))] p-0">{body}</PopoverContent>
+			<PopoverContent side="top" onCloseAutoFocus={(e) => { e.preventDefault(); focusTrigger(); }} align="start" className="w-[min(21rem,calc(100vw-1rem))] p-0">{body}</PopoverContent>
 		</Popover>
+	);
+}
+
+/** The default trigger for a picker that sits in a settings row: the current model's name and a chevron. */
+export function ModelSelectTrigger({ label, name, open, toggle, disabled }: { label: string; name: string; open: boolean; toggle: () => void; disabled?: boolean }): ReactNode {
+	return (
+		<button type="button" aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={toggle} className="flex min-h-11 w-48 items-center justify-between gap-2 rounded-md border border-border bg-transparent px-2 text-sm disabled:opacity-50 md:min-h-9">
+			<span className="truncate">{name}</span>
+			<ChevronDownIcon aria-hidden className="size-4 shrink-0" />
+		</button>
 	);
 }

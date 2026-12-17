@@ -89,8 +89,7 @@ export function useThreadTurnEnd(threadId: string, working: boolean): void {
 	}, [threadId]);
 }
 
-/** The hub's model catalog rows; undefined until read (or when the hub cannot answer: the picker then shows bare tiers). */
-/** The one model catalog hook every picker uses (GET /v1/models). With `wolf`, rows carry `reachable` for that wolf's machine. */
+/** The one model catalog hook every picker uses (GET /v1/models); undefined until read. With `wolf`, rows carry `reachable` for that wolf's machine. */
 export function useModelCatalog(wolf?: string): QueryShape<ModelRow[]> {
 	const api = useRuntime().client.api;
 	return useServiceQuery(wolf ? queries.wolfModels(api, wolf) : queries.models(api));
@@ -146,8 +145,6 @@ export function useFeatureRecords(boundId: string | undefined, refreshKey: unkno
 }
 /** One settings controller per thread, shared by the page and the bar (TH-15.3). */
 export { sharedThreadSettings } from "./model/thread-settings";
-
-/** The catalog with `reachable` for one wolf's machine. */
 
 /** One thread's model (stored pick, the model turns run on, fallback flag). */
 export function useThreadModel(threadId: string): QueryShape<ThreadModel> {

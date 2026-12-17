@@ -1,6 +1,6 @@
 "use client";
 import type { PromptView } from "@wolfpack/protocol";
-import { ArrowLeft, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useWritesEnabled } from "../../../shared/app/app";
@@ -10,7 +10,7 @@ import { loadOf, unwrap, useNoticed, type Load } from "../../../shared/query/hoo
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
 import { useRestartWolf, usePutWolfSettings, useWolfSettings } from "../hooks";
-import { ModelPicker } from "../../../shared/chat-bar/model-picker";
+import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
 import { useModelCatalog } from "../../thread/hooks";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { colourPatch, colourSwatches } from "../model/wolf-colour";
@@ -120,21 +120,21 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
 			{q.error ? <p className="px-3.5 py-2 text-sm text-muted-foreground">{friendlyLoadError(q.error, "this wolf's model settings")}</p> : null}
 			{q.data ? TIERS.map((t) => {
 				const now = q.data!.tierModels[t] ?? "";
+				const provider = models.find((m) => m.id === now)?.provider ?? q.data!.tierProviders?.[t] ?? "";
+				const key = `models.${t}.model`;
+				const off = !writes || !q.data!.editable.includes(key);
 				return (
 					<FieldRow key={t} label={`${t[0]!.toUpperCase()}${t.slice(1)} model`}>
 						<ModelPicker
 							models={models}
-							value={now ? { provider: models.find((m) => m.id === now)?.provider ?? "", id: now } : null}
-							onChange={(m) => { if (m) void put.run({ name, etag: q.data!.etag, set: { [`models.${t}.model`]: m.id } }, `${t} model saved. It applies after a restart.`); }}
+							includeAll
+							value={now ? { provider, id: now } : null}
+							onChange={async (m) => m ? put.run({ name, etag: q.data!.etag, set: { [`models.${t}.provider`]: m.provider, [key]: m.id } }, `${t} model saved. It applies after a restart.`) : undefined}
+							notice={put.notice && !put.notice.ok ? <p role="alert" className="px-3.5 pt-2 font-ui text-xs text-destructive">{put.notice.text}</p> : undefined}
 							phone={phone}
 							busy={put.busy}
-							disabled={!writes || !q.data!.editable.includes(`models.${t}.model`)}
-							trigger={({ open, toggle }) => (
-								<button type="button" aria-label={`${t} model`} aria-haspopup="dialog" aria-expanded={open} disabled={!writes || put.busy || !q.data!.editable.includes(`models.${t}.model`)} onClick={toggle} className="flex min-h-11 w-48 items-center justify-between gap-2 rounded-md border border-border bg-transparent px-2 text-sm disabled:opacity-50 md:min-h-9">
-									<span className="truncate">{models.find((m) => m.id === now)?.label ?? (now || "Not set")}</span>
-									<ChevronDown aria-hidden className="size-4 shrink-0" />
-								</button>
-							)}
+							disabled={off}
+							trigger={({ open, toggle }) => <ModelSelectTrigger label={`${t} model`} name={models.find((m) => m.id === now)?.label ?? (now || "Not set")} open={open} toggle={toggle} disabled={off || put.busy} />}
 						/>
 					</FieldRow>
 				);

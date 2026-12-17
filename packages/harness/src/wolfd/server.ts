@@ -171,7 +171,7 @@ export interface WolfServerOptions {
   // ---- header git tree ----
   /** The wolf.yaml this wolfd runs from: the /settings routes read and edit it. Unset: they answer 404. */
   configFile?: string;
-  /** The environment the wolf runs with, for the /settings env-name report. Default process.env. */
+  /** The environment the wolf runs with, for the /settings env-name report and workspace rebuild keys. Unset: no keys resolve for rebuilds (process.env is never used). */
   env?: NodeJS.ProcessEnv;
   /** Workspace rebuild settings (wolf.yaml `worktree:`). `validateOrigin` is a construction-time test seam, never read from a request. */
   workspaceOps?: { workspacesRoot?: string; storeDir?: string; pnpmPath?: string; validateOrigin?: (origin: string) => boolean };
@@ -620,6 +620,12 @@ export class WolfServer {
     }));
   }
   /** Rebuild and cleanup ops (owner devices only; hubd scopes the routes). Keys come from the wolf's effective env, never process.env. */
+  private parseOpsBody<T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { message?: string }[] } } }, raw: unknown): T {
+    const r = schema.safeParse(raw);
+    if (!r.success) throw new HttpError("invalid_request", `invalid body: ${r.error.issues[0]?.message ?? "see the route schema"}`);
+    return r.data;
+  }
+
   private workspaceOps(): WorkspaceOps {
     const o = this.opts.workspaceOps;
     return (this.wsOps ??= createWorkspaceOps({
@@ -1820,21 +1826,21 @@ export class WolfServer {
       case "streamWorkspaceEvents":
         this.checkWolf(params.name);
         return this.workspaceEvents().subscribe(req, res);
-      case "workspaceCleanupPlan":
-      case "workspaceCleanupApply":
-      case "workspaceRebuildPlan":
+      case "workspaceCleanupPlan": {
+        this.checkWolf(params.name);
+        return this.json(res, 200, await this.workspaceOps().cleanupPlan(this.parseOpsBody(WorkspaceCleanupPlanBodySchema, await readJson(req))));
+      }
+      case "workspaceCleanupApply": {
+        this.checkWolf(params.name);
+        return this.json(res, 200, await this.workspaceOps().cleanupApply(this.parseOpsBody(WorkspaceCleanupApplyBodySchema, await readJson(req))));
+      }
+      case "workspaceRebuildPlan": {
+        this.checkWolf(params.name);
+        return this.json(res, 200, await this.workspaceOps().rebuildPlan(this.parseOpsBody(WorkspaceRebuildPlanBodySchema, await readJson(req))));
+      }
       case "workspaceRebuildStart": {
         this.checkWolf(params.name);
-        const raw = await readJson(req);
-        const schema = { workspaceCleanupPlan: WorkspaceCleanupPlanBodySchema, workspaceCleanupApply: WorkspaceCleanupApplyBodySchema, workspaceRebuildPlan: WorkspaceRebuildPlanBodySchema, workspaceRebuildStart: WorkspaceRebuildBodySchema }[m.name];
-        const body = schema.safeParse(raw);
-        if (!body.success) throw new HttpError("invalid_request", `invalid body: ${body.error.issues[0]?.message ?? "see the route schema"}`);
-        const ops = this.workspaceOps();
-        const b = body.data as never;
-        if (m.name === "workspaceCleanupPlan") return this.json(res, 200, await ops.cleanupPlan(b));
-        if (m.name === "workspaceCleanupApply") return this.json(res, 200, await ops.cleanupApply(b));
-        if (m.name === "workspaceRebuildPlan") return this.json(res, 200, await ops.rebuildPlan(b));
-        return this.json(res, 202, await ops.rebuildStart(b));
+        return this.json(res, 202, await this.workspaceOps().rebuildStart(this.parseOpsBody(WorkspaceRebuildBodySchema, await readJson(req))));
       }
       case "getWorkspaceRebuild":
         this.checkWolf(params.name);

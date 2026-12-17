@@ -51,7 +51,10 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps) {
 
   async function loadAt(root: string) {
     const real = await registeredRoot(deps.api(), root);
-    try { return { real, manifest: await loadManifest(real) }; } catch (e) { return check(`cannot load the workspace manifest: ${(e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 300)}`); }
+    try {
+      const ref = await manifestRef(real);
+      return { real, ref, manifest: await loadManifest(real, ref.slice(ref.indexOf("@") + 1)) };
+    } catch (e) { return check(`cannot load the workspace manifest: ${(e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 300)}`); }
   }
 
   return {
@@ -75,7 +78,7 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps) {
 
     /** The confirm-screen data. Reads the committed manifest; runs nothing from it. */
     async rebuildPlan(body: { root: string }) {
-      const { real, manifest } = await loadAt(body.root);
+      const { manifest, ref } = await loadAt(body.root);
       const targetDir = join(deps.workspacesRoot, `${manifest.name}-rebuild`);
       const warnings: string[] = [];
       if (!(deps.validateOrigin ?? defaultValidateOrigin)(manifest.origin)) warnings.push("origin is not allowed (https://, ssh://, git:// or git@host:path only); the rebuild will refuse");
@@ -83,34 +86,36 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps) {
       for (const n of manifest.env) if (deps.keyStore(n) === undefined) warnings.push(`env ${n} has no key on this machine`);
       return {
         manifest: { name: manifest.name, origin: manifest.origin, base: manifest.base, setup: manifest.setup.map((s) => ({ ...(s.name ? { name: s.name } : {}), run: s.run, timeoutSec: s.timeoutSec })), env: manifest.env },
-        digest: manifestDigest(manifest), manifestRef: await manifestRef(real), targetDir, warnings,
+        digest: manifestDigest(manifest), manifestRef: ref, targetDir, warnings,
       };
     },
 
     /** The trust gate: reloads the manifest and runs it only when its digest is the one the owner confirmed. */
     async rebuildStart(body: { root: string; digest: string; force?: boolean }) {
-      const { real, manifest } = await loadAt(body.root);
+      const { manifest, ref } = await loadAt(body.root);
       const digest = manifestDigest(manifest);
       if (digest !== body.digest) throw new HttpError("preview_stale", "the workspace manifest changed since the plan; plan again and confirm", undefined, { reason: "digest_mismatch" });
       const targetDir = join(deps.workspacesRoot, `${manifest.name}-rebuild`);
       if (running.has(targetDir)) throw new HttpError("busy", "a rebuild of this target is already running", undefined, { jobId: running.get(targetDir)! });
-      const ref = await manifestRef(real);
       const jobId = randomUUID().slice(0, 8);
+      running.set(targetDir, jobId); // reserved before any await; released in the job's finally
       const ac = new AbortController();
       const job: Job = { jobId, state: "running", targetDir, digest, manifestRef: ref, startedAt: now(), ac, done: Promise.resolve() };
       jobs.set(jobId, job);
-      running.set(targetDir, jobId);
       for (const [id, j] of jobs) if (jobs.size > JOBS_KEPT && j.state !== "running") jobs.delete(id);
       const emit = (phase: Extract<WorkspaceEvent, { type: "workspace.rebuild" }>["phase"], step?: string) => deps.emit({ type: "workspace.rebuild", jobId, phase, ...(step ? { step } : {}), at: at() });
       emit("queued");
       const onEvent = (e: RebuildEvent) => {
         if (e.type === "clone") emit("clone");
         else if (e.type === "checkout") emit("checkout");
-        else if (e.type === "step-start") emit("step-start", e.name);
-        else if (e.type === "step-end") emit("step-end", e.name);
+        else if (e.type === "step-start") emit("step-start", redact(e.name));
+        else if (e.type === "step-end") emit("step-end", redact(e.name));
         else emit("warning");
       };
+      const secrets = manifest.env.map((n) => deps.keyStore(n)).filter((v): v is string => typeof v === "string" && v.length >= 4);
+      const redact = (s: string) => secrets.reduce((acc, v) => acc.split(v).join("***"), s);
       job.done = (async () => {
+        try {
         let result: RebuildResult;
         try {
           result = await rebuildWorkspace({
@@ -125,12 +130,15 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps) {
         } catch (e) {
           result = { ok: false, steps: [], cloneMs: 0, checkoutMs: 0, totalMs: now() - job.startedAt, missingEnv: [], warnings: [], error: e instanceof Error ? e.message : String(e) };
         }
+        result = { ...result, warnings: result.warnings.map(redact), ...(result.error !== undefined ? { error: redact(result.error) } : {}) };
         job.result = result;
         job.state = result.ok ? "done" : ac.signal.aborted ? "aborted" : "failed";
-        running.delete(targetDir);
         emit(job.state === "done" ? "done" : job.state === "aborted" ? "aborted" : "failed");
         await logLine("rebuild.log", `job=${jobId} digest=${digest} ref=${ref} ok=${result.ok} timeToUsableMs=${result.timeToUsableMs ?? "-"}`);
-      })();
+        } finally {
+          running.delete(targetDir);
+        }
+      })().catch((e) => { console.error(`rebuild job ${jobId} crashed: ${redact(e instanceof Error ? e.message : String(e))}`); });
       return { jobId };
     },
 

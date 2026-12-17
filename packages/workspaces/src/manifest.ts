@@ -50,13 +50,13 @@ export function parseManifest(text: string): WorkspaceManifest {
 
 const execFileP = promisify(execFile);
 
-/** Reads the manifest committed at HEAD (so it agrees with manifestRef). Only a non-git dir falls back to the working tree. 10 s git timeout. */
-export async function loadManifest(repoRoot: string): Promise<WorkspaceManifest> {
+/** Reads the manifest committed at `ref` (default HEAD; pass the sha from manifestRef so both agree; so it agrees with manifestRef). Only a non-git dir falls back to the working tree. 10 s git timeout. */
+export async function loadManifest(repoRoot: string, ref = "HEAD"): Promise<WorkspaceManifest> {
   const opts = { cwd: repoRoot, encoding: "utf8" as const, timeout: 10_000 };
   let isGit = true;
   try { await execFileP("git", ["rev-parse", "--git-dir"], opts); } catch { isGit = false; }
   if (!isGit) return parseManifest(readFileSync(join(repoRoot, MANIFEST_PATH), "utf8"));
-  const { stdout } = await execFileP("git", ["show", `HEAD:${MANIFEST_PATH}`], opts);
+  const { stdout } = await execFileP("git", ["show", `${ref}:${MANIFEST_PATH}`], opts);
   return parseManifest(stdout);
 }
 

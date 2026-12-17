@@ -120,6 +120,7 @@ export const WorkspaceRebuildResultSchema = z.object({
   cloneMs: z.number(), checkoutMs: z.number(), totalMs: z.number(), timeToUsableMs: z.number().optional(),
   missingEnv: z.array(z.string()), warnings: z.array(z.string()), error: z.string().optional(), stale: z.boolean().optional(),
 });
+/** A rebuild job. Finished jobs are kept for the last 20 starts; older ones answer 404. */
 export const WorkspaceRebuildJobSchema = z.object({
   jobId: z.string(), state: z.enum(["running", "done", "failed", "aborted"]), targetDir: z.string(), digest: z.string(), manifestRef: z.string(),
   startedAt: z.number(), result: WorkspaceRebuildResultSchema.optional(),

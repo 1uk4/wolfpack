@@ -131,7 +131,8 @@ export async function applyCleanup(index: BranchIndex, root: string, token: stri
         await log(`removed worktree ${path} (${node.branch ?? "detached"} @ ${planned})`);
         let removedBranch = false;
         if (node.branch) {
-          const br = await exec(anchor, ["branch", "-d", node.branch]);
+          // git -d judges "merged" against the HEAD of the worktree it runs in, so run it in the node's own base.
+          const br = await exec(parent?.path ?? anchor, ["branch", "-d", node.branch]);
           if (br.code !== 0) {
             const reason = `worktree removed, branch ${node.branch} kept (git branch -d refused: ${clean(br.stderr)})`;
             await log(`partial ${path}: ${reason}; branch still at ${planned}`);

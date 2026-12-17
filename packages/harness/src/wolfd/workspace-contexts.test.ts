@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -44,6 +44,14 @@ describe("workspace contexts", () => {
     const b = await workspaceTreeOf(ctxs.get("beta")!, leaf);
     expect(b.kind).toBe("workspace");
     expect(fileTree(join(ctxs.get("alpha")!.dir, "notes")).stats.files).toBe(1);
+  });
+  it("a workspace with one repo keeps that repo's tree, not a per-repo wrapper", async () => {
+    const root = fixture();
+    rmSync(join(root, "alpha", "two"), { recursive: true });
+    rmSync(join(root, "alpha", "notes"), { recursive: true });
+    const t = await workspaceTreeOf(loadContexts(root).get("alpha")!, leaf);
+    expect(t.kind).toBe("base");
+    expect(t.path).toBe(join(root, "alpha", "one"));
   });
   it("splits the watcher budget across active roots, capped at 4000", () => {
     expect(watcherBudget(1)).toBe(4000);

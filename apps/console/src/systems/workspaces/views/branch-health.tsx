@@ -14,7 +14,7 @@ function Row({ n, depth, onClean }: { n: Health; depth: number; onClean?: ((path
 				{n.safeToDelete ? <span className="rounded border border-emerald-500/40 px-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">safe to delete</span> : null}
 				{n.safeToDelete && onClean ? <button type="button" onClick={() => onClean(n.branch)} className="ml-auto min-h-11 rounded-md border px-3 text-xs md:min-h-8">Clean up…</button> : null}
 			</li>
-			{(n.children ?? []).map((c) => <Row key={c.branch} n={c} depth={depth + 1} onClean={onClean} />)}
+			{(n.children ?? []).map((c, i) => <Row key={`${c.branch}\u0000${c.name}\u0000${i}`} n={c} depth={depth + 1} onClean={onClean} />)}
 		</>
 	);
 }

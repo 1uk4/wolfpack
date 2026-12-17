@@ -4,7 +4,7 @@
 import { WorkingShimmer } from "../ui/working-shimmer";
 import { ChevronDown, ChevronRight, Eye, Moon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
+import type { ComponentType, CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import { useSubagentModal } from "../app/subagent-opener";
 import { treeIndentClass } from "../ui/layout";
@@ -14,6 +14,7 @@ import { pushEscLayer } from "../ui/dismiss";
 import { createLongPress } from "../ui/long-press";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import { ROUTE_DRAG } from "../panes/route-drag";
 import type { FrameWolf } from "./frame-data";
 
 export type WolfMenuProps = { wolf: string; pinned: boolean; hidden: boolean; onPin: () => void; onHide: () => void; onSheet: () => void };
@@ -31,6 +32,41 @@ export function OrchestratorMark({ hex }: { hex: string | undefined }): ReactNod
 		<span data-testid="orchestrator-icon" role="img" aria-label="Orchestrator" className={cn("inline-flex size-[1em] shrink-0", !hex && "text-muted-foreground")} style={hex ? { color: hex } : undefined}>
 			<WolfpackMark className="size-full" />
 		</span>
+	);
+}
+
+/** Drag props that carry `route` to the main area (work-wolfpack-FG9xqgp). Desktop with a fine pointer only; nothing on touch. */
+export function useRouteDrag(route: string, inner?: HTMLAttributes<HTMLElement>): HTMLAttributes<HTMLElement> {
+	const [coarse, setCoarse] = useState(false);
+	useEffect(() => {
+		setCoarse(typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches);
+	}, []);
+	if (coarse) return inner ?? {};
+	return {
+		...inner,
+		draggable: true,
+		onDragStart: (e) => {
+			inner?.onDragStart?.(e);
+			e.dataTransfer.setData(ROUTE_DRAG, route);
+			if (e.dataTransfer.effectAllowed === "uninitialized") e.dataTransfer.effectAllowed = "copyMove";
+		},
+	};
+}
+
+/** A section entry of the sidebar nav: a link that is also a route drag source. */
+export function SectionLink({ path, label, icon: Icon, current, go }: { path: string; label: string; icon: ComponentType<{ className?: string }>; current: "page" | undefined; go: (route: string, e: MouseEvent) => void }): ReactNode {
+	const drag = useRouteDrag(path);
+	return (
+		<a
+			href={`#${path}`}
+			{...(drag as object)}
+			onClick={(e) => go(path, e)}
+			aria-current={current}
+			className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+		>
+			<Icon className="size-3" />
+			{label}
+		</a>
 	);
 }
 
@@ -262,11 +298,12 @@ export function SubagentRow({ t, route, active, selected = false, offline = fals
 		opener.openSubagent({ ...t, kind: "subagent", parentThreadId: t.parentThreadId ?? "" } as unknown as SubagentSummary);
 		afterOpen?.();
 	};
+	const drag = useRouteDrag(route);
 	const taskRoute = t.taskId ? `/work?id=${encodeURIComponent(t.taskId)}` : null;
 	const accent = { "--thread-accent": dot ?? "transparent" } as CSSProperties;
 	return (
 		<div data-testid="row-wrap" className={cn(treeIndentClass(2), "relative mb-px flex items-center rounded-md text-xs leading-5 text-muted-foreground transition-colors hover:bg-accent", offline && "opacity-50", active && "bg-accent text-foreground shadow-[inset_2px_0_0_var(--thread-accent)]", selected && !active && "bg-accent/60 ring-1 ring-border")} style={accent}>
-			<a href={`#${route}`} onClick={openPane} aria-current={active ? "page" : undefined} data-testid={testid} data-thread={t.id} data-selected={selected || undefined} data-offline={offline || undefined} title={offline ? "offline" : undefined} data-compact="true" className="flex min-h-11 min-w-0 grow items-center gap-1.5 pl-2 pr-2">
+			<a href={`#${route}`} {...(drag as object)} onClick={openPane} aria-current={active ? "page" : undefined} data-testid={testid} data-thread={t.id} data-selected={selected || undefined} data-offline={offline || undefined} title={offline ? "offline" : undefined} data-compact="true" className="flex min-h-11 min-w-0 grow items-center gap-1.5 pl-2 pr-2">
 				<span data-testid="subagent-glyph" className={cn("inline-flex shrink-0", t.state === "failed" && "text-destructive")}>
 					{running ? <WorkingShimmer size="inline" color={wolfHex(wolf?.color) ?? "currentColor"} /> : <WolfpackMark className={cn("size-[13px]", t.state === "failed" ? "text-destructive" : "text-muted-foreground")} />}
 				</span>

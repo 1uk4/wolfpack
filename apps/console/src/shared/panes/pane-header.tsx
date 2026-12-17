@@ -204,7 +204,7 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
 		ctl.focus((pane.index + 1) % count);
 	};
 	return (
-		<header ref={hdr} aria-label={`${title} pane`} className="sticky top-0 z-10 min-w-0 overflow-hidden border-b border-border bg-background">
+		<header ref={hdr} aria-label={`${title} pane`} className="sticky top-0 z-10 min-w-0 shrink-0 overflow-hidden border-b border-border bg-background">
 			<div className="flex min-h-14 items-center gap-2 px-2">
 				<button type="button" aria-label="Back" disabled={!pane.canBack} onClick={pane.back} className={iconBtn}>
 					<ArrowLeft className="size-4" />

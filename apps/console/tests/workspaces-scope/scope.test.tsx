@@ -4,7 +4,8 @@ import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
-import { buildScope } from "../../src/systems/workspaces/scope/model.ts";
+import { buildScope, toBranchNode, testRatio, entriesToNodes } from "../../src/systems/workspaces/scope/model.ts";
+import { openThreads, setLabel, setOptionLabel } from "../../src/systems/workspaces/service.ts";
 import { layoutTreemap } from "../../src/systems/workspaces/scope/layout.ts";
 import { loadHighlighter, resetHighlighter, highlightLines } from "../../src/systems/workspaces/scope/highlight.ts";
 import { WorkspaceScope } from "../../src/systems/workspaces/scope/scope.tsx";
@@ -139,5 +140,51 @@ describe("WorkspaceScope base view", () => {
 		await act(async () => { await new Promise((x) => setTimeout(x, 50)); });
 		assert.match(el.textContent ?? "", /Showing the first 2,000 lines of a 2\.4 MB file/);
 		await act(async () => { root.unmount(); });
+	});
+});
+
+describe("workspace page data rules", () => {
+	it("lists only open threads, keeping sub-agents under open parents", () => {
+		const t = (id: string, extra: object = {}) => ({ id, title: id, wolf: "w", ...extra });
+		const out = openThreads([t("a"), t("b", { closed: true }), t("a1", { parentThreadId: "a" }), t("b1", { parentThreadId: "b" })]);
+		assert.deepEqual(out.map((x) => x.id), ["a", "a1", "b1"]); // b1 is open: top level under a closed parent
+		assert.equal(out.find((x) => x.id === "b1")!.parentThreadId, undefined);
+	});
+	it("shows an open sub-agent at top level when its parent is closed or missing", () => {
+		const t = (id: string, extra: object = {}) => ({ id, title: id, wolf: "w", ...extra });
+		const out = openThreads([t("p", { closed: true }), t("c", { parentThreadId: "p" }), t("o", { parentThreadId: "gone" })]);
+		assert.deepEqual(out, [{ id: "c", title: "c", wolf: "w" }, { id: "o", title: "o", wolf: "w" }]);
+	});
+	it("titles a wolf's home thread with the wolf's name, not Home", () => {
+		const out = openThreads([{ id: "w/home", title: "Home", wolf: "w", kind: "home" }, { id: "f", title: "Feature", wolf: "w", kind: "feature" }]);
+		assert.deepEqual(out.map((x) => x.title), ["w", "Feature"]);
+		assert.deepEqual(out.map((x) => x.home === true), [true, false]); // the selector lists the home thread first with the wolf icon
+	});
+	it("orders the file tree directories first, then by line count", () => {
+		const out = entriesToNodes({ dirs: [{ path: "small", files: 1, lines: 5, testLines: 0 }, { path: "big", files: 9, lines: 900, testLines: 0 }], files: [{ path: "huge.json", lines: 20000, testLines: 0 }, { path: "a.md", lines: 3, testLines: 0 }] });
+		assert.deepEqual(out.map((n) => n.name), ["big", "small", "huge.json", "a.md"]);
+	});
+	it("keeps the larger of real root counts and the worktree sum", () => {
+		const n = toBranchNode({ kind: "workspace", path: "/r", stats: { files: 50, lines: 40, testLines: 0 }, children: [{ kind: "base", path: "/r", stats: { files: 5, lines: 100, testLines: 10 } }] }, "/r");
+		assert.deepEqual([n.stats?.files, n.stats?.lines, n.stats?.testLines], [50, 100, 10]);
+	});
+	it("names sets in a picker by thread title, never by id", () => {
+		const s = (id: string, threadId: string, extra: object = {}) => ({ id, threadId, version: 2, files: [], ...extra }) as never;
+		const th = [{ id: "t1", title: "Workspaces: live change sets" }, { id: "t2", title: "Sub task" }];
+		const a = s("cc37631a-0000", "t1"), b = s("dd11", "t2", { parentSetId: "cc37631a-0000" });
+		assert.equal(setOptionLabel(b, [a, b], th), "Sub task · v2 (from Workspaces: live change sets)");
+		assert.ok(!setOptionLabel(a, [a, b], th).includes("cc37"));
+	});
+	it("sums the repo root from its worktrees", () => {
+		const n = toBranchNode({ kind: "workspace", path: "/r", stats: { files: 0, lines: 0, testLines: 0 }, children: [{ kind: "base", path: "/r", stats: { files: 5, lines: 100, testLines: 10 } }] }, "/r");
+		assert.deepEqual([n.stats?.files, n.stats?.lines, n.stats?.testLines], [5, 100, 10]);
+	});
+	it("never reports a test share above 100%", () => {
+		assert.equal(testRatio({ lines: 100, testLines: 70 }), 0.7);
+		assert.equal(testRatio({ lines: 0, testLines: 0 }), null);
+	});
+	it("labels a set by thread title, and never by a raw uuid", () => {
+		assert.equal(setLabel({ threadId: "t1" }, [{ id: "t1", title: "Console UI" }]), "Console UI");
+		assert.equal(setLabel({ threadId: "cc376319-da42-4fc1-9c07-7a3910d1c8c6" }, []), "thread cc37…");
 	});
 });

@@ -9,7 +9,7 @@ import { PageLoader } from "../../../shared/ui/page-loader";
 import type { SlotProps } from "../../../shared/manifest";
 import { useHasPaneHeader } from "../../../shared/panes/pane-header";
 import { setPanelLive } from "./panel-live";
-import { useBackend, useRead, useWolfChanges } from "../hooks";
+import { setLabel, useBackend, useRead, useWolfChanges } from "../hooks";
 import { useDemo } from "./demo";
 import { ChangesPane, Counts } from "./changes-pane";
 import { DiffView } from "./diff-view";
@@ -57,7 +57,7 @@ export function ThreadWorkspacePanel({ wolf, threadId, onClose, sheet }: SlotPro
 	const hasPaneHeader = useHasPaneHeader();
 	const ownHeader = !(sheet && hasPaneHeader);
 	useEffect(() => { if (sheet) setPanelLive(live); }, [sheet, live]);
-	const titleOf = (s: StoreSet): string => threads.data?.find((t) => t.id === s.threadId)?.title ?? s.id;
+	const titleOf = (s: StoreSet): string => setLabel(s, threads.data);
 	const href = `#/workspaces?${inst ? `instance=${encodeURIComponent(inst.id)}&` : ""}thread=${encodeURIComponent(threadId)}${backend.demo ? "&demo=1" : ""}`;
 
 	let body: ReactNode;

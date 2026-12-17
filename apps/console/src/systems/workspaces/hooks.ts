@@ -6,7 +6,7 @@ import { createWorkspaceStore, type StoreSet } from "../../shared/workspaces/eve
 import { useRuntime } from "../../shared/app/app";
 import { demoBackend, isOffline, realBackend, type Backend } from "./service";
 
-export { isDenied, isOffline } from "./service";
+export { isDenied, isOffline, setLabel, setOptionLabel } from "./service";
 export type { Backend, CleanupPlan, CleanupResults, RebuildJob, RebuildPlan } from "./service";
 
 /** `demo` comes from the view (it reads the route); this hook never reads the route. */
@@ -46,10 +46,14 @@ export function useRead<T>(run: ((signal: AbortSignal) => Promise<T>) | null, de
 }
 
 /** The change sets of every thread of a wolf, kept live by shared/workspaces/events-store: a change event refetches that set only, resync refetches all. */
-export function useWolfChanges(b: Backend, wolf: string | null, threadIds: readonly string[]): { sets: StoreSet[]; treeStamp: number; liveAt: number; loading: boolean; error: Error | null; offline: boolean; refresh: () => void } {
+export function useWolfChanges(b: Backend, wolf: string | null, threadIds: readonly string[], main?: { workspace: string; ids: readonly string[] }): { sets: StoreSet[]; treeStamp: number; liveAt: number; loading: boolean; error: Error | null; offline: boolean; refresh: () => void } {
 	const ids = useRef(threadIds);
 	ids.current = threadIds;
-	const key = threadIds.join(",");
+	const idKey = threadIds.join(",");
+	// The workspace is part of the fetch key so a switch refetches; the set filter uses the thread ids alone.
+	const key = `${main?.workspace ?? ""}|${idKey}`;
+	const mainRef = useRef(main);
+	mainRef.current = main;
 	const [status, setStatus] = useState<{ loading: boolean; error: Error | null }>({ loading: true, error: null });
 	const [liveAt, setLiveAt] = useState(0);
 	const [n, setN] = useState(0);
@@ -57,7 +61,7 @@ export function useWolfChanges(b: Backend, wolf: string | null, threadIds: reado
 		() =>
 			createWorkspaceStore({
 				fetchSet: (id, threadId) => b.changeSet(wolf ?? "", threadId, id),
-				fetchAll: async () => (await Promise.all(ids.current.map((id) => b.changes(wolf ?? "", id)))).flat(),
+				fetchAll: async () => (await Promise.all(ids.current.map((id) => b.changes(wolf ?? "", id, undefined, mainRef.current && mainRef.current.ids.includes(id) ? mainRef.current.workspace : undefined)))).flat(),
 			}),
 		[b, wolf],
 	);
@@ -78,6 +82,6 @@ export function useWolfChanges(b: Backend, wolf: string | null, threadIds: reado
 			void store.handle(e).then(() => { if (e.type === "workspace.change") setLiveAt(Date.now()); }, () => { /* a refetch failed: the next frame or poll retries */ });
 		});
 	}, [b, store, wolf, n]);
-	const sets = useMemo(() => Object.values(state.sets).filter((s) => key.split(",").includes(s.threadId)), [state, key]);
+	const sets = useMemo(() => Object.values(state.sets).filter((s) => idKey.split(",").includes(s.threadId)), [state, idKey]);
 	return { sets, treeStamp: state.treeStamp, liveAt, ...status, offline: isOffline(status.error), refresh: useCallback(() => setN((x) => x + 1), []) };
 }

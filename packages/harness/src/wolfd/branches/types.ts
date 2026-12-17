@@ -1,4 +1,4 @@
-export type BranchKind = "workspace" | "base" | "thread" | "subagent";
+export type BranchKind = "workspace" | "folder" | "base" | "thread" | "subagent";
 
 export interface Stats {
   /** Tracked + untracked (not ignored) files in the worktree. */

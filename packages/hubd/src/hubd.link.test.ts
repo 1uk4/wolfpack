@@ -128,7 +128,17 @@ describe("hubd worker link: workspace instances", () => {
     ]);
   });
 
-  it("refuses a whole frame with an invalid, oversized or duplicate row (or over 256 rows) and keeps the host's rows; a spoofed host or id in a row is ignored", async () => {
+  it("keeps repos on a row, and for a duplicate (wolf, workspace) in one frame the last row wins", async () => {
+    const a = await join_((await mint("worker", "box")).token, "box");
+    const repos = [{ name: "repo-a", rel: "repo-a", kind: "git" }, { name: "docs", rel: "docs", kind: "folder" }];
+    a.send({ t: "workspace.instances", instances: [inst("wp", "/p"), { ...inst("wp", "/q"), repos }, inst("other", "/o")] });
+    await eventually(async () => (await rows()).instances.length === 2, "two rows");
+    const got = (await rows()).instances.find((r: any) => r.workspace === "wp") as any;
+    expect(got.path).toBe("/q");
+    expect(got.repos).toEqual(repos);
+  });
+
+  it("refuses a whole frame with an invalid or oversized row (or over 256 rows) and keeps the host's rows; a spoofed host or id in a row is ignored", async () => {
     const a = await join_((await mint("worker", "box")).token, "box");
     a.send({ t: "workspace.instances", instances: [inst("wp", "/p")] });
     await eventually(async () => (await rows()).instances.length === 1, "first row");
@@ -137,7 +147,6 @@ describe("hubd worker link: workspace instances", () => {
       [inst("a:b", "/p")], // ':' would break the id
       [inst("wp", "/" + "x".repeat(1100))], // oversized path
       [inst("wp", "/p", "no-sha-here")], // manifestRef without @sha
-      [inst("wp", "/p"), inst("wp", "/q")], // duplicate (wolf, workspace)
       Array.from({ length: 257 }, (_, i) => inst(`w${i}`, "/p")), // over the cap
     ];
     for (const list of bads) {

@@ -829,6 +829,9 @@ importers:
       '@wolfpack/usage':
         specifier: '*'
         version: link:../usage
+      '@wolfpack/workspaces':
+        specifier: '*'
+        version: link:../workspaces
       ws:
         specifier: ~8.22.0
         version: 8.22.0

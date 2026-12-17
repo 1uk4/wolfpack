@@ -11,7 +11,8 @@
     { "path": "../usage" },
     { "path": "../client" },
     { "path": "../harness" },
-    { "path": "../hubd" }
+    { "path": "../hubd" },
+    { "path": "../workspaces" }
   ],
   "include": ["src"],
   "exclude": ["**/*.test.ts", "src/testing/**"]

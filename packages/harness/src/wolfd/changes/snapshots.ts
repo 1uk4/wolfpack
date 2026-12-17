@@ -90,6 +90,11 @@ export function createSnapshots(denDir: string) {
 
   return {
     read, take,
+    /** Forget a snapshot so the next take re-reads it. */
+    async drop(threadId: string, setId: string, rel: string) {
+      const d = setDir(threadId, setId);
+      for (const b of ["pre", "absent", "binary"]) await rm(join(d, b, rel), { force: true });
+    },
     clearThread: (threadId: string) => rm(threadDir(threadId), { recursive: true, force: true }),
   };
 }

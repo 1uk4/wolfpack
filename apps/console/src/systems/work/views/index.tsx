@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import { GroupSwitch, HeaderGroupSwitch } from "../../../shared/shell/group-tabs";
 import { useHashQuery } from "../../../shared/shell/route-seam";
 import { tabOf } from "../model";
 import { ApprovalsView } from "./approvals";
@@ -18,7 +19,7 @@ export function WorkPage(): ReactNode {
 	const item = query.get("item");
 	return (
 		<section className="flex min-h-0 flex-1 flex-col">
-			{tabOf(query) === "approvals" ? <ApprovalsView /> : <WorkListView workspace={query.get("workspace")} />}
+			{tabOf(query) === "approvals" ? <><HeaderGroupSwitch group="work" current="work" /><ApprovalsView /></> : <WorkListView workspace={query.get("workspace")} lead={<GroupSwitch group="work" current="work" />} />}
 			{item ? <WorkReader key={item} id={item} /> : null}
 		</section>
 	);

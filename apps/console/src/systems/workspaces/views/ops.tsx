@@ -18,12 +18,12 @@ const Btn = (p: React.ComponentProps<typeof Button>): ReactNode => <Button {...p
 
 // ── Cleanup ──────────────────────────────────────────────────────────────
 
-export interface CleanupProps { backend: Backend; wolf: string; root: string; paths?: string[]; focus?: string; onClose: () => void; onApplied: () => void; now?: () => number }
+export interface CleanupProps { backend: Backend; wolf: string; root: string; repo?: string; paths?: string[]; focus?: string; onClose: () => void; onApplied: () => void; now?: () => number }
 
 /** Items the daemon would act on; "report-only" ones are shown greyed and can never be applied. */
 export const applyable = (plan: CleanupPlan): CleanupPlan["items"] => plan.items.filter((i) => i.action !== "report-only");
 
-export function CleanupDialog({ backend, wolf, root, paths, focus, onClose, onApplied, now = Date.now }: CleanupProps): ReactNode {
+export function CleanupDialog({ backend, wolf, root, repo, paths, focus, onClose, onApplied, now = Date.now }: CleanupProps): ReactNode {
 	const [plan, setPlan] = useState<CleanupPlan | null>(null);
 	const [picked, setPicked] = useState<Set<string>>(new Set());
 	const [error, setError] = useState<string | null>(null);
@@ -32,14 +32,14 @@ export function CleanupDialog({ backend, wolf, root, paths, focus, onClose, onAp
 	const [tick, setTick] = useState(() => now());
 	const load = useCallback(() => {
 		setPlan(null); setError(null);
-		backend.cleanupPlan(wolf, root, paths).then((p) => {
+		(repo ? backend.cleanupPlan(wolf, root, paths, repo) : backend.cleanupPlan(wolf, root, paths)).then((p) => {
 			setPlan(p);
 			// Nothing is picked by default when any item is risky (refused); otherwise every removable item is.
 			// Opened from one row: tick only that branch, if it is removable. Otherwise nothing is ticked when any item is risky.
 			setPicked(new Set(focus ? applyable(p).filter((i) => i.branch === focus).map((i) => i.path) : p.items.some((i) => i.action === "report-only") ? [] : applyable(p).map((i) => i.path)));
 			setTick(now());
 		}, (e: unknown) => setError(planErr(e)));
-	}, [backend, wolf, root, paths, focus, now]);
+	}, [backend, wolf, root, repo, paths, focus, now]);
 	useEffect(load, [load]);
 	useEffect(() => { const t = setInterval(() => setTick(now()), 1000); return () => clearInterval(t); }, [now]);
 	const left = plan ? plan.expiresAt - tick : 0;
@@ -48,7 +48,7 @@ export function CleanupDialog({ backend, wolf, root, paths, focus, onClose, onAp
 	const apply = async () => {
 		if (!plan || expired || chosen.length === 0) return;
 		setBusy(true);
-		try { setResults((await backend.cleanupApply(wolf, root, plan.token, chosen)).results); onApplied(); }
+		try { setResults((await (repo ? backend.cleanupApply(wolf, root, plan.token, chosen, repo) : backend.cleanupApply(wolf, root, plan.token, chosen))).results); onApplied(); }
 		catch (e) { setError(errOf(e).message); }
 		finally { setBusy(false); }
 	};
@@ -99,11 +99,11 @@ export function CleanupDialog({ backend, wolf, root, paths, focus, onClose, onAp
 
 // ── Rebuild ──────────────────────────────────────────────────────────────
 
-export interface RebuildProps { backend: Backend; wolf: string; root: string; onClose: () => void; now?: () => number; pollMs?: number }
+export interface RebuildProps { backend: Backend; wolf: string; root: string; repo?: string; onClose: () => void; now?: () => number; pollMs?: number }
 const PHASE: Record<string, string> = { queued: "Waiting in the queue", clone: "Cloning", checkout: "Checking out", "step-start": "Running a setup step", "step-end": "Finished a step", warning: "Warning", done: "Done", failed: "Failed", aborted: "Stopped" };
 const dirtyWarning = (w: string): boolean => /dirty|uncommitted/i.test(w);
 
-export function RebuildDialog({ backend, wolf, root, onClose, now = Date.now, pollMs = 2000 }: RebuildProps): ReactNode {
+export function RebuildDialog({ backend, wolf, root, repo, onClose, now = Date.now, pollMs = 2000 }: RebuildProps): ReactNode {
 	const [plan, setPlan] = useState<RebuildPlan | null>(null);
 	const [note, setNote] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -113,15 +113,15 @@ export function RebuildDialog({ backend, wolf, root, onClose, now = Date.now, po
 	const [jobId, setJobId] = useState<string | null>(null);
 	const load = useCallback(() => {
 		setPlan(null); setError(null);
-		backend.rebuildPlan(wolf, root).then(setPlan, (e: unknown) => setError(planErr(e)));
-	}, [backend, wolf, root]);
+		(repo ? backend.rebuildPlan(wolf, root, repo) : backend.rebuildPlan(wolf, root)).then(setPlan, (e: unknown) => setError(planErr(e)));
+	}, [backend, wolf, root, repo]);
 	useEffect(load, [load]);
 	const dirty = !!plan?.warnings.some(dirtyWarning);
 	const start = async (force: boolean) => {
 		if (!plan) return;
 		if (dirty && !force) return setForceAsk(true);
 		setSending(true); setError(null);
-		try { setJobId((await backend.rebuild(wolf, root, plan.digest, force ? true : undefined)).jobId); }
+		try { setJobId((await (repo ? backend.rebuild(wolf, root, plan.digest, force ? true : undefined, repo) : backend.rebuild(wolf, root, plan.digest, force ? true : undefined))).jobId); }
 		catch (e) {
 			const x = errOf(e);
 			if (x.code === "preview_stale" && x.details?.reason === "digest_mismatch") { setNote("The workspace manifest changed since you reviewed it. Review again."); load(); }

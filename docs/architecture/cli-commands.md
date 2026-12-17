@@ -235,6 +235,23 @@ Push workspace.yaml to the hub; a stale base is refused (workspaces.putShape)
 
 - `--file <value>`: path to workspace.yaml (default: the one at or above the current directory)
 
+### `workspace instructions <action> <name>`
+
+Sync hub instructions and standards: pull|push|seed <name> (workspaces.instructions*)
+
+- `--dir <value>`: local directory (default .wolfpack/instructions/<name>)
+- `--from <value>`: seed: repo root holding AGENTS.md and packages/agents/standards
+- `--delete <value>`: push: delete this doc (uses the recorded revision)
+- `--force`: pull: overwrite local edits
+
+### `workspace tidy`
+
+Move worktrees next to the workspace folder of their repo; dry run unless --apply
+
+- `--apply`: Do the moves (asks first)
+- `--root <value>`: workspaces root (default <wolf home>/workspaces)
+- `--assume-idle`: Treat no thread as running (wolfd state is not read)
+
 ### `workspace doctor <name>`
 
 Check workspace.yaml against the hub: invalid, stale or differing (workspaces.get)
@@ -330,6 +347,63 @@ KB section rebuild through the running hub: preview <domain> | apply <planId> | 
 - `--allow-kmeans-fallback`
 - `--apply-cross-moves`
 - `--approve-move <k=v>...`
+
+## cutover
+
+### `cutover snapshot`
+
+Tar the hub data dir into --backup-dir with a sha256 manifest
+
+- `--hub-data <value>`
+- `--backup-dir <value>`
+- `--hub-host <value>`
+- `--hub-port <value>`
+- `--no-port-check`
+- `--ledger-fresh-seconds <value>`
+
+### `cutover plan`
+
+Show what apply would do (writes nothing)
+
+- `--hub-data <value>`
+- `--backup-dir <value>`
+- `--hub-host <value>`
+- `--hub-port <value>`
+- `--no-port-check`
+- `--ledger-fresh-seconds <value>`
+
+### `cutover apply`
+
+Run the cutover steps (needs a verified backup and a stopped source hub; a second run is a no-op)
+
+- `--hub-data <value>`
+- `--backup-dir <value>`
+- `--hub-host <value>`
+- `--hub-port <value>`
+- `--no-port-check`
+- `--ledger-fresh-seconds <value>`
+
+### `cutover verify`
+
+Re-hash the cutover backup
+
+- `--hub-data <value>`
+- `--backup-dir <value>`
+- `--hub-host <value>`
+- `--hub-port <value>`
+- `--no-port-check`
+- `--ledger-fresh-seconds <value>`
+
+### `cutover dens <action>`
+
+Dens cutover: snapshot|plan|apply|verify; per-wolf backup, focus-layout migration, models: block and KB roots (the wolf must be stopped)
+
+- `--den <k=v>...`
+- `--wolves-root <value>`
+- `--backup-dir <value>`
+- `--models-from <value>`
+- `--kb-base <value>`
+- `--kb-ops <value>`
 
 ## device
 

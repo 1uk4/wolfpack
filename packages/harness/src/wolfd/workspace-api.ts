@@ -1,4 +1,4 @@
-import { constants } from "node:fs";
+import { constants, realpathSync } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
@@ -6,6 +6,7 @@ import { HttpError } from "./http-error.js";
 import { isBinaryBuffer } from "./changes/snapshots.js";
 import type { BaseDiff, ChangeSet, ChangeTracker } from "./changes/index.js";
 import { createWorkspaceListingState, type WorkspaceListingState } from "./workspace-listing.js";
+import { workspaceTreeOf, type WsContext } from "./workspace-contexts.js";
 import type { BranchIndex, BranchNode } from "./branches/index.js";
 
 /** Workspace API read routes (wolfd). Pure over its deps so the server stays a thin switch. */
@@ -14,6 +15,8 @@ export interface WorkspaceApiDeps {
   branches: BranchIndex | undefined;
   /** Registered roots: the wolf workspace and every thread / sub-agent worktree the server knows. */
   roots: () => string[];
+  /** The workspace context whose dir is exactly this root, if any. */
+  contextOf?: (root: string) => WsContext | undefined;
   /** True when this wolf hosts the thread (a change set of another wolf's thread must not be readable here). */
   ownsThread: (threadId: string) => boolean;
   state: WorkspaceApiState;
@@ -45,6 +48,13 @@ export async function registeredRoot(deps: WorkspaceApiDeps, root: string | null
   throw new HttpError("forbidden", "root is not a registered workspace root");
 }
 
+/** Validate `root` against the registered roots, then hand its real path to `view` (e.g. start a watcher). An unregistered root never reaches `view`. */
+export async function viewValidated(deps: WorkspaceApiDeps, root: string | null, view: (real: string) => void): Promise<string> {
+  const real = await registeredRoot(deps, root);
+  view(real);
+  return real;
+}
+
 export async function workspaceTree(deps: WorkspaceApiDeps, root: string | null, fresh: boolean): Promise<BranchNode> {
   if (!deps.branches) return unavailable();
   const real = await registeredRoot(deps, root);
@@ -54,14 +64,40 @@ export async function workspaceTree(deps: WorkspaceApiDeps, root: string | null,
   const doFresh = fresh && (last === undefined || now - last >= FRESH_MIN_INTERVAL_MS);
   if (doFresh) deps.state.freshAt.set(real, now);
   try {
-    return await deps.branches.tree(real, doFresh ? { fresh: true } : undefined);
+    const tree = (d: string) => deps.branches!.tree(d, doFresh ? { fresh: true } : undefined);
+    const ctx = deps.contextOf?.(root!) ?? deps.contextOf?.(real);
+    return ctx ? await workspaceTreeOf(ctx, tree) : await tree(real);
   } catch (e) {
     throw new HttpError("invalid_request", `not a git worktree root: ${(e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200)}`);
   }
 }
 
-export function threadChangeList(deps: WorkspaceApiDeps, threadId: string): { sets: ChangeSet[] } {
-  return { sets: (deps.changes ?? unavailable()).listSets(threadId) };
+/** Change sets are keyed by their root, so a workspace filter keeps the sets whose root lies inside the workspace dir. */
+export function threadChangeList(deps: WorkspaceApiDeps, threadId: string, workspaceDir?: string): { sets: ChangeSet[] } {
+  const sets = (deps.changes ?? unavailable()).listSets(threadId);
+  if (!workspaceDir) return { sets };
+  const real = (p: string) => { try { return realpathSync(p); } catch { return p; } }; // macOS: /var vs /private/var
+  const dir = real(workspaceDir);
+  const pre = dir.endsWith(sep) ? dir : dir + sep;
+  return { sets: sets.filter((s) => { const r = real(s.root); return r === dir || r.startsWith(pre); }) };
+}
+
+/**
+ * `repo` is a path relative to the workspace dir `root`; the result is the repo's absolute dir, which must itself be a registered root.
+ * Absent `repo`: `root` unchanged. A path that escapes the workspace is rejected.
+ */
+export async function resolveRepoParam(deps: WorkspaceApiDeps, root: string | null, repo: string | null | undefined): Promise<string | null> {
+  if (!repo) return root;
+  if (!root) throw new HttpError("invalid_request", "repo needs a workspace root");
+  if (repo.includes("\0") || isAbsolute(repo) || repo.split(/[\\/]/).includes("..")) throw new HttpError("invalid_request", "repo must be relative to the workspace, without .. segments");
+  const abs = join(root, repo);
+  const realRoot = await realOrUndefined(root);
+  const real = await realOrUndefined(abs);
+  if (!realRoot || !real) throw new HttpError("forbidden", "root is not a registered workspace root");
+  const pre = realRoot.endsWith(sep) ? realRoot : realRoot + sep;
+  if (real !== realRoot && !real.startsWith(pre)) throw new HttpError("forbidden", "repo resolves outside the workspace");
+  await registeredRoot(deps, real);
+  return real;
 }
 
 export function threadChangeSet(deps: WorkspaceApiDeps, threadId: string, setId: string): { set: ChangeSet } {

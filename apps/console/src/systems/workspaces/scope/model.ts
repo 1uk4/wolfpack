@@ -21,18 +21,26 @@ export interface BranchNode {
 }
 const num = (v: unknown): number => (typeof v === "number" ? v : 0);
 /** The one adapter from the loose `/workspace/tree` payload (WorkspaceTreeResponse) to BranchNode. `root` is the path of the top worktree. */
-export function toBranchNode(raw: Record<string, unknown>, root: string): BranchNode {
+export function toBranchNode(raw: Record<string, unknown>, root: string, workspaceName?: string): BranchNode {
 	const st = (raw.stats ?? {}) as Record<string, unknown>;
 	const h = (raw.health ?? {}) as Record<string, unknown>;
 	const health: NonNullable<BranchNode["health"]> = {};
 	for (const f of FLAGS) if (h[f] === true) health[f] = true;
+	const kids = Array.isArray(raw.children) ? raw.children.map((c, i) => toBranchNode(c as Record<string, unknown>, `${root}#${i}`)) : [];
+	let files = num(st.files), lines = num(st.lines), testLines = num(st.testLines);
+	// The workspace node (repo root) is the sum of its worktrees. If the server ever sends real root counts, the larger of the two wins per field.
+	if (raw.kind === "workspace") {
+		let f = 0, l = 0, tl = 0;
+		for (const k of kids) { f += k.stats?.files ?? 0; l += k.stats?.lines ?? 0; tl += k.stats?.testLines ?? 0; }
+		files = Math.max(files, f); lines = Math.max(lines, l); testLines = Math.max(testLines, tl);
+	}
 	return {
 		...(typeof raw.kind === "string" ? { kind: raw.kind } : {}),
-		...(typeof raw.branch === "string" ? { branch: raw.branch } : {}),
+		...(raw.kind === "workspace" && workspaceName ? { branch: workspaceName } : typeof raw.branch === "string" ? { branch: raw.branch } : {}),
 		path: typeof raw.path === "string" ? raw.path : root,
-		stats: { files: num(st.files), lines: num(st.lines), testLines: num(st.testLines), ...(typeof st.lastChange === "number" ? { lastChange: st.lastChange } : {}) },
+		stats: { files, lines, testLines, ...(typeof st.lastChange === "number" ? { lastChange: st.lastChange } : {}) },
 		health,
-		children: Array.isArray(raw.children) ? raw.children.map((c, i) => toBranchNode(c as Record<string, unknown>, `${root}#${i}`)) : [],
+		children: kids,
 		...(Array.isArray(raw.dirs) ? { dirs: raw.dirs as DirStat[] } : {}),
 	};
 }
@@ -53,8 +61,10 @@ export interface ScopeNode {
 
 const FLAGS = ["dirty", "unmerged", "stale", "orphan", "live", "unknown"] as const;
 
+/** Directories first, then by line count (largest first), then by name (owner rule). */
 function sortNodes(nodes: ScopeNode[]): ScopeNode[] {
-	return nodes.sort((a, b) => b.lines - a.lines || a.name.localeCompare(b.name));
+	const file = (n: ScopeNode) => (n.isDir === false ? 1 : 0);
+	return nodes.sort((a, b) => file(a) - file(b) || b.lines - a.lines || a.name.localeCompare(b.name));
 }
 
 function fromDirs(dirs: DirStat[]): ScopeNode[] {
@@ -90,8 +100,7 @@ export function findNode(root: ScopeNode, path: string): ScopeNode | undefined {
 }
 
 export function testRatio(n: { lines: number; testLines: number }): number | null {
-	const code = n.lines - n.testLines;
-	return code > 0 ? n.testLines / code : null;
+	return n.lines > 0 ? Math.min(1, n.testLines / n.lines) : null;
 }
 
 export interface DirEntry { path: string; files: number; lines: number; testLines: number; lastChange?: number }

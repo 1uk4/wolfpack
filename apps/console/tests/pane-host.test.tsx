@@ -92,6 +92,28 @@ const text = () => document.body.textContent ?? "";
 const button = (label: string) => document.body.querySelector(`[aria-label="${label}"]`)!;
 
 describe("pane host", () => {
+	it("the Items / Workspaces header buttons swap the page inside the pane instead of opening a new one", async () => {
+		const { GroupSwitch } = await import("../src/shared/shell/group-tabs.tsx");
+		const { SystemsProvider } = await import("../src/shared/shell/systems-context.tsx");
+		const view = (name: string, id: string) => () => <div><span>page:{name}</span><GroupSwitch group="work" current={id} /></div>;
+		const nav = (route: string, label: string) => [{ label, icon: () => null, route, group: "work" }];
+		const sys = [
+			{ id: "work", nav: nav("work", "Work"), routes: [{ id: "work", path: "/work", title: "Work", view: view("items", "work") }] },
+			{ id: "workspaces", nav: nav("workspaces", "Workspaces"), routes: [{ id: "workspaces", path: "/workspaces", title: "Workspaces", view: view("workspaces", "workspaces") }] },
+		] as unknown as Systems;
+		loc.hash = "#/work";
+		host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		await act(async () => { root!.render(<SystemsProvider systems={sys} hidden={[]}><PaneProvider systems={sys}><PaneHost systems={sys} /></PaneProvider></SystemsProvider>); });
+		const ws = [...host.querySelectorAll("nav a")].find((a) => a.textContent === "Workspaces")!;
+		await click(ws);
+		assert.match(text(), /page:workspaces/);
+		assert.doesNotMatch(text(), /page:items/);
+		assert.equal(loc.hash, "#/workspaces");
+		assert.equal(host.querySelectorAll("header[aria-label$=' pane']").length, 1);
+	});
+
 	it("a link to another system opens in a new pane beside it, a same-system link stays in its pane", async () => {
 		await mount("#/threads?id=a");
 		assert.match(text(), /thread:a/);
@@ -173,5 +195,41 @@ describe("pane host", () => {
 		const grow = panes.map((p) => Number.parseFloat(/flex:\s*([\d.]+) 1 0%/.exec(p.getAttribute("style") ?? "")?.[1] ?? "x"));
 		assert.ok(Math.abs(grow[0]! + grow[1]! - 1) < 1e-9);
 		assert.ok(Math.abs(grow[0]! - 0.7) < 1e-9);
+	});
+
+	describe("dropping a sidebar route on the main area", () => {
+		const dt = (type: string, value: string) => ({ dataTransfer: { types: [type], getData: (t: string) => (t === type ? value : ""), dropEffect: "none" } });
+		const ROUTE = "application/x-wolfpack-route";
+		const zone = (name: string) => host.querySelector(`[data-testid="drop-zone-${name}"]`);
+
+		it("one pane: halves open the route on the dropped side; a wolf drag shows no zones", async () => {
+			await mount("#/threads?id=a");
+			await fire(host.querySelector('[data-testid="pane-host"]')!, "dragover", dt("application/x-wolfpack-wolf", "w"));
+			assert.equal(zone("left"), null);
+			await fire(host.querySelector('[data-testid="pane-host"]')!, "dragover", dt(ROUTE, "/work?id=3"));
+			assert.ok(zone("left") && zone("right"));
+			await fire(zone("left")!, "drop", dt(ROUTE, "/work?id=3"));
+			assert.equal(loc.hash, "#/~p=%2Fwork%3Fid%3D3~%2Fthreads%3Fid%3Da&r=0.5&o=0");
+			assert.equal(zone("left"), null);
+		});
+		it("two panes: dropping on a pane replaces that pane's route and keeps its back history", async () => {
+			await mount("#/~p=%2Fthreads%3Fid%3Da~%2Fwork%3Fid%3D7&r=0.5&o=0");
+			await fire(host.querySelector('[data-testid="pane-host"]')!, "dragover", dt(ROUTE, "/work?id=9"));
+			await fire(zone("right")!, "drop", dt(ROUTE, "/work?id=9"));
+			assert.match(text(), /thread:a/);
+			assert.match(text(), /work:9/);
+			assert.doesNotMatch(text(), /work:7/);
+			await click(document.body.querySelectorAll('[aria-label="Back"]')[1]!);
+			assert.match(text(), /work:7/);
+		});
+		it("full screen with two panes: the zone says Replace and replaces the shown pane", async () => {
+			await mount("#/~p=%2Fthreads%3Fid%3Da~%2Fwork%3Fid%3D7&r=0.5&f=1&o=1");
+			await fire(host.querySelector('[data-testid="pane-host"]')!, "dragover", dt(ROUTE, "/work?id=9"));
+			assert.equal(zone("left"), null);
+			assert.equal(zone("right")!.textContent, "Replace");
+			await fire(zone("right")!, "drop", dt(ROUTE, "/work?id=9"));
+			assert.match(text(), /work:9/);
+			assert.doesNotMatch(text(), /work:7/);
+		});
 	});
 });

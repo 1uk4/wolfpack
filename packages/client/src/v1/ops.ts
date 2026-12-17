@@ -109,8 +109,8 @@ export const ops = {
   },
   /** Workspace API (wolfd): live change sets, branch tree, file text and the event stream, relayed to the wolf. Read-only. */
   workspaceApi: {
-    tree: op<{ path: { name: string }; query: { root: string; fresh?: "1" } }, I<typeof WorkspaceTreeResponseSchema>>("GET", "/v1/wolves/:name/workspace/tree"),
-    changes: op<{ path: Id }, I<typeof ThreadChangesResponseSchema>>("GET", "/v1/threads/:id/changes"),
+    tree: op<{ path: { name: string }; query: { root: string; fresh?: "1"; repo?: string; workspace?: string } }, I<typeof WorkspaceTreeResponseSchema>>("GET", "/v1/wolves/:name/workspace/tree"),
+    changes: op<{ path: Id; query?: { workspace?: string } }, I<typeof ThreadChangesResponseSchema>>("GET", "/v1/threads/:id/changes"),
     changeSet: op<{ path: { id: string; setId: string } }, I<typeof ThreadChangeSetResponseSchema>>("GET", "/v1/threads/:id/changes/:setId"),
     diff: op<{ path: { name: string }; query: { set: string; path: string } }, I<typeof WorkspaceDiffResponseSchema>>("GET", "/v1/wolves/:name/workspace/diff"),
     baseDiff: op<{ path: { name: string }; query: { set: string } }, I<typeof WorkspaceBaseDiffResponseSchema>>("GET", "/v1/wolves/:name/workspace/base-diff"),
@@ -118,10 +118,10 @@ export const ops = {
     /** 403 `forbidden` with `details.reason: "denied"` for secret-like paths. */
     file: op<{ path: { name: string }; query: { root: string; path: string; max?: string } }, I<typeof WorkspaceFileResponseSchema>>("GET", "/v1/wolves/:name/workspace/file"),
     events: sse<{ path: { name: string } }, WorkspaceEvent>("GET", "/v1/wolves/:name/workspace/events"),
-    cleanupPlan: op<{ path: { name: string }; body: WorkspaceCleanupPlanBody }, I<typeof WorkspaceCleanupPlanResponseSchema>>("POST", "/v1/wolves/:name/workspace/cleanup/plan"),
-    cleanupApply: op<{ path: { name: string }; body: WorkspaceCleanupApplyBody }, I<typeof WorkspaceCleanupApplyResponseSchema>>("POST", "/v1/wolves/:name/workspace/cleanup/apply"),
-    rebuildPlan: op<{ path: { name: string }; body: WorkspaceRebuildPlanBody }, I<typeof WorkspaceRebuildPlanResponseSchema>>("POST", "/v1/wolves/:name/workspace/rebuild/plan"),
-    rebuild: op<{ path: { name: string }; body: WorkspaceRebuildBody }, I<typeof WorkspaceRebuildStartResponseSchema>>("POST", "/v1/wolves/:name/workspace/rebuild"),
+    cleanupPlan: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceCleanupPlanBody }, I<typeof WorkspaceCleanupPlanResponseSchema>>("POST", "/v1/wolves/:name/workspace/cleanup/plan"),
+    cleanupApply: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceCleanupApplyBody }, I<typeof WorkspaceCleanupApplyResponseSchema>>("POST", "/v1/wolves/:name/workspace/cleanup/apply"),
+    rebuildPlan: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceRebuildPlanBody }, I<typeof WorkspaceRebuildPlanResponseSchema>>("POST", "/v1/wolves/:name/workspace/rebuild/plan"),
+    rebuild: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceRebuildBody }, I<typeof WorkspaceRebuildStartResponseSchema>>("POST", "/v1/wolves/:name/workspace/rebuild"),
     rebuildJob: op<{ path: { name: string; jobId: string } }, I<typeof WorkspaceRebuildJobSchema>>("GET", "/v1/wolves/:name/workspace/rebuild/:jobId"),
     rebuildAbort: op<{ path: { name: string; jobId: string } }, I<typeof WorkspaceRebuildAbortResponseSchema>>("DELETE", "/v1/wolves/:name/workspace/rebuild/:jobId"),
   },

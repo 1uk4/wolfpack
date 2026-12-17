@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SystemManifest } from "../manifest";
 import { PAIR_PATH } from "../shell/hash-router";
-import { backInPane, closePane, focusPane, navigateInPane, openInOther, setFull, setRatio, singlePane, swapPanes, type Layout } from "./layout";
+import { openAt, backInPane, closePane, focusPane, navigateInPane, openInOther, setFull, setRatio, singlePane, swapPanes, type Layout } from "./layout";
 import { resolvePaneRoute } from "./resolve";
 import { initialLayout, saveLayout } from "./store";
 import { loadOverrides, ratioForOpen } from "./width";
@@ -36,6 +36,8 @@ export interface PaneController {
 	/** A link clicked in pane `i`: applies the link rule. */
 	link(i: number, route: string): void;
 	openInOther(i: number, route: string): void;
+	/** A route dropped on the main area: see `openAt`. */
+	openAt(side: "left" | "right", route: string): void;
 	back(i: number): void;
 	close(i: number): void;
 	full(i: number, on: boolean): void;
@@ -159,6 +161,8 @@ export function PaneProvider({ systems, children }: { systems: readonly SystemMa
 		return {
 			navigate: (i, route) => commit(navigateInPane(cur(), i, route), "push"),
 			openInOther: (i, route) => commit(openBeside(cur(), i, route, ratioOf), "push"),
+			// ratioOf is the first pane's share with the route as second pane; on the left the new pane is first.
+			openAt: (side, route) => commit(openAt(cur(), side, route, side === "right" ? ratioOf(route) : 1 - ratioOf(route)), "push"),
 			link(i, route) {
 				const from = cur().panes[i]?.route;
 				if (from === undefined) return;

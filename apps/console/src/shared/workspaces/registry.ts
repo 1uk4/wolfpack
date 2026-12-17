@@ -7,6 +7,9 @@ export interface WorkspaceInstance {
 	/** Absolute workspace root on that host. */
 	path: string;
 	manifestRef?: string;
+	domain?: string;
+	/** Repos and folders of the workspace; absent from an old wolfd. */
+	repos?: { name: string; rel: string; kind: "git" | "folder" }[];
 	seenAt: string;
 	presence: "online" | "offline";
 }
@@ -26,4 +29,12 @@ export function groupByMachine(list: readonly WorkspaceInstance[]): MachineGroup
 		offline: instances.every((i) => i.presence === "offline"),
 		instances: [...instances].sort((a, b) => a.workspace.localeCompare(b.workspace) || a.wolf.localeCompare(b.wolf)),
 	}));
+}
+
+/** One entry per wolf (its first instance), for the Wolf dropdown. */
+export function wolfGroups(groups: readonly MachineGroup[]): MachineGroup[] {
+	return groups.map((g) => {
+		const seen = new Set<string>();
+		return { ...g, instances: g.instances.filter((i) => !seen.has(i.wolf) && !!seen.add(i.wolf)).sort((a, b) => a.wolf.localeCompare(b.wolf)) };
+	});
 }

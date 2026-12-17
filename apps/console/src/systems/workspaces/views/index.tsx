@@ -7,6 +7,7 @@ import { totals } from "../../../shared/workspaces/changes-model";
 import type { StoreSet } from "../../../shared/workspaces/events-store";
 import { pinBadge } from "../../../shared/workspaces/pin";
 import { pinToComposer } from "../../../shared/workspaces/pin-bus";
+import { GroupTabs } from "../../../shared/shell/group-tabs";
 import { StateBlock } from "../../../shared/ui/page";
 import { PageLoader } from "../../../shared/ui/page-loader";
 import { useBackend, useRead, useWolfChanges } from "../hooks";
@@ -181,6 +182,15 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 }
 
 export function WorkspacesPage(): ReactNode {
+	return (
+		<div className="flex h-full min-h-0 flex-col">
+			<GroupTabs group="work" current="workspaces" />
+			<div className="flex min-h-0 flex-1 flex-col"><WorkspacesBody /></div>
+		</div>
+	);
+}
+
+function WorkspacesBody(): ReactNode {
 	const backend = useBackend(useDemo());
 	const reg = useRead((s) => backend.instances(s), [backend]);
 	const [pick, setPick] = useState<string | null>(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("instance"));

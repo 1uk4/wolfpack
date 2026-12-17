@@ -65,7 +65,7 @@ export async function planCleanup(index: BranchIndex, root: string, o: CleanupOp
   }
   const token = randomUUID();
   plans.set(token, { at: now(), root, heads });
-  await log(`plan ${shortHash(token)} token=${token} root=${root} items=${items.map((i) => `${i.action}:${i.branch ?? "-"}@${i.path}`).join(",") || "none"}`);
+  await log(`plan ${shortHash(token)} root=${root} items=${items.map((i) => `${i.action}:${i.branch ?? "-"}@${i.path}`).join(",") || "none"}`);
   return { token, items };
 }
 
@@ -96,11 +96,12 @@ export async function applyCleanup(index: BranchIndex, root: string, token: stri
     const tree = await index.tree(root, { fresh: true });
     const nodes = new Map<string, BranchNode>();
     const parents = new Map<string, BranchNode>();
-    const walk = (n: BranchNode, p?: BranchNode) => { nodes.set(n.path, n); if (p) parents.set(n.path, p); for (const c of n.children) walk(c, n); };
+    const depth = new Map<string, number>();
+    const walk = (n: BranchNode, p?: BranchNode) => { nodes.set(n.path, n); depth.set(n.path, p ? depth.get(p.path)! + 1 : 0); if (p) parents.set(n.path, p); for (const c of n.children) walk(c, n); };
     walk(tree);
     anchor = flatten(tree).find((n) => n.kind === "base")?.path;
-    // Longest path first: a nested worktree (sub-agent) sorts before the shorter path of the thread that holds it, so a child is gone before its parent is touched.
-    const ordered = [...paths].sort((a, b) => b.length - a.length);
+    // Deepest tree node first: a sub-agent is removed before the thread it hangs under, so a parent is never touched while a child still exists.
+    const ordered = [...paths].sort((a, b) => (depth.get(b) ?? 0) - (depth.get(a) ?? 0));
     for (const path of ordered) {
       const node = nodes.get(path);
       const fail = async (reason: string, extra: Partial<CleanupResult> = {}) => {
@@ -109,6 +110,7 @@ export async function applyCleanup(index: BranchIndex, root: string, token: stri
         results.push({ path, branch: node?.branch, ok: false, outcome: "refused", removedWorktree: false, removedBranch: false, reason: r, ...extra });
       };
       try {
+        if (node && !node.branch && node.kind !== "base" && node.kind !== "workspace") { await fail("detached HEAD"); continue; }
         const planned = plan.heads.get(path);
         if (!node || !planned) { await fail("not part of the plan or no longer exists"); continue; }
         if (node.kind === "workspace" || node.kind === "base") { await fail("base and workspace are never removed"); continue; }
@@ -125,7 +127,8 @@ export async function applyCleanup(index: BranchIndex, root: string, token: stri
         // Re-check right before removing: HEAD unchanged and no uncommitted or untracked files.
         if ((await head(exec, path)) !== planned) { await fail("HEAD moved since the plan"); continue; }
         const st = await exec(path, ["status", "--porcelain", "--untracked-files=all"]);
-        if (st.code !== 0 || String(st.stdout ?? "").trim() !== "") { await fail("worktree is dirty or unreadable"); continue; }
+        if (st.code !== 0) { await fail(`could not read worktree status: ${clean(st.stderr)}`); continue; }
+        if (String(st.stdout ?? "").trim() !== "") { await fail("worktree is dirty"); continue; }
         const rm = await exec(anchor, ["worktree", "remove", path]);
         if (rm.code !== 0) { await fail(`git refused to remove the worktree: ${clean(rm.stderr)}`); continue; }
         await log(`removed worktree ${path} (${node.branch ?? "detached"} @ ${planned})`);

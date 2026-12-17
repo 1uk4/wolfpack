@@ -92,4 +92,16 @@ describe("cleanup", () => {
     expect(branches()).toContain("feat/squash");
     idx.close();
   });
+
+  it("refuses a detached worktree", async () => {
+    const p = wt("feat/merged");
+    repo.git(["checkout", "-q", "--detach"], p);
+    const idx = mk();
+    const plan = await planCleanup(idx, repo.dir);
+    expect(action(plan, p)).toBe("report-only");
+    const res = await applyCleanup(idx, repo.dir, plan.token, [p]);
+    expect(res[0]).toMatchObject({ ok: false, outcome: "refused", reason: "detached HEAD" });
+    expect(existsSync(p)).toBe(true);
+    idx.close();
+  });
 });

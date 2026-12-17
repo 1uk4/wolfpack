@@ -61,7 +61,7 @@ export function ToolRow({
 			onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
 			className="group my-0.5 w-full min-w-0 max-w-2xl select-none"
 		>
-			<summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center gap-2 py-1 text-xs md:min-h-0 md:py-0.5 text-muted-foreground [&::-webkit-details-marker]:hidden">
+			<summary className="relative flex min-h-7 min-w-0 cursor-pointer list-none items-center gap-2 py-0.5 text-xs md:min-h-0 md:py-0.5 before:absolute before:inset-x-0 before:top-1/2 before:h-[var(--hit)] before:-translate-y-1/2 before:content-[''] md:before:hidden text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{entry.status === "running" && <BrailleSpinner label={`${entry.name} — running`} />}
 				{entry.status === "running" ? (
 					<Shimmer duration={1} className="shrink-0 whitespace-nowrap text-xs font-medium uppercase tracking-wide">
@@ -135,7 +135,7 @@ export function ToolGroup({
 			onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
 			className="group my-0.5 w-full min-w-0 max-w-2xl select-none"
 		>
-			<summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center gap-2 py-1 text-xs md:min-h-0 md:py-0.5 text-muted-foreground [&::-webkit-details-marker]:hidden">
+			<summary className="relative flex min-h-7 min-w-0 cursor-pointer list-none items-center gap-2 py-0.5 text-xs md:min-h-0 md:py-0.5 before:absolute before:inset-x-0 before:top-1/2 before:h-[var(--hit)] before:-translate-y-1/2 before:content-[''] md:before:hidden text-muted-foreground [&::-webkit-details-marker]:hidden">
 				{status === "running" && <BrailleSpinner label="tools — running" />}
 				<span data-testid="tool-group-counts" className={`shrink-0 whitespace-nowrap font-medium uppercase tracking-wide ${failed ? "text-red-600 dark:text-red-400" : ""}`}>
 					{counts.map((c) => (c.count > 1 ? `${c.name} ×${c.count}` : c.name)).join(" · ")}

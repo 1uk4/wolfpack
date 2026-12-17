@@ -16,7 +16,7 @@ import { feedActivity } from "./activity-feed.js";
 import { feedContributions, feedDisabledReason } from "./feed.js";
 import { Outbox, httpOutboxSender, writeReceiptFile } from "./outbox.js";
 import { createOutboxFlusher, type OutboxFlusher } from "./outbox-flusher.js";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { resolveWorkspacesRoot } from "@wolfpack/workspaces";
 import { readWorkspacesConfig } from "@wolfpack/harness";
 import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
@@ -180,6 +180,21 @@ export interface RunningWorkerd {
 /** Where receipts and contributions live: opts.kbOps > env KB_OPS > env WOLFPACK_KB_OPS > `<explicit wolvesDir>/../librarian` > the resolver default (`<wolves root>/librarian`). */
 export function resolveKbOps(opts: Pick<RunWorkerdOptions, "kbOps" | "wolvesDir">, env: Record<string, string | undefined> = process.env): string {
   return opts.kbOps ?? (env.KB_OPS?.trim() || env.WOLFPACK_KB_OPS?.trim() || (opts.wolvesDir ? join(dirname(opts.wolvesDir), "librarian") : kbOpsDir(env)));
+}
+
+/** The wolf's workspaces root, from its config; a config that cannot be read or parsed gives undefined (the old single row), never an error. Cached on the file's mtime. */
+const rootCache = new Map<string, { m: number; root: string | undefined }>();
+export function workspacesRootOf(file: string): string | undefined {
+  try {
+    const m = statSync(file).mtimeMs;
+    const hit = rootCache.get(file);
+    if (hit && hit.m === m) return hit.root;
+    const root = resolveWorkspacesRoot(dirname(file), readWorkspacesConfig(file));
+    rootCache.set(file, { m, root });
+    return root;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningWorkerd> {
@@ -408,7 +423,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         relay.abortAll();
       },
       // A link-only machine runs no wolves of its own, so it reports [] ON PURPOSE: that clears any rows an earlier run of this host left at the hub.
-      instances: () => (linkOnly ? [] : instancesOf(supervisor.configs().map((c) => ({ ...c, workspacesRoot: resolveWorkspacesRoot(dirname(c.file), readWorkspacesConfig(c.file)) })), log)),
+      instances: () => (linkOnly ? [] : instancesOf(supervisor.configs().map((c) => ({ ...c, workspacesRoot: workspacesRootOf(c.file) })), log)),
       onRetired: (names) => log(`[workerd] hub retired wolves: ${names.join(", ")}`),
       ...opts.linkOptions,
     });

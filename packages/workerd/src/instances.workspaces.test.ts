@@ -16,3 +16,12 @@ it("reports one row per discovered workspace of a wolf, with domain, folder path
     { workspace: "shop", wolf: "wolfa", path: join(root, "shop"), domain: "store", repos: [{ name: "docs", rel: "docs", kind: "folder" }] },
   ]);
 });
+
+it("keeps the last row when two reports share a (wolf, workspace), as the hub does", async () => {
+  const a = mkdtempSync(join(tmpdir(), "wd-dupa-"));
+  const b = mkdtempSync(join(tmpdir(), "wd-dupb-"));
+  for (const r of [a, b]) { mkdirSync(join(r, "shop", "docs"), { recursive: true }); writeFileSync(join(r, "shop", "workspace.yaml"), "version: 1\nname: shop\nadapter:\n  kind: folder\n"); }
+  const w = (root: string) => ({ identity: { name: "wolfa", domains: [] }, capability: { workspace: root }, workspacesRoot: root });
+  const rows = await instancesOf([w(a), w(b)]);
+  expect(rows.map((r) => r.path)).toEqual([join(b, "shop")]);
+});

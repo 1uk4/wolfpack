@@ -69,7 +69,7 @@ export function demoBackend(): Backend {
 		diff: (wolf, setId, path) => later(() => { offline(wolf); return demoDiff(setId, path); }),
 		tree: (wolf, root) => later(() => { offline(wolf); return demoTree(root); }),
 		file: (wolf, _root, path) => later(() => { offline(wolf); return demoFile(path); }),
-		listDir: (wolf, _root, dir) => later(() => { offline(wolf); return demoListing(dir); }),
+		listDir: (wolf, root, dir) => later(() => { offline(wolf); return demoListing(dir, root); }),
 		async *events(wolf, signal) {
 			if (OFFLINE_WOLVES.has(wolf)) return;
 			yield demoHello();

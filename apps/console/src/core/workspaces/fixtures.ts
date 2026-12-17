@@ -150,7 +150,7 @@ export function demoTree(root: string): Record<string, unknown> {
 		name, branch, stats: { ahead: o.ahead ?? 0, behind: o.behind ?? 0 }, health: { merged: !!o.merged, stale: !!o.stale, dirty: !!o.dirty }, safeToDelete: !!o.safeToDelete, children: o.children ?? [],
 	});
 	return {
-		...n("base", "wolf/1uk4", { children: [
+		...n("base", root.includes("snapjack") ? "master" : "wolf/1uk4", { children: [
 			n("kb loop", "feat/g6G5KJb-kb-loop-measurement", { ahead: 9, behind: 2, dirty: true }),
 			n("slider fix", "fix/slider-snap", { ahead: 2, stale: true }),
 			n("usage report", "feat/S9U5Eb3-usage-report", { ahead: 4, children: [n("hub counters", "feat/S9U5Eb3-hub", { ahead: 1 }), n("console tables", "feat/S9U5Eb3-console", { ahead: 2, dirty: true })] }),
@@ -170,7 +170,12 @@ const DEMO_LISTING: Record<string, { dirs: DemoDir[]; files: ListFile[] }> = {
 	docs: { dirs: [], files: [{ path: "docs/releases.md", lines: 180, testLines: 0 }, { path: "docs/architecture.md", lines: 240, testLines: 0 }] },
 };
 /** Accepts "", ".", "/", "apps", "apps/", "/apps" and absolute-root forms. */
-export const demoListing = (dir: string) => DEMO_LISTING[dir.replace(/^\.?\/+|\/+$/g, "").replace(/^\.$/, "")] ?? DEMO_LISTING[dir.split("/").filter(Boolean).slice(-1)[0] ?? ""] ?? { dirs: [], files: [] };
+const SNAP_LISTING: Record<string, { dirs: DemoDir[]; files: ListFile[] }> = {
+	"": { dirs: [{ path: "mobile", files: 120, lines: 18400, testLines: 3100 }, { path: "server", files: 80, lines: 12600, testLines: 2800 }], files: [{ path: "package.json", lines: 30, testLines: 0 }, { path: "README.md", lines: 60, testLines: 0 }] },
+	mobile: { dirs: [{ path: "mobile/app", files: 90, lines: 14000, testLines: 2400 }], files: [{ path: "mobile/app.json", lines: 40, testLines: 0 }] },
+	server: { dirs: [], files: [{ path: "server/index.ts", lines: 300, testLines: 0 }, { path: "server/routes.ts", lines: 900, testLines: 120 }] },
+};
+export const demoListing = (dir: string, root = "") => ((root.includes("snapjack") ? SNAP_LISTING : DEMO_LISTING)[dir.replace(/^\.?\/+|\/+$/g, "").replace(/^\.$/, "")] ?? { dirs: [], files: [] });
 const DEMO_FILES: Record<string, string> = {
 	"packages/protocol/src/workspace-api.ts": 'import { z } from "zod";\n\nexport const WorkspaceFileResponseSchema = z.object({\n  path: z.string(),\n  size: z.number(),\n  binary: z.boolean(),\n  truncated: z.boolean(),\n  content: z.string().optional(),\n});\n',
 	"README.md": "# Wolfpack\n\nA pack of wolves working on your code.\n\n- hubd: the hub\n- console: the web UI\n",

@@ -9,11 +9,13 @@ export function Treemap({ root, onOpenDir, listDir, onOpenFile }: { root: ScopeN
 	const [by, setBy] = useState<"lines" | "files">("lines");
 	const [trail, setTrail] = useState<string[]>([]);
 	const [lazy, setLazy] = useState<Record<string, ScopeNode[]>>({});
+	const [err, setErr] = useState<string | null>(null);
 	const curPath = trail[trail.length - 1] ?? "";
 	const cur = (trail.length && !listDir ? findNode(root, curPath) : undefined) ?? root;
 	useEffect(() => {
 		if (!listDir || lazy[curPath]) return;
-		listDir(curPath).then((r) => setLazy((m) => ({ ...m, [curPath]: entriesToNodes(r) })), () => undefined);
+		setErr(null);
+		listDir(curPath).then((r) => setLazy((m) => ({ ...m, [curPath]: entriesToNodes(r) })), (e: unknown) => setErr(e instanceof Error ? e.message : "Could not list"));
 	}, [listDir, curPath, lazy]);
 	const shown = listDir ? (lazy[curPath] ?? []) : cur.children;
 	const rects = layoutTreemap(shown, (n) => n[by], 100, 100);
@@ -26,7 +28,7 @@ export function Treemap({ root, onOpenDir, listDir, onOpenFile }: { root: ScopeN
 				{(["lines", "files"] as const).map((k) => <button key={k} type="button" aria-pressed={by === k} className={`${btn} ${by === k ? "bg-neutral-500/15" : ""}`} onClick={() => setBy(k)}>{k === "lines" ? "Lines" : "Files"}</button>)}
 			</div>
 			<div className="relative h-[60dvh] min-h-72 w-full overflow-hidden rounded-md border border-neutral-500/20" role="group" aria-label="Treemap">
-				{rects.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Nothing to show</p> : null}
+				{rects.length === 0 ? <p role={err ? "alert" : "status"} className="p-4 text-sm text-muted-foreground">{err ?? (listDir && !lazy[curPath] ? "Loading…" : "Nothing to show")}</p> : null}
 				{rects.map(({ item, x, y, w, h }) => {
 					const ratio = testRatio(item);
 					return (

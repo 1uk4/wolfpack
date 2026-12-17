@@ -30,7 +30,7 @@ export function FileViewer({ path, fetchFile, changed, onPin, importer }: { path
 		setSel(null);
 		fetchFile(path).then(async (file) => {
 			let lines: string[] = [];
-			if (!file.binary && file.content !== undefined && file.size <= FILE_SIZE_CAP) {
+			if (!file.binary && file.content !== undefined && file.content.length <= FILE_SIZE_CAP) {
 				const lang = languageFor(path);
 				lines = lang ? highlightLines(await loadHighlighter(importer), file.content, lang) : highlightLines({ highlight: () => ({ value: "" }) }, file.content, undefined);
 			}
@@ -48,7 +48,7 @@ export function FileViewer({ path, fetchFile, changed, onPin, importer }: { path
 	if (state.kind === "error") return <StateBlock kind="error" text={state.text} />;
 	const { file, lines } = state;
 	if (file.binary) return <StateBlock kind="empty" text="binary file" />;
-	if (file.size > FILE_SIZE_CAP || file.content === undefined) return <StateBlock kind="empty" text="File is too large to show" />;
+	if (file.content === undefined || file.content.length > FILE_SIZE_CAP) return <StateBlock kind="empty" text="File is too large to show" />;
 
 	const lo = sel ? Math.min(sel.a, sel.b) : 0;
 	const hi = sel ? Math.max(sel.a, sel.b) : 0;
@@ -67,7 +67,6 @@ export function FileViewer({ path, fetchFile, changed, onPin, importer }: { path
 					<WrapText className="size-4" />
 				</button>
 			</div>
-			{file.truncated ? <p role="status" className="px-3 py-1 text-xs text-muted-foreground">Showing the start of a large file (truncated).</p> : null}
 			<div className={`ws-code w-full font-mono text-[12.5px] leading-5 ${wrap ? "" : "overflow-x-auto"}`}>
 				{lines.map((html, i) => {
 					const n = i + 1;
@@ -81,6 +80,7 @@ export function FileViewer({ path, fetchFile, changed, onPin, importer }: { path
 					);
 				})}
 			</div>
+			{file.truncated ? <p role="status" className="border-t border-neutral-500/15 px-3 py-1 text-xs text-muted-foreground">{`Showing the first ${lines.length.toLocaleString()} lines of a ${(file.size / 1_000_000).toFixed(1)} MB file (truncated).`}</p> : null}
 		</div>
 	);
 }

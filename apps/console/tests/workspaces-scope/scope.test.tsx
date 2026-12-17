@@ -116,4 +116,28 @@ describe("WorkspaceScope base view", () => {
 		assert.match(el.textContent ?? "", /a\.ts/);
 		await act(async () => { root.unmount(); });
 	});
+
+	it("draws treemap cells from the listed root entries", async () => {
+		const listDir = async () => ({ dirs: [{ path: "apps", files: 2, lines: 20, testLines: 0 }], files: [{ path: "a.ts", lines: 5, testLines: 0 }] });
+		const el = document.createElement("div");
+		document.body.append(el);
+		const root: Root = createRoot(el);
+		await act(async () => { root.render(<WorkspaceScope tree={{ path: "/w", branch: "main", stats: { files: 2, lines: 25, testLines: 0 } }} root="/w" listDir={listDir} fetchFile={async () => { throw new Error("x"); }} />); });
+		const tm = [...el.querySelectorAll("button")].find((b) => b.textContent === "Treemap") as HTMLButtonElement;
+		await act(async () => { tm.click(); });
+		await act(async () => { await new Promise((x) => setTimeout(x, 0)); });
+		assert.deepEqual([...el.querySelectorAll("[data-cell]")].map((c) => c.getAttribute("data-cell")).sort(), ["a.ts", "apps"]);
+		await act(async () => { root.unmount(); });
+	});
+
+	it("tells how much of a truncated file is shown", async () => {
+		const el = document.createElement("div");
+		document.body.append(el);
+		const root: Root = createRoot(el);
+		const content = Array.from({ length: 2000 }, (_, i) => `l${i}`).join("\n");
+		await act(async () => { root.render(<FileViewer path="big.ts" fetchFile={async () => ({ path: "big.ts", size: 2_400_000, binary: false, truncated: true, content })} />); });
+		await act(async () => { await new Promise((x) => setTimeout(x, 50)); });
+		assert.match(el.textContent ?? "", /Showing the first 2,000 lines of a 2\.4 MB file/);
+		await act(async () => { root.unmount(); });
+	});
 });

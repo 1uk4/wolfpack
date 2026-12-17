@@ -31,25 +31,24 @@ function make(options: CuratorOptions): Curator {
 
 describe("curator SDK warm-up", () => {
   it("calls the warm-up once, after the delay, when the curator starts", async () => {
-    const warm = vi.fn(async () => {});
-    make({ enabled: true, warmSdk: warm }).start();
-    expect(warm).not.toHaveBeenCalled();
+    let warmed = 0;
+    make({ enabled: true, warmSdk: async () => { warmed++; } }).start();
+    expect(warmed).toBe(0);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(warm).toHaveBeenCalledTimes(1);
+    expect(warmed).toBe(1);
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(warm).toHaveBeenCalledTimes(1);
+    expect(warmed).toBe(1);
   });
 
   it("does not warm when the curator is disabled or closed before the delay", async () => {
-    const off = vi.fn(async () => {});
-    make({ enabled: false, warmSdk: off }).start();
-    const on = vi.fn(async () => {});
-    const c = make({ enabled: true, warmSdk: on });
+    let warmed = 0;
+    const warmSdk = async () => { warmed++; };
+    make({ enabled: false, warmSdk }).start();
+    const c = make({ enabled: true, warmSdk });
     c.start();
     await c.close();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(off).not.toHaveBeenCalled();
-    expect(on).not.toHaveBeenCalled();
+    expect(warmed).toBe(0);
   });
 
   it("logs a failed warm-up and keeps the curator running", async () => {

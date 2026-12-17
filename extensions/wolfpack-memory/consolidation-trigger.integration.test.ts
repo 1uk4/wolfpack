@@ -288,7 +288,7 @@ describe("boot-time consolidation timer", () => {
   it("with promotion available a tick folds the pool and runs the daily pass; it never promotes every topic", async () => {
     const kb = mkdtempSync(join(tmpdir(), "kb-"));
     dirs.push(kb);
-    writeFileSync(join(kb, "domains.yaml"), "domains:\n  wolfpack: {}\n");
+    writeFileSync(join(kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
     const today = new Date().toISOString().slice(0, 10);
     const logs: string[] = [];
     const seed = (den: string) => {
@@ -342,7 +342,7 @@ describe("boot-time consolidation timer", () => {
   it("a Promote started while a consolidation runs waits for it instead of overlapping", async () => {
     const kb = mkdtempSync(join(tmpdir(), "kb-"));
     dirs.push(kb);
-    writeFileSync(join(kb, "domains.yaml"), "domains:\n  wolfpack: {}\n");
+    writeFileSync(join(kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     await bootOnly({ trigger: "timer", poolTarget: 0 }, seedPool, async ({ den, consolidateCalls }) => {

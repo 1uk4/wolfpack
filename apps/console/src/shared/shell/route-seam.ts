@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { SystemManifest } from "../manifest";
-import { linkFromFocused, useLayoutOptional, usePaneIndex } from "../panes/pane-context";
+import { linkFromFocused, openBesideFocused, useLayoutOptional, usePaneIndex } from "../panes/pane-context";
 import { MULTI_PREFIX, parseLayout } from "../panes/url";
 import { parseHash, resolveHash, type Resolved } from "./hash-router";
 import { redirectLocation } from "./hash-redirects";
@@ -58,6 +58,11 @@ export function goTo(hash: string): void {
 	const route = hash.replace(/^#/, "");
 	if (route.startsWith("/") && !route.startsWith(MULTI_PREFIX) && linkFromFocused(route)) return;
 	window.location.hash = hash;
+}
+
+/** Opens a route (`/kb/entry?id=x`) in a new pane beside the focused one; a docked panel uses it so the panel stays open. Without the pane host it sets the hash. */
+export function openPane(route: string): void {
+	if (!openBesideFocused(route)) window.location.hash = `#${route}`;
 }
 
 /** On load: an old console path or query ("/work/a", "/?pack=keys") is rewritten in place to its hash address. Returns whether it moved. */

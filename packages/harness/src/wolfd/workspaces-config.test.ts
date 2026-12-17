@@ -17,17 +17,17 @@ function yaml(text: string): string {
 }
 
 describe("readWorkspacesConfig", () => {
-  it("reads workspaces.autosquash: true, with or without a root", () => {
-    expect(resolveAutosquash(readWorkspacesConfig(yaml("workspaces:\n  autosquash: true\n")))).toBe(true);
-    const both = readWorkspacesConfig(yaml("workspaces:\n  root: /x\n  autosquash: true\n"));
+  it("reads worktree.autosquash: true, with or without a root", () => {
+    expect(resolveAutosquash(readWorkspacesConfig(yaml("worktree:\n  autosquash: true\n")))).toBe(true);
+    const both = readWorkspacesConfig(yaml("worktree:\n  root: /x\n  autosquash: true\n"));
     expect(both).toEqual({ workspaces: { root: "/x", autosquash: true } });
   });
-  it("reads a top-level `worktree:` block next to a `workspaces:` reads list; it wins over a `workspaces:` mapping", () => {
+  it("reads a top-level `worktree:` block next to a `workspaces:` reads list", () => {
     expect(readWorkspacesConfig(yaml("workspaces: [personal]\nworktree:\n  root: /x\n  autosquash: true\n"))).toEqual({ workspaces: { root: "/x", autosquash: true } });
-    expect(readWorkspacesConfig(yaml("workspaces:\n  root: /old\nworktree:\n  root: /new\n"))).toEqual({ workspaces: { root: "/new" } });
   });
-  it("reads no worktree config from a `workspaces:` list (the KB workspace list)", () => {
+  it("reads no worktree config from `workspaces:`, list or legacy mapping", () => {
     expect(readWorkspacesConfig(yaml("workspaces: [personal, wolfpack]\n"))).toBeNull();
+    expect(readWorkspacesConfig(yaml("workspaces:\n  root: /old\n"))).toBeNull();
   });
   it("a wolf.yaml `worktree:` block is the fallback when there is no workspace.yaml, with one warning naming it", () => {
     const f = yaml("worktree:\n  root: /x\n  autosquash: true\n");
@@ -39,7 +39,7 @@ describe("readWorkspacesConfig", () => {
     expect(s.warnings[0]).toMatch(/`worktree:`/);
   });
   it("defaults autosquash to off when absent or not true", () => {
-    expect(resolveAutosquash(readWorkspacesConfig(yaml("workspaces:\n  root: /x\n")))).toBe(false);
-    expect(resolveAutosquash(readWorkspacesConfig(yaml("workspaces:\n  autosquash: \"yes\"\n")))).toBe(false);
+    expect(resolveAutosquash(readWorkspacesConfig(yaml("worktree:\n  root: /x\n")))).toBe(false);
+    expect(resolveAutosquash(readWorkspacesConfig(yaml("worktree:\n  autosquash: \"yes\"\n")))).toBe(false);
   });
 });

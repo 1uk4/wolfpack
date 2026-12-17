@@ -21,4 +21,4 @@ afterAll(async () => {
   await stub.close();
 });
 
-runContractSuite(() => url);
+runContractSuite(() => url, { raiseCard: (id) => stub.raiseCard(id) });

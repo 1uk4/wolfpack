@@ -32,6 +32,15 @@ function workspace(yaml?: string): string {
 }
 
 describe("parseWorkspaceFile", () => {
+  it("fills a missing version, kinds and stages from the standard shape, keeping explicit ones", () => {
+    const f = parseWorkspaceFile("name: bare\n");
+    expect(f.shape.version).toBe(1);
+    expect(f.shape.kinds.map((k) => k.name)).toContain("feature");
+    expect(f.shape.stages.map((s) => s.name)).toContain("in_build");
+    const p = parseWorkspaceFile("name: part\nkinds:\n  - { name: epic, role: deliverable }\n  - { name: chore, role: unit, parents: [epic] }\n");
+    expect(p.shape.kinds.map((k) => k.name)).toEqual(["epic", "chore"]);
+    expect(p.shape.stages.map((s) => s.name)).toContain("in_build");
+  });
   it("accepts adapter.config.instructions hub|repo, defaults folder to hub, rejects others (ADR 0119)", () => {
     expect(parseWorkspaceFile(file("adapter: { kind: git, config: { instructions: repo } }")).adapter.config.instructions).toBe("repo");
     expect(parseWorkspaceFile(file("adapter: { kind: folder }")).adapter.config.instructions).toBe("hub");
@@ -81,7 +90,7 @@ describe("loadWorkspaceSettings", () => {
     expect(loadWorkspaceSettings({ workspaceDir: d, wolfHome: "/home/w" }).warnings).toEqual([]);
   });
   it("reports an invalid file and does not fall back to wolf.yaml", () => {
-    const d = workspace("version: 1\nname: alpha\n");
+    const d = workspace("version: 1\nname: alpha\ncolour: red\n");
     const s = loadWorkspaceSettings({ workspaceDir: d, wolfHome: "/home/w", wolfConfig: { workspaces: { root: "/old" } } });
     expect(s.source).toBe("default");
     expect(s.root).toBe("/home/w/workspaces");

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import { Outbox, flushOutbox, httpOutboxSender } from "./outbox.js";
+import { packSeeder } from "../../hubd/src/testing/pack-seed.js";
 
 const temps: string[] = [];
 const hubs: HubServer[] = [];
@@ -25,7 +26,10 @@ async function rig() {
   const worker = store.redeem(store.mintPairingCode({ kind: "worker", hostId: "ha" }).code, "w", "worker", "ha").token;
   const call = (token: string, method: string, path: string, body?: unknown) =>
     fetch(hub.url + path, { method, headers: { Authorization: `Bearer ${token}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  for (const [p, b] of [["/v1/registry/domains", { name: "personal" }], ["/v1/registry/hosts", { name: "ha" }], ["/v1/registry/wolves", { name: "wa", host: "ha", domains: ["personal"] }]] as const) await call(op.token, "POST", p, b);
+  const seed = packSeeder(hub.url, { Authorization: `Bearer ${op.token}` });
+  await seed.must(seed.workspace("personal"), "workspace personal");
+  await seed.must(seed.machine("ha"), "machine ha");
+  await seed.must(seed.wolf("wa", { host: "ha", domains: ["personal"] }), "wolf wa");
   const id = ((await (await call(op.token, "POST", "/v1/work", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string }).id;
   const stale = ((await (await call(op.token, "GET", `/v1/work/${id}`)).json()) as { etag: string }).etag;
   await call(op.token, "PATCH", `/v1/work/${id}`, { note: "theirs-note" });

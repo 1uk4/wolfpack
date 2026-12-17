@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { spaceKeyLive, spaceKeyMachine, type SpaceKeyInfo } from "../../src/shared/chat-bar/space-dictation.ts";
-import { actionForBinding } from "../../src/core/ui/keyboard.ts";
+import { actionForBinding } from "../../src/shared/ui/keyboard.ts";
 
 const down = (at = 0, running = false) => ({ type: "keydown" as const, at, repeat: false, running });
 

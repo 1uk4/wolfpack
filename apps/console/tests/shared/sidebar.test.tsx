@@ -225,7 +225,7 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
 		let closed = 0;
 		const phoneView = <PaneProvider systems={systems}><Sidebar systems={systems} variant="phone" onClose={() => { closed++; }} /><Focus /></PaneProvider>;
 		const m = await mountView(phoneView, { hash: "#/work", api, prefs });
-		assert.ok(m.host.querySelector("[data-testid=sidebar-phone]"));
+		assert.match(m.host.querySelector("[data-testid=sidebar-phone]")?.className ?? "", /\bpt-safe\b/, "the phone list clears the status bar");
 		const row = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Fix the relay/.test(text(a)))! as HTMLElement;
 		await act(async () => { row.click(); await tick(); });
 		assert.equal(focusRoute(m.host), "/threads?id=t2");

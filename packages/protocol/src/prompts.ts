@@ -10,10 +10,12 @@ export const PromptViewSchema = z.object({
   /** The effective text: the wolf's override when it has one, else the repo default. */
   text: z.string(),
   source: z.enum(["default", "override"]),
+  /** Editable prompts: the built-in text a reset restores (absent for the identity, which has no repo default, and from older wolves). */
+  defaultText: z.string().optional(),
   /** Hash of the effective text: send as If-Match on PUT/DELETE; a different current etag is 409 `conflict`. */
   etag: z.string(),
   /** Which part of the system the prompt belongs to; absent on the editable work-creation prompts. */
-  kind: z.enum(["editable", "system-block", "tool", "pipeline", "compaction"]).optional(),
+  kind: z.enum(["editable", "system-block", "tool", "pipeline", "compaction", "request-section", "delivery", "other"]).optional().catch("other"),
   /** Where the text lives (repo path, or the wolf-home file for a block read from there). */
   file: z.string().optional(),
   /** The process or agent that uses it (main wolf, subagent, memory pipeline, crawl, console, ...). */
@@ -24,6 +26,18 @@ export const PromptViewSchema = z.object({
   contract: z.string().optional(),
   /** The {{name}} placeholders the text declares. */
   placeholders: z.array(z.string()).optional(),
+  /** Read-only prompts: a whole prompt sent as is, or a fragment assembled into another. */
+  shape: z.enum(["complete", "fragment"]).optional(),
+  /** Fragments: the id of the prompt (or request) this is assembled into. */
+  partOf: z.string().optional(),
+  /** Fragments: where it sits in the assembled text. */
+  position: z.string().optional(),
+  /** When the text is sent. */
+  sentWhen: z.string().optional(),
+  /** Typed parts located in `text` by marker strings or headings. Absent when the text has no markers. */
+  parts: z.array(z.object({ kind: z.enum(["role", "task", "inputs", "rules", "examples", "output", "body"]), marker: z.string(), start: z.number(), end: z.number() })).optional(),
+  /** What each {{placeholder}} stands for. */
+  placeholderNotes: z.record(z.string(), z.string()).optional(),
   /** Editable prompts: where the override lives (`prompts`, `agents` for helper profiles, `standards`) and the file name in it. */
   store: z.enum(["prompts", "agents", "standards", "identity"]).optional(),
   name: z.string().optional(),

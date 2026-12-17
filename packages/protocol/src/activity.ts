@@ -78,6 +78,12 @@ export const ActivityDetailSchema = z.object({
   kind: z.enum(["work", "graduation"]).optional().catch(undefined),
   /** The work item (full id) a `work` / `graduation` promote belongs to. */
   workItem: cut(80).optional(),
+  /** kb-read only: which access (`read` an entry or file, `map` a domain's section map, `search`). Absent = read. */
+  tool: z.enum(["read", "map", "search"]).optional().catch(undefined),
+  /** kb-read only: the reading thread's kind. Absent = unknown. */
+  threadKind: z.enum(["home", "feature", "subagent"]).optional().catch(undefined),
+  /** kb-read only, one event per kb_search at tool end: the entry ids it returned (at most 10, ids only). Such an event has no target and is not a read. */
+  hits: z.array(cut(96)).transform((a) => a.slice(0, 10)).optional().catch(undefined),
 });
 export type ActivityDetail = z.infer<typeof ActivityDetailSchema>;
 

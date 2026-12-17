@@ -56,7 +56,7 @@ afterEach(async () => {
 	document.body.innerHTML = "";
 });
 
-async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> = async () => kb, extra: unknown[] = []) {
+async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> = async () => kb, extra: unknown[] = [], packRead: () => Promise<unknown> = async () => ({ nodes: [], edges: [] })) {
 	const opens: Array<{ activity: boolean }> = [];
 	const hub = createEventHub({
 		open: (a) => {
@@ -69,7 +69,7 @@ async function mountGraph(hidden: string[], graphRead: () => Promise<typeof kb> 
 		hub,
 		connection: { get: () => ({ status: "connected" }), subscribe: () => () => {} },
 		client: {
-			api: { kb: { graph: graphRead }, graph: { get: async () => ({ nodes: [], edges: [] }) }, activity: { presence: async () => ({ v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [] }) } },
+			api: { kb: { graph: graphRead }, graph: { get: packRead }, workspaces: { branches: async () => ({ branches: [] }) }, activity: { presence: async () => ({ v: 1, pack: "p", at: Date.now(), wolves: [], subagents: [], owner: [], threads: [] }) } },
 			prefs: { read: async (k: string) => ({ value: prefs.get(k) ?? null }), write: async (k: string, v: unknown) => { prefs.set(k, v); } },
 		},
 	};
@@ -161,6 +161,20 @@ describe("graph page refetch", () => {
 		await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
 		assert.equal(reads, 2);
 		hub.close();
+	});
+});
+
+describe("graph page hooks", () => {
+	it("keeps the same hooks in the same order when the map arrives with workspaces after the loading render", async () => {
+		const errors: string[] = [];
+		const real = console.error;
+		console.error = (...a: unknown[]) => { errors.push(a.map(String).join(" ")); };
+		try {
+			const { hub } = await mountGraph([], async () => kb, [], async () => ({ nodes: [{ id: "ws:alpha", kind: "workspace", label: "alpha", counts: { git: 1 } }], edges: [] }));
+			assert.deepEqual(errors.filter((e) => /order of Hooks|more hooks|fewer hooks/i.test(e)), []);
+			assert.ok(document.querySelector("canvas"), "the map is drawn");
+			hub.close();
+		} finally { console.error = real; }
 	});
 });
 

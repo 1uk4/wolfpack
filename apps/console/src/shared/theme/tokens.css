@@ -9,6 +9,7 @@
 	--popover: #ffffff;
 	--secondary: #eef1f4;
 	--muted: #eef1f4;
+	--queued-row: #eef1f4;
 	--primary: #0f766e;
 	--primary-foreground: #ffffff;
 	--accent: #e3e8ed;
@@ -82,6 +83,7 @@
 		--popover: #161c24;
 		--secondary: #161c24;
 		--muted: #161c24;
+	--queued-row: #1f2730;
 		--primary: #2dd4bf;
 		--primary-foreground: #04201c;
 		--accent: #1f2730;
@@ -102,6 +104,7 @@ html[data-theme="dark"] {
 	--popover: #161c24;
 	--secondary: #161c24;
 	--muted: #161c24;
+	--queued-row: #1f2730;
 	--primary: #2dd4bf;
 	--primary-foreground: #04201c;
 	--accent: #1f2730;

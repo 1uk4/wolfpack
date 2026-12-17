@@ -11,6 +11,8 @@ import { createActivityDeriver } from "./activity/derive.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
+import { writeTestPack } from "./testing/fixture.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -25,16 +27,16 @@ async function rig(wrap?: (b: ActivityBus) => ActivityBus) {
   seedTokens(dataDir, ["hA"]);
   const base = join(dataDir, "kb", "base");
   mkdirSync(base, { recursive: true });
-  writeFileSync(join(base, "domains.yaml"), "domains:\n  personal:\n    label: Personal\n");
+  writeTestPack(dataDir, { personal: { label: "Personal" } });
   const inner = createMemoryBus();
   const seen: ActivityEvent[] = [];
   inner.subscribe("default", (e) => seen.push(e));
   const hub = await createHubServer({ dataDir, activityBus: wrap ? wrap(inner) : inner });
   servers.push(hub);
-  const reg = (p: string, b: unknown) => fetch(hub.url + p, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(b) });
-  await reg("/v1/registry/domains", { name: "personal" });
-  await reg("/v1/registry/hosts", { name: "hA" });
-  await reg("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
+  const seed = packSeeder(hub.url, OP);
+  await seed.workspace("personal");
+  await seed.machine("hA");
+  await seed.wolf("wa", { host: "hA", domains: ["personal"] });
   const A = workerTokenFor("hA");
   const wolf = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${A}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });

@@ -19,8 +19,8 @@ The original teaching domain (teacher/prober/practice agents, plan tree, phases,
 See the repo-root [`docs/`](../../docs) (architecture, development guide, decisions). Keyboard shortcuts: [`docs/keyboard.md`](docs/keyboard.md). Desktop builds: [`docs/desktop-release.md`](docs/desktop-release.md).
 
 ```bash
-npm run dev      # http://localhost:3000
-npm run build
+pnpm dev         # next dev static-shell, http://localhost:3000
+pnpm build       # next build static-shell -> static-shell/out
 npm test        # whole suite (CI, or you); runs scripts/test.sh
 ```
 

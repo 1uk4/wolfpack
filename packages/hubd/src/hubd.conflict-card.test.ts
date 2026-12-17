@@ -1,13 +1,13 @@
 /** A replayed write with a stale If-Match never overwrites: the hub files a needs-you card holding both versions (work-wolfpack-QH2OaKS). */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
-import { requestHash } from "./work-idempotency.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
 import { signToken } from "./signed-token.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -25,10 +25,10 @@ async function rig(before?: (dataDir: string) => void) {
   before?.(dataDir);
   const hub = await createRaw({ dataDir });
   servers.push(hub);
-  const reg = (p: string, b: unknown) => fetch(hub.url + p, { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify(b) });
-  await reg("/v1/registry/domains", { name: "personal" });
-  await reg("/v1/registry/hosts", { name: "hA" });
-  await reg("/v1/registry/wolves", { name: "wa", host: "hA", domains: ["personal"] });
+  const seed = packSeeder(hub.url, OP);
+  await seed.workspace("personal");
+  await seed.machine("hA");
+  await seed.wolf("wa", { host: "hA", domains: ["personal"] });
   const W = workerTokenFor("hA");
   const work = (key: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${key}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
@@ -62,10 +62,10 @@ describe("replay conflict card", () => {
     expect(await r.mine()).toBe(0);
   });
 
-  it("a live (non-replay) stale write is a plain 409 with no card", async () => {
+  it("a live (non-replay) stale write is a plain 412 with no card", async () => {
     const r = await rig();
     const a = await r.send("k2", false);
-    expect(a.status).toBe(409);
+    expect(a.status).toBe(412);
     expect(((await a.json()) as { error: { details: Record<string, string> } }).error.details.requestId).toBeUndefined();
     expect(await r.cards()).toHaveLength(0);
   });
@@ -141,30 +141,9 @@ describe("replay conflict card", () => {
     expect(await logged()).toBe(1);
   });
 
-  it("a key stored under the pre-upgrade [id, key] scope still replays after the upgrade: answered from the record, applied zero times; a legacy record with another hash is 422", async () => {
-    const legacy = (key: string, extra: object) => JSON.stringify({ k: JSON.stringify(["wa", key]), s: 200, b: { stored: key }, t: Date.now(), ...extra }) + "\n";
-    const r = await rig((dir) => {
-      mkdirSync(join(dir, "link"), { recursive: true });
-      writeFileSync(join(dir, "link", "work-idempotency.jsonl"), legacy("old1", {}) + legacy("old2", { bodyHash: "0".repeat(64) }));
-    });
-    const replay = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old1" });
-    expect(replay.status).toBe(200);
-    expect(await replay.json()).toEqual({ stored: "old1" });
-    const logged = ((await (await r.work(OP_TOKEN, "GET", `/${r.id}`)).text()).split("legacy-note").length - 1);
-    expect(logged).toBe(0);
-    const clash = await r.work(r.W, "PATCH", `/${r.id}`, { note: "legacy-note" }, { "Idempotency-Key": "old2" });
-    expect(clash.status).toBe(422);
-  });
-
-  it("a record hashed under the old /v1/workapi route replays the same request on /v1/work; a worker token naming an unknown wolf is refused on a keyed write", async () => {
+  it("a worker token naming an unknown wolf is refused on a keyed write", async () => {
     const make = { kind: "task", domain: "personal", title: "T", assignee: "wa" };
-    const r = await rig((dir) => {
-      mkdirSync(join(dir, "link"), { recursive: true });
-      writeFileSync(join(dir, "link", "work-idempotency.jsonl"), JSON.stringify({ k: JSON.stringify(["wa", "old3"]), s: 201, b: { stored: "first" }, t: Date.now(), bodyHash: requestHash("POST", "/v1/workapi/work", make) }) + "\n");
-    });
-    const replay = await r.work(r.W, "POST", "", make, { "Idempotency-Key": "old3" });
-    expect(replay.status).toBe(201);
-    expect(await replay.json()).toEqual({ stored: "first" });
+    const r = await rig();
     const ghost = await fetch(`${r.url}/v1/work`, { method: "POST", headers: { Authorization: `Bearer ${r.W}`, "X-Wolf": "ghost", "Content-Type": "application/json", "Idempotency-Key": "k-ghost" }, body: JSON.stringify(make) });
     expect(ghost.status).toBeGreaterThanOrEqual(400);
     expect(ghost.status).toBeLessThan(500);
@@ -182,7 +161,7 @@ describe("replay conflict card", () => {
   it("Wolfpack-Replay is honoured only for a worker token; a worker cannot create a conflict request", async () => {
     const r = await rig();
     const owner = await r.send("k11", true, OP_TOKEN);
-    expect(owner.status).toBe(409);
+    expect(owner.status).toBe(412);
     expect(((await owner.json()) as { error: { details: Record<string, string> } }).error.details.requestId).toBeUndefined();
     expect(await r.cards()).toHaveLength(0);
     expect((await r.api("POST", `/v1/work/${r.id}/requests`, r.W, { kind: "conflict", wolf: "wa" })).status).toBe(400);

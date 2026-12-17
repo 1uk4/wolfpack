@@ -58,6 +58,15 @@ export function normalizeSandbox(raw: unknown, dir: string, home: string = os.ho
   throw new Error(`invalid sandbox value ${JSON.stringify(raw)}: expected true, false or { root: <path> }`);
 }
 
+/** The legacy wolf.yaml key names were removed (every deployed wolf migrated): one fails loudly with the rename, never silently ignored. */
+export function legacyKeyProblem(doc: Record<string, unknown>): string | null {
+  if (doc.domains !== undefined) return "wolf.yaml uses `domains:`; rename it to `workspaces:`";
+  if (doc.workspace !== undefined) return "wolf.yaml uses `workspace:`; rename it to `cwd:`";
+  const ws = doc.workspaces;
+  if (ws && typeof ws === "object" && !Array.isArray(ws)) return "wolf.yaml uses a `workspaces:` mapping (root, autosquash); rename it to `worktree:`";
+  return null;
+}
+
 /** Load and normalize one wolf.yaml. Throws WolfConfigError on unreadable/invalid files. */
 export function loadWolfConfig(file: string, opts: { home?: string } = {}): LoadedWolfConfig {
   const home = opts.home ?? os.homedir();
@@ -77,6 +86,9 @@ export function loadWolfConfig(file: string, opts: { home?: string } = {}): Load
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
     throw new WolfConfigError("expected a mapping at the top level", abs);
   }
+
+  const legacy = legacyKeyProblem(doc as Record<string, unknown>);
+  if (legacy) throw new WolfConfigError(legacy, abs);
 
   const parsed = WolfFileSchema.safeParse(doc);
   if (!parsed.success) {
@@ -99,24 +111,7 @@ export function loadWolfConfig(file: string, opts: { home?: string } = {}): Load
     }
   }
 
-  // `workspaces:` as a mapping is the worktree block (wolfd reads it); only the list form names KB workspaces.
-  const newList = Array.isArray(parsed.data.workspaces) ? parsed.data.workspaces : undefined;
-  const v = { ...parsed.data, domains: newList ?? parsed.data.domains ?? [], cwd: parsed.data.cwd ?? parsed.data.workspace };
-  const { domains: oldList, workspace: oldCwd, cwd: newCwd } = parsed.data;
-  if (oldList !== undefined) {
-    warnings.push(
-      newList !== undefined && JSON.stringify(oldList) !== JSON.stringify(newList)
-        ? `${abs}: "domains:" and "workspaces:" conflict; "workspaces:" wins (remove the legacy "domains:")`
-        : `${abs}: "domains:" is a legacy name; use "workspaces:"`,
-    );
-  }
-  if (oldCwd !== undefined) {
-    warnings.push(
-      newCwd !== undefined && newCwd !== oldCwd
-        ? `${abs}: "workspace:" and "cwd:" conflict; "cwd:" wins (remove the legacy "workspace:")`
-        : `${abs}: "workspace:" (a directory) is a legacy name; use "cwd:"`,
-    );
-  }
+  const v = { ...parsed.data, domains: parsed.data.workspaces ?? [] };
   const badDefault = defaultDomainProblem(v.memory.defaultDomain, v.domains);
   if (badDefault) throw new WolfConfigError(`invalid wolf.yaml: ${badDefault}`, abs);
   const dir = path.dirname(abs);

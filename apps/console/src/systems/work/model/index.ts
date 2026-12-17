@@ -30,7 +30,9 @@ export function stageRank(stage: string): number {
 	return PHASE_RANK.indexOf(phase) * 100 + within;
 }
 
-export function stageLabel(stage: string, kind?: string): string {
+export function stageLabel(stage: string, kind?: string, state?: { graduated?: boolean; archived?: boolean }): string {
+	if (state?.graduated) return "graduated";
+	if (state?.archived) return "archived";
 	const text = stage.replace(/_/g, " ");
 	return isDoneStage(stage) && kind !== undefined && isDeliverableKind(kind) ? `${text} · ready to graduate` : text;
 }

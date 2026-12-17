@@ -1,11 +1,11 @@
-/** /v1/workspaces: create and delete through the registry (domains.yaml stays generated), shape push with stale and invalid refusals, owner gates, events. */
+/** /v1/workspaces: create and delete through the registry (the declared KB domains follow), shape push with stale and invalid refusals, owner gates, events. */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_WORKSPACE_SHAPE, type PackFile } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "./server.js";
-import { domainsYamlFile } from "./layout.js";
+import { declaredWorkspaces } from "./pack-file.js";
 import { writePack } from "./pack-file.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 
@@ -83,13 +83,13 @@ async function until(cond: () => unknown, what: string) {
 }
 
 describe("workspace routes", () => {
-  it("creates a workspace with the default shape, keeps domains.yaml in step, lists it and deletes it", async () => {
+  it("creates a workspace with the default shape, declares it as a KB domain, lists it and deletes it", async () => {
     const created = await call("POST", "/v1/workspaces", { name: "ranger", label: "Ranger" });
     expect(created.status).toBe(201);
     const view = await json(created);
     expect(view).toMatchObject({ id: "ranger", name: "ranger", label: "Ranger", revision: 1 });
     expect(view.shape.kinds.map((k: { name: string }) => k.name)).toContain("feature");
-    expect(readFileSync(domainsYamlFile(dir), "utf8")).toContain("ranger:");
+    expect(Object.keys(declaredWorkspaces(dir))).toContain("ranger");
 
     expect((await call("POST", "/v1/workspaces", { name: "ranger" })).status).toBe(409);
 
@@ -98,7 +98,7 @@ describe("workspace routes", () => {
     expect((await json(await call("GET", "/v1/workspaces/ranger"))).shape.revision).toBe(1);
 
     expect(await json(await call("DELETE", "/v1/workspaces/ranger"))).toEqual({ deleted: "ranger" });
-    expect(readFileSync(domainsYamlFile(dir), "utf8")).not.toContain("ranger:");
+    expect(Object.keys(declaredWorkspaces(dir))).not.toContain("ranger");
     expect((await call("GET", "/v1/workspaces/ranger")).status).toBe(404);
   });
 

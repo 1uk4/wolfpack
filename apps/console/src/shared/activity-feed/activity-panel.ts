@@ -35,14 +35,6 @@ export function replayTargetIds(onMap: ReadonlySet<string>, target: { kind: stri
 	return [];
 }
 
-/** next.config redirects: the old KB Activity page opens the graph's Activity panel on the KB tab (a `domain` query rides along). */
-export function activityRedirects(): { source: string; has?: { type: "query"; key: string; value: string }[]; destination: string; permanent: boolean }[] {
-	return [
-		{ source: "/kb-activity", has: [{ type: "query", key: "domain", value: "(?<domain>.+)" }], destination: "/graph?activity=kb&domain=:domain", permanent: false },
-		{ source: "/kb-activity", destination: "/graph?activity=kb", permanent: false },
-	];
-}
-
 /** The panel's `bottom` (CSS calc body) and smallest control size. Phone: a sheet ending above the collapsed chat icon (48px + 8px margin + 8px gap). */
 export function activityPanelBox(phone: boolean): { kind: "sheet" | "panel"; bottom: string; minTarget: number } {
 	return phone

@@ -15,8 +15,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import esbuild from "esbuild";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { takeSnapshot } from "@wolfpack/engine";
-import { startLocalWorkServer } from "@wolfpack/work-server";
+import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
+import { startSandboxHub, type StartWorkServer } from "../../packages/harness/src/wolfd/sandbox.js";
 import { HttpConsoleClient } from "@wolfpack/client";
 import { ConsolidateResponseSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { defineExtension } from "@wolfpack/harness/extension";
@@ -100,14 +100,16 @@ async function bundleMemoryInto(den: string): Promise<void> {
 async function sandboxRoot(): Promise<{ dev: string; kb: string }> {
   const root = tmp("live");
   const work = join(root, "work");
-  const srv = await startLocalWorkServer({ ledgerDir: work, token: "fixture" });
-  await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${"fixture"}` }, body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "f", assignee: "owner" }) })).json();
+  const lock = acquireWorkWriterLock(work);
+  const srv = await startSandboxHub({ ledgerDir: work, writerLock: lock }); // a hub stands in for the live one
+  await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` }, body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "f", assignee: "owner" }) })).json();
   await srv.close();
+  lock.release();
   mkdirSync(join(root, "ops", "inbox", "boot"), { recursive: true });
   mkdirSync(join(root, "den"), { recursive: true });
   const kb = join(root, "kb");
   mkdirSync(join(kb, "domains", "wolfpack", "entries"), { recursive: true });
-  writeFileSync(join(kb, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n    description: The wolf system\n");
+  writeFileSync(join(kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack", label: "Wolfpack", description: "The wolf system" }] }));
   writeFileSync(join(kb, "domains", "wolfpack", "INDEX.md"), "# wolfpack\n");
   const dev = join(tmp("dev"), "snap");
   takeSnapshot({ source: { workDir: work, workBaseDir: join(work, "base"), opsDir: join(root, "ops"), denDir: join(root, "den") }, devRoot: dev });
@@ -128,7 +130,7 @@ async function waitFor(cond: () => boolean, ms = 8000): Promise<void> {
 }
 
 function wolfYaml(root: string, extra: string): string {
-  return `name: boot\nworkspace: ${root}\ndomains: [wolfpack]\nextensions: [memory]\n${extra}`;
+  return `name: boot\ncwd: ${root}\nworkspaces: [wolfpack]\nextensions: [memory]\n${extra}`;
 }
 
 /** models.json: main on the scripted provider, smart/fast on the real anthropic adapter (answered by the fake). */
@@ -256,8 +258,8 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     const denBefore = process.env.WOLF_DEN;
     const workBefore = process.env.WORK_ENDPOINT;
     let closed = 0;
-    const startWorkServer = async (o: { ledgerDir: string; token: string }) => {
-      const real = await startLocalWorkServer(o);
+    const startWorkServer: StartWorkServer = async (o) => {
+      const real = await startSandboxHub(o);
       return { ...real, close: async () => { closed++; await real.close(); } };
     };
     await expect(startWolf({ configPath: join(root, "wolf.yaml"), home: root, models: scripted.models, startWorkServer })).rejects.toThrow(/wolfpack-memory: gate refused: boom/);

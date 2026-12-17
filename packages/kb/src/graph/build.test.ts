@@ -267,10 +267,10 @@ describe("id consistency and edge cases", () => {
     const g = buildKbGraph({ kbBase: makeFixtureKb() }, { work: [{ id: "w1", domain: "alpha", partOf: "w-missing" }] });
     expect(g.edges).toContainEqual({ source: "fac:alpha", target: "work:w1", kind: "hierarchy" });
   });
-  it("domains.yaml colours are validated", () => {
+  it("workspace colours are validated", () => {
     const kb = makeFixtureKb();
     const colors = ["#abc", "#aabbcc", "#aabbccdd", "rgb(1, 2, 3)", "hsl(10 20% 30%)", "tomato", "url(x)", "#ggg", "red;x"];
-    put(join(kb, "domains.yaml"), "domains:\n" + colors.map((c, i) => `  d${i}:\n    label: D\n    color: '${c}'\n`).join(""));
+    put(join(kb, "workspaces.json"), JSON.stringify({ workspaces: colors.map((color, i) => ({ name: `d${i}`, label: "D", color })) }));
     for (let i = 0; i < colors.length; i++) mkdirSync(join(kb, `domains/d${i}`), { recursive: true });
     const got = Object.fromEntries(buildKbGraph({ kbBase: kb }).domains.filter((d) => d.name.startsWith("d")).map((d) => [d.name, d.color]));
     expect(Object.values(got).slice(0, 6)).toEqual(colors.slice(0, 6));

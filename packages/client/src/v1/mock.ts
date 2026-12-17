@@ -3,8 +3,7 @@
  * against `V1Api` too, so a change to a route's args or result breaks the real client and this mock together. One conformance suite
  * (conformance.suite.ts) runs against both.
  *
- * Behaviour it copies from the real client: request validation against the route schemas (`invalid_local`), routes today's hub does not
- * serve (`unavailable`, decided by the SAME transition table via `resolve`, so the two cannot disagree), typed errors from the SAME
+ * Behaviour it copies from the real client: request validation against the route schemas (`invalid_local`), typed errors from the SAME
  * `errorFromBody`, Idempotency-Key replay on POST, If-Match checks, and event-stream resume with Last-Event-ID.
  * Routes with no handler here throw `unavailable` with owner "mock"; add a handler when a test needs one.
  */
@@ -12,8 +11,7 @@ import { EventsQuerySchema, V1_ERROR_STATUS, findV1Route, matchesEventFilter, ty
 import { withNearest, type V1Api } from "./client.js";
 import { V1ClientError, errorFromBody } from "./errors.js";
 import { ops, type Op } from "./ops.js";
-import { check, rejectOutcome, type CallArgs } from "./request.js";
-import { resolve } from "./transition.js";
+import { check, type CallArgs } from "./request.js";
 
 /** What the hub does server-side for GET /v1/events: the types and workspace filters; `resync` always passes; the pack map frame only with `activity=1`. */
 function eventFilter(ev: unknown, a: { query?: Record<string, unknown> }): unknown {
@@ -151,7 +149,6 @@ export function createMockV1Client(): MockV1Client {
         check(route.params, args.path ?? {}, "path params");
         check(route.query, args.query ?? {}, "query");
         if (route.body) check(route.body, body, "body");
-        rejectOutcome(o.method, o.path, resolve(route, { ...args, ...(body !== undefined ? { body } : {}) }));
         if (!handler) throw new V1ClientError("unavailable", `${o.method} ${o.path} has no handler in the mock client`, { owner: "mock", route: `${o.method} ${o.path}` });
         return { handler };
       };

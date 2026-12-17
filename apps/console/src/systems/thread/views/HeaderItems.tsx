@@ -1,21 +1,9 @@
 "use client";
-// TH-01.13: the header items between the title and the menu: the bound-task pin toggle and the turn timer.
+// TH-01.13: the header items between the title and the menu: the turn timer.
 import { useEffect, useState } from "react";
-import { Pin } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatElapsed } from "../model/children";
 import type { ThreadPageCtx } from "./extension-points";
-
-/** Hides or shows the pinned task chip of the bound work item. Nothing without a bound task. */
-export function TaskPinToggle({ ctx }: { ctx: ThreadPageCtx }): ReactNode {
-	if (!ctx.boundTask || !ctx.setTaskHidden) return null;
-	const shown = !ctx.taskHidden;
-	return (
-		<button type="button" aria-label="Show the bound task" aria-pressed={shown} onClick={() => ctx.setTaskHidden!(shown)} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted">
-			<Pin className="size-5" aria-hidden="true" />
-		</button>
-	);
-}
 
 /** Live elapsed time of the running turn, from the server's start. Nothing while idle or when the server sends no start. */
 export function TurnTimer({ ctx }: { ctx: ThreadPageCtx }): ReactNode {

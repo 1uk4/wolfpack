@@ -4,13 +4,18 @@
  * machine's card says what the local one says. A missing or unreadable file means "nothing to report".
  */
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
 import type { HostStatusFile } from "@wolfpack/protocol/update-state";
 import { mapHostStatus, worstHostUpdateState, type UpdateState } from "@wolfpack/protocol/update-state";
 
 export const DEFAULT_AUTO_UPDATE_STATUS = "/var/lib/wolfpack-auto-update/status.json";
 
 /** The status file path: WOLFPACK_AUTO_UPDATE_STATUS (the console reads the same variable), else the default path. */
-export const autoUpdateStatusFile = (env: NodeJS.ProcessEnv): string => env.WOLFPACK_AUTO_UPDATE_STATUS?.trim() || DEFAULT_AUTO_UPDATE_STATUS;
+export const autoUpdateStatusFile = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string =>
+  env.WOLFPACK_AUTO_UPDATE_STATUS?.trim() ||
+  // A Mac's updater (scripts/auto-update-mac.mjs) writes under the pack home, not /var/lib.
+  (platform === "darwin" ? path.join(env.WOLFPACK_HOME?.trim() || path.join(homedir(), ".wolfpack"), "auto-update", "status.json") : DEFAULT_AUTO_UPDATE_STATUS);
 
 /**
  * The host updater's state: a failed or installing component first; on a quiet host the workerd unit's own state (idle, updated, manual, stale),

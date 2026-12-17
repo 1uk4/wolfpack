@@ -1,4 +1,4 @@
-# Wolfpack Retry of a failed update (work-wolfpack-s0Tnbth): the console's Retry button (POST /api/health/update {clearFailed:true}) starts this. Same as wolfpack-auto-update-now.service plus --clear-failed, which lifts the held failure first. The kill switch still applies.
+# Wolfpack Retry of a failed update (work-wolfpack-s0Tnbth): workerd starts this for an `update.apply` (alias `update.run`) machine command with {clearFailed:true} and no component (the pack panel's Retry, through the hub's POST /v1/machines/:id/commands; packages/workerd/src/commands.ts). Same as wolfpack-auto-update-now.service plus --clear-failed, which lifts the held failure first. The kill switch still applies.
 [Unit]
 Description=Wolfpack update retry after failure (clears the held failure, then pulls the latest stable release)
 Documentation=file:///opt/wolfpack-auto-update/RUNBOOK.md

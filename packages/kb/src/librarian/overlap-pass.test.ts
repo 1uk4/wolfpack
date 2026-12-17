@@ -27,7 +27,8 @@ describe("runOverlapStep", () => {
   let roots: KbRoots;
   let loads: number;
   const far = () => Date.now() + 60_000;
-  const step = (deadlineAt = far(), vectors = VECTORS) => runOverlapStep({ roots, deadlineAt, loadVectors: async () => { loads++; return vectors; } });
+  const notes: string[] = [];
+  const step = (deadlineAt = far(), vectors = VECTORS) => runOverlapStep({ roots, deadlineAt, notify: (m) => notes.push(m), loadVectors: async () => { loads++; return vectors; } });
   /** Steps until a pass finds nothing to do; fails when that takes more than `cap` passes. */
   const settle = async (cap = 20) => {
     for (let i = 0; i < cap; i++) if (Object.keys(await step()).length === 0) return i;
@@ -111,5 +112,18 @@ describe("runOverlapStep", () => {
     vi.spyOn(Date, "now").mockImplementation(() => (++calls <= 2 ? deadline - 1 : deadline + 1));
     expect(await step(deadline, many)).toEqual({ skipped: "budget" });
     expect(existsSync(overlapReportFile(roots))).toBe(false);
+  });
+
+  it("stops after 4 settling passes when findings keep flipping, and resumes after a change", async () => {
+    // each pass a different entry of d1/S1 points the way of T, so a new stray is always pending and the counters never close
+    const flipping = (k: number) => VECTORS.map((v) => (v.entryId === "s" ? vec("s", "d1", [2, 0.1, 0.1]) : v.entryId === ["a1", "a2", "a4"][k % 3] ? vec(v.entryId, "d1", [0.2, 3, 0.1]) : v));
+    let k = 0;
+    const flip = () => step(far(), flipping(k++));
+    const d1Passes = async () => { let n = 0; for (let i = 0; i < 12; i++) { const r = await flip(); if (r.domain === "d1") n++; } return n; };
+    expect(await d1Passes()).toBe(5); // the changed pass plus 4 settling passes
+    expect(await d1Passes()).toBe(0);
+    expect(notes.filter((m) => m.startsWith("overlap: d1: settled after 4 passes; report frozen until the domain changes"))).toHaveLength(1);
+    writeSections(roots, [section("S1", "d1", S1.filter((i) => i !== "a3")), section("T", "d2", T)]);
+    expect(await d1Passes()).toBe(5);
   });
 });

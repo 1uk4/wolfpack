@@ -8,7 +8,7 @@ Status: as built after F2 (`work-wolfpack-1Y9tNLQ`). Later features update it: F
 - [07. The CLI](../design/restructure/07-cli.md): SDK only, `status` and `logs` (with follow).
 - [13. Console split by system](../design/restructure/13-console.md): the browser path, the deferred `./browser` entry (F16), the desktop direct path.
 
-The wire contract is in [contract.md](contract.md) (F1b, `packages/protocol/src/v1`). Where the code deviates from the design, the reason is in `docs/architecture/decisions/`: [0001 sdk-transition-shim](decisions/0001-sdk-transition-shim.md).
+The wire contract is in [contract.md](contract.md) (F1b, `packages/protocol/src/v1`). Where the code deviates from the design, the reason is in `docs/architecture/decisions/`: [0001 sdk-transition-shim](decisions/0001-sdk-transition-shim.md) (superseded in F18).
 
 ## Entry points
 
@@ -30,13 +30,13 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 `src/v1/ops.ts` is the registry: one `op(method, path)` entry per route in `V1_ROUTES`. `client.ts` builds the client from it, and the `V1Api` type is derived from it. A coverage test walks the registry against `V1_ROUTES`, so a route without a method fails. An SSE route (`threads.stream`, `events.stream`) is an `AsyncGenerator`. Request and response types come from `@wolfpack/protocol` schemas; routes whose protocol schema is an unexported `shape: "minimal"` object use placeholder types in `src/v1/wire.ts`, and `contract.test.ts` checks a sample of each against the route schema.
 
-**Legacy client.** `HttpConsoleClient` and `MockConsoleClient` (`ConsoleClient`: `listWolves`, `submit`, `watch`, ...) predate the v1 client. The console still uses them (see Callers). They are not part of the v1 route table and nothing new should use them. They go when the console moves onto `createV1Client` (not yet scheduled; the ADR keeps them until then).
+**Test-rig client.** `HttpConsoleClient` and `MockConsoleClient` (`ConsoleClient`: `listWolves`, `submit`, `watch`, ...) predate the v1 client. `HttpConsoleClient` is kept for the test rigs only (harness `test-wolf.ts`, `test-ask-call.ts`, workerd `testing/link-rig.ts`): its private table names each method's `V1_ROUTES` key, and method, path and response schema come from that route. `src/no-production-import.test.ts` fails when any other non-test source names it. The console imports only the types. It goes when the rigs move to the V1 SDK.
 
 **Mock and conformance.** `createMockV1Client()` has the type `V1Api` and copies the real client's behaviour: local validation, `unavailable` (decided by the same transition table), typed errors from the same `errorFromBody`, Idempotency-Key replay on POST, If-Match checks, event resume. One suite, `src/v1/conformance.suite.ts`, runs against the real client over a fake hub (`conformance.hub.ts`) and against the mock (`conformance.test.ts`). Add a behaviour there, not to one side.
 
 ## Request core (`src/v1/request.ts`, `src/headers.ts`)
 
-- **Headers.** `buildHeaders` is the one place they are built: `Authorization: Bearer <token>` (when a token is set), `X-Protocol-Version`, `X-Wolfpack-Client` (`name/semver`, default `wolfpack-client/<SDK_VERSION>`; a malformed `client` throws at construction). Never `X-API-Key`, with one exception: `legacyAgentHeaders` in `src/v1/transition.ts` builds it for the legacy per-host agent, which accepts nothing else. A test in `src/machine-ops.test.ts` scans the SDK sources so no other file names it.
+- **Headers.** `buildHeaders` is the one place they are built: `Authorization: Bearer <token>` (when a token is set), `X-Protocol-Version`, `X-Wolfpack-Client` (`name/semver`, default `wolfpack-client/<SDK_VERSION>`; a malformed `client` throws at construction). Never `X-API-Key`.
 - **Local validation.** Before sending, path params, query and body are checked with the route's schemas. A failure throws `V1ClientError` with code `invalid_local` and nothing is sent. The response is also parsed with the route schema; a mismatch is `bad_response`. An optional body (abort, skip) is `{}` when omitted.
 - **Timeouts.** A non-stream request waits `requestTimeoutMs` (default 20000) for the response headers, then throws `timeout`. Streams have no request timeout. The caller's `signal` aborts either.
 - **Paging.** List routes answer `{ items, next }`; pass `query: { limit?, cursor? }` (`limit` defaults to 100 on the wire). There is no auto-paging. `memory.topics` and `memory.observations` are not pages (protocol's schemas are not).
@@ -57,21 +57,9 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 **If-Match.** Optional per call: `{ ifMatch: etag }` is sent on any non-GET. It is not required at the type level: the protocol table lists `precondition_failed` per route, and a write that is a create or an unconditional edit would otherwise need an invented etag. The routes that list `precondition_failed` are every write under `/v1/work`, `PUT` and `PATCH /v1/pack`, `PATCH /v1/machines/:id`, `PATCH /v1/wolves/:name`, `PATCH /v1/workspaces/:id`, `PUT /v1/workspaces/:id/shape` and `PATCH /v1/settings`. The batch `PATCH /v1/work` also carries a per-op `if_match` in its body.
 
-## Transition shim (`src/v1/transition.ts`)
+## No transition shim (F18)
 
-The hub serves most of `V1_ROUTES` itself (A2, F17f); wolfd and a few hub routes still answer in the legacy `ROUTES` shapes. The shim is the only module that knows. It (a) turns a legacy list answer into `{items, next: null}`, (b) turns a legacy error body into the v1 error, (c) maps a v1 route to its legacy equivalent through the `LEGACY` table (other path, query, body or answer shape; several calls for `threads.update`). There is no longer an `unavailable` outcome in the shim: every route is served or maps to a served one. Every `V1_ROUTES` route needs a `LEGACY` entry. **The module is deleted at F18**: `resolve` becomes the identity, `fixList` and `normaliseError` go, and every `unavailable` method starts working with no SDK change.
-
-A2 (work-wolfpack-SjKS2J2) moved these onto the hub as direct routes, so their shim entries are `"direct"`: machine keys, KB domains, contributions list, memory status and topics, work list paging (`workspace`, `limit`, `cursor`) and array create, and event filtering (the hub filters by `types` and `workspace`). Dropped from the contract and the client: `POST /v1/machines` and `DELETE /v1/machines/:id` (a machine is added or removed by `PATCH /v1/pack`), `POST /v1/attachments` and `GET /v1/attachments/:id` (use `/v1/threads/:id/attachments`), `POST /v1/kb/admin/rebuild` (use `/v1/admin/kb/rebuild/*`, decision 0003) and `PATCH /v1/settings` (hub settings are read-only). Two calls are `invalid_local`: `work.list` without `workspace` and `work.create` with an array only where the legacy route is used. The shim now holds only what F18 deletes.
-
-Known losses (details in the ADR):
-
-- `machines.list` is the distinct machine names in the pack inventory; `machines.keys` answers one `pubkey` entry per machine.
-- `threads.answerCard` and `skipCard` answer `{ok: true}`; the legacy `started | steered | queued` ack is dropped.
-- `threads.update` is several calls, not atomic. `threads.get` keeps the summary of the legacy detail.
-- `work.list`: `stage`, `assignee` and `partOf` filter the answer client-side; `limit` and `cursor` are ignored (one page). The legacy `{id, item}` answer of `work.create` becomes `{item}`.
-- `kb.match`: one text becomes one `{title, body}` candidate and only each match's `id` and `score` survive. `kb.activity` drops `cursor`; `memory.observations` forwards only `limit`.
-- `events.stream` frames are today's legacy `HubEvent`s, not the v1 envelope.
-- `V1_ROUTES` has no `doctor` route, so there is no doctor method.
+The SDK sends every `V1_ROUTES` call direct: `src/v1/transition.ts` and its `LEGACY` table were deleted in F18 (work-wolfpack-dbGLqeS, ADR 0001 superseded). `normaliseError` lives in `src/v1/errors.ts` and still reads the flat `{code, message}` body the workerd proxy writes. A stale `If-Match` is a 412 `precondition_failed` on every route; a 409 `conflict` stays a conflict even with `details.etag`. `machines.command` takes the hub's 409 and 504 command results as answers, not errors. The routes in `NO_SDK_OP_ROUTE_KEYS` (protocol `v1/routes.ts`, the `loose` entries) have no SDK op.
 
 ## `status` and `logs` (`src/machine-ops.ts`)
 
@@ -99,7 +87,7 @@ On the SDK today:
 
 - `packages/harness/src/wolfd/hub-approvals.ts`: `createV1Client().events.stream`.
 - `packages/cli/src/backend/remote.ts`: remote wolf logs through `createMachineOps().logs` (agent transport).
-- The console still uses the legacy `HttpConsoleClient`: `apps/console/src/server/thread/console-client.ts` (relay), `apps/console/src/server/pack/direct-path.ts` (desktop direct path) and `apps/console/src/server/pack/pack-health.ts`.
+- The console (the static shell) calls the SDK from the browser: `apps/console/src/shared/sdk/` and each system's `service.ts`. The legacy `HttpConsoleClient` callers in the old Next server (`src/server/`) were deleted in F18.
 
 Callers still on `/v1/workapi` or direct HTTP until F18, each with its reason and owner, are in the ADR's section "Callers left on /v1/workapi or direct HTTP until F18 (F2-9)".
 

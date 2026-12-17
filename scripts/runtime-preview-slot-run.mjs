@@ -19,7 +19,9 @@ const staticMode = process.env.PREVIEW_SLOT_STATIC === "1";
 const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const inner = staticMode ? await freePort() : Number(port);
 const child = spawn(process.execPath, [next, "dev", ...(staticMode ? ["static-shell"] : []), "--hostname", "127.0.0.1", "--port", String(inner)], { cwd: app, stdio: "inherit", env: process.env });
-if (staticMode) createSlotProxy({ ui: { host: "127.0.0.1", port: inner }, hub: { url: process.env.WOLFPACK_HUB_URL || `http://127.0.0.1:${process.env.STACK_PORT || 7141}`, token: process.env.WOLFPACK_HUB_TOKEN } }).listen(Number(port), "127.0.0.1");
+// The slot port answers only once next itself accepts connections: a next that dies at start must never look like a ready slot.
+const waitInner = async () => { for (;;) { if (await new Promise((ok) => { const c = net.connect(inner, "127.0.0.1", () => { c.destroy(); ok(true); }); c.on("error", () => ok(false)); })) return; await new Promise((r) => setTimeout(r, 200)); } };
+if (staticMode) { await waitInner(); createSlotProxy({ ui: { host: "127.0.0.1", port: inner }, hub: { url: process.env.WOLFPACK_HUB_URL || `http://127.0.0.1:${process.env.STACK_PORT || 7141}`, token: process.env.WOLFPACK_HUB_TOKEN } }).listen(Number(port), "127.0.0.1"); }
 let stopping = false;
 const signalGroup = (sig) => {
 	try {

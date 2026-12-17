@@ -77,12 +77,10 @@ const BLOCKED = [
   "git -C /w/feat-x status", "git -C ../x status", "git -C ~/x status", "git -C $X status", "git --git-dir=/x status", "git --work-tree ../x status",
   "GIT_DIR=/x git status", "export GIT_WORK_TREE=/x", "GIT_SSH_COMMAND=x git log", "GIT_CONFIG_COUNT=1 git log", "GIT_INDEX_FILE=/x git add a",
   "git stash drop", "git stash clear", "git stash pop", "git config user.name x", "git config --local core.hooksPath x", "git config --unset a.b", "git config alias.p push",
-  "rm ~/x", "rm -f ../x", "rm /Users/a/f", "git --git-dir sub push", "git branch --set-upstream-to=o/x", "git branch -u o/x", "git branch --edit-description", "bash scripts/test.sh x", "./scripts/test.sh x", "sh scripts/test.sh",
+  "rm ~/x", "rm -f ../x", "rm /Users/a/f", "git --git-dir sub push", "git branch --set-upstream-to=o/x", "git branch -u o/x", "git branch --edit-description",
   "git -c alias.p=push p", "git -c core.sshCommand=x log",
   // subcommand position
   "git --no-pager push", "/usr/bin/git push", "command git push", "xargs git push", "sh -c 'git push'",
-  // console tests go through wolfpack run test
-  "tsx --test a.test.ts", "scripts/test.sh x", ". scripts/test.sh", "npx tsx --test tests/a.test.ts",
   // hidden inside a heredoc or a substitution
   "cat <<EOF | sh\ngit push\nEOF", "echo $(git push)", "echo `gh pr list`", "bash -c 'git push'", "for i in 1 2; do git push; done",
 ];
@@ -96,9 +94,6 @@ describe("worker command guard", () => {
   it("allows an absolute path inside the given cwd", () => {
     expect(checkWorkerCommand("rm -f /w/feat-x/dist/a", "/w/feat-x")).toBeNull();
     expect(checkWorkerCommand("rm /w/other/a", "/w/feat-x")).toMatch(/^Blocked by bash/);
-  });
-  it("points a console test run at wolfpack run test -- run", () => {
-    expect(checkWorkerCommand("tsx --test a.test.ts")).toMatch(/wolfpack run test -- run/);
   });
 });
 

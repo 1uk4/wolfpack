@@ -23,7 +23,7 @@ export interface OnnxEmbedOptions {
   modelDir: string;
   /** Model file inside modelDir (default model.onnx). */
   file?: string;
-  /** onnxruntime intra-op threads (default: the runtime's choice). Set 1 on a 1-CPU host. */
+  /** onnxruntime intra-op threads (default: the runtime's choice; the embedder config passes 1). */
   threads?: number;
 }
 
@@ -71,7 +71,7 @@ export async function createOnnxEmbedFn(opts: OnnxEmbedOptions): Promise<(text: 
   const tokenizer = new Tokenizer(read("tokenizer.json"), read("tokenizer_config.json"));
   const session = await ort.InferenceSession.create(modelFile, {
     executionProviders: ["cpu"],
-    ...(opts.threads ? { intraOpNumThreads: opts.threads } : {}),
+    ...(opts.threads ? { intraOpNumThreads: opts.threads, interOpNumThreads: opts.threads } : {}),
   });
   const output = session.outputNames[0];
 

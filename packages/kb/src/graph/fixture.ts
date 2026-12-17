@@ -15,7 +15,7 @@ const work = (id: string, extra: string) => `---\nid: ${id}\nnodeType: work\nkin
 /** Domains alpha (colour set, 3 entries, 2-level sections, 4 work items) and beta (1 entry, corrupt digest). Returns kbBase. */
 export function makeFixtureKb(): string {
   const base = mkdtempSync(join(tmpdir(), "kb-graph-"));
-  w(join(base, "domains.yaml"), "domains:\n  alpha:\n    label: Alpha Land\n    color: '#ff8800'\n  beta:\n    label: Beta\n");
+  w(join(base, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "alpha", label: "Alpha Land", color: "#ff8800" }, { name: "beta", label: "Beta" }] }));
   const a = join(base, "domains/alpha");
   w(join(a, "entries/kb-alpha-AAA1111.md"), entry("kb-alpha-AAA1111", "First", "relations:\n  - kind: refines\n    target: kb-alpha-BBB2222\n    source: code\n", "See [[kb-alpha-BBB2222]] and [[kb-alpha-missing]].\n\n```\n[[kb-alpha-CCC3333]]\n```").replace("domain: DOM", "domain: alpha"));
   w(join(a, "entries/kb-alpha-BBB2222.md"), entry("kb-alpha-BBB2222", "Second", "related:\n  - rel: see_also\n    target: kb-beta-DDD4444\n", "Links [[kb-alpha-AAA1111|first]].").replace("domain: DOM", "domain: alpha"));

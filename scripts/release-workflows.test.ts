@@ -23,6 +23,18 @@ describe.each(["release-main.yml", "release-stable.yml"])("%s", (file) => {
 	});
 });
 
+describe("release-main.yml workflow ref", () => {
+	type S = { name?: string; run?: string };
+	const tagSteps = (parse(readFileSync(new URL("../.github/workflows/release-main.yml", import.meta.url), "utf8")) as { jobs: { tag: { steps: S[] } } }).jobs.tag.steps;
+
+	it("refuses to run when the checked-out ref's workflows differ from the dispatched workflow's (a dispatch without --ref would build with stable's release.yml)", () => {
+		const guard = tagSteps.find((s) => s.run?.includes("GITHUB_SHA") && s.run.includes(".github/workflows"));
+		expect(guard?.run).toContain("git diff --quiet");
+		expect(guard?.run).toContain("--ref");
+		expect(tagSteps.indexOf(guard!)).toBeLessThan(tagSteps.findIndex((s) => s.run?.includes("auto-tag.mjs")));
+	});
+});
+
 describe("release.yml", () => {
 	type Step = { uses?: string; run?: string };
 	const steps = (parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8")) as { jobs: { release: { steps: Step[] } } }).jobs.release.steps;

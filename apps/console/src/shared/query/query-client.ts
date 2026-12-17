@@ -2,7 +2,7 @@
 // take everything as parameters and keep no state of their own.
 import { QueryClient, type QueryClientConfig } from "@tanstack/react-query";
 
-export const STALE_MS = 30_000;
+export const STALE_MS = 60_000;
 const MAX_RETRIES = 2;
 
 /** The status of a refusal, when the error carries one (V1ClientError.status). */

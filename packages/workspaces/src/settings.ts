@@ -31,12 +31,12 @@ export interface LoadSettingsOptions {
   /** Directory the wolf works in; the workspace.yaml is looked up here and in its parents up to the git toplevel. */
   workspaceDir: string;
   wolfHome: string;
-  /** Parsed `workspaces:` block of wolf.yaml (fallback). */
+  /** Parsed `worktree:` block of wolf.yaml (fallback). */
   wolfConfig?: WorkspacesConfig | null;
 }
 
 export const WOLF_YAML_FALLBACK_WARNING =
-  "wolf.yaml `worktree:` (or the legacy `workspaces:` mapping; root, autosquash) is a fallback for one release: no workspace.yaml was found, so it is used. Move the values to adapter.config (worktrees, autosquash) in workspace.yaml.";
+  "wolf.yaml `worktree:` (root, autosquash) is a fallback for one release: no workspace.yaml was found, so it is used. Move the values to adapter.config (worktrees, autosquash) in workspace.yaml.";
 
 /** The capabilities of an adapter kind. A missing capability turns that feature off cleanly (01). */
 export function capabilitiesOf(kind: AdapterKind): Capabilities {
@@ -57,6 +57,7 @@ export function loadWorkspaceSettings(opts: LoadSettingsOptions): WorkspaceSetti
       const file = readWorkspaceFile(filePath);
       const c = file.adapter.config;
       const cfg: WorkspacesConfig = { workspaces: { ...(c.worktrees ? { root: c.worktrees } : {}), ...(c.autosquash ? { autosquash: true } : {}) } };
+      for (const w of file.testRuleWarnings) warnings.push(`${filePath}: ${w}; the tests block is ignored`);
       return {
         source: "workspace.yaml",
         root: resolveWorkspacesRoot(opts.wolfHome, cfg),
@@ -76,10 +77,10 @@ export function loadWorkspaceSettings(opts: LoadSettingsOptions): WorkspaceSetti
       return { source: "default", root: resolveWorkspacesRoot(opts.wolfHome), autosquash: false, merge: "rebase-ff", adapter: inferred, capabilities: capabilitiesOf(inferred), filePath, warnings };
     }
   }
-  const legacy = opts.wolfConfig?.workspaces;
-  if (legacy && (legacy.root !== undefined || legacy.autosquash !== undefined)) warnings.push(WOLF_YAML_FALLBACK_WARNING);
+  const fromWolfYaml = opts.wolfConfig?.workspaces;
+  if (fromWolfYaml && (fromWolfYaml.root !== undefined || fromWolfYaml.autosquash !== undefined)) warnings.push(WOLF_YAML_FALLBACK_WARNING);
   return {
-    source: legacy && warnings.length ? "wolf.yaml" : "default",
+    source: fromWolfYaml && warnings.length ? "wolf.yaml" : "default",
     root: resolveWorkspacesRoot(opts.wolfHome, opts.wolfConfig),
     autosquash: resolveAutosquash(opts.wolfConfig),
     merge: "rebase-ff",

@@ -4,9 +4,10 @@
  * (the live layer answers the event); anywhere else it opens the graph beside the focused pane, with the same request in the URL (the pane
  * controller's openInOther). Icon-only: a tooltip and aria-label carry the name.
  */
-import { LocateFixedIcon } from "lucide-react";
+import { LocateFixedIcon, MessageSquareIcon } from "lucide-react";
 import { FOCUS_THREAD_EVENT, focusThreadHref, type FocusThreadRef } from "../../systems/graph/model/live/focus-thread";
 import { useLayoutOptional } from "../panes/pane-context";
+import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
 
@@ -34,9 +35,20 @@ export function FocusThreadButton({ target, className }: { target: FocusThreadRe
 					if (onGraph) window.dispatchEvent(new CustomEvent(FOCUS_THREAD_EVENT, { detail: target }));
 					else value.ctl.openInOther(value.layout.focus, focusThreadHref(target));
 				}}
-				className={cn("hit-area flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40", className)}
+				className={cn(BAR_ICON_BUTTON, className)}
 			>
-				<LocateFixedIcon className="size-4" />
+				<LocateFixedIcon className={BAR_ICON} />
+			</button>
+		</Hint>
+	);
+}
+
+/** "Move chat to this thread": shown instead of the target when the page shows another thread than the bar is attached to. Icon-only; a press attaches the bar to the viewed thread. */
+export function MoveChatButton({ onMove, className }: { onMove: () => void; className?: string }) {
+	return (
+		<Hint label="Move chat to this thread">
+			<button type="button" aria-label="Move chat to this thread" data-testid="move-chat" onClick={(e) => { e.stopPropagation(); onMove(); }} className={cn(BAR_ICON_BUTTON, className)}>
+				<MessageSquareIcon className={BAR_ICON} />
 			</button>
 		</Hint>
 	);

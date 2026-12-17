@@ -13,7 +13,6 @@ import { openNodeSqliteStorage } from "../../packages/harness/node_modules/@eare
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { startLocalWorkServer } from "@wolfpack/work-server";
 import { contentHash } from "@wolfpack/kb/shared";
 import { writeDenTopic, writeTopic } from "@wolfpack/memory";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
@@ -79,8 +78,7 @@ const poolEmpty = (den: string) => {
 async function liveRoot() {
   const live = tmp("live");
   const work = join(live, "work");
-  const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
-  await srv.close();
+  mkdirSync(join(work, "ledger"), { recursive: true }); // an empty live ledger
   mkdirSync(join(live, "ops"), { recursive: true });
   mkdirSync(join(live, "den"), { recursive: true });
   return { live, work };

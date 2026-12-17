@@ -11,7 +11,7 @@ import { writeEntryFile } from "../store/index.js";
 import type { KbEvent, KbRoots, ParsedContribution, Registry } from "../shared/index.js";
 import type { Entry, Section } from "../schema/knowledge.js";
 import { appendLedger } from "../store/index.js";
-import { commitEntry, writeReceipt, markProcessed, quarantine, gitCommit } from "./commit.js";
+import { commitEntry, writeReceipt, markProcessed, quarantine } from "./commit.js";
 import { writeSections, writeSectionsMerged, writeDomainMerged } from "../store/index.js";
 import { renderDomainIndex, renderDomainDigest } from "./domains.js";
 import { renderRegistry } from "../store/index.js";
@@ -55,7 +55,6 @@ export interface SweepWriter {
   /** Holding area for a contribution that fits no declared domain. */
   quarantine(roots: KbRoots, c: ParsedContribution, suggestedDomain: string): Maybe<void>;
   /** The one git commit per sweep (best effort). */
-  gitCommit(roots: KbRoots, message: string): Maybe<void>;
 }
 
 /** Today's behaviour: every write straight to disk. */
@@ -75,5 +74,4 @@ export const defaultSweepWriter: SweepWriter = {
   writeReceipt: (roots, wolf, c, outcome, detail, routing, workspace) => writeReceipt(roots, wolf, c, outcome, detail, routing, undefined, workspace),
   markProcessed: (c) => markProcessed(c),
   quarantine: (roots, c, d) => quarantine(roots, c, d),
-  gitCommit: (roots, message) => gitCommit(roots, message),
 };

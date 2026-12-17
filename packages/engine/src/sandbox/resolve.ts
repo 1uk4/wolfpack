@@ -16,7 +16,7 @@ export interface ResolvedSandbox {
   kbDenLocal: string;
   /** The sandbox's KB copy (KB_BASE); undefined when the snapshot has none (KB_BASE then stays ambient, read-only). */
   kbBase?: string;
-  /** Local work server ledger dir (pass to startLocalWorkServer). */
+  /** The sandbox work server's data dir: the in-process hubd runs on it (its ledger is `<dir>/ledger`). */
   workLedgerDir: string;
   /** The local Work server's base URL (clients append `/work`, like the live WORK_ENDPOINT); undefined until the local work server is up. */
   workEndpoint?: string;

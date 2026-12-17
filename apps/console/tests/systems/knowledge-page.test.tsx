@@ -21,13 +21,22 @@ const ENTRY = {
 };
 const COMMITS = [{ commit: "alpha:7", domain: "alpha", at: new Date().toISOString(), message: "curated two entries", revisions: { from: 7, to: 8 }, files: [{ path: "a.md", op: "update" }], actor: "curator1" }];
 
-function fakeApi(o: { entry?: unknown; entryError?: Error; commits?: unknown[] } = {}) {
+const ent = (id: string, sectionId: string | null, reads: number, reads30d: number) => ({ id, title: `Title ${id}`, sectionId, reads, reads30d, hits: 1, first: null, last: reads ? Date.now() - 3 * 86_400_000 : null, lastHit: null, wolves: {}, kinds: {}, created: null, promoted: "2026-12-01T00:00:00.000Z", graduated: null, graduatedFrom: null });
+const sec = (id: string, title: string, parentId: string | null, entries: number, reads30d: number, neverRead: number) => ({ id, title, parentId, entries, reads: reads30d, reads30d, hits: 0, neverRead, neverReadShare: neverRead / entries, lastRead: null, lastPromoted: "2026-12-01T00:00:00.000Z", lastGraduated: null });
+const USAGE = {
+	domain: "alpha", map: 7, search: 4,
+	entries: [ent("e-a", "s-kid", 5, 3), ent("e-b", "s-kid", 0, 0), ent("e-c", "s-top", 2, 2), ent("e-d", null, 0, 0)],
+	sections: [sec("s-kid", "Kid", "s-top", 2, 3, 1), sec("s-top", "Top", null, 3, 5, 1)],
+};
+
+function fakeApi(o: { entry?: unknown; entryError?: Error; commits?: unknown[]; usage?: unknown; usageError?: unknown } = {}) {
 	const calls = { entry: 0, search: [] as unknown[], commits: [] as unknown[] };
 	const api = {
 		kb: {
 			listDomains: async () => ({ items: [{ id: "alpha" }, { id: "beta", name: "Beta" }], next: null }),
 			listCommits: async (a?: unknown) => { calls.commits.push(a); return { items: o.commits ?? COMMITS, next: null }; },
 			search: async (a: unknown) => { calls.search.push(a); return { hits: [{ id: ENTRY.id, workspace: "alpha", title: ENTRY.title, summary: "About releases", score: 0.9 }], source: "hub" }; },
+			usage: async () => { if (o.usageError) throw o.usageError; return o.usage ?? USAGE; },
 			getEntry: async () => { calls.entry++; if (o.entryError) throw o.entryError; return o.entry ?? ENTRY; },
 		},
 	};
@@ -89,7 +98,7 @@ describe("Knowledge entry page on a fake SDK client", () => {
 		assert.match(text(down.host), /no wolf can read it right now/);
 		unmountView();
 		const bad = await mountView(<EntryPage />, { hash: "#/kb/entry?id=x", api: fakeApi({ entryError: new Error("boom") }).api });
-		assert.match(text(bad.host), /boom/);
+		assert.match(text(bad.host), /Couldn't load entry/);
 		assert.ok(button(bad.host, /Retry/));
 	});
 
@@ -189,5 +198,37 @@ describe("Knowledge page dock", () => {
 	it("offers only the panels it is given (a disabled system's tab is absent)", async () => {
 		const m = await mountView(<KnowledgeDock layout="side" views={PANELS.filter((p) => p.id !== "memory")} open onClose={() => {}} focusNode={null} onFocusNode={() => {}} />, { hash: "#/kb", api: fakeApi().api });
 		assert.deepEqual(tabsOf(m.host), ["KB:true", "ACTIVITY:false"]);
+	});
+});
+
+describe("Usage tables on the Knowledge index", () => {
+	const rowsOf = (h: HTMLElement) => [...h.querySelectorAll("tr[data-section]")].map((r) => [r.getAttribute("data-section"), ...[...r.querySelectorAll("td")].slice(1, 4).map((c) => c.textContent)]);
+	it("shows the section tree with the hub's subtree sums, the domain map and search counts, and an unplaced row", async () => {
+		const m = await mountView(<KnowledgePage />, { hash: "#/kb?domain=alpha", api: fakeApi().api });
+		assert.match(text(m.host), /Domain map views 7 · domain searches 4/);
+		assert.deepEqual(rowsOf(m.host), [["s-top", "3", "5", "33%"], ["s-kid", "2", "3", "50%"], ["__unplaced", "1", "0", "100%"]]);
+		assert.equal(m.host.querySelector("[role=status]"), null);
+	});
+	it("opens a section row to its own entries, each linking to the entry view", async () => {
+		const m = await mountView(<KnowledgePage />, { hash: "#/kb?domain=alpha", api: fakeApi().api });
+		await act(async () => { (m.host.querySelector("tr[data-section=s-kid] button") as HTMLButtonElement).click(); await tick(); });
+		const rows = [...m.host.querySelectorAll("tr[data-entry]")];
+		assert.deepEqual(rows.map((r) => r.getAttribute("data-entry")), ["e-a", "e-b"]);
+		assert.equal(rows[0]!.querySelector("a")!.getAttribute("href"), "#/kb/entry?id=e-a");
+		assert.deepEqual([...rows[0]!.querySelectorAll("td")].slice(1, 3).map((c) => c.textContent), ["3", "5"]);
+	});
+	it("says no reads counted yet when every entry has zero reads, and keeps the table", async () => {
+		const zero = { ...USAGE, entries: USAGE.entries.map((e) => ({ ...e, reads: 0, reads30d: 0, last: null })) };
+		const m = await mountView(<KnowledgePage />, { hash: "#/kb?domain=alpha", api: fakeApi({ usage: zero }).api });
+		assert.match(text(m.host), /No reads counted yet/);
+		assert.equal(m.host.querySelectorAll("tr[data-section]").length, 3);
+	});
+	it("says usage counts are not available when the hub answers 404 or 503", async () => {
+		for (const status of [404, 503]) {
+			const m = await mountView(<KnowledgePage />, { hash: "#/kb?domain=alpha", api: fakeApi({ usageError: { status } }).api });
+			assert.match(text(m.host), /Usage counts are not available on this hub yet/);
+			assert.equal(m.host.querySelector("tr[data-section]"), null);
+			unmountView();
+		}
 	});
 });

@@ -12,7 +12,7 @@ const { createThreadSettings } = await import("../../../src/systems/thread/model
 describe("ComposerControls tier picker", () => {
 	it("hints the catalog's default model on the main tier", () => {
 		const settings = createThreadSettings({ tier: "main", autoShip: false }, async () => {});
-		const models = [{ provider: "anthropic", id: "m1", label: "Sonnet X" }, { provider: "anthropic", id: "m2", label: "Opus Y", default: true }];
+		const models = [{ provider: "anthropic", id: "m1", label: "Sonnet X", kind: "chat" as const, codingChat: true }, { provider: "anthropic", id: "m2", label: "Opus Y", kind: "chat" as const, codingChat: true, default: true }];
 		const html = renderToStaticMarkup(<ComposerControls settings={settings} models={models} />);
 		assert.match(html, /<option[^>]*value="main"[^>]*>main · Opus Y<\/option>/);
 		assert.match(html, /<option[^>]*value="smart"[^>]*>smart<\/option>/);

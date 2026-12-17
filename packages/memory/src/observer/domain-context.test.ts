@@ -9,22 +9,18 @@ describe("buildDomainContext", () => {
   beforeEach(() => {
     kbBase = mkdtempSync(join(tmpdir(), "domctx-"));
     writeFileSync(
-      join(kbBase, "domains.yaml"),
-      [
-        "domains:",
-        "  wolfpack:",
-        "    label: Wolfpack",
-        "    description: The agent framework, its code,",
-        "      agents and infrastructure.",
-        "  personal:",
-        "    label: Personal",
-        "    description: The user's life and fitness.",
-      ].join("\n")
+      join(kbBase, "workspaces.json"),
+      JSON.stringify({
+        workspaces: [
+          { name: "wolfpack", label: "Wolfpack", description: "The agent framework, its code,\n  agents and infrastructure." },
+          { name: "personal", label: "Personal", description: "The user's life and fitness." },
+        ],
+      }),
     );
   });
   afterEach(() => rmSync(kbBase, { recursive: true, force: true }));
 
-  it("uses descriptions from the domains.yaml registry", () => {
+  it("uses descriptions from the workspaces.json registry", () => {
     const ctx = buildDomainContext(["wolfpack", "personal"], kbBase);
     expect(ctx).toContain("- wolfpack: The agent framework, its code, agents and infrastructure.");
     expect(ctx).toContain("- personal: The user's life and fitness.");

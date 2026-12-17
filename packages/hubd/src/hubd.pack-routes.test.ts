@@ -133,7 +133,7 @@ describe("pack routes", () => {
     expect(body.wolves.map((w: any) => [w.name, w.host, w.status])).toEqual(body.items.map((w: any) => [w.name, w.host, w.status]));
   });
 
-  it("a write without If-Match is 428; a stale one is 409 with the current etag", async () => {
+  it("a write without If-Match is 428; a stale one is 412 with the current etag", async () => {
     const { call, etag } = await start();
     const tag = await etag();
     const none = await call("PATCH", "/v1/pack", { patch: { pack: { name: "x" } } });
@@ -141,7 +141,7 @@ describe("pack routes", () => {
     expect((await json(none)).error.code).toBe("precondition_required");
     expect((await call("PATCH", "/v1/pack", { patch: { pack: { name: "one" } } }, { "If-Match": tag })).status).toBe(200);
     const stale = await call("PATCH", "/v1/pack", { patch: { pack: { name: "two" } } }, { "If-Match": tag });
-    expect(stale.status).toBe(409);
+    expect(stale.status).toBe(412);
     expect((await json(stale)).error.details.etag).toMatch(/\.2$/);
   });
 
@@ -241,7 +241,7 @@ describe("pack routes", () => {
     importHub({ dataDir: first.dir, in: out });
     const again = await start(null, first.dir);
     const stale = await again.call("PATCH", "/v1/pack", { patch: { pack: { name: "x" } } }, { "If-Match": old });
-    expect(stale.status).toBe(409);
+    expect(stale.status).toBe(412);
     expect(await again.etag()).not.toBe(old);
   });
 });
@@ -259,6 +259,48 @@ describe("machine and wolf routes", () => {
     expect((await call("PATCH", "/v1/machines/nope", { channel: "main" }, { "If-Match": r.headers.get("etag")! })).status).toBe(404);
     expect((await call("PATCH", "/v1/machines/acme", { roles: null }, { "If-Match": r.headers.get("etag")! })).status).toBe(400);
     expect((await call("PATCH", "/v1/machines/acme", { channel: null }, { "If-Match": r.headers.get("etag")! })).status).toBe(400);
+  });
+
+  it("POST /v1/machines adds a machine (201, one revision, worker role by default); a duplicate is 409, an unknown field 400; DELETE refuses a machine with wolves (409) and removes an empty one", async () => {
+    const { call, etag } = await start();
+    expect((await call("POST", "/v1/machines", { name: "beta" })).status).toBe(428);
+    const made = await call("POST", "/v1/machines", { name: "beta", address: "10.0.0.2" }, { "If-Match": await etag() });
+    expect(made.status).toBe(201);
+    expect(made.headers.get("etag")).toMatch(/\.2"?$/);
+    expect((await json(made)).machine).toMatchObject({ name: "beta", roles: ["worker"], channel: "stable", address: "10.0.0.2" });
+    expect((await call("POST", "/v1/machines", { name: "beta" }, { "If-Match": await etag() })).status).toBe(409);
+    expect((await call("POST", "/v1/machines", { name: "gamma", cwd: "/x" }, { "If-Match": await etag() })).status).toBe(400);
+    expect((await call("POST", "/v1/machines", { name: "bad name" }, { "If-Match": await etag() })).status).toBe(400);
+    expect((await call("DELETE", "/v1/machines/acme", undefined, { "If-Match": await etag() })).status).toBe(409);
+    const gone = await call("DELETE", "/v1/machines/beta", undefined, { "If-Match": await etag() });
+    expect(gone.status).toBe(200);
+    expect((await json(gone)).deleted).toBe("beta");
+    expect((await call("GET", "/v1/machines/beta")).status).toBe(404);
+    expect((await call("DELETE", "/v1/machines/beta", undefined, { "If-Match": await etag() })).status).toBe(404);
+  });
+
+  it("on a hub with no pack yet, POST /v1/machines and POST /v1/wolves create the pack without If-Match (there is no ETag to send); a wolf may be created without a machine", async () => {
+    const { call, etag } = await start(null);
+    expect((await call("GET", "/v1/pack")).status).toBe(404);
+    const made = await call("POST", "/v1/machines", { name: "acme" });
+    expect(made.status).toBe(201);
+    expect((await json(made)).revision).toBeGreaterThanOrEqual(1);
+    expect((await call("POST", "/v1/machines", { name: "beta" })).status).toBe(428);
+    const hostless = await call("POST", "/v1/wolves", { name: "ranger" }, { "If-Match": await etag() });
+    expect(hostless.status).toBe(201);
+    const wolf = (await json(hostless)).wolf;
+    expect(wolf).toMatchObject({ name: "ranger", status: "active" });
+    expect(wolf.machine).toBeUndefined();
+  });
+
+  it("two concurrent first creates on a pack-less hub never lose a machine: each 201 is in the pack, a loser gets 428 or 412", async () => {
+    const { call } = await start(null);
+    const [a, b] = await Promise.all([call("POST", "/v1/machines", { name: "m-a" }), call("POST", "/v1/machines", { name: "m-b" })]);
+    const won = [["m-a", a.status], ["m-b", b.status]].filter(([, st]) => st === 201).map(([n]) => n as string);
+    expect(won.length).toBeGreaterThanOrEqual(1);
+    for (const st of [a.status, b.status]) expect([201, 412, 428]).toContain(st);
+    const machines = Object.keys((await json(await call("GET", "/v1/pack"))).pack.machines).sort();
+    expect(machines).toEqual(won.sort());
   });
 
   it("GET /v1/machines/keys is the keys route, not a machine named keys; GET /v1/machines/acme is the pack machine", async () => {
@@ -317,17 +359,6 @@ describe("machine and wolf routes", () => {
     expect(await etag()).toBe(tag);
   });
 
-  it("a registry write and a pack-route write share one revision sequence, and the registry list sees a pack-route write", async () => {
-    const { call, etag } = await start();
-    const viaRegistry = await call("POST", "/v1/registry/hosts", { name: "beta" });
-    expect(viaRegistry.status).toBe(201);
-    expect(await etag()).toMatch(/\.2"?$/);
-    expect((await call("POST", "/v1/wolves", { name: "ranger", machine: "beta" }, { "If-Match": await etag() })).status).toBe(201);
-    const list = await json(await call("GET", "/v1/registry/wolves"));
-    expect(list.wolves.map((w: { name: string }) => w.name).sort()).toEqual(["alpha", "ranger"]);
-    expect(await etag()).toMatch(/\.3"?$/);
-  });
-
   it("DELETE refuses an active wolf (409) and removes a retired one", async () => {
     const { call, etag } = await start();
     expect((await call("DELETE", "/v1/wolves/alpha", undefined, { "If-Match": await etag() })).status).toBe(409);
@@ -338,12 +369,11 @@ describe("machine and wolf routes", () => {
     expect((await call("GET", "/v1/wolves/alpha")).status).toBe(404);
   });
 
-  it("GET /v1/wolves and GET /v1/registry/wolves list the same wolves", async () => {
+  it("GET /v1/wolves lists the pack's wolves with their machine as host", async () => {
     const { call } = await start();
     const hub = await json(await call("GET", "/v1/wolves"));
     expect(hub.wolves.map((w: { name: string }) => w.name)).toEqual(["alpha"]);
     expect(hub.wolves[0]).toMatchObject({ id: "alpha", host: "acme", status: "offline" });
-    expect((await json(await call("GET", "/v1/registry/wolves"))).wolves.map((w: { name: string }) => w.name)).toEqual(["alpha"]);
   });
 });
 

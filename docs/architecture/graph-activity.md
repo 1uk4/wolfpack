@@ -50,7 +50,7 @@ Built (`work-wolfpack-jpbE1NJ`; `packages/hubd/src/graph-snapshot.ts`, `server.t
 
 ## As built: the live overlay (task 6)
 
-Built (`work-wolfpack-co8Tvn9`; `apps/console/src/core/graph/live/`, `src/server/pack/live-activity-api.ts`).
+Built (`work-wolfpack-co8Tvn9`; then `apps/console/src/core/graph/live/` and `src/server/pack/live-activity-api.ts`. In the static shell the overlay is `apps/console/src/systems/graph/model/live/` and the snapshot is the hub's `GET /v1/activity/presence`, read by `src/systems/activity/service.ts`; the old server route and its presence join below were deleted in F18).
 
 - **Targets.** `live-targets.ts` maps `machine` and `workspace` Activity targets to `mach:` and `ws:` node ids, so pulses reach those nodes.
 - **Presence join.** The console's presence snapshot route calls `GET /v1/presence` best effort (5 s timeout; any failure answers the snapshot as is) and adds `threadReports` (`{wolf, id, waiting?, step?, task?}`, only threads that report something). `live-state` joins each report onto its live thread: `waiting` and `step` onto the thread, and `task` as its bound work item when the thread is bound to nothing (so the existing work tether finds it). Reports for unknown threads are ignored.
@@ -86,16 +86,16 @@ Built (`work-wolfpack-qzIQfSc`; `server.ts` case `hubActivityHistory`, `routes.t
 
 - **Route.** `GET /v1/activity/history`, response `{rows, nextCursor?}` (`ActivityHistoryPageSchema`; rows are the merged reader's rows). Query (strict, unknown keys are a 400): `verb`, `actor` (wolf name, else actor kind), `targetKind`, `targetId`, `workspace`, `since` / `until` (epoch ms, inclusive), `limit`, `cursor`. Newest first.
 - **Visibility.** Owner and device tokens see every row, including rows with no workspace. A worker token sees only rows whose workspace is one of the KB domains its host's active wolves subscribe to (`readableKbDomains`). A `workspace` filter the caller cannot read answers `200 {rows: []}`, byte for byte what a workspace that does not exist answers, so there is nothing to probe. The scope policy lists the route as handler-checked (the handler decides).
-- **`workspaceOf(domain)`.** A KB domain id IS its workspace id: pack.yaml `workspaces` is keyed by name and generates `domains.yaml`. The resolver returns the domain when the pack still lists it, else nothing (a retired domain's old rows have no workspace and show to owners only). Work rows keep reading the work ledger directly.
+- **`workspaceOf(domain)`.** A KB domain id IS its workspace id: pack.yaml `workspaces` is keyed by name. The resolver returns the domain when the pack still lists it, else nothing (a retired domain's old rows have no workspace and show to owners only). Work rows keep reading the work ledger directly.
 - **Limits.** Hub options `activityHistoryLimit` (default page size, 50) and `activityHistoryMaxLimit` (largest page, 200).
 - **SDK.** `getActivityHistory(query?)` returns `ActivityHistoryPage`; `postActivity(batch, {idempotencyKey?, timeoutMs?})` returns `{status, ok, accepted?, dropped?}` and returns, rather than throws, on 401, 403 and 404. The wolfd activity publisher uses `postActivity`; the raw-fetch row of decision 0001 is retired.
 - **`/v1/kb/activity` is unchanged.** Its answer is the curator dashboard (lane, sweep state, decisions per domain), not a row list, so it does not read the merged reader and a worker token still gets 403.
 
 ## As built: console Activity history page (task 10)
 
-Built (`work-wolfpack-vIPcNeB`; `apps/console/app/activity/page.tsx`, `components/activity/`, `src/core/activity/history-query.ts`, `src/server/pack/activity-history-api.ts`, `app/api/activity/history/route.ts`).
+Built (`work-wolfpack-vIPcNeB`; then in the old Next console. In the static shell: `apps/console/src/systems/activity/views/ActivityPage.tsx`, `model/history-query.ts`, and `service.ts`, which reads `GET /v1/activity/history` directly; the old `app/api/activity/history` proxy was deleted in F18).
 
-- **Page.** `/activity`, reached by URL and from the "History" button on a graph pane card (the new navigation is F16's). The API route proxies `GET /v1/activity/history`.
+- **Page.** `/activity`, reached by URL and from the "History" button on a graph pane card (the new navigation is F16's).
 - **URL contract.** Filters live in the query string: `verb`, `actor`, `workspace`, `target`, `since`, `until` (the form takes dates; `until` runs to the end of that UTC day). `target` accepts a graph node id (`work:`, `ent:`, `mach:`, `ws:`), a bare full work id (`work-demo-Abc1234`) or `kind:id` (`thread:t9`); the console maps it to the hub's `targetKind` and `targetId` with the shared protocol mapping, and drops a value that maps to nothing.
 - **View.** Rows show relative time (`12m ago`, the full time in the `title`, ISO in `dateTime`), actor, verb, target (linked back to its graph node, `/?focus=<node id>`, where the map has one) and workspace. Labelled filter fields, "Load more" on the cursor, empty, loading and error (Retry) states. Controls are 44px targets; the History and Open buttons on the graph pane reach 44px on touch and on phone width.
 

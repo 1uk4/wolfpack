@@ -11,7 +11,6 @@ import { z } from "zod";
 
 export const PACK_VERSION = 1;
 
-export { GENERATED_DOMAINS_HEADER } from "./domains-header.js";
 
 /** The same shape the KB's wolf id uses (lower-case letters, digits, hyphens). */
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;

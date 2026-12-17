@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { startLocalWorkServer } from "@wolfpack/work-server";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
 import createMemoryExtension from "./unified.js";
@@ -46,8 +45,7 @@ afterEach(async () => {
 async function devRoot(): Promise<string> {
   const live = tmp("live");
   const work = join(live, "work");
-  const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
-  await srv.close();
+  mkdirSync(join(work, "ledger"), { recursive: true }); // an empty live ledger
   mkdirSync(join(live, "ops"), { recursive: true });
   mkdirSync(join(live, "den"), { recursive: true });
   const dev = join(tmp("dev"), "snap");
@@ -377,7 +375,7 @@ describe("graduate routes", () => {
     expect(p.contributions).toHaveLength(1);
     expect(p.contributions[0]).toMatchObject({ title: "How caching works", summary: "Session lookups are cached." });
     expect(p.contributions[0]!.body).toContain("cached for five minutes");
-    expect(p.archive.map((a) => a.id)).toEqual([feature, ...tasks]);
+    expect(p.archive.map((a) => a.id)).toEqual([feature, ...[...tasks].sort()]); // the hub lists children in id order
     expect(inbox(tw)).toEqual([]);
     expect((await item(tw, feature)).graduated).toBeFalsy();
     expect((await item(tw, feature)).stage).not.toBe("archived");

@@ -150,7 +150,7 @@ export function useWorkWrites(items: Items | null, reload: () => Promise<boolean
 		moveBusy, messages, dragId, onDragStart: setDragId, onDragEnd: () => setDragId(null), onMove: (id, to) => void onMove(id, to),
 	};
 	const node = useMemo(() => toast && (
-		<div data-testid="work-move-toast" data-kind={toast.kind} role={toast.kind === "error" ? "alert" : "status"} className={`fixed bottom-4 left-1/2 ${zClass.toast} flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-3 py-2 text-xs shadow-lg`}>
+		<div data-testid="work-move-toast" data-kind={toast.kind} role={toast.kind === "error" ? "alert" : "status"} style={{ bottom: "max(1rem, var(--safe-bottom))" }} className={`fixed left-1/2 ${zClass.toast} flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-3 py-2 text-xs shadow-lg`}>
 			<span data-testid="work-move-toast-msg" className={`min-w-0 truncate ${toast.kind === "error" ? "text-destructive" : ""}`} title={toast.text}>{toast.text}</span>
 			{toast.undo ? <button type="button" data-testid="work-move-undo" disabled={toast.busy} onClick={() => void onUndo()} className="min-h-11 shrink-0 rounded border px-2 py-0.5 font-medium hover:bg-accent disabled:opacity-50">Undo</button> : null}
 		</div>

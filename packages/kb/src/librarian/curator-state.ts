@@ -12,6 +12,7 @@ import {
   appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, statSync, rmSync, unlinkSync, writeFileSync,
   type Dirent,
 } from "node:fs";
+import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 
@@ -195,4 +196,45 @@ export function regularFileStat(file: string): { mtimeMs: number } | undefined {
 /** Remove a state file; absent is fine. */
 export function removeState(file: string): void {
   rmSync(file, { force: true });
+}
+
+// ── async variants (the hub's event loop must not block on big files) ───────
+
+/** Async appendState: creates the parent dir, appends the text. */
+export async function appendStateAsync(file: string, text: string): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  await appendFile(file, text);
+}
+
+/** Async writeStateAtomic: pid-scoped temp file, then rename; a failed write leaves no temp file. */
+export async function writeStateAtomicAsync(file: string, text: string): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    await writeFile(tmp, text);
+    await rename(tmp, file);
+  } catch (e) {
+    await rm(tmp, { force: true });
+    throw e;
+  }
+}
+
+/** Async readState: null when absent. */
+export async function readStateAsync(file: string): Promise<string | null> {
+  try {
+    return await readFile(file, "utf-8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+}
+
+/** Async statState. */
+export async function statStateAsync(file: string): Promise<{ mtimeMs: number; size: number } | null> {
+  try {
+    const st = await stat(file);
+    return { mtimeMs: st.mtimeMs, size: st.size };
+  } catch {
+    return null;
+  }
 }

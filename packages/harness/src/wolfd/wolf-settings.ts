@@ -50,7 +50,7 @@ const ENV_VARS: ReadonlyArray<{ name: string; purpose: string }> = [
 ];
 
 export class SettingsError extends Error {
-  constructor(readonly code: "invalid_request" | "conflict" | "not_found", message: string) {
+  constructor(readonly code: "invalid_request" | "conflict" | "precondition_failed" | "not_found", message: string) {
     super(message);
   }
 }
@@ -132,7 +132,7 @@ export class WolfSettingsStore {
   write(set: Record<string, unknown>, ifMatch: string | undefined): void {
     if (ifMatch === undefined) throw new SettingsError("invalid_request", "If-Match is required: send the etag from the settings you loaded");
     const text = this.text();
-    if (ifMatch !== etagOf(text)) throw new SettingsError("conflict", "wolf.yaml changed since you loaded it");
+    if (ifMatch !== etagOf(text)) throw new SettingsError("precondition_failed", "wolf.yaml changed since you loaded it");
     const doc = parseDocument(text);
     if (doc.errors.length > 0) throw new SettingsError("invalid_request", "wolf.yaml has a syntax error; fix it by hand");
     if (doc.contents === null || !isMap(doc.contents)) throw new SettingsError("invalid_request", "wolf.yaml is not a mapping");

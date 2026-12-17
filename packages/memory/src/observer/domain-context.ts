@@ -19,7 +19,7 @@ function readDomainInfo(domain: string, kbBase?: string): DomainInfo {
   const topics: string[] = [];
 
   if (kbBase) {
-    // The declared-domain registry is the source of truth for descriptions.
+    // The declared-domain registry (<kbBase>/workspaces.json, written by KbSync from the hub's pack) is the source of truth for descriptions.
     const declared = readDomainRegistry(kbBase)[domain];
     if (declared?.label) label = declared.label;
     if (declared?.description) description = declared.description.replace(/\s+/g, " ");

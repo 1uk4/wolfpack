@@ -1,9 +1,9 @@
 import { discoverWolves } from "@wolfpack/engine";
-import { DEFAULT_CONSOLE_URL, kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/protocol/runtime-home";
+import { kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/protocol/runtime-home";
 import { startSharedWorkServer, type SharedWorkServer, type StartWorkServer } from "@wolfpack/harness/sandbox";
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "./proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "./presence.js";
-import { machineName, readMachineChannel } from "@wolfpack/protocol/health-lag";
+import { machineName, readMachineChannel, subscriptionFile } from "@wolfpack/protocol/health-lag";
 import { HubLink, type LinkStatus } from "./link.js";
 import { createMacUpdate } from "./mac-update.js";
 import { canRestartSelf, createCommandRunner, execSystemctl, restartWolves, type KeyHandler, type WolfControl } from "./commands.js";
@@ -308,8 +308,6 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     presence = createPresenceReporter({
       hostId: hubCfg.hostId,
       machine: machineName(),
-      // The console on this machine (its /api/health `self` part is reported as a console entry). WOLFPACK_CONSOLE_URL overrides; the default is the deployed console's loopback port.
-      consoleUrl: (opts.env ?? process.env).WOLFPACK_CONSOLE_URL?.trim() || DEFAULT_CONSOLE_URL,
       ...(WORKERD_VERSION ? { version: WORKERD_VERSION } : {}),
       channel: () => readMachineChannel(),
       children: () => supervisor.status(),
@@ -370,6 +368,9 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       ...(canRestartSelf() ? { update: { systemctl: execSystemctl } } : {}),
       // On a Mac the same command starts the launchd updater agent (mac-update.ts); undefined elsewhere.
       ...(!canRestartSelf() && macUpdate ? { macUpdate } : {}),
+      // subscription.get/set: the channel/mode file this machine's updater reads (subscriptionFile: WOLFPACK_SUBSCRIPTION_FILE, the Mac's release-channel.json,
+      // else /var/lib/wolfpack-subscription). Not in the desktop app: its own updater owns the channel. A host without the directory answers not_managed.
+      ...(env.WOLFPACK_SINGLE_MAC === "1" ? {} : { subscription: { file: subscriptionFile(env) } }),
       ...(canRestartSelf() ? { restartSelf: { stop: () => shutdown(), exit: (code: number) => process.exit(code) } } : {}),
       // Link-only supervises no wolves (they run from their own units), so there is nothing to restart: wolves.restart is not advertised.
       ...(linkOnly
@@ -445,7 +446,9 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       activityFeedTimer = setInterval(actOnce, opts.feedIntervalMs ?? 5000);
       activityFeedTimer.unref();
     }
-    wake = startWakeMonitor({ ...opts.wake, onWake: (reason) => (log(`[workerd] ${reason}: reconnecting hub link`), link!.kick()) });
+    // A pong proves the socket still carries traffic end to end. A roam that kills the old route
+    // gets no pong within 1 s, so kickIfDead(1000) reconnects; a pong means the link is fine.
+    wake = startWakeMonitor({ ...opts.wake, onWake: (reason) => (log(`[workerd] ${reason}: checking hub link`), (reason === "wake" ? link!.kickIfDead() : link!.kickIfDead(1000))) });
   }
   // The direct console path (work-wolfpack-Fy45EOA): a supervising workerd creates its local token now, so a console on this machine can
   // read it before the hub ever goes down. Only with a hub (it is the hub's fallback); link-only supervises no wolves, so it has nothing to serve.

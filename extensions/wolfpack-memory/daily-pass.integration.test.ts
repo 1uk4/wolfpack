@@ -67,7 +67,7 @@ const stubEngine = (): Engine => ({
 async function startWolf(consolidation: Record<string, unknown>): Promise<TestWolf> {
   const kb = mkdtempSync(join(tmpdir(), "dpass-kb-"));
   dirs.push(kb);
-  writeFileSync(join(kb, "domains.yaml"), "domains:\n  wolfpack: {}\n");
+  writeFileSync(join(kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
   tw = await startTestWolf({
     script: Array.from({ length: 4 }, () => fauxAssistantMessage("We decided to cache the session lookups for five minutes because the profile endpoint was the hot path.")),
     yaml: "",

@@ -29,6 +29,14 @@ jobs:
           ref: ${{ inputs.ref }}
           fetch-depth: 0
           fetch-tags: true
+      - name: require the dispatched workflow ref to match the release ref
+        # `uses: ./.github/workflows/release.yml` below runs the copy from the ref this workflow was dispatched on, not from `inputs.ref`.
+        # A dispatch without --ref runs on stable and builds with stable's release.yml (main.10). Stop before tagging anything.
+        run: |
+          if ! git diff --quiet "$GITHUB_SHA" HEAD -- .github/workflows; then
+            echo "::error::dispatched on $GITHUB_REF_NAME but publishing ${{ inputs.ref }}: workflows differ. Run: gh workflow run release-main.yml --ref ${{ inputs.ref }} -f ref=${{ inputs.ref }}"
+            exit 1
+          fi
       - uses: actions/setup-node@v6
         with:
           node-version: 22

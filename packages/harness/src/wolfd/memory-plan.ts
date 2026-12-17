@@ -58,7 +58,8 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
   const offset = parseCursor(q.data.cursor);
 
   const s = resolveMemorySettings(input.doc);
-  const domains = Array.isArray(input.doc.domains) ? input.doc.domains.filter((d): d is string => typeof d === "string") : [];
+  // The wolf's domains are its `workspaces:` list (the legacy `domains:` key is refused by the loader, never read here).
+  const domains = Array.isArray(input.doc.workspaces) ? input.doc.workspaces.filter((d): d is string => typeof d === "string") : [];
   // The extension passes kbBase through kbRoots, which exist only when KB_BASE and KB_OPS are both set.
   const env = input.env ?? process.env;
   const kbBase = env.KB_BASE && env.KB_OPS ? env.KB_BASE : undefined;

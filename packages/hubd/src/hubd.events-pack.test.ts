@@ -109,7 +109,7 @@ describe("pack, machine, presence and wolf events", () => {
     const before = ((await got.json()) as { revision: number }).revision; // startup writes (the signing publish) already moved it
     const patch = (p: unknown) => fetch(hub.url + "/v1/pack", { method: "PATCH", headers: { ...owner(), "If-Match": etag }, body: JSON.stringify({ patch: p }) });
     expect((await patch({ pack: { name: "one" } })).status).toBe(200);
-    expect((await patch({ pack: { name: "two" } })).status).toBe(409); // stale If-Match: refused, nothing written
+    expect((await patch({ pack: { name: "two" } })).status).toBe(412); // stale If-Match: refused, nothing written
     await until(() => s.types().includes("pack.revision"), "pack.revision");
     await sleep(150);
     const revs = s.frames.filter((f) => f.type === "pack.revision");

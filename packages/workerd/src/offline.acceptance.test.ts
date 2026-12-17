@@ -18,6 +18,7 @@ import { WorkerdServer } from "./proxy.js";
 import { staticRegistry } from "./registry.js";
 import { SigningKeyHolder } from "./signed-auth.js";
 import { readWorkCopy, syncWorkCopy } from "./work-copy.js";
+import { packSeeder } from "../../hubd/src/testing/pack-seed.js";
 
 const temps: string[] = [];
 const hubs: HubServer[] = [];
@@ -53,7 +54,10 @@ async function rig() {
   const device = store.redeem(store.mintPairingCode({ kind: "console", signed: true }).code, "phone", "console").signedToken!;
   const call = (token: string, method: string, path: string, body?: unknown) =>
     fetch(url + path, { method, headers: { Authorization: `Bearer ${token}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  for (const [p, b] of [["/v1/registry/domains", { name: "personal" }], ["/v1/registry/hosts", { name: "ha" }], ["/v1/registry/wolves", { name: "wa", host: "ha", domains: ["personal"] }]] as const) await call(op.token, "POST", p, b);
+  const seed = packSeeder(url, { Authorization: `Bearer ${op.token}` });
+  await seed.must(seed.workspace("personal"), "workspace personal");
+  await seed.must(seed.machine("ha"), "machine ha");
+  await seed.must(seed.wolf("wa", { host: "ha", domains: ["personal"] }), "wolf wa");
   const mk = async (title: string) => ((await (await call(op.token, "POST", "/v1/work", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { id: string }).id;
   const a = await mk("Alpha plan");
   const b = await mk("Howler plan");
@@ -126,7 +130,7 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     expect((await flushOutbox(outbox, http, { now: () => t })).done).toBe(0); // nothing overtakes the head
     expect(outbox.list().map((i) => i.id)).toEqual(["w1", "w2", "ev-3", "c4"]);
 
-    // The hub returns. The first attempt applies the work update and loses its ack; contributions ride the worker link (real delivery: contributions.link.test.ts), so this pass only drains them through a stand-in.
+    // The hub returns. The first attempt applies the work update and loses its ack; contributions ride the worker link (real delivery: contributions.link.integration.test.ts), so this pass only drains them through a stand-in.
     await r.start();
     const applied: string[] = []; // the order the hub applied items, by id
     const send = async (item: OutboxItem) => {
@@ -145,7 +149,7 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     let done = 0;
     for (let pass = 0; pass < 6 && outbox.list().length; pass++) {
       t += 10 * 60_000;
-      // the real flusher leaves contributions to the worker link (contributions.link.test.ts), so this pass takes them too
+      // the real flusher leaves contributions to the worker link (contributions.link.integration.test.ts), so this pass takes them too
       done += (await flushOutbox(outbox, send, { now: () => t, types: ["work", "record", "activity", "contribution"] })).done;
     }
     expect(outbox.list()).toEqual([]);

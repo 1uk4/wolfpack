@@ -113,7 +113,7 @@ describe("bundled visualizer", () => {
     const def = loadAgent("visualizer", { cwd: tmp(), agentDir: tmp() });
     expect(def).not.toBeNull();
     const tools = (def?.tools ?? "").split(",").map((t) => t.trim());
-    expect(tools).toEqual(["read", "write", "edit", "grep", "find", "ls"]);
+    expect(tools).toEqual(["read", "write", "edit", "grep", "find", "ls", "kb_map", "kb_read", "kb_search"]);
     expect(def?.cwd).toBe("../frames");
     expect(def?.isolation).toBe("none");
   });

@@ -158,4 +158,46 @@ describe("wolfpack run", () => {
     expect(asked[0]).toContain("build: make (cwd: sub)");
     expect(statSync(join(state, "wolfpack")).mode & 0o777).toBe(0o700);
   });
+
+  describe("trust follows content within one repository", () => {
+    const wolf = { WOLFPACK_AGENT_RUN: "1" };
+    const mkTree = (yaml: string): string => {
+      const dir = mkdtempSync(join(tmpdir(), "wp-run-wt-"));
+      mkdirSync(join(dir, ".git"));
+      mkdirSync(join(dir, ".wolfpack"));
+      writeFileSync(join(dir, ".wolfpack", "commands.yaml"), yaml);
+      return dir;
+    };
+    // `repo` and the first tree share a git common dir; `other` has its own.
+    const depsAt = (dir: string, common: Record<string, string>): RunDeps => ({
+      ...deps(wolf),
+      cwd: dir,
+      repoId: (file) => Object.entries(common).find(([root]) => file.startsWith(root))?.[1],
+    });
+    const trees: string[] = [];
+    afterEach(() => { for (const t of trees.splice(0)) rmSync(t, { recursive: true, force: true }); });
+
+    it("passes a same-repo worktree with identical content, without storing a new entry", async () => {
+      await runCmd(deps(), { ...opts, name: "hello" }); // owner approves the original
+      const wt = mkTree(YAML); trees.push(wt);
+      await runCmd(depsAt(wt, { [repo]: "/g/a", [wt]: "/g/a" }), { ...opts, name: "hello" });
+      expect(spawned).toHaveLength(2);
+      const trust = JSON.parse(readFileSync(join(state, "wolfpack", "trust.json"), "utf8"));
+      expect(Object.keys(trust.approved)).toEqual([join(repo, ".wolfpack", "commands.yaml")]);
+    });
+
+    it("gates a same-repo worktree whose file changed", async () => {
+      await runCmd(deps(), { ...opts, name: "hello" });
+      const wt = mkTree(YAML + "  extra:\n    run: echo x\n"); trees.push(wt);
+      const err = await runCmd(depsAt(wt, { [repo]: "/g/a", [wt]: "/g/a" }), { ...opts, name: "hello" }).catch((e) => e);
+      expect(err.exitCode).toBe(7);
+    });
+
+    it("gates a different repository with the same content", async () => {
+      await runCmd(deps(), { ...opts, name: "hello" });
+      const wt = mkTree(YAML); trees.push(wt);
+      const err = await runCmd(depsAt(wt, { [repo]: "/g/a", [wt]: "/g/b" }), { ...opts, name: "hello" }).catch((e) => e);
+      expect(err.exitCode).toBe(7);
+    });
+  });
 });

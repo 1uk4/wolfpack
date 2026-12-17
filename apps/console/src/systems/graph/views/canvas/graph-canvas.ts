@@ -51,7 +51,7 @@ import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
 import { getFactoryTuning, getFactoryTuningFocus, setFactoryReadoutSource, subscribeFactoryTuning, subscribeFactoryTuningFocus } from "../../model/factory-tuning.ts";
 import { factoryDistances } from "../../model/factory-readout.ts";
-import { advanceSim, applyFactoryTuningLive, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
+import { advanceSim, applyFactoryTuningLive, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, moveHome, reheat, type SimState } from "./sim-driver.ts";
 
 /** lucide git-branch and folder, in their 24 x 24 box: the workspace centre glyphs. */
 const WORKSPACE_GLYPH_D = {
@@ -248,6 +248,10 @@ class GraphCanvasRenderer {
 			},
 			overlayHit: (pos, pointerType) => this.overlayHit(pos, pointerType),
 			setOverlayHover: (hit) => this.setOverlayHover(hit),
+			denHit: (pos, pointerType) => this.guardOverlay((o) => o.denHitTest(pos.x, pos.y, this.camera.transform, pointerType === "touch" ? 18 : 8), false),
+			denDragTo: (x, y) => this.guardOverlay((o) => o.dragDenTo(x, y), undefined),
+			denDrop: () => this.guardOverlay((o) => o.dropDen(), undefined),
+			denUnpin: () => this.guardOverlay((o) => o.unpinDen(), false),
 			groupAt: (wx, wy) => groupAt(this.shapesNow(), wx, wy),
 			zoomToGroup: (id) => void this.zoomToGroup(id),
 			rect: () => this.canvas.getBoundingClientRect(),
@@ -651,6 +655,7 @@ class GraphCanvasRenderer {
 	setOverlay(o: LiveOverlay | null, cbs?: Pick<RendererCallbacks, "onOverlayHover" | "onOverlaySelect">): void {
 		this.overlay = o;
 		this.overlayBroken = false;
+		if (o) o.onDenMove = () => this.syncHome();
 		this.callbacks = { ...this.callbacks, onOverlayHover: cbs?.onOverlayHover, onOverlaySelect: cbs?.onOverlaySelect };
 		if (o && this.savedWolves) this.guardOverlay((ov) => ov.setSavedPositions(this.savedWolves!), undefined);
 		if (!o) {
@@ -704,7 +709,15 @@ class GraphCanvasRenderer {
 	private homeDisc(bb: Bounds): { x: number; y: number; radius: number } {
 		const { w, h } = this.camera;
 		const k = w >= 10 && h >= 10 ? fitTransform(bb, w, h, 40).k : this.camera.kFit;
-		return { x: (bb.minX + bb.maxX) / 2, y: (bb.minY + bb.maxY) / 2, radius: homeClearRadius(k) };
+		const pin = this.overlay && !this.overlayBroken ? this.guardOverlay((o) => o.denPinned(), null) : null;
+		return { x: pin?.x ?? (bb.minX + bb.maxX) / 2, y: pin?.y ?? (bb.minY + bb.maxY) / 2, radius: homeClearRadius(k) };
+	}
+
+	/** The Den moved (dragged, released, restored): the sim's repeller follows its live position and the sim warms gently. */
+	private syncHome(): void {
+		if (!this.worldBBox || !this.simState.home) return;
+		moveHome(this.simState, this.homeDisc(this.worldBBox));
+		this.markDirty();
 	}
 
 	/** Gently settle KB and work nodes away from home (soft repeller) at load (the live sim only runs on drag, and the hub's cached

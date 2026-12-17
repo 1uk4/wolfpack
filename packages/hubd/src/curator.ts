@@ -19,6 +19,7 @@
  *             NOT under the sweep lease and write the KB directly, bypassing commitKb: do not run them against a live hub KB.
  *   flag      off unless `enabled`. No decision logic lives here: sweep.ts decides, this file only writes and reports.
  */
+import { activity } from "./activity-tracker.js";
 import { HubError } from "./errors.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
@@ -63,6 +64,7 @@ function tuningOf(s: KbSettingsValues) {
 import { watchSweepProgress } from "./sweep-progress.js";
 import { resolveEntrySection } from "./entry-section.js";
 import { CONTRIBUTIONS_LANE } from "./layout.js";
+import { declaredWorkspaces } from "./pack-file.js";
 
 export const SYSTEM_ACTOR: Actor = { id: "system", kind: "system" };
 export const DEFAULT_CURATOR_POLL_MS = 60_000;
@@ -305,7 +307,6 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
     markProcessed: defaultSweepWriter.markProcessed,
     quarantine: defaultSweepWriter.quarantine,
     // The hub's KB is not a git repo of its own (and `git -C` would climb into whatever repo holds the data dir): never commit.
-    gitCommit: () => undefined,
   };
   // Closing gate. Once the curator is closing, only writes that OPEN a new item are refused (commitEntry, patchEntry, quarantine,
   // and a writeReceipt / markProcessed with no committed item: the reject and duplicate paths). After an item has committed
@@ -452,12 +453,14 @@ export function createCurator(deps: CuratorDeps): Curator {
     const base = createHubSweepWriter({ ...deps, closing: () => closing }, { afterEntryRead: o.afterEntryRead });
     const writer = o.wrapWriter ? o.wrapWriter(base) : base;
     try {
-      const tick = await runSweepTick({
+      const tick = await activity.wrap("curator:tick", () => runSweepTick({
+        track: activity.begin,
         roots: deps.roots,
         lane: CONTRIBUTIONS_LANE,
         writer,
         createEngine: curatorEngineFactory(o),
         leaseOwner: "none", // the hub lease is held by this curator for its whole life
+        declared: () => new Set(Object.keys(declaredWorkspaces(deps.dataDir))), // the gate is the pack's workspaces
         idleBacklog: true, // only the hub spends LLM calls on the split backlog with nothing queued; wolves never do
         ...(o.getEmbedder ? { getEmbedder: o.getEmbedder } : o.embedUrl || o.embedModel ? { getEmbedder: () => { const env = resolveEmbedConfig(); return createEmbedder(deps.roots, { ...env, baseUrl: o.embedUrl ?? env.baseUrl, model: o.embedModel ?? env.model }); } } : {}),
         budgetMs: o.budgetMs,
@@ -475,7 +478,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         ...(settings ? { tuning: tuningOf(settings) } : {}),
         ...(o.splitAbove !== undefined ? { splitAbove: o.splitAbove } : {}),
         ...(o.onSplitDue ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => void splitDue.push([domain, list]) } : {}),
-      });
+      }));
       const r = tick.sweep;
       cleanTick = tick.outcome === "ran" && !r.paused && !r.errors;
       const error = r.errors > 0 ? (r.failures[0]?.reason ?? r.paused ?? "an item failed") : undefined;

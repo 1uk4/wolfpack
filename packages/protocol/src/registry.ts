@@ -1,4 +1,4 @@
-/** Hub registry (hubd): hosts, wolves, domains and subscriptions. Reads: any actor. Writes: operator only (403 `forbidden`). */
+/** The hub registry shapes (hubd registry.ts, its seed and the registry.json import): hosts, wolves, domains and subscriptions. No route serves them: the pack routes (/v1/machines, /v1/wolves, /v1/workspaces) do. */
 import { z } from "zod";
 
 const Name = z.string().min(1).max(64);

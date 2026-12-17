@@ -56,6 +56,7 @@ export const WORK_ROUTE_PERMISSIONS = {
   "POST /v1/work/:id/graduate-direct": { permission: "work.graduate" },
   "POST /v1/work/:id/requests": { permission: "work.request" },
   "GET /v1/work/requests": { permission: "work.read" },
+  "POST /v1/work/requests/decide": { permission: "work.decide-request" },
   "POST /v1/work/requests/:rid/approve": { permission: "work.decide-request" },
   "POST /v1/work/requests/:rid/reject": { permission: "work.decide-request" },
 } as const satisfies Record<string, WorkRoutePermission>;

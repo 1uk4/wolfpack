@@ -29,7 +29,7 @@ export function ReleaseNotesDialog({ component, version, title, onClose }: { com
 	// The hub answers with the release link; when the call itself fails, the tag's release page is derived from the component and version.
 	const fallbackUrl = notes?.url ?? `https://github.com/1uk4/wolfpack/releases/tag/${encodeURIComponent(`${component}/v${version}`)}`;
 	return createPortal(
-		<div role="presentation" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+		<div role="presentation" data-safe-backdrop="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))]" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
 			<div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="relative max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-lg border bg-background p-4 shadow-lg outline-none">
 				<button type="button" aria-label="Close" onClick={onClose} className="absolute right-2 top-2 flex min-h-11 min-w-11 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
 					<X className="size-4" aria-hidden="true" />

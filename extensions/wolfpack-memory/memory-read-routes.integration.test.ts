@@ -12,7 +12,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { startLocalWorkServer } from "@wolfpack/work-server";
 import { ErrorEnvelopeSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicSchema, PROTOCOL_VERSION, WorkRecordResponseSchema, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
@@ -69,15 +68,14 @@ function hashTree(dir: string): Record<string, string> {
 async function liveAndDev(withKb = false): Promise<{ live: string; dev: string }> {
   const live = tmp("live");
   const work = join(live, "work");
-  const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
-  await srv.close();
+  mkdirSync(join(work, "ledger"), { recursive: true }); // an empty live ledger
   mkdirSync(join(live, "ops"), { recursive: true });
   mkdirSync(join(live, "den"), { recursive: true });
   let kbBaseDir: string | undefined;
   if (withKb) {
     kbBaseDir = join(live, "kbbase");
     mkdirSync(join(kbBaseDir, "domains/wolfpack/entries"), { recursive: true });
-    writeFileSync(join(kbBaseDir, "domains.yaml"), "domains: [wolfpack]\n");
+    writeFileSync(join(kbBaseDir, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
   }
   const dev = join(tmp("dev"), "snap");
   takeSnapshot({ source: { workDir: work, workBaseDir: join(work, "base"), opsDir: join(live, "ops"), denDir: join(live, "den"), ...(kbBaseDir ? { kbBaseDir } : {}) }, devRoot: dev });

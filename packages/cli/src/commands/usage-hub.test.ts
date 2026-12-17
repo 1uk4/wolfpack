@@ -23,6 +23,15 @@ describe("usage hub", () => {
     expect(out).toContain("1.5k");
   });
 
+  it("shows a local-only group as local · free, with no dollar amounts", async () => {
+    const L = { ...M, notionalUsd: 0 };
+    const client = { usage: { stats: async () => ({ by: "machine", groups: [{ key: "mac", ...L }], total: L }) } } as unknown as V1Api;
+    let out = "";
+    await usageHubCmd(client, undefined, { by: "machine" }, (s) => (out += s));
+    expect(out).toContain("local · free");
+    expect(out).not.toContain("$0.00");
+  });
+
   it("rejects a grouping the hub does not know, before any call", async () => {
     const { client, queries } = stub();
     await expect(usageHubCmd(client, undefined, { by: "billing" }, () => {})).rejects.toThrow(/--by/);
@@ -35,5 +44,14 @@ describe("usage ingest is gone", () => {
     const usage = COMMANDS.find((c) => c.group === "usage")!;
     expect(usage.flags.map((f) => f.name)).toEqual(["since", "by", "thread"]);
     await expect(usageCmd("ingest", {})).rejects.toThrow(/wolfd ingests/);
+  });
+
+  it("prints a dash for a split an older hub did not send, without throwing", async () => {
+    const O = { calls: 2, input: 1500, output: 50, cacheRead: 0, cacheWrite: 0, unpriced: 0 };
+    const client = { usage: { stats: async () => ({ by: "machine", groups: [{ key: "old", ...O }], total: O }) } } as unknown as V1Api;
+    let out = "";
+    await usageHubCmd(client, undefined, { by: "machine" }, (s) => (out += s));
+    expect(out).toContain("old");
+    expect(out).not.toContain("NaN");
   });
 });

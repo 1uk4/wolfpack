@@ -1,7 +1,6 @@
 import { AttachmentSchema, findV1Route, type Attachment, type KbSearchBody, type KbSearchHit, type V1Route } from "@wolfpack/protocol";
 import { buildHeaders, resolveClientId } from "../headers.js";
-import { V1ClientError, errorFromBody } from "./errors.js";
-import { fixList, normaliseError, resolve, type LegacyArgs, type LegacyCall, type Outcome } from "./transition.js";
+import { V1ClientError, errorFromBody, normaliseError } from "./errors.js";
 
 export interface V1ClientOptions {
   /** The hub's origin (optionally with a path prefix). Every v1 route goes to the hub, which resolves the machine (design 06). */
@@ -31,7 +30,32 @@ export interface CallOptions {
   /** Streams: called with the id of every frame as it arrives (keepalives included), so a caller that restarts the stream can resume. */
   onEventId?: (id: string) => void;
 }
-export interface CallArgs extends LegacyArgs, CallOptions {}
+export interface CallArgs extends CallOptions { path?: Record<string, string>; query?: Record<string, unknown>; body?: unknown }
+
+/** One HTTP request as sent. */
+interface Call {
+  method: string;
+  path: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+  /** A raw (non-JSON) request body with its own headers (an attachment upload); sent as is, instead of `body`. */
+  raw?: { body: BodyInit; headers: Record<string, string> };
+  /** Statuses besides 2xx whose body is the answer, not an error. */
+  accept?: readonly number[];
+}
+/** Per-op extras of `V1Core.call`: statuses that answer (not fail) and a reshape of the parsed body before validation. */
+export interface CallShape { accept?: readonly number[]; shape?: (data: unknown) => unknown }
+
+function fill(path: string, params: Record<string, string> = {}): string {
+  return path.replace(/:([A-Za-z]+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
+}
+
+/** A GET list answered as a bare array or as `{items}` without `next` is one page. Anything else passes through. */
+function onePage(data: unknown): unknown {
+  if (Array.isArray(data)) return { items: data, next: null };
+  if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items) && !("next" in data)) return { ...(data as object), next: null };
+  return data;
+}
 
 function newKey(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -40,9 +64,8 @@ function newKey(): string {
 }
 
 /**
- * Headers a write adds, decided from the call actually sent: Content-Type for a body, Idempotency-Key on every legacy POST sent and on the
+ * Headers a write adds, decided from the call actually sent: Content-Type for a body, Idempotency-Key on every POST and on the
  * batch PATCH /v1/work (06 §1; a retry with the same key is safe), If-Match when the caller gave an etag on a non-GET.
- * A fan-out sends If-Match on its first write only, and never on a GET.
  * Batch PATCH ops keep their own per-op `if_match` in the body.
  */
 export function writeHeaders(route: V1Route, call: { method: string; body?: unknown }, opts: { ifMatch?: string; idempotencyKey?: string } = {}): Record<string, string> {
@@ -58,12 +81,6 @@ export function check(schema: { safeParse(x: unknown): { success: boolean; error
   if (!r.success) throw new V1ClientError("invalid_local", `${what} does not match the route schema: ${r.error?.message ?? ""}`.slice(0, 500));
 }
 
-/** Throws the typed error for a shim outcome that cannot be sent (invalid); the mock uses it too so both agree. */
-export function rejectOutcome(method: string, path: string, target: Outcome): void {
-  if ("invalid" in target) throw new V1ClientError("invalid_local", target.invalid);
-}
-
-/** The v1 request core: one function per request, driven by the V1_ROUTES entry, with the transition shim in between. */
 /** The X-Wolfpack-Unavailable header: percent-encoded JSON list of {wolf, presence, error?}. A header that does not decode is ignored, never an error. */
 export function decodeUnavailable(h: string | null | undefined): unknown[] | undefined {
   if (!h) return undefined;
@@ -85,8 +102,8 @@ export class V1Core {
     this.fetchFn = opts.fetch ?? ((...a) => fetch(...a));
   }
 
-  /** Validate the v1 request against the route's schemas and resolve it through the shim. */
-  private plan(method: string, path: string, args: CallArgs): { route: V1Route; target: Extract<Outcome, { call: LegacyCall } | { multi: unknown }>; args: CallArgs } {
+  /** Validate the v1 request against the route's schemas and build the request to send. */
+  private plan(method: string, path: string, args: CallArgs): { route: V1Route; call: Call; args: CallArgs } {
     const route = findV1Route(method, path);
     if (!route) throw new Error(`no /v1 route ${method} ${path}`);
     // An optional body (abort, skip) is `{}` when the caller gave none.
@@ -95,20 +112,15 @@ export class V1Core {
     check(route.query, args.query ?? {}, "query");
     if (route.body) check(route.body, body, "body");
     const withBody: CallArgs = { ...args, ...(body !== undefined ? { body } : {}) };
-    const target = resolve(route, withBody);
-    rejectOutcome(method, path, target);
-    return { route, target: target as Extract<Outcome, { call: LegacyCall } | { multi: unknown }>, args: withBody };
+    const call: Call = { method: route.method, path: fill(route.path, args.path), ...(args.query !== undefined ? { query: args.query } : {}), ...(body !== undefined ? { body } : {}) };
+    return { route, call, args: withBody };
   }
 
-  /** Send one legacy call; a failure becomes a typed error. Returns the live response. */
-  private async fetchLegacy(route: V1Route, call: LegacyCall, args: CallArgs, stream: boolean, idem?: { key: string; n: number; ifMatchSent: boolean }, hook?: { close?: () => void }): Promise<Response> {
-    // Several keyed legacy calls for one v1 call (multi) share the logical key, suffixed so their different bodies never collide.
-    // Only calls that carry a key take a number; a GET or PUT in the fan-out does not.
+  /** Send one request; a failure becomes a typed error. Returns the live response. */
+  private async send(route: V1Route, call: Call, args: CallArgs, stream: boolean, hook?: { close?: () => void }): Promise<Response> {
     const keyed = call.method === "POST" || (call.method === "PATCH" && route.path === "/v1/work");
-    const key = idem && keyed ? (idem.n++ === 0 ? idem.key : `${idem.key}-${idem.n - 1}`) : undefined;
-    // If-Match goes on the first write only: later calls of a fan-out act on state the first one already changed.
-    let ifMatch: string | undefined;
-    if (args.ifMatch !== undefined && call.method !== "GET" && !idem?.ifMatchSent) { ifMatch = args.ifMatch; if (idem) idem.ifMatchSent = true; }
+    const key = keyed ? args.idempotencyKey ?? newKey() : undefined;
+    const ifMatch = args.ifMatch !== undefined && call.method !== "GET" ? args.ifMatch : undefined;
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(call.query ?? {})) if (v !== undefined) qs.append(k, String(v));
     const q = qs.toString();
@@ -158,27 +170,15 @@ export class V1Core {
     try { return await res.json(); } catch { throw new V1ClientError("bad_response", "response is not JSON", undefined, undefined, res.status); }
   }
 
-  /** One JSON route: returns the response parsed with the route's schema. */
-  async call(method: string, path: string, args0: CallArgs = {}): Promise<unknown> {
-    const { route, target, args } = this.plan(method, path, args0);
-    let shaped: unknown;
-    let status = 200;
-    let unavailable: unknown[] | undefined;
-    const idem = { key: args.idempotencyKey ?? newKey(), n: 0, ifMatchSent: false };
-    if ("multi" in target) {
-      shaped = await target.multi(async (c) => {
-        const res = await this.fetchLegacy(route, c, args, false, idem);
-        const data = await this.json(res);
-        return c.response ? c.response(data, args) : data;
-      });
-    } else {
-      const res = await this.fetchLegacy(route, target.call, args, false, idem);
-      status = res.status;
-      unavailable = decodeUnavailable(res.headers.get("x-wolfpack-unavailable"));
-      const data = await this.json(res);
-      shaped = target.call.response ? target.call.response(data, args) : data;
-    }
-    const parsed = route.response?.safeParse(method === "GET" ? fixList(shaped) : shaped); // only a GET answers a list; a create answering `{items}` is not a page
+  /** One JSON route: returns the response parsed with the route's schema. `extra` lets an op accept a non-2xx answer and reshape it. */
+  async call(method: string, path: string, args0: CallArgs = {}, extra: CallShape = {}): Promise<unknown> {
+    const { route, call, args } = this.plan(method, path, args0);
+    const res = await this.send(route, { ...call, ...(extra.accept ? { accept: extra.accept } : {}) }, args, false);
+    const status = res.status;
+    const unavailable = decodeUnavailable(res.headers.get("x-wolfpack-unavailable"));
+    const data = await this.json(res);
+    const shaped = extra.shape ? extra.shape(data) : data;
+    const parsed = route.response?.safeParse(method === "GET" ? onePage(shaped) : shaped); // only a GET answers a list; a create answering `{items}` is not a page
     if (!parsed?.success) throw new V1ClientError("bad_response", `response does not match the ${method} ${path} schema: ${parsed?.error.message ?? "no schema"}`.slice(0, 500), undefined, undefined, status);
     // A cross-wolf thread list names the wolves it could not ask in a header (decision 0106); the page result carries them as `unavailable`.
     if (unavailable?.length && path === "/v1/threads" && parsed.data && typeof parsed.data === "object") return { ...(parsed.data as object), unavailable };
@@ -191,7 +191,7 @@ export class V1Core {
    */
   async bytes(path: string, args: CallOptions = {}): Promise<Blob> {
     const route = { method: "GET", path } as V1Route;
-    const res = await this.fetchLegacy(route, { method: "GET", path }, args, false);
+    const res = await this.send(route, { method: "GET", path }, args, false);
     try { return await res.blob(); } catch { throw new V1ClientError("bad_response", "response body could not be read", undefined, undefined, res.status); }
   }
 
@@ -201,7 +201,7 @@ export class V1Core {
    */
   async upload(path: string, data: Blob | Uint8Array, headers: Record<string, string>, args: CallOptions = {}): Promise<Attachment> {
     const route = { method: "POST", path } as V1Route;
-    const res = await this.fetchLegacy(route, { method: "POST", path, raw: { body: data as BodyInit, headers } }, args, false);
+    const res = await this.send(route, { method: "POST", path, raw: { body: data as BodyInit, headers } }, args, false);
     const parsed = AttachmentSchema.safeParse(await this.json(res));
     if (!parsed.success) throw new V1ClientError("bad_response", `response does not match the attachment schema: ${parsed.error.message}`.slice(0, 500), undefined, undefined, res.status);
     return parsed.data;
@@ -209,12 +209,11 @@ export class V1Core {
 
   /**
    * One SSE route as parsed events that survive a dropped connection: remembers the last frame id and reconnects with `Last-Event-ID`
-   * (backoff, at most 8 failed attempts in a row), applies the route's frame filter, stops at `[DONE]`, a clean close with nothing
+   * (backoff, at most 8 failed attempts in a row), stops at `[DONE]`, a clean close with nothing
    * received, or the caller's abort. A 4xx or any non-transient typed error is thrown. A `resync` event is yielded like any other.
    */
   async *stream(method: string, path: string, args0: CallArgs = {}): AsyncGenerator<unknown> {
-    const { target, args } = this.plan(method, path, args0);
-    const frame = "call" in target ? target.call.frame : undefined;
+    const { args } = this.plan(method, path, args0);
     const base = this.opts.streamRetryBaseMs ?? 500;
     let lastId = args0.lastEventId;
     let failures = 0;
@@ -229,8 +228,7 @@ export class V1Core {
           if (f.data === "[DONE]") return;
           let ev: unknown;
           try { ev = JSON.parse(f.data); } catch { continue; }
-          const out = frame ? frame(ev, args) : ev;
-          if (out !== undefined) yield out;
+          yield ev;
         }
         if (got === 0) return;
       } catch (e) {
@@ -248,10 +246,9 @@ export class V1Core {
 
   /** One SSE route: the raw frames (`data` is the frame payload). */
   async *frames(method: string, path: string, args0: CallArgs = {}): AsyncGenerator<{ id?: string; data: string }> {
-    const { route, target, args } = this.plan(method, path, args0);
-    if (!("call" in target)) throw new Error(`${method} ${path} is not a single-call stream route`);
+    const { route, call, args } = this.plan(method, path, args0);
     const hook: { close?: () => void } = {};
-    const res = await this.fetchLegacy(route, target.call, args, true, undefined, hook);
+    const res = await this.send(route, call, args, true, hook);
     if (!res.body) { hook.close?.(); return; }
     const reader = res.body.getReader();
     const dec = new TextDecoder();

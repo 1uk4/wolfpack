@@ -104,6 +104,8 @@ describe("GET /v1/kb/activity", () => {
     expect(paged.decisions.items).toHaveLength(1);
     const next = await parse(await get(`/v1/kb/activity?since=all&limit=1&before=${encodeURIComponent(paged.decisions.nextCursor!)}`));
     expect(next.decisions.items[0].id).not.toBe(paged.decisions.items[0].id);
+    const v1Next = await parse(await get(`/v1/kb/activity?since=all&limit=1&cursor=${encodeURIComponent(paged.decisions.nextCursor!)}`)); // the v1 page query names it `cursor`
+    expect(v1Next.decisions.items[0].id).toBe(next.decisions.items[0].id);
     expect((await parse(await get("/v1/kb/activity?since=2020-01-01T00:00:00Z&domain=alpha"))).decisions.total).toBe(1);
 
     for (const q of ["since=yesterday", "limit=0", "limit=abc", "before=nocursor", "domain=../x"]) {

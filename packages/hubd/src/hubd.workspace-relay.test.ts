@@ -43,7 +43,9 @@ const get = (path: string, headers: Record<string, string> = OP) => fetch(`${hub
 const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64");
 
 async function machine(hostId: string, wolf: string, onReq: (m: Machine, r: Req) => void) {
-  const r = await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ name: wolf, domains: [] }) });
+  const pack = await fetch(`${hub.url}/v1/pack`, { headers: OP });
+  const ifMatch = pack.status === 404 ? {} : { "If-Match": pack.headers.get("etag") ?? "" };
+  const r = await fetch(`${hub.url}/v1/wolves`, { method: "POST", headers: { ...OP, ...ifMatch, "Content-Type": "application/json" }, body: JSON.stringify({ name: wolf }) });
   if (!r.ok && r.status !== 409) throw new Error(`register: ${r.status}`);
   const ws = new WebSocket(hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: `Bearer ${mintWorker(hostId)}` } });
   open.push(ws);

@@ -10,7 +10,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { loadWolfConfig, takeSnapshot, WolfConfigError } from "@wolfpack/engine";
-import { startLocalWorkServer } from "@wolfpack/work-server";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
 import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
@@ -35,12 +34,12 @@ afterEach(async () => {
 
 const say = (marker: string) => `${marker}: we decided to cache the session lookups for five minutes because the profile endpoint was the hot path.`;
 
-/** A KB_BASE fixture shaped like the real one: domains.yaml registry plus per-domain digests. */
+/** A KB_BASE fixture shaped like the real one: workspaces.json registry plus per-domain digests. */
 function kbFixture(): string {
   const kb = tmp("kb");
   writeFileSync(
-    join(kb, "domains.yaml"),
-    "domains:\n  billing:\n    label: Billing\n    description: Invoices, payments and ledgers\n  devtools:\n    label: Devtools\n    description: Build tooling and CI\n",
+    join(kb, "workspaces.json"),
+    JSON.stringify({ workspaces: [{ name: "billing", label: "Billing", description: "Invoices, payments and ledgers" }, { name: "devtools", label: "Devtools", description: "Build tooling and CI" }] }),
   );
   for (const d of ["billing", "devtools"]) mkdirSync(join(kb, "domains", d, "entries"), { recursive: true });
   return kb;
@@ -63,8 +62,7 @@ function stubEngine() {
 async function devRoot(): Promise<string> {
   const live = tmp("live");
   const work = join(live, "work");
-  const srv = await startLocalWorkServer({ ledgerDir: work, token: "live-fixture" });
-  await srv.close();
+  mkdirSync(join(work, "ledger"), { recursive: true }); // an empty live ledger
   mkdirSync(join(live, "ops"), { recursive: true });
   mkdirSync(join(live, "den"), { recursive: true });
   const dev = join(tmp("dev"), "snap");
@@ -74,7 +72,7 @@ async function devRoot(): Promise<string> {
 
 async function startDomainWolf(opts: { domains: string[]; memoryYaml?: string; engine: Engine; kb: string; replies: string[]; beforeTurn?: (den: string) => void; viaDurableFactory?: Record<string, unknown> }) {
   const dev = await devRoot();
-  const domainsYaml = `domains: [${opts.domains.join(", ")}]\n`;
+  const domainsYaml = `workspaces: [${opts.domains.join(", ")}]\n`;
   tw = await startTestWolf({
     script: opts.replies.map((r) => fauxAssistantMessage(r)),
     yaml: `${domainsYaml}sandbox:\n  root: ${dev}\n${opts.memoryYaml ? `memory:\n${opts.memoryYaml}` : ""}`,
@@ -156,11 +154,11 @@ describe("per-observation domain classification (durable)", () => {
   it("(d) a defaultDomain outside the subscribed domains is rejected at load", async () => {
     const dir = tmp("cfg");
     const file = join(dir, "wolf.yaml");
-    writeFileSync(file, "name: w\ndomains: [billing, devtools]\nmemory:\n  defaultDomain: nope\n");
+    writeFileSync(file, "name: w\nworkspaces: [billing, devtools]\nmemory:\n  defaultDomain: nope\n");
     expect(() => loadWolfConfig(file)).toThrow(WolfConfigError);
     expect(() => loadWolfConfig(file)).toThrow(/defaultDomain "nope" is not one of the subscribed domains/);
     await expect(startDomainWolf({ domains: ["billing"], memoryYaml: "  defaultDomain: nope\n", engine: stubEngine().engine, kb: kbFixture(), replies: [] })).rejects.toThrow(/defaultDomain/);
-    writeFileSync(file, "name: w\ndomains: [billing, devtools]\nmemory:\n  defaultDomain: devtools\n");
+    writeFileSync(file, "name: w\nworkspaces: [billing, devtools]\nmemory:\n  defaultDomain: devtools\n");
     expect(loadWolfConfig(file).config.memory.defaultDomain).toBe("devtools");
   });
 

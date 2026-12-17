@@ -31,7 +31,6 @@ export function summarize(stats: UsageStats): { lines: UsageLine[]; total: Omit<
 	return { lines, total: { calls: stats.total.calls, tokens: tokens(stats.total), costUsd: totalCost, unpriced: stats.total.unpriced } };
 }
 
-export const formatUsd = (n: number) => `$${n.toFixed(n >= 100 ? 0 : 2)}`;
 export const formatCount = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

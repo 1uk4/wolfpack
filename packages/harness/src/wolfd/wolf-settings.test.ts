@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 const YAML = `name: w
-domains: [personal]
+workspaces: [personal]
 subagents:
   maxRunning: 3
 compaction:
@@ -61,7 +61,7 @@ describe("wolfd /settings", () => {
     const wolfHome = mkdtempSync(join(tmpdir(), "wolfd-settings-"));
     dirs.push(wolfHome);
     const configFile = join(wolfHome, "wolf.yaml");
-    writeFileSync(configFile, "domains: [personal]\n");
+    writeFileSync(configFile, "workspaces: [personal]\n");
     const s = new WolfServer({ name: "w", wolfHome, configFile, env: {}, conversation: new ScriptedEngine({ delayMs: 1, id: "901" }), tierProviders: { main: "openai", smart: "claude-stateless" } });
     servers.push(s);
     await s.attach();
@@ -97,7 +97,7 @@ describe("wolfd /settings", () => {
     expect(readdirSync(wolfHome).filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 
-  it("answers 400 for a bad value or a non-editable key, 409 for a stale etag, and leaves the file untouched", async () => {
+  it("answers 400 for a bad value or a non-editable key, 412 precondition_failed for a stale etag, and leaves the file untouched", async () => {
     const { url, configFile } = await boot();
     const v = await (await send(url, "GET")).json();
     const bad = await send(url, "PUT", { set: { "subagents.maxRunning": 0 } }, { "If-Match": v.etag });
@@ -105,14 +105,14 @@ describe("wolfd /settings", () => {
     expect((await send(url, "PUT", { set: { "memory.live": true } }, { "If-Match": v.etag })).status).toBe(400);
     expect((await send(url, "PUT", { set: { "memory.consolidation.timeoutMs": 1000 } }, { "If-Match": v.etag })).status).toBe(400);
     expect((await send(url, "PUT", { set: { "memory.consolidation.timeoutMs": 2_000_000 } }, { "If-Match": v.etag })).status).toBe(400);
-    expect((await send(url, "PUT", { set: { "subagents.maxRunning": 4 } }, { "If-Match": "stale" })).status).toBe(409);
+    expect((await send(url, "PUT", { set: { "subagents.maxRunning": 4 } }, { "If-Match": "stale" })).status).toBe(412);
     expect(readFileSync(configFile, "utf8")).toBe(YAML);
     expect(existsSync(configFile + ".tmp")).toBe(false);
   });
 
   it("refuses a model matching models.deny with the reason, keeps unknown keys and comments on a model save", async () => {
     const { url, configFile } = await boot();
-    const original = "# keep me\nname: w\ndomains: [personal]\nmystery: {a: 1}\nmodels:\n  main:\n    provider: claude-stateless\n    model: claude-opus-5-5\n  deny: [\"claude-fable-*\"]\n";
+    const original = "# keep me\nname: w\nworkspaces: [personal]\nmystery: {a: 1}\nmodels:\n  main:\n    provider: claude-stateless\n    model: claude-opus-5-5\n  deny: [\"claude-fable-*\"]\n";
     writeFileSync(configFile, original);
     const v = await (await send(url, "GET")).json();
     const denied = await send(url, "PUT", { set: { "models.main.model": "claude-fable-5-1" } }, { "If-Match": v.etag });

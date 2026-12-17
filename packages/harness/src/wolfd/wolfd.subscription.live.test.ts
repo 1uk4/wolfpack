@@ -31,7 +31,7 @@ describe.skipIf(!live)("wolfd subscription smoke (one real turn, no API key)", (
     );
     const work = join(root, "work");
     mkdirSync(work);
-    writeFileSync(join(root, "wolf.yaml"), `name: subwolf\nworkspace: ${work}\n`);
+    writeFileSync(join(root, "wolf.yaml"), `name: subwolf\ncwd: ${work}\n`);
     const { ANTHROPIC_API_KEY: _absent, ...env } = process.env;
     expect(env.ANTHROPIC_API_KEY).toBeUndefined();
     wolf = await startWolf({ configPath: join(root, "wolf.yaml"), env: { ...env, WOLFPACK_MODELS_FILE: join(root, "models.json") }, home: root });

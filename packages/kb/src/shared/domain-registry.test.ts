@@ -1,14 +1,19 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readDeclaredDomains } from "../librarian/domains.js";
 import { formatDomainChoices, listSubscribedDomains, readDomainRegistry, resolveDomainsFile } from "./domain-registry.js";
+
+/** `<kbBase>/workspaces.json` as KbSync writes it. */
+function ws(base: string, workspaces: object[]): void {
+  writeFileSync(join(base, "workspaces.json"), JSON.stringify({ generatedAt: "2026-12-10T00:00:00.000Z", workspaces }));
+}
 
 function kb(): string {
   const base = mkdtempSync(join(tmpdir(), "kb-dom-"));
   for (const d of ["alpha", "beta", "_hidden"]) mkdirSync(join(base, "domains", d), { recursive: true });
-  writeFileSync(join(base, "domains.yaml"), "domains:\n  alpha:\n    label: Alpha\n    description: The A one\n");
+  ws(base, [{ name: "alpha", label: "Alpha", description: "The A one" }]);
   return base;
 }
 
@@ -32,84 +37,40 @@ describe("listSubscribedDomains", () => {
   });
 });
 
-describe("readDomainRegistry color", () => {
+describe("readDomainRegistry", () => {
   it("passes an optional color through, only when set", () => {
     const base = mkdtempSync(join(tmpdir(), "kb-dom-"));
-    writeFileSync(join(base, "domains.yaml"), "domains:\n  a:\n    label: A\n    color: '#123456'\n  b:\n    label: B\n");
+    ws(base, [{ name: "a", label: "A", color: "#123456" }, { name: "b", label: "B" }]);
     const r = readDomainRegistry(base);
     expect(r.a.color).toBe("#123456");
     expect("color" in r.b).toBe(false);
   });
-});
-
-describe("resolveDomainsFile / fallback", () => {
-  const home = () => {
-    const h = mkdtempSync(join(tmpdir(), "kb-home-"));
-    writeFileSync(join(h, "domains.yaml"), "domains:\n  gamma:\n    label: Gamma\n");
-    return h;
-  };
-  it("keeps <kbBase>/domains.yaml when it exists", () => {
+  it("reads <kbBase>/workspaces.json and never a leftover domains.yaml", () => {
     const base = kb();
-    expect(resolveDomainsFile(base, { WOLFPACK_REGISTRY_DIR: home() })).toBe(join(base, "domains.yaml"));
-    expect(readDomainRegistry(base, { WOLFPACK_REGISTRY_DIR: home() }).alpha?.label).toBe("Alpha");
+    writeFileSync(join(base, "domains.yaml"), "domains:\n  gamma:\n    label: Gamma\n");
+    expect(resolveDomainsFile(base)).toBe(join(base, "workspaces.json"));
+    expect(Object.keys(readDomainRegistry(base))).toEqual(["alpha"]);
   });
-  it("falls back to ~/.wolfpack/domains.yaml when the mirror has none", () => {
-    const base = mkdtempSync(join(tmpdir(), "kb-mirror-"));
-    const h = home();
-    expect(resolveDomainsFile(base, { WOLFPACK_REGISTRY_DIR: h })).toBe(join(h, "domains.yaml"));
-    expect(readDomainRegistry(base, { WOLFPACK_REGISTRY_DIR: h }).gamma?.label).toBe("Gamma");
-  });
-  it("WOLFPACK_DOMAINS_FILE wins over both", () => {
-    const f = join(mkdtempSync(join(tmpdir(), "kb-ovr-")), "d.yaml");
-    writeFileSync(f, "domains:\n  delta:\n    label: Delta\n");
-    const env = { WOLFPACK_REGISTRY_DIR: home(), WOLFPACK_DOMAINS_FILE: f };
-    expect(Object.keys(readDomainRegistry(kb(), env))).toEqual(["delta"]);
-  });
-  it("is null/empty when nothing exists", () => {
+  it("is null/empty without the file, and empty for a corrupt one", () => {
     const base = mkdtempSync(join(tmpdir(), "kb-none-"));
-    const env = { WOLFPACK_REGISTRY_DIR: mkdtempSync(join(tmpdir(), "kb-nohome-")) };
-    expect(resolveDomainsFile(base, env)).toBeNull();
-    expect(readDomainRegistry(base, env)).toEqual({});
+    writeFileSync(join(base, "domains.yaml"), "domains:\n  gamma: {}\n");
+    expect(resolveDomainsFile(base)).toBeNull();
+    expect(readDomainRegistry(base)).toEqual({});
+    writeFileSync(join(base, "workspaces.json"), "{not json");
+    expect(readDomainRegistry(base)).toEqual({});
   });
 });
 
 describe("sweep gate (readDeclaredDomains)", () => {
   const roots = (base: string) => ({ kbBase: base, opsRoot: join(base, "ops"), denLocal: join(base, "den") });
-  const regDir = (yaml: string) => {
-    const d = mkdtempSync(join(tmpdir(), "kb-cli-"));
-    writeFileSync(join(d, "domains.yaml"), yaml);
-    return d;
-  };
-  it("ignores the ~/.wolfpack fallback: no base file means unconstrained", () => {
+  it("reads the names in <kbBase>/workspaces.json", () => {
+    expect([...readDeclaredDomains(roots(kb()))!]).toEqual(["alpha"]);
+  });
+  it("is null (no declared set) without a usable workspaces.json; a leftover domains.yaml does not count", () => {
     const base = mkdtempSync(join(tmpdir(), "kb-mirror-"));
-    const env = { WOLFPACK_REGISTRY_DIR: regDir("domains:\n  gamma: {}\n") };
-    expect(readDeclaredDomains(roots(base), env)).toBeNull();
-    expect(readDomainRegistry(base, env).gamma).toBeDefined(); // label readers still fall back
-  });
-  it("reads <kbBase>/domains.yaml", () => {
-    expect([...readDeclaredDomains(roots(kb()), {})!]).toEqual(["alpha"]);
-  });
-  it("WOLFPACK_DOMAINS_FILE wins", () => {
-    const f = join(regDir("domains:\n  delta: {}\n"), "domains.yaml");
-    expect([...readDeclaredDomains(roots(kb()), { WOLFPACK_DOMAINS_FILE: f })!]).toEqual(["delta"]);
-  });
-  it("a missing WOLFPACK_DOMAINS_FILE throws instead of failing open", () => {
-    expect(() => readDeclaredDomains(roots(kb()), { WOLFPACK_DOMAINS_FILE: "/nonexistent/d.yaml" })).toThrow(/does not exist/);
-  });
-  it("an empty WOLFPACK_DOMAINS_FILE throws", () => {
-    const f = join(regDir(""), "domains.yaml");
-    expect(() => readDeclaredDomains(roots(kb()), { WOLFPACK_DOMAINS_FILE: f })).toThrow(/declares no domains/);
-  });
-  it("a relative WOLFPACK_DOMAINS_FILE is warned about and ignored", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect([...readDeclaredDomains(roots(kb()), { WOLFPACK_DOMAINS_FILE: "rel/d.yaml" })!]).toEqual(["alpha"]);
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
-  });
-  it("label readers warn and return {} for a missing override", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(readDomainRegistry(kb(), { WOLFPACK_DOMAINS_FILE: "/nonexistent/d.yaml" })).toEqual({});
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    writeFileSync(join(base, "domains.yaml"), "domains:\n  gamma: {}\n");
+    expect(readDeclaredDomains(roots(base))).toBeNull();
+    writeFileSync(join(base, "workspaces.json"), JSON.stringify({ workspaces: "nope" }));
+    expect(readDeclaredDomains(roots(base))).toBeNull();
   });
 });

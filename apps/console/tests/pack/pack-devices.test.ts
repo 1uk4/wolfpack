@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { devicesToShow } from "../../src/core/pack/pack-devices.ts";
+import { devicesToShow } from "../../src/systems/pack/model/pack-devices.ts";
 
 const rows = [
 	{ id: "a", self: false },

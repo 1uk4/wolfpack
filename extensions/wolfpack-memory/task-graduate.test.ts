@@ -291,6 +291,28 @@ describe("task_graduate ids: one multi-select card for several finished items", 
     expect(t).toContain("work-wolfpack-Nope000: could not be checked");
   });
 
+  it("ten ids: every one is previewed and offered on the card (no cap of 4)", async () => {
+    withCards();
+    const fs = Array.from({ length: 10 }, (_, i) => shippedFeature(`F${i}`, `2026-11-${String(i + 1).padStart(2, "0")}`));
+    const r = await runCard({ ids: fs.map((f) => f.id) });
+    expect(r.card.fields[0].options.map((o: any) => o.value).sort()).toEqual(fs.map((f) => f.id).sort());
+  });
+
+  it("reconcile files the request for a picked item and gives the real reason for one it could not", async () => {
+    withCards();
+    const a = shippedFeature("A", "2026-11-01");
+    const b = shippedFeature("B", "2026-11-02");
+    const offer = await runCard({ ids: [a.id, b.id] });
+    const pickedAnswer = { status: "answered", card: { fields: [{ id: "picked", kind: "multi", options: [a.id, b.id].map((value) => ({ value })) }] }, answers: { picked: { value: [a.id, b.id] } }, laterResults: [] };
+    expect(offer.card).toBeDefined();
+    hub = 201;
+    filed.length = 0;
+    const r = await runCard({ ids: [a.id, b.id], reconcile: true }, { latestCard: async () => pickedAnswer, classify: async () => ({ kind: "main" }) });
+    const t = r.content[0].text;
+    expect(t).toMatch(new RegExp(`${a.id}: picked, approval request \\S+ filed`));
+    expect(t).toMatch(new RegExp(`${b.id}: picked, approval request \\S+ filed`));
+  });
+
   it("with no card surface files one approval request per eligible id", async () => {
     const a = shippedFeature("A", "2026-11-01");
     const b = shippedFeature("B", "2026-11-02");

@@ -15,7 +15,7 @@ import { writeStateAtomic, readState } from "./curator-state.js";
 import type { Engine } from "@wolfpack/engine";
 import { proposeSplit, type SplitMember, type SplitProposal } from "./summarize.js";
 import {
-  DEFAULT_RULES, chooseSplit, isSplit, validatePartition, isPartition, applyJoin, splitCoverage,
+  DEFAULT_RULES, chooseSplitAsync, isSplit, validatePartition, isPartition, applyJoin, splitCoverage,
   type CategoryReport, type PartitionDecision, type SplitDecision, type SplitRejected, type TreeRules, type Vec,
 } from "./tree-rules.js";
 
@@ -138,13 +138,13 @@ export async function judgeSplit(
   if (members.length <= rules.splitAbove && !deps.ignoreSize) return { source: "none", reason: "below-threshold" };
   const ids = members.map((m) => m.id);
   const vectors = members.map((m) => m.vector);
-  const kmeans = () => chooseSplit(vectors, ids, rules, { ignoreSize: true });
+  const kmeans = () => chooseSplitAsync(vectors, ids, rules, { ignoreSize: true });
   const fromKmeans = (k: SplitDecision | SplitRejected, fallbackReason?: string): SplitVerdict =>
     isSplit(k)
       ? { source: "kmeans", decision: { labels: k.labels, k: k.k, leftovers: k.leftovers }, kmeans: k, fallbackReason }
       : { source: "kmeans", reason: k.reason, kmeans: k, fallbackReason };
 
-  if (!deps.partitioner) return fromKmeans(kmeans());
+  if (!deps.partitioner) return fromKmeans(await kmeans());
 
   const key = splitCacheKey(args.domain, ids);
   let proposal = deps.cache?.get(key);
@@ -162,7 +162,7 @@ export async function judgeSplit(
     } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
       deps.notify?.(`split proposal failed (${why}); falling back to k-means`);
-      return fromKmeans(kmeans(), why);
+      return fromKmeans(await kmeans(), why);
     }
   }
   const asIdx = idResolver(ids, deps.notify);
@@ -173,7 +173,7 @@ export async function judgeSplit(
   }, rules);
   const diagSkipped = deps.diagnostics && members.length > rules.diagnosticsMaxMembers
     ? `k-means comparison skipped: ${members.length} members > ${rules.diagnosticsMaxMembers}` : undefined;
-  const diag = deps.diagnostics && !diagSkipped ? kmeans() : undefined;
+  const diag = deps.diagnostics && !diagSkipped ? await kmeans() : undefined;
   if (!isPartition(result) && result.single) {
     // One category survived: the leftovers may hold its partner.
     const two = await secondPass(deps, rules, args, members, vectors, result.single);

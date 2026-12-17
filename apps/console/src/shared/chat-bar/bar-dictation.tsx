@@ -6,7 +6,7 @@
  * This file adds what the bar's look needs on top of the engine: `active`, an awaitable `finish`, the keyless line that sends the owner to
  * Pack → Keys, the meter strip, the compact meter, and a tiny store that says whether the bar is on screen (a page composer then hides its own meter).
  */
-import { Loader2Icon, MicIcon } from "lucide-react";
+import { Loader2Icon, MicIcon, SquareIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { METER_CELLS, METER_TICK_MS, pushLevel, type DictationEnv, type DictationPhase } from "../../systems/thread/model/dictation";
@@ -103,13 +103,13 @@ function useFittingCells(live: boolean): [number, (el: HTMLDivElement | null) =>
 }
 
 /** The waveform strip: a rolling 48-cell history of the live level (newest on the right), as many cells as the width holds. Only this strip repaints. */
-export function LiveMeter({ dictation, className }: { dictation: Pick<BarDictation, "level" | "active">; className?: string }) {
+export function LiveMeter({ dictation, className, barClass = "bg-foreground/40" }: { dictation: Pick<BarDictation, "level" | "active">; className?: string; barClass?: string }) {
 	const history = useLevelHistory(dictation.level, dictation.active);
 	const [cells, measure] = useFittingCells(dictation.active);
 	return (
 		<div ref={measure} className={className ?? "flex h-4 min-w-0 flex-1 items-center gap-[2px]"} data-testid="dictation-meter" aria-hidden>
 			{history.slice(-cells).map((v, i) => (
-				<span key={i} className="min-w-0 flex-1 rounded-full bg-foreground/40" style={{ height: `${2 + Math.round(v * 14)}px` }} />
+				<span key={i} className={cn("min-w-0 flex-1 rounded-full", barClass)} style={{ height: `${2 + Math.round(v * 14)}px` }} />
 			))}
 		</div>
 	);
@@ -168,16 +168,28 @@ export function DictationBar({ dictation }: { dictation: BarDictation }) {
 	);
 }
 
-/** The phone's compact mic: one 44px round icon button in the composer's row, with the same press rules as the strip. */
+/** Elapsed time of the live run as m:ss (the mock-up's .tm); starts at 0:00 with each run. */
+export function ElapsedTime({ active }: { active: boolean }) {
+	const [secs, setSecs] = useState(0);
+	useEffect(() => {
+		if (!active) return;
+		setSecs(0);
+		const t = setInterval(() => setSecs((n) => n + 1), 1000);
+		return () => clearInterval(t);
+	}, [active]);
+	return <span data-testid="dictation-elapsed" className="shrink-0 font-mono text-xs text-muted-foreground">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>;
+}
+
+/** The input pill's mic (the mock-up's .p-mic): 44px, filled, left of the text; while a run is live it is a Stop button in a destructive tint. Same press rules as the strip. */
 export function DictationMicButton({ dictation }: { dictation: BarDictation }) {
 	const { press, working } = useMicPress(dictation);
 	const { active, error } = dictation;
 	const name = active ? "Stop dictation" : error ? `Dictation failed: ${error}` : "Dictate";
-	const tone = active ? "bg-destructive/10 text-destructive hover:bg-destructive/20" : "text-muted-foreground hover:bg-secondary hover:text-foreground";
+	const tone = active ? "bg-destructive/15 text-destructive hover:bg-destructive/25" : "bg-accent text-foreground hover:bg-accent/70";
 	return (
 		<Hint label={active ? "Stop dictation (Esc)" : (error ?? "Dictate")} side="top">
-			<button type="button" data-testid="dictation-toggle" aria-label={name} disabled={working} onClick={press} className={cn("flex size-11 shrink-0 items-center justify-center self-end rounded-full", tone)}>
-				{working ? <Loader2Icon className="size-5 animate-spin" /> : <MicIcon className={cn("size-5", active && "motion-safe:animate-pulse")} />}
+			<button type="button" data-testid="dictation-toggle" data-active={active ? "true" : undefined} aria-label={name} disabled={working} onClick={press} className={cn("flex size-11 shrink-0 items-center justify-center rounded-md transition-colors duration-(--motion-fast)", tone)}>
+				{working ? <Loader2Icon className="size-5 animate-spin" /> : active ? <SquareIcon className="size-5" /> : <MicIcon className="size-5" />}
 			</button>
 		</Hint>
 	);

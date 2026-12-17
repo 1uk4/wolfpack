@@ -120,7 +120,7 @@ describe("sweep decision events", () => {
   });
 
   it("unclassified (undeclared domain): decision, and still no sweep_item", async () => {
-    writeFileSync(join(roots.kbBase, "domains.yaml"), "domains:\n  wp: {}\n");
+    writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wp" }] }));
     drop("odd", "", "ghost");
     const r = await run();
     expect(r.unclassified).toBe(1);
@@ -209,7 +209,7 @@ describe("sweep decision events", () => {
   });
 
   it("a failing decision append on the unclassified path does not fail the item", async () => {
-    writeFileSync(join(roots.kbBase, "domains.yaml"), "domains:\n  wp: {}\n");
+    writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wp" }] }));
     drop("odd", "", "ghost");
     const r = await runW({ writer: failing({ appendLedger: () => { throw new Error("disk full"); } }) });
     expect(r.unclassified).toBe(1);

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chat bar: today vs proposed</title>
+<style>
+:root{--bg:#0f141a;--fg:#e6ebf0;--card:#161c24;--bd:#313b47;--mut:#8a96a3;--blue:#3b82f6;--ok:#34d399;--off:#6b7684;--warn:#f59e0b;--dest:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:17px;margin:36px 0 4px;padding-top:12px;border-top:1px solid var(--bd)}
+.sub{color:var(--mut);margin:0 0 16px;max-width:760px}
+.row{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;margin-bottom:28px}
+.cap{font-size:12px;color:var(--mut);margin:0 0 6px;text-transform:uppercase;letter-spacing:.04em}
+.stage{background:#0b0f14;border:1px dashed var(--bd);border-radius:10px;display:flex;align-items:flex-end;justify-content:center;padding:16px;max-width:100%}
+.stage.d{width:100%;max-width:800px}.stage.p{width:422px}
+.stage.s{height:170px}.stage.t{min-height:440px}
+.bar{width:100%;position:relative}.d .bar{max-width:736px}.p .bar{max-width:390px}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;display:inline-block}.dot.off{background:var(--off)}
+.av{width:28px;height:28px;border-radius:50%;background:var(--blue);display:grid;place-items:center;color:#fff;flex:none}
+.thumb{background:linear-gradient(135deg,#475569,#1e293b);flex:none}
+.kbd{font:11px ui-monospace,Menlo,monospace;color:var(--mut);border:1px solid var(--bd);border-radius:4px;padding:0 5px}
+.btn{display:grid;place-items:center;background:none;border:0;color:var(--mut);padding:0;flex:none}
+/* TODAY */
+.t-bar{background:var(--card);border:1px solid var(--blue);border-radius:20px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.t-head{display:flex;align-items:center;gap:10px;font-weight:600}.t-head .sp{flex:1}
+.t-head .btn:nth-of-type(1){margin-top:-4px}.t-head .btn:nth-of-type(3){margin-top:5px}
+.t-in{display:flex;align-items:flex-end;gap:10px}
+.t-field{flex:1;min-height:56px;background:#0f141a;border:1px solid var(--bd);border-radius:12px;padding:16px 14px;color:var(--mut)}
+.t-field.v{color:var(--fg);min-height:72px}
+.t-send{width:56px;height:56px;border-radius:12px;background:var(--blue);color:#fff;display:grid;place-items:center;flex:none}
+.t-att{display:flex;gap:10px;margin-bottom:2px}
+.t-card{display:flex;align-items:center;gap:10px;background:#0f141a;border:1px solid var(--bd);border-radius:12px;padding:8px 10px}
+.t-card .thumb{width:56px;height:56px;border-radius:8px}
+.t-pills{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--bd);padding-bottom:10px}
+.t-pill{display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:999px;padding:10px 20px;font-size:15px;background:#0f141a}
+.t-pill.a{border-color:var(--blue)}
+.t-roster{background:#0f141a;border:1px solid var(--bd);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;align-items:center}
+.t-thr{display:flex;align-items:center;gap:8px;padding:10px 6px;border-bottom:1px solid var(--bd)}.t-thr span{flex:1}
+/* PROPOSED */
+.p-bar{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px;transition:border-color .15s}
+.p-bar.f,.p-bar:focus-within{border-color:var(--blue)}
+.p-head{display:flex;align-items:center;gap:8px;height:32px}
+.p-name{display:flex;align-items:center;gap:8px;min-width:0;flex:1;height:32px;padding:0 6px;border-radius:10px;color:var(--fg);font-weight:600;background:none;border:0;text-align:left}
+.p-name:hover,.p-name.o{background:#1f2832}
+.p-name .av{width:20px;height:20px}.p-name .ti{font-weight:400;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-head .btn{width:32px;height:32px;border-radius:10px}.p-head .btn:hover{background:#1f2832;color:var(--fg)}
+.p-chips{display:flex;gap:6px;padding:0 4px 0 48px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:6px;height:24px;border:1px solid var(--bd);border-radius:10px;padding:0 4px 0 4px;font-size:12px;max-width:150px}
+.chip .thumb{width:16px;height:16px;border-radius:4px}.chip b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.chip .x{width:16px;height:16px;color:var(--mut)}.chip .x svg{width:12px;height:12px}
+.p-in{display:flex;align-items:center;gap:6px;background:#0f141a;border-radius:10px;padding:4px 6px 4px 4px;min-height:48px}
+.p-mic{width:44px;height:44px;border-radius:10px;color:var(--fg);background:#1f2832}
+.p-mic:hover{background:#28333f}.p-mic.on{background:rgba(248,113,113,.15);color:var(--dest)}
+.p-mic svg{width:22px;height:22px}
+.p-txt{flex:1;padding:0 4px;color:var(--mut);min-width:0;display:flex;align-items:center;gap:8px}.p-txt.v{color:var(--fg);line-height:1.35;padding:8px 4px}.p-txt .kbd{margin-left:auto;opacity:0}
+.p-bar:hover .p-txt .kbd,.p-bar.f .p-txt .kbd{opacity:1}
+.p-clip{width:28px;height:28px;border-radius:10px;color:#5d6977}.p-clip:hover{color:var(--fg);background:#1f2832}.p-clip svg{width:16px;height:16px}
+.p-send{width:36px;height:36px;border-radius:999px;display:grid;place-items:center;flex:none;background:#1f2832;color:#5d6977}
+.p-send.go{background:var(--blue);color:#fff}
+.wave{flex:1;display:flex;align-items:center;gap:3px;height:32px;padding:0 6px}.wave i{width:3px;border-radius:2px;background:var(--dest);display:block}
+.tm{font:12px ui-monospace,Menlo,monospace;color:var(--mut)}
+.p-menu{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:6px;margin-bottom:8px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.sec{display:flex;align-items:center;gap:8px;padding:8px 10px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}.sec em{font-style:normal;text-transform:none;letter-spacing:0}
+.it{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border-radius:10px}.it.a{background:#1f2832}.it span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .btn{width:28px;height:28px;border-radius:10px}.it .btn:hover{background:#28333f;color:var(--fg)}
+.it .n{font-size:11px;color:var(--warn)}
+.tip{position:relative}.tip::after{content:attr(data-tip);position:absolute;right:0;bottom:34px;background:#000;border:1px solid var(--bd);border-radius:4px;padding:3px 8px;font-size:12px;color:var(--fg);white-space:nowrap}
+.av.h{background:#8b5cf6}.av.j{background:#14b8a6}
+.avw{position:relative;display:inline-flex;flex:none}.avw .dot{position:absolute;right:-3px;bottom:-3px;box-sizing:content-box;border:2px solid var(--card)}
+.wc{display:flex;align-items:center;gap:6px;height:32px;padding:0 8px 0 4px;border-radius:10px;border:0;background:none;color:var(--mut);font:inherit;flex:none}
+.wc:hover{background:#1f2832;color:var(--fg)}.wc .av,.p-name .av{width:22px;height:22px}
+.p-name{flex:0 1 auto}.p-name .wn{flex:none}.sp2{flex:1}
+.ph .wn,.ph .wc .wl{display:none}.ph .wc{padding:0 4px}
+.it.home{font-weight:600}.it .hm{font-size:11px;color:var(--mut);font-weight:400}.hr{height:1px;background:var(--bd);margin:4px 8px}
+.qs{display:flex;flex-direction:column;gap:4px;padding:0 2px}
+.qr{display:flex;align-items:center;gap:8px;height:30px;padding:0 4px 0 10px;border-radius:10px;background:#1a222c;color:var(--mut);font-size:13px}
+.qr .qt{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.qr .lb{font-size:11px;flex:none}
+.qr svg.i{width:14px;height:14px}.qa{display:flex;opacity:0}.qr:hover .qa,.qr.h .qa,.ph .qa{opacity:1}
+.qa .btn{width:24px;height:24px;border-radius:8px}.qa .btn:hover{background:#28333f;color:var(--fg)}.ph .qa .btn{width:32px;height:32px}.ph .qr{height:36px}
+.qm{font-size:12px;color:var(--mut);padding:0 12px;text-align:left;background:none;border:0}
+.qs.fq{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:6px;margin-bottom:6px;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.tr{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.wb{align-self:flex-start;max-width:85%;background:var(--card);border-radius:10px;padding:8px 10px}
+.ub{align-self:flex-end;max-width:85%;background:#1d4ed8;color:#fff;border-radius:10px;padding:8px 10px}
+.qb{align-self:flex-end;max-width:85%;background:#1a222c;color:var(--mut);border-radius:10px;padding:8px 10px;opacity:.8}
+.qb small{display:flex;align-items:center;gap:4px;font-size:11px;margin-bottom:2px}.qb small svg.i{width:12px;height:12px}
+.note{font-size:12px;color:var(--mut);margin-top:6px;max-width:420px}
+</style></head><body>
+<h1>Floating chat bar: today vs proposed</h1>
+<p class="sub">Dark console theme. Colours, surfaces and radii come from the console tokens (background #0f141a, card #161c24, border #313b47, muted #8a96a3; radii 10/16, today ~20/12). Blue is the thread accent seen in the screenshots. Static mock-up, not wired.</p>
+<div id="app"></div>
+<script>
+const P={
+mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+clip:'<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+up:'<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+loc:'<circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/>',
+gear:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+dn:'<path d="m6 9 6 6 6-6"/>',x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
+eye:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+fox:'<path d="M4 4l5 3h6l5-3v8a8 8 0 0 1-16 0z"/>',
+clock:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+pen:'<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
+home:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .71-1.53l7-6a2 2 0 0 1 2.58 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'};
+const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24">${P[n]}</svg>`;
+const av=`<span class="av">${I('fox')}</span>`;
+const dot=o=>`<span class="dot ${o?'':'off'}"></span>`;
+const TXT='Can you check the F18 cutover checklist and list what is still open?';
+const T1='Thread status panel: layout and filters', T2='F18 Cutover release';
+const FN=['cutover-checklist.png','status-panel.png'];
+
+/* TODAY */
+function today(kind,ph){
+ const head=`<div class="t-head">${av}<span>ada</span><span class="sp"></span><button class="btn">${I('loc')}</button><button class="btn">${I('gear')}</button><button class="btn">${I('dn')}</button></div>`;
+ const att=kind==='text'?`<div class="t-att">${FN.map(f=>`<div class="t-card"><span class="thumb"></span><span style="max-width:${ph?70:150}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${f}</span>${I('x')}</div>`).join('')}</div>`:'';
+ const inp=`<div class="t-in"><button class="btn">${I('mic')}</button><div class="t-field ${kind==='text'?'v':''}">${kind==='text'?TXT:'Message ada…  (⌘J to focus)'}</div><button class="btn">${I('clip')}</button><div class="t-send">${I('up')}</div></div>`;
+ let top='';
+ if(kind==='exp') top=`<div class="t-pills">${[['ada',1,1],['orion',1,0],['juno',1,0]].map(w=>`<div class="t-pill ${w[2]?'a':''}">${w[0]} ${dot(1)}</div>`).join('')}</div>
+ <div class="t-roster"><b>ada</b><span style="color:var(--mut)">orchestrator</span><span>${dot(1)} online</span></div>
+ <div>${[T1,T2].map(t=>`<div class="t-thr"><span>${t}</span><button class="btn" aria-hidden="true">${I('eye')}</button></div>`).join('')}</div>`;
+ return `<div class="bar"><div class="t-bar">${top}${head}${att}${inp}</div></div>`;
+}
+/* PROPOSED */
+function prop(kind,ph){
+ const open=kind==='exp';
+ const aw=(c,o)=>`<span class="avw"><span class="av ${c}">${I('fox')}</span>${dot(o)}</span>`;
+ const wolves=`<button class="p-name ${open?'o':''}" title="ada: ${T1}. Switch thread">${aw('',1)}<span class="wn">ada</span><span class="ti">· ${T1}</span>${I('dn')}</button><button class="wc" title="orion: go to home thread">${aw('h',1)}<span class="wl">orion</span></button><button class="wc" title="juno: go to home thread">${aw('j',0)}<span class="wl">juno</span></button><span class="sp2"></span>`;
+ const qrow=(t,h)=>`<div class="qr ${h?'h':''}">${I('clock')}<span class="qt">${t}</span><span class="lb">Queued</span><span class="qa">${kind==='q3x'?'':`<button class="btn" title="Edit (put back in the field)">${I('pen')}</button>`}<button class="btn" title="Remove">${I('x')}</button></span></div>`;
+ const qbub=t=>`<div class="qb"><small>${I('clock')}Queued</small>${t}</div>`;
+ const QM=['Also check whether orion finished the nightly sweep','Questionnaire answers · 3 pages','Then summarise the open items as a list'];
+ const q=kind==='q1'?`<div class="qs fq">${qrow(QM[0],1)}</div>`:(kind==='q3'||kind==='q3x')?`<div class="qs fq">${QM.map((m,i)=>qrow(m,i===0)).join('')}</div>`:'';
+ const tr=(kind==='q1'||kind==='q3'||kind==='q3x')?`<div class="tr"><div class="ub">Can you check the F18 cutover checklist?</div><div class="wb">${kind==='q1'?'Checking the list now...':'Working through the checklist... 4 of 9 steps done'}</div></div>`:'';
+ const trOld=(kind==='q1'||kind==='q3')?`<div class="tr"><div class="ub">Can you check the F18 cutover checklist?</div><div class="wb">${kind==='q1'?'Checking the list now…':'Working through the checklist… 4 of 9 steps done'}</div>${kind==='q1'?qbub(QM[0]):QM.map(qbub).join('')}</div>`:'';
+ const head=`<div class="p-head">${wolves}<button class="btn" title="Locate thread">${I('loc')}</button><button class="btn" title="Settings">${I('gear')}</button><button class="btn" title="Collapse">${I('dn')}</button></div>`;
+ const chips=kind==='text'?`<div class="p-chips">${FN.map(f=>`<span class="chip"><span class="thumb"></span><b>${f}</b><button class="btn x">${I('x')}</button></span>`).join('')}</div>`:'';
+ const bars=[8,14,22,12,26,18,10,24,16,28,12,20,8,22,14,26,10,18,24,12,16,8,20,14,22,10,18,12];
+ let mid;
+ if(kind==='dict') mid=`<div class="wave">${bars.slice(0,ph?18:28).map(h=>`<i style="height:${h}px"></i>`).join('')}</div><span class="tm">0:07</span>`;
+ else if(kind==='text') mid=`<div class="p-txt v">${TXT}</div>`;
+ else mid=`<div class="p-txt">Message ada…<span class="kbd">⌘J</span></div>`;
+ const dict=kind==='dict';
+ const inp=`<div class="p-in"><button class="btn p-mic ${dict?'on':''}" title="${dict?'Stop dictation':'Dictate'}">${I(dict?'stop':'mic')}</button>${mid}${dict?'':`<button class="btn p-clip" title="Attach images (or drop them here)">${I('clip')}</button>`}<span class="p-send ${kind==='text'?'go':''}">${I('up')}</span></div>`;
+ const wolf=(n,o,ths)=>`<div class="sec">${dot(o)} ${n} <em>${o?'online':'offline'}</em></div>`+ths.map(([t,a,w,cnt])=>`<div class="it ${a?'a':''}"><span>${t}</span>${cnt?`<b class="n">${cnt} waiting</b>`:''}${w?`<button class="btn ${a?'tip':''}" ${a?'data-tip="Open visualizations of this thread"':''} aria-label="Open visualizations">${I('eye')}</button>`:''}</div>`).join('');
+ const th=(t,a,w,cnt,home)=>`<div class="it ${a?'a':''} ${home?'home':''}">${home?I('home'):''}<span>${t}${home?' <b class="hm">home</b>':''}</span>${cnt?`<b class="n">${cnt} waiting</b>`:''}${w?`<button class="btn ${a?'tip':''}" ${a?'data-tip="Open visualizations of this thread"':''} aria-label="Open visualizations">${I('eye')}</button>`:''}</div>`;
+ const menu=open?`<div class="p-menu">${th(T1,1,1,0,1)}<div class="hr"></div>${th(T2,0,0,1)}${th('Memory cost review',0,0,0)}${th('Chat bar redesign',0,1,0)}</div>`:'';
+ return `<div class="bar ${ph?'ph':''}">${menu}${tr}${q}<div class="p-bar ${kind==='text'||kind==='dict'||kind==='q3'||kind==='q3x'?'f':''}">${head}${chips}${inp}</div></div>`;
+}
+const states=[['collapsed','a','Collapsed, empty'],['text','b','Text + two attachments'],['exp','c','Expanded switcher']];
+let h='';
+function sect(title,desc,fn,extra){
+ h+=`<h2>${title}</h2><p class="sub">${desc}</p>`;
+ const all=extra?states.concat(extra):states;
+ for(const [k,l,name,nt] of all){
+  h+=`<div class="row">`;
+  for(const ph of [0,1]){
+   const cls=(ph?'p':'d')+' '+(k==='exp'?'t':'s');
+   const st=k==='collapsed'?'':k;
+   h+=`<div style="${ph?'':'flex:1 1 800px;max-width:800px'}"><p class="cap">${title} (${l}) · ${name} · ${ph?'phone 390px':'desktop 736px'}</p><div class="stage ${cls}" style="${{text:'min-height:230px',dict:'min-height:150px',q1:'min-height:320px',q3:'min-height:420px',q3x:'min-height:420px'}[k]||''}">${fn(st||'empty',ph)}</div>${nt?`<p class="note">${nt}</p>`:''}</div>`;
+  }
+  h+=`</div>`;
+ }
+}
+sect('Today','Blue outline plus a second border on the field; mic and paperclip float outside; 56px square send; big attachment cards from the bar edge; wolf pills, roster card and an unlabeled eye in the expanded list. Chevron/locate/gear sit at different heights.',today);
+sect('Proposed','One bar outline (brightens on focus), borderless input pill holding mic (left, 44px, prominent), text, quiet 16px paperclip, small round send. Wolf chips live in the name row: the selected wolf carries the thread switcher (ada · thread ▾), other wolves are chips that jump to their home thread. Two rows on desktop and phone. ⌘J hint appears on hover/focus only. Phone (390): non-selected wolves collapse to avatar + status dot, the selected wolf shows avatar + truncated thread title (name hidden), icons stay right. Expanded list shows only the selected wolf’s threads: home first, then feature threads.',prop,[['dict','d','Dictating'],['q1','e','One queued message (steer on, transient)','Steer on: the row appears at submit and disappears within moments; when the wolf picks the message up its row fades and slides up (about 150 ms) and the message appears in the transcript as a normal one. The floating stack is the only place queued messages show; there are no Queued bubbles in the transcript. Edit (pencil) only if the backend can take a queued message back; otherwise x only.'],['q3','f','Three queued while a turn runs (steer off)','Steer off: rows stack in a floating section above the bar (same width, small gap, soft shadow, outside the bar so visualizations are not squeezed), oldest first, max ~3 visible then a “+N more” row expands the rest. Edit puts the text back in the field (questionnaires reopen the card); × removes. Actions show on hover (desktop) and are always visible on phone. Each row fades and slides up when sent into the thread.'],['q3x','g','Three queued, remove only (no edit)','Variant if the backend cannot take a queued message back: no pencil, only x. Everything else is the same.']]);
+h+=`<p class="note">Eye meaning (from chat-bar code): in the thread list it opens that thread’s visualizations (frames), disabled when the thread has none; aria-label “Open visualizations of &lt;title&gt;”. Proposed adds a visible tooltip with that text.</p>`;
+document.getElementById('app').innerHTML=h;
+</script></body></html>

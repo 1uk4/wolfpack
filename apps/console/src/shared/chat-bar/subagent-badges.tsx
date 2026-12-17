@@ -3,8 +3,8 @@
 import { BotIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
-import { elapsedMs, formatChildElapsed, partitionChildren } from "../../core/thread/subagents";
-import type { ChildThread } from "../../core/thread/subagents";
+import { elapsedMs, formatChildElapsed, partitionChildren } from "../thread/subagents";
+import type { ChildThread } from "../thread/subagents";
 import { useSubagentChildren } from "../../systems/thread/model/use-subagent-children";
 import type { ThreadApi } from "../../systems/thread/api";
 import { useSubagentModal } from "../app/subagent-opener";

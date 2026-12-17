@@ -134,7 +134,7 @@ describe("durable task_done ship gate (confirm card)", () => {
   });
 
   // The tool's cwd here is the wolf den (a temp dir, not a git repo), so these tests exercise the title rule only;
-  // the git rule is covered in ship-checklist.test.ts.
+  // the git rule is covered in ship-checklist.integration.test.ts.
   const CHECKLIST = "Pre-ship UI checklist";
   const shipOnce = async (title: string): Promise<{ hold: string; shipped: string; id: string }> => {
     const t = add({ kind: "task", title });
@@ -316,7 +316,7 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect(items.get(b.id)!.stage).toBe("shipped");
     const d1 = await tw.client.getThread(tw.home);
     expect(d1.pendingCards ?? []).toHaveLength(0);
-    expect(d1.settings).toEqual({ tier: "main", autoShip: true });
+    expect(d1.settings).toEqual({ tier: "main", autoShip: true, steer: true });
   });
 
   it("the toggle belongs to its thread: another thread still asks", async () => {

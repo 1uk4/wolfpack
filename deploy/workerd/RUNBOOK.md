@@ -59,13 +59,14 @@ systemd-run --wait --pipe -p User=workerd -p NoNewPrivileges=yes -p ProtectSyste
   /usr/bin/node -e 'require("os").networkInterfaces(); console.log("netif ok")'
 ```
 ## F. Register, pair, start (my-hub, root)
-Order: host and wolf on the hub, then pair, then start. The admin token must never appear in argv, so curl reads the header from a process substitution (a bash builtin `printf`; `cat` only reads the file):
+Order: machine and wolf in the hub's pack, then pair, then start. The admin token must never appear in argv, so curl reads the header from a process substitution (a bash builtin `printf`; `cat` only reads the file):
 ```
 H=http://<tailnet-ip>:3150; J='Content-Type: application/json'
 hubcurl() { curl -sS -H @<(printf 'Authorization: Bearer %s\n' "$(cat /root/hubd-admin.token)") -H "$J" "$@"; }
-hubcurl -X POST $H/v1/registry/hosts  -d '{"name":"my-hub"}'
-hubcurl -X POST $H/v1/registry/wolves -d '{"name":"<wolf>","host":"my-hub","domains":["<domain>"]}'   # each 201
-hubcurl $H/v1/registry/wolves
+ifm() { printf 'If-Match: %s' "$(hubcurl -D - -o /dev/null $H/v1/pack | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"; }   # pack writes send the pack ETag
+hubcurl -H "$(ifm)" -X POST $H/v1/machines -d '{"name":"my-hub"}'
+hubcurl -H "$(ifm)" -X POST $H/v1/wolves -d '{"name":"<wolf>","machine":"my-hub","roles":{"<domain>":"contributor"}}'   # each 201
+hubcurl $H/v1/wolves
 CODE=$(runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind worker --host-id my-hub --data-dir /var/lib/hubd | sed -n 's/^pairing code: *\([A-Za-z0-9_-]*\).*/\1/p')   # single-use, 10 minutes
 [ "${#CODE}" -eq 16 ] || { echo "STOP: pairing code is ${#CODE} chars, expected 16 (base64url); do not continue, read it from the pair output by hand" >&2; false; }
 ( cd / && runuser -u workerd -- env WORKERD_CONFIG_DIR=/var/lib/workerd /usr/bin/node /opt/wolfpack-workerd/current/workerd.mjs pair http://<tailnet-ip>:3150 "$CODE" )

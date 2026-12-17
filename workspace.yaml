@@ -40,3 +40,25 @@ stages:
   - { name: cancelled, phase: closed }
 placement: { maxDeliverableDepth: 2 }
 gates: { graduate: owner, archive: owner, reassign: owner }
+# How agents run tests here (pattern syntax: TestRules in packages/workspaces/src/workspace-file.ts). A command that starts
+# with one of these word sequences is refused with the `run` line; `*` matches any words (flags, --filter x).
+tests:
+  run: node packages/cli/dist/bin/wolfpack.js run test -- run <files>
+  direct:
+    - pnpm * test
+    - npm * test
+    - vitest
+    - npx vitest
+    - pnpm * vitest
+    - tsx --test
+    - npx tsx --test
+    - pnpm * tsx --test
+    - node --test
+    - turbo run test
+    - npx turbo run test
+    - node scripts/turbo.mjs run test
+    - scripts/test.sh
+    - ./scripts/test.sh
+    - bash scripts/test.sh
+    - sh scripts/test.sh
+    - . scripts/test.sh

@@ -113,15 +113,17 @@ describe("memory plan route", () => {
     expect(p.consolidate.input.tokens).toBe(sent);
   });
 
-  it("builds the domain context from KB_BASE only when KB_OPS is set too, as the extension's kbRoots does", async () => {
+  it("builds the domain context from the workspaces: list, with KB_BASE descriptions only when KB_OPS is set too, as the extension's kbRoots does", async () => {
     const { den } = await boot();
     pool(den, 3);
     const kb = join(den, "..", "kb");
     mkdirSync(join(kb, "domains", "alpha"), { recursive: true });
     writeFileSync(join(kb, "domains", "alpha", "meta.yaml"), "label: Alpha\ndescription: a long distinctive description of the alpha domain\n");
-    const doc = { domains: ["alpha", "beta"] };
-    const tokens = async (env: NodeJS.ProcessEnv) => (await buildMemoryPlan({ wolf: "w", den, doc, env, query: {} })).consolidate.input.tokens;
+    const doc = { workspaces: ["alpha", "beta"] };
+    const tokens = async (env: NodeJS.ProcessEnv, d: Record<string, unknown> = doc) => (await buildMemoryPlan({ wolf: "w", den, doc: d, env, query: {} })).consolidate.input.tokens;
     const none = await tokens({});
+    // A wolf on several workspaces sends the domain list; one on a single workspace sends none.
+    expect(none).toBeGreaterThan(await tokens({}, { workspaces: ["alpha"] }));
     expect(await tokens({ KB_BASE: kb })).toBe(none); // no KB_OPS: live passes no kbBase, so no descriptions
     expect(await tokens({ KB_BASE: kb, KB_OPS: join(kb, "ops") })).toBeGreaterThan(none);
   });

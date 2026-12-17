@@ -91,7 +91,7 @@ describe("sweep onEvent", () => {
   });
 
   it("unclassified (undeclared domain): started, but no item (it appears only as a receipt)", async () => {
-    writeFileSync(join(roots.kbBase, "domains.yaml"), "domains:\n  wp: {}\n");
+    writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wp" }] }));
     drop("odd", "", "ghost");
     const r = await run();
     expect(r.unclassified).toBe(1);

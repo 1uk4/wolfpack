@@ -9,6 +9,7 @@ import { createHubServer, type HubServer } from "./server.js";
 import { hubRoots } from "./layout.js";
 import { listWorkItems, loadMergedWorkState, readWorkRecordFor } from "./work-reads.js";
 import { OP, seedTokens, wolfCast } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -229,7 +230,7 @@ describe("hub work reads: precedence, caching, errors", () => {
     const cast = await wolfCast(hub, ["alpha"], "wolfpack");
     const read = () => fetch(`${hub.url}/v1/work?domain=wolfpack`, { headers: cast.wolves.alpha! });
     expect((await read()).status).toBe(200);
-    expect((await fetch(`${hub.url}/v1/registry/wolves/alpha/retire`, { method: "POST", headers: cast.operator })).status).toBe(200);
+    expect((await packSeeder(hub.url, cast.operator).retire("alpha")).status).toBe(200);
     expect((await read()).status).toBe(403);
     const noDomain = await fetch(`${hub.url}/v1/work?ids=${T1}`, { headers: cast.wolves.alpha! });
     expect(await noDomain.json()).toEqual({ items: [], next: null });

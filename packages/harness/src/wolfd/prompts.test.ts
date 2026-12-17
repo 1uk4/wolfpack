@@ -61,6 +61,9 @@ describe("wolfd /prompts", () => {
     const put = await send(`${url}/orchestrator-rules`, "PUT", { text: "mine" }, { "If-Match": rules.etag });
     expect(put.status).toBe(200);
     expect(await put.json()).toMatchObject({ source: "override", text: "mine" });
+    // The list keeps the built-in text next to an override, so a client can diff an edit against what a reset restores.
+    const edited = (await (await send(url, "GET")).json()).prompts.find((p: { id: string }) => p.id === "orchestrator-rules");
+    expect(edited).toMatchObject({ source: "override", text: "mine", defaultText: rules.text });
 
     const del = await send(`${url}/orchestrator-rules`, "DELETE", undefined, await etagOf(url, "orchestrator-rules"));
     expect(await del.json()).toMatchObject({ source: "default", etag: rules.etag });
@@ -76,12 +79,13 @@ describe("wolfd /prompts", () => {
     expect((await (await send(`${url}/memory.consolidate-legacy-user`, "GET")).json()).source).toBe("default");
   });
 
-  it("answers 409 for a stale etag and keeps the current text", async () => {
+  it("answers 412 precondition_failed for a stale etag and keeps the current text", async () => {
     const { url } = await boot();
     const first = await (await send(`${url}/orchestrator-rules`, "GET")).json();
     await send(`${url}/orchestrator-rules`, "PUT", { text: "one" }, { "If-Match": first.etag });
     const stale = await send(`${url}/orchestrator-rules`, "PUT", { text: "two" }, { "If-Match": first.etag });
-    expect(stale.status).toBe(409);
+    expect(stale.status).toBe(412);
+    expect((await stale.json()).code).toBe("precondition_failed");
     expect((await (await send(`${url}/orchestrator-rules`, "GET")).json()).text).toBe("one");
   });
 

@@ -8,6 +8,7 @@ import { createHubServer as createRawHubServer, type HubServer } from "./server.
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 import { appendRecordLines, applyOps, assertSectionText, replaceSection } from "./work-writes.js";
 import { hubRoots } from "./layout.js";
+import { acquireWorkWriterLock } from "@wolfpack/engine";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 
 /** createHubServer on a data dir that already holds the test operator token (OP) and a worker token for host h1 (workerHeaders). */
@@ -131,6 +132,17 @@ describe("writer lock", () => {
     servers.pop();
     const again = await start(dir);
     expect((await fetch(again.url + `/v1/work?domain=${FIXTURE_DOMAIN}`, { headers: OP })).status).toBe(200);
+  });
+
+  it("runs on a writer lock its caller already holds (a sandbox), and leaves that lock to the caller on close", async () => {
+    const dir = mk();
+    const lock = acquireWorkWriterLock(dir);
+    const hub = await createHubServer({ dataDir: dir, writerLock: lock });
+    expect((await fetch(hub.url + `/v1/work?domain=${FIXTURE_DOMAIN}`, { headers: OP })).status).toBe(200);
+    await hub.close();
+    await expect(createHubServer({ dataDir: dir })).rejects.toThrow(/already has a writer/);
+    lock.release();
+    await start(dir);
   });
 });
 

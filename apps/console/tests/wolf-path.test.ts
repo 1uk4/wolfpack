@@ -1,7 +1,7 @@
 /** Seam: src/core/pack/wolf-path.ts (work-wolfpack-iafGCfG): the wolf page's URL <-> (host, name, tab), and the redirects from the old query links. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseWolfPath, wolfPath, wolfRedirect } from "../src/core/pack/wolf-path.ts";
+import { parseWolfPath, wolfPath, wolfRedirect } from "../src/systems/pack/model/wolf-path.ts";
 
 describe("wolf paths", () => {
 	it("parses /pack/wolves/<host>/<name>[/<tab>]; no tab means models; the list and other paths are not a wolf", () => {

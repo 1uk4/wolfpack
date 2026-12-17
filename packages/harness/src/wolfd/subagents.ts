@@ -1401,9 +1401,27 @@ ${text}`;
     );
   }
 
+  /**
+   * A "Not merged" / conflict notice describes a branch that is waiting for the owner. Once the child's worktree is gone
+   * (abandoned, removed by hand, merged since) it is stale and must not be replayed to the parent (work-wolfpack-UB6wVIT).
+   * The "Merged ..." notice is not stale: it is about a worktree that is gone by design.
+   */
+  private dropStaleMergeNotices(parentId: string): void {
+    let changed = false;
+    for (const rec of this.records) {
+      if (rec.parentThreadId !== parentId) continue;
+      const head = subAgentHead(rec.name, "merge");
+      const gone = !rec.workspace || !existsSync(rec.workspace.path);
+      const keep = rec.outbox.filter((d) => !(gone && d.text.startsWith(head) && /^(Not merged|Merge conflict)/.test(d.text.slice(head.length))));
+      if (keep.length !== rec.outbox.length) { rec.outbox = keep; changed = true; }
+    }
+    if (changed) this.persist();
+  }
+
   private async drain(parentId: string): Promise<void> {
     for (;;) {
       if (this.closed) return;
+      this.dropStaleMergeNotices(parentId);
       let next: { rec: ChildRecord; d: Delivery } | undefined;
       for (const rec of this.records) {
         if (rec.parentThreadId !== parentId) continue;

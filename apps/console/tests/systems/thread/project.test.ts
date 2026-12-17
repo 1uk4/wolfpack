@@ -80,9 +80,11 @@ describe("projectMessages: user messages", () => {
 		assert.deepEqual(parts[1]!.data, attachments);
 	});
 
-	it("keeps the text of a user message without attachments verbatim", () => {
-		const m: ThreadMessage = { id: "u1", role: "user", text: "[Attached image: x] literal", at };
-		assert.equal(projectMessages(view({ messages: [m] }))[0]!.parts[0]!.text, "[Attached image: x] literal");
+	it("never shows the raw image path of a user message that lacks attachment metadata", () => {
+		const m: ThreadMessage = { id: "u1", role: "user", text: "look\n[Attached image: /d/p.png]", at };
+		const shown = projectMessages(view({ messages: [m] }))[0]!.parts.map((p) => p.text ?? "").join("|");
+		assert.ok(!shown.includes("/d/p.png"));
+		assert.ok(shown.startsWith("look"));
 	});
 
 	it("turns a compaction marker into a compaction part", () => {

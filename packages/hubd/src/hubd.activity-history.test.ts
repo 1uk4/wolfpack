@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer, type HubServer } from "./server.js";
 import { seedFixture } from "./testing/fixture.js";
 import { OP, registerWolfOnHost, seedTokens } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -25,7 +26,7 @@ async function setup() {
   seedTokens(dir);
   const h = await createHubServer({ dataDir: dir });
   servers.push(h);
-  for (const d of ["alpha", "beta"]) await fetch(h.url + "/v1/registry/domains", { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ name: d }) });
+  for (const d of ["alpha", "beta"]) await packSeeder(h.url, OP).workspace(d);
   const wa = await registerWolfOnHost(h, OP, "wa", "ha", { domains: ["alpha"] });
   const wb = await registerWolfOnHost(h, OP, "wb", "hb", { domains: ["beta"] });
   const t = Date.now();

@@ -51,6 +51,7 @@ import { ATTACHMENT_MAX_PER_SUBMIT, askSupersedeDetail, pageCard, stepsKey, visi
 import { isImageOnly } from "./card-kinds/types.js";
 import { excludeFromFreeze, forgetContext } from "../context-notice.js";
 import { CardTracker, sourceOf, answerText, attachmentIds, questionNumbers, type ReadyAnswer, dropHiddenAnswers, supersededNotes, validateAnswers } from "./cards.js";
+import { MID_BUILD_TOOL } from "./mid-build-card.js";
 import { HttpError } from "./http-error.js";
 import { readFocus, runInTurnContext } from "@wolfpack/memory";
 
@@ -70,6 +71,8 @@ export interface ThreadHost {
   /** Runs before a home or feature thread starts a turn (any submit path): wolfd refreshes the workspace instructions. Must not throw. */
   beforeTurn?(threadId: string): void | Promise<void>;
   onError(error: unknown): void;
+  /** The owner's message superseded the thread's scope card: free the classifier slot. */
+  classifierSuperseded?(threadId: string): void;
   /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
   applyTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
   /** The task-update notice due for a conversation (bound item changed since the last one). Unset: no notices. */
@@ -107,6 +110,8 @@ interface QueuedOwner {
   text: string;
   refs: readonly AttachmentRef[];
   cardAnswers?: ReadyAnswer[];
+  /** The engine id the owner (and the console row) knows this message by; kept across an abort's resubmission. */
+  origId?: number;
 }
 
 const cardAnswersOf = (ready: readonly ReadyAnswer[]) => ({
@@ -116,8 +121,8 @@ const cardAnswersOf = (ready: readonly ReadyAnswer[]) => ({
 /** Idle keepalive on the thread stream: a comment frame so proxies and idle guards keep the connection open. */
 export const THREAD_STREAM_KEEPALIVE_MS = 15_000;
 
-/** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events). */
-const HANDOFF_TOOLS = new Set(["thread_open", "thread_review"]);
+/** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events, and kb_search hits). */
+const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
 
 export class ThreadRuntime {
   readonly cards: CardTracker;
@@ -133,6 +138,14 @@ export class ThreadRuntime {
   private readonly settledIds = new Map<number, { status: string; reason?: string }>();
   /** Owner messages withdrawn by an abort, waiting to be re-submitted as the next turn (original order). */
   private withdrawn: Array<QueuedOwner & { tries?: number }> = [];
+  /** Original submission id -> the engine id its abort-resend got (single-message resends only), so a late × still finds it. */
+  private readonly resentAs = new Map<number, { id: number; merged: boolean }>();
+  /** The abort-resend being sent right now (from taking the batch until the engine acked or failed): a × in that window edits or waits for it. */
+  private inflight: { items: Array<QueuedOwner & { tries?: number }>; started: boolean; done: Promise<void> } | null = null;
+  /** Withdraw attempts the engine has not answered yet, per id: their settle event must not trigger a resend. */
+  private readonly withdrawing = new Map<number, number>();
+  /** Submission ids the owner withdrew (the × on a queued row): the engine settles them "aborted" too, but they are not resent. Bounded. */
+  private readonly ownerWithdrawn = new Set<number>();
   private resubmitting = false;
   private lastActivity = Date.now();
   private toolsInFlight = new Set<string>();
@@ -186,11 +199,26 @@ export class ThreadRuntime {
     if (next.tier !== this.settings.tier) {
       if (this.running || this.answering > 0) this.pendingTier = next.tier;
       else {
-        await this.host.applyTier?.(this.conv, next.tier);
+        await this.configureNow(next.tier);
         this.pendingTier = undefined;
       }
     }
     this.settings = next;
+  }
+
+  /** Re-apply the thread's model (after a model PUT): now when idle, else from the next turn; a running turn is not interrupted. */
+  async refreshModel(): Promise<void> {
+    if (this.running || this.answering > 0) this.pendingTier = this.settings.tier;
+    else await this.configureNow(this.settings.tier);
+  }
+
+  /** An idle configure in flight: submit() waits for it so a turn never starts on the old model. */
+  private configuring?: Promise<void>;
+  private async configureNow(tier: ThreadTier): Promise<void> {
+    const p = this.host.applyTier?.(this.conv, tier) ?? Promise.resolve();
+    const settled = p.then(() => {}, () => {}).then(() => { if (this.configuring === settled) this.configuring = undefined; });
+    this.configuring = settled;
+    await p;
   }
 
   private flushPendingTier(): void {
@@ -329,7 +357,7 @@ export class ThreadRuntime {
     for (const ev of batch) {
       if (ev.type === "tool_execution_start") {
         this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
-        try { const s = ev as { toolName?: string; args?: unknown; parentToolCallId?: string }; if (!s.parentToolCallId) { this.host.toolStarted?.(this.summary.id, String(s.toolName), s.args); if (this.host.toolEnded && HANDOFF_TOOLS.has(String(s.toolName))) this.toolArgs.set(String((ev as { toolCallId?: unknown }).toolCallId), s.args); } } catch { /* observer only */ }
+        try { const s = ev as { toolName?: string; args?: unknown; parentToolCallId?: string }; if (!s.parentToolCallId) { this.host.toolStarted?.(this.summary.id, String(s.toolName), s.args); if (this.host.toolEnded && TOOL_END_TOOLS.has(String(s.toolName))) this.toolArgs.set(String((ev as { toolCallId?: unknown }).toolCallId), s.args); } } catch { /* observer only */ }
       }
       else if (ev.type === "tool_execution_end") {
         const callId = String((ev as { toolCallId?: unknown }).toolCallId);
@@ -353,7 +381,10 @@ export class ThreadRuntime {
         // (a compaction entry may arrive on any entry-carrying event; it is applied once, like a message)
         const entry = (ev as Extract<typeof ev, { type: "message_end" }>).entry;
         this.seenEntries.add(entry.id);
+        const before = this.messages.length;
         applyEntry(this.messages, entry);
+        const stored = this.messages.length > before ? this.messages[this.messages.length - 1] : undefined;
+        if (stored && stored.role === "user") this.emit({ type: "message", message: { ...stored } });
         // A dismissal (a skip, or a plain submit superseding cards) changes thread status: wake waiters.
         const closed = this.cards.apply(entry);
         this.syncCards(closed);
@@ -383,7 +414,7 @@ export class ThreadRuntime {
     const kept = this.ownerQueued.get(id);
     this.ownerQueued.delete(id);
     if (kept) {
-      if (r.status === "unanswered" && r.reason === "aborted") this.withdrawn.push(kept);
+      if (r.status === "unanswered" && r.reason === "aborted" && !this.isOwnerWithdrawn(id)) this.withdrawn.push(kept);
       return;
     }
     // Not tracked (yet): a submit() may still be awaiting the engine. Remember the outcome for it, bounded.
@@ -420,31 +451,109 @@ export class ThreadRuntime {
       }, 0);
       return;
     }
-    const items = this.withdrawn;
+    const batch = { items: this.withdrawn, started: false, done: Promise.resolve() };
+    let finish!: () => void;
+    batch.done = new Promise<void>((r) => (finish = r));
     this.withdrawn = [];
     this.resubmitting = true;
-    const text = items.map((i) => i.text).join("\n\n");
-    const refs = [...new Map(items.flatMap((i) => [...i.refs]).map((r) => [r.id, r])).values()];
-    const tries = Math.max(0, ...items.map((i) => i.tries ?? 0));
+    this.inflight = batch;
+    const end = (): void => {
+      this.resubmitting = false;
+      this.inflight = null;
+      finish();
+      this.maybeResubmit();
+    };
     // Deferred: the batch that ended the turn is still being applied.
     setTimeout(() => {
+      const items = batch.items; // a × may have removed some meanwhile
+      if (items.length === 0) return end();
+      batch.started = true;
+      const text = items.map((i) => i.text).join("\n\n");
+      const refs = [...new Map(items.flatMap((i) => [...i.refs]).map((r) => [r.id, r])).values()];
+      const tries = Math.max(0, ...items.map((i) => i.tries ?? 0));
+      const single = items.length === 1 ? items[0] : undefined;
       this.submit(text, "followUp", refs, { resubmit: true })
+        .then((ack) => {
+          if (ack.disposition === "queued" || ack.disposition === "steered") {
+            for (const i of items) {
+              if (i.origId === undefined) continue;
+              this.resentAs.set(i.origId, { id: Number(ack.messageId), merged: items.length > 1 });
+              if (this.resentAs.size > 200) this.resentAs.delete(this.resentAs.keys().next().value as number);
+            }
+          }
+        })
         .catch((e) => {
           this.host.onError(e);
           const turnId = this.running?.turnId;
           this.emit({ type: "error", ...(turnId ? { turnId } : {}), message: `Could not re-send your message after the abort${tries < 1 ? " (will retry once)" : ""}: ${JSON.stringify(text)}` });
-          if (tries < 1) this.withdrawn.unshift({ text, refs, tries: tries + 1 });
+          if (tries < 1) this.withdrawn.unshift({ text, refs, tries: tries + 1, ...(single?.origId !== undefined ? { origId: single.origId } : {}) });
         })
-        .finally(() => {
-          this.resubmitting = false;
-          this.maybeResubmit();
-        });
+        .finally(end);
     }, 0);
   }
 
   private async resubmitCardAnswers(ready: ReadyAnswer[]): Promise<void> {
     const r = await this.submitTurn({ input: this.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) });
     this.trackQueued(r, { text: "", refs: [], cardAnswers: ready });
+  }
+
+  private isOwnerWithdrawn(id: number): boolean {
+    return this.ownerWithdrawn.has(id) || this.withdrawing.has(id);
+  }
+
+  /**
+   * Withdraw a queued owner submission (the × on a queued row). conflict once the engine took it (or the row was
+   * re-sent merged with others: one of a merged set can't be taken back alone), not_found if unknown.
+   */
+  async withdraw(messageId: string): Promise<void> {
+    let id = Number(messageId);
+    // An abort may have settled it already and queued it for resubmission: drop that pending resend.
+    const pending = this.withdrawn.findIndex((i) => i.origId === id);
+    if (pending >= 0) {
+      this.withdrawn.splice(pending, 1);
+      this.ownerQueued.delete(id);
+      this.queuedInputs.delete(id);
+      return;
+    }
+    // The resend is being sent right now.
+    const fl = this.inflight;
+    if (fl?.items.some((i) => i.origId === id)) {
+      if (!fl.started) {
+        fl.items = fl.items.filter((i) => i.origId !== id);
+        this.ownerQueued.delete(id);
+        this.queuedInputs.delete(id);
+        return;
+      }
+      if (fl.items.length > 1) throw new HttpError("conflict", `submission ${messageId} was re-sent together with other messages`);
+      await fl.done; // acked: it is now under a new id (or failed and is pending again)
+      return this.withdraw(messageId);
+    }
+    // Or the resend already went out under a new engine id: withdraw that one.
+    const resent = this.resentAs.get(id);
+    if (resent !== undefined) {
+      if (resent.merged) throw new HttpError("conflict", `submission ${messageId} was re-sent together with other messages`);
+      id = resent.id;
+    }
+    messageId = String(id);
+    this.withdrawing.set(id, (this.withdrawing.get(id) ?? 0) + 1); // before the engine acts: its settle event may be pumped before this returns
+    let out: string;
+    try {
+      out = await this.conv.withdraw(messageId);
+    } finally {
+      const n = (this.withdrawing.get(id) ?? 1) - 1;
+      if (n <= 0) this.withdrawing.delete(id);
+      else this.withdrawing.set(id, n);
+    }
+    if (out === "withdrawn") {
+      this.ownerWithdrawn.add(id);
+      // The cap only evicts settled marks; in-flight attempts live in `withdrawing`.
+      if (this.ownerWithdrawn.size > 200) this.ownerWithdrawn.delete(this.ownerWithdrawn.values().next().value as number);
+    }
+    if (out === "taken") throw new HttpError("conflict", `submission ${messageId} was already taken`);
+    if (out === "unknown") throw new HttpError("not_found", `submission ${messageId}`);
+    // Forget it, so it is never resubmitted as an aborted owner message.
+    this.ownerQueued.delete(id);
+    this.queuedInputs.delete(id);
   }
 
   /** Remember an accepted steer/queue so an abort's withdrawal can re-send it (shared by chat messages and card answers). */
@@ -454,10 +563,11 @@ export class ThreadRuntime {
     if (!Number.isFinite(id)) return;
     const settled = this.settledIds.get(id);
     this.settledIds.delete(id);
-    if (!settled) this.ownerQueued.set(id, item);
-    else if (settled.status === "unanswered" && settled.reason === "aborted") {
+    const tracked = { ...item, origId: item.origId ?? id };
+    if (!settled) this.ownerQueued.set(id, tracked);
+    else if (settled.status === "unanswered" && settled.reason === "aborted" && !this.isOwnerWithdrawn(id)) {
       // The withdrawal was pumped before this submit returned.
-      this.withdrawn.push(item);
+      this.withdrawn.push(tracked);
       this.maybeResubmit();
     }
   }
@@ -628,9 +738,13 @@ export class ThreadRuntime {
     fix("thinking-delta", c.staleThinking, c.thinking);
   }
 
+  /** Id of the last turn-end event: messages after it belong to the next turn. */
+  private lastTurnEndId = 0;
+
   private emit(draft: ThreadEventDraft): void {
     if (draft.type === "turn-start") {
-      this.buffer = [];
+      // Messages stored since the last turn ended (the owner's text that starts this turn) stay replayable.
+      this.buffer = this.buffer.filter((e) => e.type === "message" && e.id > this.lastTurnEndId);
       // A card-answer turn counts from the answer (the thread was busy from then). Otherwise now. The event carries it so
       // live and replayed streams (the buffer) give the console the server's clock.
       const startedAt = this.answerStartedAt ?? new Date().toISOString();
@@ -646,6 +760,7 @@ export class ThreadRuntime {
     const full = stampEvent(draft, { threadId: this.summary.id, id: ++this.seq, actor });
     this.buffer.push(full);
     if (draft.type === "turn-end") {
+      this.lastTurnEndId = full.id;
       this.running = null;
       this.disarmWatchdog();
       this.toolsInFlight.clear();
@@ -757,7 +872,8 @@ export class ThreadRuntime {
     return runInTurnContext({ threadId: s.id, ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}), ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}) }, () => this.conv.submit(req));
   }
 
-  async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean } = {}): Promise<SubmitAck> {
+  async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean; fromOwner?: boolean } = {}): Promise<SubmitAck> {
+    await this.configuring;
     const before = this.turnStarts;
     if (!this.isChild && this.host.beforeTurn) { try { await this.host.beforeTurn(this.summary.id); } catch (e) { this.host.onError(e); } }
     const textOnly = text;
@@ -817,6 +933,9 @@ export class ThreadRuntime {
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (!opts.internal && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.supersedePending();
+    // Only the owner's own message replaces wolfd's scope card (it is not in the transcript, so no pi.user entry dismisses it);
+    // wolfd-originated submits (steers, reports, end-of-feature) leave it pending.
+    if (opts.fromOwner) this.dismissScopeCards();
     if (refs.length > 0 && this.host.den) {
       try {
         recordSubmission(this.host.den, this.summary.id, r.messageId, refs);
@@ -1045,6 +1164,28 @@ export class ThreadRuntime {
     this.announceHeld(callId);
   }
 
+  /** The scope card ("New work while building") follows the ask rule: the owner's next message replaces it. The switch card does not. */
+  private dismissScopeCards(): void {
+    const ids = this.cards.dismissExternal((c) => c.tool === MID_BUILD_TOOL);
+    if (ids.length === 0) return;
+    this.host.classifierSuperseded?.(this.summary.id);
+    this.closeSuperseded(ids);
+  }
+
+  private closeSuperseded(ids: readonly string[]): void {
+    this.syncCards(new Map(ids.map((id): [string, CardClosed] => [id, "superseded"])));
+    this.notify();
+  }
+
+  /** Mark a classifier card as being answered, so a chat message arriving meanwhile cannot close it. */
+  claimClassifierCard(callId: string): void {
+    this.cards.claimExternal(callId);
+  }
+
+  releaseClassifierCard(callId: string): void {
+    this.cards.unclaimExternal(callId);
+  }
+
   /** Close every pending card as superseded, now (the later pi.user entry then finds nothing to dismiss). */
   supersedePending(): void {
     // Claimed cards (an answer is mid-submit) are not touched: they end answered/skipped, exactly once.
@@ -1054,8 +1195,7 @@ export class ThreadRuntime {
       const turnId = this.running?.turnId;
       this.emit({ type: "error", ...(turnId ? { turnId } : {}), message: `Your message replaced ${ids.length === 1 ? "the pending question" : "the pending questions"}; the saved answer${heldDiscarded.length === 1 ? "" : "s"} (call ${heldDiscarded.join(", ")}) ${heldDiscarded.length === 1 ? "was" : "were"} discarded.` });
     }
-    this.syncCards(new Map(ids.map((id): [string, CardClosed] => [id, "superseded"])));
-    this.notify();
+    this.closeSuperseded(ids);
   }
 
   /**

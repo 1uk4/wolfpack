@@ -11,6 +11,7 @@ import { hubRoots } from "./layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { kbMigrateRetired } from "./kb-migrate-retired.js";
 import { seedTokens } from "./testing/tokens.js";
+import { writeTestPack } from "./testing/fixture.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -42,7 +43,7 @@ function fixture() {
   put(ep(B), entry(B, "sec-wolfpack-shared"));
   put(ep(C), entry(C, "sec-wolfpack-shared"));
   put(ep(P), entry(P, "sec-wolfpack-shared", "anchor: pinned-record\n"));
-  put(join(roots.kbBase, "domains.yaml"), "domains:\n  wolfpack:\n    label: Wolfpack\n");
+  writeTestPack(dataDir, { wolfpack: { label: "Wolfpack" } });
   writeSections(roots, [sec("sec-wolfpack-solo", "wolfpack", 1), sec("sec-wolfpack-shared", "wolfpack", 3)] as never);
   return { dataDir, roots, ep, versions };
 }

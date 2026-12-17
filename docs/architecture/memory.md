@@ -56,7 +56,7 @@ The promote pass runs once per UTC day, only after an auto-consolidate (threshol
 | Consolidate, promote | `client.memory.consolidate`, `client.memory.promote` |
 | Prompt templates | the existing prompt ops (`PUT /v1/wolves/:name/prompts`) |
 
-The console's memory handlers (`apps/console/src/server/kb/memory-api.ts`) already go through the client, and nothing in the console, CLI or harness reads settings or the plan over raw HTTP, so F9a-7 moved no caller. The crawl client moved onto `KbPort` in F9b-5. Direct callers that stay: filing, den and graduation (F9c, F9d), and the `/work` reads in `memory-read.ts` and `work-record.ts` (F7, F5).
+The console's memory reads (`apps/console/src/systems/memory/service.ts`; the old server's `memory-api.ts` was deleted in F18) go through the client, and nothing in the console, CLI or harness reads settings or the plan over raw HTTP, so F9a-7 moved no caller. The crawl client moved onto `KbPort` in F9b-5. Direct callers that stay: filing, den and graduation (F9c, F9d), and the `/work` reads in `memory-read.ts` and `work-record.ts` (F7, F5).
 
 ## `KbPort` and the contribution contract
 

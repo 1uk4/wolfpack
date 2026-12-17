@@ -99,4 +99,15 @@ describe("status", () => {
     const e = await ops.status({ machine: "far", wolf: "nope" }).catch((err: unknown) => err);
     expect(e).toMatchObject({ code: "not_found" });
   });
+
+  it("reads the v1 wolf page (machine, state) and ignores the legacy roster when both are present", async () => {
+    const s = routes({
+      "http://hub.test/v1/wolves": [200, {
+        items: [{ id: "ranger", name: "ranger", machine: "far", state: "busy", status: "busy" }, { id: "alpha", name: "alpha", machine: "other", state: "online", status: "online" }],
+        next: null,
+        wolves: [{ id: "stale", name: "stale", host: "far", status: "offline" }],
+      }],
+    });
+    expect(await make(s.fetch).status({ machine: "far" })).toEqual({ wolves: [{ name: "ranger", state: "busy" }] });
+  });
 });

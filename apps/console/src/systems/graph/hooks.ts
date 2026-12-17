@@ -47,7 +47,9 @@ export function useGraph(): QueryShape<GraphData> {
 
 /** The branch trees of the map's workspaces: read again every 30 s while the page is visible (a stale answer is dropped by the query's own latest-wins). */
 export function useBranchTrees(wsIds: readonly string[]): QueryShape<BranchTrees> {
-	const q = useServiceQuery(wsIds.length === 0 ? null : queries.branches(useRuntime().client.api, wsIds));
+	// useRuntime runs on every render: called inside the ternary it ran only once workspaces existed, changing the hook order.
+	const api = useRuntime().client.api;
+	const q = useServiceQuery(wsIds.length === 0 ? null : queries.branches(api, wsIds));
 	const refresh = q.refresh;
 	useEffect(() => {
 		if (wsIds.length === 0) return;

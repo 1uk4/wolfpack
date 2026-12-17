@@ -31,6 +31,8 @@ function setup(lane: string): KbRoots {
   const roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
   mkdirSync(join(roots.opsRoot, lane, "w1"), { recursive: true });
   mkdirSync(join(roots.opsRoot, "ledger"), { recursive: true });
+  mkdirSync(roots.kbBase, { recursive: true });
+  writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "sj" }] })); // the declared set KbSync writes
   writeFileSync(join(roots.opsRoot, lane, "w1", "t.md"), `---\nfrom: w1\nden_topic_id: t\ncontent_hash: c0de\nprev_hash: null\ndomain_hint: sj\n---\n\n# A title\n\nbody\n`);
   return roots;
 }
@@ -51,7 +53,7 @@ describe("sweep write hook", () => {
     expect(readdirSync(join(b.opsRoot, "receipts", "w1"))).toHaveLength(1);
     expect(readLedger(b).map((e) => (e as { t: string }).t)).toEqual(readLedger(a).map((e) => (e as { t: string }).t));
     // every kind of write went through the hook
-    for (const k of ["commitEntry", "appendLedger", "writeSectionsMerged", "renderDomain", "renderRegistry", "writeReceipt", "markProcessed", "gitCommit"]) expect(calls).toContain(k);
+    for (const k of ["commitEntry", "appendLedger", "writeSectionsMerged", "renderDomain", "renderRegistry", "writeReceipt", "markProcessed"]) expect(calls).toContain(k);
   });
 
   it("does not append its mid-sweep events to the ledger array the caller handed in", async () => {

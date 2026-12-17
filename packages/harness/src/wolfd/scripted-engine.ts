@@ -49,7 +49,7 @@ export class ScriptedEngine implements EngineConversation {
   private nextId = 1;
   private entries: unknown[] = [];
   private run: Run | null = null;
-  private followUps: string[] = [];
+  private followUps: Array<{ id: number; input: string }> = [];
   private finalOverride: string | undefined;
   private restream: { head: string; tail: string } | undefined;
   private readonly watchers = new Set<(batch: readonly EngineEvent[]) => void>();
@@ -117,11 +117,20 @@ export class ScriptedEngine implements EngineConversation {
     }
     if (whenBusy === "reject") throw new EngineBusyError();
     if (whenBusy === "followUp") {
-      this.followUps.push(input);
+      this.followUps.push({ id, input });
       return { messageId: String(id), disposition: "queued" };
     }
     this.emit([...this.userEntry(input), ev({ type: "submission", record: { type: "input", status: "placed", id } })]);
     return { messageId: String(id), disposition: "steered" };
+  }
+
+  async withdraw(messageId: string): Promise<"withdrawn" | "taken" | "unknown"> {
+    const i = this.followUps.findIndex((f) => String(f.id) === messageId);
+    if (i >= 0) {
+      this.followUps.splice(i, 1);
+      return "withdrawn";
+    }
+    return Number(messageId) > 0 && Number(messageId) < this.nextId ? "taken" : "unknown";
   }
 
   async abort(): Promise<void> {
@@ -222,7 +231,7 @@ export class ScriptedEngine implements EngineConversation {
       this.run = null;
       resolveDone();
       const next = this.followUps.shift();
-      if (next !== undefined && !run.aborted) this.startRun(this.nextId++, next);
+      if (next !== undefined && !run.aborted) this.startRun(next.id, next.input);
     });
   }
 

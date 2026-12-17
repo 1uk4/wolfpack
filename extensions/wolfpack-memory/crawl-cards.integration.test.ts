@@ -56,7 +56,7 @@ async function boot(script: Parameters<typeof createScriptedModel>[0]) {
   const tier = { model: scripted.modelId, modelSource: "default", provider: scripted.provider, piModel: `${scripted.provider}/${scripted.modelId}` };
   writeFileSync(join(root, "models.json"), JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }));
   mkdirSync(join(root, "work"));
-  writeFileSync(join(root, "wolf.yaml"), `name: crawler\nworkspace: ${join(root, "work")}\ndomains: [wolfpack]\nextensions: [memory]\n`);
+  writeFileSync(join(root, "wolf.yaml"), `name: crawler\ncwd: ${join(root, "work")}\nworkspaces: [wolfpack]\nextensions: [memory]\n`);
   await esbuild.build({
     entryPoints: [join(__dirname, "durable.ts")],
     outfile: join(root, "den", "extensions", "wolfpack-memory", "index.js"),

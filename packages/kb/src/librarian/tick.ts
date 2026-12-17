@@ -11,8 +11,8 @@
  */
 import { performance } from "node:perf_hooks";
 import { SWEEP, type Engine } from "@wolfpack/engine";
-import { DomainsFileError } from "../shared/domain-registry.js";
 import { readDeclaredDomains } from "./domains.js";
+import { WORKSPACES_FILE } from "../shared/domain-registry.js";
 import { rebuildJournalPresent } from "../store/index.js";
 import { tryRecoverAndRender, badJournalNote } from "./rebuild-recover.js";
 import type { KbRoots, KbEvent } from "../shared/index.js";
@@ -32,7 +32,15 @@ import { runOverlapStep } from "./overlap-pass.js";
 import { DEFAULT_RULES } from "./tree-rules.js";
 import { acquireLease, freshLeaseIn, wolfLeaseDirs } from "../store/index.js";
 
+/** Minimum pause (ms) after a tick, so queued HTTP requests get served before the next one starts. */
+const DEFAULT_IDLE_GAP_MS = 25;
+const idleGap = (ms = DEFAULT_IDLE_GAP_MS) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
+
 export interface SweepTickOptions {
+  /** Optional: marks a tick or step as in flight and returns its end (the hub's stall attribution; kb does not depend on hubd). */
+  track?: (label: string) => () => void;
+  /** Pause after each tick, in ms (default 25; 0 disables). */
+  idleGapMs?: number;
   roots: KbRoots;
   /** Builds the engine; called once per tick, and only when the inbox has work. */
   createEngine: () => Engine;
@@ -90,6 +98,11 @@ export interface SweepTickOptions {
   idleBacklog?: boolean;
   /** Effective merge tuning for this tick (the hub KB settings); each absent value falls back to SWEEP. */
   tuning?: Partial<SweepTuning>;
+  /**
+   * The declared domains the sweep may commit into (read once per tick). hubd passes its pack.yaml `workspaces`. Unset: the wolf's
+   * <kbBase>/workspaces.json (readDeclaredDomains), with the fail-closed skip below.
+   */
+  declared?: () => ReadonlySet<string>;
 }
 
 function postSweepReorgEnabled(opts: SweepTickOptions): boolean {
@@ -186,7 +199,7 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
     if (opts.idleBacklog !== true) return { outcome: "idle", sweep: emptyResult() };
     // Nothing queued: only the backlog step can run (one split of a due oversized section). A settled KB costs stat calls: the engine
     // and embedder are built only when a section is due, and nothing is logged or committed when nothing split.
-    // Deliberately skipped here, unlike a working tick: the WOLFPACK_DOMAINS_FILE gate (nothing from the inbox is admitted, so there
+    // Deliberately skipped here, unlike a working tick: the workspaces.json gate (nothing from the inbox is admitted, so there
     // is nothing to fail closed on) and noteDrainProgress (no item was drained). An idle split can make a pending rebuild plan stale
     // (its apply answers 409); accepted, because the sweep replaces rebuilds.
     // A kept verdict only writes keptDirectCount to _sections.json; that file lives outside the git-committed KB base (see
@@ -198,13 +211,15 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
     }
   }
 
-  // Fail closed: an unusable WOLFPACK_DOMAINS_FILE skips this tick (logged, retried next run), it never opens the gate or crashes the loop.
-  try {
-    readDeclaredDomains(roots);
-  } catch (err) {
-    if (!(err instanceof DomainsFileError)) throw err;
-    opts.notify?.(`sweep: skipped, ${err.message}`);
-    return { outcome: "backoff", sweep: { ...emptyResult(), remaining: countPending(roots.opsRoot, { lane: opts.lane }).total, paused: err.message } };
+  // Fail closed: a wolf without a usable <kbBase>/workspaces.json (KbSync has not reached the hub yet) skips this tick (logged,
+  // retried next run). Nothing is committed or quarantined, so the inbox waits for the declared set instead of opening the gate.
+  if (!opts.declared && readDeclaredDomains(roots) === null) {
+    const why = `no declared workspaces: ${WORKSPACES_FILE} is missing or unreadable in ${roots.kbBase} (KbSync writes it after a sync with the hub)`;
+    if (!warnedNoWorkspaces.has(roots.kbBase)) {
+      warnedNoWorkspaces.add(roots.kbBase); // one line per process, not per tick; the paused reason still carries the detail
+      opts.notify?.(`sweep disabled until ${WORKSPACES_FILE} exists (written by KB sync from the hub's /v1/workspaces)`);
+    }
+    return { outcome: "backoff", sweep: { ...emptyResult(), remaining: countPending(roots.opsRoot, { lane: opts.lane }).total, paused: why } };
   }
 
   try {
@@ -217,6 +232,9 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
     return infraBackoff(opts, err);
   }
 }
+
+/** kbBase dirs already told that the sweep waits for workspaces.json (once per process). */
+const warnedNoWorkspaces = new Set<string>();
 
 /** An infrastructure error enters the shared backoff and comes back as "backoff"; any other error is rethrown. */
 async function infraBackoff(opts: SweepTickOptions, err: unknown): Promise<SweepTickResult> {
@@ -291,12 +309,13 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
   const { roots, notify } = opts;
   const tickStartedAt = Date.now();
   const engine = idle ? lazyEngine(opts.createEngine) : opts.createEngine();
+  const declared = opts.declared ? opts.declared() : readDeclaredDomains(roots);
 
   // Built on first use: a duplicate-only inbox never reads the vector cache.
   let embedder: CachedEmbedder | undefined;
   const getEmbedder = () => (embedder ??= opts.getEmbedder?.() ?? createEmbedder(roots));
   let liveEntries = 0;
-  const timings = createTimings();
+  const timings = createTimings(opts.track);
   // The ledger is parsed once per tick; the sweep's duplicate check and the vectors share it (nothing appends before both ran).
   let ledgerMemo: Promise<KbEvent[]> | undefined;
   const readLog = () => (ledgerMemo ??= readLedgerAsync(roots));
@@ -311,19 +330,21 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
   // while the tick's run budget lasts. Report only (no merge or move), no model call (cached vectors only); a failure never fails the tick.
   const overlapStep = async () => {
     const t0 = performance.now();
+    const endTrack = opts.track?.("curator:overlap");
     try {
       const loadVectors = async () => buildEntryVectors(roots, foldRegistry(await readLog()), getEmbedder(), undefined, undefined, true);
       await runOverlapStep({ roots, loadVectors, deadlineAt: tickStartedAt + (opts.budgetMs ?? SWEEP.runBudgetMs), notify });
     } catch (err) {
       notify?.(`overlap: ${err instanceof Error ? err.message : err}`);
     } finally {
+      endTrack?.();
       timings.add("overlap", performance.now() - t0);
     }
   };
 
   // Past the run budget plus slack the sweep is aborted (it stops at the next item boundary) and the tick waits for it to end.
   const swept = await sweepWithin(opts.outerBudgetMs ?? SWEEP.runBudgetMs + SWEEP.embedTimeoutMs * 4, { graceMs: opts.abortGraceMs ?? ABORT_GRACE_MS, repeatMs: opts.abortRepeatMs ?? ABORT_REPEAT_MS, capMs: opts.abortCapMs ?? ABORT_CAP_MS, warn: (m) => void opts.alert?.(m), onStuck: opts.onSweepStuck }, (signal) =>
-    sweep({ engine, roots, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, ...(opts.contributeGate ? { contributeGate: opts.contributeGate } : {}), onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.tuning ? { tuning: opts.tuning } : {}), ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
+    sweep({ engine, roots, declared, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, ...(opts.contributeGate ? { contributeGate: opts.contributeGate } : {}), onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.tuning ? { tuning: opts.tuning } : {}), ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
   );
 
   // Idle (empty inbox): "ran" only when the backlog split something, so the host persists it; no reorg, compaction or timing line.
@@ -348,17 +369,21 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
 
   // Cache upkeep: after a reorg (entries were rewritten) or once the file
   // holds far more vectors than there are entries.
-  if (embedder && (reorged || embedder.shouldCompact(liveEntries))) {
+  if (embedder && swept.remaining === 0 && (reorged || embedder.shouldCompact(liveEntries))) {
     try {
       const live = embedder;
-      const dropped = timings.time("compact", () => live.compact(currentEntryHashes(roots)));
+      const keep = timings.time("compact-hashes", () => currentEntryHashes(roots));
+      const tCompact = performance.now();
+      const dropped = await Promise.resolve(live.compact(keep)).finally(() => timings.add("compact", performance.now() - tCompact));
       if (dropped > 0) notify?.(`Vector cache compacted: dropped ${dropped} stale vector(s)`);
     } catch (err) {
       notify?.(`Vector cache compaction failed: ${err instanceof Error ? err.message : err}`);
     }
   }
 
-  await overlapStep();
+  // A queued item means more ticks follow: the report only needs to settle once the queue is empty.
+  if (swept.remaining === 0) await overlapStep();
   notify?.(timings.line(TICK_STEPS));
+  await idleGap(opts.idleGapMs);
   return { outcome: "ran", sweep: swept, reorg: reorged };
 }

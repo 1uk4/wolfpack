@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { ModelRow } from "@wolfpack/protocol";
+import { badgeVisible, compactLabel, defaultDetail } from "../../src/shared/chat-bar/model-picker-rules.ts";
+
+const row = (o: Partial<ModelRow> & { id: string }): ModelRow => ({ provider: "anthropic", label: o.id, kind: "chat", codingChat: true, ...o });
+const rows: ModelRow[] = [
+	row({ id: "opus", label: "Opus 5.5", hint: "Deepest reasoning" }),
+	row({ id: "sonnet", label: "Sonnet 5.5", default: true }),
+	{ provider: "deepgram", id: "nova", label: "Nova", kind: "speech", codingChat: false },
+	row({ provider: "openai", id: "gpt", label: "GPT", reachable: false, reason: "not-supported" }),
+];
+
+describe("model picker rules", () => {
+	it("hides the badge on closed and sub-agent threads, compacts the phone label, names the default's model", () => {
+		assert.deepEqual([badgeVisible({ kind: "feature", closed: true }), badgeVisible({ kind: "home" }), badgeVisible({ kind: "feature", parentThreadId: "p" }), badgeVisible({ kind: "process" })], [false, true, false, false]);
+		assert.equal(compactLabel("Claude Sonnet 5.5", "anthropic"), "Sonnet 5.5");
+		assert.equal(defaultDetail({ model: null, effective: { provider: "anthropic", id: "opus" } }, rows), "Opus 5.5");
+		assert.equal(defaultDetail({ model: { provider: "anthropic", id: "opus" } }, rows), null);
+	});
+});

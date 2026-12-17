@@ -21,6 +21,7 @@ test("BUG-07: the Den count comes from the tree's untagged pending, not the pool
 test("ME-04.6: actions are hidden only when every machine that answered has no chat key set", () => {
 	assert.equal(actionsHiddenBy([{ keys: [{ name: "anthropic", set: false }] }]), true);
 	assert.equal(actionsHiddenBy([{ keys: [{ name: "anthropic", set: false }] }, { keys: [{ name: "anthropic", set: true }] }]), false);
+	assert.equal(actionsHiddenBy([{ keys: [{ name: "anthropic", set: false }], subscription: true }]), false);
 	assert.equal(actionsHiddenBy([]), false);
 	assert.equal(actionsHiddenBy(null), false);
 });

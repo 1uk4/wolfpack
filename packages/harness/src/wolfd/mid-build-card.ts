@@ -17,7 +17,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readFocus } from "@wolfpack/memory";
+import { readFocus, unfocusCompleted, type Focus } from "@wolfpack/memory";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { ClassifierSlots } from "./classifier-slots.js";
 import { isWorkId } from "./memory-read.js";
@@ -40,6 +40,8 @@ export interface MidBuildDeps {
   work: MidBuildWork;
   /** Start the detour: create the item and steer the same thread to work it now (no child), focus unchanged. */
   detour?(threadId: string, proposal: MidBuildProposal): Promise<void>;
+  /** Is the focused item still live? "done": shipped, archived, graduated or cancelled. "unknown": the Work API could not say. Unset: not checked. */
+  itemState?(itemId: string): Promise<{ state: "live" | "unknown" } | { state: "done"; title?: string }>;
 }
 
 export type MidBuildOutcome = { choice: "add" | "file"; itemId: string } | { choice: "detour" };
@@ -47,7 +49,8 @@ export type MidBuildRaise =
   | { kind: "card"; card: Card }
   | { kind: "auto"; outcome: MidBuildOutcome }
   | { kind: "pending" }
-  | { kind: "no-focus" };
+  | { kind: "no-focus" }
+  | { kind: "suppressed" };
 
 export const MID_BUILD_TOOL = "mid_build";
 export const INBOX_TARGET = "inbox";
@@ -104,6 +107,8 @@ const valueOf = (answers: CardAnswers, id: string): string => {
 
 export class MidBuildCards {
   private readonly slots: ClassifierSlots;
+  /** Titles the owner already answered or dismissed, per thread: the scope card never repeats for them. */
+  private readonly handled = new Map<string, Set<string>>();
 
   constructor(private readonly deps: MidBuildDeps) {
     this.slots = deps.slots ?? new ClassifierSlots();
@@ -116,12 +121,40 @@ export class MidBuildCards {
   }
 
   skip(threadId: string): void {
-    if (this.slots.get(threadId)?.kind === "scope") this.slots.delete(threadId);
+    const s = this.slots.get(threadId);
+    if (s?.kind !== "scope") return;
+    this.markHandled(threadId, s.proposal.title);
+    this.slots.delete(threadId);
+  }
+
+  private markHandled(threadId: string, title: string): void {
+    const set = this.handled.get(threadId) ?? new Set<string>();
+    set.add(title.trim().toLowerCase());
+    this.handled.set(threadId, set);
+  }
+
+  /**
+   * The thread's focus if its item is still live. A finished item's focus is cleared (with an ended notice) and
+   * answers undefined; when the Work API cannot say, answers "unavailable" (fail safe: raise nothing).
+   */
+  async liveFocus(threadId: string): Promise<Focus | "unavailable" | undefined> {
+    const focus = readFocus(this.deps.den, threadId);
+    if (!focus?.itemId || !this.deps.itemState) return focus ?? undefined;
+    const r = await this.deps.itemState(focus.itemId);
+    if (r.state === "unknown") return "unavailable";
+    if (r.state === "done") {
+      unfocusCompleted(this.deps.den, { workIds: [focus.itemId], title: r.title ?? focus.itemId, id: focus.itemId });
+      return undefined;
+    }
+    return focus;
   }
 
   async raise(threadId: string, proposal: MidBuildProposal): Promise<MidBuildRaise> {
-    if (!readFocus(this.deps.den, threadId)) return { kind: "no-focus" };
+    const live = await this.liveFocus(threadId);
+    if (!live) return { kind: "no-focus" };
+    if (live === "unavailable") return { kind: "suppressed" };
     if (this.slots.has(threadId)) return { kind: "pending" };
+    if (this.handled.get(threadId)?.has(proposal.title.trim().toLowerCase())) return { kind: "suppressed" };
     const settings = loadMidBuildSettings(this.deps.den);
     if (settings.autoFile) return { kind: "auto", outcome: await this.apply(threadId, proposal, "file", settings.autoFile) };
     if (settings.autoDetour) return { kind: "auto", outcome: await this.apply(threadId, proposal, "detour") };
@@ -137,6 +170,7 @@ export class MidBuildCards {
     const choice = valueOf(answers, "choice");
     if (choice !== "add" && choice !== "file" && choice !== "detour") throw new Error(`unknown mid-build choice ${JSON.stringify(choice)}`);
     const out = await this.apply(threadId, proposal, choice, valueOf(answers, "target").trim() || INBOX_TARGET);
+    this.markHandled(threadId, proposal.title);
     this.slots.delete(threadId);
     return out;
   }

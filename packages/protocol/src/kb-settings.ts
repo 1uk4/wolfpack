@@ -28,8 +28,8 @@ export const KbSettingsValuesSchema = z.strictObject({
   }),
   rebuild: z.strictObject({ auto: z.boolean() }),
   knowledge: z.strictObject({ enabled: z.boolean() }),
-  /** F7-9: the hub's graduation job. `tier` picks the model (main, smart or fast of the model table; default smart); `maxCostUsd` caps ONE graduation's model calls (no monthly cap). */
-  graduation: z.strictObject({ tier: z.enum(["main", "smart", "fast"]), maxCostUsd: z.number().gt(0).max(100) }),
+  /** F7-9: the hub's graduation job. `tier` picks the model (main, smart or fast of the model table; default smart); `maxCostUsd` caps ONE graduation's model calls (no monthly cap). `concurrency` is how many graduation previews run at once (default 1; each is a model call, and the rest wait in a queue). */
+  graduation: z.strictObject({ tier: z.enum(["main", "smart", "fast"]), maxCostUsd: z.number().gt(0).max(100), concurrency: z.number().int().min(1).max(8).optional() }),
 });
 export type KbSettingsValues = z.infer<typeof KbSettingsValuesSchema>;
 

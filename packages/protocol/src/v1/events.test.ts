@@ -19,6 +19,7 @@ const DATA: Record<string, unknown> = {
   "thread.opened": { threadId: "t", wolf: "wolf-a" },
   "thread.focus-changed": { threadId: "t", workspace: "wolfpack", itemId: "a" },
   "thread.closed": { threadId: "t" },
+  "thread.changed": { wolf: "wolf-a", threadId: "t", kind: "message" },
   "thread.card-raised": { threadId: "t", cardId: "c" },
   "thread.card-answered": { threadId: "t", cardId: "c" },
   "thread.child-updated": { threadId: "t", childId: "c", change: "spawned" },

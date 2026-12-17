@@ -33,6 +33,6 @@ describe("WorkClient.getTree", () => {
 describe("WorkClient.query", () => {
   it("throws a clear error when the reply has no items array, instead of returning undefined", async () => {
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ ok: true })));
-    await expect(new WorkClient("http://hub/v1/workapi", "tok").query({ domain: "d" })).rejects.toThrow("no items array");
+    await expect(new WorkClient("http://hub/v1/workapi", "tok").query({ domain: "d" })).rejects.toThrow("does not match");
   });
 });

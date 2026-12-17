@@ -4,18 +4,18 @@ import { networkInterfaces } from "node:os";
 
 export interface WakeOptions {
   onWake: (reason: "wake" | "network") => void;
-  /** Gap detector tick. Default 5000. */
+  /** Gap detector tick. Default 2000 (a wake is seen within 2 s, well inside the hub's 30 s dead window). */
   intervalMs?: number;
-  /** A tick later than intervalMs + this means the machine slept. Default 15000 - 5000 (i.e. a gap > 15s). */
-  gapMs?: number;
-  /** Network poll. Default 5000. */
+  /** A tick that arrives more than this long after it was due (so the gap since the last tick exceeds intervalMs + lateMs, 7 s by default) is a suspected sleep or stall. Default 5000. */
+  lateMs?: number;
+  /** Network poll. Default 5000: networkInterfaces() is a getifaddrs syscall plus hashing, cheap, but a Wi-Fi roam already costs seconds and the wake path covers sleeps, so 5 s is left as is. */
   netPollMs?: number;
   now?: () => number;
   netHash?: () => string;
 }
 
 /** Virtual / transient interfaces that change constantly without the machine's connectivity changing. */
-const NOISY_IFACE = /^(awdl|llw|utun|bridge|docker|veth|vmnet|vboxnet|lo)\d*/i;
+const NOISY_IFACE = /^(awdl|llw|utun|bridge|anpi|docker|veth|vmnet|vboxnet|lo)\d*/i;
 
 export function networkHash(): string {
   const parts: string[] = [];
@@ -33,15 +33,15 @@ export function networkHash(): string {
 
 /** Start monitoring; returns stop(). Timers are unref'd. `tick()`/`poll()` are exposed for tests. */
 export function startWakeMonitor(o: WakeOptions): { stop(): void; tick(): void; poll(): void } {
-  const interval = o.intervalMs ?? 5000;
-  const gap = o.gapMs ?? 15_000;
+  const interval = o.intervalMs ?? 2000;
+  const late = o.lateMs ?? 5000;
   const now = o.now ?? Date.now;
   const hash = o.netHash ?? networkHash;
   let last = now();
   let net = hash();
   const tick = () => {
     const t = now();
-    const slept = t - last > gap;
+    const slept = t - last > interval + late;
     last = t;
     if (slept) o.onWake("wake");
   };

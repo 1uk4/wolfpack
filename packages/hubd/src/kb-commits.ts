@@ -5,7 +5,7 @@
  *
  * VALIDATION (all-or-nothing, before any byte is written, under the KB writer lock + queue):
  *   request schema, path shape and confinement (no `..`, no absolute path, no symlinked component), declared domain
- *   (domains.yaml, see `readDomainRegistry`), entry schema, contentHash = sha256(content), prevHash compare-and-set against the
+ *   (pack.yaml `workspaces`, see `declaredWorkspaces`), entry schema, contentHash = sha256(content), prevHash compare-and-set against the
  *   file on disk, no duplicate (case-insensitive) path in the batch.
  *
  * ATOMICITY (journal, roll back): CRASH-atomic, NOT reader-atomic. A reader (the KB graph, a syncing wolf) can observe a batch
@@ -32,7 +32,8 @@ import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionIndex, recordEntryMoves, removeEmptySection } from "@wolfpack/kb/librarian";
-import { KbEventSchema, contentHash, ev, ledgerFile, readDomainRegistry, type KbRoots } from "@wolfpack/kb/shared";
+import { KbEventSchema, contentHash, ev, ledgerFile, type KbRoots } from "@wolfpack/kb/shared";
+import { declaredWorkspaces } from "./pack-file.js";
 import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { WriteQueue } from "./work-writes.js";
@@ -448,13 +449,13 @@ function checkEntry(c: Extract<WholeFile, { content: string }>): string {
   return id;
 }
 
-function plan(roots: KbRoots, req: KbCommitRequest): Planned[] {
-  const declared = readDomainRegistry(roots.kbBase);
+function plan(roots: KbRoots, dataDir: string, req: KbCommitRequest): Planned[] {
+  const declared = declaredWorkspaces(dataDir);
   const seen = new Set<string>();
   const out: Planned[] = [];
   for (const c of req.changes) {
     const abs = confine(roots, c);
-    if (isSynced(c.domain) && !Object.hasOwn(declared, c.domain)) bad(`domain ${c.domain} is not declared (domains.yaml)`);
+    if (isSynced(c.domain) && !Object.hasOwn(declared, c.domain)) bad(`domain ${c.domain} is not declared (no pack.yaml workspace of that name)`);
     if (c.op === "append") {
       // Every line must be one ledger event (readLedger would silently skip a bad line, so a bad write would vanish).
       c.lines.forEach((l, i) => {
@@ -536,7 +537,7 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
   let appendLines: string[];
   let appendBytes: Buffer;
   try {
-    planned = plan(roots, req);
+    planned = plan(roots, dataDir, req);
     events = planned.flatMap((p) => {
       if (!p.entryId) return [];
       if (p.change.op === "delete") return [ev.entryRetired(p.entryId, "kb commit")];
@@ -704,7 +705,7 @@ export function createKbWriter(opts: KbWriterOptions) {
       if (closing) return Promise.reject(new HubError("busy", "hub is shutting down; retry against the restarted hub"));
       return queue.run(() => {
         if (poisoned) throw new HubError("engine_error", "a previous KB commit could not be rolled back; restart the hub so recovery can run");
-        if (!Object.hasOwn(readDomainRegistry(opts.roots.kbBase), domain)) throw new HubError("invalid_request", `domain ${domain} is not declared (domains.yaml)`);
+        if (!Object.hasOwn(declaredWorkspaces(opts.dataDir), domain)) throw new HubError("invalid_request", `domain ${domain} is not declared (no pack.yaml workspace of that name)`);
         const r = removeEmptySection(opts.roots, domain, sectionId, { dryRun });
         if (r.status === "not_found") throw new HubError("not_found", `no section ${sectionId} in ${domain}`);
         if (r.status === "not_empty") throw new HubError("conflict", `${sectionId} cannot be removed: ${r.reason}`);

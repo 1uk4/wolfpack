@@ -1,5 +1,5 @@
 /**
- * Work writes for hubd, ported from the agent Work API router (packages/agent/src/routes/work.ts) onto the kb work-ops, in-process.
+ * Work writes for hubd, ported from the old agent server's Work API router (deleted in F18) onto the kb work-ops, in-process.
  *
  * - A PATCH request (one op, or a batch `{ops:[...]}`) is normalised into a list of ops (`normalisePatch`) and applied by ONE
  *   function (`applyBatch`) that the server runs under the write queue. A batch is all-or-nothing: every op runs against an in-memory
@@ -387,8 +387,9 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         if (!cur) throw new HubError("not_found", `work item ${id} not found`);
         const lineMax = recordLimitsFor(roots, String(cur.domain), String(cur.kind)).lineMax;
         const text = o.text.replace(/<!--|-->/g, " ").replace(/\s+/g, " ").trim();
-        const clipped = text.length > lineMax ? `${text.slice(0, lineMax - 1)}…` : text;
-        item = appendToRecord(roots, cur, [{ at: new Date().toISOString(), src: "hub", kind: "note", text: clipped, ids: [] }], undefined, opts);
+        // Never clip silently (work-wolfpack-Q1w21i6): a note over the limit is refused so the writer can shorten or split it.
+        if (text.length > lineMax) throw new HubError("invalid_request", `note is ${text.length} characters; a note may be at most ${lineMax} characters (the Record line limit). Shorten it or split it into several notes.`);
+        item = appendToRecord(roots, cur, [{ at: new Date().toISOString(), src: "hub", kind: "note", text, ids: [] }], undefined, opts);
         break;
       }
       case "title": item = retitleWork(roots, id, o.title).item; break;

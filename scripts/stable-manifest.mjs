@@ -5,7 +5,7 @@
  * Built by the manifest job of .github/workflows/release-stable.yml after each stable release and uploaded as `stable.json` to the fixed
  * `stable-manifest` GitHub Release, so it always lives at
  *   https://github.com/<repo>/releases/download/stable-manifest/stable.json
- * Read by @wolfpack/protocol `createManifestFetcher` (console /api/updates). Shape: @wolfpack/protocol StableManifest.
+ * Read by @wolfpack/protocol `createManifestFetcher` (hubd GET /v1/updates). Shape: @wolfpack/protocol StableManifest.
  *
  *   node scripts/stable-manifest.mjs --repo <owner/name> [--check-releases] [--out <file>] [--channel stable|main] [--ref <ref>]
  *     --channel main    write main.json instead: also `-main.N` tags (newest across both channels per component) and a top-level

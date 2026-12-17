@@ -128,3 +128,31 @@ describe("the auto settings", () => {
     expect(loadHomeSettings(den).autoShip).toBe(true);
   });
 });
+
+describe("the mid-build card and a stale focus (work-wolfpack-hnXDhRQ)", () => {
+  const withState = (itemState: NonNullable<ConstructorParameters<typeof MidBuildCards>[0]["itemState"]>) => {
+    const { den, created } = setup();
+    const cards = new MidBuildCards({ den, work: { createItem: async (i) => (created.push(i), { id: "work-acme-n1" }) }, itemState });
+    return { den, cards };
+  };
+
+  it("a focus on a shipped item raises no card and is cleared", async () => {
+    const { den, cards } = withState(async () => ({ state: "done", title: "T1" }));
+    expect((await cards.raise(THREAD, PROPOSAL)).kind).toBe("no-focus");
+    expect(readFocus(den, THREAD)).toBeNull();
+  });
+
+  it("raises nothing and keeps the focus when the Work API is unreachable", async () => {
+    const { den, cards } = withState(async () => ({ state: "unknown" }));
+    expect((await cards.raise(THREAD, PROPOSAL)).kind).toBe("suppressed");
+    expect(readFocus(den, THREAD)?.itemId).toBe("work-acme-t1");
+  });
+
+  it("does not raise the card again for a proposal the owner answered or dismissed", async () => {
+    const { cards } = withState(async () => ({ state: "live" }));
+    await cards.raise(THREAD, PROPOSAL);
+    cards.skip(THREAD);
+    expect((await cards.raise(THREAD, { title: "fix the HOWLER retry " })).kind).toBe("suppressed");
+    expect((await cards.raise(THREAD, { title: "something else" })).kind).toBe("card");
+  });
+});

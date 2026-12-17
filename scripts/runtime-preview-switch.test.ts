@@ -36,11 +36,12 @@ const sw = (o: { bootstrapResults?: number[]; healthy?: boolean; okPhase?: strin
 		});
 	return { calls, logs, run, full };
 };
-/** Outputs captured from the live console. */
-const realConsole = async (url: string): Promise<Json> =>
-	url.endsWith("/api/wolves")
-		? { wolves: [{ id: "ddkyhT", name: "howler", host: "local", status: "busy", librarian: false, kbReadable: true }] }
-		: { chats: [{ id: "chat_1", title: "t", createdAt: "2026-11-06T00:00:00Z", updatedAt: "2026-11-06T00:00:00Z", version: 1, messageCount: 0, pendingQuestion: false, busy: false, compacting: false }] };
+/** v1 answers through the console's proxy (GET /v1/wolves, GET /v1/threads); anything else is a route the shell does not serve. */
+const realConsole = async (url: string): Promise<Json> => {
+	if (url.endsWith("/v1/wolves")) return { wolves: [{ id: "ddkyhT", name: "howler", host: "local", status: "busy", librarian: false, kbReadable: true }] };
+	if (url.endsWith("/v1/threads")) return { threads: [{ id: "howler/home", wolf: "howler", kind: "home", title: "Home" }] };
+	throw new Error(`${url} answered 404`);
+};
 const state = () => JSON.parse(fs.readFileSync(stateFile, "utf8"));
 const phase = () => JSON.parse(fs.readFileSync(stateFile, "utf8")).phase;
 
@@ -106,11 +107,11 @@ describe("runtime-preview-switch", () => {
 
 		it("an empty wolf list rolls back: rollback runs, the stack restarts, and the state ends rolled-back with the reason", async () => {
 			let rolled = 0;
-			const s = sw({ deep: deep(async (u) => (u.endsWith("/api/wolves") ? { wolves: [] } : { chats: [] }), async () => (rolled++, true)) });
+			const s = sw({ deep: deep(async (u) => (u.endsWith("/v1/wolves") ? { wolves: [] } : { threads: [] }), async () => (rolled++, true)) });
 			expect(await s.run()).toBe(1);
 			expect(rolled).toBe(1);
 			expect(s.calls).toEqual(["bootout", "bootstrap", "bootout", "bootstrap"]);
-			expect(state()).toMatchObject({ phase: "rolled-back", reason: expect.stringContaining("/api/wolves") });
+			expect(state()).toMatchObject({ phase: "rolled-back", reason: expect.stringContaining("/v1/wolves") });
 		});
 
 		it("a rollback that fails ends stack-down with the manual way back", async () => {
@@ -140,12 +141,9 @@ describe("runtime-preview-switch", () => {
 		});
 		beforeEach(() => {
 			ud = path.join(tmp, "Application Support");
-			const server = path.join(tmp, "rt", "apps", "console", ".next", "standalone", "apps", "console");
-			fs.mkdirSync(server, { recursive: true });
-			fs.writeFileSync(path.join(server, "server.js"), "// fake");
-			fs.mkdirSync(path.join(tmp, "rt", "apps", "console", ".next", "static"), { recursive: true });
-			fs.writeFileSync(path.join(tmp, "rt", "apps", "console", ".next", "static", "a.js"), "a");
-			fs.mkdirSync(path.join(tmp, "rt", "apps", "console", "public"), { recursive: true });
+			const out = path.join(tmp, "rt", "apps", "console", "static-shell", "out");
+			fs.mkdirSync(out, { recursive: true });
+			fs.writeFileSync(path.join(out, "index.html"), "<html></html>");
 			fs.mkdirSync(path.join(ud, "Wolfpack Console"), { recursive: true });
 			fs.writeFileSync(path.join(ud, "Wolfpack Console", "console.json"), JSON.stringify({ consoleUrl: "https://my-hub.example", theme: "dark" }));
 			local = { port: "3230", home: path.join(tmp, "home"), userDataRoot: ud, runtimeDir: path.join(tmp, "rt"), node: "/usr/bin/node" };
@@ -165,9 +163,9 @@ describe("runtime-preview-switch", () => {
 			const plistPath = path.join(local.home, "Library", "LaunchAgents", "com.wolfpack.preview-console.plist");
 			const text = fs.readFileSync(plistPath, "utf8");
 			expect(text).toContain("<string>http://127.0.0.1:7141</string>");
-			expect(text).toContain("apps/console/server.js");
+			expect(text).toContain("runtime-preview-shell.mjs</string><string>static</string><string>3230</string>");
+			expect(text).toContain("apps/console/static-shell/out");
 			expect(s.full).toContainEqual(["bootstrap", `gui/501`, plistPath]);
-			expect(fs.existsSync(path.join(tmp, "rt", "apps", "console", ".next", "standalone", "apps", "console", ".next", "static", "a.js"))).toBe(true);
 			expect(read("Wolfpack Console")).toEqual({ consoleUrl: "https://my-hub.example", theme: "dark" });
 			expect(s.logs.join("\n")).not.toContain("reopen");
 		});

@@ -1,5 +1,6 @@
 // The Pack Keys grid model (work-wolfpack-6HekjhV, PK-07). Pure, browser-safe: no network, no key values.
 // One row per provider, one column per machine, grouped under Chat, Dictation and Memory. Only providers in use are shown; the rest are offered by "+ Add a provider key".
+import { transportsOf, type PresenceLike } from "../../../shared/pack/wolf-transports";
 import { CAPABILITIES, providersByCapability, type Capability } from "@wolfpack/protocol/providers";
 
 export interface SlotPresence { slot: string; present: boolean; masked?: string; source?: "pack" | "env"; shadowsEnv?: boolean }
@@ -91,14 +92,15 @@ export function outcomeText(r: CommandResult, slot?: string): { tone: "ok" | "ba
 	return { tone: "bad", text: r.message ?? "That did not work." };
 }
 
-/** One machine of the grid from the hub's machine row and its key answer (names and whether each is set; masks and wolf transports are not on the v1 wire yet). */
-export function keyMachineOf(machine: { id: string; link: string; roles: string[] }, answer: { keys: { name: string; set: boolean }[]; machineKey?: { publicKey: string; fingerprint: string; changed: boolean } } | null): KeyMachine {
+/** One machine of the grid from the hub's machine row and its key answer (names and whether each is set; masks are not on the v1 wire yet; wolf transports come from presence). */
+export function keyMachineOf(machine: { id: string; link: string; roles: string[] }, answer: { keys: { name: string; set: boolean }[]; machineKey?: { publicKey: string; fingerprint: string; changed: boolean } } | null, presence?: PresenceLike | null): KeyMachine {
 	return {
 		hostId: machine.id,
 		machine: machine.id,
 		online: machine.link === "online",
 		canSetKeys: !!answer?.machineKey,
 		servesConsole: machine.roles.includes("console"),
+		...transportsOf(machine.id, presence),
 		...(answer?.machineKey ? { pubkey: answer.machineKey.publicKey, fingerprint: answer.machineKey.fingerprint, keyChanged: answer.machineKey.changed } : {}),
 		slots: (answer?.keys ?? []).map((k) => ({ slot: k.name, present: k.set, ...(k.set ? { source: "pack" as const } : {}) })),
 	};

@@ -2,7 +2,7 @@
  * Live seam (pnpm test:live, this Mac only): one KB curation window in the app's own hubd, with the real local ONNX embedder
  * (~550 MB, fetch it with scripts/fetch-embed-model.mjs <dir>) and a fake Anthropic server on 127.0.0.1.
  * Needs WOLFPACK_APP_EMBED_MODEL_DIR and the built runtime (node apps/desktop/scripts/build-runtime.mjs).
- * Children run under this process's Node when WOLFPACK_DESKTOP_TEST_NODE=1, else under the Electron binary (as supervisor.test.ts).
+ * Children run under this process's Node when WOLFPACK_DESKTOP_TEST_NODE=1, else under the Electron binary (as supervisor.integration.test.ts).
  */
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync } from "node:fs";

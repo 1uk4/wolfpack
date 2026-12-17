@@ -115,10 +115,10 @@ describe("replayed stale writes on /v1/work", () => {
     expect(await r.noteCount(r.a, "rec-line")).toBe(1);
   });
 
-  it("a live (non-replay) stale write stays a plain 409 with no card", async () => {
+  it("a live (non-replay) stale write stays a plain 412 with no card", async () => {
     const r = await rig();
     const res = await r.call(r.W, "PATCH", `/v1/work/${r.a}`, { note: "live" }, { "Idempotency-Key": "k6", "If-Match": r.stale });
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(412);
     expect(await r.cards()).toHaveLength(0);
   });
 });

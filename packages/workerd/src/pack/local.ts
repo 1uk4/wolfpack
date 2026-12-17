@@ -63,10 +63,10 @@ export function worktreeOf(state: LocalState | undefined, wolf: string): Worktre
   return state?.worktree[wolf];
 }
 
-/** The worktree block a hand-written wolf.yaml carries under its `workspaces:` mapping (a list there is the KB reads, not this block). */
+/** The `worktree:` block a hand-written wolf.yaml carries. */
 export function readHandWrittenWorktree(wolfYamlText: string): WorktreeBlock | undefined {
   try {
-    const w = (parse(wolfYamlText) as { workspaces?: unknown } | null)?.workspaces;
+    const w = (parse(wolfYamlText) as { worktree?: unknown } | null)?.worktree;
     if (!w || typeof w !== "object" || Array.isArray(w)) return undefined;
     const b = cleanBlock(w);
     return Object.keys(b).length ? b : undefined;

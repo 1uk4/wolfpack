@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { TITLE_MAX_CHARS, titleFromPrompt } from "../src/core/contracts/graph.ts";
+import { TITLE_MAX_CHARS, titleFromPrompt } from "../src/shared/contracts/graph.ts";
 
 describe("titleFromPrompt (smart truncation)", () => {
 	it("short prompts pass through untouched — no ellipsis, whitespace collapsed", () => {

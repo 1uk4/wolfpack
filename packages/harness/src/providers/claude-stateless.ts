@@ -23,7 +23,7 @@
 import { loadQuery } from "@wolfpack/engine";
 // Load @wolfpack/protocol (zod 4) BEFORE the bridge. The bridge's MCP SDK builds zod 4 schemas at module top level; in the esbuild CJS
 // bundle zod's classes are lazily initialised and only the first static importer runs them, so with protocol loading later the bridge
-// crashed at load (`Class2 is not a constructor`). harness-bundle.test.ts loads the real bundle and catches a regression.
+// crashed at load (`Class2 is not a constructor`). harness-bundle.integration.test.ts loads the real bundle and catches a regression.
 import "@wolfpack/protocol";
 import { createStatelessProvider } from "pi-claude-bridge-stateless/stateless";
 import { mkdirSync } from "node:fs";

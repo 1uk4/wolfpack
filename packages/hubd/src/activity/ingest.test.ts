@@ -36,3 +36,20 @@ describe("activity ingest: a failing disk then an outbox retry", () => {
     expect(recorded).toEqual(["e1"]);
   });
 });
+
+describe("activity ingest: kb-read search tallies", () => {
+  it("feeds only onKbSearch: no presence, no onEvent, no broadcast", () => {
+    const bus = createMemoryBus();
+    const shown: string[] = [];
+    bus.subscribe("p", (e) => void shown.push(e.id));
+    const seen: string[] = [];
+    const ev: string[] = [];
+    const presence = createPresenceStore();
+    const ingest = createActivityIngest({ bus, presence, pack: "p", wolfOnHost: () => true, onEvent: (e) => void ev.push(e.id), onKbSearch: (e) => void seen.push(e.id) });
+    const mk = (id: string, detail: object) => ({ v: 1, id, pack: "", ts: 1_700_000_000_000, ttlMs: 60_000, actor: { kind: "wolf", wolf: "w1" }, verb: "kb-read", detail });
+    ingest.ingest({ tokenId: "t", hostId: "h1", worker: true }, { v: 1, events: [mk("t1", { tool: "search", hits: ["kb-x-1"] }), mk("r1", { tool: "read" })] });
+    expect(seen).toEqual(["t1"]);
+    expect(ev).toEqual(["r1"]);
+    expect(shown).toEqual(["r1"]);
+  });
+});

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import { Outbox, flushOutbox, httpOutboxSender } from "./outbox.js";
 import { readWorkCopy, syncWorkCopy } from "./work-copy.js";
+import { packSeeder } from "../../hubd/src/testing/pack-seed.js";
 
 const temps: string[] = [];
 const hubs: HubServer[] = [];
@@ -27,7 +28,10 @@ async function rig() {
   const worker = store.redeem(store.mintPairingCode({ kind: "worker", hostId: "ha" }).code, "w", "worker", "ha").token;
   const call = (token: string, method: string, path: string, body?: unknown) =>
     fetch(hub.url + path, { method, headers: { Authorization: `Bearer ${token}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  for (const [p, b] of [["/v1/registry/domains", { name: "personal" }], ["/v1/registry/hosts", { name: "ha" }], ["/v1/registry/wolves", { name: "wa", host: "ha", domains: ["personal"] }]] as const) await call(op.token, "POST", p, b);
+  const seed = packSeeder(hub.url, { Authorization: `Bearer ${op.token}` });
+  await seed.must(seed.workspace("personal"), "workspace personal");
+  await seed.must(seed.machine("ha"), "machine ha");
+  await seed.must(seed.wolf("wa", { host: "ha", domains: ["personal"] }), "wolf wa");
   const id = ((await (await call(op.token, "POST", "/v1/work", { kind: "feature", domain: "personal", title: "Alpha", assignee: "wa", body: "x" })).json()) as { id: string }).id;
   return { hub, call, op: op.token, worker, copyDir, outDir, id };
 }
@@ -60,7 +64,9 @@ describe("local work copy", () => {
 
   it("a 5xx listing one workspace skips it with a warning and keeps every copy, the others still sync", async () => {
     const r = await rig();
-    for (const [p, b] of [["/v1/registry/domains", { name: "acme" }], ["/v1/registry/wolves", { name: "wb", host: "ha", domains: ["acme"] }]] as const) await r.call(r.op, "POST", p, b);
+    const seed = packSeeder(r.hub.url, { Authorization: `Bearer ${r.op}` });
+    await seed.must(seed.workspace("acme"), "workspace acme");
+    await seed.must(seed.wolf("wb", { host: "ha", domains: ["acme"] }), "wolf wb");
     const other = ((await (await r.call(r.op, "POST", "/v1/work", { kind: "feature", domain: "acme", title: "Beta", assignee: "wb", body: "x" })).json()) as { id: string }).id;
     const base = { hubUrl: r.hub.url, token: r.worker, wolf: "wa", dir: r.copyDir };
     expect(await syncWorkCopy({ ...base, now: () => 1_000 })).toMatchObject({ fetched: 2 });

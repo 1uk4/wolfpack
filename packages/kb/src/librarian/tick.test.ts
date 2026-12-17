@@ -64,6 +64,7 @@ describe("runSweepTick", () => {
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(inbox(), { recursive: true });
     mkdirSync(join(roots.kbBase, "domains", "wp", "entries"), { recursive: true });
+    writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wp" }] })); // the declared set KbSync writes
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] })));
     vi.stubGlobal("fetch", fetchMock);
     mode = "ok";
@@ -201,17 +202,18 @@ describe("runSweepTick", () => {
     expect(r.due).toEqual(["wp"]);
   });
 
-  it("a missing WOLFPACK_DOMAINS_FILE skips the tick (logged, nothing consumed), never fails open", async () => {
+  it("a wolf without workspaces.json skips the tick (logged, nothing consumed), never fails open", async () => {
     drop("a");
-    vi.stubEnv("WOLFPACK_DOMAINS_FILE", join(base, "nope.yaml"));
+    rmSync(join(roots.kbBase, "workspaces.json"));
     const msgs: string[] = [];
     const t = await runSweepTick({ roots, createEngine, notify: (m) => void msgs.push(m), alert: () => {}, budgetMs: 1000 });
-    vi.unstubAllEnvs();
     expect(t.outcome).toBe("backoff");
-    expect(t.sweep.paused).toMatch(/WOLFPACK_DOMAINS_FILE/);
-    expect(msgs.join("\n")).toMatch(/skipped/);
+    expect(t.sweep.paused).toMatch(/workspaces\.json/);
+    expect(msgs).toEqual(["sweep disabled until workspaces.json exists (written by KB sync from the hub's /v1/workspaces)"]);
     expect(createEngine).not.toHaveBeenCalled();
     expect(queued()).toEqual(["a.md"]);
+    await runSweepTick({ roots, createEngine, notify: (m) => void msgs.push(m), alert: () => {}, budgetMs: 1000 });
+    expect(msgs).toHaveLength(1); // one line per process, not one per tick
   });
 
   it("skips the tick inside a backoff window without building an engine", async () => {
@@ -287,6 +289,15 @@ describe("runSweepTick", () => {
     expect(t.outcome).toBe("ran");
     expect(t.sweep).toMatchObject({ processed: 1, created: 1 });
     expect(lines.some((l) => l.startsWith("overlap:"))).toBe(true);
+  });
+
+  it("skips the overlap report while contributions are still queued", async () => {
+    drop("a"); drop("b");
+    mkdirSync(join(roots.denLocal, "sections", "_overlap-report.json"), { recursive: true }); // would make the overlap step fail loudly if it ran
+    const lines: string[] = [];
+    const t = await runSweepTick({ roots, createEngine, notify: (m) => void lines.push(m), alert: () => {}, budgetMs: 1000, maxItems: 1 } as never);
+    expect(t.sweep.remaining).toBeGreaterThan(0);
+    expect(lines.some((l) => l.startsWith("overlap:"))).toBe(false);
   });
 
   it("logs exactly one timings line per working tick", async () => {

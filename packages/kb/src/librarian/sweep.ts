@@ -96,6 +96,8 @@ export interface SweepContext {
   tuning?: Partial<SweepTuning>;
   engine: Engine;
   roots: KbRoots;
+  /** The declared-domain gate (runSweepTick always sets it). Unset: readDeclaredDomains(roots); null: unconstrained. */
+  declared?: ReadonlySet<string> | null;
   /** Load current entry vectors (from cache). Injected for testability. */
   loadEntryVectors: () => Promise<EntryVector[]>;
   /** The tick's embedder, built on first use so a run with nothing to embed
@@ -413,7 +415,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     }
     // Strip the legacy section: line once every entry is listed (bounded chunk, backed up, verified).
     try {
-      await stripSectionLines({ roots, writer: { patchEntry: (r, d, id, c) => (w.patchMaintenance ?? w.patchEntry).call(w, r, d, id, c), gitCommit: w.gitCommit }, notify: ctx.notify });
+      await stripSectionLines({ roots, writer: { patchEntry: (r, d, id, c) => (w.patchMaintenance ?? w.patchEntry).call(w, r, d, id, c) }, notify: ctx.notify });
     } catch (err) {
       ctx.notify?.(`sweep: section: line strip failed (next tick retries): ${cleanError(err)}`);
     }
@@ -421,7 +423,6 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     if (r.splitDomain) {
       try {
         await w.renderDomain(roots, r.splitDomain);
-        await w.gitCommit(roots, `sweep: split ${r.splitDomain}`);
       } catch (err) {
         ctx.notify?.(`sweep: backlog render/commit failed (next tick or reorg re-renders): ${cleanError(err)}`);
       }
@@ -516,8 +517,8 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   const batch: KbEvent[] = [];
   const result = emptyResult();
 
-  const declared = readDeclaredDomains(roots);
-  ctx.notify?.(`sweep: domain gate source: ${describeGateSource(roots)}`);
+  const declared = ctx.declared !== undefined ? ctx.declared : readDeclaredDomains(roots);
+  ctx.notify?.(`sweep: domain gate source: ${ctx.declared !== undefined ? `the host's declared set (${ctx.declared ? `${ctx.declared.size} domains` : "unconstrained"})` : describeGateSource(roots)}`);
   const touchedDomains = new Set<string>();
   const landings: Array<{ domain: string; sectionId: string; vector: EntryVector }> = []; // where this tick's entries landed
   const placedLeaves = new Map<string, Set<string>>(); // domain → sections entries were committed into this run (ancestor repair)
@@ -1278,7 +1279,6 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       const tc = performance.now();
       if (batch.length > 0) await append(batch);
       await w.renderRegistry(roots, foldRegistry([...log, ...batch]));
-      await w.gitCommit(roots, `sweep: ${result.created}c ${result.merged}m ${result.rejected}r`);
       T?.add("commit", performance.now() - tc);
     }
   } finally {

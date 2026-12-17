@@ -63,7 +63,7 @@ describe("frozen sections", () => {
     expect(await live.render({ conversationId: "7", shown }, ctx)).toBe(text.kb);
 
     const notice = await pendingContextNotice(den, "7");
-    expect(notice.text).toBe("Context update: kb_access changed (+1: Sync ()); re-read the domain _digest.json");
+    expect(notice.text).toBe("Context update: kb_access changed (+1: Sync ()); re-browse the domains with kb_map");
     notice.commit();
     expect((await pendingContextNotice(den, "7")).text).toBe("");
     text.kb = "- wolfpack (12 entries):\n  - Hub (1)\n  - Sync (1)";
@@ -124,7 +124,7 @@ describe("frozen sections", () => {
     const shown = { kb_access: tagged("kb_access", "- a (1)") };
     expect(await kb.render({ conversationId: "40", shown }, ctx)).toBe("- a (1)");
     const n = await pendingContextNotice(den, "40");
-    expect(n.text).toBe("Context update: kb_access changed (+1: b ()); re-read the domain _digest.json");
+    expect(n.text).toBe("Context update: kb_access changed (+1: b ()); re-browse the domains with kb_map");
     n.commit();
     expect((await pendingContextNotice(den, "40")).text).toBe("");
   });

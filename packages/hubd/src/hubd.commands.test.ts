@@ -111,6 +111,27 @@ describe("update commands and the update.state-changed event", () => {
   });
 });
 
+describe("subscription.set (work-wolfpack-j5cXJoQ)", () => {
+  it("relays an owner's channel/mode to that machine and returns its answer; a non-owner device gets 403 and nothing is sent", async () => {
+    const owner = mint("console");
+    const { code } = store.mintPairingCode({ kind: "console" });
+    const plain = store.redeem(code, "t", "console"); // not marked owner
+    const m = await machine("box", { commands: ["subscription.get", "subscription.set"] });
+    const SET = { kind: "subscription.set", args: { channel: "main", mode: "auto" } };
+    expect((await post("box", plain.token, SET)).status).toBe(403);
+    expect(m.cmds()).toEqual([]);
+    const pending = post("box", owner.token, SET);
+    await eventually(() => m.cmds().length === 1, "subscription cmd");
+    const cmd = m.cmds()[0]!;
+    expect(cmd).toMatchObject({ kind: "subscription.set", args: { channel: "main", mode: "auto" } });
+    m.ws.send(JSON.stringify({ t: "cmd.result", id: cmd.id, ok: false, code: "not_managed", message: "updates are not managed on this machine" }));
+    const r = await pending;
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ id: cmd.id, ok: false, code: "not_managed", message: "updates are not managed on this machine" });
+    expect((await post("box", owner.token, { kind: "subscription.set", args: { channel: "beta", mode: "auto" } })).status).toBe(400);
+  });
+});
+
 describe("hubd command channel", () => {
   it("rejects a revoked device with 401 and a worker token with 403", async () => {
     const c = mint("console");

@@ -8,7 +8,7 @@ second pillar of input).
 
 ## Architecture
 
-- **Registry**: `src/core/ui/keyboard.ts` — `KEYBOARD_ACTIONS` holds every
+- **Registry**: `src/shared/ui/keyboard.ts` — `KEYBOARD_ACTIONS` holds every
   action: `{ id, label, scope, binding }`. The cheat sheet renders FROM
   the registry, so it can never list a non-functional shortcut.
 - **Provider**: `components/shell/keyboard-shortcuts.tsx` — one window-level

@@ -67,10 +67,9 @@ export function generateWolfYaml(pack: PackFile, local: LocalFile, wolfName: str
 
 /**
  * The wolf.yaml keys the generator owns, in ONE place (decision 0031). A dotted entry owns one key of a nested mapping, so
- * `serve.port` is generated while a hand-written `serve.socket` survives. `domains` (the legacy alias of `workspaces`) is owned so a
- * stale alias cannot conflict with the generated reads. Every other key of an existing file (id, extensions, den, ...) is preserved.
+ * `serve.port` is generated while a hand-written `serve.socket` survives. Every other key of an existing file (id, extensions, den, ...) is preserved.
  */
-export const GENERATED_KEYS: readonly string[] = ["name", "workspaces", "domains", "worktree", "tools", "tiers", "models", "color", "identity", "cwd", "plugins", "serve.port", "subagents", "sandbox", "memory"];
+export const GENERATED_KEYS: readonly string[] = ["name", "workspaces", "worktree", "tools", "tiers", "models", "color", "identity", "cwd", "plugins", "serve.port", "subagents", "sandbox", "memory"];
 
 /** Merge generated output into an existing wolf.yaml object: owned keys are replaced (or removed when the pack no longer sets them), the rest kept as is and in order, then the owned keys are appended in generator order. Deterministic: merging the result again gives the same text. */
 export function mergeWolfYaml(existing: Record<string, unknown> | undefined, generated: Record<string, unknown>): Record<string, unknown> {

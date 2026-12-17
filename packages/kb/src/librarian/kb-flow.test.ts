@@ -21,16 +21,13 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("declared-domain gate", () => {
-  it("returns null when no registry is deployed (unconstrained)", () => {
+  it("returns null without workspaces.json (runSweepTick then skips; a bare sweep() is unconstrained)", () => {
     expect(readDeclaredDomains(roots)).toBeNull();
     expect(isDeclared(null, "anything")).toBe(true);
   });
 
   it("reads declared names and gates undeclared", () => {
-    writeFileSync(
-      join(roots.kbBase, "domains.yaml"),
-      "domains:\n  wolfpack:\n    label: Wolfpack\n  acme:\n    label: Acme\n",
-    );
+    writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack", label: "Wolfpack" }, { name: "acme", label: "Acme" }] }));
     const declared = readDeclaredDomains(roots)!;
     expect([...declared].sort()).toEqual(["acme", "wolfpack"]);
     expect(isDeclared(declared, "wolfpack")).toBe(true);

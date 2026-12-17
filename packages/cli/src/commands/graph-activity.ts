@@ -5,11 +5,15 @@
  * The pack graph snapshot (GET /v1/graph) and the merged Activity history (GET /v1/activity/history), read through the SDK only.
  * --watch / --follow subscribe to the hub events (`graph.changed`, `stream.resync`, `activity.recorded`) and stop on abort.
  */
-import { ACTIVITY_TARGET_KINDS, packGraphIdToActivityTarget, type ActivityHistoryPage, type ActivityHistoryRowWire, type HubEvent, type PackGraph } from "@wolfpack/protocol";
-import type { HttpConsoleClient } from "@wolfpack/client";
+import { ACTIVITY_TARGET_KINDS, packGraphIdToActivityTarget, type ActivityHistoryPage, type ActivityHistoryQuery, type ActivityHistoryRowWire, type PackGraph } from "@wolfpack/protocol";
 import { UsageError } from "../cli/parse.js";
 
-export type GraphActivityClient = Pick<HttpConsoleClient, "getGraph" | "getActivityHistory" | "watchHubEvents">;
+/** What the two commands read from the hub; `realGraphActivityDeps` backs it with the V1 SDK. */
+export interface GraphActivityClient {
+  getGraph(opts: { workspace?: string }): Promise<PackGraph>;
+  getActivityHistory(query: ActivityHistoryQuery): Promise<ActivityHistoryPage>;
+  watchHubEvents(opts: { signal?: AbortSignal }): AsyncIterable<{ type: string }>;
+}
 export interface GraphActivityDeps {
   client: GraphActivityClient;
   write: (s: string) => void;
@@ -111,7 +115,7 @@ export async function activityCmd(d: GraphActivityDeps, opts: ActivityOptions): 
   else print(rows);
   if (!opts.follow) return;
 
-  for await (const e of d.client.watchHubEvents({ signal: opts.signal }) as AsyncIterable<HubEvent>) {
+  for await (const e of d.client.watchHubEvents({ signal: opts.signal })) {
     if (!ACTIVITY_TRIGGERS.has(e.type)) continue;
     const page = await d.client.getActivityHistory({ ...filter, since: Math.max(Number(filter.since ?? 0), now - 60_000), limit: FOLLOW_LIMIT });
     const fresh = page.items.filter((r) => !seen.has(r.id)).reverse();
@@ -122,7 +126,13 @@ export async function activityCmd(d: GraphActivityDeps, opts: ActivityOptions): 
 
 /** The real client: the hub from the global flags, through the SDK. */
 export async function realGraphActivityDeps(ctx: import("../cli/table.js").Ctx): Promise<GraphActivityDeps> {
-  const [{ HttpConsoleClient }, { resolveAuth }] = await Promise.all([import("@wolfpack/client"), import("../cli/resolve.js")]);
+  const [{ createV1Client }, { resolveAuth }] = await Promise.all([import("@wolfpack/client"), import("../cli/resolve.js")]);
   const r = resolveAuth(ctx);
-  return { client: new HttpConsoleClient({ baseUrl: r.hub, token: r.token, hub: { baseUrl: r.hub, token: r.token } }), write: (s) => void process.stdout.write(s) };
+  const v1 = createV1Client({ baseUrl: r.hub, ...(r.token ? { token: r.token } : {}) });
+  const client: GraphActivityClient = {
+    getGraph: (o) => v1.graph.get(o.workspace ? { query: { workspace: o.workspace } } : undefined),
+    getActivityHistory: (query) => v1.activity.history({ query }),
+    watchHubEvents: (o) => v1.events.stream(undefined, o.signal ? { signal: o.signal } : {}),
+  };
+  return { client, write: (s) => void process.stdout.write(s) };
 }

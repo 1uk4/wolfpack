@@ -13,6 +13,8 @@ afterEach(unmountView);
 
 const Ev = () => (globalThis.window as unknown as { Event: typeof Event }).Event;
 const click = (el: Element) => act(async () => { el.dispatchEvent(new (Ev())("click", { bubbles: true })); await tick(); });
+// Types like a user: React only sees a change through the native setter plus an input event.
+const type = (el: HTMLTextAreaElement, value: string) => act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, value); el.dispatchEvent(new (Ev())("input", { bubbles: true })); await tick(); });
 const btn = (host: Element, re: RegExp) => [...host.querySelectorAll("button")].find((b) => re.test(b.textContent ?? "") || re.test(b.getAttribute("aria-label") ?? "")) as HTMLButtonElement;
 
 const catalog = {
@@ -66,9 +68,12 @@ describe("settings prompts", () => {
 	it("saves an edited prompt with its etag as If-Match, and only editable prompts get an editor", async () => {
 		const calls: unknown[][] = [];
 		const m = await mountView(<PromptsSection />, { hash: "#/settings", api: fake(async (...a) => { calls.push(a); return { ...prompts[0], text: "Be very brief.", source: "override", etag: "h3" }; }) });
-		assert.equal(m.host.querySelectorAll("textarea").length, 1);
+		await click(btn(m.host, /Persona/));
+		assert.equal(m.host.querySelectorAll("textarea").length, 0, "prompt opens read-only");
+		await click(btn(m.host, /^Edit$/));
+		assert.equal(m.host.querySelectorAll("textarea").length, 1, "Edit shows the editor");
 		const area = m.host.querySelector("textarea") as HTMLTextAreaElement;
-		area.value = "Be very brief.";
+		await type(area, "Be very brief.");
 		await click(btn(m.host, /Save Persona/));
 		assert.deepEqual(calls, [[{ path: { name: "alpha", id: "persona" }, body: { text: "Be very brief." } }, { ifMatch: "h1" }]]);
 	});
@@ -81,11 +86,13 @@ describe("settings prompts", () => {
 		assert.match(window.location.hash, /graph=compaction/);
 	});
 
-	it("shows plain words when the prompt changed under the editor", async () => {
+	it("shows a plain save error when the prompt changed under the editor", async () => {
 		const m = await mountView(<PromptsSection />, { hash: "#/settings", api: fake(async () => { throw new V1ClientError("conflict", "etag", undefined, undefined, 409); }) });
-		(m.host.querySelector("textarea") as HTMLTextAreaElement).value = "x";
+		await click(btn(m.host, /Persona/));
+		await click(btn(m.host, /^Edit$/));
+		await type(m.host.querySelector("textarea") as HTMLTextAreaElement, "x");
 		await click(btn(m.host, /Save Persona/));
-		assert.match(text(m.host), /changed/i);
+		assert.match(text(m.host), /Couldn.t save. Reopen the prompt/);
 	});
 });
 
@@ -97,7 +104,7 @@ describe("settings hub", () => {
 		assert.match(text(m.host), /Minimum client\s*0\.1\.0/);
 		assert.match(text(m.host), /anthropic\.apiKey\s*set/);
 		assert.match(text(m.host), /openai\.apiKey\s*not set/);
-		assert.match(text(m.host), /Hub settings are read-only here/);
+		assert.match(text(m.host), /Read-only here/);
 	});
 
 	it("says only the owner can see hub settings when the hub refuses", async () => {

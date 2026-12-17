@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { activityPanelBox, activityRedirects, loadSeenUpTo, replayTargetIds, saveSeenUpTo, unseenCount } from "../../src/shared/activity-feed/activity-panel.ts";
+import { activityPanelBox, loadSeenUpTo, replayTargetIds, saveSeenUpTo, unseenCount } from "../../src/shared/activity-feed/activity-panel.ts";
 
 const mem = () => {
 	const m = new Map<string, string>();
@@ -26,12 +26,6 @@ describe("activity panel", () => {
 		assert.deepEqual(replayTargetIds(on, { ...t, id: "B" }, ["x"]), ["dom:wolfpack"]);
 		assert.deepEqual(replayTargetIds(on, { ...t, id: "B", domain: "other" }), []);
 		assert.deepEqual(replayTargetIds(on, { kind: "work-item", id: "work-x-1" }), []);
-	});
-
-	it("/kb-activity opens the graph on the KB tab, keeping the domain", () => {
-		const r = activityRedirects();
-		assert.deepEqual(r.find((x) => !x.has), { source: "/kb-activity", destination: "/graph?activity=kb", permanent: false });
-		assert.deepEqual(r.find((x) => x.has), { source: "/kb-activity", has: [{ type: "query", key: "domain", value: "(?<domain>.+)" }], destination: "/graph?activity=kb&domain=:domain", permanent: false });
 	});
 
 	it("a phone gets a bottom sheet clear of the chat icon with 44px controls; desktop the 12px-above-bar panel", () => {

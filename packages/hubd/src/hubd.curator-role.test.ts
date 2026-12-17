@@ -7,6 +7,7 @@ import type { Engine } from "@wolfpack/engine";
 import { contentHash } from "@wolfpack/kb/shared";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
+import { packSeeder } from "./testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -31,18 +32,18 @@ async function start() {
   seedTokens(dir, ["box"]);
   const hub = await createHubServer({ dataDir: dir, port: 0, curator: { enabled: true, pollMs: 0, createEngine: () => engine, getEmbedder: () => embedder } });
   servers.push(hub);
-  const post = (path: string, body: unknown) => fetch(hub.url + path, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  await post("/v1/registry/domains", { name: "wp" });
-  await post("/v1/registry/domains", { name: "other" });
-  await post("/v1/registry/hosts", { name: "box" });
-  await post("/v1/registry/wolves", { name: "alpha", host: "box", domains: ["wp"] });
+  const seed = packSeeder(hub.url, OP);
+  await seed.workspace("wp");
+  await seed.workspace("other");
+  await seed.machine("box");
+  await seed.wolf("alpha", { host: "box", domains: ["wp"] });
   const submit = (n: number, as: Record<string, string> = { Authorization: `Bearer ${workerTokenFor("box").replace(/^Bearer /, "")}` }) =>
     fetch(`${hub.url}/v1/contributions`, {
       method: "POST",
       headers: { ...as, "Content-Type": "application/json" },
       body: JSON.stringify({ from: "alpha", denTopicId: `topic-${n}`, change: "create", contentHash: contentHash(`# T${n}\n\nbody ${n}`), prevHash: null, domainHint: "wp", summary: "A summary", submitted: "2026-10-01 12:00", body: `# T${n}\n\nbody ${n}`, origin: "crawl", sourcePath: "/s" }),
     });
-  return { hub, dir, post, submit };
+  return { hub, dir, submit };
 }
 const receipts = (dir: string) => {
   const d = join(dir, "kb", "ops", "receipts", "alpha");
@@ -53,7 +54,7 @@ describe("curator intake", () => {
   it("parks a crawl item whose wolf lost the role between submit and intake, with a reason, and keeps it", async () => {
     const { hub, dir, submit } = await start();
     expect((await submit(1)).status).toBe(201);
-    const patch = await fetch(`${hub.url}/v1/registry/wolves/alpha`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ domains: ["other"] }) });
+    const patch = await packSeeder(hub.url, OP).subscribe("alpha", ["other"]);
     expect(patch.status).toBe(200);
     const run = await hub.runCuratorOnce();
     expect(run).toMatchObject({ parked: 1, created: 0 });
@@ -67,14 +68,14 @@ describe("curator intake", () => {
   it("parks an item whose wolf was left with no domains at all", async () => {
     const { hub, dir, submit } = await start();
     await submit(3);
-    await fetch(`${hub.url}/v1/registry/wolves/alpha`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ domains: [] }) });
+    await packSeeder(hub.url, OP).subscribe("alpha", []);
     expect(await hub.runCuratorOnce()).toMatchObject({ parked: 1, created: 0 });
     expect(readdirSync(join(dir, "kb", "ops", "parked", "alpha")).filter((f) => f.endsWith(".md"))).toHaveLength(1);
   });
 
   it("an operator-submitted item passes at submit and at intake, even when the lane's wolf has no role", async () => {
     const { hub, dir, submit } = await start();
-    await fetch(`${hub.url}/v1/registry/wolves/alpha`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ domains: ["other"] }) });
+    await packSeeder(hub.url, OP).subscribe("alpha", ["other"]);
     expect((await submit(4, OP)).status).toBe(201);
     expect(await hub.runCuratorOnce()).toMatchObject({ created: 1, parked: 0 });
     expect(receipts(dir)[0]).toMatch(/^decision: create$/m);

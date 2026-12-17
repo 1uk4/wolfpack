@@ -183,18 +183,23 @@ describe("coding bash env", () => {
     expect(process.env.WOLFPACK_AGENT_RUN).toBe(before);
   });
 
-  it("routes a direct test run through `wolfpack run test`, and leaves other commands and the bypass alone", async () => {
+  it("refuses a direct test run in a workspace that declares tests rules, naming its run command", async () => {
     const { prepareCodingBash } = await import("./tools.js");
-    const ex = (command: string, env: Record<string, string> = {}) => ({ command, cwd: "/tmp", env, inheritEnv: true });
-    const a = ex("cd packages/cli && pnpm exec vitest run src/pm.test.ts");
-    prepareCodingBash(a);
-    expect(a.command).toMatch(/routed through the test queue.*; cd packages\/cli && wolfpack run test -- run src\/pm\.test\.ts$/);
-    const b = ex("pnpm run build");
-    prepareCodingBash(b);
-    expect(b.command).toBe("pnpm run build");
-    const c = ex("pnpm exec vitest run x.test.ts", { WOLFPACK_TEST_BYPASS: "1" });
-    prepareCodingBash(c);
-    expect(c.command).toBe("pnpm exec vitest run x.test.ts");
+    const { markSubagentConversation } = await import("./fence.js");
+    const dir = mkdtempSync(join(tmpdir(), "ws-tests-"));
+    const yaml = (extra: string) =>
+      "version: 1\nname: py\nadapter: { kind: git, config: {} }\nkinds: [{ name: task, role: unit }]\nstages: [{ name: open, phase: open }, { name: done, phase: done }, { name: gone, phase: closed }]\n" + extra;
+    writeFileSync(join(dir, "workspace.yaml"), yaml("tests:\n  run: make test FILES=<files>\n  direct: [pytest]\n"));
+    const ex = (command: string, cwd = dir) => ({ command, cwd, env: {} as Record<string, string>, inheritEnv: true });
+    markSubagentConversation(903);
+    expect(() => prepareCodingBash(ex("cd x && pytest -x"), { conversationId: 903 })).toThrow("this workspace runs tests with: make test FILES=<files>");
+    const ok = ex("pnpm test");
+    prepareCodingBash(ok, { conversationId: 903 });
+    expect(ok.command).toBe("pnpm test");
+    // no rules, no refusal
+    const bare = mkdtempSync(join(tmpdir(), "ws-bare-"));
+    writeFileSync(join(bare, "workspace.yaml"), yaml(""));
+    prepareCodingBash(ex("pytest", bare), { conversationId: 903 });
   });
 
   const withGhEnv = async (fn: () => void | Promise<void>) => {

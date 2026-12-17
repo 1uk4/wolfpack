@@ -70,7 +70,7 @@ export function buildSearchResults(onGraph: readonly KbGraphNode[], offGraph: re
 			title: node.label,
 			sub: work ? (workFullId(node) ?? node.id) : [node.domain, node.sectionId ? (sections.get(`${node.domain ?? ""}/${node.sectionId}`) ?? undefined) : undefined].filter(Boolean).join(" · ") || (node.kind === "den-topic" ? `${node.wolf ?? "den"} den` : ""),
 			stage: node.stage,
-			stageText: work && node.stage ? stageLabel(node.stage, node.workKind) : undefined,
+			stageText: work && node.stage ? stageLabel(node.stage, node.workKind, node) : undefined,
 			assignee: work ? node.assignee : undefined,
 			onGraph: here.has(node.id),
 			fullId: workFullId(node),

@@ -10,6 +10,7 @@ import { createHubServer, type HubServer } from "./server.js";
 import { recoverKbCommit } from "./kb-commits.js";
 import { hubRoots } from "./layout.js";
 import { seedTokens } from "./testing/tokens.js";
+import { writeTestPack } from "./testing/fixture.js";
 
 const dirs: string[] = [];
 const hubs: HubServer[] = [];
@@ -31,7 +32,7 @@ async function start() {
   dirs.push(dir);
   const dom = join(dir, "kb", "base", "domains", "alpha");
   mkdirSync(join(dom, "entries"), { recursive: true });
-  writeFileSync(join(dir, "kb", "base", "domains.yaml"), "domains:\n  alpha:\n    label: Alpha\n  beta:\n    label: Beta\n");
+  writeTestPack(dir, { alpha: { label: "Alpha" }, beta: { label: "Beta" } });
   writeFileSync(join(dom, "entries", `${A}.md`), entry(A));
   writeFileSync(join(dom, "entries", `${B}.md`), entry(B, "anchor: subject-x\n"));
   seedTokens(dir);

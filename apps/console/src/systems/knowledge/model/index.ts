@@ -16,3 +16,4 @@ export {
 	type RelatedLink,
 } from "./entry-view";
 export { changeKind, type ChangeKind } from "./change-kind";
+export { neverReadText, usageTree, usageWhen, type KbUsage, type UsageEntry, type UsageRowNode, type UsageSection } from "./usage";

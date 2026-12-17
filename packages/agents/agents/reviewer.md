@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Reviews a diff or commits for bugs, security and maintainability; returns blocking, should-fix and nits
-tools: read, grep, find, ls, guarded_bash
+tools: read, grep, find, ls, guarded_bash, kb_map, kb_read, kb_search
 model: smart
 pane: false
 auto-exit: true

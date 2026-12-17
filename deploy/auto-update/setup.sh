@@ -42,7 +42,7 @@ if [ "$CMD" = uninstall ]; then
 fi
 
 SRC=("$ROOT/scripts/auto-update.mjs" "$ROOT/scripts/release-components.json" "$ROOT/deploy/release/deploy-release.sh" "$HERE/RUNBOOK.md")
-for f in "${SRC[@]}" "$HERE/wolfpack-auto-update.service" "$HERE/wolfpack-auto-update-now.service" "$HERE/wolfpack-auto-update-now@.service" "$HERE/wolfpack-auto-update-retry.service" "$HERE/wolfpack-auto-update-retry@.service" "$HERE/wolfpack-auto-update.timer" "$HERE/auto-update.env.example"; do
+for f in "${SRC[@]}" "$HERE/wolfpack-auto-update.service" "$HERE/wolfpack-auto-update-now.service" "$HERE/wolfpack-auto-update-now@.service" "$HERE/wolfpack-auto-update-retry.service" "$HERE/wolfpack-auto-update-retry@.service" "$HERE/wolfpack-auto-update.timer" "$HERE/updater-lib.sh" "$HERE/50-workerd-wolves.rules" "$HERE/auto-update.env.example"; do
   [ -f "$f" ] || die "missing $f (run from a full repo copy)"
 done
 node=$(command -v node) || die "node not found"
@@ -58,24 +58,24 @@ if [ -e "$ENV_FILE" ]; then echo "keeping existing $ENV_FILE"; run chmod 600 "$E
 else run install -m 0600 -o root -g root "$HERE/auto-update.env.example" "$ENV_FILE"; fi
 
 log "systemd units (timer NOT enabled)"
-if ((DRY)); then echo "DRY-RUN: write $UNIT_DIR/wolfpack-auto-update.service (@NODE@=$node), wolfpack-auto-update-now.service, wolfpack-auto-update-retry.service, the @ variants and .timer"; else
+# shellcheck source=updater-lib.sh
+. "$HERE/updater-lib.sh"
+if ((DRY)); then echo "DRY-RUN: write $UNIT_DIR/wolfpack-auto-update.service (@NODE@=$node), .timer and ${UPDATE_UNITS[*]}"; else
   sed "s|@NODE@|$node|" "$HERE/wolfpack-auto-update.service" >"$UNIT_DIR/wolfpack-auto-update.service.tmp"
   chmod 644 "$UNIT_DIR/wolfpack-auto-update.service.tmp"; mv "$UNIT_DIR/wolfpack-auto-update.service.tmp" "$UNIT_DIR/wolfpack-auto-update.service"
   install -m 0644 "$HERE/wolfpack-auto-update.timer" "$UNIT_DIR/wolfpack-auto-update.timer"
-  sed "s|@NODE@|$node|" "$HERE/wolfpack-auto-update-now.service" >"$UNIT_DIR/wolfpack-auto-update-now.service.tmp"
-  chmod 644 "$UNIT_DIR/wolfpack-auto-update-now.service.tmp"; mv "$UNIT_DIR/wolfpack-auto-update-now.service.tmp" "$UNIT_DIR/wolfpack-auto-update-now.service"
-  sed "s|@NODE@|$node|" "$HERE/wolfpack-auto-update-now@.service" >"$UNIT_DIR/wolfpack-auto-update-now@.service.tmp"
-  chmod 644 "$UNIT_DIR/wolfpack-auto-update-now@.service.tmp"; mv "$UNIT_DIR/wolfpack-auto-update-now@.service.tmp" "$UNIT_DIR/wolfpack-auto-update-now@.service"
-  for u in wolfpack-auto-update-retry.service wolfpack-auto-update-retry@.service; do # the console's Retry (work-wolfpack-s0Tnbth): same as now, plus --clear-failed
-    sed "s|@NODE@|$node|" "$HERE/$u" >"$UNIT_DIR/$u.tmp"; chmod 644 "$UNIT_DIR/$u.tmp"; mv "$UNIT_DIR/$u.tmp" "$UNIT_DIR/$u"
-  done
+  # The Update now / Retry units (now, retry and their @<component> templates); install-updater.sh refreshes them on every hubd/workerd deploy.
+  rc=0; install_update_units "$HERE" "$UNIT_DIR" "$node" || rc=$?
+  ((rc < 2)) || die "could not write the update units in $UNIT_DIR"
 fi
 run systemctl daemon-reload
 
-log "updater state dir stays root-only; the console-writable subscription.json gets its own directory"
+log "polkit: workerd-wolves may start the update units (50-workerd-wolves.rules); the dead console-user rule goes"
+run install -m 0644 -o root -g root "$HERE/50-workerd-wolves.rules" /etc/polkit-1/rules.d/50-workerd-wolves.rules
+run rm -f /etc/polkit-1/rules.d/50-console-restart.rules
+
+log "updater state dir stays root-only; subscription.json gets its own directory (root:workerd-wolves 0775, file 0664)"
 run install -d -m 0755 -o root -g root /var/lib/wolfpack-auto-update
-if getent group console >/dev/null 2>&1; then run install -d -m 0775 -o root -g console /var/lib/wolfpack-subscription; else run install -d -m 0775 -o root -g root /var/lib/wolfpack-subscription; echo "NOTICE: no console group yet; re-run this after deploy/console/setup.sh so the panel can save its channel and mode"; fi
-# workerd (another user) reads the channel from subscription.json; an older console wrote it 0600 (work-wolfpack-B8vtRi3). No secrets in it.
-if [ -f /var/lib/wolfpack-subscription/subscription.json ]; then run chmod 0644 /var/lib/wolfpack-subscription/subscription.json; fi
-log "installed (wolfpack-auto-update-now[@].service for the console's Update buttons need no further step; install deploy/console/50-console-restart.rules via deploy/console/setup.sh for polkit)"
+if ((DRY)); then echo "DRY-RUN: prepare_subscription_dir /var/lib/wolfpack-subscription"; else prepare_subscription_dir /var/lib/wolfpack-subscription; fi
+log "installed (the console's Update now / Retry need no further step)"
 log "To also turn the timer on: set WOLFPACK_AUTO_UPDATE=1 in $ENV_FILE, then systemctl enable --now wolfpack-auto-update.timer (RUNBOOK.md)"

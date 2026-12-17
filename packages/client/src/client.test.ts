@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_WORK } from "./fixture.js";
 import { MockConsoleClient, type ConsoleClient } from "./index.js";
-import { parseThreadEvent, ROUTES } from "@wolfpack/protocol";
+import { parseThreadEvent, WorkListResponseSchema, WorkRecordResponseSchema } from "@wolfpack/protocol";
 import { collect, homeThread, runBehaviours } from "./behaviours.js";
 
 const make = (): ConsoleClient => new MockConsoleClient({ delayMs: 1 });
@@ -27,12 +27,12 @@ describe("MockConsoleClient work fixtures ↔ protocol schemas", () => {
   it("listWork and getWorkRecord answer schema-valid fixtures", async () => {
     const c = new MockConsoleClient({ delayMs: 1 });
     const list = await c.listWork!("howler", { domain: "wolfpack" });
-    expect(ROUTES.listWork.response.schema.parse(list)).toEqual(list);
+    expect(WorkListResponseSchema.parse(list)).toEqual(list);
     expect(list.items.map((i) => i.id)).not.toContain("work-wolfpack-old0001"); // graduated: hidden by default
     expect((await c.listWork!("howler", { domain: "wolfpack", graduated: true })).items.map((i) => i.id)).toContain("work-wolfpack-old0001");
     expect((await c.listWork!("howler", { domain: "nope" })).items).toEqual([]);
     const rec = await c.getWorkRecord!("howler", "work-wolfpack-feat001");
-    expect(ROUTES.getWorkRecord.response.schema.parse(rec)).toEqual(rec);
+    expect(WorkRecordResponseSchema.parse(rec)).toEqual(rec);
     expect(rec.children).toHaveLength(2);
     await expect(c.getWorkRecord!("howler", "work-wolfpack-zzzzzzz")).rejects.toThrow();
   });

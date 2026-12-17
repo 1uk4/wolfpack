@@ -14,7 +14,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { anchorOf, listRetired, listVersions, liveText, planRetiredFiles, readLedger, readRetired, readSectionIndex, readSections, renderRetiredIndexText } from "@wolfpack/kb/librarian";
-import { contentHash, ev, readDomainRegistry, type KbRoots } from "@wolfpack/kb/shared";
+import { contentHash, ev, type KbRoots } from "@wolfpack/kb/shared";
+import { declaredWorkspaces } from "./pack-file.js";
 import type { Actor, KbChange, KbCommitRequest, KbCommitResponse, KbDeleteRequest, KbHistoryResponse, KbManageRefusal, KbManageResponse, KbMoveRequest, KbRestoreRequest, KbRetireRequest } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 
@@ -23,6 +24,8 @@ type Action = KbManageResponse["action"];
 type Append = Extract<KbChange, { op: "append" }>;
 
 export interface KbManageOptions {
+  /** The hub data dir: its pack.yaml `workspaces` are the declared domains. */
+  dataDir: string;
   roots: KbRoots;
   commit: (actor: Actor, req: KbCommitRequest) => Promise<KbCommitResponse>;
   now?: () => Date;
@@ -44,14 +47,14 @@ function mergeAppends(changes: KbChange[]): KbChange[] {
 export function createKbManage(o: KbManageOptions) {
   const { roots } = o;
   const now = o.now ?? (() => new Date());
-  const declared = () => readDomainRegistry(roots.kbBase);
+  const declared = () => declaredWorkspaces(o.dataDir);
   const abs = (domain: string, path: string) => join(roots.kbBase, "domains", domain, ...path.split("/"));
   const read = (domain: string, path: string): string | null => (existsSync(abs(domain, path)) ? readFileSync(abs(domain, path), "utf-8") : null);
 
   function domainOf(id: string): string {
     const m = ID.exec(id);
     if (!m) throw new HubError("invalid_request", `not an entry id: ${id}`);
-    if (!Object.hasOwn(declared(), m[1])) throw new HubError("invalid_request", `domain ${m[1]} is not declared (domains.yaml)`);
+    if (!Object.hasOwn(declared(), m[1])) throw new HubError("invalid_request", `domain ${m[1]} is not declared (no pack.yaml workspace of that name)`);
     return m[1];
   }
   /** A fresh versions/ file name for the entry (never an existing one). */
@@ -143,7 +146,7 @@ export function createKbManage(o: KbManageOptions) {
       const hash = contentHash(text);
       checkExpect(b, b.id, hash);
       const toDomain = b.toDomain ?? from;
-      if (!Object.hasOwn(declared(), toDomain)) throw new HubError("invalid_request", `domain ${toDomain} is not declared (domains.yaml)`);
+      if (!Object.hasOwn(declared(), toDomain)) throw new HubError("invalid_request", `domain ${toDomain} is not declared (no pack.yaml workspace of that name)`);
       const cross = toDomain !== from;
       const current = sectionOf(b.id, text);
       if (!cross && b.toSection === current) refuse("no_change", `${b.id} is already in ${current}`);

@@ -95,7 +95,7 @@ Cleanup seam. When a wolf deletes a thread, it must call `removeThreadAttachment
 
 ## Routes, stub server, contract suite
 
-`src/routes.ts` (exported from the main entry) is the declarative `/v1` route table: `ROUTES` maps a name to `{method, path, body?, response, status, error}` with zod schema bindings; `matchRoute(method, pathname)` and `buildPath(name, params)` are the only helpers (no framework). Path params are URL-encoded (thread ids contain `/`). Routes: `GET /v1/wolves`, `GET|POST /v1/wolves/:name/threads` (create is home-only and idempotent: 201 new, 200 existing), `GET /v1/threads/:id`, `POST /v1/threads/:id/submit|abort`, `GET /v1/threads/:id/stream` (SSE).
+`src/v1/routes.ts` (exported from the main entry) is the declarative `/v1` route table: `V1_ROUTES` lists one entry per method and path with its params, query, body and response schemas and its error codes; `findV1Route(method, path)` looks one up and `createV1RouteMatcher` (`v1/match.ts`) matches requests. `src/routes.ts` keeps only the wire headers, SSE constants, request bodies and `wolfForRoute`. Path params are URL-encoded (thread ids contain `/`). Routes: `GET /v1/wolves`, `GET|POST /v1/wolves/:name/threads` (create is home-only and idempotent: 201 new, 200 existing), `GET /v1/threads/:id`, `POST /v1/threads/:id/submit|abort`, `GET /v1/threads/:id/stream` (SSE).
 
 Normative serving semantics (implemented by the stub, asserted by the contract):
 
@@ -114,7 +114,7 @@ Normative serving semantics (implemented by the stub, asserted by the contract):
 
 ### Hub routes (hubd) and the actor
 
-Routes with `scope: "hub"` in `ROUTES` are served by hubd, the pack authority, not by a wolf host: `GET /v1/work?domain=[&graduated=true]` and `GET /v1/work/:id/record` (same response shapes as the wolf-scoped `listWork` / `getWorkRecord`). A hub requires `Authorization: Bearer <device token>` (401 `unauthorized` otherwise); there is no API key.
+Hub routes (no wolf in the path) are served by hubd, the pack authority, not by a wolf host: `GET /v1/work?domain=[&graduated=true]` and `GET /v1/work/:id/record` (same response shapes as the wolf-scoped `listWork` / `getWorkRecord`). A hub requires `Authorization: Bearer <device token>` (401 `unauthorized` otherwise); there is no API key.
 
 The acting identity is the bearer token's: an operator/console token acts as the operator, a worker token acts as its host and may act for any active wolf the registry places on that host. A client cannot assert an actor (the former `X-Wolfpack-Actor` header is removed and ignored). Owner-only operations require an operator token (403 `forbidden` otherwise). `system` is reserved for the hub's own internal jobs.
 

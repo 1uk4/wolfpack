@@ -181,7 +181,7 @@ export class MockConsoleClient implements ConsoleClient {
     if (whenBusy === "reject") throw new BusyError(threadId);
     const messageId = this.addUserMessage(t, input, atts);
     if (whenBusy === "followUp") {
-      t.followUps.push(input);
+      t.followUps.push(messageId);
       return { messageId, disposition: "queued" };
     }
     return { messageId, disposition: "steered" };
@@ -329,6 +329,17 @@ export class MockConsoleClient implements ConsoleClient {
   async listCards(wolf: string): Promise<PendingCard[]> {
     if (wolf !== FIXTURE_WOLF.id) throw new NotFoundError(`wolf ${wolf}`);
     return this.pendingCards.map((p) => ({ ...p }));
+  }
+
+  async withdrawSubmission(threadId: string, messageId: string): Promise<void> {
+    const t = this.get(threadId);
+    const i = t.followUps.indexOf(messageId);
+    if (i < 0) {
+      if (t.messages.some((m) => m.id === messageId)) throw new ProtocolError("conflict", `submission ${messageId} was already taken`, false);
+      throw new NotFoundError(`submission ${messageId}`);
+    }
+    t.followUps.splice(i, 1);
+    t.messages = t.messages.filter((m) => m.id !== messageId);
   }
 
   async abort(threadId: string): Promise<void> {

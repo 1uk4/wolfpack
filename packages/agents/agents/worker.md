@@ -1,6 +1,7 @@
 ---
 name: worker
 description: Implements an agreed change, runs build/tests and commits; the only agent that edits code
+tools: read, write, edit, bash, kb_map, kb_read, kb_search
 model: smart
 pane: true
 auto-exit: true

@@ -9,10 +9,23 @@
  */
 import { z } from "zod";
 
-export const COMMAND_KINDS = ["key.set", "key.remove", "wolves.restart", "workerd.restart", "logs.fetch", "update.run", "update.apply", "update.rollback", "rotate", "observations.flush", "graduation.busy", "graduation.promote"] as const;
+export const COMMAND_KINDS = ["key.set", "key.remove", "wolves.restart", "workerd.restart", "logs.fetch", "update.run", "update.apply", "update.rollback", "rotate", "observations.flush", "graduation.busy", "graduation.promote", "subscription.get", "subscription.set"] as const;
 // Decision 0033: the F3 command table names are canonical (`update.apply`, `update.rollback`, `rotate`); `key.set`, `key.remove` and `update.run` stay accepted aliases until F18.
 /** The components update.run may name (units wolfpack-auto-update-{now,retry}@<component>.service on the machine). */
 export const UPDATE_COMPONENTS = ["console", "hubd", "wolfd", "workerd"] as const;
+/**
+ * The machine's update subscription (work-wolfpack-j5cXJoQ): `/var/lib/wolfpack-subscription/subscription.json` (or WOLFPACK_SUBSCRIPTION_FILE)
+ * `{schema:1, channel, mode}`, read by scripts/auto-update.mjs. subscription.get reads it, subscription.set writes it; both answer
+ * `not_managed` on a machine without the subscription directory (no updater there).
+ */
+export const SUBSCRIPTION_CHANNELS = ["stable", "main"] as const;
+export const SUBSCRIPTION_MODES = ["off", "button", "auto"] as const;
+export interface SubscriptionData {
+  channel: (typeof SUBSCRIPTION_CHANNELS)[number];
+  mode: (typeof SUBSCRIPTION_MODES)[number];
+  /** subscription.get only: false when no file is saved yet (then the values are the updater's defaults, stable + button). */
+  exists?: boolean;
+}
 export const CommandKindSchema = z.enum(COMMAND_KINDS);
 export type CommandKind = z.infer<typeof CommandKindSchema>;
 
@@ -34,6 +47,9 @@ export const COMMAND_TIMEOUT_MS: Record<CommandKind, number> = {
   "graduation.busy": 10_000,
   /** F9d: the hub tells the assignee's machine its item graduated while it was away; the wolf runs the promote pass in the background and answers at once. */
   "graduation.promote": 15_000,
+  /** One small file read or atomic write on the machine. */
+  "subscription.get": 8_000,
+  "subscription.set": 8_000,
 };
 
 export const COMMAND_LOGS_DEFAULT_LINES = 200;
@@ -55,11 +71,13 @@ export const CommandArgsSchemas = {
   "observations.flush": z.object({ workId: z.string().min(1).max(100), wolf: z.string().min(1).max(64) }).strict(),
   "graduation.busy": z.object({ workId: z.string().min(1).max(100), wolf: z.string().min(1).max(64) }).strict(),
   "graduation.promote": z.object({ workId: z.string().min(1).max(100), wolf: z.string().min(1).max(64) }).strict(),
+  "subscription.get": z.object({}).strict(),
+  "subscription.set": z.object({ channel: z.enum(SUBSCRIPTION_CHANNELS), mode: z.enum(SUBSCRIPTION_MODES) }).strict(),
   "key.set": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
   "key.remove": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
 } as const;
 
-const AnyArgs = z.union([CommandArgsSchemas["logs.fetch"], CommandArgsSchemas["key.set"], CommandArgsSchemas["wolves.restart"], CommandArgsSchemas["workerd.restart"], CommandArgsSchemas["update.run"], CommandArgsSchemas["update.apply"], CommandArgsSchemas["update.rollback"], CommandArgsSchemas.rotate, CommandArgsSchemas["observations.flush"], CommandArgsSchemas["graduation.busy"], CommandArgsSchemas["graduation.promote"]]);
+const AnyArgs = z.union([CommandArgsSchemas["logs.fetch"], CommandArgsSchemas["key.set"], CommandArgsSchemas["wolves.restart"], CommandArgsSchemas["workerd.restart"], CommandArgsSchemas["update.run"], CommandArgsSchemas["update.apply"], CommandArgsSchemas["update.rollback"], CommandArgsSchemas.rotate, CommandArgsSchemas["observations.flush"], CommandArgsSchemas["graduation.busy"], CommandArgsSchemas["graduation.promote"], CommandArgsSchemas["subscription.set"]]);
 
 const CmdBase = z.object({
     kind: CommandKindSchema,
@@ -89,6 +107,10 @@ export const CommandResultCodeSchema = z.enum([
   "update_busy",
   "update_failed",
   "up_to_date",
+  /** subscription.*: this machine has no subscription directory, so its updates are not managed here. */
+  "not_managed",
+  /** The worker refused the args (the hub validates them too; this guards a worker reached some other way). */
+  "invalid_args",
 ]);
 export type CommandResultCode = z.infer<typeof CommandResultCodeSchema>;
 

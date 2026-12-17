@@ -27,11 +27,11 @@ const readers = { work: Work } as never;
 let root: Root | null = null;
 beforeEach(() => { mem.clear(); vs.resetViewerCache(); pins.resetPinStore(); });
 afterEach(() => { if (root) act(() => root!.unmount()); root = null; document.body.innerHTML = ""; });
-async function show(): Promise<HTMLElement> {
+async function show(objects?: unknown[]): Promise<HTMLElement> {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} />); });
+	await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} {...(objects ? { objects: objects as never } : {})} />); });
 	return host;
 }
 const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid='${id}']`) as HTMLElement | null;
@@ -51,6 +51,21 @@ describe("ViewerPanel", () => {
 		await click(q(host, "view-card"));
 		off();
 		assert.deepEqual(opened, [["viewer", { kind: "kb", id: "kb-x", title: "The note" }]]);
+	});
+
+	it("on a phone the full-screen frame viewer keeps its close button below the status-bar inset and closes on tap", async () => {
+		const mq = (dom.window as unknown as { matchMedia: unknown }).matchMedia;
+		(dom.window as unknown as Record<string, unknown>).matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+		try {
+			vs.openView("w", "w/t", { kind: "frame", id: "plans/a.html", wolf: "w", rev: 1 });
+			const host = await show();
+			assert.match(q(host, "viewer-header")!.className, /\bpt-safe\b/);
+			assert.match(q(host, "viewer-header")!.className, /pl-\[max\(0\.25rem,var\(--safe-left\)\)\]/);
+			assert.match(q(host, "viewer-panel")!.className, /\bpb-safe\b/);
+			assert.equal(q(host, "viewer-close")!.getAttribute("aria-label"), "Close viewer");
+			await click(q(host, "viewer-close"));
+			assert.equal(q(host, "viewer-panel"), null);
+		} finally { (dom.window as unknown as Record<string, unknown>).matchMedia = mq; }
 	});
 
 	it("draws nothing while closed", async () => {
@@ -78,12 +93,12 @@ describe("ViewerPanel", () => {
 		assert.equal(q(host, "viewer-panel"), null);
 	});
 
-	it("says No viewer for kind X for an unknown kind, and shows frames as unavailable naming the missing read", async () => {
+	it("says No viewer for kind X for an unknown kind, and shows frames as unavailable without a frame read", async () => {
 		vs.openView("w", "w/t", { kind: "zzz", id: "a" });
 		const host = await show();
 		assert.match(host.textContent ?? "", /No viewer for kind zzz/);
 		await act(async () => { vs.openView("w", "w/t", { kind: "frame", id: "x.html" }); });
-		assert.match(host.textContent ?? "", /frames\.read/);
+		assert.match(host.textContent ?? "", /cannot show frames/);
 	});
 
 	it("the pin button pins the shown view with its title and unpins it again", async () => {
@@ -94,5 +109,40 @@ describe("ViewerPanel", () => {
 		assert.equal(q(host, "viewer-pin")?.getAttribute("aria-pressed"), "true");
 		await click(q(host, "viewer-pin"));
 		assert.deepEqual(pins.getPinnedViews("w/t"), []);
+	});
+
+	it("a frame is read through readFrame and drawn in a script-only sandboxed iframe; a failed read shows a plain message", async () => {
+		vs.openView("w", "w/t", { kind: "frame", id: "plans/a.html", wolf: "w", rev: 1 });
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const paths: string[] = [];
+		const ok = async (p: string) => { paths.push(p); return new Blob(["<h1>hi</h1>"], { type: "text/html" }); };
+		await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} readFrame={ok} />); });
+		const f = q(host, "frame-iframe") as HTMLIFrameElement;
+		assert.equal(f.getAttribute("srcDoc"), "<h1>hi</h1>");
+		assert.equal(f.getAttribute("sandbox"), "allow-scripts");
+		assert.deepEqual(paths, ["plans/a.html"]);
+		const gone = async () => { throw Object.assign(new Error("x"), { code: "not_found" }); };
+		await act(async () => { root!.render(<ViewerPanel wolf="w" threadId="w/t" readers={readers} readFrame={gone} />); });
+		assert.match(q(host, "frame-error")!.textContent ?? "", /no longer exists/);
+	});
+
+	it("draws checklist, decision and graph pins from the thread's objects, and says so when one is gone", async () => {
+		const objs = [
+			{ type: "checklist", objectId: "c1", rev: 2, pinRev: 0, recency: 1, data: { title: "Today", items: [{ id: "a", label: "Buy milk", state: "todo" }] } },
+			{ type: "decision", objectId: "d1", rev: 1, pinRev: 0, recency: 2, data: { title: "Which db?", options: [{ id: "p", label: "Postgres" }], chosen: "p", rationale: "Familiar" } },
+			{ type: "graph", objectId: "g1", rev: 1, pinRev: 0, recency: 3, data: { nodes: [{ id: "n", label: "Node one", kind: "step", status: "todo" }], edges: [] } },
+		];
+		vs.openView("w", "w/t", { kind: "checklist", id: "c1" });
+		const h = await show(objs);
+		assert.match(h.textContent ?? "", /Buy milk/);
+		assert.equal(h.textContent?.includes("No viewer"), false);
+		await act(async () => { vs.openView("w", "w/t", { kind: "decision", id: "d1" }); });
+		assert.match(h.textContent ?? "", /Which db\?/);
+		await act(async () => { vs.openView("w", "w/t", { kind: "graph", id: "g1" }); });
+		assert.ok(q(h, "plan-graph-card"));
+		await act(async () => { vs.openView("w", "w/t", { kind: "checklist", id: "gone" }); });
+		assert.match(q(h, "viewer-object-missing")?.textContent ?? "", /isn't in this thread any more/);
 	});
 });

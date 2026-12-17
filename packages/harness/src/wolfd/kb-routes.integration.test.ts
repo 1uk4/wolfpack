@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeDenTopic } from "@wolfpack/memory";
-import { ErrorEnvelopeSchema, ROUTES, KbEntryDetailSchema, KbGraphSchema, PROTOCOL_VERSION } from "@wolfpack/protocol";
+import { ErrorEnvelopeSchema, KbEntryDetailSchema, KbGraphSchema, PROTOCOL_VERSION } from "@wolfpack/protocol";
 import { HttpConsoleClient, NotFoundError, ProtocolError } from "@wolfpack/client";
 import { makeFixtureKb } from "../../../kb/src/graph/fixture.js";
 import { ScriptedEngine } from "./scripted-engine.js";
@@ -150,7 +150,7 @@ describe("kb routes", { timeout: 30_000 }, () => {
     const { url, name } = await boot({ name: "mirror", librarian: false, kb });
     const g = await get(url, `/v1/wolves/${name}/kb/graph`);
     expect(g.status).toBe(200);
-    ROUTES.getKbGraph.response.schema.parse(await g.json());
+    KbGraphSchema.parse(await g.json());
     const e = await get(url, `/v1/wolves/${name}/kb/entries/kb-alpha-AAA1111`);
     expect(e.status).toBe(200);
     expect((await e.json()).title).toBe("First");

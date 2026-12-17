@@ -1,0 +1,30 @@
+# Affected-package detection, run inside every job (replaces the serial `detect` job). Needs a checkout with fetch-depth 0; uses the runner's node (affected.mjs imports builtins only).
+# Exports to the job env: A (affected JSON), ANY, CONSOLE, DESKTOP, TRACER, RELEASE_SMOKE (each 'true'/'false'), FULL ('true' = run everything: PR into stable, push to stable, nightly, manual).
+name: affected
+description: compute affected packages and export flags to GITHUB_ENV
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        BASE_REF: ${{ github.base_ref }}
+        REF: ${{ github.ref }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        BEFORE: ${{ github.event.before }}
+        SHA: ${{ github.sha }}
+      run: |
+        FULL=false
+        if [ "$BASE_REF" = stable ] || [ "$REF" = refs/heads/stable ] || [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then FULL=true; fi
+        if [ "$EVENT" = pull_request ]; then BASE=$PR_BASE; HEAD=$PR_HEAD; else BASE=$BEFORE; HEAD=$SHA; fi
+        # full runs use an empty base: affected.mjs then marks every package. A zero/unreachable base does the same.
+        if [ "$FULL" = true ]; then BASE=""; fi
+        A=$(node scripts/affected.mjs "$BASE" "$HEAD" | node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync(0,"utf8")))')
+        A="$A" FULL="$FULL" node -e '
+          const a=JSON.parse(process.env.A);
+          const any=a.all||a.packages.length>0||a.extensionsTests||a.scriptsTests||a.desktopTests;
+          const full=process.env.FULL==="true";
+          const o={A:process.env.A,ANY:any||full,CONSOLE:a.all||a.consoleTests,DESKTOP:a.all||a.desktopTests,TRACER:a.all||a.tracer,RELEASE_SMOKE:a.all||a.release,FULL:full};
+          console.log(Object.entries(o).map(([k,v])=>k+"="+v).join("\n"))' >> "$GITHUB_ENV"
+        echo "affected: $A (full=$FULL)"

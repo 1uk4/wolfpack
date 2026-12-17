@@ -17,7 +17,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { anchorOf, pruneEmptySections, readSectionIndex, retireEntries, sectionsFile } from "@wolfpack/kb/librarian";
-import { entriesDir, readDomainRegistry } from "@wolfpack/kb/shared";
+import { entriesDir } from "@wolfpack/kb/shared";
+import { declaredWorkspaces } from "./pack-file.js";
 import { createTokenStore } from "./auth.js";
 import { acquireKbWriterLock, recoverKbCommit } from "./kb-commits.js";
 import { hubRoots } from "./layout.js";
@@ -65,9 +66,9 @@ function plan(opts: KbRetireOptions): KbRetireReport {
   const ids = [...new Set(opts.ids)];
   const bad = ids.filter((id) => !ENTRY_ID.test(id));
   if (bad.length) throw new Error(`kb-retire: not entry ids (want kb-<domain>-<7id>): ${bad.join(", ")}; nothing written`);
-  const declared = readDomainRegistry(roots.kbBase);
+  const declared = declaredWorkspaces(opts.dataDir);
   const undeclared = [...new Set(ids.map((id) => ENTRY_ID.exec(id)![1]!))].filter((d) => !Object.hasOwn(declared, d));
-  if (undeclared.length) throw new Error(`kb-retire: domain(s) not declared in domains.yaml: ${undeclared.join(", ")}; nothing written`);
+  if (undeclared.length) throw new Error(`kb-retire: domain(s) not declared in pack.yaml workspaces: ${undeclared.join(", ")}; nothing written`);
   const missing = ids.filter((id) => !existsSync(join(entriesDir(roots, ENTRY_ID.exec(id)![1]!), `${id}.md`)));
   if (missing.length) throw new Error(`kb-retire: unknown entry id(s): ${missing.join(", ")}; nothing written`);
   const texts = new Map(ids.map((id) => [id, readFileSync(join(entriesDir(roots, ENTRY_ID.exec(id)![1]!), `${id}.md`), "utf-8")]));

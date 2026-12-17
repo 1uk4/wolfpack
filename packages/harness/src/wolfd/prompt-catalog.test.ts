@@ -84,3 +84,14 @@ describe("read-only prompt catalog", () => {
     expect(found.size).toBeGreaterThan(5);
   });
 });
+
+describe("catalog shape metadata", () => {
+  it("marks fragments with what they are part of, and finds parts only by headings", () => {
+    const all = catalog();
+    expect(all.find((e) => e.id === "pipeline.observer-user")).toMatchObject({ shape: "fragment", partOf: "pipeline.observer" });
+    expect(all.find((e) => e.id === "pipeline.distill")).toMatchObject({ shape: "complete" });
+    expect(all.find((e) => e.id === "system.header")?.parts).toBeUndefined();
+    const withParts = readOnlyCatalog({ blocks: [{ id: "x", label: "X", source: "x.ts", text: "## Role\nYou are.\n\n## Rules\n- a" }], tools: [] }).find((e) => e.id === "system.x");
+    expect(withParts?.parts?.map((p) => [p.kind, p.marker])).toEqual([["role", "## Role"], ["rules", "## Rules"]]);
+  });
+});

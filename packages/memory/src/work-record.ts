@@ -391,7 +391,7 @@ export interface WorkRecordItem {
   assignee?: string;
   /** The working document ("" when none written yet). */
   body: string;
-  /** Opaque version of the item as read; pass it to `setRecord` as `ifMatch` so a write that lost a race is refused (409 conflict). */
+  /** Opaque version of the item as read; pass it to `setRecord` as `ifMatch` so a write that lost a race is refused (412 precondition_failed). */
   etag?: string;
 }
 
@@ -525,8 +525,8 @@ export class HttpWorkRecordStore implements WorkRecordStore {
     } catch (e) {
       if (!isV1Error(e)) throw e;
       const typed = typeof e.details?.code === "string" ? e.details.code : undefined;
-      // A stale If-Match is 409 `conflict` (412 `precondition_failed` after F18); the caller sees "conflict" either way.
-      throw new WorkApiError(e.status ?? 500, e.message, typed ?? (e.code === "precondition_failed" ? "conflict" : e.code));
+      // A stale If-Match is 412 `precondition_failed`: callers retry on a fresh read.
+      throw new WorkApiError(e.status ?? 500, e.message, typed ?? e.code);
     }
   }
 }
@@ -550,7 +550,7 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
   async setRecord(id: string, record: string, opts: { ifMatch?: string } = {}): Promise<void> {
     const it = this.items[id];
     if (!it) throw new WorkApiError(404, "not found");
-    if (opts.ifMatch !== undefined && opts.ifMatch !== this.etagOf(it.body)) throw new WorkApiError(409, "work item changed since it was read", "conflict");
+    if (opts.ifMatch !== undefined && opts.ifMatch !== this.etagOf(it.body)) throw new WorkApiError(412, "work item changed since it was read", "precondition_failed");
     it.body = replaceRecordSection(it.body, record);
   }
 

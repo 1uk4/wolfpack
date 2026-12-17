@@ -18,7 +18,7 @@ export interface EventConn { frames: Frame[]; drop?: boolean }
 
 export interface Harness {
   client: V1Api;
-  /** True when list routes honour `limit` and `cursor`. Today's hub (behind the transition shim) answers every list in one page. */
+  /** True when list routes honour `limit` and `cursor`. A harness that answers every list in one page sets it false. */
   cursors: boolean;
   /** The next request that reaches the hub fails with this code (HTTP status from the v1 table); `retryAfter` is the header in seconds. */
   failNext(f: { code: V1ErrorCode; retryAfter?: number }): void;

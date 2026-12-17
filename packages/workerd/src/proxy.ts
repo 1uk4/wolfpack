@@ -1,6 +1,6 @@
 import { request as httpRequest, createServer, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { ERROR_HTTP_STATUS, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, matchRoute, type ErrorCode, type WolfSummary } from "@wolfpack/protocol";
+import { ERROR_HTTP_STATUS, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, V1_ROUTE_KEYS, createV1RouteMatcher, type ErrorCode, type WolfSummary } from "@wolfpack/protocol";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
 import type { WolfRegistry } from "./registry.js";
 import { getJson, socketOf } from "./socket.js";
@@ -41,6 +41,9 @@ export interface WorkerdServerOptions {
 }
 
 /** Release version: the VERSION beside the bundle (workerd.mjs) or the package root (`pnpm runtime:update` stamp), else <package.json>-dev. */
+/** Every V1 route, named by its own `METHOD /path` key: the proxy answers GET /v1/wolves itself and forwards the rest to the wolf they name. */
+const matchAnyV1Route = createV1RouteMatcher(Object.fromEntries(V1_ROUTE_KEYS.map((k) => [k, k])));
+
 export const VERSION = stampedVersion([new URL("./VERSION", import.meta.url), new URL("../VERSION", import.meta.url)], new URL("../package.json", import.meta.url));
 
 /** A loopback peer address (IPv4, IPv6 and IPv4-mapped IPv6). */
@@ -80,6 +83,31 @@ function forwardHeaders(h: IncomingHttpHeaders): IncomingHttpHeaders {
 }
 
 /** Which wolf a /v1 request belongs to: the name in `wolves/:name/*`, or the prefix of the thread id `<wolf>/<rest>`. */
+/** A thread create body is small (a brief at most); a bigger one is refused rather than buffered. */
+const CREATE_BODY_MAX = 1024 * 1024;
+
+/** The whole request body, or undefined past `max` bytes. */
+async function readCapped(req: IncomingMessage, max: number): Promise<Buffer | undefined> {
+  const chunks: Buffer[] = [];
+  let n = 0;
+  for await (const c of req) {
+    n += (c as Buffer).length;
+    if (n > max) return undefined;
+    chunks.push(c as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** The `wolf` a JSON body names, if any. */
+function bodyWolf(body: Buffer): string | undefined {
+  try {
+    const w = (JSON.parse(body.toString("utf8")) as { wolf?: unknown } | null)?.wolf;
+    return typeof w === "string" && w !== "" ? w : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function wolfForRoute(params: Record<string, string>, query?: URLSearchParams): string | undefined {
   if (params.name !== undefined) return params.name;
   const q = query?.get("wolf");
@@ -186,7 +214,7 @@ export class WorkerdServer {
       if (!/^\d+$/.test(String(ver))) return sendError(res, "invalid_request", `${PROTOCOL_VERSION_HEADER} must be an integer`);
       if (Number(ver) !== PROTOCOL_VERSION) return sendError(res, "version_mismatch", `server speaks protocol ${PROTOCOL_VERSION}, client sent ${String(ver)}`);
     }
-    const m = matchRoute(method, url.pathname);
+    const m = matchAnyV1Route(method, url.pathname);
     if (m === undefined) return sendError(res, "not_found", `no such path: ${url.pathname}`);
     if (m === "method") return sendError(res, "invalid_request", `method ${method} not allowed on ${url.pathname}`, false, 405);
     // Scope first, before any route (including the aggregate list) answers: a token for another machine gets nothing.
@@ -197,16 +225,23 @@ export class WorkerdServer {
       if (s?.kind === "device" && method !== "GET" && method !== "HEAD" && !DEVICE_WRITE_ROUTES.has(m.name)) return sendError(res, "forbidden", "a device token cannot change wolf configuration");
       only = wolfScopeOf(signedClaims);
     }
-    if (m.name === "listWolves") return this.listWolves(res, only);
-    const wolf = wolfForRoute(m.params, url.searchParams);
+    if (m.name === "GET /v1/wolves") return this.listWolves(res, only);
+    let body: Buffer | undefined;
+    let wolf = wolfForRoute(m.params, url.searchParams);
+    if (m.name === "POST /v1/threads") {
+      // The v1 create names its wolf in the body (the query is the older form): read it to route, then forward the same bytes.
+      body = await readCapped(req, CREATE_BODY_MAX);
+      if (body === undefined) return sendError(res, "invalid_request", "body too large");
+      wolf = bodyWolf(body) ?? wolf;
+    }
     if (signedClaims && !signedScopeAllows(signedClaims, this.opts.signedAuth?.machine, wolf)) return sendError(res, "forbidden", "token scope does not cover this wolf");
     if (!wolf || !this.opts.registry.has(wolf)) return sendError(res, "not_found", `unknown wolf: ${wolf ?? "(none)"}`);
     const upstream = this.opts.registry.upstream(wolf);
     if (!upstream) return sendError(res, "engine_error", `wolf ${wolf} is offline`, true);
-    this.forward(req, res, upstream, wolf, path, m.name === "putWolfSettings");
+    this.forward(req, res, upstream, wolf, path, m.name === "PUT /v1/wolves/:name/settings", body);
   }
 
-  private forward(req: IncomingMessage, res: ServerResponse, upstream: string, wolf: string, path: string, settingsSave = false): void {
+  private forward(req: IncomingMessage, res: ServerResponse, upstream: string, wolf: string, path: string, settingsSave = false, body?: Buffer): void {
     const sock = socketOf(upstream);
     const target = new URL(path, sock ? "http://wolf" : upstream);
     const where = sock ? { socketPath: sock } : { hostname: target.hostname, port: target.port };
@@ -230,7 +265,8 @@ export class WorkerdServer {
     );
     up.on("error", (e) => sendError(res, "engine_error", `wolf ${wolf} unreachable: ${e.message}`, true));
     res.on("close", () => up.destroy());
-    req.pipe(up);
+    if (body) up.end(body);
+    else req.pipe(up);
   }
 
   /**
@@ -254,7 +290,7 @@ export class WorkerdServer {
         return { ...base, status: "online" };
       }),
     );
-    const body = JSON.stringify({ wolves });
+    const body = JSON.stringify({ items: wolves.map((w) => ({ ...w, state: w.status })), next: null, wolves }); // the v1 page; `wolves` for older readers
     res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
     res.end(body);
   }

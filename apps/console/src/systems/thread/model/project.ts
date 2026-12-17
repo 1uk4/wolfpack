@@ -6,14 +6,16 @@ import { ATTACHMENTS_PART, THREAD_COMPACTION_PART, type ViewMessage, type ViewPa
 const ATTACHED_LINE = /^\[Attached image: .*\]\s*$/;
 
 /** The model-facing text ends with `[Attached image: <path>]` lines; the reader sees the chips instead. */
-export function userText(text: string, hasAttachments: boolean): string {
-	if (!hasAttachments) return text;
+export function userText(text: string): string {
 	return text
 		.split("\n")
 		.filter((l) => !ATTACHED_LINE.test(l))
 		.join("\n")
 		.trimEnd();
 }
+
+/** True when the text carries an attached-image line (the message was sent with an image). */
+export const hasAttachedLine = (text: string): boolean => text.split("\n").some((l) => ATTACHED_LINE.test(l));
 
 function toolPart(t: ToolCall, live: boolean): ViewPart {
 	const part: ViewPart = { type: `tool-${t.name}`, toolCallId: t.callId, input: t.args, state: "input-available" };
@@ -59,8 +61,10 @@ function projectOne(m: ThreadMessage): ViewMessage {
 	if (m.compaction) return { id: m.id, role: m.role, parts: [{ type: THREAD_COMPACTION_PART, id: `${m.id}-c`, data: m.compaction }] };
 	if (m.role === "user") {
 		const parts: ViewPart[] = [];
-		const text = userText(m.text, (m.attachments?.length ?? 0) > 0);
+		const text = userText(m.text);
 		if (text !== "") parts.push({ type: "text", id: `${m.id}-t0`, text });
+		// No metadata to draw a thumbnail from: a neutral note instead of the raw path.
+		if (!m.attachments?.length && hasAttachedLine(m.text)) parts.push({ type: "text", id: `${m.id}-t1`, text: "(image attached)" });
 		if (m.attachments?.length) parts.push({ type: ATTACHMENTS_PART, id: `${m.id}-a`, data: m.attachments });
 		return { id: m.id, role: "user", parts };
 	}

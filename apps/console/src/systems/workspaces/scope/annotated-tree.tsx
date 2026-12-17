@@ -1,6 +1,6 @@
 "use client";
 import { ChevronDown, ChevronRight, File, Folder } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { entriesToNodes, testRatio, type ListDir, type ScopeNode } from "./model";
 
 export function relativeDay(ms: number | undefined, now = Date.now()): string {
@@ -13,17 +13,20 @@ export function relativeDay(ms: number | undefined, now = Date.now()): string {
 function rel(node: ScopeNode, isRoot: boolean): string { return isRoot ? "" : node.path; }
 
 function Row({ node, depth, isRoot, listDir, onOpenFile }: { node: ScopeNode; depth: number; isRoot: boolean; listDir?: ListDir; onOpenFile?: (path: string) => void }): ReactNode {
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useState(isRoot);
 	const [lazy, setLazy] = useState<ScopeNode[] | null>(null);
 	const [err, setErr] = useState<string | null>(null);
 	const isFile = node.isDir === false;
 	const kids = lazy ?? node.children;
 	const can = !isFile && (!!listDir || kids.length > 0);
 	const ratio = testRatio(node);
-	const toggle = () => {
-		if (!open && listDir && lazy === null) listDir(rel(node, isRoot)).then((r) => setLazy(entriesToNodes(r)), (e: unknown) => setErr(e instanceof Error ? e.message : "Could not list"));
-		setOpen(!open);
-	};
+	useEffect(() => {
+		if (!open || !listDir || isFile || lazy !== null) return;
+		let live = true;
+		listDir(rel(node, isRoot)).then((r) => { if (live) setLazy(entriesToNodes(r)); }, (e: unknown) => { if (live) setErr(e instanceof Error ? e.message : "Could not list"); });
+		return () => { live = false; };
+	}, [open, listDir, isFile, lazy, node, isRoot]);
+	const toggle = () => setOpen(!open);
 	return (
 		<li>
 			<div className="flex min-h-11 items-center gap-2 px-2 text-sm" style={{ paddingLeft: 8 + depth * 16 }}>

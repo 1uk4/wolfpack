@@ -1,6 +1,6 @@
 "use client";
 import { Bot, GitBranch, MessageSquare, Monitor, Server } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { groupByMachine, type MachineGroup, type WorkspaceInstance } from "../../../core/workspaces/registry";
 import { totals } from "../../../core/workspaces/changes-model";
 import type { StoreSet } from "../../../core/workspaces/events-store";
@@ -73,6 +73,9 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 	const [path, setPath] = useState<string | null>(null);
 	useEffect(() => { setSetId(null); setPath(null); }, [scope]);
 	const baseTree = useLoad(scope.kind === "base" && !threads.error ? (s) => backend.tree(wolf, inst.path, s) : null, [backend, wolf, inst.path, scope.kind, ch.treeStamp]);
+	const scopeTree = useMemo(() => (baseTree.data ? toBranchNode(baseTree.data, inst.path) : null), [baseTree.data, inst.path]);
+	const listDir = useCallback((d: string) => backend.listDir(wolf, inst.path, d), [backend, wolf, inst.path]);
+	const fetchFile = useCallback((p: string) => backend.file(wolf, inst.path, p), [backend, wolf, inst.path]);
 	const mine = scope.kind === "thread" ? ch.sets.filter((s) => s.threadId === scope.id) : [];
 	const current = mine.find((s) => s.id === setId) ?? mine[mine.length - 1] ?? null;
 	const row = scope.kind === "thread" ? rows.find((t) => t.id === scope.id) : undefined;
@@ -106,7 +109,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 			isDenied(baseTree.error) ? <StateBlock kind="empty" text="Hidden for safety." /> : <StateBlock kind="error" text={baseTree.offline ? "This machine is offline." : "The branch tree could not be loaded."} onRetry={baseTree.refresh} />
 		) : baseTree.data ? (
 			<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className="min-h-0 flex-1 overflow-auto">
-				<WorkspaceScope tree={toBranchNode(baseTree.data, inst.path)} root={inst.path} fetchFile={(p) => backend.file(wolf, inst.path, p)} listDir={(d) => backend.listDir(wolf, inst.path, d)} onPin={(p) => pinToComposer(pinBadge(p))} />
+				<WorkspaceScope tree={scopeTree!} root={inst.path} fetchFile={fetchFile} listDir={listDir} onPin={(p) => pinToComposer(pinBadge(p))} />
 				<h2 className="px-4 pb-1 pt-4 text-xs font-medium text-muted-foreground">Branch health</h2>
 				<BranchHealth tree={baseTree.data} />
 			</div>

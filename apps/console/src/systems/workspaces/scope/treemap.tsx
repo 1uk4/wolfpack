@@ -19,7 +19,7 @@ export function Treemap({ root, onOpenDir, listDir, onOpenFile }: { root: ScopeN
 	const rects = layoutTreemap(shown, (n) => n[by], 100, 100);
 	const btn = "inline-flex min-h-11 items-center rounded-md border border-neutral-500/30 px-3 text-sm hover:bg-neutral-500/10";
 	return (
-		<div className="flex w-full min-w-0 flex-col gap-2">
+		<div className="flex w-full min-w-0 flex-col gap-2 px-4">
 			<div className="flex flex-wrap items-center gap-2">
 				{trail.length ? <button type="button" aria-label="Up one level" className={btn} onClick={() => setTrail(trail.slice(0, -1))}><ChevronUp className="size-4" /></button> : null}
 				<span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{curPath || cur.name} · area = {by}</span>

@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { buildScope } from "../../src/systems/workspaces/scope/model.ts";
 import { layoutTreemap } from "../../src/systems/workspaces/scope/layout.ts";
 import { loadHighlighter, resetHighlighter, highlightLines } from "../../src/systems/workspaces/scope/highlight.ts";
+import { WorkspaceScope } from "../../src/systems/workspaces/scope/scope.tsx";
 import { FileViewer } from "../../src/systems/workspaces/scope/file-viewer.tsx";
 
 describe("scope model", () => {
@@ -80,7 +81,7 @@ describe("FileViewer", () => {
 
 import { AnnotatedTree } from "../../src/systems/workspaces/scope/annotated-tree.tsx";
 describe("AnnotatedTree with listDir", () => {
-	it("lists a directory lazily on expand and opens a clicked file", async () => {
+	it("lists the root on mount and opens a clicked file", async () => {
 		const asked: string[] = [];
 		const opened: string[] = [];
 		const listDir = async (d: string) => { asked.push(d); return { dirs: [], files: [{ path: "src/a.ts", lines: 5, testLines: 0 }] }; };
@@ -89,12 +90,30 @@ describe("AnnotatedTree with listDir", () => {
 		const r = createRoot(el as unknown as HTMLElement);
 		const ev = () => new Event("click", { bubbles: true });
 		await act(async () => { r.render(<AnnotatedTree root={{ name: "w", path: "/w", files: 1, lines: 5, testLines: 0, flags: [], children: [] }} listDir={listDir} onOpenFile={(p) => opened.push(p)} />); });
-		assert.deepEqual(asked, []);
-		await act(async () => { el.querySelector('[aria-label="Expand w"]')!.dispatchEvent(ev()); });
 		await act(async () => { await new Promise((x) => setTimeout(x, 0)); });
 		assert.deepEqual(asked, [""]);
 		await act(async () => { [...el.querySelectorAll("button")].find((b) => b.textContent === "a.ts")!.dispatchEvent(ev()); });
 		assert.deepEqual(opened, ["src/a.ts"]);
 		act(() => r.unmount());
+	});
+});
+
+describe("WorkspaceScope base view", () => {
+	it("loads the root's first level on mount, and expands a child dir", async () => {
+		const calls: string[] = [];
+		const listDir = async (d: string) => {
+			calls.push(d);
+			return d === "" ? { dirs: [{ path: "apps", files: 2, lines: 20, testLines: 0 }], files: [] } : { dirs: [], files: [{ path: "apps/a.ts", lines: 5, testLines: 0 }] };
+		};
+		const el = document.createElement("div");
+		document.body.append(el);
+		const root: Root = createRoot(el);
+		await act(async () => { root.render(<WorkspaceScope tree={{ path: "/w", branch: "main", stats: { files: 2, lines: 20, testLines: 0 } }} root="/w" listDir={listDir} fetchFile={async () => { throw new Error("x"); }} />); });
+		assert.deepEqual(calls, [""]);
+		assert.match(el.textContent ?? "", /apps/);
+		const btn = el.querySelector('button[aria-label="Expand apps"]') as HTMLButtonElement;
+		await act(async () => { btn.click(); });
+		assert.match(el.textContent ?? "", /a\.ts/);
+		await act(async () => { root.unmount(); });
 	});
 });

@@ -118,7 +118,7 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 	return (
 		<div className="flex min-h-0 flex-1 flex-col md:overflow-hidden">
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col md:overflow-hidden">
-				<div className="px-4 pt-3">
+				<div data-testid="ws-header" className="sticky top-0 z-20 shrink-0 border-b bg-background px-4 pt-3">
 					<div className="flex flex-wrap items-center gap-2">
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
 							<WolfSelect groups={wolfGroups(groups)} current={inst.id} onPick={(id) => onPick(`pick-wolf:${id}`)} />
@@ -135,7 +135,7 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 						<p className="mb-2 mt-1 flex min-w-0 gap-1 text-xs text-muted-foreground" data-testid="ws-stats"><span className="min-w-0 truncate font-mono" title={inst.path}>{midTruncate(inst.path, 56)}</span>{scopeTree?.stats ? <span className="shrink-0">· {scopeTree.stats!.files.toLocaleString("en-US")} files · {scopeTree.stats!.lines.toLocaleString("en-US")} lines{scopeTree.stats!.lines > 0 ? ` · test ${Math.round((scopeTree.stats!.testLines / scopeTree.stats!.lines) * 100)}%` : ""}</span> : null}</p>
 					) : <p className="mb-2 mt-1 text-xs text-muted-foreground" data-testid="ws-stats">{inst.path} · {rows.length} open threads · {all.files.toLocaleString("en-US")} files changed in their change sets{baseRefs ? ` (vs ${baseRefs})` : ""} · <Counts a={all.added} r={all.removed} />{inst.manifestRef ? ` · ${inst.manifestRef}` : ""}</p>}
 				</div>
-				<div className="flex min-h-0 flex-1 flex-col border-t">{body}</div>
+				<div className="flex min-h-0 flex-1 flex-col">{body}</div>
 				<Sheet open={branchesOpen} onClose={() => setBranchesOpen(false)} title="Branch health" footer={ops ? <button type="button" onClick={() => setDlg({ kind: "cleanup" })} className="min-h-11 rounded-md border px-3 text-xs md:min-h-8">Clean up…</button> : undefined}>
 					{baseTree.data ? <BranchHealth tree={baseTree.data} onClean={ops ? (branch) => setDlg({ kind: "cleanup", branch }) : undefined} /> : null}
 				</Sheet>

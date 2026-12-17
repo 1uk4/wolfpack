@@ -21,6 +21,8 @@ export interface ChangeSet {
   workIds: string[];
   baseRef?: string;
   updatedAt: number;
+  /** Bumped on every published change; the live stream's resume marker. Present on views from the tracker. */
+  version?: number;
 }
 
 export interface ChangeEvent {

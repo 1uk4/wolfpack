@@ -149,7 +149,7 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
   }
 
   function view(s: SetState): ChangeSet {
-    return { ...s.meta, files: [...s.files.values()].sort((a, b) => a.path.localeCompare(b.path)) };
+    return { ...s.meta, version: s.version, files: [...s.files.values()].sort((a, b) => a.path.localeCompare(b.path)) };
   }
 
   return {

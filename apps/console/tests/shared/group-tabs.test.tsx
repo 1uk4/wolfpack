@@ -1,10 +1,10 @@
 import { dom } from "../helpers/dom.ts";
-/** Seam: GroupTabs (the Work page's Items · Workspaces strip) rendered inside SystemsProvider, and the sidebar's link count with Workspaces in the manifests. */
+/** Seam: GroupSwitch (the Work page's Items · Workspaces strip) rendered inside SystemsProvider, and the sidebar's link count with Workspaces in the manifests. */
 import { renderToStaticMarkup } from "react-dom/server";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { GroupTabs } = await import("../../src/shared/shell/group-tabs.tsx");
+const { GroupSwitch } = await import("../../src/shared/shell/group-tabs.tsx");
 const { SystemsProvider } = await import("../../src/shared/shell/systems-context.tsx");
 const { sidebarNav, groupOfPath } = await import("../../src/shared/shell/sidebar.tsx");
 
@@ -16,12 +16,12 @@ const systems = [
 	{ id: "settings", required: false, links: {}, nav: [{ label: "Settings", icon, route: "settings", group: "settings" }], routes: [{ id: "settings", path: "/settings", title: "Settings" }] },
 ] as never;
 
-describe("GroupTabs", () => {
+describe("GroupSwitch", () => {
 	for (const [route, active, other] of [["work", "Items", "Workspaces"], ["workspaces", "Workspaces", "Items"]] as const) {
 		it(`on ${route} lists Items then Workspaces as links with ${active} current`, () => {
 			const host = dom.window.document.createElement("div");
-			host.innerHTML = renderToStaticMarkup(<SystemsProvider systems={systems} hidden={[]}><GroupTabs group="work" current={route} /></SystemsProvider>);
-			const links = [...host.querySelectorAll("a")];
+			host.innerHTML = renderToStaticMarkup(<SystemsProvider systems={systems} hidden={[]}><GroupSwitch group="work" current={route} /></SystemsProvider>);
+			const links = [...host.querySelectorAll("nav[aria-label='work pages'] a")];
 			assert.deepEqual(links.map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]), [
 				["Items", "#/work", route === "work" ? "page" : null],
 				["Workspaces", "#/workspaces", route === "workspaces" ? "page" : null],

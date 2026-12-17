@@ -21,10 +21,10 @@ function remembered(): string | null {
 }
 
 /** The list: a workspace picker and the Work table. The URL's `workspace` wins, then the pick kept on this device, then the first workspace. */
-export function WorkListView({ workspace }: { workspace: string | null }): ReactNode {
+export function WorkListView({ workspace, lead }: { workspace: string | null; /** The Items · Workspaces pair, drawn first in the header status slot. */ lead?: ReactNode }): ReactNode {
 	const spaces = useWorkspaces();
 	const [count, setCount] = useState<number | null>(null);
-	usePaneHeader({ status: count === null ? undefined : <span className="text-xs text-muted-foreground">{count} {count === 1 ? "item" : "items"}</span> });
+	usePaneHeader({ status: <>{lead}{count === null ? null : <span className="text-xs text-muted-foreground">{count} {count === 1 ? "item" : "items"}</span>}</> });
 	return (
 		<QueryView load={loadOf(spaces)} loadingText="Loading workspaces…" onRetry={spaces.refresh}>
 			{(options) => {

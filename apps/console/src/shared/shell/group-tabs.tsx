@@ -1,9 +1,10 @@
 "use client";
 // The tab strip of a nav group: every system whose nav entry sits in the group is a tab (link to its route). The system named like the group
 // (Work) comes first and reads "Items". The sidebar keeps one link per group; this is how the other pages of the group are reached.
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { NavGroup, SystemManifest } from "../manifest";
-import { Tabs } from "../ui/page";
+import { useLayoutOptional, usePaneIndex } from "../panes/pane-context";
+import { useHasPaneHeader, usePaneHeader } from "../panes/pane-header";
 import { useSystems } from "./systems-context";
 
 export interface GroupTab {
@@ -23,9 +24,32 @@ export function groupTabs(systems: readonly SystemManifest[], group: NavGroup): 
 	return [...tabs.filter((t) => t.own), ...tabs.filter((t) => !t.own)].map((t) => t.tab);
 }
 
-/** The strip for `group`, `current` being the route id of the page showing it. Nothing when the group has a single page. */
-export function GroupTabs({ group, current }: { group: NavGroup; current: string }): ReactNode {
+/** The segmented Items · Workspaces pair for `group`, `current` being the route id of the page showing it. Nothing when the group has a single page. It rides in the pane header's status slot. */
+export function GroupSwitch({ group, current }: { group: NavGroup; current: string }): ReactNode {
 	const items = groupTabs(useSystems().systems, group);
+	const index = usePaneIndex();
+	const layout = useLayoutOptional();
 	if (items.length < 2) return null;
-	return <Tabs label={`${group} pages`} items={items} current={current} />;
+	// A plain click swaps the page inside this pane (the other system would otherwise open beside it); Back returns to the previous page.
+	const swap = (e: MouseEvent<HTMLAnchorElement>, href: string): void => {
+		if (index === null || !layout || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		layout.ctl.navigate(index, href.slice(1));
+	};
+	return (
+		<nav aria-label={`${group} pages`} className="inline-flex shrink-0 items-center rounded-md border p-0.5 text-sm">
+			{items.map((t) => (
+				<a key={t.id} href={t.href} onClick={(e) => swap(e, t.href)} aria-current={t.id === current ? "page" : undefined} className="inline-flex min-h-11 items-center rounded px-3 text-foreground hover:bg-neutral-500/10 md:min-h-8 aria-[current=page]:bg-neutral-500/20 aria-[current=page]:font-medium">
+					{t.label}
+				</a>
+			))}
+		</nav>
+	);
+}
+
+/** Puts the pair in the pane header (status slot). Renders nothing itself; with no pane header it draws the pair in place. */
+export function HeaderGroupSwitch({ group, current }: { group: NavGroup; current: string }): ReactNode {
+	const sw = <GroupSwitch group={group} current={current} />;
+	usePaneHeader({ status: sw });
+	return useHasPaneHeader() ? null : sw;
 }

@@ -7,7 +7,7 @@ import { totals } from "../../../shared/workspaces/changes-model";
 import type { StoreSet } from "../../../shared/workspaces/events-store";
 import { pinBadge } from "../../../shared/workspaces/pin";
 import { pinToComposer } from "../../../shared/workspaces/pin-bus";
-import { GroupTabs } from "../../../shared/shell/group-tabs";
+import { HeaderGroupSwitch } from "../../../shared/shell/group-tabs";
 import { StateBlock } from "../../../shared/ui/page";
 import { PageLoader } from "../../../shared/ui/page-loader";
 import { setLabel, setOptionLabel, useBackend, useRead, useWolfChanges } from "../hooks";
@@ -108,7 +108,6 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col md:overflow-hidden">
 				<div className="px-4 pt-3">
 					<div className="flex flex-wrap items-center gap-2">
-						<h1 className="sr-only">{inst.workspace}</h1>
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
 							<WorkspaceSelect groups={groups} current={inst.id} onPick={onPick} />
 							<ThreadSelect wolf={wolf} threads={options} value={scope.kind === "base" ? "base" : scope.id} onPick={pick} />
@@ -132,7 +131,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 export function WorkspacesPage(): ReactNode {
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<GroupTabs group="work" current="workspaces" />
+			<HeaderGroupSwitch group="work" current="workspaces" />
 			<div className="flex min-h-0 flex-1 flex-col"><WorkspacesBody /></div>
 		</div>
 	);

@@ -92,6 +92,28 @@ const text = () => document.body.textContent ?? "";
 const button = (label: string) => document.body.querySelector(`[aria-label="${label}"]`)!;
 
 describe("pane host", () => {
+	it("the Items / Workspaces header buttons swap the page inside the pane instead of opening a new one", async () => {
+		const { GroupSwitch } = await import("../src/shared/shell/group-tabs.tsx");
+		const { SystemsProvider } = await import("../src/shared/shell/systems-context.tsx");
+		const view = (name: string, id: string) => () => <div><span>page:{name}</span><GroupSwitch group="work" current={id} /></div>;
+		const nav = (route: string, label: string) => [{ label, icon: () => null, route, group: "work" }];
+		const sys = [
+			{ id: "work", nav: nav("work", "Work"), routes: [{ id: "work", path: "/work", title: "Work", view: view("items", "work") }] },
+			{ id: "workspaces", nav: nav("workspaces", "Workspaces"), routes: [{ id: "workspaces", path: "/workspaces", title: "Workspaces", view: view("workspaces", "workspaces") }] },
+		] as unknown as Systems;
+		loc.hash = "#/work";
+		host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		await act(async () => { root!.render(<SystemsProvider systems={sys} hidden={[]}><PaneProvider systems={sys}><PaneHost systems={sys} /></PaneProvider></SystemsProvider>); });
+		const ws = [...host.querySelectorAll("nav a")].find((a) => a.textContent === "Workspaces")!;
+		await click(ws);
+		assert.match(text(), /page:workspaces/);
+		assert.doesNotMatch(text(), /page:items/);
+		assert.equal(loc.hash, "#/workspaces");
+		assert.equal(host.querySelectorAll("header[aria-label$=' pane']").length, 1);
+	});
+
 	it("a link to another system opens in a new pane beside it, a same-system link stays in its pane", async () => {
 		await mount("#/threads?id=a");
 		assert.match(text(), /thread:a/);

@@ -155,6 +155,10 @@ describe("workspace page data rules", () => {
 		const out = openThreads([t("p", { closed: true }), t("c", { parentThreadId: "p" }), t("o", { parentThreadId: "gone" })]);
 		assert.deepEqual(out, [{ id: "c", title: "c", wolf: "w" }, { id: "o", title: "o", wolf: "w" }]);
 	});
+	it("titles a wolf's home thread with the wolf's name, not Home", () => {
+		const out = openThreads([{ id: "w/home", title: "Home", wolf: "w", kind: "home" }, { id: "f", title: "Feature", wolf: "w", kind: "feature" }]);
+		assert.deepEqual(out.map((x) => x.title), ["w", "Feature"]);
+	});
 	it("keeps the larger of real root counts and the worktree sum", () => {
 		const n = toBranchNode({ kind: "workspace", path: "/r", stats: { files: 50, lines: 40, testLines: 0 }, children: [{ kind: "base", path: "/r", stats: { files: 5, lines: 100, testLines: 10 } }] }, "/r");
 		assert.deepEqual([n.stats?.files, n.stats?.lines, n.stats?.testLines], [50, 100, 10]);

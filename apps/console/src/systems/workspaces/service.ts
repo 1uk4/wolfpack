@@ -49,11 +49,12 @@ function markDenied(e: unknown): never {
 }
 
 /** Open threads only (closed and graduated ones are history, a non-goal here); sub-agents stay under their open parent, and an open one whose parent is closed or missing shows at top level. */
-export function openThreads(items: readonly { id: string; title: string; wolf: string; parentThreadId?: string | undefined; closed?: boolean | undefined }[]): ThreadRow[] {
+/** Open threads only; a wolf's home thread is titled with the wolf's name (owner rule: no "Home"). */
+export function openThreads(items: readonly { id: string; title: string; wolf: string; kind?: string | undefined; parentThreadId?: string | undefined; closed?: boolean | undefined }[]): ThreadRow[] {
 	const open = new Set(items.filter((t) => t.closed !== true).map((t) => t.id));
 	return items
 		.filter((t) => open.has(t.id))
-		.map((t) => ({ id: t.id, title: t.title, wolf: t.wolf, ...(t.parentThreadId && open.has(t.parentThreadId) ? { parentThreadId: t.parentThreadId } : {}) }));
+		.map((t) => ({ id: t.id, title: t.kind === "home" ? t.wolf : t.title, wolf: t.wolf, ...(t.parentThreadId && open.has(t.parentThreadId) ? { parentThreadId: t.parentThreadId } : {}) }));
 }
 
 /** Label of a change set: its thread's title (matched on id), else "thread xxxx…"; never a raw UUID. */

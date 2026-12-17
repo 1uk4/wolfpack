@@ -13,11 +13,11 @@ export const FILE_SIZE_CAP = 1_000_000;
 type State = { kind: "loading" } | { kind: "denied" } | { kind: "error"; text: string } | { kind: "ready"; file: FileData; lines: string[] };
 
 // Token colours come from the console theme variables, not a highlight.js stylesheet.
-const TOKEN_CSS = `.ws-code .hljs-keyword,.ws-code .hljs-built_in,.ws-code .hljs-literal{color:var(--primary,#8ab4f8)}
-.ws-code .hljs-string,.ws-code .hljs-regexp{color:var(--chart-2,#7fd08f)}
-.ws-code .hljs-comment,.ws-code .hljs-quote{color:var(--muted-foreground,#888);font-style:italic}
-.ws-code .hljs-number,.ws-code .hljs-attr,.ws-code .hljs-symbol{color:var(--chart-4,#e0b050)}
-.ws-code .hljs-title,.ws-code .hljs-name,.ws-code .hljs-section,.ws-code .hljs-type{color:var(--chart-3,#c38ae0)}`;
+const TOKEN_CSS = `.ws-code .hljs-keyword,.ws-code .hljs-built_in,.ws-code .hljs-literal{color:var(--color-primary)}
+.ws-code .hljs-string,.ws-code .hljs-regexp{color:var(--color-status-online)}
+.ws-code .hljs-comment,.ws-code .hljs-quote{color:var(--color-muted-foreground);font-style:italic}
+.ws-code .hljs-number,.ws-code .hljs-attr,.ws-code .hljs-symbol{color:var(--color-status-attention)}
+.ws-code .hljs-title,.ws-code .hljs-name,.ws-code .hljs-section,.ws-code .hljs-type{color:var(--color-thread-accent)}`;
 
 /** Read-only file viewer: highlighting, wrap toggle, line numbers, changed-line highlight, line-range selection for pinning. */
 export function FileViewer({ path, fetchFile, changed, onPin, importer }: { path: string; fetchFile: (p: string) => Promise<FileData>; changed?: { startLine: number; endLine: number }; onPin?: (p: Pin) => void; importer?: HighlightImporter }): ReactNode {

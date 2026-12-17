@@ -77,3 +77,24 @@ describe("FileViewer", () => {
 		assert.match((await show((async () => { throw Object.assign(new Error("no"), { reason: "denied" }); }) as never)).textContent!, /hidden for safety/);
 	});
 });
+
+import { AnnotatedTree } from "../../src/systems/workspaces/scope/annotated-tree.tsx";
+describe("AnnotatedTree with listDir", () => {
+	it("lists a directory lazily on expand and opens a clicked file", async () => {
+		const asked: string[] = [];
+		const opened: string[] = [];
+		const listDir = async (d: string) => { asked.push(d); return { dirs: [], files: [{ path: "src/a.ts", lines: 5, testLines: 0 }] }; };
+		const el = dom.document.createElement("div");
+		dom.document.body.appendChild(el);
+		const r = createRoot(el as unknown as HTMLElement);
+		const ev = () => new Event("click", { bubbles: true });
+		await act(async () => { r.render(<AnnotatedTree root={{ name: "w", path: "/w", files: 1, lines: 5, testLines: 0, flags: [], children: [] }} listDir={listDir} onOpenFile={(p) => opened.push(p)} />); });
+		assert.deepEqual(asked, []);
+		await act(async () => { el.querySelector('[aria-label="Expand w"]')!.dispatchEvent(ev()); });
+		await act(async () => { await new Promise((x) => setTimeout(x, 0)); });
+		assert.deepEqual(asked, [""]);
+		await act(async () => { [...el.querySelectorAll("button")].find((b) => b.textContent === "a.ts")!.dispatchEvent(ev()); });
+		assert.deepEqual(opened, ["src/a.ts"]);
+		act(() => r.unmount());
+	});
+});

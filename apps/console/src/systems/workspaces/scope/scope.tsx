@@ -2,11 +2,11 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { AnnotatedTree } from "./annotated-tree";
 import { FileViewer, type FileData, type Pin } from "./file-viewer";
-import { buildScope, type BranchNode } from "./model";
+import { buildScope, type BranchNode, type ListDir } from "./model";
 import { Treemap } from "./treemap";
 
 /** Base scope: annotated tree or treemap of a worktree, and a read-only viewer for a file path. */
-export function WorkspaceScope({ tree, root, fetchFile, onPin }: { tree: BranchNode; root: string; fetchFile: (relPath: string) => Promise<FileData>; onPin?: (p: Pin) => void }): ReactNode {
+export function WorkspaceScope({ tree, root, fetchFile, onPin, listDir }: { tree: BranchNode; root: string; fetchFile: (relPath: string) => Promise<FileData>; onPin?: (p: Pin) => void; listDir?: ListDir }): ReactNode {
 	const scope = useMemo(() => buildScope(tree), [tree]);
 	const [view, setView] = useState<"tree" | "treemap">("tree");
 	const [file, setFile] = useState("");
@@ -21,7 +21,7 @@ export function WorkspaceScope({ tree, root, fetchFile, onPin }: { tree: BranchN
 					<button type="submit" className={btn}>Open</button>
 				</form>
 			</div>
-			{view === "tree" ? <AnnotatedTree root={scope} /> : <Treemap root={scope} />}
+			{view === "tree" ? <AnnotatedTree root={scope} listDir={listDir} onOpenFile={(p) => { setFile(p); setDraft(p); }} /> : <Treemap root={scope} listDir={listDir} onOpenFile={(p) => { setFile(p); setDraft(p); }} />}
 			{file ? <FileViewer path={file} fetchFile={fetchFile} onPin={onPin} /> : null}
 		</div>
 	);

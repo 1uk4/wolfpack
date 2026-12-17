@@ -30,6 +30,8 @@ export interface ScopeNode {
 	/** Health flags that are set (worktree nodes only). */
 	flags: string[];
 	children: ScopeNode[];
+	/** false for a file leaf (listDir mode); otherwise a directory or worktree. */
+	isDir?: boolean;
 }
 
 const FLAGS = ["dirty", "unmerged", "stale", "orphan", "live", "unknown"] as const;
@@ -73,4 +75,16 @@ export function findNode(root: ScopeNode, path: string): ScopeNode | undefined {
 export function testRatio(n: { lines: number; testLines: number }): number | null {
 	const code = n.lines - n.testLines;
 	return code > 0 ? n.testLines / code : null;
+}
+
+export interface DirEntry { path: string; files: number; lines: number; testLines: number; lastChange?: number }
+export interface FileEntry { path: string; lines: number; testLines: number; lastChange?: number; binary?: boolean }
+/** Lazy per-directory listing (one level). `dir` is relative to the worktree root, "" for the root. */
+export type ListDir = (dir: string) => Promise<{ dirs: DirEntry[]; files: FileEntry[] }>;
+
+export function entriesToNodes(r: { dirs: DirEntry[]; files: FileEntry[] }): ScopeNode[] {
+	const nm = (p: string) => p.split("/").pop() ?? p;
+	const d = r.dirs.map((x): ScopeNode => ({ name: nm(x.path), path: x.path, files: x.files, lines: x.lines, testLines: x.testLines, lastChange: x.lastChange, flags: [], children: [], isDir: true }));
+	const f = r.files.map((x): ScopeNode => ({ name: nm(x.path), path: x.path, files: 1, lines: x.lines, testLines: x.testLines, lastChange: x.lastChange, flags: x.binary ? ["binary"] : [], children: [], isDir: false }));
+	return sortNodes([...d, ...f]);
 }

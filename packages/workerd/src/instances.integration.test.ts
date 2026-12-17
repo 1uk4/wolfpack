@@ -51,3 +51,17 @@ it("reads a worktree's HEAD from its gitdir and a packed branch ref from the com
     process.env.PATH = path;
   }
 });
+
+it("reports only the main repo in a workspace's repos, never its linked worktrees", async () => {
+  const root = tmp("wd-wt-");
+  const home = join(root, "proj", "home");
+  mkdirSync(home, { recursive: true });
+  git(home, "init", "-q");
+  writeFileSync(join(home, "workspace.yaml"), "version: 1\nname: proj\nadapter:\n  kind: git\n");
+  git(home, "add", "workspace.yaml");
+  git(home, "commit", "-q", "-m", "i");
+  git(home, "worktree", "add", "-q", "-b", "feat-a", join(root, "proj", "feat-a"));
+  git(home, "worktree", "add", "-q", "-b", "feat-b", join(root, "proj", "feat-b"));
+  const rows = await instancesOf([{ identity: { name: "wolfa", domains: [] }, capability: { workspace: home }, workspacesRoot: root }]);
+  expect(rows.map((r) => r.repos)).toEqual([[{ name: "home", rel: "home", kind: "git" }]]);
+});

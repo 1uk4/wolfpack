@@ -56,6 +56,8 @@ export const ReportedInstanceSchema = z.object({
   path: InstancePath,
   manifestRef: ManifestRef.optional(),
   domain: InstanceName.optional(),
+  /** Repos and plain folders inside the workspace (at most 2 levels deep). Absent from older workers. */
+  repos: z.array(z.object({ name: z.string().min(1).max(200), rel: z.string().min(1).max(500), kind: z.enum(["git", "folder"]) })).max(200).optional(),
 });
 export type ReportedInstance = z.infer<typeof ReportedInstanceSchema>;
 /** A stored row: `id` is `<host>:<wolf>:<workspace>`. */

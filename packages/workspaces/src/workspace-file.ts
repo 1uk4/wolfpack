@@ -67,6 +67,8 @@ export interface TestRules {
 
 export interface WorkspaceFile {
   name: string;
+  /** The hub workspace/domain id; defaults to `name`. */
+  domain: string;
   title?: string;
   area: string[];
   adapter: { kind: AdapterKind; config: AdapterConfig };
@@ -88,7 +90,7 @@ export class WorkspaceFileError extends Error {
   }
 }
 
-const TOP_KEYS = new Set(["version", "name", "title", "area", "adapter", "standards", "kinds", "stages", "placement", "requires", "roles", "gates", "record", "graduation", "systems", "tests"]);
+const TOP_KEYS = new Set(["version", "name", "domain", "title", "area", "adapter", "standards", "kinds", "stages", "placement", "requires", "roles", "gates", "record", "graduation", "systems", "tests"]);
 const CONFIG_KEYS = new Set(["homeBranch", "releaseBranch", "merge", "worktrees", "autosquash", "instructions"]);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -232,6 +234,7 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
   if (kind === "folder") config.instructions = "hub";
   return {
     name: doc.name as string,
+    domain: isStr(doc.domain) ? doc.domain : (doc.name as string),
     ...(isStr(doc.title) ? { title: doc.title } : {}),
     area: Array.isArray(doc.area) ? doc.area.map(String) : [],
     adapter: { kind, config },

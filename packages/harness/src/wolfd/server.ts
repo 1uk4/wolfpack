@@ -101,6 +101,7 @@ import type { ThreadCostSource } from "./thread-cost.js";
 import { readFrameFile, statFrame } from "./frames.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
+import { createBranchIndex, type BranchIndex, type Owner } from "./branches/index.js";
 import { createChangeTracker, sweepChangeSnapshots, type ChangeTracker } from "./changes/index.js";
 import { clearChangeHook, setChangeHook, type ChangeHook } from "../engine/change-hook.js";
 import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.js";
@@ -266,6 +267,8 @@ export class WolfServer {
   private readonly activityTap: ActivityTap | undefined;
   /** Live change sets (edit journal, watcher, snapshots under <den>/changes). Read by the Workspace API: listSets, getSet, on("change"). */
   readonly changes: ChangeTracker | undefined;
+  /** Branch tree of the workspace (worktrees, stats, health). Lazy: no git runs until tree() is called. */
+  readonly branches: BranchIndex | undefined;
   private changeHook: ChangeHook | undefined;
   private readonly changeSets = new Map<string, Promise<string | undefined>>();
 
@@ -293,6 +296,7 @@ export class WolfServer {
       const den = opts.den;
       const tracker = createChangeTracker({ denDir: den, watchDelayMs: 5000, log: (m) => console.warn(`[wolfd] ${m}`) });
       this.changes = tracker;
+      this.branches = createBranchIndex({ tracker, owners: () => this.branchOwners() });
       const hook: ChangeHook = {
         touch: async (threadId, abs, signal) => { const id = await this.changeSetOf(threadId); if (id && !signal?.aborted) await tracker.noteTouch(id, abs, signal); },
         bash: async (threadId, phase) => { const id = await this.changeSetOf(threadId); if (id && phase === "after") await tracker.noteBash(id); },
@@ -547,6 +551,7 @@ export class WolfServer {
     await new Promise<void>((resolve) => this.http.close(() => resolve()));
     if (this.socketPath) rmSync(this.socketPath, { force: true });
     this.subagents?.close();
+    this.branches?.close();
     for (const t of this.threads.values()) await t.close();
     if (this.opts.den) disposeMemoryEvents(this.opts.den);
   }
@@ -593,6 +598,32 @@ export class WolfServer {
     })().then((id) => { if (!id && this.changeSets.get(threadId) === p) this.changeSets.delete(threadId); return id; });
     this.changeSets.set(threadId, p);
     return p;
+  }
+
+  /** Threads and sub-agents with their own worktree, for the branch index. A sub-agent sharing its parent's cwd has none. */
+  private branchOwners(): Owner[] {
+    // The index asks on every tree(); loadThreads reads the den synchronously, so keep the answer for a moment.
+    const at = Date.now();
+    if (this.ownersCache && at - this.ownersCache.at < 2_000) return this.ownersCache.v;
+    const v = this.buildBranchOwners();
+    this.ownersCache = { at, v };
+    return v;
+  }
+  private ownersCache?: { at: number; v: Owner[] };
+  private buildBranchOwners(): Owner[] {
+    const out: Owner[] = [];
+    const saved = this.opts.den ? loadThreads(this.opts.den) : [];
+    for (const s of saved) {
+      if (!s.workspace?.path) continue;
+      const t = this.threads.get(s.id);
+      out.push({ path: s.workspace.path, threadId: s.id, kind: "thread", live: !s.closedReason && !s.archived && !t?.summary.closed });
+    }
+    for (const t of this.threads.values()) {
+      if (t.summary.kind !== "subagent") continue;
+      const rec = this.subagents?.recordOf(t.summary.id);
+      if (rec?.workspace?.path) out.push({ path: rec.workspace.path, threadId: t.summary.id, kind: "subagent", subagentId: rec.name, live: !t.summary.closed });
+    }
+    return out;
   }
 
   private dropChangeSets(threadIds: string[]): void {

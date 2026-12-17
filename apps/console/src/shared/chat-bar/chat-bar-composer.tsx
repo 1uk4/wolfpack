@@ -1,5 +1,5 @@
 "use client";
-import { setPinSink } from "../../core/workspaces/pin-bus";
+import { pinToComposer as pinToComposerBack, clearPins, getPins, subscribePins, unpin, withPins } from "../../core/workspaces/pin-bus";
 
 /**
  * The expanded bar's input half (field, draft, attachments, send, stop). ChatBar mounts it only while the bar is open and not on the attached
@@ -15,7 +15,7 @@ import { setPinSink } from "../../core/workspaces/pin-bus";
  *
  * F17e: not carried over yet: the questionnaire note mode (the sheet's note box taking this field).
  */
-import { ArrowUpIcon, Loader2Icon, MicIcon, PaperclipIcon, SquareIcon } from "lucide-react";
+import { ArrowUpIcon, Loader2Icon, MicIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
 import type { Attachment } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bindingForAction, formatBinding } from "../../core/ui/keyboard";
@@ -76,6 +76,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 	const hint = noteMode ? null : replaceHint(openCards);
 	const [draftValue, setValue] = useState("");
 	const value = noteMode ? noteMode.note : draftValue;
+	const pins = useSyncExternalStore(subscribePins, getPins, getPins);
 	const valueRef = useRef("");
 	const noteRef = useRef(noteMode);
 	noteRef.current = noteMode;
@@ -97,7 +98,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		setPageAttachments(key, pending);
 		return () => setPageAttachments(key, 0);
 	}, [setPageAttachments, key, pending]);
-	const canSend = !noteMode && (text !== "" || items.length > 0);
+	const canSend = !noteMode && (text !== "" || items.length > 0 || pins.length > 0);
 	const held = canSend && chips.take() === null;
 
 	const put = useCallback((next: string) => {
@@ -128,11 +129,6 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		registerAppend((words) => { const n = noteRef.current; if (n) n.onNote(appendTranscript(n.note, words)); else put(appendTranscript(valueRef.current, words)); });
 		return () => registerAppend(null);
 	}, [registerAppend, put]);
-	// A change pinned from the Workspaces page lands as its `path:start-end` reference (core/workspaces/pin-bus).
-	useEffect(() => {
-		setPinSink((b) => put(appendTranscript(valueRef.current, b.text)));
-		return () => setPinSink(null);
-	}, [put]);
 	useEffect(() => {
 		setDictationFocus(() => {
 			const el = fieldRef.current;
@@ -158,11 +154,13 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 
 	const send = useCallback(async () => {
 		if (sending.current) return;
-		const out = valueRef.current.trim();
+		const pinned = getPins();
+		const out = withPins(valueRef.current.trim(), pinned);
 		const refs = chips.take();
 		if (refs === null || (out === "" && refs.length === 0)) return;
 		sending.current = true;
 		put("");
+		clearPins();
 		chips.clear();
 		setError(null);
 		api.markSent();
@@ -174,6 +172,7 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 		} catch {
 			api.clearSent();
 			setError("Could not send.");
+			pinned.forEach((x) => pinToComposerBack(x));
 			put(mergeRestore(out, valueRef.current));
 			if (refs.length) chips.restore(refs);
 		} finally {
@@ -249,6 +248,16 @@ export default function ChatBarComposer({ docked = false, phone = false, target,
 				className="flex flex-col gap-1.5 p-2"
 			>
 				<AttachmentChips items={items} onRemove={chips.remove} />
+				{pins.length > 0 && (
+					<ul aria-label="Pinned changes" className="flex flex-wrap gap-1.5">
+						{pins.map((p) => (
+							<li key={p.text} className="inline-flex max-w-full items-center gap-1 rounded-full border bg-secondary/60 py-0.5 pl-3 pr-0.5 text-xs">
+								<span className="truncate font-mono" title={p.label}>{p.label}</span>
+								<button type="button" aria-label={`Remove pin ${p.text}`} onClick={() => unpin(p.text)} className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"><XIcon aria-hidden className="size-3.5" /></button>
+							</li>
+						))}
+					</ul>
+				)}
 				<div className={cn("flex items-end gap-1.5", phone && "items-center", phone && voiceField === "transcript" && "flex-wrap")}>
 					{phone && voiceField === "voice" && (
 						<button type="button" data-testid="voice-field" onClick={openField} className="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-xl border bg-secondary/50 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-secondary">

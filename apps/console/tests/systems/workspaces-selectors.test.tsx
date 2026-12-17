@@ -4,6 +4,8 @@ import React from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
+import { ThreadSelect } from "../../src/systems/workspaces/views/selector-row.tsx";
+import { BranchHealth, attentionCount } from "../../src/systems/workspaces/views/branch-health.tsx";
 import { WorkspacesPage } from "../../src/systems/workspaces/views/index.tsx";
 
 afterEach(unmountView);
@@ -22,7 +24,7 @@ describe("workspaces selector row", () => {
 		assert.match(items(menu).join("|"), /^orchardjuno\|wolfpackada\|/);
 	});
 
-	it("lists threads with sub-agents nested and base last; choosing one selects its set and writes the URL", async () => {
+	it("lists threads with base first and sub-agents nested; choosing one selects its set and writes the URL", async () => {
 		const m = await mountView(<WorkspacesPage />, { hash: "#/workspaces?instance=i-mac-wolfpack&demo=1", api: {} });
 		await tick(400);
 		const menu = await open(m.host, "Thread");
@@ -31,11 +33,44 @@ describe("workspaces selector row", () => {
 		assert.ok(us >= 0);
 		assert.match(rows[us + 1]!, /^usage report · hub counters/);
 		assert.match(rows[us + 2]!, /^usage report · console tables/);
-		assert.equal(rows[rows.length - 1], "base · read-only files");
+		assert.equal(rows[0], "base · read-only files");
 		const pick = [...menu.querySelectorAll('[role="menuitem"]')][us] as HTMLElement;
 		await act(async () => { pick.click(); await tick(400); });
 		assert.match(window.location.hash, /thread=t-us/);
 		assert.match(m.host.querySelector('button[aria-label="Thread"]')!.textContent ?? "", /usage report/);
 		assert.match(text(m.host), /vs /);
+	});
+
+	it("opens on base with its own icon, and Branches opens a sheet that holds branch health", async () => {
+		const m = await mountView(<WorkspacesPage />, { hash: "#/workspaces?instance=i-mac-wolfpack&demo=1", api: {} });
+		await tick(400);
+		const trig = m.host.querySelector('button[aria-label="Thread"]')!;
+		assert.match(trig.textContent ?? "", /base · read-only files/);
+		assert.ok(trig.querySelector("svg.lucide-folder-tree"));
+		assert.equal(m.host.querySelector('ul[aria-label="Branches"]'), null);
+		const b = [...m.host.querySelectorAll("button")].find((x) => (x.textContent ?? "").startsWith("Branches"))!;
+		assert.ok(/\d/.test(b.textContent ?? ""));
+		await act(async () => { b.click(); await tick(); });
+		assert.ok(document.body.querySelector('[role="dialog"] ul[aria-label="Branches"]'));
+	});
+
+	it("shows the wolf icon for the main thread (home), a branch glyph for features and a folder icon for base", async () => {
+		const m = await mountView(<ThreadSelect wolf="w" value="base" onPick={() => undefined} threads={[{ id: "w/home", title: "w", home: true, added: 0, removed: 0 }, { id: "f1", title: "Feature", added: 1, removed: 2 }]} />, { hash: "#/workspaces?demo=1", api: {} });
+		const menu = await open(m.host, "Thread");
+		const rows = [...menu.querySelectorAll('[role="menuitem"]')];
+		assert.ok(rows[0]!.querySelector("svg.lucide-folder-tree"));
+		assert.equal(rows[1]!.querySelector("svg.lucide-git-branch"), null);
+		assert.ok(rows[2]!.querySelector("svg.lucide-git-branch"));
+	});
+});
+
+describe("branch health rows", () => {
+	const n = (branch: string, o: object = {}, children: unknown[] = []) => ({ branch, name: branch, ...o, children });
+	const tree = { kind: "workspace", name: "ws", children: [n("wolf/1uk4", {}, [n("wolf/1uk4", {}, [n("feat/a", { health: { dirty: true } }), n("")]), n("feat/b", { safeToDelete: true, health: { merged: true } })]), n("")] };
+	it("renders one row per branch: no empty row, no duplicate of the base branch", async () => {
+		const m = await mountView(<BranchHealth tree={tree} />, { hash: "#/workspaces?demo=1", api: {} });
+		const rows = [...m.host.querySelectorAll("li")].map((li) => li.querySelector("span")!.textContent);
+		assert.deepEqual(rows, ["wolf/1uk4", "feat/a", "feat/b"]);
+		assert.equal(attentionCount(tree), 2);
 	});
 });

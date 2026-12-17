@@ -16,7 +16,7 @@ export function WorkspaceScope({ tree, root, fetchFile, onPin, listDir }: { tree
 		<div className="flex w-full min-w-0 flex-col gap-3" data-root={root}>
 			<div className="flex flex-wrap items-center gap-2 px-4">
 				{(["tree", "treemap"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} className={`${btn} ${view === v ? "bg-neutral-500/15" : ""}`} onClick={() => setView(v)}>{v === "tree" ? "Tree" : "Treemap"}</button>)}
-				<form className="flex min-w-0 flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); setFile(draft.trim()); }}>
+				<form className="flex min-w-0 max-w-xl flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); setFile(draft.trim()); }}>
 					<input aria-label="Open file" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="path/to/file.ts" className="min-h-11 min-w-0 flex-1 rounded-md border border-neutral-500/30 bg-transparent px-3 font-mono text-sm" />
 					<button type="submit" className={btn}>Open</button>
 				</form>

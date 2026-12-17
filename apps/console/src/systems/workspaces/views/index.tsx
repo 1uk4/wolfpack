@@ -14,7 +14,9 @@ import { setLabel, setOptionLabel, useBackend, useRead, useWolfChanges } from ".
 import { useDemo } from "./demo";
 import { isDenied, type Backend } from "../hooks";
 import { WorkspaceScope, toBranchNode } from "../scope";
-import { BranchHealth } from "./branch-health";
+import { GitBranch } from "lucide-react";
+import { Sheet } from "../../../shared/ui/sheet";
+import { BranchHealth, attentionCount } from "./branch-health";
 import { ChangesPane, Counts } from "./changes-pane";
 import { DiffView } from "./diff-view";
 import { CleanupDialog, RebuildDialog } from "./ops";
@@ -27,6 +29,10 @@ function writeHash(patch: Record<string, string | null>): void {
 	for (const [k, v] of Object.entries(patch)) { if (v) p.set(k, v); else p.delete(k); }
 	const qs = p.toString();
 	window.location.hash = `${path}${qs ? `?${qs}` : ""}`;
+}
+/** Shortens a long path in the middle; the caller puts the full path in a tooltip. */
+function midTruncate(p: string, max: number): string {
+	return p.length <= max ? p : `${p.slice(0, Math.ceil(max * 0.4))}…${p.slice(p.length - Math.floor(max * 0.55))}`;
 }
 const threadHref = (id: string) => `#/threads?id=${encodeURIComponent(id)}`;
 
@@ -44,6 +50,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 	const [setId, setSetId] = useState<string | null>(null);
 	const [path, setPath] = useState<string | null>(null);
 	const [dlg, setDlg] = useState<{ kind: "cleanup"; branch?: string } | { kind: "rebuild" } | null>(null);
+	const [branchesOpen, setBranchesOpen] = useState(false);
 	const [treeKick, setTreeKick] = useState(0);
 	useEffect(() => { setSetId(null); setPath(null); }, [scope]);
 	const baseTree = useRead(scope.kind === "base" && !threads.error ? (s) => backend.tree(wolf, inst.path, s) : null, [backend, wolf, inst.path, scope.kind, ch.treeStamp, treeKick]);
@@ -55,6 +62,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 	const row = scope.kind === "thread" ? rows.find((t) => t.id === scope.id) : undefined;
 	const all = totals(ch.sets.flatMap((s) => s.files));
 	const baseRefs = [...new Set(ch.sets.map((s) => s.baseRef).filter((r): r is string => !!r))].join(", ");
+	const attention = baseTree.data ? attentionCount(baseTree.data) : 0;
 	const live = ch.liveAt > 0 && Date.now() - ch.liveAt < 12_000;
 	const pick = (v: string) => {
 		setScope(v === "base" ? { kind: "base" } : { kind: "thread", id: v });
@@ -75,8 +83,6 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 		) : baseTree.data ? (
 			<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className="min-h-0 flex-1 overflow-auto">
 				<WorkspaceScope tree={scopeTree!} root={inst.path} fetchFile={fetchFile} listDir={listDir} onPin={(p) => pinToComposer(pinBadge(p))} />
-				<div className="flex items-center justify-between gap-2 px-4 pb-1 pt-4"><h2 className="text-xs font-medium text-muted-foreground">Branch health</h2><button type="button" onClick={() => setDlg({ kind: "cleanup" })} className="min-h-11 rounded-md border px-3 text-xs md:min-h-8">Clean up…</button></div>
-				<BranchHealth tree={baseTree.data} onClean={(branch) => setDlg({ kind: "cleanup", branch })} />
 			</div>
 		) : <PageLoader label="Loading branch tree" caption="Loading branch tree" />;
 	} else if (!current) body = <StateBlock kind="empty" text="No changes yet in this thread" />;
@@ -114,13 +120,17 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 							{current && scope.kind === "thread" ? <a href={threadHref(current.threadId)} className="inline-flex min-h-11 shrink-0 items-center rounded-md border px-3 text-xs text-ring md:min-h-8">Open thread ↗</a> : null}
 						</div>
 						<span className="rounded border px-1.5 text-xs text-muted-foreground">git</span>
-						<span className="rounded border px-1.5 text-xs text-muted-foreground">{inst.host}</span>
-						<span className="text-xs text-muted-foreground">{inst.wolf}</span>
+						{scope.kind === "base" && baseTree.data ? <button type="button" onClick={() => setBranchesOpen(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-xs md:min-h-8"><GitBranch aria-hidden="true" className="size-4" />Branches{attention > 0 ? <span data-testid="branches-count" className="rounded-full bg-muted px-1.5 text-[11px]">{attention}</span> : null}</button> : null}
 						<button type="button" onClick={() => setDlg({ kind: "rebuild" })} className="ml-auto min-h-11 rounded-md border px-3 text-xs md:min-h-8">Rebuild…</button>
 					</div>
-					<p className="mb-2 mt-1 text-xs text-muted-foreground" data-testid="ws-stats">{inst.path} · {rows.length} open threads · {all.files.toLocaleString("en-US")} files changed in their change sets{baseRefs ? ` (vs ${baseRefs})` : ""} · <Counts a={all.added} r={all.removed} />{inst.manifestRef ? ` · ${inst.manifestRef}` : ""}</p>
+					{scope.kind === "base" ? (
+						<p className="mb-2 mt-1 flex min-w-0 gap-1 text-xs text-muted-foreground" data-testid="ws-stats"><span className="min-w-0 truncate font-mono" title={inst.path}>{midTruncate(inst.path, 56)}</span>{scopeTree?.stats ? <span className="shrink-0">· {scopeTree.stats!.files.toLocaleString("en-US")} files · {scopeTree.stats!.lines.toLocaleString("en-US")} lines{scopeTree.stats!.lines > 0 ? ` · test ${Math.round((scopeTree.stats!.testLines / scopeTree.stats!.lines) * 100)}%` : ""}</span> : null}</p>
+					) : <p className="mb-2 mt-1 text-xs text-muted-foreground" data-testid="ws-stats">{inst.path} · {rows.length} open threads · {all.files.toLocaleString("en-US")} files changed in their change sets{baseRefs ? ` (vs ${baseRefs})` : ""} · <Counts a={all.added} r={all.removed} />{inst.manifestRef ? ` · ${inst.manifestRef}` : ""}</p>}
 				</div>
 				<div className="flex min-h-0 flex-1 flex-col border-t">{body}</div>
+				<Sheet open={branchesOpen} onClose={() => setBranchesOpen(false)} title="Branch health" footer={<button type="button" onClick={() => setDlg({ kind: "cleanup" })} className="min-h-11 rounded-md border px-3 text-xs md:min-h-8">Clean up…</button>}>
+					{baseTree.data ? <BranchHealth tree={baseTree.data} onClean={(branch) => setDlg({ kind: "cleanup", branch })} /> : null}
+				</Sheet>
 				{dlg?.kind === "cleanup" ? <CleanupDialog {...(dlg.branch ? { focus: dlg.branch } : {})} backend={backend} wolf={wolf} root={inst.path} onClose={() => setDlg(null)} onApplied={() => setTreeKick((n) => n + 1)} /> : null}
 				{dlg?.kind === "rebuild" ? <RebuildDialog backend={backend} wolf={wolf} root={inst.path} onClose={() => setDlg(null)} /> : null}
 			</div>

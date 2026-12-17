@@ -48,6 +48,14 @@ function markDenied(e: unknown): never {
 	throw e;
 }
 
+/** Open threads only (closed and graduated ones are history, a non-goal here); sub-agents stay under their open parent. */
+export function openThreads(items: readonly { id: string; title: string; wolf: string; parentThreadId?: string | undefined; closed?: boolean | undefined }[]): ThreadRow[] {
+	const open = new Set(items.filter((t) => t.closed !== true).map((t) => t.id));
+	return items
+		.filter((t) => open.has(t.id) && (!t.parentThreadId || open.has(t.parentThreadId)))
+		.map((t) => ({ id: t.id, title: t.title, wolf: t.wolf, ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}) }));
+}
+
 export function realBackend(api: Api): Backend {
 	return {
 		demo: false,
@@ -56,7 +64,7 @@ export function realBackend(api: Api): Backend {
 			if (!reg) throw Object.assign(new Error("The hub has no instance registry yet."), { status: 404 });
 			return (await reg.instances(undefined, signal ? { signal } : undefined)).instances;
 		},
-		threads: async (wolf, signal) => (await api.threads.list({ query: { wolf } }, signal ? { signal } : undefined)).items.map((t) => ({ id: t.id, title: t.title, wolf: t.wolf, ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}) })),
+		threads: async (wolf, signal) => openThreads((await api.threads.list({ query: { wolf } }, signal ? { signal } : undefined)).items),
 		changes: async (_w, id, signal) => (await api.workspaceApi.changes({ path: { id } }, signal ? { signal } : undefined)).sets as unknown as StoreSet[],
 		changeSet: async (_w, id, setId) => (await api.workspaceApi.changeSet({ path: { id, setId } })).set as unknown as StoreSet,
 		diff: async (name, set, path, signal) => (await api.workspaceApi.diff({ path: { name }, query: { set, path } }, signal ? { signal } : undefined)).diff,

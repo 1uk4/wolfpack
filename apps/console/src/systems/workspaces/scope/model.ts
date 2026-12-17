@@ -26,13 +26,17 @@ export function toBranchNode(raw: Record<string, unknown>, root: string): Branch
 	const h = (raw.health ?? {}) as Record<string, unknown>;
 	const health: NonNullable<BranchNode["health"]> = {};
 	for (const f of FLAGS) if (h[f] === true) health[f] = true;
+	const kids = Array.isArray(raw.children) ? raw.children.map((c, i) => toBranchNode(c as Record<string, unknown>, `${root}#${i}`)) : [];
+	let files = num(st.files), lines = num(st.lines), testLines = num(st.testLines);
+	// The workspace node (repo root) carries no counts of its own: it is the sum of its worktrees.
+	if (raw.kind === "workspace" && files === 0 && lines === 0) for (const k of kids) { files += k.stats?.files ?? 0; lines += k.stats?.lines ?? 0; testLines += k.stats?.testLines ?? 0; }
 	return {
 		...(typeof raw.kind === "string" ? { kind: raw.kind } : {}),
 		...(typeof raw.branch === "string" ? { branch: raw.branch } : {}),
 		path: typeof raw.path === "string" ? raw.path : root,
-		stats: { files: num(st.files), lines: num(st.lines), testLines: num(st.testLines), ...(typeof st.lastChange === "number" ? { lastChange: st.lastChange } : {}) },
+		stats: { files, lines, testLines, ...(typeof st.lastChange === "number" ? { lastChange: st.lastChange } : {}) },
 		health,
-		children: Array.isArray(raw.children) ? raw.children.map((c, i) => toBranchNode(c as Record<string, unknown>, `${root}#${i}`)) : [],
+		children: kids,
 		...(Array.isArray(raw.dirs) ? { dirs: raw.dirs as DirStat[] } : {}),
 	};
 }
@@ -90,8 +94,7 @@ export function findNode(root: ScopeNode, path: string): ScopeNode | undefined {
 }
 
 export function testRatio(n: { lines: number; testLines: number }): number | null {
-	const code = n.lines - n.testLines;
-	return code > 0 ? n.testLines / code : null;
+	return n.lines > 0 ? Math.min(1, n.testLines / n.lines) : null;
 }
 
 export interface DirEntry { path: string; files: number; lines: number; testLines: number; lastChange?: number }

@@ -86,6 +86,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 	const current = mine.find((s) => s.id === setId) ?? mine[mine.length - 1] ?? null;
 	const row = scope.kind === "thread" ? rows.find((t) => t.id === scope.id) : undefined;
 	const all = totals(ch.sets.flatMap((s) => s.files));
+	const baseRefs = [...new Set(ch.sets.map((s) => s.baseRef).filter((r): r is string => !!r))].join(", ");
 	const topThreads = rows.filter((t) => !t.parentThreadId);
 	const subs = rows.filter((t) => t.parentThreadId);
 	const live = ch.liveAt > 0 && Date.now() - ch.liveAt < 12_000;
@@ -162,7 +163,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 						<span className="text-xs text-muted-foreground">{inst.wolf}</span>
 						<button type="button" onClick={() => setDlg({ kind: "rebuild" })} className="ml-auto min-h-11 rounded-md border px-3 text-xs md:min-h-8">Rebuild…</button>
 					</div>
-					<p className="mb-2 mt-1 text-xs text-muted-foreground" data-testid="ws-stats">{inst.path} · {rows.length} threads · {all.files} changed files · <Counts a={all.added} r={all.removed} />{inst.manifestRef ? ` · ${inst.manifestRef}` : ""}</p>
+					<p className="mb-2 mt-1 text-xs text-muted-foreground" data-testid="ws-stats">{inst.path} · {rows.length} open threads · {all.files.toLocaleString("en-US")} files changed in their change sets{baseRefs ? ` (vs ${baseRefs})` : ""} · <Counts a={all.added} r={all.removed} />{inst.manifestRef ? ` · ${inst.manifestRef}` : ""}</p>
 					<div className="mb-2 flex flex-col gap-2 md:hidden">
 						<select aria-label="Workspace" value={inst.id} onChange={(e) => onPick(e.target.value)} className="min-h-11 rounded-lg border bg-card px-3 text-sm">
 							{groups.map((g) => <optgroup key={g.host} label={g.host}>{g.instances.map((i) => <option key={i.id} value={i.id}>{i.workspace} · {i.wolf}</option>)}</optgroup>)}

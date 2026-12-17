@@ -141,3 +141,21 @@ describe("WorkspaceScope base view", () => {
 		await act(async () => { root.unmount(); });
 	});
 });
+
+import { toBranchNode, testRatio } from "../../src/systems/workspaces/scope/model.ts";
+import { openThreads } from "../../src/systems/workspaces/service.ts";
+describe("workspace page data rules", () => {
+	it("lists only open threads, keeping sub-agents under open parents", () => {
+		const t = (id: string, extra: object = {}) => ({ id, title: id, wolf: "w", ...extra });
+		const out = openThreads([t("a"), t("b", { closed: true }), t("a1", { parentThreadId: "a" }), t("b1", { parentThreadId: "b" })]);
+		assert.deepEqual(out.map((x) => x.id), ["a", "a1"]);
+	});
+	it("sums the repo root from its worktrees", () => {
+		const n = toBranchNode({ kind: "workspace", path: "/r", stats: { files: 0, lines: 0, testLines: 0 }, children: [{ kind: "base", path: "/r", stats: { files: 5, lines: 100, testLines: 10 } }] }, "/r");
+		assert.deepEqual([n.stats?.files, n.stats?.lines, n.stats?.testLines], [5, 100, 10]);
+	});
+	it("never reports a test share above 100%", () => {
+		assert.equal(testRatio({ lines: 100, testLines: 70 }), 0.7);
+		assert.equal(testRatio({ lines: 0, testLines: 0 }), null);
+	});
+});

@@ -517,6 +517,8 @@ export const ThreadSummarySchema = z.object({
   turnStartedAt: z.iso.datetime({ offset: true }).optional(),
   /** Additive (header git tree): the thread's git workspace. Absent for a non-git thread, or an older server. */
   workspace: ThreadWorkspaceSchema.optional(),
+  /** Name of the workspace (under the wolf's workspaces root) this thread belongs to; "*" for the home thread, which belongs to every workspace. */
+  workspaceName: z.string().optional(),
   // --- feature progress: bound item (additive) ---
   /**
    * Additive: the work item the thread's conversation is bound to RIGHT NOW (the binding file: set by the bind route or

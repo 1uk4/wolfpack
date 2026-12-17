@@ -6,6 +6,7 @@ import { HttpError } from "./http-error.js";
 import { isBinaryBuffer } from "./changes/snapshots.js";
 import type { BaseDiff, ChangeSet, ChangeTracker } from "./changes/index.js";
 import { createWorkspaceListingState, type WorkspaceListingState } from "./workspace-listing.js";
+import { workspaceTreeOf, type WsContext } from "./workspace-contexts.js";
 import type { BranchIndex, BranchNode } from "./branches/index.js";
 
 /** Workspace API read routes (wolfd). Pure over its deps so the server stays a thin switch. */
@@ -14,6 +15,8 @@ export interface WorkspaceApiDeps {
   branches: BranchIndex | undefined;
   /** Registered roots: the wolf workspace and every thread / sub-agent worktree the server knows. */
   roots: () => string[];
+  /** The workspace context whose dir is exactly this root, if any. */
+  contextOf?: (root: string) => WsContext | undefined;
   /** True when this wolf hosts the thread (a change set of another wolf's thread must not be readable here). */
   ownsThread: (threadId: string) => boolean;
   state: WorkspaceApiState;
@@ -54,7 +57,9 @@ export async function workspaceTree(deps: WorkspaceApiDeps, root: string | null,
   const doFresh = fresh && (last === undefined || now - last >= FRESH_MIN_INTERVAL_MS);
   if (doFresh) deps.state.freshAt.set(real, now);
   try {
-    return await deps.branches.tree(real, doFresh ? { fresh: true } : undefined);
+    const tree = (d: string) => deps.branches!.tree(d, doFresh ? { fresh: true } : undefined);
+    const ctx = deps.contextOf?.(root!) ?? deps.contextOf?.(real);
+    return ctx ? await workspaceTreeOf(ctx, tree) : await tree(real);
   } catch (e) {
     throw new HttpError("invalid_request", `not a git worktree root: ${(e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200)}`);
   }

@@ -106,6 +106,7 @@ import type { ThreadHost } from "./thread-tools.js";
 import { createWorkspaceEvents, type WorkspaceEvents } from "./workspace-events.js";
 import { createWorkspaceOps, type WorkspaceOps } from "./workspace-ops.js";
 import { workspaceListing } from "./workspace-listing.js";
+import { HOME_THREAD_WORKSPACE, contextRoots, loadContexts, resolveContext, threadWorkspace, workspaceTreeOf, type WsContext } from "./workspace-contexts.js";
 import { createWorkspaceApiState, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, threadChangeList, threadChangeSet, type WorkspaceApiDeps } from "./workspace-api.js";
 import { createBranchIndex, type BranchIndex, type Owner } from "./branches/index.js";
 import { createChangeTracker, sweepChangeSnapshots, type ChangeTracker } from "./changes/index.js";
@@ -642,9 +643,24 @@ export class WolfServer {
       emit: (ev) => this.workspaceEvents().publish(ev),
     }));
   }
+  private ctxCache?: { at: number; v: Map<string, WsContext> };
+  /** Every workspace under the wolf's workspaces root (config, never ~), rescanned at most every 10 s. */
+  private contexts(): Map<string, WsContext> {
+    const at = Date.now();
+    if (this.ctxCache && at - this.ctxCache.at < 10_000) return this.ctxCache.v;
+    const root = this.opts.workspaceOps?.workspacesRoot ?? (this.opts.wolfHome || this.opts.configFile ? join(this.opts.wolfHome ?? dirname(this.opts.configFile ?? "."), "workspaces") : undefined);
+    const v = loadContexts(root, this.name);
+    this.ctxCache = { at, v };
+    return v;
+  }
+  private defaultContext(): WsContext | undefined {
+    const ws = this.opts.workspace;
+    return [...this.contexts().values()].find((c) => c.dir === ws || (ws && ws.startsWith(c.dir + "/")));
+  }
+  private readonly wsNameCache = new Map<string, string | undefined>();
   private readonly wsApiState = createWorkspaceApiState();
   private workspaceApi(): WorkspaceApiDeps {
-    return { changes: this.changes, branches: this.branches, state: this.wsApiState, ownsThread: (id) => this.threads.has(id), roots: () => [...(this.opts.workspace ? [this.opts.workspace] : []), ...this.branchOwners().map((o) => o.path)] };
+    return { changes: this.changes, branches: this.branches, state: this.wsApiState, ownsThread: (id) => this.threads.has(id), roots: () => [...(this.opts.workspace ? [this.opts.workspace] : []), ...contextRoots(this.contexts()), ...this.branchOwners().map((o) => o.path)], contextOf: (root) => [...this.contexts().values()].find((c) => c.dir === root) } ;
   }
   /** Threads and sub-agents with their own worktree, for the branch index. A sub-agent sharing its parent's cwd has none. */
   private branchOwners(): Owner[] {
@@ -1117,7 +1133,7 @@ export class WolfServer {
     const hub = workHub(this.opts.work ?? {}, 5000, this.name);
     if (!hub) throw new HttpError("memory_unavailable", "this wolf has no Work API configured");
     const partOf = item.parent ?? (item.target && isWorkId(item.target) ? item.target : undefined);
-    const r = (await hub.work.create({ body: { kind: "task", domain: ctx?.workspace ?? "", title: item.title, assignee: this.name, ...(partOf ? { partOf } : {}) } })) as { id?: string; item?: { id?: string } };
+    const r = (await hub.work.create({ body: { kind: "task", domain: this.contexts().get(ctx?.workspace ?? "")?.domain ?? ctx?.workspace ?? "", title: item.title, assignee: this.name, ...(partOf ? { partOf } : {}) } })) as { id?: string; item?: { id?: string } };
     const id = r.id ?? r.item?.id;
     if (!id) throw new HttpError("engine_error", "the Work API created no item");
     if (item.body) await hub.work.update({ path: { id }, body: { body: item.body } }).catch(() => undefined);
@@ -1337,7 +1353,12 @@ export class WolfServer {
   private async withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S> {
     const t = this.threads.get(summary.id);
     const workspace = t ? await this.workspaceOf(t).catch(() => undefined) : undefined;
-    return workspace ? ({ ...summary, workspace } as S) : summary;
+    const base = workspace ? ({ ...summary, workspace } as S) : summary;
+    const home = (summary as { kind?: string }).kind === "home";
+    const key = `${summary.id}|${workspace?.path ?? ""}`;
+    if (!this.wsNameCache.has(key)) this.wsNameCache.set(key, threadWorkspace(this.contexts(), { home, ...(workspace?.path ? { path: workspace.path } : {}), mainDir: () => (this.opts.den ? loadThreads(this.opts.den).find((x) => x.id === summary.id)?.workspace?.repo?.mainDir : undefined) }, this.defaultContext()?.name));
+    const workspaceName = this.wsNameCache.get(key);
+    return workspaceName ? ({ ...base, workspaceName } as S) : base;
   }
   // ---- /header git tree ----
 
@@ -1937,7 +1958,7 @@ export class WolfServer {
         return this.json(res, 200, this.workspaceOps().rebuildAbort(params.jobId));
       case "getWorkspaceTree":
         this.checkWolf(params.name);
-        return this.json(res, 200, await workspaceTree(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("fresh") === "1"));
+        return this.json(res, 200, await workspaceTree(this.workspaceApi(), url.searchParams.get("root") ?? resolveContext(this.contexts(), url.searchParams.get("workspace"), this.defaultContext())?.dir ?? null, url.searchParams.get("fresh") === "1"));
       case "getThreadChanges":
         this.checkThread(params.id);
         return this.json(res, 200, threadChangeList(this.workspaceApi(), params.id));

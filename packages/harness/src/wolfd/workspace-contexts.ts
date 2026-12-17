@@ -1,0 +1,89 @@
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { discoverWorkspaces, listRepos, workspaceOfPath, type DiscoveredWorkspace } from "@wolfpack/workspaces";
+import type { BranchNode } from "./branches/index.js";
+
+/** One workspace this wolfd serves. The default context is the one `opts.workspace` names. */
+export type WsContext = Pick<DiscoveredWorkspace, "name" | "domain" | "dir" | "homeCheckout">;
+
+/** Thread `workspace` value of the home thread: it belongs to every workspace. */
+export const HOME_THREAD_WORKSPACE = "*";
+
+export function loadContexts(root: string | undefined, wolfName?: string): Map<string, WsContext> {
+  const m = new Map<string, WsContext>();
+  if (!root) return m;
+  for (const w of discoverWorkspaces(root, wolfName)) m.set(w.name, { name: w.name, domain: w.domain, dir: w.dir, ...(w.homeCheckout ? { homeCheckout: w.homeCheckout } : {}) });
+  return m;
+}
+
+/** An unknown or missing name falls back to the default context. */
+export function resolveContext(ctxs: Map<string, WsContext>, name: string | null | undefined, fallback: WsContext | undefined): WsContext | undefined {
+  return (name ? ctxs.get(name) : undefined) ?? fallback;
+}
+
+/** Every context dir plus every git repo root inside it. */
+export function contextRoots(ctxs: Map<string, WsContext>): string[] {
+  const out = new Set<string>();
+  for (const c of ctxs.values()) {
+    out.add(c.dir);
+    for (const r of listRepos(c.dir)) if (r.kind === "git") out.add(join(c.dir, r.rel));
+  }
+  return [...out];
+}
+
+/** Workspace of a thread: its worktree's path, else its main worktree's path (`mainDir`), else the default. Home threads are "*". */
+export function threadWorkspace(ctxs: Map<string, WsContext>, t: { home?: boolean; path?: string; mainDir?: () => string | undefined }, fallback: string | undefined): string | undefined {
+  if (t.home) return HOME_THREAD_WORKSPACE;
+  const list = [...ctxs.values()];
+  if (t.path) { const n = workspaceOfPath(list, t.path); if (n) return n; }
+  const main = t.mainDir?.();
+  if (main) { const n = workspaceOfPath(list, main); if (n) return n; }
+  return fallback;
+}
+
+export const WATCH_PER_ROOT = 4000;
+export const WATCH_PER_PROCESS = 6000;
+/** Watchers each active root may use; Linux serves at most two roots at once. */
+export const watcherBudget = (activeRoots: number, platform: string = process.platform): number =>
+  Math.min(WATCH_PER_ROOT, Math.floor(WATCH_PER_PROCESS / Math.max(1, activeRoots)));
+export const maxActiveRoots = (platform: string = process.platform): number => (platform === "linux" ? 2 : Number.POSITIVE_INFINITY);
+
+const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+
+/** Read-only folder tree: directories and files with sizes, no git. Skips dot-git and node_modules. */
+export function fileTree(dir: string, depth = 3): BranchNode {
+  const node: BranchNode = { kind: "folder", path: dir, stats: { files: 0, lines: 0, testLines: 0 }, health: noHealth(), children: [], computedAt: Date.now() };
+  let entries: import("node:fs").Dirent[] = [];
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return node; }
+  for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    if (e.name === ".git" || e.name === "node_modules") continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory() && depth > 0) node.children.push(fileTree(p, depth - 1));
+    else if (e.isFile()) node.stats.files++;
+  }
+  for (const c of node.children) node.stats.files += c.stats.files;
+  return node;
+}
+
+export const noHealth = () => ({ stale: false, unmerged: false, dirty: false, orphan: false, unknown: false, live: false, safeToDelete: false, reasons: [] as string[] });
+
+/**
+ * Tree of a workspace. A repo, or a workspace whose only repo is its home checkout, keeps the repo tree.
+ * A multi-repo workspace is a root named after it with one child per repo; plain folders are `kind: "folder"` nodes. Never throws on a non-git dir.
+ */
+export async function workspaceTreeOf(ctx: WsContext, repoTree: (dir: string) => Promise<BranchNode>): Promise<BranchNode> {
+  const repos = listRepos(ctx.dir);
+  const git = repos.filter((r) => r.kind === "git");
+  if (existsSync(join(ctx.dir, ".git"))) return repoTree(ctx.dir);
+  const onlyHome = git.length === 1 && ctx.homeCheckout && join(ctx.dir, git[0]!.rel) === ctx.homeCheckout;
+  if (onlyHome) return repoTree(ctx.homeCheckout!);
+  if (git.length === 0) { const t = fileTree(ctx.dir); return { ...t, kind: "workspace", branch: ctx.name }; }
+  const root: BranchNode = { kind: "workspace", branch: ctx.name, path: ctx.dir, stats: { files: 0, lines: 0, testLines: 0 }, health: noHealth(), children: [], computedAt: Date.now() };
+  for (const r of repos) {
+    if (r.rel.includes("/") && repos.some((o) => o.kind === "git" && r.rel.startsWith(o.rel + "/"))) continue;
+    const p = join(ctx.dir, r.rel);
+    if (r.kind === "folder") { if (isDir(p)) root.children.push({ ...fileTree(p, 1), branch: r.name }); continue; }
+    try { root.children.push(await repoTree(p)); } catch { root.children.push({ ...fileTree(p, 0), kind: "folder", branch: r.name }); }
+  }
+  return root;
+}

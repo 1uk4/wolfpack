@@ -319,8 +319,8 @@ function loadFile(file: string | undefined): { path: string; file: WorkspaceFile
  */
 export async function workspacePush(d: SdkDeps, io: Io, id: string | undefined, file?: string): Promise<void> {
   const { path: at, file: wf } = loadFile(file);
-  const name = id ?? wf.name;
-  if (name !== wf.name) throw new CliError("invalid", `${at} is the file of workspace "${wf.name}", not "${name}"`, { exitCode: 2 });
+  const name = id ?? wf.domain;
+  if (name !== wf.domain) throw new CliError("invalid", `${at} is the file of workspace "${wf.domain}", not "${name}"`, { exitCode: 2 });
   const hub = await d.client.workspaces.get({ path: { id: name } });
   const based = readMarker(at) ?? hub.revision ?? 0;
   try {
@@ -351,7 +351,7 @@ export async function workspaceDoctor(d: SdkDeps, io: Io, id: string, file?: str
       for (const issue of e.issues) findings.push({ code: "invalid", text: `${at}: ${issue}` });
     }
     if (wf) {
-      if (wf.name !== id) findings.push({ code: "wrong_workspace", text: `${at} describes "${wf.name}", not "${id}"` });
+      if (wf.domain !== id) findings.push({ code: "wrong_workspace", text: `${at} describes "${wf.domain}", not "${id}"` });
       const marker = readMarker(at);
       if (hub.revision === null || !hub.shape) findings.push({ code: "not_pushed", text: "the hub holds no shape for this workspace yet: run workspace push" });
       else {

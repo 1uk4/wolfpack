@@ -17,6 +17,8 @@ import { feedContributions, feedDisabledReason } from "./feed.js";
 import { Outbox, httpOutboxSender, writeReceiptFile } from "./outbox.js";
 import { createOutboxFlusher, type OutboxFlusher } from "./outbox-flusher.js";
 import { existsSync, realpathSync } from "node:fs";
+import { resolveWorkspacesRoot } from "@wolfpack/workspaces";
+import { readWorkspacesConfig } from "@wolfpack/harness";
 import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
 import { startWakeMonitor, type WakeOptions } from "./wake.js";
 import { toLinkWolf } from "./link-wolf.js";
@@ -406,7 +408,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         relay.abortAll();
       },
       // A link-only machine runs no wolves of its own, so it reports [] ON PURPOSE: that clears any rows an earlier run of this host left at the hub.
-      instances: () => (linkOnly ? [] : instancesOf(supervisor.configs(), log)),
+      instances: () => (linkOnly ? [] : instancesOf(supervisor.configs().map((c) => ({ ...c, workspacesRoot: resolveWorkspacesRoot(dirname(c.file), readWorkspacesConfig(c.file)) })), log)),
       onRetired: (names) => log(`[workerd] hub retired wolves: ${names.join(", ")}`),
       ...opts.linkOptions,
     });

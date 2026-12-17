@@ -68,7 +68,7 @@ async function mirrorSource(d: SdkDeps, ws: string): Promise<string | undefined>
   if (!at) return undefined;
   let wf;
   try { wf = readWorkspaceFile(at); } catch { return undefined; }
-  if (wf.name !== ws) return undefined;
+  if (wf.domain !== ws) return undefined;
   const want = wf.adapter.config.instructions;
   if (!want) return undefined;
   const hub = await d.client.workspaces.get({ path: { id: ws } });

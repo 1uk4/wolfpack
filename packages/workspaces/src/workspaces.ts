@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { git, gitOk } from "./git.js";
 
 const realpath = (p: string) => realpathSync.native(p);
@@ -82,8 +82,16 @@ export function childBranch(featureSlug: string, childSlug: string): string {
   return `feat/${featureSlug}--${childSlug}`;
 }
 
-/** <root>/<repo>/<branch-slug> */
-export function workspacePath(root: string, repoName: string, branch: string): string {
+/**
+ * <root>/<workspace>/<branch-slug> when the repo's main worktree (`mainDir`) sits inside a workspace folder under root,
+ * else the old <root>/<repo>/<branch-slug>.
+ */
+export function workspacePath(root: string, repoName: string, branch: string, mainDir?: string): string {
+  if (mainDir) {
+    const rel = relative(resolve(root), resolve(mainDir));
+    const first = rel.split(sep)[0];
+    if (rel && first && first !== ".." && !isAbsolute(rel) && rel.includes(sep)) return join(root, first, branchSlug(branch));
+  }
   return join(root, repoName, branchSlug(branch));
 }
 
@@ -102,7 +110,7 @@ export async function repoOf(cwd: string): Promise<RepoInfo | null> {
 /** Why `branch` cannot be created fresh under `root` (it, or its worktree path, already exists), or null when it is free. */
 export async function workspaceConflict(opts: { root: string; repo: RepoInfo; branch: string }): Promise<string | null> {
   if (await branchExists(opts.repo.mainDir, opts.branch)) return `branch ${opts.branch} already exists in ${opts.repo.mainDir}`;
-  const path = workspacePath(opts.root, opts.repo.name, opts.branch);
+  const path = workspacePath(opts.root, opts.repo.name, opts.branch, opts.repo.mainDir);
   if (await exists(path)) return `${path} already exists`;
   return null;
 }
@@ -160,7 +168,7 @@ export async function ensureFeatureWorkspace(opts: {
   baseRef?: string;
 }): Promise<Workspace> {
   const branch = featureBranch(opts.featureSlug);
-  const path = workspacePath(opts.root, opts.repo.name, branch);
+  const path = workspacePath(opts.root, opts.repo.name, branch, opts.repo.mainDir);
   if (opts.baseRef === undefined) {
     return ensureWorktree(opts.repo, branch, path, await gitOk(opts.baseDir, ["rev-parse", "HEAD"]));
   }
@@ -188,7 +196,7 @@ export async function createChildWorkspace(opts: {
 }): Promise<Workspace> {
   const { featureWs } = opts;
   const branch = childBranch(opts.featureSlug, opts.childSlug);
-  return ensureWorktree(featureWs.repo, branch, workspacePath(opts.root, featureWs.repo.name, branch), featureWs.branch);
+  return ensureWorktree(featureWs.repo, branch, workspacePath(opts.root, featureWs.repo.name, branch, featureWs.repo.mainDir), featureWs.branch);
 }
 
 /**
@@ -203,7 +211,7 @@ export async function createHomeChildWorkspace(opts: {
 }): Promise<Workspace> {
   const branch = childBranch("home", opts.childSlug);
   const head = await gitOk(opts.baseDir, ["rev-parse", "HEAD"]);
-  return ensureWorktree(opts.repo, branch, workspacePath(opts.root, opts.repo.name, branch), head);
+  return ensureWorktree(opts.repo, branch, workspacePath(opts.root, opts.repo.name, branch, opts.repo.mainDir), head);
 }
 
 async function isDirty(dir: string): Promise<boolean> {

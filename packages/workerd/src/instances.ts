@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { discoverWorkspaces, listRepos } from "@wolfpack/workspaces";
 import { ReportedInstanceSchema, type ReportedInstance } from "@wolfpack/protocol";
 
 const run = promisify(execFile);
@@ -94,11 +95,24 @@ function workspaceNameOf(root: string): string {
  * root wolfd registers for /workspace/tree). `workspace` is that checkout's name; `domain` is set when the wolf has a KB domain of the same name.
  * A row the hub would refuse (a name it cannot hold) is dropped here, so one odd folder never costs the whole report.
  */
-export async function instancesOf(wolves: { identity: { name: string; domains: string[] }; capability: { workspace: string } }[], log: (m: string) => void = () => {}): Promise<ReportedInstance[]> {
+export async function instancesOf(wolves: { identity: { name: string; domains: string[] }; capability: { workspace: string }; /** The wolf's workspaces root: every workspace found under it is reported. */ workspacesRoot?: string }[], log: (m: string) => void = () => {}): Promise<ReportedInstance[]> {
   const out: ReportedInstance[] = [];
   const refs = new Map<string, Promise<string | undefined>>(); // one lookup per root, however many wolves share it
   const seen = new Set<string>();
   for (const w of wolves) {
+    const found = w.workspacesRoot ? discoverWorkspaces(w.workspacesRoot, w.identity.name) : [];
+    if (found.length) {
+      for (const d of found) {
+        const key = `${w.identity.name}:${d.name}`;
+        const ref = await manifestRefOf(d.homeCheckout ?? d.dir);
+        const row = ReportedInstanceSchema.safeParse({ workspace: d.name, wolf: w.identity.name, path: d.dir, domain: d.domain, repos: listRepos(d.dir), ...(ref ? { manifestRef: ref } : {}) });
+        if (!row.success) { log(`[workerd] workspace ${JSON.stringify(d.name).slice(0, 80)} of wolf ${JSON.stringify(w.identity.name).slice(0, 80)} not reported: ${row.error.issues[0]?.message ?? "invalid"}`); continue; }
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(row.data);
+      }
+      continue;
+    }
     const root = w.capability.workspace;
     if (!refs.has(root)) refs.set(root, manifestRefOf(root));
     const manifestRef = await refs.get(root);

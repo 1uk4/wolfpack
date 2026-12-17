@@ -24,6 +24,7 @@
     "@wolfpack/kb": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/usage": "*",
+    "@wolfpack/workspaces": "*",
     "ws": "~8.22.0",
     "yaml": "^2.6.0"
   },

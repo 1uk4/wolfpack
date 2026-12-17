@@ -59,6 +59,7 @@ export {
   type HookContext,
   type AssistantMessage,
 } from "./extension-api.js";
+export { readWorkspacesConfig } from "./wolfd/run.js";
 export { startLifecycles } from "./lifecycle.js";
 export { adaptToDurable } from "./adapters/durable.js";
 export { loadExtensions as loadUnifiedExtensions, type LoadResult } from "./loader.js";

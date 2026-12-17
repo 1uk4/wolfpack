@@ -69,3 +69,13 @@ export function listRepos(dir: string): WorkspaceRepo[] {
   walk(dir, "", 1);
   return out.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
 }
+
+/** Name of the workspace whose dir is a path prefix of `p` (longest wins), or undefined. Pure; callers pass realpaths. */
+export function workspaceOfPath(workspaces: { name: string; dir: string }[], p: string): string | undefined {
+  let best: { name: string; len: number } | undefined;
+  for (const w of workspaces) {
+    const d = w.dir.endsWith("/") ? w.dir : w.dir + "/";
+    if ((p === w.dir || p.startsWith(d)) && (!best || w.dir.length > best.len)) best = { name: w.name, len: w.dir.length };
+  }
+  return best?.name;
+}

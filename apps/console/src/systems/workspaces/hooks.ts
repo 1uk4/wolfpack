@@ -46,10 +46,12 @@ export function useRead<T>(run: ((signal: AbortSignal) => Promise<T>) | null, de
 }
 
 /** The change sets of every thread of a wolf, kept live by shared/workspaces/events-store: a change event refetches that set only, resync refetches all. */
-export function useWolfChanges(b: Backend, wolf: string | null, threadIds: readonly string[]): { sets: StoreSet[]; treeStamp: number; liveAt: number; loading: boolean; error: Error | null; offline: boolean; refresh: () => void } {
+export function useWolfChanges(b: Backend, wolf: string | null, threadIds: readonly string[], main?: { workspace: string; ids: readonly string[] }): { sets: StoreSet[]; treeStamp: number; liveAt: number; loading: boolean; error: Error | null; offline: boolean; refresh: () => void } {
 	const ids = useRef(threadIds);
 	ids.current = threadIds;
 	const key = threadIds.join(",");
+	const mainRef = useRef(main);
+	mainRef.current = main;
 	const [status, setStatus] = useState<{ loading: boolean; error: Error | null }>({ loading: true, error: null });
 	const [liveAt, setLiveAt] = useState(0);
 	const [n, setN] = useState(0);
@@ -57,7 +59,7 @@ export function useWolfChanges(b: Backend, wolf: string | null, threadIds: reado
 		() =>
 			createWorkspaceStore({
 				fetchSet: (id, threadId) => b.changeSet(wolf ?? "", threadId, id),
-				fetchAll: async () => (await Promise.all(ids.current.map((id) => b.changes(wolf ?? "", id)))).flat(),
+				fetchAll: async () => (await Promise.all(ids.current.map((id) => b.changes(wolf ?? "", id, undefined, mainRef.current && mainRef.current.ids.includes(id) ? mainRef.current.workspace : undefined)))).flat(),
 			}),
 		[b, wolf],
 	);

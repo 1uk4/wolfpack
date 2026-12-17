@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ThreadSelect, WorkspaceSelect } from "./selector-row";
-import { groupByMachine, type MachineGroup, type WorkspaceInstance } from "../../../shared/workspaces/registry";
+import { InstanceSelect, ThreadSelect, WolfSelect } from "./selector-row";
+import { opRepos, lastWorkspaceKey, pickDefaultInstance, threadsInWorkspace } from "../selection";
+import { groupByMachine, wolfGroups, type MachineGroup, type WorkspaceInstance } from "../../../shared/workspaces/registry";
 import { isMissingRoute } from "../../../shared/workspaces/live-hub";
 import { totals } from "../../../shared/workspaces/changes-model";
 import type { StoreSet } from "../../../shared/workspaces/events-store";
@@ -40,12 +41,17 @@ function sums(sets: readonly StoreSet[]): { added: number; removed: number; file
 	return totals(sets.flatMap((s) => s.files));
 }
 
-function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: WorkspaceInstance; groups: MachineGroup[]; onPick: (id: string) => void }): ReactNode {
+function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backend; inst: WorkspaceInstance; groups: MachineGroup[]; siblings: WorkspaceInstance[]; onPick: (id: string) => void }): ReactNode {
 	const wolf = inst.wolf;
 	const threads = useRead((s) => backend.threads(wolf, s), [backend, wolf]);
-	const rows = useMemo(() => threads.data ?? [], [threads.data]);
+	const rows = useMemo(() => threadsInWorkspace(threads.data ?? [], inst.workspace), [threads.data, inst.workspace]);
+	const multi = (inst.repos?.length ?? 0) > 1 || (inst.repos !== undefined && inst.repos.every((r) => r.kind === "folder"));
+	const repoRels = opRepos(inst);
+	const [repoRel, setRepoRel] = useState<string | undefined>(repoRels[0]);
+	const repo = (inst.repos?.length ?? 0) > 1 ? repoRel : undefined;
+	const ops = inst.repos === undefined || repoRels.length > 0;
 	const ids = useMemo(() => rows.map((t) => t.id), [rows]);
-	const ch = useWolfChanges(backend, threads.data ? wolf : null, ids);
+	const ch = useWolfChanges(backend, threads.data ? wolf : null, ids, { workspace: inst.workspace, ids: rows.filter((t) => t.home).map((t) => t.id) });
 	const [scope, setScope] = useState<Scope>(() => { const t = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("thread"); return t ? { kind: "thread", id: t } : { kind: "base" }; });
 	const [setId, setSetId] = useState<string | null>(null);
 	const [path, setPath] = useState<string | null>(null);
@@ -54,7 +60,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 	const [treeKick, setTreeKick] = useState(0);
 	useEffect(() => { setSetId(null); setPath(null); }, [scope]);
 	const baseTree = useRead(scope.kind === "base" && !threads.error ? (s) => backend.tree(wolf, inst.path, s) : null, [backend, wolf, inst.path, scope.kind, ch.treeStamp, treeKick]);
-	const scopeTree = useMemo(() => (baseTree.data ? toBranchNode(baseTree.data, inst.path) : null), [baseTree.data, inst.path]);
+	const scopeTree = useMemo(() => (baseTree.data ? toBranchNode(baseTree.data, inst.path, inst.workspace) : null), [baseTree.data, inst.path, inst.workspace]);
 	const listDir = useCallback((d: string) => backend.listDir(wolf, inst.path, d), [backend, wolf, inst.path]);
 	const fetchFile = useCallback((p: string) => backend.file(wolf, inst.path, p), [backend, wolf, inst.path]);
 	const mine = scope.kind === "thread" ? ch.sets.filter((s) => s.threadId === scope.id) : [];
@@ -82,7 +88,7 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 			isDenied(baseTree.error) ? <StateBlock kind="empty" text="Hidden for safety." /> : <StateBlock kind="error" text={baseTree.offline ? "This machine is offline." : "The branch tree could not be loaded."} onRetry={baseTree.refresh} />
 		) : baseTree.data ? (
 			<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className="min-h-0 flex-1 overflow-auto">
-				<WorkspaceScope tree={scopeTree!} root={inst.path} fetchFile={fetchFile} listDir={listDir} onPin={(p) => pinToComposer(pinBadge(p))} />
+				<WorkspaceScope tree={scopeTree!} root={inst.path} fetchFile={fetchFile} listDir={multi ? undefined : listDir} onPin={(p) => pinToComposer(pinBadge(p))} />
 			</div>
 		) : <PageLoader label="Loading branch tree" caption="Loading branch tree" />;
 	} else if (!current) body = <StateBlock kind="empty" text="No changes yet in this thread" />;
@@ -115,24 +121,26 @@ function Workbench({ backend, inst, groups, onPick }: { backend: Backend; inst: 
 				<div className="px-4 pt-3">
 					<div className="flex flex-wrap items-center gap-2">
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
-							<WorkspaceSelect groups={groups} current={inst.id} onPick={onPick} />
+							<WolfSelect groups={wolfGroups(groups)} current={inst.id} onPick={(id) => onPick(`pick-wolf:${id}`)} />
+							<InstanceSelect instances={siblings} current={inst.id} onPick={onPick} />
 							<ThreadSelect wolf={wolf} threads={options} value={scope.kind === "base" ? "base" : scope.id} onPick={pick} />
 							{current && scope.kind === "thread" ? <a href={threadHref(current.threadId)} className="inline-flex min-h-11 shrink-0 items-center rounded-md border px-3 text-xs text-ring md:min-h-8">Open thread ↗</a> : null}
 						</div>
 						<span className="rounded border px-1.5 text-xs text-muted-foreground">git</span>
 						{scope.kind === "base" && baseTree.data ? <button type="button" onClick={() => setBranchesOpen(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-xs md:min-h-8"><GitBranch aria-hidden="true" className="size-4" />Branches{attention > 0 ? <span data-testid="branches-count" className="rounded-full bg-muted px-1.5 text-[11px]">{attention}</span> : null}</button> : null}
-						<button type="button" onClick={() => setDlg({ kind: "rebuild" })} className="ml-auto min-h-11 rounded-md border px-3 text-xs md:min-h-8">Rebuild…</button>
+						{ops && repoRels.length > 1 ? <select aria-label="Repo" value={repoRel} onChange={(e) => setRepoRel(e.target.value)} className="ml-auto min-h-11 rounded-md border bg-transparent px-2 text-xs md:min-h-8">{repoRels.map((r) => <option key={r} value={r}>{r}</option>)}</select> : null}
+						{ops ? <button type="button" onClick={() => setDlg({ kind: "rebuild" })} className={`${repoRels.length > 1 ? "" : "ml-auto "}min-h-11 rounded-md border px-3 text-xs md:min-h-8`}>Rebuild…</button> : null}
 					</div>
 					{scope.kind === "base" ? (
 						<p className="mb-2 mt-1 flex min-w-0 gap-1 text-xs text-muted-foreground" data-testid="ws-stats"><span className="min-w-0 truncate font-mono" title={inst.path}>{midTruncate(inst.path, 56)}</span>{scopeTree?.stats ? <span className="shrink-0">· {scopeTree.stats!.files.toLocaleString("en-US")} files · {scopeTree.stats!.lines.toLocaleString("en-US")} lines{scopeTree.stats!.lines > 0 ? ` · test ${Math.round((scopeTree.stats!.testLines / scopeTree.stats!.lines) * 100)}%` : ""}</span> : null}</p>
 					) : <p className="mb-2 mt-1 text-xs text-muted-foreground" data-testid="ws-stats">{inst.path} · {rows.length} open threads · {all.files.toLocaleString("en-US")} files changed in their change sets{baseRefs ? ` (vs ${baseRefs})` : ""} · <Counts a={all.added} r={all.removed} />{inst.manifestRef ? ` · ${inst.manifestRef}` : ""}</p>}
 				</div>
 				<div className="flex min-h-0 flex-1 flex-col border-t">{body}</div>
-				<Sheet open={branchesOpen} onClose={() => setBranchesOpen(false)} title="Branch health" footer={<button type="button" onClick={() => setDlg({ kind: "cleanup" })} className="min-h-11 rounded-md border px-3 text-xs md:min-h-8">Clean up…</button>}>
-					{baseTree.data ? <BranchHealth tree={baseTree.data} onClean={(branch) => setDlg({ kind: "cleanup", branch })} /> : null}
+				<Sheet open={branchesOpen} onClose={() => setBranchesOpen(false)} title="Branch health" footer={ops ? <button type="button" onClick={() => setDlg({ kind: "cleanup" })} className="min-h-11 rounded-md border px-3 text-xs md:min-h-8">Clean up…</button> : undefined}>
+					{baseTree.data ? <BranchHealth tree={baseTree.data} onClean={ops ? (branch) => setDlg({ kind: "cleanup", branch }) : undefined} /> : null}
 				</Sheet>
-				{dlg?.kind === "cleanup" ? <CleanupDialog {...(dlg.branch ? { focus: dlg.branch } : {})} backend={backend} wolf={wolf} root={inst.path} onClose={() => setDlg(null)} onApplied={() => setTreeKick((n) => n + 1)} /> : null}
-				{dlg?.kind === "rebuild" ? <RebuildDialog backend={backend} wolf={wolf} root={inst.path} onClose={() => setDlg(null)} /> : null}
+				{dlg?.kind === "cleanup" ? <CleanupDialog {...(dlg.branch ? { focus: dlg.branch } : {})} backend={backend} wolf={wolf} root={inst.path} {...(repo ? { repo } : {})} onClose={() => setDlg(null)} onApplied={() => setTreeKick((n) => n + 1)} /> : null}
+				{dlg?.kind === "rebuild" ? <RebuildDialog backend={backend} wolf={wolf} root={inst.path} {...(repo ? { repo } : {})} onClose={() => setDlg(null)} /> : null}
 			</div>
 		</div>
 	);
@@ -154,12 +162,24 @@ function WorkspacesBody(): ReactNode {
 	if (reg.error) return <StateBlock kind="error" text={reg.offline ? "The hub is offline." : "Workspaces could not be loaded."} onRetry={reg.refresh} />;
 	if (!reg.data) return <PageLoader label="Loading workspaces" caption="Loading workspaces" />;
 	const groups = groupByMachine(reg.data);
-	const inst = reg.data.find((i) => i.id === pick) ?? groups[0]?.instances[0];
+	const all = reg.data;
+	const first = groups[0]?.instances[0];
+	const chosen = all.find((i) => i.id === pick);
+	const ofWolf = (w: string) => all.filter((i) => i.wolf === w).sort((a, b) => a.workspace.localeCompare(b.workspace));
+	const last = (w: string) => { try { return window.localStorage.getItem(lastWorkspaceKey(w)) ?? undefined; } catch { return undefined; } };
+	const inst = chosen ?? (first ? pickDefaultInstance(ofWolf(first.wolf), last(first.wolf), undefined) : undefined);
 	if (!inst) return <StateBlock kind="empty" text="No workspaces registered yet." />;
 	return (
 		<div className="flex h-full min-h-0 flex-col md:overflow-hidden">
 			{backend.demo ? <p className="bg-muted px-4 py-1 text-xs text-muted-foreground">Demo data: nothing here is real.</p> : null}
-			<Workbench key={inst.id} backend={backend} inst={inst} groups={groups} onPick={(id) => { writeHash({ instance: id, thread: null }); setPick(id); }} />
+			<Workbench key={inst.id} backend={backend} inst={inst} groups={groups} siblings={ofWolf(inst.wolf)} onPick={(id) => {
+				// A "pick-wolf:<instance id>" pick comes from the Wolf dropdown: open that wolf's default workspace.
+				let target = id;
+				if (id.startsWith("pick-wolf:")) { const w = all.find((i) => i.id === id.slice(10))?.wolf; const d = w ? pickDefaultInstance(ofWolf(w), last(w), undefined) : undefined; if (d) target = d.id; }
+				const t = all.find((i) => i.id === target);
+				if (t) { try { window.localStorage.setItem(lastWorkspaceKey(t.wolf), t.workspace); } catch { /* storage unavailable */ } }
+				writeHash({ instance: target, thread: null }); setPick(target);
+			}} />
 		</div>
 	);
 }

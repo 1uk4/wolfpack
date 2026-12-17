@@ -6,6 +6,17 @@ const FLAGS = [["merged", "merged"], ["stale", "stale"], ["dirty", "dirty"]] as 
 
 /** Drops nodes without a branch (the workspace root) and a child repeating its parent's branch (the base worktree under its workspace node): their children move up. */
 function rowsOf(n: Health, parent: string | undefined, depth: number): { n: Health; depth: number }[] {
+	const kind = (n as { kind?: string }).kind;
+	if (kind === "folder") return [];
+	const bases = kind === "workspace" ? (n.children ?? []).filter((c) => (c as { kind?: string }).kind === "base") : [];
+	if (bases.length > 1) {
+		return (n.children ?? []).flatMap((c) => {
+			if ((c as { kind?: string }).kind !== "base") return rowsOf(c, parent, depth);
+			const path = (c as { path?: string }).path ?? "";
+			const head = { ...c, branch: path.split("/").filter(Boolean).pop() ?? "repo", children: [], stats: undefined, health: undefined, safeToDelete: false } as Health;
+			return [{ n: head, depth }, ...(c.children ?? []).flatMap((k) => rowsOf(k, undefined, depth + 1))];
+		});
+	}
 	const own = typeof n.branch === "string" && n.branch !== "" && n.branch !== parent;
 	const kids = (n.children ?? []).flatMap((c) => rowsOf(c, own ? n.branch : parent, own ? depth + 1 : depth));
 	return own ? [{ n, depth }, ...kids] : kids;

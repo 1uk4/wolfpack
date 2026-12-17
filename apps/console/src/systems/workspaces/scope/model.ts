@@ -21,7 +21,7 @@ export interface BranchNode {
 }
 const num = (v: unknown): number => (typeof v === "number" ? v : 0);
 /** The one adapter from the loose `/workspace/tree` payload (WorkspaceTreeResponse) to BranchNode. `root` is the path of the top worktree. */
-export function toBranchNode(raw: Record<string, unknown>, root: string): BranchNode {
+export function toBranchNode(raw: Record<string, unknown>, root: string, workspaceName?: string): BranchNode {
 	const st = (raw.stats ?? {}) as Record<string, unknown>;
 	const h = (raw.health ?? {}) as Record<string, unknown>;
 	const health: NonNullable<BranchNode["health"]> = {};
@@ -36,7 +36,7 @@ export function toBranchNode(raw: Record<string, unknown>, root: string): Branch
 	}
 	return {
 		...(typeof raw.kind === "string" ? { kind: raw.kind } : {}),
-		...(typeof raw.branch === "string" ? { branch: raw.branch } : {}),
+		...(raw.kind === "workspace" && workspaceName ? { branch: workspaceName } : typeof raw.branch === "string" ? { branch: raw.branch } : {}),
 		path: typeof raw.path === "string" ? raw.path : root,
 		stats: { files, lines, testLines, ...(typeof st.lastChange === "number" ? { lastChange: st.lastChange } : {}) },
 		health,

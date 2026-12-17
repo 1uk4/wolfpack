@@ -15,13 +15,13 @@ const open = async (host: Element, label: string) => { await act(async () => { k
 const items = (menu: HTMLElement) => [...menu.querySelectorAll('[role="menuitem"]')].map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim());
 
 describe("workspaces selector row", () => {
-	it("has no left rail and lists instances under their machine", async () => {
+	it("has no left rail and lists wolves under their machine", async () => {
 		const m = await mountView(<WorkspacesPage />, { hash: "#/workspaces?instance=i-mac-wolfpack&demo=1", api: {} });
 		await tick(400);
 		assert.equal(m.host.querySelector('aside[aria-label="Workspaces"]'), null);
-		const menu = await open(m.host, "Workspace");
-		assert.match(menu.textContent ?? "", /mac-demo.*orchardjuno.*wolfpackada.*remote-1/);
-		assert.match(items(menu).join("|"), /^orchardjuno\|wolfpackada\|/);
+		const menu = await open(m.host, "Wolf");
+		assert.match(menu.textContent ?? "", /mac-demo.*adajuno.*remote-1/);
+		assert.match(items(menu).join("|"), /^ada\|juno\|/);
 	});
 
 	it("lists threads with base first and sub-agents nested; choosing one selects its set and writes the URL", async () => {

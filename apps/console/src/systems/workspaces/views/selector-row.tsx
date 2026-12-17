@@ -3,8 +3,9 @@ import { Check, ChevronDown, FolderTree, GitBranch, Monitor, Server } from "luci
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
 import { useFramePresence } from "../../../shared/shell/frame-data";
 import type { ReactNode } from "react";
-import type { MachineGroup } from "../../../shared/workspaces/registry";
+import type { MachineGroup, WorkspaceInstance } from "../../../shared/workspaces/registry";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
+import { showWorkspacePicker } from "../selection";
 import { Counts } from "./changes-pane";
 
 /** The sidebar's wolf icon: the orchestrator mark in the wolf's own colour (same component and colour source as the SESSIONS list). */
@@ -17,17 +18,17 @@ export interface ThreadOption { id: string; title: string; home?: boolean; paren
 
 const TRIGGER = "inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-md border bg-card px-3 text-left text-sm hover:bg-accent md:min-h-8";
 
-/** Workspace dropdown: instances grouped under their machine. Shows the chosen instance's name. */
-export function WorkspaceSelect({ groups, current, onPick }: { groups: MachineGroup[]; current: string; onPick: (id: string) => void }): ReactNode {
+/** Wolf dropdown: one entry per wolf, grouped under its machine. `current` is any instance id of the chosen wolf. */
+export function WolfSelect({ groups, current, onPick }: { groups: MachineGroup[]; current: string; onPick: (id: string) => void }): ReactNode {
 	const cur = groups.flatMap((g) => g.instances).find((i) => i.id === current);
 	return (
 		<DropdownMenu>
-			<DropdownMenuTrigger aria-label="Workspace" className={TRIGGER}>
+			<DropdownMenuTrigger aria-label="Wolf" className={TRIGGER}>
 				{cur ? <WolfMark wolf={cur.wolf} /> : null}
-				<span className="truncate font-mono text-[12.5px]">{cur?.workspace ?? "Workspace"}</span>
+				<span className="truncate font-mono text-[12.5px]">{cur?.wolf ?? "Wolf"}</span>
 				<ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start" aria-label="Workspace">
+			<DropdownMenuContent align="start" aria-label="Wolf">
 				{groups.map((g) => (
 					<DropdownMenuGroup key={g.host} aria-label={g.host}>
 						<DropdownMenuLabel className="flex items-center gap-1.5">{g.host.startsWith("mac") ? <Monitor aria-hidden="true" className="size-4" /> : <Server aria-hidden="true" className="size-4" />}{g.host}{g.offline ? " · offline" : ""}</DropdownMenuLabel>
@@ -35,8 +36,8 @@ export function WorkspaceSelect({ groups, current, onPick }: { groups: MachineGr
 							<DropdownMenuItem key={i.id} aria-current={i.id === current ? "true" : undefined} onSelect={() => onPick(i.id)}>
 								<span className="size-4 shrink-0">{i.id === current ? <Check aria-hidden="true" className="size-4" /> : null}</span>
 								<WolfMark wolf={i.wolf} />
-								<span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{i.workspace}</span>
-								<span className="text-xs text-muted-foreground">{i.wolf}{i.presence === "offline" ? " · offline" : ""}</span>
+								<span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{i.wolf}</span>
+								{i.presence === "offline" ? <span className="text-xs text-muted-foreground">offline</span> : null}
 							</DropdownMenuItem>
 						))}
 					</DropdownMenuGroup>
@@ -72,6 +73,29 @@ export function ThreadSelect({ wolf, threads, value, onPick }: { wolf: string; t
 			<DropdownMenuContent align="start" aria-label="Thread" className="w-max max-w-[min(480px,calc(100vw-1rem))]">
 				{item("base", 0, "base · read-only files", undefined, <FolderTree aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />)}
 				{[...ordered, ...orphans].map(({ t, depth }) => item(t.id, depth, label(t), <Counts a={t.added} r={t.removed} />, isMain(t) ? <WolfMark wolf={wolf} /> : <GitBranch aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />))}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+/** Workspace dropdown: the chosen wolf's workspaces. Not shown for an old wolfd's single instance. */
+export function InstanceSelect({ instances, current, onPick }: { instances: WorkspaceInstance[]; current: string; onPick: (id: string) => void }): ReactNode {
+	if (!showWorkspacePicker(instances)) return null;
+	const cur = instances.find((i) => i.id === current);
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger aria-label="Workspace" className={TRIGGER}>
+				<FolderTree aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+				<span className="truncate font-mono text-[12.5px]">{cur?.workspace ?? "Workspace"}</span>
+				<ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start" aria-label="Workspace">
+				{instances.map((i) => (
+					<DropdownMenuItem key={i.id} aria-current={i.id === current ? "true" : undefined} onSelect={() => onPick(i.id)}>
+						<span className="size-4 shrink-0">{i.id === current ? <Check aria-hidden="true" className="size-4" /> : null}</span>
+						<span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{i.workspace}</span>
+					</DropdownMenuItem>
+				))}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

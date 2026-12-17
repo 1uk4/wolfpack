@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@wolfpack/work": "*",
-    "zod": "^3.24.0",
-    "yaml": "^2.6.0"
+    "yaml": "^2.6.0",
+    "zod": "^3.24.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

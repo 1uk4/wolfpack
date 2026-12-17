@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -8,17 +10,22 @@ export const MANIFEST_PATH = ".wolfpack/workspace.yaml";
 
 const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "env entries are variable names only (no values)");
 
+/** A branch name that cannot be read as a git option and has no traversal. */
+export function isValidBase(b: string): boolean {
+  return /^[A-Za-z0-9_][\w./-]*$/.test(b) && !b.includes("..") && !b.endsWith("/") && !b.endsWith(".lock");
+}
+
 const setupStep = z.object({
   run: z.array(z.string().min(1)).min(1, "run is an argv array"),
-  timeoutSec: z.number().positive().default(600),
+  timeoutSec: z.number().positive().max(3600).default(600),
   name: z.string().min(1).optional(),
 }).strict();
 
 export const WorkspaceManifestSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().regex(/^[\w.-]+$/, "name may contain letters, digits, _ . - only"),
   origin: z.string().min(1),
-  base: z.string().min(1),
-  setup: z.array(setupStep).default([]),
+  base: z.string().refine(isValidBase, "base must be a plain branch name (no leading '-', no '..')"),
+  setup: z.array(setupStep).max(50).default([]),
   env: z.array(envName).default([]),
   hints: z.object({
     testDirs: z.array(z.string()).optional(),
@@ -37,11 +44,27 @@ export function parseManifest(text: string): WorkspaceManifest {
   return r.data;
 }
 
+/** Reads the manifest committed at HEAD (so it agrees with manifestRef). Only a non-git dir falls back to the working tree. */
 export function loadManifest(repoRoot: string): WorkspaceManifest {
-  return parseManifest(readFileSync(join(repoRoot, MANIFEST_PATH), "utf8"));
+  const opts = { cwd: repoRoot, encoding: "utf8" as const, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"] };
+  let isGit = true;
+  try { execFileSync("git", ["rev-parse", "--git-dir"], opts); } catch { isGit = false; }
+  if (!isGit) return parseManifest(readFileSync(join(repoRoot, MANIFEST_PATH), "utf8"));
+  return parseManifest(execFileSync("git", ["show", `HEAD:${MANIFEST_PATH}`], opts));
 }
 
 /** "<repo-relative path>@<HEAD sha>" */
 export async function manifestRef(repoRoot: string): Promise<string> {
   return `${MANIFEST_PATH}@${await gitOk(repoRoot, ["rev-parse", "HEAD"])}`;
+}
+
+/** Stable sha256 of what a manifest can make a machine run: origin, base, setup and env names (name and hints excluded). For a trust gate. */
+export function manifestDigest(m: WorkspaceManifest): string {
+  const canon = {
+    origin: m.origin,
+    base: m.base,
+    setup: m.setup.map((s) => ({ run: s.run, timeoutSec: s.timeoutSec, name: s.name ?? null })),
+    env: [...m.env].sort(),
+  };
+  return createHash("sha256").update(JSON.stringify(canon)).digest("hex");
 }

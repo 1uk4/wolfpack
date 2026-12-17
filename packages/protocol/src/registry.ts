@@ -44,7 +44,7 @@ const InstanceName = z.string().regex(INSTANCE_NAME_RE);
 const NoControl = /^[^\u0000-\u001f\u007f]+$/;
 const InstancePath = z.string().min(1).max(1024).regex(NoControl);
 /** Opaque to the hub: `<repo-relative path>@<commit sha>`. */
-const ManifestRef = z.string().max(300).regex(/^[\w./-]+@[0-9a-f]{7,40}$/);
+const ManifestRef = z.string().max(300).regex(/^[\w./-]+@[0-9a-f]{7,64}$/);
 /**
  * What a worker reports for one workspace checkout. `path` is the checkout (the `root` the console passes to /workspace/tree);
  * `workspace` is the checkout's name (its manifest `name`, else the folder name); `domain` is the KB domain it belongs to, when the wolf has one of that name.

@@ -75,6 +75,20 @@ describe("registry instances", () => {
     expect(r2.instances().map((i) => [i.id, i.path, i.manifestRef]).sort()).toEqual([["box2:a:wp", "/p2", ".wolfpack/workspace.yaml@abc1234"], ["box:a:wp", "/p3", undefined]]);
   });
 
+  it("rolls the rows back when the write fails, so memory never runs ahead of disk, and prunes a retired wolf's rows", async () => {
+    const dir = mkdir();
+    mkdirSync(join(sidecar(dir) + ".tmp"), { recursive: true }); // the temp file path is a directory: every write fails
+    const r = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {} });
+    await expect(r.setInstances("box", [row("box", "a", "/p1")])).rejects.toBeTruthy();
+    expect(r.instances()).toEqual([]);
+    rmSync(sidecar(dir) + ".tmp", { recursive: true });
+    await r.create("hosts", { name: "box" });
+    await r.create("wolves", { name: "a", domains: [], host: "box" });
+    await r.setInstances("box", [row("box", "a", "/p1")]);
+    await r.retire("a");
+    expect(r.instances()).toEqual([]);
+  });
+
   it("moves an unreadable sidecar to .corrupt with a log line, and drops the rows of a removed wolf or host", async () => {
     const dir = mkdir();
     mkdirSync(dirname(sidecar(dir)), { recursive: true });

@@ -173,6 +173,18 @@ describe("hubd worker link: workspace instances", () => {
     }
   });
 
+  it("a wolf token cannot reach another wolf's workspace tree (nor its own through the console relay)", async () => {
+    await register("alpha");
+    await register("beta");
+    const a = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: [] }] });
+    await join_((await mint("worker", "box2")).token, "box2", { wolves: [{ name: "beta", domains: [] }] });
+    const { code } = store.mintPairingCode({ kind: "worker", hostId: "box", scope: "wolf:alpha@box" });
+    const wolfA = { Authorization: `Bearer ${store.redeem(code, "t", "worker", "box").token}` };
+    expect((await fetch(`${hub.url}/v1/wolves/beta/workspace/tree?root=%2Fw`, { headers: wolfA })).status).toBe(403);
+    expect((await fetch(`${hub.url}/v1/threads/beta%2Fhome/changes`, { headers: wolfA })).status).toBe(403);
+    expect(a.closed).toBeUndefined();
+  });
+
   it("a worker token sees only the instances of workspaces its host subscribes to; the owner sees all", async () => {
     await domain("wp");
     await domain("sj");
@@ -180,14 +192,14 @@ describe("hubd worker link: workspace instances", () => {
     await register("beta", ["sj"]);
     const a = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: ["wp"] }] });
     const b = await join_((await mint("worker", "box2")).token, "box2", { wolves: [{ name: "beta", domains: ["sj"] }] });
-    a.send({ t: "workspace.instances", instances: [inst("wp", "/Users/a/wp")] });
-    b.send({ t: "workspace.instances", instances: [{ workspace: "sj", wolf: "beta", path: "/Users/b/sj" }, { workspace: "scratch", wolf: "beta", path: "/Users/b/x", domain: "sj" }, { workspace: "other", wolf: "beta", path: "/Users/b/o" }] });
-    await eventually(async () => (await rows()).instances.length === 4, "all rows");
+    a.send({ t: "workspace.instances", instances: [{ ...inst("wp", "/Users/a/wp"), domain: "wp" }, { ...inst("sj", "/Users/a/claimsj") }] });
+    b.send({ t: "workspace.instances", instances: [{ workspace: "sj", wolf: "beta", path: "/Users/b/sj", domain: "sj" }, { workspace: "scratch", wolf: "beta", path: "/Users/b/x", domain: "sj" }, { workspace: "other", wolf: "beta", path: "/Users/b/o" }] });
+    await eventually(async () => (await rows()).instances.length === 5, "all rows");
     const workerToken = (await mint("worker", "box")).token;
     const seen = (await (await fetch(`${hub.url}/v1/registry/instances`, { headers: { Authorization: `Bearer ${workerToken}` } })).json()) as { instances: any[] };
     expect(seen.instances.map((r) => r.path)).toEqual(["/Users/a/wp"]);
     const other = (await (await fetch(`${hub.url}/v1/registry/instances`, { headers: { Authorization: `Bearer ${(await mint("worker", "box2")).token}` } })).json()) as { instances: any[] };
-    expect(other.instances.map((r) => r.path).sort()).toEqual(["/Users/b/sj", "/Users/b/x"]); // a row is visible by its domain too; "other" is neither
+    expect(other.instances.map((r) => r.path).sort()).toEqual(["/Users/b/sj", "/Users/b/x"]); // visible by `domain` only: a host naming a workspace "sj" without the domain ("claimsj" on box) proves nothing
   });
 });
 

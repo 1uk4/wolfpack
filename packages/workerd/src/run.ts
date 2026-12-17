@@ -405,7 +405,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         relay.abortAll();
       },
       // A link-only machine runs no wolves of its own, so it reports [] ON PURPOSE: that clears any rows an earlier run of this host left at the hub.
-      instances: () => (linkOnly ? [] : instancesOf(supervisor.configs())),
+      instances: () => (linkOnly ? [] : instancesOf(supervisor.configs(), log)),
       onRetired: (names) => log(`[workerd] hub retired wolves: ${names.join(", ")}`),
       ...opts.linkOptions,
     });

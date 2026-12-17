@@ -30,3 +30,24 @@ it("reports one row per wolf at its checkout: the manifest's name and a manifest
   const sha2 = git(repo, "rev-parse", "HEAD");
   expect((await instancesOf([wolf("alpha", repo, [])]))[0]!.manifestRef).toBe(`.wolfpack/workspace.yaml@${sha2}`);
 });
+
+it("reads a worktree's HEAD from its gitdir and a packed branch ref from the common dir, without needing git to answer", async () => {
+  const main = tmp();
+  git(main, "init", "-q", "-b", "main");
+  git(main, "commit", "-q", "--allow-empty", "-m", "i");
+  const wt = join(tmp(), "wt");
+  git(main, "worktree", "add", "-q", "-b", "feat/x", wt);
+  mkdirSync(join(wt, ".wolfpack"));
+  writeFileSync(join(wt, ".wolfpack/workspace.yaml"), "name: wtspace\n");
+  git(wt, "commit", "-q", "--allow-empty", "-m", "on feat");
+  git(main, "pack-refs", "--all"); // feat/x is now only in the common dir's packed-refs
+  const sha = git(wt, "rev-parse", "HEAD");
+  // Hide git from PATH: only the file reading can produce the sha.
+  const path = process.env.PATH;
+  process.env.PATH = "/nonexistent";
+  try {
+    expect(await instancesOf([wolf("alpha", wt, [])])).toEqual([{ workspace: "wtspace", wolf: "alpha", path: wt, manifestRef: `.wolfpack/workspace.yaml@${sha}` }]);
+  } finally {
+    process.env.PATH = path;
+  }
+});

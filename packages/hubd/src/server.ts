@@ -1873,13 +1873,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, { ...snap, wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })) });
         }
         case "registryListInstances": {
-          // Rows carry absolute checkout paths: owner and device tokens see all; a wolf or machine token only the workspaces/domains it may read.
-          const readable = identity ? readableDomains(identity) : undefined;
+          // Rows carry absolute checkout paths. A non-public route always has an identity (no token is 401 before this point), so `identity`
+          // is never undefined here; if that ever changed, the answer must be empty, never everything. Owner, device and console tokens see all;
+          // a wolf or machine token only the rows whose KB `domain` it may read (the workspace name is chosen by the host, so it proves nothing).
+          const readable = identity ? readableDomains(identity) : new Set<string>();
           const now = Date.now();
           return send(res, 200, {
             instances: registry
               .instances()
-              .filter((i) => !readable || readable.has(i.workspace) || (i.domain !== undefined && readable.has(i.domain)))
+              .filter((i) => !readable || (i.domain !== undefined && readable.has(i.domain)))
               .map((i) => {
                 const presence = link.presence(i.host);
                 return { ...i, presence, ...(presence !== "online" && now - Date.parse(i.seenAt) > INSTANCE_STALE_MS ? { stale: true } : {}) };

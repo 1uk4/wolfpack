@@ -310,10 +310,17 @@ export function createRegistry(opts: RegistryOptions): Registry {
   /** Serialised: every change of the rows (a report, a prune) queues behind the previous one. */
   const changeInstances = (edit: (rows: RegistryInstance[]) => RegistryInstance[]): Promise<void> => {
     const run = instanceTail.then(async () => {
-      const next = edit(instanceRows);
-      const changed = !sameRows(instanceRows, next);
+      const prev = instanceRows;
+      const next = edit(prev);
+      const changed = !sameRows(prev, next);
       instanceRows = next; // seenAt moves in memory even when nothing else did
-      if (changed) await persistInstances(next);
+      if (!changed) return;
+      try {
+        await persistInstances(next);
+      } catch (e) {
+        instanceRows = prev; // memory never runs ahead of the disk
+        throw e;
+      }
     });
     instanceTail = run.catch(() => {});
     return run;
@@ -566,6 +573,13 @@ export function createRegistry(opts: RegistryOptions): Registry {
     return { pack: r.pack, ...r.out, changed: r.changed };
   }
 
+  // A retired wolf serves nothing: its checkout rows go too (a retire is not undone, the wolf must be re-created).
+  const retireAndPrune: Registry["retireWolf"] = async (name, o) => {
+    const r = await retireWolf(name, o);
+    await changeInstances((rows) => rows.filter((i) => i.wolf !== name));
+    return r;
+  };
+
   return {
     async applyHello(hostId, wolves) {
       if (!HOST_NAME.test(hostId)) throw bad("invalid host name");
@@ -693,9 +707,9 @@ export function createRegistry(opts: RegistryOptions): Registry {
         if (c === "wolves") await changeInstances((rows) => rows.filter((r) => r.wolf !== name));
         return n;
       }),
-    retireWolf,
+    retireWolf: retireAndPrune,
     async retire(name) {
-      const r = await retireWolf(name);
+      const r = await retireAndPrune(name);
       const wolf = (reg.wolves.find((w) => w.name === name) ?? { name, domains: [], tools: [], status: "retired" }) as unknown;
       return { wolf, released: r.released };
     },

@@ -1,12 +1,12 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { ReportedInstanceSchema, type ReportedInstance } from "@wolfpack/protocol";
 
 const run = promisify(execFile);
 const MANIFEST = ".wolfpack/workspace.yaml";
-const SHA = /^[0-9a-f]{7,40}$/;
+const SHA = /^[0-9a-f]{7,64}$/;
 
 const mtime = (f: string): number => {
   try {
@@ -23,21 +23,40 @@ const read = (f: string): string | undefined => {
   }
 };
 
-/** The commit HEAD points at, read from `.git/HEAD` and the ref file (or packed-refs); undefined when that is not a plain `.git` directory (a worktree's `.git` file, a ref git packed some other way). */
+/** Where a checkout's HEAD lives: `.git` is a directory (HEAD and refs together) or, in a worktree, a file `gitdir: <path>` whose `commondir` holds the shared refs and packed-refs. */
+function gitDirsOf(root: string): { headDir: string; commonDir: string } | undefined {
+  const dot = join(root, ".git");
+  let st;
+  try {
+    st = statSync(dot);
+  } catch {
+    return undefined;
+  }
+  if (st.isDirectory()) return { headDir: dot, commonDir: dot };
+  const m = /^gitdir:\s*(.+)$/m.exec(read(dot) ?? "");
+  if (!m) return undefined;
+  const headDir = resolve(root, m[1]!.trim());
+  const common = read(join(headDir, "commondir"))?.trim();
+  return { headDir, commonDir: common ? resolve(headDir, common) : headDir };
+}
+
+/** The commit HEAD points at, read from HEAD and the ref file (or packed-refs) without spawning git; no sha when the files cannot say (git is then asked). */
 function headShaFromFiles(root: string): { sha?: string; key: string } {
-  const gitDir = join(root, ".git");
-  const headFile = join(gitDir, "HEAD");
+  const dirs = gitDirsOf(root);
+  if (!dirs) return { key: "none" };
+  const headFile = join(dirs.headDir, "HEAD");
   const head = read(headFile)?.trim();
   if (head === undefined) return { key: "none" };
   const ref = /^ref:\s*(\S+)$/.exec(head)?.[1];
-  const refFile = ref ? join(gitDir, ref) : undefined;
+  // A branch ref is loose in the common dir (a worktree's own HEAD is in its private dir), else in packed-refs.
+  const refFile = ref ? join(dirs.commonDir, ref) : undefined;
   // The key is the mtime of HEAD and of the ref it names: a commit moves the ref file, a checkout moves HEAD.
-  const key = `${mtime(headFile)}:${refFile ? mtime(refFile) : 0}`;
+  const key = `${mtime(headFile)}:${refFile ? mtime(refFile) : 0}:${mtime(join(dirs.commonDir, "packed-refs"))}`;
   if (!ref) return { ...(SHA.test(head) ? { sha: head } : {}), key };
   const loose = read(refFile!)?.trim();
   if (loose && SHA.test(loose)) return { sha: loose, key };
-  for (const line of (read(join(gitDir, "packed-refs")) ?? "").split("\n")) {
-    const m = /^([0-9a-f]{40}) (\S+)$/.exec(line);
+  for (const line of (read(join(dirs.commonDir, "packed-refs")) ?? "").split("\n")) {
+    const m = /^([0-9a-f]{40,64}) (\S+)$/.exec(line);
     if (m && m[2] === ref) return { sha: m[1]!, key };
   }
   return { key };
@@ -75,7 +94,7 @@ function workspaceNameOf(root: string): string {
  * root wolfd registers for /workspace/tree). `workspace` is that checkout's name; `domain` is set when the wolf has a KB domain of the same name.
  * A row the hub would refuse (a name it cannot hold) is dropped here, so one odd folder never costs the whole report.
  */
-export async function instancesOf(wolves: { identity: { name: string; domains: string[] }; capability: { workspace: string } }[]): Promise<ReportedInstance[]> {
+export async function instancesOf(wolves: { identity: { name: string; domains: string[] }; capability: { workspace: string } }[], log: (m: string) => void = () => {}): Promise<ReportedInstance[]> {
   const out: ReportedInstance[] = [];
   const refs = new Map<string, Promise<string | undefined>>(); // one lookup per root, however many wolves share it
   const seen = new Set<string>();
@@ -86,7 +105,11 @@ export async function instancesOf(wolves: { identity: { name: string; domains: s
     const workspace = workspaceNameOf(root);
     const row = ReportedInstanceSchema.safeParse({ workspace, wolf: w.identity.name, path: root, ...(manifestRef ? { manifestRef } : {}), ...(w.identity.domains.includes(workspace) ? { domain: workspace } : {}) });
     const key = `${w.identity.name}:${workspace}`;
-    if (!row.success || seen.has(key)) continue;
+    if (!row.success) {
+      log(`[workerd] workspace instance of wolf ${JSON.stringify(w.identity.name).slice(0, 80)} at ${JSON.stringify(root).slice(0, 200)} not reported: ${row.error.issues[0]?.path.join(".") ?? ""} ${row.error.issues[0]?.message ?? "invalid"}`);
+      continue;
+    }
+    if (seen.has(key)) continue;
     seen.add(key);
     out.push(row.data);
   }

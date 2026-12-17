@@ -54,7 +54,7 @@ export function DiffView({ backend, wolf, setId, path, counts, onBack, alwaysBac
 	return (
 		<div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden">
 			<div className="sticky top-0 z-10 flex items-center gap-1 border-b bg-card px-1">
-				<button type="button" aria-label="Back to files" className={`${IconBtn} ${alwaysBack ? "" : "lg:hidden"}`} onClick={onBack}><ArrowLeft className="size-4" /></button>
+				<button type="button" aria-label="Back to files" className={`${IconBtn} ${alwaysBack ? "" : "@4xl:hidden"}`} onClick={onBack}><ArrowLeft className="size-4" /></button>
 				<span className="min-w-0 flex-1 truncate pl-2 font-mono text-xs" title={path}>{path}</span>
 				<button type="button" aria-label="Wrap lines" aria-pressed={wrap} className={`${IconBtn} ${wrap ? "bg-accent text-foreground" : ""}`} onClick={() => setWrap(!wrap)}><WrapText className="size-4" /></button>
 				<button type="button" aria-label="Pin file" className={IconBtn} onClick={pinFile}><Pin className="size-4" /></button>

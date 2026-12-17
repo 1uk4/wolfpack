@@ -15,7 +15,9 @@ import { setLabel, setOptionLabel, useBackend, useRead, useWolfChanges } from ".
 import { useDemo } from "./demo";
 import { isDenied, type Backend } from "../hooks";
 import { WorkspaceScope, baseOnly, toBranchNode } from "../scope";
-import { GitBranch } from "lucide-react";
+import { GitBranch, MoreHorizontal } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
+import { useBarThread } from "../../../shared/panes/bar-thread";
 import { Sheet } from "../../../shared/ui/sheet";
 import { BranchHealth, attentionCount } from "./branch-health";
 import { ChangesPane, Counts } from "./changes-pane";
@@ -95,8 +97,8 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 	else {
 		const f = path ? current.files.find((x) => x.path === path) : undefined;
 		body = (
-			<div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
-				<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className={`min-h-0 min-w-0 overflow-auto border-b lg:w-[440px] lg:shrink-0 lg:border-b-0 lg:border-r ${path ? "max-lg:hidden" : ""}`}>
+			<div data-testid="ws-changes" className="@container flex min-h-0 min-w-0 flex-1 flex-col @4xl:flex-row">
+				<div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className={`min-h-0 min-w-0 overflow-auto border-b @4xl:w-[440px] @4xl:shrink-0 @4xl:border-b-0 @4xl:border-r ${path ? "@max-4xl:hidden" : ""}`}>
 					<div className="space-y-1 border-b px-3 py-2.5">
 						<div className="text-xs"><span className="text-muted-foreground">vs {current.baseRef ?? "base"} · </span><Counts a={totals(current.files).added} r={totals(current.files).removed} /> <span className="text-muted-foreground">· {current.files.length} files · v{current.version}</span></div>
 						{live ? <div role="status" className="flex items-center gap-1.5 text-xs"><span className="size-2 animate-pulse rounded-full bg-ring" />{row?.live ?? "changes arriving"}</div> : null}
@@ -108,7 +110,7 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 					</div>
 					<ChangesPane files={current.files} selected={path} onOpen={setPath} onOpenThread={() => { window.location.hash = threadHref(current.threadId); }} />
 				</div>
-				<div className={`flex min-h-0 min-w-0 flex-1 flex-col ${path ? "" : "max-lg:hidden"}`}>
+				<div className={`flex min-h-0 min-w-0 flex-1 flex-col ${path ? "" : "@max-4xl:hidden"}`}>
 					{path && f ? <DiffView key={`${current.id}:${path}`} backend={backend} wolf={wolf} setId={current.id} path={path} counts={{ added: f.added, removed: f.removed }} onBack={() => setPath(null)} /> : <StateBlock kind="empty" text="Pick a file to see its diff." />}
 				</div>
 			</div>
@@ -116,24 +118,36 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 	}
 
 	return (
-		<div className="flex min-h-0 flex-1 flex-col md:overflow-hidden">
-			<div className="flex min-h-0 min-w-0 flex-1 flex-col md:overflow-hidden">
-				<div data-testid="ws-header" className="sticky top-0 z-20 shrink-0 border-b bg-background px-4 pt-3">
-					<div className="flex flex-wrap items-center gap-2">
-						<div className="flex min-w-0 flex-wrap items-center gap-2">
-							<WolfSelect groups={wolfGroups(groups)} current={inst.id} onPick={(id) => onPick(`pick-wolf:${id}`)} />
-							<InstanceSelect instances={siblings} current={inst.id} onPick={onPick} />
-							<ThreadSelect wolf={wolf} threads={options} value={scope.kind === "base" ? "base" : scope.id} onPick={pick} />
-							{current && scope.kind === "thread" ? <a href={threadHref(current.threadId)} className="inline-flex min-h-11 shrink-0 items-center rounded-md border px-3 text-xs text-ring md:min-h-8">Open thread ↗</a> : null}
+		<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+			<div className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+				<div data-testid="ws-header" className="sticky top-0 z-20 shrink-0 border-b bg-background px-3 pt-3">
+					<div data-testid="ws-row-1" className="grid grid-cols-2 gap-2 @md:flex @md:flex-wrap @md:items-center">
+						<WolfSelect groups={wolfGroups(groups)} current={inst.id} onPick={(id) => onPick(`pick-wolf:${id}`)} />
+						<InstanceSelect instances={siblings} current={inst.id} onPick={onPick} />
+					</div>
+					<div data-testid="ws-row-2" className="mt-2 flex min-w-0 items-center gap-2">
+						<div className="min-w-0 flex-1 @md:flex-none"><ThreadSelect wolf={wolf} threads={options} value={scope.kind === "base" ? "base" : scope.id} onPick={pick} /></div>
+						{current && scope.kind === "thread" ? <a href={threadHref(current.threadId)} className="hidden min-h-11 shrink-0 items-center rounded-md border px-3 text-xs text-ring @2xl:inline-flex md:min-h-8">Open thread ↗</a> : null}
+						<div className="ml-auto flex shrink-0 items-center gap-2">
+							{ops && repoRels.length > 1 ? <select aria-label="Repo" value={repoRel} onChange={(e) => setRepoRel(e.target.value)} className="min-h-11 max-w-32 truncate rounded-md border bg-transparent px-2 text-xs md:min-h-8">{repoRels.map((r) => <option key={r} value={r}>{r}</option>)}</select> : null}
+							{scope.kind === "base" && baseTree.data ? <button type="button" onClick={() => setBranchesOpen(true)} className="hidden min-h-11 items-center gap-1.5 rounded-md border px-3 text-xs @2xl:inline-flex md:min-h-8"><GitBranch aria-hidden="true" className="size-4" />Branches{attention > 0 ? <span data-testid="branches-count" className="rounded-full bg-muted px-1.5 text-[11px]">{attention}</span> : null}</button> : null}
+							{ops ? <button type="button" onClick={() => setDlg({ kind: "rebuild" })} className="hidden min-h-11 rounded-md border px-3 text-xs @2xl:inline-flex md:min-h-8 items-center">Rebuild…</button> : null}
+							<div className="@2xl:hidden">
+								<DropdownMenu>
+									<DropdownMenuTrigger aria-label="More actions" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border hover:bg-accent md:min-h-8"><MoreHorizontal aria-hidden="true" className="size-4" /></DropdownMenuTrigger>
+									<DropdownMenuContent align="end" aria-label="Actions">
+										{scope.kind === "base" && baseTree.data ? <DropdownMenuItem onSelect={() => setBranchesOpen(true)}>Branches{attention > 0 ? ` (${attention})` : ""}</DropdownMenuItem> : null}
+										{current && scope.kind === "thread" ? <DropdownMenuItem onSelect={() => { window.location.hash = threadHref(current.threadId); }}>Open thread</DropdownMenuItem> : null}
+										{ops ? <DropdownMenuItem onSelect={() => setDlg({ kind: "rebuild" })}>Rebuild…</DropdownMenuItem> : null}
+										{ops ? <DropdownMenuItem onSelect={() => setDlg({ kind: "cleanup" })}>Clean up…</DropdownMenuItem> : null}
+									</DropdownMenuContent>
+								</DropdownMenu>
+							</div>
 						</div>
-						<span className="rounded border px-1.5 text-xs text-muted-foreground">git</span>
-						{scope.kind === "base" && baseTree.data ? <button type="button" onClick={() => setBranchesOpen(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-xs md:min-h-8"><GitBranch aria-hidden="true" className="size-4" />Branches{attention > 0 ? <span data-testid="branches-count" className="rounded-full bg-muted px-1.5 text-[11px]">{attention}</span> : null}</button> : null}
-						{ops && repoRels.length > 1 ? <select aria-label="Repo" value={repoRel} onChange={(e) => setRepoRel(e.target.value)} className="ml-auto min-h-11 rounded-md border bg-transparent px-2 text-xs md:min-h-8">{repoRels.map((r) => <option key={r} value={r}>{r}</option>)}</select> : null}
-						{ops ? <button type="button" onClick={() => setDlg({ kind: "rebuild" })} className={`${repoRels.length > 1 ? "" : "ml-auto "}min-h-11 rounded-md border px-3 text-xs md:min-h-8`}>Rebuild…</button> : null}
 					</div>
 					{scope.kind === "base" ? (
-						<p className="mb-2 mt-1 flex min-w-0 gap-1 text-xs text-muted-foreground" data-testid="ws-stats"><span className="min-w-0 truncate font-mono" title={inst.path}>{midTruncate(inst.path, 56)}</span>{scopeTree?.stats ? <span className="shrink-0">· {scopeTree.stats!.files.toLocaleString("en-US")} files · {scopeTree.stats!.lines.toLocaleString("en-US")} lines{scopeTree.stats!.lines > 0 ? ` · test ${Math.round((scopeTree.stats!.testLines / scopeTree.stats!.lines) * 100)}%` : ""}</span> : null}</p>
-					) : <p className="mb-2 mt-1 text-xs text-muted-foreground" data-testid="ws-stats">{inst.path} · {rows.length} open threads · {all.files.toLocaleString("en-US")} files changed in their change sets{baseRefs ? ` (vs ${baseRefs})` : ""} · <Counts a={all.added} r={all.removed} />{inst.manifestRef ? ` · ${inst.manifestRef}` : ""}</p>}
+						<p className="mb-2 mt-1.5 flex min-w-0 gap-1 text-xs text-muted-foreground" data-testid="ws-stats"><span className="min-w-0 truncate font-mono" title={inst.path}>{midTruncate(inst.path, 56)}</span>{scopeTree?.stats ? <span className="hidden shrink-0 @md:inline">· git · {scopeTree.stats!.files.toLocaleString("en-US")} files · {scopeTree.stats!.lines.toLocaleString("en-US")} lines{scopeTree.stats!.lines > 0 ? ` · test ${Math.round((scopeTree.stats!.testLines / scopeTree.stats!.lines) * 100)}%` : ""}</span> : null}</p>
+					) : <p className="mb-2 mt-1.5 min-w-0 truncate text-xs text-muted-foreground" data-testid="ws-stats" title={inst.path}>{rows.length} open threads · {all.files.toLocaleString("en-US")} files changed{baseRefs ? ` (vs ${baseRefs})` : ""} · <Counts a={all.added} r={all.removed} /></p>}
 				</div>
 				<div className="flex min-h-0 flex-1 flex-col">{body}</div>
 				<Sheet open={branchesOpen} onClose={() => setBranchesOpen(false)} title="Branch health" footer={ops ? <button type="button" onClick={() => setDlg({ kind: "cleanup" })} className="min-h-11 rounded-md border px-3 text-xs md:min-h-8">Clean up…</button> : undefined}>
@@ -146,16 +160,19 @@ function Workbench({ backend, inst, groups, siblings, onPick }: { backend: Backe
 	);
 }
 
-export function WorkspacesPage(): ReactNode {
+/** `currentWolf` overrides the wolf of the thread the page was opened from. */
+export function WorkspacesPage({ currentWolf }: { currentWolf?: string } = {}): ReactNode {
 	return (
 		<div className="flex h-full min-h-0 flex-col">
 			<HeaderGroupSwitch group="work" current="workspaces" />
-			<div className="flex min-h-0 flex-1 flex-col"><WorkspacesBody /></div>
+			<div className="flex min-h-0 flex-1 flex-col"><WorkspacesBody {...(currentWolf ? { currentWolf } : {})} /></div>
 		</div>
 	);
 }
 
-function WorkspacesBody(): ReactNode {
+function WorkspacesBody({ currentWolf }: { currentWolf?: string }): ReactNode {
+	const bar = useBarThread();
+	const ctxWolf = currentWolf ?? (bar ? bar.split("/")[0] : undefined);
 	const backend = useBackend(useDemo());
 	const reg = useRead((s) => backend.instances(s), [backend]);
 	const [pick, setPick] = useState<string | null>(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("instance"));
@@ -163,7 +180,7 @@ function WorkspacesBody(): ReactNode {
 	if (!reg.data) return <PageLoader label="Loading workspaces" caption="Loading workspaces" />;
 	const groups = groupByMachine(reg.data);
 	const all = reg.data;
-	const first = groups[0]?.instances[0];
+	const first = (ctxWolf ? all.find((i) => i.wolf === ctxWolf) : undefined) ?? groups[0]?.instances[0];
 	const chosen = all.find((i) => i.id === pick);
 	const ofWolf = (w: string) => all.filter((i) => i.wolf === w).sort((a, b) => a.workspace.localeCompare(b.workspace));
 	const last = (w: string) => { try { return window.localStorage.getItem(lastWorkspaceKey(w)) ?? undefined; } catch { return undefined; } };
@@ -172,7 +189,7 @@ function WorkspacesBody(): ReactNode {
 	if (!chosen && first && inst && last(first.wolf) && last(first.wolf) !== inst.workspace) { try { window.localStorage.removeItem(lastWorkspaceKey(first.wolf)); } catch { /* storage unavailable */ } }
 	if (!inst) return <StateBlock kind="empty" text="No workspaces registered yet." />;
 	return (
-		<div className="flex h-full min-h-0 flex-col md:overflow-hidden">
+		<div className="flex h-full min-h-0 flex-col overflow-hidden">
 			{backend.demo ? <p className="bg-muted px-4 py-1 text-xs text-muted-foreground">Demo data: nothing here is real.</p> : null}
 			<Workbench key={inst.id} backend={backend} inst={inst} groups={groups} siblings={ofWolf(inst.wolf)} onPick={(id) => {
 				// A "pick-wolf:<instance id>" pick comes from the Wolf dropdown: open that wolf's default workspace.

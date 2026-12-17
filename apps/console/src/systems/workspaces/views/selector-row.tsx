@@ -16,7 +16,7 @@ function WolfMark({ wolf }: { wolf: string }): ReactNode {
 
 export interface ThreadOption { id: string; title: string; home?: boolean; parentThreadId?: string; added: number; removed: number }
 
-const TRIGGER = "inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-md border bg-card px-3 text-left text-sm hover:bg-accent md:min-h-8";
+const TRIGGER = "inline-flex min-h-11 w-full min-w-0 max-w-full @md:w-auto items-center gap-2 rounded-md border bg-card px-3 text-left text-sm hover:bg-accent md:min-h-8";
 
 /** Wolf dropdown: one entry per wolf, grouped under its machine. `current` is any instance id of the chosen wolf. */
 export function WolfSelect({ groups, current, onPick }: { groups: MachineGroup[]; current: string; onPick: (id: string) => void }): ReactNode {

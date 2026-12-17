@@ -86,4 +86,34 @@ describe("workspace dropdown", () => {
 		const menu = await open(m.host, "Workspace");
 		assert.deepEqual(items(menu), ["alpha", "beta"]);
 	});
+
+	it("header is exactly two rows: Wolf and Workspace, then Thread", async () => {
+		const inst = (id: string, workspace: string, wolf: string) => ({ id, workspace, host: "box", wolf, path: `/srv/${workspace}`, seenAt: "2026-01-01T00:00:00Z", presence: "online", repos: [{ rel: ".", kind: "git" }] });
+		const nf = async () => { throw Object.assign(new Error("not found"), { status: 404 }); };
+		const instances = [inst("i1", "alpha", "wolfa"), inst("i2", "beta", "wolfa"), inst("i3", "gamma", "wolfb")];
+		const api = { registry: { instances: async () => ({ instances }) }, threads: { list: async () => ({ items: [] }) }, workspaceApi: { changes: nf, tree: nf, events: async function* () { throw Object.assign(new Error("not found"), { status: 404 }); } } };
+		const m = await mountView(<WorkspacesPage />, { hash: "#/workspaces?instance=i1", api });
+		await tick(400);
+		const r1 = m.host.querySelector('[data-testid="ws-row-1"]') ?? assert.fail("no row 1");
+		const r2 = m.host.querySelector('[data-testid="ws-row-2"]') ?? assert.fail("no row 2");
+		const labels = (r: Element) => [...r.querySelectorAll("button[aria-label]")].map((b) => b.getAttribute("aria-label")).filter((l) => ["Wolf", "Workspace", "Thread"].includes(l!));
+		assert.deepEqual(labels(r1), ["Wolf", "Workspace"]);
+		assert.deepEqual(labels(r2), ["Thread"]);
+		assert.equal(m.host.querySelectorAll('[data-testid="ws-header"] > [data-testid^="ws-row-"]').length, 2);
+	});
+
+	it("the Wolf trigger shows the wolf passed in from context, with no instance in the URL", async () => {
+		const m = await mountView(<WorkspacesPage currentWolf="juno" />, { hash: "#/workspaces?demo=1", api: {} });
+		await tick(400);
+		assert.match(m.host.querySelector('button[aria-label="Wolf"]')!.textContent ?? "", /juno/);
+	});
+
+	it("changes and diff sit in a container-query wrapper with no fixed height", async () => {
+		const m = await mountView(<WorkspacesPage />, { hash: "#/workspaces?instance=i-mac-wolfpack&thread=t-us&demo=1", api: {} });
+		await tick(400);
+		const w = m.host.querySelector('[data-testid="ws-changes"]') ?? assert.fail("no wrapper");
+		assert.match(w.className, /@container/);
+		assert.match(w.className, /@4xl:flex-row/);
+		assert.doesNotMatch(w.className, /(?:^|\s)(?:h|min-h|max-h)-\[\d+px\]|\blg:/);
+	});
 });

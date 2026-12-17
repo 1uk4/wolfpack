@@ -104,6 +104,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   getAttachment: DEVICE_WOLF, getDiagram: DEVICE_WOLF, getThreadSettings: DEVICE_WOLF, getThreadContext: DEVICE_WOLF, getThreadFocus: DEVICE_WOLF, getCard: DEVICE_WOLF,
   // file text, diffs and directory listings (file names) can be sensitive: console and browser tokens only (a wolf token reads the metadata routes above)
   getWorkspaceDiff: DEVICE_UP, getWorkspaceFile: DEVICE_UP, getWorkspaceListing: DEVICE_UP,
+  workspaceCleanupPlan: DEVICE_UP, workspaceCleanupApply: DEVICE_UP, workspaceRebuildPlan: DEVICE_UP, workspaceRebuildStart: DEVICE_UP, getWorkspaceRebuild: DEVICE_UP, abortWorkspaceRebuild: DEVICE_UP,
   streamThread: DEVICE_WOLF,
   createThread: DEVICE_UP, submit: DEVICE_UP, uploadAttachment: DEVICE_UP, answerCard: DEVICE_UP, skipCard: DEVICE_UP, saveCardPage: DEVICE_UP,
   submitCard: DEVICE_UP, putCardNote: DEVICE_UP, bindCardText: DEVICE_UP, patchThread: DEVICE_UP, compactThread: DEVICE_UP, removeThread: DEVICE_UP,

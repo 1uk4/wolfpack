@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ContributionBodySchema } from "./contribution.js";
 import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "./contribution-receipt.js";
 import { WorkspaceBranchesSchema, WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./v1/workspace.js";
-import { ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceEventSchema, WorkspaceDiffResponseSchema, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema } from "./workspace-api.js";
+import { ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceEventSchema, WorkspaceDiffResponseSchema, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema, WorkspaceCleanupPlanBodySchema, WorkspaceCleanupPlanResponseSchema, WorkspaceCleanupApplyBodySchema, WorkspaceCleanupApplyResponseSchema, WorkspaceRebuildPlanBodySchema, WorkspaceRebuildPlanResponseSchema, WorkspaceRebuildBodySchema, WorkspaceRebuildStartResponseSchema, WorkspaceRebuildJobSchema, WorkspaceRebuildAbortResponseSchema } from "./workspace-api.js";
 import { pageSchema } from "./v1/pagination.js";
 import { PackGraphSchema } from "./graph.js";
 import { KbSearchBodySchema, KbSearchResponseSchema } from "./kb-search.js";
@@ -225,6 +225,13 @@ export const ROUTES = {
   getWorkspaceBaseDiff: { method: "GET", path: "/v1/wolves/:name/workspace/base-diff", response: { kind: "json", schema: WorkspaceBaseDiffResponseSchema }, status: [200], error: err },
   getWorkspaceListing: { method: "GET", path: "/v1/wolves/:name/workspace/listing", response: { kind: "json", schema: WorkspaceListingResponseSchema }, status: [200], error: err },
   getWorkspaceFile: { method: "GET", path: "/v1/wolves/:name/workspace/file", response: { kind: "json", schema: WorkspaceFileResponseSchema }, status: [200], error: err },
+  /** Workspace ops (owner devices only; never a wolf token): cleanup plan/apply (single-use 60 s token) and manifest rebuild (plan shows what will run; start needs the plan's digest, 409 `digest_mismatch` otherwise). */
+  workspaceCleanupPlan: { method: "POST", path: "/v1/wolves/:name/workspace/cleanup/plan", body: WorkspaceCleanupPlanBodySchema, response: { kind: "json", schema: WorkspaceCleanupPlanResponseSchema }, status: [200], error: err },
+  workspaceCleanupApply: { method: "POST", path: "/v1/wolves/:name/workspace/cleanup/apply", body: WorkspaceCleanupApplyBodySchema, response: { kind: "json", schema: WorkspaceCleanupApplyResponseSchema }, status: [200], error: err },
+  workspaceRebuildPlan: { method: "POST", path: "/v1/wolves/:name/workspace/rebuild/plan", body: WorkspaceRebuildPlanBodySchema, response: { kind: "json", schema: WorkspaceRebuildPlanResponseSchema }, status: [200], error: err },
+  workspaceRebuildStart: { method: "POST", path: "/v1/wolves/:name/workspace/rebuild", body: WorkspaceRebuildBodySchema, response: { kind: "json", schema: WorkspaceRebuildStartResponseSchema }, status: [202], error: err },
+  getWorkspaceRebuild: { method: "GET", path: "/v1/wolves/:name/workspace/rebuild/:jobId", response: { kind: "json", schema: WorkspaceRebuildJobSchema }, status: [200], error: err },
+  abortWorkspaceRebuild: { method: "DELETE", path: "/v1/wolves/:name/workspace/rebuild/:jobId", response: { kind: "json", schema: WorkspaceRebuildAbortResponseSchema }, status: [200], error: err },
   streamWorkspaceEvents: { method: "GET", path: "/v1/wolves/:name/workspace/events", response: { kind: "sse", event: WorkspaceEventSchema }, status: [200], error: err },
   getWorkspaceBranches: { method: "GET", path: "/v1/workspaces/:id/branches", response: { kind: "json", schema: WorkspaceBranchesSchema }, status: [200], error: err },
   getThreadGit: { method: "GET", path: "/v1/threads/:id/git", response: { kind: "json", schema: ThreadGitSchema }, status: [200], error: err },

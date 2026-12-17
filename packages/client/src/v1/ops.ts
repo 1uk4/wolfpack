@@ -15,7 +15,7 @@ import type {
   PackGraph, MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
   MemoryStatusSchema, MemoryTopicsSchema, GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, RegistryInstancesResponseSchema, PromoteBodySchema, PromoteResponseSchema,
   RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
-  ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceDiffResponseSchema, WorkspaceEvent, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema,
+  ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceDiffResponseSchema, WorkspaceEvent, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema, WorkspaceCleanupPlanBody, WorkspaceCleanupPlanResponseSchema, WorkspaceCleanupApplyBody, WorkspaceCleanupApplyResponseSchema, WorkspaceRebuildPlanBody, WorkspaceRebuildPlanResponseSchema, WorkspaceRebuildBody, WorkspaceRebuildStartResponseSchema, WorkspaceRebuildJobSchema, WorkspaceRebuildAbortResponseSchema,
   WorkspaceBranchesSchema, WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceDocPutBody, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
   MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema,
@@ -102,6 +102,12 @@ export const ops = {
     /** 403 `forbidden` with `details.reason: "denied"` for secret-like paths. */
     file: op<{ path: { name: string }; query: { root: string; path: string; max?: string } }, I<typeof WorkspaceFileResponseSchema>>("GET", "/v1/wolves/:name/workspace/file"),
     events: sse<{ path: { name: string } }, WorkspaceEvent>("GET", "/v1/wolves/:name/workspace/events"),
+    cleanupPlan: op<{ path: { name: string }; body: WorkspaceCleanupPlanBody }, I<typeof WorkspaceCleanupPlanResponseSchema>>("POST", "/v1/wolves/:name/workspace/cleanup/plan"),
+    cleanupApply: op<{ path: { name: string }; body: WorkspaceCleanupApplyBody }, I<typeof WorkspaceCleanupApplyResponseSchema>>("POST", "/v1/wolves/:name/workspace/cleanup/apply"),
+    rebuildPlan: op<{ path: { name: string }; body: WorkspaceRebuildPlanBody }, I<typeof WorkspaceRebuildPlanResponseSchema>>("POST", "/v1/wolves/:name/workspace/rebuild/plan"),
+    rebuild: op<{ path: { name: string }; body: WorkspaceRebuildBody }, I<typeof WorkspaceRebuildStartResponseSchema>>("POST", "/v1/wolves/:name/workspace/rebuild"),
+    rebuildJob: op<{ path: { name: string; jobId: string } }, I<typeof WorkspaceRebuildJobSchema>>("GET", "/v1/wolves/:name/workspace/rebuild/:jobId"),
+    rebuildAbort: op<{ path: { name: string; jobId: string } }, I<typeof WorkspaceRebuildAbortResponseSchema>>("DELETE", "/v1/wolves/:name/workspace/rebuild/:jobId"),
   },
   work: {
     list: op<{ query?: PQ & { workspace?: string; stage?: string; assignee?: string; partOf?: string; fields?: "summary"; archived?: "0" | "1"; ids?: string } } | void, Page<I<typeof WorkListItemSchema>>>("GET", "/v1/work"),

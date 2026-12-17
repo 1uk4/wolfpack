@@ -89,6 +89,43 @@ export const WorkspaceEventSchema = z.discriminatedUnion("type", [
     at: z.string(),
   }),
   z.object({ type: z.literal("workspace.branches"), root: z.string(), at: z.string() }),
+  z.object({ type: z.literal("workspace.rebuild"), jobId: z.string(), phase: z.enum(["queued", "clone", "checkout", "step-start", "step-end", "warning", "done", "failed", "aborted"]), step: z.string().optional(), at: z.string() }),
   z.object({ type: z.literal("resync") }),
 ]);
 export type WorkspaceEvent = z.infer<typeof WorkspaceEventSchema>;
+
+/** Workspace ops (wolfd, owner devices only): cleanup of finished worktrees and rebuild of a workspace from its manifest. */
+const AbsRoot = z.string().min(1);
+export const WorkspaceCleanupPlanBodySchema = z.object({ root: AbsRoot, paths: z.array(z.string()).optional() }).strict();
+const CleanupItemSchema = z.object({ path: z.string(), branch: z.string().optional(), kind: z.string(), action: z.enum(["remove-worktree+branch", "remove-worktree", "report-only"]), reasons: z.array(z.string()) });
+export const WorkspaceCleanupPlanResponseSchema = z.object({ token: z.string(), expiresAt: z.number(), items: z.array(CleanupItemSchema) });
+export const WorkspaceCleanupApplyBodySchema = z.object({ root: AbsRoot, token: z.string().min(1), paths: z.array(z.string()) }).strict();
+export const WorkspaceCleanupApplyResponseSchema = z.object({
+  results: z.array(z.object({ path: z.string(), branch: z.string().optional(), ok: z.boolean(), outcome: z.enum(["removed", "partial", "refused"]), removedWorktree: z.boolean(), removedBranch: z.boolean(), reason: z.string().optional() })),
+});
+export const WorkspaceRebuildPlanBodySchema = z.object({ root: AbsRoot }).strict();
+export const WorkspaceRebuildPlanResponseSchema = z.object({
+  manifest: z.object({
+    name: z.string(), origin: z.string(), base: z.string(),
+    setup: z.array(z.object({ name: z.string().optional(), run: z.array(z.string()), timeoutSec: z.number().optional() })),
+    env: z.array(z.string()),
+  }),
+  digest: z.string(), manifestRef: z.string(), targetDir: z.string(), warnings: z.array(z.string()),
+});
+export const WorkspaceRebuildBodySchema = z.object({ root: AbsRoot, digest: z.string().min(1), force: z.boolean().optional() }).strict();
+export const WorkspaceRebuildStartResponseSchema = z.object({ jobId: z.string() });
+export const WorkspaceRebuildResultSchema = z.object({
+  ok: z.boolean(),
+  steps: z.array(z.object({ name: z.string(), ms: z.number(), code: z.number().nullable(), timedOut: z.boolean(), queueMs: z.number().optional() })),
+  cloneMs: z.number(), checkoutMs: z.number(), totalMs: z.number(), timeToUsableMs: z.number().optional(),
+  missingEnv: z.array(z.string()), warnings: z.array(z.string()), error: z.string().optional(), stale: z.boolean().optional(),
+});
+export const WorkspaceRebuildJobSchema = z.object({
+  jobId: z.string(), state: z.enum(["running", "done", "failed", "aborted"]), targetDir: z.string(), digest: z.string(), manifestRef: z.string(),
+  startedAt: z.number(), result: WorkspaceRebuildResultSchema.optional(),
+});
+export const WorkspaceRebuildAbortResponseSchema = z.object({ aborted: z.boolean() });
+export type WorkspaceCleanupPlanBody = z.infer<typeof WorkspaceCleanupPlanBodySchema>;
+export type WorkspaceCleanupApplyBody = z.infer<typeof WorkspaceCleanupApplyBodySchema>;
+export type WorkspaceRebuildPlanBody = z.infer<typeof WorkspaceRebuildPlanBodySchema>;
+export type WorkspaceRebuildBody = z.infer<typeof WorkspaceRebuildBodySchema>;

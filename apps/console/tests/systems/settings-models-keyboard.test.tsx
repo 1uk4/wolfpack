@@ -26,24 +26,12 @@ const click = (el: Element) => act(async () => { el.dispatchEvent(new (Ev())("cl
 const btn = (host: Element, re: RegExp) => [...host.querySelectorAll("button")].find((b) => re.test(b.textContent ?? "") || re.test(b.getAttribute("aria-label") ?? "")) as HTMLButtonElement;
 
 describe("settings models", () => {
-	it("preselects the catalog default and saves a pick as defaultModel without dropping other keys", async () => {
-		const prefs = fakePrefs({ appearance: { mode: "dark" } });
-		const m = await mountView(<ModelsSection />, { hash: "#/settings", api, prefs });
-		assert.match(btn(m.host, /New-session default model/).textContent!, /Claude Sonnet 5\.5/);
-		await click(btn(m.host, /New-session default model/));
-		await click([...document.body.querySelectorAll("li button")].find((b) => /Opus/.test(b.textContent ?? ""))!);
-		assert.deepEqual(prefs.state.writes.at(-1), { appearance: { mode: "dark" }, defaultModel: "claude-opus-5-5" });
-	});
-
-	it("shows a stored id missing from the catalog as unavailable and disables the picker offline", async () => {
-		const prefs = fakePrefs({ defaultModel: "gone-model" });
-		const connection = createConnectionStore();
-		connection.report("fail");
-		const m = await mountView(<ModelsSection />, { hash: "#/settings", api, prefs, connection });
-		assert.match(text(m.host), /gone-model/);
-		assert.match(text(m.host), /unavailable/);
-		assert.equal(btn(m.host, /New-session default model/).disabled, true);
-		assert.match(text(m.host), /Offline: settings can only be changed/);
+	it("lists the hub catalog with provider, context window and default tag", async () => {
+		const m = await mountView(<ModelsSection />, { hash: "#/settings", api, prefs: fakePrefs({}) });
+		assert.match(text(m.host), /Claude Opus 5\.5/);
+		assert.match(text(m.host), /anthropic · 1M/);
+		assert.match(text(m.host), /default/);
+		assert.doesNotMatch(text(m.host), /New-session default model/);
 	});
 });
 

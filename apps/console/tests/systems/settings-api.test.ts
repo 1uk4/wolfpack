@@ -16,8 +16,8 @@ function slowPrefs(initial: unknown) {
 describe("settings api", () => {
 	it("two quick saves of different keys both survive (no lost update)", async () => {
 		const prefs = slowPrefs({});
-		await Promise.all([saveSettingsKey(prefs as never, "defaultModel", "m1"), saveAppearance(prefs as never, { mode: "dark" })]);
-		assert.deepEqual(prefs.state.value, { defaultModel: "m1", appearance: { mode: "dark" } });
+		await Promise.all([saveSettingsKey(prefs as never, "model", "m1"), saveAppearance(prefs as never, { mode: "dark" })]);
+		assert.deepEqual(prefs.state.value, { model: "m1", appearance: { mode: "dark" } });
 	});
 
 	it("a failed save does not block the next one", async () => {

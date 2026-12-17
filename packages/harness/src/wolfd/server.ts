@@ -303,8 +303,6 @@ export class WolfServer {
       };
       this.changeHook = hook;
       setChangeHook(hook);
-      // Snapshots of threads that are no longer live are leftovers of a crash or an old run.
-      void sweepChangeSnapshots(den, [this.homeId, ...loadThreads(den).map((t) => t.id)]).catch((e) => this.opts.onError?.(e));
     }
     this.gitInfo = new GitInfo(opts.gitCacheMs ?? 5000);
     if (opts.subagents && opts.den) {
@@ -473,8 +471,13 @@ export class WolfServer {
     // A store with history already has its home thread: createThread then answers 200, not 201.
     this.homeCreated = this.home.hadHistory;
     const { den, conversations } = this.opts;
-    if (!den || !conversations) return;
-    for (const saved of loadThreads(den, (e) => this.opts.onError?.(e))) {
+    if (!den) return;
+    // One registry load, errors reported once: the sweep reuses it and never reads (or moves aside) the file itself.
+    const rows = loadThreads(den, (e) => this.opts.onError?.(e));
+    // Snapshots of threads that are no longer live are leftovers of a crash or an old run.
+    void sweepChangeSnapshots(den, [this.homeId, ...rows.map((t) => t.id)]).catch((e) => this.opts.onError?.(e));
+    if (!conversations) return;
+    for (const saved of rows) {
       // One bad thread must not keep the wolf from starting: report it, leave it unregistered, carry on.
       try {
         const conv = await conversations.get(saved.conversationId);

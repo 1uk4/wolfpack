@@ -3,8 +3,8 @@
  */
 
 import readline from "node:readline";
-import { CliError } from "./cli/errors.js";
-import { c } from "./cli/style.js";
+import { CliError } from "../cli/errors.js";
+import { c } from "../cli/style.js";
 
 const { dim, cyan, green } = c;
 

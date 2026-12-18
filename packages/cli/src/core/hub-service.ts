@@ -4,7 +4,7 @@
  * nothing points into a repo checkout. Every side effect goes through ServiceDeps so tests use fakes.
  */
 import path from "node:path";
-import { UsageError } from "./cli/parse.js";
+import { UsageError } from "../cli/parse.js";
 
 export interface ServiceDeps {
   platform: NodeJS.Platform;

@@ -107,7 +107,7 @@ export async function refreshDenExtensions({ repo, wolvesDir, dryRun, log, now =
 	const refreshed = [];
 	if (!fs.existsSync(wolvesDir)) return refreshed;
 	const engine = await load("packages/engine/dist/index.js");
-	const { AVAILABLE_EXTENSIONS } = await load("packages/cli/dist/extensions.js");
+	const { AVAILABLE_EXTENSIONS } = await load("packages/cli/dist/core/extensions.js");
 	const bundle = dryRun ? undefined : await load("packages/cli/dist/bundle.js");
 	const cache = new Map();
 	for (const entry of fs.readdirSync(wolvesDir).sort()) {

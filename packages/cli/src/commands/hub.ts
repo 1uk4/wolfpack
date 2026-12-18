@@ -12,9 +12,9 @@ import { emit } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
 import { realDeps, resolveClient, type ResolveDeps } from "../cli/resolve.js";
 import type { Ctx, Flags } from "../cli/table.js";
-import { callMaintenance } from "../hub-maintenance.js";
+import { callMaintenance } from "../core/hub-maintenance.js";
 import { defaultLedgerDir, machineId } from "@wolfpack/usage";
-import { hubServiceBackend, type ServiceBackend } from "../hub-service.js";
+import { hubServiceBackend, type ServiceBackend } from "../core/hub-service.js";
 
 type Write = (chunk: string) => void;
 const stdout: Write = (chunk) => void process.stdout.write(chunk);

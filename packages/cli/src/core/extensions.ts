@@ -34,10 +34,10 @@ export type WolfProfile = "worker" | "assistant";
 
 /** Resolve the wolfpack repo root from this module's location. */
 export function repoRoot(): string {
-  // dist layout: <repo>/packages/cli/dist/extensions.js
-  // src  layout: <repo>/packages/cli/src/extensions.ts
+  // dist layout: <repo>/packages/cli/dist/core/extensions.js
+  // src  layout: <repo>/packages/cli/src/core/extensions.ts
   const here = path.dirname(fileURLToPath(import.meta.url));
-  return path.resolve(here, "..", "..", "..");
+  return path.resolve(here, "..", "..", "..", "..");
 }
 
 /** Absolute path to the repo `extensions/` directory. */

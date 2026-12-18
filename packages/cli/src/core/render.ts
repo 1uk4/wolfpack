@@ -3,8 +3,8 @@
  * Ported from legacy/cli/src/render.ts.
  */
 
-import { c } from "./cli/style.js";
-export { c } from "./cli/style.js";
+import { c } from "../cli/style.js";
+export { c } from "../cli/style.js";
 
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const visibleLen = (s: string) => stripAnsi(s).length;

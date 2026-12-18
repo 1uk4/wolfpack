@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ServiceBackend } from "../hub-service.js";
+import type { ServiceBackend } from "../core/hub-service.js";
 import { hubService } from "./hub.js";
 
 const backend = (status: "running" | "stopped"): ServiceBackend => ({

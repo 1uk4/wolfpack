@@ -14,8 +14,8 @@
  */
 import { costCells } from "./cost-cells.js";
 import path from "node:path";
-import { loadConfig, localWolfDir, LOCAL_HOST } from "../config.js";
-import { c } from "../render.js";
+import { loadConfig, localWolfDir, LOCAL_HOST } from "../core/config.js";
+import { c } from "../core/render.js";
 import {
   aggregate,
   collectContext,

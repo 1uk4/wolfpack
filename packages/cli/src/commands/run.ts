@@ -116,7 +116,7 @@ function gitCommonDir(file: string): string | undefined {
 export async function realRunDeps(): Promise<RunDeps> {
   const { spawn } = await import("node:child_process");
   const os = await import("node:os");
-  const { prompt } = await import("../prompts.js");
+  const { prompt } = await import("../core/prompts.js");
   return {
     cwd: process.cwd(),
     env: process.env,

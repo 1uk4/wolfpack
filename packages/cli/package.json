@@ -7,9 +7,9 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
-    "./config": "./dist/config.js",
-    "./paths": "./dist/paths.js",
-    "./extensions": "./dist/extensions.js",
+    "./config": "./dist/core/config.js",
+    "./paths": "./dist/core/paths.js",
+    "./extensions": "./dist/core/extensions.js",
     "./bundle": "./dist/bundle.js"
   },
   "bin": {

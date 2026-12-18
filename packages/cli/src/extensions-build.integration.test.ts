@@ -2,8 +2,8 @@ import { describe, it, expect, afterAll } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { AVAILABLE_EXTENSIONS, extensionsDir } from "./extensions.js";
-import { findDenExtension, buildDenExtension } from "./den-extensions.js";
+import { AVAILABLE_EXTENSIONS, extensionsDir } from "./core/extensions.js";
+import { findDenExtension, buildDenExtension } from "./core/den-extensions.js";
 import { buildDurableExtension, skipReasons } from "./bundle.js";
 
 /**

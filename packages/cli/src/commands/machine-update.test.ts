@@ -126,7 +126,7 @@ describe("machine status", () => {
 describe("no SSH in the CLI", () => {
   it("no source file spawns or names ssh, scp or rsync, except the legacy kb tool and its helper", () => {
     const root = fileURLToPath(new URL("..", import.meta.url));
-    const legacyKb = new Set(["commands/kb.ts", "ssh-helper.ts"]);
+    const legacyKb = new Set(["commands/kb.ts", "core/ssh-helper.ts"]);
     const hits: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {

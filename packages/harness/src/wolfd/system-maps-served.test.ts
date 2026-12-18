@@ -4,13 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PROMPTS } from "@wolfpack/agents";
 import { ENGINE_STEPS, STEP_TIERS } from "@wolfpack/engine";
-import { HUB_PROMPT_IDS, parseSystemMap } from "@wolfpack/protocol";
+import { CORE_SYSTEM_MAPS, HUB_PROMPT_IDS, parseSystemMap } from "@wolfpack/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { memoryPromptDefs } from "../../memory/prompt-templates.js";
-import { readOnlyCatalog } from "../prompt-catalog.js";
-import { ScriptedEngine } from "../scripted-engine.js";
-import { WolfServer } from "../server.js";
-import { CORE_SYSTEM_MAPS } from "./index.js";
+import { memoryPromptDefs } from "../memory/prompt-templates.js";
+import { readOnlyCatalog } from "./prompt-catalog.js";
+import { ScriptedEngine } from "./testing/scripted-engine.js";
+import { WolfServer } from "./server.js";
 
 const known = new Set<string>([...readOnlyCatalog({ blocks: [], tools: [] }).map((e) => e.id), ...PROMPTS.map((p) => p.id), ...memoryPromptDefs().map((p) => p.id)]);
 const nodes = CORE_SYSTEM_MAPS.flatMap((m) => [...m.modelCalls, ...m.codeSteps, ...m.actors].map((n) => ({ map: m.id, n })));

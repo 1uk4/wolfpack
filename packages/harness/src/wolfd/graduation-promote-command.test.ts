@@ -3,7 +3,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
-import { startTestWolf, type TestWolf } from "./test-wolf.js";
+import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 const stops: Array<() => Promise<void>> = [];
 const streams = new Set<ServerResponse>();

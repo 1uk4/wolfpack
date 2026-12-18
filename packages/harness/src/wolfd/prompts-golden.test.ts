@@ -31,7 +31,7 @@ import { piDurableCompactionPrompts } from "./prompt-catalog.js";
 import { describeChange } from "./task-notice.js";
 import { childInstructions } from "./subagents.js";
 
-const dir = join(__dirname, "fixtures", "prompts");
+const dir = join(__dirname, "testing", "fixtures", "prompts");
 let tmp: string;
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), "golden-wolfd-"));

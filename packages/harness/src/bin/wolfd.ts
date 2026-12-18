@@ -9,8 +9,8 @@ import { parseArgs } from "node:util";
 import { loadWolfConfig } from "@wolfpack/engine";
 import { defaultLedgerDir } from "@wolfpack/usage";
 import { priceOverrideFromEnv } from "../wolfd/usage-ingest.js";
-import { removeLegacyUsageSchedule } from "../wolfd/legacy-usage-schedule.js";
 import { isSupervised, startWolf } from "../wolfd/run.js";
+import { startSandboxHub } from "../sandbox-hub.js";
 
 const USAGE = "usage: wolfd --config <wolf.yaml> [--socket <path> | --port N]";
 
@@ -52,7 +52,7 @@ async function main(): Promise<void> {
       }
     : undefined;
   const priceOverride = priceOverrideFromEnv(process.env, (l) => console.error(`[wolfd] ${l}`));
-  const wolf = await startWolf({ configPath: values.config, port: socket ? undefined : port, socket, log: (l) => console.error(`[wolfd] ${l}`), usageLedgerDir: defaultLedgerDir(), ...(priceOverride ? { usagePriceOverride: priceOverride } : {}), legacyUsageCleanup: () => removeLegacyUsageSchedule({ log: (l) => console.error(`[wolfd] ${l}`) }), ...(restart ? { restart } : {}) });
+  const wolf = await startWolf({ configPath: values.config, port: socket ? undefined : port, socket, log: (l) => console.error(`[wolfd] ${l}`), startWorkServer: startSandboxHub, usageLedgerDir: defaultLedgerDir(), ...(priceOverride ? { usagePriceOverride: priceOverride } : {}), ...(restart ? { restart } : {}) });
   console.log(`wolfd: ${wolf.config.identity.name} serving ${wolf.url}`);
   let stopping = false;
   const stop = () => {

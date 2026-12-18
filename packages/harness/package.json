@@ -27,6 +27,10 @@
       "types": "./dist/wolfd/sandbox.d.ts",
       "default": "./dist/wolfd/sandbox.js"
     },
+    "./sandbox-hub": {
+      "types": "./dist/sandbox-hub.d.ts",
+      "default": "./dist/sandbox-hub.js"
+    },
     "./wolfd": {
       "types": "./dist/wolfd/index.d.ts",
       "default": "./dist/wolfd/index.js"

@@ -5,10 +5,10 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./scripted-model.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
 import { join } from "node:path";
 import { loadThreads } from "./threads.js";
-import { startTestWolf, type TestWolf } from "./test-wolf.js";
+import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 let repo: TempRepo | undefined;

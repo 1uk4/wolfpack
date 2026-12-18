@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sandboxPaths, takeSnapshot, type SnapshotSource } from "@wolfpack/engine";
 import { startSandbox, startSharedWorkServer, type StartWorkServer } from "./sandbox.js";
+import { startSandboxHub } from "../sandbox-hub.js";
 
 const dirs: string[] = [];
 const tmp = (p: string) => {
@@ -71,7 +72,7 @@ describe("startSandbox: one writer, many wolves", () => {
 
   it("a wolf attaches to the shared server workerd owns (no second server), and does not close it", async () => {
     const dev = snapshot();
-    const shared = await startSharedWorkServer(dev); // the real default work server (an in-process hubd), as workerd does
+    const shared = await startSharedWorkServer(dev, { startWorkServer: startSandboxHub }); // the real default work server (an in-process hubd), as workerd does
     closers.push(() => shared.close());
     const c = countingStarter();
     const wolf = await startSandbox(dev, { startWorkServer: c.start, wolf: "howler-dev" });
@@ -85,9 +86,9 @@ describe("startSandbox: one writer, many wolves", () => {
 
   it("a second owner is refused loudly", async () => {
     const dev = snapshot();
-    const shared = await startSharedWorkServer(dev);
+    const shared = await startSharedWorkServer(dev, { startWorkServer: startSandboxHub });
     closers.push(() => shared.close());
-    await expect(startSharedWorkServer(dev)).rejects.toThrow(/already has a (running work server|writer)/);
+    await expect(startSharedWorkServer(dev, { startWorkServer: startSandboxHub })).rejects.toThrow(/already has a (running work server|writer)/);
   });
 
   it("a live writer that cannot be attached to is never raced: the wolf fails instead of starting a second server", async () => {

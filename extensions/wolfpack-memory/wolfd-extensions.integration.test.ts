@@ -22,7 +22,7 @@ import { ConsolidateResponseSchema, MemoryEventSchema, PROTOCOL_VERSION, type Me
 import { defineExtension } from "@wolfpack/harness/extension";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { memoryEventsFor } from "../../packages/harness/src/memory/events.js";
-import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
+import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { startWolf, type RunningWolf } from "../../packages/harness/src/wolfd/run.js";
 
 const dirs: string[] = [];

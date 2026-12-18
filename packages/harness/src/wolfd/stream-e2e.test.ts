@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { HttpConsoleClient, type SnapshotEvent, type ThreadEvent } from "@wolfpack/client";
-import { ScriptedEngine } from "./scripted-engine.js";
+import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 
 const servers: WolfServer[] = [];

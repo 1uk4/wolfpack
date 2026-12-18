@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NotFoundError } from "@wolfpack/client";
-import { fauxAssistantMessage, fauxToolCall } from "./scripted-model.js";
-import { startTestWolf, type TestWolf, type TestWolfOptions } from "./test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
+import { startTestWolf, type TestWolf, type TestWolfOptions } from "./testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {

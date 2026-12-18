@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readThreadAutoShip } from "@wolfpack/memory";
-import { ScriptedEngine } from "./scripted-engine.js";
+import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
-import { startTestWolf, type TestWolf } from "./test-wolf.js";
+import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 const dens: string[] = [];
 const servers: WolfServer[] = [];

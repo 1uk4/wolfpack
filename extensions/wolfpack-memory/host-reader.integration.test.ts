@@ -14,7 +14,7 @@ import createMemoryExtension from "./unified.js";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { attachConversationReader, conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
 import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
-import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
+import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 
 /**
  * The pool is written with appendFile (open+create, THEN write), so the file can exist while still empty:

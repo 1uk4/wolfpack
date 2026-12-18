@@ -2,9 +2,9 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NotFoundError } from "@wolfpack/client";
-import { answerPaged, plainCall, plainCardExtension } from "./test-ask-call.js";
-import { fauxAssistantMessage, fauxToolCall } from "./scripted-model.js";
-import { startTestWolf, type TestWolf, type TestWolfOptions } from "./test-wolf.js";
+import { answerPaged, plainCall, plainCardExtension } from "./testing/test-ask-call.js";
+import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
+import { startTestWolf, type TestWolf, type TestWolfOptions } from "./testing/test-wolf.js";
 import { answerText, stripSupersededNotes, supersededNotes } from "./cards.js";
 
 let tw: TestWolf | undefined;

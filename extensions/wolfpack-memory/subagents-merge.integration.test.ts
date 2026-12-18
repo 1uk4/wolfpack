@@ -3,7 +3,7 @@
  * branch and cleans up; a conflict raises the card and each choice works; home children, dirty trees, explicit abandon;
  * main is never touched. Ship goes through the real task_done tool against a local Work server.
  */
-import { answerPaged } from "../../packages/harness/src/wolfd/test-ask-call.js";
+import { answerPaged } from "../../packages/harness/src/wolfd/testing/test-ask-call.js";
 import { stripSupersededNotes } from "@wolfpack/harness/memory";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,8 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import createTasksExtension from "./unified-tasks.js";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 

@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { DEFAULT_STRUCTURED_OUTPUT_GUIDANCE } from "./context.js";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "./scripted-model.js";
-import { startTestWolf, type TestWolf } from "./test-wolf.js";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "./testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {

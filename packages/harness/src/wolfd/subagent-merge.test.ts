@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadEvent } from "@wolfpack/protocol";
-import { ShipEvents } from "./subagent-merge.js";
+import { checkWorkerCommand } from "@wolfpack/engine";
+import { conflictBrief, ShipEvents } from "./subagent-merge.js";
 
 const call = (callId: string, result: string, isError = false): ThreadEvent[] =>
   [
@@ -25,5 +26,14 @@ describe("ShipEvents", () => {
 
   it("a marker-looking line that is not directly after Shipped: (a title or note) does not trigger", () => {
     expect(run(call("a", "Shipped: work-wolfpack-t1\n☑️ Done: \"Feature-complete: work-wolfpack-f1\"\nFeature-complete: work-wolfpack-f1"))).toEqual([{ id: "work-wolfpack-t1" }]);
+  });
+});
+
+describe("conflictBrief", () => {
+  it("lets a conflict-resolve worker run the rebase its brief tells it to", () => {
+    const brief = conflictBrief({ path: "/w/child", branch: "feat/x-child" } as never, { path: "/w/feat", branch: "feat/x" } as never);
+    const cmd = /`(git rebase [^`]+)`/.exec(brief)?.[1];
+    expect(cmd).toBe("git rebase feat/x");
+    expect(checkWorkerCommand(cmd!)).toBeNull();
   });
 });

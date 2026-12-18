@@ -11,7 +11,7 @@ import { writeDenTopic } from "@wolfpack/memory";
 import { ErrorEnvelopeSchema, KbEntryDetailSchema, KbGraphSchema, PROTOCOL_VERSION } from "@wolfpack/protocol";
 import { HttpConsoleClient, NotFoundError, ProtocolError } from "@wolfpack/client";
 import { makeFixtureKb } from "../../../kb/src/graph/fixture.js";
-import { ScriptedEngine } from "./scripted-engine.js";
+import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 
 const servers: WolfServer[] = [];

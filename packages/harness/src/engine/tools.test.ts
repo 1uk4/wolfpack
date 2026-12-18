@@ -249,13 +249,4 @@ describe("coding bash env", () => {
     unmarkSubagentConversation(902);
     expect(() => prepareCodingBash(ex("git push"), { conversationId: 902 })).not.toThrow();
   });
-
-  it("lets a conflict-resolve worker run the rebase its brief tells it to", async () => {
-    const { checkWorkerCommand } = await import("@wolfpack/engine");
-    const { conflictBrief } = await import("../wolfd/subagent-merge.js");
-    const brief = conflictBrief({ path: "/w/child", branch: "feat/x-child" } as never, { path: "/w/feat", branch: "feat/x" } as never);
-    const cmd = /`(git rebase [^`]+)`/.exec(brief)?.[1];
-    expect(cmd).toBe("git rebase feat/x");
-    expect(checkWorkerCommand(cmd!)).toBeNull();
-  });
 });

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // HttpConsoleClient is the test-rig client (http.ts); production code talks to the hub through the V1 SDK (createV1Client).
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 /** The rigs that may still build on it until they move to the V1 SDK. */
-const RIGS = new Set(["packages/harness/src/wolfd/test-wolf.ts", "packages/harness/src/wolfd/test-ask-call.ts", "packages/workerd/src/testing/link-rig.ts"]);
+const RIGS = new Set(["packages/harness/src/wolfd/testing/test-wolf.ts", "packages/harness/src/wolfd/testing/test-ask-call.ts", "packages/workerd/src/testing/link-rig.ts"]);
 const SKIP_DIRS = new Set(["node_modules", "dist", ".next", "out", "build", ".turbo"]);
 
 function sources(dir: string, out: string[] = []): string[] {

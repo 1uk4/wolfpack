@@ -1,8 +1,8 @@
 import type { ConsoleClient } from "@wolfpack/client";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
-import { adaptToDurable } from "../adapters/durable.js";
-import { Type } from "../extension-api.js";
-import type { ExtensionRuntime } from "./run.js";
+import { adaptToDurable } from "../../adapters/durable.js";
+import { Type } from "../../extension-api.js";
+import type { ExtensionRuntime } from "../run.js";
 import { fauxToolCall } from "./scripted-model.js";
 
 /** Test helper, used beside test-wolf.ts (the build compiles it like it does that file; nothing imports it at runtime).

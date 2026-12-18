@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { ActivityPublisher } from "./activity-publisher.js";
 import { afterEach, expect, it } from "vitest";
 import { healthShapeProblems } from "@wolfpack/protocol/testing";
-import { ScriptedEngine } from "./scripted-engine.js";
+import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 
 const servers: WolfServer[] = [];

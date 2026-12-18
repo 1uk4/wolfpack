@@ -2,14 +2,14 @@
  * Subagents on a real wolf (startTestWolf: real sqlite + pi-durable, one scripted model answering every conversation):
  * spawn -> child thread -> result steer to the parent, resume, depth 1, questions to the parent, stop, restart.
  */
-import { answerPaged } from "./test-ask-call.js";
+import { answerPaged } from "./testing/test-ask-call.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnyThreadSummary, WolfEvent } from "@wolfpack/protocol";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./scripted-model.js";
-import { startTestWolf, type TestWolf } from "./test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 const roots: string[] = [];

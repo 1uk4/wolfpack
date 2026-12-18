@@ -7,11 +7,11 @@ import type { Card } from "@wolfpack/protocol";
 import { Type } from "../extension-api.js";
 import { adaptToDurable } from "../adapters/durable.js";
 import { cardResult, createCardGuardExtension } from "../engine/cards.js";
-import { askCall, answerPaged, plainCall, plainCardExtension } from "./test-ask-call.js";
-import { fauxAssistantMessage, fauxToolCall } from "./scripted-model.js";
+import { askCall, answerPaged, plainCall, plainCardExtension } from "./testing/test-ask-call.js";
+import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
 import type { ExtensionRuntime } from "./run.js";
 import { WolfServer } from "./server.js";
-import { startTestWolf, type TestWolf, type TestWolfOptions } from "./test-wolf.js";
+import { startTestWolf, type TestWolf, type TestWolfOptions } from "./testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {

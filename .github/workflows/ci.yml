@@ -37,6 +37,14 @@ jobs:
         id: deps
         continue-on-error: true
         run: pnpm check:deps
+      - name: import layers (packages import downward only; warn mode, not blocking yet)
+        if: env.ANY == 'true'
+        continue-on-error: true
+        run: pnpm check:imports
+      - name: file and folder sizes (over 1000 lines, over 25 files per folder; warn mode, not blocking yet)
+        if: env.ANY == 'true'
+        continue-on-error: true
+        run: pnpm check:sizes
       - name: private terms (the public export names no private host, IP, path, wolf or product)
         # The denylist is private and not exported; where the file is absent the script prints a notice and passes.
         if: env.ANY == 'true'

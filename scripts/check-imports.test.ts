@@ -1,0 +1,32 @@
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+// @ts-expect-error plain .mjs
+import { checkImports } from "./check-imports.mjs";
+
+const dirs: string[] = [];
+afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+function repo(files: Record<string, string>) {
+  const root = mkdtempSync(join(tmpdir(), "check-imports-"));
+  dirs.push(root);
+  for (const [p, c] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), c); }
+  return root;
+}
+const layers = [["low"], ["mid", "mid2"], ["high"]];
+const run = (files: Record<string, string>) => checkImports(repo(files), layers) as { from: string; to: string; file: string }[];
+
+describe("check-imports", () => {
+  it("accepts imports that point down", () => {
+    expect(run({ "packages/high/src/a.ts": `import { x } from "@wolfpack/low";\nimport "@wolfpack/mid/sub";\n` })).toEqual([]);
+  });
+  it("reports an import that points up, with the file", () => {
+    expect(run({ "packages/low/src/a.ts": `import { x } from "@wolfpack/high";\n` })).toEqual([{ from: "low", to: "high", file: "packages/low/src/a.ts" }]);
+  });
+  it("reports an import between packages of the same layer", () => {
+    expect(run({ "packages/mid/src/a.ts": `export * from "@wolfpack/mid2";\n` })).toEqual([{ from: "mid", to: "mid2", file: "packages/mid/src/a.ts" }]);
+  });
+  it("ignores test files and unlisted packages", () => {
+    expect(run({ "packages/low/src/a.test.ts": `import "@wolfpack/high";\n`, "packages/low/src/b.ts": `import "@wolfpack/other";\n` })).toEqual([]);
+  });
+});

@@ -1,7 +1,7 @@
 /**
- * The librarian's sweep, shared by both hosts (createWolfHarness on the VPS, wolfd under workerd): one place builds the
+ * The librarian's sweep, shared by both hosts (wolfd, under workerd or the desktop): one place builds the
  * SweepManager from the wolf's KB roots and model table, and one place runs its timer. Extracted from
- * createWolfHarness with no behaviour change: same options, same log lines, same skip-if-running timer.
+ * the retired standalone harness with no behaviour change: same options, same log lines, same skip-if-running timer.
  */
 import type { ModelTable } from "@wolfpack/engine";
 import type { KbRoots } from "@wolfpack/kb/shared";

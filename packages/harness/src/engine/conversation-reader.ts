@@ -30,7 +30,7 @@ export interface ConversationReader {
    * tool result's details, the answer entry keyed by its call id) and scanned newest-first, so it stops at the hit.
    */
   latestCard(conversationId: number, tool: string, matches: (card: Card) => boolean): Promise<CardLookup | undefined>;
-  /** The host owns the interval consolidation timer (createWolfHarness); extensions must not start another. */
+  /** The host owns the interval consolidation timer (wolfd); extensions must not start another. */
   hostConsolidationTimer?: boolean;
   /** Run `fn` when the engine closes. */
   onClose(fn: () => void): void;
@@ -197,7 +197,7 @@ export function registerConversationReader(den: string, reader: ConversationRead
 }
 
 /**
- * Create + register the reader for an opened Harness. BOTH hosts (openWolfEngine, createWolfHarness) must call this so
+ * Create + register the reader for an opened Harness. every host that opens a Harness (openWolfEngine, wolfd) must call this so
  * hooks always get `HookContext.conversation`; the returned detach clears closers and unregisters.
  * `hostConsolidationTimer`: the host runs its own interval consolidation, so the extension must not start one.
  */

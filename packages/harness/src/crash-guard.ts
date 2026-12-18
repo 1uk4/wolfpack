@@ -5,7 +5,7 @@
  * that is serving its conversations. An uncaught EXCEPTION always exits (state may be corrupt).
  */
 export interface CrashGuard {
-  /** Call once createWolfHarness has resolved. */
+  /** Call once wolfd has resolved. */
   markStarted(): void;
 }
 

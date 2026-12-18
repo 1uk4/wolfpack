@@ -3,7 +3,7 @@
  *
  * Sequence: load wolf.yaml -> sandbox redirect -> resolve the main-tier model (WOLFPACK_MODELS_FILE / models.json beside the wolf /
  * pack config; subscription transport builds the claude-stateless provider) -> wolf.yaml `extensions` via the harness loader
- * (same as createWolfHarness, on the redirected den/env) -> open the engine store at `<den>/session.sqlite` (backup on) ->
+ * (on the redirected den/env) -> open the engine store at `<den>/session.sqlite` (backup on) ->
  * root conversation (= the home thread; feature threads are further ownerless conversations) -> bring its agent state in line with config + project context ->
  * attach the server's watcher -> engine.resume() -> listen.
  *
@@ -226,7 +226,7 @@ async function startConfigured(
   const { extensions: toolExtensions, tools } = resolveToolNames(config.capability.tools);
   const cardGuard = createCardGuardExtension();
   const extra = typeof opts.extraExtensions === "function" ? opts.extraExtensions({ config, den: config.den, env, onCardTool: cardGuard.register, ...(sandbox ? { sandbox } : {}) }) : (opts.extraExtensions ?? []);
-  // The wolf's configured extensions, through the same loader createWolfHarness uses. This runs AFTER the sandbox
+  // The wolf's configured extensions, through the same loader the extension host uses. This runs AFTER the sandbox
   // redirect (config.den and env are the sandbox's) and the assertSandboxed gate above, so the extensions' own
   // fail-closed gates (memoryGate) see the effective den/env.
   // A librarian wolf's sweep (the kb_sweep_status tool + the timer below), built from the same KB roots the memory extension
@@ -544,7 +544,7 @@ async function startConfigured(
  * Nothing is started here: the memory factory only builds closures (its timer starts lazily on the first observation
  * and stops with the engine), so a later extension failing leaves nothing running to tear down; startWolf's catch
  * restores the env and closes the sandbox.
- * A missing extension is a warning (as in createWolfHarness); one that is present but fails to build (a gate refusing
+ * A missing extension is a warning (as before); one that is present but fails to build (a gate refusing
  * a misconfigured sandbox, a broken bundle) refuses to start the wolf rather than booting quietly without it.
  */
 async function loadConfiguredExtensions(config: WolfConfig, env: NodeJS.ProcessEnv, modelTable: ModelTable, extra: readonly Extension[], log: (line: string) => void, sweep?: SweepManager, onCardTool?: (name: string) => void): Promise<Extension[]> {
@@ -616,7 +616,7 @@ function memoryExtensionInstalled(installed: readonly Extension[]): boolean {
 
 /**
  * The conversation's active tool list: the wolf.yaml `tools:` names plus every tool the loaded extensions register
- * (task_bind, memory tools, ...). createWolfHarness passes no selection, so pi-durable offers it the whole registry;
+ * (task_bind, memory tools, ...). a host that passes no selection leaves pi-durable offers it the whole registry;
  * wolfd selects by name, so it must name the extension tools too or the model is never offered them.
  */
 export function withExtensionTools(configured: readonly string[], registered: readonly string[]): string[] {

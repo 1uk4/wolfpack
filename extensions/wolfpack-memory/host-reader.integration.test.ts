@@ -1,5 +1,5 @@
 /**
- * createWolfHarness opens pi-durable's Harness directly (not via openWolfEngine). This boots the same way (Harness.open +
+ * the former standalone harness opens pi-durable's Harness directly (not via openWolfEngine). This boots the same way (Harness.open +
  * attachConversationReader + adapted memory extension) and proves a turn is observed, and that close detaches.
  */
 import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -34,7 +34,7 @@ async function waitForPoolLines(pool: string, lines: number): Promise<string> {
 let dir: string;
 afterEach(() => dir && rmSync(dir, { recursive: true, force: true }));
 
-it("a Harness opened the createWolfHarness way (reader attached) observes a turn; close detaches", async () => {
+it("a Harness opened the the former standalone harness way (reader attached) observes a turn; close detaches", async () => {
   dir = mkdtempSync(join(tmpdir(), "host-reader-"));
   const prompts: string[] = [];
   const engine = {
@@ -62,7 +62,7 @@ it("a Harness opened the createWolfHarness way (reader attached) observes a turn
   await harness.close(ctx);
 }, 20_000);
 
-it("(f) the createWolfHarness path tags per observation with domain context, and stamps untagged ones with defaultDomain", async () => {
+it("(f) the the former standalone harness path tags per observation with domain context, and stamps untagged ones with defaultDomain", async () => {
   dir = mkdtempSync(join(tmpdir(), "host-domain-"));
   const kb = join(dir, "kb");
   mkdirSync(kb);

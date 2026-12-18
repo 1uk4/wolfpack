@@ -12,7 +12,7 @@ import esbuild from "esbuild";
 import { repoRoot } from "./extensions.js";
 
 /** Never bundle what the pi runtime supplies (same set as repo extensions). */
-const EXTERNAL = ["@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "grammy"];
+const EXTERNAL = ["@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
 
 export type DenExtensionSource =
   | { kind: "ts"; entry: string }

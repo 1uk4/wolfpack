@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { toExit } from "./cli/errors.js";
+import { toExit } from "../cli/errors.js";
 import { callMaintenance } from "./hub-maintenance.js";
-import type { ResolveDeps } from "./cli/resolve.js";
+import type { ResolveDeps } from "../cli/resolve.js";
 
 const deps = (fetch: typeof globalThis.fetch): ResolveDeps => ({
   home: "/nonexistent-home",

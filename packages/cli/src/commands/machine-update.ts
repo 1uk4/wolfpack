@@ -7,7 +7,7 @@ import type { CommandKind } from "@wolfpack/protocol";
 import { CliError } from "../cli/errors.js";
 import { emit } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
-import { c, table } from "../render.js";
+import { c, table } from "../core/render.js";
 import { guarded, type Io, type SdkDeps } from "./sdk-groups.js";
 
 /** Defaults for a new machine's pack entry: `channel` is the schema default (stable); `roles` is `worker`, the common role in 03-pack.md's example (the schema's own default is none). */

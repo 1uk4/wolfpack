@@ -7,13 +7,13 @@
  *   kb sweep <domain>   Run sweep
  */
 
-import { loadConfig, getHost } from "../config.js";
-import { c } from "../render.js";
+import { loadConfig, getHost } from "../core/config.js";
+import { c } from "../core/render.js";
 import { CliError } from "../cli/errors.js";
 import { spawn } from "node:child_process";
-import { remotePaths, remotePathsFrom } from "../paths.js";
-import type { CliConfig } from "../config.js";
-import { sshKeyArgs } from "../ssh-helper.js";
+import { remotePaths, remotePathsFrom } from "../core/paths.js";
+import type { CliConfig } from "../core/config.js";
+import { sshKeyArgs } from "../core/ssh-helper.js";
 
 /** Wrap `remoteCmd` to run as the librarian wolf's unix user (honours remote.wolfUserPrefix). */
 export function asLibrarianUser(config: Pick<CliConfig, "remote">, libId: string, remoteCmd: string): string {

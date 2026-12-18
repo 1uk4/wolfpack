@@ -9,8 +9,8 @@ import path from "node:path";
 import os from "node:os";
 import esbuild from "esbuild";
 import { wolfDenDir } from "@wolfpack/engine";
-import { getExtension, extensionsDir } from "./extensions.js";
-import { buildDenExtension, findDenExtension } from "./den-extensions.js";
+import { getExtension, extensionsDir } from "./core/extensions.js";
+import { buildDenExtension, findDenExtension } from "./core/den-extensions.js";
 
 /** Packages the harness supplies to a pi-durable extension at load time; never bundled. */
 const DURABLE_EXTERNALS = ["@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "grammy"];

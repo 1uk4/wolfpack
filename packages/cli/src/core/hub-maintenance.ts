@@ -4,8 +4,8 @@
  * A hub that has not shipped the route answers 405, 501 or a 404 without a hub error code: that is `not_ready` (exit 6), not `not_found` (see hub-request.ts).
  */
 import { hubRequest } from "./hub-request.js";
-import { realDeps, resolveAuth, type ResolveDeps } from "./cli/resolve.js";
-import type { Ctx } from "./cli/table.js";
+import { realDeps, resolveAuth, type ResolveDeps } from "../cli/resolve.js";
+import type { Ctx } from "../cli/table.js";
 
 export type MaintenanceOp = "kb-retire" | "rebuild";
 

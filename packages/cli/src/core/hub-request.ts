@@ -6,7 +6,7 @@
  * - any other failure: the hub's error code and message (or one derived from the status)
  * - a 200 that is not JSON (a proxy page, say): `failed`
  */
-import { CliError } from "./cli/errors.js";
+import { CliError } from "../cli/errors.js";
 
 export async function hubRequest(
   doFetch: typeof fetch,

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildDenExtension, findDenExtension } from "./den-extensions.js";
+import { buildDenExtension, findDenExtension } from "./core/den-extensions.js";
 
 describe("den extensions", () => {
   let root: string;

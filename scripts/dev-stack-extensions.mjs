@@ -149,7 +149,7 @@ export async function main({ argv = process.argv.slice(2), env = process.env, re
 	log(`dev-stack: checking extension bundles for wolves in ${wolvesDir}`);
 	const load = (rel) => import(pathToFileURL(path.join(repo, rel)).href);
 	const engine = await load("packages/engine/dist/index.js");
-	const { AVAILABLE_EXTENSIONS } = await load("packages/cli/dist/extensions.js");
+	const { AVAILABLE_EXTENSIONS } = await load("packages/cli/dist/core/extensions.js");
 	const plans = planExtensionInstalls({ wolvesDir, repo, engine, extensions: AVAILABLE_EXTENSIONS });
 	const cli = path.join(repo, "packages/devtools/dist/bin.js");
 	runPlans(plans, { cli, exec: exec ?? ((file, args) => execFileSync(file, args, { stdio: ["ignore", "ignore", "inherit"] })), log, warn });

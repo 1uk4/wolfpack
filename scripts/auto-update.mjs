@@ -18,7 +18,7 @@
  *   - Targets must be plain X.Y.Z (no prerelease GitHub release, no +build); a running X.Y.Z+build is read as X.Y.Z. A dev build
  *     (-dev) or anything unreadable is never touched.
  *   - The sha256 checked against GitHub's asset digest is passed to deploy-release.sh as --sha256, so it installs exactly that tarball.
- *   - No alerts: the result goes to a status file (shape: `AutoUpdateStatus` below), which workerd reads (packages/workerd/src/host-update.ts) into the machine inventory the console's Machines panel shows.
+ *   - No alerts: the result goes to a status file (shape: `AutoUpdateStatus` below), which workerd reads (packages/workerd/src/services/host-update.ts) into the machine inventory the console's Machines panel shows.
  *
  * Status file (schema 1):
  *   { schema, host, enabled, disabledReason?, lastCheck, result: ok|updated|failed|disabled|manifest-error, error?,

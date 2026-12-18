@@ -22,7 +22,7 @@ Built in `packages/protocol/src/` (decisions 0050 to 0054). Schemas only; nothin
 
 ## As built: messages-waiting emitter (task 3)
 
-Built (`work-wolfpack-HAOxSq6`; `packages/harness/src/wolfd/{thread,activity-tap,server}.ts`, `packages/workerd/src/presence.ts`; decision 0051).
+Built (`work-wolfpack-HAOxSq6`; `packages/harness/src/wolfd/{thread,activity-tap,server}.ts`, `packages/workerd/src/services/presence.ts`; decision 0051).
 
 - **Source.** Each wolfd thread exposes `waitingCount`, the messages accepted at the submit entry that no turn has taken yet. The activity tap keeps a short fixed step label per busy thread (`running`, `tool`; never conversation text) and `presenceThreads()` returns `{id, waiting, step, task?}` for each busy thread (`task` is the bound work item's full id). Waiting is capped at 9999.
 - **Path.** wolfd serves those rows in the `/healthz` body when the activity lane is on (`WOLFPACK_ACTIVITY_LANE`). workerd probes `/healthz`, parses each thread row on its own with `PresenceThreadSchema` (unknown keys stripped, invalid rows dropped) and sends them in the presence report. Offline wolves carry no threads. The fields never enter the inventory entry.
@@ -72,7 +72,7 @@ Built (`work-wolfpack-fvy3F6b`; `activity/ingest.ts`, `derive.ts`, `server.ts`).
 - A persisted verb (`ACTIVITY_PERSISTED_VERBS`) is appended to the store before it is published; a crash between the two leaves the row on disk. If the disk write fails the error is logged and the event is still shown live; its id is then remembered in a small in-memory "shown but not stored" set (1000 ids), so the outbox retry persists the row (the store never saw the id) without showing it a second time. A worker's `domain` and `target.domain` (and a `domain` target) naming a workspace its host's wolves do not subscribe to are cleared before anything is stored or shown; the event itself is kept. Owner and device posts are unchanged. Active/idle flips, KB reads and the other non-persisted verbs only publish.
 - Dedupe is on the record `id` (the outbox sender also sends it as `Idempotency-Key`). The store holds a bounded set of recent ids, rebuilt on start from the last rows of the current and previous month's files. A replayed id is stored once and not published a second time; it still counts as accepted, so the sender stops retrying. The window is bounded by design (the tails of the current and previous month's files, at most `activityTailRows` each, and `activityRecentIds` in memory): a replay older than that is stored again, which is accepted. History reads cache the merged, sorted rows under a signature of the three sources (activity bytes, work-ledger and KB-ledger mtime and size) and page the cached array; a change to any source rebuilds it. Settings (hub options): `activityRecentIds` (default 20000), `activityTailRows` (default 5000). Nothing new is switchable: persistence is always on, and the throttle and counted drops are unchanged.
 - `curate-start` and `curate-done` from the hub curator are appended by the deriver (`onSweep`) before they are queued for fan-out. Work-derived `contribution`/`shipped` and `kb-write` are not persisted: the work and KB ledgers cover them.
-- The real-hub dedupe test in `packages/workerd/src/activity-feed.test.ts` is live.
+- The real-hub dedupe test in `packages/workerd/src/services/activity-feed.test.ts` is live.
 
 ## As built: hub events `activity.recorded` and `graph.changed` (`work-wolfpack-fvy3F6b`)
 

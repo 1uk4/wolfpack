@@ -37,7 +37,7 @@ The verified hash is passed to `deploy-release.sh --sha256 <hex>`, which require
   units: { <id>: { component, current, target, state: idle|updating|updated|failed|disabled, code?, message?, failedTarget?, startedAt?, finishedAt? } } }
 ```
 - my-hub: `/var/lib/wolfpack-auto-update/status.json` (0644).
-- workerd on my-hub reads it (packages/workerd/src/host-update.ts) into the machine inventory it reports to the hub; the console's Machines panel shows it. Set `WOLFPACK_AUTO_UPDATE_STATUS` (workerd's env) to override the path. Each component's `updateStatus` comes from its worst unit: `workerd` covers workerd and workerd-wolves, `wolfd` covers each `wolfd@<name>`.
+- workerd on my-hub reads it (packages/workerd/src/services/host-update.ts) into the machine inventory it reports to the hub; the console's Machines panel shows it. Set `WOLFPACK_AUTO_UPDATE_STATUS` (workerd's env) to override the path. Each component's `updateStatus` comes from its worst unit: `workerd` covers workerd and workerd-wolves, `wolfd` covers each `wolfd@<name>`.
 - Mac: `~/.wolfpack/auto-update/status.json`, shown by `pnpm stack status` (`updates:` line). The my-hub console cannot read Mac files, so the Mac status shows only in `pnpm stack status`.
 
 ## my-hub: turn it on (owner)

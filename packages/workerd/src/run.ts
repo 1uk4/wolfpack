@@ -1,7 +1,6 @@
 import { discoverWolves } from "@wolfpack/engine";
 import { kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/protocol/runtime-home";
 import { startSharedWorkServer, type SharedWorkServer, type StartWorkServer } from "@wolfpack/harness/sandbox";
-import { startSandboxHub } from "@wolfpack/harness/sandbox-hub";
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "./proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "./presence.js";
 import { machineName, readMachineChannel, subscriptionFile } from "@wolfpack/protocol/health-lag";
@@ -222,7 +221,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   const workServers: SharedWorkServer[] = [];
   for (const sandboxRoot of new Set(wolves.flatMap((w) => (w.sandbox ? [w.sandbox.root] : [])))) {
     try {
-      const srv = await startSharedWorkServer(sandboxRoot, { startWorkServer: opts.startWorkServer ?? startSandboxHub });
+      const srv = await startSharedWorkServer(sandboxRoot, { startWorkServer: opts.startWorkServer });
       workServers.push(srv);
       log(`[workerd] sandbox ${sandboxRoot}: work server ${srv.url} (the only ledger writer)`);
     } catch (e) {

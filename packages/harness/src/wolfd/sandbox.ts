@@ -128,11 +128,13 @@ export interface SharedWorkServer {
  * Start (own) the single work server of a shared sandbox without any wolf: what workerd does once per dev root before it
  * spawns the wolves. Throws if the root is not a snapshot or a live writer already exists.
  */
-export async function startSharedWorkServer(root: string, opts: { startWorkServer: StartWorkServer }): Promise<SharedWorkServer> {
+export async function startSharedWorkServer(root: string, opts: { startWorkServer?: StartWorkServer } = {}): Promise<SharedWorkServer> {
   requireSnapshotRoot(root);
   const pre = resolveSandbox(root);
   assertSandboxedPaths(root, pre);
-  const s = await acquireWorkServer(root, opts.startWorkServer, pre.workLedgerDir);
+  // Signature kept for workerd until lane 6 moves it off this function (then it goes); the hubd default is loaded lazily.
+  const start = opts.startWorkServer ?? (await import("../sandbox-hub.js")).startSandboxHub;
+  const s = await acquireWorkServer(root, start, pre.workLedgerDir);
   if (!s.owned) throw new SandboxError(`the work ledger in ${root} already has a running work server (${s.url}); not starting a second`);
   return { url: s.url, close: s.close };
 }

@@ -34,11 +34,8 @@
     "desktop:dist:signed": "pnpm --filter @wolfpack/desktop dist:signed"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.321",
     "@earendil-works/pi-ai": "^1.4.0",
-    "@earendil-works/pi-tui": "^1.4.0",
     "@types/node": "^22.0.0",
-    "@wolfpack/agents": "*",
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/harness": "*",

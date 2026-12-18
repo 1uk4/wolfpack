@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { wolfWorkIdentity } from "@wolfpack/client";
+import { wolfWorkIdentity } from "@wolfpack/client/node";
 import { createEngine, engineSteps, type Engine, type ModelTable } from "@wolfpack/engine";
 import { ConsolidationResultSchema, denLayout, placeFor, parsePlace, placeKey, type Place, consolidateSession, readTopics, enforceByteCap, retireTopic, TOPIC_CHAR_CAP, setAsideEvicted, writeTopic, targetHint, renderIndex, HttpWorkRecordStore, type WorkRecordStore, refuseTagged, writeConsolidateState, readConsolidateState, recordBlindDrop } from "../index.js";
 import { isSafeSegment } from "@wolfpack/kb-core";

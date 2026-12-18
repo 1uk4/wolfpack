@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs
-import { checkImports } from "./check-imports.mjs";
+import { checkImports, PACKAGE_LAYERS } from "./check-imports.mjs";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -25,6 +25,13 @@ describe("check-imports", () => {
   });
   it("reports an import between packages of the same layer", () => {
     expect(run({ "packages/mid/src/a.ts": `export * from "@wolfpack/mid2";\n` })).toEqual([{ from: "mid", to: "mid2", file: "packages/mid/src/a.ts" }]);
+  });
+  it("reports a dynamic import() and a require() that point up", () => {
+    expect(run({ "packages/low/src/a.ts": `const m = await import("@wolfpack/high");\nconst n = require ("@wolfpack/mid");\n` }).map((v) => v.to)).toEqual(["high", "mid"]);
+  });
+  it("puts the daemons in one peer tier, so neither may import the other", () => {
+    const peers = PACKAGE_LAYERS.find((g: string[]) => g.includes("hubd"));
+    expect(peers).toEqual(expect.arrayContaining(["hubd", "harness", "workerd"]));
   });
   it("ignores test files and unlisted packages", () => {
     expect(run({ "packages/low/src/a.test.ts": `import "@wolfpack/high";\n`, "packages/low/src/b.ts": `import "@wolfpack/other";\n` })).toEqual([]);

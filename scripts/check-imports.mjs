@@ -14,14 +14,14 @@ export const PACKAGE_LAYERS = [
   ["engine"],
   ["kb"],
   ["memory"],
-  ["hubd"],
-  ["harness"],
-  ["workerd"],
+  // The daemons are peers: none may import another.
+  ["hubd", "harness", "workerd"],
   ["cli"],
   ["devtools"],
 ];
 
-const FROM = /(?:from|import|require\()\s*["']@wolfpack\/([a-z0-9-]+)/g;
+// Static imports, re-exports, dynamic import() and require().
+const FROM = /(?:from|import\s*\(|import|require\s*\()\s*["']@wolfpack\/([a-z0-9-]+)/g;
 
 export function checkImports(root, layers = PACKAGE_LAYERS) {
   const rank = new Map(layers.flatMap((g, i) => g.map((p) => [p, i])));

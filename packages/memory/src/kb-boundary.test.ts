@@ -64,12 +64,12 @@ describe("memory and the KB (the port boundary)", () => {
 
   it("memory source names @wolfpack/kb only in the two standalone CLI entry files (everything else comes from @wolfpack/kb-core)", () => {
     const named = files.filter((f) => /@wolfpack\/kb(?![-\w])/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
-    expect(named).toEqual(["cli.ts", "crawl/cli.ts"]);
+    expect(named).toEqual(["cli.ts"]);
   });
 
   it("a KbPort is built only by the standalone CLI entry files; library code takes the port it is given", () => {
     const builders = files.filter((f) => /\bcreateKbPort\s*\(/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
-    expect(builders).toEqual(["cli.ts", "crawl/cli.ts"]);
+    expect(builders).toEqual(["cli.ts"]);
   });
 });
 

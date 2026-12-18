@@ -111,7 +111,6 @@ packages/memory/src/crawl/
   run.ts          [IO]    runCrawl: gate → extract → consolidate per batch (parallel) → journey
   resume.ts       [IO]    resumeCrawl: redo consolidate + journey from saved artifacts
   emit.ts         [IO]    release staged topics + history to the inbox (§10)
-  cli.ts          [IO]    headless `crawl plan|run|resume|emit` for dev + automation
 
 packages/memory/src/observer/prompts.ts   + CRAWL_OBSERVER_SYSTEM, buildCrawlObserverPrompt
 packages/memory/src/observer/observe.ts   + mode: "conversation" | "document", sourceDate

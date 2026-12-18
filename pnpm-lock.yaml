@@ -705,9 +705,6 @@ importers:
       '@wolfpack/work':
         specifier: '*'
         version: link:../work
-      yaml:
-        specifier: ^2.6.0
-        version: 2.9.1
       zod:
         specifier: ^3.24.0
         version: 3.25.76

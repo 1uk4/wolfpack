@@ -7,7 +7,7 @@
  * An op naming an item that does not exist fails the batch with 404 `not_found` (same `details`, no `etag`).
  */
 import { z } from "zod";
-import { PATCH_BATCH_MAX, PatchWorkOpSchema, patchFieldCount } from "../work-writes.js";
+import { PATCH_BATCH_MAX, PatchWorkOpSchema, patchFieldCount } from "../schema/work/work-writes.js";
 import { V1ErrorEnvelopeSchema, v1ErrorStatus } from "./errors.js";
 import { ifMatchHolds, parseEtag, parseIfMatch, type PreconditionFailedDetails } from "./revision.js";
 

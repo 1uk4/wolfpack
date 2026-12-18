@@ -28,7 +28,6 @@
     { "path": "packages/workerd" },
     { "path": "packages/hubd" },
     { "path": "packages/work" },
-    { "path": "packages/graph" },
     { "path": "packages/cli" },
     { "path": "packages/devtools" },
     { "path": "packages/workspaces" }

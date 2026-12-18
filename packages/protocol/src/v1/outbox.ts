@@ -19,7 +19,7 @@
  * current item (a fresh `If-Match`) or to drop it.
  */
 import { z } from "zod";
-import { ContributionQueuedBodySchema } from "../contribution.js";
+import { ContributionQueuedBodySchema } from "../schema/graduation/contribution.js";
 import { IdempotencyKeySchema } from "./idempotency.js";
 import { RevisionSchema, parseEtag } from "./revision.js";
 import { findV1Route } from "./routes.js";

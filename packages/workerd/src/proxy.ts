@@ -44,7 +44,7 @@ export interface WorkerdServerOptions {
 /** Every V1 route, named by its own `METHOD /path` key: the proxy answers GET /v1/wolves itself and forwards the rest to the wolf they name. */
 const matchAnyV1Route = createV1RouteMatcher(Object.fromEntries(V1_ROUTE_KEYS.map((k) => [k, k])));
 
-export const VERSION = stampedVersion([new URL("./VERSION", import.meta.url), new URL("../VERSION", import.meta.url)], new URL("../package.json", import.meta.url));
+export const VERSION = stampedVersion([new URL("./VERSION", import.meta.url), new URL("../VERSION", import.meta.url)], new URL("../package.json", import.meta.url), { component: "workerd" });
 
 /** A loopback peer address (IPv4, IPv6 and IPv4-mapped IPv6). */
 export const isLoopbackPeer = (a: string | undefined): boolean => !!a && (a === "::1" || /^(::ffff:)?127\./.test(a));

@@ -128,24 +128,43 @@ describe("hub relay of a worker's error answer", () => {
     return await c.answer();
   }
 
-  it("keeps the code, message and details of a flat wolfd-style body (older workers still send it)", async () => {
-    expect(await answer(409, { code: "thread_closed", message: "closed", retryable: false, details: { thread: "t1" } })).toMatchObject({ json: { error: { code: "thread_closed", message: "closed", details: { thread: "t1" } } } });
-    for (const code of ["not_ready", "preview_stale", "kb_unavailable", "knowledge_disabled", "busy"]) {
-      const r = await answer(409, { code, message: "m", retryable: false });
-      expect(r.json.error.code).toBe(code);
-      expect(r.json.error.message).toBe("m");
+  // Expected values are what the old toV1ErrorBody gave for the same flat body: the v1 code's own status, not the status the worker sent.
+  it("keeps the code, message, details and v1 status of a flat wolfd-style body (older workers still send it)", async () => {
+    const r = await answer(409, { code: "thread_closed", message: "closed", retryable: false, details: { thread: "t1" } });
+    expect(r.status).toBe(409);
+    expect(r.json.error).toMatchObject({ code: "thread_closed", message: "closed", details: { thread: "t1" } });
+    const expected: Array<[string, number]> = [["not_ready", 422], ["preview_stale", 409], ["kb_unavailable", 409], ["knowledge_disabled", 409], ["busy", 409]];
+    for (const [code, status] of expected) {
+      const x = await answer(409, { code, message: "m", retryable: false });
+      expect([code, x.status, x.json.error.code, x.json.error.message]).toEqual([code, status, code, "m"]);
     }
   });
 
-  it("maps the flat legacy codes to their v1 code with the reason in details", async () => {
-    expect((await answer(409, { code: "memory_busy", message: "m", details: { a: "1" } })).json.error).toMatchObject({ code: "busy", details: { a: "1", reason: "memory_busy" } });
-    expect((await answer(409, { code: "thread_running", message: "m" })).json.error).toMatchObject({ code: "busy", details: { reason: "thread_running" } });
-    expect((await answer(403, { code: "request_forbidden", message: "m" })).json.error).toMatchObject({ code: "forbidden", details: { reason: "request_forbidden" } });
-    expect((await answer(401, { code: "unauthorized", message: "m" })).json.error.code).toBe("unauthenticated");
+  it("maps the flat legacy codes to their v1 code, status and reason", async () => {
+    const cases: Array<[number, string, number, string, Record<string, string>]> = [
+      [409, "memory_busy", 409, "busy", { a: "1", reason: "memory_busy" }],
+      [409, "thread_running", 409, "busy", { reason: "thread_running" }],
+      [403, "request_forbidden", 403, "forbidden", { reason: "request_forbidden" }],
+      [409, "request_pending", 409, "conflict", { reason: "request_pending" }],
+    ];
+    for (const [sent, code, status, v1, details] of cases) {
+      const x = await answer(sent, { code, message: "m", ...(code === "memory_busy" ? { details: { a: "1" } } : {}) });
+      expect([code, x.status, x.json.error.code, x.json.error.message, x.json.error.details]).toEqual([code, status, v1, "m", details]);
+    }
+    const u = await answer(401, { code: "unauthorized", message: "m" });
+    expect([u.status, u.json.error.code]).toEqual([401, "unauthenticated"]);
+  });
+
+  it("keeps the incoming status for an unknown flat code, with the generic code for it", async () => {
+    const x = await answer(418, { code: "weird", message: "teapot" });
+    expect([x.status, x.json.error.code, x.json.error.message]).toEqual([418, "invalid_request", "teapot"]);
   });
 
   it("still takes the envelope, and a 503 engine_error is machine_offline", async () => {
-    expect((await answer(409, { error: { code: "busy", message: "m", details: { x: "1" } } })).json.error).toMatchObject({ code: "busy", message: "m", details: { x: "1" } });
-    expect((await answer(503, { code: "engine_error", message: "down" })).json.error.code).toBe("machine_offline");
+    const e = await answer(409, { error: { code: "busy", message: "m", details: { x: "1" } } });
+    expect(e.status).toBe(409);
+    expect(e.json.error).toMatchObject({ code: "busy", message: "m", details: { x: "1" } });
+    const o = await answer(503, { code: "engine_error", message: "down" });
+    expect([o.status, o.json.error.code]).toEqual([503, "machine_offline"]);
   });
 });

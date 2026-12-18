@@ -206,7 +206,7 @@ describe("owner approvals", () => {
     const r = await rig();
     const w = await direct(r, r.W, { contributions: preview.contributions, via: "work" });
     expect(w.status).toBe(403);
-    expect(((await w.json()) as { error: { code: string } }).error.details.reason).toBe("request_forbidden");
+    expect(((await w.json()) as any).error).toMatchObject({ code: "forbidden", message: "only the owner can graduate a work item directly", details: { reason: "request_forbidden" } });
     expect(sentCount(r)).toBe(0);
     expect((await r.item()).graduated).toBeFalsy();
   });

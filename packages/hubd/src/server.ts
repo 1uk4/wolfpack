@@ -452,7 +452,7 @@ function sendWork(res: ServerResponse, status: number, body: unknown): void {
 
 /** A machine command's answer: 200 is the result itself; a 409 (not_sent_*) or 504 (timeout) is an envelope with the command result under `error.details` (decision 0106). */
 function sendResult(res: ServerResponse, status: number, body: unknown): void {
-  if (status >= 400) body = { error: { code: GENERIC_CODE_BY_STATUS[status] ?? "engine_error", message: (body as { message?: string }).message ?? `HTTP ${status}`, details: body } };
+  if (status >= 400) body = { error: { code: GENERIC_CODE_BY_STATUS[status] ?? (status >= 500 ? "engine_error" : "invalid_request"), message: typeof (body as { message?: unknown } | null)?.message === "string" ? (body as { message: string }).message : `HTTP ${status}`, details: body } };
   body = stamped(status, body);
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });

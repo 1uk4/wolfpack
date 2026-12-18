@@ -199,6 +199,7 @@ describe("Idempotency-Key on /v1/work writes", () => {
     // the same key with another body is a 422
     const bad = await call(r, "PATCH", `/v1/work/${r.t1}`, { title: "different" }, { "Idempotency-Key": "k-patch" });
     expect(bad.status).toBe(422);
+    expect(((await bad.json()) as any).error).toMatchObject({ code: "idempotency_mismatch", message: "this Idempotency-Key was used for a different request" });
   });
 });
 

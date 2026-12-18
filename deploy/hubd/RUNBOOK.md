@@ -244,7 +244,7 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default on; 0 = off), `HUBD_CURATOR_PO
 - **Rollback caveat:** after the hub has stripped the `section:` lines, rolling hubd back to main.6 requires restoring the entry backup first (main.6 reads the line). A main.6 binary restoring a new-format restore point does not restore entry lines.
 - **Verify after deploy:** the entry count is unchanged; each stripped file differs from its backup only by the `section:` line; the digest is intact; a rerun is a no-op.
 
-### Cutover (owner steps on my-hub, in this order; first run for real 2026-11-05/06, ticket work-wolfpack-cd7SyRt)
+### History: the one-time cutover (my-hub, 2026-11-05/06, ticket work-wolfpack-cd7SyRt)
 
 The F18 cutover tooling (`hubd cutover`, `wolfpack cutover dens`) and the one-off import and backfill commands (`work-import`, `kb-backfill`, `work-migrate-archived`, `kb-migrate-retired`) were removed once every hub had run them; the steps below are the record.
 **Done on my-hub 2026-11-05/06; the librarian (user, home and wolf unit) was deleted 2026-11-06.** The steps below are the record of that cutover and mention the librarian's paths only as sources to copy from; they cannot be repeated now that his home is gone. Since then `setup.sh` / `install` no longer need or write any the librarian path, and a hubd release deploy replaces an old unit that still has `/home` binds and removes `curator-local.conf` / `work-writes.conf*` by itself (step 5 below is then automatic).
@@ -265,7 +265,7 @@ The F18 cutover tooling (`hubd cutover`, `wolfpack cutover dens`) and the one-of
    install -d -o hubd -g hubd /var/lib/hubd/sections
    install -o hubd -g hubd -m 640 /home/<librarian-wolf>/den/kb/sections/_sections.json /var/lib/hubd/sections/_sections.json
    ```
-   Recovery if missed: `hubd kb-rehome --data-dir /var/lib/hubd --move <entryId>=<sectionId> ... --remove-section <id> ... [--apply]` (dry run by default; hubd MUST be stopped: it needs the KB writer lock and the sweep lease).
+   Recovery if missed: see "Recovering a missing section tree" below.
 4. *(Done: the librarian's topic links (aliases) and retire records were copied into the hub ledger with `hubd kb-backfill --aliases`, a command that has since been removed.)*
 5. **Unit: remove ALL `/home` binds at once.** Removing only some of `BindReadOnlyPaths=` / `BindPaths=` / `ReadWritePaths=` into the librarian's home makes hubd fail with `226/NAMESPACE` ("Failed to set up mount namespacing: .../librarian/inbox: No such file or directory"). Use a drop-in (my-hub: `/etc/systemd/system/hubd.service.d/curator-local.conf`):
    ```
@@ -296,11 +296,15 @@ The F18 cutover tooling (`hubd cutover`, `wolfpack cutover dens`) and the one-of
 
 `setup.sh --dry-run setup --curator` prints the env and unit changes above as `DRY-RUN:` lines. Without `--dry-run` it refuses: the cutover is an owner step.
 
+## Recovering a missing section tree
+
+If the curator started without `<dataDir>/sections/_sections.json` it built an empty tree and invented junk top-level sections. `hubd kb-rehome --data-dir /var/lib/hubd --move <entryId>=<sectionId> ... --remove-section <id> ... [--apply]` (dry run by default; hubd MUST be stopped: it needs the KB writer lock and the sweep lease).
+
 ## Retire KB entries (hubd running or stopped)
 
 `hubd kb-retire --data-dir <dir> --id <entryId> [--id ...] [--dry-run] [--port 3142] [--host 127.0.0.1]`. Dry run lists the entries and the sections that would go and writes nothing. With hubd stopped it takes the KB writer lock and retires directly; with hubd running it calls the owner route `POST /v1/kb/entries/retire` with a temporary owner token: one atomic batch (versions snapshot, `retired/`, `RETIRED.md`, delete, sections, an `entry_managed` ledger line with actor and reason "kb-retire"), and the hub emits `kb.changed`. Sections still present afterwards are reported as kept. Anchored entries are refused unless `--force`. Unknown ids are an error and nothing is written.
 
-## Cutover switches (tokens and client versions)
+## Hub switches: legacy tokens and client versions
 
 Both are hub environment settings and both default to off, so nothing changes until you set them.
 

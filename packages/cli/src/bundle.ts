@@ -13,7 +13,7 @@ import { getExtension, extensionsDir } from "./core/extensions.js";
 import { buildDenExtension, findDenExtension } from "./core/den-extensions.js";
 
 /** Packages the harness supplies to a pi-durable extension at load time; never bundled. */
-const DURABLE_EXTERNALS = ["@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "grammy"];
+const DURABLE_EXTERNALS = ["@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
 
 /** Build-time constants for an extension bundle: a bundled CJS file has no import.meta.url, so its package version is baked in. */
 export function extDefine(version: string | undefined): Record<string, string> {
@@ -176,8 +176,8 @@ export async function installDevExtensions(
 
 /**
  * pi-claude-bridge-stateless imports the Agent SDK statically (only as the default `queryFn`). The SDK is ESM and is not
- * resolvable from harness.cjs on a VPS (global install, no node_modules above the bundle), so a plain external
- * require would throw when the bridge initialises. The harness always injects the query function it resolved
+ * resolvable from a bundled extension on a VPS (global install, no node_modules above the bundle), so a plain external
+ * require would throw when the bridge initialises. The host always injects the query function it resolved
  * itself (engine loadQuery: harness tree, NODE_PATH, global install), so the bridge's own import is stubbed.
  * Both stubs apply to importers under pi-claude-bridge-stateless only (BRIDGE_IMPORTER). pnpm names the git dependency
  * by its package.json name (pi-claude-bridge), npm by the dependency key (-stateless), so both directory names match.

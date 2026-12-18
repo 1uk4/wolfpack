@@ -1,6 +1,6 @@
 /**
  * Memory actions: consolidate and promote as plain functions on the durable memory extension (pi's /wolf:consolidate
- * and /wolf:promote). Hosts (the createWolfHarness interval timer, task 10's routes) look them up by den
+ * and /wolf:promote). Hosts (the wolfd interval timer, task 10's routes) look them up by den
  * (memoryActionsFor), as they do the conversation reader. Lives in the harness so the host can reach it.
  */
 import type { ConsolidationResult } from "./consolidation.js";

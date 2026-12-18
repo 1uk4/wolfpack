@@ -1,7 +1,7 @@
 /**
  * Session-topic layer on a durable wolf: consolidate (pool -> session topics), promote (session topics -> den ->
  * inbox contributions) behind the single-promote guard, and reconcileDen at start. Driven through a sandboxed
- * startTestWolf and through the createWolfHarness-style Harness.open path (production), with the stubbed `engine.call`.
+ * startTestWolf and through the the former standalone harness-style Harness.open path (production), with the stubbed `engine.call`.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -199,7 +199,7 @@ describe("session-topic layer (sandboxed durable wolf)", () => {
   });
 });
 
-describe("session-topic layer (createWolfHarness-style Harness.open)", () => {
+describe("session-topic layer (the former standalone harness-style Harness.open)", () => {
   it("consolidate writes session topics; promote writes den topics and inbox contributions", async () => {
     const dir = tmp("host");
     const ops = tmp("ops");
@@ -231,7 +231,7 @@ describe("session-topic layer (createWolfHarness-style Harness.open)", () => {
   });
 });
 
-describe("host interval timer (createWolfHarness path)", () => {
+describe("host interval timer (the former standalone harness path)", () => {
   it("a tick consolidates + promotes (den topics + inbox files); threshold consolidation yields session topics only; one timer", async () => {
     const dir = tmp("host-timer");
     const ops = tmp("ops-timer");
@@ -255,7 +255,7 @@ describe("host interval timer (createWolfHarness path)", () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(existsSync(join(dir, "memory/topics"))).toBe(false);
 
-    // The host's tick (createWolfHarness): promote through the registered actions
+    // The host's tick (the former standalone harness): promote through the registered actions
     const job = memoryActionsFor(dir)!.promote();
     if (job.status !== "started") throw new Error("not started");
     await job.done;

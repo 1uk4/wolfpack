@@ -1,4 +1,4 @@
-/** The shared sweep host keeps what createWolfHarness did inline: same manager options, same timer behaviour. */
+/** The shared sweep host keeps what wolfd did inline: same manager options, same timer behaviour. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelTable } from "@wolfpack/engine";
 import { getSweepManager, type SweepManager } from "./sweep-worker.js";

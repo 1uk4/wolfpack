@@ -1,6 +1,6 @@
 /**
  * Pre-compaction capture: a durable conversation's uncaptured messages are observed before the compaction summary
- * replaces them (pi's session_before_compact analogue). Driven through a Harness opened the createWolfHarness way
+ * replaces them (pi's session_before_compact analogue). Driven through a Harness opened the the former standalone harness way
  * (Harness.open + attachConversationReader + the adapted memory extension): the wolf runtime exposes no compaction
  * settings, and a manual compaction only summarizes when keepRecentTokens is small enough to leave something to replace.
  */

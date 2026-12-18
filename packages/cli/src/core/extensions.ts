@@ -126,7 +126,7 @@ export function isLibrarian(keys: string[]): boolean {
  * librarian mode in-config (librarian's pattern since the Oct 2026 migration).
  *
  * Must match the harness's runtime check (`config.memory?.librarian === true`
- * in createWolfHarness) so sync ships the KB CLI to every wolf that runs the
+ * in the wolf host) so sync ships the KB CLI to every wolf that runs the
  * embedded librarian at runtime.
  */
 export function isLibrarianConfig(cfg: {

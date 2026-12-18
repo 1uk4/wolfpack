@@ -2,7 +2,7 @@
  * Per-den MemoryEvent bus: the harness-side half of the wolf event stream. The memory extension emits metadata-only
  * events (observation captured, topic consolidated, contribution emitted, promote lifecycle); wolfd's server
  * subscribes and fans them out on `GET /v1/wolves/:name/events`. Keyed by den like the actions registry, but
- * get-or-create: createWolfHarness (no HTTP /v1) gets a bus too, and emitting with no subscriber is a no-op.
+ * get-or-create: wolfd (no HTTP /v1) gets a bus too, and emitting with no subscriber is a no-op.
  */
 import { scanSecrets } from "@wolfpack/memory";
 import type { MemoryEvent } from "@wolfpack/protocol";

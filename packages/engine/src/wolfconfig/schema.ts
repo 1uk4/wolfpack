@@ -262,7 +262,7 @@ export interface WolfConfig {
   };
   /**
    * Extensions to load, by wolf.yaml short name (`memory`, `ask`, ...), in order. The loader that resolves them is
-   * the harness's; the same list drives createWolfHarness and wolfd.
+   * the harness's; the same list drives wolfd and wolfd.
    */
   extensions: string[];
   /** Provider plug-ins to load (wolf.yaml `plugins:`), by folder name under the plugins dir. */

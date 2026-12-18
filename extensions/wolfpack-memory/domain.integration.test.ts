@@ -1,6 +1,6 @@
 /**
  * Per-observation domain classification on the durable observer, through a real sandboxed durable wolf (startTestWolf)
- * and the createWolfHarness-style path. Parity with pi's orchestrator: domain context is built once when the wolf
+ * and the the former standalone harness-style path. Parity with pi's orchestrator: domain context is built once when the wolf
  * subscribes to more than one domain, the model tags each observation, and untagged ones are stamped with the
  * wolf.yaml `memory.defaultDomain` (default: first domain) at observe time. A work binding adds `work`, never a domain.
  */

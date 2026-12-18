@@ -173,7 +173,7 @@ export interface SdkAnchorSources {
 
 /**
  * Directories to resolve the SDK from, in order: the entry script's tree
- * (harness.cjs → agent/node_modules; in dev only, the repo's packages/harness/dist),
+ * (the bundled entry script → agent/node_modules; in dev only, the repo's packages/harness/dist),
  * NODE_PATH parents, the pinned global install, and cwd LAST (arbitrary, so it
  * must never beat the pinned global). The SDK can't be bundled (it spawns a
  * platform-native `claude` binary shipped as optional deps), so it is resolved

@@ -10,13 +10,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import createTasksExtension from "../../../extensions/wolfpack-memory/unified-tasks.js";
 import { WorkClient, WorkQueuedError } from "../../../extensions/wolfpack-memory/work-client.js";
-import { ensureDirectToken } from "./direct-token.js";
+import { ensureDirectToken } from "./router/direct-token.js";
 import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
 import { createPackRuntime } from "./pack/runtime.js";
 import { Outbox, flushOutbox, httpOutboxSender, type OutboxItem } from "./outbox.js";
-import { WorkerdServer } from "./proxy.js";
-import { staticRegistry } from "./registry.js";
-import { SigningKeyHolder } from "./signed-auth.js";
+import { WorkerdServer } from "./router/proxy.js";
+import { staticRegistry } from "./adapters/registry.js";
+import { SigningKeyHolder } from "./router/signed-auth.js";
 import { readWorkCopy, syncWorkCopy } from "./work-copy.js";
 import { packSeeder } from "../../hubd/src/testing/pack-seed.js";
 

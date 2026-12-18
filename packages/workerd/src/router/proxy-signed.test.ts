@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { verifySignedToken } from "@wolfpack/protocol/signed-token";
 import { DIRECT_TOKEN_HEADER, ensureDirectToken } from "./direct-token.js";
 import { WorkerdServer } from "./proxy.js";
-import { staticRegistry } from "./registry.js";
+import { staticRegistry } from "../adapters/registry.js";
 import { V1_ROUTES } from "@wolfpack/protocol";
 import { DEVICE_WRITE_ROUTES, SigningKeyHolder } from "./signed-auth.js";
 

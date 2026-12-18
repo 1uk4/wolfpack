@@ -11,7 +11,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "n
 import { join } from "node:path";
 import { parseTokenScope, type TokenClaims } from "@wolfpack/protocol";
 import { kidOfPublicKey, parseEd25519PublicKey, type SigningKeyInfo } from "@wolfpack/protocol/signed-token";
-import { workerdConfigDir } from "./hub-config.js";
+import { workerdConfigDir } from "../adapters/hub-config.js";
 
 export type CachedSigningKey = SigningKeyInfo;
 export const signingKeyCacheFile = (dir = workerdConfigDir()): string => join(dir, "signing-key.json");

@@ -2,7 +2,7 @@ import { request, type ClientRequest, type RequestOptions } from "node:http";
 import { performance } from "node:perf_hooks";
 import { WORKERD_REPORT_EVERY_MS, PresenceThreadSchema, type InventoryEntry, type PresenceThread, type PresenceWolfReport } from "@wolfpack/protocol";
 import type { ChildStatus } from "./supervisor.js";
-import { socketOf } from "./socket.js";
+import { socketOf } from "./adapters/socket.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
 

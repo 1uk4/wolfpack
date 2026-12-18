@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LinkCmd } from "@wolfpack/protocol";
-import { createCommandRunner } from "./commands.js";
+import { createCommandRunner } from "./router/commands.js";
 import { createMacUpdate } from "./mac-update.js";
 
 let dir = "";

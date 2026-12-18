@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WorkerdServer } from "./proxy.js";
+import { WorkerdServer } from "./router/proxy.js";
 import { Supervisor, backoffDelay, defaultWolfdCommand } from "./supervisor.js";
 import { FAKE_COMMAND, FAKE_WOLF, makeWolves, until } from "./testing/helpers.js";
 

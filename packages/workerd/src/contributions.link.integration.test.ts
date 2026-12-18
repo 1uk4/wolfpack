@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { contentHash } from "@wolfpack/kb/shared";
 import { LINK_CONTRIBUTION_MAX_BYTES, LINK_RECEIPT_MAX_BYTES, type LinkFrame } from "@wolfpack/protocol";
 import { WebSocketServer } from "ws";
-import { HubLink } from "./link.js";
+import { HubLink } from "./adapters/link.js";
 import { Outbox, OutboxError, outboxFileId, writeReceiptFile } from "./outbox.js";
 import { until } from "./testing/helpers.js";
 import { startLinkRig, type LinkRig, type RawLink } from "./testing/link-rig.js";

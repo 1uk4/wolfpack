@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { seal, type CheckResult } from "@wolfpack/protocol";
 import { createKeyStore, readKeyFileEnv, readKeyPresence } from "./key-store.js";
-import { loadOrCreateMachineKey, type MachineKey } from "./machine-key.js";
+import { loadOrCreateMachineKey, type MachineKey } from "./adapters/machine-key.js";
 
 const ANT = "sk-ant-api03-" + "a".repeat(40);
 const ANT2 = "sk-ant-api03-" + "b".repeat(40);

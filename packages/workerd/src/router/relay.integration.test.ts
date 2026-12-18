@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { HttpConsoleClient } from "@wolfpack/client";
 import { request as nodeRequest, type IncomingMessage } from "node:http";
 import { LINK_RELAY_PAUSE_HIGH, LINK_RELAY_HARD_SLACK, type LinkFrame } from "@wolfpack/protocol";
-import { startLinkRig, type LinkRig } from "./testing/link-rig.js";
+import { startLinkRig, type LinkRig } from "../testing/link-rig.js";
 
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {

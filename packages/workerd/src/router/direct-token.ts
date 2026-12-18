@@ -13,7 +13,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { workerdConfigDir } from "./hub-config.js";
+import { workerdConfigDir } from "../adapters/hub-config.js";
 
 /** The header the console sends the token in (never Authorization: that one is the hub's). */
 export const DIRECT_TOKEN_HEADER = "x-wolfpack-direct-token";

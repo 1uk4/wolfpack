@@ -2,7 +2,7 @@ import { afterAll, beforeAll } from "vitest";
 import { runContractSuite } from "@wolfpack/protocol/testing";
 import { StubServer } from "@wolfpack/protocol/testing";
 import { WorkerdServer } from "./proxy.js";
-import { staticRegistry } from "./registry.js";
+import { staticRegistry } from "../adapters/registry.js";
 
 /**
  * The /v1 contract run against workerd's PROXIED base URL, with a protocol StubServer as the upstream wolf

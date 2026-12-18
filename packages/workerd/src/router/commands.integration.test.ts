@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import { LINK_PROTOCOL_VERSION, commandResultOf } from "@wolfpack/protocol";
-import { runWorkerd, type RunningWorkerd } from "./run.js";
+import { runWorkerd, type RunningWorkerd } from "../run.js";
 import type { KeyHandler } from "./commands.js";
-import { FAKE_COMMAND, makeWolves, until } from "./testing/helpers.js";
+import { FAKE_COMMAND, makeWolves, until } from "../testing/helpers.js";
 
 let hub: HubServer;
 let dataDir = "";

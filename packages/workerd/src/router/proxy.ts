@@ -2,12 +2,12 @@ import { request as httpRequest, createServer, type IncomingHttpHeaders, type In
 import type { AddressInfo } from "node:net";
 import { ERROR_HTTP_STATUS, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, V1_ROUTE_KEYS, createV1RouteMatcher, type ErrorCode, type WolfSummary } from "@wolfpack/protocol";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
-import type { WolfRegistry } from "./registry.js";
-import { getJson, socketOf } from "./socket.js";
+import type { WolfRegistry } from "../adapters/registry.js";
+import { getJson, socketOf } from "../adapters/socket.js";
 import { DIRECT_TOKEN_HEADER, directTokenMatches } from "./direct-token.js";
 import { verifySignedToken } from "@wolfpack/protocol/signed-token";
 import { DEVICE_WRITE_ROUTES, signedScopeAllows, wolfScopeOf, type CachedSigningKey } from "./signed-auth.js";
-import { readKbDirect, type KbDirectOptions } from "./kb-direct.js";
+import { readKbDirect, type KbDirectOptions } from "../kb-direct.js";
 import { parseTokenScope, type TokenClaims } from "@wolfpack/protocol";
 
 export interface WorkerdServerOptions {
@@ -44,7 +44,7 @@ export interface WorkerdServerOptions {
 /** Every V1 route, named by its own `METHOD /path` key: the proxy answers GET /v1/wolves itself and forwards the rest to the wolf they name. */
 const matchAnyV1Route = createV1RouteMatcher(Object.fromEntries(V1_ROUTE_KEYS.map((k) => [k, k])));
 
-export const VERSION = stampedVersion([new URL("./VERSION", import.meta.url), new URL("../VERSION", import.meta.url)], new URL("../package.json", import.meta.url), { component: "workerd" });
+export const VERSION = stampedVersion([new URL("./VERSION", import.meta.url), new URL("../../VERSION", import.meta.url)], new URL("../../package.json", import.meta.url), { component: "workerd" });
 
 /** A loopback peer address (IPv4, IPv6 and IPv4-mapped IPv6). */
 export const isLoopbackPeer = (a: string | undefined): boolean => !!a && (a === "::1" || /^(::ffff:)?127\./.test(a));

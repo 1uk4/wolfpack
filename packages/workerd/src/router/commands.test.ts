@@ -153,7 +153,7 @@ describe("update.run", () => {
 
   it("every unit it starts is one the host's polkit rule lets workerd-wolves start", async () => {
     // Evaluate the real rule file (deploy/auto-update/50-workerd-wolves.rules) in a stand-in polkit, so the rule and runUpdate cannot drift.
-    const src = readFileSync(join(import.meta.dirname, "..", "..", "..", "deploy", "auto-update", "50-workerd-wolves.rules"), "utf8");
+    const src = readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "deploy", "auto-update", "50-workerd-wolves.rules"), "utf8");
     const rules: Array<(a: unknown, s: unknown) => unknown> = [];
     const polkit = { Result: { YES: "yes" }, addRule: (f: (a: unknown, s: unknown) => unknown) => rules.push(f) };
     new Function("polkit", src)(polkit);

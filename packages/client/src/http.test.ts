@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { StubServer } from "@wolfpack/protocol/stub";
+import { StubServer } from "@wolfpack/protocol/testing";
 import { PROTOCOL_VERSION_HEADER } from "@wolfpack/protocol";
 import {
   BusyError,

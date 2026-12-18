@@ -1,6 +1,6 @@
 /** Guard for the stub's V1 name table: no stale rows, every row reaches its handler, and a V1 route it does not serve is a 404. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { V1_ROUTE_KEYS } from "../v1/routes.js";
+import { V1_ROUTE_KEYS } from "../../v1/routes.js";
 import { StubServer } from "./server.js";
 import { STUB_ROUTE_NAMES } from "./route-names.js";
 

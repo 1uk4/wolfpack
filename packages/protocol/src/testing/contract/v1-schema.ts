@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { findV1Route } from "../v1/routes.js";
+import { findV1Route } from "../../v1/routes.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** The JSON (typed loosely: the suites check shapes at runtime) response schema of one V1_ROUTES entry, by method and path. Throws when the route is missing or streams. */

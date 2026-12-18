@@ -9,11 +9,11 @@ import {
   BindCardTextBodySchema,
   PutThreadFocusBodySchema,
   CreateThreadBodySchema,
-} from "../routes.js";
-import { createV1RouteMatcher } from "../v1/match.js";
+} from "../../routes.js";
+import { createV1RouteMatcher } from "../../v1/match.js";
 import { STUB_ROUTE_NAMES, type StubRouteName } from "./route-names.js";
-import { pageRange } from "../schema/common/paging.js";
-import { ThreadModelSchema } from "../schema/index.js";
+import { pageRange } from "../../schema/common/paging.js";
+import { ThreadModelSchema } from "../../schema/index.js";
 import {
   ATTACHMENT_IMAGE_TYPES,
   ATTACHMENT_MAX_BYTES,
@@ -36,7 +36,7 @@ import {
   DEFAULT_THREAD_SETTINGS,
   ThreadPatchSchema,
   CompactBodySchema,
-} from "../schema/index.js";
+} from "../../schema/index.js";
 
 /** A stub thread: the shared summary, plus the child fields on a subagent. */
 type StubThreadSummary = ThreadSummary & Partial<SubagentSummary>;

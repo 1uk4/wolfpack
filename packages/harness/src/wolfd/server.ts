@@ -2,7 +2,7 @@
  * WolfServer: serves the /v1 protocol for ONE wolf on 127.0.0.1, over many engine conversations: its home thread plus
  * feature threads. Each thread is a ThreadRuntime (thread.ts) holding its own running slot, buffers, subscribers, card
  * tracker and watch; routes look the thread up.
- * Mirrors the StubServer's semantics (packages/protocol/src/stub/server.ts); the contract suite is the definition
+ * Mirrors the StubServer's semantics (packages/protocol/src/testing/stub/server.ts); the contract suite is the definition
  * of correct.
  *
  * Architecture:

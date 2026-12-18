@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { DIRECT_TOKEN_HEADER, ensureDirectToken } from "./direct-token.js";
-import { healthShapeProblems } from "@wolfpack/protocol/stub";
+import { healthShapeProblems } from "@wolfpack/protocol/testing";
 import { WorkerdServer, isLoopbackPeer } from "./proxy.js";
 import { staticRegistry } from "./registry.js";
 import { Supervisor } from "./supervisor.js";

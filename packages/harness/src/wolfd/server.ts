@@ -29,6 +29,7 @@ import {
   CreateThreadBodySchema,
   GraduationConfirmBodySchema,
   ERROR_HTTP_STATUS,
+  toV1ErrorBody,
   PROTOCOL_VERSION,
   PROTOCOL_VERSION_HEADER,
   SubmitBodySchema,
@@ -2353,8 +2354,9 @@ export class WolfServer {
 
   private sendError(res: ServerResponse, e: HttpError, req?: IncomingMessage): void {
     if (e.drain !== undefined && req) drainBounded(req, e.drain);
-    res.writeHead(ERROR_HTTP_STATUS[e.code], { "Content-Type": "application/json", [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION), ...(e.details?.retryAfterSeconds ? { "Retry-After": String(e.details.retryAfterSeconds) } : {}) });
-    res.end(JSON.stringify({ code: e.code, message: e.message, retryable: e.code === "busy" || e.code === "memory_busy" || e.code === "rate_limited", ...(e.details ? { details: e.details } : {}) }));
+    const { status, body } = toV1ErrorBody(ERROR_HTTP_STATUS[e.code], { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) }, randomUUID());
+    res.writeHead(status, { "Content-Type": "application/json", [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION), ...(e.details?.retryAfterSeconds ? { "Retry-After": String(e.details.retryAfterSeconds) } : {}) });
+    res.end(JSON.stringify(body));
   }
 
   // ------------------------------------------------------------ state

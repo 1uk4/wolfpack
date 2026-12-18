@@ -54,7 +54,7 @@ describe("consolidate as a job", () => {
 
     const busy = await post();
     expect(busy.status).toBe(409);
-    expect(((await busy.json()) as { code: string }).code).toBe("memory_busy");
+    expect(((await busy.json()) as { error: { details: { reason: string } } }).error.details).toMatchObject({ reason: "memory_busy" });
 
     release();
     await expect.poll(() => events.some((e) => e.type === "consolidate_finished")).toBe(true);
@@ -94,7 +94,7 @@ describe("consolidate as a job", () => {
     expect((await status()).consolidating).toEqual({ jobId: "auto" });
     const busy = await post();
     expect(busy.status).toBe(409);
-    expect(((await busy.json()) as { code: string }).code).toBe("memory_busy");
+    expect(((await busy.json()) as { error: { details: { reason: string } } }).error.details).toMatchObject({ reason: "memory_busy" });
     expect(calls).toBe(0);
   });
 });

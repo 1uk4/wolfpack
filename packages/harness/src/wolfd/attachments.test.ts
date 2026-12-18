@@ -177,7 +177,7 @@ describe("attachments in history and the GET route", () => {
     for (const id of ["nope", "../../etc/passwd", "..\\..\\x", `${att.id}.png`, `${att.id}/../${att.id}`, "00000000-0000-4000-8000-000000000000"]) {
       const res = await fetch(getUrl(tw, tw.home, id));
       expect(res.status, id).toBe(404);
-      expect(((await res.json()) as { code: string }).code).toBe("not_found");
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("not_found");
     }
     expect((await fetch(getUrl(tw, "testwolf/nope", att.id))).status).toBe(404);
     // A raw (unencoded) traversal path never reaches the file system either.
@@ -210,7 +210,7 @@ describe("attachment edge cases", () => {
     const url = `${tw.url}/v1/threads/${encodeURIComponent(tw.home)}/attachments`;
     const res = await fetch(url, { method: "POST", body: PNG, headers: { "Content-Type": "" } });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { message: string }).message).toMatch(/missing Content-Type/);
+    expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(/missing Content-Type/);
     const refs = Array.from({ length: 9 }, () => ({ id: "00000000-0000-4000-8000-000000000000" }));
     await expect(tw.client.submit(tw.home, "x", { attachments: refs })).rejects.toThrow();
   });
@@ -242,7 +242,7 @@ describe("attachment edge cases", () => {
       duplex: "half",
     } as RequestInit);
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { message: string }).message).toMatch(/too large/);
+    expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(/too large/);
   });
 
   it("an over-cap Content-Length is refused up front with the error response", async () => {
@@ -250,6 +250,6 @@ describe("attachment edge cases", () => {
     const big = new Uint8Array(ATTACHMENT_MAX_BYTES + 1024);
     const res = await fetch(`${tw.url}/v1/threads/${encodeURIComponent(tw.home)}/attachments`, { method: "POST", headers: { "Content-Type": "image/png" }, body: big });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { message: string }).message).toMatch(/too large/);
+    expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(/too large/);
   });
 });

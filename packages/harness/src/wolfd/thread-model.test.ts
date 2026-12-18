@@ -94,7 +94,7 @@ describe("thread model", () => {
     const url = await start();
     const r = await put(url, "w/home", { model: { provider: "anthropic", id: "good" } });
     expect(r.status).toBe(502);
-    expect((await r.json()).code).toBe("engine_error");
+    expect((await r.json()).error.code).toBe("engine_error");
   });
 
   it("refuses to set a model when the hub cannot be asked, but still clears one", async () => {

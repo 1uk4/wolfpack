@@ -11,9 +11,9 @@
  * the pass is not retried. Never throws.
  */
 import type { Engine } from "@wolfpack/engine";
-import { WorkApiError, type WorkRecordStore } from "../work-record.js";
+import { WorkApiError, type WorkRecordStore } from "../work-log/work-record.js";
 import { finalPassId, tidyRecord } from "./record-tidy.js";
-import { clip } from "../clip.js";
+import { clip } from "../pool/clip.js";
 import { appendCompacting } from "./compact.js";
 import { sweepPendingDistills, type SweepClient } from "./ship-distill.js";
 

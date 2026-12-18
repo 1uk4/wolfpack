@@ -6,7 +6,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { buildObserverPrompt, buildCrawlObserverPrompt } from "../../observer/prompts.js";
 import { buildCrawlConsolidatePrompt } from "../../crawl/consolidate.js";
 import { buildJourneyPrompt } from "../../crawl/journey.js";
-import { getStageContext } from "../../work-memory.js";
+import { getStageContext } from "../../work-log/work-memory.js";
 import { fillPromptTemplate } from "./template.js";
 import { SESSION_CONSOLIDATION_USER_PROMPT } from "./consolidations.js";
 

@@ -130,7 +130,7 @@ export {
   type SummarizeTaskInput,
   type SummarizeTaskResult,
   type WorkEventContext,
-} from "../work-memory.js";
+} from "../work-log/work-memory.js";
 
 // A feature follows its tasks into build
 export { syncFeatureStage, type StageSyncClient } from "./stage-sync.js";

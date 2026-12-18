@@ -22,7 +22,7 @@ import {
   type DirectGraduationClient,
 } from "./graduate.js";
 import { finalFeaturePass } from "./final-pass.js";
-import { InMemoryWorkRecordStore } from "../work-record.js";
+import { InMemoryWorkRecordStore } from "../work-log/work-record.js";
 import { kbFor } from "../testing/kb.js";
 
 let n = 0;

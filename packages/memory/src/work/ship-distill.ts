@@ -15,7 +15,7 @@
 import { isCompleteStage, kindOfRole, roleOfWorkKind } from "@wolfpack/kb-core";
 import { z } from "zod";
 import { WORK_DISTILL_SYSTEM, buildWorkDistillPrompt, parseWorkDistillOutput, type Engine } from "@wolfpack/engine";
-import { extractRecord, RECORD_HEADING, type WorkRecordStore, type RecordAppendLine, type RecordLineKind } from "../work-record.js";
+import { extractRecord, RECORD_HEADING, type WorkRecordStore, type RecordAppendLine, type RecordLineKind } from "../work-log/work-record.js";
 import { appendCompacting } from "./compact.js";
 import { outcomesText } from "./rollup.js";
 

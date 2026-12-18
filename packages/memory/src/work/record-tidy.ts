@@ -13,7 +13,7 @@
 import { z } from "zod";
 import { WORK_TIDY_SYSTEM, buildWorkTidyPrompt, parseWorkTidyOutput, type Engine } from "@wolfpack/engine";
 import { recordOverCap } from "@wolfpack/protocol";
-import { extractRecord, RECORD_HEADING } from "../work-record.js";
+import { extractRecord, RECORD_HEADING } from "../work-log/work-record.js";
 import { outcomesText } from "./rollup.js";
 
 export const finalPassId = (itemId: string): string => `final-pass:${itemId}`;

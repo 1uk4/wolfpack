@@ -41,7 +41,7 @@
 
 import { roleOfWorkKind } from "@wolfpack/kb-core";
 import { demoteHeadings } from "@wolfpack/kb-core";
-import { findSection } from "../work-record.js";
+import { findSection } from "../work-log/work-record.js";
 
 export const OUTCOMES_HEADING = "## Outcomes";
 

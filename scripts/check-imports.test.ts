@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs
-import { checkImports, PACKAGE_LAYERS } from "./check-imports.mjs";
+import { checkImports, PACKAGE_LAYERS, scanImports } from "./check-imports.mjs";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -33,7 +33,18 @@ describe("check-imports", () => {
     const peers = PACKAGE_LAYERS.find((g: string[]) => g.includes("hubd"));
     expect(peers).toEqual(expect.arrayContaining(["hubd", "harness", "workerd"]));
   });
-  it("ignores test files and unlisted packages", () => {
-    expect(run({ "packages/low/src/a.test.ts": `import "@wolfpack/high";\n`, "packages/low/src/b.ts": `import "@wolfpack/other";\n` })).toEqual([]);
+  it("ignores unlisted packages", () => {
+    expect(run({ "packages/low/src/b.ts": `import "@wolfpack/other";\n` })).toEqual([]);
+  });
+  it("lets tests and testing/ helpers import a devDependency, reported as test-only", () => {
+    const root = repo({
+      "packages/low/package.json": JSON.stringify({ devDependencies: { "@wolfpack/high": "*" } }),
+      "packages/low/src/a.test.ts": `import "@wolfpack/high";\n`,
+      "packages/low/src/testing/rig.ts": `import { h } from "@wolfpack/high";\n`,
+      "packages/low/src/testing/other.ts": `import { m } from "@wolfpack/mid";\n`,
+    });
+    const { violations, testOnly } = scanImports(root, layers);
+    expect(testOnly.map((x: { file: string }) => x.file).sort()).toEqual(["packages/low/src/a.test.ts", "packages/low/src/testing/rig.ts"]);
+    expect(violations).toEqual([{ from: "low", to: "mid", file: "packages/low/src/testing/other.ts" }]);
   });
 });

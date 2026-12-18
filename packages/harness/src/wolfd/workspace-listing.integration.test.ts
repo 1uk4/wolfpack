@@ -120,4 +120,12 @@ describe("workspace listing", () => {
     bus.emit("update", root);
     expect((await workspaceListing(deps, root, "")).files.map((f) => f.path)).toContain("later.ts");
   });
+
+  it("returns an empty listing for a registered folder that sits inside a repo it does not own", async () => {
+    const stray = join(root, "stray");
+    mkdirSync(stray);
+    writeFileSync(join(stray, "loose.txt"), "x\n");
+    const r = await workspaceListing({ ...deps, roots: () => [stray] }, stray, "");
+    expect(r).toEqual({ dir: "", dirs: [], files: [] });
+  });
 });

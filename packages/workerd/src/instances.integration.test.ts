@@ -65,3 +65,20 @@ it("reports only the main repo in a workspace's repos, never its linked worktree
   const rows = await instancesOf([{ identity: { name: "wolfa", domains: [] }, capability: { workspace: home }, workspacesRoot: root }]);
   expect(rows.map((r) => r.repos)).toEqual([[{ name: "home", rel: "home", kind: "git" }]]);
 });
+
+it("drops a removed workspace folder and its removed repos on the next report, not after the cache expires", async () => {
+  const root = tmp();
+  for (const w of ["alpha", "beta"]) {
+    mkdirSync(join(root, w, "one", ".git"), { recursive: true });
+    mkdirSync(join(root, w, "two", ".git"), { recursive: true });
+    writeFileSync(join(root, w, "workspace.yaml"), `version: 1\nname: ${w}\nadapter:\n  kind: folder\n`);
+  }
+  const wolves = [{ ...wolf("wren", root, []), workspacesRoot: root }];
+  const first = await instancesOf(wolves);
+  expect(first.map((r) => r.workspace)).toEqual(["alpha", "beta"]);
+  rmSync(join(root, "alpha", "two"), { recursive: true });
+  rmSync(join(root, "beta"), { recursive: true });
+  const next = await instancesOf(wolves);
+  expect(next.map((r) => r.workspace)).toEqual(["alpha"]);
+  expect(next[0]!.repos?.map((r) => r.rel)).toEqual(["one"]);
+});

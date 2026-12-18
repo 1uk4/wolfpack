@@ -14,12 +14,12 @@ describe("listRepos with linked worktrees", () => {
     expect(listRepos(repo.base)).toEqual([{ name: "home", rel: "home", kind: "git" }]);
   });
 
-  it("skips a worktree whose main repo is outside the workspace", () => {
+  it("lists one entry for a worktree whose main repo is outside the workspace", () => {
     repo = makeTempRepo("home");
     const other = makeTempRepo("elsewhere");
     try {
       other.git(["worktree", "add", "-q", "-b", "feat-x", join(repo.base, "feat-x")]);
-      expect(listRepos(repo.base)).toEqual([{ name: "home", rel: "home", kind: "git" }]);
+      expect(listRepos(repo.base)).toEqual([{ name: "feat-x", rel: "feat-x", kind: "git" }, { name: "home", rel: "home", kind: "git" }]);
     } finally { other.cleanup(); }
   });
 });

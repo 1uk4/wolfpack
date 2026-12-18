@@ -34,6 +34,10 @@ describe("base repos", () => {
 		assert.deepEqual(r.map((x) => [x.rel, x.path]), [["home", "/w/proj/home"], ["other", "/w/proj/other"]]);
 		assert.equal(r[0]!.stats?.lines, 30);
 	});
+	it("ignores plain folders when a git repo exists", () => {
+		const r = baseRepos(undefined, { path: "/w/p", workspace: "p", repos: [{ name: "wren", rel: "wren", kind: "git" }, { name: "stray", rel: "stray", kind: "folder" }] });
+		assert.deepEqual(r.map((x) => x.rel), ["wren"]);
+	});
 	it("keeps a folder-only workspace's folders", () => {
 		const r = baseRepos({ kind: "workspace", path: "/w/f", children: [] }, { path: "/w/f", workspace: "f", repos: [{ name: "a", rel: "a", kind: "folder" }] });
 		assert.deepEqual(r.map((x) => x.rel), ["a"]);

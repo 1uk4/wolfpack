@@ -102,10 +102,10 @@ async function discovered(root: string, wolf: string) {
   discCache.set(k, e);
   return e;
 }
-async function reposOf(dir: string) {
+async function reposOf(dir: string, wolf?: string) {
   const hit = repoCache.get(dir);
   if (hit && Date.now() - hit.at < FRESH_MS) return hit.repos;
-  const repos = listRepos(dir);
+  const repos = listRepos(dir, wolf);
   repoCache.set(dir, { at: Date.now(), repos });
   return repos;
 }
@@ -133,7 +133,7 @@ export async function instancesOf(wolves: { identity: { name: string; domains: s
       for (const d of found) {
         const key = `${w.identity.name}:${d.name}`;
         const ref = await cachedRef(d.homeCheckout ?? d.dir);
-        const row = ReportedInstanceSchema.safeParse({ workspace: d.name, wolf: w.identity.name, path: d.dir, domain: d.domain, repos: await reposOf(d.dir), ...(ref ? { manifestRef: ref } : {}) });
+        const row = ReportedInstanceSchema.safeParse({ workspace: d.name, wolf: w.identity.name, path: d.dir, domain: d.domain, repos: await reposOf(d.dir, w.identity.name), ...(ref ? { manifestRef: ref } : {}) });
         if (!row.success) { log(`[workerd] workspace ${JSON.stringify(d.name).slice(0, 80)} of wolf ${JSON.stringify(w.identity.name).slice(0, 80)} not reported: ${row.error.issues[0]?.message ?? "invalid"}`); continue; }
         push(key, row.data);
       }

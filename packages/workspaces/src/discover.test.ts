@@ -64,3 +64,23 @@ describe("listRepos", () => {
     ].sort((a, b) => (a.rel < b.rel ? -1 : 1)));
   });
 });
+
+describe("listRepos with the main repo outside the workspace", () => {
+  it("lists one repo, the wolf-named worktree, and not the other worktrees or a stray folder", () => {
+    const root = tmp();
+    const ws = join(root, "ws");
+    for (const n of ["wren", "feat-a", "feat-b"]) put(join(ws, n, ".git"), `gitdir: ${root}/main/.git/worktrees/${n}\n`);
+    put(join(ws, "feat-stray", "notes.txt"), "x");
+    const repos = listRepos(ws, "wren");
+    expect(repos.filter((r) => r.kind === "git")).toEqual([{ name: "wren", rel: "wren", kind: "git" }]);
+  });
+  it("falls back to the wolf branch, then a non-feat name, then the first", () => {
+    const root = tmp();
+    const ws = join(root, "ws");
+    put(join(ws, "feat-a", ".git"), `gitdir: ${root}/main/.git/worktrees/a\n`);
+    put(join(ws, "feat-b", ".git"), `gitdir: ${root}/main/.git/worktrees/b\n`);
+    put(join(root, "main/.git/worktrees/b/HEAD"), "ref: refs/heads/wolf/wren\n");
+    expect(listRepos(ws, "wren").filter((r) => r.kind === "git").map((r) => r.name)).toEqual(["feat-b"]);
+    expect(listRepos(ws).filter((r) => r.kind === "git").map((r) => r.name)).toEqual(["feat-a"]);
+  });
+});

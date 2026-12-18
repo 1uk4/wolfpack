@@ -1,6 +1,6 @@
 /** Workspace discovery under a wolf's workspaces root, and a git-free scan of the repos inside one workspace. */
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { AdapterKind } from "@wolfpack/work";
 import { WORKSPACE_FILE, readWorkspaceFile } from "./workspace-file.js";
 
@@ -53,26 +53,39 @@ export function discoverWorkspaces(root: string, wolfName?: string): DiscoveredW
 
 const isGitRepo = (p: string) => existsSync(join(p, ".git")) || (existsSync(join(p, "HEAD")) && isDir(join(p, "objects")));
 
-/** A linked worktree: `.git` is a file pointing into `<main>/.git/worktrees/<x>`. It is a checkout of a repo, not a repo. */
-const isLinkedWorktree = (p: string) => {
+/** A linked worktree: `.git` is a file pointing into `<main>/.git/worktrees/<x>`. Returns its git dir and the main repo root, or undefined. */
+const linkedInfo = (p: string): { gitdir: string; main: string } | undefined => {
   try {
     const g = join(p, ".git");
-    if (!statSync(g).isFile()) return false;
-    return /^gitdir:\s*.*[\\/]worktrees[\\/][^\\/]+\s*$/m.test(readFileSync(g, "utf8"));
-  } catch { return false; }
+    if (!statSync(g).isFile()) return undefined;
+    const m = /^gitdir:\s*(.*[\\/]worktrees[\\/][^\\/]+)\s*$/m.exec(readFileSync(g, "utf8"));
+    if (!m) return undefined;
+    const gitdir = m[1]!.trim();
+    const common = gitdir.replace(/[\\/]worktrees[\\/][^\\/]+$/, "");
+    return { gitdir, main: dirname(common) };
+  } catch { return undefined; }
+};
+const branchOf = (gitdir: string): string | undefined => {
+  try { return /^ref:\s*refs\/heads\/(.+?)\s*$/m.exec(readFileSync(join(gitdir, "HEAD"), "utf8"))?.[1]; } catch { return undefined; }
 };
 
-/** Repos and plain folders in a workspace, at most 2 levels deep, without running git. Repos are not descended into; linked worktrees are skipped (their main repo is listed when it is in the workspace). Sorted by `rel`. */
-export function listRepos(dir: string): WorkspaceRepo[] {
+/** Repos and plain folders in a workspace, at most 2 levels deep, without running git. Repos are not descended into. A linked worktree is skipped when its main repo is listed in the workspace; when the main repo is outside, the worktrees of one main repo yield a single entry (the one named `wolfName`, else on branch `wolf/<wolfName>`, else without a `feat-` prefix, else the first by name). Sorted by `rel`. */
+export function listRepos(dir: string, wolfName?: string): WorkspaceRepo[] {
   const out: WorkspaceRepo[] = [];
-  /** Lists `base`'s children; returns true when a git repo was found at or below it. A nested folder is listed only when it leads to a repo. */
+  const real = (() => { try { return realpathSync(dir); } catch { return dir; } })().replace(/\/$/, "");
+  const groups = new Map<string, { name: string; rel: string; gitdir: string }[]>();
   const walk = (base: string, rel: string, depth: number): boolean => {
     let found = false;
     for (const name of subdirs(base)) {
       if (name === ".git") continue;
       const p = join(base, name);
       const r = rel ? `${rel}/${name}` : name;
-      if (isLinkedWorktree(p)) continue; // thread worktrees are registered as roots by wolfd, never listed as repos
+      const lw = linkedInfo(p);
+      if (lw) {
+        const inside = lw.main === real || lw.main.startsWith(real + "/");
+        if (!inside) { const l = groups.get(lw.main) ?? []; l.push({ name, rel: r, gitdir: lw.gitdir }); groups.set(lw.main, l); found = true; }
+        continue;
+      }
       if (isGitRepo(p)) { out.push({ name, rel: r, kind: "git" }); found = true; continue; }
       const at = out.length;
       const below = depth < 2 ? walk(p, r, depth + 1) : false;
@@ -82,6 +95,10 @@ export function listRepos(dir: string): WorkspaceRepo[] {
     return found;
   };
   walk(dir, "", 1);
+  for (const l of groups.values()) {
+    const pick = (wolfName && l.find((x) => x.name === wolfName)) || (wolfName && l.find((x) => branchOf(x.gitdir) === `wolf/${wolfName}`)) || l.find((x) => !x.name.startsWith("feat-")) || l[0]!;
+    out.push({ name: pick.name, rel: pick.rel, kind: "git" });
+  }
   return out.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
 }
 

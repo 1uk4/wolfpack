@@ -63,7 +63,8 @@ export function baseRepos(raw: Record<string, unknown> | undefined, inst: { path
 	const bases = new Map(nodes.filter((n) => n.kind === "base" && typeof n.path === "string").map((n) => [n.path as string, n]));
 	const wts = new Set(nodes.filter((n) => (n.kind === "worktree" || n.kind === "branch") && typeof n.path === "string").map((n) => n.path as string));
 	const abs = (rel: string) => (rel === "." || rel === "" ? inst.path : `${inst.path.replace(/\/$/, "")}/${rel}`);
-	const cands: { name: string; rel: string; kind: "git" | "folder" }[] = inst.repos?.length ? inst.repos
+	const listed = inst.repos?.length ? (inst.repos.some((r) => r.kind === "git") ? inst.repos.filter((r) => r.kind === "git") : inst.repos) : undefined;
+	const cands: { name: string; rel: string; kind: "git" | "folder" }[] = listed ? listed
 		: bases.size ? [...bases.keys()].map((p) => ({ name: p.split("/").pop() ?? p, rel: p.startsWith(`${inst.path}/`) ? p.slice(inst.path.length + 1) : ".", kind: "git" as const }))
 		: [{ name: inst.workspace, rel: ".", kind: "git" }];
 	const out: BaseRepo[] = [];

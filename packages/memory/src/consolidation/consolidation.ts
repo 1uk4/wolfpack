@@ -9,7 +9,7 @@ export { drainWorkObservations, type DrainWorkConfig } from "./work-step.js";
 export { durableSessionTopics, DURABLE_SESSION_ID, type SessionTopicsLocation } from "./session-fold.js";
 import { join } from "node:path";
 import { loadModelTable, type Engine, type ModelTable } from "@wolfpack/engine";
-import { buildDomainContext, consolidateSession, type ConsolidateResult, reconcileDen, envDomains, type WorkRecordStore, refuseTagged, WorkPendingState, observationIds, shouldFlushWorkLog, type ArchiveOutcome } from "../index.js";
+import { buildDomainContext, consolidateSession, type ConsolidateResult, envDomains, type WorkRecordStore, refuseTagged, WorkPendingState, observationIds, shouldFlushWorkLog, type ArchiveOutcome } from "../index.js";
 import { type KbRoots } from "@wolfpack/kb-core";
 import { kbPortFor } from "./kb-port.js";
 import { readPool, overflowAbove, settlePool, withPoolLock, safely, type PoolObservation, type Handled } from "./pool.js";
@@ -39,11 +39,11 @@ export interface ConsolidationConfig {
   apiKey?: string;
   /** KB roots for emitting deltas to the librarian (optional) */
   kbRoots?: KbRoots;
-  /** Default domain hint for KB emissions (default: wolfpack) */
+  /** Unused by consolidatePool since the legacy pool-to-den path was removed; kept so existing callers compile. */
   defaultDomain?: string;
   /** Wolf's subscribed domains (enables per-observation domain routing) */
   domains?: string[];
-  /** Skip emitting to KB (default: false) */
+  /** Unused by consolidatePool since the legacy pool-to-den path was removed; kept so existing callers compile. */
   skipClaims?: boolean;
   /**
    * Pool tokens to leave behind: consolidate only the oldest observations above this target and keep the newest
@@ -58,11 +58,11 @@ export interface ConsolidationConfig {
   ignoreBackoff?: boolean;
   /** Optional progress callback */
   onProgress?: (msg: string) => void;
-  /** Called per topic written (session topics or, on the legacy path, den topics). Metadata only. */
+  /** Called per session topic written. Metadata only. */
   onTopic?: (t: ConsolidatedTopic) => void;
   /** Called per Record rewritten from tagged observations. `work` is the item that holds the Record (the feature when the Record lives there). Metadata only. */
   onRecord?: (r: { work: string; observationCount: number; chars?: number }) => void;
-  /** Called per den topic archived by the legacy path's reconcile (`entryId` null: rejected). */
+  /** Unused by consolidatePool since the legacy pool-to-den path was removed; kept so existing callers compile (promote takes its own). */
   onArchive?: (a: { id: string; entryId: string | null }) => void;
   /** `memory.consolidation.maxTopics`: session topics the model is sent; the least recently updated move to `evicted/` (default 40). */
   maxTopics?: number;
@@ -120,8 +120,6 @@ async function consolidatePoolInner(
     wolfDen,
     wolfName,
     kbRoots,
-    defaultDomain = "wolfpack",
-    skipClaims = false,
     minObservations = 5,
     minTokens = 1000,
     onProgress,
@@ -212,23 +210,21 @@ async function consolidatePoolInner(
     return { observationsProcessed: handled.length, topicsCreated: 0, topicsMerged: 0, topicsSkipped: 0, claimsSubmitted: 0, recordsWritten, observationsPending: pending, ...(retryAt ? { retryAt } : {}) };
   }
 
-  {
-    const folded = await consolidateToSessionTopics(config, engine, denObs, domainCtx);
-    // A write dropped as blind leaves its observations in the pool (the model gets them again next run), as on the legacy path.
-    const kept = folded.blindDropped > 0;
-    if (kept) onProgress?.(`${denObs.length} observation(s) stay in the pool: ${folded.blindDropped} write(s) were dropped as blind`);
-    await settlePool(wolfDen, [...handled, ...(kept ? [] : denHandled("den"))], onProgress, config.poolLock);
-    return {
-      observationsProcessed: handled.length + (kept ? 0 : denObs.length),
-      topicsCreated: folded.created,
-      topicsMerged: folded.merged,
-      topicsSkipped: folded.skipped,
-      claimsSubmitted: 0,
-      recordsWritten,
-      observationsPending: pending,
-      ...(retryAt ? { retryAt } : {}),
-    };
-  }
+  const folded = await consolidateToSessionTopics(config, engine, denObs, domainCtx);
+  // A write dropped as blind leaves its observations in the pool (the model gets them again next run).
+  const kept = folded.blindDropped > 0;
+  if (kept) onProgress?.(`${denObs.length} observation(s) stay in the pool: ${folded.blindDropped} write(s) were dropped as blind`);
+  await settlePool(wolfDen, [...handled, ...(kept ? [] : denHandled("den"))], onProgress, config.poolLock);
+  return {
+    observationsProcessed: handled.length + (kept ? 0 : denObs.length),
+    topicsCreated: folded.created,
+    topicsMerged: folded.merged,
+    topicsSkipped: folded.skipped,
+    claimsSubmitted: 0,
+    recordsWritten,
+    observationsPending: pending,
+    ...(retryAt ? { retryAt } : {}),
+  };
 }
 
 

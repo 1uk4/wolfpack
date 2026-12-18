@@ -306,7 +306,7 @@ Each step ships alone and leaves the wolf working. Plugins are bundled with the 
 
 **Offline first run.** Bundled plugins are resolved from the install, never fetched. A test starts a wolf with no network and an empty plugins dir and asserts the four tool sets are present.
 
-**Legacy.** `wolfpack sync` today deploys extension bundles to `<den>/extensions/<name>/index.js` (see `packages/cli/src/bundle.ts` and the `AVAILABLE_EXTENSIONS` registry in `packages/cli/src/extensions.ts`). After step 4 the registry keeps only `telegram` and `browser`, and sync stops shipping memory as a den extension.
+**Legacy.** `wolfpack sync` today deploys extension bundles to `<den>/extensions/<name>/index.js` (see `packages/cli/src/bundle.ts` and the `AVAILABLE_EXTENSIONS` registry in `packages/cli/src/core/extensions.ts`). After step 4 the registry keeps only `telegram` and `browser`, and sync stops shipping memory as a den extension.
 
 **Outside the five.** The Claude subscription bridge (work-wolfpack-dcyQcRG) ships as a provider plugin (`claude-bridge`) from the existing `claude-stateless` / `pi-claude-bridge` code. GitHub (work-wolfpack-X81Bly4) ships as a tools-only plugin.
 

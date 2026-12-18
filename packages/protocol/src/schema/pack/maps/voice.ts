@@ -1,25 +1,23 @@
 import type { SystemMap } from "../system-map.js";
 
-/** Voice notes arrive through the Telegram bridge, which downloads them and transcribes them in-process on the wolf's own machine
- * (extensions/wolfpack-telegram): a remote transcription server when one is configured, else local whisper.cpp, else the
- * bridge replies that voice transcription is not configured (work-wolfpack-XosGiU4). No model prompt. */
+/** Voice notes arrive through the Telegram bridge (extensions/wolfpack-telegram), which downloads them and hands them to the
+ * wolf as an audio attachment. Nothing transcribes them under wolfd: the in-process transcriber (work-wolfpack-XosGiU4) lived
+ * only in the standalone harness wolf, deleted in work-wolfpack-dxFaxTX. No model prompt. */
 export const VOICE_MAP: SystemMap = {
   id: "voice",
   title: "Voice",
-  summary: "A Telegram voice note is downloaded and transcribed on the wolf's own machine, by a remote transcription server if one is configured, else by local whisper.cpp. The transcript becomes the message. When neither is set up the bridge replies that voice transcription is not configured. No model prompt is used.",
+  summary: "A Telegram voice note is downloaded by the Telegram bridge and reaches the wolf as an audio file attachment. It is not transcribed: the transcriber lived only in the removed standalone wolf. No model prompt is used.",
   triggers: [{ id: "t-voice", kind: "event", label: "A voice message arrives", description: "Telegram", codeRef: "extensions/wolfpack-telegram/index.ts:649" }],
   actors: [{ id: "owner", kind: "owner", label: "Owner" }, { id: "wolf", kind: "wolf", label: "Wolf thread" }],
   modelCalls: [],
   codeSteps: [
-    { id: "download", label: "Download the voice note from Telegram", codeRef: "extensions/wolfpack-telegram/index.ts:427" },
-    { id: "transcribe", label: "Transcribe on this machine: remote server if configured, else local whisper.cpp, else reply not configured", codeRef: "extensions/wolfpack-telegram/index.ts:649" },
+    { id: "download", label: "Download the voice note from Telegram and attach it as an audio file", codeRef: "extensions/wolfpack-telegram/index.ts:427" },
   ],
   stores: [{ id: "thread", kind: "thread", label: "Thread" }],
   edges: [
     { from: "t-voice", to: "owner", label: "triggers", crosses: "voice note" },
     { from: "owner", to: "download", label: "sends", crosses: "voice note" },
-    { from: "download", to: "transcribe", label: "sends", crosses: "voice note audio" },
-    { from: "transcribe", to: "wolf", label: "returns", crosses: "transcript text" },
+    { from: "download", to: "wolf", label: "sends", crosses: "audio attachment" },
     { from: "wolf", to: "thread", label: "writes", crosses: "message" },
   ],
   verifiedAgainst: "af6b8ad43",

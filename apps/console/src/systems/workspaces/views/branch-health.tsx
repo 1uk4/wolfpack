@@ -13,7 +13,7 @@ function rowsOf(n: Health, parent: string | undefined, depth: number): { n: Heal
 		return (n.children ?? []).flatMap((c) => {
 			if ((c as { kind?: string }).kind !== "base") return rowsOf(c, parent, depth);
 			const path = (c as { path?: string }).path ?? "";
-			const head = { ...c, branch: path.split("/").filter(Boolean).pop() ?? "repo", children: [], stats: undefined, health: undefined, safeToDelete: false } as Health;
+			const head = { ...c, branch: typeof c.branch === "string" && c.branch ? c.branch : path.split("/").filter(Boolean).pop() ?? "repo", children: [], stats: undefined, health: undefined, safeToDelete: false } as Health;
 			return [{ n: head, depth }, ...(c.children ?? []).flatMap((k) => rowsOf(k, undefined, depth + 1))];
 		});
 	}

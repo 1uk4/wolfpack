@@ -60,4 +60,17 @@ describe("multi-repo tree", () => {
 		const rows = [...m.host.querySelectorAll("li")].map((li) => (li.textContent ?? "").replace(/\s+/g, " ").trim());
 		assert.deepEqual(rows.map((r) => r.replace(/dirty$/, "")), ["one", "feat/x", "two"]);
 	});
+	it("labels a checkout row by its branch with the folder path on hover, and a stray folder by its own name", async () => {
+		const t = { kind: "workspace", path: "/ws/p", children: [
+			{ kind: "folder", branch: "apps", path: "/ws/p/feat-x--row-abc123", children: [{ kind: "folder", branch: "apps", path: "/ws/p/feat-x--row-abc123/apps" }] },
+			{ kind: "base", branch: "wolf/wren", path: "/ws/p/wren", stats: { files: 1, lines: 1, testLines: 0 } },
+			{ kind: "base", branch: "feat/y", path: "/ws/p/y-folder", stats: { files: 1, lines: 1, testLines: 0 } },
+		] };
+		const s = buildScope(toBranchNode(t, "/ws/p", "p"));
+		assert.deepEqual(s.children.map((c) => c.name).sort(), ["feat-x--row-abc123", "feat/y", "wolf/wren"]);
+		assert.equal(s.children.find((c) => c.name === "feat/y")!.path, "/ws/p/y-folder");
+		const m = await mountView(<BranchHealth tree={t} />, { hash: "#/workspaces", api: {} });
+		const spans = [...m.host.querySelectorAll("li span[title]")].map((e) => [e.textContent, e.getAttribute("title")]);
+		assert.deepEqual(spans, [["wolf/wren", "/ws/p/wren"], ["feat/y", "/ws/p/y-folder"]]);
+	});
 });

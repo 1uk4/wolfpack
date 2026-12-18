@@ -9,9 +9,8 @@
  * BODY HASH: each record carries `h` = requestHash(method, route, body). The same key with the same hash replays the stored answer;
  * the same key with a different hash is a 422 `idempotency_mismatch` (the key was reused for another request).
  * ON DISK the hash is the field `bodyHash` (F1c's name); older lines call it `h` and still load.
- * LEGACY RECORDS: lines written before the hash existed have no `h`. They still load and replay (replay-only: no mismatch check,
- * since there is nothing to compare against); they age out like any other.
- * A reused key against a legacy record replays silently (whatever the new body) until that record ages out.
+ * HASH-LESS LINES: a line with neither `bodyHash` nor `h` (written before 2026-11-08, long past the keep window) is skipped on load
+ * and counted in a debug log. The file is rewritten once at load when any line was skipped or read from `h`.
  * The hash covers method + route pathname + canonical body. NOT the query string and NOT If-Match: If-Match is checked against current
  * state when the write executes, so a resend with another If-Match is still the same request.
  * KEY SCOPE: callers pass JSON.stringify([actor kind, actor id, Idempotency-Key]) (`[kind, id, key]`), so keys survive an export/import.
@@ -29,8 +28,8 @@ import { HubError } from "./errors.js";
 export interface StoredAnswer {
   status: number;
   body: unknown;
-  /** requestHash of the request that made this answer; absent on legacy records (replay-only). */
-  hash?: string;
+  /** requestHash of the request that made this answer; always present. */
+  hash: string;
 }
 
 /** How long a key is remembered. A wolf's outbox replays well within this; an outage longer than a week is not deduplicated. */
@@ -79,25 +78,32 @@ export class WorkIdempotency {
       try { chmodSync(file, 0o600); } catch { /* best effort: an imported or older file may be wider */ }
     }
     if (text.length && !text.endsWith("\n")) this.needNewline = true;
+    let skipped = 0;
+    let normalised = false;
     for (const l of text.split("\n")) {
       if (!l) continue;
       try {
         const o = JSON.parse(l) as { k?: unknown; s?: unknown; b?: unknown; t?: unknown; bodyHash?: unknown; h?: unknown };
         if (typeof o.k === "string" && typeof o.s === "number" && !this.m.has(o.k)) {
+          const hash = o.bodyHash ?? o.h;
+          if (typeof hash !== "string") { skipped++; continue; }
+          if (typeof o.bodyHash !== "string") normalised = true;
           // A line without a time (written before times were kept) gets time 0: it is the oldest, so it is evicted on load and the
           // map stays oldest-first (evict stops at the first fresh key).
-          this.m.set(o.k, { status: o.s, body: o.b, t: typeof o.t === "number" ? o.t : 0, ...(typeof (o.bodyHash ?? o.h) === "string" ? { hash: (o.bodyHash ?? o.h) as string } : {}) });
+          this.m.set(o.k, { status: o.s, body: o.b, t: typeof o.t === "number" ? o.t : 0, hash });
           this.lines++;
         }
       } catch { /* torn line: skip */ }
     }
     this.evict();
+    if (skipped) console.debug(`hubd: work idempotency: skipped ${skipped} hash-less record(s)`);
+    if ((skipped || normalised)) this.compact();
   }
 
   get(key: string): StoredAnswer | undefined {
     this.evict();
     const e = this.m.get(key);
-    return e ? { status: e.status, body: e.body, ...(e.hash ? { hash: e.hash } : {}) } : undefined;
+    return e ? { status: e.status, body: e.body, hash: e.hash } : undefined;
   }
 
   add(key: string, answer: StoredAnswer): void {
@@ -105,7 +111,7 @@ export class WorkIdempotency {
     const t = this.now();
     const fd = openSync(this.file, "a", 0o600);
     try {
-      writeSync(fd, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, ...(answer.hash ? { bodyHash: answer.hash } : {}) }) + "\n");
+      writeSync(fd, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, bodyHash: answer.hash }) + "\n");
       fsyncSync(fd);
       this.needNewline = false;
     } finally {
@@ -128,7 +134,7 @@ export class WorkIdempotency {
 
   private compact(): void {
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, ...(e.hash ? { bodyHash: e.hash } : {}) }) + "\n").join(""), { mode: 0o600 });
+    writeFileSync(tmp, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, bodyHash: e.hash }) + "\n").join(""), { mode: 0o600 });
     chmodSync(tmp, 0o600); // writeFileSync's mode is masked by the umask and ignored for an existing tmp
     const fd = openSync(tmp, "r");
     try { fsyncSync(fd); } finally { closeSync(fd); }

@@ -87,9 +87,9 @@ async function seed() {
   writeFileSync(join(lane, "_processed", "old-1.md"), "processed\n");
   writeFileSync(join(lane, "_bad", "bad-1.md"), "bad\n");
   writeFileSync(join(lane, "_bad", "bad-1.reason.txt"), "why\n");
-  // an Idempotency-Key record (with and without a body hash) that must travel with the hub
+  // an Idempotency-Key record (with its body hash) that must travel with the hub
   mkdirSync(join(dir, "link"), { recursive: true });
-  writeFileSync(join(dir, "link", "work-idempotency.jsonl"), '{"k":"t1:a","s":201,"b":{"id":"x"},"t":1,"h":"abc"}\n{"k":"t1:old","s":200,"b":{},"t":2}\n');
+  writeFileSync(join(dir, "link", "work-idempotency.jsonl"), '{"k":"t1:a","s":201,"b":{"id":"x"},"t":1,"bodyHash":"abc"}\n');
   const reads = async (h: HubServer) => {
     const list = (await (await call(h, "GET", "/v1/work")).text()).replace(/"requestId":"[^"]*"/g, ""); // an error answer carries a fresh requestId each time
     const items = await Promise.all([seeded.feature.id, ...seeded.tasks, seeded.graduated].map(async (i) => (await (await call(h, "GET", `/v1/work/${i}`)).text()).replace(/"etag":"[0-9a-f]{8}\./, '"etag":"<epoch>.'))); // an import starts a new epoch, so only the revision must survive

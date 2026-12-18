@@ -74,7 +74,7 @@ export type WorkOp =
   | { op: "standing"; value: boolean }
   | { op: "recordAppend"; lines: RecordLine[]; group?: string }
   | { op: "schedule"; scheduledFor: string | null; durationMinutes?: number };
-// `schedule: {at, minutes}` (ISO with zone) and `schedule: null` fold to this op; the legacy {scheduledFor, durationMinutes} body still works until F18.
+// `schedule: {at, minutes}` (ISO with zone) and `schedule: null` fold to this op. The legacy {scheduledFor, durationMinutes} body is a 400.
 
 
 export interface RecordLine { at: string; src: string; kind: string; text: string; ids: string[] }
@@ -222,13 +222,7 @@ function normaliseOne(b: PatchWorkOp): WorkOp[] {
     const s = b.schedule;
     if (s === null) ops.push({ op: "schedule", scheduledFor: null });
     else if ("at" in s) ops.push({ op: "schedule", scheduledFor: s.at, durationMinutes: s.minutes ?? undefined });
-    else {
-      ops.push({
-        op: "schedule",
-        scheduledFor: s.scheduledFor === null || s.scheduledFor === "" ? null : s.scheduledFor,
-        durationMinutes: s.durationMinutes == null ? undefined : s.durationMinutes,
-      });
-    }
+    else throw new HubError("invalid_request", "schedule must be {at, minutes} (ISO 8601 with a zone) or null; {scheduledFor, durationMinutes} is no longer accepted");
   }
   if (ops.length === 0) {
     throw new HubError("invalid_request", "no recognized update field. Use: stage, note, title, successCriteria, assignee, moveTo, link, unlink, body, section, schedule, standing");

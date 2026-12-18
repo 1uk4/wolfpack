@@ -672,12 +672,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     let scope: Actor = actor;
     if (rawKey && TOKEN_INFO.get(actor)?.hostId) { const named = req.headers["x-wolf"]; scope = wolfActorLate!(actor, typeof named === "string" ? named : undefined); } // a wolf that cannot be resolved refuses the write: never fall back to the token's scope
     const key = rawKey ? JSON.stringify([scope.kind, scope.id, rawKey]) : undefined;
-    const hash = key ? requestHash(req.method ?? "", pathname, raw) : undefined;
+    const hash = requestHash(req.method ?? "", pathname, raw);
     const replayed = key !== undefined && workIdempotency.get(key) !== undefined;
     if (gate && !replayed) await gate(); // a replayed answer is returned as first given, before any gate is asked again
     return writeWork(actor, () => {
       const seen = key ? workIdempotency.get(key) : undefined;
-      if (seen && seen.hash && seen.hash !== hash) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
+      if (seen && seen.hash !== hash) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
       if (seen) return { status: seen.status, body: seen.body };
       const ctx: ConflictCtx = { scope: key, hash };
       const body = fn(ctx);

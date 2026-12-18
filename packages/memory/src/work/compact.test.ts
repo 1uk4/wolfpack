@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { appendCompacting, compactRecord } from "./compact.js";
 import { recordVisibleLength } from "@wolfpack/protocol";
-import { InMemoryWorkRecordStore, extractRecord } from "../work-record.js";
+import { InMemoryWorkRecordStore, extractRecord } from "../work-log/work-record.js";
 
 const L = (n: number, kind: string, ids: string, text = `line ${n} ${"x".repeat(60)}`) => `- 10:0${n} [alpha\u00b7${kind}] ${text} <!-- src:${ids} -->`;
 

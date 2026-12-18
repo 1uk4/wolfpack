@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { distillTaskToFeature, sweepPendingDistills } from "./ship-distill.js";
-import { InMemoryWorkRecordStore } from "../work-record.js";
+import { InMemoryWorkRecordStore } from "../work-log/work-record.js";
 
 const TASK_LOG = "## Record\n\n- 10:00 [alpha\u00b7Changes] switched the cache to a TTL map <!-- src:o1 -->\n- 10:02 [alpha\u00b7Findings] eviction ran on every read <!-- src:o2 -->";
 

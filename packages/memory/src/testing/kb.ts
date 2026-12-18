@@ -7,7 +7,7 @@
 import { createKbPort } from "@wolfpack/kb/client";
 import type { KbHubTarget } from "@wolfpack/kb/client";
 import { lintKnowledge, type KbRoots } from "@wolfpack/kb-core";
-import type { KbPort, NearestHit, SubmitInput } from "../kb-port.js";
+import type { KbPort, NearestHit, SubmitInput } from "../kb-port/kb-port.js";
 
 const NO_ROOTS: KbRoots = { kbBase: "", opsRoot: "", denLocal: "" };
 

@@ -6,7 +6,7 @@
 import { createKbPort } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb-core";
 import { hubTargetFromEnv } from "../crawl/hub.js";
-import type { KbPort } from "../kb-port.js";
+import type { KbPort } from "../kb-port/kb-port.js";
 
 export function kbPortFor(roots: KbRoots, env: NodeJS.ProcessEnv = process.env): KbPort {
   return createKbPort({ roots, hub: hubTargetFromEnv(env) });

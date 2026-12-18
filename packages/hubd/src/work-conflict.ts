@@ -5,7 +5,7 @@
 import { loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { parseEtag, type ConflictPayload } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError, v1Error } from "./errors.js";
 import { assertIfMatch, etagOfItem } from "./work-reads.js";
 
 /** What the replayed write was: its method and path as sent, and the body the owner's approve will apply. */
@@ -86,7 +86,7 @@ export function fileStaleWrite(f: ConflictFiling, ctx: ConflictCtx, id: string, 
       ctx.unstored = mismatch;
       return true;
     }
-    ctx.unstored = { status: 409, body: { error: `work item ${id} changed since this write was queued; the owner has been asked which version to keep`, code: "conflict", details: { etag: payload.currentEtag, requestId: card.id, status: "pending", ...batch } } };
+    ctx.unstored = v1Error("conflict", `work item ${id} changed since this write was queued; the owner has been asked which version to keep`, { etag: payload.currentEtag, requestId: card.id, status: "pending", ...batch });
     return true;
   }
 }

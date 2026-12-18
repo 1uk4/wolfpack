@@ -161,7 +161,10 @@ describe("hubd command channel", () => {
     const c = mint("console");
     const r = await post("ghost", c.token, LOGS);
     expect(r.status).toBe(409);
-    expect(commandResultOf(await r.json())).toMatchObject({ ok: false, code: "not_sent_offline" });
+    const body = (await r.json()) as any;
+    expect(body.error).toMatchObject({ code: "conflict", details: { ok: false, code: "not_sent_offline" } }); // the result body rides in error.details
+    expect(body.error.message).toBe(body.error.details.message);
+    expect(commandResultOf(body)).toMatchObject({ ok: false, code: "not_sent_offline" });
   });
 
   it("answers not_sent_unsupported, sending nothing, when the hello did not advertise the command", async () => {

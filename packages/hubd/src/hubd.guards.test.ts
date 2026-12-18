@@ -129,15 +129,16 @@ describe("HTTP guards, ops and ids", () => {
     const w = world(dir);
     const hub = await start(dir);
     const patch = (id: string, b: unknown, h?: Record<string, string>) => req(hub, "PATCH", `/v1/work/${id}`, b, h);
-    const sched = await patch(w.t1, { schedule: { scheduledFor: "2026-11-01 09:00", durationMinutes: 30 } });
-    expect(sched.status).toBe(200);
-    await expectCode(await patch(w.t2, { schedule: { scheduledFor: "tomorrow" } }), "invalid_request");
-    expect(((await sched.json()) as { item: { scheduledFor?: string } }).item.scheduledFor).toBe("2026-11-01 09:00");
+    // the legacy {scheduledFor, durationMinutes} body is refused with a 400 in the v1 envelope
+    const legacy = await patch(w.t1, { schedule: { scheduledFor: "2026-11-01 09:00", durationMinutes: 30 } });
+    expect(legacy.status).toBe(400);
+    await expectCode(legacy, "invalid_request");
     await expectCode(await patch(w.t2, { schedule: { at: "2026-11-01T09:00:00", minutes: 30 } }), "invalid_request"); // no zone
     const zoned = await patch(w.t2, { schedule: { at: "2026-11-01T09:00:00+02:00", minutes: 30 } });
     expect(zoned.status).toBe(200);
     expect(((await zoned.json()) as { item: { schedule?: unknown } }).item.schedule).toEqual({ at: "2026-11-01T09:00:00+02:00", minutes: 30 });
-    const unsched = await patch(w.t1, { schedule: { scheduledFor: null } });
+    const unsched = await patch(w.t2, { schedule: null });
+    expect(unsched.status).toBe(200);
     expect(((await unsched.json()) as { item: { scheduledFor?: string | null } }).item.scheduledFor ?? null).toBeNull();
     expect(((await (await patch(w.init, { standing: true })).json()) as { item: { standing?: boolean } }).item.standing).toBe(true);
     await expectCode(await patch(w.feature.id, { standing: true }), "invalid_request");

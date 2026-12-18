@@ -378,14 +378,14 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
         const live = s.pairings.filter((p) => Date.parse(p.expiresAt) > now());
         const hit = live.find((p) => eq(p.hash, h));
         s.pairings = live; // a prune changes the file; a miss without a prune does not
-        if (!hit || !hit.kind) throw new HubError("unauthorized", "unknown, used or expired pairing code");
+        if (!hit || !hit.kind) throw new HubError("unauthenticated", "unknown, used or expired pairing code");
         if ((kind !== undefined && kind !== hit.kind) || (hostId !== undefined && hostId !== hit.hostId))
-          throw new HubError("unauthorized", "this pairing code was issued for a different kind or host");
+          throw new HubError("unauthenticated", "this pairing code was issued for a different kind or host");
         if (hit.scope !== undefined) {
           try {
             scopeCheck(hit.scope); // the wolf may have been retired, or the machine removed, since the code was minted
           } catch (e) {
-            throw new HubError("unauthorized", e instanceof Error ? e.message : "this pairing code's scope is no longer valid");
+            throw new HubError("unauthenticated", e instanceof Error ? e.message : "this pairing code's scope is no longer valid");
           }
         }
         s.pairings = live.filter((p) => p !== hit);

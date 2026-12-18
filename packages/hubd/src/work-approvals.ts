@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { loadWorkState, type WorkItem } from "@wolfpack/kb/client";
 import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
-import { LOG_FULL, capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
+import { type V1ErrorCode, LOG_FULL, capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
 import { ContributionError, storeContribution } from "./contributions.js";
 import { HubError } from "./errors.js";
 import { applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, replaceRecordIfUnchanged, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
@@ -112,7 +112,7 @@ export function createApprovalStore(d: ApprovalDeps) {
     }
   };
 
-  const CODE_STATUS: Record<string, number> = { not_found: 404, invalid_request: 400, request_forbidden: 403, forbidden: 403, conflict: 409 };
+  const CODE_STATUS: Partial<Record<V1ErrorCode, number>> = { not_found: 404, invalid_request: 400, forbidden: 403, conflict: 409 };
   /**
    * Keep mine, inside the write queue. EXACTLY ONCE: (1) an answer already stored for this actor+key means it was applied (or decided): never
    * apply again; (2) the card is saved `applying` BEFORE the write, so a crash between the write and the stored answer cannot apply it twice:
@@ -144,8 +144,8 @@ export function createApprovalStore(d: ApprovalDeps) {
     const stored = d.idempotency?.get(c.scope);
     if (stored) return decided(stored.status >= 200 && stored.status < 300 ? "approved" : "rejected", stored.status >= 300 ? "the key was already answered" : undefined);
     if (req.applying) throw new HubError("invalid_request", `request ${req.id}: an earlier approve may have been applied before the hub stopped; check the item, then reject this card to close it`);
-    const terminal = (status: number, error: string, code: string): ApprovalRequest => {
-      d.idempotency?.add(c.scope, { status, body: { error, code, ...(status === 409 ? { details: { requestId: req.id, status: "rejected" } } : {}) }, hash: c.hash });
+    const terminal = (status: number, error: string, code: V1ErrorCode, details?: Record<string, unknown>): ApprovalRequest => {
+      d.idempotency?.add(c.scope, { status, body: { error: { code, message: error, ...(status === 409 ? { details: { ...details, requestId: req.id, status: "rejected" } } : details ? { details } : {}) } }, hash: c.hash });
       return decided("rejected", error);
     };
     const item = loadWorkState(d.roots).get(req.workId as never);
@@ -185,7 +185,7 @@ export function createApprovalStore(d: ApprovalDeps) {
         save(all); // nothing was written: back to plain pending
         throw err;
       }
-      return terminal(CODE_STATUS[err.code] ?? 400, err.message, err.code);
+      return terminal(CODE_STATUS[err.code] ?? 400, err.message, err.code, err.details?.reason ? { reason: err.details.reason } : undefined);
     }
   };
 
@@ -217,7 +217,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       const all = load();
       // Conflict cards do not take the item's one-pending-request slot (several can be pending per item, one per actor+key).
       const pending = all.find((r) => r.workId === workId && r.status === "pending" && r.kind !== "conflict");
-      if (pending) throw new HubError("request_pending", `work item ${workId} already has a pending approval request (${pending.id})`, { requestId: pending.id });
+      if (pending) throw new HubError("conflict", `work item ${workId} already has a pending approval request (${pending.id})`, { requestId: pending.id, reason: "request_pending" });
       if (body.kind === "graduate" && !body.preview) throw new HubError("invalid_request", "a graduate request needs the preview (the distilled contribution set)");
       if (body.kind === "reassign") {
         if (!body.target) throw new HubError("invalid_request", "a reassign request needs a target wolf");
@@ -332,7 +332,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       if (req.kind !== "conflict") probeWorkStore(d.roots, String(itemOf(req.workId).domain));
       const done: ApprovalRequest = { ...req, status: "rejected", decidedAt: now().toISOString(), decidedBy: { device: by.device, actor: by.actor }, ...(reason ? { reason } : {}) };
       // Keep theirs: the key's final answer is a terminal 409, so the machine moves the held item to rejected/ and never re-applies it.
-      if (req.kind === "conflict") d.idempotency?.add(req.conflict!.scope, { status: 409, body: { error: "the owner kept the other version; this write was not applied", code: "conflict", details: { requestId: rid, status: "rejected" } }, hash: req.conflict!.hash });
+      if (req.kind === "conflict") d.idempotency?.add(req.conflict!.scope, { status: 409, body: { error: { code: "conflict", message: "the owner kept the other version; this write was not applied", details: { requestId: rid, status: "rejected" } } }, hash: req.conflict!.hash });
       save(all.map((r) => (r.id === rid ? done : r)));
       return done;
     },

@@ -26,8 +26,10 @@ import {
   LINK_RELAY_PAUSE_HIGH,
   LINK_RELAY_MAX_INFLIGHT,
   PROTOCOL_VERSION_HEADER,
-  toV1ErrorBody,
-  type ErrorCode,
+  V1_ERROR_STATUS,
+  GENERIC_CODE_BY_STATUS,
+  LEGACY_TO_V1_CODE,
+  type V1ErrorCode,
   type LinkFrame,
 } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
@@ -198,17 +200,45 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
 
   const bump = (host: string, d: number) => perHost.set(host, Math.max(0, (perHost.get(host) ?? 0) + d));
 
-  function envelope(res: ServerResponse, status: number, code: ErrorCode, message: string, retryable: boolean, details?: Record<string, string>): void {
+  function envelope(res: ServerResponse, status: number, code: V1ErrorCode, message: string, retryable: boolean, details?: Record<string, string>): void {
     if (res.headersSent) return void res.destroy();
-    sendV1Error(res, status, { code, message, ...(details ? { details } : {}) });
+    sendV1Error(res, code, message, details, {}, status);
   }
 
-  /** The one writer of an error answer: any legacy body in, the v1 envelope (decision 0106) and its v1 status out. */
-  function sendV1Error(res: ServerResponse, status: number, legacy: unknown, headers: Record<string, string> = {}): void {
-    const v1 = toV1ErrorBody(status, legacy, randomUUID());
-    const body = JSON.stringify(v1.body);
-    res.writeHead(v1.status, { ...headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
+  /** The one writer of an error answer: the v1 envelope with its code's status. A relayed engine_error that was a 503 is a machine that is not reachable. */
+  function sendV1Error(res: ServerResponse, code: V1ErrorCode, message: string, details?: Record<string, unknown>, headers: Record<string, string> = {}, relayedStatus?: number): void {
+    if (code === "engine_error" && relayedStatus === 503) code = "machine_offline";
+    const body = JSON.stringify({ error: { code, message, ...(details ? { details } : {}), requestId: randomUUID() } });
+    res.writeHead(V1_ERROR_STATUS[code], { ...headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
     res.end(body);
+  }
+
+  /**
+   * A worker's held error answer as the hub's v1 envelope. Accepts the envelope `{error: {code, message, details?}}` and the flat body
+   * `{code, message, retryable?, details?}` that wolfd and workerd still send: flat bodies stay accepted (cross-version) until wolfd/workerd send the envelope (follow-up lane 5).
+   * A flat legacy code maps through LEGACY_TO_V1_CODE (unauthorized, request_forbidden, memory_busy, thread_running, request_pending keep their reason).
+   * A body with no known code keeps its status with the generic code for it.
+   */
+  function relayWorkerError(res: ServerResponse, status: number, parsed: unknown, headers: Record<string, string> = {}): void {
+    const o = (parsed && typeof parsed === "object" ? parsed : {}) as Record<string, unknown>;
+    const src = (o.error && typeof o.error === "object" ? o.error : o) as { code?: unknown; message?: unknown; details?: unknown };
+    const raw = typeof src.code === "string" ? src.code : "";
+    let details = src.details && typeof src.details === "object" ? ({ ...(src.details as Record<string, unknown>) } as Record<string, unknown>) : undefined;
+    const mapped = Object.prototype.hasOwnProperty.call(LEGACY_TO_V1_CODE, raw) ? LEGACY_TO_V1_CODE[raw] : undefined;
+    let code: V1ErrorCode;
+    if (mapped) {
+      code = mapped.code;
+      if (mapped.reason) details = { ...details, reason: mapped.reason };
+    } else if (raw in V1_ERROR_STATUS) code = raw as V1ErrorCode;
+    else code = GENERIC_CODE_BY_STATUS[status] ?? (status >= 500 ? "engine_error" : "invalid_request");
+    const message = typeof src.message === "string" ? src.message : typeof o.error === "string" ? o.error : `HTTP ${status}`;
+    if (!mapped && !(raw in V1_ERROR_STATUS)) {
+      // An unknown code keeps the incoming status.
+      const body = JSON.stringify({ error: { code, message, ...(details ? { details } : {}), requestId: randomUUID() } });
+      res.writeHead(status, { ...headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
+      return void res.end(body);
+    }
+    sendV1Error(res, code, message, details, headers, status);
   }
 
   function finish(id: string, p: Pending): void {
@@ -614,7 +644,7 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
         parsed = undefined;
       }
     }
-    sendV1Error(res, err.status, parsed, err.headers);
+    relayWorkerError(res, err.status, parsed, err.headers);
   }
 
   /** A held 2xx answer, parsed, reshaped to the v1 body and sent. An unreadable body is a 502, never passed through in the wrong shape. */
@@ -778,7 +808,7 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
   }
 
   /** Stop the upstream and tell every subscriber: before its head a status envelope, after it an SSE error frame then close. */
-  function failSubs(up: Upstream, status: number, code: ErrorCode, message: string, cancel = false): void {
+  function failSubs(up: Upstream, status: number, code: V1ErrorCode, message: string, cancel = false): void {
     const subs = [...up.subs];
     closeUp(up, cancel);
     for (const sub of subs) {
@@ -971,7 +1001,7 @@ export function createRelay(o: { link: Link; registry: Registry; bodyTimeoutMs?:
       for (const sub of subs) {
         closeSub(sub);
         if (sub.headSent) sub.res.destroy();
-        else sendV1Error(sub.res, status, parsed);
+        else relayWorkerError(sub.res, status, parsed);
       }
       return;
     }

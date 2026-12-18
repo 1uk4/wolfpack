@@ -41,7 +41,8 @@ import {
   TaskSummaryResult,
   WorkRecordSchema,
 } from "@wolfpack/memory";
-import { checkReadOnlyCommand, checkWorkerCommand, placeholdersIn as placeholdersOf } from "@wolfpack/agents";
+import { checkReadOnlyCommand, checkWorkerCommand } from "@wolfpack/engine";
+import { placeholdersIn as placeholdersOf } from "@wolfpack/agents";
 import type { AgentDefinition } from "@wolfpack/agents";
 import { CONTINUE_PROMPT, DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE } from "../providers/dropped-call.js";
 import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED, subAgentHead } from "../injected-text.js";

@@ -5,6 +5,7 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "bin": { "hubd": "dist/cli.js" },
   "exports": {
     ".": "./dist/index.js",
     "./cli": "./dist/cli.js"

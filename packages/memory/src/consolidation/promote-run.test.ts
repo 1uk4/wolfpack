@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
-import { readTopics, writeTopic } from "@wolfpack/memory";
+import { readTopics, writeTopic } from "../index.js";
 import { rewriteHeldTopic } from "./promote-run.js";
 
 const dirs: string[] = [];

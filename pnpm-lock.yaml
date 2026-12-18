@@ -690,6 +690,9 @@ importers:
 
   packages/memory:
     dependencies:
+      '@wolfpack/agents':
+        specifier: '*'
+        version: link:../agents
       '@wolfpack/client':
         specifier: '*'
         version: link:../client

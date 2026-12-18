@@ -6,7 +6,7 @@
  *   ledger/events.jsonl              the KB ledger
  *   kb/base/**                       the KB (domains/<d>/entries + work/*.md, _registry.md, _digest.json, INDEX.md)
  *   kb/ops/contributions/**          contributions incl. _processed and _bad
- *   pack/pack.yaml, pack/wolf-cwd.json  the pack (the registry lives in it); registry/registry.json is carried too while it is on disk (an unmigrated hub: the next hubd start, or `hubd cutover`, imports it after the move)
+ *   pack/pack.yaml, pack/wolf-cwd.json  the pack (the registry lives in it)
  *   link/work-idempotency.jsonl      the Idempotency-Key store (a wolf outbox replay after a move is still deduplicated; older archives lack it and still import).
  *                                    Keys are scoped by acting identity (wolf name / owner), not by device token, so they match after the move although tokens are not exported.
  *                                    The file is append-only and fsynced per add; export reads it under the work-writer lock (no hub running), and a torn last line is skipped on load, so a raw copy is safe.
@@ -50,7 +50,7 @@ const WORK_LEDGER = "ledger/work-events.jsonl";
 const KB_LEDGER = "ledger/events.jsonl";
 const KB_USAGE = "ledger/kb-usage.json";
 const IDEMPOTENCY = "link/work-idempotency.jsonl";
-const INCLUDE_FILES = [WORK_LEDGER, KB_LEDGER, KB_USAGE, "pack/pack.yaml", "pack/wolf-cwd.json", "registry/registry.json", IDEMPOTENCY];
+const INCLUDE_FILES = [WORK_LEDGER, KB_LEDGER, KB_USAGE, "pack/pack.yaml", "pack/wolf-cwd.json", IDEMPOTENCY];
 const INCLUDE_TREES = ["kb/base", "kb/ops/contributions", "kb-rev"];
 
 export interface ManifestFile {

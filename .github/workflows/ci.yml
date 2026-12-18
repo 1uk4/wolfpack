@@ -45,6 +45,10 @@ jobs:
         if: env.ANY == 'true'
         continue-on-error: true
         run: pnpm check:sizes
+      - name: typecheck extensions (warn mode, not blocking yet)
+        if: env.ANY == 'true'
+        continue-on-error: true
+        run: pnpm typecheck:extensions
       - name: private terms (the public export names no private host, IP, path, wolf or product)
         # The denylist is private and not exported; where the file is absent the script prints a notice and passes.
         if: env.ANY == 'true'

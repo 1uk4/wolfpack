@@ -46,3 +46,7 @@ curate (`src/librarian`) wrote entry files, sections, versions and the ledger fr
 One file: `librarian/domains.ts` (renders `INDEX.md` and `_digest.json` itself; moves behind store once F5 is done). The allow
 list is for ops, lane, mirror and model state only, and each marker names the paths the file may touch: `curator-state` (the one writer and reader of ops-state: backoff, drain, progress, embed cache, work-link queue, plans, lane heads and listings), `intake`, `park` and `commit` (inbox lanes and receipts), `embed-onnx` (local model load), `sync/kb-sync` (mirror dir) and two fixture builders. It grows only with a visible edit of the pinned list in `boundary.test.ts`. The `_ancestor-judged.json` and
 `_ancestor-created.json` files still sit next to `_sections.json` (read and written through curator-state).
+
+## Update 2026-12-18
+
+The unused `librarian/observability.ts` was deleted (work-wolfpack-DyrrkNN). Observability dumps named in the ops-state rule above are no longer written by a dedicated module.

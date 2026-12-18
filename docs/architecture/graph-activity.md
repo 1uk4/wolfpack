@@ -2,7 +2,7 @@
 
 Status: as built by F11 (`work-wolfpack-wj8jsEO`), one section per task. Known gaps are listed at the end.
 
-This page describes, as built, the live systems graph (`GET /v1/graph`, `@wolfpack/graph`, `wolfpack graph`) and the persisted Activity history (`ledger/activity.jsonl`, `GET /v1/activity/history`, `wolfpack activity`, the console history page). The design lives in the restructure docs, which are frozen:
+This page describes, as built, the live systems graph (`GET /v1/graph`, `@wolfpack/protocol/graph`, `wolfpack graph`) and the persisted Activity history (`ledger/activity.jsonl`, `GET /v1/activity/history`, `wolfpack activity`, the console history page). The design lives in the restructure docs, which are frozen:
 
 - [11. Live systems graph](../design/restructure/11-graph.md): the snapshot and its cache, live fields, thread nodes, node ids.
 - [12. Activity](../design/restructure/12-activity.md): the record, the persisted verbs, the merged reader, retention and visibility.
@@ -28,9 +28,9 @@ Built (`work-wolfpack-HAOxSq6`; `packages/harness/src/wolfd/{thread,activity-tap
 - **Path.** wolfd serves those rows in the `/healthz` body when the activity lane is on (`WOLFPACK_ACTIVITY_LANE`). workerd probes `/healthz`, parses each thread row on its own with `PresenceThreadSchema` (unknown keys stripped, invalid rows dropped) and sends them in the presence report. Offline wolves carry no threads. The fields never enter the inventory entry.
 - **Hub.** `GET /v1/presence` returns them under each wolf's `threads` (existing route; ids and counts only).
 
-## As built: `@wolfpack/graph` (task 4)
+## As built: `@wolfpack/protocol/graph` (task 4)
 
-Built (`work-wolfpack-NmjCr51`; `packages/graph`). Pure, no I/O, depends on `@wolfpack/protocol` only.
+Built (`work-wolfpack-NmjCr51`) as `packages/graph`; moved into protocol as `packages/protocol/src/graph`, subpath export `@wolfpack/protocol/graph` (`work-wolfpack-W8dhkwA`). Pure, no I/O, uses only the protocol schemas.
 
 - **`buildGraph(input): PackGraph`.** `GraphInput` is plain data: `pack`, `at`, `machines`, `workspaces`, `wolves` (name, machine, workspaces), `threads` (id, wolf, label, workspace, bound `task`), `kbEntries` (`state` `open` or `touched` drawn, `idle` dropped; optional `touchedBy` gives `reads`/`writes` edges), optional `workItems` (only `open` ones drawn; `child-of` and `depends-on` edges only between drawn items) and optional `memory` (a `memory-pipeline` node with a `pending` count, `den:` topic nodes with entry counts). Edges: hub `hosts` machine, machine `hosts` wolf, wolf `in` workspace, wolf `runs` thread, thread `in` workspace, thread `bound-to` work item, entry `in` domain. A `dom:` node carries the count of drawn entries. Nodes and edges are sorted by id, so the output is byte-stable. Live fields (presence, running, waiting) are not input.
 - **`applyDelta(graph, delta): {graph, refetch}`.** Deltas `upsert` (node plus edges), `patch` (status and counts), `remove` and `changed` (the `graph.changed` event). Pure: it returns a new graph. `refetch: true` means the delta could not be applied here: any `changed`, anything on a refetch-only kind, or a patch for an unknown node.
@@ -113,7 +113,7 @@ Built (`work-wolfpack-d5FCc48`; `packages/cli/src/commands/graph-activity.ts`, `
 The seams, one behaviour each (`work-wolfpack-ezgDD3m`):
 
 - **Contract** (`packages/protocol/src/f11-contract.test.ts`, `v1/events.test.ts`): schema literals, the id mapping, tolerant batch parsing, the event parser. `activity.test.ts` stays the seam for the older `ActivityEvent` batch; the record batch is a different parser.
-- **`@wolfpack/graph`** (`build.test.ts`, `delta.test.ts`): fixtures to literal nodes and edges, refetch-only deltas.
+- **`@wolfpack/protocol/graph`** (`build.test.ts`, `delta.test.ts`): fixtures to literal nodes and edges, refetch-only deltas.
 - **Hub** (`hubd.graph`, `hubd.activity-persist`, `hubd.activity-history`, `hubd.activity-stats`, `hubd.f11-events`, `activity/history.test.ts`): scoping and cache of the snapshot, append before publish and dedupe, visibility and filters of history, event emission and coalescing, the scope split.
 - **wolfd and workerd** (`activity-tap`, `healthz`, `presence`, `activity-feed` with the real-hub dedupe test): counts and step without content, thread rows through the report.
 - **Console** (`tests/core/graph/pack-presence*.test.ts`, `tests/core/activity/history-query.test.ts`, `tests/server/pack/activity-history-api.test.ts`, `tests/components/activity/activity-history-view.test.tsx`) and **CLI** (`graph-activity.test.ts`).
@@ -127,4 +127,4 @@ The seams, one behaviour each (`work-wolfpack-ezgDD3m`):
 - **KB "open" is the newest `maxEntries`.** No per-entry touch state exists on the hub, so every drawn entry is `open`.
 - **No `scope=` parameter.** Scoping is by token and the single `workspace` filter.
 - **The persisted-verb capability is not advertised.** `ACTIVITY_PERSIST_CAPABILITY` is defined (decision 0053); no hub advertises it in the pack yet.
-- **The console graph does not consume `GET /v1/graph` yet.** It still builds from its own data paths (the workspace groups and branch tree above are console-side models); the route, `@wolfpack/graph` and the CLI use it.
+- **The console graph does not consume `GET /v1/graph` yet.** It still builds from its own data paths (the workspace groups and branch tree above are console-side models); the route, `@wolfpack/protocol/graph` and the CLI use it.

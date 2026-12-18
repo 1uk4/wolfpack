@@ -64,7 +64,7 @@ packages/kb/src/
   client/                     wolf side: emitDelta, work-store, work-ops (no LLM)
   librarian/                  the librarian side: sweep, route, hierarchy, sections, oracles,
                               produce, commit, domains (INDEX + digest), registry,
-                              ledger, summarize, embed, intake, retire, observability
+                              ledger, summarize, embed, intake, retire
   cli.ts                      wolfpack-kb: status | sweep | reindex | rebuild-vectors
                               | reorg | retire
 packages/kb/scripts/

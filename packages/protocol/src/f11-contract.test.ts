@@ -5,7 +5,7 @@ import {
 } from "./activity-record.js";
 import {
   PACK_GRAPH_NODE_STATUSES, PACK_GRAPH_REFETCH_ONLY_KINDS, PackGraphSchema, activityTargetToPackGraphId, packGraphIdToActivityTarget,
-} from "./graph.js";
+} from "./graph/schema.js";
 import { parseHubEvent } from "./schemas.js";
 import { PresenceWolfReportSchema } from "./presence.js";
 

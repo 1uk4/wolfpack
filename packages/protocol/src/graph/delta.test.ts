@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PackGraph } from "@wolfpack/protocol";
+import type { PackGraph } from "./schema.js";
 import { applyDelta } from "./delta.js";
 
 const g: PackGraph = {

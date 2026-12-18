@@ -1,9 +1,9 @@
 /**
- * F11 graph contract (11-graph.md, decisions 0050-0051). Shape and counts only; nothing builds a graph yet (`@wolfpack/graph`, F11 task 4).
+ * F11 graph contract (11-graph.md, decisions 0050-0051). Shape and counts only; the builder lives next to it in build.ts and delta.ts.
  */
 import { z } from "zod";
-import { GRAPH_LABEL_MAX } from "./graph-positions.js";
-import type { ActivityTarget } from "./activity.js";
+import { GRAPH_LABEL_MAX } from "./positions.js";
+import type { ActivityTarget } from "../activity.js";
 
 export const PACK_GRAPH_NODE_STATUSES = ["active", "idle", "queued", "offline", "needs-you"] as const;
 export const PackGraphNodeStatusSchema = z.enum(PACK_GRAPH_NODE_STATUSES);

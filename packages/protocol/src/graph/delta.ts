@@ -1,4 +1,4 @@
-import { isRefetchOnlyPackGraphKind, type PackGraph, type PackGraphEdge, type PackGraphNode, type PackGraphNodeKind, type PackGraphNodeStatus } from "@wolfpack/protocol";
+import { isRefetchOnlyPackGraphKind, type PackGraph, type PackGraphEdge, type PackGraphNode, type PackGraphNodeKind, type PackGraphNodeStatus } from "./schema.js";
 
 /** A live change to apply to a built graph. `changed` mirrors the `graph.changed` event. */
 export type GraphDelta =

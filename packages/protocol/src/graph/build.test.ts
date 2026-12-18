@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PackGraphSchema } from "@wolfpack/protocol";
+import { PackGraphSchema } from "./schema.js";
 import { buildGraph, type GraphInput } from "./build.js";
 
 const input: GraphInput = {

@@ -6,7 +6,7 @@
  * ids and the one or two fields a consumer needs to decide what to refetch. F1c may widen them.
  */
 import { z } from "zod";
-import { PackGraphNodeKindSchema } from "../graph.js";
+import { PackGraphNodeKindSchema } from "../graph/schema.js";
 
 const Id = z.string().min(1);
 

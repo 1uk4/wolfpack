@@ -1,4 +1,5 @@
-import { GRAPH_LABEL_MAX, PACK_GRAPH_VERSION, type PackGraph, type PackGraphEdge, type PackGraphNode } from "@wolfpack/protocol";
+import { GRAPH_LABEL_MAX } from "./positions.js";
+import { PACK_GRAPH_VERSION, type PackGraph, type PackGraphEdge, type PackGraphNode } from "./schema.js";
 
 /**
  * Plain-data input for buildGraph. No I/O, no content: titles and labels only, counts for the rest.

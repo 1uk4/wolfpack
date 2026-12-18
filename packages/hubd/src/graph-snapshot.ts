@@ -4,7 +4,7 @@
  * state are layered by the client from /v1/events.
  */
 import { activity } from "./activity-tracker.js";
-import type { GraphInput } from "@wolfpack/graph";
+import type { GraphInput } from "@wolfpack/protocol/graph";
 import { isCompleteStage } from "@wolfpack/kb/client";
 import type { WorkListItem } from "@wolfpack/protocol";
 

@@ -112,7 +112,7 @@ import { searchKb } from "./kb-search.js";
 import { createKbRevisions, type KbRetention } from "./kb-revisions.js";
 import { loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
 import { cachedWorkState } from "./work-state.js";
-import { buildGraph } from "@wolfpack/graph";
+import { buildGraph } from "@wolfpack/protocol/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES, type GraphRouteSettings } from "./graph-snapshot.js";
 import { UnknownDomainError, buildKbGraph, type KbWorkSource, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type RegistrySeed } from "./registry.js";

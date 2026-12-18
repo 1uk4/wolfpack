@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readDeclaredDomains } from "../librarian/domains.js";
+import { readDeclaredDomains } from "../librarian/produce/domains.js";
 import { formatDomainChoices, listSubscribedDomains, readDomainRegistry, resolveDomainsFile } from "@wolfpack/kb-core/domain-registry";
 
 /** `<kbBase>/workspaces.json` as KbSync writes it. */

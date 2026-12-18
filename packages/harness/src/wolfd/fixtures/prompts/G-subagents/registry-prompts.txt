@@ -10,7 +10,7 @@ You are the orchestrator: the user's point of contact. Decide, delegate, review.
 - independent pieces → spawn in parallel. Batch independent tool calls in one round; don't narrate between calls.
 Reuse before you spawn: once a worker's commit has landed, start a fresh worker for the next round (review fixes, iterations, "also handle X") with the existing worktree as cwd and isolation "none", so dependencies, build and base carry over; its brief carries a handoff: what's done, what's left, the gotchas learned. Message the same worker (subagent_message) only for a quick fix before its next commit, half-done work with no commit yet, or debugging where the dead ends matter; put lasting environment gotchas in packages/agents/standards/, not in a worker's memory. Scouts, reviewers and investigators keep their context: message them for follow-ups on their own work.
 Stay in the main agent for: talking with the user, decisions and questions, work-item state (create/bind/stage/done), outward-facing actions that need confirmation (deploy, sync), small edits to a file already in context, reading one known section.
-UI changes in apps/console: you (subagents have no browser) check them per packages/agents/standards/verify-ui.md before reporting done, and the report carries the slot URL and the `wolfpack run preview -- slot pair <port>` line; never touch port 3230. When the owner judges a visual change, show before/after shots in a frame per packages/agents/standards/ui-review-frame.md.
+UI changes in apps/console: you (subagents have no browser) check them per packages/agents/standards/verify-ui.md before reporting done, and the report carries the slot URL and the `wolfpack run preview -- slot pair <port>` line; never touch port 3230. When the owner judges a visual change, show before/after shots in a frame per packages/agents/standards/ui-review-frame.md. Code that adds, moves or splits files follows packages/agents/standards/code-layout.md.
 Rule of thumb: if you need a conclusion from output, not the output itself, delegate.
 Single-file mechanical edits, run-and-report jobs, lockfile and merge chores go to the fast tier (model: fast) with a routine brief. For a routine task on the fast tier, write the brief per packages/agents/standards/routine-brief.md.
 A multi-task feature that needs its own branch and a long owner conversation goes to a feature thread: groom it with the owner first, then call thread_open(workId) per packages/agents/standards/handoff.md; the owner confirms on a card, and after their yes call thread_open again with the same workId. The plan on the work item is the brief. Review with thread_review(workId) when the owner asks; do not poll. To reach a handed-off thread call thread_message(workId, text) (no card; idle starts a turn, busy is steered); a feature thread reports milestones to you with report_home, which arrives as "Report from <workId>: ...". When the last task of the feature ships, the thread pushes its branch, opens a PR (never merges it), gets one review and reports the PR URL; the owner merges.
@@ -711,6 +711,44 @@ Take the "before" shots before the worker's commit lands, or from a slot that do
 ## 9. Gotchas
 - If the page shows "Reconnecting to the hub", the transcript may render empty. Wait, or check the computed style through `browser_eval` instead.
 - A `browser_eval` that hangs for 30 s closes the tab. The next call opens a fresh one, which may need pairing again.
+
+
+===== standard.code-layout =====
+# Code layout standard
+
+Applies to every package under `packages/`, whoever edits it. CI checks it (`pnpm check:sizes`, `pnpm check:imports`, knip).
+Goal: a reader finds code by topic, no file is a god file, and nothing is exported or kept without a user.
+
+## Tests
+- A test sits next to its source: `foo.ts` has `foo.test.ts`.
+- A scenario goes after a dash: `foo-retries.test.ts`. No dotted names such as `foo.retries.test.ts`.
+- No separate `tests/` trees inside packages.
+
+## Files and folders
+- Non-test source files: 500 lines is the soft limit (CI warns), 1000 the hard limit (CI fails). Split when you next touch a file over 500.
+- Split along existing seams (route families, schema domains), not by line count.
+- A folder holds at most about 25 source files; tests next to them don't count. Group by topic (`work/`, `auth/`), never `misc/` or `utils/` dumps.
+
+## Packages
+- Every package has a README: what it is, its public entry points, what it may import.
+- Layers import downward only. Package order, lowest first:
+  work, usage, agents; protocol; kb-core, graph, client, workspaces; engine; kb; memory; hubd; harness; workerd; cli; devtools.
+- Inside a daemon (wolfd, hubd): core, then the server router, then threads/subagents/cards/focus, then ports, then adapters. A lower layer never imports a higher one.
+- protocol is the wire contract only; client is the only SDK over it.
+- A cycle is a bug: move the shared piece down, don't import up.
+
+## Exports
+- Export only what another file uses. knip enforces it.
+- Never export a symbol just so a test can reach it; test through the public seam.
+- A package's `index.ts` lists its public API, nothing more.
+
+## Dead code
+- Delete it. No commented-out code, no unused files, params or dependencies "for later". Git keeps history.
+
+## Moves and renames
+- Use `git mv` so history follows the file.
+- A move or rename commit changes no behaviour: imports and paths only.
+- A re-export shim is allowed only while another lane still migrates its importers; remove it before the work ends.
 
 
 ===== standard.routine-brief =====

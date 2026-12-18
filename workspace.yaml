@@ -20,6 +20,7 @@ standards:
   reading: packages/agents/standards/reading.md
   handoff: packages/agents/standards/handoff.md
   ui-review-frame: packages/agents/standards/ui-review-frame.md
+  code-layout: packages/agents/standards/code-layout.md
   routine-brief: packages/agents/standards/routine-brief.md
   needs: { git: [status, history] }
 kinds:

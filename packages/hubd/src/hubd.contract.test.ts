@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll } from "vitest";
 import { V1_ROUTES } from "@wolfpack/protocol";
-import { runConformanceSuite, runContractSuite, runHubSuite } from "@wolfpack/protocol/contract";
+import { runConformanceSuite, runContractSuite, runHubSuite } from "@wolfpack/protocol/testing";
 import { createHubServer, type HubServer } from "./server.js";
 import { standardCast } from "./testing/tokens.js";
 import { seedFixture, FIXTURE_DOMAIN, writeTestPack } from "./testing/fixture.js";

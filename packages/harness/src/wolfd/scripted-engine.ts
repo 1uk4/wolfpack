@@ -9,8 +9,8 @@
  * submission unanswered/aborted) and drops queued follow-ups. Events are delivered asynchronously (a started submit
  * returns before run_start is observed), like the real engine.
  */
-import type { ScriptStep } from "@wolfpack/protocol/stub";
-import { DEFAULT_FIXTURE } from "@wolfpack/protocol/stub";
+import type { ScriptStep } from "@wolfpack/protocol/testing";
+import { DEFAULT_FIXTURE } from "@wolfpack/protocol/testing";
 import {
   EngineBusyError,
   type ConfigureOptions,

@@ -10,7 +10,7 @@ import {
   parseThreadEvent,
   type ErrorCode,
   type ThreadEvent,
-} from "../index.js";
+} from "../../index.js";
 import { v1Path, v1Schema } from "./v1-schema.js";
 import type { z } from "zod";
 

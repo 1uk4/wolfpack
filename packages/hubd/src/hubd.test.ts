@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { probeHealth } from "@wolfpack/protocol";
-import { healthShapeProblems } from "@wolfpack/protocol/stub";
+import { healthShapeProblems } from "@wolfpack/protocol/testing";
 import { assertedActor, createHubServer, HubError, readActor, writeActor, type HubServer } from "./server.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 import { bearer, mintOperatorToken } from "./testing/tokens.js";

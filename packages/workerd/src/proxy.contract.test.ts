@@ -1,6 +1,6 @@
 import { afterAll, beforeAll } from "vitest";
-import { runContractSuite } from "@wolfpack/protocol/contract";
-import { StubServer } from "@wolfpack/protocol/stub";
+import { runContractSuite } from "@wolfpack/protocol/testing";
+import { StubServer } from "@wolfpack/protocol/testing";
 import { WorkerdServer } from "./proxy.js";
 import { staticRegistry } from "./registry.js";
 

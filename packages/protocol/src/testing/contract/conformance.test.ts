@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findV1Route, type V1Route } from "../v1/index.js";
+import { findV1Route, type V1Route } from "../../v1/index.js";
 import { runConformance } from "./conformance.js";
 
 const pack = findV1Route("GET", "/v1/pack") as V1Route;

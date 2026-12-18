@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ERROR_HTTP_STATUS, V1_ERROR_STATUS, V1ErrorEnvelopeSchema, HubEventSchema, type ErrorCode } from "../index.js";
+import { ERROR_HTTP_STATUS, V1_ERROR_STATUS, V1ErrorEnvelopeSchema, HubEventSchema, type ErrorCode } from "../../index.js";
 import { v1Path, v1Schema } from "./v1-schema.js";
 
 export interface HubSuiteOptions {

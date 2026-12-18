@@ -23,7 +23,7 @@
  * v1 `not_found` envelope fails (the fixture id does not exist). Switch the default in hubd.contract.test.ts at F18.
  */
 import { describe, expect, it } from "vitest";
-import { V1ErrorEnvelopeSchema, V1_ERROR_STATUS, V1_ROUTES, type V1Route } from "../v1/index.js";
+import { V1ErrorEnvelopeSchema, V1_ERROR_STATUS, V1_ROUTES, type V1Route } from "../../v1/index.js";
 
 export type ConformanceMode = "transition" | "strict";
 export type RouteVerdict = { route: string; status: "ok" | "pending" | "skipped" | "fail"; reason?: string };

@@ -40,7 +40,7 @@ export interface WorkerdServerOptions {
   isLoopback?: (req: IncomingMessage) => boolean;
 }
 
-/** Release version: the VERSION beside the bundle (workerd.mjs) or the package root (`pnpm runtime:update` stamp), else <package.json>-dev. */
+/** Release version: the VERSION beside the bundle (workerd.mjs, ./VERSION) or the package root (`pnpm runtime:update` stamp), else <package.json>-dev. */
 /** Every V1 route, named by its own `METHOD /path` key: the proxy answers GET /v1/wolves itself and forwards the rest to the wolf they name. */
 const matchAnyV1Route = createV1RouteMatcher(Object.fromEntries(V1_ROUTE_KEYS.map((k) => [k, k])));
 

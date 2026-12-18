@@ -5,6 +5,7 @@
  */
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { isSafeKbId } from "@wolfpack/kb-core";
 
 export interface DigestSection { sectionId: string; title: string; summary: string; entryIds: string[]; children: DigestSection[] }
 export interface EntryLine { id: string; title: string; summary: string }
@@ -25,9 +26,7 @@ export function parseKbSearchHits(text: string): string[] {
 }
 export interface Digest { sections: DigestSection[] }
 
-const SAFE = /^[A-Za-z0-9_.-]{1,96}$/;
-/** The one id check for domains, sections and entry ids (kb tools and the kb-read activity trail). Rejects `..`, slashes and anything over 96 chars. */
-export function isSafeKbId(v: unknown): v is string { return typeof v === "string" && SAFE.test(v) && !v.includes(".."); }
+export { isSafeKbId };
 /** The one normalisation applied to a model-supplied id before checking or looking it up. */
 export function normalizeKbId(v: unknown): string { return typeof v === "string" ? v.trim() : ""; }
 const s = (v: unknown): string => (typeof v === "string" ? v : "");

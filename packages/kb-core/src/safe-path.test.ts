@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isSafeSegment } from "./safe-path.js";
+import { isSafeKbId, isSafeSegment } from "./safe-path.js";
 
 describe("isSafeSegment", () => {
   it("accepts split ids <topicId>~<slug> and plain ids", () => {
@@ -8,5 +8,13 @@ describe("isSafeSegment", () => {
   });
   it("rejects traversal and separators", () => {
     for (const bad of ["..", ".", "../x", "a/b", "a\\b", "a b", "", "~/x"]) expect(isSafeSegment(bad)).toBe(false);
+  });
+});
+
+describe("isSafeKbId", () => {
+  it("accepts plain ids and rejects traversal, separators, non-strings and over 96 chars", () => {
+    expect(isSafeKbId("kb-wolfpack-ggNO3Sv")).toBe(true);
+    expect(isSafeKbId("a".repeat(96))).toBe(true);
+    for (const bad of ["a..b", "a/b", "a b", "", "a".repeat(97), 5, undefined]) expect(isSafeKbId(bad)).toBe(false);
   });
 });

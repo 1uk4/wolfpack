@@ -28,22 +28,6 @@ export function computeCentroid(vectors: Vector[]): Vector {
   return normalize(centroid);
 }
 
-/** Update a centroid with a new vector using running mean. */
-export function updateCentroid(
-  currentCentroid: Vector,
-  currentCount: number,
-  newVector: Vector,
-): Vector {
-  if (currentCount === 0) return normalize(newVector);
-  const dim = currentCentroid.length;
-  const updated = new Array(dim);
-  for (let i = 0; i < dim; i++) {
-    updated[i] =
-      (currentCentroid[i] * currentCount + newVector[i]) / (currentCount + 1);
-  }
-  return normalize(updated);
-}
-
 function normalize(v: Vector): Vector {
   let norm = 0;
   for (const x of v) norm += x * x;

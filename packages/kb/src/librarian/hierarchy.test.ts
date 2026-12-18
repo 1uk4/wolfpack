@@ -7,7 +7,6 @@
 import { describe, it, expect } from "vitest";
 import {
   computeCentroid,
-  updateCentroid,
   shouldMerge,
 } from "./hierarchy.js";
 import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
@@ -20,14 +19,6 @@ describe("hierarchy — centroid utilities", () => {
     const v3: Vector = [0, 0, 1];
     const centroid = computeCentroid([v1, v2, v3]);
     const norm = Math.sqrt(centroid.reduce((sum, x) => sum + x * x, 0));
-    expect(norm).toBeCloseTo(1, 5);
-  });
-
-  it("updates centroid with running mean", () => {
-    const current: Vector = [1, 0, 0];
-    const newVec: Vector = [0, 1, 0];
-    const updated = updateCentroid(current, 1, newVec);
-    const norm = Math.sqrt(updated.reduce((sum, x) => sum + x * x, 0));
     expect(norm).toBeCloseTo(1, 5);
   });
 });

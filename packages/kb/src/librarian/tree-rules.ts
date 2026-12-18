@@ -140,9 +140,6 @@ function* kmeansOnce(X: Vec[], k: number, rand: () => number, due: () => boolean
 export function kmeansPP(X: Vec[], k: number, seed: number, nInit = DEFAULT_RULES.nInit): KMeansResult {
   return runSync(kmeansSteps(X, k, seed, nInit, () => false));
 }
-export function kmeansPPAsync(X: Vec[], k: number, seed: number, nInit = DEFAULT_RULES.nInit): Promise<KMeansResult> {
-  return runAsync(kmeansSteps(X, k, seed, nInit, timeSlice()));
-}
 function* kmeansSteps(X: Vec[], k: number, seed: number, nInit: number, due: () => boolean): Steps<KMeansResult> {
   const rand = rng(seed);
   let best: KMeansResult | null = null;
@@ -163,9 +160,6 @@ export function canonical(labels: number[]): number[] {
 /** Per-point cosine silhouette (on unit vectors; distance = 1 - cos). */
 export function silhouettes(X: Vec[], labels: number[]): number[] {
   return runSync(silhouetteSteps(X, labels, () => false));
-}
-export function silhouettesAsync(X: Vec[], labels: number[]): Promise<number[]> {
-  return runAsync(silhouetteSteps(X, labels, timeSlice()));
 }
 function* silhouetteSteps(X: Vec[], labels: number[], due: () => boolean): Steps<number[]> {
   const n = X.length;
@@ -197,7 +191,6 @@ function* silhouetteSteps(X: Vec[], labels: number[], due: () => boolean): Steps
   }
 }
 const mean = (s: number[]) => s.reduce((a, b) => a + b, 0) / Math.max(1, s.length);
-export const meanSilhouette = (X: Vec[], labels: number[]) => mean(silhouettes(X, labels));
 
 /** Adjusted Rand Index between two labelings. */
 export function ari(a: number[], b: number[]): number {
@@ -372,8 +365,6 @@ export function extractLeftovers(X: Vec[], labels: number[], rules: TreeRules = 
 }
 
 // ── misplacement ─────────────────────────────────────────────────────────────
-
-export interface Misplaced { index: number; from: string; to: string; own: number; better: number }
 
 /**
  * Entries closer to another section's centroid than to their own (leave-one-out

@@ -26,11 +26,6 @@ export interface OversizeSection { id: string; domain: string; count: number; th
 /** Host hook: a domain has sections whose direct entries outgrew the split threshold. Fire and forget (never fails the sweep). */
 export type SplitDueHook = (domain: string, sections: { id: string; count: number }[]) => void | Promise<void>;
 
-/** Whether a parent's direct-entry count outgrew the split threshold (default: the current fixed one; callers may pass a domain-scaled value). */
-export function exceedsSplitAbove(directEntries: number, threshold: number = DEFAULT_RULES.splitAbove): boolean {
-  return directEntries > threshold;
-}
-
 /**
  * Tell the host once per sweep that parent sections outgrew the split threshold. Logs one line; with `hook`, also calls it once per
  * domain without blocking. Returns the hook calls' promises (settled, never rejecting) so a caller or test can await them.

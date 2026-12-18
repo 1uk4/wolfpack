@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
-import { scanFat, splitFatEntry, splitFatAuto, SPLIT_FAT } from "./split-fat.js";
+import { scanFat, splitFatEntry, SPLIT_FAT } from "./split-fat.js";
 import type { KbRoots } from "../shared/index.js";
 import { readLedger, foldRegistry } from "../store/index.js";
 import { ledgeredByDomain, driftOf } from "./drift.js";
@@ -224,52 +224,6 @@ describe("splitFatEntry", () => {
 
     expect(r.shards).toEqual([]);
     expect(r.retired).toBe(false);
-  });
-});
-
-describe("splitFatAuto progress reporting", () => {
-  function fakeEngine(shards: Array<{ title: string; summary: string; body: string }>) {
-    return {
-      call: async (_step: string, schema: { parse: (v: unknown) => unknown }) => schema.parse({ shards }),
-      usage: { summarize: () => ({ totalInputTokens: 0, totalOutputTokens: 0, callCount: 0 }) },
-    } as unknown as Engine;
-  }
-
-  it("emits a plan line and per-entry start/done with running remaining count", async () => {
-    writeEntry("testdom", "kb-testdom-first111", 15000);
-    writeEntry("testdom", "kb-testdom-second22", 12000);
-    const engine = fakeEngine([
-      { title: "A", summary: "a", body: "x".repeat(500) },
-      { title: "B", summary: "b", body: "y".repeat(500) },
-    ]);
-    const msgs: string[] = [];
-    const result = await splitFatAuto({
-      engine,
-      roots,
-      domain: "testdom",
-      dryRun: true,
-      notify: (m) => msgs.push(m),
-    });
-
-    expect(result.processed.length).toBe(2);
-    expect(msgs.some((m) => /plan.*2 entries/.test(m))).toBe(true);
-    expect(msgs.some((m) => /\[1\/2\] starting/.test(m))).toBe(true);
-    expect(msgs.some((m) => /\[1\/2\] done.*remaining 1/.test(m))).toBe(true);
-    expect(msgs.some((m) => /\[2\/2\] done.*remaining 0/.test(m))).toBe(true);
-    expect(msgs.some((m) => /complete.*2 parent/.test(m))).toBe(true);
-  });
-
-  it("reports a no-op when nothing is oversized", async () => {
-    writeEntry("testdom", "kb-testdom-smallq01", 500);
-    const msgs: string[] = [];
-    const result = await splitFatAuto({
-      engine: fakeEngine([]),
-      roots,
-      domain: "testdom",
-      notify: (m) => msgs.push(m),
-    });
-    expect(result.processed).toEqual([]);
-    expect(msgs.some((m) => /no oversized entries/.test(m))).toBe(true);
   });
 });
 

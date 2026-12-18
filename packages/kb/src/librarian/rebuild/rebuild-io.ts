@@ -9,7 +9,7 @@ import {
   DEFAULT_RULES, unit, meanVec } from "../tree/tree-rules.js";
 import { RebuildPlan, RebuildEntry, RebuildState } from "./rebuild-types.js";
 import { Tree } from "./rebuild-tree.js";
-import { rootTitleId } from "./rebuild.js";
+import { rootTitleId } from "./rebuild-label.js";
 
 // ── proposal ─────────────────────────────────────────────────────────────────
 

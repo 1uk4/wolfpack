@@ -9,7 +9,7 @@ import {
   type TreeRules } from "../tree/tree-rules.js";
 import { RebuildState, RebuildEntry, Namer, RejectedSplit } from "./rebuild-types.js";
 import { Tree } from "./rebuild-tree.js";
-import { LabelPlan, labelTree } from "./rebuild.js";
+import { type LabelPlan, labelTree } from "./rebuild-label.js";
 
 // ── insert path: top-down placement + the local split rule ──────────────────
 

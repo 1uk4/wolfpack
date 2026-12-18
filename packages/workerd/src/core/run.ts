@@ -31,7 +31,7 @@ import { ensureDirectToken } from "../router/direct-token.js";
 import { SigningKeyHolder } from "../router/signed-auth.js";
 import type { KbDirectOptions } from "../services/kb-direct.js";
 import { loadOrCreateMachineKey } from "../adapters/machine-key.js";
-import { createUsagePoster, usagePosterConfig, type UsagePoster } from "../services/usage-poster.js";
+import { createUsagePoster, usagePosterConfig, type UsagePoster } from "@wolfpack/usage";
 import { createV1Client } from "@wolfpack/client";
 import { defaultLedgerDir } from "@wolfpack/usage";
 import { apiWolfNames, wolfTransport } from "../adapters/wolf-transport.js";
